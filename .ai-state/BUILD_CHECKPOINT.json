@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-15T06:48:30.0850894Z",
-  "kind": "test-quick",
+  "updatedUtc": "2026-11-15T07:09:25.5169036Z",
+  "kind": "release",
   "outcome": "OK",
   "builtVersion": "17.21.0",
-  "sourceVersion": "17.21.0",
+  "sourceVersion": "17.22.0",
   "taskId": null,
   "taskStatus": "none",
   "taskTitle": "",
-  "evidence": ""
+  "evidence": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
 }
