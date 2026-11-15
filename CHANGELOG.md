@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.22.0
+
+- Opened the next development cycle after the 17.21.0 release; no user-facing changes are included yet and this section tracks the upcoming work.
+
 ## 17.21.0
 
 - Debloater: the manual app-selection dialog now has the same text search as the Debloater page. It matches name, publisher and reason and ignores diacritics, so "media" finds "Média".
