@@ -1,4 +1,4 @@
-param(
+﻿param(
   [switch]$Deep,
   [string]$DumpPath=''
 )
@@ -47,7 +47,16 @@ Step 'api-compat' { & (Join-Path $root 'api-compat-gate.ps1') }
 Step 'sdk-upgrade-gate' { & (Join-Path $root 'sdk-upgrade-gate.ps1') }
 Step 'platform-compat' { & (Join-Path $root 'platform-compat-gate.ps1') }
 Step 'architecture-tests' { dotnet test (Join-Path $root 'tools\ArchitectureTests\ArchitectureTests.csproj') -c Release --nologo --no-restore }
-Step 'behavior-tests' { dotnet test (Join-Path $root 'tools\BehaviorTests\BehaviorTests.csproj') -c Release --nologo --no-restore }
+Step 'behavior-tests' {
+  # WindowsAppSDKSelfContained generates a manifest with mt.exe; without the
+  # Windows SDK bin on PATH the test project fails with MSB3073 before tests run.
+  $sdkMt=@(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory -ErrorAction SilentlyContinue |
+    Sort-Object Name -Descending |
+    ForEach-Object{Join-Path $_.FullName 'x64'} |
+    Where-Object{Test-Path (Join-Path $_ 'mt.exe')}) | Select-Object -First 1
+  if($sdkMt){$env:PATH=$sdkMt+';'+$env:PATH}
+  dotnet test (Join-Path $root 'tools\BehaviorTests\BehaviorTests.csproj') -c Release --nologo --no-restore
+}
 Step 'fuzz-smoke' { & (Join-Path $root 'run-fuzz.ps1') -Mode smoke }
 Step 'fault-injection' { & (Join-Path $root 'fault-audit.ps1') }
 Step 'coyote-concurrency' { & (Join-Path $root 'run-coyote.ps1') }

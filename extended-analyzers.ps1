@@ -1,4 +1,4 @@
-param([switch]$Full)
+﻿param([switch]$Full)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'build-state.ps1')
@@ -30,10 +30,30 @@ $mode=$(if($Full){'full'}elseif($reuseArgs.Count){'incremental+xaml-reuse'}else{
 Write-Output ('EXTENDED_ANALYZERS mode={0} exit={1} compileErrors={2} ms={3} findings={4} log={5}' -f $mode,$exit,$compileErrors.Count,[math]::Round($sw.Elapsed.TotalMilliseconds,1),$interesting.Count,$log)
 $interesting|Select-Object -First 80|ForEach-Object{Write-Output ('ANALYZER_FINDING '+$_)}
 $timing|Select-Object -First 40|ForEach-Object{Write-Output ('ANALYZER_TIMING '+$_)}
-# Restore normal assets so audit-only analyzers never leak into ordinary builds.
-$normalRestore=@(dotnet restore $app -p:ExtendedAnalyzerAudit=false --nologo 2>&1)
-$normalRestoreExit=$LASTEXITCODE
-if($normalRestoreExit -ne 0){$normalRestore|Select-Object -Last 20|ForEach-Object{Write-Output ('ANALYZER_NORMAL_RESTORE '+$_)}}
+# Restore normal assets for every project in the graph so audit-only
+# analyzers never leak into ordinary builds. Restoring only the app left the
+# referenced Core project with the Philips analyzers enabled, which turned
+# their default severities into thousands of build errors afterwards.
+$core=Join-Path $root 'src\SpankyhoOptimizer.Core\SpankyhoOptimizer.Core.csproj'
+$normalRestoreExit=0
+foreach($project in @($app,$core)){
+  $normalRestore=@(dotnet restore $project -p:ExtendedAnalyzerAudit=false --force --nologo 2>&1)
+  if($LASTEXITCODE -ne 0){
+    $normalRestoreExit=$LASTEXITCODE
+    $normalRestore|Select-Object -Last 20|ForEach-Object{Write-Output ('ANALYZER_NORMAL_RESTORE '+$_)}
+  }
+}
+$leaked=@()
+foreach($project in @($app,$core)){
+  $obj=Join-Path (Split-Path -Parent $project) 'obj'
+  foreach($file in @(Get-ChildItem $obj -Filter '*nuget.g.props' -ErrorAction SilentlyContinue)){
+    if(Select-String -LiteralPath $file.FullName -Pattern 'MaintainabilityAnalyzers' -Quiet){$leaked+=$file.FullName}
+  }
+}
+if($leaked.Count -gt 0){
+  Write-Output ('ANALYZER_ASSETS_LEAK '+($leaked -join ','))
+  $normalRestoreExit=1
+}
 if($Full){
   try{dotnet build-server shutdown | Out-Null}catch{}
 }
