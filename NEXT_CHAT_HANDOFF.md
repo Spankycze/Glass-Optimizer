@@ -41,6 +41,11 @@ Stav 21. 11. 2026 ~23:30 (live gate, Spankyvole):
   `section-tab-audit.ps1` → `SECTION_TAB_AUDIT_OK`, třetí průchod gate prošel celých 39 smokes.
 - **Další krok:** read-path má rezervu mimo přehled. Dávka C (mutace — `CreateRestorePoint`,
   MMAgent, binding, registry put, pagefile `Put`) a úplně nakonec Debloater jen na výslovný pokyn.
+- **Dávka 29 změřena a zamítnuta (žádný kód v hlavně):** tree read
+  `spanky_read_registry_children_utf8` nad `...CurrentVersion\Uninstall` drží paritu
+  (`checked=7 bad=0` proti `winreg`), ale **C# A/B ve stejném buildu prohrál
+  4,335 ms managed vs 9,374 ms native (0,46x)** — source vráceny na `df0455a`, app DLL zase
+  `0D77070E…`, QualityTests 43/43, experiment uložen v `artifacts/.cache/b29_rejected_tree_read.patch`.
 
 ## Trvalá pravidla a poučení
 - Před jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`; zdroj/vydání/instalace = tři různé fakta.
@@ -52,7 +57,8 @@ Stav 21. 11. 2026 ~23:30 (live gate, Spankyvole):
 - **Registry přepis ≠ nastavení:** `NtfsDisableDeleteNotify` nemusí existovat vůbec; Microsoft dokumentuje default, `fsutil` ho replikuje. Neodmítej verdikt jen proto, že hodnota chybí — ale ověř to nezávislým nástrojem.
 - **Dvoustupňový UTF-8 snapshot:** exporty `spanky_*_utf8` staví payload před zásahem do bufferu, při malém bufferu musí vrátit **přesné `-required`** a při NUL sizing `% required + 1`. Uvnitř exportu ještě řeš, že se seznam mezi měřením a naplněním **změní** (retry, ne `-1`).
 - **Verze resource jsou ve `version.dll`,** ne v kernel32; `GetFileVersionInfoSizeExW`/`GetFileVersionInfoExW`/`VerQueryValueW`. Cross-process oracle (PowerShell vs Python) lháře kvůli živému Windows servicingu — parity dokazuj dvojím čtením téhož souboru v témž okamžiku.
-- **Měř na hranici, ne v UI:** `startup-render ms≈2,2 s` řídí okno a proces, ne čtení; z toho neprohlašuj „rychlejší appka“. V ctypes srovnání pozor na vlastní overhead — `bytes(BUF)` kopíruje celý buffer (faux výsledek 0,431 vs 0,253 ms), použij `ctypes.string_at(BUF, wrote)`.
+- **Měř na hranici, ne v UI:** `startup-render ms≈2,2 s` řídí okno a proces, ne čtení; z toho neprohlašuj „rychlejší appka“. V ctypes srovnání pozor na vlastní overhead — `bytes(BUF)` kopíruje celý buffer (faux výsledek 0,431 vs 0,253 ms), použij `ctypes.string_at(BUF, wrote)`. **Rozhoduje až C# A/B ve stejném buildu:** Python `winreg` oracle nad dávkou 29 dal 1,79x ve prospěch Rustu, realita `Microsoft.Win32.Registry` je 4,335 vs 9,374 ms (0,46x) a port se proto nezavedl. Tvar, kde managed dělá přesně N point lookupů, snapshot neporazí.
+- **Build native není byte-reprodukovatelný:** `build-native.ps1 -Release` ze **stejných** zdrojů dal `DA01C1EB…` při téže velikosti 627 712 B oproti commitnuté `0D77070E…`. Shoda `sha256` dokazuje jen okopírování téhož artefaktu (build → app → installer → Program Files), ne shodu zdrojů.
 - **SetupAPI nástrahy:** `SetupDiClassGuidsFromNameW` na neznámé jméno **nevrátí chybu** — projde s `required = 0` a nulovým GUID (fail-open). `string` v P/Invoke nikdy nedorazí jako NULL; `usize` parametry vždy `nuint`.
 - **Názvy služeb nikdy neodmítat kvůli mezeře** (`unit <= 0x20` zamítl 235 jmen); `Enum` a `Parameters` otevírat nezávisle. `StreamReader` se nesmí použít pro tail rostoucího souboru (raw bytes + `Decoder(flush:false)`).
 - A/B měření dělej přepnutím konstanty ve **stejném buildu**; ověř `sha256` které `Spanky.NativeCore.dll` se testovala (`bin\Release` a `app-publish` se osvěží až plným testem/releasem).
