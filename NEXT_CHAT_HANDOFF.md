@@ -4,16 +4,17 @@ Stav 21. 11. 2026 ~23:30 (live gate, Spankyvole):
 - **Zdroj 17.44.0**, **ověřené vydání 17.43.0**, **instalováno 17.43.0.0**
   (`VERIFIED_CHECKPOINT_DESKTOP_HASH`, `DesktopInstallerCount=1`,
   `SourceHasUnreleasedChanges=true` = cyklový bump po bráně).
-- **Dávka 28 = vydání 17.43.0:** `StartupAndSystemServices.ReadKey` dělala `OpenBaseKey` +
-  `OpenSubKey` + výčet jmen + `GetValue` na každé jméno, tedy dva openy a ~2 volby na položku, i když
-  `RegEnumValueW` dá jméno, typ i data naráz. Nové `src/reg_values.rs` + `src/ver_info.rs`, exporty
+- **Dávka 28 = vydání 17.43.0, zacommitováno lokálně `df0455a`:**
+  `StartupAndSystemServices.ReadKey` dělala dva openy a `GetValue` na každé jméno, i když
+  `RegEnumValueW` dá jméno, typ i data naráz. Nové `src/reg_values.rs` + `src/ver_info.rs`:
   `spanky_read_registry_key_values_utf8(hive, view, subkey, buffer, capacity)` (řádky
   `name\tkind\tdata` po jednom openu) a `spanky_get_version_info_utf8(path, buffer, capacity)`
   (company/product/file, `version.dll`) na třech místech místo `FileVersionInfo.GetVersionInfo`.
-  **Měřeno na hranice, týž proces, tutáž Release:** `NT CurrentVersion` 0,102 vs 0,332 ms,
-  `RecentDocs` 0,470 vs 1,777 ms, devatenáct reálných klíčů **1,148 vs 3,047 ms (2,65x)**,
-  verze **2,115 vs 3,771 ms (1,78x)**; inventář nezměněn `apps=28 system=54 total=82`.
-  Parita `ROWS checked=16 ok=16` proti `winreg` (obojí WOW64 view), sweep druhů 66/9/158/65/7/1.
+  **Na hranici, týž proces, tutáž Release:** devatenáct reálných klíčů **1,148 vs 3,047 ms (2,65x)**,
+  verze **2,115 vs 3,771 ms (1,78x)**, inventář nezměněn `apps=28 system=54 total=82`;
+  parita `ROWS checked=16 ok=16` proti `winreg` (obojí WOW64 view), sweep druhů 66/9/158/65/7/1.
+  Detaily měření i obou defektů jsou ve `WORK_PROGRESS.md`. Commit poprvé zahrnul **25 modulů
+  deklarovaných v `lib.rs`, které se nikdy neuložily** — HEAD se před tím nedal sestavit.
 - **Dva defekty chytil probe, ne kompilátor:** MULTI_SZ stíral reálný prázdný člen pairu
   (`PendingFileRenameOperations`, 33 proti 34); `HARDWARE` hodnota deklarující `REG_DWORD` ale
   enumerující se jako 1 bajt teď dostane **žádný verdikt** místo nula-padded čísla.
@@ -51,13 +52,14 @@ Stav 21. 11. 2026 ~23:30 (live gate, Spankyvole):
 - **Registry přepis ≠ nastavení:** `NtfsDisableDeleteNotify` nemusí existovat vůbec; Microsoft dokumentuje default, `fsutil` ho replikuje. Neodmítej verdikt jen proto, že hodnota chybí — ale ověř to nezávislým nástrojem.
 - **Dvoustupňový UTF-8 snapshot:** exporty `spanky_*_utf8` staví payload před zásahem do bufferu, při malém bufferu musí vrátit **přesné `-required`** a při NUL sizing `% required + 1`. Uvnitř exportu ještě řeš, že se seznam mezi měřením a naplněním **změní** (retry, ne `-1`).
 - **Verze resource jsou ve `version.dll`,** ne v kernel32; `GetFileVersionInfoSizeExW`/`GetFileVersionInfoExW`/`VerQueryValueW`. Cross-process oracle (PowerShell vs Python) lháře kvůli živému Windows servicingu — parity dokazuj dvojím čtením téhož souboru v témž okamžiku.
-- **Měř na hranici, ne v UI:** `startup-render ms≈2,2 s` řídí okno a proces, ne čtení;z toho neprohlašuj „rychlejší appka“. V ctypes srovnání pozor na vlastní overhead — `bytes(BUF)` kopíruje celý buffer (dal mi faux výsledek 0,431 vs 0,253 ms), použij `ctypes.string_at(BUF, wrote)`.
+- **Měř na hranici, ne v UI:** `startup-render ms≈2,2 s` řídí okno a proces, ne čtení; z toho neprohlašuj „rychlejší appka“. V ctypes srovnání pozor na vlastní overhead — `bytes(BUF)` kopíruje celý buffer (faux výsledek 0,431 vs 0,253 ms), použij `ctypes.string_at(BUF, wrote)`.
 - **SetupAPI nástrahy:** `SetupDiClassGuidsFromNameW` na neznámé jméno **nevrátí chybu** — projde s `required = 0` a nulovým GUID (fail-open). `string` v P/Invoke nikdy nedorazí jako NULL; `usize` parametry vždy `nuint`.
-- **Názvy služeb nikdy neodmítat kvůli mezeře** (`unit <= 0x20` zamítlo 235 jmen); `Enum` a `Parameters` otevírat nezávisle. `StreamReader` se nesmí použít pro tail rostoucího souboru (raw bytes + `Decoder(flush:false)`).
+- **Názvy služeb nikdy neodmítat kvůli mezeře** (`unit <= 0x20` zamítl 235 jmen); `Enum` a `Parameters` otevírat nezávisle. `StreamReader` se nesmí použít pro tail rostoucího souboru (raw bytes + `Decoder(flush:false)`).
 - A/B měření dělej přepnutím konstanty ve **stejném buildu**; ověř `sha256` které `Spanky.NativeCore.dll` se testovala (`bin\Release` a `app-publish` se osvěží až plným testem/releasem).
 - App smoke běží elevovaně; log je `C:\ProgramData\SpankyhoOptimizer\optimizer.log`. Na tomto stroji **není PowerShell 7** → elevace přes `powershell.exe`, `-ArgumentList` jako jeden řetězec s quotovanou cestou.
 - **Sdílenou poznámku `C:\Users\spnka\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md` nikdy neupravuj** (jiná relace); trvalá poučení jdi do Qoder auto-memory. `Contracts.cs` a `MainWindow.Workloads.cs` taky ne.
 - **Patchuj C# přes Python opatrně:** v obyčejném řetězci se `\t`/`\n` expandují na řídicí znaky (v C# zdrojáku CS1010). Použij `r'''…'''`/`chr(9)`-kontrolovaný zápis a výsledek ověř `grep`em na tab.
+- **Nástroje přepisují CRLF na LF:** `lib.rs`, `RustNativeCore.cs` i `CHANGELOG.md` skončily LF-only a diff měl tisíce řádků místo `205/11`. Před commitem porovnej `git diff --cached --numstat` s `--ignore-cr-at-eol` a vrať CRLF (`re.sub(rb'(?<!\r)\n', b'\r\n', data)`), jinak obrat ztěžuje slučování s cizí prací.
 - **První řádek `WORK_PROGRESS.md` musí být `## <SpankyVersion> `** — kontroluje to QualityTests, takže po každém release (který bumpne zdroj) se otevírá blok nové cyklové verze.
-- Worktree dávek 21–27 **zacommitován** (`3bebc20`) — bez commitu `build-release.ps1` bránu odmítl. Zůstávají cizí nesouviselé změny; žádné destructive git operace, žádné živé NIC/DNS/registry/driver/service zásahy, žádná RAM cleanup.
+- Worktree dávek 21–27 zacommitován (`3bebc20`), dávka 28 (`df0455a`) — bez commitu `build-release.ps1` bránu odmítl. Zůstávají cizí nesouviselé změny; žádné destructive git operace, žádné živé NIC/DNS/registry/driver/service zásahy, žádná RAM cleanup.
 - Komunikace česky, stručné reporty o reálných změnách.
