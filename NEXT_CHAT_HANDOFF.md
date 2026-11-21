@@ -1,38 +1,46 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 21. 11. 2026 ~21:55 (live gate, Spankyvole):
-- **Zdroj 17.42.0**, **ověřené vydání 17.41.0**, **instalováno 17.41.0.0**
+Stav 21. 11. 2026 ~22:25 (live gate, Spankyvole):
+- **Zdroj 17.43.0**, **ověřené vydání 17.42.0**, **instalováno 17.42.0.0**
   (`VERIFIED_CHECKPOINT_DESKTOP_HASH`, `DesktopInstallerCount=1`,
   `SourceHasUnreleasedChanges=true` = jen cyklový bump po bráně).
-- Brána dávky 26: `RELEASE_OK total=133,75s`, `RELEASE_END_TO_END 162,50s`,
-  `RELEASE_PERF_HISTORY_OK records=12` (žádný regression flag), CoreTests **116/116**,
-  release-policy **24/24**, QualityTests **43/43**, `build-test.ps1 -Full -Force` →
-  `BUILD_CHECKPOINT_OK kind=test-full built=17.41.0` (121,68 s, 41 smoke bez selhání,
-  `--catalog-audit-smoke` 40,22 s).
-- Installer SHA-256 `7629D6B1AFBE827D2427720FFCA9136ACF90E207EAD1751DC797D0CDED40A7A8`,
-  `INSTALL_EXIT=0`, HKLM `Glass Optimizer 17.41.0`, `APP_VERSION=17.41.0.0`,
-  nainstalovaná `Spanky.NativeCore.dll` sha
-  `951269BB4E99E0A4350012D7999E996EC761FDD7A9D584182B9BF4709E2694CB` = **táž binárka**
-  proti které běžel parity probe i plný gate. Runtime ABI **`0x000D2000`**,
-  `RuntimePolicyAbi` zůstává `0x000D1900` (aditivní, staré DLL → `EntryPointNotFoundException`
-  → fallback). `FILEVERSION` native DLL je prázdná i u předchozích vydání (žádný version
-  resource) — verze se určuje z `SpankyhoOptimizer.exe` a HKLM.
-- Dávka 26 = dva horké read-path porty (detail v `WORK_PROGRESS.md` / CHANGELOGu 17.41.0):
-  `spanky_get_active_power_scheme_name_utf8` (název aktivního schématu jedním P/Invoke) a
-  `spanky_read_service_registry_utf8(service, fields, …)` (jedno otevření klíče na službu,
-  6 sloupců). Produkční log: `powerMs` **1 ms** ve 32 ze 34 vzorků (dřív 3–4). Probe nad
-  nasazenou DLL: `ABI=0x000D2000`, `PARITY checked=783 mismatch=0`,
-  `7,09 ms` vs `9,26 ms` managed na 220 služb, kontrakty `-1` pro traversal/prázdné jméno.
-- **Read-path port je vyčerpán i po dávce 26.** Zbytek managed je event-driven (message pump,
-  tray menu, HID feature report, process-wait) — Rust hop tam přidává latenci, ne ubírá.
-  Další kroky jen na výslovný pokyn: Dávka C (mutace — `CreateRestorePoint`, MMAgent, binding,
-  registry put, pagefile `Put`) a úplně nakonec Debloater.
-- Ověřeno i na **nainstalované** produkční appce (4 read-only smoke, elevovaně, žádná instance
-  přitom neběžela): `--hardware-identity-smoke`, `--system-cold-render-smoke`, `--startup-smoke`,
-  `--section-smoke` všechny `exit=0`, `powerMs=1` na každém snapshotu, 0 `[WARN]/[ERROR]`.
+- **Dávka 27 = vydání 17.42.0:** `DirectorySize` ve čističi volala na každý soubor
+  `File.GetAttributes` + `new FileInfo(...).Length`, i když atributy i 64bitová velikost už jsou v
+  záznamu `FindNextFileW` (a navíc se materialezovaly všechny cesty). Nový `src/dir_walk.rs` +
+  `spanky_get_directory_usage_utf8(root, cancel, buffer, capacity)` projde strom jednou přes
+  `\\?\` prefix a odpoví soubory / bajty / adresáře / reparse / chyby / depth-limit.
+  **Stejná Release konfigurace, tutáž smoke: `--catalog-audit-smoke` 40,22 s → 2,81 s** v gate
+  (na nainstalované 4,28 s), celá full-test brána 121,68 s → **101,15 s**. Oracle
+  `os.scandir`+`os.stat`: `%TEMP%` 145 479 souborů / 24 486 adresářů / 22 249,7 MB / 34 reparse
+  `parity=OK`, native 2 398,57 ms; `NULLROOT/RELATIVE/WILD/MISSING=-1`, `TINY=-21`, zrušení abort
+  ~51 ms. `ClearVerifiedAsync` (mazání) zůstává managed — potřebuje seznam cest.
+- Brána dávky 27: `build-test.ps1 -Full -Force` → `BUILD_CHECKPOINT_OK kind=test-full built=17.42.0`,
+  CoreTests **116/116**, QualityTests **43/43**, `build-release.ps1` → `GATE_OK` +
+  `RELEASE_OK total=142,42s`, `cargo fmt` + `clippy --release --all-targets -- -D warnings` čisté,
+  `criticalNever=4`. **Runtime ABI `0x000D2100`**, `RuntimePolicyAbi` zůstává `0x000D1900`.
+- Installer SHA-256 `5C4A5B4F391CCBCF8F33EA3F2FC92AF8187E645BEE548A6681D7D06F064AF2E5`
+  (= záznam v `RESUME_STATE.json` i Desktop kopie), `INSTALL_EXIT=0`, HKLM `Glass Optimizer 17.42.0`,
+  `APP_VERSION=17.42.0.0`, nainstalovaná `Spanky.NativeCore.dll` sha
+  `4D647F2A22F77B4DDEB50F42EC384423691F3272130508CB3402E12CFA135A09` = **táž binárka** proti které
+  běžel oracle i plný gate.
+- Předtím dávka 26 = 17.41.0 (`RELEASE_OK total=133,75s`, installer `7629D6B1…`, DLL
+  `951269BB…`): `spanky_get_active_power_scheme_name_utf8` a
+  `spanky_read_service_registry_utf8(service, fields, …)`, `powerMs` **1 ms** ve 32 ze 34 vzorků,
+  `PARITY checked=783 mismatch=0`, 7,09 vs 9,26 ms na 220 služb. `FILEVERSION` native DLL je
+  prázdná i u předchozích vydání (žádný version resource) — verze se určuje z exe a HKLM.
+- Ověřeno i na nainstalované produkční appce (read-only smoke, elevovaně): 17.41.0 čtyři smokes
+  `exit=0` s `powerMs=1` a 0 `[WARN]/[ERROR]`; 17.42.0 `--catalog-audit-smoke exit=0 4,28s` a
+  `--cache-cleanup-smoke exit=0 1,01s`.
 - `--keyboard-activation-smoke` padl na exit 81 (ztráta focusu okna, známé flaky);
   `keyboard-activation-audit.ps1` → `KEYBOARD_ACTIVATION_AUDIT_OK ms=5603.5` a
   `section-tab-audit.ps1` → `SECTION_TAB_AUDIT_OK ms=2790.4`, pak celý gate prošel.
+- **Úklid tempu (pokyn uživatele):** `artifacts/.cache` zbaven 168 jednorázových probe skriptů,
+  logů a zastaralé kopie installeru (308 → 260 MB). Ponecháno: build outputy `app-publish` /
+  `runtime-host-publish`, `.fp` + `.sha256` fingerprinty watcheru (bez nich ztrácí no-op cache)
+  a snapshot `foreign-refactor-snapshot-20261121`.
+- **Další krok:** read-path má rezervu mimo přehled (nejdražší čtenáři jsou skeny s celou
+  enumerací). Dávka C (mutace — `CreateRestorePoint`, MMAgent, binding, registry put, pagefile
+  `Put`) a úplně nakonec Debloater jen na výslovný pokyn.
 
 ## Trvalá pravidla a poučení
 - Před jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`; zdroj/vydání/instalace = tři různé fakta.
@@ -50,5 +58,13 @@ Stav 21. 11. 2026 ~21:55 (live gate, Spankyvole):
   `-ArgumentList` jako jeden řetězec s uvnitř quotovanou cestou, jinak `-File` se rozpadne na
   mezerách a skript ticho neběží.
 - **Sdílenou poznámku `C:\Users\spnka\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md` už nikdy neupravuj**; trvalá poučení jdi do Qoder auto-memory.
-- Worktree dávek 22–26 **není commited** (255+ untracked CoreTests dat); žádné destructive git operace, žádné živé NIC/DNS/registry/driver/service zásahy, žádná RAM cleanup.
+- **Patchuj C# přes Python heredoc opatrně:** v `'''…'''` řetězci se `\n` a `\t` expandují na
+  skutečné řídící znaky, což v C# zdrojáku rozseká `'
+'` na dva řádky (CS1010/CS1011/CS0443). Použij `r'''…'''` nebo Edit nástroj.
+- **První řádek `WORK_PROGRESS.md` musí být `## <SpankyVersion> `** — test
+  `Bundled_changelog_latest_heading_matches_release_version` to kontroluje, takže po každém
+  release (který bumpne zdroj na další verzi) se otevírá blok nové cyklové verze.
+- Worktree dávek 21–27 **zacommitován** (`3bebc20`) — bez commitu `build-release.ps1` bránu odmítl
+  (verze zdrojů mladší než CHANGELOG head). Zůstávají cizí nesouviselé změny; žádné destructive git
+  operace, žádné živé NIC/DNS/registry/driver/service zásahy, žádná RAM cleanup.
 - Komunikace česky, stručné reporty o reálných změnách.
