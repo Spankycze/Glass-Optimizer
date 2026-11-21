@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Management;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -30,7 +29,6 @@ public static partial class GpuDriverService
     internal static bool IsKnownGpuInstallerName(string? processName) =>
         processName is not null && KnownGpuInstallerNames.Contains(processName);
     private static readonly object DetectionCacheLock = new();
-    private static readonly object CimScopeLock = new();
     private static readonly SemaphoreSlim DetectionGate = new(1, 1);
     private static readonly object InstallerLaunchLock = new();
     private static DateTime _lastInstallerLaunchUtc;
@@ -75,7 +73,6 @@ public static partial class GpuDriverService
             throw new InvalidOperationException("Canceled GPU flight was incorrectly reused.");
         return "GPU_PERSISTENT_FLIGHT_POLICY_SMOKE_OK concurrentDedup=true completedMissRefresh=true completedHitRefresh=true faultRetry=true cancelRetry=true diskUnchanged=true";
     }
-    private static ManagementScope? _cimv2Scope;
     private static GpuDriverInfo? _gpuCache;
     private static DateTime _gpuCacheAt;
     private static long _detectionCacheGeneration;
@@ -149,60 +146,31 @@ public static partial class GpuDriverService
             var result = await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                // Registry exposes the same installed display-driver identity without paying
-                // the ~100 ms cold WMI/CIM startup cost. WMI remains the authoritative fallback.
-                var registryResult = TryDetectPrimaryGpuFromRegistry();
-                if (registryResult != null) return registryResult;
-
-                ManagementScope? scope = null;
-                try
+                var drivers = RustNativeCore.TryGetDeviceInventory("Display", token)
+                    ?? RustNativeCore.TryGetDriverInventory(token);
+                if (drivers == null) return null;
+                foreach (var item in drivers)
                 {
-                    lock (CimScopeLock)
+                    token.ThrowIfCancellationRequested();
+                    if (!item.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase) ||
+                        item.ErrorCode != 0 || string.IsNullOrWhiteSpace(item.Name) ||
+                        item.Name.Contains("Microsoft Basic Display", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    string name = item.Name.Trim();
+                    string raw = string.IsNullOrWhiteSpace(item.Version) ? "?" : item.Version.Trim();
+                    string vendor = name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA" :
+                        name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ? "AMD" :
+                        name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? "Intel" :
+                        string.IsNullOrWhiteSpace(item.Manufacturer) ? "Unknown" : item.Manufacturer.Trim();
+                    DateTime? date = null;
+                    if (item.DateFileTime > 0)
                     {
-                        scope = _cimv2Scope ??= new ManagementScope(@"\\.\root\CIMV2");
-                        if (!scope.IsConnected) scope.Connect();
+                        try { date = DateTime.FromFileTimeUtc(item.DateFileTime).ToLocalTime(); }
+                        catch (ArgumentOutOfRangeException) { }
                     }
-
-                    using var searcher = new ManagementObjectSearcher(
-                        scope,
-                        new ObjectQuery("SELECT Name,AdapterCompatibility,DriverVersion,DriverDate FROM Win32_VideoController"),
-                        new System.Management.EnumerationOptions
-                        {
-                            Timeout = TimeSpan.FromSeconds(2),
-                            ReturnImmediately = false,
-                            Rewindable = false
-                        });
-                    using var results = searcher.Get();
-
-                    foreach (ManagementObject item in results)
-                    {
-                        using var ownedItem = item;
-                        token.ThrowIfCancellationRequested();
-                        string name = item["Name"]?.ToString() ?? "GPU";
-                        string manufacturer = item["AdapterCompatibility"]?.ToString() ?? "Unknown";
-                        string raw = item["DriverVersion"]?.ToString() ?? "?";
-                        DateTime? date = null;
-                        string? rawDate = item["DriverDate"]?.ToString();
-                        if (!string.IsNullOrWhiteSpace(rawDate))
-                        {
-                            try { date = ManagementDateTimeConverter.ToDateTime(rawDate); } catch { }
-                        }
-                        string vendor = name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA" :
-                                        name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ? "AMD" :
-                                        name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? "Intel" : manufacturer;
-                        return new GpuDriverInfo(name, vendor, raw, NormalizeVersion(vendor, raw), date);
-                    }
-                    return null;
+                    return new GpuDriverInfo(name, vendor, raw, NormalizeVersion(vendor, raw), date);
                 }
-                catch
-                {
-                    lock (CimScopeLock)
-                    {
-                        if (ReferenceEquals(_cimv2Scope, scope))
-                            _cimv2Scope = null;
-                    }
-                    throw;
-                }
+                return null;
             }, token).ConfigureAwait(false);
             if (result == null) return null;
             lock (DetectionCacheLock)
@@ -217,29 +185,6 @@ public static partial class GpuDriverService
             return result;
         }
         finally { DetectionGate.Release(); }
-    }
-
-    private static GpuDriverInfo? TryDetectPrimaryGpuFromRegistry()
-    {
-        try
-        {
-            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Video");
-            if (root == null) return null;
-            foreach (string adapter in root.GetSubKeyNames())
-            foreach (string child in new[] { "0000", "0001", "0002" })
-            {
-                using var key = root.OpenSubKey(adapter + "\\" + child);
-                string name = key?.GetValue("DriverDesc")?.ToString()?.Trim() ?? string.Empty;
-                if (name.Length == 0 || name.Contains("Basic Display", StringComparison.OrdinalIgnoreCase)) continue;
-                string raw = key?.GetValue("DriverVersion")?.ToString()?.Trim() ?? "?";
-                string vendor = name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA" :
-                    name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ? "AMD" :
-                    name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? "Intel" : "Unknown";
-                return new GpuDriverInfo(name, vendor, raw, NormalizeVersion(vendor, raw), null);
-            }
-        }
-        catch { }
-        return null;
     }
 
     public static void InvalidateDetectionCache()
@@ -374,21 +319,11 @@ public static partial class GpuDriverService
     {
         try
         {
-            return ProcessSnapshotCleanup.Inspect(() => Process.GetProcesses(), processes =>
-            {
-                foreach (Process process in processes)
-                {
-                    try
-                    {
-                        if (IsKnownGpuInstallerName(process.ProcessName)) return true;
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or
-                        System.ComponentModel.Win32Exception or NotSupportedException) { }
-                }
-                return false;
-            });
+            var native = RustNativeCore.TryGetNamedProcessAggregate(
+                KnownGpuInstallerNames, includeCounters: false);
+            return native is null || native.Any(process => process.Count > 0);
         }
-        catch { return false; }
+        catch { return true; }
     }
 
     public static string? TryReadPendingExostenzaMarkerVersion()

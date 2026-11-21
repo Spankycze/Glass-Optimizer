@@ -1,24 +1,309 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Buffers;
+using System.ServiceProcess;
+using System.Threading;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using SpankyhoOptimizer.Models;
 
 namespace SpankyhoOptimizer.Services;
 
-public static class RustNativeCore
+public static partial class RustNativeCore
 {
+    private const uint RuntimePolicyAbi = 0x000D1900;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
+    private static readonly SearchValues<char> SystemIdentitySeparators = SearchValues.Create("\0\r\n\t");
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long spanky_ai_smart_learning_interval(uint query, int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_smart_learning_due(uint query, byte dirty, long last,
+        int lastWorkload, int workload, long now);
+
+    internal static TimeSpan SmartLearningInterval(uint query, AiWorkloadClass workload)
+    {
+        RequireRuntimePolicy();
+        return TimeSpan.FromTicks(spanky_ai_smart_learning_interval(query, (int)workload));
+    }
+
+    internal static bool SmartLearningDue(uint query, bool dirty, DateTime last,
+        AiWorkloadClass lastWorkload, AiWorkloadClass workload, DateTime now)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try
+        {
+            return spanky_ai_smart_learning_due(query, (byte)(dirty ? 1 : 0), last.Ticks,
+                (int)lastWorkload, (int)workload, now.Ticks) == 1;
+        }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_status_fresh(byte present, long updated, byte updatedKind,
+        long now, byte nowKind, long maximumAge);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_status_write_due(byte changed, long last, long now);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_status_reuse(byte known, byte mutated,
+        [MarshalAs(UnmanagedType.LPWStr)] string? status, uint statusLength,
+        [MarshalAs(UnmanagedType.LPWStr)] string? preflight, uint preflightLength);
+
+    internal static bool PowerStatusFresh(AdaptivePowerRuntimeStatus? status, DateTime now, TimeSpan? maximumAge)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try
+        {
+            DateTime updated = status?.UpdatedUtc ?? DateTime.MinValue;
+            int result = spanky_ai_power_status_fresh((byte)(status is null ? 0 : 1), updated.Ticks, (byte)updated.Kind,
+                now.Ticks, (byte)now.Kind, (maximumAge ?? TimeSpan.FromSeconds(20)).Ticks);
+            if (result == -3) throw new ArgumentOutOfRangeException(nameof(now), "The status freshness deadline exceeds DateTime.MaxValue.");
+            return result == 1;
+        }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool PowerStatusWriteDue(bool changed, DateTime last, DateTime now)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return true;
+        try { return spanky_ai_power_status_write_due((byte)(changed ? 1 : 0), last.Ticks, now.Ticks) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return true; }
+        catch (DllNotFoundException) { _available = false; return true; }
+        catch (BadImageFormatException) { _available = false; return true; }
+    }
+
+    internal static bool PowerStatusReuse(bool known, bool mutated, string? status, string? preflight)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_power_status_reuse((byte)(known ? 1 : 0), (byte)(mutated ? 1 : 0),
+            status, (uint)(status?.Length ?? 0), preflight, (uint)(preflight?.Length ?? 0)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PowerModeInput
+    {
+        public double Load;
+        public double RawLoad;
+        public double PackagePower;
+        public double Clock;
+        public double PredictedTemperature;
+        public double Confidence;
+        public double Anomaly;
+        public long LastIdleExitTicks;
+        public long LastTransitionTicks;
+        public long NowTicks;
+        public int Workload;
+        public int Mode;
+        public byte GameActive;
+        public byte RealIdle;
+        public byte UserInputIdle;
+        public byte SmartEnabled;
+        public byte PreferIdle;
+        public byte PackagePowerPresent;
+        public byte LastIdleExitKind;
+        public byte LastTransitionKind;
+        public byte NowKind;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PowerModeState
+    {
+        public int PerformanceVotes;
+        public int IdleVotes;
+        public int ExitVotes;
+        public int ThermalVotes;
+        public int DeferredTransitions;
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_choose_mode([In] ref PowerModeInput input, ref PowerModeState state);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_mode_values(int mode);
+
+    internal static int ChoosePowerMode(PowerModeInput input, ref PowerModeState state)
+    {
+        RequireRuntimePolicy();
+        PowerModeState next = state;
+        int mode = RuntimePolicyResult(spanky_ai_power_choose_mode(ref input, ref next));
+        if (mode is < 1 or > 3)
+            throw new InvalidOperationException("NativeCore returned an invalid power mode; state preserved.");
+        state = next;
+        return mode;
+    }
+
+    internal static (int Epp, int Boost) PowerModeValues(int mode)
+    {
+        RequireRuntimePolicy();
+        int values = RuntimePolicyResult(spanky_ai_power_mode_values(mode));
+        return (values & 255, values >> 8);
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_ownership_original(byte managed, int applied, int original, int current, byte autonomousEpp);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_observed_mode_commit(byte changed, byte confirmed, byte samePlan);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_mutation_due(byte eppKnown, int currentEpp, int desiredEpp, byte eppEnabled,
+        byte boostKnown, int currentBoost, int desiredBoost, byte boostSuppressed);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_refresh_due(long previous, long now, long frequency, long intervalTicks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_wall_clock_due(long now, long previous, long intervalTicks, byte force);
+
+    internal static int PowerOwnershipOriginal(bool managed, int applied, int original, int current, bool autonomousEpp)
+    {
+        RequireRuntimePolicy();
+        return spanky_ai_power_ownership_original((byte)(managed ? 1 : 0), applied, original, current, (byte)(autonomousEpp ? 1 : 0));
+    }
+
+    internal static bool PowerObservedModeCommit(bool changed, bool confirmed, bool samePlan)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_power_observed_mode_commit((byte)(changed ? 1 : 0), (byte)(confirmed ? 1 : 0), (byte)(samePlan ? 1 : 0)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool PowerMutationDue(bool eppKnown, int currentEpp, int desiredEpp, bool eppEnabled,
+        bool boostKnown, int currentBoost, int desiredBoost, bool boostSuppressed)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_power_mutation_due((byte)(eppKnown ? 1 : 0), currentEpp, desiredEpp, (byte)(eppEnabled ? 1 : 0),
+            (byte)(boostKnown ? 1 : 0), currentBoost, desiredBoost, (byte)(boostSuppressed ? 1 : 0)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool PowerRefreshDue(long previous, long now, long frequency, TimeSpan interval)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return true;
+        try { return spanky_ai_power_refresh_due(previous, now, frequency, interval.Ticks) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return true; }
+        catch (DllNotFoundException) { _available = false; return true; }
+        catch (BadImageFormatException) { _available = false; return true; }
+    }
+
+    internal static bool PowerWallClockDue(DateTime now, DateTime previous, TimeSpan interval, bool force = false)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return true;
+        try { return spanky_ai_power_wall_clock_due(now.Ticks, previous.Ticks, interval.Ticks, (byte)(force ? 1 : 0)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return true; }
+        catch (DllNotFoundException) { _available = false; return true; }
+        catch (BadImageFormatException) { _available = false; return true; }
+    }
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern uint spanky_native_version();
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_window_median_mad(
+        [In] double[] fixedWork, [In] double[] foregroundCpu, uint count, [Out] double[] output);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_aba_decision(
+        [In] double[] input, nuint inputLength, uint countA, uint countB, uint countR, out double improvement);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_aba_statistics(
+        [In] double[] input, uint countA, uint countB, uint countR, [Out] double[] output);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_classify_workload(
+        byte gameActive, byte realIdle,
+        [MarshalAs(UnmanagedType.LPWStr)] string? foreground,
+        [MarshalAs(UnmanagedType.LPWStr)] string? topCpuProcess,
+        double topCpuPercent, double totalLoadPercent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_workload_flags(int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_allows_measured_trial(
+        int phase, byte allowBackgroundMutation, int confidence,
+        byte realIdle, byte gameActive, int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_quiet_sample_admissible(
+        byte gameActive, byte realIdle, double loadPercent, int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_quiet_window_stable(
+        [In] long[] ticks, [In] byte[] kinds, [In] double[] loads, uint count);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_quiet_window_median(
+        [In] double[] loads, uint count, out double median);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_quiet_append_decision(
+        [In] long[] ticks, [In] byte[] kinds, [In] double[] loads, uint count,
+        byte comparable, long newTicks, byte newKind, double newLoad);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_published_eligible(
+        int workload, int confidence, byte realIdle, byte gameActive,
+        double loadPercent, double selfPressure);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_trusted_overhead(
+        byte healthPresent, byte enabled, long healthTicks, long nowTicks,
+        double processCpuPercent, double workingSetMb, double managedMemoryMb,
+        double pressureScore, int threads, int handles, int maintenanceIntervalSeconds,
+        [MarshalAs(UnmanagedType.LPWStr)] string? state);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_decision_compute(
+        int workload, byte realIdle, byte gameActive, double loadPercent,
+        long nowTicks, byte nowKind, byte healthPresent, long healthTicks, byte healthKind,
+        double healthPressure, int healthInterval, byte requireFreshSelfHealth, byte trustedOverhead,
+        out int confidence, out int interval, out byte allow,
+        out double roundedLoad, out double roundedPressure, out byte reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_engine2_evaluate(
+        byte contextPresent, long contextTicks, byte contextKind, int workload,
+        byte realIdle, byte gameActive, double loadPercent, double selfPressure,
+        int maintenanceIntervalSeconds, int confidence, byte allowBackgroundMutation,
+        long nowTicks, byte nowKind, byte experimentActive,
+        out int phase, out int confidenceOut, out int intervalOut, out byte reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_get_active_power_scheme(out Guid guid);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_active_power_scheme_name_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_directory_usage_utf8(
+        string root, nint cancel, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_set_active_power_scheme(ref Guid guid);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_read_ac_power_value_index(
+        ref Guid scheme, ref Guid subgroup, ref Guid setting, out uint value);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_change_service_start_type(string name, uint startType, out int error);
@@ -26,8 +311,2955 @@ public static class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_query_service_start_type(string name, out uint startType, out int error);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_query_service_state(string name, out uint state);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_set_intel_bluetooth_device_state(string instanceId, uint enable);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_present_devices_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_disconnected_usb_hid_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_remove_disconnected_usb_hid_device(string instanceId);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_driver_inventory_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_device_inventory_utf8(string deviceClass, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_service_registry_utf8(string service, uint fields, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_pnp_coverage_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_service_status_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_service_dependents_status_utf8(
+        [MarshalAs(UnmanagedType.LPWStr)] string serviceName, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_service_config_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_driver_status_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_fixed_volume_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_fixed_volume_metadata_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_physical_disk_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_smbios_memory_inventory_utf8(nint buffer, uint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_network_adapter_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_net_adapter_cim_utf8(string description, string name, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_system_restore_records_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_optional_feature_states_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_memory_compression_state();
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_is_cim_namespace_available(string namespacePath);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_disabled_bindings_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_nic_link_settings_utf8(string adapterName, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_get_nic_media_connect_state(string adapterName);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_nic_advanced_properties_utf8(string adapterName, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_find_hid_controller_path_utf8(ushort vendorId, ushort productId, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_lianli_read_fan_rpms(nint handle, [Out] int[] rpms, out uint detailA, out uint detailB);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_read_nvml_utilization(out uint gpuPercent);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_read_nvml_temperature(out uint celsius);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void spanky_shutdown_nvml();
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_wmi_events_start(string scope, string query, nint indication);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_wmi_events_stop();
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_wmi_events_last_status();
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_authenticode_verify(
+        string path, [Out] byte[] signer, nuint signerCapacity, out int status);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_probe_file_signed(string path);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_get_file_metadata(
+        string path, out long length, out ulong creation100ns, out ulong lastWrite100ns,
+        out ulong identity, out uint status);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_mtu_adapter_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_get_interface_mtus(uint interfaceIndex, ushort family, out uint mtu);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_ipv4_df_echo(uint destinationAddress, ushort payloadBytes, uint timeoutMs);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_set_interface_mtu(uint interfaceIndex, ushort family, uint mtu);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_process_snapshot_utf8(nint buffer, nuint capacity, int includeCounters);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_named_process_aggregate_utf8(
+        nint buffer, nuint capacity, nint names, nuint nameCapacity, int includeCounters);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_named_process_ids_utf8(
+        nint buffer, nuint capacity, nint names, nuint nameCapacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_try_read_service_registry_string(SafeRegistryHandle key, string valueName, [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 3)] char[] output, uint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_try_read_driver_registry_dword(SafeRegistryHandle key, string valueName, out int value);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_current_process_cpu_ticks(out long ticks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_process_cpu_time(nint handle, out ulong ticks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_current_process_handle_count(out int count);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_current_process_working_set(out long bytes);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_physical_memory(out ulong total, out ulong available);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_memory_status(
+        out ulong total, out ulong available, out uint loadPercent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_ntfs_trim_state(out int enabled);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_system_identity_utf8(nint buffer, uint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_memory_state(
+        out int largeSystemCache, out int prioritySeparation, out int automaticPagefile,
+        out int hasAutomaticPagefile, out ulong total, out ulong available);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_try_read_pagefile_usage(
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2)] char[] output,
+        uint capacity, out uint length);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_automatic_managed_pagefile(out int value);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_system_power_status(out byte batteryFlag);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_system_times(out ulong idle, out ulong kernel, out ulong user);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_foreground_window_identity(out nint window, out uint processId);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_last_input_tick(out uint tick);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_cpu_set_counts(out int count, out int groups, out int efficiencies);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_create_high_resolution_waitable_timer(out nint timer);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_set_waitable_timer(nint timer, ref long dueTime);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_wait_waitable_timer(nint timer, uint timeoutMs);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_close_waitable_timer(nint timer);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nuint spanky_try_read_logical_cpu_peak(ref byte name, nuint capacity, out double percent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_disk_pdh(out double busyPercent, out double latencySeconds);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void spanky_dispose_disk_pdh();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_gpu_pdh(out double percent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void spanky_dispose_gpu_pdh();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void spanky_dispose_logical_cpu_pdh();
+
+    internal static bool TryReadCpuSetCounts(out int count, out int groups, out int efficiencies)
+    {
+        count = groups = efficiencies = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_cpu_set_counts(out count, out groups, out efficiencies) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadLogicalCpuPeak(out double percent, out string logicalProcessor)
+    {
+        percent = 0;
+        logicalProcessor = string.Empty;
+        if (!IsAvailable) return false;
+        try
+        {
+            Span<byte> buffer = stackalloc byte[64];
+            nuint required = spanky_try_read_logical_cpu_peak(ref MemoryMarshal.GetReference(buffer),
+                (nuint)buffer.Length, out double value);
+            if (required is < 2 or > 64 || buffer[(int)required - 1] != 0 ||
+                !double.IsFinite(value) || value is < 0 or > 100) return false;
+            logicalProcessor = Encoding.UTF8.GetString(buffer[..((int)required - 1)]);
+            percent = value;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadLocalPrinterUsage(out int localQueues, out int pendingJobs)
+    {
+        localQueues = pendingJobs = 0;
+        if (!IsAvailable) return false;
+        try
+        {
+            return spanky_try_read_local_printer_usage(out localQueues, out pendingJobs) != 0 &&
+                localQueues >= 0 && pendingJobs >= 0;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadDiskPdh(out double busyPercent, out double? latencySeconds)
+    {
+        busyPercent = 0;
+        latencySeconds = null;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_disk_pdh(out double busy, out double latency) == 0 ||
+                !double.IsFinite(busy))
+                return false;
+            busyPercent = busy;
+            if (double.IsFinite(latency) && latency >= 0)
+                latencySeconds = latency;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static void DisposeDiskPdh()
+    {
+        if (!IsAvailable) return;
+        try { spanky_dispose_disk_pdh(); }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { _available = false; }
+        catch (BadImageFormatException) { _available = false; }
+    }
+
+    internal static bool TryReadGpuPdh(out double percent)
+    {
+        percent = 0;
+        if (!IsAvailable) return false;
+        try
+        {
+            return spanky_try_read_gpu_pdh(out percent) != 0 &&
+                double.IsFinite(percent) && percent is >= 0 and <= 100;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static void DisposeGpuPdh()
+    {
+        if (!IsAvailable) return;
+        try { spanky_dispose_gpu_pdh(); }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { _available = false; }
+        catch (BadImageFormatException) { _available = false; }
+    }
+
+    internal static void DisposeLogicalCpuPdh()
+    {
+        if (!IsAvailable) return;
+        try { spanky_dispose_logical_cpu_pdh(); }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { _available = false; }
+        catch (BadImageFormatException) { _available = false; }
+    }
+
+    internal static bool TryCreateHighResolutionWaitableTimer(out nint timer)
+    {
+        timer = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_create_high_resolution_waitable_timer(out timer) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+    internal static bool TrySetWaitableTimer(nint timer, ref long dueTime) =>
+        IsAvailable && spanky_try_set_waitable_timer(timer, ref dueTime) != 0;
+    internal static bool TryWaitWaitableTimer(nint timer, uint timeoutMs) =>
+        IsAvailable && spanky_wait_waitable_timer(timer, timeoutMs) != 0;
+    internal static bool TryCloseWaitableTimer(nint timer) =>
+        IsAvailable && spanky_close_waitable_timer(timer) != 0;
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern double spanky_ai_sample_cpu(byte warmed, ulong idle, ulong previousIdle,
+        ulong total, ulong previousTotal);
+
+    internal static double SampleCpu(bool warmed, ulong idle, ulong previousIdle, ulong total, ulong previousTotal)
+    {
+        RequireRuntimePolicy();
+        return spanky_ai_sample_cpu((byte)(warmed ? 1 : 0), idle, previousIdle, total, previousTotal);
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern double spanky_ai_process_cpu(long deltaTicks, long elapsedTicks, int processors);
+
+    internal static double ProcessCpu(long deltaTicks, long elapsedTicks, int processors)
+    {
+        RequireRuntimePolicy();
+        return spanky_ai_process_cpu(deltaTicks, elapsedTicks, processors);
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_sample_coverage(byte warmed, byte cpuReadable, byte memoryReadable,
+        byte memoryValid, byte accumulatorValid, double cpu, double total);
+
+    internal static int SampleCoverage(bool warmed, bool cpuReadable, bool memoryReadable,
+        bool memoryValid, bool accumulatorValid, double cpu, double total)
+    {
+        RequireRuntimePolicy();
+        return RuntimePolicyResult(spanky_ai_sample_coverage((byte)(warmed ? 1 : 0),
+            (byte)(cpuReadable ? 1 : 0), (byte)(memoryReadable ? 1 : 0),
+            (byte)(memoryValid ? 1 : 0), (byte)(accumulatorValid ? 1 : 0), cpu, total));
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_sample_cpu_comparable(byte previousReadable,
+        long previousTicks, long nowTicks, ulong previousTotal, ulong total, ulong previousIdle, ulong idle);
+
+    internal static bool SampleCpuComparable(bool previousReadable, long previousTicks, long nowTicks,
+        ulong previousTotal, ulong total, ulong previousIdle, ulong idle)
+    {
+        RequireRuntimePolicy();
+        return RuntimePolicyResult(spanky_ai_sample_cpu_comparable((byte)(previousReadable ? 1 : 0),
+            previousTicks, nowTicks, previousTotal, total, previousIdle, idle)) == 1;
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_sample_used_memory_mb(ulong totalBytes, ulong availableBytes,
+        out double usedMemoryMb);
+
+    internal static bool TrySampleUsedMemoryMb(ulong totalBytes, ulong availableBytes, out double usedMemoryMb)
+    {
+        RequireRuntimePolicy();
+        return RuntimePolicyResult(spanky_ai_sample_used_memory_mb(totalBytes, availableBytes,
+            out usedMemoryMb)) == 1;
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_sample_temperature(long nowTicks, long updatedTicks,
+        byte temperaturePresent, double temperature, out double value);
+
+    internal static bool TrySampleFreshTemperature(long nowTicks, long updatedTicks,
+        bool temperaturePresent, double temperature, out double value)
+    {
+        RequireRuntimePolicy();
+        return RuntimePolicyResult(spanky_ai_sample_temperature(nowTicks, updatedTicks,
+            (byte)(temperaturePresent ? 1 : 0), temperature, out value)) == 1;
+    }
+
+    internal const uint ReasonTableCandidateDeferral = 0;
+    internal const uint ReasonTablePerformance = 1;
+    internal const uint ReasonTableCoverage = 2;
+    private const uint ReasonMaxText = 1_048_576;
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_reason_text(uint table, int code,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 3)] char[]? output,
+        uint capacity, out uint length);
+
+    // The code decides the wording; an unavailable core is reported by the
+    // caller's own fail-closed literal, never by an empty reason.
+    internal static bool TryAiReasonText(uint table, int code, out string text)
+    {
+        text = string.Empty;
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try
+        {
+            if (spanky_ai_reason_text(table, code, null, 0, out uint length) != 1 ||
+                length > ReasonMaxText)
+                return false;
+            if (length == 0) return true;
+            var buffer = new char[(int)length];
+            if (spanky_ai_reason_text(table, code, buffer, length, out uint written) != 1 ||
+                written != length)
+                return false;
+            text = new string(buffer);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_fixed_work(out uint output);
+
+    internal static void RunFixedWork()
+    {
+        RequireRuntimePolicy();
+        if (spanky_ai_fixed_work(out _) != 1)
+            throw new InvalidOperationException("NativeCore fixed-work measurement unavailable.");
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_evidence(uint query,
+        [MarshalAs(UnmanagedType.LPWStr)] string? value, int length);
+
+    internal static int EppEvidence(uint query, string? value)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return query == 2 ? 86400 : 0;
+        try { return RuntimePolicyResult(spanky_ai_epp_evidence(query, value, value?.Length ?? -1)); }
+        catch (EntryPointNotFoundException) { _available = false; return query == 2 ? 86400 : 0; }
+        catch (DllNotFoundException) { _available = false; return query == 2 ? 86400 : 0; }
+        catch (BadImageFormatException) { _available = false; return query == 2 ? 86400 : 0; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_timing(uint query, long previous, long now, long frequency);
+
+    internal static bool EppTiming(uint query, long previous, long now, long frequency)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return query == 0;
+        try { return RuntimePolicyResult(spanky_ai_epp_timing(query, previous, now, frequency)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return query == 0; }
+        catch (DllNotFoundException) { _available = false; return query == 0; }
+        catch (BadImageFormatException) { _available = false; return query == 0; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_activate(byte statistical, byte thermal, byte persisted);
+
+    internal static bool EppActivate(bool statistical, bool thermal, bool persisted)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_epp_activate((byte)(statistical ? 1 : 0),
+            (byte)(thermal ? 1 : 0), (byte)(persisted ? 1 : 0)) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_thermal(double baseline, double candidate, double reference);
+
+    internal static bool EppThermal(double baseline, double candidate, double reference)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_epp_thermal(baseline, candidate, reference) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_time(uint query, long checkedTicks, long nowTicks,
+        [MarshalAs(UnmanagedType.LPWStr)] string? evidence, int evidenceLength);
+
+    private static bool EppTimeResult(int result) => result == -3
+        ? throw new ArgumentOutOfRangeException("nowUtc", "The evidence deadline exceeds DateTime.MaxValue.")
+        : RuntimePolicyResult(result) == 1;
+
+    internal static bool EppTime(uint query, DateTime checkedUtc, DateTime nowUtc, string? evidence = null)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return query == 1;
+        try { return EppTimeResult(spanky_ai_epp_time(query, checkedUtc.Ticks, nowUtc.Ticks,
+            evidence, evidence?.Length ?? -1)); }
+        catch (EntryPointNotFoundException) { _available = false; return query == 1; }
+        catch (DllNotFoundException) { _available = false; return query == 1; }
+        catch (BadImageFormatException) { _available = false; return query == 1; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_early_abort(
+        [MarshalAs(UnmanagedType.LPWStr)] string phase, int phaseLength,
+        int baseline, int candidate, int reference,
+        [MarshalAs(UnmanagedType.LPWStr)] string reason, int reasonLength);
+
+    internal static bool EppEarlyAbort(string phase, int baseline, int candidate, int reference, string reason)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_epp_early_abort(phase, phase.Length,
+            baseline, candidate, reference, reason, reason.Length) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EppApproval
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Plan;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? CurrentPlan;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Cpu;
+        public int PlanLength, CurrentPlanLength, CpuLength, Epp, Build, CurrentBuild;
+        public long CheckedTicks, NowTicks;
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_approval(ref EppApproval state);
+
+    internal static bool EppApprovalPrerequisites(string? plan, string? currentPlan, string? cpu,
+        int epp, int build, int currentBuild, DateTime checkedUtc, DateTime nowUtc)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        var state = new EppApproval
+        {
+            Plan = plan, PlanLength = plan?.Length ?? -1,
+            CurrentPlan = currentPlan, CurrentPlanLength = currentPlan?.Length ?? -1,
+            Cpu = cpu, CpuLength = cpu?.Length ?? -1, Epp = epp, Build = build, CurrentBuild = currentBuild,
+            CheckedTicks = checkedUtc.Ticks, NowTicks = nowUtc.Ticks
+        };
+        try { return EppTimeResult(spanky_ai_epp_approval(ref state)); }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_identity(
+        [MarshalAs(UnmanagedType.LPWStr)] string? cpu, int cpuLength,
+        [MarshalAs(UnmanagedType.LPWStr)] string? current, int currentLength,
+        [MarshalAs(UnmanagedType.LPWStr)] string? evidence, int evidenceLength);
+
+    internal static bool EppIdentityVerified(string? cpu, string? current, string? evidence)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_epp_identity(cpu, cpu?.Length ?? -1,
+            current, current?.Length ?? -1, evidence, evidence?.Length ?? -1) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_preflight(in AiPerformanceEvidence first, byte firstKind,
+        in AiPerformanceEvidence second, byte secondKind, byte monotonic);
+
+    internal static bool EppPreflight(AiSystemPerformanceSample first, AiSystemPerformanceSample second, bool monotonic)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try
+        {
+            var a = PerformanceEvidence(first);
+            var b = PerformanceEvidence(second);
+            return EppTimeResult(spanky_ai_epp_preflight(in a, (byte)first.Utc.Kind,
+                in b, (byte)second.Utc.Kind, (byte)(monotonic ? 1 : 0)));
+        }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_opportunity_timing(uint query, long first, long now, long frequency,
+        byte desired, byte actual, byte firstKind, byte nowKind);
+
+    internal static bool EppOpportunityTiming(uint query, long first, long now, long frequency,
+        bool desired = true, bool actual = true, byte firstKind = 0, byte nowKind = 0)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
+        try { return spanky_ai_epp_opportunity_timing(query, first, now, frequency,
+            (byte)(desired ? 1 : 0), (byte)(actual ? 1 : 0), firstKind, nowKind) == 1; }
+        catch (EntryPointNotFoundException) { _available = false; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long spanky_ai_epp_preflight_deadline(long current, long frequency, long delayTicks);
+
+    internal static long EppPreflightDeadline(long current, long frequency, TimeSpan delay)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return long.MaxValue;
+        try { return spanky_ai_epp_preflight_deadline(current, frequency, delay.Ticks); }
+        catch (EntryPointNotFoundException) { _available = false; return long.MaxValue; }
+        catch (DllNotFoundException) { _available = false; return long.MaxValue; }
+        catch (BadImageFormatException) { _available = false; return long.MaxValue; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_preflight_delay(byte valid, double cpu,
+        [MarshalAs(UnmanagedType.LPWStr)] string reason, int reasonLength);
+
+    internal static int EppPreflightRetryDelay(AiSystemPerformanceSample sample)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return 60;
+        try
+        {
+            int result = spanky_ai_epp_preflight_delay((byte)(sample.Valid ? 1 : 0), sample.CpuPercent,
+                sample.Reason, sample.Reason?.Length ?? -1);
+            return result == 5 ? 5 : 60;
+        }
+        catch (EntryPointNotFoundException) { _available = false; return 60; }
+        catch (DllNotFoundException) { _available = false; return 60; }
+        catch (BadImageFormatException) { _available = false; return 60; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_opportunity(uint query, uint flags, double cpu, double temperature);
+
+    internal static int EppOpportunity(uint query, bool enabled, bool balanced, bool gameActive, bool realIdle,
+        double cpu, double? temperature, bool scheme, bool stable, bool cooldown, bool trial)
+    {
+        if (!IsAvailable || Version < RuntimePolicyAbi) return -1;
+        uint flags = (enabled ? 1u : 0) | (balanced ? 2u : 0) | (gameActive ? 4u : 0) | (realIdle ? 8u : 0) |
+            (scheme ? 16u : 0) | (stable ? 32u : 0) | (cooldown ? 64u : 0) | (trial ? 128u : 0) | (temperature.HasValue ? 256u : 0);
+        try { return spanky_ai_epp_opportunity(query, flags, cpu, temperature ?? 0); }
+        catch (EntryPointNotFoundException) { _available = false; return -1; }
+        catch (DllNotFoundException) { _available = false; return -1; }
+        catch (BadImageFormatException) { _available = false; return -1; }
+    }
+
+    private const uint PerformanceAbi = 0x000D0C00;
+    private const int PerformanceMaxSamples = 4096;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AiPerformanceEvidence
+    {
+        public long Ticks;
+        public double Cpu;
+        public double Memory;
+        public double Delay;
+        public double FixedWork;
+        public double Foreground;
+        public double Temperature;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Workload;
+        public uint WorkloadLength;
+        public byte Valid;
+        public byte TemperaturePresent;
+    }
+
+    private static AiPerformanceEvidence PerformanceEvidence(AiSystemPerformanceSample sample) => new()
+    {
+        Ticks = sample.Utc.Ticks,
+        Cpu = sample.CpuPercent,
+        Memory = sample.UsedMemoryMb,
+        Delay = sample.SchedulerDelayMs,
+        FixedWork = sample.FixedWorkMs,
+        Foreground = sample.WorkloadCpuPercent,
+        Temperature = sample.TemperatureC ?? 0,
+        Workload = sample.WorkloadKey,
+        WorkloadLength = (uint)(sample.WorkloadKey?.Length ?? 0),
+        Valid = (byte)(sample.Valid ? 1 : 0),
+        TemperaturePresent = (byte)(sample.TemperatureC.HasValue ? 1 : 0)
+    };
+
+    private static AiPerformanceEvidence[] PerformanceEvidence(IReadOnlyList<AiSystemPerformanceSample> samples)
+    {
+        var evidence = new AiPerformanceEvidence[samples.Count];
+        for (int i = 0; i < evidence.Length; i++)
+            evidence[i] = PerformanceEvidence(samples[i]);
+        return evidence;
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_sample_blocker(in AiPerformanceEvidence sample);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_window_blocker([In] AiPerformanceEvidence[] window, uint count);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_window_noisy([In] AiPerformanceEvidence[] window, uint count);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_window_median(
+        [In] AiPerformanceEvidence[] window, uint count, uint metric, out double median);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_median([In] double[] values, uint count, out double median);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_performance_compare(
+        [In] AiPerformanceEvidence[] baseline, uint baselineCount,
+        [In] AiPerformanceEvidence[] candidate, uint candidateCount,
+        [In] AiPerformanceEvidence[] reference, uint referenceCount, out double improvement);
+
+    internal static bool TryAiPerformanceSampleBlocker(AiSystemPerformanceSample sample, out int reason)
+    {
+        reason = -1;
+        if (!IsAvailable || Version < PerformanceAbi) return false;
+        try
+        {
+            var evidence = PerformanceEvidence(sample);
+            reason = spanky_ai_performance_sample_blocker(in evidence);
+            return reason is >= 0 and <= 6;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPerformanceWindowBlocker(IReadOnlyList<AiSystemPerformanceSample> window, out int reason)
+    {
+        reason = -1;
+        if (!IsAvailable || Version < PerformanceAbi || window.Count > PerformanceMaxSamples) return false;
+        try
+        {
+            reason = spanky_ai_performance_window_blocker(PerformanceEvidence(window), (uint)window.Count);
+            return reason == 0 || reason is >= 10 and <= 14;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPerformanceWindowNoisy(IReadOnlyList<AiSystemPerformanceSample> window, out bool noisy)
+    {
+        noisy = true;
+        if (!IsAvailable || Version < PerformanceAbi || window.Count > PerformanceMaxSamples) return false;
+        try
+        {
+            int result = spanky_ai_performance_window_noisy(PerformanceEvidence(window), (uint)window.Count);
+            if (result is not (0 or 1)) return false;
+            noisy = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPerformanceWindowMedian(
+        IReadOnlyList<AiSystemPerformanceSample> window, AiSystemPerformancePolicy.WindowMetric metric, out double median)
+    {
+        median = double.NaN;
+        if (!IsAvailable || Version < PerformanceAbi || window.Count > PerformanceMaxSamples) return false;
+        try
+        {
+            return spanky_ai_performance_window_median(
+                PerformanceEvidence(window), (uint)window.Count, (uint)metric, out median) == 1;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPerformanceMedian(double[] values, out double median)
+    {
+        median = double.NaN;
+        if (!IsAvailable || Version < PerformanceAbi || values.Length > PerformanceMaxSamples) return false;
+        try { return spanky_ai_performance_median(values, (uint)values.Length, out median) == 1; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPerformanceCompare(
+        IReadOnlyList<AiSystemPerformanceSample> baseline, IReadOnlyList<AiSystemPerformanceSample> candidate,
+        IReadOnlyList<AiSystemPerformanceSample> reference, out int reason, out double improvement)
+    {
+        reason = -1;
+        improvement = 0;
+        if (!IsAvailable || Version < PerformanceAbi || baseline.Count > PerformanceMaxSamples ||
+            candidate.Count > PerformanceMaxSamples || reference.Count > PerformanceMaxSamples) return false;
+        try
+        {
+            reason = spanky_ai_performance_compare(
+                PerformanceEvidence(baseline), (uint)baseline.Count,
+                PerformanceEvidence(candidate), (uint)candidate.Count,
+                PerformanceEvidence(reference), (uint)reference.Count, out improvement);
+            return reason == 0 || reason is >= 10 and <= 16 or >= 21 and <= 30;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiWindowMedianMad(
+        double[] fixedWork, double[] foregroundCpu, out double[] statistics)
+    {
+        statistics = Array.Empty<double>();
+        if (!IsAvailable || fixedWork.Length is < 1 or > 32 || foregroundCpu.Length != fixedWork.Length)
+            return false;
+        try
+        {
+            var result = new double[4];
+            if (spanky_ai_window_median_mad(fixedWork, foregroundCpu, (uint)fixedWork.Length, result) == 0)
+                return false;
+            foreach (double value in result)
+                if (!double.IsFinite(value)) return false;
+            statistics = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiAbaDecision(double[] input, int countA, int countB, int countR,
+        out int reason, out double improvement)
+    {
+        reason = 0; improvement = 0;
+        if (countA is < 1 or > 32 || countB is < 1 or > 32 || countR is < 1 or > 32 ||
+            input.Length != (countA + countB + countR) * 6 || !IsAvailable) return false;
+        try
+        {
+            int code = spanky_ai_aba_decision(input, (nuint)input.Length, (uint)countA, (uint)countB, (uint)countR, out double gain);
+            if (code is < 1 or > 12 || !double.IsFinite(gain) ||
+                (code == 12 ? gain is < 10 or > 100 : gain != 0)) return false;
+            reason = code; improvement = gain; return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiAbaStatistics(double[] input, int countA, int countB, int countR,
+        out double[] statistics)
+    {
+        statistics = Array.Empty<double>();
+        if (countA is < 1 or > 32 || countB is < 1 or > 32 || countR is < 1 or > 32 ||
+            input.Length != (countA + countB + countR) * 6 || !IsAvailable)
+            return false;
+        try
+        {
+            var result = new double[36];
+            if (spanky_ai_aba_statistics(input, (uint)countA, (uint)countB, (uint)countR, result) == 0)
+                return false;
+            foreach (double value in result)
+                if (!double.IsFinite(value)) return false;
+            statistics = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Batch 1 AI decision core (ABI 0x000D0900). NativeCore-only: every wrapper
+    // fails closed so facades never fall back to managed decision logic.
+    private const uint AiDecisionAbi = 0x000D0900;
+
+    internal static bool TryAiClassifyWorkload(
+        bool gameActive, bool realIdle, string? foreground, string? topCpuProcess,
+        double topCpuPercent, double totalLoadPercent, out int workload)
+    {
+        workload = 0;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_classify_workload(
+                (byte)(gameActive ? 1 : 0), (byte)(realIdle ? 1 : 0),
+                foreground, topCpuProcess, topCpuPercent, totalLoadPercent);
+            if (result is < 0 or > 4) return false;
+            workload = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiWorkloadFlags(int workload, out int flags)
+    {
+        flags = 0;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_workload_flags(workload);
+            if (result is < 0 or > 7) return false;
+            flags = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiAllowsMeasuredTrial(
+        int phase, bool allowBackgroundMutation, int confidence,
+        bool realIdle, bool gameActive, int workload, out bool allowed)
+    {
+        allowed = false;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_allows_measured_trial(
+                phase, (byte)(allowBackgroundMutation ? 1 : 0), confidence,
+                (byte)(realIdle ? 1 : 0), (byte)(gameActive ? 1 : 0), workload);
+            if (result is < 0 or > 1) return false;
+            allowed = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiQuietSampleAdmissible(
+        bool gameActive, bool realIdle, double loadPercent, int workload, out bool admissible)
+    {
+        admissible = false;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_quiet_sample_admissible(
+                (byte)(gameActive ? 1 : 0), (byte)(realIdle ? 1 : 0), loadPercent, workload);
+            if (result is < 0 or > 1) return false;
+            admissible = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiQuietWindowStable(
+        long[] ticks, byte[] kinds, double[] loads, int count, out bool stable)
+    {
+        stable = false;
+        if (count is < 0 or > 4096 || ticks.Length != count ||
+            kinds.Length != count || loads.Length != count ||
+            !IsAvailable || Version < AiDecisionAbi)
+            return false;
+        try
+        {
+            int result = spanky_ai_quiet_window_stable(ticks, kinds, loads, (uint)count);
+            if (result is < 0 or > 1) return false;
+            stable = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiQuietWindowMedian(double[] loads, int count, out double median)
+    {
+        median = double.NaN;
+        if (count is < 0 or > 4096 || loads.Length != count ||
+            !IsAvailable || Version < AiDecisionAbi)
+            return false;
+        try
+        {
+            if (spanky_ai_quiet_window_median(loads, (uint)count, out double value) != 0)
+                return false;
+            median = value;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiQuietAppendDecision(
+        long[] ticks, byte[] kinds, double[] loads, int count,
+        bool comparable, long newTicks, byte newKind, double newLoad, out int action)
+    {
+        action = 0;
+        if (count is < 0 or > 4096 || ticks.Length != count ||
+            kinds.Length != count || loads.Length != count ||
+            !IsAvailable || Version < AiDecisionAbi)
+            return false;
+        try
+        {
+            int result = spanky_ai_quiet_append_decision(
+                ticks, kinds, loads, (uint)count, (byte)(comparable ? 1 : 0),
+                newTicks, newKind, newLoad);
+            if (result is < 0 or > 3) return false;
+            action = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPublishedEligible(
+        int workload, int confidence, bool realIdle, bool gameActive,
+        double loadPercent, double selfPressure, out bool eligible)
+    {
+        eligible = false;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_published_eligible(
+                workload, confidence, (byte)(realIdle ? 1 : 0), (byte)(gameActive ? 1 : 0),
+                loadPercent, selfPressure);
+            if (result is < 0 or > 1) return false;
+            eligible = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiTrustedOverhead(
+        bool healthPresent, bool enabled, long healthTicks, long nowTicks,
+        double processCpuPercent, double workingSetMb, double managedMemoryMb,
+        double pressureScore, int threads, int handles, int maintenanceIntervalSeconds,
+        string? state, out bool trusted)
+    {
+        trusted = false;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            int result = spanky_ai_trusted_overhead(
+                (byte)(healthPresent ? 1 : 0), (byte)(enabled ? 1 : 0),
+                healthTicks, nowTicks, processCpuPercent, workingSetMb, managedMemoryMb,
+                pressureScore, threads, handles, maintenanceIntervalSeconds, state);
+            if (result is < 0 or > 1) return false;
+            trusted = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiDecisionCompute(
+        int workload, bool realIdle, bool gameActive, double loadPercent,
+        long nowTicks, byte nowKind, bool healthPresent, long healthTicks, byte healthKind,
+        double healthPressure, int healthInterval, bool requireFreshSelfHealth, bool trustedOverhead,
+        out int confidence, out int interval, out bool allow,
+        out double roundedLoad, out double roundedPressure, out int reason)
+    {
+        confidence = 0; interval = 60; allow = false;
+        roundedLoad = -1; roundedPressure = 0; reason = 20;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            if (spanky_ai_decision_compute(
+                    workload, (byte)(realIdle ? 1 : 0), (byte)(gameActive ? 1 : 0), loadPercent,
+                    nowTicks, nowKind, (byte)(healthPresent ? 1 : 0), healthTicks, healthKind,
+                    healthPressure, healthInterval, (byte)(requireFreshSelfHealth ? 1 : 0),
+                    (byte)(trustedOverhead ? 1 : 0),
+                    out int conf, out int intv, out byte allowByte,
+                    out double load, out double pressure, out byte reasonCode) != 0)
+                return false;
+            if (conf is < 0 or > 100 || intv is < 45 or > 240 || reasonCode > 20)
+                return false;
+            confidence = conf; interval = intv; allow = allowByte != 0;
+            roundedLoad = load; roundedPressure = pressure; reason = reasonCode;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiEngine2Evaluate(
+        bool contextPresent, long contextTicks, byte contextKind, int workload,
+        bool realIdle, bool gameActive, double loadPercent, double selfPressure,
+        int maintenanceIntervalSeconds, int confidence, bool allowBackgroundMutation,
+        long nowTicks, byte nowKind, bool experimentActive,
+        out int phase, out int decisionConfidence, out int nextObservationSeconds, out int reason)
+    {
+        phase = 0; decisionConfidence = 0; nextObservationSeconds = 60; reason = 20;
+        if (!IsAvailable || Version < AiDecisionAbi) return false;
+        try
+        {
+            if (spanky_ai_engine2_evaluate(
+                    (byte)(contextPresent ? 1 : 0), contextTicks, contextKind, workload,
+                    (byte)(realIdle ? 1 : 0), (byte)(gameActive ? 1 : 0), loadPercent, selfPressure,
+                    maintenanceIntervalSeconds, confidence, (byte)(allowBackgroundMutation ? 1 : 0),
+                    nowTicks, nowKind, (byte)(experimentActive ? 1 : 0),
+                    out int phaseOut, out int confOut, out int intOut, out byte reasonCode) != 0)
+                return false;
+            if (phaseOut is < 0 or > 2 || confOut is < 0 or > 100 ||
+                intOut is < 45 or > 240 || (reasonCode > 20 && reasonCode != 255))
+                return false;
+            phase = phaseOut; decisionConfidence = confOut;
+            nextObservationSeconds = intOut; reason = reasonCode;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Stable reason codes shared with native ai_decision.rs. Code 255 means the
+    // consumer passes through its own producer reason (Engine 2 fallback only).
+    internal static string AiDecisionReasonText(int code) => code switch
+    {
+        0 => "stable",
+        1 => "interactive workload",
+        2 => "game active",
+        3 => "user activity",
+        4 => "high load",
+        5 => "self pressure",
+        6 => "unknown workload",
+        7 => "invalid load telemetry",
+        8 => "invalid decision timestamp",
+        9 => "current AI self telemetry unavailable",
+        10 => "stable background window",
+        11 => "rounded telemetry admission boundary",
+        12 => "stale decision context",
+        13 => "invalid decision metadata",
+        14 => "invalid system telemetry",
+        15 => "system pressure protected",
+        16 => "user activity protected",
+        17 => "foreground workload protected",
+        18 => "another experiment active",
+        19 => "stable measured trial window",
+        _ => "native decision core unavailable",
+    };
+
+    // Batch 3 AI decision core (ABI 0x000D0B00): fan/thermal + CPU load selection
+    // + AI Power Engine (telemetry evidence, idle admission, demand, transition
+    // votes, anti-oscillation hysteresis).
+    // NativeCore-only: every wrapper fails closed so facades never fall back to
+    // managed logic.
+    private const uint Batch3Abi = 0x000D0B00;
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_fan_bias_compute(
+        double temp, double predictedTemp10s, double power, double load,
+        double trend, double anomaly,
+        [MarshalAs(UnmanagedType.LPWStr)] string? gamePhase, double confidence, int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_fan_target_stabilize(
+        int currentAppliedRpm, int requestedRpm, double tempC,
+        double predictedTemp10s, double anomalyScore, double confidence, int workload);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_fan_rpm_try_average_active(
+        [In] int[]? rpms, uint count, out double average);
+
+    internal static bool TryAiFanBiasCompute(
+        double temp, double predictedTemp10s, double power, double load,
+        double trend, double anomaly, string? gamePhase, double confidence,
+        AiWorkloadClass workload, out int bias)
+    {
+        bias = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            bias = spanky_ai_fan_bias_compute(
+                temp, predictedTemp10s, power, load, trend, anomaly,
+                gamePhase, confidence, (int)workload);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiFanTargetStabilize(
+        int currentAppliedRpm, int requestedRpm, double? temperatureC,
+        double predictedTemp10s, double anomalyScore, double confidence,
+        AiWorkloadClass workload, out int stabilized)
+    {
+        stabilized = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            stabilized = spanky_ai_fan_target_stabilize(
+                currentAppliedRpm, requestedRpm, temperatureC ?? double.NaN,
+                predictedTemp10s, anomalyScore, confidence, (int)workload);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryFanRpmAverageActive(int[]? rpms, out double average)
+    {
+        average = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            uint count = (uint)(rpms?.Length ?? 0);
+            if (spanky_ai_fan_rpm_try_average_active(rpms, count, out average) == 1)
+                return true;
+            average = 0;
+            return false;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern double spanky_ai_cpu_load_select(double hardwarePercent, double processPercent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_cpu_load_try_select(
+        double hardwarePercent, double processPercent, byte representativeCoverage,
+        out double selectedPercent, out byte source);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern double spanky_ai_cpu_load_smooth(
+        double previousLoad, double rawLoad, byte previouslyInitialized,
+        byte previousSource, byte currentSource);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_cpu_load_is_valid(double value);
+
+    internal static bool TryAiCpuLoadSelect(double? hardwarePercent, double processPercent, out double selected)
+    {
+        selected = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            selected = spanky_ai_cpu_load_select(hardwarePercent ?? double.NaN, processPercent);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCpuLoadTrySelect(
+        double? hardwarePercent, double processPercent, bool representativeNativeCoverage,
+        out double selectedPercent, out AiCpuLoadSource source)
+    {
+        selectedPercent = 0;
+        source = AiCpuLoadSource.Unknown;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            int ok = spanky_ai_cpu_load_try_select(
+                hardwarePercent ?? double.NaN, processPercent,
+                (byte)(representativeNativeCoverage ? 1 : 0), out double sel, out byte src);
+            selectedPercent = sel;
+            source = (AiCpuLoadSource)src;
+            return ok == 1;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCpuLoadSmooth(
+        double previousLoad, double rawLoad, bool previouslyInitialized,
+        AiCpuLoadSource previousSource, AiCpuLoadSource currentSource, out double smoothed)
+    {
+        smoothed = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            smoothed = spanky_ai_cpu_load_smooth(
+                previousLoad, rawLoad, (byte)(previouslyInitialized ? 1 : 0),
+                (byte)previousSource, (byte)currentSource);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCpuLoadIsValid(double value, out bool valid)
+    {
+        valid = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            valid = spanky_ai_cpu_load_is_valid(value) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_power(double watts);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_clock(double mhz);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_confidence(double value);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_anomaly(double value);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_predicted_temperature(double value);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_usable_cpu_temperature(double value);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_adaptive_idle_is_real(double cpuPercent, byte userInputIdle);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_idle_allows_suggested(
+        byte preferIdle, int workload, double confidence, double anomalyScore,
+        double loadPercent, byte packagePowerPresent, double packagePowerW);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_has_performance_demand(
+        byte gameActive, double loadPercent, double packagePowerW, double clockMhz,
+        double anomalyScore, int workload, double confidence);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_should_thermal_guard(
+        byte gameActive, double predictedTemp10s, double loadPercent, double confidence);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_fallback_interactive_vote_gain(int workload, double cpuLoadPercent);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_performance_vote_gain(
+        byte performanceSignal, int workload, double confidence, double loadPercent, double packagePowerW);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_hysteresis_allow_idle_entry(
+        byte realIdle, byte aiSuggestedIdle, byte userInputIdle,
+        long lastIdleExitTicks, byte lastIdleExitKind, long nowTicks, byte nowKind);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_hysteresis_hold_performance(
+        long lastChangeTicks, byte lastChangeKind, long nowTicks, byte nowKind,
+        double cpuPercent, byte realIdle);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_power_hysteresis_hold_balanced(
+        long lastChangeTicks, byte lastChangeKind, long nowTicks, byte nowKind,
+        double cpuPercent, double rawCpuPercent, byte gameActive, byte urgentPerformance);
+
+    internal static bool TryAiPowerUsablePower(double? watts, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_power(watts ?? double.NaN) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerUsableClock(double? mhz, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_clock(mhz ?? double.NaN) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerUsableConfidence(double value, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_confidence(value) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerUsableAnomaly(double value, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_anomaly(value) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerUsablePredictedTemperature(double value, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_predicted_temperature(value) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerUsableCpuTemperature(double? value, out bool usable)
+    {
+        usable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try { usable = spanky_ai_power_usable_cpu_temperature(value ?? double.NaN) == 1; return true; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiAdaptiveIdleIsReal(double cpuPercent, bool userInputIdle, out bool realIdle)
+    {
+        realIdle = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            realIdle = spanky_ai_adaptive_idle_is_real(cpuPercent, (byte)(userInputIdle ? 1 : 0)) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerIdleAllowsSuggested(
+        bool preferIdle, AiWorkloadClass workload, double confidence, double anomalyScore,
+        double loadPercent, double? packagePowerW, out bool allowed)
+    {
+        allowed = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            allowed = spanky_ai_power_idle_allows_suggested(
+                (byte)(preferIdle ? 1 : 0), (int)workload, confidence, anomalyScore,
+                loadPercent, (byte)(packagePowerW.HasValue ? 1 : 0), packagePowerW ?? 0) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerHasPerformanceDemand(
+        bool gameActive, double loadPercent, double? packagePowerW, double? clockMHz,
+        double anomalyScore, AiWorkloadClass workload, double confidence, out bool demand)
+    {
+        demand = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            demand = spanky_ai_power_has_performance_demand(
+                (byte)(gameActive ? 1 : 0), loadPercent, packagePowerW ?? double.NaN,
+                clockMHz ?? double.NaN, anomalyScore, (int)workload, confidence) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerShouldThermalGuard(
+        bool gameActive, double predictedTemp10s, double loadPercent, double confidence, out bool guard)
+    {
+        guard = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            guard = spanky_ai_power_should_thermal_guard(
+                (byte)(gameActive ? 1 : 0), predictedTemp10s, loadPercent, confidence) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerFallbackInteractiveVoteGain(
+        AiWorkloadClass workload, double cpuLoadPercent, out int gain)
+    {
+        gain = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            gain = spanky_ai_power_fallback_interactive_vote_gain((int)workload, cpuLoadPercent);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerPerformanceVoteGain(
+        bool performanceSignal, AiWorkloadClass workload, double confidence,
+        double loadPercent, double? packagePowerW, out int gain)
+    {
+        gain = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            gain = spanky_ai_power_performance_vote_gain(
+                (byte)(performanceSignal ? 1 : 0), (int)workload, confidence,
+                loadPercent, packagePowerW ?? double.NaN);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerHysteresisAllowIdleEntry(
+        bool realIdle, bool aiSuggestedIdle, bool userInputIdle,
+        DateTime lastIdleExitUtc, DateTime nowUtc, out bool allow)
+    {
+        allow = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            allow = spanky_ai_power_hysteresis_allow_idle_entry(
+                (byte)(realIdle ? 1 : 0), (byte)(aiSuggestedIdle ? 1 : 0), (byte)(userInputIdle ? 1 : 0),
+                lastIdleExitUtc.Ticks, (byte)lastIdleExitUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerHysteresisHoldPerformance(
+        DateTime lastChangeUtc, DateTime nowUtc, double cpuPercent, bool realIdle, out bool hold)
+    {
+        hold = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            hold = spanky_ai_power_hysteresis_hold_performance(
+                lastChangeUtc.Ticks, (byte)lastChangeUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind,
+                cpuPercent, (byte)(realIdle ? 1 : 0)) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPowerHysteresisHoldBalanced(
+        DateTime lastChangeUtc, DateTime nowUtc, double cpuPercent, double rawCpuPercent,
+        bool gameActive, bool urgentPerformance, out bool hold)
+    {
+        hold = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            hold = spanky_ai_power_hysteresis_hold_balanced(
+                lastChangeUtc.Ticks, (byte)lastChangeUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind,
+                cpuPercent, rawCpuPercent, (byte)(gameActive ? 1 : 0), (byte)(urgentPerformance ? 1 : 0)) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Batch 3 evidence gates (same ABI 0x000D0B00): input idle, EPP foreground
+    // comparability, managed-task restore. NativeCore-only, fail closed.
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_input_idle_is_confirmed(uint nowTick, uint lastInputTick, double thresholdMs);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_foreground_is_comparable(
+        long beforeHandle, int beforePid, long afterHandle, int afterPid,
+        byte nativeProcessFound, [MarshalAs(UnmanagedType.LPWStr)] string? processName, double cpuPercent);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_managed_task_requires_restore(
+        [MarshalAs(UnmanagedType.LPWStr)] string kind, byte managed, byte sleeping,
+        byte originalTaskEnabledTrue, byte taskEnabled, byte taskRunning);
+
+    internal static bool TryAiInputIdleIsConfirmed(uint nowTick, uint lastInputTick, TimeSpan threshold, out bool confirmed)
+    {
+        confirmed = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            confirmed = spanky_ai_input_idle_is_confirmed(nowTick, lastInputTick, threshold.TotalMilliseconds) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiEppForegroundIsComparable(
+        long beforeHandle, int beforePid, long afterHandle, int afterPid,
+        bool nativeProcessFound, string? processName, double cpuPercent, out bool comparable)
+    {
+        comparable = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            comparable = spanky_ai_epp_foreground_is_comparable(
+                beforeHandle, beforePid, afterHandle, afterPid,
+                (byte)(nativeProcessFound ? 1 : 0), processName, cpuPercent) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiManagedTaskRequiresRestore(
+        string kind, bool managed, bool sleeping, bool originalTaskEnabledTrue,
+        bool taskEnabled, bool taskRunning, out bool restore)
+    {
+        restore = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            restore = spanky_ai_managed_task_requires_restore(
+                kind, (byte)(managed ? 1 : 0), (byte)(sleeping ? 1 : 0),
+                (byte)(originalTaskEnabledTrue ? 1 : 0), (byte)(taskEnabled ? 1 : 0),
+                (byte)(taskRunning ? 1 : 0)) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Batch 5 admission/cadence gates (same ABI 0x000D0B00): EPP window retry,
+    // monotonic tweak timing, logical-core pressure streak. NativeCore-only,
+    // fail closed (no retry, no elapsed admission, no queue, no streak).
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_epp_window_can_retry(
+        [MarshalAs(UnmanagedType.LPWStr)] string? windowBlocker,
+        int previousPhaseRetries, int previousTrialRetries);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_tweak_has_elapsed(long since, long now, long frequency, double requiredSeconds);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_tweak_may_queue(long last, long now, long frequency);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_logical_core_can_retry_provider(long failedTicks, long nowTicks);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_logical_core_next_streak(int previous, double peakPercent, double overallCpuPercent);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_logical_core_is_sustained(int streak);
+
+    internal static bool TryAiEppWindowCanRetry(
+        string? windowBlocker, int previousPhaseRetries, int previousTrialRetries, out bool canRetry)
+    {
+        canRetry = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            canRetry = spanky_ai_epp_window_can_retry(windowBlocker, previousPhaseRetries, previousTrialRetries) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiTweakHasElapsed(long since, long now, long frequency, TimeSpan required, out bool elapsed)
+    {
+        elapsed = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            elapsed = spanky_ai_tweak_has_elapsed(since, now, frequency, required.TotalSeconds) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiTweakMayQueue(long last, long now, long frequency, out bool mayQueue)
+    {
+        mayQueue = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            mayQueue = spanky_ai_tweak_may_queue(last, now, frequency) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiLogicalCoreCanRetryProvider(DateTime failedUtc, DateTime nowUtc, out bool canRetry)
+    {
+        canRetry = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            canRetry = spanky_ai_logical_core_can_retry_provider(failedUtc.Ticks, nowUtc.Ticks) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiLogicalCoreNextStreak(int previous, double? peakPercent, double overallCpuPercent, out int streak)
+    {
+        streak = 0;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            streak = spanky_ai_logical_core_next_streak(previous, peakPercent ?? double.NaN, overallCpuPercent);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiLogicalCoreIsSustained(int streak, out bool sustained)
+    {
+        sustained = false;
+        if (!IsAvailable || Version < Batch3Abi) return false;
+        try
+        {
+            sustained = spanky_ai_logical_core_is_sustained(streak) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Batch 2 AI maintenance/opportunity core (ABI 0x000D0A00). NativeCore-only:
+    // every wrapper fails closed so facades never fall back to managed logic.
+    private const uint AiMaintenanceAbi = 0x000D0A00;
+    private const byte DtKindNull = 255;
+
+    // Mirrors native AiItemEvidence (repr(C), 128 bytes). Null text fields mean
+    // an absent journal string; DateTime kind 255 means null; NaN RamMiB means
+    // no observed RAM benefit. Present=0 marks a missing dictionary entry.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct AiItemEvidence
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Kind;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Id;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? BlockedReason;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? LastAction;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? PendingMutation;
+        public double BenefitAbs;
+        public double BenefitPercent;
+        public double RamMiB;
+        public long ProofTicks;
+        public long CooldownTicks;
+        public long FeatUseTicks;
+        public long FeatObsTicks;
+        public byte ProofKind;
+        public byte CooldownKind;
+        public byte FeatUseKind;
+        public byte FeatObsKind;
+        public byte Managed;
+        public byte Sleeping;
+        public byte PerformanceVerified;
+        public byte Present;
+        public int FeatureUsage;
+        public int Rollbacks;
+        public int FailedTrials;
+        public int VerificationSamples;
+        public int FeatureObservationSamples;
+    }
+
+    internal static AiItemEvidence ToEvidence(AiSystemRuntimeItemState state)
+    {
+        EncodeDateTime(state.LastBenefitVerifiedUtc, out long proofTicks, out byte proofKind);
+        EncodeDateTime(state.CooldownUntilUtc, out long cooldownTicks, out byte cooldownKind);
+        EncodeDateTime(state.FeatureLastConfirmedUseUtc, out long useTicks, out byte useKind);
+        EncodeDateTime(state.FeatureLastObservedUtc, out long obsTicks, out byte obsKind);
+        return new AiItemEvidence
+        {
+            Kind = state.Kind,
+            Id = state.Id,
+            BlockedReason = state.BlockedReason,
+            LastAction = state.LastAction,
+            PendingMutation = state.PendingMutation,
+            BenefitAbs = state.LastVerifiedBenefitAbsolute,
+            BenefitPercent = state.LastVerifiedBenefitPercent,
+            RamMiB = state.LastVerifiedAvailableRamBenefitMiB ?? double.NaN,
+            ProofTicks = proofTicks,
+            CooldownTicks = cooldownTicks,
+            FeatUseTicks = useTicks,
+            FeatObsTicks = obsTicks,
+            ProofKind = proofKind,
+            CooldownKind = cooldownKind,
+            FeatUseKind = useKind,
+            FeatObsKind = obsKind,
+            Managed = (byte)(state.Managed ? 1 : 0),
+            Sleeping = (byte)(state.Sleeping ? 1 : 0),
+            PerformanceVerified = (byte)(state.PerformanceVerified ? 1 : 0),
+            Present = 1,
+            FeatureUsage = (int)state.FeatureObservedUsage,
+            Rollbacks = state.Rollbacks,
+            FailedTrials = state.FailedBenefitTrials,
+            VerificationSamples = state.VerificationSamples,
+            FeatureObservationSamples = state.FeatureObservationSamples,
+        };
+    }
+
+    internal static void EncodeDateTime(DateTime? value, out long ticks, out byte kind)
+    {
+        if (value is DateTime dt)
+        {
+            ticks = dt.Ticks;
+            kind = (byte)dt.Kind;
+        }
+        else
+        {
+            ticks = 0;
+            kind = DtKindNull;
+        }
+    }
+
+    internal static DateTime? DecodeDateTime(byte present, long ticks, byte kind) =>
+        present != 0 && kind <= 2 ? new DateTime(ticks, (DateTimeKind)kind) : null;
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_observation_seconds(
+        int configured, [MarshalAs(UnmanagedType.LPWStr)] string? kind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_candidate_observation_seconds(
+        int configured, [MarshalAs(UnmanagedType.LPWStr)] string? kind,
+        ref AiItemEvidence evidence, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long spanky_ai_discovery_interval_ticks(
+        [MarshalAs(UnmanagedType.LPWStr)] string? kind, double lastScanMs);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_window_status(
+        byte enabled, byte backgroundWorkload, byte quietCpuComparable,
+        byte smoothnessAllowed, byte decisionAllowed, byte pendingAba,
+        byte stablePressure, byte telemetryFresh, byte recoveryPending, byte realIdle,
+        [MarshalAs(UnmanagedType.LPWStr)] string? engineReason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_next_quiet_epoch_start(
+        byte prevPresent, long prevTicks, byte prevKind,
+        [In] long[] ticks, [In] byte[] kinds, [In] double[] loads, uint count,
+        byte comparable, long nowTicks, byte nowKind, out long outTicks, out byte outKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_candidate_observation_start(
+        long nowTicks, byte nowKind, long epochTicks, byte epochKind,
+        byte prevPresent, long prevTicks, byte prevKind,
+        int configured, [MarshalAs(UnmanagedType.LPWStr)] string? kind,
+        ref AiItemEvidence evidence, out long outTicks, out byte outKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_has_recent_proven_benefit(
+        ref AiItemEvidence evidence, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_ordered_indices(
+        [MarshalAs(UnmanagedType.LPWStr)] string? kind,
+        [In, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string?[] ids,
+        uint count, int rotationCursor, [In] AiItemEvidence[] evidence,
+        long nowTicks, byte nowKind, [Out] int[] outOrder);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_index_at(int cursor, int offset, int count);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_next_cursor(int cursor, int count);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_next_failure_count(int current);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long spanky_ai_retry_cooldown_ticks(int failureCount);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_rollbacks_after_restore(int previous, byte externallyNeeded);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long spanky_ai_restore_cooldown_ticks(int rollbackCount, byte externallyNeeded);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_should_defer_for_cooldown(
+        ref AiItemEvidence evidence, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_is_measured_no_benefit(
+        byte ready, byte accepted, [MarshalAs(UnmanagedType.LPWStr)] string? reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_after_restore_evidence(
+        byte externallyNeeded, double abs, double percent,
+        byte ramPresent, double ram, byte proofPresent, long proofTicks, byte proofKind,
+        out double outAbs, out double outPercent, out byte outRamPresent, out double outRam,
+        out byte outProofPresent, out long outProofTicks, out byte outProofKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_blocked_classify(
+        [MarshalAs(UnmanagedType.LPWStr)] string? reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_requires_manual_recovery(
+        [MarshalAs(UnmanagedType.LPWStr)] string? reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_is_passive_observation([In] ref AiItemEvidence evidence);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_counts_as_blocked([In] ref AiItemEvidence evidence);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_blocked_count(
+        [In] AiItemEvidence[] evidence, uint count,
+        out int protectedItems, out int unavailable, out int other,
+        out int observed, out int recentlyUsed, out int candidates, out int unreadable);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_has_recent_demand(
+        ref AiItemEvidence evidence, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_last_confirmed_use(
+        byte priorPresent, long priorTicks, byte priorKind, int currentUsage,
+        long nowTicks, byte nowKind, out byte outPresent, out long outTicks, out byte outKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_effective_usage(
+        int currentUsage, byte lastPresent, long lastTicks, byte lastKind,
+        long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_feature_usage_classify(
+        byte installed, byte usageSignalKnown, byte currentlyInUse,
+        byte hasPendingWork, byte backgroundDependencyPresent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_observation_was_recently_activated(
+        byte prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, byte wasRunning, byte running, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_observation_was_recently_started(
+        byte prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, byte wasRunning, int liveStatus, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_observation_next(
+        byte prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, byte wasRunning, long nowTicks, byte nowKind, byte running,
+        out long outFirstTicks, out byte outFirstKind, out long outLastTicks, out byte outLastKind,
+        out int outSamples, out byte outWasRunning);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_has_long_stopped_observation(
+        long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, byte wasRunning, long nowTicks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_probe_due(
+        byte lastPresent, long lastTicks, byte lastKind, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_probe_must_refresh(
+        byte deviceProbeDue, byte prevPresent, long prevFirstTicks, long prevLastTicks,
+        int prevSamples, byte prevWasRunning,
+        long nextFirstTicks, long nextLastTicks, int nextSamples, byte nextWasRunning);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_credible_ram_benefit(byte present, double value);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_sample_mean_consistent(
+        double mean, int count, double minimum, double maximum);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_passive_ram_evaluate(
+        byte baselinePresent, double baseline,
+        int candCount, double candTotal, byte candMinPresent, double candMin,
+        byte candMaxPresent, double candMax,
+        int refCount, double refTotal, byte refMinPresent, double refMin,
+        byte refMaxPresent, double refMax,
+        out byte confirmed, out double benefit, out int reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_passive_ram_regression(
+        byte baselinePresent, double baseline,
+        int candCount, double candTotal, byte candMinPresent, double candMin,
+        byte candMaxPresent, double candMax,
+        int refCount, double refTotal, byte refMinPresent, double refMin,
+        byte refMaxPresent, double refMax,
+        out byte confirmed, out double lost, out int reason);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_ram_outweighs_cpu(
+        byte ready, byte accepted, byte regressionConfirmed);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_dangerous_after_applying(
+        byte present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam,
+        [MarshalAs(UnmanagedType.LPWStr)] string? state,
+        byte diskBusyPresent, double diskBusy, byte diskLatencyPresent, double diskLatency,
+        int coreSamples, byte peakPresent, double peak, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_new_trial_pressure_reason(
+        byte present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam,
+        [MarshalAs(UnmanagedType.LPWStr)] string? state, uint stateLength,
+        byte diskBusyPresent, double diskBusy, byte diskLatencyPresent, double diskLatency,
+        int coreSamples, byte peakPresent, double peak, long nowTicks, byte nowKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_fresh_available_mib(
+        byte present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam,
+        [MarshalAs(UnmanagedType.LPWStr)] string? state, byte gameActive,
+        byte diskBusyPresent, double diskBusy, byte diskLatencyPresent, double diskLatency,
+        int coreSamples, byte peakPresent, double peak,
+        byte prevPresent, long prevTicks, byte prevKind,
+        byte phasePresent, long phaseTicks, byte phaseKind,
+        long nowTicks, byte nowKind, out double mib);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_credible_cpu_proof(double abs, double percent);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_measured_evaluate(
+        [In] AiItemEvidence[] evidence, uint count, long nowTicks, byte nowKind,
+        byte includeCounts, [MarshalAs(UnmanagedType.LPWStr)] string? previousTarget,
+        out int active, out int recent, out double pp, out double percent,
+        out byte targetReuse, [Out] byte[] targetBuffer, uint targetCap, out uint targetLen,
+        out byte datePresent, out long dateTicks, out byte dateKind,
+        out byte ramPresent, out double ram,
+        out int managed, out int sleeping, out int blocked,
+        out int managedServices, out int managedTasks, out int managedDrivers);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_workload_resolve(
+        byte statusPresent, long updatedTicks, byte updatedKind, byte gameActive,
+        [MarshalAs(UnmanagedType.LPWStr)] string? workload, byte statusRealIdle,
+        int foregroundPid, long foregroundHwnd,
+        [MarshalAs(UnmanagedType.LPWStr)] string? foregroundProcess,
+        double topCpuPercent, long cpuObservedTicks, byte cpuObservedKind,
+        byte realIdle, double loadPercent, long nowTicks, byte nowKind, out int workloadOut);
+
+    internal static bool TryAiObservationSeconds(int configured, string? kind, out int seconds)
+    {
+        seconds = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_observation_seconds(configured, kind);
+            if (result <= 0) return false;
+            seconds = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCandidateObservationSeconds(
+        int configured, string? kind, AiItemEvidence evidence,
+        long nowTicks, byte nowKind, out int seconds)
+    {
+        seconds = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_candidate_observation_seconds(
+                configured, kind, ref evidence, nowTicks, nowKind);
+            if (result <= 0) return false;
+            seconds = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiDiscoveryIntervalTicks(string? kind, double lastScanMs, out long ticks)
+    {
+        ticks = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            long result = spanky_ai_discovery_interval_ticks(kind, lastScanMs);
+            if (result <= 0) return false;
+            ticks = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiWindowStatus(
+        bool enabled, bool backgroundWorkload, bool quietCpuComparable,
+        bool smoothnessAllowed, bool decisionAllowed, bool pendingAba,
+        bool stablePressure, bool telemetryFresh, bool recoveryPending, bool realIdle,
+        string? engineReason, out int code)
+    {
+        code = 11;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_window_status(
+                (byte)(enabled ? 1 : 0), (byte)(backgroundWorkload ? 1 : 0),
+                (byte)(quietCpuComparable ? 1 : 0), (byte)(smoothnessAllowed ? 1 : 0),
+                (byte)(decisionAllowed ? 1 : 0), (byte)(pendingAba ? 1 : 0),
+                (byte)(stablePressure ? 1 : 0), (byte)(telemetryFresh ? 1 : 0),
+                (byte)(recoveryPending ? 1 : 0), (byte)(realIdle ? 1 : 0), engineReason);
+            if (result is < 0 or > 13) return false;
+            code = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiNextQuietEpochStart(
+        DateTime? previousStartUtc, long[] ticks, byte[] kinds, double[] loads, int count,
+        bool comparable, long nowTicks, byte nowKind, out DateTime? start)
+    {
+        start = null;
+        if (count is < 0 or > 4096 || ticks.Length != count ||
+            kinds.Length != count || loads.Length != count ||
+            !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        EncodeDateTime(previousStartUtc, out long prevTicks, out byte prevKind);
+        try
+        {
+            int result = spanky_ai_next_quiet_epoch_start(
+                (byte)(previousStartUtc.HasValue ? 1 : 0), prevTicks, prevKind,
+                ticks, kinds, loads, (uint)count, (byte)(comparable ? 1 : 0),
+                nowTicks, nowKind, out long outTicks, out byte outKind);
+            if (result is < 0 or > 2) return false;
+            if (result == 0) return true;
+            if (outKind > 2) return false;
+            start = new DateTime(outTicks, (DateTimeKind)outKind);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCandidateObservationStart(
+        long nowTicks, byte nowKind, long epochTicks, byte epochKind,
+        DateTime? previousStartUtc, int configured, string? kind, AiItemEvidence evidence,
+        out long outTicks, out byte outKind)
+    {
+        outTicks = nowTicks; outKind = nowKind;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        EncodeDateTime(previousStartUtc, out long prevTicks, out byte prevKind);
+        try
+        {
+            if (spanky_ai_candidate_observation_start(
+                    nowTicks, nowKind, epochTicks, epochKind,
+                    (byte)(previousStartUtc.HasValue ? 1 : 0), prevTicks, prevKind,
+                    configured, kind, ref evidence, out long ticks, out byte kindOut) != 0)
+                return false;
+            if (kindOut > 2) return false;
+            outTicks = ticks; outKind = kindOut;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiHasRecentProvenBenefit(
+        AiItemEvidence evidence, long nowTicks, byte nowKind, out bool proven)
+    {
+        proven = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_has_recent_proven_benefit(ref evidence, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            proven = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiOrderedIndices(
+        string? kind, string?[] ids, int count, int rotationCursor,
+        AiItemEvidence[] evidence, long nowTicks, byte nowKind, int[] order)
+    {
+        if (count is < 0 or > 4096 || ids.Length != count ||
+            evidence.Length != count || order.Length != count ||
+            !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        try
+        {
+            // Empty managed arrays may marshal as NULL; native skips them at
+            // count 0 but a valid pointer keeps the slice contract explicit.
+            string?[] nativeIds = count == 0 ? new string?[1] : ids;
+            AiItemEvidence[] nativeEvs = count == 0 ? new AiItemEvidence[1] : evidence;
+            if (spanky_ai_ordered_indices(
+                    kind, nativeIds, (uint)count, rotationCursor, nativeEvs,
+                    nowTicks, nowKind, order) != 0)
+                return false;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiIndexAt(int cursor, int offset, int count, out int index)
+    {
+        index = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            index = spanky_ai_index_at(cursor, offset, count);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiNextCursor(int cursor, int count, out int next)
+    {
+        next = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            next = spanky_ai_next_cursor(cursor, count);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiNextFailureCount(int current, out int next)
+    {
+        next = current >= 3 ? 3 : Math.Max(0, current);
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            next = spanky_ai_next_failure_count(current);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiRetryCooldownTicks(int failureCount, out long ticks)
+    {
+        ticks = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            long result = spanky_ai_retry_cooldown_ticks(failureCount);
+            if (result <= 0) return false;
+            ticks = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiRollbacksAfterRestore(int previous, bool externallyNeeded, out int rollbacks)
+    {
+        rollbacks = Math.Max(0, previous);
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_rollbacks_after_restore(previous, (byte)(externallyNeeded ? 1 : 0));
+            if (result < 0) return false;
+            rollbacks = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiRestoreCooldownTicks(int rollbackCount, bool externallyNeeded, out long ticks)
+    {
+        ticks = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            long result = spanky_ai_restore_cooldown_ticks(rollbackCount, (byte)(externallyNeeded ? 1 : 0));
+            if (result <= 0) return false;
+            ticks = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiShouldDeferForCooldown(
+        AiItemEvidence evidence, long nowTicks, byte nowKind, out bool defer)
+    {
+        defer = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_should_defer_for_cooldown(ref evidence, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            defer = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiIsMeasuredNoBenefit(
+        bool ready, bool accepted, string? reason, out bool noBenefit)
+    {
+        noBenefit = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_is_measured_no_benefit(
+                (byte)(ready ? 1 : 0), (byte)(accepted ? 1 : 0), reason);
+            if (result is < 0 or > 1) return false;
+            noBenefit = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiAfterRestoreEvidence(
+        bool externallyNeeded, double abs, double percent,
+        double? ramMiB, DateTime? proofUtc,
+        out double outAbs, out double outPercent, out double? outRam, out DateTime? outProof)
+    {
+        outAbs = abs; outPercent = percent; outRam = ramMiB; outProof = proofUtc;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        EncodeDateTime(proofUtc, out long proofTicks, out byte proofKind);
+        try
+        {
+            if (spanky_ai_after_restore_evidence(
+                    (byte)(externallyNeeded ? 1 : 0), abs, percent,
+                    (byte)(ramMiB.HasValue ? 1 : 0), ramMiB ?? 0,
+                    (byte)(proofUtc.HasValue ? 1 : 0), proofTicks, proofKind,
+                    out double newAbs, out double newPercent, out byte newRamPresent,
+                    out double newRam, out byte newProofPresent, out long newProofTicks,
+                    out byte newProofKind) != 0)
+                return false;
+            outAbs = newAbs; outPercent = newPercent;
+            outRam = newRamPresent != 0 ? newRam : null;
+            outProof = DecodeDateTime(newProofPresent, newProofTicks, newProofKind);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiBlockedClassify(string? reason, out int category)
+    {
+        category = 4;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_blocked_classify(reason);
+            if (result is < 0 or > 4) return false;
+            category = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiRequiresManualRecovery(string? reason, out bool required)
+    {
+        required = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_requires_manual_recovery(reason);
+            if (result is < 0 or > 1) return false;
+            required = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiIsPassiveObservation(AiItemEvidence evidence, out bool passive)
+    {
+        passive = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_is_passive_observation(ref evidence);
+            if (result is < 0 or > 1) return false;
+            passive = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCountsAsBlocked(AiItemEvidence evidence, out bool blocked)
+    {
+        blocked = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_counts_as_blocked(ref evidence);
+            if (result is < 0 or > 1) return false;
+            blocked = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiBlockedCount(
+        AiItemEvidence[] evidence, int count,
+        out int protectedItems, out int unavailable, out int other,
+        out int observed, out int recentlyUsed, out int candidates, out int unreadable)
+    {
+        protectedItems = 0; unavailable = 0; other = 0;
+        observed = 0; recentlyUsed = 0; candidates = 0; unreadable = 0;
+        if (count is < 0 or > 4096 || evidence.Length != count ||
+            !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        try
+        {
+            AiItemEvidence[] nativeEvs = count == 0 ? new AiItemEvidence[1] : evidence;
+            if (spanky_ai_blocked_count(
+                    nativeEvs, (uint)count, out int prot, out int unav, out int oth,
+                    out int obs, out int recent, out int cand, out int unread) != 0)
+                return false;
+            protectedItems = prot; unavailable = unav; other = oth;
+            observed = obs; recentlyUsed = recent; candidates = cand; unreadable = unread;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiHasRecentDemand(
+        AiItemEvidence evidence, long nowTicks, byte nowKind, out bool demand)
+    {
+        demand = true;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_has_recent_demand(ref evidence, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            demand = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiLastConfirmedUse(
+        DateTime? priorUtc, int currentUsage, long nowTicks, byte nowKind, out DateTime? use)
+    {
+        use = priorUtc;
+        if (currentUsage is < 0 or > 2 || !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        EncodeDateTime(priorUtc, out long priorTicks, out byte priorKind);
+        try
+        {
+            if (spanky_ai_last_confirmed_use(
+                    (byte)(priorUtc.HasValue ? 1 : 0), priorTicks, priorKind, currentUsage,
+                    nowTicks, nowKind, out byte present, out long ticks, out byte kind) != 0)
+                return false;
+            use = DecodeDateTime(present, ticks, kind);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiEffectiveUsage(
+        int currentUsage, DateTime? lastUsedUtc, long nowTicks, byte nowKind, out int usage)
+    {
+        usage = currentUsage;
+        if (currentUsage is < 0 or > 2 || !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        EncodeDateTime(lastUsedUtc, out long lastTicks, out byte lastKind);
+        try
+        {
+            int result = spanky_ai_effective_usage(
+                currentUsage, (byte)(lastUsedUtc.HasValue ? 1 : 0), lastTicks, lastKind,
+                nowTicks, nowKind);
+            if (result is < 0 or > 2) return false;
+            usage = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiFeatureUsageClassify(
+        bool installed, bool usageSignalKnown, bool currentlyInUse,
+        bool hasPendingWork, bool backgroundDependencyPresent, out int usage)
+    {
+        usage = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_feature_usage_classify(
+                (byte)(installed ? 1 : 0), (byte)(usageSignalKnown ? 1 : 0),
+                (byte)(currentlyInUse ? 1 : 0), (byte)(hasPendingWork ? 1 : 0),
+                (byte)(backgroundDependencyPresent ? 1 : 0));
+            if (result is < 0 or > 2) return false;
+            usage = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiObservationWasRecentlyActivated(
+        bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, bool wasRunning, bool running, long nowTicks, byte nowKind, out bool activated)
+    {
+        activated = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_observation_was_recently_activated(
+                (byte)(prevPresent ? 1 : 0), firstTicks, firstKind, lastTicks, lastKind,
+                samples, (byte)(wasRunning ? 1 : 0), (byte)(running ? 1 : 0), nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            activated = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiObservationWasRecentlyStarted(
+        bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, bool wasRunning, int liveStatus, long nowTicks, byte nowKind, out bool started)
+    {
+        started = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_observation_was_recently_started(
+                (byte)(prevPresent ? 1 : 0), firstTicks, firstKind, lastTicks, lastKind,
+                samples, (byte)(wasRunning ? 1 : 0), liveStatus, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            started = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiObservationNext(
+        bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, bool wasRunning, long nowTicks, byte nowKind, bool running,
+        out long outFirstTicks, out byte outFirstKind, out long outLastTicks, out byte outLastKind,
+        out int outSamples, out bool outWasRunning)
+    {
+        outFirstTicks = nowTicks; outFirstKind = nowKind;
+        outLastTicks = nowTicks; outLastKind = nowKind;
+        outSamples = 1; outWasRunning = running;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            if (spanky_ai_observation_next(
+                    (byte)(prevPresent ? 1 : 0), firstTicks, firstKind, lastTicks, lastKind,
+                    samples, (byte)(wasRunning ? 1 : 0), nowTicks, nowKind, (byte)(running ? 1 : 0),
+                    out long first, out byte firstKindOut, out long last, out byte lastKindOut,
+                    out int samplesOut, out byte wasRunningOut) != 0)
+                return false;
+            if (firstKindOut > 2 || lastKindOut > 2) return false;
+            outFirstTicks = first; outFirstKind = firstKindOut;
+            outLastTicks = last; outLastKind = lastKindOut;
+            outSamples = samplesOut; outWasRunning = wasRunningOut != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiHasLongStoppedObservation(
+        long firstTicks, byte firstKind, long lastTicks, byte lastKind,
+        int samples, bool wasRunning, long nowTicks, out bool longStopped)
+    {
+        longStopped = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_has_long_stopped_observation(
+                firstTicks, firstKind, lastTicks, lastKind, samples,
+                (byte)(wasRunning ? 1 : 0), nowTicks);
+            if (result is < 0 or > 1) return false;
+            longStopped = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiProbeDue(
+        DateTime? lastProbeUtc, long nowTicks, byte nowKind, out bool due)
+    {
+        due = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        EncodeDateTime(lastProbeUtc, out long lastTicks, out byte lastKind);
+        try
+        {
+            int result = spanky_ai_probe_due(
+                (byte)(lastProbeUtc.HasValue ? 1 : 0), lastTicks, lastKind, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            due = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiProbeMustRefresh(
+        bool deviceProbeDue, bool prevPresent, long prevFirstTicks, long prevLastTicks,
+        int prevSamples, bool prevWasRunning,
+        long nextFirstTicks, long nextLastTicks, int nextSamples, bool nextWasRunning,
+        out bool refresh)
+    {
+        refresh = true;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_probe_must_refresh(
+                (byte)(deviceProbeDue ? 1 : 0), (byte)(prevPresent ? 1 : 0),
+                prevFirstTicks, prevLastTicks, prevSamples, (byte)(prevWasRunning ? 1 : 0),
+                nextFirstTicks, nextLastTicks, nextSamples, (byte)(nextWasRunning ? 1 : 0));
+            if (result is < 0 or > 1) return false;
+            refresh = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCredibleRamBenefit(double? value, out bool credible)
+    {
+        credible = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_credible_ram_benefit(
+                (byte)(value.HasValue ? 1 : 0), value ?? 0);
+            if (result is < 0 or > 1) return false;
+            credible = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiSampleMeanConsistent(
+        double mean, int count, double minimum, double maximum, out bool consistent)
+    {
+        consistent = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_sample_mean_consistent(mean, count, minimum, maximum);
+            if (result is < 0 or > 1) return false;
+            consistent = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPassiveRamEvaluate(
+        double? baselineMiB,
+        int candidateCount, double candidateTotalMiB, double? candidateMinMiB, double? candidateMaxMiB,
+        int referenceCount, double referenceTotalMiB, double? referenceMinMiB, double? referenceMaxMiB,
+        out bool confirmed, out double benefitMiB, out int reason)
+    {
+        confirmed = false; benefitMiB = 0; reason = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            if (spanky_ai_passive_ram_evaluate(
+                    (byte)(baselineMiB.HasValue ? 1 : 0), baselineMiB ?? 0,
+                    candidateCount, candidateTotalMiB,
+                    (byte)(candidateMinMiB.HasValue ? 1 : 0), candidateMinMiB ?? 0,
+                    (byte)(candidateMaxMiB.HasValue ? 1 : 0), candidateMaxMiB ?? 0,
+                    referenceCount, referenceTotalMiB,
+                    (byte)(referenceMinMiB.HasValue ? 1 : 0), referenceMinMiB ?? 0,
+                    (byte)(referenceMaxMiB.HasValue ? 1 : 0), referenceMaxMiB ?? 0,
+                    out byte confirmedOut, out double benefit, out int reasonOut) != 0)
+                return false;
+            if (reasonOut is < 0 or > 5) return false;
+            confirmed = confirmedOut != 0; benefitMiB = benefit; reason = reasonOut;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiPassiveRamRegression(
+        double? baselineMiB,
+        int candidateCount, double candidateTotalMiB, double? candidateMinMiB, double? candidateMaxMiB,
+        int referenceCount, double referenceTotalMiB, double? referenceMinMiB, double? referenceMaxMiB,
+        out bool confirmed, out double lostMiB, out int reason)
+    {
+        confirmed = false; lostMiB = 0; reason = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            if (spanky_ai_passive_ram_regression(
+                    (byte)(baselineMiB.HasValue ? 1 : 0), baselineMiB ?? 0,
+                    candidateCount, candidateTotalMiB,
+                    (byte)(candidateMinMiB.HasValue ? 1 : 0), candidateMinMiB ?? 0,
+                    (byte)(candidateMaxMiB.HasValue ? 1 : 0), candidateMaxMiB ?? 0,
+                    referenceCount, referenceTotalMiB,
+                    (byte)(referenceMinMiB.HasValue ? 1 : 0), referenceMinMiB ?? 0,
+                    (byte)(referenceMaxMiB.HasValue ? 1 : 0), referenceMaxMiB ?? 0,
+                    out byte confirmedOut, out double lost, out int reasonOut) != 0)
+                return false;
+            if (reasonOut is < 0 or > 3) return false;
+            confirmed = confirmedOut != 0; lostMiB = lost; reason = reasonOut;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiRamOutweighsCpu(
+        bool ready, bool accepted, bool regressionConfirmed, out bool outweighs)
+    {
+        outweighs = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_ram_outweighs_cpu(
+                (byte)(ready ? 1 : 0), (byte)(accepted ? 1 : 0), (byte)(regressionConfirmed ? 1 : 0));
+            if (result is < 0 or > 1) return false;
+            outweighs = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiDangerousAfterApplying(
+        bool present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam, string? state,
+        bool diskBusyPresent, double diskBusy, bool diskLatencyPresent, double diskLatency,
+        int coreSamples, bool peakPresent, double peak, long nowTicks, byte nowKind,
+        out bool dangerous)
+    {
+        dangerous = true;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_dangerous_after_applying(
+                (byte)(present ? 1 : 0), updatedTicks, updatedKind, cpu, usedRam, freeRam, state,
+                (byte)(diskBusyPresent ? 1 : 0), diskBusy,
+                (byte)(diskLatencyPresent ? 1 : 0), diskLatency,
+                coreSamples, (byte)(peakPresent ? 1 : 0), peak, nowTicks, nowKind);
+            if (result is < 0 or > 1) return false;
+            dangerous = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static int AiNewTrialPressureReason(
+        bool present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam, string? state,
+        bool diskBusyPresent, double diskBusy, bool diskLatencyPresent, double diskLatency,
+        int coreSamples, bool peakPresent, double peak, long nowTicks, byte nowKind)
+    {
+        if (!IsAvailable || Version < AiMaintenanceAbi) return 5;
+        try
+        {
+            int code = spanky_ai_new_trial_pressure_reason(
+                (byte)(present ? 1 : 0), updatedTicks, updatedKind, cpu, usedRam, freeRam, state, (uint)(state?.Length ?? 0),
+                (byte)(diskBusyPresent ? 1 : 0), diskBusy,
+                (byte)(diskLatencyPresent ? 1 : 0), diskLatency,
+                coreSamples, (byte)(peakPresent ? 1 : 0), peak, nowTicks, nowKind);
+            return code is >= 0 and <= 5 ? code : 5;
+        }
+        catch (EntryPointNotFoundException) { return 5; }
+        catch (DllNotFoundException) { _available = false; return 5; }
+        catch (BadImageFormatException) { _available = false; return 5; }
+    }
+
+    internal static bool TryAiFreshAvailableMiB(
+        bool present, long updatedTicks, byte updatedKind,
+        double cpu, double usedRam, double freeRam, string? state, bool gameActive,
+        bool diskBusyPresent, double diskBusy, bool diskLatencyPresent, double diskLatency,
+        int coreSamples, bool peakPresent, double peak,
+        DateTime? previousSampleUtc, DateTime? phaseStartedUtc,
+        long nowTicks, byte nowKind, out double? mib)
+    {
+        mib = null;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        EncodeDateTime(previousSampleUtc, out long prevTicks, out byte prevKind);
+        EncodeDateTime(phaseStartedUtc, out long phaseTicks, out byte phaseKind);
+        try
+        {
+            int result = spanky_ai_fresh_available_mib(
+                (byte)(present ? 1 : 0), updatedTicks, updatedKind, cpu, usedRam, freeRam,
+                state, (byte)(gameActive ? 1 : 0),
+                (byte)(diskBusyPresent ? 1 : 0), diskBusy,
+                (byte)(diskLatencyPresent ? 1 : 0), diskLatency,
+                coreSamples, (byte)(peakPresent ? 1 : 0), peak,
+                (byte)(previousSampleUtc.HasValue ? 1 : 0), prevTicks, prevKind,
+                (byte)(phaseStartedUtc.HasValue ? 1 : 0), phaseTicks, phaseKind,
+                nowTicks, nowKind, out double value);
+            if (result is < 0 or > 1) return false;
+            if (result == 1) mib = value;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiCredibleCpuProof(double abs, double percent, out bool credible)
+    {
+        credible = false;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            int result = spanky_ai_credible_cpu_proof(abs, percent);
+            if (result is < 0 or > 1) return false;
+            credible = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal readonly record struct AiMeasuredResult(
+        int Active, int Recent, double Pp, double Percent,
+        string Target, bool TargetReuse, DateTime? VerifiedUtc, double? RamMiB,
+        int Managed, int Sleeping, int Blocked,
+        int ManagedServices, int ManagedTasks, int ManagedDrivers);
+
+    internal static bool TryAiMeasuredEvaluate(
+        AiItemEvidence[] evidence, int count, long nowTicks, byte nowKind,
+        bool includeCounts, string? previousTarget, out AiMeasuredResult result)
+    {
+        result = default;
+        if (count is < 0 or > 4096 || evidence.Length != count ||
+            !IsAvailable || Version < AiMaintenanceAbi)
+            return false;
+        try
+        {
+            AiItemEvidence[] nativeEvs = count == 0 ? new AiItemEvidence[1] : evidence;
+            byte[] targetBuffer = new byte[16384];
+            if (spanky_ai_measured_evaluate(
+                    nativeEvs, (uint)count, nowTicks, nowKind, (byte)(includeCounts ? 1 : 0),
+                    previousTarget, out int active, out int recent, out double pp, out double percent,
+                    out byte reuse, targetBuffer, (uint)(targetBuffer.Length / 2), out uint targetLen,
+                    out byte datePresent, out long dateTicks, out byte dateKind,
+                    out byte ramPresent, out double ram,
+                    out int managed, out int sleeping, out int blocked,
+                    out int managedServices, out int managedTasks, out int managedDrivers) != 0)
+                return false;
+            string target = reuse != 0
+                ? previousTarget ?? string.Empty
+                : Encoding.Unicode.GetString(targetBuffer, 0, (int)targetLen * 2);
+            result = new AiMeasuredResult(
+                active, recent, pp, percent, target, reuse != 0,
+                DecodeDateTime(datePresent, dateTicks, dateKind),
+                ramPresent != 0 ? ram : null,
+                managed, sleeping, blocked, managedServices, managedTasks, managedDrivers);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiWorkloadResolve(
+        bool statusPresent, long updatedTicks, byte updatedKind, bool gameActive,
+        string? workload, bool statusRealIdle, int foregroundPid, long foregroundHwnd,
+        string? foregroundProcess, double topCpuPercent, long cpuObservedTicks, byte cpuObservedKind,
+        bool realIdle, double loadPercent, long nowTicks, byte nowKind, out int resolved)
+    {
+        resolved = 0;
+        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
+        try
+        {
+            if (spanky_ai_workload_resolve(
+                    (byte)(statusPresent ? 1 : 0), updatedTicks, updatedKind,
+                    (byte)(gameActive ? 1 : 0), workload, (byte)(statusRealIdle ? 1 : 0),
+                    foregroundPid, foregroundHwnd, foregroundProcess, topCpuPercent,
+                    cpuObservedTicks, cpuObservedKind, (byte)(realIdle ? 1 : 0), loadPercent,
+                    nowTicks, nowKind, out int workloadOut) != 0)
+                return false;
+            resolved = workloadOut;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Display texts shared with native ai_maintenance.rs window-status codes.
+    internal static string AiWindowStatusText(int code) => code switch
+    {
+        0 => "OFF: AI disabled",
+        1 => "RECOVER: interrupted AI changes",
+        2 => "VERIFY: current A/B/A trial",
+        3 => "WAIT: fresh CPU/workload telemetry",
+        4 => "ACTIVE: foreground monitoring; changes protected",
+        5 => "WAIT: quiet CPU evidence",
+        6 => "WAIT: memory/CPU/disk recovery",
+        7 => "ACTIVE: background monitoring; changes protected",
+        8 => "WAIT: another performance experiment",
+        9 => "WAIT: fresh trustworthy AI decision",
+        10 => "WAIT: AI self-health telemetry",
+        12 => "WAIT: stable 2-minute baseline",
+        13 => "READY: safe measurable background candidate scan",
+        _ => "WAIT: workload confidence",
+    };
+
+    internal static string AiRamEvaluateReasonText(int code) => code switch
+    {
+        1 => "invalid or arithmetically impossible memory-sample mean",
+        2 => "physical-memory samples vary too much",
+        3 => "restored reference RAM did not recover",
+        4 => "physical-memory difference is not conclusive",
+        5 => "observed available physical RAM in this A/B/A trial (not permanently freed RAM)",
+        _ => "missing, duplicate or invalid physical-memory snapshots",
+    };
+
+    internal static string AiRamRegressionReasonText(int code) => code switch
+    {
+        1 => "unstable or non-restored RAM evidence",
+        2 => "no confirmed material RAM regression",
+        3 => "candidate has substantially less available physical RAM than restored reference",
+        _ => "incomplete RAM evidence",
+    };
 
     public static bool IsAvailable
     {
@@ -52,11 +3284,407 @@ public static class RustNativeCore
         catch { _available = false; return false; }
     }
 
+    private static int _activeSchemeNameHint = 4 * 1024;
+
+    public static bool TryGetActivePowerSchemeName(out string name)
+    {
+        name = string.Empty;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_active_power_scheme_name_utf8,
+                    ref _activeSchemeNameHint, 64 * 1024, out byte[] bytes))
+                return false;
+            string text = Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+            if (text.Length == 0 || text.Contains('\t') || text.Contains('\n')) return false;
+            name = text;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
     public static bool TrySetActivePowerScheme(Guid guid)
     {
         if (!IsAvailable) return false;
         try { return spanky_set_active_power_scheme(ref guid) == 0; }
         catch { _available = false; return false; }
+    }
+
+    public static bool TryReadAcPowerValueIndex(
+        Guid scheme, Guid subgroup, Guid setting, out uint value)
+    {
+        value = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_read_ac_power_value_index(ref scheme, ref subgroup, ref setting, out value) == 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query
+    /// builds the whole snapshot and throws it away, so the size remembered from
+    /// an earlier read is offered first; only a too-small guess costs a rerun.
+    private static bool TryReadUtf8Snapshot(
+        Func<nint, nuint, nint> read, ref int hintBytes, int maxBytes, out byte[] payload)
+    {
+        payload = Array.Empty<byte>();
+        nint capacity = hintBytes;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (capacity <= 0 || capacity > maxBytes) return false;
+            nint buffer = Marshal.AllocHGlobal((int)capacity);
+            try
+            {
+                // A negative answer is always the exact size required, never a
+                // partial copy, so a too-small guess can be retried once.
+                nint written = read(buffer, (nuint)capacity);
+                // `-1` is the exports' own "no verdict" code; every real payload
+                // needs at least two bytes, so it must not look like a length.
+                if (written < -1)
+                {
+                    long needed = -written;
+                    if (needed > maxBytes) return false;
+                    // Only ever grow the guess: shrinking it would make a second
+                    // consumer of the same export pay for another rerun.
+                    if (needed > hintBytes) hintBytes = (int)needed;
+                    capacity = (nint)needed;
+                    continue;
+                }
+                if (written < 0) return false;
+                payload = new byte[(int)written];
+                if (payload.Length != 0) Marshal.Copy(buffer, payload, 0, payload.Length);
+                return true;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        return false;
+    }
+
+    // Initial buffer guesses for the snapshot reads above; a read that outgrows
+    // its guess remembers the exact size instead of probing for it.
+    private static int _powerSchemeSnapshotHint = 4 * 1024;
+    private static int _serviceStatusSnapshotHint = 64 * 1024;
+    private static int _serviceConfigSnapshotHint = 64 * 1024;
+    private static int _driverStatusSnapshotHint = 32 * 1024;
+    private static int _fixedVolumeSnapshotHint = 4 * 1024;
+    private static int _fixedVolumeMetadataHint = 4 * 1024;
+    private static int _physicalDiskSnapshotHint = 8 * 1024;
+    private static int _smbiosMemoryInventoryHint = 4 * 1024;
+    private static int _networkAdapterSnapshotHint = 8 * 1024;
+    private static int _systemRestoreRecordsHint = 4 * 1024;
+    private static int _optionalFeatureStatesHint = 32 * 1024;
+    private static int _mtuAdapterSnapshotHint = 16 * 1024;
+    private static int _presentDevicesHint = 64 * 1024;
+    private static int _disconnectedUsbHidHint = 8 * 1024;
+    private static int _driverInventoryHint = 128 * 1024;
+    private static int _deviceInventoryHint = 8 * 1024;
+    private static int _serviceRegistryHint = 4 * 1024;
+    private static int _directoryUsageHint = 4 * 1024;
+    private static int _pnpCoverageHint = 128 * 1024;
+    private static int _netAdapterCimHint = 4 * 1024;
+    private static int _serviceDependentsHint = 4 * 1024;
+    // Process snapshots differ per column mode, so each keeps its own size.
+    private static int _processSnapshotHint = 64 * 1024;
+    private static int _processCpuSnapshotHint = 64 * 1024;
+    private static int _processUsageSnapshotHint = 64 * 1024;
+    private static int _topWorkingSetSnapshotHint = 64 * 1024;
+    private static int _namedProcessAggregateHint = 64 * 1024;
+    private static int _namedProcessIdsHint = 64 * 1024;
+
+    internal static IReadOnlyList<(Guid Guid, bool Active, string Name)>? TryGetPowerSchemeSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    spanky_get_power_scheme_snapshot_utf8, ref _powerSchemeSnapshotHint,
+                    4 * 1024 * 1024, out byte[] bytes))
+                return null;
+            string text = Encoding.UTF8.GetString(bytes);
+            if (!text.EndsWith('\n')) return null;
+            var result = new List<(Guid, bool, string)>();
+            var seen = new HashSet<Guid>();
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] fields = line.TrimEnd('\r').Split('\t');
+                if (fields.Length != 3 || !Guid.TryParseExact(fields[0], "D", out Guid guid) ||
+                    (fields[1] != "0" && fields[1] != "1") || guid == Guid.Empty ||
+                    fields[2].Contains('\r') || fields[2].Contains('\n') || !seen.Add(guid))
+                    return null;
+                result.Add((guid, fields[1] == "1", fields[2]));
+            }
+            if (result.Count == 0 || result.Count(static x => x.Item2) != 1) return null;
+            return result;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    public static bool TryQueryServiceState(string name, out uint state)
+    {
+        state = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_query_service_state(name, out state) == 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadServiceRegistryString(RegistryKey key, string valueName, out string value)
+    {
+        value = string.Empty;
+        if (!IsAvailable || key is null) return false;
+        try
+        {
+            var buffer = new char[32768];
+            if (spanky_try_read_service_registry_string(key.Handle, valueName, buffer, (uint)buffer.Length) == 0) return false;
+            int end = Array.IndexOf(buffer, '\0');
+            if (end < 0) return false;
+            value = new string(buffer, 0, end);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadDriverRegistryType(RegistryKey key, out int type) =>
+        TryReadDriverRegistryDword(key, "Type", out type);
+
+    internal static bool TryReadDriverRegistryDword(RegistryKey key, string valueName, out int value)
+    {
+        value = 0;
+        if (!IsAvailable || key is null) return false;
+        try { return spanky_try_read_driver_registry_dword(key.Handle, valueName, out value) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static (string Product, string Build, string Display, string Ubr, string Cpu)? TryGetSystemIdentity()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            int sizeResult = spanky_get_system_identity_utf8(0, 0);
+            if (sizeResult >= 0 || sizeResult == int.MinValue || sizeResult < -64 * 1024) return null;
+            int required = -sizeResult;
+            nint buffer = Marshal.AllocHGlobal(required);
+            try
+            {
+                int written = spanky_get_system_identity_utf8(buffer, (uint)required);
+                if (written < 0 || written >= required) return null;
+                byte[] bytes = new byte[written];
+                Marshal.Copy(buffer, bytes, 0, bytes.Length);
+                string? text = new UTF8Encoding(false, true).GetString(bytes);
+                string[] fields = text.Split('\t');
+                if (fields.Length != 5 || fields.Any(string.IsNullOrWhiteSpace) ||
+                    fields.Any(field => field.AsSpan().IndexOfAny(SystemIdentitySeparators) >= 0)) return null;
+                return (fields[0], fields[1], fields[2], fields[3], fields[4]);
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static bool TryReadCurrentProcessCpuTime(out TimeSpan cpu)
+    {
+        cpu = default;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_current_process_cpu_ticks(out long ticks) == 0) return false;
+            cpu = TimeSpan.FromTicks(ticks);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadProcessCpuTime(Microsoft.Win32.SafeHandles.SafeProcessHandle handle, out TimeSpan cpu)
+    {
+        cpu = default;
+        if (!IsAvailable || handle is null || handle.IsInvalid || handle.IsClosed) return false;
+        bool added = false;
+        try
+        {
+            handle.DangerousAddRef(ref added);
+            if (!added || spanky_try_read_process_cpu_time(handle.DangerousGetHandle(), out ulong ticks) == 0 || ticks > long.MaxValue)
+                return false;
+            cpu = TimeSpan.FromTicks((long)ticks);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        finally { if (added) handle.DangerousRelease(); }
+    }
+
+    internal static bool TryReadCurrentProcessHandleCount(out int count)
+    {
+        count = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_current_process_handle_count(out count) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadCurrentProcessWorkingSet(out long bytes)
+    {
+        bytes = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_current_process_working_set(out bytes) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadPhysicalMemory(out ulong total, out ulong available)
+    {
+        total = 0;
+        available = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_physical_memory(out total, out available) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadMemoryStatus(
+        out ulong total, out ulong available, out uint loadPercent)
+    {
+        total = available = 0;
+        loadPercent = 0;
+        if (!IsAvailable) return false;
+        try
+        {
+            return spanky_try_read_memory_status(out total, out available, out loadPercent) != 0 &&
+                total > 0 && available <= total && loadPercent <= 100;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadNtfsTrimState(out bool enabled)
+    {
+        enabled = false;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_ntfs_trim_state(out int value) == 0 || (value != 0 && value != 1))
+                return false;
+            enabled = value == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadMemoryState(out int largeSystemCache, out int prioritySeparation,
+        out bool? automaticPagefile, out ulong total, out ulong available)
+    {
+        largeSystemCache = prioritySeparation = 0;
+        automaticPagefile = null;
+        total = available = 0;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_memory_state(out largeSystemCache, out prioritySeparation,
+                out int automatic, out int hasAutomatic, out total, out available) == 0 ||
+                total == 0 || available > total || (hasAutomatic != 0 && automatic is not (0 or 1)))
+                return false;
+            if (hasAutomatic != 0) automaticPagefile = automatic != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadPagefileUsage(out string summary)
+    {
+        summary = string.Empty;
+        if (!IsAvailable) return false;
+        try
+        {
+            var buffer = new char[4096];
+            if (spanky_try_read_pagefile_usage(buffer, (uint)buffer.Length, out uint length) == 0 ||
+                length >= buffer.Length)
+                return false;
+            summary = new string(buffer, 0, (int)length);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadAutomaticManagedPagefile(out bool value)
+    {
+        value = false;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_automatic_managed_pagefile(out int raw) == 0 || raw is not (0 or 1))
+                return false;
+            value = raw != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadSystemPowerStatus(out byte batteryFlag)
+    {
+        batteryFlag = 255;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_system_power_status(out batteryFlag) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadSystemTimes(out ulong idle, out ulong kernel, out ulong user)
+    {
+        idle = kernel = user = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_system_times(out idle, out kernel, out user) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadForegroundWindowIdentity(out nint window, out uint processId)
+    {
+        window = 0;
+        processId = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_foreground_window_identity(out window, out processId) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadLastInputTick(out uint tick)
+    {
+        tick = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_try_read_last_input_tick(out tick) != 0 && tick != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     public static bool TryQueryServiceStartType(string name, out uint startType, out int error)
@@ -75,36 +3703,1323 @@ public static class RustNativeCore
         catch { _available = false; return false; }
     }
 
+    internal static bool TrySetIntelBluetoothDeviceState(string instanceId, bool enable, out int error)
+    {
+        error = 0;
+        if (!IsAllowedIntelBluetoothInstanceId(instanceId) || !IsAvailable) return false;
+        try
+        {
+            int result = spanky_set_intel_bluetooth_device_state(instanceId, enable ? 1u : 0u);
+            if (result == 1) return true;
+            error = result;
+            return false;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    private static bool IsAllowedIntelBluetoothInstanceId(string? instanceId)
+    {
+        const string prefix = @"USB\VID_8087&PID_";
+        if (instanceId is not { Length: > 27 and < 256 } ||
+            !instanceId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            instanceId.Any(char.IsControl) || instanceId.Contains('"')) return false;
+        int pidStart = prefix.Length;
+        if (instanceId.Length <= pidStart + 5 || instanceId[pidStart + 4] != '\\') return false;
+        for (int i = pidStart; i < pidStart + 4; i++)
+            if (!Uri.IsHexDigit(instanceId[i])) return false;
+        return true;
+    }
+
+    internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetServiceStatusSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_service_status_snapshot_utf8,
+                    ref _serviceStatusSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new Dictionary<string, ServiceControllerStatus>(bytes.Length / 24, StringComparer.OrdinalIgnoreCase);
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int separator = line.LastIndexOf('	');
+                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7 || line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0)
+                        return null;
+                    if (!result.TryAdd(line[..separator], (ServiceControllerStatus)state)) return null;
+                }
+                return result.Count == 0 ? null : result;
+            }
+        }
+        catch { _available = false; return null; }
+    }
+
+    internal static IReadOnlyList<ServiceControllerStatus>? TryGetServiceDependentsStatus(string serviceName)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(serviceName) ||
+            serviceName.Length > 256 || serviceName.IndexOfAny(['\0', '\r', '\n', '\t']) >= 0)
+            return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_service_dependents_status_utf8(serviceName,buffer, capacity),
+                    ref _serviceDependentsHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                string text = new UTF8Encoding(false, true).GetString(bytes);
+                if (text.Length == 0) return Array.Empty<ServiceControllerStatus>();
+                if (!text.EndsWith('\n')) return null;
+
+                var result = new List<ServiceControllerStatus>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string[] lines = text.Split('\n');
+                for (int index = 0; index < lines.Length; index++)
+                {
+                    string line = lines[index];
+                    if (line.Length == 0 && index == lines.Length - 1) continue; // final newline
+                    int separator = line.LastIndexOf('\t');
+                    if (separator <= 0 || separator == line.Length - 1 ||
+                        string.IsNullOrWhiteSpace(line[..separator]) ||
+                        line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0 ||
+                        !seen.Add(line[..separator]) ||
+                        !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7)
+                        return null;
+                    result.Add((ServiceControllerStatus)state);
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (DecoderFallbackException) { return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyDictionary<string, (uint Type, uint StartType)>? TryGetServiceConfigSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_service_config_snapshot_utf8,
+                    ref _serviceConfigSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new Dictionary<string, (uint Type, uint StartType)>(StringComparer.OrdinalIgnoreCase);
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.Split('\t');
+                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        fields.Any(static field => field.IndexOfAny(['\r', '\n']) >= 0) ||
+                        !uint.TryParse(fields[1], out uint type) ||
+                        !uint.TryParse(fields[2], out uint startType) ||
+                        !uint.TryParse(fields[3], out uint state) || state is < 1 or > 7 ||
+                        !result.TryAdd(fields[0], (type, startType)))
+                        return null;
+                }
+                return result.Count == 0 ? null : result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetDriverStatusSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_driver_status_snapshot_utf8,
+                    ref _driverStatusSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new Dictionary<string, ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase);
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int separator = line.LastIndexOf('\t');
+                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7 ||
+                        line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0 || !result.TryAdd(line[..separator], (ServiceControllerStatus)state))
+                        return null;
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, ulong AvailableBytes, ulong TotalBytes)>? TryGetFixedVolumeSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_fixed_volume_snapshot_utf8,
+                    ref _fixedVolumeSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string Name, ulong AvailableBytes, ulong TotalBytes)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 3 || fields[0].Length != 3 || fields[0][0] is < 'A' or > 'Z' || fields[0][1] != ':' || fields[0][2] != '\\' ||
+                        !ulong.TryParse(fields[1], out ulong available) || !ulong.TryParse(fields[2], out ulong total) ||
+                        total == 0 || available > total)
+                        continue;
+                    result.Add((fields[0], available, total));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<string>? TryGetFixedDriveRoots()
+    {
+        var snapshot = TryGetFixedVolumeSnapshot();
+        return snapshot?.Select(static x => x.Name).ToArray();
+    }
+
+    internal static IReadOnlyList<(string Name, string FileSystem, string Label, ulong AvailableBytes, ulong TotalBytes)>? TryGetFixedVolumeMetadata()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_fixed_volume_metadata_utf8,
+                    ref _fixedVolumeMetadataHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string Name, string FileSystem, string Label, ulong AvailableBytes, ulong TotalBytes)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 5 || fields[0].Length != 3 || fields[0][1] != ':' || fields[0][2] != '\\' ||
+                        string.IsNullOrWhiteSpace(fields[1]) || !ulong.TryParse(fields[3], out ulong available) ||
+                        !ulong.TryParse(fields[4], out ulong total) || total == 0 || available > total)
+                        continue;
+                    result.Add((fields[0], fields[1], fields[2], available, total));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(uint Index, string Model, string Bus, string Status, ulong SizeBytes, string Firmware, string Pnp, uint Partition, double? Temperature)>? TryGetPhysicalDiskSnapshot()
+    {
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_physical_disk_snapshot_utf8(buffer, capacity),
+                    ref _physicalDiskSnapshotHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                string text = new UTF8Encoding(false, true).GetString(bytes);
+                if (!text.EndsWith('\n')) return null;
+                var result = new List<(uint, string, string, string, ulong, string, string, uint, double?)>();
+                foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 9 ||
+                        !uint.TryParse(fields[0], out uint index) ||
+                        !ulong.TryParse(fields[4], out ulong sizeBytes) || sizeBytes == 0 ||
+                        !uint.TryParse(fields[7], out uint partition) ||
+                        string.IsNullOrWhiteSpace(fields[1]) || string.IsNullOrWhiteSpace(fields[2]) ||
+                        string.IsNullOrWhiteSpace(fields[3]) || string.IsNullOrWhiteSpace(fields[6]) ||
+                        fields.Any(static field => field.Contains('\t') || field.Contains('\r') || field.Contains('\n')) ||
+                        (!string.IsNullOrEmpty(fields[8]) &&
+                         (!double.TryParse(fields[8], System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out double parsedTemperature) || parsedTemperature <= 0 || parsedTemperature >= 200)))
+                        continue;
+                    double? temperature = double.TryParse(fields[8], System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out double value) ? value : null;
+                    result.Add((index, fields[1], fields[2], fields[3], sizeBytes, fields[5], fields[6], partition, temperature));
+                }
+                return result.Count == 0 ? null : result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (SEHException) { return null; }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException or DecoderFallbackException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Kind, string[] Fields)>? TryGetSmbiosMemoryInventory()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => (nint) spanky_try_read_smbios_memory_inventory_utf8(buffer, (uint) capacity),
+                    ref _smbiosMemoryInventoryHint, 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var rows = new List<(string Kind, string[] Fields)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if ((fields[0] == "B" && fields.Length == 3) || (fields[0] == "R" && fields.Length == 7) ||
+                        (fields[0] == "T" && fields.Length == 2))
+                        rows.Add((fields[0], fields[1..]));
+                }
+                return rows.Count == 0 ? null : rows;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static bool TryGetInterfaceMtu(uint interfaceIndex, ushort family, out uint mtu)
+    {
+        mtu = 0;
+        if (!IsAvailable || interfaceIndex == 0 || family is not (2 or 23)) return false;
+        try { return spanky_try_get_interface_mtus(interfaceIndex, family, out mtu) == 1; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryIpv4DfEcho(uint destinationAddress, ushort payloadBytes, uint timeoutMs, out bool success)
+    {
+        success = false;
+        if (!IsAvailable || destinationAddress == 0 || payloadBytes is < 548 or > 1472 || timeoutMs is 0 or > 5000)
+            return false;
+        try
+        {
+            success = spanky_try_ipv4_df_echo(destinationAddress, payloadBytes, timeoutMs) == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TrySetInterfaceMtu(uint interfaceIndex, ushort family, uint mtu)
+    {
+        if (!IsAvailable || interfaceIndex == 0 || (family != 2 && family != 23) ||
+            mtu < 576 || mtu > 9000 || (family == 23 && mtu < 1280)) return false;
+        try { return spanky_try_set_interface_mtu(interfaceIndex, family, mtu) == 1; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static IReadOnlyList<(string Name, string Id, uint Type, uint Status, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index)>? TryGetNetworkAdapterSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_network_adapter_snapshot_utf8(buffer, capacity),
+                    ref _networkAdapterSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string Name, string Id, uint Type, uint Status, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 8 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
+                        fields[0].Contains('\r') || fields[0].Contains('\n') || fields[1].Contains('\r') || fields[1].Contains('\n') ||
+                        !uint.TryParse(fields[2], out uint type) || !uint.TryParse(fields[3], out uint status) ||
+                        !ulong.TryParse(fields[4], out ulong speed) || !uint.TryParse(fields[5], out uint mtu) ||
+                        !uint.TryParse(fields[6], out uint ipv4Index) || !uint.TryParse(fields[7], out uint ipv6Index))
+                        return null;
+                    result.Add((fields[0], fields[1], type, status, speed, mtu, ipv4Index, ipv6Index));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static (bool? FullDuplex, bool? RssEnabled, int? ReceiveQueues, bool? RscIpv4)? TryGetNetAdapterCim(string description, string name)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(description) || string.IsNullOrWhiteSpace(name)) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_net_adapter_cim_utf8(description, name,buffer, capacity),
+                    ref _netAdapterCimHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                string[] lines = Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                if (lines.Length != 1) return null;
+                string[] fields = lines[0].TrimEnd('\r').Split('\t');
+                if (fields.Length != 4 ||
+                    !int.TryParse(fields[0], out int fullDuplex) || !int.TryParse(fields[1], out int rss) ||
+                    !int.TryParse(fields[2], out int queues) || !int.TryParse(fields[3], out int rsc) ||
+                    fullDuplex is not (-1 or 0 or 1) || rss is not (-1 or 0 or 1) ||
+                    rsc is not (-1 or 0 or 1) || queues < -1)
+                    return null;
+                return (TriState(fullDuplex), TriState(rss), queues == -1 ? null : queues, TriState(rsc));
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Description, long CreationUnixMs)>? TryGetSystemRestoreRecords()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_system_restore_records_utf8(buffer, capacity),
+                    ref _systemRestoreRecordsHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                return ParseRestoreRecords(Encoding.UTF8.GetString(bytes));
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    private static IReadOnlyList<(string Description, long CreationUnixMs)>? ParseRestoreRecords(string text)
+    {
+        var result = new List<(string, long)>();
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.TrimEnd('\r').Split('\t');
+            if (fields.Length != 2 ||
+                fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                !long.TryParse(fields[1], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out long created) ||
+                created < -1)
+                return null;
+            result.Add((fields[0], created));
+        }
+        return result;
+    }
+
+    internal static IReadOnlyList<(string Name, int InstallState)>? TryGetOptionalFeatureStates()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_optional_feature_states_utf8(buffer, capacity),
+                    ref _optionalFeatureStatesHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                return ParseOptionalFeatureStates(Encoding.UTF8.GetString(bytes));
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    private static IReadOnlyList<(string Name, int InstallState)>? ParseOptionalFeatureStates(string text)
+    {
+        var result = new List<(string, int)>();
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.TrimEnd('\r').Split('\t');
+            if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) ||
+                fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                !int.TryParse(fields[1], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out int state) ||
+                state < -1)
+                return null;
+            result.Add((fields[0], state));
+        }
+        return result;
+    }
+
+    private static bool? TriState(int value) => value switch { 1 => true, 0 => false, _ => null };
+
+    /// Memory Compression switch as the PS_MMAgent provider reports it.
+    /// `null` means the state is unresolved, which is not the same as disabled.
+    internal static bool? TryGetMemoryCompressionState()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            return TriState(spanky_get_memory_compression_state());
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    /// Whether a CIM namespace answers a connect attempt. `null` means the
+    /// probe itself could not run, so the caller must not treat it as missing.
+    internal static bool? TryIsCimNamespaceAvailable(string namespacePath)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(namespacePath)) return null;
+        try
+        {
+            return TriState(spanky_is_cim_namespace_available(namespacePath));
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    /// Disabled `ms_tcpip6` / `ms_pacer` bindings offered by the binding repair.
+    /// `null` means the read failed; an empty list means nothing needs repair.
+    internal static IReadOnlyList<(string Name, string ComponentId)>? TryGetDisabledBindings()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            string? text = ReadCimRows((buffer, capacity) => spanky_get_disabled_bindings_utf8(buffer, capacity));
+            return text is null ? null : ParseDisabledBindings(text);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    /// Link settings for one adapter. `-3` is a provider-rejected query, `-2` a
+    /// class without a row, `-1` an unreadable property; `null` means the whole
+    /// read did not run, which is not the same as the adapter being absent.
+    internal static (int MediaConnectState, int Rss, int RscIpv4, int RscIpv6, int SelectiveSuspend)?
+        TryGetNicLinkSettings(string adapterName)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(adapterName)) return null;
+        try
+        {
+            string? text = ReadCimRows(
+                (buffer, capacity) => spanky_get_nic_link_settings_utf8(adapterName, buffer, capacity));
+            if (text is null || text.Length == 0) return null;
+            string[] fields = text.TrimEnd('\n').TrimEnd('\r').Split('\t');
+            if (fields.Length != 5) return null;
+            int[] value = new int[5];
+            for (int i = 0; i < 5; i++)
+                if (!int.TryParse(fields[i], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out value[i]) || value[i] < -3)
+                    return null;
+            return (value[0], value[1], value[2], value[3], value[4]);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    /// `MediaConnectState` for one adapter, re-read on every call because the
+    /// link wait must observe the transition to Up. `null` means the read did
+    /// not run, which is not the same as the link being down.
+    internal static int? TryGetNicMediaConnectState(string adapterName)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(adapterName)) return null;
+        try
+        {
+            int state = spanky_get_nic_media_connect_state(adapterName);
+            return state == -4 ? null : state;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    // Advanced property rows carry instance paths and option lists, so they are
+    // the largest CIM answer; a buffer that already fits keeps the read at one
+    // query. Only a genuinely oversized answer pays for the second round.
+    private const int CimRowsCapacity = 16 * 1024;
+
+    /// Advanced driver properties for one adapter as native TSV rows. `null`
+    /// means the read cannot be trusted; an empty string is the honest answer
+    /// that the adapter publishes no advanced properties at all.
+    internal static string? TryGetNicAdvancedProperties(string adapterName)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(adapterName)) return null;
+        try
+        {
+            return ReadCimRows(
+                (buffer, capacity) => spanky_get_nic_advanced_properties_utf8(adapterName, buffer, capacity));
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    // HID discovery is an enumeration of device interfaces, not a query, but it
+    // shares the two-step ABI: empty answer means no matching interface and null
+    // means the enumeration itself could not be trusted.
+    internal static string? TryFindHidControllerPath(ushort vendorId, ushort productId)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            return ReadCimRows(
+                (buffer, capacity) => spanky_find_hid_controller_path_utf8(vendorId, productId, buffer, capacity));
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
+    // One SL-Infinity tachometer transaction on the handle the caller keeps
+    // open. 1 fills four RPMs, 2..=7 name which refusal the caller must report
+    // in its own words, and -1 means this build has no native HID read so the
+    // caller still has its own transaction. The native side writes four 32-bit
+    // words, which is exactly the int[] layout.
+    internal static int TryLianLiReadFanRpms(nint handle, int[] rpms, out uint detailA, out uint detailB)
+    {
+        detailA = 0;
+        detailB = 0;
+        if (!IsAvailable || rpms.Length < 4) return -1;
+        try
+        {
+            return spanky_lianli_read_fan_rpms(handle, rpms, out detailA, out detailB);
+        }
+        catch (EntryPointNotFoundException) { return -1; }
+        catch (DllNotFoundException) { _available = false; return -1; }
+        catch (BadImageFormatException) { _available = false; return -1; }
+    }
+
+    // NVML is optional: the native side owns the probe cooldown, the cached
+    // device handle and the stale-handle recovery, so a 0 answer is final and
+    // must not start a second, independent initialization.
+    internal static int TryReadNvmlUtilization(out uint gpuPercent)
+    {
+        gpuPercent = 0;
+        if (!IsAvailable) return -1;
+        try
+        {
+            return spanky_read_nvml_utilization(out gpuPercent);
+        }
+        catch (EntryPointNotFoundException) { return -1; }
+        catch (DllNotFoundException) { _available = false; return -1; }
+        catch (BadImageFormatException) { _available = false; return -1; }
+    }
+
+    internal static int TryReadNvmlTemperature(out uint celsius)
+    {
+        celsius = 0;
+        if (!IsAvailable) return -1;
+        try
+        {
+            return spanky_read_nvml_temperature(out celsius);
+        }
+        catch (EntryPointNotFoundException) { return -1; }
+        catch (DllNotFoundException) { _available = false; return -1; }
+        catch (BadImageFormatException) { _available = false; return -1; }
+    }
+
+    internal static void TryShutdownNvml()
+    {
+        if (!IsAvailable) return;
+        try
+        {
+            spanky_shutdown_nvml();
+        }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { _available = false; }
+        catch (BadImageFormatException) { _available = false; }
+    }
+
+    // WMI can still hold its own reference to the sink after the subscription
+    // is stopped, so the trampoline is rooted for the whole process lifetime and
+    // only the handler is swapped. A collected delegate would leave WMI calling
+    // a freed thunk from one of its worker threads.
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void EventIndication(ulong serial);
+
+    private static readonly EventIndication WmiIndication = serial =>
+    {
+        // Nothing may unwind into the native COM vtable. The handler already
+        // logs its own failures; this is only the last net.
+        try { Volatile.Read(ref _wmiIndicationHandler)?.Invoke(serial); }
+        catch { }
+    };
+
+    private static Action<ulong>? _wmiIndicationHandler;
+
+    /// Subscribes to a CIM event query. `0` means WMI accepted the
+    /// registration and the callback is live, any other value means nothing is
+    /// running and the caller must watch on its own.
+    internal static int TryStartWmiEvents(string scope, string query, Action<ulong> onIndication)
+    {
+        if (!IsAvailable) return -1;
+        Volatile.Write(ref _wmiIndicationHandler, onIndication);
+        try
+        {
+            int started = spanky_wmi_events_start(
+                scope, query, Marshal.GetFunctionPointerForDelegate(WmiIndication));
+            if (started != 0) Volatile.Write(ref _wmiIndicationHandler, null);
+            return started;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            Volatile.Write(ref _wmiIndicationHandler, null);
+            return -1;
+        }
+        catch (DllNotFoundException)
+        {
+            _available = false;
+            Volatile.Write(ref _wmiIndicationHandler, null);
+            return -1;
+        }
+        catch (BadImageFormatException)
+        {
+            _available = false;
+            Volatile.Write(ref _wmiIndicationHandler, null);
+            return -1;
+        }
+    }
+
+    internal static void TryStopWmiEvents()
+    {
+        Volatile.Write(ref _wmiIndicationHandler, null);
+        if (!IsAvailable) return;
+        try
+        {
+            spanky_wmi_events_stop();
+        }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { _available = false; }
+        catch (BadImageFormatException) { _available = false; }
+    }
+
+    internal static int TryGetWmiEventStatus()
+    {
+        if (!IsAvailable) return int.MinValue;
+        try
+        {
+            return spanky_wmi_events_last_status();
+        }
+        catch (EntryPointNotFoundException) { return int.MinValue; }
+        catch (DllNotFoundException) { _available = false; return int.MinValue; }
+        catch (BadImageFormatException) { _available = false; return int.MinValue; }
+    }
+
+    // Authenticode answers stay authoritative or not: 0 carries the signer
+    // display name, -3 and -4 are the OS verdict, and -1/-2/-5 mean the native
+    // layer produced nothing so the caller must verify on its own.
+    private const nuint AuthenticodeSignerCapacity = 4096;
+
+    internal static int TryVerifyAuthenticode(string path, out string signer, out uint status)
+    {
+        signer = string.Empty;
+        status = 0;
+        if (!IsAvailable) return -2;
+        byte[] buffer = new byte[(int)AuthenticodeSignerCapacity];
+        int stage;
+        try
+        {
+            stage = spanky_authenticode_verify(path, buffer, AuthenticodeSignerCapacity, out int raw);
+            status = (uint)raw;
+        }
+        catch (EntryPointNotFoundException) { return -2; }
+        catch (DllNotFoundException) { _available = false; return -2; }
+        catch (BadImageFormatException) { _available = false; return -2; }
+        if (stage != 0) return stage;
+        int end = Array.IndexOf(buffer, (byte)0);
+        signer = Encoding.UTF8.GetString(buffer, 0, end < 0 ? buffer.Length : end);
+        return 0;
+    }
+
+    // 1 signed, 0 unsigned, -1/-2 without a verdict.
+    internal static int TryProbeFileSigned(string path)
+    {
+        if (!IsAvailable) return -2;
+        try
+        {
+            return spanky_probe_file_signed(path);
+        }
+        catch (EntryPointNotFoundException) { return -2; }
+        catch (DllNotFoundException) { _available = false; return -2; }
+        catch (BadImageFormatException) { _available = false; return -2; }
+    }
+
+    // 1 carries size, both timestamps and the physical file identity from one
+    // handle; 0 is the file system answering that the path is absent; -1 means a
+    // refused open proved nothing (locked file, directory, access-denied parent)
+    // so the caller must keep its own stat-based verdict.
+    internal static int TryReadFileMetadata(string path, out FileMetadataStamp stamp, out uint status)
+    {
+        stamp = default;
+        status = 0;
+        if (!IsAvailable) return -1;
+        int stage;
+        long length = 0;
+        ulong creation = 0, lastWrite = 0, identity = 0;
+        try
+        {
+            stage = spanky_get_file_metadata(path, out length, out creation,
+                out lastWrite, out identity, out uint raw);
+            status = raw;
+        }
+        catch (EntryPointNotFoundException) { return -1; }
+        catch (DllNotFoundException) { _available = false; return -1; }
+        catch (BadImageFormatException) { _available = false; return -1; }
+        if (stage != 1) return stage;
+        stamp = new FileMetadataStamp(true, DateTime.FromFileTimeUtc(unchecked((long)lastWrite)),
+            length, DateTime.FromFileTimeUtc(unchecked((long)creation)), identity);
+        return stage;
+    }
+
+    // The CIM exports are pure queries, so asking for the size first would run
+    // the whole WMI enumeration twice. A buffer that already fits is the normal
+    // case; only an oversized answer pays for the second round.
+    private static int _cimRowsHint = CimRowsCapacity;
+
+    private static string? ReadCimRows(Func<nint, nuint, nint> invoke)
+    {
+        if (!TryReadUtf8Snapshot(invoke, ref _cimRowsHint, 4 * 1024 * 1024, out byte[] bytes))
+            return null;
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private static IReadOnlyList<(string Name, string ComponentId)>? ParseDisabledBindings(string text)
+    {
+        var result = new List<(string, string)>();
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.TrimEnd('\r').Split('\t');
+            if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) ||
+                string.IsNullOrWhiteSpace(fields[1]) ||
+                fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                fields[1].Contains('\r') || fields[1].Contains('\n'))
+                return null;
+            result.Add((fields[0], fields[1]));
+        }
+        return result;
+    }
+
+    internal static IReadOnlyList<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount)>? TryGetMtuAdapterSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_mtu_adapter_snapshot_utf8(buffer, capacity),
+                    ref _mtuAdapterSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 11 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
+                        fields.Take(2).Any(x => x.Contains('\r') || x.Contains('\n')) ||
+                        !uint.TryParse(fields[2], out uint type) || !uint.TryParse(fields[3], out uint up) || up > 1 ||
+                        !ulong.TryParse(fields[4], out ulong speed) || !uint.TryParse(fields[5], out uint mtu) ||
+                        !uint.TryParse(fields[6], out uint ipv4Index) || !uint.TryParse(fields[7], out uint ipv6Index) ||
+                        !uint.TryParse(fields[10], out uint ipv6UnicastCount) || ipv6UnicastCount > 256) return null;
+                    string? gateway = string.IsNullOrWhiteSpace(fields[8]) ? null : fields[8];
+                    if (gateway != null && (!System.Net.IPAddress.TryParse(gateway, out System.Net.IPAddress? parsed) || parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || System.Net.IPAddress.Any.Equals(parsed))) return null;
+                    string[] dns = fields[9].Length == 0 ? Array.Empty<string>() : fields[9].Split(',', StringSplitOptions.RemoveEmptyEntries);
+                    if (dns.Any(x => !System.Net.IPAddress.TryParse(x, out _))) return null;
+                    result.Add((fields[0], fields[1], type, up == 1, speed, mtu, ipv4Index, ipv6Index, gateway, dns, ipv6UnicastCount));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks)>? TryGetProcessSnapshot(
+        bool includeCounters, bool requireWorkingSet = false)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            int mode = includeCounters ? (requireWorkingSet ? 2 : 1) : 0;
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
+                    ref _processSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                        !int.TryParse(fields[1], out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], out ulong cpuTicks))
+                        return null;
+                    result.Add((fields[0], id, workingSet, cpuTicks));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks, int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? TryGetProcessCpuSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            const int mode = 3;
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
+                    ref _processCpuSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string, int, long, ulong, int, bool, bool)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                        !int.TryParse(fields[1], out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], out ulong cpuTicks) ||
+                        !int.TryParse(fields[4], out int threadCount) || threadCount < 0 ||
+                        !uint.TryParse(fields[5], out uint status) || (status & ~3u) != 0)
+                        return null;
+                    result.Add((fields[0], id, workingSet, cpuTicks,
+                        threadCount, (status & 1) != 0, (status & 2) != 0));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, int Id, long PrivateBytes, ulong CpuTicks, long WorkingSetBytes)>?
+        TryGetProcessUsageSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            const int mode = 5;
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
+                    ref _processUsageSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string, int, long, ulong, long)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        !int.TryParse(fields[1], out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], out long privateBytes) || privateBytes < 0 ||
+                        !ulong.TryParse(fields[3], out ulong cpuTicks) ||
+                        !long.TryParse(fields[4], out long workingSet) || workingSet < 0 ||
+                        fields[5] != "3")
+                        return null;
+                    result.Add((fields[0], id, privateBytes, cpuTicks, workingSet));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes)>? TryGetTopWorkingSetSnapshot()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            const int mode = 4;
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
+                    ref _topWorkingSetSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string, int, long)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        !int.TryParse(fields[1], out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], out _))
+                        return null;
+                    result.Add((fields[0], id, workingSet));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<(string Name, int Count, long WorkingSetBytes, double CpuSeconds)>?
+        TryGetNamedProcessAggregate(IReadOnlySet<string> names, bool includeCounters)
+    {
+        if (!IsAvailable || names.Count == 0) return null;
+        byte[] nameBytes = Encoding.UTF8.GetBytes(string.Join('\n', names));
+        if (nameBytes.Length == 0 || nameBytes.Length > 1024 * 1024) return null;
+        nint nameBuffer = Marshal.AllocHGlobal(nameBytes.Length);
+        try
+        {
+            Marshal.Copy(nameBytes, 0, nameBuffer, nameBytes.Length);
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_named_process_aggregate_utf8(buffer, capacity, nameBuffer, (nuint)nameBytes.Length, includeCounters ? 1 : 0),
+                    ref _namedProcessAggregateHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string, int, long, double)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        !int.TryParse(fields[1], out int count) || count <= 0 ||
+                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], out ulong cpuTicks))
+                        return null;
+                    result.Add((fields[0], count, workingSet, cpuTicks / 10_000_000d));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+        finally { Marshal.FreeHGlobal(nameBuffer); }
+    }
+
+    internal static IReadOnlyList<(string Name, int Id)>? TryGetNamedProcessIds(IReadOnlySet<string> names)
+    {
+        if (!IsAvailable || names.Count == 0) return null;
+        byte[] nameBytes = Encoding.UTF8.GetBytes(string.Join('\n', names));
+        if (nameBytes.Length == 0 || nameBytes.Length > 1024 * 1024) return null;
+        nint nameBuffer = Marshal.AllocHGlobal(nameBytes.Length);
+        try
+        {
+            Marshal.Copy(nameBytes, 0, nameBuffer, nameBytes.Length);
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_named_process_ids_utf8(buffer, capacity, nameBuffer, (nuint)nameBytes.Length),
+                    ref _namedProcessIdsHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(string, int)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                        !int.TryParse(fields[1], out int id) || id <= 0) return null;
+                    result.Add((fields[0], id));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+        finally { Marshal.FreeHGlobal(nameBuffer); }
+    }
+
     public static IReadOnlyList<DeviceInfo>? TryGetPresentDevices()
     {
         if (!IsAvailable) return null;
         try
         {
-            nint required = spanky_get_present_devices_utf8(0, 0);
-            if (required <= 1 || required > 8 * 1024 * 1024) return null;
-            nint ptr = Marshal.AllocHGlobal((int)required);
-            try
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_present_devices_utf8(buffer, capacity),
+                    ref _presentDevicesHint, 8 * 1024 * 1024, out byte[] bytes))
+                return null;
             {
-                nint written = spanky_get_present_devices_utf8(ptr, (nuint)required);
-                if (written < 0) return null;
-                byte[] bytes = new byte[(int)written];
-                Marshal.Copy(ptr, bytes, 0, bytes.Length);
                 string text = Encoding.UTF8.GetString(bytes);
                 var list = new List<DeviceInfo>(256);
                 foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     string[] p = line.Split('\t');
-                    if (p.Length < 3) continue;
-                    list.Add(new DeviceInfo(p[0], p[1], p[2], Present: true));
+                    if (p.Length != 5 || !int.TryParse(p[4], out int problemCode)) return null;
+                    list.Add(new DeviceInfo(p[0], p[1], p[2], Present: true,
+                        string.IsNullOrWhiteSpace(p[3]) ? "Unknown" : p[3], problemCode));
                 }
-                return list;
+                return list.Count == 0 ? null : list;
             }
-            finally { Marshal.FreeHGlobal(ptr); }
         }
         catch
         {
             _available = false;
             return null;
         }
+    }
+
+    public static IReadOnlyList<string>? TryGetDisconnectedUsbHidDeviceIds()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_disconnected_usb_hid_utf8(buffer, capacity),
+                    ref _disconnectedUsbHidHint, 8 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<string>();
+                foreach (string raw in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string id = raw.TrimEnd('\r');
+                    if (!id.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) &&
+                        !id.StartsWith("HID\\", StringComparison.OrdinalIgnoreCase)) return null;
+                    if (id.Contains('\t') || id.Contains('\r') || id.Contains('\n')) return null;
+                    result.Add(id);
+                }
+                return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    public static bool TryRemoveDisconnectedUsbHidDevice(string instanceId, out int error)
+    {
+        error = -1;
+        if (!IsAvailable) return false;
+        try
+        {
+            int result = spanky_remove_disconnected_usb_hid_device(instanceId);
+            if (result == 1) return true;
+            error = result;
+            return false;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static IReadOnlyList<(string DeviceId, string Name, string DeviceClass,
+        string Manufacturer, string Provider, string Version, long DateFileTime,
+        string InfName, bool Signed, int ErrorCode)>? TryGetDriverInventory(
+        CancellationToken token = default)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            return ParseDriverInventoryRows(
+                (buffer, capacity) => spanky_get_driver_inventory_utf8(buffer, capacity),
+                ref _driverInventoryHint, token);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    // A single GPU name or disk-driver map must not rebuild driver metadata for
+    // every present device, so the same rows are read through a class filter.
+    internal static IReadOnlyList<(string DeviceId, string Name, string DeviceClass,
+        string Manufacturer, string Provider, string Version, long DateFileTime,
+        string InfName, bool Signed, int ErrorCode)>? TryGetDeviceInventory(
+        string deviceClass, CancellationToken token = default)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass)) return null;
+        try
+        {
+            return ParseDriverInventoryRows(
+                (buffer, capacity) => spanky_get_device_inventory_utf8(deviceClass, buffer, capacity),
+                ref _deviceInventoryHint, token);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    [Flags]
+    internal enum ServiceRegistryFields
+    {
+        ImagePath = 0x1,
+        Type = 0x2,
+        Start = 0x4,
+        EnumCount = 0x8,
+        ServiceDll = 0x10,
+        All = ImagePath | Type | Start | EnumCount | ServiceDll,
+    }
+
+    internal readonly record struct ServiceRegistryRow(
+        string Name, string? ImagePath, int? Type, int? Start, int? EnumCount, string? ServiceDll);
+
+    // One service configuration read costs the managed path up to six registry
+    // transitions plus a RegistryKey object per subkey, and the safety policy
+    // needs "absent" apart from "empty". The export answers every requested
+    // field in one call; null means no verdict and the caller keeps its
+    // managed read, so this never invents a value the key does not have.
+    internal static ServiceRegistryRow? TryReadServiceRegistry(
+        string service, ServiceRegistryFields fields)
+    {
+        if (!IsAvailable || string.IsNullOrEmpty(service) || service.Length > 255 ||
+            fields == 0 || (fields & ~ServiceRegistryFields.All) != 0)
+            return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_service_registry_utf8(
+                        service, (uint)fields, buffer, capacity),
+                    ref _serviceRegistryHint, 64 * 1024, out byte[] bytes))
+                return null;
+            string text = Encoding.UTF8.GetString(bytes);
+            if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return null;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 6 || cells[0] != service) return null;
+            if (!TryReadServiceRegistryCell(cells[1], out string? imagePath) ||
+                !TryReadServiceRegistryCell(cells[4], out string? serviceDll) ||
+                !TryReadServiceRegistryNumber(cells[2], out int? type) ||
+                !TryReadServiceRegistryNumber(cells[3], out int? start) ||
+                !TryReadServiceRegistryNumber(cells[5], out int? enumCount))
+                return null;
+            if (((fields & ServiceRegistryFields.ImagePath) == 0) != (imagePath == null) ||
+                ((fields & ServiceRegistryFields.Type) == 0) != (type == null) ||
+                ((fields & ServiceRegistryFields.Start) == 0) != (start == null) ||
+                ((fields & ServiceRegistryFields.EnumCount) == 0) != (enumCount == null) ||
+                ((fields & ServiceRegistryFields.ServiceDll) == 0) != (serviceDll == null))
+                return null;
+            return new ServiceRegistryRow(service, imagePath, type, start, enumCount, serviceDll);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    // `-` absent, `~` present but empty, `^` escapes a literal leading sigil.
+    private static bool TryReadServiceRegistryCell(string cell, out string? value)
+    {
+        value = cell switch
+        {
+            "-" => null,
+            "~" => string.Empty,
+            ['^', ..var rest] => rest,
+            _ => cell,
+        };
+        return true;
+    }
+
+    private static bool TryReadServiceRegistryNumber(string cell, out int? value)
+    {
+        if (cell == "-") { value = null; return true; }
+        if (!int.TryParse(cell, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+        { value = null; return false; }
+        value = parsed;
+        return true;
+    }
+
+    /// Aggregate totals for one rooted, reparse-safe recursive directory walk.
+    internal readonly record struct DirectoryUsage(
+        long Files, long Bytes, long Directories, long ReparseSkipped, long Errors);
+
+    /// Reads recursive directory usage in a single native pass.
+    ///
+    /// The managed scan paid three metadata round trips per file — enumeration,
+    /// reparse check and length stat — although the directory record already
+    /// carries attributes and size. A row is accepted only when the walk stayed
+    /// inside its depth cap; every other answer leaves the caller's traversal in
+    /// charge, which is also the path that reports cancellation.
+    internal static bool TryGetDirectoryUsage(
+        string root, CancellationToken token, out DirectoryUsage usage)
+    {
+        usage = default;
+        if (!IsAvailable || string.IsNullOrWhiteSpace(root) || root.Length > 32_767)
+            return false;
+
+        var cancelBox = new int[1];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            nint cancelAddress = pinned.AddrOfPinnedObject();
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_get_directory_usage_utf8(
+                        root, cancelAddress, buffer, capacity),
+                    ref _directoryUsageHint, 4 * 1024, out byte[] bytes))
+                return false;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 6) return false;
+            if (!TryParseUsageCell(cells[0], out long files) ||
+                !TryParseUsageCell(cells[1], out long totalBytes) ||
+                !TryParseUsageCell(cells[2], out long directories) ||
+                !TryParseUsageCell(cells[3], out long reparseSkipped) ||
+                !TryParseUsageCell(cells[4], out long errors) ||
+                !TryParseUsageCell(cells[5], out long depthLimited) ||
+                depthLimited != 0)
+                return false;
+
+            usage = new DirectoryUsage(files, totalBytes, directories, reparseSkipped, errors);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { return false; }
+        catch (BadImageFormatException) { return false; }
+        finally
+        {
+            registration.Dispose();
+            pinned.Free();
+        }
+    }
+
+    private static bool TryParseUsageCell(string cell, out long value) =>
+        long.TryParse(cell, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out value);
+
+    private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int)>
+        ParseDriverInventoryRows(Func<nint, nuint, nint> read, ref int hintBytes,
+            CancellationToken token)    {
+        if (!TryReadUtf8Snapshot(read, ref hintBytes, 32 * 1024 * 1024, out byte[] bytes))
+            return null;
+        var result = new List<(string, string, string, string, string, string, long, string, bool, int)>();
+        foreach (string rawLine in Encoding.UTF8.GetString(bytes)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            token.ThrowIfCancellationRequested();
+            string[] fields = rawLine.TrimEnd('\r').Split('\t');
+            if (fields.Length != 10 || string.IsNullOrWhiteSpace(fields[0]) ||
+                !long.TryParse(fields[6], out long dateFileTime) || dateFileTime < 0 ||
+                (fields[8] != "0" && fields[8] != "1") ||
+                !int.TryParse(fields[9], out int errorCode))
+                return null;
+            result.Add((fields[0], fields[2].Length == 0 ? fields[0] : fields[2],
+                fields[1], string.IsNullOrWhiteSpace(fields[3]) ? "Unknown" : fields[3],
+                fields[4], fields[5], dateFileTime, fields[7], fields[8] == "1", errorCode));
+        }
+        return result;
+    }
+
+    internal static IReadOnlyList<(bool Present, int ProblemCode)>? TryGetPnpCoverage(
+        CancellationToken token = default)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_pnp_coverage_utf8(buffer, capacity),
+                    ref _pnpCoverageHint, 16 * 1024 * 1024, out byte[] bytes))
+                return null;
+            {
+                var result = new List<(bool, int)>(256);
+                foreach (string line in Encoding.UTF8.GetString(bytes)
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    token.ThrowIfCancellationRequested();
+                    string[] fields = line.Split('\t');
+                    if (fields.Length != 3 || fields[0].Length == 0 ||
+                        !int.TryParse(fields[2], out int problem) ||
+                        (fields[1] != "0" && fields[1] != "1")) return null;
+                    result.Add((fields[1] == "1", problem));
+                }
+                return result;
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
     }
 }

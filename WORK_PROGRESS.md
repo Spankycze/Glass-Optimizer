@@ -1,22 +1,77 @@
-## 17.21.0 — po vydání 17.20.0, 15. 11. 2026
-- 17.20.0 vydaná 15. 11.: strict `build-release` PASS (141,27 s), Compact 46,64 MB, SHA-256 `EC88739F424EBC47113E6DD59537791069283363F11F06F966E354A9DC766774`; `--silent-install` exit 0, HKLM `17.20.0`, Program Files DLL `17.20.0+e2db46a`. GitHub release `v17.20.0` má installer, `CHANGELOG.md` i `README.md`.
-- Zdroj po vydání bumpnut na 17.21.0.
-- Debloater 15. 11. (17.21.0): `DebloatService.RemoveAsync` měl už kontrolu chráněných balíčků, validaci identity (`PackageFullName` začíná `PackageName_`), operation journal (Started/Verified/Unverified/Interrupted/Failed), worker ACK, 15s read-back deadline a `AuditWarning`. Mezera byla v ručním dialogu: chyběl textový filtr. Doplněno vyhledávání (`TextBox` + `Services/DebloatSearch.cs`) nad názvem, vydavatelem a důvodem, bez diakritiky („media“ najde „Média“), sdílené se stránkou Debloatu. `--debloat-dialog-filter-smoke` nově ověřuje zúžení, skládání diakritiky i obnovu 4/4 řádků. Když odebrání skončí neověřené (nebo selže auditní zápis), dialog průběhu nabídne „Obnovit seznam“ a po kliknutí stránku obnoví; dřív zbývalo jen zavřít a odejít.
-- Ověřeno 15. 11.: `build-test -Force` 0 chyb, CoreTests 116/116, QualityTests 43/43, `--debloat-dialog-filter-smoke` exit 0, `--debloat-cache-smoke` exit 0, duplikace 6/52.
-- Release 17.21.0 vydaná 15. 11.: strict `build-release` PASS (158,19 s), Compact 46,65 MB, SHA-256 `1AC8C47CD4BA9CA7086D091AFDD9D9BD0B177CB49C0FB1F01289C0C51727EB93`; `--silent-install` exit 0, HKLM `17.21.0`, Program Files DLL `17.21.0+4f2e1e7`. GitHub release `v17.21.0` je Latest s installerem, `CHANGELOG.md` i `README.md` (velikosti shodné s lokálními). Instalované buildy prošly `--visual-layout-smoke` i `--desktop-status-notification-smoke`. Zdroj bumpnut na 17.22.0.
-- Dokumentace 15. 11.: changelog má otevřenou sekci `## 17.22.0` (placeholder jako u předchozích cyklů) a `--release-ui-smoke` po rebuildu prošel. Uživatel výslovně nechce zdroje na GitHubu — push větve se nedělá, na remote zůstává jen release `v17.21.0`.
-- Oprava 632 chyb 15. 11.: nešlo o chyby v kódu, ale o únik auditních Philips analyzerů. `extended-analyzers.ps1` po auditu obnovoval NuGet assety jen pro app projekt, takže Core zůstal s analyzery a jejich default severities (error) pak rozbily každý další build/test (632 chyb v BehaviorTests, 2279 při Release buildu). Skript teď obnovuje oba projekty s `--force` a kontroluje `*nuget.g.props` na zbytek (`ANALYZER_ASSETS_LEAK`). Navíc `quality-audit.ps1` doplňuje Windows SDK x64 do PATH před BehaviorTests (jinak `mt.exe` MSB3073). BehaviorTests 3/3, Release build 0 chyb, CoreTests 116/116.
-- Měření buildu 15. 11.: cache-hit build 0,8 s OK, ale `build-speed-audit` padá na `BUILD_SPEED_CODE_ONLY_FAIL 18416 ms > 12000 ms`. Rozpad code-only buildu (`-clp:PerformanceSummary`): `Exec` 10 276 ms, `MarkupCompilePass2` 6 967 ms, `Csc` 4 357 ms, `MarkupCompilePass1` 3 403 ms, celkem 16,6 s. Příčina: WinUI `MarkupCompilePass1/Pass2` nemají `Inputs/Outputs`, takže XAML kompilace (10,4 s) běží při každém buildu; `SpankyFastXamlReuse` hook pokrývá jen `XamlPreCompile`. Bez zásahu do cizích WinUI targetů budget 12 s nedosažitelný; čistý no-op build 12,7–19,9 s, touch .cs 17,5 s.
+## 17.42.0 — 21. 11. 2026, Dávka 26 (dokončena): read-back schématu + registry služeb v Rustu; vydáno 17.41.0 a nainstalováno
+- Dva horké read-pathy z produkčního logu, ne odhadu: `OVERVIEW_SNAPSHOT_PHASE` `powerMs`
+  **3–4 ms** (název schématu pět managed přechodů) a `Microsoft.Win32.Registry` řetězce, které
+  opakovaně otevíraly `Services\<name>` pro tutéž službu.
+- `spanky_get_active_power_scheme_name_utf8(buffer, capacity)` dělá sizing i value read, trim a
+  odmítnutí tab/newline v jednom volání (`NativeCore.GetActivePowerSchemeName()` native-first,
+  GUID jako nedotčený fallback); `spanky_read_service_registry_utf8(service, fields, buffer,
+  capacity)` otevře klíč jednou a vrací 6 sloupců (`name`, `ImagePath`, `Type`, `Start`,
+  `Enum\Count`, `Parameters\ServiceDll`) pro `ReadStartType`, `ReadDriverRegistrySnapshot`,
+  `IsWindowsOwnedServiceEntry`, `ReadServiceStartType`.
+- **Dva defekty chytil probe, ne kompilátor:** guard `unit <= 0x20` zamítl 235 legálních jmen
+  s mezerou (`Steam Client Service`) → `< 0x20`, `0x7f`, separátory, tečky, koncová mezera,
+  > 255; a `if`/`else` mezi `Enum` a `Parameters` nikdy nepřečetl `ServiceDll` (`mismatch=219`)
+  → dva nezávislé bloky. Na nasazené DLL: **`PARITY checked=783 mismatch=0`** proti `winreg`,
+  `ABI=0x000D2000`, `TINY=-19`, traversal i prázdné jméno `-1`, buňky `-` × `~` rozlišené.
+- **A/B:** 220 služb `7,09 ms` (medián ze 7) proti `9,26 ms` managed oracle na interop vrstvě;
+  v appce `powerMs=1` ve **32 ze 34** vzorků gate. Policy zůstává managed (admission
+  kernel-driver cesty, normalizace start hodnot); native řádek se bere jen když odpověděly
+  všechny potřebné fieldy, jinak původní managed čtení.
+- Ověřeno: `cargo fmt` + `clippy --release --all-targets -- -D warnings` čisté, CoreTests
+  **116/116**, QualityTests **43/43**, `build-test.ps1 -Full -Force` → `BUILD_CHECKPOINT_OK
+  kind=test-full built=17.41.0` (121,68 s, 41 smoke bez selhání), `criticalNever=4`.
+- **Brána:** `RELEASE_OK total=133,75s`, `RELEASE_PERF_HISTORY_OK records=12` bez regression
+  flagu, installer SHA-256 `7629D6B1AFBE827D2427720FFCA9136ACF90E207EAD1751DC797D0CDED40A7A8`,
+  `INSTALL_EXIT=0`, HKLM `Glass Optimizer 17.41.0`, `APP_VERSION=17.41.0.0`, nainstalovaná native
+  DLL `951269BB4E99E0A4350012D7999E996EC761FDD7A9D584182B9BF4709E2694CB` = táž binárka proti níž
+  běžel probe i gate. Živý stav: zdroj **17.42.0** / vydání **17.41.0** / instalováno **17.41.0.0**.
 
-## 17.20.0 — po vydání 17.19.0, 13. 11. 2026
-- Úklid 14. 11.: všechny soubory nad 800 ř. rozdělené na partialy — `src` má 0 souborů nad limit (710 souborů, 161 184 ř.), `installer/InstallerMain.cs` 1 935 → 5 partialů (104/661/430/424/396). Guardy, audity a testy čtou partialy podle deklarace typu (`tools/source-set.ps1`, `ReadSource`), ne podle ručního seznamu souborů. `package.json` + `package-lock.json` nově v Gitu (lockfile v3, bez driftu) a dva dřív netrackované kompilované soubory doplněny.
-- Deduplikace 15. 11.: duplikační audit 105 → 6 bloků (baseline 52). Sdílené implementace: `DesktopPopupWindowChrome`, `AiSystemResourceManagerService.TrialState`, `MainWindow.DeferredTweaks`, `TaskSchedulerComService.Session`, `PdhNative`, `RegistryBatchCommit`, `GTweakPortCatalog.MutationFlow` (+ varianta s `Task<bool>` restore), `DialogCloseGate` a `CreateTaskXmlReaderSettings`; 20 tweak toků deleguje na jediný rollback seam. Zbylých 6 shod jsou čítače uvnitř GTweak smoke testů (asercí jsem se nedotkl). Navíc odstraněno 246 legacy CoreTests souborů mimo compile allowlist (26 537 řádků, 1,5 MB) — kompilovaných 116 testů zůstává beze změny.
-- Ověřeno 14. 11.: `build-fast -ForceFull`, `build-test -Force`, CoreTests 116/116, QualityTests 43/43, `dev-cycle -Mode SelfTest`, release guardy i build installeru (0 chyb).
-- Release 17.19.0: strict `build-release` PASS (142,33 s), Compact 46,63 MB, SHA-256 `89B2E7726737A1D70843913CA6094D20F08EBF1895F9D993E1865DE2A358BA53`; `--silent-install` exit 0, HKLM i Program Files DLL `17.19.0.0`. Live: SOURCE `17.20.0` (bump po release) / VERIFIED `17.19.0` / INSTALLED `17.19.0.0`.
-- 17.18.0/17.17.0 obsah: tray feedback popup (`DesktopStatusNotificationWindow.cs`, bez aktivace, mimo Alt+Tab, 7 s auto-hide, max 3 souběžné) místo inline `InfoBar`; Defender se jednou kartou stavu ochrany z read-backu, jedinou hero akcí „Otevřít Windows Security“ a sbalenými Pokročilými moduly/akcemi. Opraven ignorovaný restore point, neošetřené chyby disable/restore, nadbytečné modaly a zastaralé karty po změně Tamper Protection.
-- Ověřeno 17.19.0: `build-fast`, `build-test`, UI holistic audit, `--visual-capture-smoke`, `--visual-layout-smoke`, `--desktop-status-notification-smoke`, `--release-ui-smoke`, Quality 43/43, readonly Core 24/24; instalovaná 17.19.0 prošla visual layout, popup i visual capture smoke.
-- Otevřené: `build-speed-audit` budget 12 s (XAML compiler); jednorázové varování `RELEASE_PERFORMANCE_REGRESSION smoke-service-bundle` 11 375 ms vs median 6 509 ms (limit 10 509 ms, release PASS). Sekce `## 17.20.0` je v changelogu otevřená jako placeholder pro další změny, takže `--release-ui-smoke` prochází i po release bumpu.
+## Dávka 25 (17.40.0) — třídně filtrovaná inventura
+- `gpuMs` **114–168 ms** z `totalMs` **145–176 ms**, protože `GetGpuNameFast()` bral první
+  `Display` řádek z celé inventury (201 zařízení × ~12 syscallů). Nový
+  `spanky_get_device_inventory_utf8(class, buffer, capacity)` filtruje už v
+  `SetupDiClassGuidsFromNameW`/`SetupDiGetClassDevsW`; produkční log pak `gpuMs=7–9`,
+  `totalMs=19–54`. A/B ve stejném buildu: plná **127,86–154,35 ms** proti `Display`
+  **2,55–4,57 ms**; `NoSuchClass=-1`, `Display=158`, `DiskDrive=775`, krátký buffer `-159`.
+- Kontraktní nástrahy: neznámá třída **neprojde jako chyba** (success s `required = 0` a nulovým
+  GUID) → guard, jinak fail-open; a `null` string z C# nikdy není NULL pointer, takže prázdné
+  jméno = plná inventura. Allocation helpery: `property_into(..., &mut Vec<u16>)` se scratchem
+  volaného, `driver_registry_string` jeden `RegQueryValueExW`, mrtvý wrapper `property()` smazán.
+- Brána: `RELEASE_OK 151,32s`, installer `675FCBA170FF5E1F…`, HKLM 17.40.0, native DLL
+  `73686529650BFB0B…`, ABI `0x000D1F00`. Varování (neblokující): síťový `smoke-software-updater`
+  13,369 ms proti medianu 4,235 ms — dávka se ho nedotkla.
 
-## 17.13.0 — úklid skriptů, 13. 11. 2026
-- 311 tracked deletions proti HEAD (279 root .ps1: 228 při úklidu, 51 už chybělo; 17 starých voice tools; 15 ostatních root souborů); root .ps1 zbývá 159.
-- Odstraněno 51 untracked one-off, 4 build-check poznámky a zastaralý build checkpoint; 4 tray popupy v `docs/`. Aktivní build/quality/audit skripty, testy a build vstupy zachovány.
+## Dávka 24 (17.39.0) — jednopassová snapshot čtení
+- 24 míst + `ReadCimRows` na `TryReadUtf8Snapshot` (null-probe platil celou enumeraci dvakrát):
+  **223,41 → 109,07–116,65 ms** A/B ve stejném buildu; SMBIOS/dependents kontrakty nově vracejí
+  přesné `-required`; `scm_connect` cache měřena v šumu (248–279 vs 231–290 µs) → nevykazováno.
+  Zamítnuto po prověření: bulk `net_adapter_cim`, `GetPresentDevices` zůstává baseline.
+  Brána `RELEASE_OK 143,67s`, installer `177A72CAF7C8FC26…`, ABI `0x000D1E00`.
+
+## Předchozí ověřené dávky
+- 22 (17.37.0): `src/file_meta.rs` — jeden `CreateFileW` + `GetFileInformationByHandle` pro
+  velikost, oba časy i file index (`FILEMETA_MISMATCH=0`, 11 vs 23 ms); `LogTail` s
+  `Decoder(flush:false)` (4 580 → 303 B); `RELEASE_OK 130,72s`. 21 (17.36.0): `authenticode.rs`
+  (`VERIFY_MISMATCH=0`, 4,43 vs 4,18 ms = rovnost, signer fragment záměrně managed).
+  20 (17.35.0): `wmi_events.rs` — jedna procesová subskripce přes `#[implement(IWbemObjectSink)]`,
+  `Indicate` jen počítá, přes hranu nejde `VARIANT`/`BSTR`/`IWbemClassObject`.
+- 19 (17.34.0): Lian Li tachometr jako jedna native transakce, `nvml.rs` s cooldownem — parita
+  1,01 vs 1,98 ms, `rpm_max_delta=0`. 18 (17.33.0): NIC properties TSV, 28/28 řádků `mismatch=0`.
+  17 (17.32.0): odkazový řádek + `MediaConnectState`, 113 → 45 ms. 16 (17.31.0): Memory
+  Compression, klíčové `CoSetProxyBlanket`. 15–13: `SystemRestore` + `Win32_OptionalFeature`,
+  CIM adaptér, BIOS odstraněn. 1–12: `ai_*` moduly, `ai_gates.rs`, inventář disků bez admina,
+  .NET 10→11 u 31 csproj.
+
+## Otevřené
+- **Read-path port je vyčerpán i po dávce 26.** Zbývající `DllImport` jsou záměrné fallbacky:
+  `user32` 106 (okenská volání WinUI), `gdi32` 18 (UI riziko), message pump, tray menu, HID
+  feature report a process-wait jsou event-driven — Rust hop tam latenci přidává, ne ubírá.
+  Po prověření zamítnuty bulk `net_adapter_cim` a přepis parse TSV; `kernel32`/`pdh`/`setupapi`/
+  `hid`/`wintrust` už jsou native-first.
+- **Dávka C (mutace, až nakonec):** `CreateRestorePoint`, MMAgent Enable/Disable, binding
+  enable/disable, `ApplyRegistryValues` put, pagefile `Win32_ComputerSystem` `Put` — jen s
+  read-back a důkazem vratnosti; `advapi32` tokeny/služby patří sem.
+- Debloater úplně nakonec; MTU setter bez důkazu persistence neměnit; `error MSB3030`
+  (RuntimeHost copy) je prostředí. `--keyboard-activation-smoke` a `--section-tab-smoke`
+  závisí na reálném foreground → při selhání ověřit `*-audit.ps1`. Práce dávek 22–26
+  **nebyly commity** — worktree obsahuje i nesouvisející rozdělané změny.

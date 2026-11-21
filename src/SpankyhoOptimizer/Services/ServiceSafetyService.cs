@@ -54,6 +54,12 @@ public static class ServiceSafetyService
 
     public static int? ReadStartType(string name)
     {
+        // Only the DWORD answer is taken natively; anything the key stores in
+        // another form still goes through the managed reader unchanged, so the
+        // read-back that gates a service restore cannot see a different value.
+        var native = RustNativeCore.TryReadServiceRegistry(
+            name, RustNativeCore.ServiceRegistryFields.Start);
+        if (native?.Start is int nativeStart) return nativeStart;
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
         object? value = key?.GetValue("Start");
         return value == null ? null : Convert.ToInt32(value);

@@ -20,25 +20,21 @@ public sealed partial class AiSystemResourceManagerService
     {
         var states = new Dictionary<string, ServiceControllerStatus>(
             StringComparer.OrdinalIgnoreCase);
+        var nativeSnapshot = RustNativeCore.TryGetServiceStatusSnapshot();
 
-        static void ReadStatus(
+        void ReadStatus(
             Dictionary<string, ServiceControllerStatus> result, string name,
             ISet<string>? unreadableNames)
         {
-            // Missing/denied services have no invented Running/Stopped value;
-            // failed reads are recorded separately and never authorize writes.
+            // Missing names still use the per-service path so absent and unreadable stay distinct.
             if (result.ContainsKey(name))
                 return;
-            try
+            if (nativeSnapshot != null && nativeSnapshot.TryGetValue(name, out ServiceControllerStatus snapshotStatus))
             {
-                using var controller = new ServiceController(name);
-                result[name] = controller.Status;
+                result[name] = snapshotStatus;
+                return;
             }
-            catch (Exception)
-            {
-                // Fast SCM status query cannot establish non-installation.
-                unreadableNames?.Add(name);
-            }
+            unreadableNames?.Add(name);
         }
 
         foreach (string name in FastDemandServiceNames)
@@ -52,31 +48,8 @@ public sealed partial class AiSystemResourceManagerService
     private static IReadOnlyDictionary<string, ServiceControllerStatus> GetServiceStatusSnapshot(
         ISet<string>? unreadableNames = null)
     {
-        var result = new Dictionary<string, ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase);
-        ServiceController[] controllers = Array.Empty<ServiceController>();
-        try
-        {
-            controllers = ServiceController.GetServices();
-            foreach (ServiceController controller in controllers)
-            {
-                try
-                {
-                    result[controller.ServiceName] = controller.Status;
-                }
-                catch
-                {
-                    // The controller exists in SCM, but reading its status
-                    // failed. Keep it separate from absent service names.
-                    unreadableNames?.Add(controller.ServiceName);
-                }
-            }
-            return result;
-        }
-        finally
-        {
-            foreach (ServiceController controller in controllers)
-                controller.Dispose();
-        }
+        return RustNativeCore.TryGetServiceStatusSnapshot() ??
+            new Dictionary<string, ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase);
     }
 
     private bool HasRunningDependents(ServiceController controller, string serviceName)
@@ -87,26 +60,40 @@ public sealed partial class AiSystemResourceManagerService
                 Stopwatch.Frequency, TimeSpan.FromSeconds(30)))
             return cached.Value;
 
-        bool running;
-        try
-        {
-            running = AiDependentServiceProbe.HasRunningOrUnknown(
-                controller.DependentServices,
-                dependent => dependent.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending);
-        }
-        catch
-        {
-            running = true;
-        }
+        // This cached result is observation-only. The write gate performs a
+        // separate uncached query immediately before mutation.
+        IReadOnlyList<ServiceControllerStatus>? statuses =
+            RustNativeCore.TryGetServiceDependentsStatus(serviceName);
+        // NativeCore returns SERVICE_ACTIVE dependents, including paused and
+        // pending states. Any returned dependent is therefore a stop blocker.
+        bool hasActiveDependents = statuses == null || statuses.Count > 0;
 
-        StoreBoundedProbe(_boolProbeCache, cacheKey, running, Stopwatch.GetTimestamp());
-        return running;
+        StoreBoundedProbe(_boolProbeCache, cacheKey, hasActiveDependents, Stopwatch.GetTimestamp());
+        return hasActiveDependents;
     }
 
     private static DriverRegistrySnapshot ReadDriverRegistrySnapshot(string name)
     {
         try
         {
+            // One native row replaces the key open, the Enum subkey open and
+            // four value reads the managed chain pays per service. It is only
+            // taken when both DWORDs answered, because a key that stores Type
+            // or Start in another form still has to go through the managed
+            // conversion rather than silently reading as absent.
+            var native = RustNativeCore.TryReadServiceRegistry(
+                name, RustNativeCore.ServiceRegistryFields.All);
+            if (native is not null && native.Value.Type is not null && native.Value.Start is not null)
+            {
+                string nativeImage = (native.Value.ImagePath ?? string.Empty).Trim();
+                bool nativeOwned = !string.IsNullOrWhiteSpace(nativeImage) &&
+                    IsWindowsKernelDriverBinaryPath(Environment.ExpandEnvironmentVariables(nativeImage),
+                        Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+                return new(true, nativeOwned, native.Value.Type!.Value,
+                    AiMaintenanceServiceStartPolicy.NormalizeStartValue(native.Value.Start!.Value),
+                    (native.Value.EnumCount ?? 0) > 0);
+            }
+
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
                 @"SYSTEM\CurrentControlSet\Services\" + name);
             if (key == null)
@@ -120,11 +107,19 @@ public sealed partial class AiSystemResourceManagerService
             bool windowsOwned = !string.IsNullOrWhiteSpace(imagePath) &&
                 IsWindowsKernelDriverBinaryPath(Environment.ExpandEnvironmentVariables(imagePath), windows);
 
-            int type = Convert.ToInt32(key.GetValue("Type", 0));
-            int start = AiMaintenanceServiceStartPolicy.NormalizeStartValue(
-                key.GetValue("Start"));
+            int type = RustNativeCore.TryReadDriverRegistryType(key, out int nativeType)
+                ? nativeType
+                : Convert.ToInt32(key.GetValue("Type", 0));
+            object? rawStart = RustNativeCore.TryReadDriverRegistryDword(key, "Start", out int nativeStart)
+                ? nativeStart
+                : key.GetValue("Start");
+            int start = AiMaintenanceServiceStartPolicy.NormalizeStartValue(rawStart);
             using RegistryKey? enumKey = key.OpenSubKey("Enum");
-            bool attached = Convert.ToInt32(enumKey?.GetValue("Count", 0) ?? 0) > 0;
+            object? rawCount = enumKey != null && RustNativeCore.TryReadDriverRegistryDword(
+                enumKey, "Count", out int nativeCount)
+                ? nativeCount
+                : enumKey?.GetValue("Count", 0);
+            bool attached = Convert.ToInt32(rawCount ?? 0) > 0;
             return new(true, windowsOwned, type, start, attached);
         }
         catch
@@ -360,37 +355,73 @@ public sealed partial class AiSystemResourceManagerService
         bool owned = false;
         try
         {
-            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
-                @"SYSTEM\CurrentControlSet\Services\" + name);
-            if (key != null)
+            // Read-only provenance check on the admission path, so the native
+            // row is accepted only when the fields it replaces actually
+            // answered; otherwise the managed reader below runs unchanged.
+            var native = RustNativeCore.TryReadServiceRegistry(
+                name, RustNativeCore.ServiceRegistryFields.ImagePath |
+                      RustNativeCore.ServiceRegistryFields.Type);
+            string imagePathFromNative = (native?.ImagePath ?? string.Empty).Trim();
+            if (native is not null && native.Value.Type is not null &&
+                !string.IsNullOrWhiteSpace(imagePathFromNative))
             {
-                string imagePath = Convert.ToString(key.GetValue("ImagePath", string.Empty))?.Trim() ?? string.Empty;
-                // Owning a service is not proven by merely living somewhere
-                // under C:\Windows. At the last write boundary, require a
-                // plausible System32 binary path and reject path traversal.
-                // Blank ImagePath is not sufficient authorization to stop a
-                // service, even when its name matches a known driver.
-                if (!string.IsNullOrWhiteSpace(imagePath))
+                string expanded = Environment.ExpandEnvironmentVariables(imagePathFromNative);
+                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string library = string.Empty;
+                if (RequiresServiceDllReadback(expanded))
                 {
-                    string expanded = Environment.ExpandEnvironmentVariables(imagePath);
-                    string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                    int serviceType = Convert.ToInt32(key.GetValue("Type", 0));
-                    string library = string.Empty;
-                    if (RequiresServiceDllReadback(expanded))
+                    var dll = RustNativeCore.TryReadServiceRegistry(
+                        name, RustNativeCore.ServiceRegistryFields.ServiceDll);
+                    library = Environment.ExpandEnvironmentVariables(
+                        (dll?.ServiceDll ?? string.Empty).Trim());
+                }
+                owned = IsWindowsServiceAdmissionPath(
+                    expanded, library, windows, native.Value.Type!.Value);
+            }
+            else
+            {
+                using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Services\" + name);
+                if (key != null)
+                {
+                    string imagePath = RustNativeCore.TryReadServiceRegistryString(key, "ImagePath", out string nativeImagePath)
+                        ? nativeImagePath.Trim()
+                        : Convert.ToString(key.GetValue("ImagePath", string.Empty))?.Trim() ?? string.Empty;
+                    // Owning a service is not proven by merely living somewhere
+                    // under C:\Windows. At the last write boundary, require a
+                    // plausible System32 binary path and reject path traversal.
+                    // Blank ImagePath is not sufficient authorization to stop a
+                    // service, even when its name matches a known driver.
+                    if (!string.IsNullOrWhiteSpace(imagePath))
                     {
-                        using RegistryKey? parameters = key.OpenSubKey("Parameters");
-                        library = Environment.ExpandEnvironmentVariables(
-                            Convert.ToString(parameters?.GetValue(
-                                "ServiceDll", string.Empty))?.Trim() ?? string.Empty);
+                        string expanded = Environment.ExpandEnvironmentVariables(imagePath);
+                        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                        int serviceType = RustNativeCore.TryReadDriverRegistryType(key, out int nativeServiceType)
+                            ? nativeServiceType
+                            : Convert.ToInt32(key.GetValue("Type", 0));
+                        string library = string.Empty;
+                        if (RequiresServiceDllReadback(expanded))
+                        {
+                            using RegistryKey? parameters = key.OpenSubKey("Parameters");
+                            string nativeServiceDll = string.Empty;
+                            string serviceDll = parameters != null && RustNativeCore.TryReadServiceRegistryString(
+                                parameters, "ServiceDll", out nativeServiceDll)
+                                ? nativeServiceDll
+                                : Convert.ToString(parameters?.GetValue("ServiceDll", string.Empty)) ?? string.Empty;
+                            library = Environment.ExpandEnvironmentVariables(serviceDll.Trim());
+                        }
+                        owned = IsWindowsServiceAdmissionPath(
+                            expanded, library, windows, serviceType);
                     }
-                    owned = IsWindowsServiceAdmissionPath(
-                        expanded, library, windows, serviceType);
                 }
             }
         }
         catch
         {
-            owned = false;
+            // A refused registry read is not an ownership verdict. Storing false
+            // here would withhold a genuine System32 component's recovery for the
+            // whole probe TTL.
+            return false;
         }
 
         StoreBoundedProbe(_boolProbeCache, cacheKey, owned, Stopwatch.GetTimestamp());
@@ -399,10 +430,18 @@ public sealed partial class AiSystemResourceManagerService
 
     private static int ReadServiceStartType(string name)
     {
+        var startRow = RustNativeCore.TryReadServiceRegistry(
+            name, RustNativeCore.ServiceRegistryFields.Start);
+        if (startRow?.Start is int nativeValue)
+            return AiMaintenanceServiceStartPolicy.NormalizeStartValue(nativeValue);
         using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
             @"SYSTEM\CurrentControlSet\Services\" + name);
-        return AiMaintenanceServiceStartPolicy.NormalizeStartValue(
-            key?.GetValue("Start"));
+        if (key is null)
+            return AiMaintenanceServiceStartPolicy.NormalizeStartValue(null);
+        object? rawStart = RustNativeCore.TryReadDriverRegistryDword(key, "Start", out int nativeStart)
+            ? nativeStart
+            : key.GetValue("Start");
+        return AiMaintenanceServiceStartPolicy.NormalizeStartValue(rawStart);
     }
 
     private static void WriteServiceStartType(string name, int value)

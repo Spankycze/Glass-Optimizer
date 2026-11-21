@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography.X509Certificates;
 using System.Runtime.InteropServices;
@@ -25,7 +24,7 @@ public sealed record NativeDiskProbe(
     string Name, string MediaType, string BusType, string Health,
     string Operational, double SizeGb, long WriteCacheBytes,
     string DriverProvider, string DriverVersion, string Firmware,
-    double? TemperatureC, bool TrimEnabled);
+    double? TemperatureC, bool? TrimEnabled);
 
 public static partial class NativeSystemProbeService
 {
@@ -35,10 +34,10 @@ public static partial class NativeSystemProbeService
     private const string PersistentDiskDriverKey = "storage-disk-drivers-v2";
     private const string PersistentDiskTemperatureKey = "storage-temperatures-v1";
     private const string PersistentTrimKey = "storage-trim-v1";
+    private static readonly TimeSpan PersistentTrimTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan PersistentDiskDriverTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan PersistentDiskTemperatureTtl = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan PersistentDiskTemperatureDisplayTtl = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan PersistentTrimTtl = TimeSpan.FromMinutes(10);
     private static readonly object ProbeCacheLock = new();
     private static NativeNetworkProbe? _networkProbeCache;
     private static DateTime _networkProbeAt;
@@ -47,15 +46,7 @@ public static partial class NativeSystemProbeService
     private static DateTime _storageProbeAt;
     private static Dictionary<string, (string Provider, string Version)>? _diskDriverCache;
     private static DateTime _diskDriverCacheAt;
-    private static bool _trimCache;
-    private static DateTime _trimCacheAt;
-    private static readonly object StorageScopeLock = new();
-    private static readonly object StorageDiskScopeLock = new();
-    private static readonly object StorageDriverScopeLock = new();
     private static readonly object StorageTemperatureRefreshLock = new();
-    private static ManagementScope? _storageReliabilityScope;
-    private static ManagementScope? _storageDiskScope;
-    private static ManagementScope? _storageDriverScope;
     private static Task? _storageTemperatureRefreshTask;
     private static int _storageTemperatureRefreshGeneration = -1;
     private static int _storageTemperatureGeneration;
@@ -82,7 +73,6 @@ public static partial class NativeSystemProbeService
         {
             _storageProbeCache = null;
             _storageProbeAt = default;
-            if (invalidateTrim) _trimCacheAt = default;
             if (!preserveStableDriverMetadata)
             {
                 _diskDriverCache = null;
@@ -144,55 +134,34 @@ public static partial class NativeSystemProbeService
     {
         lock (ProbeCacheLock)
             if (_networkProbeCache != null && DateTime.UtcNow - _networkProbeAt < TimeSpan.FromMinutes(2)) return _networkProbeCache;
-        NetworkInterface? nic = null;
-        foreach (var candidate in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (candidate.OperationalStatus != OperationalStatus.Up ||
-                candidate.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                continue;
-            if (nic == null || candidate.Speed > nic.Speed)
-                nic = candidate;
-        }
-        if (nic == null) return null;
-
-        var ip = nic.GetIPProperties();
-        var ipv4 = ip.GetIPv4Properties();
-
+        var nativeAdapters = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (nativeAdapters is null) return null;
+        var adapter = nativeAdapters
+            .Where(x => x.IsUp && x.Type != 24 && x.Speed > 0)
+            .OrderByDescending(x => x.Speed)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(adapter.Name)) return null;
         var dnsBuilder = new StringBuilder(32);
-        foreach (var address in ip.DnsAddresses)
+        foreach (string address in adapter.Dns)
         {
-            if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-                continue;
+            if (!System.Net.IPAddress.TryParse(address, out var parsed)) continue;
             if (dnsBuilder.Length > 0) dnsBuilder.Append(", ");
-            dnsBuilder.Append(address);
+            dnsBuilder.Append(parsed);
         }
         string dns = dnsBuilder.ToString();
 
-        string gateway = string.Empty;
-        foreach (var item in ip.GatewayAddresses)
-        {
-            if (item.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-                continue;
-            gateway = item.Address.ToString();
-            break;
-        }
-
-        bool ipv6 = false;
-        foreach (var item in ip.UnicastAddresses)
-        {
-            if (item.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
-                continue;
-            ipv6 = true;
-            break;
-        }
+        string gateway = adapter.Gateway ?? string.Empty;
+        bool ipv6 = adapter.Ipv6UnicastCount > 0;
         double latency = PingGateway(gateway);
 
         string provider = string.Empty, version = string.Empty, duplex = string.Empty, advanced = string.Empty;
         bool rss = false, rsc = false; int queues = 0;
-        ReadNetAdapterCim(nic.Description, nic.Name, ref provider, ref version, ref duplex, ref advanced, ref rss, ref queues, ref rsc);
-
-        var result = new NativeNetworkProbe(nic.Name, nic.Description, nic.Speed / 1_000_000d,
-            ipv4?.Mtu ?? 0, dns, ipv6, gateway, latency, rss, queues, rsc,
+        // These optional properties are not in the current NativeCore ABI;
+        // retain their existing read-only CIM enrichment rather than silently
+        // returning false/empty values after moving adapter selection native.
+        ReadNetAdapterCim(adapter.Description, adapter.Name, ref duplex, ref advanced, ref rss, ref queues, ref rsc);
+        var result = new NativeNetworkProbe(adapter.Name, adapter.Description, adapter.Speed / 1_000_000d,
+            adapter.Mtu <= int.MaxValue ? (int)adapter.Mtu : 0, dns, ipv6, gateway, latency, rss, queues, rsc,
             duplex, provider, version, advanced);
         if (generation == Volatile.Read(ref _networkProbeGeneration))
         {
@@ -215,59 +184,17 @@ public static partial class NativeSystemProbeService
         catch { return 0; }
     }
     private static void ReadNetAdapterCim(string description, string name,
-        ref string provider, ref string version, ref string duplex, ref string advanced,
+        ref string duplex, ref string advanced,
         ref bool rss, ref int queues, ref bool rsc)
     {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(new ManagementScope(@"\\.\root\CIMV2"), new ObjectQuery(
-                "SELECT DeviceName,DriverProviderName,DriverVersion FROM Win32_PnPSignedDriver WHERE DeviceClass='NET' AND DeviceName=" + Wql(description)), QueryOptions());
-            var rows = searcher.Get();
-            var metadata = WmiFirstRowScope.ReadFirst<ManagementObject, (string Provider, string Version)>(
-                rows, rows, x => (
-                    x["DriverProviderName"]?.ToString() ?? string.Empty,
-                    x["DriverVersion"]?.ToString() ?? string.Empty),
-                (provider, version));
-            provider = metadata.Provider;
-            version = metadata.Version;
-        }
-        catch { }
-
-        try
-        {
-            var scope = new ManagementScope(@"\\.\root\StandardCimv2"); scope.Connect();
-            using var q = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT FullDuplex FROM MSFT_NetAdapter WHERE InterfaceDescription=" + Wql(description)), QueryOptions());
-            var rows = q.Get();
-            duplex = WmiFirstRowScope.ReadFirst<ManagementObject, string>(
-                rows, rows,
-                x => x["FullDuplex"] is bool fd ? (fd ? "Full Duplex" : "Half Duplex") : string.Empty,
-                duplex);
-            ReadRssRsc(scope, name, ref rss, ref queues, ref rsc);
-        }
-        catch { }
-    }
-
-    private static void ReadRssRsc(ManagementScope scope, string name, ref bool rss, ref int queues, ref bool rsc)
-    {
-        try
-        {
-            using var q = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT Enabled,NumberOfReceiveQueues FROM MSFT_NetAdapterRssSettingData WHERE Name=" + Wql(name)), QueryOptions());
-            var rows = q.Get();
-            var status = WmiFirstRowScope.ReadFirst<ManagementObject, (bool Rss, int Queues)>(
-                rows, rows, x => (Convert.ToBoolean(x["Enabled"] ?? false),
-                    Convert.ToInt32(x["NumberOfReceiveQueues"] ?? 0)), (rss, queues));
-            rss = status.Rss;
-            queues = status.Queues;
-        }
-        catch { }
-        try
-        {
-            using var q = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT IPv4Enabled FROM MSFT_NetAdapterRscSettingData WHERE Name=" + Wql(name)), QueryOptions());
-            var rows = q.Get();
-            rsc = WmiFirstRowScope.ReadFirst<ManagementObject, bool>(
-                rows, rows, x => Convert.ToBoolean(x["IPv4Enabled"] ?? false), rsc);
-        }
-        catch { }
+        // A field the native CIM read could not resolve keeps its previous value
+        // instead of asserting an unknown state as false.
+        if (RustNativeCore.TryGetNetAdapterCim(description, name)
+            is not (var fullDuplex, var rssEnabled, var receiveQueues, var rscIpv4)) return;
+        if (fullDuplex.HasValue) duplex = fullDuplex.Value ? "Full Duplex" : "Half Duplex";
+        if (rssEnabled.HasValue) rss = rssEnabled.Value;
+        if (receiveQueues.HasValue) queues = receiveQueues.Value;
+        if (rscIpv4.HasValue) rsc = rscIpv4.Value;
     }
     public static IReadOnlyList<NativeDiskProbe> ReadStorage()
     {
@@ -277,8 +204,8 @@ public static partial class NativeSystemProbeService
         var phase = System.Diagnostics.Stopwatch.StartNew();
 
         Dictionary<string, (string Provider, string Version)> drivers = null!;
-        Dictionary<uint, double?> temperatures = null!;
-        bool trim = false;
+        Dictionary<uint, double?> temperatures = new();
+        bool? trim = null;
         var disks = new List<(uint Index, string Name, string Media, string Bus, string Status, double SizeGb, string Firmware, string Pnp)>();
         long driverMs = 0;
         long temperatureMs = 0;
@@ -295,7 +222,8 @@ public static partial class NativeSystemProbeService
             () =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                temperatures = ReadStorageTemperatures();
+                foreach (var sample in ReadStorageTemperatures())
+                    temperatures[sample.Key] = sample.Value;
                 temperatureMs = sw.ElapsedMilliseconds;
             },
             () =>
@@ -309,33 +237,28 @@ public static partial class NativeSystemProbeService
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    using var q = new ManagementObjectSearcher(
-                        GetStorageDiskScope(),
-                        new ObjectQuery("SELECT Index,Model,MediaType,InterfaceType,Status,Size,FirmwareRevision,PNPDeviceID FROM Win32_DiskDrive"),
-                        QueryOptions());
-                    var results = q.Get();
-                    WmiEnumerationScope.ForEach<ManagementObject>(results, results,
-                        CancellationToken.None, x =>
+                    var native = RustNativeCore.TryGetPhysicalDiskSnapshot();
+                    if (native is null)
+                        throw new InvalidOperationException("Native physical disk snapshot unavailable.");
+                    foreach (var x in native)
                     {
-                        string name = x["Model"]?.ToString() ?? "Disk";
-                        string pnp = x["PNPDeviceID"]?.ToString() ?? string.Empty;
-                        string iface = x["InterfaceType"]?.ToString() ?? string.Empty;
-                        string bus = pnp.Contains("NVME", StringComparison.OrdinalIgnoreCase) ? "NVMe" : iface;
+                        string name = x.Model;
+                        string pnp = x.Pnp;
+                        string bus = x.Bus;
                         string media = bus.Equals("NVMe", StringComparison.OrdinalIgnoreCase)
                             ? "SSD"
-                            : (x["MediaType"]?.ToString() ?? "Disk");
-                        string status = x["Status"]?.ToString() ?? "Unknown";
-                        uint index = x["Index"] is null ? uint.MaxValue : Convert.ToUInt32(x["Index"]);
+                            : "Disk";
+                        string status = x.Status;
                         disks.Add((
-                            index,
+                            x.Index,
                             name,
                             media,
                             bus,
                             status,
-                            ToDouble(x["Size"]) / 1024d / 1024d / 1024d,
-                            x["FirmwareRevision"]?.ToString() ?? string.Empty,
+                            x.SizeBytes / 1024d / 1024d / 1024d,
+                            x.Firmware,
                             pnp));
-                    });
+                    }
                 }
                 catch (Exception ex)
                 {
