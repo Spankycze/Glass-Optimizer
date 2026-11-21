@@ -233,8 +233,8 @@ public static class AdvancedCenterService
     public static Task<string> GetFixedStorageSummaryAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        var volumes = DriveInfo.GetDrives().Where(x => x.IsReady && x.DriveType == DriveType.Fixed)
-            .Select(x => $"{x.Name.TrimEnd('\\')}: {x.AvailableFreeSpace / 1073741824d:0.0} / {x.TotalSize / 1073741824d:0.0} GB free/total");
+        var volumes = (RustNativeCore.TryGetFixedVolumeSnapshot() ?? Array.Empty<(string Name, ulong AvailableBytes, ulong TotalBytes)>())
+            .Select(x => $"{x.Name.TrimEnd('\\')}: {x.AvailableBytes / 1073741824d:0.0} / {x.TotalBytes / 1073741824d:0.0} GB free/total");
         var disks = NativeSystemProbeService.ReadStorage()
             .Select(x => $"{x.Name} | FW {x.Firmware} | {(x.TemperatureC.HasValue ? x.TemperatureC.Value.ToString("0") + " °C" : "teplota N/A")}");
         return Task.FromResult(string.Join(" || ", new[] { string.Join(" • ", volumes), string.Join(" • ", disks) }));
@@ -326,8 +326,8 @@ public static class AdvancedCenterService
 
     private static async Task<StorageAdvancedStatus> LoadStorageAdvancedCoreAsync()
     {
-        string volumes = string.Join(" • ", DriveInfo.GetDrives().Where(x => x.IsReady && x.DriveType == DriveType.Fixed)
-            .Select(x => $"{x.Name.TrimEnd('\\')}: {x.AvailableFreeSpace / 1073741824d:0.0} / {x.TotalSize / 1073741824d:0.0} GB free/total"));
+        string volumes = string.Join(" • ", (RustNativeCore.TryGetFixedVolumeSnapshot() ?? Array.Empty<(string Name, ulong AvailableBytes, ulong TotalBytes)>())
+            .Select(x => $"{x.Name.TrimEnd('\\')}: {x.AvailableBytes / 1073741824d:0.0} / {x.TotalBytes / 1073741824d:0.0} GB free/total"));
         var disks = await SystemInsightService.GetStorageAsync(CancellationToken.None).ConfigureAwait(false);
         string physical = string.Join(" • ", disks.Select(x =>
             $"{x.Name} | FW {x.Firmware} | {(x.TemperatureC.HasValue ? x.TemperatureC.Value.ToString("0") + " °C" : "teplota N/A")}"));
@@ -406,8 +406,15 @@ public static class AdvancedCenterService
                 string? version = null;
                 try
                 {
-                    var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(alias);
-                    version = info.ProductVersion ?? info.FileVersion;
+                    // One native read of the version resource; a file it cannot
+                    // answer for still goes through the managed reader.
+                    if (RustNativeCore.TryGetVersionInfo(alias, out var native))
+                        version = native.ProductVersion ?? native.FileVersion;
+                    else
+                    {
+                        var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(alias);
+                        version = info.ProductVersion ?? info.FileVersion;
+                    }
                 }
                 catch { }
 
@@ -426,4 +433,3 @@ public static class AdvancedCenterService
     }
 
 }
-

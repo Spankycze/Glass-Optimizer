@@ -232,7 +232,11 @@ public static partial class PowerShellCenterService
             if (!result.Success) return null;
             ompVersion = result.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "Missing";
         }
-        string versionString = FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "";
+        // The native read takes the product version out of the resource in one
+        // call; anything it cannot answer for falls back to the managed reader.
+        string versionString = RustNativeCore.TryGetVersionInfo(exe, out var nativeVersion)
+            ? nativeVersion.ProductVersion ?? ""
+            : FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "";
         if (string.IsNullOrWhiteSpace(versionString)) return null;
         return new PowerShellCenterStatus(versionString, versions[0], versions[1], versions[2],
             versions[3], versions[4], ompVersion);

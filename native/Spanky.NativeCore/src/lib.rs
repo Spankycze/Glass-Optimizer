@@ -26,6 +26,8 @@ mod net_semantics;
 mod net_tables;
 mod nvml;
 mod recommended;
+mod reg_values;
+mod ver_info;
 mod wmi_events;
 
 use std::collections::HashSet;
@@ -1208,7 +1210,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2100
+    0x000D2200
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -1492,6 +1494,14 @@ pub unsafe extern "C" fn spanky_try_read_memory_status(
 
 /// Reads NTFS DeleteNotify state without changing the registry.
 ///
+/// The value is an override, not the setting itself: Microsoft documents the
+/// NTFS default as delete notifications enabled, and `fsutil behavior query
+/// DisableDeleteNotify` reports `0` on a machine where the value does not exist.
+/// Answering "no verdict" for an absent value therefore made a healthy default
+/// machine look unmeasurable once its 24-hour cache expired. Only a key that
+/// cannot be opened, a wrong value type or an out-of-range number stays
+/// unanswered; a present value always wins over the default.
+///
 /// # Safety
 /// `enabled` must point to writable storage for one `i32`.
 #[no_mangle]
@@ -1518,6 +1528,10 @@ pub unsafe extern "C" fn spanky_try_read_ntfs_trim_state(enabled: *mut i32) -> i
         Some(&mut size),
     );
     let _ = RegCloseKey(key);
+    if result == windows::Win32::Foundation::ERROR_FILE_NOT_FOUND {
+        *enabled = 1;
+        return 1;
+    }
     if result != ERROR_SUCCESS
         || kind != REG_DWORD
         || size != std::mem::size_of::<i32>() as u32
@@ -5094,23 +5108,44 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
     }
 
     let snapshot_mode = if include_counters != 0 { 3 } else { 0 };
+    const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
     let required = spanky_get_process_snapshot_utf8(std::ptr::null_mut(), 0, snapshot_mode);
-    if required >= 0 || required == isize::MIN {
+    if required >= 0 || required == isize::MIN || required.unsigned_abs() > MAX_SNAPSHOT_BYTES {
         return -1;
     }
-    let snapshot_size = required.unsigned_abs();
-    if snapshot_size > 16 * 1024 * 1024 {
-        return -1;
+    // Processes appear and vanish faster than one enumeration takes, so the
+    // sizing pass is routinely smaller than the list the fill pass renders.
+    // Retrying at the size the fill pass demanded keeps a busy machine from
+    // turning a perfectly readable process list into no verdict.
+    let mut snapshot_size = required.unsigned_abs();
+    let mut snapshot = None;
+    for _ in 0..4 {
+        let mut candidate = vec![0u8; snapshot_size];
+        let written = spanky_get_process_snapshot_utf8(
+            candidate.as_mut_ptr(),
+            candidate.len(),
+            snapshot_mode,
+        );
+        if written >= 0 && written as usize <= candidate.len() {
+            candidate.truncate(written as usize);
+            snapshot = Some(candidate);
+            break;
+        }
+        let Some(needed) = (written < 0 && written != isize::MIN).then_some(written.unsigned_abs())
+        else {
+            break;
+        };
+        if needed > MAX_SNAPSHOT_BYTES {
+            break;
+        }
+        snapshot_size = needed;
     }
-    let mut snapshot = vec![0u8; snapshot_size];
-    let written =
-        spanky_get_process_snapshot_utf8(snapshot.as_mut_ptr(), snapshot.len(), snapshot_mode);
-    if written < 0 || written as usize > snapshot.len() {
+    let Some(snapshot) = snapshot else {
         return -1;
-    }
+    };
 
     let mut aggregates: HashMap<String, (u64, u64, u64)> = HashMap::new();
-    let Ok(text) = str::from_utf8(&snapshot[..written as usize]) else {
+    let Ok(text) = str::from_utf8(&snapshot) else {
         return -1;
     };
     for line in text.lines() {
@@ -6047,4 +6082,163 @@ fn is_allowed_intel_bluetooth_id(id: &str) -> bool {
         && pid.bytes().all(|b| b.is_ascii_hexdigit())
         && !id.chars().any(char::is_control)
         && !id.contains('"')
+}
+
+/// Reads every value of one registry key as `name\tkind\tdata` rows.
+///
+/// `hive` selects `0` = HKLM, `1` = HKCU, `2` = HKU, `3` = HKCR; `view` selects
+/// `0` = process default, `1` = 64-bit, `2` = 32-bit, which is how the managed
+/// `RegistryHive`/`RegistryView` pairs are passed. `REG_EXPAND_SZ` data is
+/// returned unexpanded, matching `RegistryValueOptions.DoNotExpandEnvironmentNames`
+/// that every caller here uses.
+///
+/// `-1` means no verdict: a bad or empty path, an unopenable key, an enumeration
+/// that stopped early or a limit that was hit. An existing key with no values
+/// returns an empty row set, which is a real answer and not a fallback.
+///
+/// # Safety
+/// `subkey` must be a valid NUL-terminated UTF-16 string. When `buffer` is
+/// non-null and `capacity` is nonzero, it must point to at least `capacity`
+/// writable bytes for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_registry_key_values_utf8(
+    hive: i32,
+    view: u32,
+    subkey: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    use windows::Win32::System::Registry::{
+        HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS,
+    };
+
+    if subkey.is_null() {
+        return -1;
+    }
+    // A registry path has no wildcard semantics, so only characters that would
+    // break the row grammar or the API itself are refused. Control characters
+    // are illegal in key names; a value name is escaped separately.
+    let mut units: Vec<u16> = Vec::with_capacity(128);
+    let mut index = 0usize;
+    loop {
+        let unit = *subkey.add(index);
+        if unit == 0 {
+            break;
+        }
+        if index >= 32_767 || unit < 0x20 || unit == 0x7f {
+            return -1;
+        }
+        units.push(unit);
+        index += 1;
+    }
+    if units.is_empty() || units.iter().all(|unit| *unit == 0x2E) {
+        return -1;
+    }
+    let base = match hive {
+        0 => HKEY_LOCAL_MACHINE,
+        1 => HKEY_CURRENT_USER,
+        2 => HKEY_USERS,
+        3 => HKEY_CLASSES_ROOT,
+        _ => return -1,
+    };
+    let Some(rows) = reg_values::read_key_rows(base, view, &String::from_utf16_lossy(&units))
+    else {
+        return -1;
+    };
+    let bytes = rows.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Reads `CompanyName`, `ProductVersion` and `FileVersion` of one executable as
+/// a single tab-separated UTF-8 row.
+///
+/// `-1` means the file could not be reached, so the caller keeps its own
+/// missing-file behaviour. A file that exists without a usable version resource
+/// returns three `-` cells, which every caller already maps to "unknown".
+///
+/// # Safety
+/// `path` must be a valid NUL-terminated UTF-16 string. When `buffer` is
+/// non-null and `capacity` is nonzero, it must point to at least `capacity`
+/// writable bytes for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_version_info_utf8(
+    path: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    if path.is_null() {
+        return -1;
+    }
+    // Tabs are legal in file names, so they survive here and are escaped in the
+    // output; every other control character cannot reach an API path anyway.
+    let mut units: Vec<u16> = Vec::with_capacity(128);
+    let mut index = 0usize;
+    loop {
+        let unit = *path.add(index);
+        if unit == 0 {
+            break;
+        }
+        if index >= 32_767 || (unit < 0x20 && unit != 0x09) || unit == 0x7f {
+            return -1;
+        }
+        units.push(unit);
+        index += 1;
+    }
+    let mut text = String::from_utf16_lossy(&units);
+    if text.is_empty() {
+        return -1;
+    }
+    text = text.replace('/', &dir_walk::SEPARATOR.to_string());
+    while text.ends_with(dir_walk::SEPARATOR) && text.len() > 3 {
+        text.pop();
+    }
+    if !is_rooted_path(&text) {
+        return -1;
+    }
+    // The extended prefix only helps paths that are already normalised: it
+    // disables parsing, so a relative segment would be looked up literally and
+    // answer a different file than the managed reader would.
+    if text.len() > 259
+        && !text.starts_with(dir_walk::EXTENDED_PREFIX)
+        && !text.split(dir_walk::SEPARATOR).any(|part| part == "..")
+    {
+        text = format!("{}{}", dir_walk::EXTENDED_PREFIX, text);
+    }
+
+    let (company, product, file) = match ver_info::read(&text) {
+        ver_info::VersionInfo::Unreachable => return -1,
+        ver_info::VersionInfo::Silent => (None, None, None),
+        ver_info::VersionInfo::Present {
+            company,
+            product_version,
+            file_version,
+        } => (company, product_version, file_version),
+    };
+
+    use std::fmt::Write;
+    let mut row = String::with_capacity(128);
+    let _ = writeln!(
+        row,
+        "{}\t{}\t{}",
+        reg_values::cell(company),
+        reg_values::cell(product),
+        reg_values::cell(file)
+    );
+    let bytes = row.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
 }

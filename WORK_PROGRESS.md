@@ -1,80 +1,83 @@
-## 17.43.0 — 21. 11. 2026, Dávka 27 (dokončena, vydáno 17.42.0): velikost adresářového stromu v jedné enumeraci
-- Sklenička čističe dala `Directory.EnumerateFiles` na adresář, pak na **každý** soubor
-  `File.GetAttributes` (reparse test) a `new FileInfo(path).Length` — dva metadata round-tripy
-  navíc, i když je atributy i 64bitová velikost už v záznamu `FindNextFileW`, a navíc materialezovala
-  všechny cesty. Nový `src/dir_walk.rs` odpoví soubory, bajty, adresáře, přeskočené reparse, chyby a
-  depth-limit v jednom průchodu zásobníkem; export `spanky_get_directory_usage_utf8(root, cancel,
-  buffer, capacity)` vrací 6 buněk jako jeden UTF-8 řádek. `DirectorySize` bere native odpověď,
-  `ClearVerifiedAsync` si nechává `EnumerateTreeNoReparse` — mazání potřebuje seznam cest.
-- **A/B ve stejné Release konfiguraci, tutáž smoke:** `--catalog-audit-smoke` **40,22 s → 2,81 s**
-  (gate) resp. **4,28 s** na nainstalované 17.42.0; `--cache-cleanup-smoke` 1,01 s. Celá full-test
-  brána **121,68 s → 101,15 s**. Oracle `os.scandir` + `os.stat`: `%TEMP%` **145 479 souborů,
-  24 486 adresářů, 22 249,7 MB, 34 reparse** = `parity=OK`, native pass 2 398,57 ms, drobné cache
-  0,25–1,22 ms; `NULLROOT/RELATIVE/WILD/MISSING=-1`, `TINY=-21`, zrušení abort do ~51 ms.
-- Kontrakty: `\\?\` prefix vypíná parsování cesty, proto se normalizuje předem (`/`→`\`, koncové
-  separátory, odmítnutí wildcards, jen kořenovaná cesta). Kořen jako reparse = nuly, shodně s
-  managed procházením. `depth_limited` i zrušení znamenají **žádný verdikt** (-1) → fallback,
-  nikdy podhadnocení. Runtime ABI `0x000D2100`, `RuntimePolicyAbi` zůstává `0x000D1900`.
-- Úklid: `artifacts/.cache` zbaven 168 jednorázových probe souborů a zastaralé kopie installeru
-  (308 → 260 MB); ponechány build outputy (`app-publish`, `runtime-host-publish`), `.fp`/`.sha256`
-  fingerprints watcheru a snapshot `foreign-refactor-snapshot-20261121`.
-- **Brána:** `RELEASE_OK total=142,42s` (`GATE_OK`), installer SHA-256
-  `5C4A5B4F391CCBCF8F33EA3F2FC92AF8187E645BEE548A6681D7D06F064AF2E5`, `INSTALL_EXIT=0`,
-  `APP_VERSION=17.42.0.0`, HKLM `Glass Optimizer 17.42.0`, nainstalovaná native DLL
-  `4D647F2A22F77B4DDEB50F42EC384423691F3272130508CB3402E12CFA135A09` = táž binárka proti níž běžel
-  probe i gate. Dávky 21–27 **nainstalovány a zacommitovány** (`3bebc20`), předtím blokovaly
-  `build-release.ps1` (verze zdrojů mladší než 17.42.0 bez commitu).
-
-## 17.42.0 (vydáno 17.41.0) — Dávka 26: read-back schématu + registry služeb v Rustu
-- `spanky_get_active_power_scheme_name_utf8` spojuje sizing i value read, trim a odmítnutí
-  tab/newline do jednoho P/Invoke; `spanky_read_service_registry_utf8(service, fields, …)` otevře
-  `Services\<name>` jednou a vrací 6 sloupců (`name`, `ImagePath`, `Type`, `Start`, `Enum\Count`,
-  `Parameters\ServiceDll`) pro `ReadStartType`, `ReadDriverRegistrySnapshot`,
-  `IsWindowsOwnedServiceEntry`, `ReadServiceStartType`.
-- **Dva defekty chytil probe, ne kompilátor:** `unit <= 0x20` zamítl 235 legálních jmen s mezerou
-  (`Steam Client Service`); `if`/`else` mezi `Enum` a `Parameters` nikdy nepřečetl `ServiceDll`
-  (`mismatch=219`). Oracle proti `winreg`: **`PARITY checked=783 mismatch=0`**; A/B 220 služeb
-  `7,09 ms` vs `9,26 ms`, v appce `powerMs=1` ve **32 ze 34** vzorků. Policy zůstává managed.
-  Brána: `RELEASE_OK total=133,75s`, installer `7629D6B1…`, HKLM `Glass Optimizer 17.41.0`.
+## 17.44.0 — 21. 11. 2026, Dávka 28 (dokončena, vydáno 17.43.0): registry hodnoty + version resource + TRIM v Rustu
+- `StartupAndSystemServices.ReadKey` dával `OpenBaseKey`, `OpenSubKey`, výčet jmen a pak
+  `GetValue` na **každé** jméno — dva openy a zhruba dva registry volby na položku, i když
+  `RegEnumValueW` vrací jméno, typ i data jedné hodnoty v jednom volání. Nový `src/reg_values.rs`
+  s exportem `spanky_read_registry_key_values_utf8(hive, view, subkey, buffer, capacity)` odpoví
+  celý klíč jako řádky `name\tkind\tdata` po jednom openu; `RustNativeCore.TryReadRegistryKeyValues`
+  je parsová na doménové buňky a **jakákoli** nedekódovatelná řádka zahodí verdikt pro celý klíč.
+- **A/B na hranici, týž proces, tutáž Release:** `NT CurrentVersion` (33 hodnot) **0,102 vs 0,332 ms**,
+  `RecentDocs` (150) **0,470 vs 1,777 ms**, `Services\Winmgmt` **0,045 vs 0,113 ms**, devatenáct
+  reálných klíčů dohromady **1,148 vs 3,047 ms (2,65x)**; klíč s jednou hodnotou zůstává na rovnosti
+  (0,015 vs 0,017). V appce se nic neměří — `startup-render ms=2242` řídí okno, ne čtení, proto se
+  claimuje jen hranice. Inventář: `apps=28 system=54 total=82` před i po (`renderMs=30`).
+- **Verze executable jedním voláním:** `spanky_get_version_info_utf8(path, buffer, capacity)`
+  (`src/ver_info.rs`, `version.dll`) nahrazuje `FileVersionInfo.GetVersionInfo` na třech místech
+  (`PublisherOfExecutable`, `AdvancedCenterService` winget, `PowerShellCenterService`) a vrací
+  `CompanyName`, `ProductVersion`, `FileVersion` s prioritou language-neutral překladu. **2,115 vs
+  3,771 ms (1,78x)**; parity dokázaná dvojím čtením téhož souboru v témž okamžiku — dřívější
+  nesouhlas byl živý Windows servicing, ne reader. Sweeping **6819** binárek: vždy právě jeden
+  `\VarFileInfo\Translation` blok, takže pořadí bloků tyto tři klíče na tomhle stroji nemůže změnit.
+- **Dva defekty chytil probe, ne kompilátor:** MULTI_SZ stíral reálný element —
+  `PendingFileRenameOperations` ukládá *dvojice*, kde druhý člen je u mazání záměrně prázdný, a
+  první kódování ho zahodilo (**33 proti 34**); `multi_parts` odebírá jen terminator seznamu.
+  Hodnota v `HARDWARE` deklaruje `REG_DWORD`, ale enumeruje se jako 1 bajt (a point lookup vrací 4)
+  → integer kind s `x`-hex buňkou **odmítne verdikt** místo dosazení nula-padded čísla.
+  Buffer jmena 512 unitů s růstem na `ERROR_MORE_DATA` místo zákonných 16 383 zvedl sweep z 1,95x
+  na **2,65x** (`RegEnumValueW` hlásí přeplněné jméno i data stejným kódem, musí se růst obou).
+- **Zákeřný závod v aggregate procesů:** `spanky_get_named_process_aggregate_utf8` změřilo velikost
+  snapshotu a pak ho jednou naplnilo — procesy ale přibývají rychleji, než trvá enumerace, takže
+  naplnění řeklo „potřebuju víc" a celé volání odpovědělo **žádný verdikt**.
+  `BackgroundProcessSnapshotService.Capture` selhává zavřeno → brána poprvé **exit=72**. Teď opakuje
+  naplnění na požadovanou velikost (4×, strop 16 MB). Pod `cmd.exe` churning: **183 z 400 bez
+  verdiktu před, 1 z 400 po**. Probe potvrdil i kontrakt jmen: klíče snapshotu jsou stony bez
+  přípony (`explorer`, `svchost`), přesně co `RelevantProcessNames` posílá.
+- **TRIM se choval jako neměřitelný, i když měřit šel:** `NtfsDisableDeleteNotify` je **přepis**,
+  ne nastavení — na tomhle stroji neexistuje vůbec (`Control\FileSystem` má 45 jmen, žádné
+  `*DeleteNotify*`) a Microsoft dokumentuje NTFS trim jako defaultně zapnutý. Reader na to odpověděl
+  „žádný verdikt", `ReadTrimState` spadl na 24h cache a po jejím stárnutí brána selhala na
+  `storage.trim: Stav TRIM není dostupný z NativeCore`. Absentní hodnota teď znamená **zapnuto**
+  (neotevřený klíč, špatný typ nebo mimo rozsah dál bez verdiktu; přítomná hodnota vždy vyhrává).
+  Nezávislý oracle: `fsutil behavior query DisableDeleteNotify` = `NTFS = 0 (Allows TRIM …)` a
+  export odpoví `enabled=1`.
+- Parita: **`ROWS checked=16 ok=16`** proti `winreg` včetně obou WOW64 viewů; sweep druhů
+  `SZ/EXPAND/REG_NONE/DWORD/MULTI/QWORD` = 66/9/158/65/7/1 hodnot, 8 z 9 klíčů přesně. Buňky
+  sdílejí gramatiku (`-`, `~`, `^^ ^I ^J ^M ^Z`, `x`-hex). Runtime ABI `0x000D2200`,
+  `RuntimePolicyAbi` zůstává `0x000D1900`; oba importy jsou additivní → proti starší nainstalované
+  DLL se chová přesně jako dřív. Nic se nepíše: žádná hodnota, služba, driver ani power setting;
+  žádné nové UI, žádná diagnostika, žádný testovací soubor.
+- **Brána:** `RELEASE_OK total=107,44s`, full-test `BUILD_CHECKPOINT_OK kind=test-full built=17.43.0`
+  (91,29 s), CoreTests **116/116**, QualityTests **43/43**. Installer SHA-256
+  `11AD5F387A22FED9AE1080EEC0D1044E979F747A3B588B295EB6342587F34C43`, `INSTALL_EXIT=0`,
+  `APP_VERSION=17.43.0.0`, HKLM `Glass Optimizer 17.43.0`, nainstalovaná native DLL
+  `0D77070E7B1C4E8CC73C50F784574683AFF9E1441AD5C6CD3C26A792911FFA50` = táž binárka proti níž běžel
+  probe; live gate `SourceVersion=17.44.0`, `VerifiedReleaseVersion=17.43.0`, `InstalledVersion=17.43.0.0`.
 
 ## Předchozí ověřené dávky
-- 25 (17.40.0): `gpuMs` **114–168 ms** z `totalMs` 145–176 ms, protože `GetGpuNameFast()` bral první
-  `Display` řádek z celé inventury (201 zařízení × ~12 syscallů). `spanky_get_device_inventory_utf8`
-  filtruje už v `SetupDiGetClassDevsW` → produkce `gpuMs=7–9`; A/B plná **127,86–154,35 ms** proti
-  `Display` **2,55–4,57 ms**. Nástrahy: neznámá třída **není chyba** (success, `required = 0`,
-  nulový GUID) → guard; `null` string z C# nikdy není NULL pointer. `RELEASE_OK 151,32s`,
-  ABI `0x000D1F00`.
-- 24 (17.39.0): 24 míst + `ReadCimRows` na `TryReadUtf8Snapshot` (null-probe platil enumeraci
-  dvakrát) → **223,41 → 109,07–116,65 ms**; SMBIOS/dependents vrací přesné `-required`;
-  `scm_connect` cache v šumu → nevykazováno. Zamítnuto: bulk `net_adapter_cim`, `GetPresentDevices`.
-  `RELEASE_OK 143,67s`, ABI `0x000D1E00`.
-- 22 (17.37.0): `src/file_meta.rs` — jeden `CreateFileW` + `GetFileInformationByHandle` pro
-  velikost, oba časy i file index (`FILEMETA_MISMATCH=0`, 11 vs 23 ms); `LogTail` s
-  `Decoder(flush:false)` (4 580 → 303 B); `RELEASE_OK 130,72s`. 21 (17.36.0): `authenticode.rs`
-  (`VERIFY_MISMATCH=0`, 4,43 vs 4,18 ms = rovnost, signer fragment záměrně managed).
-  20 (17.35.0): `wmi_events.rs` — jedna procesová subskripce přes `#[implement(IWbemObjectSink)]`,
-  `Indicate` jen počítá, přes hranu nejde `VARIANT`/`BSTR`/`IWbemClassObject`.
-- 19 (17.34.0): Lian Li tachometr jako jedna native transakce, `nvml.rs` s cooldownem — parita
-  1,01 vs 1,98 ms, `rpm_max_delta=0`. 18 (17.33.0): NIC properties TSV, 28/28 řádků `mismatch=0`.
-  17 (17.32.0): odkazový řádek + `MediaConnectState`, 113 → 45 ms. 16 (17.31.0): Memory
-  Compression, klíčové `CoSetProxyBlanket`. 15–13: `SystemRestore` + `Win32_OptionalFeature`,
-  CIM adaptér, BIOS odstraněn. 1–12: `ai_*` moduly, `ai_gates.rs`, inventář disků bez admina,
-  .NET 10→11 u 31 csproj.
+- 27 (17.42.0): `src/dir_walk.rs` / `spanky_get_directory_usage_utf8` — soubory, bajty, adresáře,
+  reparse i depth-limit v jednom průchodu místo `File.GetAttributes` + `new FileInfo().Length` na
+  každý soubor. `--catalog-audit-smoke` **40,22 → 2,81 s**, full-test **121,68 → 101,15 s**; oracle
+  `os.scandir`+`os.stat` na `%TEMP%` (145 479 souborů, 22 249,7 MB, 34 reparse) `parity=OK`;
+  zrušení i depth-limit = **žádný verdikt**. `ClearVerifiedAsync` zůstává managed (potřebuje cesty).
+- 26 (17.41.0): read-back schématu + `spanky_read_service_registry_utf8` (6 sloupců, jeden open) pro
+  4 čtenáře; `PARITY checked=783 mismatch=0`, 220 služeb `7,09 vs 9,26 ms`, `powerMs=1` ve 32/34.
+  Defekty z probru: `unit <= 0x20` zamítl 235 jmen s mezerou; `if`/`else` mezi `Enum` a `Parameters`
+  nikdy nepřečetl `ServiceDll`.
+- 25–1 (17.40.0 … starší): `gpuMs` **114–168 → 7–9 ms** filtrem už v `SetupDiGetClassDevsW`
+  (neznámá třída **není chyba** → guard, `null` string z C# nikdy není NULL pointer);
+  24 (17.39.0) 24 míst + `ReadCimRows` na `TryReadUtf8Snapshot` → **223,41 → 109–117 ms**;
+  22 `file_meta.rs`, 21 `authenticode.rs`, 20 `wmi_events.rs`, 19–1 tachometr, NIC TSV,
+  MediaConnectState, Memory Compression, SystemRestore, inventář disků bez admina, .NET 10→11.
 
 ## Otevřené
-- **Kam dál v read-path:** dávka 27 ukázala, že se vyplatí hledat i mimo snapshot přehledu — sken
-  disku ve čističi byl nejdražší čtenář v aplikaci. Katalog `ClearVerifiedAsync` zůstává managed
-  záměrně, protože potřebuje seznam cest.
-- **Záměrné managed fallbacky:** `user32` (okenská volání WinUI), `gdi32`, message pump, tray menu,
+- **Záměrné managed fallbacky:** `user32` (okénka volání WinUI), `gdi32`, message pump, tray menu,
   HID feature report a process-wait jsou event-driven — Rust hop tam latenci přidává, ne ubírá.
   Po prověření zamítnuty bulk `net_adapter_cim` a přepis parse TSV.
-- **Dávka C (mutace, až nakonec):** `CreateRestorePoint`, MMAgent Enable/Disable, binding
-  enable/disable, `ApplyRegistryValues` put, pagefile `Win32_ComputerSystem` `Put` — jen s
-  read-back a důkazem vratnosti; `advapi32` tokeny/služby patří sem.
-- Debloater úplně nakonec; MTU setter bez důkazu persistence neměnit; `error MSB3030`
-  (RuntimeHost copy) je prostředí. `--keyboard-activation-smoke` a `--section-tab-smoke`
-  závisí na reálném foreground → při selhání ověřit `*-audit.ps1`.
-- Ve `RustNativeCore.cs` zůstávají dva volané-nikoli `TryReadServiceRegistryCell` /
-  `…Number` (původ z paralelní editace `AiSystemResourceManagerService`); ponechány, protože
-  souběžná relace je znovu potřebuje. `src/SpankyOptimizer.Core/Contracts.cs` má po cizí editaci
-  zastaralé dokumenty o RAM optimalizacích — **neupravovat**.
+- **Dávka C (mutace, jen s výslovným souhlasem):** `CreateRestorePoint`, MMAgent Enable/Disable,
+  binding enable/disable, `ApplyRegistryValues` put, pagefile `Win32_ComputerSystem` `Put`,
+  `advapi32` tokeny/služby — vždy s read-back a důkazem vratnosti.
+- Debloater úplně nakonec; MTU setter bez důkazu persistence neměnit; čtyři `Never` v power plánu
+  (`SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`, `STANDBYIDLE`, `HIBERNATEIDLE` na AC) beze změny.
+- `--keyboard-activation-smoke` a `--section-tab-smoke` závisí na reálném foreground → při selhání
+  ověřit `*-audit.ps1`. Ve `RustNativeCore.cs` zůstávají dva volané-nikoli
+  `TryReadServiceRegistryCell` / `…Number` (souběžná relace je potřebuje).
+  `src/SpankyOptimizer.Core/Contracts.cs` a `MainWindow.Workloads.cs` **neupravovat** — cizí práce.

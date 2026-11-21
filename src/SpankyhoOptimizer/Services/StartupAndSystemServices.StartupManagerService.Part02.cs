@@ -126,24 +126,38 @@ public static partial class StartupManagerService
     private static void ReadKey(List<StartupEntry> result, RegistryHive hive,
         RegistryView view, string path, bool enabled, bool includePublisher = true)
     {
-        using var root = RegistryKey.OpenBaseKey(hive, view);
-        using var key = root.OpenSubKey(path);
-        if (key == null) return;
-        foreach (var name in key.GetValueNames())
+        void Add(string name, object? rawValue)
         {
             // A removed value MUST NOT become a phantom enabled Run slot.
             // Null default distinguishes disappearance from a present empty
             // string. This matters for the AI-owned startup recovery journal.
-            object? rawValue = key.GetValue(
-                name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
             if (!TryClassifyRegistryStartupSlot(
                     name, rawValue, out string value, out bool canToggle))
-                continue;
+                return;
             var executable = canToggle ? ExecutableOf(value) : null;
             result.Add(new StartupEntry($"{hive}|{view}|{path}|{name}", name, value, hive, path.Replace(DisabledSuffix, ""), enabled,
                 includePublisher ? PublisherOfExecutable(executable) : "Neznámý vydavatel",
                 executable, "Registry", null, canToggle, view));
         }
+
+        // The native enumeration answers name, type and data in one registry
+        // call per value, where the managed read opens the key, lists names and
+        // then looks every name up a second time. It is only used when each
+        // value decoded into the shape the managed reader would have produced,
+        // so an odd entry still runs through the reader that can represent it.
+        IReadOnlyList<RustNativeCore.RegistryValueRow>? rows =
+            RustNativeCore.TryReadRegistryKeyValues(hive, view, path);
+        if (rows is not null)
+        {
+            foreach (var row in rows) Add(row.Name, row.Value);
+            return;
+        }
+
+        using var root = RegistryKey.OpenBaseKey(hive, view);
+        using var key = root.OpenSubKey(path);
+        if (key == null) return;
+        foreach (var name in key.GetValueNames())
+            Add(name, key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
     }
 
     private static void ReadStartupFolder(List<StartupEntry> result, string folder)
@@ -248,7 +262,12 @@ public static partial class StartupManagerService
             lock (CacheLock)
                 if (PublisherCache.TryGetValue(executable, out var cached)) return cached;
 
-            string publisher = FileVersionInfo.GetVersionInfo(executable).CompanyName ?? "Neznámý vydavatel";
+            // The native read walks the same version resource the managed reader
+            // parses, in one call instead of a marshalled string per field. A
+            // missing CompanyName stays missing, so the wording below is shared.
+            string publisher = RustNativeCore.TryGetVersionInfo(executable, out var version)
+                ? version.CompanyName ?? "Neznámý vydavatel"
+                : FileVersionInfo.GetVersionInfo(executable).CompanyName ?? "Neznámý vydavatel";
             lock (CacheLock) PublisherCache[executable] = publisher;
             return publisher;
         }

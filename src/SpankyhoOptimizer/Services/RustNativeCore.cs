@@ -335,6 +335,13 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_service_registry_utf8(string service, uint fields, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_registry_key_values_utf8(
+        int hive, uint view, string subkey, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_version_info_utf8(string path, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
 
@@ -3382,6 +3389,8 @@ public static partial class RustNativeCore
     private static int _deviceInventoryHint = 8 * 1024;
     private static int _serviceRegistryHint = 4 * 1024;
     private static int _directoryUsageHint = 4 * 1024;
+    private static int _registryKeyValuesHint = 16 * 1024;
+    private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
     private static int _netAdapterCimHint = 4 * 1024;
     private static int _serviceDependentsHint = 4 * 1024;
@@ -4969,6 +4978,215 @@ public static partial class RustNativeCore
     private static bool TryParseUsageCell(string cell, out long value) =>
         long.TryParse(cell, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out value);
+
+    /// One registry value as the native enumeration reported it.
+    ///
+    /// `Value` carries the same managed shape `RegistryKey.GetValue` produces for
+    /// the kind, so callers classify a native row and a fallback row identically.
+    internal readonly record struct RegistryValueRow(string Name, int Kind, object? Value);
+
+    /// Reads every value of one registry key in a single native pass.
+    ///
+    /// The managed read opens a base key and a subkey, enumerates the names and
+    /// then looks each name up again, roughly two registry calls per value.
+    /// `RegEnumValueW` returns name, kind and data together, so one open plus one
+    /// call per value covers the key. A null answer means no verdict: an
+    /// unopenable key, a truncated enumeration or a value whose stored byte count
+    /// contradicts its own type, where guessing would silently change a startup
+    /// entry. Value order follows the enumeration, which is the order the
+    /// managed name list uses.
+    internal static IReadOnlyList<RegistryValueRow>? TryReadRegistryKeyValues(
+        RegistryHive hive, RegistryView view, string subkey)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(subkey)) return null;
+        int nativeHive = hive switch
+        {
+            RegistryHive.LocalMachine => 0,
+            RegistryHive.CurrentUser => 1,
+            RegistryHive.Users => 2,
+            RegistryHive.ClassesRoot => 3,
+            _ => -1,
+        };
+        uint nativeView = view switch
+        {
+            RegistryView.Default => 0,
+            RegistryView.Registry64 => 1,
+            RegistryView.Registry32 => 2,
+            _ => 3,
+        };
+        if (nativeHive < 0 || nativeView > 2) return null;
+
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_registry_key_values_utf8(
+                        nativeHive, nativeView, subkey, buffer, capacity),
+                    ref _registryKeyValuesHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text.Length != 0 && !text.EndsWith('\n')) return null;
+            var rows = new List<RegistryValueRow>();
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] cells = line.Split('\t');
+                if (cells.Length != 3) return null;
+                string? name = DecodeCell(cells[0]);
+                if (name is null || !int.TryParse(cells[1], out int kind)) return null;
+                if (!TryDecodeValue(kind, cells[2], out object? value)) return null;
+                rows.Add(new RegistryValueRow(name, kind, value));
+            }
+            return rows;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { return null; }
+        catch (BadImageFormatException) { return null; }
+    }
+
+    /// Reverses the native cell grammar: `-` absent, `~` present but empty, and
+    /// `^^ ^I ^J ^M ^Z` for a caret, a tab, a newline, a carriage return and a
+    /// NUL. A cell that keeps a leading `^` after that only carried a sigil.
+    private static string? DecodeCell(string cell)
+    {
+        if (cell == "-") return null;
+        if (cell == "~") return string.Empty;
+        if (cell.StartsWith("^-", StringComparison.Ordinal) ||
+            cell.StartsWith("^~", StringComparison.Ordinal))
+            cell = cell[1..];
+        if (cell.IndexOf('^') < 0) return cell;
+        var sb = new StringBuilder(cell.Length);
+        for (int i = 0; i < cell.Length; i++)
+        {
+            if (cell[i] == '^' && i + 1 < cell.Length && CellEscape(cell[i + 1]) is char mapped)
+            {
+                sb.Append(mapped);
+                i++;
+                continue;
+            }
+            // A caret before anything else is literal content, not an escape.
+            sb.Append(cell[i]);
+        }
+        return sb.ToString();
+    }
+
+    private static char? CellEscape(char c) => c switch
+    {
+        '^' => '^',
+        'I' => '\t',
+        'J' => '\n',
+        'M' => '\r',
+        'Z' => '\0',
+        _ => null,
+    };
+
+    /// Turns one encoded data cell back into the managed value shape. Integer
+    /// kinds arrive as decimal text; an `x`-prefixed cell there means the stored
+    /// byte count did not match the declared type, which has no faithful managed
+    /// equivalent and therefore refuses an answer instead of zero-padding.
+    private static bool TryDecodeValue(int kind, string cell, out object? value)
+    {
+        value = null;
+        switch (kind)
+        {
+            case 1:
+            case 2:
+            case 6:
+                value = DecodeCell(cell) ?? string.Empty;
+                return true;
+            case 7:
+                if (cell == "-") return true;
+                if (cell == "~") { value = Array.Empty<string>(); return true; }
+                string[] parts = cell.Split("^Z", StringSplitOptions.None);
+                var texts = new string[parts.Length];
+                for (int i = 0; i < parts.Length; i++)
+                    texts[i] = DecodeCell(parts[i]) ?? string.Empty;
+                value = texts;
+                return true;
+            // An `x` cell under an integer kind means the stored byte count
+            // contradicted the declared type, so refuse instead of padding.
+            case 4:
+                if (!int.TryParse(cell, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int dword))
+                    return false;
+                value = dword;
+                return true;
+            case 11:
+                if (!long.TryParse(cell, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out long qword))
+                    return false;
+                value = qword;
+                return true;
+            default:
+                if (cell == "-") return true;
+                if (cell == "~") { value = Array.Empty<byte>(); return true; }
+                if (cell.Length > 1 && cell[0] == 'x' &&
+                    TryHexBytes(cell[1..], out byte[] raw))
+                {
+                    value = raw;
+                    return true;
+                }
+                value = DecodeCell(cell);
+                return value is not null;
+        }
+    }
+
+    private static bool TryHexBytes(string text, out byte[] bytes)
+    {
+        bytes = Array.Empty<byte>();
+        if (text.Length % 2 != 0) return false;
+        var result = new byte[text.Length / 2];
+        for (int i = 0; i < result.Length; i++)
+        {
+            int high = HexDigit(text[i * 2]);
+            int low = HexDigit(text[i * 2 + 1]);
+            if (high < 0 || low < 0) return false;
+            result[i] = (byte)((high << 4) | low);
+        }
+        bytes = result;
+        return true;
+    }
+
+    private static int HexDigit(char c) =>
+        c is >= '0' and <= '9' ? c - '0'
+        : c is >= 'a' and <= 'f' ? c - 'a' + 10
+        : c is >= 'A' and <= 'F' ? c - 'A' + 10
+        : -1;
+
+    /// Company, product and file version of one executable, read natively.
+    ///
+    /// The managed reader walks the same version resource but marshals every
+    /// string separately; one call returns the three the UI actually shows. A
+    /// null field means the resource has no such string, which the managed
+    /// reader also reports as null, so callers keep their own wording. A false
+    /// answer means no verdict, so the caller keeps its own reader.
+    internal readonly record struct NativeVersionInfo(
+        string? CompanyName, string? ProductVersion, string? FileVersion);
+
+    internal static bool TryGetVersionInfo(string path, out NativeVersionInfo info)
+    {
+        info = default;
+        if (!IsAvailable || string.IsNullOrWhiteSpace(path) || path.Length > 32_767)
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_get_version_info_utf8(path, buffer, capacity),
+                    ref _versionInfoHint, 8 * 1024, out byte[] bytes))
+                return false;
+            string text = Encoding.UTF8.GetString(bytes);
+            if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 3) return false;
+            string? company = DecodeCell(cells[0]);
+            string? product = DecodeCell(cells[1]);
+            string? file = DecodeCell(cells[2]);
+            info = new NativeVersionInfo(company, product, file);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { return false; }
+        catch (BadImageFormatException) { return false; }
+    }
 
     private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int)>
         ParseDriverInventoryRows(Func<nint, nuint, nint> read, ref int hintBytes,
