@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.54.0
+
+- Otevřen další vývojový cyklus po ověření 17.53.0; zatím žádné uzamčené změny.
 ## 17.53.0
 
 - Dvojice definic se čte jedním spojením. `ReadStatusAsync` - což je cesta, kterou opakuje stránka i tick strážce - si otevřel `Schedule.Service` zvlášť na Logon úlohu a zvlášť na Boot úlohu, a `EnsureAsync` totéž opakoval v preflightu i ve finálním read-backu; `TryGetConfiguredGuidAsync` a preflight před smazáním taky. `spanky_get_task_xml_batch_utf16` (ABI `0x000D2A00`) odpoví přes jednu ruku `count` řádků `i32 status`, `i32 délka`, UTF-16 payload, a složku otevírá podruhé už z cache.
