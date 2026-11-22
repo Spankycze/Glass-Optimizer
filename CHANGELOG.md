@@ -1,5 +1,34 @@
 # Changelog
 
+## 17.70.0
+
+- Dávka 64 (worker privilegia): `disconnected-usb-hid-remove` chyběl v
+  `WorkerPrivilegePolicy.PrivilegedActions`, ačkoli podle něj
+  `WorkerClientService` volí elevated proces. `SetupDiRemoveDevice` bez
+  elevace může jen selhat na přístup, proto je akce vedle
+  `usb-power-disable` a `intel-bluetooth-device-state`.
+- Dávka 64 (fallback evikcí): port `UiPageCacheBudgetPolicy.SelectEvictions`
+  volal `RequireRuntimePolicy()`, který při nedostupném jádře hází, a přišel
+  o původní managed výběr. Evikce běží přímo v navigaci
+  (`MainWindow.Lifecycle.cs:62`, `:221`) bez `try/catch`, takže by pád
+  nativního jádra shodil celou aplikaci. Nativní cesta zůstává první, při
+  nedostupnosti se vrací obnovený managed výběr.
+- Parita evikcí měřena proti vydanému DLL: 40 000 náhodných inventur (až 25
+  položek, velikostně odlišná jména, shodná časová razítka, chybějící jméno i
+  chybějící cíl) dalo 0 rozdílů. Časování 200 000 volání: 688 ms nativně proti
+  179 ms managed, tedy 3,44 proti 0,90 mikrosekundě. Port tento heuristický
+  výběr neurychluje; drží se sjednocením, ne výkonem.
+- Vydání dosud neuloženého nativního pokrytí AI cest: kandidátní
+  akumulator procesů, davkové dotazy, verdikt zpětné vazby a dotaz deníku
+  vlastnictví přes `Spanky.NativeCore` (ABI `0x000D2D00`, vyžadováno
+  `>= 0x000D1900`).
+- Zamítnuto měření bez změny: naivní escapování v `PowerShellRunner.cs:18` a
+  `SpicetifyService.cs:508` nemůže nastat, protože cesta musí končit `.ps1` a
+  název tématu je jméno adresáře - obojí vylučuje uvozovku i běhu na konci.
+  `schtasks /TR` v `PowerPlanGuardService.cs:75` se nedotýká: střeží čtyři
+  hodnoty `Never` a jeho chování nelze ověřit bez živého zásahu do
+  Task Scheduleru.
+
 ## 17.69.0
 
 - Dávka 63 (transport workeru): `WorkerClientService.Escape` unikalo jen

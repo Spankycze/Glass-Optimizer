@@ -23,28 +23,40 @@ public static partial class RustNativeCore
         [MarshalAs(UnmanagedType.LPWStr)] string? target, int targetLength,
         int maxPages, int maxEvictions, [Out] int[] output, uint capacity);
 
-    internal static string[] PageCacheEvictions(System.Collections.Generic.IReadOnlyList<UiPageCacheBudgetEntry> present,
-        string current, string target, int maxPages, int maxEvictions)
+    // Bounded page-cache eviction is a memory heuristic, not an ownership or
+    // safety decision, so unavailability is reported as null and the caller
+    // keeps its own managed selection instead of failing navigation.
+    internal static string[]? TryPageCacheEvictions(System.Collections.Generic.IReadOnlyList<UiPageCacheBudgetEntry> present,
+        string? current, string? target, int maxPages, int maxEvictions)
     {
-        RequireRuntimePolicy();
-        int desired = spanky_ui_page_cache_capacity(present.Count, maxPages, maxEvictions);
-        if (desired < 0) throw new OverflowException();
-        if (desired == 0) return Array.Empty<string>();
-        var entries = new PageCacheEntry[present.Count];
-        for (int i = 0; i < entries.Length; i++)
+        if (!IsAvailable || Version < RuntimePolicyAbi) return null;
+        try
         {
-            UiPageCacheBudgetEntry entry = present[i];
-            entries[i] = new() { Section = entry.Section, Updated = entry.LastUsedUtc.Ticks,
-                SectionLength = entry.Section?.Length ?? -1 };
+            int desired = spanky_ui_page_cache_capacity(present.Count, maxPages, maxEvictions);
+            if (desired <= 0) return desired == 0 ? Array.Empty<string>() : null;
+            var entries = new PageCacheEntry[present.Count];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                UiPageCacheBudgetEntry entry = present[i];
+                entries[i] = new() { Section = entry.Section, Updated = entry.LastUsedUtc.Ticks,
+                    SectionLength = entry.Section?.Length ?? -1 };
+            }
+            int[] indexes = new int[desired];
+            int count = spanky_ui_page_cache_evictions(entries, entries.Length,
+                current, current?.Length ?? -1, target, target?.Length ?? -1,
+                maxPages, maxEvictions, indexes, (uint)indexes.Length);
+            if (count < 0 || count > indexes.Length) return null;
+            var result = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (indexes[i] < 0 || indexes[i] >= present.Count) return null;
+                result[i] = present[indexes[i]].Section;
+            }
+            return result;
         }
-        int[] indexes = new int[desired];
-        int count = RuntimePolicyResult(spanky_ui_page_cache_evictions(entries, entries.Length,
-            current, current?.Length ?? -1, target, target?.Length ?? -1,
-            maxPages, maxEvictions, indexes, (uint)indexes.Length));
-        if (count == 0) return Array.Empty<string>();
-        var result = new string[count];
-        for (int i = 0; i < count; i++) result[i] = present[indexes[i]].Section;
-        return result;
+        catch (EntryPointNotFoundException) { _available = false; return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
     }
 
     private const int CandidateMaxName = 32_768;

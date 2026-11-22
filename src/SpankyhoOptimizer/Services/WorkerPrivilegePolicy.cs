@@ -41,6 +41,10 @@ internal static class WorkerPrivilegePolicy
         "task-set",
         "task-set-batch",
         "usb-power-disable",
+        // SetupDiRemoveDevice needs an elevated token; without this entry the
+        // worker would run it in the unelevated controller and only ever fail
+        // with access denied.
+        "disconnected-usb-hid-remove",
         "startup-set",
         "startup-delete",
         "modernizer-adaptive",
