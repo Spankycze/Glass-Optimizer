@@ -1,7 +1,7 @@
 param([string]$Mode='startup',[int]$Repetitions=15)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 $perf='C:\ProgramData\SpankyhoOptimizer\performance.log'
 $app='C:\ProgramData\SpankyhoOptimizer\optimizer.log'
 function Median([double[]]$v){$s=@($v|Sort-Object);if($s.Count%2){return [double]$s[[int]($s.Count/2)]};return ([double]$s[$s.Count/2-1]+[double]$s[$s.Count/2])/2}

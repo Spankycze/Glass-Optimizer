@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 if(-not(Test-Path $exe)){& (Join-Path $root 'build-fast.ps1')|Out-Null}
 $out=Join-Path $root ('artifacts\profilers\'+(Get-Date -Format 'yyyyMMdd_HHmmss'))
 New-Item -ItemType Directory -Force -Path $out|Out-Null

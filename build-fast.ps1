@@ -23,12 +23,12 @@ $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $auditOk=$?
 if(-not $auditOk){throw 'AI automation contract audit failed'}
 . (Join-Path $root 'build-state.ps1')
-$debugExe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$debugExe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 $debugExeFull=[IO.Path]::GetFullPath($debugExe)
 $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
 $core=Join-Path $root 'src\SpankyhoOptimizer.Core\SpankyhoOptimizer.Core.csproj'
 $appOut=Split-Path $debugExe
-$coreOut=Join-Path $root 'src\SpankyhoOptimizer.Core\bin\Debug\net10.0-windows10.0.26100.0'
+$coreOut=Join-Path $root 'src\SpankyhoOptimizer.Core\bin\Debug\net11.0-windows10.0.26100.0'
 $xamlReuseTargets=Join-Path $root 'build-fast-xaml-reuse.targets'
 function Get-SpankyXamlReuseArgs {
   if((Test-SpankyStructuralFresh) -and (Test-SpankyXamlReuseSafe) -and (Test-Path $xamlReuseTargets)){
@@ -230,7 +230,7 @@ if(-not(Test-SpankyStructuralFresh)){
 }
 $apiProbeProj=Join-Path $root 'tools\PublicApiProbe\PublicApiProbe.csproj'
 $apiProbeSrc=Join-Path $root 'tools\PublicApiProbe\Program.cs'
-$apiProbe=Join-Path $root 'tools\PublicApiProbe\bin\Release\net10.0-windows10.0.26100.0\PublicApiProbe.dll'
+$apiProbe=Join-Path $root 'tools\PublicApiProbe\bin\Release\net11.0-windows10.0.26100.0\PublicApiProbe.dll'
 function Get-PublicApiHash([string]$dll){
   if(-not(Test-Path $apiProbe) -or (Get-Item $apiProbeSrc).LastWriteTimeUtc -gt (Get-Item $apiProbe).LastWriteTimeUtc -or (Get-Item $apiProbeProj).LastWriteTimeUtc -gt (Get-Item $apiProbe).LastWriteTimeUtc){
     dotnet build $apiProbeProj -c Release --nologo -v:q | Out-Host
@@ -262,7 +262,7 @@ $obj=Join-Path $root 'src\SpankyhoOptimizer\obj\project.assets.json'
 if(-not(Test-Path $obj)){Invoke-FullFallback 'missing app restore/assets'; return}
 $sw=[Diagnostics.Stopwatch]::StartNew()
 $coreObjRoot=if($env:SPANKY_CORE_DEV_OBJ){$env:SPANKY_CORE_DEV_OBJ}else{Join-Path $root 'src\SpankyhoOptimizer.Core\obj'}
-$coreRef=Join-Path $coreObjRoot 'Debug\net10.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
+$coreRef=Join-Path $coreObjRoot 'Debug\net11.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
 $skipProjectRefs=(Test-SpankyCoreFresh) -and (Test-Path (Join-Path $appOut 'SpankyhoOptimizer.Core.dll')) -and (Test-Path $coreRef)
 if(-not(Test-Path $coreRef)){Write-Host 'FAST_CORE_REFERENCE_REBUILD_REQUIRED'}
 $projectRefArg=$(if($skipProjectRefs){'-p:BuildProjectReferences=false'}else{'-p:BuildProjectReferences=true'})

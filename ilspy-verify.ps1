@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 if([string]::IsNullOrWhiteSpace($AssemblyPath)){
-  $AssemblyPath=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
+  $AssemblyPath=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 }
 if([string]::IsNullOrWhiteSpace($OutputDir)){
   $OutputDir=Join-Path $root ('artifacts\quality\ilspy-'+(Get-Date -Format 'yyyyMMdd_HHmmss'))

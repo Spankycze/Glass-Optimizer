@@ -28,7 +28,7 @@ foreach($required in @(
 if(!$app.Contains('--native-service-repair-smoke')){throw 'Native service read-only smoke missing'}
 Write-Output 'NATIVE_SERVICE_STATIC_GUARD_OK configNative=true repairReadback=true modernizerReadback=true vendorStopNative=true'
 if(!$SkipRuntime){
-    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if(!(Test-Path $exe)){throw 'Compiled app not found'}
     $p=Start-Process -FilePath $exe -ArgumentList '--native-service-repair-smoke' -PassThru -Wait
     if($p.ExitCode -ne 0){throw "Native service read-only smoke exit=$($p.ExitCode)"}

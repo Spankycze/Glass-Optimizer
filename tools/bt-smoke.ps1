@@ -15,7 +15,7 @@ $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'build-state.ps1')
 $dev=Join-Path $root 'build-dev.ps1'
 $exe=if([string]::IsNullOrWhiteSpace($ExePath)){
-  Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+  Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 }else{$ExePath}
 $forceBuildNow=$Force -or $ForceBuild
 $forceTestsNow=$Force -or $ForceTests

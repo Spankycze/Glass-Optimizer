@@ -26,7 +26,7 @@ function Get-PayloadVersion([string]$archivePath){
   # Do not extract an untrusted EXE to obtain the version.
   $packerDir=Join-Path $root 'tools\PayloadPacker'
   $packer=Join-Path $packerDir 'PayloadPacker.csproj'
-  $packerDll=Join-Path $packerDir 'bin\Release\net10.0\PayloadPacker.dll'
+  $packerDll=Join-Path $packerDir 'bin\Release\net11.0\PayloadPacker.dll'
   # build-release has just run the packer; do not pay for a second MSBuild
   # project evaluation merely to validate the same archive.
   $inputs=@($packer,(Join-Path $packerDir 'Program.cs'))
@@ -95,7 +95,7 @@ $payloadSha256=(Get-FileHash -LiteralPath $selectedPayload -Algorithm SHA256).Ha
 # managed resource via dotnet instead. The strict release smoke below verifies
 # the packaged EXE as well, without an additional elevation prompt.
 $managedPublicVersion=([version]$Version).ToString(2)
-$managed=Join-Path $root ('installer\bin\Release\net10.0-windows\win-x64\Spankyho_Optimizer_V'+($managedPublicVersion -replace '\.','_')+'_Setup.dll')
+$managed=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($managedPublicVersion -replace '\.','_')+'_Setup.dll')
 if(-not(Test-Path -LiteralPath $managed)){throw 'COMPACT_EMBEDDED_PAYLOAD_MANAGED_DLL_MISSING'}
 & dotnet $managed --verify-embedded-payload-sha256 $payloadSha256
 if($LASTEXITCODE -ne 0){throw ('COMPACT_EMBEDDED_PAYLOAD_HASH_MISMATCH exit='+$LASTEXITCODE)}

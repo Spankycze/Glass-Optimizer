@@ -1,20 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": [
-    {
-      "package": "context-goblin@0.2.3",
-      "options": {
-        "compactToolOutputs": true,
-        "compactToolOutputThresholdChars": 12000,
-        "compactToolOutputKeepStartChars": 4000,
-        "compactToolOutputKeepEndChars": 2000
-      }
-    },
-    "opencode-windows-encoding@6.1.0",
-    "opencode-roslyn@0.1.1",
-    "opencode-update-notifier@0.4.0",
-    "@dietrichgebert/ponytail@5.3.3"
-  ],
   "mcp": {
     "servers": {
       "context7": {
@@ -27,17 +12,6 @@
         "url": "https://learn.microsoft.com/api/mcp",
         "timeout": 60000,
         "pool": true
-      },
-      "nuget": {
-        "type": "local",
-        "command": [
-          "C:\\Program Files\\dotnet\\dnx.cmd",
-          "NuGet.Mcp.Server@1.4.23",
-          "--yes"
-        ],
-        "timeout": 120000,
-        "pool": true,
-        "cwd": "C:\\Users\\spnka"
       }
     }
   },

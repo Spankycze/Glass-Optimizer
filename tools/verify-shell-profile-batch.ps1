@@ -19,7 +19,7 @@ if(!$app.Contains('CheckIntegrationUpdatesAfterStartupAsync(_lifetimeCts.Token)'
 }
 Write-Output 'SHELL_PROFILE_BATCH_STATIC_GUARD_OK probes=6 processStarts=1 delayedGitHubCheck=true'
 if(!$SkipRuntime){
-    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if(!(Test-Path $exe)){throw 'Missing published EXE for shell profile smoke.'}
     $p=Start-Process -FilePath $exe -ArgumentList '--shell-profile-costs-smoke' -Wait -PassThru
     if($p.ExitCode -ne 0){throw "Batch profile smoke exit $($p.ExitCode)"}

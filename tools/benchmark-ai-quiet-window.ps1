@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$core=Join-Path (Split-Path $PSScriptRoot -Parent) 'src\SpankyhoOptimizer.Core\bin\Release\net10.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
+$core=Join-Path (Split-Path $PSScriptRoot -Parent) 'src\SpankyhoOptimizer.Core\bin\Release\net11.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
 [void][System.Reflection.Assembly]::LoadFrom($core)
 $src=@'
 using System; using System.Collections.Generic; using System.Linq; using System.Diagnostics;

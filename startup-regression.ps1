@@ -1,7 +1,7 @@
 param([ValidateSet('record','check')][string]$Mode='check',[int]$Runs=5,[double]$RegressionPct=20)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 if(!(Test-Path $exe)){throw 'Release EXE missing'}
 $dir=Join-Path $root '.startup-baseline';New-Item -ItemType Directory -Force $dir|Out-Null
 $times=@()

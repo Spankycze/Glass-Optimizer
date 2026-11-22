@@ -1,7 +1,7 @@
 param([ValidateSet('repair','ui')][string]$Mode='repair',[int]$Runs=5)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 if(!(Test-Path $exe)){throw "Missing executable $exe"}
 $arg=if($Mode -eq 'repair'){'--repair-scan-parallel-smoke'}else{'--performance-smoke'}
 for($i=1;$i -le $Runs;$i++){

@@ -96,7 +96,7 @@ if($mark -le $guard -or $mark -ge $refresh){throw 'Fixer cache timestamp must up
 Write-Output 'FIXER_UI_LIFECYCLE_STATIC_GUARD_OK timeout=true retry=true requestFence=true lifecycleLog=true firstNavigation=true cachedRefresh=true timestampAfterGuard=true'
 Write-Output 'REPAIR_SCAN_PARALLEL_STATIC_GUARD_OK independentProbes=6 resultOrder=true nativeBinding=true invalidationGeneration=true failureRetry=true networkFastProbe=true boundedMultiKeyCache=true networkParallel=true benchmarkExclusive=true transientGates=true'
 if(!$SkipRuntime){
-    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if(!(Test-Path $exe)){throw "Compiled EXE missing: $exe"}
     $p=Start-Process -FilePath $exe -ArgumentList '--repair-scan-parallel-smoke' -PassThru -Wait
     if($p.ExitCode -ne 0){throw "Repair scan parallel smoke failed $($p.ExitCode)"}

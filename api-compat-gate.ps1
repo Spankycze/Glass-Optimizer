@@ -12,12 +12,12 @@ New-Item -ItemType Directory -Force -Path $outDir|Out-Null
 if([string]::IsNullOrWhiteSpace($AssemblyPath)){
   dotnet build $core -c Release --nologo
   if($LASTEXITCODE -ne 0){throw 'Core build failed for API compatibility gate.'}
-  $AssemblyPath=Join-Path $root 'src\SpankyhoOptimizer.Core\bin\Release\net10.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
+  $AssemblyPath=Join-Path $root 'src\SpankyhoOptimizer.Core\bin\Release\net11.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
 }
 if(-not(Test-Path $AssemblyPath)){throw ('Core assembly missing: '+$AssemblyPath)}
 dotnet build $probe -c Release --nologo
 if($LASTEXITCODE -ne 0){throw 'PublicApiProbe build failed.'}
-$probeDll=Join-Path $root 'tools\PublicApiProbe\bin\Release\net10.0-windows10.0.26100.0\PublicApiProbe.dll'
+$probeDll=Join-Path $root 'tools\PublicApiProbe\bin\Release\net11.0-windows10.0.26100.0\PublicApiProbe.dll'
 $current=@(& dotnet $probeDll $AssemblyPath --manifest 2>&1)
 if($LASTEXITCODE -ne 0){throw 'Public API manifest generation failed.'}
 $current=@($current|Where-Object{$_ -ne ''}|Sort-Object -Unique)

@@ -73,7 +73,7 @@ if($Deep){
   Step 'visual-regression' { & (Join-Path $root 'visual-regression.ps1') }
 }
 
-$releaseDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
+$releaseDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 if(Test-Path $releaseDll){ Step 'ilspy-verify' { & (Join-Path $root 'ilspy-verify.ps1') -AssemblyPath $releaseDll } }
 
 if($DumpPath -and (Test-Path $DumpPath)){

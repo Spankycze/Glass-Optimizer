@@ -39,7 +39,7 @@ if($SkipRelease){
   dotnet build $app -c Release -r win-x64 --no-restore -m -p:RunAnalyzersDuringBuild=true -p:WindowsAppSDKSelfContained=true -p:SelfContained=false | Out-Host
   if($LASTEXITCODE -ne 0){throw 'Release analyzer build failed.'}
   Write-Host 'RELEASE_ANALYZER_OK'
-  $releaseExe=Join-Path $src 'bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+  $releaseExe=Join-Path $src 'bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
   if(-not(Test-Path $releaseExe)){throw 'Release EXE nebyl nalezen.'}
   $testArgs=@{ NoBuild=$true; Full=$true; ExePath=$releaseExe }
 }
@@ -63,7 +63,7 @@ Write-Host 'API_COMPAT_GATE_OK'
 if($LASTEXITCODE -ne 0){throw 'SDK/Windows App SDK upgrade gate failed.'}
 Write-Host 'SDK_UPGRADE_GATE_OK'
 
-$criticalExe=if($SkipRelease){Join-Path $src 'bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'}else{$releaseExe}
+$criticalExe=if($SkipRelease){Join-Path $src 'bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'}else{$releaseExe}
 if(-not(Test-Path $criticalExe)){throw 'Critical leak gate EXE nebyl nalezen.'}
 
 & (Join-Path $root 'visual-regression.ps1') -ExePath $criticalExe

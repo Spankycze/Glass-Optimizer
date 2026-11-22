@@ -3,9 +3,9 @@ $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $dir=Join-Path $root '.size-baseline';New-Item -ItemType Directory -Force $dir|Out-Null
 $targets=@(
- 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll',
- 'src\SpankyhoOptimizer.RuntimeHost\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.RuntimeHost.dll',
- 'src\SpankyhoOptimizer.Core\bin\Release\net10.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
+ 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll',
+ 'src\SpankyhoOptimizer.RuntimeHost\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.RuntimeHost.dll',
+ 'src\SpankyhoOptimizer.Core\bin\Release\net11.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
 )
 $rows=@()
 foreach($rel in $targets){$p=Join-Path $root $rel;if(Test-Path $p){$rows+=[pscustomobject]@{path=$rel;bytes=(Get-Item $p).Length}}}

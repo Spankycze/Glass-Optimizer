@@ -38,7 +38,7 @@ foreach($method in @('SetCopyPath','SetSha256','SetNewEmptyFile','SetAdminTermin
 }
 Write-Output "NATIVE_CONTEXT_STATIC_GUARD_OK actions=$($verbs.Count) earlyCli=true"
 if(!$SkipRuntime){
-    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $exe=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if(!(Test-Path -LiteralPath $exe)){throw "Missing compiled EXE: $exe"}
     # PowerShell does not reliably populate LASTEXITCODE for a WinExe process.
     $testProcess = Start-Process -FilePath $exe -ArgumentList '--context-action-smoke' -PassThru -Wait

@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $exe=if([string]::IsNullOrWhiteSpace($ExePath)){
-  Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+  Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 }else{[IO.Path]::GetFullPath($ExePath)}
 $visual=Join-Path $root 'artifacts\visual'
 $current=Join-Path $visual 'current'

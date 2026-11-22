@@ -1,4 +1,4 @@
-param([switch]$KeepStaging,[switch]$ForceRestore,[switch]$SkipRuntimeTest,[switch]$AllowOptimizerShutdown,[switch]$PublishLocalUpdateBridge)
+﻿param([switch]$KeepStaging,[switch]$ForceRestore,[switch]$SkipRuntimeTest,[switch]$AllowOptimizerShutdown,[switch]$PublishLocalUpdateBridge)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'tools\source-set.ps1')
@@ -118,7 +118,7 @@ $installerUiProject=Join-Path $root 'tests\InstallerUiTests\InstallerUiTests.csp
 $installerUiResult=Join-Path $root '.ai-state\installer-ui-tests-latest.json'
 & dotnet build $installerUiProject -c Release --nologo -v:minimal
 if($LASTEXITCODE -ne 0){throw 'Installer UI regression build failed'}
-& dotnet (Join-Path $root 'tests\InstallerUiTests\bin\Release\net10.0-windows\InstallerUiTests.dll') > $installerUiResult
+& dotnet (Join-Path $root 'tests\InstallerUiTests\bin\Release\net11.0-windows\InstallerUiTests.dll') > $installerUiResult
 if($LASTEXITCODE -ne 0){throw ('Installer UI/state regression failed: '+$installerUiResult)}
 $installerUiEvidence=[IO.File]::ReadAllText($installerUiResult) | ConvertFrom-Json
 if(!$installerUiEvidence.passed -or $installerUiEvidence.count -lt 65 -or $installerUiEvidence.failures -ne 0){throw 'Installer UI/state evidence incomplete'}
@@ -155,7 +155,7 @@ $release=Join-Path $artifacts 'release'
 $stage=Join-Path $artifacts '_stage'
 $cache=Join-Path $artifacts '.cache'
 $appCache=Join-Path $cache 'app-publish'
-$releaseBin=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64'
+$releaseBin=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64'
 $requiredWinUiRuntime=@('App.xbf','SpankyhoOptimizer.pri')
 $payload=Join-Path $root 'installer\payload.tar.zst'
 $releaseSw=[Diagnostics.Stopwatch]::StartNew()
@@ -513,18 +513,19 @@ $legacyPowerShellAssets=@(
 foreach($legacyPath in $legacyPowerShellAssets){
   if(Test-Path $legacyPath){throw "PowerShell Titus-only guard failed: legacy file exists: $legacyPath"}
 }
-$titusServicePath=Join-Path $root 'src\SpankyhoOptimizer\Services\ChrisTitusIntegrationService.cs'
-$titusServiceText=[IO.File]::ReadAllText($titusServicePath,[Text.Encoding]::UTF8)
+$profileServicePath=Join-Path $root 'src\SpankyhoOptimizer\Services\ChrisTitusIntegrationService.cs'
+$profileServiceText=[IO.File]::ReadAllText($profileServicePath,[Text.Encoding]::UTF8)
 foreach($requiredRepo in @('powershell-profile')){
-  if($titusServiceText.IndexOf($requiredRepo,[StringComparison]::Ordinal) -lt 0){
-    throw "PowerShell Titus-only guard failed: missing ChrisTitusTech repo $requiredRepo"
+  if($profileServiceText.IndexOf($requiredRepo,[StringComparison]::Ordinal) -lt 0){
+    throw "PowerShell Profile guard failed: missing ChrisTitusTech repo $requiredRepo"
   }
 }
-if($titusServiceText.IndexOf('titus-ai',[StringComparison]::Ordinal) -ge 0 -and
-   $titusServiceText.IndexOf('InstallOrUpdateTitusAiAsync',[StringComparison]::Ordinal) -ge 0){
-  Write-Host 'POWERSHELL_TITUS_ONLY_GUARD_NOTE dormant_titus_ai_code=true'
+foreach($forbiddenAiToken in @('titus-ai','TitusAi','InstallOrUpdateTitusAiAsync','RestoreTitusManagedBackups','SnapshotTitusBackupFolders')){
+  if($profileServiceText.IndexOf($forbiddenAiToken,[StringComparison]::OrdinalIgnoreCase) -ge 0){
+    throw "PowerShell Profile guard failed: removed Titus AI token remains: $forbiddenAiToken"
+  }
 }
-Write-Host 'POWERSHELL_TITUS_ONLY_GUARD_OK repos=powershell-profile'
+Write-Host 'POWERSHELL_PROFILE_GUARD_OK repos=powershell-profile titusAiCode=false'
 & (Join-Path $root 'tools\verify-native-context.ps1') -ProjectRoot $root -SkipRuntime
 & (Join-Path $root 'tools\verify-shell-profile-batch.ps1') -ProjectRoot $root -SkipRuntime
 & (Join-Path $root 'tools\verify-native-service-actions.ps1') -ProjectRoot $root -SkipRuntime
@@ -746,7 +747,7 @@ if($appChanged){
   $xamlGraphToken='source-v2:'+$xamlGraphHash
   $xamlGraphState=Join-Path $cache 'release-xaml-graph.sha256'
   $previousGraphToken=if(Test-Path -LiteralPath $xamlGraphState){[IO.File]::ReadAllText($xamlGraphState).Trim()}else{''}
-  $existingXbf=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net10.0-windows10.0.26100.0\win-x64\App.xbf'
+  $existingXbf=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net11.0-windows10.0.26100.0\win-x64\App.xbf'
   $xamlGraphChanged=Test-WinUiGraphRebuild $previousGraphToken $xamlGraphHash $xamlSourceInfo $existingXbf
   Write-Host ('RELEASE_XAML_SOURCE_GRAPH_OK files={0} generatedExcluded=true migration={1}' -f
     $xamlSourceInfo.Count,(-not $previousGraphToken.StartsWith('source-v2:')))
@@ -762,7 +763,7 @@ if($appChanged){
   # no application source-bound XAML (x:Bind, event handlers, custom controls).
   # Missing intermediate/XBF or changed XAML fails closed to full compiler.
   $xamlReuseTargets=Join-Path $root 'build-fast-xaml-reuse.targets'
-  $releaseXamlIntermediate=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net10.0-windows10.0.26100.0\win-x64\intermediatexaml\SpankyhoOptimizer.dll'
+  $releaseXamlIntermediate=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net11.0-windows10.0.26100.0\win-x64\intermediatexaml\SpankyhoOptimizer.dll'
   $reuseXamlPrecompile=Test-WinUiReleaseReuseSafe $xamlGraphChanged $xamlSourceInfo $existingXbf $releaseXamlIntermediate $xamlReuseTargets
   $xamlReuseArgs=@()
   if($reuseXamlPrecompile){
@@ -776,8 +777,8 @@ if($appChanged){
     -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -p:DebugType=None -p:DebugSymbols=false `
     @xamlReuseArgs ("-bl:"+$guiBinlog) | Out-Host
   $guiExitCode=$LASTEXITCODE
-  $generatedObjDir=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net10.0-windows10.0.26100.0\win-x64'
-  $generatedBinDir=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64'
+  $generatedObjDir=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net11.0-windows10.0.26100.0\win-x64'
+  $generatedBinDir=Join-Path $root 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64'
   $generatedValid=$false
   if($guiExitCode -eq 0){
     try {
@@ -894,7 +895,7 @@ if($appChanged){
     # assembly and RuntimeHost NuGet assets are present and version-matched.
     # Otherwise retain the original full dependency-build path.
     $coreRefRoot=if($env:SPANKY_CORE_DEV_OBJ){$env:SPANKY_CORE_DEV_OBJ}else{Join-Path $root 'src\SpankyhoOptimizer.Core\obj'}
-    $coreReleaseRef=Join-Path $coreRefRoot 'Release\net10.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
+    $coreReleaseRef=Join-Path $coreRefRoot 'Release\net11.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
     $hostNugetAssets=Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost\obj\project.assets.json'
     $coreRefFresh=(Test-Path -LiteralPath $coreReleaseRef) -and
       ((Get-Item -LiteralPath $coreReleaseRef).VersionInfo.FileVersion -eq "$releaseVersion.0") -and
@@ -1043,7 +1044,7 @@ $compactBuilder=Join-Path $root 'build-installer-compact.ps1'
 if($LASTEXITCODE -ne 0){throw 'Compact installer build failed.'}
 # Exercise REAL embedded-payload upgrade and scoped rollback before any
 # candidate is cached or published. This uses only a fresh TEMP sandbox.
-$scopedRollbackInstaller=Join-Path $root ('installer\bin\Release\net10.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.dll')
+$scopedRollbackInstaller=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.dll')
 $scopedRollbackOriginal=Join-Path $appCache 'SpankyhoOptimizer.exe'
 if(-not(Test-Path -LiteralPath $scopedRollbackInstaller) -or -not(Test-Path -LiteralPath $scopedRollbackOriginal)){
   throw 'RELEASE_SCOPED_ROLLBACK_INPUT_MISSING'

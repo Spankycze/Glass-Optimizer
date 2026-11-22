@@ -62,7 +62,7 @@ if ($hostProbe.ExitCode -ne 0) {
 Write-Output 'RUNTIMEHOST_STARTUP_PROBE_OK fanHardwareUntouched=true'
 foreach($name in @('App.xbf','SpankyhoOptimizer.pri')) {
   if (!(Test-Path (Join-Path $appOut $name))) {
-    $candidate = Join-Path $root ('src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\' + $name)
+    $candidate = Join-Path $root ('src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\' + $name)
     if (!(Test-Path $candidate)) { throw ('Missing WinUI runtime artifact ' + $name) }
     Copy-Item $candidate (Join-Path $appOut $name)
   }
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Candidate Zstd verify failed' }
 # This protects against nondeterministic random PAX header names / timestamps.
 $repeat = Join-Path $folder 'candidate-repack-determinism.tar.zst'
 try {
-  $packerDll = Join-Path $root 'tools\PayloadPacker\bin\Release\net10.0\PayloadPacker.dll'
+  $packerDll = Join-Path $root 'tools\PayloadPacker\bin\Release\net11.0\PayloadPacker.dll'
   & dotnet $packerDll pack $appOut $repeat $Version 9 | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Second Zstd packaging attempt failed' }
   $firstHash = (Get-FileHash $payloadOut -Algorithm SHA256).Hash

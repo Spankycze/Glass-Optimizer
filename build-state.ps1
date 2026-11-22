@@ -51,7 +51,7 @@ function Test-SpankyXamlReuseSafe {
 }
 
 function Test-SpankyRunnableFresh {
-  $exe=Join-Path $script:SpankySrc 'bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+  $exe=Join-Path $script:SpankySrc 'bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
   $pending=Join-Path $script:SpankyCache 'fast-only.pending'
   return (Test-Path $exe) -and -not(Test-Path $pending) -and (Test-SpankyFullBuildFresh)
 }

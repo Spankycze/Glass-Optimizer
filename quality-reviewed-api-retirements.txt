@@ -3,4 +3,10 @@
 # PowerShellTweaker: old section was replaced by PowerShell Center.
 # WindowsModernizerSnapshot / Firefox-related methods: legacy Firefox Dynamic removed.
 # WindowsActions.RemoveAppPackageAsync: unsafe direct package removal retired; do not restore.
+# Automatic process priority (2026-11-21): the whole feature, its UI toggle and
+# its public entry points were removed by user request. Only the one-shot
+# ownership-journal drain remains; do not restore these signatures.
+M|SpankyhoOptimizer.Services.AiSystemResourceManagerService|RestoreProcessPriorityNow|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|get_AutomaticProcessPriorityEnabled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|set_AutomaticProcessPriorityEnabled|System.Void|System.Boolean|Public, HideBySig, SpecialName
 # This is NOT the public API baseline. Future unrelated removals still fail the gate.

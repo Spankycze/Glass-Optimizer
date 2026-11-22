@@ -10,7 +10,7 @@ $root=$PSScriptRoot
 $buildFast=Join-Path $root 'build-fast.ps1'
 $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
 $probe=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.WindowsModernizer.cs'
-$outDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
+$outDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 $hook=Join-Path $root 'build-fast-xaml-reuse.targets'
 
 $sw=[Diagnostics.Stopwatch]::StartNew()

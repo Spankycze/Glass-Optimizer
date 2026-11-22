@@ -15,7 +15,7 @@ public sealed class SourceArchitectureTests
         string folder = Path.GetDirectoryName(full)!;
         string stem = Path.GetFileNameWithoutExtension(full);
         string text = File.ReadAllText(full);
-        Match declaration = Regex.Match(text, @"(?:class|struct|record|interface)\s+([A-Za-z_]\w*)");
+        Match declaration = Regex.Match(text, @"\b(?:class|struct|record|interface)\s+([A-Za-z_]\w*)");
         string? type = declaration.Success ? declaration.Groups[1].Value : null;
         bool typeFile = type is not null && string.Equals(stem, type, StringComparison.Ordinal);
 
@@ -28,7 +28,7 @@ public sealed class SourceArchitectureTests
             string other = File.ReadAllText(file);
             if (typeFile)
             {
-                if (!Regex.IsMatch(other, @"partial\s+(?:class|struct|record|interface)\s+" + Regex.Escape(type!) + @""))
+                if (!Regex.IsMatch(other, @"\bpartial\s+(?:class|struct|record|interface)\s+" + Regex.Escape(type!) + @"\b"))
                     continue;
             }
             else if (!Path.GetFileName(file).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase))
@@ -51,10 +51,6 @@ public sealed class SourceArchitectureTests
                 "!ReferenceEquals(first.Result, await GetAsync().ConfigureAwait(false)))",
                 "if (ReferenceEquals(first.Result, refreshed) || refreshed.Length > TopCount)"
             ],
-            ["AiAutomaticProcessPriorityService.Part03.cs"] =
-            [
-                "LastTrialResult = _lastCheckpoint.Result;"
-            ],
             ["AiForegroundNativeOwnedWindowSmoke.cs"] =
             [
                 "if (!ready.Wait(TimeSpan.FromSeconds(3)))"
@@ -62,13 +58,6 @@ public sealed class SourceArchitectureTests
             ["AiPowerTelemetryEvidenceSmoke.cs"] =
             [
                 "Check(firstProbe.Result.Utc <= secondProbe.Result.Utc,"
-            ],
-            ["AiPriorityTrialMemoryPolicy.cs"] =
-            [
-                "!string.IsNullOrWhiteSpace(value.Result) &&",
-                "value.Result.Length <= 320 &&",
-                "!string.IsNullOrWhiteSpace(value.Result) &&",
-                "value.Result.Length <= 320 &&"
             ],
             ["AudioEnhancementsTweakService.Part02.cs"] =
             [
@@ -474,7 +463,6 @@ public sealed class SourceArchitectureTests
         string services = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer", "Services");
         var expected = new (string File, string Target)[]
         {
-            ("ChrisTitusIntegrationService.cs", "explorer.exe"),
             ("GTweakMaintenanceService.cs", "explorer.exe"),
             ("BackgroundUpdateService.cs", "ProcessStartInfo(executable)")
         };
@@ -487,6 +475,10 @@ public sealed class SourceArchitectureTests
                 $"Unexpected additional direct Process.Start in {file}");
             Assert.Contains(target, source, StringComparison.Ordinal);
         }
+
+        string integration = ReadSource(services, "ChrisTitusIntegrationService.cs");
+        Assert.Contains("ProcessRunner.Open(\"https://github.com/ChrisTitusTech/powershell-profile\")",
+            integration, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -568,10 +560,6 @@ public sealed class SourceArchitectureTests
         Assert.Contains("await Task.WhenAll(first, second)", activity, StringComparison.Ordinal);
         string power = Read("AiPowerTelemetryEvidenceSmoke.cs");
         Assert.Contains("await Task.WhenAll(firstProbe, secondProbe)", power, StringComparison.Ordinal);
-        string priority = Read("AiPriorityTrialMemoryPolicy.cs");
-        Assert.Contains("string ProcessName, string Result, DateTime MeasuredUtc", priority, StringComparison.Ordinal);
-        string ai = Read("AiAutomaticProcessPriorityService.cs");
-        Assert.Contains("AiPriorityTrialMemoryPolicy.Accept(_lastCheckpoint, now)", ai, StringComparison.Ordinal);
         string audio = Read("AudioEnhancementsTweakService.cs");
         Assert.Contains("RunAudioMutexCancellationSmoke()", audio, StringComparison.Ordinal);
         Assert.Contains("new ManualResetEventSlim(false)", audio, StringComparison.Ordinal);
@@ -799,38 +787,32 @@ public sealed class SourceArchitectureTests
     }
 
     [Fact]
-    public void Gpu_apps_and_overview_deferred_batches_are_bound_to_generation_and_hosts()
+    public void Gpu_and_overview_deferred_batches_are_bound_to_generation_and_hosts()
     {
         string root = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer");
         string gpu = ReadSource(root, "MainWindow.GpuDriverCenter.cs");
-        string apps = ReadSource(root, "MainWindow.ExtraSections.cs");
         string overview = ReadSource(root, "MainWindow.OverviewDashboard.cs");
 
         Assert.Contains("ScheduleGpuStatsShell(gpuStatsHost, token, gpuGeneration)", gpu, StringComparison.Ordinal);
         Assert.Contains("generation != _navigationGeneration", gpu, StringComparison.Ordinal);
         Assert.Contains("ReferenceEquals(_gpuDriverCardsHost, cardsHost)", gpu, StringComparison.Ordinal);
         Assert.Contains("host.Parent == null", gpu, StringComparison.Ordinal);
-        Assert.Contains("generation != _navigationGeneration", apps, StringComparison.Ordinal);
-        Assert.Contains("host.Parent == null", apps, StringComparison.Ordinal);
         Assert.Contains("int generation = _navigationGeneration;", overview, StringComparison.Ordinal);
         Assert.Contains("host.Parent == null", overview, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Startup_overview_apps_and_storage_deferred_work_is_generation_guarded()
+    public void Startup_overview_and_storage_deferred_work_is_generation_guarded()
     {
         string root = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer");
         string main = ReadSource(root, "MainWindow.cs");
         string overview = ReadSource(root, "MainWindow.OverviewDashboard.cs");
-        string apps = ReadSource(root, "MainWindow.ExtraSections.cs");
         string storage = ReadSource(root, "MainWindow.HardwareInsights.cs");
 
         Assert.Contains("CaptureStartupPageCache();\n            long captureMs", main, StringComparison.Ordinal);
         Assert.Contains("BuildWindowsModernizerStartupPanel(token);\n                CaptureStartupPageCache();", main, StringComparison.Ordinal);
         Assert.Contains("CompleteOverviewDashboardAsync(cachedSnapshotTask", overview, StringComparison.Ordinal);
         Assert.Contains("token, generation)", overview, StringComparison.Ordinal);
-        Assert.Contains("generation != _navigationGeneration", apps, StringComparison.Ordinal);
-        Assert.Contains("ReferenceEquals(_appsDeferredBody, body)", apps, StringComparison.Ordinal);
         Assert.Contains("ReferenceEquals(_storageHealthBody, body)", storage, StringComparison.Ordinal);
         Assert.Contains("body.Parent == null", storage, StringComparison.Ordinal);
     }

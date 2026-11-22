@@ -9,7 +9,7 @@ if(-not $nativeFresh){
   if($LASTEXITCODE -ne 0){throw 'Native build failed.'}
 }
 
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 if(-not $Rebuild -and -not $ForceRestore -and -not $ForceBuild -and (Test-SpankyRunnableFresh)){
   Write-Host 'DEV_BUILD_CACHE_HIT runnable Debug build is fresh'
   if($Run -and (Test-Path $exe)){Start-Process $exe -WorkingDirectory (Split-Path $exe)}
@@ -50,7 +50,7 @@ $coreDll=Join-Path $appOut 'SpankyhoOptimizer.Core.dll'
 # the reference assembly from Core's active obj root. Switching Dev Drive
 # caches can remove that ref while preserving the old output + source hash.
 $coreObjBase=if($env:SPANKY_CORE_DEV_OBJ){$env:SPANKY_CORE_DEV_OBJ}else{Join-Path $root 'src\SpankyhoOptimizer.Core\obj'}
-$coreRef=Join-Path $coreObjBase 'Debug\net10.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
+$coreRef=Join-Path $coreObjBase 'Debug\net11.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
 $skipProjectRefs=(Test-SpankyCoreFresh) -and (Test-SpankyCoreOutputFresh) -and (Test-Path $coreDll) -and
     (Test-Path $coreRef) -and -not $Rebuild
 if(-not(Test-Path $coreRef)){Write-Host 'DEV_CORE_REFERENCE_REBUILD_REQUIRED'}

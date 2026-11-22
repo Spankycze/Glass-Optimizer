@@ -1,7 +1,7 @@
 param([int]$Repeats=3)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 $outDir=Join-Path $root '.perf\latest'
 New-Item -ItemType Directory -Force -Path $outDir|Out-Null
 $appLog='C:\ProgramData\SpankyhoOptimizer\optimizer.log'

@@ -1,7 +1,7 @@
 param([int]$Repeats=4)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 $log='C:\ProgramData\SpankyhoOptimizer\performance.log'
 if(-not(Test-Path $exe)){throw 'Debug EXE missing'}
 $start=if(Test-Path $log){(Get-Item $log).Length}else{0}

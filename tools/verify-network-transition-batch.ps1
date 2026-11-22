@@ -33,7 +33,7 @@ if(!$app.Contains('--network-transition-batch-smoke')){
 }
 Write-Output 'NETWORK_TRANSITION_BATCH_STATIC_GUARD_OK netshProcesses=1 readOnly=5 localeNative=true unknownStatus=true'
 if(!$SkipRuntime){
-    $e=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $e=Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if(!(Test-Path $e)){throw 'Compiled EXE missing for batch parity'}
     $p=Start-Process -FilePath $e -ArgumentList '--network-transition-batch-smoke' -Wait -PassThru
     if($p.ExitCode -ne 0){throw "Network batch parity exit $($p.ExitCode)"}

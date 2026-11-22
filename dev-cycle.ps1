@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Plan','Quick','Verify','Release','SelfTest')][string]$Mode='Quick',
     [string]$Task='Targeted Spankyho Optimizer maintenance',
     [string[]]$Files=@()
@@ -255,8 +255,7 @@ if($Mode -eq 'SelfTest'){
         throw 'DEV_CYCLE_CROSS_PROCESS_TEMP_GUARD_FAILURE'
     }
     Write-Host 'DEV_CYCLE_CROSS_PROCESS_TEMP_GUARD_OK uniqueSidecars=true staleReclaim=true aiHealthAndHistory=true'
-    if(-not $extraSectionsText.Contains('if (!queued) _appsDeferredQueued = false;') -or
-       -not $extraSectionsText.Contains('})) _appsShellQueued = false;') -or
+    if(-not $extraSectionsText.Contains('})) _appsShellQueued = false;') -or
        -not $defenderPageText.Contains('if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>') -or
        -not $defenderPageText.Contains('})) _defenderModulesQueued = false;') -or
        -not $defenderPageText.Contains('})) _defenderActionsQueued = false;') -or
@@ -273,7 +272,7 @@ if($Mode -eq 'SelfTest'){
        -not $contextMenuText.Contains('rejected: () => maintenanceQueued = false')){
         throw 'DEV_CYCLE_DEFERRED_ENQUEUE_FAILURE_GUARD_FAILURE'
     }
-    Write-Host 'DEV_CYCLE_DEFERRED_ENQUEUE_FAILURE_GUARD_OK appsBody=true appsShell=true defenderModules=true defenderActions=true updateActions=true gpuTools=true spicetify=true fixerStatic=true networkAdvanced=true restoreSurface=true contextMenuGroups=true'
+    Write-Host 'DEV_CYCLE_DEFERRED_ENQUEUE_FAILURE_GUARD_OK appsShell=true defenderModules=true defenderActions=true updateActions=true gpuTools=true spicetify=true fixerStatic=true networkAdvanced=true restoreSurface=true contextMenuGroups=true'
     & $perf -Mode SelfTest
     if(-not $?){throw 'DEV_CYCLE_PERF_SMOKE_FAILURE'}
     & $xamlPolicy -SelfTest

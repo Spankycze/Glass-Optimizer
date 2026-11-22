@@ -34,7 +34,7 @@ if (-not $app.Contains('--powershell-status-cache-smoke')) {
 }
 Write-Output 'POWERSHELL_STATUS_HISTORY_STATIC_GUARD_OK statusSingleFlight=true ttl=45s historyRing=10000 atomicWrite=true'
 if (-not $SkipRuntime) {
-    $exe = Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+    $exe = Join-Path $ProjectRoot 'src\SpankyhoOptimizer\bin\Release\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw "Compiled exe missing: $exe" }
     $p = Start-Process -FilePath $exe -ArgumentList '--powershell-status-cache-smoke' -PassThru -Wait
     if ($p.ExitCode -ne 0) { throw "PowerShell status cache smoke failed with exit $($p.ExitCode)" }

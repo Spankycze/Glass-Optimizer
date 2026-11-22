@@ -1,7 +1,7 @@
 param([int]$TimeoutSec=120)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net10.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
+$exe=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.exe'
 if(-not(Test-Path $exe)){throw 'Debug EXE missing. Run build-fast first.'}
 $sw=[Diagnostics.Stopwatch]::StartNew()
 $proc=Start-Process -FilePath $exe -ArgumentList '--navigation-race-smoke' -WorkingDirectory (Split-Path $exe) -PassThru
