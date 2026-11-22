@@ -1,4 +1,7 @@
-## 17.46.0 — 22. 11. 2026, Dávka 32 (read-path, připraveno k bráně)
+## 17.46.0 — 22. 11. 2026, Dávka 32 (vydáno a nainstalováno, commit `bb827af`)
+- Brána `RELEASE_OK total=117,68s` (pwsh 7.7), installer `CAFAD6A68CB6F7D0F248A067515195ADB4FBF358A8E6588D1A24180499626016`, `INSTALLER_EXIT=0`, `APP_DLL_FILEVERSION=17.46.0.0`, `EXE=17.46.0+bb827af`, native DLL v Program Files `A8D5B5F67DC31B563FBB3DA140B9D9A3205604E493F3266E374122524C653250`. Live gate: Zdroj 17.47.0 / Ověřené vydání 17.46.0 / Instalováno 17.46.0.0, `DesktopInstallerCount=1`.
+- Řízené měření A/B aplikací: `USB_SELECTIVE_SUSPEND_SMOKE_OK ms=38/39/42` (build 17.45.0) → `ms=11` (17.46.0) při shodné hodnotě `disabled=True` a dvou čteních, tedy 3,5x. `STORAGE_CONCURRENCY_SMOKE_OK concurrentMs=100/101` proti bazálním 95-124 ms bez regrese.
+- Třetí oprava brány: `native-dll-system32-guard.ps1` volal `[IO.Path]::GetRelativePath` (.NET 6 API), takže pod Windows PowerShell 5.1 selhal `build-release.ps1` s návratovým kódem 1 uprostřed brány. Nyní `Substring($root.Length+1)`; oba hostitelé dávají `NATIVE_DLL_SYSTEM32_GUARD_OK imports=198 files=31 totalScanned=717`.
 - Nový export `spanky_try_read_last_access_mode(mode)` (ABI `0x000D2500`) čte
   `NtfsDisableLastAccessUpdate` a maskuje bit 31, takže hodnota 2147483649 se nikdy
   nedostane do UI. Bez uložené hodnoty vrací 0 = žádný verdikt, volající čte fsutil dál.

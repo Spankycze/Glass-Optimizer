@@ -2,7 +2,9 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $files=@(Get-ChildItem (Join-Path $root 'src\SpankyhoOptimizer') -Recurse -File -Filter '*.cs' |
  Where-Object {$_.FullName -notmatch '\\(bin|obj)\\'} |
- ForEach-Object {[IO.Path]::GetRelativePath($root,$_.FullName)})
+ ForEach-Object {$_.FullName.Substring($root.Length+1)}) # Substring keeps this guard runnable on Windows PowerShell 5.1,
+ # which has no Path::GetRelativePath in its .NET Framework.
+
 $approved=@('user32.dll','kernel32.dll','pdh.dll','advapi32.dll','setupapi.dll',
  'hid.dll','wintrust.dll','powrprof.dll','iphlpapi.dll','shell32.dll','cfgmgr32.dll',
  'crypt32.dll','ntdll.dll','psapi.dll','comctl32.dll','dwmapi.dll','gdi32.dll',
