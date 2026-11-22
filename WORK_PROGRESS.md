@@ -1,36 +1,43 @@
-## 17.78.0 - 22. 11. 2026, Dávka 73: bílé bliknutí při otevření i zavření (vydáno jako 17.77.0)
+## 17.79.0 - 22. 11. 2026, Dávka 74: štětec pozadí se při přepnutí motivu nesmí tvořit znovu (vydáno jako 17.78.0)
 
-- Uživatel ohlásil bílé probliknutí UI při otevírání i zavírání. Dvě příčiny,
-  obě vznikly u nás. (1) Dozvuky úklidu diagnostiky z 17.76.0: odmazaný log
-  býval jediným tělem `if` bez složených závorek, takže hlavička spolkla příkaz
-  za sebou. V `MainWindow.SectionCore.cs` se `return` za postavou přehledu
-  vykonával jen při `LogService.PerformanceDiagnosticsEnabled` (v produkci
-  `false`) → přehled propadl do obecného sestavení sekce a strana se postavila
-  dvakrát. V `PersistentHardwareCacheService.TryReadMachineStable` totéž platilo
-  jen pro klíč `overview-hardware-identity-v1`; ostatní klíče spadly do větve pro
-  `string`, `GetString()` na objektovém payloadu hodil výjimku a
-  `catch { return false; }` ji skryl → cache identity hardware nikdy netrefila a
-  profil se znovu zjišťoval. (2) Třída okna `Microsoft.UI.Window.Win32Window` má
-  nenulový `hbrBackground`, proto GDI maže klientskou plochu systémovým
-  `COLOR_WINDOW` (na tomto stroji změřeno `0xFFFFFF`) v každém snímku bez
-  kompozitního XAML – tedy hned po `Activate` i během animačního zavírání.
-- Oprava bez nových UI prvků: `NativeTitleBarService.ApplyClassBackground`
-  nastaví třídě vlastní štětec (`SetClassLongPtrW`, `GCLP_HBRBACKGROUND = -10`)
-  v barvě chromu, kterou aplikace už používá (`0x35100C` / `0xF7F8FC`); voláno z
-  `ConfigureWindow` a `ChangeThemeAsync`. Read-back potvrdil hodnotu třídy
-  `4 → 0x10412` a log `CLASS_BACKGROUND color=0x35100C`. Předchozí štětec
-  záměrně neuvolňujeme – třídní štětec žije pro celý proces.
-- Sken 35 souborů úklidu na vzor „odstraněný řádek = jediné tělo if“: `dangling=0`.
-- Vydáno a nainstalováno jako **17.77.0** (commit `0a5441a`): brána 132,19 s,
+- Zpřesnění nedávné opravy bliknutí: `ApplyClassBackground` držel jen
+  naposledy použitý handle, takže přepnutí motivu vytvořilo nový štětec a
+  návrat na předchozí další. Nyní jsou štětce dva (tmavý `0x35100C`, světlý
+  `0xF7F8FC`) a idempotence se zjišťuje z hodnoty třídy, která je sdílená pro
+  všechna okna téže třídy – opakované volání pak nevytvoří nic. Při zamítnutí
+  se štětec uvolní (`DeleteObject`), při úspěchu zůstává referencován třídou.
+- Korekce důkazu: 20 položek `CLASS_BACKGROUND` v `window.log` způsobily po
+  sobě jdoucí smoke běhy brány, ne přepínání motivů – ty probíhaly vždy v
+  tmavém motivu a každý běh byl vlastní proces.
+- Vydáno a nainstalováno jako **17.78.0** (commit `8c3d8a6`): brána 139,94 s,
   exit 0; instalátor SHA
-  `4E8CA5F654B23EA6FD50056ACEE5F44CEF95BAD484DFFAA1736C88AD367FB385`, 46,93 MB;
-  install exit 0; EXE `17.77.0.0`, HKLM `17.77.0`, live `SourceVersion=17.78.0`.
+  `A1E7372E92FD4B5B125052393676E478B61FF153B7EEAAE4AFD7361FAEE316A7`, 46,93 MB;
+  install exit 0; EXE `17.78.0.0`, HKLM `17.78.0`, live `SourceVersion=17.79.0`.
   Nativní DLL beze změny:
   `7473440E3440109625776EF82E3848EF6D8C5893E28CF8B593E60D1341DF21C5`, 667 648 B,
   ABI `0x000D2F00`.
-- Cílené ověření: CoreTests 116/116, QualityTests 43/43, build Core i appky bez
-  chyb. Vizuální potvrzení bliknutí dlužíme – posoudí uživatel při příštím
-  otevření a zavření.
+- CoreTests 116/116, QualityTests 43/43; textová korekce CHANGELOGu bez
+  dalšího vydání.
+
+## Dávka 73 (17.77.0) – zkráceně
+
+- Uživatel ohlásil bílé probliknutí při otevírání i zavírání. Dvě příčiny:
+  (1) dva dozvuky úklidu diagnostiky z 17.76.0, kde hlavička `if` bez závorek
+  spolkla `return` – přehled se stavěl dvakrát (`MainWindow.SectionCore.cs`) a
+  `PersistentHardwareCacheService.TryReadMachineStable` platil jen pro
+  `overview-hardware-identity-v1`, ostatní klíče shodily výjimku skrytou v
+  `catch { return false; }` → cache identity hardware nikdy netrefila;
+  (2) třída okna `Microsoft.UI.Window.Win32Window` má nenulový `hbrBackground`,
+  takže GDI maže plochu systémovým `COLOR_WINDOW` (změřeno `0xFFFFFF`) ve
+  snímcích bez kompozitního XAML – po `Activate` i při zavírací animaci.
+- `NativeTitleBarService.ApplyClassBackground` (`SetClassLongPtrW`,
+  `GCLP_HBRBACKGROUND = -10`) nastaví třídě barvu chromu; read-back
+  `4 → 0x10412`, log `CLASS_BACKGROUND color=0x35100C`; voláno z
+  `ConfigureWindow` a `ChangeThemeAsync`. Sken úklidu: `dangling=0`.
+- Brána 132,19 s, instalátor SHA
+  `4E8CA5F654B23EA6FD50056ACEE5F44CEF95BAD484DFFAA1736C88AD367FB385`, EXE
+  `17.77.0.0`, HKLM `17.77.0`, commit `0a5441a`. Vizuální potvrzení bliknutí
+  dlužíme – posoudí uživatel.
 
 ## Dávka 72 (17.76.0) – zkráceně
 
@@ -57,10 +64,14 @@
 
 ## Still open
 
-- Read strana portu je vyčerpaná (dávky 68, 69, 71); mimo GTweak/Debloater,
-  který jde až úplně nakonec, nezůstává další kandidát na port.
+- Read strana portu je vyčerpaná (dávky 68 zdroj, 69 produkční časy, 71
+  davkové procesy); mimo GTweak/Debloater, který jde až úplně nakonec,
+  nezůstává další kandidát na port.
+- Vizuální potvrzení bliknutí z 17.77.0 zatím nedal uživatel; na dálko ho
+  nelze změřit (`--smoke` okno je off-screen, `PrintWindow` na WinUI
+  DirectComposition selhává).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal“
   91× v logu a dříve měřených 65 selhání `Missing --worker-out` s
   `Environment.Exit(70)`; `CrashDumpService` nemá retenční okno.
-- Jakékoli nové diagnostiky do UI jsou zakázané; tato dávka přidala jen
-  nativní nastavení štětce, žádné panel ani metriky.
+- Jakékoli nové diagnostiky do UI jsou zakázané; dávky 73 a 74 změnily jen
+  nativní pozadí třídy okna, žádný panel ani metriky.

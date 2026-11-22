@@ -3,12 +3,16 @@
 ## 17.78.0
 
 - Zpřesnění opravy bliknutí z 17.77.0: ochranné porovnání drželo jen naposledy
-  použitý handle, takže každé přepnutí motivu vytvořilo nový štětec a v logu
-  nainstalované aplikace jich bylo 20. `ApplyClassBackground` má nyní jeden
-  štětec pro tmavý a jeden pro světlý motiv a jako test idempotence slouží
-  hodnota třídy – ta je sdílená pro všechna okna téže třídy, takže opakované
-  volání nic nevytvoří. Při zamítnutí nastavení se štětec uvolní, při úspěchu
-  zůstává referencován třídou na celý proces.
+  použitý handle, takže každé přepnutí motivu vytvořilo nový štětec a vrácení
+  na předchozí motiv další. `ApplyClassBackground` má nyní jeden štětec pro
+  tmavý a jeden pro světlý motiv a jako test idempotence slouží hodnota třídy –
+  ta je sdílená pro všechna okna téže třídy, takže opakované volání nic
+  nevytvoří. Při zamítnutí nastavení se štětec uvolní, při úspěchu zůstává
+  referencován třídou na celý proces.
+- Upřesnění důkazu: dvacet položek `CLASS_BACKGROUND` v logu nainstalované
+  aplikace není důsledek přepínání motivů – smoke běhy brány používaly vždy
+  tmavý motiv a každá byla vlastní proces. Přínos změny platí pro střídání
+  motivů: to už štětec nealokuje znovu.
 - Cílené ověření: CoreTests 116/116, QualityTests 43/43, appka i Core bez chyb.
 
 ## 17.77.0
