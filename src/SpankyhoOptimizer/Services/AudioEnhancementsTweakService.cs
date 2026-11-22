@@ -35,6 +35,18 @@ internal static partial class AudioEnhancementsTweakService
             foreach (string path in paths)
             {
                 token.ThrowIfCancellationRequested();
+                // The native read answers presence, type and value in one query,
+                // where the managed reader lists every value name of the endpoint
+                // just to prove this one is there.
+                RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                    RegistryHive.LocalMachine, RegistryView.Registry64, path, Property);
+                if (reading is { } answer)
+                {
+                    if (!answer.Present || answer.Kind != (int)RegistryValueKind.DWord ||
+                        Convert.ToInt32(answer.Value) != 1)
+                        return false;
+                    continue;
+                }
                 using var key = Registry.LocalMachine.OpenSubKey(path);
                 if (key == null ||
                     !key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase) ||
@@ -125,12 +137,26 @@ internal static partial class AudioEnhancementsTweakService
             {
                 token.ThrowIfCancellationRequested();
                 if (recorded.Contains(path)) continue;
-                using var key = Registry.LocalMachine.OpenSubKey(path);
-                if (key == null) continue;
-                bool exists = key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
-                if (exists && key.GetValueKind(Property) != RegistryValueKind.DWord)
-                    throw new InvalidOperationException("Nové zvukové zařízení používá nepodporovaný typ efektů.");
-                int original = exists ? Convert.ToInt32(key.GetValue(Property)) : 0;
+                bool exists;
+                int original;
+                RustNativeCore.RegistryValueReading? snapshotReading = RustNativeCore.TryReadRegistryValue(
+                    RegistryHive.LocalMachine, RegistryView.Registry64, path, Property);
+                if (snapshotReading is { } answer)
+                {
+                    exists = answer.Present;
+                    if (exists && answer.Kind != (int)RegistryValueKind.DWord)
+                        throw new InvalidOperationException("Nové zvukové zařízení používá nepodporovaný typ efektů.");
+                    original = exists ? Convert.ToInt32(answer.Value) : 0;
+                }
+                else
+                {
+                    using var key = Registry.LocalMachine.OpenSubKey(path);
+                    if (key == null) continue;
+                    exists = key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
+                    if (exists && key.GetValueKind(Property) != RegistryValueKind.DWord)
+                        throw new InvalidOperationException("Nové zvukové zařízení používá nepodporovaný typ efektů.");
+                    original = exists ? Convert.ToInt32(key.GetValue(Property)) : 0;
+                }
                 if (!AudioEnhancementsOwnershipPolicy.NeedsNewEndpointSnapshot(
                         false, exists, original)) continue;
                 added.Add(new OriginalValue(path, exists, original));

@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2C00
+    0x000D2D00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6557,6 +6557,96 @@ pub unsafe extern "C" fn spanky_read_registry_key_values_utf8(
     bytes.len() as isize
 }
 
+#[no_mangle]
+/// Reads one registry value through a single key open and one query.
+///
+/// The row is a `kind` and a data cell separated by a tab, encoded exactly the
+/// way `spanky_read_registry_key_values_utf8` encodes the third column of its
+/// rows, so one decoder serves both exports. A row that is a single dash means
+/// the key opened and the value is genuinely absent, which a caller may act on.
+/// `-1` means no verdict at all: a refused or missing key, a type whose stored
+/// length contradicts it, or an argument that cannot name a registry path, and
+/// the caller keeps its own reader. A null or too-small buffer answers with the
+/// exact negative capacity, as the sibling exports do.
+///
+/// `hive` is 0 HKLM, 1 HKCU, 2 HKU, 3 HKCR. `view` is 0 default, 1 64-bit,
+/// 2 32-bit. An empty `name` selects the default value of the key.
+///
+/// # Safety
+/// `subkey` and `name` must point to readable NUL-terminated UTF-16 strings, and
+/// `buffer` must be null for a size query or point to `capacity` writable bytes
+/// for the duration of the call.
+pub unsafe extern "C" fn spanky_read_registry_value_utf8(
+    hive: i32,
+    view: u32,
+    subkey: *const u16,
+    name: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    use windows::Win32::System::Registry::{
+        HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS,
+    };
+
+    let base = match hive {
+        0 => HKEY_LOCAL_MACHINE,
+        1 => HKEY_CURRENT_USER,
+        2 => HKEY_USERS,
+        3 => HKEY_CLASSES_ROOT,
+        _ => return -1,
+    };
+    // Registry paths and value names carry no wildcard semantics, so only the
+    // characters the API itself refuses, or that would break the row grammar,
+    // are rejected up front rather than reported as an absent value.
+    let read_wide = |value: *const u16, limit: usize, is_name: bool| -> Option<String> {
+        if value.is_null() {
+            return None;
+        }
+        let mut units: Vec<u16> = Vec::with_capacity(64);
+        let mut index = 0usize;
+        loop {
+            let unit = *value.add(index);
+            if unit == 0 {
+                break;
+            }
+            if index >= limit || unit < 0x20 || unit == 0x7f {
+                return None;
+            }
+            units.push(unit);
+            index += 1;
+        }
+        if units.is_empty() {
+            return is_name.then(String::new);
+        }
+        if !is_name && units.iter().all(|unit| *unit == 0x2e) {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&units))
+    };
+    let path = match read_wide(subkey, 32_767, false) {
+        Some(text) => text,
+        None => return -1,
+    };
+    let value_name = match read_wide(name, 16_383, true) {
+        Some(text) => text,
+        None => return -1,
+    };
+    let row = match reg_values::read_value_row(base, view, &path, &value_name) {
+        Some(text) => text,
+        None => return -1,
+    };
+    let bytes = row.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
 /// Reads the whole local Task Scheduler tree as `path\tenabled\tstartup\tcommand`
 /// rows in one pass.
 ///

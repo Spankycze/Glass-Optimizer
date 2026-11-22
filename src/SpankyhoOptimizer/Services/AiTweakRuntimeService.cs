@@ -538,6 +538,19 @@ public sealed partial class AiTweakRuntimeService
         {
             token.ThrowIfCancellationRequested();
             CheckAdmin(t);
+            // The native point read answers existence, type and value in one
+            // query. The managed reader below enumerates every value name of the
+            // key merely to prove this one name exists.
+            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                t.RegistryHive!.Value, RegistryView.Registry64, t.RegistryPath!, t.RegistryValueName!);
+            if (reading is { } answer)
+            {
+                if (!answer.Present) return Task.FromResult("missing");
+                if (answer.Kind != (int)RegistryValueKind.DWord)
+                    throw new InvalidOperationException("Non-DWORD original: manual review");
+                return Task.FromResult("DWord:" + Convert.ToInt32(answer.Value)
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
             using var root = RegistryKey.OpenBaseKey(t.RegistryHive!.Value, RegistryView.Registry64);
             using var key = root.OpenSubKey(t.RegistryPath!);
             if (key == null || !key.GetValueNames().Contains(t.RegistryValueName!, StringComparer.OrdinalIgnoreCase))

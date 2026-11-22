@@ -223,13 +223,10 @@ public static partial class WindowsDefaultGuardService
             token.ThrowIfCancellationRequested();
             try
             {
-                using RegistryKey hive = RegistryKey.OpenBaseKey(rule.Hive, RegistryView.Registry64);
-                using RegistryKey? key = hive.OpenSubKey(rule.Key, writable: false);
-                object? current = key?.GetValue(rule.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                RegistryValueKind? kind = key?.GetValueKindSafe(rule.Name);
-                bool knownType = key != null && (kind == null || IsExpectedKind(rule, kind.Value));
+                (bool keyExists, object? current, RegistryValueKind? kind) = ReadRuleValue(rule);
+                bool knownType = keyExists && (kind == null || IsExpectedKind(rule, kind.Value));
                 bool match = knownType && ShouldRestore(rule, current, kind);
-                string currentLabel = FormatReadOnlyValue(rule, key != null, current, kind);
+                string currentLabel = FormatReadOnlyValue(rule, keyExists, current, kind);
                 findings.Add(new(rule.GroupId, rule.Name,
                     currentLabel, approved.Contains(rule.GroupId), match));
             }
@@ -441,11 +438,8 @@ public static partial class WindowsDefaultGuardService
             RegistryAssessment status;
             try
             {
-                using var hive = RegistryKey.OpenBaseKey(rule.Hive, RegistryView.Registry64);
-                using var key = hive.OpenSubKey(rule.Key, writable: false);
-                object? value = key?.GetValue(rule.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                RegistryValueKind? kind = key?.GetValueKindSafe(rule.Name);
-                status = AssessMachineValue(rule, key != null, value, kind);
+                (bool keyExists, object? value, RegistryValueKind? kind) = ReadRuleValue(rule);
+                status = AssessMachineValue(rule, keyExists, value, kind);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
                 System.Security.SecurityException or ArgumentException)

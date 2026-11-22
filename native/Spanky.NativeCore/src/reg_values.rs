@@ -7,10 +7,13 @@
 //! to one open plus one call per value, with no per-name second lookup and no
 //! marshalled name list.
 
-use windows::core::PWSTR;
-use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+use windows::core::{PCWSTR, PWSTR};
+use windows::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+};
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
+    RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_READ, KEY_WOW64_32KEY,
+    KEY_WOW64_64KEY, REG_VALUE_TYPE,
 };
 
 /// Registry value names are limited to 16 383 characters, but real names are
@@ -252,4 +255,96 @@ pub fn read_key_rows(hive: HKEY, view: u32, subkey: &str) -> Option<String> {
 
     let _ = unsafe { RegCloseKey(key) };
     complete.then_some(rows)
+}
+
+/// Opens `subkey` and reads the single value named `name`.
+///
+/// A present value returns the `kind\tdata` row the whole-key enumeration
+/// produces; a name the opened key does not carry returns `-`. Those two answers
+/// are deliberately different: a policy that restores a deleted setting has to
+/// know the value is genuinely gone, and it must stay silent when the key itself
+/// could not be opened, which is reported as `None` — no verdict — along with an
+/// unreadable or self-contradictory value.
+///
+/// The managed reader reaches the same answer through a base-key open, a value
+/// lookup, a full enumeration of the value names merely to prove the value is
+/// there, and a separate kind query. On a key such as `CurrentControlSet\Control`
+/// that is dozens of `RegEnumValueW` calls to answer one question, while
+/// `RegQueryValueExW` hands back the type and the data in a single call.
+pub fn read_value_row(hive: HKEY, view: u32, subkey: &str, name: &str) -> Option<String> {
+    let sam = match view {
+        0 => KEY_READ,
+        1 => KEY_READ | KEY_WOW64_64KEY,
+        2 => KEY_READ | KEY_WOW64_32KEY,
+        _ => return None,
+    };
+    if subkey.is_empty() || subkey.contains('\0') || name.contains('\0') {
+        return None;
+    }
+    let wide_key: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide_name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut key = HKEY::default();
+    if unsafe { RegOpenKeyExW(hive, PCWSTR(wide_key.as_ptr()), Some(0), sam, &mut key) }
+        != ERROR_SUCCESS
+    {
+        return None;
+    }
+
+    let mut data = vec![0u8; INITIAL_DATA_BYTES];
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut bytes = 0u32;
+    let mut status = ERROR_SUCCESS;
+    // A too-small buffer is reported with the exact size required, so one retry
+    // after growing covers any legal value; more than that means the data changed
+    // underneath the read and no row can be trusted.
+    for attempt in 0..3u32 {
+        bytes = data.len() as u32;
+        status = unsafe {
+            RegQueryValueExW(
+                key,
+                PCWSTR(wide_name.as_ptr()),
+                None,
+                Some(&mut kind),
+                Some(data.as_mut_ptr()),
+                Some(&mut bytes),
+            )
+        };
+        if status != ERROR_MORE_DATA {
+            break;
+        }
+        let needed = (bytes as usize).saturating_add(1);
+        if needed > MAX_OUTPUT_BYTES || attempt == 2 {
+            let _ = unsafe { RegCloseKey(key) };
+            return None;
+        }
+        data.resize(needed, 0);
+    }
+    let _ = unsafe { RegCloseKey(key) };
+
+    if status == ERROR_FILE_NOT_FOUND {
+        return Some("-\n".to_string());
+    }
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let taken = (bytes as usize).min(data.len());
+    let kind = kind.0;
+    // Text is stored in UTF-16 units and the fixed-width kinds have one legal
+    // size, so a length that contradicts the reported type means the value
+    // cannot be represented in a row without guessing.
+    let coherent = match kind {
+        REG_SZ | REG_EXPAND_SZ | REG_MULTI_SZ => taken.is_multiple_of(2),
+        REG_DWORD => taken == 4,
+        REG_QWORD => taken == 8,
+        _ => true,
+    };
+    if !coherent {
+        return None;
+    }
+    let mut row = String::with_capacity(24);
+    let _ = std::fmt::write(
+        &mut row,
+        format_args!("{}\t{}\n", kind, data_cell(kind, &data, taken)),
+    );
+    Some(row)
 }

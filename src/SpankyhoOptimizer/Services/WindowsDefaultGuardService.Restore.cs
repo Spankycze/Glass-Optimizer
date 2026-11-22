@@ -127,11 +127,8 @@ public static partial class WindowsDefaultGuardService
 
             try
             {
-                using RegistryKey hive = RegistryKey.OpenBaseKey(rule.Hive, RegistryView.Registry64);
-                using RegistryKey? read = hive.OpenSubKey(rule.Key, writable: false);
-                object? current = read?.GetValue(rule.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                if (current == null) continue;
-                RegistryValueKind kind = read!.GetValueKind(rule.Name);
+                (bool _, object? current, RegistryValueKind? kind) = ReadRuleValue(rule);
+                if (current == null || kind is null) continue;
                 if (!ShouldRestore(rule, current, kind)) continue;
 
                 // Periodic monitoring always rechecks the user's CURRENT consent.
@@ -159,7 +156,8 @@ public static partial class WindowsDefaultGuardService
                         DateTime.UtcNow))
                         continue;
 
-                    using RegistryKey? writable = hive.OpenSubKey(rule.Key, writable: true);
+                    using RegistryKey baseKey = RegistryKey.OpenBaseKey(rule.Hive, RegistryView.Registry64);
+                    using RegistryKey? writable = baseKey.OpenSubKey(rule.Key, writable: true);
                     if (writable == null) throw new IOException("Registr není přístupný pro zápis.");
                     object? recheck = writable.GetValue(rule.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                     if (!Equals(recheck, current) || writable.GetValueKind(rule.Name) != kind)

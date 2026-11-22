@@ -383,6 +383,10 @@ public static partial class RustNativeCore
         int hive, uint view, string subkey, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_registry_value_utf8(
+        int hive, uint view, string subkey, string name, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_version_info_utf8(string path, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3898,6 +3902,7 @@ public static partial class RustNativeCore
     private static int _directoryUsageHint = 4 * 1024;
     private static int _taskInventoryHint = 128 * 1024;
     private static int _registryKeyValuesHint = 16 * 1024;
+    private static int _registryValueHint = 4 * 1024;
     private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
     private static int _netAdapterCimHint = 4 * 1024;
@@ -5527,22 +5532,7 @@ public static partial class RustNativeCore
         RegistryHive hive, RegistryView view, string subkey)
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(subkey)) return null;
-        int nativeHive = hive switch
-        {
-            RegistryHive.LocalMachine => 0,
-            RegistryHive.CurrentUser => 1,
-            RegistryHive.Users => 2,
-            RegistryHive.ClassesRoot => 3,
-            _ => -1,
-        };
-        uint nativeView = view switch
-        {
-            RegistryView.Default => 0,
-            RegistryView.Registry64 => 1,
-            RegistryView.Registry32 => 2,
-            _ => 3,
-        };
-        if (nativeHive < 0 || nativeView > 2) return null;
+        if (!TryNativeHiveView(hive, view, out int nativeHive, out uint nativeView)) return null;
 
         try
         {
@@ -5565,6 +5555,77 @@ public static partial class RustNativeCore
                 rows.Add(new RegistryValueRow(name, kind, value));
             }
             return rows;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { return null; }
+        catch (BadImageFormatException) { return null; }
+    }
+
+    /// Maps the managed hive and view onto the integers the registry exports
+    /// accept. A combination outside that set answers false, so a caller reads
+    /// managed rather than sending a code the ABI has no meaning for.
+    private static bool TryNativeHiveView(RegistryHive hive, RegistryView view,
+        out int nativeHive, out uint nativeView)
+    {
+        nativeHive = hive switch
+        {
+            RegistryHive.LocalMachine => 0,
+            RegistryHive.CurrentUser => 1,
+            RegistryHive.Users => 2,
+            RegistryHive.ClassesRoot => 3,
+            _ => -1,
+        };
+        nativeView = view switch
+        {
+            RegistryView.Default => 0,
+            RegistryView.Registry64 => 1,
+            RegistryView.Registry32 => 2,
+            _ => 3,
+        };
+        return nativeHive >= 0 && nativeView <= 2;
+    }
+
+    /// One registry value the native core answered for, or the proof that the
+    /// opened key does not carry it.
+    internal readonly record struct RegistryValueReading(bool Present, int Kind, object? Value);
+
+    /// Reads a single registry value through one key open and one query.
+    ///
+    /// The managed question "what is this value and what type is it" costs a
+    /// base-key open, a value lookup, an enumeration of every value name to prove
+    /// the name exists and a separate kind query — on a key such as
+    /// `SYSTEM\CurrentControlSet\Control` that is dozens of registry calls to read
+    /// one setting. `RegQueryValueExW` returns the type and the data of a named
+    /// value together, so this read stays at two calls whatever the key holds.
+    ///
+    /// A null answer means no verdict — a key that could not be opened or stored
+    /// bytes that contradict their own type — and the caller must fall back: an
+    /// unreadable key reported as an absent value would let a policy overwrite a
+    /// setting it never saw. `Present == false` is different, because there the
+    /// key opened and simply does not carry the name.
+    internal static RegistryValueReading? TryReadRegistryValue(
+        RegistryHive hive, RegistryView view, string subkey, string name)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(subkey) || name is null) return null;
+        if (!TryNativeHiveView(hive, view, out int nativeHive, out uint nativeView)) return null;
+
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_registry_value_utf8(
+                        nativeHive, nativeView, subkey, name, buffer, capacity),
+                    ref _registryValueHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            // A present row always carries a tab, so a lone dash cannot be a
+            // value whose data happens to look like the absence marker.
+            if (text == "-\n") return new RegistryValueReading(false, 0, null);
+            if (!text.EndsWith('\n')) return null;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 2 || !int.TryParse(cells[0], out int kind)) return null;
+            if (!TryDecodeValue(kind, cells[1], out object? value)) return null;
+            return new RegistryValueReading(true, kind, value);
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { return null; }

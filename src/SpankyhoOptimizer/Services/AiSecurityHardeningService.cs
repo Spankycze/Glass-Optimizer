@@ -172,6 +172,13 @@ public sealed class AiSecurityHardeningService
 
     private static (bool Exists, int Value) Read(Target target)
     {
+        // One native query answers presence and value; the managed reader opens
+        // the key and enumerates all of its value names to prove this one is
+        // there. No answer from the native core keeps the reader in charge.
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            target.Hive, RegistryView.Registry64, target.Path, target.Name);
+        if (reading is { } answer)
+            return answer.Present ? (true, Convert.ToInt32(answer.Value)) : (false, 0);
         using RegistryKey root = RegistryKey.OpenBaseKey(target.Hive, RegistryView.Registry64);
         using RegistryKey? key = root.OpenSubKey(target.Path);
         if (key == null || !key.GetValueNames().Contains(target.Name, StringComparer.OrdinalIgnoreCase))
