@@ -1,29 +1,34 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~08:20 (Spankyvole):
-- **Zdroj 17.50.0** (brána po ověření 17.49.0 automaticky otevřela cyklus),
-  **ověřené vydání 17.49.0**, **instalováno 17.49.0.0** (installer SHA
-  `27AAECE2442748197ABF9B05F7A068D9CE4FE0642551EE17E4613260283B8014`, 46,88 MB,
-  `INSTALLER_EXIT=0`, `RELEASE_OK total=139,08s`, CoreTests `24/24`, `QUALITY 43/43`).
-- **Dávka 35 = přepínání a mazání úloh bez procesu, vydáno a nainstalováno** (kód
-  `696ab6a`). Export `spanky_set_task_enabled` nad ABI `0x000D2700` píše
-  `IRegisteredTask::SetEnabled`, tedy tentýž slot jako `schtasks /Change`; `MutationAbi`
-  zůstává `0x000D2600`, aby nová konstanta nevypnula cesty vydané v 17.48.0. Zasazuje pět
-  míst ve `WindowsModernizerService.Part02.cs` (dvě mazání, tři enable/disable), vždy s
-  read-backem a `schtasks` fallbackem. Elevovaná zkouška:
-  `toggle nativeMs=3 toolMs=27`, `systemPrincipal=0x80041318 refused`, `EXIT=0`, obě
-  ověřovací úlohy po běhu neexistují.
-- **Okamžitý další krok:** dávka 36 – další řízené mutace doložitelné idempotentním
+Stav 22. 11. 2026 ~08:40 (Spankyvole):
+- **Zdroj 17.51.0** (brána po ověření 17.50.0 automaticky otevřela cyklus),
+  **ověřené vydání 17.50.0**, **instalováno 17.50.0.0** (installer SHA
+  `D1B854126763F23165488569A9C992675BB9C7A8A0DB5B37B87EDA031B0E9E43`, 46,87 MB,
+  `INSTALLER_EXIT=0`, `RELEASE_OK total=124,32s`, CoreTests `24/24`, `QUALITY 43/43`,
+  `UNINSTALL[Glass Optimizer] version=17.50.0`, native DLL
+  `AA08129D232654D4E0332E229BF6380744AA5937073720E623D81950699F54DF` = DLL ze zkoušky).
+- **Dávka 36 = wiring již vydaných exportů, vydáno a nainstalováno** (kód `5531bfd`, ABI
+  beze změny `0x000D2700`, žádný nový Rust kód): inventura schémat
+  `TryGetPowerSchemeSnapshot()` místo dvou `powercfg /list` spawnů,
+  `RestoreBalancedPowerPlanAsync` + AI obnova aktivují přes `TrySetActivePowerScheme`
+  s read-backem, `FlushDnsAsync` přes `TryFlushDnsCache`. Měřeno elevovaně:
+  `NATIVE_SCHEME_LIST nativeMs=3 toolMs=23 parity=ok`, `NATIVE_SETACTIVE reapplied=ok`,
+  `SMOKE36_EXIT=0`; stroj po běhu nezměněn (8 schémat, ověřovací úlohy neexistují).
+- **Okamžitý další krok:** dávka 37 – zbývající řízené mutace doložitelné idempotentním
   zápisem (`w32tm`, čtecí `netsh` cesty, flushdns v `GTweakPrivacyBlockService.cs:33`);
   **Debloater/GTweak až úplně nakonec**. Před jakýmkoli tvrzením o verzi znovu
   `get-live-project-state.ps1 -AsJson`.
-- **Proč zůstávají nástroje:** `PowerPlanGuardService` (`/Create /F`, `BuildGuardScript`)
-  a `StageRunEntryAsync` nemohou na native cestu – `RegisterTask` s principálem
-  `ServiceAccount` (`S-1-5-18`) od ne-SYSTEM autora vrací `0x80041318`, což dávka 35
-  změřila živou sondou. `pnputil /remove-device` se nepřenáší, protože zásah je nevratný a
-  nedá se doložit idempotentním zápisem. Pojmenované mutace záměrně nevstupují do
-  `DeleteRegisteredTaskIfPresent` / `RunRegisteredTaskIfAuthorized`, které trvají na tutéž
-  rukojeti `IRegisteredTask`.
+- **Recept na částečný commit cizího souboru byl opraven:** filtrovat `git diff -U3` hunky
+  je nebezpečné, cizí hunk do 3 řádků od mého se sloučí a vyleze v commitu. Autoritativní
+  postup: `git cat-file blob HEAD:<path>` → přesná substituce celého mého regionu (assert
+  `count == 1`) → `git hash-object -w` → `git update-index --cacheinfo` v dočasném
+  `GIT_INDEX_FILE` → `commit-tree` + `update-ref` → reálný index synchronizovat na
+  committing blob, aby worktree zůstal jen cizí.
+- **Proč zůstávají nástroje:** `PowerPlanGuardService` (`/Create /F`, `BuildGuardScript`) a
+  `StageRunEntryAsync` – `RegisterTask` s principálem `ServiceAccount` vrací `0x80041318`
+  (dávka 35 změřila sondou); `pnputil /remove-device` je nevratný; `powercfg /aliases` se
+  nedrží v registru; firewall read je dvojitě cachovaný; `whoami /groups` je součástí
+  `--winget-user-context-smoke`.
 - `analyzer-regression-gate.ps1` vrací 42 (`current=6549 baseline=3708`, vše AsyncFixer01
   v cizích souborech) – zastaralý baseline vůči ~330 cizím dirty souborům, záměrně
   neaktualizován; `build-release.ps1` ho nekonzumuje.

@@ -1,8 +1,19 @@
 # Changelog
 
+## 17.51.0
+
+- Otevřen další vývojový cyklus po ověření 17.50.0; zatím žádné uzamčené změny.
 ## 17.50.0
 
-- Otevřen další vývojový cyklus po ověření 17.49.0; zatím žádné uzamčené změny.
+- Inventura power schémat a přepnutí aktivního plánu už nejsou proces. `PowerEnumerate` s `ACCESS_SCHEME` vrací tutéž množinu jako `powercfg /list` a `PowerSetActiveScheme` je přesně to, co dělá `/setactive` - oba exporty vydala 17.48.0, jen je aplikační cesty nepoužívaly. `ListPowerSchemeGuidsAsync` proto projde jedno nativní kolečko místo dvou spawnů na každé aplicování a `RestoreBalancedPowerPlanAsync` i AI obnova aktivují nativně s read-backem přes `PowerGetActiveScheme`. Návrat ke `powercfg` zůstává pro starší jádro i odmítnuté volání; ABI se nemění na `0x000D2700`.
+
+- Vyprázdnit resolver cache byl spawn `ipconfig.exe`, ačkoliv `DnsFlushResolverCache` je celý obsah toho, co ten příkaz dělá. `FlushDnsAsync` nyní volá export a nástroj spustí jen při selhání.
+
+- Měřeno elevovaně ve stejném procesu a buildu: `NATIVE_SCHEME_LIST nativeMs=3 toolMs=23 schemes=9 toolSchemes=9 parity=ok` a `NATIVE_SETACTIVE reapplied=ok`, celkem `SMOKE36_EXIT=0`. Parita je tvrdá - pokud se nativní inventura liší od `powercfg /list`, zkouška končí výjimkou, takže 3 ms proti 23 ms nejsou samostatné tvrzení. Důkaz aktivace je idempotentní zápis: zapisuje se GUID, který už aktivní je, read-back musí odpovědět tentýž GUID a plán zůstává nalezený; po běhu je schémat znovu osm a obě ověřovací úlohy neexistují.
+
+- Co záměrně zůstává u nástroje a proč: `powercfg /aliases` se v registru nedrží, takže hardcodovaná tabulka aliase by riskovala tiché „nesupportované nastavení“; `schtasks /Create` ve `PowerPlanGuardService` nemůže na COM `RegisterTask`, protože principál `ServiceAccount` je od ne-SYSTEM autora odmítnut `0x80041318`, což 17.49.0 změřila živou sondou; čtecí validátory, které porovnávají text nástroje, by vyžadovaly syntetizovaný výstup; a `pnputil /remove-device` spolu s GTweak/Debloaterem buď je nevratné, nebo se nedá doložit idempotentním zápisem. Stav firewallu zůstává dvakrát cachovaný, takže přínos by byl srovnatelný jen s chladnou miss.
+
+- Žádné nové diagnostické UI, žádný testovací soubor ani případ; allowlist 9/116 CoreTests a 43/43 QualityTests beze změny.
 
 ## 17.49.0
 
