@@ -1,21 +1,29 @@
-## 17.63.0 - 22. 11. 2026, Dávka 47: Store bodové čtení; 17.62.0 vydáno a nasazeno
-- `GTweakPortCatalog.StoreUpdatesTransaction` volal nad otevřeným klíčem
-  `GetValueNames()` (dvakrát za sebou v detekci), `GetValueKind()` a `GetValue()` –
-  4 až 5 volání na jednu hodnotu. `InspectStoreOriginal` i
-  `DetectStoreUpdatesDisabledAsync` teď berou existenci, typ i data z
-  `RustNativeCore.TryReadRegistryValue`; kontrola před smazáním klíče si vystačí s
-  jednou enumerací. Chování se nemění: absenci klíče export neohlásí a volající padá
-  zpět na managed cestu. Ověřeno syrovými odpověďmi (`EnableLUA` -> `DWord=1`,
-  `ProductName` -> `String=…`, chybějící hodnota -> `-`, chybějící klíč -> bez
-  verdiktu). Bez nového ABI a bez měřeného zrychlení – šlo o méně volání.
-- Brána 17.62.0: `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
-  `RELEASE_READONLY_CORE_GATE verified=24/24`, `RELEASE_OK total=136,81s`, kompakt
-  46,92 MB SHA `DF987BC151D97C766524706C6BAF6012A827D74E9D5897C2E90BB41F53F878C1`
-  přepočten `hashlib`; po `--silent-install` `InstalledVersion 17.62.0.0`,
-  `HKLM 17.62.0`, nainstalovaná DLL se hash rovná zdrojové. `MSB3030` potvrzeno
-  jako nezávažné (`runtime-host-publish`, `selfContainedBuilt=false`).
-- Další krok: mimo GTweak/Debloater funkční plochu nezbývají read-only kandidáti,
-  zbylá volání externích nástrojů jsou native-first fallbacky.
+## 17.64.0 - 22. 11. 2026, Dávka 48: power čtení z drženého rodiče; 17.63.0 vydáno a nasazeno
+- `PerformanceProfilesService` otevíral `...\Power\PowerSettings\<sub>\<setting>` a
+  `...\Power\User\PowerSchemes\<guid>\<sub>\<setting>` plnou cestou od `HKLM` pro
+  každé nastavení zvlášť. `IsPowerSettingSupported`,
+  `TryReadPlanAcValueFromRegistry` a `VerifyPowerValuesBatchAsync` berou otevřeného
+  rodiče jako parametr a list otevírají relativně; rodič se drží jednou za průchod.
+- Read-only harness: `POWER pairs=26 deepMs=1,873 relativeMs=0,921 2,03x` a
+  `POWER_PARITY pairs=189 differs=0` (existence i `ACSettingIndex` shodné).
+  Neotevřený rodič dává tutéž negaci jako selhané hluboké otevření, chování se
+  nemění; žádné nové ABI a žádný zásah do živého plánu.
+- Změřeno a záměrně nepoužito: `MENU verbs=16 groups=6 deepMs=0,498
+  groupedMs=0,309 1,61x`, `MENU_PARITY same=True` - jen 0,2 ms na čtení, ale
+  sdružení by vyžadovalo polohovou mapu do 16položkového snapshotu.
+- Brána 17.63.0: 43/43 a 24/24, `RELEASE_OK total=134,68s`, kompakt 46,92 MB SHA
+  `54E8F92A10C6DC6571447E6A059347BE2847596FC2DC4BC1C9332D74C9E0CF46`; po instalaci
+  `EXE_FILE=17.63.0.0`, `HKLM=17.63.0`, `Spanky.NativeCore.dll` `12683FA6…` beze
+  změny. Nezávažné `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`).
+- Další krok: read-only plocha mimo GTweak/Debloater je vyčerpaná; zbývají mutace
+  a nástrojové fallbacky, které už volají jádro.
+
+## 17.62.0 - Dávka 47: Store bodové čtení
+- `GTweakPortCatalog.StoreUpdatesTransaction` bral existenci, typ i data z
+  `RustNativeCore.TryReadRegistryValue` místo 4 až 5 volání nad otevřeným klíčem;
+  syrové verdikty ověřeny (`EnableLUA -> DWord=1`, chybějící klíč -> bez verdiktu).
+  Vydáno a nasazeno: brána 136,81 s, SHA `DF987BC151D97C766524706C6BAF6012A827D74E9D5897C2E90BB41F53F878C1`,
+  `Installed 17.62.0.0`, `HKLM 17.62.0`.
 
 ## 17.61.0 - 22. 11. 2026, Dávka 46: audio z kořene, jednou enumerace při obnově
 - `AudioEnhancementsTweakService.EnumerateEndpoints` otevíral `<id>\FxProperties` plnou

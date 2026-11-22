@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.63.0
+
+- Dávka 48: Ověření i aplikace power nastavení otevírají `PowerSettings` a
+  `PowerSchemes\<guid>` jednou za průchod a jednotlivé listy otevírají
+  relativně z drženého rodičovského handle (`PerformanceProfilesService`).
+  26 dvojic kleslo z 1,87 ms na 0,92 ms (2,03x) a 189/189 verdiktů existence
+  i `ACSettingIndex` zůstalo shodných. Žádné nové ABI, žádný zásah do plánu.
+- Změřeno a záměrně nepoužito: sdružení 16 detekcí kontextového menu pod
+  6 rodičů dalo 1,61x (0,50 na 0,31 ms), ale vyžadovalo by polohovou mapu do
+  16položkového snapshotu. Riziko záměny verdiktů převyšuje přínos.
+
 ## 17.62.0
 
 - Dávka 47: Store zásada se dochovala přes bodové čtení, které už nativní jádro

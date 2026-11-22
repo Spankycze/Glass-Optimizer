@@ -23,6 +23,8 @@ public static partial class PerformanceProfilesService
     private static bool _nicCapabilityPersistentChecked;
     private const string NicCapabilityPersistentKey = "nic-capabilities-v1";
     private static readonly TimeSpan NicCapabilityPersistentTtl = TimeSpan.FromHours(6);
+    private const string PowerSettingsRoot = @"SYSTEM\CurrentControlSet\Control\Power\PowerSettings";
+    private const string PowerSchemesRoot = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
     private const string CpuSubgroup = "54533251-82be-4824-96c1-47b60b740d00";
     private const string BoostMode = "be337238-0d82-4146-a960-4f3749d470c7";
     private const string Epp = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
@@ -257,6 +259,12 @@ public static partial class PerformanceProfilesService
                 int nativeWrites = 0;
                 int unchangedSettings = 0;
                 int unsupportedSettings = 0;
+                // Every setting of this pass probes the same two key paths, so each is
+                // walked from HKLM once and the leaves open relatively from the handle.
+                using RegistryKey? powerSettings =
+                    Registry.LocalMachine.OpenSubKey(PowerSettingsRoot);
+                using RegistryKey? appliedScheme =
+                    Registry.LocalMachine.OpenSubKey($@"{PowerSchemesRoot}\{newGuid}");
                 for (int i = 0; i < settings.Length; i++)
                 {
                     var item = settings[i];
@@ -266,14 +274,14 @@ public static partial class PerformanceProfilesService
                     bool writtenNatively = false;
                     if (TryParseSetAcValueArgs(item.Args, out string subgroup, out string setting, out int desired))
                     {
-                        if (!IsPowerSettingSupported(subgroup, setting, powerAliases))
+                        if (!IsPowerSettingSupported(subgroup, setting, powerAliases, powerSettings))
                         {
                             unsupportedSettings++;
                             Report("Přeskočeno", $"{item.Label} není na tomto systému podporováno", pct);
                             continue;
                         }
 
-                        if (TryReadPlanAcValueFromRegistry(newGuid, subgroup, setting, powerAliases, out int current) &&
+                        if (TryReadPlanAcValueFromRegistry(subgroup, setting, powerAliases, appliedScheme, out int current) &&
                             current == desired)
                         {
                             unchangedSettings++;
@@ -446,35 +454,38 @@ public static partial class PerformanceProfilesService
     private static bool IsPowerSettingSupported(
         string subgroup,
         string setting,
-        IReadOnlyDictionary<string, string> aliases)
+        IReadOnlyDictionary<string, string> aliases,
+        RegistryKey? powerSettings)
     {
         string subgroupGuid = ResolvePowerToken(subgroup, aliases);
         string settingGuid = ResolvePowerToken(setting, aliases);
         if (!Guid.TryParse(subgroupGuid, out _) || !Guid.TryParse(settingGuid, out _)) return true;
+        // A PowerSettings parent that cannot be opened cannot yield any leaf either,
+        // which is what the full HKLM walk used to report key by key.
+        if (powerSettings == null) return false;
         try
         {
-            const string root = @"SYSTEM\CurrentControlSet\Control\Power\PowerSettings";
-            using var key = Registry.LocalMachine.OpenSubKey($@"{root}\{subgroupGuid}\{settingGuid}");
+            using var key = powerSettings.OpenSubKey($@"{subgroupGuid}\{settingGuid}");
             return key != null;
         }
         catch { return true; }
     }
 
     private static bool TryReadPlanAcValueFromRegistry(
-        string guid,
         string subgroup,
         string setting,
         IReadOnlyDictionary<string, string> aliases,
+        RegistryKey? schemeKey,
         out int value)
     {
         value = 0;
+        if (schemeKey == null) return false;
         string subgroupGuid = ResolvePowerToken(subgroup, aliases);
         string settingGuid = ResolvePowerToken(setting, aliases);
         if (!Guid.TryParse(subgroupGuid, out _) || !Guid.TryParse(settingGuid, out _)) return false;
         try
         {
-            const string root = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
-            using var key = Registry.LocalMachine.OpenSubKey($@"{root}\{guid}\{subgroupGuid}\{settingGuid}");
+            using var key = schemeKey.OpenSubKey($@"{subgroupGuid}\{settingGuid}");
             object? raw = key?.GetValue("ACSettingIndex");
             if (raw == null) return false;
             value = Convert.ToInt32(raw);
@@ -496,16 +507,17 @@ public static partial class PerformanceProfilesService
     {
         var aliases = await ReadPowerAliasesAsync(token).ConfigureAwait(false);
         var fallback = new List<(string Subgroup, string Setting, int Expected)>();
-        const string root = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
+        using RegistryKey? powerSettings = Registry.LocalMachine.OpenSubKey(PowerSettingsRoot);
+        using RegistryKey? schemeKey = Registry.LocalMachine.OpenSubKey($@"{PowerSchemesRoot}\{guid}");
 
         foreach (var item in items)
         {
-            if (!IsPowerSettingSupported(item.Subgroup, item.Setting, aliases))
+            if (!IsPowerSettingSupported(item.Subgroup, item.Setting, aliases, powerSettings))
                 continue;
 
             string subgroup = ResolvePowerToken(item.Subgroup, aliases);
             string setting = ResolvePowerToken(item.Setting, aliases);
-            if (!Guid.TryParse(subgroup, out _) || !Guid.TryParse(setting, out _))
+            if (!Guid.TryParse(subgroup, out _) || !Guid.TryParse(setting, out _) || schemeKey == null)
             {
                 fallback.Add(item);
                 continue;
@@ -513,7 +525,7 @@ public static partial class PerformanceProfilesService
 
             try
             {
-                using var key = Registry.LocalMachine.OpenSubKey($@"{root}\{guid}\{subgroup}\{setting}");
+                using var key = schemeKey.OpenSubKey($@"{subgroup}\{setting}");
                 object? raw = key?.GetValue("ACSettingIndex");
                 if (raw == null)
                 {
