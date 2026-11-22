@@ -1,5 +1,20 @@
 # Changelog
 
+## 17.67.0
+
+- Dávka 61 (Debloater): studenou cestu detailu inventáře drží načtení
+  `InstalledLocation` a `Logo` každého balíčku zvlášť, a to i tehdy, když byl
+  výsledek už minule vyřešen. Paralelně se teď resolvují jen balíčky bez
+  platné cache: sériová fáze projde paměťovou i trvalou mapu, sběr missů jde
+  ven šesti čtečkami a návraty se serializují zpět do map i počítadel. Stejný
+  build, přepnutá jediná konstanta: studený detail 840 ms na 293 ms (2,87x),
+  teplý 268 ms na 145 ms, shrnutí 165-173 ms na 41-46 ms. Počítadla i výstup
+  zůstávají shodné (`count=81`, `logoCache=81`, 81 missů a pak 81 zásahů,
+  `logos=73`).
+- Sonda k tomu ukázala, že jde o WinRT čtení: 81 balíčků rozloží log sériově za
+  274 ms, s šesti čtečkami za 61 ms a s osmi za 43 ms, přičemž hash vyřešených
+  cest je ve všech variantách stejný.
+
 ## 17.66.0
 
 - Dávka 60 (Debloater): inventář aplikací četl `DisplayName` a

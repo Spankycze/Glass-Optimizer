@@ -419,9 +419,6 @@ public static class InstalledAppService
         var currentPackageFullNames = includeLogos
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : null;
-        int logoCacheHits = 0;
-        int logoRebaseHits = 0;
-        int logoCacheMisses = 0;
 
         // Display and publisher strings resolve through each package's own appx
         // resource map (~2 ms per package) and are independent of one another, so
@@ -429,11 +426,16 @@ public static class InstalledAppService
         // serial and in enumeration order, which GroupBy(...).First() depends on.
         var packages = pm.FindPackagesForUser(string.Empty).ToList();
         PackageMetadata[] metadata = ReadMetadata(packages, token);
+        LogoPlan logos = includeLogos
+            ? PlanLogos(packages, metadata, persistentLogos!, token)
+            : default;
+        int logoCacheHits = logos.Hits;
+        int logoRebaseHits = logos.Rebases;
+        int logoCacheMisses = logos.Misses;
 
         for (int index = 0; index < packages.Count; index++)
         {
             token.ThrowIfCancellationRequested();
-            Package p = packages[index];
             PackageMetadata info = metadata[index];
             if (info.Skipped) continue;
             if (info.Failure is { } failure)
@@ -449,14 +451,8 @@ public static class InstalledAppService
             string publisher = string.IsNullOrWhiteSpace(info.PublisherDisplayName) ||
                 info.PublisherDisplayName.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)
                 ? info.PublisherId : info.PublisherDisplayName;
-            string? logo = null;
-            if (includeLogos)
-            {
-                currentPackageFullNames!.Add(info.FullName);
-                logo = ResolveLogoCached(p, persistentLogos!, out bool logoCacheHit, out bool logoRebased);
-                if (logoCacheHit) logoCacheHits++; else logoCacheMisses++;
-                if (logoRebased) logoRebaseHits++;
-            }
+            string? logo = includeLogos ? logos.Paths[index] : null;
+            if (includeLogos) currentPackageFullNames!.Add(info.FullName);
             var protectedApp = IsProtectedPackageName(name);
             var category = Classify(name, publisher, protectedApp);
             var recommended = !protectedApp && RecommendedNames.Contains(name);
@@ -524,50 +520,80 @@ public static class InstalledAppService
         }
     }
 
-    private static string? ResolveLogoCached(
-        Package package,
+    private readonly record struct LogoPlan(string?[] Paths, int Hits, int Rebases, int Misses);
+
+    // Cache lookups stay serial because they read and write shared state; only the
+    // manifest and directory reads of the remaining packages run in parallel, and
+    // their results are published back serially in enumeration order.
+    private static LogoPlan PlanLogos(
+        List<Package> packages,
+        PackageMetadata[] metadata,
         Dictionary<string, string?> persistentLogos,
-        out bool cacheHit,
-        out bool rebased)
+        CancellationToken token)
     {
-        string key = package.Id.FullName;
-        rebased = false;
+        var paths = new string?[packages.Count];
+        var pending = new List<int>();
+        int hits = 0;
 
-        if (LogoPathCache.TryGet(key, out var memoryCached))
+        for (int index = 0; index < packages.Count; index++)
         {
-            if (memoryCached == null || File.Exists(memoryCached))
+            PackageMetadata info = metadata[index];
+            if (info.Skipped || info.Failure is not null) continue;
+            string key = info.FullName;
+
+            if (LogoPathCache.TryGet(key, out var memoryCached) &&
+                (memoryCached == null || File.Exists(memoryCached)))
             {
-                cacheHit = true;
-                return memoryCached;
+                paths[index] = memoryCached;
+                hits++;
+                continue;
             }
-        }
 
-        if (persistentLogos.TryGetValue(key, out var persisted))
-        {
-            if (persisted == null || File.Exists(persisted))
+            if (persistentLogos.TryGetValue(key, out var persisted) &&
+                (persisted == null || File.Exists(persisted)))
             {
                 LogoPathCache.Set(key, persisted);
-                cacheHit = true;
-                return persisted;
+                paths[index] = persisted;
+                hits++;
+                continue;
             }
 
-            persistentLogos.Remove(key);
+            pending.Add(index);
         }
 
-        if (TryRebasePersistedLogo(package, persistentLogos, out var rebasedPath))
+        // Reads only: the persistent map is mutated again after this barrier.
+        var resolved = new (string? Path, bool Rebased)[pending.Count];
+        Parallel.For(0, pending.Count,
+            new ParallelOptions { MaxDegreeOfParallelism = MetadataReaders, CancellationToken = token },
+            slot =>
+            {
+                Package package = packages[pending[slot]];
+                if (TryRebasePersistedLogo(package, persistentLogos, out var rebasedPath))
+                {
+                    resolved[slot] = (rebasedPath, true);
+                    return;
+                }
+                resolved[slot] = (ResolveLogo(package), false);
+            });
+
+        int rebases = 0;
+        int misses = 0;
+        for (int slot = 0; slot < pending.Count; slot++)
         {
-            LogoPathCache.Set(key, rebasedPath);
-            persistentLogos[key] = rebasedPath;
-            cacheHit = true;
-            rebased = true;
-            return rebasedPath;
+            string key = metadata[pending[slot]].FullName;
+            string? path = resolved[slot].Path;
+            LogoPathCache.Set(key, path);
+            persistentLogos[key] = path;
+            if (resolved[slot].Rebased)
+            {
+                hits++;
+                rebases++;
+            }
+            else misses++;
+            paths[pending[slot]] = path;
         }
 
-        string? resolved = ResolveLogo(package);
-        LogoPathCache.Set(key, resolved);
-        persistentLogos[key] = resolved;
-        cacheHit = false;
-        return resolved;
+        return new LogoPlan(paths, hits, rebases, misses);
     }
 
     private static bool TryRebasePersistedLogo(

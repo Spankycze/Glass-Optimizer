@@ -22,12 +22,14 @@ který je native už od dávky 47. Build bez chyb, CoreTests 116/116,
 QualityTests 43/43, `Spanky.NativeCore.dll` beze změny
 (`01CB60C5...0126`).
 
-**Dřívější hotové (dávka 55-59).** `SaveOriginalAsync` přešel na
-`SaveOriginalsAsync`: transakce zapsala zálohu celého 34kb souboru zvlášť pro
-každou hodnotu, teď jednou (šest hodnot 12,66 ms proti 1,55 ms, dvanáct míst).
-Rollback zachován: výjimka uprostřed captury nejdřív uloží to, co už bylo
-pořízeno. Dávka 55 předává jeden výčet jmen hodnot do strážní kontroly vlastníka
-(1,97x).
+**Dávka 61, nerozepsaný zdroj 17.67.0.** `PlanLogos` řeší log paralelně jen pro
+balíčky bez platné cache: sériově projde paměťovou i trvalou mapu, missy
+resolvuje šesti čtečkami a návraty serializuje zpět do map a počítadel. A/B ve
+stejném buildu (`MetadataReaders` 6 proti 1): studený detail 840 na 293 ms
+(2,87x), teplý 268 na 145 ms, shrnutí 165–173 na 41–46 ms; počítadla i soubor
+výstupu shodné. Sonda: 81 balíčků sériově 274 ms, šest čteček 61 ms, osm 43 ms,
+hash vyřešených cest stejný. CoreTests 116/116, QualityTests 43/43,
+`--debloat-cache-smoke` SMOKE_EXIT=0, Rust core beze změny.
 
 **Vydáno a nasazeno (17.66.0).** Striktní brána RELEASE_OK 132,50 s, kompakt
 46,93 MB s SHA `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18`
@@ -43,11 +45,11 @@ nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
 powercfg jako text guardu, po jednom pnputil, netsh, bcdedit) jsou skriptové
 nebo zakázané polohy.
 
-**Další krok:** 17.66.0 je vydáno a nainstalováno. Změřit, na čem stojí
-studený detail inventáře (81 chybějících log, 775 ms proti 166 ms teplému) -
-WinRT čtení `InstalledLocation`/`Logo`, nebo souborové testy - a paralelně číst
-jen to, co prokáže rozdíl. Měnit pouze bezpečné vratné body, bez živých zásahů
-do systému a bez nové diagnostiky v UI.
+**Další krok:** 17.67.0 dosud nebylo bránováni ani nainstalováno. Největší
+zůstává číslo workera: `Installed-app worker inventory` 474–639 ms, kde sken je
+teď paralelní v obou procesech — změřit rozpad na start procesu, vlastní sken a
+přenos payloadu, a zmenšit jen to, co prokáže rozdíl. Měnit pouze bezpečné
+vratné body, bez živých zásahů do systému a bez nové diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu
