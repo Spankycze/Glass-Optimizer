@@ -1,6 +1,6 @@
 # Spankyho Optimizer — aktivní pravidla OpenCode
 
-- DeepSeek Stack project-local skills: use .opencode/skills/ds-* on demand for relevant implementation, verification, regression, UI and prompt-scoping work. Existing project rules and user instructions always take precedence over third-party skills. Git/GitHub/PR workflows are allowed when relevant to the task; do not add unrelated, ledger/PROGRESS/PLAN files, background jobs or parallel model runs; do not change providers/models automatically. Prefer one focused skill at a time and only when it improves the work.
+- Use one relevant native or global skill only when needed. Project safety, tests, release requirements and current user instructions remain authoritative. Do not change providers/models automatically or create unnecessary agents.
 
 **Používej aktuální stav projektu, ne historický release report.** Aktivní `NEXT_CHAT_HANDOFF.md` a `WORK_PROGRESS.md` jsou stručné souhrny (cílově do 6 KB); při předání přepiš zastaralé pasáže, nepřidávej celou historii. Instalovanou verzi určuj přes live gate.
 
@@ -37,11 +37,10 @@ Původní úplný historický soubor: `%USERPROFILE%\.config\opencode\agent-hist
 - Maintain approved native Dark Glass UI and dimensions; never unsolicited UI redesign. For UI/installer mockups, icons, screenshots, SVG/PNG and typography automatically load global skill `ui-graphics-toolkit` and use installed Playwright/Sharp/Resvg/Inkscape/ImageMagick as appropriate. Use `py -3.14` for Python, not the WindowsApps python alias. Do not add duplicate controls or extra scrollbars. User prefers simple, modern Czech UX and concise Czech reports of REAL code changes.
 - Automated AI tweaking must be conservative, reversible, auditable, bounded and measured. Provide rollback/cancellation and read-back for mutating paths. No unsupported claims of CPU/RAM/FPS gain.
 - Build/test meaningful software changes, not just discussion. Keep only the latest verified Compact Desktop installer. STANDING USER AUTHORIZATION (2026-10-25): always INSTALL every new fully verified strict release via SHA-verified official Compact --silent-install, through normal administrator UAC. Check installer exit, Program Files DLL version and HKLM uninstall version afterward; report failures explicitly. Installation may stop/restart Optimizer-owned processes and provision bundled features, but do not kill unrelated programs or bypass UAC. No simultaneous heavy builds.
-## Ponytail principles - lean coding and review
+## Lean coding and review
 - For coding, review and refactoring use the smallest complete change that solves the real task. Prefer reusing proven existing code over new abstractions, wrappers, agents or dependencies.
 - Inspect only task-relevant files and diffs. Remove unnecessary code only when its lack of use is verified; never discard unfinished work, requested features or user data.
 - Preserve the authoritative project safety, power-plan, security and strict release gates. Verify changes with existing targeted checks; do not trade away functionality or evidence for a smaller diff.
-- Ponytail Full is available through the installed OpenCode plugin (@dietrichgebert/ponytail; use the version currently loaded by OpenCode). These project-local guidance rules complement the plugin and remain authoritative for safety and release checks; do not look for ../Ponytail DC/RULES.md or start an extra process.
 ## Rust native-core tooling
 - For tasks touching native/Spanky.NativeCore, use the installed rust-analyzer LSP (OpenCode lsp enabled), rustfmt, Cargo and Clippy. Run targeted cargo check and cargo clippy only when code changes warrant it; preserve the existing strict build/release gates.
 - cargo-audit 0.22.2 is available for dependency-security checks. Use it only for relevant dependency/security tasks; do not trigger remote advisory updates, broad dependency upgrades or extra persistent MCP servers for unrelated work. Do not automatically reformat untouched Rust files.
@@ -78,3 +77,9 @@ Původní úplný historický soubor: `%USERPROFILE%\.config\opencode\agent-hist
 - Jednoduché opravitelné selhání zkus napravit nejvýše jednou stejným přístupem. Po druhém stejném neúspěchu změň přístup; pokud není bezpečná alternativa, zastav se a přesně popiš blokaci. Nikdy nehlásit Done bez skutečného ověření.
 - Po chybě 401/403/429 či dosažení kvóty nedělej automatické další placené pokusy. Nepřepínej modely ani poskytovatele bez schválené strategie. Respektuj schválení oprávnění a všechny stávající rozpočtové limity, zvláště Mission budget u Coder Heaven.
 - Zachovej autonomní pokračování uvnitř již schváleného úkolu, ale nezahajuj nesouvisející práci, publikování releasů nebo instalační operace. Sdílej jen konečný užitečný výsledek nebo skutečnou překážku.
+<!-- obsidian-shared-memory-v1 -->
+## Sdílená paměť Obsidian (OpenCode + GG Coder)
+- Při zahájení skutečné práce v tomto projektu jednou načti relevantní poznámku: C:\Users\spnka\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md. Nečti celý vault ani opakovaně nezměněné poznámky; obnov ji jen při potřebě po kompakci.
+- Při dokončení skutečné změny aktualizuj tuto poznámku v rámci stejné práce jen o trvalé ověřené rozhodnutí nebo poučení, které dosud není v pravidlech či handoffu. Před zápisem ji znovu načti a sluč pouze relevantní bod; nepřepisuj souběžné změny ani nepřidávej duplicitní historii. Pokud není nic nového, nic nezapisuj.
+- Uchovávej stručné body v češtině (max. 4 KB). Bez klíčů, tajemství, chatů, logů, starých verzí a zbytečných souhrnů. Nejnovější uživatelský pokyn, AGENTS.md a živý stav mají přednost. Žádné samostatné AI volání, subagent, watcher nebo automatické pokračování kvůli paměti.
+<!-- /obsidian-shared-memory-v1 -->

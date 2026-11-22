@@ -20,10 +20,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-      - name: Install .NET 10 SDK
+      - name: Install .NET 11 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
       - name: Restore Windows application
         run: dotnet restore src/SpankyhoOptimizer/SpankyhoOptimizer.csproj --runtime win-x64
       - name: Compile Windows application
@@ -32,7 +32,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
-          $output = 'src/SpankyhoOptimizer/bin/Release/net10.0-windows10.0.26100.0/win-x64'
+          $output = 'src/SpankyhoOptimizer/bin/Release/net11.0-windows10.0.26100.0/win-x64'
           if (!(Test-Path $output)) { throw "Build output missing: $output" }
           Compress-Archive -Path "$output/*" -DestinationPath 'SpankyhoOptimizer-CI.zip' -Force
       - name: Save build artifact (manual runs only)
