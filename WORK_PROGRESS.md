@@ -22,7 +22,7 @@
   úsporou 2 procesy na sondu).
 - Souběžná cizí práce: `WindowsActions.Part02.cs` v pracovním stromu drží MMAgent refactor
   jiné relace. Commit obsahuje pouze mé 2 hunks (31 řádků, index z `b32_wa_base.cs`),
-  cizí změny zůstaly nedotčené a necommitnuté; snapshot je v `artifacts/.cache/b32_wa_themsmine.cs`.
+  cizí změny zůstaly nedotčené a necommitnuté (verze pro index se stavěla z HEAD).
 - Open: Dávka C (mutace) čeká na výslovný souhlas; Debloater/GTweak až úplně nakonec.
 - Další read kandidáti: periodický `schtasks /Query /TN` v telemetry snapshotu (chrání
   mutaci SYSTEM úlohy, zatím zamítnuto), `bcdedit /enum`; `netsh int tcp show global`

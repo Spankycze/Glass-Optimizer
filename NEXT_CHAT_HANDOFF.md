@@ -16,8 +16,8 @@ Stav 22. 11. 2026 ~06:40 (live gate, Spankyvole):
 - Bránu pouštět pod `pwsh` a bez `| tail` (maskuje návratový kód).
   `native-dll-system32-guard.ps1` je od této dávky funkční i pod 5.1.
 - Souběžná cizí práce: `WindowsActions.Part02.cs` má v pracovním stromu MMAgent refactor
-  jiné relace. Do commitu `bb827af` šly jen moje hunks; snapshot cizí práce je
-  `artifacts/.cache/b32_wa_themsmine.cs` a v pracovním stromu zůstal nedotčený.
+  jiné relace. Do commitu `bb827af` šly jen moje hunks (naindexované z verze HEAD),
+  cizí změny zůstaly v pracovním stromu nedotčené a necommitnuté.
 - Neměnit: čtyři `Never` hodnoty time-off plánu, `src/SpankyhoOptimizer.Core/Contracts.cs`,
   `MainWindow.Workloads.cs`, ~173 souborů cizí dirty práce ve `Services/`, 9/116 allowlist
   CoreTests a 43/43 QualityTests, striktní brány. Debloater/GTweak až úplně nakonec.
