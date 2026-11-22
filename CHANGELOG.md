@@ -1,8 +1,21 @@
 # Changelog
 
+## 17.53.0
+
+- Otevřen další vývojový cyklus po ověření 17.52.0; zatím žádné uzamčené změny.
 ## 17.52.0
 
-- Otevřen další vývojový cyklus po ověření 17.51.0; zatím žádné uzamčené změny.
+- Stav plánovaných úloh už si nevyřizujeme přes DLR binder. `GetRuntimeStates` sice otevíral `TaskComSession.Open` jednou nad celou dávkou, ale pro každou cestu pak zvlášť `GetFolder`/`GetTask` a čtyři `dynamic` přístupy, a `GetRuntimeState`, `IsRunning` i `TryGetNextRunTimeUtc` si otevíraly vlastní spojení Scheduleru na jedinou položku. `IRegisteredTask` v nativním jádře vrací `Enabled`, `State`, `NextRunTime` a `LastRunTime` v typovaném COM řádku, jedno spojení obslouží celou dávku a cesta se jen jednou dělí na složku a list. `spanky_get_task_runtime_list` popsal 24bajtové řádky a `spanky_get_task_xml_utf16` celou definici; ABI jádra je `0x000D2900`.
+
+- Čtení definice šlo dosud týmž binderem i ve `PowerPlanGuardService`, který ji čte dvakrát kolem každého přepnutí, a `TaskSchedulerComService.TryGetTaskXml` ji skládal z `dynamic` vlastností. Oba chody teď používají jeden nativní slot; řízení stavu zůstává na write cestě z 17.49.0, takže se nemění chování ani ABI mutací.
+
+- Dvě nerovnosti vzešly z měření, ne ze čtení: scheduler odpovídá „nikdy se nespustilo“ syrovou nulou a binder z ní dal `1899-12-29T23:00Z`, což řízený čtenář publikoval jako reálné datum - `NativeRunTimeUtc` proto nejdřív převede `DateTime.FromOADate` a až pak aplikuje řízený práh, protože `DateTime.MinValue.AddDays(1).ToOADate()` padá (kalendářní minimum je pod OLE epocou). Na druhé straně `Marshal.PtrToStringUni` bere délku v charakterech, ne v bajtech, takže se délka i lichý výsledek ověřuje před konverzí a definice má navíc strop `MaxTaskXmlBytes`.
+
+- Měřeno elevovaně ve stejném procesu a buildu: `NATIVE_TASK_RUNTIME tasks=254 nativeMs=184 managedMs=224 present=254/254 speedup=1.22x parity=ok stable=227 volatile=27 repeat=ok`, `NATIVE_TASK_XML reads=60 mismatch=0 comMs=64 nativeMs=39 speedup=1.64x`, `NATIVE_TASK_PROBE ms=11 nonAscii=True cjk=True xmlSame=ok lenNative=957 lenCom=957`, `NATIVE_Datemap real=254 exact=227 bothNull=0 nativeNotNullWhereManagedNull=0`, `NATIVE_POWER_ACTIVE same=True` a `NATIVE_POWER_DUPLICATE countBefore=8 countMiddle=9 countAfter=8 deleteCode=0 activeUnchanged=True dupMs=2 delMs=1`. Oněch 27 rozdílů není chyba konverze: kontrola `NATIVE_TASK_SELFDRIFT managedTwiceDiffering=27 nativeDiffering=27 insideSelfDrift=27 outsideSelfDrift=0` ukazuje, že si odporuje i řízený čtenář sám se sebou a že se obě cesty shodnou všude, kde se plán mezitím nestihl proměnit.
+
+- Zbývající spawny téže dávky: per-delete revalidace duplicitního plánu se už neparuje z textu `powercfg /getactivescheme`, nýbrž z `PowerGetActiveScheme`, a samotné mazání duplicate jde přes `PowerDeleteScheme` s read-backem počtu schémat; `GTweakPrivacyBlockService` používá `DnsFlushResolverCache` a `ipconfig.exe /flushdns` zůstává jen jako záloha. Všechny nativní díly padají zpět na nástroj při starším jádře, odmítnutí nebo nesouhlasu - a rozdělení „úloha neexistuje“ versus „je nečitelná“ si i nadále drží `IsMissingTaskError` na řízené straně, proto řádek s jiným HRESULT vrací celou dávku ke COM cestě a `0x80070002` zůstává absencí stejně jako `FileNotFoundException` z binderu.
+
+- Žádné nové diagnostické UI, žádný testovací soubor ani případ; allowlist 9/116 CoreTests a 43/43 QualityTests beze změny.
 ## 17.51.0
 
 - Preflight aplikace power profilu už neračí text nástroje. Aktivní plán a sadu znovupoužitelných duplicit dosud určovaly dva spawny `powercfg /getactivescheme` a `powercfg /list`, jejichž výstup parsoval fail-closed validátor, a aktivace se potvrzovala třetím spawnem. `PowerEnumerate(ACCESS_SCHEME)` s `PowerReadFriendlyName` vrací tutéž inventuru a příznak aktivního plánu přímo od OS, ne lokalizovanou hvězdičku, takže se obě rozhodnutí počítají z GUID. Složení candidateů pro zachování a mazání je ortaké, proto se nativní sestavení nemůže rozjížd od toho nástrojového.
