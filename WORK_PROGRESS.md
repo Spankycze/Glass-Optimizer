@@ -1,4 +1,13 @@
-## 17.61.0 - 22. 11. 2026, Dávka 45 vydána jako 17.60.0
+## 17.61.0 - 22. 11. 2026, Dávka 46: audio z kořene, jednou enumerace při obnově
+- `AudioEnhancementsTweakService.EnumerateEndpoints` otevíral `…\<id>\FxProperties` plnou
+  cestou od `HKLM` a `RegistryBackupStore.RestoreOriginalKey` volal `GetValueNames()`
+  dvakrát za sebou. Nyní relativní otevření z drženého audio kořene a jedny pole jmen.
+  Měřeno bez zápisu: 14 endpointů, 0,56 / 1,14 ms proti 0,39 / 0,43 ms – méně volání,
+  ne měřitelné zrychlení aplikace. Core i app build bez chyb, `116/116`, `43/43`,
+  commit `d794cc9`. Zbylé dvojnásobné enumerace jsou jen v
+  `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201` – GTweak má uživatel
+  prioritou až úplně nakonec, další čistě read-only kandidáti pro bodové čtení nezbývají.
+
 - **Dávka 45:** inventura i mutace USB otevírají `Device Parameters` z již drženého
   rodičovského handle místo plné cesty od `HKLM` (jeden segment místo čtyř).
   Měřeno bez zápisu: 103 listů, plná cesta 3,8 / 5,9 ms proti 2,9 / 3,8 ms =
@@ -24,13 +33,6 @@
   V bráně potřetí ne-fatální `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`).
 - Ověřeno: CoreTests `116/116`, QualityTests `43/43`. Žádný nový test, žádné diagnostické UI,
   žádná živá změna nastavení Windows, čtyři `Never` v power plánu nedotčeny.
-- **Další krok:** další čistě read-only kandidáti pro nativní bodové čtení nezbývají –
-  `GetValueNames()` zůstává v katalogech GTweak/Debloateru (až úplně nakonec), na handlech
-  transakce (`RegistryAtomicSnapshot:81/106`, `StartupManagerService.Part02:159`,
-  `CursorCommunityPackService:290`, `WallpaperThemeService:107`) a v již zapojených souborech.
-  Zbývá dvojnásobná enumerace ve `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201`
-  a `RegistryBackupStore.RestoreOriginalKey.cs:136/137` – cached names pole, bez ABI. Před
-  jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`.
 ## 17.59.0 - 22. 11. 2026, Dávka 44: korekce dávky 43 podle produkčního měření
 - Harness dávky 43 balil každé managed čtení do sondy `GetValueNames()`, což produkce
   u těchto míst nedělá. Přeměřeno skutečnými tvary: `SHAPE_NAMES 9,0x`,
