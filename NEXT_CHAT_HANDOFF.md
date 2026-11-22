@@ -11,7 +11,22 @@
   stejné v `src/SpankyhoOptimizer/Native` i v
   `C:\Program Files\Spankyho Optimizer`. Runtime ABI `0x000D2F00`,
   `RuntimePolicyAbi` `0x000D1900`, crate 13.9.0.
-- Dávka 68 nic nevydala: žádná změna kódu nepřžila měření, strom je čistý.
+- Dávky 68 a 69 nic nevydaly: žádná změna kódu nepřžila měření, strom je čistý.
+
+## Dávka 69 (produkční logy, žádné vydání)
+
+- Seřazení všech `*Ms=` z logů za 2 dny podle p90 × počet: největší rodiny
+  jsou skládání UI (`ms` N=65 633 = `VIRTUAL_DEFERRED`,
+  `SIDEBAR_DEFERRED prepareMs=64–103`, `TITLEBAR_CAPTION_STAGE`,
+  `OVERVIEW_CARDS_STAGE`, `THEME_STARTUP_RESOURCE_STAGE`), nikoli read;
+  `walkMs/xmlMs` (N=1 563) už hlásí `source=native`; `freshMs` je winget
+  smoke, `baselineMs` (268 ≈ 1 / 7 min) startovní A/B smoke.
+- Rozklad poslední čtecí cesty `spanky_get_task_inventory_utf8`
+  (`rows=188`, payload 11 063 B): native min 77,87 / med 86,51 / max
+  92,81 ms, managed dekódování 0,05 ms, managed projekce + řazení 0,07 ms
+  ⇒ cizí managed zbytek ~0,1 % celku, portovat tu není nic. Zbylých 72 ms
+  jsou COM volání uvnitř Rustu (2 vtable na úlohu), bez změřeného
+  levnějšího API.
 
 ## Dávka 68 (měření, žádné vydání)
 
@@ -40,9 +55,9 @@
 
 ## Další krok
 
-- Read strana portu je vyčerpaná s měřením u každé kandidátní třídy.
-  Pokračovat má smysl jen na uživatelsky zadaném cíli (UI, mutace,
-  Debloater), ne dalším měřením stejné třídy.
+- Read strana portu je vyčerpaná z obou stran: dotazem na zdroj (dávka 68)
+  i z produkčních časů (dávka 69). Pokračovat má smysl jen na uživatelsky
+  zadaném cíli (UI, mutace, Debloater), ne dalším měřením stejné třídy.
 
 ## Neměnit
 

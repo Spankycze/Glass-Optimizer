@@ -1,3 +1,29 @@
+## 17.74.0 - 22. 11. 2026, Dávka 69: produkční logy vybraly poslední kandidáty, žádný release
+
+- Místo dalšího odhadu jsem seřadil všechna `*Ms=` z logů za 2 dny podle
+  p90 × počet. Největší rodiny mají identifikovaný původ a žádný z nich
+  není read ve smyslu portu: `ms` (N=65 633, P50 3 / P90 140) jsou výhradně
+  stavy skládání UI (`VIRTUAL_DEFERRED`, `SIDEBAR_DEFERRED prepareMs=64–103`,
+  `TITLEBAR_CAPTION_STAGE`, `OVERVIEW_CARDS_STAGE`,
+  `THEME_STARTUP_RESOURCE_STAGE`, `*_MODULES_BATCH`); `walkMs/xmlMs`
+  (N=1 563) už hlásí `source=native`; `freshMs=5 445` je winget smoke
+  (podproces), `activatedMs=239` runtime-ready signál, `finalsettlegcms`
+  a `prewarmnavms` GC a navigace, `baselineMs` (268 výskytů ≈ 1 / 7 min)
+  jsou startovní A/B smoke, ne per-tick režie.
+- Rozklad té jediné zbývající čtecí cesty (`spanky_get_task_inventory_utf8`,
+  ABI `0x000D2F00`, `rows=188`, payload 11 063 B): nativní volání
+  **min 77,87 / med 86,51 / max 92,81 ms**, managed dekódování
+  **0,05 ms**, managed projekce + řazení **0,07 ms**. Cizí managed zbytek je
+  ~0,1 % z celku ⇒ portovat se tu nedá nic; dalších 72 ms leží uvnitř
+  COM stromu (2× vtable volání na úlohu, `GetTasks` + `GetFolders` na
+  složku), kde nemám změřené levnější API.
+- Dávka 69 proto nemá žádnou kódovou změnu, žádný bump, bránu ani instalaci.
+  Strom je čistý (`git diff --numstat` prázdný), živý stav nezměněn:
+  Source `17.74.0`, VerifiedRelease `17.73.0`, Installed `17.73.0.0`,
+  installer SHA `7C0AB095…43B49`, DLL `32575C10…ACA3A6`.
+- Úklid: smazány `tmp-logrank68.ps1`, `tmp-inv69.cs`, `tmp-inv69.ps1`,
+  `tmp-live69.json`.
+
 ## 17.74.0 - 22. 11. 2026, Dávka 68: měření uzavřela read stranu portu, žádný release
 
 - Dávka 68 měla cero kódových změn, které přežily. Tři zbývající třídy
@@ -45,6 +71,7 @@
 ## Still open
 
 - Read strana portu je vyčerpaná s měřením u každé třídy; mimo
-  GTweak/Debloater (až nakonec) nezůstává žádný wait na port.
+  GTweak/Debloater (až nakonec) nezůstává žádný wait na port. Dávka 69
+  potvrdila totéž z produkčních časů, ne z dotazu na zdroj.
 - Další smysl má jen uživatelsky zadaný cíl (UI oprava, mutace, Debloater),
   ne další měření téže třídy.
