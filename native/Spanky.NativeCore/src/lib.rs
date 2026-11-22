@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2700
+    0x000D2900
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3004,6 +3004,81 @@ pub unsafe extern "C" fn spanky_get_task_state(name: *const u16) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn spanky_set_task_enabled(name: *const u16, enabled: i32) -> i32 {
     tasks::set_enabled(name, enabled != 0)
+}
+
+/// Reads the runtime state of several scheduled tasks through one scheduler
+/// connection. `list` holds `units` UTF-16 units forming `count` NUL-terminated
+/// `/TN`-style names; `out` receives `count` rows of 24 bytes, each an `i32`
+/// status (`0` answered, otherwise the scheduler HRESULT for that one task), a
+/// `u32` with `bit0` enabled and `bit1` running, and the `NextRunTime` and
+/// `LastRunTime` OLE `DATE` values exactly as the scheduler reports them. A task
+/// that refused is a row, not a failed call, so one unreadable task never costs
+/// the whole batch a second connection. Returns `0` when every row was written,
+/// `87` for unusable arguments and `-1` when the scheduler was unreachable.
+///
+/// # Safety
+/// `list` must expose `units` readable UTF-16 units and `out` must be writable
+/// for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_task_runtime_list(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    out: *mut u8,
+    capacity: i32,
+) -> i32 {
+    tasks::runtime_rows(list, units, count, out, capacity)
+}
+
+/// Reads one scheduled task definition without a `schtasks` process or a managed
+/// COM binder. `name` is a NUL-terminated UTF-16 `/TN`-style path.
+///
+/// `*status` carries the verdict: `0` means `buffer` holds the XML, `1` means the
+/// scheduler refused with the HRESULT still stored in `*status`, and `-1` means
+/// this reader cannot answer, so the caller must keep its own behaviour rather
+/// than treat an empty result as a missing task. A found definition is copied as
+/// UTF-16 little-endian and NUL-terminated, and the return value is its byte
+/// length excluding the terminator. When `buffer` is null or `capacity` is too
+/// small for the definition plus terminator, `*status` stays `0` and the return
+/// value is the negative required size, so the caller retries once with room.
+///
+/// # Safety
+/// `name` must be a valid NUL-terminated UTF-16 string, `buffer` must be null or
+/// point to at least `capacity` writable bytes, and `status` must point to a
+/// writable `i32`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_task_xml_utf16(
+    name: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+    status: *mut i32,
+) -> isize {
+    if status.is_null() {
+        return -1;
+    }
+    *status = -1;
+    let outcome = tasks::xml(name);
+    let (bytes, code) = match &outcome {
+        tasks::XmlOutcome::Found(bytes) => (bytes.as_slice(), 0),
+        tasks::XmlOutcome::Hresult(code) => (&[][..], *code),
+        tasks::XmlOutcome::NoVerdict => return -1,
+    };
+    *status = code;
+    if code != 0 {
+        return 0;
+    }
+    let required = bytes.len().saturating_add(2);
+    if bytes.len() > isize::MAX as usize - 2 {
+        *status = -1;
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    *buffer.add(bytes.len() + 1) = 0;
+    bytes.len() as isize
 }
 
 fn service_error_code(error: windows::core::Error) -> i32 {

@@ -30,7 +30,10 @@ internal static class GTweakPrivacyBlockService
     {
         await UpdateHostsAsync(enabled, token).ConfigureAwait(false);
         await UpdateFirewallAsync(enabled, token).ConfigureAwait(false);
-        await ProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+        // Flushing the resolver cache is one Win32 call; ipconfig only attached a
+        // console to make it. The tool stays for a core without the export.
+        if (!RustNativeCore.TryFlushDnsCache(out int flushCode) || flushCode != 0)
+            await ProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
     }
     private static async Task UpdateHostsAsync(bool enabled, CancellationToken token)
     {

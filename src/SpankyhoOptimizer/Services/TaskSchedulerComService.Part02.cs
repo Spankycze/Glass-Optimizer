@@ -107,6 +107,17 @@ internal static partial class TaskSchedulerComService
 
     public static string? TryGetTaskXml(string path)
     {
+        // The guard and restore comparisons read this XML before anything
+        // destructive, so the typed slot must give the identical definition and
+        // the identical verdict split: null only for an absence the COM session
+        // would have ignored, every other refusal still raised as its HRESULT.
+        if (RustNativeCore.TryGetTaskXml(path, out int hresult, out string? native))
+        {
+            if (native is not null) return native;
+            if (IsMissingTaskError(hresult)) return null;
+            throw new COMException(
+                "Task Scheduler nevrátil definici úlohy.", hresult);
+        }
         TaskComSession? session = null;
         object? taskObj = null;
         try

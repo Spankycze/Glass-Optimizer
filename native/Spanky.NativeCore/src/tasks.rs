@@ -9,7 +9,8 @@
 //! so a full task definition never becomes a managed string.
 //!
 //! The inventory path writes nothing: only `Connect`, `GetFolder`, `GetTasks`,
-//! `GetFolders`, enumeration, `Path`, `Enabled` and `Xml` are called. The entry
+//! `GetFolders`, enumeration, `Path`, `Enabled`, `State`, `NextRunTime`,
+//! `LastRunTime` and `Xml` are called. The entry
 //! points below reach the same scheduler through the interfaces `schtasks.exe`
 //! uses, so registering, removing, enabling and reading back a task no longer
 //! needs a process, and a refused call carries an HRESULT instead of an exit code.
@@ -21,7 +22,7 @@ use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CoCreateInstance, CLSIDFromProgID, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Ole::IEnumVARIANT;
 use windows::Win32::System::TaskScheduler::{
-    IRegisteredTask, ITaskFolder, ITaskService, TASK_LOGON_NONE,
+    IRegisteredTask, ITaskFolder, ITaskService, TASK_LOGON_NONE, TASK_STATE_RUNNING,
 };
 use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_DISPATCH, VT_UNKNOWN};
 
@@ -438,5 +439,221 @@ pub unsafe fn set_enabled(name: *const u16, enabled: bool) -> i32 {
         let task = folder.GetTask(&BSTR::from(leaf))?;
         task.SetEnabled(if enabled { VARIANT_TRUE } else { VARIANT_FALSE })
     })
+}
+
+/// Bytes of one row the batched runtime read writes: `i32` status, `u32` flags
+/// and the two `DATE` values, each eight bytes wide.
+pub const RUNTIME_ROW_BYTES: usize = 24;
+
+/// The longest task path a caller may address, matching the bound every other
+/// entry point in this module uses for a `/TN` name.
+const RUNTIME_MAX_NAME_UNITS: usize = 260;
+/// A batch bigger than this is an argument error rather than a slow read: the
+/// consumers pass one page of candidates, not the whole store.
+const RUNTIME_MAX_NAMES: i32 = 4096;
+
+/// Splits the concatenated UTF-16 name buffer into exactly `count` names. A
+/// buffer that runs out, carries an empty or oversized name, or holds more names
+/// than announced yields `None`: a truncated batch must never be answered with
+/// rows that look like verdicts.
+fn split_names(units: &[u16], count: usize) -> Option<Vec<String>> {
+    let mut names = Vec::with_capacity(count);
+    let mut start = 0usize;
+    for (position, unit) in units.iter().enumerate() {
+        if *unit != 0 {
+            continue;
+        }
+        let piece = &units[start..position];
+        if piece.is_empty() || piece.len() > RUNTIME_MAX_NAME_UNITS {
+            return None;
+        }
+        names.push(String::from_utf16(piece).ok()?);
+        start = position + 1;
+        if names.len() == count {
+            // Anything after the announced last name means the caller and this
+            // reader disagree about the batch size.
+            return if units[start..].iter().any(|unit| *unit != 0) {
+                None
+            } else {
+                Some(names)
+            };
+        }
+    }
+    None
+}
+
+/// Writes one row. The caller reads the fields back at the same offsets.
+unsafe fn write_row(
+    out: *mut u8,
+    index: usize,
+    status: i32,
+    flags: u32,
+    next_date: f64,
+    last_date: f64,
+) {
+    let base = out.add(index * RUNTIME_ROW_BYTES);
+    std::ptr::write_unaligned(base.cast::<i32>(), status);
+    std::ptr::write_unaligned(base.add(4).cast::<u32>(), flags);
+    std::ptr::write_unaligned(base.add(8).cast::<f64>(), next_date);
+    std::ptr::write_unaligned(base.add(16).cast::<f64>(), last_date);
+}
+
+/// Reads `Enabled`, `State`, `NextRunTime` and `LastRunTime` for a batch of
+/// `/TN`-style names over one scheduler connection, caching each folder the
+/// first time it is addressed. A task that refuses is a row carrying its raw
+/// HRESULT, never a failed call: the caller owns the absent-versus-refused
+/// decision, because duplicating that predicate here would let the two copies
+/// drift apart while a destructive rollback depended on them agreeing.
+///
+/// Returns `0` when every row was written, `87` for unusable arguments and `-1`
+/// when the scheduler itself was unreachable, which leaves the caller its
+/// managed COM reader.
+///
+/// # Safety
+/// `list` must expose `units` readable UTF-16 units forming exactly `count`
+/// NUL-terminated names, and `out` must be writable for `capacity` bytes.
+pub unsafe fn runtime_rows(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    out: *mut u8,
+    capacity: i32,
+) -> i32 {
+    if list.is_null() || out.is_null() || count <= 0 || units <= 0 {
+        return 87;
+    }
+    let needed = count as usize * RUNTIME_ROW_BYTES;
+    if count > RUNTIME_MAX_NAMES
+        || units as usize > RUNTIME_MAX_NAMES as usize * (RUNTIME_MAX_NAME_UNITS + 1)
+        || capacity < 0
+        || needed > capacity as usize
+    {
+        return 87;
+    }
+    let batch = count as usize;
+    let Some(names) = split_names(std::slice::from_raw_parts(list, units as usize), batch) else {
+        return 87;
+    };
+    let Some((_apartment, service)) = connect() else {
+        return -1;
+    };
+    // Only the folders actually addressed are opened, and an opening that failed
+    // keeps its error so every name inside it reports the same HRESULT.
+    let mut folders: Vec<(String, windows::core::Result<ITaskFolder>)> = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        let Some((folder_path, leaf)) = split_name(name) else {
+            write_row(out, index, 87, 0, 0.0, 0.0);
+            continue;
+        };
+        if !folders.iter().any(|(cached, _)| cached == folder_path) {
+            let opened = unsafe { service.GetFolder(&BSTR::from(folder_path)) };
+            folders.push((folder_path.to_string(), opened));
+        }
+        let folder = match &folders.iter().find(|(cached, _)| cached == folder_path) {
+            Some((_, Ok(folder))) => folder.clone(),
+            Some((_, Err(error))) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+            None => {
+                write_row(out, index, -1, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let task = match unsafe { folder.GetTask(&BSTR::from(leaf)) } {
+            Ok(task) => task,
+            Err(error) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let enabled = match unsafe { task.Enabled() } {
+            Ok(value) => value.0 != 0,
+            Err(error) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let running = match unsafe { task.State() } {
+            Ok(state) => state == TASK_STATE_RUNNING,
+            Err(error) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let next_date = match unsafe { task.NextRunTime() } {
+            Ok(value) => value,
+            Err(error) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let last_date = match unsafe { task.LastRunTime() } {
+            Ok(value) => value,
+            Err(error) => {
+                write_row(out, index, error.code().0, 0, 0.0, 0.0);
+                continue;
+            }
+        };
+        let flags = u32::from(enabled) | (u32::from(running) << 1);
+        write_row(out, index, 0, flags, next_date, last_date);
+    }
+    0
+}
+
+/// Largest task definition the export will hand over. A definition this long
+/// cannot come from the scheduler, so refusing it is safer than truncating.
+const MAX_XML_BYTES: usize = 1024 * 1024;
+
+/// Outcome of one task-XML read. `NoVerdict` is reserved for a failure that says
+/// nothing about the task itself (no scheduler, an unusable name, an empty
+/// definition), so the caller keeps its managed behaviour instead of mistaking
+/// a hole in this read for a missing or corrupted task.
+pub enum XmlOutcome {
+    /// The scheduler returned a UTF-16 definition, copied verbatim.
+    Found(Vec<u8>),
+    /// A folder, task or property call carried this scheduler HRESULT.
+    Hresult(i32),
+    /// This reader cannot answer.
+    NoVerdict,
+}
+
+/// Reads one task definition through the typed `IRegisteredTask::Xml` slot.
+///
+/// The guard and restore paths compared this XML before any destructive action,
+/// so the string must be exactly what the managed `dynamic` read produced; the
+/// definition travels as UTF-16 little-endian for that reason, which also keeps
+/// non-ASCII arguments and lone surrogates intact.
+pub unsafe fn xml(name: *const u16) -> XmlOutcome {
+    let Some(name) = crate::read_bounded_utf16(name, RUNTIME_MAX_NAME_UNITS) else {
+        return XmlOutcome::NoVerdict;
+    };
+    let Some((folder_path, leaf)) = split_name(&name) else {
+        return XmlOutcome::NoVerdict;
+    };
+    let Some((_apartment, service)) = connect() else {
+        return XmlOutcome::NoVerdict;
+    };
+    let folder = match unsafe { service.GetFolder(&BSTR::from(folder_path)) } {
+        Ok(folder) => folder,
+        Err(error) => return XmlOutcome::Hresult(error.code().0),
+    };
+    let task = match unsafe { folder.GetTask(&BSTR::from(leaf)) } {
+        Ok(task) => task,
+        Err(error) => return XmlOutcome::Hresult(error.code().0),
+    };
+    let definition = match unsafe { task.Xml() } {
+        Ok(definition) => definition,
+        Err(error) => return XmlOutcome::Hresult(error.code().0),
+    };
+    let wide: &[u16] = &definition;
+    if wide.is_empty() || wide.len() * 2 > MAX_XML_BYTES {
+        return XmlOutcome::NoVerdict;
+    }
+    XmlOutcome::Found(
+        wide.iter()
+            .flat_map(|unit| unit.to_le_bytes())
+            .collect::<Vec<u8>>(),
+    )
 }
 

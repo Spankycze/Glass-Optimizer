@@ -334,6 +334,14 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_set_task_enabled(string name, int enabled);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_task_runtime_list(
+        nint names, int units, int count, nint rows, int capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_task_xml_utf16(
+        string name, nint buffer, nuint capacity, nint status);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_change_service_start_type(string name, uint startType, out int error);
 
@@ -3523,6 +3531,137 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The batched runtime read arrived after the enabling write, so it carries its
+    // own floor instead of raising TaskEnableAbi above the core that shipped with it.
+    private const uint TaskRuntimeAbi = 0x000D2800;
+    private const int TaskRuntimeRowBytes = 24;
+
+    /// <summary>
+    /// Reads Enabled, the running state and both scheduler run times for a batch of
+    /// task paths through one `Schedule.Service` connection, caching each folder the
+    /// first time it is addressed. `status` is zero for a task that answered and the
+    /// raw HRESULT for one that did not, so the caller keeps its own
+    /// absent-versus-refused predicate; `nextDate` and `lastDate` are the OLE `DATE`
+    /// values unchanged, which is what the COM binder handed the managed reader.
+    /// A null answer means no verdict at all: an older core, an unusable batch or a
+    /// scheduler the native reader could not reach.
+    /// </summary>
+    public static IReadOnlyList<(int Status, bool Enabled, bool Running, double NextDate, double LastDate)>?
+        TryGetTaskRuntimeBatch(IReadOnlyList<string> paths)
+    {
+        if (!IsAvailable || Version < TaskRuntimeAbi || paths is not { Count: > 0 } ||
+            paths.Count > 4096)
+            return null;
+
+        var encoded = new List<byte>();
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrEmpty(path) || path.Length > 260) return null;
+            encoded.AddRange(Encoding.Unicode.GetBytes(path + "\0"));
+        }
+        if (encoded.Count > 4096 * 261 * 2) return null;
+
+        nint names = Marshal.AllocHGlobal(encoded.Count);
+        nint rows = Marshal.AllocHGlobal(paths.Count * TaskRuntimeRowBytes);
+        try
+        {
+            Marshal.Copy(encoded.ToArray(), 0, names, encoded.Count);
+            if (spanky_get_task_runtime_list(
+                    names, encoded.Count / 2, paths.Count, rows,
+                    paths.Count * TaskRuntimeRowBytes) != 0)
+                return null;
+            var result = new List<(int, bool, bool, double, double)>(paths.Count);
+            for (int index = 0; index < paths.Count; index++)
+            {
+                nint row = rows + index * TaskRuntimeRowBytes;
+                int flags = Marshal.ReadInt32(row, 4);
+                result.Add((
+                    Marshal.ReadInt32(row, 0),
+                    (flags & 1) != 0,
+                    (flags & 2) != 0,
+                    BitConverter.Int64BitsToDouble(Marshal.ReadInt64(row, 8)),
+                    BitConverter.Int64BitsToDouble(Marshal.ReadInt64(row, 16))));
+            }
+            return result;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        finally
+        {
+            Marshal.FreeHGlobal(names);
+            Marshal.FreeHGlobal(rows);
+        }
+    }
+
+    // The XML read shipped with the same batch as the runtime rows, so it needs a
+    // floor of its own for a core that answers one and not the other.
+    private const uint TaskXmlAbi = 0x000D2900;
+    private const int MaxTaskXmlBytes = 1024 * 1024;
+    private static int _taskXmlHint = 16 * 1024;
+
+    /// <summary>
+    /// Reads one task definition through the typed `IRegisteredTask::Xml` slot, so a
+    /// guard or restore comparison no longer needs a `schtasks` process or a COM
+    /// binder lookup. The definition travels as UTF-16 and is handed back unchanged.
+    /// A true result is an answer: `xml` set, or `hresult` carrying the scheduler's
+    /// own refusal, which the caller classifies with its existing
+    /// absent-versus-unreadable predicate. False means no verdict, so the caller must
+    /// still run its managed COM path instead of reading an empty result as absence.
+    /// </summary>
+    public static bool TryGetTaskXml(string path, out int hresult, out string? xml)
+    {
+        hresult = 0;
+        xml = null;
+        if (!IsAvailable || Version < TaskXmlAbi ||
+            string.IsNullOrEmpty(path) || path.Length > 260)
+            return false;
+
+        nint status = Marshal.AllocHGlobal(4);
+        nint buffer = 0;
+        long required = 0;
+        try
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                long capacity = attempt == 0 ? _taskXmlHint : required;
+                if (capacity <= 0 || capacity > MaxTaskXmlBytes) return false;
+                buffer = Marshal.AllocHGlobal((int)capacity);
+                Marshal.WriteInt32(status, -1);
+                nint written = spanky_get_task_xml_utf16(
+                    path, buffer, (nuint)capacity, status);
+                int code = Marshal.ReadInt32(status);
+                if (code != 0)
+                {
+                    hresult = code;
+                    return true;
+                }
+                if (written < -1)
+                {
+                    required = -written;
+                    if (required > _taskXmlHint) _taskXmlHint = (int)required;
+                    Marshal.FreeHGlobal(buffer);
+                    buffer = 0;
+                    continue;
+                }
+                if (written < 0 || (written & 1) != 0) return false;
+                // `written` counts bytes; the definition itself never holds a NUL,
+                // so the whole length is the string the scheduler returned.
+                xml = Marshal.PtrToStringUni(buffer, (int)(written / 2));
+                return true;
+            }
+            return false;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        finally
+        {
+            if (buffer != 0) Marshal.FreeHGlobal(buffer);
+            Marshal.FreeHGlobal(status);
+        }
     }
 
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query

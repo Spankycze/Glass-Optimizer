@@ -272,7 +272,25 @@ public static partial class PerformanceProfilesService
         bool activeReadSucceeded, string? activeOutput)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        Guid currentActive = RequireActiveSchemeGuid(activeReadSucceeded, activeOutput);
+        EnsureDuplicatePowerPlanDeletionStillSafe(plan, candidateGuid,
+            RequireActiveSchemeGuid(activeReadSucceeded, activeOutput));
+    }
+
+    // Revalidation only needs the active scheme, which the core reads straight from
+    // the power manager. A false answer means that read was unavailable, so the
+    // caller still verifies through powercfg output.
+    internal static bool TryEnsureDuplicatePowerPlanDeletionStillSafeNative(
+        DuplicatePowerPlanCleanupPlan plan, string candidateGuid)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (!RustNativeCore.TryGetActivePowerScheme(out Guid currentActive)) return false;
+        EnsureDuplicatePowerPlanDeletionStillSafe(plan, candidateGuid, currentActive);
+        return true;
+    }
+
+    private static void EnsureDuplicatePowerPlanDeletionStillSafe(
+        DuplicatePowerPlanCleanupPlan plan, string candidateGuid, Guid currentActive)
+    {
         if (!Guid.TryParse(candidateGuid, out Guid candidate) ||
             !Guid.TryParse(plan.ActiveGuid, out Guid originalActive) ||
             candidate == Guid.Empty ||
@@ -408,12 +426,26 @@ public static partial class PerformanceProfilesService
             foreach (string guid in plan.DeleteGuids)
             {
                 ct.ThrowIfCancellationRequested();
-                var current = await ProcessRunner.RunAsync(
-                    "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct)
-                    .ConfigureAwait(false);
-                EnsureDuplicatePowerPlanDeletionStillSafe(
-                    plan, guid, current.Success, current.StdOut + current.StdErr);
+                if (!TryEnsureDuplicatePowerPlanDeletionStillSafeNative(plan, guid))
+                {
+                    var current = await ProcessRunner.RunAsync(
+                        "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct)
+                        .ConfigureAwait(false);
+                    EnsureDuplicatePowerPlanDeletionStillSafe(
+                        plan, guid, current.Success, current.StdOut + current.StdErr);
+                }
                 ct.ThrowIfCancellationRequested();
+                // The power manager removes a duplicated scheme through the same
+                // entry point powercfg calls. The privileged tool stays for a core
+                // without the export and for a scheme this process may not remove.
+                bool removedWithoutProcess = Guid.TryParse(guid, out Guid scheme) &&
+                    RustNativeCore.TryDeletePowerScheme(scheme, out int deleteCode) &&
+                    deleteCode == 0;
+                if (removedWithoutProcess)
+                {
+                    removed++;
+                    continue;
+                }
                 var del = await PrivilegedProcessRunner.RunAsync(
                     "powercfg.exe", $"/delete {guid}", TimeSpan.FromSeconds(12), ct)
                     .ConfigureAwait(false);
