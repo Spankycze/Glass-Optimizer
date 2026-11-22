@@ -15,7 +15,9 @@
   (68,1 proti 23,1 ms), statické `JsonSerializerOptions` 0,99-1,10x,
   source-gen deserializace 0,96-1,27x, memoizace `LianLiSlInfinityService
   .Detect()` 0,29-0,31 ms na celou HID enumeraci, streamové čtení cache
-  1,79x na 14 KB ale 0,97x na 41 KB (vráceno).
+  1,79x na 14 KB ale 0,97x na 41 KB (vráceno). Memoizace `winget --version`
+  (88-176 ms za spawn) kryje jen studenou cestu za 7,9 s, tedy 1,5-2 %, a
+  trvalá cesta spawn už teď vůbec nedělá.
 - Blokátor dalších dávek: worker protokol (`WorkerHostService.cs`,
   `WorkerMutationService.cs`, `WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`)
   je cize dirty a nesahatelný, přestože round-trip privilegovaného workru
@@ -44,9 +46,8 @@
 - Vydání 17.66.0: brána RELEASE_OK 132,50 s, kompakt 46,93 MB SHA
   `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18` ověřený u
   artifactu i desktop kopie, po instalaci EXE 17.66.0.0 a HKLM 17.66.0.
-  Ověření tohoto cyklu: Release build bez chyb, CoreTests 116/116, QualityTests
-  43/43, `--debloat-cache-smoke` SMOKE_EXIT=0. Rust core se nemění,
-  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+  Ověření tohoto cyklu: CoreTests 116/116, QualityTests 43/43,
+  `--debloat-cache-smoke` SMOKE_EXIT=0.
 - Starší vydání 17.64.0-17.67.0: brány 127,17-134,62 s, všechna COMPACT i HKLM
   ověřená, detail jen v `CHANGELOG.md`.
 
