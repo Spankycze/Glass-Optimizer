@@ -60,6 +60,21 @@ internal static partial class GTweakPortCatalog
             RegistryHive.LocalMachine, RegistryView.Registry64);
         using RegistryKey? key = root.OpenSubKey(StoreUpdatesKey, writable: false);
         if (key is null) return new StoreUpdateOriginal(false, false, 0);
+        // The open handle is kept only to tell an absent key from an absent value.
+        // One native point read then answers presence, type and data together,
+        // where the managed path enumerated every value name of the key first.
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.LocalMachine, RegistryView.Registry64,
+            StoreUpdatesKey, StoreUpdatesValue);
+        if (reading is { } answer)
+        {
+            if (!answer.Present) return new StoreUpdateOriginal(true, false, 0);
+            if (answer.Kind != (int)RegistryValueKind.DWord ||
+                answer.Value is not int nativeExisting)
+                throw new InvalidOperationException(
+                    "Microsoft Store používá jiný datový typ zásady; cizí nastavení se nepřepisuje.");
+            return new StoreUpdateOriginal(true, true, nativeExisting);
+        }
         if (!key.GetValueNames().Contains(StoreUpdatesValue,
                 StringComparer.OrdinalIgnoreCase))
             return new StoreUpdateOriginal(true, false, 0);
@@ -115,15 +130,23 @@ internal static partial class GTweakPortCatalog
             using RegistryKey root = RegistryKey.OpenBaseKey(
                 RegistryHive.LocalMachine, RegistryView.Registry64);
             using RegistryKey? key = root.OpenSubKey(StoreUpdatesKey, writable: false);
-            return key is not null &&
-                IsStoreUpdatePolicyDisabled(
-                    key.GetValueNames().Contains(StoreUpdatesValue,
-                        StringComparer.OrdinalIgnoreCase),
-                    key.GetValueNames().Contains(StoreUpdatesValue,
-                        StringComparer.OrdinalIgnoreCase)
-                        ? key.GetValueKind(StoreUpdatesValue) : RegistryValueKind.None,
-                    key.GetValue(StoreUpdatesValue, null,
-                        RegistryValueOptions.DoNotExpandEnvironmentNames));
+            if (key is null) return false;
+            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                RegistryHive.LocalMachine, RegistryView.Registry64,
+                StoreUpdatesKey, StoreUpdatesValue);
+            if (reading is { } answer)
+                return IsStoreUpdatePolicyDisabled(
+                    answer.Present,
+                    answer.Present ? (RegistryValueKind)answer.Kind : RegistryValueKind.None,
+                    answer.Value);
+            // Older native core: the managed reader enumerates the value names.
+            bool exists = key.GetValueNames().Contains(StoreUpdatesValue,
+                StringComparer.OrdinalIgnoreCase);
+            return IsStoreUpdatePolicyDisabled(
+                exists,
+                exists ? key.GetValueKind(StoreUpdatesValue) : RegistryValueKind.None,
+                key.GetValue(StoreUpdatesValue, null,
+                    RegistryValueOptions.DoNotExpandEnvironmentNames));
         }, ct);
 
     private static bool StoreOriginalMatches(
@@ -195,10 +218,12 @@ internal static partial class GTweakPortCatalog
             using (RegistryKey? key = parent.OpenSubKey("WindowsStore", writable: false))
             {
                 if (key is null) return;
+                // One enumeration carries both the count and the owned value name.
+                string[] names = key.GetValueNames();
                 if (!CanDeleteOwnedStorePolicyKey(
-                        false, true, key.GetValueNames().Length,
+                        false, true, names.Length,
                         key.GetSubKeyNames().Length != 0,
-                        key.GetValueNames().Contains(StoreUpdatesValue,
+                        names.Contains(StoreUpdatesValue,
                             StringComparer.OrdinalIgnoreCase) &&
                         key.GetValueKind(StoreUpdatesValue) == RegistryValueKind.DWord &&
                         key.GetValue(StoreUpdatesValue) is int value && value == 2))

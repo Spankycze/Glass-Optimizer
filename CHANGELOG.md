@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.62.0
+
+- Dávka 47: Store zásada se dochovala přes bodové čtení, které už nativní jádro
+  umí. `GTweakPortCatalog.StoreUpdatesTransaction` otevřel klíč a pak volal
+  `GetValueNames()` (dvakrát za sebou v `DetectStoreUpdatesDisabledAsync`),
+  `GetValueKind()` a `GetValue()` – čtyři až pět registrních volání pro jednu
+  hodnotu. `InspectStoreOriginal` a `DetectStoreUpdatesDisabledAsync` teď
+  používají `RustNativeCore.TryReadRegistryValue`, které odpoví na existenci, typ
+  i hodnotu jedním dotazem; `RemoveStoreUpdatesOwnedKeyAsync` si vystačí s jednou
+  enumerací, ze které bere počet i jméno vlastněné hodnoty.
+- Chování je nezměněné: absenci klíče nativní čtení neohlásí a volající padne
+  zpět na managed cestu, takže se nikdy nepublikuje cizí hodnota jako naše.
+  Ověřeno na syrových odpovědích exportu: `EnableLUA` -> `DWord=1`,
+  `ProductName` -> `String=Windows 10 Home`, neexistující hodnota -> `-`,
+  neexistující klíč -> bez verdiktu. Jde o méně volání, ne o změřené zrychlení.
+- Žádné nové ABI: crate 13.8.0, `spanky_native_version()=0x000D2D00`.
 ## 17.61.0
 
 - Dávka 46: dva zbývající místa, kde managed otevíral registry znovu od kořene nebo
