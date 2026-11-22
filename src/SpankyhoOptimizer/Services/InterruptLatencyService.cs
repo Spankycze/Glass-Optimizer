@@ -297,9 +297,19 @@ public static class InterruptLatencyService
 
             try
             {
-                using var msiKey = Registry.LocalMachine.OpenSubKey(
-                    basePath + @"\MessageSignaledInterruptProperties");
-                object? rawMsi = msiKey?.GetValue("MSISupported");
+                string msiPath = basePath + @"\MessageSignaledInterruptProperties";
+                // One snapshot of the interrupt key answers the value without the
+                // managed pair of an open and a second lookup of the same name.
+                IReadOnlyList<RustNativeCore.RegistryValueRow>? msiRows =
+                    RustNativeCore.TryReadRegistryKeyValues(
+                        RegistryHive.LocalMachine, RegistryView.Registry64, msiPath);
+                object? rawMsi;
+                if (msiRows is { } msiSnapshot) rawMsi = RustNativeCore.ValueOf(msiSnapshot, "MSISupported");
+                else
+                {
+                    using var msiKey = Registry.LocalMachine.OpenSubKey(msiPath);
+                    rawMsi = msiKey?.GetValue("MSISupported");
+                }
                 if (rawMsi != null) msi = Convert.ToInt32(rawMsi) != 0;
             }
             catch (Exception ex)
@@ -309,11 +319,27 @@ public static class InterruptLatencyService
 
             try
             {
-                using var affinity = Registry.LocalMachine.OpenSubKey(basePath + @"\Affinity Policy");
-                object? rawPolicy = affinity?.GetValue("DevicePolicy");
+                string affinityPath = basePath + @"\Affinity Policy";
+                // The policy and the override mask live in the same key, so one
+                // native pass answers both where the reader opened the key and
+                // then looked each name up separately.
+                IReadOnlyList<RustNativeCore.RegistryValueRow>? affinityRows =
+                    RustNativeCore.TryReadRegistryKeyValues(
+                        RegistryHive.LocalMachine, RegistryView.Registry64, affinityPath);
+                object? rawPolicy;
+                object? rawMask;
+                if (affinityRows is { } affinitySnapshot)
+                {
+                    rawPolicy = RustNativeCore.ValueOf(affinitySnapshot, "DevicePolicy");
+                    rawMask = RustNativeCore.ValueOf(affinitySnapshot, "AssignmentSetOverride");
+                }
+                else
+                {
+                    using var affinity = Registry.LocalMachine.OpenSubKey(affinityPath);
+                    rawPolicy = affinity?.GetValue("DevicePolicy");
+                    rawMask = affinity?.GetValue("AssignmentSetOverride");
+                }
                 if (rawPolicy != null) policy = Convert.ToInt32(rawPolicy);
-
-                object? rawMask = affinity?.GetValue("AssignmentSetOverride");
                 if (rawMask is byte[] bytes && bytes.Length > 0)
                 {
                     explicitMask = true;

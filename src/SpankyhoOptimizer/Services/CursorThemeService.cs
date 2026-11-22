@@ -47,14 +47,33 @@ public static class CursorThemeService
     public static IReadOnlyList<string> RoleIds => CursorMap.Select(x => x.File).ToArray();
     public static IReadOnlyList<(string Id, string Label)> Roles => CursorMap.Select(x => (x.File, x.Label)).ToArray();
 
+    // Each of these three reads one value of the application key, so the native
+    // point read answers it with one key open and one query instead of an open
+    // per property page. A value of another shape keeps the managed reader.
     public static string CurrentSkin
     {
-        get { using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath); return k?.GetValue("Skin") as string ?? "WindowsDefault"; }
+        get
+        {
+            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                RegistryHive.CurrentUser, RegistryView.Registry64, AppKeyPath, "Skin");
+            if (reading is { } answer)
+                return answer.Present ? answer.Value as string ?? "WindowsDefault" : "WindowsDefault";
+            using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath);
+            return k?.GetValue("Skin") as string ?? "WindowsDefault";
+        }
     }
 
     public static int CurrentSize
     {
-        get { using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath); return Convert.ToInt32(k?.GetValue("Size") ?? 48); }
+        get
+        {
+            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                RegistryHive.CurrentUser, RegistryView.Registry64, AppKeyPath, "Size");
+            if (reading is { } answer && (!answer.Present || answer.Value is int))
+                return answer.Present ? (int)answer.Value! : 48;
+            using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath);
+            return Convert.ToInt32(k?.GetValue("Size") ?? 48);
+        }
     }
 
     public static bool AutoDpi
@@ -80,6 +99,14 @@ public static class CursorThemeService
 
     public static bool IsFavorite(string skinId)
     {
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.CurrentUser, RegistryView.Registry64, AppKeyPath, "Favorites");
+        if (reading is { } answer && (!answer.Present || answer.Value is string))
+        {
+            string nativeRaw = answer.Present ? (string)answer.Value! : string.Empty;
+            return nativeRaw.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Contains(skinId, StringComparer.OrdinalIgnoreCase);
+        }
         using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath);
         string raw = k?.GetValue("Favorites") as string ?? string.Empty;
         return raw.Split(';', StringSplitOptions.RemoveEmptyEntries).Contains(skinId, StringComparer.OrdinalIgnoreCase);
@@ -97,6 +124,16 @@ public static class CursorThemeService
     public static string ResolveSkinForContrast(string skinId)
     {
         if (!AutoContrast) return skinId;
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.CurrentUser, RegistryView.Registry64,
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
+        if (reading is { } answer && (!answer.Present || answer.Value is int))
+        {
+            bool nativeLight = answer.Present && (int)answer.Value! != 0;
+            if (nativeLight && string.Equals(skinId, "MinimalWhite", StringComparison.OrdinalIgnoreCase)) return "FullBlack";
+            if (!nativeLight && string.Equals(skinId, "FullBlack", StringComparison.OrdinalIgnoreCase)) return "MinimalWhite";
+            return skinId;
+        }
         using var p = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         bool appsLight = Convert.ToInt32(p?.GetValue("AppsUseLightTheme") ?? 0) != 0;
         if (appsLight && string.Equals(skinId, "MinimalWhite", StringComparison.OrdinalIgnoreCase)) return "FullBlack";
@@ -296,6 +333,14 @@ public static class CursorThemeService
 
     private static bool ReadBool(string name, bool fallback)
     {
+        // Every role switch on the cursor page asks this for each role, so the
+        // native point read answers with one key open and one query. A stored
+        // value that is not a number keeps the reader below, which still parses
+        // its text form.
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.CurrentUser, RegistryView.Registry64, AppKeyPath, name);
+        if (reading is { } answer && (!answer.Present || answer.Value is int))
+            return answer.Present ? (int)answer.Value! != 0 : fallback;
         using var k = Registry.CurrentUser.OpenSubKey(AppKeyPath);
         object? v = k?.GetValue(name);
         return v == null ? fallback : Convert.ToInt32(v) != 0;

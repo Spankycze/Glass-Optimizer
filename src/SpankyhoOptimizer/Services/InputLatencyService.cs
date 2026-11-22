@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -124,19 +125,43 @@ public static class InputLatencyService
 
     private static InputLatencySnapshot ReadCore()
     {
-        using var mouse = Registry.CurrentUser.OpenSubKey(@"Control Panel\Mouse");
-        string mouseSpeed = Convert.ToString(mouse?.GetValue("MouseSpeed")) ?? "0";
-        string threshold1 = Convert.ToString(mouse?.GetValue("MouseThreshold1")) ?? "0";
-        string threshold2 = Convert.ToString(mouse?.GetValue("MouseThreshold2")) ?? "0";
+        // One snapshot per key answers all five values, where the managed read
+        // opens the key once and then looks each name up again. A missing value
+        // is absent from the snapshot and converts to the same empty string.
+        IReadOnlyList<RustNativeCore.RegistryValueRow>? mouseRows =
+            RustNativeCore.TryReadRegistryKeyValues(
+                RegistryHive.CurrentUser, RegistryView.Registry64, @"Control Panel\Mouse");
+        IReadOnlyList<RustNativeCore.RegistryValueRow>? keyboardRows =
+            RustNativeCore.TryReadRegistryKeyValues(
+                RegistryHive.CurrentUser, RegistryView.Registry64, @"Control Panel\Keyboard");
+        string mouseSpeed;
+        string threshold1;
+        string threshold2;
+        string keyboardSpeed;
+        string keyboardDelay;
+        if (mouseRows is { } mouseSnapshot && keyboardRows is { } keyboardSnapshot)
+        {
+            mouseSpeed = Convert.ToString(RustNativeCore.ValueOf(mouseSnapshot, "MouseSpeed")) ?? "0";
+            threshold1 = Convert.ToString(RustNativeCore.ValueOf(mouseSnapshot, "MouseThreshold1")) ?? "0";
+            threshold2 = Convert.ToString(RustNativeCore.ValueOf(mouseSnapshot, "MouseThreshold2")) ?? "0";
+            keyboardSpeed = Convert.ToString(RustNativeCore.ValueOf(keyboardSnapshot, "KeyboardSpeed")) ?? "Nezjištěno";
+            keyboardDelay = Convert.ToString(RustNativeCore.ValueOf(keyboardSnapshot, "KeyboardDelay")) ?? "Nezjištěno";
+        }
+        else
+        {
+            using var mouse = Registry.CurrentUser.OpenSubKey(@"Control Panel\Mouse");
+            mouseSpeed = Convert.ToString(mouse?.GetValue("MouseSpeed")) ?? "0";
+            threshold1 = Convert.ToString(mouse?.GetValue("MouseThreshold1")) ?? "0";
+            threshold2 = Convert.ToString(mouse?.GetValue("MouseThreshold2")) ?? "0";
+            using var keyboard = Registry.CurrentUser.OpenSubKey(@"Control Panel\Keyboard");
+            keyboardSpeed = Convert.ToString(keyboard?.GetValue("KeyboardSpeed")) ?? "Nezjištěno";
+            keyboardDelay = Convert.ToString(keyboard?.GetValue("KeyboardDelay")) ?? "Nezjištěno";
+        }
 
         bool acceleration =
             !mouseSpeed.Equals("0", StringComparison.OrdinalIgnoreCase) ||
             !threshold1.Equals("0", StringComparison.OrdinalIgnoreCase) ||
             !threshold2.Equals("0", StringComparison.OrdinalIgnoreCase);
-
-        using var keyboard = Registry.CurrentUser.OpenSubKey(@"Control Panel\Keyboard");
-        string keyboardSpeed = Convert.ToString(keyboard?.GetValue("KeyboardSpeed")) ?? "Nezjištěno";
-        string keyboardDelay = Convert.ToString(keyboard?.GetValue("KeyboardDelay")) ?? "Nezjištěno";
 
         return new InputLatencySnapshot(
             acceleration,

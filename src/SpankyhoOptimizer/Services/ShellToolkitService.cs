@@ -425,9 +425,9 @@ public static class ShellToolkitService
 
         foreach (var source in new[]
         {
-            (Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
+            (RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
         })
         {
             string? fromRegistry = TryResolveClinkFromUninstall(source.Item1, source.Item2);
@@ -451,23 +451,49 @@ public static class ShellToolkitService
         if (throwIfMissing)
             throw new FileNotFoundException("Clink byl nainstalován, ale jeho executable nebyl nalezen.");
         return string.Empty;
-    }    private static string? TryResolveClinkFromUninstall(RegistryKey root, string path)
+    }
+
+    // Reads one uninstall value as the text the managed reader would have
+    // produced. A null answer means no verdict: the core could not open the
+    // product key or the value is not plain REG_SZ, and only that reader expands
+    // an inherited REG_EXPAND_SZ. The empty string means the value is provably
+    // absent or empty, which the caller must not re-read.
+    private static string? NativeUninstallText(RegistryHive hive, string path, string name)
+    {
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            hive, RegistryView.Registry64, path, name);
+        if (reading is not { } answer) return null;
+        if (!answer.Present) return string.Empty;
+        return answer.Kind == (int)RegistryValueKind.String ? answer.Value as string : null;
+    }
+
+    private static string ManagedUninstallText(RegistryKey root, string subName, string name)
+    {
+        using RegistryKey? item = root.OpenSubKey(subName);
+        return item?.GetValue(name)?.ToString() ?? string.Empty;
+    }
+
+    private static string? TryResolveClinkFromUninstall(RegistryHive hive, string path)
     {
         try
         {
-            using var uninstall = root.OpenSubKey(path);
+            using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+            using var uninstall = baseKey.OpenSubKey(path);
             if (uninstall == null) return null;
 
             foreach (string subName in uninstall.GetSubKeyNames())
             {
-                using var item = uninstall.OpenSubKey(subName);
-                if (item == null) continue;
-
-                string displayName = item.GetValue("DisplayName")?.ToString() ?? string.Empty;
+                // A product key carries some twenty values and this walk wants
+                // three of them, so one key open plus one query per wanted value
+                // beats the managed pair of an open and a lookup for each name.
+                string itemPath = path + "\\" + subName;
+                string displayName = NativeUninstallText(hive, itemPath, "DisplayName")
+                    ?? ManagedUninstallText(uninstall, subName, "DisplayName");
                 if (!displayName.Contains("Clink", StringComparison.OrdinalIgnoreCase)) continue;
 
                 string installLocation = Environment.ExpandEnvironmentVariables(
-                    item.GetValue("InstallLocation")?.ToString() ?? string.Empty).Trim().Trim('"');
+                    NativeUninstallText(hive, itemPath, "InstallLocation")
+                    ?? ManagedUninstallText(uninstall, subName, "InstallLocation")).Trim().Trim('"');
 
                 if (!string.IsNullOrWhiteSpace(installLocation) && Directory.Exists(installLocation))
                 {
@@ -486,7 +512,8 @@ public static class ShellToolkitService
                     if (!string.IsNullOrWhiteSpace(recursive)) return recursive;
                 }
 
-                string displayIcon = item.GetValue("DisplayIcon")?.ToString() ?? string.Empty;
+                string displayIcon = NativeUninstallText(hive, itemPath, "DisplayIcon")
+                    ?? ManagedUninstallText(uninstall, subName, "DisplayIcon");
                 if (!string.IsNullOrWhiteSpace(displayIcon))
                 {
                     string iconPath = displayIcon.Trim().Trim('"');

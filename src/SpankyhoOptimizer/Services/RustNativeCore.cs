@@ -5518,6 +5518,16 @@ public static partial class RustNativeCore
     /// the kind, so callers classify a native row and a fallback row identically.
     internal readonly record struct RegistryValueRow(string Name, int Kind, object? Value);
 
+    /// Picks one named value out of a whole-key snapshot. Registry names match
+    /// case-insensitively, and a null answer means the key carries no such value,
+    /// which is what `RegistryKey.GetValue` reports for that name too.
+    internal static object? ValueOf(IReadOnlyList<RegistryValueRow> rows, string name)
+    {
+        foreach (RegistryValueRow row in rows)
+            if (string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase)) return row.Value;
+        return null;
+    }
+
     /// Reads every value of one registry key in a single native pass.
     ///
     /// The managed read opens a base key and a subkey, enumerates the names and

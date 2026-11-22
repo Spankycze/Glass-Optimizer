@@ -368,6 +368,20 @@ public static class WriteAheadTransactionService
             string.IsNullOrEmpty(tweak.RegistryValueName) ||
             !tweak.RegistryEnabledValue.HasValue)
             return false;
+        // The journal admission below asks for one value, so the native point
+        // read answers presence, type and data with one key open and one query.
+        // The managed reader instead lists every value name of the key merely to
+        // prove this one name exists, and a key the native core could not open
+        // or a value whose bytes contradict its declared type stays no verdict
+        // rather than being reported as an absent or foreign value.
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            tweak.RegistryHive.Value, RegistryView.Registry64,
+            tweak.RegistryPath, tweak.RegistryValueName);
+        if (reading is { } answer)
+            return answer.Present &&
+                answer.Kind == (int)RegistryValueKind.DWord &&
+                answer.Value is int nativeCurrent &&
+                unchecked((uint)nativeCurrent) == tweak.RegistryEnabledValue.Value;
         using var root = RegistryKey.OpenBaseKey(tweak.RegistryHive.Value, RegistryView.Registry64);
         using var key = root.OpenSubKey(tweak.RegistryPath, writable: false);
         if (key is null || !key.GetValueNames().Contains(

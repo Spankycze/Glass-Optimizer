@@ -1,4 +1,44 @@
 # Changelog
+## 17.58.0
+
+- Detektory a inventury přestávají pojmenovávat celý klíč jen proto, aby ověřily jediné jméno. Dvanáct
+  read-only míst - detekce ovladače a dva stringové tunery v `CatalogService`, výčet odinstalačních
+  záznamů v `AppDetectionService` a resolver Clinku v `ShellToolkitService`, předvolba vzhledu a dvě
+  sondy motivu ve `AppThemeService`, šipka a přípona zástupce v `ShortcutAppearanceService`, zpoždění
+  myši a klávesnice v `InputLatencyService`, prerušovací affinity v `InterruptLatencyService`, herní
+  profil v `LegacyMultimediaTuningService` a admission do deníku v `WriteAheadTransactionService` -
+  se rozhoduje jeden nebo dva názvy hodnot. Managed čtení na to použije `GetValueNames()`, tedy úplnou
+  enumeraci, a pak za každým jménem lookup navíc. Tahle dávka využívá výhradně již vydané exporty
+  (`spanky_read_registry_value_utf8`, `spanky_read_registry_key_values_utf8`), takže nepřidává žádné
+  nové ABI ani rustovský kód; tam, kde jeden klíč nese víc hodnot, se volá snapshot a tam, kde jich
+  je jedna, bodové čtení.
+
+- Kde se to měří, je to citelné. Východí chůze odinstalačních klíčů je na bodová čtení 3,4x až 3,9x
+  rychlejší (HKLM 145 podklíčů / 435 hodnot 24,5 ms proti 6,2 ms, HKLM WOW64 166 / 498 a HKCU 41 / 123
+  stejně), kontrola deníku ve tvaru „jedna DWORD hodnota na dvaceti trasách“ dává 5,2x (12 cílů, 30 kol,
+  27,4 ms proti 5,3 ms). Snapshot na klíčích myši, klávesnice a herního profilu drží 1,5x a odpovídá i
+  tam, kde managed cesta vidí prázdný řetězec místo chybějící hodnoty.
+
+- Parita se prokazuje na živém registry, ne na předpokladu: 13 bodových míst prošla s
+  `noVerdict=0 differs=0`, snapshoty přes 4 klíče se 33 hodnotami `differs=0` a celá odinstalační chůze
+  s 1 056 hodnotami shodná na bodové i snapshotové cestě. Záměrně se nikde nespoléhá na to, že
+  „hodnota tam určitě je“ - neověřená odpověď jádra zůstává no verdict a řízení přebírá stávající
+  managed větev, včetně typu, který by se mohl expandovat jinak (EXPAND_SZ se akceptuje jen tam, kde
+  nativní cesta odpovídá `DoNotExpandEnvironmentNames`), a binární `Link` se vyhodnocuje týmiž čtyřmi
+  nulovými bajty jako doteď.
+
+- Změřená nula, která do kódu nevešla: kontrola existence celého klíče nic nezíská. Pokus zapojit
+  `ContextMenuService.ClassicMenuEnabledAt` a `CommandEnabledAt` přes čtení výchozí hodnoty dopadl
+  0,8x - managed `OpenSubKey` je tam stejně drahý jako jedno `RegQueryValueExW`, a oba návraty byly
+  proto vráceny. Stejně tak `GetValueKindSafe` zůstává: není mrtvý, fallback v `ReadRuleValue` ho
+  pořád volá, a smazat ho znamenalo rozbít build.
+
+- Vědomé meze: zapisující cesty se čtou dál přes své vlastní handle, protože read-back bezprostředně
+  po zápisu patří ke stejné transakci jako on; `ServiceCatalogService.Scan` zůstává managed, neboť
+  snapshot nad 783 službami vydá jen 1,3x a soubor je cizí rozpracovaná práce; a `TweakEngine.Detect
+  RegistryHive` drží jeden handle na celou skupinu cest, kde bodové čtení prohrává.
+
+
 ## 17.57.0
 
 - Ukládání původní hodnoty přestává číst celý klíč. `RegistryBackupStore` potřeboval u jednoho
