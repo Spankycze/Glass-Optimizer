@@ -1,4 +1,28 @@
 # Changelog
+
+## 17.60.0
+
+- Dávka 45: inventura i mutace USB Device Parameters přestaly přecházet celou cestu od
+  `HKLM` pro každé zařízení. Místo `Registry.LocalMachine.OpenSubKey(rootPath + "\\" + a +
+  "\\" + b + "\\Device Parameters")` otevírají jediný relativní segment z rodičovského
+  handle, který cyklus stejně drží.
+- Měřeno na živém stroji bez zápisu (třídy `Enum\USB`, `Enum\USBSTOR`, `Enum\HID`,
+  103 listů, tři hodnoty na list): plná cesta 3,8 a 5,9 ms, rodičovský handle 2,9 a 3,8 ms,
+  tedy **1,35x až 1,55x** na jeden průchod. Inventura se volá při každém zobrazení sekce USB
+  po vypršení TTL cache, mutace davkově při použití tweaku.
+- **Ověření sémantiky:** otevření podklíče s `writable: true` z handleu otevřeného jen pro
+  čtení se chová stejně jako otevření plnou cestou – u `HKCU\...\Explorer\Advanced` vrátí
+  obě cesty platný handle, u `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-…}\0001`
+  bez elevace obě selžou. Chybějící cesta vrací `null`, ne výjimku, takže
+  `if (dp == null) continue` platí beze změny a kontrola přístupu stále probíhá na samotném
+  klíči `Device Parameters`.
+- Původní hodnoty se ani v jednom případě nečtou ani nemění jinak než dřív; read-back po
+  mutaci zůstává na `UsbHidInventoryService.GetPowerSnapshotAsync` nad invalidovaným snímkiem.
+- **Žádné nové ABI.** Crate 13.8.0 a `spanky_native_version()=0x000D2D00` beze změny – jde o
+  čistě managed snížení počtu systémových volání. Nativní bodové čtení se sem nedostává:
+  tvar „otevřít a přečíst tři hodnoty" je změřen na 0,4x, tedy ztráta.
+- Ověřeno: build 17.60.0 bez chyb, CoreTests `116/116`, QualityTests `43/43`.
+
 ## 17.59.0
 
 - Dávka 43 se vrací, kromě jednoho místa. Přeměření ukázalo, že základ jejích čísel byl

@@ -170,7 +170,9 @@ public static class UsbHidInventoryService
                 {
                     try
                     {
-                        using var dp = Registry.LocalMachine.OpenSubKey(rootPath + "\\" + a + "\\" + b + "\\Device Parameters");
+                        // Opening from the parent handle resolves one path segment per
+                        // leaf instead of re-walking HKLM for every device instance.
+                        using var dp = aKey.OpenSubKey(b + "\\Device Parameters");
                         if (dp == null) continue;
 
                         bool hasAny = false;

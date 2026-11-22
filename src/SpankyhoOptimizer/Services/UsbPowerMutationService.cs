@@ -45,8 +45,11 @@ internal static class UsbPowerMutationService
                     token.ThrowIfCancellationRequested();
                     try
                     {
-                        using var dp = Registry.LocalMachine.OpenSubKey(
-                            $@"{rootPath}\{a}\{b}\Device Parameters",
+                        // One path segment resolved from the already-open parent instead
+                        // of re-walking HKLM per device instance; the write access check
+                        // is still made against the Device Parameters key itself.
+                        using var dp = aKey.OpenSubKey(
+                            $@"{b}\Device Parameters",
                             writable: true);
                         if (dp == null) continue;
 
@@ -73,4 +76,4 @@ internal static class UsbPowerMutationService
 
         return changed;
     }
-}
+}}
