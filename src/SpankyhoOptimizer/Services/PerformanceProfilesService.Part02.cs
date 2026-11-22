@@ -110,12 +110,28 @@ public static partial class PerformanceProfilesService
     internal static void EnsureAppliedPowerSchemeReadback(
         string intendedGuid, bool readSucceeded, string? output)
     {
+        EnsureAppliedPowerScheme(intendedGuid, RequireActiveSchemeGuid(readSucceeded, output));
+    }
+
+    internal static void EnsureAppliedPowerScheme(string intendedGuid, Guid actualGuid)
+    {
         if (!Guid.TryParse(intendedGuid, out Guid expected) ||
             expected == Guid.Empty ||
-            RequireActiveSchemeGuid(readSucceeded, output) != expected)
+            actualGuid != expected)
             throw new InvalidOperationException(
                 "Read-back nepotvrdil aktivaci očekávaného power plánu.");
     }
+
+    // Answers false only when the native core cannot read the active scheme, so the
+    // caller still verifies through powercfg. A readable but different scheme throws.
+    internal static bool TryEnsureAppliedPowerSchemeReadbackNative(string intendedGuid)
+    {
+        if (!RustNativeCore.TryGetActivePowerScheme(out Guid actual)) return false;
+        EnsureAppliedPowerScheme(intendedGuid, actual);
+        return true;
+    }
+
+    private const string PerformancePlanName = "Spankyho Performance";
 
     private const string PowerPlanGuidPattern =
         "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -181,7 +197,7 @@ public static partial class PerformanceProfilesService
                 continue;
             if (candidate == active) activeListed = true;
             if (candidate == Guid.Empty ||
-                !string.Equals(label, "Spankyho Performance", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(label, PerformancePlanName, StringComparison.OrdinalIgnoreCase))
                 continue;
             string candidateGuid = candidate.ToString("D");
             if (!guids.Contains(candidateGuid, StringComparer.OrdinalIgnoreCase))
@@ -191,6 +207,13 @@ public static partial class PerformanceProfilesService
             throw new InvalidOperationException(
                 "Seznam napájecích plánů neobsahuje aktivní GUID; čištění duplicit bylo zablokováno.");
 
+        return ComposeCleanupPlan(active, guids);
+    }
+
+    // One composition for both inventories, so the native preflight cannot drift
+    // from the tool's keep and delete selection.
+    private static DuplicatePowerPlanCleanupPlan ComposeCleanupPlan(Guid active, List<string> guids)
+    {
         string activeGuid = active.ToString("D");
         string? keep = guids.FirstOrDefault(g =>
                            string.Equals(g, activeGuid, StringComparison.OrdinalIgnoreCase))
@@ -199,6 +222,46 @@ public static partial class PerformanceProfilesService
             !string.Equals(g, keep, StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(g, activeGuid, StringComparison.OrdinalIgnoreCase)).ToArray();
         return new DuplicatePowerPlanCleanupPlan(activeGuid, keep, deletions);
+    }
+
+    // PowerEnumerate(ACCESS_SCHEME) with PowerReadFriendlyName is the inventory that
+    // powercfg /list prints, and the active marker is the scheme the OS reports rather
+    // than a localized asterisk. Null means the core cannot answer or sees an ambiguous
+    // active scheme, which leaves the fail-closed tool path in charge.
+    internal static DuplicatePowerPlanCleanupPlan? TryBuildDuplicatePowerPlanCleanupPlanNative()
+    {
+        IReadOnlyList<(Guid Guid, bool Active, string Name)>? schemes =
+            RustNativeCore.TryGetPowerSchemeSnapshot();
+        if (schemes is null || schemes.Count == 0) return null;
+
+        Guid[] active = schemes
+            .Where(s => s.Active && s.Guid != Guid.Empty)
+            .Select(s => s.Guid)
+            .Distinct()
+            .ToArray();
+        if (active.Length != 1) return null;
+
+        var guids = new List<string>();
+        foreach ((Guid scheme, _, string name) in schemes)
+        {
+            if (scheme == Guid.Empty ||
+                !string.Equals(name, PerformancePlanName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            string candidateGuid = scheme.ToString("D");
+            if (!guids.Contains(candidateGuid, StringComparer.OrdinalIgnoreCase))
+                guids.Add(candidateGuid);
+        }
+        return ComposeCleanupPlan(active[0], guids);
+    }
+
+    internal static PerformanceApplyPreflight? TryBuildPerformanceApplyPreflightNative()
+    {
+        DuplicatePowerPlanCleanupPlan? plan = TryBuildDuplicatePowerPlanCleanupPlanNative();
+        if (plan is null) return null;
+        var candidates = new List<string>();
+        if (plan.KeepGuid is not null) candidates.Add(plan.KeepGuid);
+        candidates.AddRange(plan.DeleteGuids);
+        return new PerformanceApplyPreflight(plan.ActiveGuid, candidates.ToArray());
     }
 
     // Revalidate immediately before EACH privileged /delete. This narrows
@@ -311,17 +374,26 @@ public static partial class PerformanceProfilesService
     {
         return await OperationCoordinator.RunExclusiveAsync("power-duplicate-cleanup", async ct =>
         {
-            var active = await ProcessRunner.RunAsync(
-                "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
-            // Do not read or trust a partial plan inventory when this call fails.
-            if (!active.Success)
-                throw new InvalidOperationException(
-                    "Nelze ověřit aktivní napájecí plán; čištění duplicit bylo zablokováno.");
-            var list = await ProcessRunner.RunAsync(
-                "powercfg.exe", "/list", TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
-            var plan = BuildDuplicatePowerPlanCleanupPlan(
-                active.Success, active.StdOut + active.StdErr,
-                list.Success, list.StdOut + "\n" + list.StdErr);
+            var nativePlan = TryBuildDuplicatePowerPlanCleanupPlanNative();
+            DuplicatePowerPlanCleanupPlan plan;
+            if (nativePlan != null)
+            {
+                plan = nativePlan;
+            }
+            else
+            {
+                var active = await ProcessRunner.RunAsync(
+                    "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                // Do not read or trust a partial plan inventory when this call fails.
+                if (!active.Success)
+                    throw new InvalidOperationException(
+                        "Nelze ověřit aktivní napájecí plán; čištění duplicit bylo zablokováno.");
+                var list = await ProcessRunner.RunAsync(
+                    "powercfg.exe", "/list", TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+                plan = BuildDuplicatePowerPlanCleanupPlan(
+                    active.Success, active.StdOut + active.StdErr,
+                    list.Success, list.StdOut + "\n" + list.StdErr);
+            }
             if (plan.DeleteGuids.Length == 0)
                 return "Žádné duplicitní Spankyho Performance plány nebyly nalezené.";
 
@@ -363,15 +435,19 @@ public static partial class PerformanceProfilesService
                 return Task.FromResult(_nicSummaryCache);
         }
         token.ThrowIfCancellationRequested();
-        var adapters = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(x => x.OperationalStatus == OperationalStatus.Up &&
-                        x.NetworkInterfaceType is not NetworkInterfaceType.Loopback and not NetworkInterfaceType.Tunnel)
-            .OrderByDescending(x => x.Speed)
-            .ToArray();
-        string summary = adapters.Length == 0
-            ? "Nebyl nalezen aktivní síťový adaptér."
-            : string.Join(Environment.NewLine, adapters.Select(x =>
-                $"{x.Name} | {x.Description} | {(x.Speed > 0 ? FormatLinkSpeed(x.Speed) : "neznámá rychlost")}"));
+        var adapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+        string summary;
+        if (adapters == null)
+            summary = "Informace o síťových adaptérech nejsou dostupné.";
+        else
+        {
+            var active = adapters.Where(x => x.Status == 1 && x.Type is not 24 and not 131)
+                .OrderByDescending(x => x.Speed).ToArray();
+            summary = active.Length == 0
+                ? "Nebyl nalezen aktivní síťový adaptér."
+                : string.Join(Environment.NewLine, active.Select(x =>
+                    $"{x.Name} | {x.Name} | {(x.Speed > 0 ? FormatLinkSpeed((long)Math.Min(x.Speed, (ulong)long.MaxValue)) : "neznámá rychlost")}"));
+        }
         lock (NicCacheLock) { _nicSummaryCache = summary; _nicSummaryAt = DateTime.UtcNow; }
         return Task.FromResult(summary);
     }

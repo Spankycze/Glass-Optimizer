@@ -165,20 +165,33 @@ public static partial class PerformanceProfilesService
             var duplicateGuids = new List<string>();
             try
             {
-                var active = await ProcessRunner.RunAsync(
-                    "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct)
-                    .ConfigureAwait(false);
-                // Read-only preflight MUST establish the real active scheme
-                // before creating or mutating a performance power plan.
-                if (!active.Success)
-                    throw new InvalidOperationException(
-                        "Nelze zjistit původní aktivní plán; aplikace profilu byla zablokována.");
-                var planList = await ProcessRunner.RunAsync(
-                    "powercfg.exe", "/list", TimeSpan.FromSeconds(15), ct)
-                    .ConfigureAwait(false);
-                var preflight = BuildPerformanceApplyPreflight(
-                    active.Success, active.StdOut + active.StdErr,
-                    planList.Success, planList.StdOut + "\n" + planList.StdErr);
+                // One PowerEnumerate pass sees the same complete inventory as the
+                // two tool reads and cannot come back truncated or localized in a
+                // way that hides the active scheme. An older native core or an
+                // ambiguous answer keeps the fail-closed tool preflight.
+                PerformanceApplyPreflight? preflightNative = TryBuildPerformanceApplyPreflightNative();
+                PerformanceApplyPreflight preflight;
+                if (preflightNative != null)
+                {
+                    preflight = preflightNative;
+                }
+                else
+                {
+                    var active = await ProcessRunner.RunAsync(
+                        "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct)
+                        .ConfigureAwait(false);
+                    // Read-only preflight MUST establish the real active scheme
+                    // before creating or mutating a performance power plan.
+                    if (!active.Success)
+                        throw new InvalidOperationException(
+                            "Nelze zjistit původní aktivní plán; aplikace profilu byla zablokována.");
+                    var planList = await ProcessRunner.RunAsync(
+                        "powercfg.exe", "/list", TimeSpan.FromSeconds(15), ct)
+                        .ConfigureAwait(false);
+                    preflight = BuildPerformanceApplyPreflight(
+                        active.Success, active.StdOut + active.StdErr,
+                        planList.Success, planList.StdOut + "\n" + planList.StdErr);
+                }
                 originalGuid = preflight.ActiveGuid;
                 duplicateGuids.AddRange(preflight.ReusableGuids);
                 newGuid = duplicateGuids.FirstOrDefault(g => string.Equals(g, originalGuid, StringComparison.OrdinalIgnoreCase)) ?? duplicateGuids.FirstOrDefault();
@@ -282,9 +295,15 @@ public static partial class PerformanceProfilesService
                 if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
                     await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
                 await Task.Delay(450, ct);
-                var verifyActive = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
-                EnsureAppliedPowerSchemeReadback(
-                    newGuid, verifyActive.Success, verifyActive.StdOut + verifyActive.StdErr);
+                // The activation is PowerSetActiveScheme, so the confirmation is the
+                // matching PowerGetActiveScheme. A genuine mismatch still throws; only
+                // a core that cannot answer falls back to the tool read.
+                if (!TryEnsureAppliedPowerSchemeReadbackNative(newGuid))
+                {
+                    var verifyActive = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                    EnsureAppliedPowerSchemeReadback(
+                        newGuid, verifyActive.Success, verifyActive.StdOut + verifyActive.StdErr);
+                }
                 progressStep = 38; Report("Ověření", "Aktivní plán potvrzen. Paralelně ověřuji CPU, sleep a latency hodnoty…", 82);
                 var verifyItems = new (string Subgroup, string Setting, int Expected)[]
                 {
@@ -644,6 +663,40 @@ public static partial class PerformanceProfilesService
                 reapplied != activeBefore)
                 throw new InvalidOperationException("Idempotentní aktivace stejného schématu neprošla.");
             LogService.Info("power", "NATIVE_SETACTIVE reapplied=ok");
+
+            // The apply path takes its preflight from the native inventory now, so the
+            // two must name the same active scheme and the same duplicates; the tool
+            // preflight is the fail-closed reference it has to match.
+            var preflightNativeWatch = System.Diagnostics.Stopwatch.StartNew();
+            PerformanceApplyPreflight? preflightNative = TryBuildPerformanceApplyPreflightNative();
+            preflightNativeWatch.Stop();
+            var preflightToolWatch = System.Diagnostics.Stopwatch.StartNew();
+            var toolActive = await ProcessRunner.RunAsync(
+                "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+            var toolList = await ProcessRunner.RunAsync(
+                "powercfg.exe", "/list", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+            preflightToolWatch.Stop();
+            PerformanceApplyPreflight preflightTool = BuildPerformanceApplyPreflight(
+                toolActive.Success, toolActive.StdOut + toolActive.StdErr,
+                toolList.Success, toolList.StdOut + "\n" + toolList.StdErr);
+            bool preflightParity = preflightNative != null &&
+                string.Equals(preflightNative.ActiveGuid, preflightTool.ActiveGuid, StringComparison.OrdinalIgnoreCase) &&
+                preflightNative.ReusableGuids.Order()
+                    .SequenceEqual(preflightTool.ReusableGuids.Order(), StringComparer.OrdinalIgnoreCase);
+            LogService.Info("power",
+                $"NATIVE_PREFLIGHT nativeMs={preflightNativeWatch.ElapsedMilliseconds} " +
+                $"toolMs={preflightToolWatch.ElapsedMilliseconds} " +
+                $"reusable={(preflightNative is null ? "unreadable" : preflightNative.ReusableGuids.Length.ToString())} " +
+                $"toolReusable={preflightTool.ReusableGuids.Length} active={preflightTool.ActiveGuid} " +
+                $"parity={(preflightParity ? "ok" : "MISMATCH")}");
+            if (!preflightParity)
+                throw new InvalidOperationException("Nativní preflight neodpovídá preflightu z powercfg.");
+
+            // Same comparison the apply path now makes after activating a plan: the
+            // native read-back has to confirm the scheme that is genuinely active.
+            if (!TryEnsureAppliedPowerSchemeReadbackNative(activeBefore.ToString("D")))
+                throw new InvalidOperationException("Nativní read-back aktivního schématu nebyl dostupný.");
+            LogService.Info("power", "NATIVE_READBACK active=ok");
 
             if (!RustNativeCore.TryFlushDnsCache(out int dnsCode) || dnsCode != 0)
                 throw new InvalidOperationException($"DnsFlushResolverCache vrátil {dnsCode}.");
