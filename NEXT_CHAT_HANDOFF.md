@@ -1,32 +1,37 @@
 # NEXT_CHAT_HANDOFF
 
 Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.68.0`, `VerifiedReleaseVersion 17.67.0`, `InstalledVersion 17.67.0.0`,
+`SourceVersion 17.69.0`, `VerifiedReleaseVersion 17.68.0`, `InstalledVersion 17.68.0.0`,
 `SourceHasUnreleasedChanges=true` (nerozepsaný zdroj je jen bump po bráně).
 
-**Nesouměřitelné skutečnosti:** zdroj 17.68.0, ověřené vydání 17.67.0, instalované
-17.67.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
+**Nesouměřitelné skutečnosti:** zdroj 17.69.0, ověřené vydání 17.68.0, instalované
+17.68.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
-**Dávka 60-61 (Debloater, vydáno jako 17.67.0).** `InstalledAppService.Scan`
-četl `DisplayName` a `PublisherDisplayName` balíček po balíčku; obě hodnoty
-přicházejí z resource mapy každého balíčku (~2,3 ms) a jsou nezávislé, takže je
-fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole. `PlanLogos` navíc
-řeší log paralelně jen pro balíčky bez platné cache a výsledky vrací do map
-počítadel sériově. Sdílené mapy a deduplikace `GroupBy(...).First()` zůstávají
-sériové a v pořadí enumerace. A/B ve stejném buildu (`MetadataReaders` 6 proti
-1): shrnutí 165–173 na 41–46 ms, teplý detail 268 na 145 ms, studený detail 840
-na 293 ms (2,87x); počítadla i výstup shodné (`count=81 logoCache=81`, 81 missů
-pak 81 zásahů, `logos=73`). RCW `Package` je agile (113 čtení z poolových vláken,
-0 selhání). Zamítnuto: `FindPackage()` ve zpětné kontrole odebrání, protože se
-tam čte jen `Id.FullName` (3,1 ms), a plán dvojitého čtení zásady Obchodu, který
-je native už od dávky 47.
+**Dávka 62 (uživatelská cache, vydáno jako 17.68.0).** `UserScopedCacheService
+.PathFor` skládal cestu ke každému klíči od nuly: `GetInvalidFileNameChars()`
+alokuje pokaždé nové pole, 42 `Replace` proběhlo i pro čistá ASCII jména a
+adresář cache vcházel z `GetFolderPath` při každém přístupu. Oboje je teď
+statické a nahrazovací smyčka běží až po jediném `IndexOfAny` skenu - 0,880 na
+0,135 mikrosekundy (6,51x) na 38 volacích místech, výstup pro čisté i poškozené
+klíče shodný.
 
-**Vydáno a nasazeno (17.67.0).** Brána RELEASE_OK 127,17 s, kompakt 46,93 MB SHA
-`999F298F7F861A7FB088D2AB14E5CDF7508AD78C68F69ED3D720C34E7796CAB6` ověřený u
-artifactu i desktop kopie, instalace `--silent-install` přes UAC. Po instalaci EXE
-17.67.0.0, HKLM DisplayVersion 17.67.0, nativní DLL shodná s branou
-(`01CB60C5...0126`). Předešlé 17.66.0 šlo branou 132,50 s s SHA
-`08FDBC2E...6B18`.
+**Zamítnuto měřením, ne odhadem.** `[GeneratedRegex]` proti ručně zavedené
+`RegexOptions.Compiled` instanci 0,94x (68,1 proti 23,1 ms na 420 tisících
+kontrol); statické `JsonSerializerOptions` 0,99-1,10x a source-gen deserializace
+0,96-1,27x oproti reflexi, tedy 4-5 ms za parse malé cache patří studenému JIT;
+memoizace `LianLiSlInfinityService.Detect()` 0,29-0,31 ms na celou HID
+enumeraci; streamové čtení cache místo `File.Exists` + `ReadAllText` 1,79x na
+14 KB ale 0,97x na 41 KB, proto vráceno. Přeskočení zápisu shodného shrnutí by
+ořezalo i známku `SavedUtc`, čímž by TTL startovalo od poslední změny místo od
+obnovení.
+
+**Vydáno a nasazeno (17.68.0).** Brána RELEASE_OK 131,60 s, end-to-end 157,24 s,
+kompakt 46,94 MB SHA
+`975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9` ověřený u
+artifactu i desktop kopie, instalace `--silent-install` přes UAC s EXIT=0. Po
+instalaci EXE 17.68.0.0, HKLM DisplayVersion 17.68.0, nativní DLL shodná
+(`01CB60C5...0126` - Rust core se letos nemění). CoreTests 116/116,
+QualityTests 43/43.
 
 **Proč registry a spawny dál nedávají smysl (dávka 56-59, čísla):** bodové
 nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
@@ -35,11 +40,15 @@ nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
 powercfg jako text guardu, po jednom pnputil, netsh, bcdedit) jsou skriptové
 nebo zakázané polohy.
 
-**Další krok:** největší zbývající číslo je workera: `Installed-app worker
-inventory` 474–639 ms, přičemž sken je teď paralelní v obou procesech. Změřit
-rozpad na start procesu, vlastní sken a přenos payloadu, a zmenšit jen to, co
-prokáže rozdíl. Měnit pouze bezpečné vratné body, bez živých zásahů do systému
-a bez nové diagnostiky v UI.
+**Další krok:** největší zbývající číslo je workr - `Installed-app worker
+inventory` 425-1186 ms a `winget` 7,9 s. Rozpad na start procesu, vlastní sken a
+přenos payloadu se nedá měřit ani zmenšit, dokud někdo nedokončí cizí rozepsanou
+práci ve čtyřech souborech worker protokolu (`WorkerHostService.cs`,
+`WorkerMutationService.cs`, `WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`);
+stage se nesmí jich dotknout. V čistých souborech už žádné podsekundové měřitelné
+zrychlení nezbylo - další pokusy (regex, serializace, HID memoizace) padly pod
+práh. Měnit pouze bezpečné vratné body, bez živých zásahů do systému a bez nové
+diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu
@@ -75,4 +84,6 @@ QualityTests 43; `Contracts.cs`, `MainWindow.Workloads.cs`,
 `UsbHidInventoryService.cs`, `AiSystemPerformancePolicy.cs`,
 `AdaptivePowerRuntimeService.Tick.cs`, `FanProfileService.cs`,
 `PowerPlanGuardService.cs`, `ServiceCatalogService.cs`,
-`GTweakMaintenanceService.cs`, `SpankyhoOptimizer.Core.csproj`.
+`GTweakMaintenanceService.cs`, `SpankyhoOptimizer.Core.csproj`, a celá skupina
+worker protokolu (`WorkerHostService.cs`, `WorkerMutationService.cs`,
+`WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`).

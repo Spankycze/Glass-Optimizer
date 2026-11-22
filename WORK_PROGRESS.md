@@ -1,9 +1,25 @@
-## 17.68.0 - 22. 11. 2026, Dávka 61 vydána a nasazena jako 17.67.0
-- Vydání 17.67.0: brána RELEASE_OK 127,17 s, kompakt 46,93 MB SHA
-  `999F298F7F861A7FB088D2AB14E5CDF7508AD78C68F69ED3D720C34E7796CAB6` ověřený u
-  artifactu i desktop kopie, nasazeno `--silent-install` přes UAC. Po instalaci
-  EXE 17.67.0.0, HKLM DisplayVersion 17.67.0,
-  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+## 17.69.0 - 22. 11. 2026, Dávka 62 vydána a nasazena jako 17.68.0
+- Vydání 17.68.0: brána RELEASE_OK 131,60 s (end-to-end 157,24 s), kompakt
+  46,94 MB SHA `975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9`
+  shodný u artifactu, desktop kopie i po `--silent-install` přes UAC.
+  EXE 17.68.0.0, HKLM DisplayVersion 17.68.0, CoreTests 116/116,
+  QualityTests 43/43, `Spanky.NativeCore.dll` zůstává
+  `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+- Dávka 62: `UserScopedCacheService.PathFor` skládal cestu od nuly -
+  `GetInvalidFileNameChars()` vrací pokaždé nové pole a 42 `Replace` proběhlo
+  i pro čistá ASCII jména klíčů; adresář cache pokaždé z `GetFolderPath`.
+  Oboje je teď statické a nahrazovací smyčka běží až po jediném `IndexOfAny`
+  skenu: 0,880 na 0,135 mikrosekundy (6,51x) na 38 volacích místech, výstup
+  pro čisté i poškozené klíče shodný.
+- Zamítnuto měřením: `[GeneratedRegex]` proti compiled instanci 0,94x
+  (68,1 proti 23,1 ms), statické `JsonSerializerOptions` 0,99-1,10x,
+  source-gen deserializace 0,96-1,27x, memoizace `LianLiSlInfinityService
+  .Detect()` 0,29-0,31 ms na celou HID enumeraci, streamové čtení cache
+  1,79x na 14 KB ale 0,97x na 41 KB (vráceno).
+- Blokátor dalších dávek: worker protokol (`WorkerHostService.cs`,
+  `WorkerMutationService.cs`, `WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`)
+  je cize dirty a nesahatelný, přestože round-trip privilegovaného workru
+  425-1186 ms je největší zbývající čas.
 - Dávka 61: studený detail inventáře stál na tom, že `ResolveLogo` četl
   `InstalledLocation` a `Logo` pro každý balíček zvlášť. Nové `PlanLogos`
   prochází paměťovou i trvalou mapu sériově, missy resolvuje šesti čtečkami a
@@ -31,16 +47,8 @@
   Ověření tohoto cyklu: Release build bez chyb, CoreTests 116/116, QualityTests
   43/43, `--debloat-cache-smoke` SMOKE_EXIT=0. Rust core se nemění,
   `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
-- Vydání 17.65.0: striktní brána RELEASE_OK 134,62 s, instalátor
-  `C6949AD21C5EEAB608B76DE19D3B86156E4B8B06D1902D18C8B86B2F2B07DF20`
-  (46,93 MB), nasazeno `--silent-install` přes UAC. Live gate ukazuje
-  Installed 17.65.0.0, HKLM DisplayVersion 17.65.0, Source 17.66.0;
-  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
-- Brána 17.64.0: CoreTests 116/116, QualityTests 43/43, RELEASE_OK
-  total=133,05 s, kompakt 46,92 MB SHA
-  `2EB23C97F92092D55742D043D85123D4BCAB2854D54DE2DE84DE46217B86904B`; po
-  instalaci `EXE_FILE=17.64.0.0`, `HKLM=17.64.0`. Nezávažné `MSB3030`
-  (`runtime-host-publish`, `selfContainedBuilt=false`) hlásit.
+- Starší vydání 17.64.0-17.67.0: brány 127,17-134,62 s, všechna COMPACT i HKLM
+  ověřená, detail jen v `CHANGELOG.md`.
 
 ## 17.64.0 - Dávka 48-54
 - 49: `spanky_get_named_process_aggregate_utf8` volal sám sebe s nulovým
