@@ -1,4 +1,11 @@
-## 17.72.0 - 22. 11. 2026, Dávka 66 (kanály Event Logu bez procesu)
+## 17.73.0 - 22. 11. 2026, Dávka 66 vydána a nasazena jako 17.72.0
+
+- Vydání 17.72.0: brána `RELEASE_OK 125,95 s`, kompakt 46,94 MB, SHA
+  `CE88BD2884DC5BFFB62E38A848486503F28E551D60F326A856E1EE827A9DBDAA`,
+  `--silent-install` přes UAC s EXIT=0, EXE `17.72.0.0`, HKLM `17.72.0`,
+  instalovaná DLL `F14D9087E5CB0200B3CD56D4854275E298672A95E42DACC1718A72DB63E3EE8D`
+  (672 256 B) = totožná s verzí uloženou v `src/SpankyhoOptimizer/Native`.
+  Zdroj po bráně 17.73.0.
 
 - Nový nativní export `spanky_get_event_log_channels_utf8` (ABI `0x000D2E00`,
   crate 13.8.0, `RuntimePolicyAbi` beze změny) nad `EvtOpenChannelEnum` +

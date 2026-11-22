@@ -2,44 +2,49 @@
 
 ## Živý stav (22. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson`)
 
-- Source `17.72.0`, VerifiedRelease `17.71.0`, Installed `17.71.0.0`.
-- Instalátor: `artifacts\release\Glass_Optimizer_Setup_Compact.exe`, 46,94 MB,
-  SHA256 `616BB39877B0C6207EF1EC474E29A79DAF79BBFFB32DA196E2559F4F62B7CE78`.
-- Nativní jádro SE ZMĚNILO: `Spanky.NativeCore.dll`
-  SHA256 `461371CCD93686865EABFCBE6FA2DE14C4FC78817F35025FE5DE8607E55C3CDA`,
-  670 208 B, a to i v `C:\Program Files\Spankyho Optimizer`. Dosavadní
-  `01CB60C5…0126` platilo od 17.69.0; ABI zůstává `0x000D2D00`, C# brána
-  `>= 0x000D1900`.
+- Source `17.73.0`, VerifiedRelease `17.72.0`, Installed `17.72.0.0`.
+- Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
+  46,94 MB, SHA256
+  `CE88BD2884DC5BFFB62E38A848486503F28E551D60F326A856E1EE827A9DBDAA`.
+- Nativní jádro: `Spanky.NativeCore.dll`
+  SHA256 `F14D9087E5CB0200B3CD56D4854275E298672A95E42DACC1718A72DB63E3EE8D`,
+  672 256 B, stejné v `src/SpankyhoOptimizer/Native` i v
+  `C:\Program Files\Spankyho Optimizer`. Runtime ABI `0x000D2E00`,
+  `RuntimePolicyAbi` zůstává `0x000D1900`, crate 13.8.0.
 
-## Dávka 65 (17.71.0, commit `62638ca` + record)
+## Dávka 66 (17.72.0, commit `80f9ddf` + record)
 
-- Z crates pryč `spanky_try_read_process_cpu_time` — jediný export bez
-  volajícího přes `[DllImport]` i `NativeLibrary.TryGetExport` napříč `src/`
-  a `tools/`, bez voliče uvnitř crates. Zapojený dvojčec
-  `spanky_try_read_current_process_cpu_ticks` zůstal.
-- Dokončeny tři audity cizí práce uložené v `f4616af`: privilegia worker akcí,
-  holé `catch` vypínající jádro, a třída „smazaný managed fallback“. Bez
-  nálezu kromě evikcí, opravených už v dávce 64.
-- Pozor na metodu: sken jen přes `[DllImport]` lže. Dynamicky se váže
-  `spanky_runtime_host_should_run_in_session`
-  (`RuntimeHostNativeSessionPolicy.cs:33`).
+- `wevtutil.exe el` jako primární čtení seznamu kanálů nahrazeno
+  `spanky_get_event_log_channels_utf8` (`EvtOpenChannelEnum` +
+  `EvtNextChannelPath`, nový modul `native/Spanky.NativeCore/src/event_log.rs`,
+  Cargo feature `Win32_System_EventLog`). Parita `1168/1168`, missing 0,
+  extra 0; jedna davka při 64 KB hintu medián 3,80 ms proti 21,82 ms za
+  proces (5,7×). Požadavek snapshotu 50 599 B - při 32 KB hintu dvě
+  enumerace (8,8 ms).
+- Dvě metodické pasti: binding vrací win32 kód buď syrový nebo jako
+  `0x8007xxxx` (smyčka musí skládat obojí, jinak konec enumerace vypadá jako
+  selhání); sonda musí dekódovat jen `written` bajtů, jinak vyjde jeden
+  fantomový kanál navíc.
+- Zapojeno v `GTweakMaintenanceService.ClearEventLogsAsync` native-first se
+  zachovaným fallbackem `wevtutil el` a logem `EVENT_LOG_CHANNELS provider=…`.
+  `wevtutil cl` zůstává nástrojová mutace. Smazán mrtvý
+  `WindowsActions.GetActivePowerPlanAsync`.
 
 ## Další krok
 
-- Žádný povinný nedokončený úkol. Strom je 0 dirty. Pokud pokračuješ, měř
-  přínos, ne pohyb kódu: `disconnected-usb-hid-remove` má plné pokrytí
-  včetně privilegií, ale žádného volajícího — nevtlačuj do něj UI bez zadání.
-- Read strana portu je vyčerpaná (GTweak point-read 0,90x, sidebar 190 ms
-  tvoří WinUI prvky, registrační zápis 6,7 µs proti 1 550 µs za durabilní
-  zápis souboru). Mutace vyžadují živý zásah, který je zakázán.
+- Žádný povinný nedokončený úkol; read strana portu je po dávce 66 vyčerpaná
+  znovu. Měř, ne pohybuj: zamítnuto s číslem `powercfg /aliases` 55,7 ms (alias API v
+  windows 0.62.2 chybí), `bcdedit /enum {current}` (elevace + parita
+  lokalizovaného textu), `netsh int tcp show global` 55 ms (žádné čtecí API),
+  `winget --version` 96 ms a `whoami /groups` 17,5 ms (jen smoke).
+- Mutace vyžadují živý zásah, který je zakázán (`wevtutil cl`,
+  `pnputil /remove-device`, `schtasks /TR`, power-plan guard `/Create`).
 
 ## Neměnit
 
 - `PowerPlanGuardService.BuildGuardScript` — čtyři `call :ensure` na
   `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`, `SUB_SLEEP STANDBYIDLE 0`,
-  `SUB_SLEEP HIBERNATEIDLE 0` a stejné čtyři v `PerformanceProfilesService`
-  (ověřeno po bráně). `schtasks /TR` tamtéž a v
-  `WindowsModernizerService.Part03.cs:209` se nedotýkat bez živého důkazu.
+  `SUB_SLEEP HIBERNATEIDLE 0` a stejné čtyři v `PerformanceProfilesService`.
 - `src/SpankyhoOptimizer.Core/Contracts.cs`, `MainWindow.Workloads.cs`,
   `HardwareTelemetryBridgeService.Snapshot.cs`, `MainWindow.Regression.cs`,
   `WindowsModernizerService.Part03.cs`.
@@ -51,7 +56,7 @@
 
 ## Postup cyklu
 
-Změna → cílený důkaz → blok CHANGELOG **před** bránou → commit →
-`build-release.ps1` (výstup do souboru, ne do roury) → SHA instalátoru →
-`--silent-install` přes UAC → EXE/DLL/HKLM kontrola → commit record →
-0 dirty. První `git grep` pro mrtvé exporty kombinuj s řetězci `TryGetExport`.
+Změna → cílený důkaz (sonda na `src/.../Native/*.dll` pod `pwsh`) → blok
+CHANGELOG **před** bránou → commit → `build-release.ps1` (výstup do souboru,
+ne do roury) → SHA instalátoru → `--silent-install` přes UAC → EXE/DLL/HKLM
+kontrola → `get-live-project-state.ps1 -AsJson` → commit record → 0 dirty.
