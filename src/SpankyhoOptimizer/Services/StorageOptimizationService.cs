@@ -85,22 +85,43 @@ public static class StorageOptimizationService
             }
 
         Interlocked.Increment(ref _actualProbeCount);
-        var trimTask = ProcessRunner.RunAsync(
+        // Both behaviours live in one registry key the native reader resolves without a
+        // process. The fsutil query survives as the fallback for a machine where that key
+        // is unreadable, because the parsed tool text is the value the UI has always shown.
+        bool nativeTrim = RustNativeCore.TryReadNtfsTrimState(out bool trimState);
+        bool nativeLast = RustNativeCore.TryReadLastAccessMode(out int lastAccessMode);
+        Task<ProcessResult>? trimTask = nativeTrim ? null : ProcessRunner.RunAsync(
             "fsutil.exe", "behavior query DisableDeleteNotify", TimeSpan.FromSeconds(12), token);
-        var lastTask = ProcessRunner.RunAsync(
+        Task<ProcessResult>? lastTask = nativeLast ? null : ProcessRunner.RunAsync(
             "fsutil.exe", "behavior query disablelastaccess", TimeSpan.FromSeconds(12), token);
+        // 8.3 names are a per-volume fact that needs elevation and has no registry
+        // equivalent, so this query stays a tool read.
         var eightTask = ProcessRunner.RunAsync(
             "fsutil.exe", "8dot3name query C:", TimeSpan.FromSeconds(12), token);
         var taskState = ReadScheduledOptimizeAsync(token);
 
-        await Task.WhenAll(trimTask, lastTask, eightTask, taskState).ConfigureAwait(false);
+        var pending = new List<Task> { eightTask, taskState };
+        if (trimTask != null) pending.Add(trimTask);
+        if (lastTask != null) pending.Add(lastTask);
+        await Task.WhenAll(pending).ConfigureAwait(false);
 
-        ProcessResult trim = await trimTask.ConfigureAwait(false);
-        ProcessResult last = await lastTask.ConfigureAwait(false);
         ProcessResult eight = await eightTask.ConfigureAwait(false);
 
-        bool? trimEnabled = trim.Success ? ParseTrimEnabled(trim.StdOut + trim.StdErr) : null;
-        int? lastMode = last.Success ? ParseFirstInt(last.StdOut + last.StdErr, @"DisableLastAccess\s*=\s*(\d+)") : null;
+        bool? trimEnabled;
+        if (nativeTrim) trimEnabled = trimState;
+        else
+        {
+            ProcessResult trim = await trimTask!.ConfigureAwait(false);
+            trimEnabled = trim.Success ? ParseTrimEnabled(trim.StdOut + trim.StdErr) : null;
+        }
+
+        int? lastMode;
+        if (nativeLast) lastMode = lastAccessMode;
+        else
+        {
+            ProcessResult last = await lastTask!.ConfigureAwait(false);
+            lastMode = last.Success ? ParseFirstInt(last.StdOut + last.StdErr, @"DisableLastAccess\s*=\s*(\d+)") : null;
+        }
         int? eightMode = eight.Success ? ParseEightDotThree(eight.StdOut + eight.StdErr) : null;
 
         var snapshot = new StorageOptimizationSnapshot(

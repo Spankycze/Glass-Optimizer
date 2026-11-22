@@ -326,8 +326,31 @@ public static partial class WindowsActions
     private const string UsbPowerSubgroup = "2a737441-1930-4402-8d77-b2bebba308a3";
     private const string UsbSelectiveSuspendSetting = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226";
 
+    /// <summary>
+    /// Resolves the AC index of a setting in the active scheme through the native power
+    /// API, which returns the same number <c>powercfg</c> prints as "Current AC Power
+    /// Setting Index" without launching a process. A scheme list without exactly one
+    /// active entry gives no answer, so the caller keeps reading the tool.
+    /// </summary>
+    private static bool TryReadActiveAcValueNative(string subgroup, string setting, out uint acValue)
+    {
+        acValue = 0;
+        if (!RustNativeCore.IsAvailable ||
+            !Guid.TryParse(subgroup, out Guid subgroupGuid) ||
+            !Guid.TryParse(setting, out Guid settingGuid))
+            return false;
+        var schemes = RustNativeCore.TryGetPowerSchemeSnapshot();
+        if (schemes is null) return false;
+        var active = schemes.Where(x => x.Active).ToArray();
+        return active.Length == 1 &&
+            RustNativeCore.TryReadAcPowerValueIndex(active[0].Guid, subgroupGuid, settingGuid, out acValue);
+    }
+
     public static async Task<bool?> GetUsbSelectiveSuspendDisabledAsync(CancellationToken token = default)
     {
+        if (TryReadActiveAcValueNative(UsbPowerSubgroup, UsbSelectiveSuspendSetting, out uint nativeAcValue))
+            return nativeAcValue == 0;
+
         var query = await ProcessRunner.RunAsync(
             "powercfg.exe",
             $"/query SCHEME_CURRENT {UsbPowerSubgroup} {UsbSelectiveSuspendSetting}",
@@ -374,6 +397,14 @@ public static partial class WindowsActions
 
     private static async Task VerifyCurrentPowerOptionAsync(string subgroup, string setting, int expectedValue, CancellationToken token)
     {
+        if (TryReadActiveAcValueNative(subgroup, setting, out uint nativeAcValue))
+        {
+            if (nativeAcValue != (uint)expectedValue)
+                throw new InvalidOperationException(
+                    $"Read-back {setting} nepotvrdil AC hodnotu {expectedValue}; aktuálně {nativeAcValue}.");
+            return;
+        }
+
         var query = await ProcessRunner.RunAsync("powercfg.exe", $"/query SCHEME_CURRENT {subgroup} {setting}", TimeSpan.FromSeconds(15), token);
         if (!query.Success) throw new InvalidOperationException("Nelze ověřit power setting: " + query.StdErr + query.StdOut);
         Match ac = Regex.Match(

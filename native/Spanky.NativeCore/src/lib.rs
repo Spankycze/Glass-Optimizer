@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2400
+    0x000D2500
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -1621,6 +1621,53 @@ pub unsafe extern "C" fn spanky_try_read_ntfs_trim_state(enabled: *mut i32) -> i
         return 0;
     }
     *enabled = i32::from(value == 0);
+    1
+}
+
+/// Reads the last-access update mode the way `fsutil behavior query
+/// disablelastaccess` reports it. Bit 31 of the stored DWORD is the
+/// user-managed marker and the tool prints only the low 31 bits, so the
+/// marker is masked here instead of arriving as 2147483649. An absent value
+/// yields no verdict: the fallback default cannot be observed on this
+/// machine, and guessing it would report a policy Windows never stored.
+///
+/// # Safety
+/// `mode` must be valid and writable for one `i32`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_try_read_last_access_mode(mode: *mut i32) -> i32 {
+    use windows::Win32::System::Registry::{RegOpenKeyExW, HKEY_LOCAL_MACHINE};
+    if mode.is_null() {
+        return 0;
+    }
+    let path = windows::core::w!("SYSTEM\\CurrentControlSet\\Control\\FileSystem");
+    let name = windows::core::w!("NtfsDisableLastAccessUpdate");
+    let mut key = HKEY::default();
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, Some(0), KEY_READ, &mut key).is_err() {
+        return 0;
+    }
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut stored = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let result = RegQueryValueExW(
+        key,
+        name,
+        None,
+        Some(&mut kind),
+        Some((&mut stored as *mut u32).cast()),
+        Some(&mut size),
+    );
+    let _ = RegCloseKey(key);
+    if result != ERROR_SUCCESS
+        || kind != REG_DWORD
+        || size != std::mem::size_of::<u32>() as u32
+    {
+        return 0;
+    }
+    let masked = (stored & 0x7fff_ffff) as i32;
+    if !(0..=3).contains(&masked) {
+        return 0;
+    }
+    *mode = masked;
     1
 }
 

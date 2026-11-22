@@ -465,6 +465,9 @@ public static partial class RustNativeCore
     private static extern int spanky_try_read_ntfs_trim_state(out int enabled);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_try_read_last_access_mode(out int mode);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_get_system_identity_utf8(nint buffer, uint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3603,6 +3606,28 @@ public static partial class RustNativeCore
             if (spanky_try_read_ntfs_trim_state(out int value) == 0 || (value != 0 && value != 1))
                 return false;
             enabled = value == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// <summary>
+    /// Reads the last-access update mode exactly as <c>fsutil behavior query
+    /// disablelastaccess</c> prints it: the native side already drops bit 31, so a
+    /// machine-managed store returns 0-3 instead of 2147483649. No verdict means the
+    /// caller has to keep reading the tool.
+    /// </summary>
+    internal static bool TryReadLastAccessMode(out int mode)
+    {
+        mode = 0;
+        if (!IsAvailable) return false;
+        try
+        {
+            if (spanky_try_read_last_access_mode(out int value) == 0 || value < 0 || value > 3)
+                return false;
+            mode = value;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }
