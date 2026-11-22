@@ -1,52 +1,49 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~12:20 (Spankyvole):
-- **Zdroj 17.58.0** (bumpнула ho brána), **ověřené vydání 17.57.0**, **instalováno
-  17.57.0.0** (installer SHA
-  `80580F6C99F53BA266252E15EA4957DFA66F7B4BD9915533109C5EFB22B8FB6C`, 46,90 MB,
-  `EXE_FILE=17.57.0.0`, `EXE_PRODUCT=17.57.0+2ea7a9e…`,
-  `HKLM[SpankyhoOptimizer] Glass Optimizer=17.57.0`, instalovaná
-  `Spanky.NativeCore.dll` `12683FA6F335AEB301DCEBEC…9F4A59B0` = táž DLL jako ve `src/…/Native/`
-  i jako DLL, nad které běžel paritní harness; `RELEASE_OK total=137,38s`,
-  CoreTests `116/116`, QualityTests `43/43`, `ARCHITECTURE_GATE` v bráně pass).
-- **Dávka 42 = commit `2ea7a9e`, bez nového ABI** (crate 13.8.0, `0x000D2D00`): zapojená
-  bodová čtení `RegistryBackupStore` (dávková capture s lenivým handlem, `SaveOriginalAsync`,
-  `IsOriginalStateRestoredAsync`), detekce `TweakFactory.Dword`, capture
-  `AdvancedCenterService`, capture `MainWindow.SetStartupDelayAsync` a tři sondy
-  `AudioEnhancementsTweakService`; Run inventura `WindowsModernizerService` jde celoklíčovým
-  snapshotem. Nejvíc dávek na jednom místě, žádný nový Ruský kód.
-- **Oprava dekodéru (důsledek měření, ne tušení):** `TryDecodeValue` parsil DWORD/QWORD
-  `int.TryParse`/`long.TryParse` přes neznaménkový text jádra, takže hodnota od 2^31 výš
-  (typicky `0xFFFFFFFF`) znamenala no-verdict – a v `Control Panel\Desktop` tím padalo
-  celých 49 hodnot. Teď `uint`/`ulong` + `unchecked` cast na `Int32`/`Int64`, tedy tutéž
-  odpověď jako `RegistryKey`; mění se jen cesta, která ji dá.
-- Měřeno bez eskalace (harness jen čte): `BACKUP values=354 differs=0 nativeRefusals=0`
-  (druhy `DWord:168 String:133 MultiString:29 Binary:17 ExpandString:6 QWord:1`),
-  `ABSENT differs=0` + shodný chybějící klíč, `AUDIO endpoints=14 differs=0`,
-  `STARTUPDELAY payloadEqual=True`, `DETECT dwordValues=168 differs=0 negativeValues=1`,
-  `RUN snapshotRows=8 differs=0` (pořadí i množina), `AB_POINT reads=17700 nativeMs=262
-  managedMs=1431 = 5,5x`, `AB_SNAPSHOT keys=13 nativeRows=managedRows=13500 54 ms vs 79 ms`.
-- **Záměrně zůstává managed:** `TweakEngine.DetectRegistryHive` – jeden handle na skupinu cest
-  a k tomu N bodových lookupů, přesně případ dávky 29, kde point-read prohrává. Řízená handleem
-  zůstává writable recheck a read-back po zápisu. No-verdict vždy padá na managed čtení.
-- **Okamžitý další krok (dávka 43):** `ServiceCatalogService.Scan` a
-  `AppDetectionService.AddFromUninstall` potřebují stromový (ne point) registry export –
-  inventorováno, nezahájeno; inventura mrtvých exportů mostu přes `NativeLibrary.TryGetExport`
-  (grep přes `DllImport` nestačí). **Debloater/GTweak funkce až úplně nakonec.** Před
-  jakýmkoli tvrzením o verzi znovu `get-live-project-state.ps1 -AsJson`.
-- **Recept, který drží commit čistý:** cizí práci v souborech oddělí filtrovaný patch –
-  `git diff -U3 -- <file>`, ponechat jen hunk s vlastní signaturou, `git apply --cached
-  <patch>`; obešlo se tak 163 cizích řádků ve `MainWindow.Startup.cs` (Launchery tlačítka)
-  a procesní port v `WindowsModernizerService.cs`. Python zápis CRLF dokumentů MUSÍ být s
-  `newline='\r\n'` – opravný zápis CHANGELOGU s `newline=''` z něj udělal LF a diff naskočil
-  na 440 řádků; odhalit se to dá `git diff --cached --numstat` (35/0 je správně).
-  Elevovaný install přes `Start-Process -Verb RunAs` nechal `$LASTEXITCODE` prázdný, takže
-  se úspěch prokazuje až `EXE_FILE`/`HKLM`/hashem DLL.
-- Souběžná cizí práce v pracovním stromě (necommitnutá, zachovaná): TFM `net10.0` → `net11.0`
-  ve `SpankyhoOptimizer.csproj`, procesní inventura v `WindowsModernizerService.cs`, WMI úklid
-  v `NativeSystemProbeService.Part02.cs`, `Launchery` odebrání v `MainWindow.Startup.cs`,
-  `PowerPlanGuardService.cs`, `WindowsActions.Part02.cs`, `FanProfileService.cs`,
-  `AdaptivePowerRuntimeService.*`, ~330 dalších souborů a untracked testy.
+Stav 22. 11. 2026 ~12:45 (Spankyvole), live gate potvrzen:
+- **Zdroj 17.59.0** (bumpнула ho brána), **ověřené vydání 17.58.0**, **instalováno 17.58.0.0**
+  (installer SHA `1F5D73128D2571FE49D855CFBC4900D78007613FB086DAA31FAEF8E0F13201BA`, 46,91 MB,
+  `EXE_FILE=17.58.0.0`, `EXE_PRODUCT=17.58.0+a4a1326…`, `HKLM[SpankyhoOptimizer] Glass
+  Optimizer=17.58.0`, nainstalovaná `Spanky.NativeCore.dll` `12683FA6F335AEB301DCEBEC…` =
+  tatéž jako ve `src/…/Native/` i jako DLL, nad které běžel paritní harness; install dir je
+  `C:\Program Files\Spankyho Optimizer` s mezerou, ne `SpankyhoOptimizer`.
+- **Dávka 43 = commit `a4a1326`, bez nového ABI** (crate 13.8.0, `0x000D2D00`): 11 souborů,
+  12 read-only míst převedených na již vydané `spanky_read_registry_value_utf8` a
+  `spanky_read_registry_key_values_utf8` - `CatalogService.Part02`, `AppDetectionService`,
+  `ShellToolkitService`, `AppThemeService`, `ShortcutAppearanceService`, `InputLatencyService`,
+  `InterruptLatencyService`, `LegacyMultimediaTuningService`, `WriteAheadTransactionService`,
+  `CursorThemeService` a nový sdílený `RustNativeCore.ValueOf(rows, name)`.
+- Měřeno bez eskalace: uninstall chůze 3,4x-3,9x (`HKLM 145/435 24,5 ms vs 6,2 ms`,
+  `HKLM32 166/498`, `HKCU 41/123`), deníkový tvar `APPLIED_DWORD targets=12 rounds=30 agree=11
+  differs=0 noVerdict=1 5,2x`, `WIRED_PARITY points=13 checked=13 noVerdict=0 differs=0
+  snapshotKeys=4 rows=33 snapshotDiffers=0`, `SERVICES keys=783 rows=6355 differs=0`.
+- **Brána:** `RELEASE_OK total=134,90s`, `ARCHITECTURE_GATE verified=43/43`,
+  `READONLY_CORE_GATE verified=24/24`. Objevila se v ní `MSB3030` na kopii Core.dll ve cestě
+  `runtime-host-publish` - kompakt se staví bez self-contained hosta, brána doběhla zeleně;
+  příště ověřit, jestli tam byla už před touhle dávkou, než to označíme za staré.
+- **Změřené negativity, proto reverted:** existence celého klíče přes výchozí hodnotu vyšla
+  `ratio=0,8` (`ContextMenuService.ClassicMenuEnabledAt`/`CommandEnabledAt` zůstávají managed).
+  `GetValueKindSafe` NENÍ mrtvý - fallback v `ReadRuleValue` ho volá, jeho smazání rozbilo build.
+- **Okamžitý další krok (dávka 44):** bodová čtení v čistých souborech bez nativní cesty -
+  `AiSystemResourceManagerService.Catalog` (ř. 97-121 snapshot ImagePath/Type/Start + bodově
+  `Enum\Count`, ř. 383-410 + `Parameters\ServiceDll`, ř. 437-443 `Start`), `WinhanceUiService`
+  (ř. 28-33 `IsPromoted`, ř. 61-62 snapshot `Intl`), `PerformanceProfilesService` (ř. 49
+  `ProcessorNameString`, ř. 457/477/516 `ACSettingIndex`). Managed zůstávají zapisující cesty
+  s read-back (`StartupManagerService.Part03`), `ContextMenuService` a GTweak až úplně nakonec.
+- **Pozor, co jsem v téhle relaci pokazil:** nejprve jsem vyslovil místa v `PowerPlanService.cs`
+  a `WindowsClockService.cs`, které v repozitáři neexistují - inventuru je třeba vždy udělat
+  grepem, ne z paměti. Reálný seznam je o dva řádky výš.
+- **Recept, který drží commit čistý:** `git status --porcelain` tu lže (content filters),
+  počítat `git diff --numstat`; cizí práci v témž souboru oddělí `git diff -U3 -- <file>` +
+  `git apply --cached`, ale `-U3` filtr NESMÍSH na cizí blok, jinak se sloučí. Python zápis
+  CRLF dokumentů musí psát `
+` explicitně, jinak diff naskočí na stovky řádků. Vlastní
+  blob se skládá z `git cat-file blob HEAD:<path>`. Elevovaný install nechává `$LASTEXITCODE`
+  prázdný - úspěch se dokazuje až `EXE_FILE`/`HKLM`/hashem DLL.
+- Souběžná cizí práce v pracovním stromě (necommitnutá, zachovaná): `SystemRepairDiagnostics
+  Service.cs` (53/42), `WindowsModernizerService.Part02/03`, TFM `net11.0` napříč csproj,
+  `.github/workflows/windows-build.yml`, smazané `.opencode/skills/ds-*`, ~330 dalších souborů
+  a untracked testy. Do nich nesahat ani je nekommitovat.
 - Neměnit: čtyři `Never` hodnoty time-off plánu (`SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`,
   `SUB_SLEEP STANDBYIDLE`, `SUB_SLEEP HIBERNATEIDLE`) v `PerformanceProfilesService`
   i `PowerPlanGuardService.BuildGuardScript`, `Contracts.cs`, `MainWindow.Workloads.cs`,

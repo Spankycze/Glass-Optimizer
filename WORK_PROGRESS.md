@@ -1,4 +1,10 @@
-## 17.58.0 - 22. 11. 2026, Dávka 43 (detektory a inventury čtou bodově)
+## 17.59.0 - 22. 11. 2026, Dávka 43 vydána jako 17.58.0 (detektory a inventury čtou bodově)
+- **Release 17.58.0** (commit `a4a1326`): brána `RELEASE_OK total=134,90s`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  kompakt 46,91 MB SHA `1F5D73128D2571FE49D855CFBC4900D78007613FB086DAA31FAEF8E0F13201BA`
+  (shoda s manifestem), instalováno tichým režimem: `EXE_FILE=17.58.0.0`,
+  `HKLM=17.58.0`, `Spanky.NativeCore.dll` nainstalovaná i ve `src/…/Native/`
+  `12683FA6F335AEB301DCEBEC…` - tatéž DLL, nad kterou běžel paritní harness.
 - **Žádné nové ABI.** Crate 13.8.0 a `spanky_native_version()=0x000D2D00` beze změny - zapojují
   se jen již vydané `spanky_read_registry_value_utf8` a `spanky_read_registry_key_values_utf8`.
 - 11 souborů, 12 read-only míst: `CatalogService.Part02` (detekce ovladače a dva stringové
@@ -19,27 +25,28 @@
 - Záměrně managed: zapisující cesty s read-back ve stejné transakci, `catch` fallbacky, kód
   potřebující skutečný seznam jmen nebo jejich počet, `ServiceCatalogService.Scan` (jen 1,3x a
   cizí dirty soubor) a `TweakEngine.DetectRegistryHive` s jedním handlem na skupinu cest.
-- Ověřeno: CoreTests `116/116`, QualityTests `43/43`, build 0 chyb. Žádný nový test, žádné
-  diagnostické UI, žádná živá změna nastavení Windows, čtyři `Never` v power plánu nedotčeny.
-- **Další krok:** `SystemRepairDiagnosticsService`, `WindowsFeatureStateService`,
-  `MainWindow.SectionCore` a `WindowsModernizerService.Part03` jsou cizí rozpracovaná práce;
-  GTweak/Debloater až úplně nakonec. Před jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`.
+- Ověřeno: CoreTests `116/116`, QualityTests `43/43`, striktní brána `RELEASE_OK`. V bráně se
+  objeví `MSB3030` na kopii `SpankyhoOptimizer.Core.dll` v cestě `runtime-host-publish`; ta pro
+  tento release nic nedává - kompakt se staví bez self-contained hosta (`selfContainedBuilt=false`)
+  a brána i tak dokončila `RELEASE_OK` s ověřenými hashi. Je třeba to sledovat, ne to mlčet.
+  Žádný nový test, žádné diagnostické UI, žádná živá změna nastavení Windows, čtyři `Never`
+  v power plánu nedotčeny.
+- **Další krok (dávka 44):** bodová čtení v čistých souborech, které dosud nativní cestu nemají -
+  `AiSystemResourceManagerService.Catalog` (ř. 97-121, 383-410, 437-443), `WinhanceUiService`
+  (ř. 28-33, 61-62), `PerformanceProfilesService` (ř. 49, 457, 477, 516). Vlastní handle a
+  read-back si drží `StartupManagerService.Part03`, existence-only sondy `ContextMenuService`
+  (0,8x) a `SystemRepairDiagnosticsService` s `WindowsModernizerService.Part02/03` jsou cizí
+  rozpracovaná práce. GTweak/Debloater až úplně nakonec. Před jakýmkoli tvrzením o verzi
+  `get-live-project-state.ps1 -AsJson`.
 
-## 17.57.0 - Dávka 42 (commit níže, backup a Run inventura čtou bodově)
-- Tři místa `RegistryBackupStore` (`SaveOriginalBatchAsync`, `SaveOriginalAsync`,
-  `IsOriginalStateRestoredAsync`) potřebovala zjistit existenci, typ a hodnotu - a
-  `GetValueNames()` na to vydala 80 `RegEnumValueW` pro jednu zálohu. Stejný vzorek: `TweakFactory.Dword` mimo
-  batch scope, capture `AdvancedCenterService`, `MainWindow.SetStartupDelayAsync`, tři sondy
-  `AudioEnhancementsTweakService` a inventura Run klíčů přes snapshot.
-- **Oprava dekodéru:** DWORD a QWORD se parsily `int.TryParse`/`long.TryParse`, jenže jádro
-  píše neznaménkový text - hodnota od 2^31 výš (`0xFFFFFFFF`) spadla na no-verdict a přišla o
-  ni celá klíče, `Control Panel\Desktop` s 49 hodnotami se nezrychlil vůbec. Teď `uint`/`ulong`
-  s `unchecked` covem, tedy tutý `Int32`/`Int64`, co vrací `RegistryKey`.
-- Měřeno: `BACKUP values=354 differs=0 nativeRefusals=0` (DWord:168 String:133 MultiString:29
-  Binary:17 ExpandString:6 QWord:1), `AUDIO endpoints=14 differs=0`, `DETECT dwordValues=168
-  differs=0`, `RUN snapshotRows=8 differs=0`, `AB_POINT reads=17700 nativeMs=262 managedMs=1431
-  5,5x`, `AB_SNAPSHOT keys=13 rows=13500 nativeMs=54 managedMs=79 1,5x`. CoreTests 116/116,
-  QualityTests 43/43.
+## 17.57.0 - Dávka 42
+- `RegistryBackupStore` (three sites), `TweakFactory.Dword`, `AdvancedCenterService`,
+  `MainWindow.SetStartupDelayAsync`, tři sondy `AudioEnhancementsTweakService` a inventura Run
+  klíčů přešly na bodová/snapshotová čtení: `AB_POINT reads=17700 nativeMs=262 managedMs=1431
+  5,5x`, `BACKUP values=354 differs=0`, `RUN snapshotRows=8 differs=0`.
+- **Oprava dekodéru:** DWORD/QWORD se parsily signed, ale jádro píše neznaménkový text, takže
+  hodnota od 2^31 výš (`0xFFFFFFFF`) byla no-verdict a `Control Panel\Desktop` se nezrychlil
+  vůbec. Teď `uint`/`ulong` + `unchecked` cast, tedy tutý `Int32`/`Int64` co vrací `RegistryKey`.
 
 ## 17.56.0 - Dávka 41, 17.55.0 - 40 (`1f87ed5`), 17.54.0 - 39/40
 - 41: `spanky_read_registry_value_utf8` (ABI `0x000D2D00`, crate 13.8.0) - jedno bodové čtení
