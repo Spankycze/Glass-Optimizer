@@ -448,36 +448,6 @@ public static partial class BackgroundActivityService
             Def def = ResolveDefinition(key);
             token.ThrowIfCancellationRequested();
             int stopped = 0;
-            // A definition with several process names used to pay one complete
-            // managed table sweep per name. One native name->pid snapshot answers
-            // all of them; a single name stays managed because one sweep is
-            // already cheaper than the snapshot.
-            IReadOnlyList<(string Name, int Id)>? native = def.Processes.Length > 1
-                ? RustNativeCore.TryGetNamedProcessIds(
-                    def.Processes.ToHashSet(StringComparer.OrdinalIgnoreCase))
-                : null;
-            if (native is not null)
-            {
-                var byName = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
-                foreach ((string name, int id) in native)
-                {
-                    if (!byName.TryGetValue(name, out List<int>? pids))
-                        byName[name] = pids = new List<int>();
-                    pids.Add(id);
-                }
-                foreach (string processName in def.Processes)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (!byName.TryGetValue(processName, out List<int>? pids)) continue;
-                    foreach (int pid in pids)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (StopOneProcessById(processName, pid, token)) stopped++;
-                    }
-                }
-                LogService.Info("startup", $"BACKGROUND_PROCESSES_STOPPED key={key} count={stopped}");
-                return stopped;
-            }
             foreach (string processName in def.Processes)
             {
                 token.ThrowIfCancellationRequested();
@@ -489,7 +459,34 @@ public static partial class BackgroundActivityService
                         foreach (Process process in processes)
                         {
                             token.ThrowIfCancellationRequested();
-                            if (StopOneProcess(processName, process, token)) confirmed++;
+                            try
+                            {
+                                process.Kill(entireProcessTree: false);
+                                bool exited = process.HasExited;
+                                long deadline = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 2.5);
+                                while (!exited && Stopwatch.GetTimestamp() < deadline)
+                                {
+                                    token.ThrowIfCancellationRequested();
+                                    exited = process.WaitForExit(100);
+                                }
+                                if (exited && process.HasExited)
+                                {
+                                    confirmed++;
+                                }
+                                else
+                                {
+                                    LogService.Info("startup",
+                                        $"BACKGROUND_PROCESS_EXIT_UNCONFIRMED name={processName} pid={process.Id}");
+                                }
+                            }
+                            catch (OperationCanceledException) when (token.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                            {
+                                LogService.Error("startup", $"Background process stop failed: {processName}", ex);
+                            }
                         }
                         return confirmed;
                     });
@@ -497,54 +494,4 @@ public static partial class BackgroundActivityService
             LogService.Info("startup", $"BACKGROUND_PROCESSES_STOPPED key={key} count={stopped}");
             return stopped;
         }, token);
-
-    // Same confirmation rule for both lookup paths: the process has to be gone
-    // after Kill, and only after the wait budget ran out is it unconfirmed.
-    private static bool StopOneProcess(string processName, Process process, CancellationToken token)
-    {
-        try
-        {
-            process.Kill(entireProcessTree: false);
-            bool exited = process.HasExited;
-            long deadline = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 2.5);
-            while (!exited && Stopwatch.GetTimestamp() < deadline)
-            {
-                token.ThrowIfCancellationRequested();
-                exited = process.WaitForExit(100);
-            }
-            if (exited && process.HasExited) return true;
-            LogService.Info("startup",
-                $"BACKGROUND_PROCESS_EXIT_UNCONFIRMED name={processName} pid={process.Id}");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-        {
-            LogService.Error("startup", $"Background process stop failed: {processName}", ex);
-        }
-        return false;
-    }
-
-    // The pid came from a snapshot taken moments ago, so an already exited
-    // process is the ordinary case and is reported exactly like the managed
-    // path reported a Kill that failed on it.
-    private static bool StopOneProcessById(string processName, int pid, CancellationToken token)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(pid);
-            return StopOneProcess(processName, process, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-        {
-            LogService.Error("startup", $"Background process stop failed: {processName}", ex);
-            return false;
-        }
-    }
 }

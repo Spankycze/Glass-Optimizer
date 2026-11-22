@@ -1,5 +1,29 @@
 # Changelog
 
+## 17.75.0
+
+- Náprava dávky 70: davkový snapshot jmen procesů se do `StopProcessesAsync`
+  nevrací – změna je kompletně vrácená z produkční cesty ven. Původní měření
+  **14,90 ms → 6,92 ms (2,15×)** bylo pořízené se čtyřmi jmény, ale žádná z
+  deseti definic `BackgroundActivity` nemá víc než dvě jména. Se dvěma reálně
+  běžícími jmény (9 kol, zahřátá velikostní hinta, minimum) stojí dvojí
+  managed lookup **5,43 / 5,42 / 5,85 ms** a nativní snapshot
+  **6,76 / 6,69 / 6,81 ms**, tedy **0,80–0,86×** – snapshot je pomalejší.
+  Zrychluje až při čtyřech jménech (**1,76×**, `12,36 → 7,02 ms`) nebo když
+  jedno jméno odpovídá desítkám procesů (`svchost` + `explorer`, 83 PIDů:
+  **1,04×**). Úspora allokací (**16 272 B → 856 B**) ztrátu času nenahradí.
+- Druhá ztráta byla skrytá v samotném ABI: když žádný z požadovaných procesů
+  neběží, snapshot vrátí jediný byte `\n` a velikostní dotaz na něj vrací
+  **-1**, což je zároveň sentinel „žádný verdikt“. Wrapper pak spadne na
+  managed cestu, takže u neběžící apky by akce zaplatila snapshot i následný
+  průchod tabulkou.
+- Návrat je obsahový, ne částečný: `StopProcessesAsync` má původní managed
+  tvar a spolu s ním zmizely i helpery `StopOneProcess` a
+  `StopOneProcessById`, které dávka 70 zavedla (včetně krytí `ArgumentException`
+  pro PID zmizený mezi snapshotem a `GetProcessById`). Nativní export
+  `spanky_get_named_process_ids_utf8` zůstává zapojený jen na místech, kde byl
+  změřený a vydaný dříve.
+
 ## 17.74.0
 
 - Dávka 70 (zastavení procesů na pozadí nativně): definice

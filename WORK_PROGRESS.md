@@ -1,77 +1,46 @@
-## 17.74.0 - 22. 11. 2026, Dávka 69: produkční logy vybraly poslední kandidáty, žádný release
+## 17.75.0 - 22. 11. 2026, Dávka 71: náprava dávky 70, snapshot jmen procesů se nevrací
 
-- Místo dalšího odhadu jsem seřadil všechna `*Ms=` z logů za 2 dny podle
-  p90 × počet. Největší rodiny mají identifikovaný původ a žádný z nich
-  není read ve smyslu portu: `ms` (N=65 633, P50 3 / P90 140) jsou výhradně
-  stavy skládání UI (`VIRTUAL_DEFERRED`, `SIDEBAR_DEFERRED prepareMs=64–103`,
-  `TITLEBAR_CAPTION_STAGE`, `OVERVIEW_CARDS_STAGE`,
-  `THEME_STARTUP_RESOURCE_STAGE`, `*_MODULES_BATCH`); `walkMs/xmlMs`
-  (N=1 563) už hlásí `source=native`; `freshMs=5 445` je winget smoke
-  (podproces), `activatedMs=239` runtime-ready signál, `finalsettlegcms`
-  a `prewarmnavms` GC a navigace, `baselineMs` (268 výskytů ≈ 1 / 7 min)
-  jsou startovní A/B smoke, ne per-tick režie.
-- Rozklad té jediné zbývající čtecí cesty (`spanky_get_task_inventory_utf8`,
-  ABI `0x000D2F00`, `rows=188`, payload 11 063 B): nativní volání
-  **min 77,87 / med 86,51 / max 92,81 ms**, managed dekódování
-  **0,05 ms**, managed projekce + řazení **0,07 ms**. Cizí managed zbytek je
-  ~0,1 % z celku ⇒ portovat se tu nedá nic; dalších 72 ms leží uvnitř
-  COM stromu (2× vtable volání na úlohu, `GetTasks` + `GetFolders` na
-  složku), kde nemám změřené levnější API.
-- Dávka 69 proto nemá žádnou kódovou změnu, žádný bump, bránu ani instalaci.
-  Strom je čistý (`git diff --numstat` prázdný), živý stav nezměněn:
-  Source `17.74.0`, VerifiedRelease `17.73.0`, Installed `17.73.0.0`,
-  installer SHA `7C0AB095…43B49`, DLL `32575C10…ACA3A6`.
-- Úklid: smazány `tmp-logrank68.ps1`, `tmp-inv69.cs`, `tmp-inv69.ps1`,
-  `tmp-live69.json`.
+- Dávka 70 byla zapojená na základě měření se čtyřmi jmény
+  (14,90 → 6,92 ms = 2,15×), ale žádná z deseti definic
+  `BackgroundActivity` nemá víc než dvě. Nové měření na stejném DLL
+  (`7473440E…21C5`, 9 kol, zahřátá velikostní hinta, minimum, parita PID
+  vždy 0 rozdílů): dvě běžící jména `explorer+RuntimeBroker`
+  **5,43 vs 6,76 ms**, `taskhostw+dllhost` **5,42 vs 6,69 ms**,
+  `explorer+csrss` **5,85 vs 6,81 ms** ⇒ **0,80–0,86×**, tedy ztráta.
+  Čtyři jména **12,36 vs 7,02 ms** (1,76×) a `svchost+explorer` s 83 PIDy
+  **6,54 vs 6,27 ms** (1,04×) zrychlují, jenže to výrobní tvar není.
+  Úspora allokací (**16 272 → 856 B**) ztrátu času nenahradí.
+- Druhá ztráta je v samotném ABI: když žádný požadovaný proces neběží,
+  export vrátí jediný byte `\n`, velikostní dotaz na něj je `-1` a to je
+  zároveň sentinel „žádný verdikt“ ⇒ wrapper spadne na managed cestu a akce
+  by zaplatila snapshot i následný průchod tabulkou procesů.
+- Návrat je obsahový: `BackgroundActivityService.cs` obnovený z blobu
+  `8df1a5e~1` (28/81 řádků zpět), pryč jsou `StopOneProcess`,
+  `StopOneProcessById` i krytí `ArgumentException` pro PID zmizený mezi
+  snapshotem a `GetProcessById`. `dotnet build -c Release --no-incremental`
+  = 0 chyb, 46,41 s. Export `spanky_get_named_process_ids_utf8` zůstává
+  zapojený jen na dříve ověřených místech.
+- Poučení: množinu vstupů pro A/B musím brát z výrobní tabulky definic, ne
+  ze sondy. Sonda se čtyřmi jmény tvrdila dvojnásobek tam, kde výrobní
+  dvojice znamená 0,8×.
 
-## 17.74.0 - 22. 11. 2026, Dávka 68: měření uzavřela read stranu portu, žádný release
+## 17.74.0 - 22. 11. 2026, Dávka 70: snapshot jmen procesů do StopProcessesAsync (vydáno, náprava viz 17.75.0)
 
-- Dávka 68 měla cero kódových změn, které přežily. Tři zbývající třídy
-  kandidátů byly změřeny a zamítnuty; strom je čistý, instalovaná verze
-  zůstává `17.73.0.0` (Source `17.74.0`, VerifiedRelease `17.73.0`).
-- `AppDetectionService.AddFromUninstall` (HKLM64 + HKLM32 + HKCU, `keys=352`):
-  managed `OpenSubKey` + dva `GetValue` = **6,82 ms**, dva nativní point-read
-  přes `spanky_read_registry_value_utf8` = **32,86 ms** ⇒ **0,21×**,
-  `nativeFallbacks=0`, `parity=True`, allokace 275 584 → 352 024 B.
-  Nativní volání otevírá každý klíč z kořene zvlášť a bez zahřáté hinty
-  dělá dva průchody; i odhad na jednu call je 11,7 µs proti 6,5 µs managed.
-- Experiment s `GetIfTable2` (`spanky_get_interface_traffic_utf8`,
-  `GUID/IF_INDEX/IN_OCTETS/OUT_OCTETS/OPER_STATUS`, ABI `0x000D3000`,
-  crate 13.10.0): parita `nativeRows=32 managedNics=32 matched=32
-  idMissing=0 rxMismatch=0 txMismatch=0`, GUID musí být ve tvaru
-  `{UPPERCASE-BRACES}` (tvar `NetworkInterface.Id`), 10s refresh
-  **13,41 → 1,14 ms (11,8×)**, allokace 92 304 → 40 B. Přesto **vráceno**:
-  produkční 2s tick `ReadNetworkRates` na držené listu stojí jen
-  **0,048 ms**, traffic tabulka 32 rozhraní **1,143 ms** = 23,8× ztráta na
-  lince, a `MIB_IF_ROW2.OperStatus` není injektivní (`Up→1` 16×,
-  `Unknown→1` 24×, `Unknown→2` 128×, `Unknown→6` 56×, `Down→2` 32×),
-  takže by změnil detekci výpadku adaptéru. Žádný mrtvý export nezůstal:
-  `lib.rs` zpět na `0x000D2F00`, Cargo 13.9.0 + lock, DLL obnoven z blobu
-  HEAD na `32575C104AEF92F8ADBFDF4F171196FA84CEB00FC1B855D3D21D9D7124ACA3A6`,
-  `cargo fast-check` prochází, `git diff --numstat` prázdný.
-- `RegistryAtomicSnapshot.Capture` (dávka 12 tweaků, tvar NAMES + DEEP):
-  produkční logy `APPLY_PHASE count=12 … snapshotMs=3–4 z totalMs=25–32`
-  ⇒ horní strop úspory 4 ms na uživatelské akci, u DEEP tvaru dříve změřeno
-  1,1× ⇒ zamítnuto. `txBeginMs` 3–4 ms (21 ms studený) odpovídá durabilnímu
-  zápisu, proto mutace zůstávají managed.
-- Zavřeno ve stejné důkazní třídě (malé klíče, .NET drží rodičovský handle):
-  `SystemRepairDiagnosticsService` ~20 bodových readů, readback/rollback
-  `DnsProfileService`, `ContextMenuService`, `CursorThemeService`,
-  `ShortcutAppearanceService`. `AdvancedCenterService` už má `winget`
-  verzi native-first přes `TryGetVersionInfo` (proces jen bez aliasu);
-  `TcpGlobalStateService` (`netsh int tcp show global`) nemá export a je
-  TTL + machine-stable cachovaný, nové ABI bez důkazu nepřidávám.
-- GTweak/Debloater probe: v detekcích nezbyl žádný čtecí nástroj,
-  `wevtutil cl`, `netsh advfirewall`, `takeown`, `icacls`, `compact` a
-  userské `.ps1` jsou mutace ⇒ zůstávají nástrojové.
-- Úklid: smazány `tmp-appdet68.ps1`, `tmp-traffic68.ps1`,
-  `tmp-traffic68b.ps1`, `tmp-bind68.ps1`, `tmp-native68.log`,
-  `tmp-live68.json`.
+- Vydáno a nainstalováno jako `17.74.0`: brána 142,12 s, instalátor SHA
+  `78CB51BBDD64B1CC02488D32AD9C62A45382C6FA625503061029F4102D4D24A5`,
+  46,94 MB, EXE `17.74.0.0`, HKLM `17.74.0`, exit 0.
+- Brána zároveň překlopila nativní DLL (zdroje Rustu se neměnily, crate
+  `13.9.0`, ABI `0x000D2F00`): `32575C10…ACA3A6` →
+  `7473440E3440109625776EF82E3848EF6D8C5893E28CF8B593E60D1341DF21C5`,
+  667 648 B, shodná v `src/.../Native` i v Program Files. Důvod: po
+  experimentu dávky 68 byla cache miss a `build-native.ps1 -StrictHash`
+  rebuildul deterministicky podle SHA zdrojů, ne podle bajtů výstupu.
 
 ## Still open
 
-- Read strana portu je vyčerpaná s měřením u každé třídy; mimo
-  GTweak/Debloater (až nakonec) nezůstává žádný wait na port. Dávka 69
-  potvrdila totéž z produkčních časů, ne z dotazu na zdroj.
-- Další smysl má jen uživatelsky zadaný cíl (UI oprava, mutace, Debloater),
-  ne další měření téže třídy.
+- Read strana portu je vyčerpaná z obou stran (dávka 68 dotazem na zdroj,
+  dávka 69 z produkčních časů); mimo GTweak/Debloater, který až úplně
+  nakonec, nezůstává wait na port. Dávka 71 k tomu přidává totéž pro davkové
+  procesové lookupy: výrobní množiny jsou moc malé na to, aby snapshot
+  zaplatil sám sebe.
+- Další smysl má jen uživatelsky zadaný cíl (UI oprava, mutace, Debloater).
