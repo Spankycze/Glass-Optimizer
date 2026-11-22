@@ -30,7 +30,6 @@ mod reg_values;
 mod tasks;
 mod ver_info;
 mod wmi_events;
-mod wua;
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -3148,27 +3147,6 @@ pub unsafe extern "C" fn spanky_get_task_xml_batch_utf16(
     capacity: i32,
 ) -> i32 {
     tasks::xml_batch(list, units, count, out, capacity)
-}
-
-#[no_mangle]
-/// Reads the Windows Update driver list as UTF-8 TSV rows
-/// `TITLE\tCLASS\tMANUFACTURER\tVERDATE_OLE\n`; the last cell is `-` when the
-/// member threw or carried no value, otherwise the raw OLE date the caller
-/// converts and formats with the current culture. Pure read: nothing is
-/// downloaded, accepted, installed or hidden. `-1` means no verdict, so the
-/// managed late-bound query still answers.
-///
-/// # Safety
-/// `buffer` must be null when `capacity` is zero, or point to writable storage
-/// of at least `capacity` bytes for the duration of the call.
-pub unsafe extern "C" fn spanky_get_driver_updates_utf8(
-    buffer: *mut u8,
-    capacity: usize,
-) -> isize {
-    match wua::driver_updates_tsv() {
-        Some(output) => emit_cim_rows(output, buffer, capacity),
-        None => -1,
-    }
 }
 
 fn service_error_code(error: windows::core::Error) -> i32 {

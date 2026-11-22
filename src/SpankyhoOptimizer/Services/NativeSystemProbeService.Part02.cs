@@ -353,19 +353,6 @@ public static partial class NativeSystemProbeService
 
     public static IReadOnlyList<AvailableDriverUpdate> ReadAvailableDriverUpdates()
     {
-        // One native session answers the whole list through vtable slots. The
-        // late-bound query below still runs whenever the core is absent, older
-        // than this reader, or refuses a value it cannot reproduce.
-        var native = RustNativeCore.TryGetDriverUpdates();
-        if (native is not null)
-        {
-            var updates = new List<AvailableDriverUpdate>(native.Count);
-            foreach ((string title, string driverClass, string manufacturer, double? verDate) in native)
-                updates.Add(new AvailableDriverUpdate(
-                    title, driverClass, manufacturer, DriverVerDateText(verDate)));
-            return updates;
-        }
-
         var list = new List<AvailableDriverUpdate>();
         Type? t = Type.GetTypeFromProgID("Microsoft.Update.Session");
         if (t == null) return list;
@@ -385,17 +372,6 @@ public static partial class NativeSystemProbeService
         finally { if (session != null && System.Runtime.InteropServices.Marshal.IsComObject(session)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(session); }
         return list;
     }
-
-    // The late-bound member reached the caller as a DateTime, so the culture
-    // rendering happens here instead of in the native core. A value the binder
-    // could not convert produced an empty string there, and does the same here.
-    private static string DriverVerDateText(double? date)
-    {
-        if (date is not double value) return string.Empty;
-        try { return Convert.ToString(DateTime.FromOADate(value)) ?? string.Empty; }
-        catch (ArgumentOutOfRangeException) { return string.Empty; }
-    }
-
     private static string SafeDynamic(dynamic value, string member)
     {
         try

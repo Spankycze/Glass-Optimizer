@@ -409,12 +409,10 @@ public static partial class RustNativeCore
     private static extern int spanky_try_read_smbios_memory_inventory_utf8(nint buffer, uint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_network_adapter_snapshot_utf8(nint buffer, nuint capacity);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_net_adapter_cim_utf8(string description, string name, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_system_restore_records_utf8(nint buffer, nuint capacity);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_get_driver_updates_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_optional_feature_states_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3836,77 +3834,6 @@ public static partial class RustNativeCore
             if (cancelHandle.IsAllocated) cancelHandle.Free();
             Marshal.FreeHGlobal(rows);
         }
-    }
-
-    // The driver list is the first Windows Update query in the native core, so it
-    // carries its own floor rather than raising an older one.
-    private const uint DriverUpdateAbi = 0x000D2B00;
-
-    // Read in ONE pass. The size-guess protocol the other row exports use would
-    // rerun a query that costs seconds here, so a buffer that is too small is
-    // refused instead of retried and the late-bound caller answers once.
-    private const int DriverUpdateBufferBytes = 256 * 1024;
-
-    /// <summary>
-    /// Reads the Windows Update driver list over one in-process session. The
-    /// managed query resolved `result.Updates.Count` through the binder in every
-    /// loop condition and dispatched each member per row; the driver fields are not
-    /// even reachable by name over `IDispatch`. The date is returned as the raw OLE
-    /// value because the late-bound property reached the caller as a `DateTime`
-    /// rendered with the current culture, and only the caller can reproduce that.
-    /// A null answer means no verdict, so the late-bound query still runs.
-    /// </summary>
-    internal static IReadOnlyList<(string Title, string DriverClass, string Manufacturer, double? VerDateOle)>?
-        TryGetDriverUpdates()
-    {
-        if (!IsAvailable || Version < DriverUpdateAbi) return null;
-        nint buffer = 0;
-        try
-        {
-            buffer = Marshal.AllocHGlobal(DriverUpdateBufferBytes);
-            nint written = spanky_get_driver_updates_utf8(buffer, DriverUpdateBufferBytes);
-            if (written < 0) return null;
-            if (written == 0) return Array.Empty<(string, string, string, double?)>();
-            byte[] bytes = new byte[(int)written];
-            Marshal.Copy(buffer, bytes, 0, bytes.Length);
-            return ParseDriverUpdates(Encoding.UTF8.GetString(bytes));
-        }
-        catch (EntryPointNotFoundException) { return null; }
-        catch (DllNotFoundException) { _available = false; return null; }
-        catch (BadImageFormatException) { _available = false; return null; }
-        finally { if (buffer != 0) Marshal.FreeHGlobal(buffer); }
-    }
-
-    private static IReadOnlyList<(string Title, string DriverClass, string Manufacturer, double? VerDateOle)>?
-        ParseDriverUpdates(string text)
-    {
-        var rows = new List<(string, string, string, double?)>();
-        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            string[] cells = line.TrimEnd('\r').Split('\t');
-            if (cells.Length != 4) return null;
-            string? title = DecodeCell(cells[0]);
-            string? driverClass = DecodeCell(cells[1]);
-            string? manufacturer = DecodeCell(cells[2]);
-            string? date = DecodeCell(cells[3]);
-            // Only the date distinguishes an unreadable member from an empty one.
-            if (title is null || driverClass is null || manufacturer is null) return null;
-            double? ole = null;
-            if (date is not null && !TryParseOleDate(date, out ole)) return null;
-            rows.Add((title, driverClass, manufacturer, ole));
-        }
-        return rows;
-    }
-
-    private static bool TryParseOleDate(string cell, out double? value)
-    {
-        value = null;
-        if (!double.TryParse(cell, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double parsed) ||
-                !double.IsFinite(parsed))
-            return false;
-        value = parsed;
-        return true;
     }
 
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query
