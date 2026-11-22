@@ -1,28 +1,32 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~13:30 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.61.0`, `VerifiedReleaseVersion 17.60.0`, `InstalledVersion 17.60.0.0`,
+Stav 22. 11. 2026 ~13:10 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
+`SourceVersion 17.62.0`, `VerifiedReleaseVersion 17.61.0`, `InstalledVersion 17.61.0.0`,
 `SourceHasUnreleasedChanges=true` (jen tento handoff, `WORK_PROGRESS.md` a `.ai-state`).
 
-**Dávka 45 = 17.60.0**, commity `8713b81` + `54bc710` (oprava závorky) + záznamový commit.
-Inventura `UsbHidInventoryService.ReadRegistryPowerState` a mutace
-`UsbPowerMutationService.DisableDevicePowerSavingLocal` otevíraly `Device Parameters` plnou
-cestou od `HKLM` pro každý list, i když rodičovský `aKey` už držely. Teď jeden relativní
-segment. Měřeno bez zápisu (103 listů): 3,8 / 5,9 ms proti 2,9 / 3,8 ms = **1,35x až 1,55x**.
+**Dávka 46 = 17.61.0**, commit `d794cc9` (+ `53664a3`). `AudioEnhancementsTweakService.
+EnumerateEndpoints` otevíral `<id>\FxProperties` plnou cestou od `HKLM` a
+`RegistryBackupStore.RestoreOriginalKey` volal `GetValueNames()` dvakrát za sebou. Teď
+relativní otevření z drženého audio kořene a jedny pole jmen. Měřeno bez zápisu
+(14 endpointů): 0,56 / 1,14 ms proti 0,39 / 0,43 ms = méně volání, ne měřitelné zrychlení.
 Žádné nové ABI: crate 13.8.0, `spanky_native_version()=0x000D2D00`.
+
+**Dávka 45 = 17.60.0** (`8713b81` + `54bc710`): inventura i mutace USB otevírají
+`Device Parameters` z již drženého rodičovského handle (103 listů, 3,8 / 5,9 ms
+proti 2,9 / 3,8 ms = **1,35x až 1,55x**).
 
 **Měřicí doktrína (dávka 44, platí i dál):** A/B proti kódu, který aplikace volá.
 `SHAPE_NAMES` (managed enumeruje `GetValueNames()`) 9,0x = ANO; `SHAPE_DEEP` 1,1x,
 `SHAPE_CHILD` 0,3-0,7x a `SHAPE_MULTI` 0,4x (snapshot na 2-4 hodnoty) = NE. Read na handleu
 otevřené transakce a existence-only sondy zůstávají managed.
 
-Brána 17.60.0: `RELEASE_OK total=132,47s`, `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+Brána 17.61.0: `RELEASE_OK total=137,42s`, `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
 `RELEASE_READONLY_CORE_GATE verified=24/24`; CoreTests `116/116`, QualityTests `43/43`.
-Kompakt 46,91 MB, SHA `AD8919BE5F6B6CDB050CEBDB1CCE68A21080382F4FF2D717D1E80FE41A06650B`
-(přepočteno `hashlib`), instalace `--silent-install` přes UAC: `EXE_FILE=17.60.0.0`,
-`HKLM SpankyhoOptimizer = 17.60.0`, `Spanky.NativeCore.dll` v Program Files má shodný hash
+Kompakt 46,92 MB, SHA `ED9E269BEA5C5A1EE524462B55F20C6FE4DE56A74FD18CFA1375D196EAFB8806`
+(přepočteno `hashlib`), instalace `--silent-install` přes UAC: `EXE_FILE=17.61.0.0`,
+`HKLM SpankyhoOptimizer = 17.61.0`, `Spanky.NativeCore.dll` v Program Files má shodný hash
 jako `src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll` (`12683fa6f335aeb3…`).
-V bráně ne-fatální `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`) - hlásit, ne mlčet.
+V bráně nezávažná `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`) - hlásit, ne mlčet.
 
 - **EOL past (čerstvá):** po úpravě konce řádku v `UsbPowerMutationService.cs` jsem špatně
   spočítal bajty a do commitu `8713b81` se dostala duplicitní `}`. Vlastní build to neukázal,
@@ -31,7 +35,7 @@ V bráně ne-fatální `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=fa
 - Cizí dirty soubor: filtrovat celé hunky, ne `-U3`; blob skládat substitucí nad
   `git cat-file blob HEAD:<path>` / `git hash-object -w` + `git update-index --cacheinfo`.
   `git status --porcelain` zde lže (content filters) -> `git diff --numstat`.
-- `UsbHidInventoryService.cs` obsahuje cizí rozpracovanou konverzi WMI -> NativeCore; Commit
+- `UsbHidInventoryService.cs` obsahuje cizí rozpracovanou konverzi WMI -> NativeCore; commit
   obsahuje jen můj hunk, pracovní strom zůstal nedotčený.
 - Python zápis musí joinovat explicitně `\r\n`; Windows cesty v řetězci jen jako raw string.
 - Prázdný výstup nástroje není selhání; seznam cílů k úpravě je vždy výstup příkazu (`grep -rl`),
@@ -48,7 +52,8 @@ Cizí rozpracovaná práce (nestagetovat): `SystemRepairDiagnosticsService.cs`,
 `WindowsModernizerService.cs`, `WindowsModernizerService.Part03.cs`, `MainWindow.Startup.cs`,
 `UsbHidInventoryService.cs` (kromě mého hunku).
 
-**Další krok:** další čistě read-only kandidáti pro nativní bodové čtení nezbývají.
-Zbylé dvojnásobné enumerace `GetValueNames()` ve `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201`
-a `RegistryBackupStore.RestoreOriginalKey.cs:136/137` se dají spojit na jedno pole bez ABI;
-GTweak/Debloater jako celek má ale prioritou uživatel až úplně nakonec.
+**Další krok:** čisté read-only kandidáty pro nativní bodové čtení jsou vyčerpány
+(dávky 45/46 sjednaly i zbývající dvojí enumerace). Zůstává `GTweakPortCatalog.
+StoreUpdatesTransaction.cs:120/122,199/201` a GTweak/Debloater jako celek - ten má
+uživatelskou prioritou až úplně nakonec, takže další práce má smysl hledat v mutate
+cestách (kde už je NativeCore nasazen) a v nástrojových voláních, ne v novém ABI.

@@ -1,12 +1,24 @@
+## 17.62.0 - 22. 11. 2026, Dávka 46 vydána jako 17.61.0 a nasazena
+- Striktní brána: `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`, `COMPACT_INSTALLER_OK version=17.61.0
+  sizeMB=46,92`, `RELEASE_OK total=137,42s`. Opakovaná nezávažná `MSB3030` na
+  `SpankyhoOptimizer.Core.dll` v `runtime-host-publish` (`selfContainedBuilt=false`).
+- Instalátor ověřen před spuštěním i po něm:
+  `ED9E269BEA5C5A1EE524462B55F20C6FE4DE56A74FD18CFA1375D196EAFB8806`, na ploše 1 soubor.
+- Živý stav po `--silent-install`: `InstalledVersion 17.61.0.0`, `HKLM 17.61.0`,
+  nainstalovaná `Spanky.NativeCore.dll` se hash rovná zdrojové (`12683fa6f335aeb3…`).
+- Další kroky: čisté read-only kandidáty pro bodové čtení vyčerpány; zbývá jen GTweak
+  `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201` – ten má uživatel
+  prioritou až úplně nakonec.
+
+
 ## 17.61.0 - 22. 11. 2026, Dávka 46: audio z kořene, jednou enumerace při obnově
 - `AudioEnhancementsTweakService.EnumerateEndpoints` otevíral `…\<id>\FxProperties` plnou
   cestou od `HKLM` a `RegistryBackupStore.RestoreOriginalKey` volal `GetValueNames()`
   dvakrát za sebou. Nyní relativní otevření z drženého audio kořene a jedny pole jmen.
   Měřeno bez zápisu: 14 endpointů, 0,56 / 1,14 ms proti 0,39 / 0,43 ms – méně volání,
   ne měřitelné zrychlení aplikace. Core i app build bez chyb, `116/116`, `43/43`,
-  commit `d794cc9`. Zbylé dvojnásobné enumerace jsou jen v
-  `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201` – GTweak má uživatel
-  prioritou až úplně nakonec, další čistě read-only kandidáti pro bodové čtení nezbývají.
+  commit `d794cc9`.
 
 - **Dávka 45:** inventura i mutace USB otevírají `Device Parameters` z již drženého
   rodičovského handle místo plné cesty od `HKLM` (jeden segment místo čtyř).
@@ -49,13 +61,11 @@
   kód potřebující skutečný seznam jmen, existence-only sondy (0,8x) a
   `TweakEngine.DetectRegistryHive` s jedním handlem na skupinu cest.
 ## 17.57.0 - Dávka 42
-- `RegistryBackupStore` (tři místa), `TweakFactory.Dword`, `AdvancedCenterService`,
-  `MainWindow.SetStartupDelayAsync`, tři sondy `AudioEnhancementsTweakService` a Run
-  inventura: `AB_POINT reads=17700 nativeMs=262 managedMs=1431 5,5x` (tam managed
-  enumeruje jména, takže platí), `BACKUP values=354 differs=0`.
-- **Oprava dekodéru:** DWORD/QWORD se parsily signed, ale jádro píše neznaménkový text, takže
-  hodnota od 2^31 výš (`0xFFFFFFFF`) byla no-verdict a `Control Panel\Desktop` se nezrychlil
-  vůbec. Teď `uint`/`ulong` + `unchecked` cast, tedy tutý `Int32`/`Int64` co vrací `RegistryKey`.
+- Point-read do `RegistryBackupStore` (tři místa), `TweakFactory.Dword`,
+  `AdvancedCenterService`, `MainWindow.SetStartupDelayAsync` a sond audio inventury:
+  `AB_POINT reads=17700 nativeMs=262 managedMs=1431 5,5x`, `BACKUP values=354 differs=0`.
+- **Oprava dekodéru:** DWORD/QWORD se parsily signed, jádro ale píše neznaménkový
+  text, takže hodnota od 2^31 výš byla no-verdict. Nyní `uint`/`ulong` + `unchecked`.
 
 ## 17.56.0 - 41, 17.55.0 - 40 (`1f87ed5`), 17.54.0, 17.53.0 - 39 (`8684816`), 17.52.0 - 38
 (`3fa0449`), 17.51.0 - 37 (`48edec5`), 17.50.0 - 36 (`5531bfd`)
