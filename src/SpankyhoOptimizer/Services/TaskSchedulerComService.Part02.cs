@@ -71,12 +71,47 @@ internal static partial class TaskSchedulerComService
         return true;
     }
 
+    // Verdicts the native checked-enable batch writes, in the order the core
+    // documents them. Absence and refusal share one outcome here because both
+    // reached the caller as the HRESULT the scheduler returned.
+    private const int EnableApplied = 0;
+    private const int EnableAlready = 1;
+    private const int EnableUnconfirmed = 4;
+    private const int EnableCancelled = 5;
+    private const int EnableRollbackFailed = 6;
+
+    // The managed read-back failure the callers were built around, kept identical
+    // for the native verdict so no log line changes meaning.
+    private const string EnableNotConfirmedMessage = "Task Scheduler nepotvrdil požadovaný stav.";
+
+    // A native refusal carries only the HRESULT, so the message comes from the same
+    // source the runtime used when it raised the COM exception for that code.
+    private static string EnableFailureMessage(int code) =>
+        (Marshal.GetExceptionForHR(code) ??
+         new COMException("Task Scheduler úlohu nezměnil.", code)).Message;
+
     public static void SetEnabled(string path, bool enabled, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         // Final boundary: privileged callers must not bypass the same task
         // safety policy enforced by the GUI / inventory.
         TaskSchedulerService.EnsureTaskMutationAllowed(path, enabled);
+        // One typed connection reads the state, skips the write when the task
+        // already holds it, applies the change and reads it back on the same handle.
+        // The session below still runs whenever the core is absent, older than this
+        // batch or refuses to judge the name.
+        IReadOnlyList<(int Index, int Verdict, int Code)>? verdicts =
+            RustNativeCore.TrySetTaskEnabledBatchChecked([(path, enabled)], token);
+        if (verdicts is not null)
+        {
+            (int index, int verdict, int code) = verdicts[0];
+            if (verdict is EnableApplied or EnableAlready) return;
+            if (verdict == EnableUnconfirmed)
+                throw new InvalidOperationException(EnableNotConfirmedMessage);
+            if (verdict == EnableCancelled) throw new OperationCanceledException();
+            throw Marshal.GetExceptionForHR(code) ??
+                new COMException("Task Scheduler úlohu nezměnil.", code);
+        }
         using var session = TaskComSession.Open(path, out dynamic folder);
         object? taskObj = null;
         try
@@ -197,6 +232,30 @@ internal static partial class TaskSchedulerComService
         // changing the first task or even connecting to Schedule.Service.
         var approved = TaskSchedulerService.PrepareTaskMutationBatch(changes);
         if (approved.Length == 0) return Array.Empty<string>();
+        // The native batch holds one connection for the whole list, stops at the
+        // first item the scheduler refuses, reverses what it applied in reverse
+        // order and answers one verdict per event, so the error list below is the
+        // same text in the same order. A null answer leaves the managed loop, which
+        // also reproduces an unreachable scheduler.
+        IReadOnlyList<(int Index, int Verdict, int Code)>? verdicts =
+            RustNativeCore.TrySetTaskEnabledBatchChecked(approved, token);
+        if (verdicts is not null)
+        {
+            var nativeErrors = new List<string>();
+            foreach ((int index, int verdict, int code) in verdicts)
+            {
+                if (verdict is EnableApplied or EnableAlready) continue;
+                string path = approved[index].Path;
+                if (verdict == EnableCancelled) throw new OperationCanceledException();
+                string message = verdict == EnableUnconfirmed
+                    ? EnableNotConfirmedMessage
+                    : EnableFailureMessage(code);
+                nativeErrors.Add(verdict == EnableRollbackFailed
+                    ? "Task " + path + ": rollback selhal: " + message
+                    : "Task " + path + ": " + message);
+            }
+            return nativeErrors.ToArray();
+        }
         var errors = new List<string>();
         var changed = new List<(string Path, bool Original, bool Requested)>();
         object? serviceObj = null;

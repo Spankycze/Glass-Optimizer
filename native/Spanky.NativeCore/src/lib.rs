@@ -30,6 +30,7 @@ mod reg_values;
 mod tasks;
 mod ver_info;
 mod wmi_events;
+mod wua;
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -1291,7 +1292,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2A00
+    0x000D2C00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3006,6 +3007,51 @@ pub unsafe extern "C" fn spanky_set_task_enabled(name: *const u16, enabled: i32)
     tasks::set_enabled(name, enabled != 0)
 }
 
+/// Applies a batch of `Enabled` changes through one scheduler connection and
+/// answers what the managed enable loop would have done with each item.
+///
+/// `list` holds `units` UTF-16 units forming `count` NUL-terminated `/TN`-style
+/// paths and `wanted` `count` flags, nonzero enabling. `out` receives verdict
+/// rows of 12 bytes - a `u32` input index, a `u32` verdict (`0` applied, `1`
+/// already in the requested state and never written, `2` no such task, `3`
+/// refused, `4` written but not confirmed, `5` cancelled here, `6` a change the
+/// rollback could not re-open) and the `i32` scheduler HRESULT behind it - one
+/// row per input item up to the point the batch stopped, then one row per
+/// rollback refusal in the order the managed rollback loop would have reported
+/// them. `cancel` is null or an `i32` the caller sets to stop the batch.
+///
+/// Returns the row count, `87` for unusable arguments and `-1` when the
+/// scheduler was unreachable, so the caller runs its managed COM path and gets
+/// the exception that path raises.
+///
+/// # Safety
+/// `list` exposes `units` readable UTF-16 units, `wanted` `count` readable
+/// flags, `cancel` is null or one readable `i32` and `out` is writable for
+/// `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_set_task_enabled_checked(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    wanted: *const i32,
+    cancel: *const i32,
+    out: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if units < 0 || count < 0 {
+        return 87;
+    }
+    tasks::set_enabled_checked(
+        list,
+        units as usize,
+        count as usize,
+        wanted,
+        cancel,
+        out,
+        capacity,
+    )
+}
+
 /// Reads the runtime state of several scheduled tasks through one scheduler
 /// connection. `list` holds `units` UTF-16 units forming `count` NUL-terminated
 /// `/TN`-style names; `out` receives `count` rows of 24 bytes, each an `i32`
@@ -3104,6 +3150,27 @@ pub unsafe extern "C" fn spanky_get_task_xml_batch_utf16(
     tasks::xml_batch(list, units, count, out, capacity)
 }
 
+#[no_mangle]
+/// Reads the Windows Update driver list as UTF-8 TSV rows
+/// `TITLE\tCLASS\tMANUFACTURER\tVERDATE_OLE\n`; the last cell is `-` when the
+/// member threw or carried no value, otherwise the raw OLE date the caller
+/// converts and formats with the current culture. Pure read: nothing is
+/// downloaded, accepted, installed or hidden. `-1` means no verdict, so the
+/// managed late-bound query still answers.
+///
+/// # Safety
+/// `buffer` must be null when `capacity` is zero, or point to writable storage
+/// of at least `capacity` bytes for the duration of the call.
+pub unsafe extern "C" fn spanky_get_driver_updates_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    match wua::driver_updates_tsv() {
+        Some(output) => emit_cim_rows(output, buffer, capacity),
+        None => -1,
+    }
+}
+
 fn service_error_code(error: windows::core::Error) -> i32 {
     let code = error.code().0;
     if (code as u32) & 0xFFFF_0000 == 0x8007_0000 {
@@ -3190,31 +3257,6 @@ unsafe fn scm_open_service(
 
 /// Reads a service state using read-only SCM access.
 ///
-/// # Safety
-/// `name` must point to a valid NUL-terminated UTF-16 string and `state` to
-/// writable aligned `u32` storage for the duration of the call.
-#[no_mangle]
-pub unsafe extern "C" fn spanky_query_service_state(name: *const u16, state: *mut u32) -> i32 {
-    if name.is_null() || state.is_null() {
-        return 87;
-    }
-    let service =
-        match scm_open_service(name, windows::Win32::System::Services::SERVICE_QUERY_STATUS) {
-            Ok(handle) => handle,
-            Err(code) => return code,
-        };
-    let mut status = windows::Win32::System::Services::SERVICE_STATUS::default();
-    let result = windows::Win32::System::Services::QueryServiceStatus(service, &mut status);
-    let outcome = match result {
-        Ok(()) => {
-            *state = status.dwCurrentState.0;
-            0
-        }
-        Err(error) => service_error_code(error),
-    };
-    let _ = windows::Win32::System::Services::CloseServiceHandle(service);
-    outcome
-}
 
 /// Queries the Windows Service Control Manager for a service start type.
 ///
@@ -3295,76 +3337,6 @@ pub unsafe extern "C" fn spanky_query_service_start_type(
 
 /// Requests a service start-type change through the Windows SCM.
 ///
-/// # Safety
-/// `name` must be a valid NUL-terminated UTF-16 service name. If non-null,
-/// `error` must point to writable aligned `i32` storage for the call.
-#[no_mangle]
-pub unsafe extern "C" fn spanky_change_service_start_type(
-    name: *const u16,
-    start_type: u32,
-    error: *mut i32,
-) -> i32 {
-    if name.is_null() {
-        if !error.is_null() {
-            *error = 87;
-        }
-        return 0;
-    }
-    let manager = match windows::Win32::System::Services::OpenSCManagerW(
-        None,
-        None,
-        windows::Win32::System::Services::SC_MANAGER_CONNECT,
-    ) {
-        Ok(handle) => handle,
-        Err(e) => {
-            if !error.is_null() {
-                *error = service_error_code(e);
-            }
-            return 0;
-        }
-    };
-    let service = match windows::Win32::System::Services::OpenServiceW(
-        manager,
-        windows::core::PCWSTR(name),
-        windows::Win32::System::Services::SERVICE_CHANGE_CONFIG,
-    ) {
-        Ok(handle) => handle,
-        Err(e) => {
-            if !error.is_null() {
-                *error = service_error_code(e);
-            }
-            let _ = windows::Win32::System::Services::CloseServiceHandle(manager);
-            return 0;
-        }
-    };
-    let result = windows::Win32::System::Services::ChangeServiceConfigW(
-        service,
-        windows::Win32::System::Services::ENUM_SERVICE_TYPE(u32::MAX),
-        windows::Win32::System::Services::SERVICE_START_TYPE(start_type),
-        windows::Win32::System::Services::SERVICE_ERROR(u32::MAX),
-        windows::core::PCWSTR::null(),
-        windows::core::PCWSTR::null(),
-        None,
-        windows::core::PCWSTR::null(),
-        windows::core::PCWSTR::null(),
-        windows::core::PCWSTR::null(),
-        windows::core::PCWSTR::null(),
-    );
-    let error_code = result.err().map(service_error_code).unwrap_or(0);
-    let _ = windows::Win32::System::Services::CloseServiceHandle(service);
-    let _ = windows::Win32::System::Services::CloseServiceHandle(manager);
-    if error_code == 0 {
-        if !error.is_null() {
-            *error = 0;
-        }
-        1
-    } else {
-        if !error.is_null() {
-            *error = error_code;
-        }
-        0
-    }
-}
 
 // The managed RegistryKey owns this handle; borrowing it preserves its view and access rights.
 #[no_mangle]

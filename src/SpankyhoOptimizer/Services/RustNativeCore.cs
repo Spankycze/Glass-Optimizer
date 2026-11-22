@@ -346,6 +346,10 @@ public static partial class RustNativeCore
     private static extern int spanky_get_task_xml_batch_utf16(
         nint list, int units, int count, nint outBuffer, int capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_set_task_enabled_checked(
+        nint list, int units, int count, nint wanted, nint cancel, nint rows, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_query_service_start_type(string name, out uint startType, out int error);
 
@@ -409,6 +413,8 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_net_adapter_cim_utf8(string description, string name, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_system_restore_records_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_driver_updates_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_optional_feature_states_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3752,6 +3758,155 @@ public static partial class RustNativeCore
             if (rows != 0) Marshal.FreeHGlobal(rows);
             Marshal.FreeHGlobal(names);
         }
+    }
+
+    // The checked enable batch is the first native call that both writes a task
+    // state and reverses one it applied, so it carries its own floor.
+    private const uint TaskEnableBatchAbi = 0x000D2C00;
+    private const int TaskEnableRowBytes = 12;
+
+    /// <summary>
+    /// Applies a batch of <c>Enabled</c> changes through one scheduler connection and
+    /// answers what the managed enable loop does with each item: applied, already in
+    /// the requested state and therefore never written, absent, refused with its
+    /// HRESULT, written but not confirmed, cancelled at that item, or a change the
+    /// rollback could not re-open. Rows stop where the batch stopped and rollback
+    /// rows follow in the order the managed rollback loop reports them, so the caller
+    /// rebuilds its error list unchanged. A null answer is no verdict at all — an
+    /// older core, an unusable batch or a scheduler the native reader could not
+    /// reach — which leaves the managed COM path to raise its own exception.
+    /// </summary>
+    internal static IReadOnlyList<(int Index, int Verdict, int Code)>? TrySetTaskEnabledBatchChecked(
+        IReadOnlyList<(string Path, bool Enabled)> changes,
+        CancellationToken token)
+    {
+        if (!IsAvailable || Version < TaskEnableBatchAbi || changes is not { Count: > 0 } ||
+            changes.Count > 4096)
+            return null;
+
+        var encoded = new List<byte>();
+        var wanted = new int[changes.Count];
+        for (int index = 0; index < changes.Count; index++)
+        {
+            (string path, bool enabled) = changes[index];
+            if (string.IsNullOrEmpty(path) || path.Length > 260) return null;
+            encoded.AddRange(Encoding.Unicode.GetBytes(path + "\0"));
+            wanted[index] = enabled ? 1 : 0;
+        }
+        if (encoded.Count > 4096 * 261 * 2) return null;
+
+        byte[] names = encoded.ToArray();
+        var cancelBox = new int[1];
+        GCHandle namesHandle = GCHandle.Alloc(names, GCHandleType.Pinned);
+        GCHandle wantedHandle = GCHandle.Alloc(wanted, GCHandleType.Pinned);
+        GCHandle cancelHandle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        int capacity = changes.Count * TaskEnableRowBytes * 2;
+        nint rows = Marshal.AllocHGlobal(capacity);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            int written = spanky_set_task_enabled_checked(
+                namesHandle.AddrOfPinnedObject(), names.Length / 2, changes.Count,
+                wantedHandle.AddrOfPinnedObject(), cancelHandle.AddrOfPinnedObject(),
+                rows, (nuint)capacity);
+            // Zero rows cannot describe a batch, and a negative answer is either an
+            // argument the native side will not judge or an unreachable scheduler.
+            if (written <= 0) return null;
+            var verdicts = new List<(int, int, int)>(written);
+            for (int row = 0; row < written; row++)
+            {
+                nint at = rows + row * TaskEnableRowBytes;
+                verdicts.Add((
+                    Marshal.ReadInt32(at, 0),
+                    Marshal.ReadInt32(at, 4),
+                    Marshal.ReadInt32(at, 8)));
+            }
+            return verdicts;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        finally
+        {
+            registration.Dispose();
+            if (namesHandle.IsAllocated) namesHandle.Free();
+            if (wantedHandle.IsAllocated) wantedHandle.Free();
+            if (cancelHandle.IsAllocated) cancelHandle.Free();
+            Marshal.FreeHGlobal(rows);
+        }
+    }
+
+    // The driver list is the first Windows Update query in the native core, so it
+    // carries its own floor rather than raising an older one.
+    private const uint DriverUpdateAbi = 0x000D2B00;
+
+    // Read in ONE pass. The size-guess protocol the other row exports use would
+    // rerun a query that costs seconds here, so a buffer that is too small is
+    // refused instead of retried and the late-bound caller answers once.
+    private const int DriverUpdateBufferBytes = 256 * 1024;
+
+    /// <summary>
+    /// Reads the Windows Update driver list over one in-process session. The
+    /// managed query resolved `result.Updates.Count` through the binder in every
+    /// loop condition and dispatched each member per row; the driver fields are not
+    /// even reachable by name over `IDispatch`. The date is returned as the raw OLE
+    /// value because the late-bound property reached the caller as a `DateTime`
+    /// rendered with the current culture, and only the caller can reproduce that.
+    /// A null answer means no verdict, so the late-bound query still runs.
+    /// </summary>
+    internal static IReadOnlyList<(string Title, string DriverClass, string Manufacturer, double? VerDateOle)>?
+        TryGetDriverUpdates()
+    {
+        if (!IsAvailable || Version < DriverUpdateAbi) return null;
+        nint buffer = 0;
+        try
+        {
+            buffer = Marshal.AllocHGlobal(DriverUpdateBufferBytes);
+            nint written = spanky_get_driver_updates_utf8(buffer, DriverUpdateBufferBytes);
+            if (written < 0) return null;
+            if (written == 0) return Array.Empty<(string, string, string, double?)>();
+            byte[] bytes = new byte[(int)written];
+            Marshal.Copy(buffer, bytes, 0, bytes.Length);
+            return ParseDriverUpdates(Encoding.UTF8.GetString(bytes));
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        finally { if (buffer != 0) Marshal.FreeHGlobal(buffer); }
+    }
+
+    private static IReadOnlyList<(string Title, string DriverClass, string Manufacturer, double? VerDateOle)>?
+        ParseDriverUpdates(string text)
+    {
+        var rows = new List<(string, string, string, double?)>();
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] cells = line.TrimEnd('\r').Split('\t');
+            if (cells.Length != 4) return null;
+            string? title = DecodeCell(cells[0]);
+            string? driverClass = DecodeCell(cells[1]);
+            string? manufacturer = DecodeCell(cells[2]);
+            string? date = DecodeCell(cells[3]);
+            // Only the date distinguishes an unreadable member from an empty one.
+            if (title is null || driverClass is null || manufacturer is null) return null;
+            double? ole = null;
+            if (date is not null && !TryParseOleDate(date, out ole)) return null;
+            rows.Add((title, driverClass, manufacturer, ole));
+        }
+        return rows;
+    }
+
+    private static bool TryParseOleDate(string cell, out double? value)
+    {
+        value = null;
+        if (!double.TryParse(cell, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double parsed) ||
+                !double.IsFinite(parsed))
+            return false;
+        value = parsed;
+        return true;
     }
 
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query
