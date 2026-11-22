@@ -74,14 +74,25 @@ public static class GhostUsbService
     {
         try
         {
-            var result = await ProcessRunner.RunAsync("pnputil.exe", "/enum-devices /disconnected /class USB", TimeSpan.FromSeconds(30));
-            IReadOnlyList<string> data = !result.Success ? Array.Empty<string>() : Regex.Matches(result.StdOut, "(?:USB|HID)\\[^\r\n]+", RegexOptions.IgnoreCase)
-                .Select(x => x.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            IReadOnlyList<string>? native = RustNativeCore.TryGetDisconnectedDevices("USB");
+            IReadOnlyList<string> data = native ?? await ReadDisconnectedUsbFallbackAsync().ConfigureAwait(false);
             PersistentHardwareCacheService.WriteMachineStable(PersistentCacheKey, data.ToArray());
             lock (CacheLock) { _cache = data; _cacheAt = DateTime.UtcNow; _flight = null; }
             return data;
         }
         catch { lock (CacheLock) _flight = null; throw; }
+    }
+
+    // Fallback for a device without a native verdict. The command already
+    // restricts the class, and the instance path needs an escaped backslash
+    // before the character class: a single one escapes the bracket itself, so
+    // the previous pattern silently matched nothing.
+    private static async Task<IReadOnlyList<string>> ReadDisconnectedUsbFallbackAsync()
+    {
+        var result = await ProcessRunner.RunAsync("pnputil.exe", "/enum-devices /disconnected /class USB", TimeSpan.FromSeconds(30));
+        if (!result.Success) return Array.Empty<string>();
+        return Regex.Matches(result.StdOut, "(?:USB|HID)\\\\[^\r\n]+", RegexOptions.IgnoreCase)
+            .Select(x => x.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public static void InvalidateCache()
@@ -119,6 +130,11 @@ public static class GhostUsbService
 
     private static async Task<bool> IsCurrentlyDisconnectedAsync(string instanceId)
     {
+        // The removal guard must not depend on pnputil text at all when the
+        // native set is readable; unfiltered matches the /disconnected query.
+        IReadOnlyList<string>? native = RustNativeCore.TryGetDisconnectedDevices(null);
+        if (native != null)
+            return native.Any(id => string.Equals(id, instanceId, StringComparison.OrdinalIgnoreCase));
         var result = await ProcessRunner.RunAsync("pnputil.exe", "/enum-devices /disconnected", TimeSpan.FromSeconds(30));
         if (!result.Success) throw new InvalidOperationException("Fresh disconnected-device read-back selhal: " + (result.StdErr + result.StdOut).Trim());
         return Regex.Matches(result.StdOut, "Instance ID:\\s*(.+)", RegexOptions.IgnoreCase)

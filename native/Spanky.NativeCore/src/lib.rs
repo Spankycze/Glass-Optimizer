@@ -43,7 +43,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CM_DEVNODE_STATUS_FLAGS,
     CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED, HDEVINFO,
-    SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG,
+    SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG,
     SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::{
@@ -864,6 +864,86 @@ unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
     Some(output)
 }
 
+/// Collects the cleaned instance path of every device node in a SetupAPI set.
+unsafe fn collect_instance_paths(set: HDEVINFO, ids: &mut HashSet<String>) {
+    let mut buffer = vec![0u16; 1024];
+    let mut index = 0u32;
+    loop {
+        let mut data = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
+        if SetupDiEnumDeviceInfo(set, index, &mut data).is_err() {
+            break;
+        }
+        if SetupDiGetDeviceInstanceIdW(set, &data, Some(&mut buffer), None).is_ok() {
+            let end = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
+            ids.insert(clean_field(String::from_utf16_lossy(&buffer[..end])));
+        }
+        index += 1;
+    }
+}
+
+/// Enumerates the PnP devices the devnode tree still remembers but does not
+/// report as present, optionally limited to one SetupAPI class name. That is
+/// the read `pnputil /enum-devices /disconnected [/class X]` performs, which
+/// costs a process launch plus a second of text parsing on every call.
+///
+/// `None` means the walk could not be trusted. An empty list is a verdict only
+/// when both enumerations completed, because a shorter ghost list would hide
+/// devices the caller is about to remove.
+unsafe fn disconnected_devices(class: Option<&str>) -> Option<String> {
+    let guid = match class {
+        Some(name) => Some(class_guid(name)?),
+        None => None,
+    };
+    // A class GUID must not be combined with DIGCF_ALLCLASSES, and the walk
+    // deliberately omits DIGCF_DEVICE_INTERFACE so it yields devnodes rather
+    // than the interfaces of a devnode.
+    let (class_ptr, present_flags, all_flags) = match &guid {
+        Some(found) => (
+            Some(found as *const windows::core::GUID),
+            DIGCF_PRESENT,
+            SETUP_DI_GET_CLASS_DEVS_FLAGS(0),
+        ),
+        None => (None, DIGCF_PRESENT | DIGCF_ALLCLASSES, DIGCF_ALLCLASSES),
+    };
+    let Ok(present_set) = SetupDiGetClassDevsW(class_ptr, PCWSTR::null(), None, present_flags)
+    else {
+        return None;
+    };
+    let mut present_ids = HashSet::with_capacity(256);
+    collect_instance_paths(present_set, &mut present_ids);
+    let _ = SetupDiDestroyDeviceInfoList(present_set);
+
+    let Ok(all_set) = SetupDiGetClassDevsW(class_ptr, PCWSTR::null(), None, all_flags) else {
+        return None;
+    };
+    let mut output = String::with_capacity(8 * 1024);
+    let mut buffer = vec![0u16; 1024];
+    let mut index = 0u32;
+    loop {
+        let mut data = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
+        if SetupDiEnumDeviceInfo(all_set, index, &mut data).is_err() {
+            break;
+        }
+        if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut buffer), None).is_ok() {
+            let end = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
+            let instance = clean_field(String::from_utf16_lossy(&buffer[..end]));
+            if !present_ids.contains(&instance) {
+                output.push_str(&instance);
+                output.push('\n');
+            }
+        }
+        index += 1;
+    }
+    let _ = SetupDiDestroyDeviceInfoList(all_set);
+    Some(output)
+}
+
 /// Discovery read for a HID interface class: enumerates the present device
 /// interfaces, opens each with access 0 (metadata only, no report traffic) and
 /// keeps the first path whose vendor/product pair and report sizes match.
@@ -1211,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2300
+    0x000D2400
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5549,6 +5629,61 @@ pub unsafe extern "C" fn spanky_get_disconnected_usb_hid_utf8(
     capacity: usize,
 ) -> isize {
     let Some(text) = enumerate_disconnected_usb_hid() else {
+        return -1;
+    };
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Writes disconnected PnP instance paths as UTF-8, one path per line. An empty
+/// or null `class` walks every SetupAPI class; otherwise the class name (such
+/// as `USB`) selects the devices, which is what `pnputil /enum-devices
+/// /disconnected [/class X]` reports.
+///
+/// A negative return value reports the required capacity; `-1` means no
+/// verdict, so a caller must keep the result unknown rather than empty.
+///
+/// # Safety
+/// `class` must be null or a NUL-terminated UTF-16 string of at most 63 units.
+/// When `buffer` is non-null and `capacity` is nonzero, it must point to at
+/// least `capacity` writable bytes for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_disconnected_devices_utf8(
+    class: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    // A marshalled null arrives as an empty string, so an empty class means the
+    // unfiltered walk instead of a rejected argument.
+    let class = if class.is_null() {
+        String::new()
+    } else {
+        let mut length = 0usize;
+        while length <= 63 && *class.add(length) != 0 {
+            length += 1;
+        }
+        if length > 63 {
+            return -1;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(class, length))
+    };
+    let Some(text) = disconnected_devices(if class.is_empty() {
+        None
+    } else {
+        Some(class.as_str())
+    }) else {
         return -1;
     };
     let bytes = text.as_bytes();

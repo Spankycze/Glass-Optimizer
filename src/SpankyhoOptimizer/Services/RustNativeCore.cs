@@ -328,6 +328,10 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_disconnected_usb_hid_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_disconnected_devices_utf8(
+        string? deviceClass, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_remove_disconnected_usb_hid_device(string instanceId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3389,6 +3393,7 @@ public static partial class RustNativeCore
     private static int _mtuAdapterSnapshotHint = 16 * 1024;
     private static int _presentDevicesHint = 64 * 1024;
     private static int _disconnectedUsbHidHint = 8 * 1024;
+    private static int _disconnectedDevicesHint = 64 * 1024;
     private static int _driverInventoryHint = 128 * 1024;
     private static int _deviceInventoryHint = 8 * 1024;
     private static int _serviceRegistryHint = 4 * 1024;
@@ -4782,6 +4787,35 @@ public static partial class RustNativeCore
                 }
                 return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    // pnputil /enum-devices /disconnected costs a child process on every read
+    // and its text layout is locale dependent, so the filter parse can silently
+    // stop matching while the devices remain. One SetupAPI pass over the present
+    // and all-devnode sets answers the same question; null keeps the caller on
+    // the process fallback instead of inventing an empty device list.
+    internal static IReadOnlyList<string>? TryGetDisconnectedDevices(string? classFilter)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_get_disconnected_devices_utf8(classFilter, buffer, capacity),
+                    ref _disconnectedDevicesHint, 8 * 1024 * 1024, out byte[] bytes))
+                return null;
+            var result = new List<string>();
+            foreach (string raw in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string id = raw.TrimEnd('\r');
+                if (!id.Contains('\\') || id.Contains('\t') || id.Contains('\r') || id.Contains('\n')) return null;
+                result.Add(id);
+            }
+            return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
