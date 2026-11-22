@@ -1,51 +1,26 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 21. 11. 2026 ~23:30 (live gate, Spankyvole):
+Stav 22. 11. 2026 ~01:45 (live gate, Spankyvole):
 - **Zdroj 17.44.0**, **ověřené vydání 17.43.0**, **instalováno 17.43.0.0**
   (`VERIFIED_CHECKPOINT_DESKTOP_HASH`, `DesktopInstallerCount=1`,
-  `SourceHasUnreleasedChanges=true` = cyklový bump po bráně).
-- **Dávka 28 = vydání 17.43.0, zacommitováno lokálně `df0455a`:**
-  `StartupAndSystemServices.ReadKey` dělala dva openy a `GetValue` na každé jméno, i když
-  `RegEnumValueW` dá jméno, typ i data naráz. Nové `src/reg_values.rs` + `src/ver_info.rs`:
-  `spanky_read_registry_key_values_utf8(hive, view, subkey, buffer, capacity)` (řádky
-  `name\tkind\tdata` po jednom openu) a `spanky_get_version_info_utf8(path, buffer, capacity)`
-  (company/product/file, `version.dll`) na třech místech místo `FileVersionInfo.GetVersionInfo`.
-  **Na hranici, týž proces, tutáž Release:** devatenáct reálných klíčů **1,148 vs 3,047 ms (2,65x)**,
-  verze **2,115 vs 3,771 ms (1,78x)**, inventář nezměněn `apps=28 system=54 total=82`;
-  parita `ROWS checked=16 ok=16` proti `winreg` (obojí WOW64 view), sweep druhů 66/9/158/65/7/1.
-  Detaily měření i obou defektů jsou ve `WORK_PROGRESS.md`. Commit poprvé zahrnul **25 modulů
-  deklarovaných v `lib.rs`, které se nikdy neuložily** — HEAD se před tím nedal sestavit.
-- **Dva defekty chytil probe, ne kompilátor:** MULTI_SZ stíral reálný prázdný člen pairu
-  (`PendingFileRenameOperations`, 33 proti 34); `HARDWARE` hodnota deklarující `REG_DWORD` ale
-  enumerující se jako 1 bajt teď dostane **žádný verdikt** místo nula-padded čísla.
-- **Dvě fixnutí mimo původní rozsah, oba blokovaly bránu:** `spanky_get_named_process_aggregate_utf8`
-  změřilo snapshot a jednou ho naplnilo — pod churnem procesů naplnění řeklo „potřebuju víc" a vrátilo
-  `-1` → `Capture` selže zavřeno → **exit=72**. Teď opakuje na požadovanou velikost (4×, 16 MB):
-  **183/400 bez verdiktu → 1/400** pod `cmd.exe` churnem.
-  `spanky_try_read_ntfs_trim_state` považoval **neexistující** `NtfsDisableDeleteNotify` za
-  neměřitelné → po 24h exspiraci cache padl state-accuracy audit (`storage.trim`, **exit=51**).
-  Absentní hodnota = dokumentovaný default `0` = TRIM zapnuto; oracle
-  `fsutil behavior query DisableDeleteNotify` = `NTFS = 0`, export odpoví `enabled=1`.
-- Brána: `build-test.ps1 -Full -Force` → `BUILD_CHECKPOINT_OK kind=test-full built=17.43.0` (91,29 s),
-  CoreTests **116/116**, QualityTests **43/43**, `build-release.ps1` → `RELEASE_OK total=107,44s`,
-  `cargo fmt` + `cargo clippy --release` čisté. Installer SHA-256
-  `11AD5F387A22FED9AE1080EEC0D1044E979F747A3B588B295EB6342587F34C43`, `INSTALL_EXIT=0`,
-  `APP_VERSION=17.43.0.0`, HKLM `Glass Optimizer 17.43.0`, nainstalovaná
-  `Spanky.NativeCore.dll` `0D77070E7B1C4E8CC73C50F784574683AFF9E1441AD5C6CD3C26A792911FFA50` =
-  táž binárka proti níž běžel probe; **na nainstalované DLL ověřeno** `ABI 0x000D2200`,
-  33 řádků `NT CurrentVersion`, `winhttp.dll` → `Microsoft Corporation | 10.0.26100.10068`.
-- **Runtime ABI `0x000D2200`**, `RuntimePolicyAbi` zůstává `0x000D1900`; oba nové importy jsou
-  additivní → proti starší nainstalované DLL se app chová přesně jako dřív.
-- `--keyboard-activation-smoke` exit=81 a `--section-tab-smoke` exit=82 při plné bráně (cizí okno
-  sebere focus); `keyboard-activation-audit.ps1` → `KEYBOARD_ACTIVATION_AUDIT_OK`,
-  `section-tab-audit.ps1` → `SECTION_TAB_AUDIT_OK`, třetí průchod gate prošel celých 39 smokes.
-- **Další krok:** read-path má rezervu mimo přehled. Dávka C (mutace — `CreateRestorePoint`,
-  MMAgent, binding, registry put, pagefile `Put`) a úplně nakonec Debloater jen na výslovný pokyn.
-- **Dávka 29 změřena a zamítnuta (žádný kód v hlavně):** tree read
-  `spanky_read_registry_children_utf8` nad `...CurrentVersion\Uninstall` drží paritu
-  (`checked=7 bad=0` proti `winreg`), ale **C# A/B ve stejném buildu prohrál
-  4,335 ms managed vs 9,374 ms native (0,46x)** — source vráceny na `df0455a`, app DLL zase
-  `0D77070E…`, QualityTests 43/43, experiment uložen v `artifacts/.cache/b29_rejected_tree_read.patch`.
+  `SourceHasUnreleasedChanges=true`).
+- **Dávka 30 hotová v pracovním stromě:** inventura Task Scheduler v Rustu.
+  `src/tasks.rs` + `spanky_get_task_inventory_utf8(enrich, cancel, buffer, capacity)` vrátí celý
+  strom úloh jako řádky `path\tenabled\tstartup\tcommand` jedním průchodem; `Path`/`Enabled`/`Xml`
+  se čtou přes typované COM rozhraní místo `dynamic` (každá vlastnost stála binder lookup +
+  `GetIDsOfNames`) a kolekce se sbírají `IEnumVARIANT` po 64 položkách místo `Item(i)`.
+  **Parita `rows=188/188 mismatch=0`** v obou režimech; **A/B 1,134x / 1,082x** ve stejném buildu,
+  v aplikaci media `92 → 75 ms` a `172 → 127 ms` při 254 úlohách (`source=native`).
+  300 inventářů za sebou = working set +3 MB, `gc_after=0` → žádný únik COM referencí.
+  `TaskSchedulerComService.GetAll` je native-first, bez verdiktu fallbackuje na managed walk,
+  po zrušení už se nespouští. Dekód `<Command>` zůstal na jednom místě (`DecodeCommand`).
+- **Runtime ABI `0x000D2300`**, `RuntimePolicyAbi` zůstává `0x000D1900`; import je additivní →
+  proti starší nainstalované DLL se app chová přesně jako dřív.
+- **Dávka 29 změřena a zamítnuta (žádný kód v hlavně):** tree read drží paritu, ale C# A/B prohrál
+  4,335 vs 9,374 ms (0,46x); experiment v `artifacts/.cache/b29_rejected_tree_read.patch`.
+- **Další krok:** read-path bez známé rezervy — další smysluplný přesun je buď menší povrch, nebo
+  Dávka C (mutace: `CreateRestorePoint`, MMAgent, binding, registry put, pagefile `Put`), ta jen na
+  výslovný pokyn. Úplně nakonec Debloater.
 
 ## Trvalá pravidla a poučení
 - Před jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`; zdroj/vydání/instalace = tři různé fakta.

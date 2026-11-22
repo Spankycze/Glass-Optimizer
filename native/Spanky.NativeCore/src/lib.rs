@@ -27,6 +27,7 @@ mod net_tables;
 mod nvml;
 mod recommended;
 mod reg_values;
+mod tasks;
 mod ver_info;
 mod wmi_events;
 
@@ -1210,7 +1211,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2200
+    0x000D2300
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6143,6 +6144,44 @@ pub unsafe extern "C" fn spanky_read_registry_key_values_utf8(
     };
     let Some(rows) = reg_values::read_key_rows(base, view, &String::from_utf16_lossy(&units))
     else {
+        return -1;
+    };
+    let bytes = rows.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Reads the whole local Task Scheduler tree as `path\tenabled\tstartup\tcommand`
+/// rows in one pass.
+///
+/// `enrich` nonzero also fetches each task XML and reports whether the task has
+/// a boot or logon trigger plus the raw (still HTML-encoded) `<Command>` body;
+/// zero skips the XML entirely, which is what the periodic poll uses. The caller
+/// decodes and environment-expands the command so entity handling stays in one
+/// place. `cancel` is an optional pointer to an `i32` flag.
+///
+/// `-1` means no verdict, so the caller keeps its managed walk: a partial task
+/// list must never be published as the complete set.
+///
+/// # Safety
+/// `buffer` must be null or point to at least `capacity` writable bytes, and
+/// `cancel` must be null or point to a readable `i32` for the call duration.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_task_inventory_utf8(
+    enrich: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(rows) = tasks::read_inventory(enrich != 0, cancel) else {
         return -1;
     };
     let bytes = rows.as_bytes();
