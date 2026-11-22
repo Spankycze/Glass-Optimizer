@@ -76,4 +76,4 @@ internal static class UsbPowerMutationService
 
         return changed;
     }
-}}
+}
