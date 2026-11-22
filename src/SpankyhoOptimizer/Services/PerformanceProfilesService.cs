@@ -715,6 +715,8 @@ public static partial class PerformanceProfilesService
             throw new InvalidOperationException($"RegisterTask vrátil 0x{registerCode:X8}.");
 
         Exception? probeFailure = null;
+        string toggleEvidence = "toggle=skipped";
+        string principalEvidence = "systemPrincipal=not-run";
         try
         {
             if (!RustNativeCore.TryGetTaskState(TaskName, out bool registered, out bool enabled))
@@ -728,6 +730,57 @@ public static partial class PerformanceProfilesService
             if (viaCom.Enabled != enabled)
                 throw new InvalidOperationException(
                     $"Parita stavu úlohy se liší: native={enabled} COM={viaCom.Enabled}.");
+
+            // The guard task stays on schtasks: RegisterTask refuses a SYSTEM
+            // principal written by a non-SYSTEM author, so the power plan guard
+            // cannot be registered natively. Recorded, not asserted, because the
+            // same call run as SYSTEM is allowed and leaves a task to clean up.
+            const string PrincipalTaskName = "SpankyhoOptimizer-NativePrincipalProbe";
+            string systemXml = xml
+                .Replace("<UserId>" + sid + "</UserId>", "<UserId>S-1-5-18</UserId>")
+                .Replace("<LogonType>InteractiveToken</LogonType>", "<LogonType>ServiceAccount</LogonType>")
+                .Replace("<RunLevel>HighestAvailable</RunLevel>", "<RunLevel>Limited</RunLevel>");
+            bool asked = RustNativeCore.TryRegisterTaskFromXml(PrincipalTaskName, systemXml, out int principalCode);
+            if (asked && principalCode == 0)
+            {
+                RustNativeCore.TryDeleteTask(PrincipalTaskName, out int probeDeleteCode);
+                if (probeDeleteCode != 0)
+                    throw new InvalidOperationException(
+                        $"Sondovací SYSTEM úloha šla smazat jen s 0x{probeDeleteCode:X8}.");
+            }
+            principalEvidence = asked
+                ? $"systemPrincipal=0x{(uint)principalCode:X8}" + (principalCode == 0 ? " cleaned=ok" : " refused")
+                : "systemPrincipal=no-native";
+
+            // SetEnabled is the same scheduler property schtasks /Change writes, so
+            // the native write must show up in both readers and the tool must still
+            // be able to hand the task back. Timed in one process, one build.
+            var nativeWatch = System.Diagnostics.Stopwatch.StartNew();
+            if (!RustNativeCore.TrySetTaskEnabled(TaskName, false, out int disableCode) || disableCode != 0)
+                throw new InvalidOperationException($"SetEnabled(false) vrátil 0x{disableCode:X8}.");
+            nativeWatch.Stop();
+            if (!RustNativeCore.TryGetTaskState(TaskName, out _, out bool afterNativeDisable) ||
+                afterNativeDisable)
+                throw new InvalidOperationException("Native zakázání se neodrazilo ve stavu úlohy.");
+            TaskRuntimeState comAfterDisable = await Task.Run(
+                () => TaskSchedulerComService.GetRuntimeState(TaskName, CancellationToken.None))
+                .ConfigureAwait(false);
+            if (comAfterDisable.Enabled)
+                throw new InvalidOperationException("COM vidí úlohu povolenou po native zákazu.");
+
+            var toolWatch = System.Diagnostics.Stopwatch.StartNew();
+            var toolEnable = await ProcessRunner.RunAsync(
+                "schtasks.exe", $"/Change /TN \"{TaskName}\" /Enable",
+                TimeSpan.FromSeconds(20), CancellationToken.None).ConfigureAwait(false);
+            toolWatch.Stop();
+            if (!toolEnable.Success)
+                throw new InvalidOperationException("schtasks /Change /Enable selhal: " +
+                    (toolEnable.StdErr + toolEnable.StdOut).Trim());
+            if (!RustNativeCore.TryGetTaskState(TaskName, out _, out bool afterToolEnable) ||
+                !afterToolEnable)
+                throw new InvalidOperationException("Nástrojové povolení se neodrazilo ve stavu úlohy.");
+            toggleEvidence =
+                $"toggle nativeMs={nativeWatch.ElapsedMilliseconds} toolMs={toolWatch.ElapsedMilliseconds}";
         }
         catch (Exception ex) { probeFailure = ex; }
 
@@ -739,7 +792,8 @@ public static partial class PerformanceProfilesService
         if (probeFailure is not null) throw probeFailure;
         if (cleanupError is not null) throw new InvalidOperationException(cleanupError);
 
-        LogService.Info("tasks", $"NATIVE_TASK_MUTATION_SMOKE register=0x{registerCode:X8} parity=com read-back=ok deleted=ok");
+        LogService.Info("tasks",
+            $"NATIVE_TASK_MUTATION_SMOKE register=0x{registerCode:X8} parity=com read-back=ok {principalEvidence} {toggleEvidence} deleted=ok");
     }
 
     private static async Task VerifyPowerValueFallbackAsync(

@@ -332,6 +332,9 @@ public static partial class RustNativeCore
     private static extern int spanky_get_task_state(string name);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_set_task_enabled(string name, int enabled);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_change_service_start_type(string name, uint startType, out int error);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
@@ -3498,6 +3501,28 @@ public static partial class RustNativeCore
         registered = (flags & 1) != 0;
         enabled = (flags & 2) != 0;
         return true;
+    }
+
+    // Arrived alone, after the rest of the mutating set, so it carries its own
+    // floor instead of raising MutationAbi and disabling those older calls
+    // against the library that shipped with them.
+    private const uint TaskEnableAbi = 0x000D2700;
+
+    /// Enables or disables one scheduled task through the same scheduler property
+    /// `schtasks /Change /Enable` writes. `code` is the HRESULT, with
+    /// `SCHED_E_NOT_FOUND` reported as a refusal rather than success.
+    public static bool TrySetTaskEnabled(string name, bool enabled, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < TaskEnableAbi || string.IsNullOrWhiteSpace(name)) return false;
+        try
+        {
+            code = spanky_set_task_enabled(name, enabled ? 1 : 0);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query

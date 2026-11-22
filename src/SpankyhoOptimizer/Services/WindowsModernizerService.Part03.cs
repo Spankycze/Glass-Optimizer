@@ -317,6 +317,25 @@ public static partial class WindowsModernizerService
         }
         catch { return null; }
     }
+    // One vendor task toggle used to cost one schtasks process, and a single
+    // restore issues two of them. The scheduler property behind /Change is one COM
+    // write, so it goes first; the read-back is the same TaskCache file the app
+    // already trusts, and a refusal leaves the tool path untouched.
+    private static async Task SetTaskEnabledAsync(string taskName, bool enabled, CancellationToken token)
+    {
+        if (RustNativeCore.TrySetTaskEnabled(taskName, enabled, out int code) && code == 0 &&
+            ReadTaskEnabledState(taskName) == enabled)
+            return;
+        await RunAsync("schtasks.exe",
+            $"/Change /TN \"{taskName}\" /{(enabled ? "Enable" : "Disable")}", token, true);
+    }
+
+    private static async Task DeleteTaskAsync(string taskName, CancellationToken token)
+    {
+        if (RustNativeCore.TryDeleteTask(taskName, out int code) && code == 0 && !TaskExists(taskName))
+            return;
+        await RunAsync("schtasks.exe", $"/Delete /TN \"{taskName}\" /F", token, ignoreExit: true);
+    }
 
     private static string QueryServiceStartMode(string s)
     {

@@ -11,12 +11,13 @@
 //! The inventory path writes nothing: only `Connect`, `GetFolder`, `GetTasks`,
 //! `GetFolders`, enumeration, `Path`, `Enabled` and `Xml` are called. The entry
 //! points below reach the same scheduler through the interfaces `schtasks.exe`
-//! uses, so registering, removing and reading back a task no longer needs a
-//! process, and a refused call carries an HRESULT instead of an exit code.
+//! uses, so registering, removing, enabling and reading back a task no longer
+//! needs a process, and a refused call carries an HRESULT instead of an exit code.
 
 use std::fmt::Write as _;
 
 use windows::core::{BSTR, Interface};
+use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CoCreateInstance, CLSIDFromProgID, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Ole::IEnumVARIANT;
 use windows::Win32::System::TaskScheduler::{
@@ -415,5 +416,27 @@ pub unsafe fn state(name: *const u16) -> Option<i32> {
         Err(error) if error.code().0 == SCHED_E_NOT_FOUND => Some(0),
         Err(_) => None,
     }
+}
+
+/// Enables or disables one task, which is what `schtasks /Change /TN <name>
+/// /Enable` and `/Disable` do: `IRegisteredTask::SetEnabled` is the same vtable
+/// slot, so no definition is rewritten and the principal, triggers and actions
+/// keep the bytes the scheduler already stored.
+///
+/// Unlike [`delete`], a name the scheduler never registered is reported as
+/// `SCHED_E_NOT_FOUND` rather than folded into success: the callers back this
+/// write with a state read, and an absent task is not the state they asked for.
+/// The write is still idempotent - enabling an enabled task answers `0`.
+pub unsafe fn set_enabled(name: *const u16, enabled: bool) -> i32 {
+    let Some(name) = crate::read_bounded_utf16(name, 260) else {
+        return 87;
+    };
+    let Some((folder_path, leaf)) = split_name(&name) else {
+        return 87;
+    };
+    with_folder(folder_path, |folder| unsafe {
+        let task = folder.GetTask(&BSTR::from(leaf))?;
+        task.SetEnabled(if enabled { VARIANT_TRUE } else { VARIANT_FALSE })
+    })
 }
 

@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2600
+    0x000D2700
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2989,6 +2989,21 @@ pub unsafe extern "C" fn spanky_delete_task(name: *const u16) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn spanky_get_task_state(name: *const u16) -> i32 {
     tasks::state(name).unwrap_or(-1)
+}
+
+/// Enables or disables a scheduled task, the equivalent of
+/// `schtasks /Change /TN <name> /Enable` or `/Disable`. `enabled` is a plain
+/// flag - zero disables, anything else enables - so the bridge needs no
+/// `VARIANT_BOOL` marshalling. Returns `0` when the task accepted the state,
+/// `87` for unusable arguments and the HRESULT otherwise, including
+/// `SCHED_E_NOT_FOUND` (`0x80070490`) for a name the scheduler never registered -
+/// unlike removal, absence is not success here.
+///
+/// # Safety
+/// `name` must be a null-terminated UTF-16 string readable for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_set_task_enabled(name: *const u16, enabled: i32) -> i32 {
+    tasks::set_enabled(name, enabled != 0)
 }
 
 fn service_error_code(error: windows::core::Error) -> i32 {

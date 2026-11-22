@@ -2,7 +2,10 @@
 
 ## 17.49.0
 
-- Otevřen další vývojový cyklus po ověření 17.48.0; zatím žádné uzamčené změny.
+- Přepínač naplánované úlohy už není proces. `IRegisteredTask::SetEnabled` je tentýž vtable slot, který zapisuje `schtasks /Change /Enable` i `/Disable`, takže k němu stačí rukojeť získaná jménem. Nový export `spanky_set_task_enabled` nastoupil nad ABI `0x000D2700`; `MutationAbi` zůstává `0x000D2600`, aby nová konstanta nevypnula cesty, které už starší instalované jádro umí. Spolu s dříve vydanými `spanky_delete_task` a `spanky_get_task_state` zasazuje pět míst ve `WindowsModernizerService` - dva `schtasks /Delete /F` a tři `/Change`. Každé drží ten samý důkaz, který aplikace považuje za platný: po native zápisu se stav přečte ze TaskCache a teprve nesedí-li, běží dál nástroj, takže fallback platí i tam, kde úlohu přečíst nelze.
+- Měřeno elevovaně ve stejném procesu a buildu: `NATIVE_TASK_MUTATION_SMOKE register=0x00000000 parity=com read-back=ok systemPrincipal=0x80041318 refused toggle nativeMs=3 toolMs=27 deleted=ok`. Přepnutí úlohy stojí tři milisekundy místo sedmadvaceti, což je ušetřený spawn i s rozehřátím `ntdll`; jedna obnova vydavatele přepíná až dvě úlohy a maže dvě. Stroj zůstal stejný: oba ověřovací názvy `schtasks /Query` hlásí „nelze nalézt“ a `powercfg /list` neobsahuje ověřovací plán.
+- Sonda principála ukázala, proč power guard zůstává u `schtasks`: `RegisterTask` s principálem `ServiceAccount` (SID `S-1-5-18`) od ne-SYSTEM autora vrací `0x80041318`, tedy přesně tu definici, kterou guard potřebuje. Nativní cesta by ji musela sestavit jinak než nástroj, a to by nebyla parita - `PowerPlanGuardService` ani `StageRunEntryAsync` se nemění a `BuildGuardScript` zůstává beze změny. Ze stejného důvodu se nepřeneslo odstranění zařízení z `pnputil /remove-device`: je nevratné, a nemůže se tedy doložit idempotentním zápisem, kterým prošly ostatní mutace.
+- Žádné nové diagnostické UI, žádný testovací soubor ani případ; allowlist 9/116 CoreTests a 43/43 QualityTests beze změny.
 
 ## 17.48.0
 

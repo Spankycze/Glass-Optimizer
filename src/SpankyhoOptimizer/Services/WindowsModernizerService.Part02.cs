@@ -216,7 +216,7 @@ public static partial class WindowsModernizerService
         BackupReg("startup.delay", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec");
         SetDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", 0);
         await StageRunEntryAsync("Battle.net", "WindowsModernizer - Battle.net delayed", 20, token);
-        await RunAsync("schtasks.exe", "/Delete /TN \"WindowsModernizer - Spotify delayed\" /F", token, ignoreExit:true);
+        await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
         InvalidateAdaptiveScanCache();
     }
 
@@ -232,7 +232,7 @@ public static partial class WindowsModernizerService
             var localBackup = LoadBackup();
             foreach (var pair in new[]{("Battle.net","WindowsModernizer - Battle.net delayed")})
             {
-                await RunAsync("schtasks.exe", $"/Delete /TN \"{pair.Item2}\" /F", token, ignoreExit:true);
+                await DeleteTaskAsync(pair.Item2, token);
                 if (localBackup.Values.TryGetValue("run."+pair.Item1, out var cmd))
                 {
                     using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -322,7 +322,7 @@ public static partial class WindowsModernizerService
         bool? p508Enabled = ReadTaskEnabledState(@"\ASUS\P508PowerAgent_sdk");
         BackupSimple("task.P508PowerAgent_sdk", TaskExists(@"\ASUS\P508PowerAgent_sdk") ? "1":"0");
         BackupSimple("task.P508PowerAgent_sdk.enabled", p508Enabled.HasValue ? (p508Enabled.Value ? "1" : "0") : null);
-        await RunAsync("schtasks.exe", "/Change /TN \"\\ASUS\\P508PowerAgent_sdk\" /Disable", token, true);
+        await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", false, token);
         InvalidateAdaptiveScanCache();
     }
 
@@ -345,9 +345,9 @@ public static partial class WindowsModernizerService
                 if (localBackup.Values.TryGetValue("svc."+s, out var m) && !string.IsNullOrWhiteSpace(m))
                     await SetServiceStartModeNativeAsync(s, ScMode(m), token);
             if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk.enabled", out var enabledBackup) && enabledBackup != null)
-                await RunAsync("schtasks.exe", $"/Change /TN \"\\ASUS\\P508PowerAgent_sdk\" /{(enabledBackup=="1" ? "Enable" : "Disable")}", token, true);
+                await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", enabledBackup == "1", token);
             else if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk", out var was) && was=="1")
-                await RunAsync("schtasks.exe", "/Change /TN \"\\ASUS\\P508PowerAgent_sdk\" /Enable", token, true);
+                await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", true, token);
         }
 
         InvalidateAdaptiveScanCache();
