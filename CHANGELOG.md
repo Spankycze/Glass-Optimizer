@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.49.0
+
+- Otevřen další vývojový cyklus po ověření 17.48.0; zatím žádné uzamčené změny.
+
 ## 17.48.0
 
 - Zasahování do power plánu, resolver cache a naplánovaných úloh už není závislé na spawnutém procesu. Sedm exportů nad novým ABI `0x000D2600` (`RuntimePolicyAbi` zůstává `0x000D1900`): `spanky_write_ac_power_value_index`, `spanky_duplicate_power_scheme`, `spanky_delete_power_scheme`, `spanky_flush_dns_cache`, `spanky_register_task_from_xml`, `spanky_delete_task` a `spanky_get_task_state`. Most `RustNativeCore` je všechny váže na `MutationAbi`, takže proti starší instalované knihovně se chovají jako neznamení a volající běží po staru. Napojeno je devět míst: aplikační smyčka `PerformanceProfilesService` (zápis, duplicata Balanced, aktivace, rollback i úklid duplicátů), `WindowsActions.SetUsbSelectiveSuspendAsync` a `SetCurrentPowerOptionAsync`, `AdaptivePowerRuntimeService.SetVerifiedPowerAsync` s refresh lambda, obě místa `DnsProfileService` a `SystemRepairDiagnosticsService.FlushNetworkLocalAsync` pro `ipconfig /flushdns`, registrace a úklid úlohy agenta v `FanProfileService` a read-only sonda `TaskSchedulerComService.GetEnabled`. `powercfg.exe`, `ipconfig.exe` i `schtasks.exe` zůstávají jako fallback při zamítnutí, na starší knihovně i při nenulovém HRESULT.
