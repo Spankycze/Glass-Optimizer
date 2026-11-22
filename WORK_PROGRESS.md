@@ -1,50 +1,31 @@
-## 17.62.0 - 22. 11. 2026, Dávka 46 vydána jako 17.61.0 a nasazena
-- Striktní brána: `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
-  `RELEASE_READONLY_CORE_GATE verified=24/24`, `COMPACT_INSTALLER_OK version=17.61.0
-  sizeMB=46,92`, `RELEASE_OK total=137,42s`. Opakovaná nezávažná `MSB3030` na
-  `SpankyhoOptimizer.Core.dll` v `runtime-host-publish` (`selfContainedBuilt=false`).
-- Instalátor ověřen před spuštěním i po něm:
-  `ED9E269BEA5C5A1EE524462B55F20C6FE4DE56A74FD18CFA1375D196EAFB8806`, na ploše 1 soubor.
-- Živý stav po `--silent-install`: `InstalledVersion 17.61.0.0`, `HKLM 17.61.0`,
-  nainstalovaná `Spanky.NativeCore.dll` se hash rovná zdrojové (`12683fa6f335aeb3…`).
-- Další kroky: čisté read-only kandidáty pro bodové čtení vyčerpány; zbývá jen GTweak
-  `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201` – ten má uživatel
-  prioritou až úplně nakonec.
-
+## 17.63.0 - 22. 11. 2026, Dávka 47: Store bodové čtení; 17.62.0 vydáno a nasazeno
+- `GTweakPortCatalog.StoreUpdatesTransaction` volal nad otevřeným klíčem
+  `GetValueNames()` (dvakrát za sebou v detekci), `GetValueKind()` a `GetValue()` –
+  4 až 5 volání na jednu hodnotu. `InspectStoreOriginal` i
+  `DetectStoreUpdatesDisabledAsync` teď berou existenci, typ i data z
+  `RustNativeCore.TryReadRegistryValue`; kontrola před smazáním klíče si vystačí s
+  jednou enumerací. Chování se nemění: absenci klíče export neohlásí a volající padá
+  zpět na managed cestu. Ověřeno syrovými odpověďmi (`EnableLUA` -> `DWord=1`,
+  `ProductName` -> `String=…`, chybějící hodnota -> `-`, chybějící klíč -> bez
+  verdiktu). Bez nového ABI a bez měřeného zrychlení – šlo o méně volání.
+- Brána 17.62.0: `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`, `RELEASE_OK total=136,81s`, kompakt
+  46,92 MB SHA `DF987BC151D97C766524706C6BAF6012A827D74E9D5897C2E90BB41F53F878C1`
+  přepočten `hashlib`; po `--silent-install` `InstalledVersion 17.62.0.0`,
+  `HKLM 17.62.0`, nainstalovaná DLL se hash rovná zdrojové. `MSB3030` potvrzeno
+  jako nezávažné (`runtime-host-publish`, `selfContainedBuilt=false`).
+- Další krok: mimo GTweak/Debloater funkční plochu nezbývají read-only kandidáti,
+  zbylá volání externích nástrojů jsou native-first fallbacky.
 
 ## 17.61.0 - 22. 11. 2026, Dávka 46: audio z kořene, jednou enumerace při obnově
-- `AudioEnhancementsTweakService.EnumerateEndpoints` otevíral `…\<id>\FxProperties` plnou
-  cestou od `HKLM` a `RegistryBackupStore.RestoreOriginalKey` volal `GetValueNames()`
-  dvakrát za sebou. Nyní relativní otevření z drženého audio kořene a jedny pole jmen.
-  Měřeno bez zápisu: 14 endpointů, 0,56 / 1,14 ms proti 0,39 / 0,43 ms – méně volání,
-  ne měřitelné zrychlení aplikace. Core i app build bez chyb, `116/116`, `43/43`,
-  commit `d794cc9`.
+- `AudioEnhancementsTweakService.EnumerateEndpoints` otevíral `<id>\FxProperties` plnou
+  cestou od `HKLM` a `RegistryBackupStore.RestoreOriginalKey` enumeroval dvakrát za
+  sebou. Teď relativní otevření z držení kořene a jedny pole jmen (14 endpointů,
+  0,56 / 1,14 ms -> 0,39 / 0,43 ms = méně volání, ne měřitelné zrychlení), commit
+  `d794cc9`; brána 137,42 s, SHA
+  `ED9E269BEA5C5A1EE524462B55F20C6FE4DE56A74FD18CFA1375D196EAFB8806`,
+  `InstalledVersion 17.61.0.0`, `HKLM 17.61.0`.
 
-- **Dávka 45:** inventura i mutace USB otevírají `Device Parameters` z již drženého
-  rodičovského handle místo plné cesty od `HKLM` (jeden segment místo čtyř).
-  Měřeno bez zápisu: 103 listů, plná cesta 3,8 / 5,9 ms proti 2,9 / 3,8 ms =
-  **1,35x až 1,55x** na průchod. Sémantika ověřena zvlášť: writable otevření z read-only
-  parent handle se chová stejně jako plná cesta (HKCU `Explorer\Advanced` obě platné,
-  HKLM `Class\{4d36e968-…}\0001` bez elevace obě selžou), chybějící cesta vrací `null`.
-- **Žádné nové ABI** (crate 13.8.0, `spanky_native_version()=0x000D2D00`). Nativní bodové
-  čtení se do tohoto tvaru nedává: „otevřít a přečíst tři hodnoty“ je změřeno na 0,4x.
-- Commity `8713b81` + `54bc710`: první obsahoval duplicitní závorku na konci
-  `UsbPowerMutationService.cs` – při zachování CRLF konce řádku jsem špatně spočítal
-  bajty. Odhalila to až striktní brána (CS1022 přes `SpankyhoOptimizer.Core`), vlastní
-  build před tím běžel po starém. Druhý commit závorku odstraňuje a brána prošla.
-  Lekce: po jakékoli úpravě EOL ověřit `git diff --numstat` a kompilaci před commitem.
-- Cizí práce zůstala venku: `UsbHidInventoryService.cs` má v pracovním stromě konverzi
-  WMI -> NativeCore, do indexu se dostal jen můj hunk (blob z HEAD + substituce,
-  `git hash-object -w` + `git update-index --cacheinfo`).
-- **Release 17.60.0:** brána `RELEASE_OK total=132,47s`,
-  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `RELEASE_READONLY_CORE_GATE verified=24/24`;
-  kompakt 46,91 MB SHA `AD8919BE5F6B6CDB050CEBDB1CCE68A21080382F4FF2D717D1E80FE41A06650B`
-  (přepočteno `hashlib`, shoda). Instalováno tichým režimem: `EXE_FILE=17.60.0.0`,
-  `HKLM=17.60.0`, `Spanky.NativeCore.dll` v Program Files má tatéž hash jako
-  `src/…/Native/` (`12683FA6…`), na ploše zůstal jeden installer.
-  V bráně potřetí ne-fatální `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`).
-- Ověřeno: CoreTests `116/116`, QualityTests `43/43`. Žádný nový test, žádné diagnostické UI,
-  žádná živá změna nastavení Windows, čtyři `Never` v power plánu nedotčeny.
 ## 17.59.0 - 22. 11. 2026, Dávka 44: korekce dávky 43 podle produkčního měření
 - Harness dávky 43 balil každé managed čtení do sondy `GetValueNames()`, což produkce
   u těchto míst nedělá. Přeměřeno skutečnými tvary: `SHAPE_NAMES 9,0x`,
