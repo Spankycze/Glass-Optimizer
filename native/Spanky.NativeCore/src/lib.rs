@@ -2087,6 +2087,8 @@ static DISK_PDH: std::sync::OnceLock<std::sync::Mutex<Option<DiskPdhState>>> =
 struct GpuPdhState {
     query: PDH_HQUERY,
     counter: PDH_HCOUNTER,
+    /// Reused across samples; the array only ever grows to the widest row set.
+    buffer: Vec<u8>,
 }
 
 unsafe impl Send for GpuPdhState {}
@@ -2198,6 +2200,24 @@ pub extern "C" fn spanky_dispose_disk_pdh() {
     }
 }
 
+/// Case-insensitive ASCII substring search over a UTF-16 slice.
+///
+/// The GPU engine filter runs once per PDH row on every sample, and the row
+/// names are ASCII; folding into a `String` per row allocated three buffers
+/// where a comparison needs none. A non-ASCII unit maps to a byte no needle
+/// can contain, so it can never produce a false match.
+fn utf16_contains_ascii(haystack: &[u16], needle: &[u8]) -> bool {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return false;
+    }
+    haystack.windows(needle.len()).any(|window| {
+        window
+            .iter()
+            .zip(needle)
+            .all(|(unit, byte)| u8::try_from(*unit).unwrap_or(0xff).to_ascii_lowercase() == *byte)
+    })
+}
+
 /// Reads the highest valid GPU engine utilization from one persistent PDH query.
 /// Only 3D and Compute engines are included, matching the managed provider.
 /// Returns 1 when a sample is available and 0 otherwise.
@@ -2227,9 +2247,13 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
             let _ = PdhCloseQuery(query);
             return 0;
         }
-        *state_guard = Some(GpuPdhState { query, counter });
+        *state_guard = Some(GpuPdhState {
+            query,
+            counter,
+            buffer: Vec::new(),
+        });
     }
-    let Some(state) = state_guard.as_ref() else {
+    let Some(state) = state_guard.as_mut() else {
         return 0;
     };
     if PdhCollectQueryData(state.query) != PDH_SUCCESS {
@@ -2246,14 +2270,19 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
     {
         return 0;
     }
-    let mut buffer = vec![0u8; bytes as usize];
+    state.buffer.resize(bytes as usize, 0);
     let mut available = bytes;
     if PdhGetFormattedCounterArrayW(
         state.counter,
         PDH_FMT_DOUBLE,
         &mut available,
         &mut count,
-        Some(buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>()),
+        Some(
+            state
+                .buffer
+                .as_mut_ptr()
+                .cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
+        ),
     ) != PDH_SUCCESS
     {
         return 0;
@@ -2263,7 +2292,7 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
         return 0;
     }
     let items = std::slice::from_raw_parts(
-        buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
+        state.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
         count as usize,
     );
     let mut best: Option<f64> = None;
@@ -2279,9 +2308,9 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
         if item.szName.0.is_null() || length >= 1024 {
             continue;
         }
-        let name = String::from_utf16_lossy(std::slice::from_raw_parts(item.szName.0, length));
-        if !name.to_ascii_lowercase().contains("engtype_3d")
-            && !name.to_ascii_lowercase().contains("engtype_compute")
+        let units = std::slice::from_raw_parts(item.szName.0, length);
+        if !utf16_contains_ascii(units, b"engtype_3d")
+            && !utf16_contains_ascii(units, b"engtype_compute")
         {
             continue;
         }
@@ -3233,9 +3262,6 @@ unsafe fn scm_open_service(
     Err(SCM_HANDLE_REJECTED)
 }
 
-/// Reads a service state using read-only SCM access.
-///
-
 /// Queries the Windows Service Control Manager for a service start type.
 ///
 /// # Safety
@@ -3312,9 +3338,6 @@ pub unsafe extern "C" fn spanky_query_service_start_type(
         0
     }
 }
-
-/// Requests a service start-type change through the Windows SCM.
-///
 
 // The managed RegistryKey owns this handle; borrowing it preserves its view and access rights.
 #[no_mangle]
@@ -5093,6 +5116,8 @@ pub unsafe extern "C" fn spanky_try_set_interface_mtu(
 /// `include_counters` controls whether the per-process counters are queried; the
 /// fields remain present and are zero when it is false. Mode 5 additionally
 /// emits private bytes and omits entries whose CPU or private counter is unreadable.
+/// Mode 6 has mode 3's record shape but skips the system-wide thread enumeration,
+/// so its thread-count field is always zero.
 ///
 /// # Safety
 /// `buffer` must be null for a size query, or point to `capacity` writable bytes.
@@ -5110,12 +5135,15 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
         return -1;
     };
     let system_working_sets =
-        if include_counters == 2 || include_counters == 3 || include_counters == 4 {
+        if include_counters == 2 || include_counters == 3 || include_counters == 4
+            || include_counters == 6
+        {
             query_system_working_sets()
         } else {
             None
         };
-    if (include_counters == 2 || include_counters == 3 || include_counters == 4)
+    if (include_counters == 2 || include_counters == 3 || include_counters == 4
+        || include_counters == 6)
         && system_working_sets.is_none()
     {
         let _ = CloseHandle(snapshot);
@@ -5279,7 +5307,7 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
             }
             if include_counters == 4 {
                 top_entries.push((name.to_string(), pid, working_set, top_entries.len()));
-            } else if include_counters == 3 {
+            } else if include_counters == 3 || include_counters == 6 {
                 let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
                 let thread_count = thread_counts
                     .as_ref()
@@ -5363,6 +5391,10 @@ pub unsafe extern "C" fn spanky_get_named_process_ids_utf8(
         return -1;
     };
     let mut output = String::new();
+    // Every process on the machine is compared against this set, so the
+    // lowercasing runs into one recycled buffer instead of a fresh String per
+    // entry; a typical inventory has a few hundred processes and a dozen names.
+    let mut probe = String::with_capacity(48);
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
@@ -5381,7 +5413,9 @@ pub unsafe extern "C" fn spanky_get_named_process_ids_utf8(
                 .map(|(stem, _)| stem)
                 .filter(|stem| !stem.is_empty())
                 .unwrap_or(&full_name);
-            if wanted.contains(&name.to_lowercase()) {
+            probe.clear();
+            probe.extend(name.chars().flat_map(char::to_lowercase));
+            if wanted.contains(probe.as_str()) {
                 let _ = writeln!(
                     output,
                     "{}\t{}",
@@ -5453,16 +5487,21 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
 
     let snapshot_mode = if include_counters != 0 { 3 } else { 0 };
     const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
-    let required = spanky_get_process_snapshot_utf8(std::ptr::null_mut(), 0, snapshot_mode);
-    if required >= 0 || required == isize::MIN || required.unsigned_abs() > MAX_SNAPSHOT_BYTES {
-        return -1;
-    }
+    // A size query is not a cheap metadata call here: rendering the table is
+    // what discovers its length, so the null-buffer pass re-enumerates every
+    // process, thread and working set only to throw the rows away. Rendering
+    // straight into a buffer and remembering the last accepted length turns the
+    // steady state into one enumeration instead of two.
+    static LAST_SNAPSHOT_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+    let mut snapshot_size = LAST_SNAPSHOT_BYTES
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .clamp(256 * 1024, MAX_SNAPSHOT_BYTES);
+    let mut snapshot = None;
     // Processes appear and vanish faster than one enumeration takes, so the
-    // sizing pass is routinely smaller than the list the fill pass renders.
+    // guess is routinely smaller than the list the fill pass renders.
     // Retrying at the size the fill pass demanded keeps a busy machine from
     // turning a perfectly readable process list into no verdict.
-    let mut snapshot_size = required.unsigned_abs();
-    let mut snapshot = None;
     for _ in 0..4 {
         let mut candidate = vec![0u8; snapshot_size];
         let written = spanky_get_process_snapshot_utf8(
@@ -5470,8 +5509,13 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
             candidate.len(),
             snapshot_mode,
         );
-        if written >= 0 && written as usize <= candidate.len() {
+        // A zero-length table is no verdict, same as the old size query.
+        if written > 0 && written as usize <= candidate.len() {
             candidate.truncate(written as usize);
+            LAST_SNAPSHOT_BYTES.store(
+                written as usize + 4096,
+                std::sync::atomic::Ordering::Relaxed,
+            );
             snapshot = Some(candidate);
             break;
         }

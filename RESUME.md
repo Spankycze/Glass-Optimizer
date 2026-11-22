@@ -1,15 +1,15 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-21T21:20:05.7522875Z
-Source: 17.43.0
-Installed: 17.41.0+9c8f16e3825b9bac6831973b2eb2183b39dc8fb7
+Updated UTC: 2026-11-22T13:28:06.9801870Z
+Source: 17.65.0
+Installed: 17.63.0+6f62ccef7e8e3db263a06a99848ae8ae2c7c12ec
 Task:  | none
 
 ## Where work stopped
-Latest successful release checkpoint for v17.42.0.
+Latest successful release checkpoint for v17.64.0.
 
 ## Exact next action
-Continue from current source v17.43.0 and the latest user request.
+Continue from current source v17.65.0 and the latest user request.
 
 ## Completed
 - Build checkpoint updated automatically.
@@ -21,10 +21,10 @@ Continue from current source v17.43.0 and the latest user request.
 ## Evidence
 - .ai-state\BUILD_CHECKPOINT.json
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- Verified release: {"version":"17.42.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"5C4A5B4F391CCBCF8F33EA3F2FC92AF8187E645BEE548A6681D7D06F064AF2E5","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
+- Verified release: {"version":"17.64.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"2EB23C97F92092D55742D043D85123D4BCAB2854D54DE2DE84DE46217B86904B","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings
-- Latest verified release 17.42.0 differs from installed 17.41.0; do not claim it is installed.
+- Latest verified release 17.64.0 differs from installed 17.63.0; do not claim it is installed.
 - Source version differs from released version; an automatic next-version bump is not a new verified build.
 - Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson.
 

@@ -448,7 +448,7 @@ public sealed partial class AiSystemResourceManagerService
     {
         using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
             @"SYSTEM\CurrentControlSet\Services\" + name, writable: true)
-            ?? throw new InvalidOperationException("Nelze otevĹ™Ă­t konfiguraci sluĹľby " + name);
+            ?? throw new InvalidOperationException("Nelze otevřít konfiguraci služby " + name);
         key.SetValue("Start", value, RegistryValueKind.DWord);
         int readback = Convert.ToInt32(key.GetValue("Start", -1));
         if (readback != value)

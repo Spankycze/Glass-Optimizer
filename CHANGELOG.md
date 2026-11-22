@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.64.0
+
+- Dávka 49: `spanky_get_named_process_aggregate_utf8` volal sam sebe s nulovým
+  bufferem jen kvůli velikosti, což s counters znamená další plnou enumeraci
+  procesů, vláken a working setů. Kreslí se teď rovnou do bufferu a poslední
+  odsouhlasená délka slouží jako hint: 72,69 ms na 37,62 ms (1,93x) při shodném
+  výsledku (`chrome 12`, `firefox 31`, `explorer 1`, otisk `208698F5CA29`).
+- Dávka 54: process snapshot má nový režim 6 se stejnou podobou záznamu jako
+  režim 3, ale bez projití všech vláken systému. `AiSystemPerformancePolicy` ho
+  používá, protože vlákna nikdy nečte: 44,14 ms na 11,88 ms (3,72x), 264/264
+  řádků, jména i stavové flagy shodné, jen se mezi dvěma čteními pohnul working
+  set. `AdaptivePowerRuntimeService.Tick` zůstává na režimu 3, protože součty
+  vláken spotřebovává.
+- Dávka 50 až 52: oddělení `.` a `..` bez skládání jména souboru šetří
+  11 527 alokací na průchod (1,04x = pod prahem, tvrdíme jen alokace), PDH buffer
+  GPU se vrací mezi vzorky a filtr názvu řadiče porovnává UTF-16 přímo; dva
+  osamocené dokumentační komentáře zmizely a `cargo clippy` je bez hlášení.
+- Dávka 53: oprava dvojmo zakódované češtiny v uživatelské hlášce
+  `WriteServiceStartType` — „Nelze otevřít konfiguraci služby“.
+- Zamítnuto: držený rodič v `InterruptLatencyService` dal 1,04x při paritě
+  13/21/13/5; dva listy na jednoho rodiče se nevyplatí.
+
 ## 17.63.0
 
 - Dávka 48: Ověření i aplikace power nastavení otevírají `PowerSettings` a

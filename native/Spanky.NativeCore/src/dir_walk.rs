@@ -62,6 +62,20 @@ fn entry_name(raw: &[u16; FIND_NAME_UNITS]) -> String {
     String::from_utf16_lossy(&raw[..end])
 }
 
+/// Tells the `.` and `..` records apart without materialising their name.
+///
+/// Files dominate a recursive scan and their names never leave the loop, so
+/// only directories are worth a `String`; the dot records are the two cases
+/// where even that allocation would be wasted.
+fn is_dot_entry(raw: &[u16; FIND_NAME_UNITS]) -> bool {
+    let mut len = 0usize;
+    while len < raw.len() && raw[len] != 0 {
+        len += 1;
+    }
+    let dot = u16::from(b'.');
+    (len == 1 && raw[0] == dot) || (len == 2 && raw[0] == dot && raw[1] == dot)
+}
+
 /// Borrows a NUL-terminated UTF-16 buffer as a `PCWSTR`.
 fn as_pcwstr(units: &[u16]) -> windows::core::PCWSTR {
     windows::core::PCWSTR(units.as_ptr())
@@ -114,16 +128,15 @@ pub fn walk(root: &str, cancel: *const i32) -> Option<Usage> {
         };
         let mut first = true;
         loop {
-            let name = entry_name(&find.cFileName);
             if first {
                 first = false;
-            } else if name != "." && name != ".." {
+            } else if !is_dot_entry(&find.cFileName) {
                 let flags = find.dwFileAttributes;
                 if flags & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
                     usage.reparse += 1;
                 } else if flags & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
                     usage.dirs += 1;
-                    stack.push((join(&dir, &name), depth + 1));
+                    stack.push((join(&dir, &entry_name(&find.cFileName)), depth + 1));
                 } else {
                     usage.files += 1;
                     usage.bytes +=

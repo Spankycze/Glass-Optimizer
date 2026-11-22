@@ -5070,12 +5070,15 @@ public static partial class RustNativeCore
         catch (OverflowException) { return null; }
     }
 
-    internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks, int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? TryGetProcessCpuSnapshot()
+    internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks, int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? TryGetProcessCpuSnapshot(
+        bool includeThreadCounts = true)
     {
         if (!IsAvailable) return null;
         try
         {
-            const int mode = 3;
+            // Mode 6 renders the same records without walking every thread in
+            // the system, which is most of the cost of this snapshot.
+            int mode = includeThreadCounts ? 3 : 6;
             if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
                     ref _processCpuSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
                 return null;

@@ -1,70 +1,72 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~13:40 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.64.0`, `VerifiedReleaseVersion 17.63.0`, `InstalledVersion 17.63.0.0`,
-`SourceHasUnreleasedChanges=true` (jen tento handoff, `WORK_PROGRESS.md` a `.ai-state`).
+Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
+`SourceVersion 17.65.0`, `VerifiedReleaseVersion 17.64.0`, `InstalledVersion 17.64.0.0`,
+`SourceHasUnreleasedChanges=true` (Rust, wiring, CHANGELOG a tyto dva dokumenty před
+commitem).
 
-**Dávka 48 = 17.63.0.** `PerformanceProfilesService` otevíral
-`SYSTEM\CurrentControlSet\Control\Power\PowerSettings\<sub>\<setting>` a
-`...\Power\User\PowerSchemes\<guid>\<sub>\<setting>` plnou cestou od `HKLM` pro každé
-nastavení zvlášť. `IsPowerSettingSupported`, `TryReadPlanAcValueFromRegistry` a
-`VerifyPowerValuesBatchAsync` teď berou otevřeného rodiče jako parametr a list otevírají
-relativně; rodič se drží jednou za průchod (`PowerSettingsRoot`, `PowerSchemesRoot`).
-Read-only harness: `POWER pairs=26 deepMs=1,873 relativeMs=0,921` = 2,03x a
-`POWER_PARITY pairs=189 differs=0` - existence i `ACSettingIndex` shodné. Neotevřený
-rodič dává tutéž negaci jako selhané hluboké otevření, `VerifyPowerValuesBatchAsync`
-při chybějícím schématu hodí celou dávku do fallbacku jako dřív. Žádné nové ABI
-(crate 13.8.0, `spanky_native_version()=0x000D2D00`), žádný zásah do živého plánu.
+**Dávka 49-54 = 17.64.0.** `spanky_get_named_process_aggregate_utf8` zjišťoval velikost
+tak, že volal sám sebe s nulovým bufferem - s counters tedy druhou plnou enumeraci
+procesů, vláken a working setů, která se hned zahodí. Teď kreslí rovnou do bufferu a
+naposledy odsouhlasenou délku drží v grow-only `AtomicUsize` hintu: 72,69 -> 37,62 ms
+(1,93x) při byte-identických verdiktech (otisk `208698F5CA29`). Snapshot má nový režim 6:
+stejnou podobu záznamu jako režim 3, ale bez system-wide projití vláken, které stojí
+~26,7 ms. `TryGetProcessCpuSnapshot(includeThreadCounts: false)` ho bere jen v
+`AiSystemPerformancePolicy`, jež vlákna nikdy nečte: 44,14 -> 11,88 ms (3,72x), 264/264
+řádků, `nameDiff=0 statusDiff=0`, jen se mezi čteními pohnul working set.
+`AdaptivePowerRuntimeService.Tick` zůstává na režimu 3, součty vláken spotřebovává. Crate
+13.8.0, ABI `0x000D2D00` beze změny. Dávka 50-52 jsou alokační úspory v `dir_walk` a PDH
+(1,04x = pod prahem, tvrdíme jen alokace); dávka 53 je oprava dvojmo zakódované češtiny v
+uživatelské hlášce `WriteServiceStartType`.
 
-**Změřeno a záměrně nepoužito:** sdružení 16 detekcí kontextového menu pod 6 rodičů
-(`MENU verbs=16 groups=6 deepMs=0,498 groupedMs=0,309` = 1,61x, `MENU_PARITY same=True`)
-ušetří 0,2 ms na čtení, ale vyžadovalo by polohovou mapu 16 cest do 16položkového
-`ContextMenuStateSnapshot`. Přínos pod prahem, riziko záměny verdiktů nad ním.
+**Změřeno a zamítnuto:** držení rodiče v `InterruptLatencyService` dalo 1,04x při paritě
+13/21/13/5 - dva listy nad jedním rodičem se nevyplatí. **Pravidlo:** held-parent se měří
+proti stejné hloubce volání a vyžaduje dost dětí nad týmž handle.
 
-**Měřicí doktrína (dávka 44, platí i dál):** A/B proti kódu, který aplikace volá.
-`SHAPE_NAMES` (managed enumeruje `GetValueNames()`) 9,0x = ANO; `SHAPE_DEEP` 1,1x,
-`SHAPE_CHILD` 0,3-0,7x a `SHAPE_MULTI` 0,4x = NE. PowerShell P/Invoke harness neměří
-produkci (wrapper má cached hint, harness dva volání + `AllocHGlobal` + UTF-8 decode) -
-takové změny dokládej verdikty, ne časy. Držený rodič se měří proti stejné hloubce
-volání, ne proti `Split-Path` verzi, která čas žere v parse cesty.
+Brána 17.64.0: CoreTests 116/116 (z toho 24/24 read-only politika), QualityTests 43/43,
+`RELEASE_OK total=133,05s`, tamper/pinned-hash/scoped-rollback OK. Kompakt 46,92 MB SHA
+`2EB23C97F92092D55742D043D85123D4BCAB2854D54DE2DE84DE46217B86904B` (potvrzeno
+`Get-FileHash`), `--silent-install` přes UAC s `EXIT=0`: `EXE_FILE=17.64.0.0`,
+`HKLM SpankyhoOptimizer = 17.64.0`, `Spanky.NativeCore.dll`
+`01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126` (proti `12683FA6…`,
+jádro se měnilo). Nezávažná `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`)
+- hlásit.
 
-Brána 17.63.0: `RELEASE_OK total=134,68s`, 43/43 a 24/24, tamper, pinned-hash a
-scoped-rollback brány OK. Kompakt 46,92 MB SHA
-`54E8F92A10C6DC6571447E6A059347BE2847596FC2DC4BC1C9332D74C9E0CF46` (ověřeno
-`Get-FileHash`), instalace `--silent-install` přes UAC s `EXIT=0`:
-`EXE_FILE=17.63.0.0`, `HKLM SpankyhoOptimizer = 17.63.0`, `Spanky.NativeCore.dll`
-`12683FA6F335AEB3…` - tatéž DLL jako 17.62.0, protože se v Rustu nic neměnilo.
-V bráně nezávažná `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`) - hlásit.
-Dávky 45-47 (`17.60.0`-`17.62.0`): USB `Device Parameters` z rodiče, audio
-`FxProperties` z kořene, Store bodové čtení - detaily v `WORK_PROGRESS.md`.
-
-- **EOL past (dávka 45):** po úpravě konce řádku jsem špatně spočítal bajty a do commitu
-  `8713b81` se dostala duplicitní `}`; chytila to až striktní brána jako `CS1022` přes
-  `SpankyhoOptimizer.Core`. Po každé úpravě EOL: `git diff --numstat` + kompilace, pak commit.
-- Python zápis: normalizovat na `\n`, joinovat `\r\n`, pak ověřit
-  `count("\r\n") == count("\n")`; raw string pro Windows cesty. Nahrazením přes heredoc
-  lze zavést dvojznakovou náhradu za písmeno s diakritikou, proto kontrola `ord(c) < 0x251` a regex na
-  latinku bez diakritiky před i po zápisu.
+- **Past s konci řádků (opakuje se):** kontrola `crlf == newline` nepomůže proti dvojitému
+  CR, je třeba navíc ověřit, že se žádné dva vozíky za sebou nevyskytují. Textový literal dvojitého
+  CR v dokumentu kontrolu tripne sám o sobě, proto ho v dokumentech popisovat slovy. Po
+  úpravě EOL vždy `git diff --numstat` + kompilace, pak commit.
+- **`GetValueKind` padá na chybějící hodnotu**, `GetValue` vrací null - parita se počítá
+  z otevření klíče a přítomnosti hodnoty, ne z typu. Cesta ke klíči `Enum` má tři hladiny; dvě
+  stačí k falešně prázdné paritě.
+- Harness pouštěj pod `pwsh`, ne pod `powershell.exe` 5.1 - tam chybí `[NativeLibrary]` a
+  skript skončí na `DIR_ABORT`. `$pid` je automatická proměnná; v Bash dvojitých
+  uvozovkách se `\$var` expanduje špatně, použij lomítka.
 - Cizí dirty soubor: filtrovat celé hunky, ne `-U3`; blob skládat substitucí nad
-  `git cat-file blob HEAD:<path>`. `git status --porcelain` zde lže (content filters)
-  -> `git diff --numstat`; cizí práce přibývá během relace, dirty sadu kontrolovat těsně
-  před stage. Výpis `dotnet test` je česky (`Úspěšné!`), grep `Passed!` vrací prázdné.
-- Prázdný výstup nástroje není selhání; seznam cílů k úpravě je vždy výstup příkazu,
-  nikdy paměti - po resume i po kompakti inventuru opakovat od nuly.
-- Instalační adresář je `C:\Program Files\Spankyho Optimizer` S MEZEROU; hlavní exe
-  `SpankyhoOptimizer.exe`; v Bash volat `powershell.exe` s SingleQuotedString, jinak
-  `$p` expanduje na prázdné a `pwsh` parametr skriptu je nutný přes `-File`, ne `-Command`.
+  `git cat-file blob HEAD:<path>`. `git status --porcelain` zde lže (content filters) ->
+  `git diff --numstat`; cizí práce přibývá během relace, dirty sadu kontrolovat těsně
+  před stage. Přibyly `FanProfileService.cs`, `PowerPlanGuardService.cs`, `ServiceCatalogService.cs`.
+  Výpis `dotnet test` je česky (`Úspěšné!`), grep `Passed!` vrací prázdné.
+- **Režim 6 má jen cizí volací místa.** `git grep TryGetProcessCpuSnapshot HEAD -- src`
+  najde pouze definici v `RustNativeCore.cs` - oba volající (`AiSystemPerformancePolicy.cs`,
+  `AdaptivePowerRuntimeService.Tick.cs`) jsou cizí nerozepsaná práce, takže do commitu
+  nechodí. Wrapper zůstává s výchozím `includeThreadCounts: true` = režim 3, chování
+  commitnutého stromu se nemění; 3,72x platí pro instalovaný build.
+- Prázdný výstup nástroje není selhání; seznam cílů je vždy výstup příkazu, ne paměť.
+  Instalace: `C:\Program Files\Spankyho Optimizer` (s mezerou), hlavní exe
+  `SpankyhoOptimizer.exe`, `$LASTEXITCODE` po RunAs může zůstat prázdný.
 
 **Neměnit:** čtyři `Never` v power plánu (`SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`,
 `SUB_SLEEP STANDBYIDLE`, `SUB_SLEEP HIBERNATEIDLE` na AC) v `PerformanceProfilesService` i
-v `PowerPlanGuardService.BuildGuardScript`; žádná diagnostická UI; CoreTests allowlist
-9 souborů / 116 testů a QualityTests 43; `Contracts.cs`, `MainWindow.Workloads.cs`,
-`HardwareTelemetryBridgeService.Snapshot.cs`, `MainWindow.Regression.cs`.
-Cizí rozpracovaná práce (nestagetovat): `SystemRepairDiagnosticsService.cs`,
-`WindowsModernizerService.cs`, `WindowsModernizerService.Part03.cs`, `MainWindow.Startup.cs`,
-`UsbHidInventoryService.cs`.
+v `PowerPlanGuardService.BuildGuardScript`; žádná diagnostická UI ani nová metadata do UI;
+CoreTests allowlist 9 souborů / 116 testů a QualityTests 43; `Contracts.cs`,
+`MainWindow.Workloads.cs`, `HardwareTelemetryBridgeService.Snapshot.cs`,
+`MainWindow.Regression.cs`, `WindowsModernizerService.Part03.cs`. Cizí rozpracovaná práce
+(nestagetovat): `SystemRepairDiagnosticsService.cs`, `WindowsModernizerService.cs`,
+`WindowsModernizerService.Part03.cs`, `MainWindow.Startup.cs`, `UsbHidInventoryService.cs`.
 
-**Další krok:** read-only plocha mimo GTweak/Debloater je vyčerpaná (dávky 45-48).
-Zbývají mutate cesty a nástrojová volání, která už NativeCore volají jako fallback
-(např. `powercfg /getactivescheme` v `CleanupDuplicatePowerPlansAsync`); bez nového ABI
-nedělají. Debloater/GTweak má uživatel prioritou až úplně nakonec.
+**Další krok:** odevzdat commit této skupiny jen v mých souborech (cizí work zůstává v
+worktree) a přejít na dávku 61-63 nad `GTweakPortCatalog` - SettingSync 18 otevření,
+ExplorerHome/OneDriveNav/Gallery CLSID skupiny, Store/Uar/Speech/PcHealth/Ceip/
+LockScreenTimeout dvojí otevření. Debloater/GTweak má uživatel prioritou až úplně
+nakonec; další release bude 17.65.0.
