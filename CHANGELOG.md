@@ -1,4 +1,38 @@
 # Changelog
+## 17.59.0
+
+- Dávka 43 se vrací, kromě jednoho místa. Přeměření ukázalo, že základ jejích čísel byl
+  nafouklý: srovnávací harness balil každý managed read do sondy `GetValueNames()`, což kód,
+  který aplikace skutečně běží, nedělá. Proti produkčnímu tvaru tedy vychází:
+
+| tvar managed čtení | poměr | rozhodnutí |
+| --- | --- | --- |
+| vyjmenuje jména, jen aby ověřil jediné (`HasExactAppliedDword`) | **9,0x** | zůstává nativní |
+| otevře hlubokou cestu a přečte jednu hodnotu | 1,1x | vráceno managed |
+| rodič už je otevřený, čte se per podklíč | 0,3-0,7x | vráceno managed |
+| snapshot celého klíče na dvě až čtyři hodnoty | 0,4x | vráceno managed |
+
+- Vráceno je devět souborů (`AppDetectionService`, `AppThemeService`,
+  `CatalogService.Part02`, `CursorThemeService`, `InputLatencyService`,
+  `InterruptLatencyService`, `LegacyMultimediaTuningService`, `ShellToolkitService`,
+  `ShortcutAppearanceService`) a spolu s nimi i pomocník `RustNativeCore.ValueOf`, který pak
+  nemá volajícího. Nativní zůstává `WriteAheadTransactionService.HasExactAppliedDword`,
+  jehož managed alternativa opravdu enumeruje jména: devítinásobek je změřený na třech
+  klíčích se 3, 22 a 77 hodnotami, 400 opakováních, 125,6 ms proti 13,9 ms.
+
+- Zavádí se tím pravidlo pro další dávky: **A/B se měří proti kódu, který aplikace reálně
+  volá**, ne proti ekvivalentní implementaci, která navíc zjišťuje typ. Bodové čtení má smysl
+  jen tam, kde managed cesta jde přes seznam jmen; snapshot má smysl jen tam, kde volající
+  spotřebuje většinu klíče. Držet otevřený handle a číst z něj zůstává managed i tam, kde se
+  vzápětí zapisuje - nativní čtení by přidalo druhou cestu ke stejnému klíči.
+
+- `CursorCommunityPackService.ReadCursorRegistryValue` a
+  `WallpaperThemeService.ReadOriginalWallpaperValue` sice `GetValueNames()` volají, ale na
+  handlu, který transakce otevřela pro bezprostřední zápis a read-back; tam se převod
+  nenabízí. Čistý read-only vzorek tohoto tvaru (`AiTweakRuntimeService`,
+  `AiSecurityHardeningService`, `AdvancedCenterService`, `RegistryBackupStore`) už nativní je.
+
+
 ## 17.58.0
 
 - Detektory a inventury přestávají pojmenovávat celý klíč jen proto, aby ověřily jediné jméno. Dvanáct
@@ -13,6 +47,8 @@
   nové ABI ani rustovský kód; tam, kde jeden klíč nese víc hodnot, se volá snapshot a tam, kde jich
   je jedna, bodové čtení.
 
+  (Poměry 3,4x až 3,9x v této sekci platily proti harnessu, který před každým managed
+  čtením enumeruje jména; produkční tvar je 0,3x až 0,7x, proto se dávka v 17.59.0 vrací.)
 - Kde se to měří, je to citelné. Východí chůze odinstalačních klíčů je na bodová čtení 3,4x až 3,9x
   rychlejší (HKLM 145 podklíčů / 435 hodnot 24,5 ms proti 6,2 ms, HKLM WOW64 166 / 498 a HKCU 41 / 123
   stejně), kontrola deníku ve tvaru „jedna DWORD hodnota na dvaceti trasách“ dává 5,2x (12 cílů, 30 kol,

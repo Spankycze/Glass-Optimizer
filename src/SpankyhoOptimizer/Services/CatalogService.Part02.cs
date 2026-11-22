@@ -43,15 +43,6 @@ public static partial class CatalogService
             },
             DetectAsync = ct =>
             {
-                // One native point read answers presence and the DWORD itself with
-                // a single key open plus one query, where the managed reader opens
-                // a base key, a subkey and then looks the name up again. A stored
-                // value of some other type keeps the managed reader, which also
-                // accepts the text form, so the verdict never changes meaning.
-                RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
-                    RegistryHive.LocalMachine, RegistryView.Registry64, path, "Start");
-                if (reading is { } answer && (!answer.Present || answer.Value is int))
-                    return Task.FromResult(answer.Present && (int)answer.Value! == 4);
                 using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
                 using var key = baseKey.OpenSubKey(path, false);
                 return Task.FromResult(key != null && Convert.ToInt32(key.GetValue("Start", -1)) == 4);
@@ -144,15 +135,6 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
         {
             // TweakEngine already runs DetectAsync on a thread-pool slot;
             // the inner Task.Run added a second scheduler hop per string tweak.
-            // REG_SZ is the only kind whose stored bytes are what GetValue returns,
-            // so an expandable or non-string value stays with the managed reader.
-            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
-                hive, RegistryView.Registry64, path, valueName);
-            if (reading is { } answer &&
-                (!answer.Present || answer.Kind == (int)RegistryValueKind.String))
-                return Task.FromResult(string.Equals(
-                    answer.Present ? (string)answer.Value! : string.Empty,
-                    enabled, StringComparison.OrdinalIgnoreCase));
             using var b = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
             using var k = b.OpenSubKey(path);
             return Task.FromResult(string.Equals(Convert.ToString(k?.GetValue(valueName)), enabled, StringComparison.OrdinalIgnoreCase));
@@ -427,29 +409,6 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
                 // Task.Run hop only added a second scheduler dispatch, and the
                 // LINQ All() enumerator was a per-render allocation.
                 ct.ThrowIfCancellationRequested();
-                // All three switches live in one key, so a single native key
-                // snapshot replaces three separate lookups of the same handle. A
-                // row that is not a DWORD leaves the verdict to the managed
-                // reader, which also parses a numeric string the same way.
-                bool? nativeVerdict = null;
-                IReadOnlyList<RustNativeCore.RegistryValueRow>? rows =
-                    RustNativeCore.TryReadRegistryKeyValues(
-                        RegistryHive.CurrentUser, RegistryView.Registry64, path);
-                if (rows is { } snapshot)
-                {
-                    nativeVerdict = true;
-                    for (int i = 0; i < names.Length && nativeVerdict == true; i++)
-                    {
-                        object? raw = null;
-                        foreach (var row in snapshot)
-                            if (string.Equals(row.Name, names[i], StringComparison.OrdinalIgnoreCase))
-                            { raw = row.Value; break; }
-                        if (raw is int dword) nativeVerdict = dword == 0;
-                        else if (raw is null) nativeVerdict = false;
-                        else nativeVerdict = null;
-                    }
-                }
-                if (nativeVerdict is { } verdict) return Task.FromResult(verdict);
                 using var k = Registry.CurrentUser.OpenSubKey(path);
                 if (k == null) return Task.FromResult(false);
                 for (int i = 0; i < names.Length; i++)

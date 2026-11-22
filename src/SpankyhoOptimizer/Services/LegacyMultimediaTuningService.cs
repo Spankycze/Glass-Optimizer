@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -22,34 +21,16 @@ public static class LegacyMultimediaTuningService
     private static LegacyMultimediaSnapshot ReadCore()
     {
         const string profilePath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
-        // Two keys, six values: one snapshot per key replaces six separate
-        // lookups, and a key the core cannot read leaves the reader below in
-        // charge rather than reporting its values as unset.
-        IReadOnlyList<RustNativeCore.RegistryValueRow>? profileRows =
-            RustNativeCore.TryReadRegistryKeyValues(
-                RegistryHive.LocalMachine, RegistryView.Registry64, profilePath);
-        IReadOnlyList<RustNativeCore.RegistryValueRow>? gamesRows =
-            RustNativeCore.TryReadRegistryKeyValues(
-                RegistryHive.LocalMachine, RegistryView.Registry64, profilePath + @"\Tasks\Games");
-        if (profileRows is { } profile && gamesRows is { } games)
-            return new LegacyMultimediaSnapshot(
-                FormatDword(RustNativeCore.ValueOf(profile, "SystemResponsiveness")),
-                FormatThrottle(RustNativeCore.ValueOf(profile, "NetworkThrottlingIndex")),
-                FormatDword(RustNativeCore.ValueOf(games, "GPU Priority")),
-                FormatDword(RustNativeCore.ValueOf(games, "Priority")),
-                Convert.ToString(RustNativeCore.ValueOf(games, "Scheduling Category")) ?? "Not set",
-                Convert.ToString(RustNativeCore.ValueOf(games, "SFIO Priority")) ?? "Not set");
-
-        using var profileKey = Registry.LocalMachine.OpenSubKey(profilePath);
-        using var gamesKey = Registry.LocalMachine.OpenSubKey(profilePath + @"\Tasks\Games");
+        using var profile = Registry.LocalMachine.OpenSubKey(profilePath);
+        using var games = Registry.LocalMachine.OpenSubKey(profilePath + @"\Tasks\Games");
 
         return new LegacyMultimediaSnapshot(
-            FormatDword(profileKey?.GetValue("SystemResponsiveness")),
-            FormatThrottle(profileKey?.GetValue("NetworkThrottlingIndex")),
-            FormatDword(gamesKey?.GetValue("GPU Priority")),
-            FormatDword(gamesKey?.GetValue("Priority")),
-            Convert.ToString(gamesKey?.GetValue("Scheduling Category")) ?? "Not set",
-            Convert.ToString(gamesKey?.GetValue("SFIO Priority")) ?? "Not set");
+            FormatDword(profile?.GetValue("SystemResponsiveness")),
+            FormatThrottle(profile?.GetValue("NetworkThrottlingIndex")),
+            FormatDword(games?.GetValue("GPU Priority")),
+            FormatDword(games?.GetValue("Priority")),
+            Convert.ToString(games?.GetValue("Scheduling Category")) ?? "Not set",
+            Convert.ToString(games?.GetValue("SFIO Priority")) ?? "Not set");
     }
 
     private static string FormatDword(object? value)

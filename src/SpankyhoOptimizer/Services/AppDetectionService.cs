@@ -87,47 +87,17 @@ public static class AppDetectionService
     {
         try
         {
-            const string uninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
             using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-            using var root = baseKey.OpenSubKey(uninstallPath);
+            using var root = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
             if (root == null) return;
             foreach (string sub in root.GetSubKeyNames())
             {
                 token.ThrowIfCancellationRequested();
-                // One native point read answers a product's DisplayName with a
-                // single key open and query, and the icon is only asked for once
-                // the name is supported. Listing every value of the product key
-                // instead costs more than the two entries the list actually shows.
-                string path = uninstallPath + "\\" + sub;
-                string name;
-                string? iconRaw;
-                RustNativeCore.RegistryValueReading? nameReading = RustNativeCore.TryReadRegistryValue(
-                    hive, view, path, "DisplayName");
-                if (nameReading is { } answer)
-                {
-                    name = answer.Present ? answer.Value?.ToString() ?? string.Empty : string.Empty;
-                    if (!IsSupportedAppName(name)) continue;
-                    RustNativeCore.RegistryValueReading? iconReading = RustNativeCore.TryReadRegistryValue(
-                        hive, view, path, "DisplayIcon");
-                    if (iconReading is { } icon)
-                        iconRaw = icon.Present ? icon.Value?.ToString() : null;
-                    else
-                    {
-                        using var managedKey = root.OpenSubKey(sub);
-                        iconRaw = managedKey?.GetValue("DisplayIcon")?.ToString();
-                    }
-                    string? nativeIcon = iconRaw?.Trim('"').Split(',')[0];
-                    found.Add(new DetectedDesktopApp(name, "Installed",
-                        File.Exists(nativeIcon) ? nativeIcon : null, "Uninstall registry"));
-                    continue;
-                }
                 using var key = root.OpenSubKey(sub);
-                name = key?.GetValue("DisplayName")?.ToString() ?? string.Empty;
+                string name = key?.GetValue("DisplayName")?.ToString() ?? string.Empty;
                 if (!IsSupportedAppName(name)) continue;
-                iconRaw = key?.GetValue("DisplayIcon")?.ToString();
-                string? managedIcon = iconRaw?.Trim('"').Split(',')[0];
-                found.Add(new DetectedDesktopApp(name, "Installed",
-                    File.Exists(managedIcon) ? managedIcon : null, "Uninstall registry"));
+                string? icon = key?.GetValue("DisplayIcon")?.ToString()?.Trim('"').Split(',')[0];
+                found.Add(new DetectedDesktopApp(name, "Installed", File.Exists(icon) ? icon : null, "Uninstall registry"));
             }
         }
         catch (OperationCanceledException) { throw; }

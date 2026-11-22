@@ -1,4 +1,17 @@
-## 17.59.0 - 22. 11. 2026, Dávka 43 vydána jako 17.58.0 (detektory a inventury čtou bodově)
+## 17.59.0 - 22. 11. 2026, Dávka 44: korekce davky 43 (17.58.0) podle produkčního měření
+- **Harness bazéna byl nafouklý:** srovnání balilo každý managed read do sondy
+  `GetValueNames()`, což produkce u těchto míst nedělá. Přeměřeno tvary, které aplikace reálně
+  volá: `SHAPE_NAMES 9,0x` (managed enumeruje jména, `HasExactAppliedDword`),
+  `SHAPE_DEEP 1,1x`, `SHAPE_CHILD 0,3-0,7x`, `SHAPE_MULTI 0,4x` (snapshot na 2-4 hodnoty).
+- **Vráceno devět souborů** na `70f546a` (AppDetection, AppTheme, CatalogService.Part02,
+  CursorTheme, InputLatency, InterruptLatency, LegacyMultimedia, ShellToolkit,
+  ShortcutAppearance) plus `RustNativeCore.ValueOf`, který ztratil volajícího. **Nativní
+  zůstává jen `WriteAheadTransactionService.HasExactAppliedDword`** (9,0x, 400 opakování,
+  125,6 ms proti 13,9 ms, klíče se 3, 22 a 77 hodnotami).
+- **Pravidlo:** A/B se měří proti kódu, který aplikace volá; bodové čtení jen tam, kde managed
+  jde přes seznam jmen, snapshot jen tam, kde volající spotřebuje většinu klíče. Otevřený
+  handle transakce se nativně neobchází (`CursorCommunityPackService`, `WallpaperThemeService`
+  zůstávají managed, přestože `GetValueNames()` volají).
 - **Release 17.58.0** (commit `a4a1326`): brána `RELEASE_OK total=134,90s`,
   `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `RELEASE_READONLY_CORE_GATE verified=24/24`,
   kompakt 46,91 MB SHA `1F5D73128D2571FE49D855CFBC4900D78007613FB086DAA31FAEF8E0F13201BA`
@@ -40,27 +53,19 @@
   `get-live-project-state.ps1 -AsJson`.
 
 ## 17.57.0 - Dávka 42
-- `RegistryBackupStore` (three sites), `TweakFactory.Dword`, `AdvancedCenterService`,
-  `MainWindow.SetStartupDelayAsync`, tři sondy `AudioEnhancementsTweakService` a inventura Run
-  klíčů přešly na bodová/snapshotová čtení: `AB_POINT reads=17700 nativeMs=262 managedMs=1431
-  5,5x`, `BACKUP values=354 differs=0`, `RUN snapshotRows=8 differs=0`.
+- `RegistryBackupStore` (tři místa), `TweakFactory.Dword`, `AdvancedCenterService`,
+  `MainWindow.SetStartupDelayAsync`, tři sondy `AudioEnhancementsTweakService` a Run
+  inventura: `AB_POINT reads=17700 nativeMs=262 managedMs=1431 5,5x` (tam managed
+  enumeruje jména, takže platí), `BACKUP values=354 differs=0`.
 - **Oprava dekodéru:** DWORD/QWORD se parsily signed, ale jádro píše neznaménkový text, takže
   hodnota od 2^31 výš (`0xFFFFFFFF`) byla no-verdict a `Control Panel\Desktop` se nezrychlil
   vůbec. Teď `uint`/`ulong` + `unchecked` cast, tedy tutý `Int32`/`Int64` co vrací `RegistryKey`.
 
-## 17.56.0 - Dávka 41, 17.55.0 - 40 (`1f87ed5`), 17.54.0 - 39/40
-- 41: `spanky_read_registry_value_utf8` (ABI `0x000D2D00`, crate 13.8.0) - jedno bodové čtení
-  místo enumerace jmen; 41 registry point-read, `SWEEP_TOTAL values=246 mismatch=0`, 2,56x,
-  alloc 21 707 -> 1 800 B. Řádek i snapshot sdílejí tutouž gramatiku buněk.
-- 40: `spanky_set_task_enabled_checked` (`0x000D2C00`, crate 13.7.0) - `SetEnabled` i batch
-  typovaným COM, sled čtení -> zápis -> read-back, 6 verdiktů, studeně 3 ms proti 13 ms.
-- **WUA port změřen a stažen:** parity `rows=1 mismatch=0`, ale 2 130 ms proti 3 485 ms;
-  v `windows 0.62.2` chybí `IUpdateAgentRuleStore` i `IUpdateList`, takže zůstává managed.
-- Odešly dva mrtvé exporty (`spanky_query_service_state`, `spanky_change_service_start_type`).
-
-## 17.53.0 - 39 (`8684816`), 17.52.0 - 38 (`3fa0449`), 17.51.0 - 37 (`48edec5`), 17.50.0 - 36 (`5531bfd`)
-- 39: XML dvojic davkou, `0x40000001` = „nehodnotím“; pět `catch { _available = false; }`
-  vypínalo celé jádro, teď se odpouští jen `DllNotFound`/`BadImageFormat`.
-- 38: stav úloh a XML davkou nad `IRegisteredTask` (`tasks=254 184 ms vs 224 ms`,
-  `reads=60 mismatch=0`); 37: preflight profilu z GUID (`11 ms vs 41 ms`);
-  36: `toggle nativeMs=3 toolMs=27`, `powercfg /Create /F` a `pnputil` zůstávají u nástroje.
+## 17.56.0 - 41, 17.55.0 - 40 (`1f87ed5`), 17.54.0, 17.53.0 - 39 (`8684816`), 17.52.0 - 38
+(`3fa0449`), 17.51.0 - 37 (`48edec5`), 17.50.0 - 36 (`5531bfd`)
+- 41: `spanky_read_registry_value_utf8` (ABI `0x000D2D00`) - bodové čtení místo enumerace jmen,
+  2,56x a alloc 21 707 -> 1 800 B; tam managed `GetValueNames()` opravdu byl, takže to platí.
+- 40: `spanky_set_task_enabled_checked` (`0x000D2C00`) - `SetEnabled` typovaným COM,
+  sled čtení -> zápis -> read-back, 6 verdiktů, 3 ms proti 13 ms. WUA port změřen a stažen
+  (2 130 ms proti 3 485 ms, v `windows 0.62.2` chybí `IUpdateAgentRuleStore`).
+- 39-36: XML a stav úloh davkou, preflight profilu z GUID, `toggle 3 ms vs 27 ms`.

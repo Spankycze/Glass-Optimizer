@@ -24,17 +24,6 @@ public static class ShortcutAppearanceService
 
     public static bool ShortcutArrowHidden()
     {
-        // The stored ShellIcons value is read without expanding environment
-        // names, which is what the native point read returns for any string kind.
-        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
-            RegistryHive.LocalMachine, RegistryView.Registry64, ShellIconsPath, "29");
-        if (reading is { } answer && (!answer.Present || answer.Value is string))
-        {
-            string nativeValue = answer.Present ? (string)answer.Value! : string.Empty;
-            return (string.Equals(nativeValue, NoArrowIconPath, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(nativeValue, NoArrowIconRegistryValue, StringComparison.OrdinalIgnoreCase)) &&
-                   IsTransparentIconCurrent();
-        }
         using var key = Registry.LocalMachine.OpenSubKey(ShellIconsPath);
         string value = Convert.ToString(key?.GetValue("29", null, RegistryValueOptions.DoNotExpandEnvironmentNames)) ?? string.Empty;
         return (string.Equals(value, NoArrowIconPath, StringComparison.OrdinalIgnoreCase) ||
@@ -44,13 +33,6 @@ public static class ShortcutAppearanceService
 
     public static bool ShortcutSuffixDisabled()
     {
-        // REG_BINARY comes back from the native point read as the same byte
-        // array GetValue produces, so the four zero bytes are judged once.
-        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
-            RegistryHive.CurrentUser, RegistryView.Registry64, ExplorerPath, "link");
-        if (reading is { } answer && (!answer.Present || answer.Value is byte[]))
-            return answer.Present && answer.Value is byte[] native &&
-                native.Length >= 4 && native.Take(4).All(b => b == 0);
         using var key = Registry.CurrentUser.OpenSubKey(ExplorerPath);
         return key?.GetValue("link") is byte[] bytes && bytes.Length >= 4 && bytes.Take(4).All(b => b == 0);
     }
