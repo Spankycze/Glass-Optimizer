@@ -390,12 +390,6 @@ public static partial class WindowsActions
         PowerPlanStateService.InvalidateCache();
     }
 
-    public static async Task<string> GetActivePowerPlanAsync(CancellationToken token = default)
-    {
-        var r = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), token);
-        return string.IsNullOrWhiteSpace(r.StdOut) ? "Aktivní plán nelze načíst." : r.StdOut.Trim();
-    }
-
     public static async Task SetCurrentPowerOptionAsync(string subgroup, string setting, int value, CancellationToken token = default)
     {
         if (!TryWriteCurrentAcValueNative(subgroup, setting, value))

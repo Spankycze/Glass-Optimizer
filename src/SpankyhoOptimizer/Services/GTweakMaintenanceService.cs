@@ -38,17 +38,16 @@ internal static class GTweakMaintenanceService
 
     public static async Task<EventLogCleanupReport> ClearEventLogsAsync(CancellationToken token)
     {
-        var listed = await ProcessRunner.RunAsync("wevtutil.exe", "el", TimeSpan.FromMinutes(2), token)
-            .ConfigureAwait(false);
-        if (!listed.Success)
-            throw new InvalidOperationException("Seznam Event Viewer logů se nepodařilo načíst. " + listed.StdErr + listed.StdOut);
-
-        var channels = listed.StdOut
-            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(static name => name.Trim())
-            .Where(IsSafeEventChannelName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        // Listing channels is a read, so NativeCore answers it without a child
+        // process and without parsing locale-formatted text. Clearing stays a
+        // per-channel tool action: it is a mutation, and a native verdict about
+        // the list must never look like an empty one.
+        IReadOnlyList<string>? native = RustNativeCore.TryGetEventLogChannels();
+        string[] channels = native is { Count: > 0 }
+            ? native.Where(IsSafeEventChannelName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : await ReadEventLogChannelsFallbackAsync(token).ConfigureAwait(false);
+        LogService.Info("cleanup",
+            $"EVENT_LOG_CHANNELS provider={(native is { Count: > 0 } ? "NativeCore" : "wevtutil")} channels={channels.Length}");
         int cleared = 0;
         int failed = 0;
         foreach (string channel in channels)
@@ -60,6 +59,23 @@ internal static class GTweakMaintenanceService
             else failed++;
         }
         return new EventLogCleanupReport(channels.Length, cleared, failed);
+    }
+
+    // Fallback for an older installed core or a refused enumerator: the tool
+    // list, parsed exactly as before, with its own failure still reported.
+    private static async Task<string[]> ReadEventLogChannelsFallbackAsync(CancellationToken token)
+    {
+        var listed = await ProcessRunner.RunAsync("wevtutil.exe", "el", TimeSpan.FromMinutes(2), token)
+            .ConfigureAwait(false);
+        if (!listed.Success)
+            throw new InvalidOperationException("Seznam Event Viewer logů se nepodařilo načíst. " + listed.StdErr + listed.StdOut);
+
+        return listed.StdOut
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(static name => name.Trim())
+            .Where(IsSafeEventChannelName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static bool IsSafeEventChannelName(string name) =>

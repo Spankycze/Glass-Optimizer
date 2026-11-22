@@ -18,6 +18,7 @@ mod authenticode;
 mod changelog;
 mod cim_read;
 mod dir_walk;
+mod event_log;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
 const SEPARATOR: char = 0x5C as char;
@@ -1291,7 +1292,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2D00
+    0x000D2E00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5902,6 +5903,39 @@ pub unsafe extern "C" fn spanky_get_disconnected_usb_hid_utf8(
     capacity: usize,
 ) -> isize {
     let Some(text) = enumerate_disconnected_usb_hid() else {
+        return -1;
+    };
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Writes registered event-log channel paths as UTF-8, one path per line, in
+/// the order `wevtutil.exe el` prints them.
+///
+/// A negative return value reports the required capacity; `-1` means no
+/// verdict, so a caller must keep the result unknown rather than empty.
+///
+/// # Safety
+/// When `buffer` is non-null and `capacity` is nonzero, it must point to at
+/// least `capacity` writable bytes for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_event_log_channels_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(text) = event_log::enumerate_channel_paths() else {
         return -1;
     };
     let bytes = text.as_bytes();

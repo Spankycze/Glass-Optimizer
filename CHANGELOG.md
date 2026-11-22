@@ -1,5 +1,48 @@
 # Changelog
 
+## 17.72.0
+
+- Dávka 66 (čtení kanálů Event Logu bez procesu): `wevtutil.exe el` byl
+  primární zdroj seznamu kanálů v `GTweakMaintenanceService.ClearEventLogsAsync`
+  - spawnutý proces, lokálně formátovaný text a jeho parsení. Nový export
+  `spanky_get_event_log_channels_utf8` nad `EvtOpenChannelEnum` a
+  `EvtNextChannelPath` odpoví UTF-8 snapshotem, jedna cesta na řádek,
+  fail-closed `-1` při chybějícím verdiktu. `EvtClose` uzavíra enumerátor vždy,
+  smyčka končí na `ERROR_NO_MORE_ITEMS` (259) a na
+  `ERROR_INSUFFICIENT_BUFFER`/`ERROR_MORE_DATA` zvětší buffer podle
+  `ChannelPathBufferUsed`, který dokument hlásí v karakterech.
+- Twinství chybových kódů: binding vrací `Result`, jehož kód je buď syrové
+  Win32 číslo, nebo forma `0x8007xxxx`, proto `win32_code` oboje složí na
+  jedno číslo před rozhodnutím. Bez toho by konec enumerace vypadal jako
+  selhání.
+- Tvrdá parita na živém systému: **`PARITY checked=1168 missing=0 extra=0`**
+  proti `wevtutil el` se stejnou filtrací (`IsSafeEventChannelName`,
+  `Distinct(StringComparer.OrdinalIgnoreCase)`). Časování: jedna davka při
+  64 KB hintu **medián 3,80 ms** (min 3,16 / max 5,98) proti **mediánu
+  21,82 ms** za spawnutý proces, tedy **5,7×** a bez procesu. Poznámka k
+  metodice: první verze sondy dekovala celý buffer včetně ukončovací nuly a
+  jevila jeden fantomový kanál navíc; snapshot se má dekódovat jen z
+  `written` bajtů, což produkční `TryReadUtf8Snapshot` dělá.
+- Hint je 64 KB, ne 32 KB: požadovaná velikost snapshotu je 50 599 B, takže
+  při 32 KB by každé studené čtení zaplatilo enumeraci dvakrát (8,8 ms).
+- `wevtutil cl "<channel>"` zůstává nástrojový zásah — je to mutace a
+  native verdikt o seznamu se nesmí tvářit jako prázdný seznam. Fallback
+  `wevtutil el` zůstává pro starší instalované jádro; provider se píše do
+  logu jako `EVENT_LOG_CHANNELS provider=…`.
+- Odstraněn mrtvý `WindowsActions.GetActivePowerPlanAsync`
+  (`powercfg.exe /getactivescheme`) — nula volajících napříč `src/`,
+  `tools/` i `native/`, ověřeno těsně před commitem.
+- Zamítnuto s měřením: `powercfg /aliases` (55,7 ms) nemá v windows 0.62.2
+  žádnou alias API (GUID_ALIAS, `PowerReadAliasAttributes` chybí) a aliasy
+  nejsou v registru; `bcdedit /enum {current}` vyžaduje elevaci a paritu
+  lokalizovaného textu; `netsh int tcp show global` (55 ms) nemá zdokumentované
+  čtecí API; `winget --version` (96 ms) a `whoami /groups` (17,5 ms) slouží
+  jen jako smoke.
+- Crate 13.8.0, runtime ABI zvýšeno na `0x000D2E00`, `RuntimePolicyAbi`
+  zůstává `0x000D1900`; nový import se proti starší knihovně chová jako
+  `EntryPointNotFoundException` a vrací null.
+
+
 ## 17.71.0
 
 - Dávka 65 (čistka nativního ABI): `spanky_try_read_process_cpu_time` byl

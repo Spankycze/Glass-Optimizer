@@ -362,6 +362,9 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_disconnected_usb_hid_utf8(nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_event_log_channels_utf8(nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_disconnected_devices_utf8(
         string? deviceClass, nint buffer, nuint capacity);
@@ -3895,6 +3898,7 @@ public static partial class RustNativeCore
     private static int _mtuAdapterSnapshotHint = 16 * 1024;
     private static int _presentDevicesHint = 64 * 1024;
     private static int _disconnectedUsbHidHint = 8 * 1024;
+    private static int _eventLogChannelsHint = 64 * 1024;
     private static int _disconnectedDevicesHint = 64 * 1024;
     private static int _driverInventoryHint = 128 * 1024;
     private static int _deviceInventoryHint = 8 * 1024;
@@ -5284,6 +5288,36 @@ public static partial class RustNativeCore
                 }
                 return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    // wevtutil el is a child process whose whole output is text, so a locale or
+    // layout change can stop the parse while the channels stay registered. One
+    // EvtOpenChannelEnum pass answers the same question; null is no verdict and
+    // keeps the caller on the process fallback instead of inventing an empty
+    // channel list, which a maintenance action would read as "already clear".
+    internal static IReadOnlyList<string>? TryGetEventLogChannels()
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_event_log_channels_utf8(buffer, capacity),
+                    ref _eventLogChannelsHint, 8 * 1024 * 1024, out byte[] bytes))
+                return null;
+            var result = new List<string>();
+            foreach (string raw in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string channel = raw.TrimEnd('\r');
+                if (channel.Length == 0 || channel.Length > 256) return null;
+                if (channel.Contains('\t') || channel.Contains('\r') || channel.Contains('\0')) return null;
+                result.Add(channel);
+            }
+            if (result.Count == 0) return null;
+            return result.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
