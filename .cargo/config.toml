@@ -1,0 +1,9 @@
+# Fast native-core development only; release profile and linker remain unchanged.
+[alias]
+fast-check = ["check", "--locked", "--lib"]
+fast-test = ["nextest", "run", "--locked", "--lib"]
+fast-link = ["build", "--locked", "--config", "target.x86_64-pc-windows-msvc.linker=\"rust-lld\""]
+
+[env]
+# Keep incremental workspace builds usable alongside the existing sccache wrapper.
+SCCACHE_ALLOW_INCREMENTAL = { value = "1", force = false }

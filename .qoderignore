@@ -3,7 +3,16 @@ node_modules/
 dist/
 build/
 target/
+bin/
+obj/
 coverage/
+/artifacts/
+/.buildcache/
+/.ai-state/
+/.perf/
+/logs/
+/.signing/
+*.binlog
 .venv/
 __pycache__/
 .cache/
