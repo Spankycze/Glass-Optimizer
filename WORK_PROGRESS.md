@@ -1,22 +1,36 @@
-## 17.60.0 - 22. 11. 2026, Dávka 45: USB Device Parameters z rodičovského handle
-- Inventura (`UsbHidInventoryService.ReadRegistryPowerState`) i mutace
-  (`UsbPowerMutationService.DisableDevicePowerSavingLocal`) otevíraly `Device Parameters`
-  plnou cestou od `HKLM` pro každé zařízení, i když rodičovský `aKey` už v ruce drží.
-  Teď jeden relativní segment: `aKey.OpenSubKey(b + "\\Device Parameters")`.
-- Měřeno bez zápisu (3 třídy, 103 listů): plná cesta 3,8 / 5,9 ms, rodičovský handle
-  2,9 / 3,8 ms = **1,35x až 1,55x** na průchod. Inventura běží při každém zobrazení sekce
-  USB po vypršení TTL, mutace davkově při tweaku. Žádné nové ABI (crate 13.8.0,
-  `spanky_native_version()=0x000D2D00`); nativní bodové čtení sem nepatří - tvar
-  „otevřít a přečíst tři hodnoty“ je změřen na 0,4x, tedy ztráta.
-- **Ověření sémantiky:** writable otevření z read-only parent handle se chová stejně jako
-  plná cesta (HKCU `Explorer\Advanced` obě platné, HKLM `Class\{4d36e968-…}\0001` bez
-  elevace obě selžou); chybějící cesta vrací `null`, ne výjimku. Kontrola přístupu
-  zůstává na `Device Parameters`, read-back po mutaci dělá `GetPowerSnapshotAsync`.
-- Commit `8713b81` obsahuje jen mé hunky: `UsbHidInventoryService.cs` má v pracovním
-  stromě cizí rozpracovanou konverzi WMI -> NativeCore, která se do indexu nedostala
-  (blob z HEAD + substituce, `git hash-object -w` + `git update-index --cacheinfo`).
-- Ověřeno: build 17.60.0 bez chyb, CoreTests `116/116`, QualityTests `43/43`.
-
+## 17.61.0 - 22. 11. 2026, Dávka 45 vydána jako 17.60.0
+- **Dávka 45:** inventura i mutace USB otevírají `Device Parameters` z již drženého
+  rodičovského handle místo plné cesty od `HKLM` (jeden segment místo čtyř).
+  Měřeno bez zápisu: 103 listů, plná cesta 3,8 / 5,9 ms proti 2,9 / 3,8 ms =
+  **1,35x až 1,55x** na průchod. Sémantika ověřena zvlášť: writable otevření z read-only
+  parent handle se chová stejně jako plná cesta (HKCU `Explorer\Advanced` obě platné,
+  HKLM `Class\{4d36e968-…}\0001` bez elevace obě selžou), chybějící cesta vrací `null`.
+- **Žádné nové ABI** (crate 13.8.0, `spanky_native_version()=0x000D2D00`). Nativní bodové
+  čtení se do tohoto tvaru nedává: „otevřít a přečíst tři hodnoty“ je změřeno na 0,4x.
+- Commity `8713b81` + `54bc710`: první obsahoval duplicitní závorku na konci
+  `UsbPowerMutationService.cs` – při zachování CRLF konce řádku jsem špatně spočítal
+  bajty. Odhalila to až striktní brána (CS1022 přes `SpankyhoOptimizer.Core`), vlastní
+  build před tím běžel po starém. Druhý commit závorku odstraňuje a brána prošla.
+  Lekce: po jakékoli úpravě EOL ověřit `git diff --numstat` a kompilaci před commitem.
+- Cizí práce zůstala venku: `UsbHidInventoryService.cs` má v pracovním stromě konverzi
+  WMI -> NativeCore, do indexu se dostal jen můj hunk (blob z HEAD + substituce,
+  `git hash-object -w` + `git update-index --cacheinfo`).
+- **Release 17.60.0:** brána `RELEASE_OK total=132,47s`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `RELEASE_READONLY_CORE_GATE verified=24/24`;
+  kompakt 46,91 MB SHA `AD8919BE5F6B6CDB050CEBDB1CCE68A21080382F4FF2D717D1E80FE41A06650B`
+  (přepočteno `hashlib`, shoda). Instalováno tichým režimem: `EXE_FILE=17.60.0.0`,
+  `HKLM=17.60.0`, `Spanky.NativeCore.dll` v Program Files má tatéž hash jako
+  `src/…/Native/` (`12683FA6…`), na ploše zůstal jeden installer.
+  V bráně potřetí ne-fatální `MSB3030` (`runtime-host-publish`, `selfContainedBuilt=false`).
+- Ověřeno: CoreTests `116/116`, QualityTests `43/43`. Žádný nový test, žádné diagnostické UI,
+  žádná živá změna nastavení Windows, čtyři `Never` v power plánu nedotčeny.
+- **Další krok:** další čistě read-only kandidáti pro nativní bodové čtení nezbývají –
+  `GetValueNames()` zůstává v katalogech GTweak/Debloateru (až úplně nakonec), na handlech
+  transakce (`RegistryAtomicSnapshot:81/106`, `StartupManagerService.Part02:159`,
+  `CursorCommunityPackService:290`, `WallpaperThemeService:107`) a v již zapojených souborech.
+  Zbývá dvojnásobná enumerace ve `GTweakPortCatalog.StoreUpdatesTransaction.cs:120/122,199/201`
+  a `RegistryBackupStore.RestoreOriginalKey.cs:136/137` – cached names pole, bez ABI. Před
+  jakýmkoli tvrzením o verzi `get-live-project-state.ps1 -AsJson`.
 ## 17.59.0 - 22. 11. 2026, Dávka 44: korekce dávky 43 podle produkčního měření
 - Harness dávky 43 balil každé managed čtení do sondy `GetValueNames()`, což produkce
   u těchto míst nedělá. Přeměřeno skutečnými tvary: `SHAPE_NAMES 9,0x`,
