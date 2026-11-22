@@ -151,19 +151,16 @@ public static class PersistentHardwareCacheService
                     json,
                     typeof(CacheEnvelope<SystemInfoService.HardwareIdentity>),
                     HardwareCacheJsonContext.Default);
-                long jsonMs = sw.ElapsedMilliseconds;
                 if (typed == null) return false;
                 age = DateTime.UtcNow - typed.SavedUtc;
                 if (!IsValidCacheAge(age, maxAge)) return false;
 
                 string fingerprint = MachineStableFingerprint.Value;
-                long fingerprintMs = sw.ElapsedMilliseconds;
                 if (!string.Equals(typed.Fingerprint, fingerprint, StringComparison.Ordinal)) return false;
 
                 value = (T)(object)typed.Value;
                 lock (Gate)
                     MachineStableMemory[key] = new MachineStableMemoryEntry(typed.SavedUtc, typed.Fingerprint, typed.Value, typeof(T));
-                if (key == "overview-hardware-identity-v1")
                 return value != null;
             }
 

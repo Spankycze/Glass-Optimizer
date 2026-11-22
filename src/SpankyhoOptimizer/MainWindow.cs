@@ -252,6 +252,7 @@ Closed += (_, _) =>
     {
         var phase = Stopwatch.StartNew();
         _windowHandle = WindowNative.GetWindowHandle(this);
+        NativeTitleBarService.ApplyClassBackground(_windowHandle, _darkTheme);
         AppWindow fromWindowId = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_windowHandle));
         _cachedCaptionAppWindow = fromWindowId;
         long getWindowMs = phase.ElapsedMilliseconds;

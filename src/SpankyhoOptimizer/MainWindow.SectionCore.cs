@@ -148,10 +148,7 @@ public sealed partial class MainWindow : Window
             LogService.Info("performance", $"NAV_SUBSELECTOR_PHASE section={key} sub={_sub ?? "-"} ms={subSelectorMs}");
         if (key == "overview")
         {
-            long beforeOverviewMs = navPhase.ElapsedMilliseconds;
             await BuildOverviewDashboardAsync(token);
-            long overviewMs = navPhase.ElapsedMilliseconds - beforeOverviewMs;
-            if (LogService.PerformanceDiagnosticsEnabled)
             return;
         }
         if (key == "power")

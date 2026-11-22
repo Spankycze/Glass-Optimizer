@@ -292,4 +292,49 @@ internal static class NativeTitleBarService
 
     private static uint ColorRef(byte r, byte g, byte b) =>
         (uint)(r | (g << 8) | (b << 16));
+
+    // WinUI paints the client area from the window class brush for every frame
+    // that has no XAML content yet: the first frames after Activate and the
+    // close animation after the island is unloaded. The framework class ships a
+    // COLOR_WINDOW brush, which is white whenever the system app colors are
+    // light, so a dark shell flashed white on open and on close.
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW", ExactSpelling = true)]
+    private static extern IntPtr GetClassLongPtr(IntPtr window, int index);
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "SetClassLongPtrW", ExactSpelling = true)]
+    private static extern IntPtr SetClassLongPtr(IntPtr window, int index, IntPtr value);
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [DllImport("gdi32.dll", ExactSpelling = true)]
+    private static extern IntPtr CreateSolidBrush(uint color);
+
+    private const int GclpHbrBackground = -10;
+    private static IntPtr _classBackgroundBrush;
+    private static uint _classBackgroundColor;
+
+    public static void ApplyClassBackground(IntPtr hwnd, bool dark)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        uint color = dark ? ColorRef(12, 16, 53) : ColorRef(247, 248, 252);
+        if (color == _classBackgroundColor &&
+            GetClassLongPtr(hwnd, GclpHbrBackground) == _classBackgroundBrush) return;
+
+        IntPtr brush = CreateSolidBrush(color);
+        if (brush == IntPtr.Zero) return;
+
+        _ = SetClassLongPtr(hwnd, GclpHbrBackground, brush);
+        if (GetClassLongPtr(hwnd, GclpHbrBackground) != brush)
+        {
+            _ = DeleteObject(brush);
+            LogService.Error("window", "CLASS_BACKGROUND_REJECTED color=0x" + color.ToString("X6"));
+            return;
+        }
+
+        // A class brush stays live for every window of that class, so the
+        // previous one is never released; erases can still be in flight. Theme
+        // switches are rare and bounded, so at most one extra HBRUSH survives.
+        _classBackgroundBrush = brush;
+        _classBackgroundColor = color;
+        LogService.Info("window", "CLASS_BACKGROUND color=0x" + color.ToString("X6"));
+    }
 }

@@ -420,6 +420,7 @@ public sealed partial class MainWindow
         InvalidateFixerStaticCache();
         _themePreference = preference;
         _darkTheme = AppThemeService.ResolveDark(preference);
+        NativeTitleBarService.ApplyClassBackground(_windowHandle, _darkTheme);
         _themePalette = AppThemeEngine.Resolve(preference, _darkTheme);
         ResetThemeBrushCaches();
         ApplyThemeResources();

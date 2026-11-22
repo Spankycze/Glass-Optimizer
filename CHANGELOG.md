@@ -1,5 +1,29 @@
 # Changelog
 
+## 17.77.0
+
+- Bliknutí bílé plochy při otevírání i zavírání má dvě příčiny a obě vznikly u nás.
+- Dva dozvuky z úklidu diagnostiky v 17.76.0: logovací volání, které bylo jediným
+  tělem `if` bez složených závorek, zmizelo a hlavička zůstala – tím spolkla
+  příkaz za sebou. Ve `MainWindow.SectionCore.cs` byl `return` za postavou přehledu
+  podmíněný `LogService.PerformanceDiagnosticsEnabled`, který je v produkci `false`
+  → přehled propadl do obecného sestavení sekce a strana se postavila dvakrát.
+  V `PersistentHardwareCacheService.TryReadMachineStable` platila totéž jen pro klíč
+  `overview-hardware-identity-v1`; ostatní klíče spadly do větve pro `string`,
+  `GetString()` na objektovém payloadu hodila výjimku a `catch { return false; }`
+  ji skryl → cache identity hardware nikdy netrefila a profil se znovu zjišťoval.
+  Obě cesty jsme vrátili a sken 35 souborů úklidu nyní hlásí `dangling=0`.
+- Druhá příčina je v samotném WinUI: třída okna `Microsoft.UI.Window.Win32Window`
+  má nenulový `hbrBackground`, a GDI proto vymaže klientskou plochu *systémovým*
+  `COLOR_WINDOW` – na tomto stroji změřeno `0xFFFFFF` – v každém snímku, ve kterém
+  ještě (už) není kompozitní XAML. Přesně to nastává bezprostředně po `Activate`
+  a během animačního zavírání po odpojení ostrůvku. Místo nového UI jsme třídě
+  nastavili vlastní štětec `ApplyClassBackground` (`SetClassLongPtrW`, `GCLP_HBRBACKGROUND = -10`)
+  s barvou chromu, kterou aplikace už používá (`0x35100C` tmavá / `0xF7F8FC` světlá).
+  Ověřeno read-back: hodnota třídy přešla ze `4` na `0x10412` a log potvrdil
+  `CLASS_BACKGROUND color=0x35100C`; nastavení se opakuje jen při změně motivu.
+- Cílené ověření: CoreTests 116/116, QualityTests 43/43, build appky i Core bez chyb.
+
 ## 17.76.0
 
 - Diagnostiku, kterou nikdo nečte, jsme odstranili ze čtyř míst najednou.
