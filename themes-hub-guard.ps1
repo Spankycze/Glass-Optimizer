@@ -1,11 +1,11 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'tools\source-set.ps1')
 $shell=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Shell.cs')
-$themes=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs') -Raw
+$themes=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs') -Raw -Encoding UTF8
 $catalog=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\CatalogService.cs')
-$wall=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs') -Raw
-$context=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ContextMenu.cs') -Raw
+$wall=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs') -Raw -Encoding UTF8
+$context=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ContextMenu.cs') -Raw -Encoding UTF8
 $main=Get-SpankyMainWindowSource $root
 
 if(-not $shell.Contains('("Personalizace","themes")')){throw 'THEMES_HUB_GUARD Personalizace sidebar entry missing'}

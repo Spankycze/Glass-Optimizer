@@ -1,14 +1,14 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'tools\source-set.ps1')
 $main=Get-SpankyMainWindowSource $root
-$notify=(Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs') -Raw) + (Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopPopupWindowFrame.cs') -Raw)
-$notifyMain=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs') -Raw
-$appUpdate=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\AppUpdateService.cs') -Raw
-$background=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\BackgroundUpdateService.cs') -Raw
-$themes=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs') -Raw
-$wall=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs') -Raw
-$proj=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj') -Raw
+$notify=(Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs') -Raw -Encoding UTF8) + (Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopPopupWindowFrame.cs') -Raw -Encoding UTF8)
+$notifyMain=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs') -Raw -Encoding UTF8
+$appUpdate=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\AppUpdateService.cs') -Raw -Encoding UTF8
+$background=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\BackgroundUpdateService.cs') -Raw -Encoding UTF8
+$themes=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs') -Raw -Encoding UTF8
+$wall=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs') -Raw -Encoding UTF8
+$proj=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj') -Raw -Encoding UTF8
 
 if($main.Contains('BuildWindowsModernizerUiPanel(token);')){throw 'DESKTOP_UPDATE_GUARD old Windows Modernizer UI panel returned'}
 if($main.Contains('BuildWinhanceUiActions();')){throw 'DESKTOP_UPDATE_GUARD old Winhance UI panel returned'}
@@ -16,7 +16,7 @@ if(-not $main.Contains('CheckDesktopUpdateNotificationsAsync()')){throw 'DESKTOP
 foreach($token in @('Stáhnout','Později','Nainstalovat','DesktopUpdateProgress','IsAlwaysOnTop','work.Height - actualSize.Height','_stackIndex * (actualSize.Height + gap)')){
   if(-not $notify.Contains($token) -and -not $notifyMain.Contains($token)){throw "DESKTOP_UPDATE_GUARD token missing: $token"}
 }
-$glass=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Glass21.cs') -Raw
+$glass=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Glass21.cs') -Raw -Encoding UTF8
 if(-not $glass.Contains('configuration.IsInputActive = true')){throw 'DESKTOP_UPDATE_GUARD main acrylic can still fall back when popup takes focus'}
 if(-not $glass.Contains('FallbackColor = Windows.UI.Color.FromArgb(0, 0, 0, 0)')){throw 'DESKTOP_UPDATE_GUARD opaque acrylic fallback returned'}
 if($notifyMain.Contains('window.Activate()')){throw 'DESKTOP_UPDATE_GUARD updater notification steals activation'}
@@ -64,7 +64,7 @@ foreach($token in @('LOCAL-SHA256','LocalBridgeManifestPath','LocalBridgeRoot','
   if(-not $appUpdate.Contains($token)){throw "DESKTOP_UPDATE_GUARD local update bridge token missing: $token"}
 }
 if(-not $appUpdate.Contains('SerializePopupManifest') -or -not $appUpdate.Contains('DeserializePopupManifest')){throw 'DESKTOP_UPDATE_GUARD popup manifest serialization missing'}
-$releaseScript=Get-Content (Join-Path $root 'build-release.ps1') -Raw
+$releaseScript=Get-Content (Join-Path $root 'build-release.ps1') -Raw -Encoding UTF8
 if(-not $releaseScript.Contains('LOCAL_UPDATE_BRIDGE_OK') -or
    -not $releaseScript.Contains('if($PublishLocalUpdateBridge){') -or
    -not $releaseScript.Contains('LOCAL_UPDATE_BRIDGE_SKIPPED optInRequired=true activeSettingsPreserved=true')){
