@@ -377,7 +377,6 @@ internal static partial class TaskSchedulerComService
             }
             native.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
             double nativeMs = System.Diagnostics.Stopwatch.GetElapsedTime(walkStarted).TotalMilliseconds;
-            LogService.Info("tasks", $"TASK_COM_WALK_DIAG count={native.Count} enrich={includeStartupTrigger} walkMs={nativeMs:0.0} xmlReads={(includeStartupTrigger ? native.Count : 0)} xmlMs=0 source=native");
             return native.ToArray();
         }
         token.ThrowIfCancellationRequested();
@@ -399,7 +398,6 @@ internal static partial class TaskSchedulerComService
             WalkFolder(rootObj, result, token, includeStartupTrigger, ref xmlTicks, ref xmlReads);
             double walkMs = System.Diagnostics.Stopwatch.GetElapsedTime(walkStarted).TotalMilliseconds;
             double xmlMs = xmlTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            LogService.Info("tasks", $"TASK_COM_WALK_DIAG count={result.Count} enrich={includeStartupTrigger} walkMs={walkMs:0.0} xmlReads={xmlReads} xmlMs={xmlMs:0.0} source=managed");
             result.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
             // Publish a compact, fixed-size snapshot; the service can reuse this
             // same array for memory cache and persistent serialization.

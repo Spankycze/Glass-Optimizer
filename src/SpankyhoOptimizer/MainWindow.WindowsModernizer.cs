@@ -718,7 +718,6 @@ public sealed partial class MainWindow
                     ShowActionFeedback("Retrim", ActionFeedbackKind.Failed, ex.Message);
                 }
             }));
-            LogService.Info("performance", $"STORAGE_MODERNIZER_ACTIONS_DEFERRED ms={deferred.ElapsedMilliseconds} buttons={actions.Children.Count}");
         });
     }
 

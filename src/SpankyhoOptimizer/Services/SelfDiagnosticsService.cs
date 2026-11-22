@@ -16,17 +16,6 @@ public sealed record SelfDiagnosticReport(DateTime TimeUtc, IReadOnlyList<SelfDi
 
 public static class SelfDiagnosticsService
 {
-    public static SelfDiagnosticReport? LastReport { get; private set; }
-
-    public static async Task<SelfDiagnosticReport> RunAsync(CancellationToken token = default)
-    {
-        var report = WorkerExecutionContext.IsWorker
-            ? await RunLocalAsync(token)
-            : await WorkerClientService.RunAsync<SelfDiagnosticReport>("selfdiag", null, TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
-        LastReport = report;
-        return report;
-    }
-
     internal static async Task<SelfDiagnosticReport> RunLocalAsync(CancellationToken token)
     {
         var items = new List<SelfDiagnosticItem>();

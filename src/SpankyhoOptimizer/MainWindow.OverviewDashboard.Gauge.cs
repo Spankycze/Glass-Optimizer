@@ -303,8 +303,6 @@ public sealed partial class MainWindow
         try
         {
             ApplyTitleBarCaptionColorStage(stage);
-            LogService.Info("performance",
-                $"TITLEBAR_CAPTION_STAGE stage={stage} ms={sw.ElapsedMilliseconds}");
 
             // Four native WinRT property writes per UI turn; the final region
             // update gets a separate turn. Native caption and hero drag were
@@ -407,8 +405,6 @@ public sealed partial class MainWindow
             ApplyNativeGlassWindowShape();
             RunWithOverviewPalette(PopulateCustomTitleBarContent);
             Volatile.Write(ref _startupTitlebarThemeCompleted, true);
-            LogService.Info("performance",
-                $"TITLEBAR_NATIVE_SHAPE_DEFERRED ms={sw.ElapsedMilliseconds} content={AppTitleBar.Children.Count}");
         }
         catch (System.Exception ex)
         {

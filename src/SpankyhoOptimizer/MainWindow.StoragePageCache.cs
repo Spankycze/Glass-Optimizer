@@ -108,8 +108,6 @@ public sealed partial class MainWindow
             host.Children.Add(_storageStaticMetrics!);
             long metricsMs = sw.ElapsedMilliseconds - buildMs - heroMs;
             SchedulePageScrollPolicyRefresh();
-            LogService.Info("performance",
-                $"STORAGE_STATIC_SHELL_DEFERRED buildMs={buildMs} heroAttachMs={heroMs} metricsAttachMs={metricsMs} totalMs={sw.ElapsedMilliseconds}");
         }))
             ReleaseQueueTicket();
     }

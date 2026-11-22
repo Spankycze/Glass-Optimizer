@@ -454,6 +454,5 @@ public sealed partial class MainWindow
             };
         }
 
-        LogService.Info("performance", $"CONTEXT_MENU_BUILD_PHASE introMs={introMs} togglesMs={toggleMs} rowsMs={rowsMs} maintenanceMs={maintenanceMs} totalMs={perf.ElapsedMilliseconds}");
     }
 }

@@ -67,8 +67,6 @@ public sealed partial class MainWindow
         PageHost.Background = backdrop;
         UpdateGlassShell();
 
-        LogService.Info("performance",
-            $"SHELL_BACKDROP_DEFERRED ms={sw.ElapsedMilliseconds} dark={_darkTheme}");
     }
 
     private void BuildShell()

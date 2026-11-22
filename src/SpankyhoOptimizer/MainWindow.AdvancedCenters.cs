@@ -31,7 +31,6 @@ public sealed partial class MainWindow
         long surfaceMs = phase.ElapsedMilliseconds - actionsMs - heroMs;
         ScheduleWindowsUpdateActions(token);
         long kickoffMs = phase.ElapsedMilliseconds - actionsMs - heroMs - surfaceMs;
-        LogService.Info("performance", $"UPDATE_UI_SHELL_PHASE actionsMs={actionsMs} heroMs={heroMs} surfaceMs={surfaceMs} kickoffMs={kickoffMs} totalMs={phase.ElapsedMilliseconds}");
         return Task.CompletedTask;
     }
 
@@ -116,8 +115,6 @@ public sealed partial class MainWindow
             }
 
             _updateActionsRendered++;
-            LogService.Info("performance",
-                $"UPDATE_ACTION_BATCH index={_updateActionsRendered - 1} ms={sw.ElapsedMilliseconds} total={_updateActionsRendered}");
 
             if (_updateActionsRendered < 3)
                 QueueWindowsUpdateAction(token, generation);

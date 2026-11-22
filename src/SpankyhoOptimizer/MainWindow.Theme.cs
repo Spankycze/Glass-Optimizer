@@ -244,7 +244,6 @@ public sealed partial class MainWindow
             {
                 if (Application.Current?.Resources is ResourceDictionary resources)
                     apply(resources);
-                LogService.Info("performance", $"THEME_STARTUP_RESOURCE_STAGE stage={stage} ms={sw.ElapsedMilliseconds}");
                 tcs.TrySetResult(true);
             }
             catch (Exception ex)

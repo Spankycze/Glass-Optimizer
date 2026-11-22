@@ -146,21 +146,12 @@ public sealed partial class MainWindow : Window
         long subSelectorMs = navPhase.ElapsedMilliseconds - subSelectorStartMs;
         if (subSelectorMs >= 5)
             LogService.Info("performance", $"NAV_SUBSELECTOR_PHASE section={key} sub={_sub ?? "-"} ms={subSelectorMs}");
-        if (key is "overview" or "components" or "gpu" or "network" or "storage" or "startup" or "defender")
-        {
-            long preludeTotalMs = navPhase.ElapsedMilliseconds;
-            if (preludeTotalMs >= 5)
-                LogService.Info("performance",
-                    $"NAV_PRELUDE_PHASE section={key} cleanupMs={cleanupMs} stateMs={stateMs - cleanupMs} clearMs={clearMs - stateMs} catalogMs={catalogMs - clearMs} selectionMs={selectionMs - catalogMs} heroMs={heroMs - selectionMs} headerMs={headerSizeMs - heroMs} textMs={shellMs - headerSizeMs} subMs={subSelectorMs} totalMs={preludeTotalMs}");
-        }
         if (key == "overview")
         {
             long beforeOverviewMs = navPhase.ElapsedMilliseconds;
             await BuildOverviewDashboardAsync(token);
             long overviewMs = navPhase.ElapsedMilliseconds - beforeOverviewMs;
             if (LogService.PerformanceDiagnosticsEnabled)
-                LogService.Info("performance",
-                    $"NAV_OVERVIEW_BUILD preludeMs={beforeOverviewMs} overviewMs={overviewMs} coreMs={navPhase.ElapsedMilliseconds} cache={_overviewPageCache?.Count ?? 0}");
             return;
         }
         if (key == "power")

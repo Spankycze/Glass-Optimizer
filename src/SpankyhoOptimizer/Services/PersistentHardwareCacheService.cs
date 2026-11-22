@@ -164,7 +164,6 @@ public static class PersistentHardwareCacheService
                 lock (Gate)
                     MachineStableMemory[key] = new MachineStableMemoryEntry(typed.SavedUtc, typed.Fingerprint, typed.Value, typeof(T));
                 if (key == "overview-hardware-identity-v1")
-                    LogService.Info("performance", $"HARDWARE_CACHE_READ_PHASE pathMs={pathMs} existsMs={existsMs - pathMs} readMs={readMs - existsMs} jsonMs={jsonMs - readMs} fingerprintMs={fingerprintMs - jsonMs} totalMs={sw.ElapsedMilliseconds}");
                 return value != null;
             }
 

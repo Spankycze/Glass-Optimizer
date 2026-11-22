@@ -9,7 +9,6 @@ using Microsoft.Win32;
 namespace SpankyhoOptimizer.Services;
 
 public sealed record CursorSkin(string Id, string Name, string Subtitle, string AccentHex, string Family);
-public sealed record CursorDiagnostics(bool FilesValid, bool HotspotsValid, int Dpi, int EffectiveSize, string ActiveSkin, int EnabledRoles, int TotalRoles, bool StartupWatchdog, bool AutoDpi, bool AutoContrast);
 
 public static class CursorThemeService
 {
@@ -196,17 +195,6 @@ public static class CursorThemeService
         _ = SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange);
     }
 
-    public static CursorDiagnostics GetDiagnostics(string skinId, int requestedSize)
-    {
-        string root = Path.Combine(AppContext.BaseDirectory, "Assets", "Cursors", ResolveSkinForContrast(skinId));
-        bool files = Directory.Exists(root) && CursorMap.All(x => File.Exists(Path.Combine(root, x.File + ".cur")));
-        bool hotspots = files && CursorMap.All(x => HotspotValid(Path.Combine(root, x.File + ".cur")));
-        return new CursorDiagnostics(
-            files, hotspots, GetSystemDpi(), ResolveSize(requestedSize), CurrentSkin,
-            CursorMap.Count(x => IsRoleEnabled(x.File)), CursorMap.Length,
-            StartupWatchdog, AutoDpi, AutoContrast);
-    }
-
     public static void RestoreWindowsDefault()
     {
         using var key = Registry.CurrentUser.CreateSubKey(CursorKeyPath, true)
@@ -237,20 +225,6 @@ public static class CursorThemeService
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Neplatný cursor soubor: " + item.File + ".cur");
             DestroyCursor(h);
         }
-    }
-
-    private static bool HotspotValid(string path)
-    {
-        try
-        {
-            byte[] h = new byte[14];
-            using var fs = File.OpenRead(path);
-            if (fs.Read(h, 0, h.Length) != h.Length) return false;
-            int x = BitConverter.ToUInt16(h, 10);
-            int y = BitConverter.ToUInt16(h, 12);
-            return x >= 0 && x < 64 && y >= 0 && y < 64;
-        }
-        catch { return false; }
     }
 
     private static void WriteScheme(string root, string skinId, int size)

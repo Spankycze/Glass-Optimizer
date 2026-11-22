@@ -586,8 +586,6 @@ public sealed partial class MainWindow
                 _powerRecommendedHost.Children.Add(card);
             }
             _powerRecommendedRendered = end;
-            LogService.Info("performance",
-                $"POWER_RECOMMENDED_BATCH start={start} added={end - start} ms={sw.ElapsedMilliseconds} total={_powerRecommendedRendered}");
 
             if (end < _powerRecommendedSettings.Length)
                 QueuePowerRecommendedBatch(token, generation);
@@ -640,8 +638,6 @@ public sealed partial class MainWindow
                 _powerAdvancedHost.Children.Add(card);
             }
             _powerAdvancedRendered = end;
-            LogService.Info("performance",
-                $"POWER_ADVANCED_BATCH start={start} added={end - start} ms={sw.ElapsedMilliseconds} total={_powerAdvancedRendered}");
 
             if (end < _powerAdvancedSettings.Length)
                 QueuePowerAdvancedBatch(token, generation);

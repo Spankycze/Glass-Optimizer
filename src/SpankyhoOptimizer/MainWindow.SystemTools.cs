@@ -58,7 +58,6 @@ public sealed partial class MainWindow
             var stack = new StackPanel { Spacing = 8 };
             stack.Children.Add(new TextBlock { Text = "Načítám svazky…", Foreground = TextSecondaryBrush() });
             host.Children.Add(BuildSectionSurface("storage", "Disky", "DriveInfo snapshot", stack));
-            LogService.Info("performance", $"STORAGE_SNAPSHOT_SHELL_DEFERRED ms={sw.ElapsedMilliseconds}");
             _storageSnapshotBody = stack;
             StartStorageSnapshotLoad(stack, token);
             SchedulePageScrollPolicyRefresh();

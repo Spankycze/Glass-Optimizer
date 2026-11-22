@@ -74,8 +74,6 @@ public static class HardwareSnapshotService
                     _cache = snapshot;
                     _cacheAt = DateTime.UtcNow;
                 }
-                LogService.Info("performance",
-                    $"HARDWARE_SNAPSHOT_PHASE overviewDone={overviewTask.IsCompletedSuccessfully} gpuDone={gpuTask.IsCompletedSuccessfully} devices={snapshot.Devices.Count} totalMs={sw.ElapsedMilliseconds}");
                 return snapshot;
             }
         }

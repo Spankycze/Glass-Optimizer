@@ -116,7 +116,6 @@ public sealed partial class MainWindow
             {
                 bool ran = _section == "overview";
                 if (ran) action();
-                LogService.Info("performance", $"VIRTUAL_RESOURCE_PREWARM_STAGE stage={stage} ms={sw.ElapsedMilliseconds} applied={ran}");
                 tcs.TrySetResult(ran);
             }
             catch (System.Exception ex)
@@ -419,8 +418,6 @@ public sealed partial class MainWindow
             {
                 bool ran = _section == "overview";
                 if (ran) action();
-                LogService.Info("performance",
-                    $"VIRTUAL_CONTROL_PREWARM_STAGE stage={stage} ms={sw.ElapsedMilliseconds} priority=Normal applied={ran}");
                 tcs.TrySetResult(ran);
             }
             catch (System.Exception ex)

@@ -256,7 +256,6 @@ public sealed partial class MainWindow
 
             _gpuStatsShell = statsShell;
             host.Children.Add(statsShell);
-            LogService.Info("performance", $"GPU_STATS_DEFERRED ms={sw.ElapsedMilliseconds} freshVisual=true");
         }))
         {
             if (ReferenceEquals(_gpuStatsQueuedHost, host)) _gpuStatsQueuedHost = null;

@@ -334,7 +334,6 @@ Closed += (_, _) =>
                 presenter.PreferredMinimumHeight = 680;
             }
             long presenterMs = phase.ElapsedMilliseconds;
-            LogService.Info("performance", $"WINDOW_SETUP_DEFERRED getMs={getMs} iconMs={iconMs - getMs} presenterMs={presenterMs - iconMs} totalMs={presenterMs}");
         }
         catch (Exception ex)
         {

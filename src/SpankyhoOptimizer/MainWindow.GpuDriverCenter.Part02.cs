@@ -35,7 +35,6 @@ public sealed partial class MainWindow
                 BuildOfficialDriverCard(cardsHost);
             long officialMs = officialSw.ElapsedMilliseconds;
             totalUiMs += officialMs;
-            LogService.Info("performance", $"GPU_DRIVER_CARDS_STAGE stage=official ms={officialMs}");
 
             if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
@@ -50,8 +49,6 @@ public sealed partial class MainWindow
                 long exostenzaMs = exostenzaSw.ElapsedMilliseconds;
                 totalUiMs += exostenzaMs;
                 if (ReferenceEquals(_gpuDriverCardsQueuedHost, cardsHost)) _gpuDriverCardsQueuedHost = null;
-                LogService.Info("performance", $"GPU_DRIVER_CARDS_STAGE stage=exostenza ms={exostenzaMs}");
-                LogService.Info("performance", $"GPU_DRIVER_CARDS_DEFERRED staged=true uiMs={totalUiMs} count={cardsHost.Children.Count}");
             }))
             {
                 if (ReferenceEquals(_gpuDriverCardsQueuedHost, cardsHost)) _gpuDriverCardsQueuedHost = null;

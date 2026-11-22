@@ -133,7 +133,6 @@ public sealed partial class MainWindow : Window
             await ShowSectionCoreAsync(key, generation, token);
             long buildMs = sw.ElapsedMilliseconds;
             if (buildMs >= 5)
-                LogService.Info("performance", $"NAV_WRAPPER_PHASE section={key} cancelMs={cancelMs} setupMs={navSetupMs} coreMs={buildMs - navSetupMs} buildMs={buildMs}");
             // The 20s timeout guards the foreground navigation build only. Deferred work for the
             // active section should stay alive until the next navigation cancels this CTS.
             navigationCts.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -411,8 +410,6 @@ public sealed partial class MainWindow : Window
         if (_pageScroll.VerticalScrollMode != target)
         {
             _pageScroll.VerticalScrollMode = target;
-            LogService.Info("navigation",
-                $"PAGE_SCROLL_POLICY section={_section} mode={target} viewport={viewport:0.##} content={contentHeight:0.##}");
         }
     }
 

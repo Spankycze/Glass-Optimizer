@@ -1,5 +1,42 @@
 # Changelog
 
+## 17.76.0
+
+- Diagnostiku, kterou nikdo nečte, jsme odstranili ze čtyř míst najednou.
+  Mrtvé self-check kódy: `CursorDiagnostics` (rekord s 41 API členy),
+  `CursorThemeService.GetDiagnostics`, `HotspotValid`, `ShowSelfDiagnosticsAsync`
+  a `ExportManualCrashReportAsync` (obojí zavřené vyskakovací „Kontrola
+  aplikace“), `SelfDiagnosticsService.RunAsync` + `LastReport` a celý
+  `CrashReportService` (80 řádků, na ZIP export z nabídky nástrojů nikdo
+  nevolal). Zůstává `SelfDiagnosticsService.RunLocalAsync`, které volá
+  worker host (`"selfdiag"`), takže skutečná kontrola neboursaného běhu přetrvává.
+- `_PHASE` / `_STAGE` / `_BATCH` časování ze logu: změřeno na živém session
+  logu, 45 markerů se v `src/` už nevyskytuje vůbec. `LogService.BeginScope`
+  už netiskne `START` a `END` píše jen nad 200 ms – z 577 dopadajících
+  `SCOPE` řádků jich 556 skončilo pod touto mezí, tedy řádek, který nic
+  neprozradí. Projekce na posledním session logu (3 250 řádků):
+  **-1 123 řádků (34,5 %)**, **-130 757 B (39,3 %)**.
+- Vedlejší efekt: 46 veřejných API signatur, které tím zmizely z
+  `SpankyhoOptimizer.Core`, je nutné evidovat jako přezkoumané stažení v
+  `quality-reviewed-api-retirements.txt`; bez nich `api-compat-gate.ps1`
+  skončí s 42. V manifestu jsou i `CrashReportService` a
+  `SelfDiagnosticsService.RunAsync`, takže se nemohou vrátit bez revize.
+- Disk: smazáno 147,4 MB, u kterých šlo dokázat, že jsou nečtené nebo
+  starší retenčního okna: `etwprof-target` 146,64 MB (356 souborů z
+  nedokončeného měření), `ai-action-journal.bin` + `.bin.tmp` (28 431 B,
+  deník vypnuté funkce) a 51 výpisů pádů starších 30 dní (735,3 KB).
+  V adresáři zbývá 76 výpisů / 0,86 MB.
+- Záměrně jsme nesáhli na to, co diagnostika jen předstírá: `LiveMetrics`
+  dashboard je produktová obrazovka, `VerifyPopupCzechLabelsAsync` je
+  volaný `RunGlassContinuationChecksAsync`, `.lock` / `.lease` /
+  `DriverCache\*.partial` jsou pracovní soubory a `updates\` má vlastní
+  retention 14 dní / 2 nejnovější instalátory.
+- Zjištění pro příště: 65 `Missing --worker-out` selhání spuštění vygeneruje
+  výpis pádu a `Environment.Exit(70)`; žádný aktuální zdroj ani skript
+  holé `--worker` nespouští. `CrashDumpService` retenční okno nemá.
+- Nedělali jsme žádné změny ABI ani nativního jádra; `Spanky.NativeCore.dll`
+  zůstává byte-identická.
+
 ## 17.75.0
 
 - Náprava dávky 70: davkový snapshot jmen procesů se do `StopProcessesAsync`

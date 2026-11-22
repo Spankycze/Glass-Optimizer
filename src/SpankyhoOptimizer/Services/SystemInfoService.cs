@@ -183,7 +183,6 @@ public static class SystemInfoService
         long p6 = sw.ElapsedMilliseconds;
         string power = GetPowerPlan();
         long p7 = sw.ElapsedMilliseconds;
-        LogService.Info("performance", $"OVERVIEW_SNAPSHOT_PHASE windowsMs={p1-p0} identityMs={p2-p1} gpuMs={p3-p2} ramMs={p4-p3} diskMs={p5-p4} networkMs={p6-p5} powerMs={p7-p6} totalMs={p7}");
         return new OverviewSnapshot(windows, identity.Cpu, gpu, ram, identity.Ram, identity.Motherboard, disk, network, power);
     }
     private static string GetWindows()

@@ -54,7 +54,6 @@ public sealed partial class MainWindow
             _networkTelemetryBody = body;
             body.Children.Add(new TextBlock { Text = "Načítám stav adaptéru…", Foreground = TextSecondaryBrush() });
             host.Children.Add(BuildSectionSurface("network", "Připojení", "Aktivní adaptér • rychlost • ping • MTU • RSS", body));
-            LogService.Info("performance", $"NETWORK_TELEMETRY_SHELL_DEFERRED ms={sw.ElapsedMilliseconds}");
             var kickoff = System.Diagnostics.Stopwatch.StartNew();
             var telemetryTask = LoadNetworkTelemetryAsync(body, token);
             if (kickoff.ElapsedMilliseconds >= 8)

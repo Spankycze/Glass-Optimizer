@@ -361,7 +361,6 @@ public sealed partial class MainWindow
                 _networkToolsCard != null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildNetworkTools();
-            LogService.Info("performance", $"NETWORK_TOOLS_DEFERRED ms={sw.ElapsedMilliseconds}");
         });
         if (!accepted && _networkToolsQueuedGeneration == generation)
         {
@@ -431,7 +430,6 @@ public sealed partial class MainWindow
                 !_storagePageCache.Contains(_storageMaintenanceCard))
                 _storagePageCache.Add(_storageMaintenanceCard);
             SchedulePageScrollPolicyRefresh();
-            LogService.Info("performance", $"STORAGE_TOOLS_DEFERRED ms={sw.ElapsedMilliseconds}");
         }))
             ReleaseQueueTicket();
     }

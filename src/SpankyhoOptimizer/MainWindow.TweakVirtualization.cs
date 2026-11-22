@@ -141,7 +141,7 @@ public sealed partial class MainWindow
         long groupMs = perf.ElapsedMilliseconds - clearRowsMs - deferredClearMs - resourceMs - iconMs;
         long setupMs = perf.ElapsedMilliseconds;
         long headerMs = 0, vmMs = 0, repeaterMs = 0, expanderMs = 0, attachMs = 0;
-        long dashboardMs = 0, advisorAttachMs = 0, virtualRootAttachMs = 0, finalizeMs = 0, scheduleMs = 0;
+        long dashboardMs = 0, virtualRootAttachMs = 0, finalizeMs = 0, scheduleMs = 0;
         var allRows = new List<TweakVirtualRowViewModel>(_tweaks.Count);
         int groupIndex = 0;
         int immediateGroups = ImmediateVirtualGroupCount(section);
@@ -216,7 +216,6 @@ public sealed partial class MainWindow
         if (deferredCount > 0) ScheduleDeferredVirtualGroups(section);
         scheduleMs = perf.ElapsedMilliseconds - scheduleStartMs;
 
-        LogService.Info("performance", $"VIRTUAL_UI_PHASE section={section} groups={groups.Count} rows={allRows.Count} deferred={deferredCount} setupMs={setupMs} clearRowsMs={clearRowsMs} deferredClearMs={deferredClearMs} resourceMs={resourceMs} iconMs={iconMs} groupMs={groupMs} dashboardMs={dashboardMs} advisorMs={advisorAttachMs} rootAttachMs={virtualRootAttachMs} headerMs={headerMs} vmMs={vmMs} repeaterMs={repeaterMs} expanderMs={expanderMs} attachMs={attachMs} finalizeMs={finalizeMs} scheduleMs={scheduleMs} totalMs={perf.ElapsedMilliseconds}");
     }
 
     private UIElement BuildVirtualSectionDashboard(string section)
@@ -451,7 +450,6 @@ public sealed partial class MainWindow
                 completed++;
                 if (phase.ElapsedMilliseconds >= 3) break;
             }
-            LogService.Info("performance", $"VIRTUAL_DEFERRED section={section} batch={completed} remaining={state.Groups.Count} ms={phase.ElapsedMilliseconds}");
             if (state.Groups.Count > 0) ScheduleDeferredVirtualGroups(section);
         });
         // If the dispatcher rejects work during navigation/shutdown, allow a

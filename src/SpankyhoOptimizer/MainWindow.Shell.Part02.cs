@@ -83,8 +83,6 @@ public sealed partial class MainWindow
             // Log only an actual dispatcher hitch; the final aggregate
             // already records the full sidebar build and slowest batch.
             if (batchMs >= DeferredSidebarBatchBudgetMs)
-                LogService.Info("performance",
-                    $"SIDEBAR_DEFERRED_BATCH start={start} added={end - start} ms={batchMs}");
 
             if (end < items.Length)
             {
@@ -138,8 +136,6 @@ public sealed partial class MainWindow
         long attachMs = phase.ElapsedMilliseconds - prepareMs;
         _mainTabsCompleted = true;
         _activeCategory = _section;
-        LogService.Info("performance",
-            $"SIDEBAR_DEFERRED items={CategoryBar.Children.Count} ms={phase.ElapsedMilliseconds} prepareMs={prepareMs} attachMs={attachMs} atomic=true batches={_deferredSidebarBatchCount} maxBatchMs={_deferredSidebarLongestBatchMs}");
     }
 
     internal async System.Threading.Tasks.Task RunSidebarDeferredSmokeAsync()
@@ -345,9 +341,6 @@ public sealed partial class MainWindow
         // by their background/border states and must never make menu content disappear.
         _categoryButtons[section] = button;
         host.Children.Add(button);
-        if (firstIconProfile is { } slowWatch && slowWatch.ElapsedMilliseconds >= 8)
-            LogService.Info("performance",
-                $"SIDEBAR_FIRST_BUTTON_PHASE rowMs={rowMs} svgMs={iconMs-rowMs} iconAttachMs={iconAttachMs-iconMs} labelCreateMs={labelCreateMs-iconAttachMs} labelAttachMs={rowContentMs-labelCreateMs} buttonMs={buttonMs-rowContentMs} wiringMs={slowWatch.ElapsedMilliseconds-buttonMs} totalMs={slowWatch.ElapsedMilliseconds}");
     }
 
     private void OnMainSidebarPointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)

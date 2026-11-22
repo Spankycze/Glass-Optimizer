@@ -68,7 +68,6 @@ public sealed partial class MainWindow
             _overviewGaugePanel = panel;
             host.Children.Add(panel);
             if (sw.ElapsedMilliseconds >= 8)
-                LogService.Info("performance", $"OVERVIEW_REFERENCE_STAGE stage=shell ms={sw.ElapsedMilliseconds}");
 
             // Two cards per dispatcher turn avoid seven chained callbacks.
             // Keep each batch bounded so the first frame and user input remain responsive.
@@ -142,8 +141,6 @@ public sealed partial class MainWindow
                 // The final batch must honor the latest window width.
                 ReflowOverviewGaugeColumns(RootGrid.ActualWidth);
                 SchedulePageScrollPolicyRefresh();
-                LogService.Info("performance",
-                    $"OVERVIEW_REFERENCE_STAGE stage=complete cards=6 chart=true ms={sw.ElapsedMilliseconds}");
             }
         });
         if (!queued && ReferenceEquals(_overviewGaugeQueuedHost, host) &&
@@ -181,7 +178,6 @@ public sealed partial class MainWindow
             // Hardware identity is already shown directly inside the four live telemetry cards.
             // Keep this legacy host empty/collapsed so Overview remains a single-screen dashboard.
             long metricsStageMs = metricsSw.ElapsedMilliseconds;
-            LogService.Info("performance", $"OVERVIEW_CARDS_STAGE stage=metrics ms={metricsStageMs} compact={compact}");
 
             {
                 if (token.IsCancellationRequested || _section != "overview" ||
@@ -218,8 +214,6 @@ public sealed partial class MainWindow
                 if ((ReferenceEquals(_overviewCardsQueuedHost, metricsHost) && _overviewCardsQueuedToken == token))
                     _overviewCardsQueuedHost = null;
                 long liveStageMs = liveSw.ElapsedMilliseconds;
-                LogService.Info("performance", $"OVERVIEW_CARDS_STAGE stage=live ms={liveStageMs} compact={compact}");
-                LogService.Info("performance", $"OVERVIEW_CARDS_DEFERRED staged=true metricsMs={metricsStageMs} liveMs={liveStageMs} compact={compact}");
             }
         });
     }

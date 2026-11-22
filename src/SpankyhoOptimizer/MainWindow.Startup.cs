@@ -197,7 +197,6 @@ public sealed partial class MainWindow
             int coldGeneration = _navigationGeneration;
             _startupHydrationTask ??= HydrateStartupManagerAfterFirstFrameAsync(token, coldGeneration);
             SafeTaskService.Forget(_startupHydrationTask, "startup", "Startup inventory hydration");
-            LogService.Info("performance", $"STARTUP_UI_PHASE coldShell=1 totalMs={perf.ElapsedMilliseconds}");
             return;
         }
 
@@ -454,7 +453,6 @@ public sealed partial class MainWindow
             SafeTaskService.Forget(_startupHydrationTask, "startup", "Startup persistent snapshot refresh");
         }
 
-        LogService.Info("performance", $"STARTUP_UI_PHASE apps={appItems.Count} system={systemItems.Count} total={sorted.Length} dataMs={dataMs} insightMs={insightMs} sortMs={sortMs} splitMs={splitMs} listSetupMs={listSetupMs} rowsMs={rowsMs} heroMs={heroMs} delayReadMs={delayReadMs} attachMs={attachMs} totalMs={perf.ElapsedMilliseconds}");
     }
 
     private async Task EnrichStartupInsightsAsync(

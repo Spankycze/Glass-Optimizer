@@ -338,8 +338,6 @@ public sealed partial class MainWindow
                 host.Children.Add(CreateTweakCard(_tweaks[i]));
             _defenderModulesIndex = end;
 
-            LogService.Info("performance",
-                $"DEFENDER_MODULES_BATCH start={start} added={end - start} ms={sw.ElapsedMilliseconds} count={host.Children.Count}");
 
             if (_defenderModulesIndex < _tweaks.Count)
                 SafeTaskService.Forget(

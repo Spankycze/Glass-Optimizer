@@ -293,8 +293,6 @@ public static partial class NativeSystemProbeService
                 trim));
         }
         long mergeMs = phase.ElapsedMilliseconds - mergeStartMs;
-        LogService.Info("performance",
-            $"STORAGE_NATIVE_PHASE driversMs={driverMs} temperaturesMs={temperatureMs} trimMs={trimMs} disksMs={diskMs} parallelWallMs={prepWallMs} mergeMs={mergeMs} totalMs={phase.ElapsedMilliseconds} count={result.Count}");
         lock (ProbeCacheLock) { _storageProbeCache = result.ToArray(); _storageProbeAt = DateTime.UtcNow; }
         return _storageProbeCache;
     }

@@ -280,7 +280,6 @@ public sealed partial class MainWindow
             LogService.Info("performance", $"NETWORK_HERO_DEFERRED ms={deferred.ElapsedMilliseconds}");
         });
 
-        LogService.Info("performance", $"NETWORK_UI_PHASE heroMs={shellMs} dashboard=true deferredHero=true totalMs={networkUiPerf.ElapsedMilliseconds}");
     }
 
     private void BuildNetworkDashboardBody(CancellationToken token)
@@ -378,7 +377,6 @@ public sealed partial class MainWindow
                 host.Children.Count > 0) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildClassicTweakCards(host);
-            LogService.Info("performance", $"NETWORK_TWEAKS_DEFERRED ms={sw.ElapsedMilliseconds} count={_tweaks.Count}");
         });
         if (!accepted && _networkTweakQueuedGeneration == generation &&
             ReferenceEquals(_networkTweakHost, host))
@@ -410,7 +408,6 @@ public sealed partial class MainWindow
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildDnsControlPanel(token, host);
-            LogService.Info("performance", $"NETWORK_DNS_PANEL_DEFERRED ms={sw.ElapsedMilliseconds}");
         });
         if (!accepted && _networkDnsPanelQueuedGeneration == generation &&
             ReferenceEquals(_networkDnsPanelHost, host))
@@ -472,7 +469,6 @@ public sealed partial class MainWindow
 
         attachHost.Children.Add(BuildSectionSurface("network", "DNS Benchmark", "Rychlost • stabilita • Primary / Secondary • rollback", grid));
         long surfaceMs = stage.ElapsedMilliseconds - shellStartMs;
-        LogService.Info("performance", $"NETWORK_DNS_SHELL_STAGE preSurfaceMs={shellStartMs} surfaceMs={surfaceMs} totalMs={stage.ElapsedMilliseconds}");
 
         SafeTaskService.Forget(Task.Run(() =>
         {

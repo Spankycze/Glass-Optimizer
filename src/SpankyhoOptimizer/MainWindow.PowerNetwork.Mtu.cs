@@ -375,7 +375,6 @@ public sealed partial class MainWindow
                     new[] { "Interrupt Moderation", "InterruptModeration" },
                     allowAbTest: true);
 
-                LogService.Info("performance", $"NETWORK_ADVANCED_UI_BATCH batch=1 ms={sw.ElapsedMilliseconds}");
                 QueueBatch2();
             });
         }
@@ -404,7 +403,6 @@ public sealed partial class MainWindow
                     new[] { "Large Send Offload v2 (IPv6)", "Large Send Offload V2 (IPv6)", "*LsoV2IPv6" },
                     allowAbTest: true);
 
-                LogService.Info("performance", $"NETWORK_ADVANCED_UI_BATCH batch=2 ms={sw.ElapsedMilliseconds}");
                 QueueBatch3();
             });
         }
@@ -421,7 +419,6 @@ public sealed partial class MainWindow
                     "Síťový adaptér nebude uspáván během nečinnosti.",
                     selective.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? OptimizationAdvisorKind.Ok : OptimizationAdvisorKind.Recommended);
 
-                LogService.Info("performance", $"NETWORK_ADVANCED_UI_BATCH batch=3 ms={sw.ElapsedMilliseconds}");
                 QueueBatch4();
             });
         }
@@ -438,7 +435,6 @@ public sealed partial class MainWindow
                     autoTuning.Equals("normal", StringComparison.OrdinalIgnoreCase) ? OptimizationAdvisorKind.Ok : OptimizationAdvisorKind.Recommended);
 
                 string selective = CapabilityValue(caps, "Selective Suspend");
-                LogService.Info("performance", $"NETWORK_ADVANCED_UI_BATCH batch=4 ms={sw.ElapsedMilliseconds}");
                 LogService.Info("performance",
                     $"NETWORK_ADVANCED_CAPABILITY totalMs={phase.ElapsedMilliseconds} uiBatched=true interrupt={CapabilityValue(caps, "Interrupt Moderation")} flow={CapabilityValue(caps, "Flow Control")} packet={CapabilityValue(caps, "Packet Coalescing")} selective={selective} autotuning={autoTuning}");
             });

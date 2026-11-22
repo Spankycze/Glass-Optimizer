@@ -203,7 +203,6 @@ public sealed partial class MainWindow
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildFixerStaticActionBatch(host, batch);
-            LogService.Info("performance", $"FIXER_STATIC_ACTIONS_BATCH batch={batch + 1} ms={sw.ElapsedMilliseconds} count={host.Children.Count}");
 
             if (batch < 6)
                 QueueFixerStaticActionBatch(token, generation, host, batch + 1);

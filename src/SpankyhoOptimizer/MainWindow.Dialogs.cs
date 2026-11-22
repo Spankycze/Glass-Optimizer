@@ -196,7 +196,6 @@ public sealed partial class MainWindow : Window
             var sw = Stopwatch.StartNew();
             host.Children.Add(EnsureStorageActionsCard());
             SchedulePageScrollPolicyRefresh();
-            LogService.Info("performance", $"STORAGE_ACTIONS_DEFERRED ms={sw.ElapsedMilliseconds} generation={generation}");
         }))
             ReleaseQueueTicket();
     }

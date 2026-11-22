@@ -335,21 +335,6 @@ public sealed partial class MainWindow
         ShowAppUpdateDesktopNotification(check.Manifest, 0);
     }
 
-    private async Task ShowSelfDiagnosticsAsync()
-    {
-        var report = await SelfDiagnosticsService.RunAsync();
-        var body = new StackPanel { Spacing = 7 };
-        foreach (var item in report.Items)
-            body.Children.Add(new TextBlock { Text = $"{(item.Ok ? "✓" : "✗")} {item.Name} — {item.Detail}", Foreground = item.Ok ? TextPrimaryBrush() : UiBrush("SpankyWarningBrush"), TextWrapping = TextWrapping.Wrap });
-        await ShowStyledContentAsync("Kontrola aplikace", report.Healthy ? "Všechny základní subsystémy jsou dostupné." : "Některý subsystém potřebuje pozornost.", new ScrollViewer { Content = body, MaxHeight = 520 }, "Zavřít");
-    }
-
-    private async Task ExportManualCrashReportAsync()
-    {
-        string path = await CrashReportService.CreateAsync(_section, _lastNavigationErrorId);
-        await ShowMessageAsync("Crash report", "Lokální diagnostický ZIP byl vytvořen:\n" + path);
-    }
-
     private void BuildSettingsPage()
     {
         if (_settingsPageCache != null)
@@ -378,7 +363,6 @@ public sealed partial class MainWindow
         _settingsPageCache = SnapshotChildren(ContentStack);
         _settingsPageCacheAt = DateTime.UtcNow;
         ScheduleDeferredSettingsBody();
-        LogService.Info("performance", $"SETTINGS_UI_PHASE heroMs={heroMs} stateMs={stateMs} deferredHostMs={phase.ElapsedMilliseconds - heroMs - stateMs} totalMs={phase.ElapsedMilliseconds} deferred=true");
     }
 
     private void ScheduleDeferredSettingsBody()
@@ -638,7 +622,6 @@ public sealed partial class MainWindow
             try
             {
                 action();
-                LogService.Info("performance", $"SETTINGS_DEFERRED_STAGE stage={stage} ms={sw.ElapsedMilliseconds}");
                 tcs.TrySetResult(true);
             }
             catch (Exception ex)

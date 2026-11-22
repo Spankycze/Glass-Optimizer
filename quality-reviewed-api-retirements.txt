@@ -9,4 +9,54 @@
 M|SpankyhoOptimizer.Services.AiSystemResourceManagerService|RestoreProcessPriorityNow|System.Void||Public, Static, HideBySig
 M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|get_AutomaticProcessPriorityEnabled|System.Boolean||Public, HideBySig, SpecialName
 M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|set_AutomaticProcessPriorityEnabled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+# Cursor / crash / self-diagnostics UI entries retired 2026-11-22: the dead
+# diagnostic surface (cursor diagnostics API, crash-report ZIP export, in-process
+# selfdiag wrapper and its UI popups) was removed; the worker-host selfdiag check
+# and every live smoke remain. Do not restore these signatures.
+C|SpankyhoOptimizer.Services.CursorDiagnostics|.ctor|void|System.Boolean,System.Boolean,System.Int32,System.Int32,System.String,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|<Clone>$|SpankyhoOptimizer.Services.CursorDiagnostics||Public, HideBySig
+M|SpankyhoOptimizer.Services.CursorDiagnostics|Deconstruct|System.Void|out:System.Boolean&,out:System.Boolean&,out:System.Int32&,out:System.Int32&,out:System.String&,out:System.Int32&,out:System.Int32&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.CursorDiagnostics|Equals|System.Boolean|SpankyhoOptimizer.Services.CursorDiagnostics|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.CursorDiagnostics|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_ActiveSkin|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_AutoContrast|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_AutoDpi|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_Dpi|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_EffectiveSize|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_EnabledRoles|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_FilesValid|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_HotspotsValid|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_StartupWatchdog|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|get_TotalRoles|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorDiagnostics|op_Equality|System.Boolean|SpankyhoOptimizer.Services.CursorDiagnostics,SpankyhoOptimizer.Services.CursorDiagnostics|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.CursorDiagnostics,SpankyhoOptimizer.Services.CursorDiagnostics|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_ActiveSkin|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_AutoContrast|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_AutoDpi|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_Dpi|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_EffectiveSize|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_EnabledRoles|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_FilesValid|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_HotspotsValid|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_StartupWatchdog|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|set_TotalRoles|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorDiagnostics|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|GetDiagnostics|SpankyhoOptimizer.Services.CursorDiagnostics|System.String,System.Int32|Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.CursorDiagnostics|ActiveSkin|System.String|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|AutoContrast|System.Boolean|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|AutoDpi|System.Boolean|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|Dpi|System.Int32|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|EffectiveSize|System.Int32|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|EnabledRoles|System.Int32|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|FilesValid|System.Boolean|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|HotspotsValid|System.Boolean|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|StartupWatchdog|System.Boolean|
+P|SpankyhoOptimizer.Services.CursorDiagnostics|TotalRoles|System.Int32|
+T|SpankyhoOptimizer.Services.CursorDiagnostics|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CursorDiagnostics>
+M|SpankyhoOptimizer.Services.CrashReportService|CreateAsync|System.Threading.Tasks.Task<System.String>|System.String,System.String,System.Exception,System.Threading.CancellationToken|Public, Static, HideBySig
+T|SpankyhoOptimizer.Services.CrashReportService|base=System.Object|if=
+M|SpankyhoOptimizer.Services.SelfDiagnosticsService|get_LastReport|SpankyhoOptimizer.Services.SelfDiagnosticReport||Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.SelfDiagnosticsService|RunAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.SelfDiagnosticReport>|System.Threading.CancellationToken|Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.SelfDiagnosticsService|LastReport|SpankyhoOptimizer.Services.SelfDiagnosticReport|
 # This is NOT the public API baseline. Future unrelated removals still fail the gate.
