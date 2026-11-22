@@ -157,10 +157,14 @@ public static partial class PowerPlanGuardService
     {
         token.ThrowIfCancellationRequested();
 
-        string? logonXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(TaskName), token).ConfigureAwait(false);
-        string? bootXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(BootTaskName), token).ConfigureAwait(false);
+        // Both definitions arrive over one scheduler connection: the status read is
+        // what the page and the guard tick repeat, and two handshakes for one pair
+        // of names was the whole cost of it.
+        string?[] guardXml = await Task.Run(
+            () => TaskSchedulerComService.TryGetTaskXmlBatch([TaskName, BootTaskName]), token)
+            .ConfigureAwait(false);
+        string? logonXml = guardXml[0];
+        string? bootXml = guardXml[1];
 
         string? configuredGuid = TryReadOwnedGuardTaskGuid(logonXml, out string logonGuid)
             ? logonGuid

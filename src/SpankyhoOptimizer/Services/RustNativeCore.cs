@@ -342,14 +342,12 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_task_xml_utf16(
         string name, nint buffer, nuint capacity, nint status);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-    private static extern int spanky_change_service_start_type(string name, uint startType, out int error);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_task_xml_batch_utf16(
+        nint list, int units, int count, nint outBuffer, int capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_query_service_start_type(string name, out uint startType, out int error);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-    private static extern int spanky_query_service_state(string name, out uint state);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_set_intel_bluetooth_device_state(string instanceId, uint enable);
@@ -477,9 +475,6 @@ public static partial class RustNativeCore
     private static extern int spanky_try_read_driver_registry_dword(SafeRegistryHandle key, string valueName, out int value);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_current_process_cpu_ticks(out long ticks);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_try_read_process_cpu_time(nint handle, out ulong ticks);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_current_process_handle_count(out int count);
@@ -3332,7 +3327,9 @@ public static partial class RustNativeCore
         guid = default;
         if (!IsAvailable) return false;
         try { return spanky_get_active_power_scheme(out guid) == 0; }
-        catch { _available = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     private static int _activeSchemeNameHint = 4 * 1024;
@@ -3360,7 +3357,9 @@ public static partial class RustNativeCore
     {
         if (!IsAvailable) return false;
         try { return spanky_set_active_power_scheme(ref guid) == 0; }
-        catch { _available = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     public static bool TryReadAcPowerValueIndex(
@@ -3664,6 +3663,97 @@ public static partial class RustNativeCore
         }
     }
 
+    // The batched definition read shipped after the single-name one, so it carries
+    // its own floor instead of raising TaskXmlAbi above a core that answers only one.
+    private const uint TaskXmlBatchAbi = 0x000D2A00;
+    private const int TaskXmlRowHeaderBytes = 8;
+    private const int MaxTaskXmlBatchBytes = 16 * 1024 * 1024;
+    // Not a scheduler HRESULT: the native reader marks a name it will not judge.
+    private const int TaskXmlRowNoVerdict = 0x4000_0001;
+    private static int _taskXmlBatchHint = 64 * 1024;
+
+    /// <summary>
+    /// Reads a batch of task definitions over one `Schedule.Service` connection,
+    /// caching each folder the first time it is addressed. The guard reads a Logon
+    /// and a Boot definition back to back and re-checks both before every
+    /// destructive step, so each pair used to pay two full scheduler handshakes.
+    /// `hresult` is the scheduler's own refusal for a name it would not read and
+    /// `noVerdict` marks a name this reader will not judge, which the caller reads
+    /// on its own; a null answer means the whole batch has no verdict.
+    /// </summary>
+    public static IReadOnlyList<(int Hresult, string? Xml, bool NoVerdict)>? TryGetTaskXmlBatch(
+        IReadOnlyList<string> paths)
+    {
+        if (!IsAvailable || Version < TaskXmlBatchAbi || paths is not { Count: > 0 } ||
+            paths.Count > 4096)
+            return null;
+
+        var encoded = new List<byte>();
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrEmpty(path) || path.Length > 260) return null;
+            encoded.AddRange(Encoding.Unicode.GetBytes(path + "\0"));
+        }
+        if (encoded.Count > 4096 * 261 * 2) return null;
+
+        nint names = Marshal.AllocHGlobal(encoded.Count);
+        nint rows = 0;
+        long required = 0;
+        try
+        {
+            Marshal.Copy(encoded.ToArray(), 0, names, encoded.Count);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                int capacity = attempt == 0 ? _taskXmlBatchHint : (int)required;
+                if (capacity <= 0 || capacity > MaxTaskXmlBatchBytes) return null;
+                rows = Marshal.AllocHGlobal(capacity);
+                int code = spanky_get_task_xml_batch_utf16(
+                    names, encoded.Count / 2, paths.Count, rows, capacity);
+                if (code < -1)
+                {
+                    required = -code;
+                    if (required > _taskXmlBatchHint) _taskXmlBatchHint = (int)required;
+                    Marshal.FreeHGlobal(rows);
+                    rows = 0;
+                    continue;
+                }
+                if (code != 0) return null;
+
+                var result = new (int, string?, bool)[paths.Count];
+                int at = 0;
+                for (int index = 0; index < paths.Count; index++)
+                {
+                    if (at + TaskXmlRowHeaderBytes > capacity) return null;
+                    int status = Marshal.ReadInt32(rows, at);
+                    int length = Marshal.ReadInt32(rows, at + 4);
+                    if (length < 0 || (length & 1) != 0 || length > MaxTaskXmlBytes ||
+                        at + TaskXmlRowHeaderBytes + length > capacity)
+                        return null;
+                    at += TaskXmlRowHeaderBytes;
+                    if (status == 0)
+                    {
+                        result[index] = (0, Marshal.PtrToStringUni(rows + at, length / 2), false);
+                    }
+                    else
+                    {
+                        result[index] = (status, null, status == TaskXmlRowNoVerdict);
+                    }
+                    at += length;
+                }
+                return result;
+            }
+            return null;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        finally
+        {
+            if (rows != 0) Marshal.FreeHGlobal(rows);
+            Marshal.FreeHGlobal(names);
+        }
+    }
+
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query
     /// builds the whole snapshot and throws it away, so the size remembered from
     /// an earlier read is offered first; only a too-small guess costs a rerun.
@@ -3769,16 +3859,6 @@ public static partial class RustNativeCore
         catch (OverflowException) { return null; }
     }
 
-    public static bool TryQueryServiceState(string name, out uint state)
-    {
-        state = 0;
-        if (!IsAvailable) return false;
-        try { return spanky_query_service_state(name, out state) == 0; }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
     internal static bool TryReadServiceRegistryString(RegistryKey key, string valueName, out string value)
     {
         value = string.Empty;
@@ -3852,25 +3932,6 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryReadProcessCpuTime(Microsoft.Win32.SafeHandles.SafeProcessHandle handle, out TimeSpan cpu)
-    {
-        cpu = default;
-        if (!IsAvailable || handle is null || handle.IsInvalid || handle.IsClosed) return false;
-        bool added = false;
-        try
-        {
-            handle.DangerousAddRef(ref added);
-            if (!added || spanky_try_read_process_cpu_time(handle.DangerousGetHandle(), out ulong ticks) == 0 || ticks > long.MaxValue)
-                return false;
-            cpu = TimeSpan.FromTicks((long)ticks);
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-        finally { if (added) handle.DangerousRelease(); }
     }
 
     internal static bool TryReadCurrentProcessHandleCount(out int count)
@@ -4059,15 +4120,9 @@ public static partial class RustNativeCore
         startType = 0; error = 0;
         if (!IsAvailable) return false;
         try { return spanky_query_service_start_type(name, out startType, out error) != 0; }
-        catch { _available = false; return false; }
-    }
-
-    public static bool TryChangeServiceStartType(string name, uint startType, out int error)
-    {
-        error = 0;
-        if (!IsAvailable) return false;
-        try { return spanky_change_service_start_type(name, startType, out error) != 0; }
-        catch { _available = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     internal static bool TrySetIntelBluetoothDeviceState(string instanceId, bool enable, out int error)
@@ -4119,7 +4174,12 @@ public static partial class RustNativeCore
                 return result.Count == 0 ? null : result;
             }
         }
-        catch { _available = false; return null; }
+        // Only a missing or unreadable binary retires the native core; a bad
+        // payload from one call is a no-verdict for that call alone.
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (Exception) { return null; }
     }
 
     internal static IReadOnlyList<ServiceControllerStatus>? TryGetServiceDependentsStatus(string serviceName)
@@ -5108,11 +5168,10 @@ public static partial class RustNativeCore
                 return list.Count == 0 ? null : list;
             }
         }
-        catch
-        {
-            _available = false;
-            return null;
-        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (Exception) { return null; }
     }
 
     public static IReadOnlyList<string>? TryGetDisconnectedUsbHidDeviceIds()

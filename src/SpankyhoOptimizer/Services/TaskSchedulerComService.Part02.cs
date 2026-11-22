@@ -135,6 +135,42 @@ internal static partial class TaskSchedulerComService
         }
     }
 
+    /// <summary>
+    /// Reads every definition over one scheduler connection instead of one
+    /// handshake per name, and answers each row exactly as <see cref="TryGetTaskXml"/>
+    /// would: null for an absence the COM session ignored, the scheduler HRESULT
+    /// raised for any other refusal, and a name the native batch will not judge
+    /// read through the single-name path. Refusal order is the caller's order, so a
+    /// batch cannot let a destructive step proceed past a definition the
+    /// sequential reads would have rejected.
+    /// </summary>
+    public static string?[] TryGetTaskXmlBatch(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0) return [];
+        var answers = new string?[paths.Count];
+        IReadOnlyList<(int Hresult, string? Xml, bool NoVerdict)>? batch =
+            RustNativeCore.TryGetTaskXmlBatch(paths);
+        for (int index = 0; index < paths.Count; index++)
+        {
+            if (batch is null || batch[index].NoVerdict)
+            {
+                answers[index] = TryGetTaskXml(paths[index]);
+                continue;
+            }
+            (int Hresult, string? Xml, bool NoVerdict) row = batch[index];
+            if (row.Xml is not null)
+            {
+                answers[index] = row.Xml;
+                continue;
+            }
+            if (IsMissingTaskError(row.Hresult)) continue;
+            throw new COMException(
+                "Task Scheduler nevrátil definici úlohy.", row.Hresult);
+        }
+        return answers;
+    }
+
     public static bool DeleteIfExists(string path, Func<string?, bool>? authorizeXml = null)
     {
         TaskComSession? session = null;

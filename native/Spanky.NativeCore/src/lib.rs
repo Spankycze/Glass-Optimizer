@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2900
+    0x000D2A00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3079,6 +3079,29 @@ pub unsafe extern "C" fn spanky_get_task_xml_utf16(
     *buffer.add(bytes.len()) = 0;
     *buffer.add(bytes.len() + 1) = 0;
     bytes.len() as isize
+}
+
+/// Reads a batch of task definitions over one Task Scheduler connection.
+///
+/// `list` holds `count` NUL-terminated UTF-16 `/TN` names packed into `units`
+/// units; `out` receives `count` rows of `i32` status, `i32` payload length and
+/// that many UTF-16 little-endian bytes. `0` means every row was written,
+/// `-(needed)` asks the caller to retry with `needed` bytes, `87` rejects
+/// unusable arguments and `-1` means no verdict, leaving the caller's own COM
+/// reads in charge.
+///
+/// # Safety
+/// `list` must expose `units` readable UTF-16 units and `out` must be writable
+/// for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_task_xml_batch_utf16(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    out: *mut u8,
+    capacity: i32,
+) -> i32 {
+    tasks::xml_batch(list, units, count, out, capacity)
 }
 
 fn service_error_code(error: windows::core::Error) -> i32 {

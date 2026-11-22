@@ -2,7 +2,19 @@
 
 ## 17.53.0
 
-- Otevřen další vývojový cyklus po ověření 17.52.0; zatím žádné uzamčené změny.
+- Dvojice definic se čte jedním spojením. `ReadStatusAsync` - což je cesta, kterou opakuje stránka i tick strážce - si otevřel `Schedule.Service` zvlášť na Logon úlohu a zvlášť na Boot úlohu, a `EnsureAsync` totéž opakoval v preflightu i ve finálním read-backu; `TryGetConfiguredGuidAsync` a preflight před smazáním taky. `spanky_get_task_xml_batch_utf16` (ABI `0x000D2A00`) odpoví přes jednu ruku `count` řádků `i32 status`, `i32 délka`, UTF-16 payload, a složku otevírá podruhé už z cache.
+
+- Rozdělení verdiktů se nesmí lišit od jednočtení, protože na něm stojí rozhodnutí o destruktivním kroku: řádek s `0x40000001` značí „tohle nejsem ochoten posoudit“ a volající si pro tu jednu cestu zavolá dosavadní cestu jednotlivou, chybějící úloha zůstává `null` a každé jiné odmítnutí dál letí jako `COMException` se stejným textem. Pořadí odmítnutí je pořadí jmen, takže dávka nemůže pustit přepnutí dál tam, kde by postupná čtení zavřela dveře dřív.
+
+- Záměrně zůstávají jednotlivá: kontrola bezprostředně před každým `schtasks /Create /F` se nesmí posunout o další jméno, i když je to jen čtení.
+
+- Pět ošetření, které vypnulo celé nativní jádro. `TryGetActivePowerScheme`, `TrySetActivePowerScheme`, `TryQueryServiceStartType`, inventura stavů služeb i inventura zařízení měly `catch { _available = false; }`, takže i benigní výjimka nad jedním špatným payloadem - ne jen chybějící nebo nepoužitelná DLL - z nich sepsala nativní cesty na zbytek životnosti procesu a aplikace pak tichounce spawnovala nástroje. Teď jádro odpouští jen `DllNotFound` a `BadImageFormat`; `EntryPointNotFound` vyřadí pouze daný export a zbytek payloadu vrací „žádný verdikt“, takže se volající chová jako před dávkou.
+
+- Odešly tři exporty, které nikdo nevolal: `TryQueryServiceState`, `TryChangeServiceStartType` a `TryReadProcessCpuTime` i jejich `DllImport`y. Nativní strana je ponechána, ale most víc neslibuje API bez uživatele; `TryQueryServiceStartType` a `TryReadCurrentProcessHandleCount` žijí a jejich návratová konvence (`0` = odmítnutí s `error`, `1` = úspěch) je ověřená oproti Rustu, obráceně není.
+
+- Měřeno ve stejném procesu a buildu nad nativním jádrem `2BA9120611F69260…`: `ABI=0x000D2A00`, `BATCH_SIZE n=2 singleMs=1,17 batchMs=0,88 speedup=1,33x parity=ok`, `n=4 1,58x`, `n=8 1,48x`, `n=16 1,92x`, `n=32 1,81x`, `n=33 singleMs=22,52 batchMs=11,44 speedup=1,97x`, a tvrdá parita znamená shajdně bajty i HRESULT v každém řádku. Verdikt absence sedí přesně: `ABSENCE singleHr=0x80070002 batchHr=0x80070002 same=ok`.
+
+- Žádné nové diagnostické UI, žádný testovací soubor ani případ; allowlist 9/116 CoreTests (`116/116`) a 43/43 QualityTests beze změny, `cargo clippy --release` čistý.
 ## 17.52.0
 
 - Stav plánovaných úloh už si nevyřizujeme přes DLR binder. `GetRuntimeStates` sice otevíral `TaskComSession.Open` jednou nad celou dávkou, ale pro každou cestu pak zvlášť `GetFolder`/`GetTask` a čtyři `dynamic` přístupy, a `GetRuntimeState`, `IsRunning` i `TryGetNextRunTimeUtc` si otevíraly vlastní spojení Scheduleru na jedinou položku. `IRegisteredTask` v nativním jádře vrací `Enabled`, `State`, `NextRunTime` a `LastRunTime` v typovaném COM řádku, jedno spojení obslouží celou dávku a cesta se jen jednou dělí na složku a list. `spanky_get_task_runtime_list` popsal 24bajtové řádky a `spanky_get_task_xml_utf16` celou definici; ABI jádra je `0x000D2900`.

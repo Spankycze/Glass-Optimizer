@@ -329,11 +329,12 @@ exit /b 0
         // /Create /F can overwrite a same-named task owned by somebody else.
         // Check BOTH existing definitions before touching the shared script
         // or submitting either potentially destructive schtasks operation.
-        string? existingLogonXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(TaskName), token).ConfigureAwait(false);
-        string? existingBootXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(BootTaskName), token).ConfigureAwait(false);
-        EnsureGuardTasksMayBeReplaced(existingLogonXml, existingBootXml);
+        // One connection answers the pair; the re-checks below stay single so each
+        // one remains as close as possible to the /F it protects.
+        string?[] existingXml = await Task.Run(
+            () => TaskSchedulerComService.TryGetTaskXmlBatch([TaskName, BootTaskName]), token)
+            .ConfigureAwait(false);
+        EnsureGuardTasksMayBeReplaced(existingXml[0], existingXml[1]);
 
         await EnsureGuardScriptAsync(token).ConfigureAwait(false);
 
@@ -365,10 +366,11 @@ exit /b 0
         if (!bootCreate.Success)
             throw new InvalidOperationException("Nelze vytvořit Power Plan Boot guard: " + (bootCreate.StdErr + bootCreate.StdOut).Trim());
 
-        string? logonXml = await Task.Run(() => TaskSchedulerComService.TryGetTaskXml(TaskName), token).ConfigureAwait(false);
-        string? bootXml = await Task.Run(() => TaskSchedulerComService.TryGetTaskXml(BootTaskName), token).ConfigureAwait(false);
-        if (!GuardTaskDefinitionMatches(logonXml, normalized, boot: false) ||
-            !GuardTaskDefinitionMatches(bootXml, normalized, boot: true))
+        string?[] registeredXml = await Task.Run(
+            () => TaskSchedulerComService.TryGetTaskXmlBatch([TaskName, BootTaskName]), token)
+            .ConfigureAwait(false);
+        if (!GuardTaskDefinitionMatches(registeredXml[0], normalized, boot: false) ||
+            !GuardTaskDefinitionMatches(registeredXml[1], normalized, boot: true))
             throw new InvalidOperationException(
                 "Power Plan guard nebyl po registraci ověřen: akce, SYSTEM účet, zvýšená oprávnění nebo Boot/Logon trigger neodpovídají.");
 

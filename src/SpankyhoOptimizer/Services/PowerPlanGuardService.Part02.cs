@@ -296,10 +296,11 @@ public static partial class PowerPlanGuardService
         // A task with our old name is not necessarily ours any longer.
         // Preflight BOTH definitions before deleting either task; a replaced
         // or unreadable task must leave the guard script untouched.
-        string? logonXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(TaskName), token).ConfigureAwait(false);
-        string? bootXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(BootTaskName), token).ConfigureAwait(false);
+        string?[] preflightXml = await Task.Run(
+            () => TaskSchedulerComService.TryGetTaskXmlBatch([TaskName, BootTaskName]), token)
+            .ConfigureAwait(false);
+        string? logonXml = preflightXml[0];
+        string? bootXml = preflightXml[1];
         EnsureGuardTasksMayBeDeleted(logonXml, bootXml);
         // Revalidate XML from the actual COM task handle at delete time to
         // reduce the chance of deleting a concurrently replaced task.
@@ -372,11 +373,10 @@ public static partial class PowerPlanGuardService
     public static async Task<string?> TryGetConfiguredGuidAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        string? logonXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(TaskName), token).ConfigureAwait(false);
-        string? bootXml = await Task.Run(
-            () => TaskSchedulerComService.TryGetTaskXml(BootTaskName), token).ConfigureAwait(false);
-        return ResolveConsistentGuardTaskGuid(logonXml, bootXml);
+        string?[] configuredXml = await Task.Run(
+            () => TaskSchedulerComService.TryGetTaskXmlBatch([TaskName, BootTaskName]), token)
+            .ConfigureAwait(false);
+        return ResolveConsistentGuardTaskGuid(configuredXml[0], configuredXml[1]);
     }
 
     // The latest unfinished write must NOT be skipped in favor of an
