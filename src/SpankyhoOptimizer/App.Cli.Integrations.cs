@@ -84,41 +84,38 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (HasArg(cli, "--chris-titus-auto-policy-smoke"))
+        if (HasArg(cli, "--powershell-profile-auto-policy-smoke"))
         {
             try
             {
                 DateTime now = DateTime.UtcNow;
-                bool due = ChrisTitusIntegrationService.IsAutoUpdateDue(true, true, now.AddHours(-25), now);
-                bool initially = ChrisTitusIntegrationService.IsAutoUpdateDue(true, true, default, now);
-                bool disabled = ChrisTitusIntegrationService.IsAutoUpdateDue(false, true, default, now);
-                bool noUpdate = ChrisTitusIntegrationService.IsAutoUpdateDue(true, false, default, now);
-                bool throttled = ChrisTitusIntegrationService.IsAutoUpdateDue(true, true, now.AddHours(-12), now);
-                if (!due || !initially || disabled || noUpdate || throttled ||
-                    !ChrisTitusIntegrationService.ShouldStartAutomaticInstaller(true, false) ||
-                    ChrisTitusIntegrationService.ShouldStartAutomaticInstaller(false, false) ||
-                    ChrisTitusIntegrationService.ShouldStartAutomaticInstaller(true, true))
+                bool due = ChrisTitusIntegrationService.IsProfileAutoUpdateDue(true, true, now.AddHours(-25), now);
+                bool initially = ChrisTitusIntegrationService.IsProfileAutoUpdateDue(true, true, default, now);
+                bool disabled = ChrisTitusIntegrationService.IsProfileAutoUpdateDue(false, true, default, now);
+                bool noUpdate = ChrisTitusIntegrationService.IsProfileAutoUpdateDue(true, false, default, now);
+                bool throttled = ChrisTitusIntegrationService.IsProfileAutoUpdateDue(true, true, now.AddHours(-12), now);
+                if (!due || !initially || disabled || noUpdate || throttled)
                     throw new InvalidOperationException("Automatic integration update policy invariants failed.");
-                LogService.Info("performance", "CHRIS_TITUS_AUTO_POLICY_SMOKE_OK optIn=true backoff24h=true noWrites=true");
+                LogService.Info("performance", "POWERSHELL_PROFILE_AUTO_POLICY_SMOKE_OK optIn=true backoff24h=true noWrites=true");
                 Environment.Exit(0);
             }
-            catch (Exception ex) { LogService.Error("CHRIS_TITUS_AUTO_POLICY_SMOKE_FAIL", ex); Environment.Exit(97); }
+            catch (Exception ex) { LogService.Error("POWERSHELL_PROFILE_AUTO_POLICY_SMOKE_FAIL", ex); Environment.Exit(97); }
             return true;
         }
 
-        if (HasArg(cli, "--chris-titus-transaction-smoke"))
+        if (HasArg(cli, "--powershell-profile-transaction-smoke"))
         {
             try
             {
                 ChrisTitusIntegrationService.RunStagingTransactionSmoke();
-                LogService.Info("performance", "CHRIS_TITUS_TRANSACTION_SMOKE_OK rollback=true commit=true configRollback=true noNetwork=true");
+                LogService.Info("performance", "POWERSHELL_PROFILE_TRANSACTION_SMOKE_OK rollback=true commit=true configRollback=true noNetwork=true");
                 Environment.Exit(0);
             }
-            catch (Exception ex) { LogService.Error("CHRIS_TITUS_TRANSACTION_SMOKE_FAIL", ex); Environment.Exit(96); }
+            catch (Exception ex) { LogService.Error("POWERSHELL_PROFILE_TRANSACTION_SMOKE_FAIL", ex); Environment.Exit(96); }
             return true;
         }
 
-        if (HasArg(cli, "--chris-titus-update-smoke"))
+        if (HasArg(cli, "--powershell-profile-update-smoke"))
         {
             try
             {
@@ -133,11 +130,11 @@ public sealed partial class App : Application
                     !ChrisTitusIntegrationService.IsCurrentManagedInstallation(a, a.ToUpperInvariant(), true) ||
                     ChrisTitusIntegrationService.IsCurrentManagedInstallation(a, a, false) ||
                     ChrisTitusIntegrationService.IsCurrentManagedInstallation(a, b, true))
-                    throw new InvalidOperationException("Titus update SHA comparison invariant failed.");
-                LogService.Info("performance", "CHRIS_TITUS_UPDATE_SMOKE_OK pinnedSha=true compare=true independentChecks=true network=false");
+                     throw new InvalidOperationException("PowerShell Profile update SHA comparison invariant failed.");
+                LogService.Info("performance", "POWERSHELL_PROFILE_UPDATE_SMOKE_OK pinnedSha=true compare=true independentChecks=true network=false");
                 Environment.Exit(0);
             }
-            catch (Exception ex) { LogService.Error("CHRIS_TITUS_UPDATE_SMOKE_FAIL", ex); Environment.Exit(95); }
+            catch (Exception ex) { LogService.Error("POWERSHELL_PROFILE_UPDATE_SMOKE_FAIL", ex); Environment.Exit(95); }
             return true;
         }
 

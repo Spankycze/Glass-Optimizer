@@ -20,6 +20,9 @@ internal sealed record AiWorkerResult(int ExitCode, string StdOut, string StdErr
 internal sealed record TweakWorkerRequest(string Id, bool Enabled);
 internal sealed record TweakWorkerResult(bool Actual, string Status, string? Error = null);
 internal sealed record PrivilegedProcessRequest(string File, string Arguments, int TimeoutSeconds);
+internal sealed record IntelBluetoothDeviceStateRequest(string InstanceId, bool Enable);
+internal sealed record DisconnectedUsbHidRemoveRequest(string InstanceId);
+internal sealed record InterfaceMtuChangeRequest(string AdapterName, uint InterfaceIndex, ushort Family, uint Mtu);
 internal sealed record BooleanMutationRequest(bool Enabled);
 internal sealed record TaskStateChangeRequest(string Path, bool Enabled);
 internal sealed record TaskStateBatchRequest(TaskStateChangeRequest[] Items);

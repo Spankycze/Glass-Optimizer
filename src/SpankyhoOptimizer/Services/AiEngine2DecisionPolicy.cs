@@ -11,47 +11,29 @@ internal readonly record struct AiEngine2Decision(
 
 internal static class AiEngine2DecisionPolicy
 {
+    // NativeCore-only evaluation; without the native core the engine waits
+    // for telemetry instead of deciding from managed re-implementation.
     internal static AiEngine2Decision Evaluate(AiSharedDecisionContext? context, DateTime nowUtc)
     {
-        if (context is null || nowUtc.Kind != DateTimeKind.Utc ||
-            context.UpdatedUtc.Kind != DateTimeKind.Utc ||
-            context.UpdatedUtc > nowUtc ||
-            nowUtc - context.UpdatedUtc > TimeSpan.FromSeconds(15))
-            return new(AiEngine2Phase.AwaitingTelemetry, "stale decision context", 0, 60);
-
-        // Treat inconsistent producer confidence as invalid evidence, rather
-        // than silently clamping it into an apparently trustworthy decision.
-        if (context.Confidence < 0 || context.Confidence > 100 ||
-            context.MaintenanceIntervalSeconds < 45 ||
-            context.MaintenanceIntervalSeconds > 240)
-            return new(AiEngine2Phase.AwaitingTelemetry, "invalid decision metadata", 0, 240);
-        int confidence = context.Confidence;
-        int interval = Math.Clamp(context.MaintenanceIntervalSeconds, 45, 240);
-        if (!double.IsFinite(context.LoadPercent) || context.LoadPercent < 0 ||
-            context.LoadPercent > 100 ||
-            !double.IsFinite(context.SelfPressureScore) ||
-            context.SelfPressureScore < 0 || context.SelfPressureScore > 10)
-            return new(AiEngine2Phase.AwaitingTelemetry, "invalid system telemetry", 0, 240);
-
-        // Never accept an inconsistent permission bit from a stale or foreign
-        // producer when the reported machine is already under heavy pressure.
-        if (context.SelfPressureScore >= 1.15 || context.LoadPercent >= 70)
-            return new(AiEngine2Phase.Observe, "system pressure protected", confidence, interval);
-        // Protect active foreground work even if a caller supplies a permissive
-        // mutation flag: non-idle sessions must remain observation-only.
-        if (!context.RealIdle)
-            return new(AiEngine2Phase.Observe, "user activity protected", confidence, interval);
-        if (context.GameActive || context.Workload is AiWorkloadClass.Game or AiWorkloadClass.Interactive)
-            return new(AiEngine2Phase.Observe, "foreground workload protected", confidence, interval);
-        // A measured trial must not overlap another experiment. The existing
-        // coordinator owns write isolation and rollback for any real mutation.
-        if (AiPerformanceExperimentCoordinator.IsActive)
-            return new(AiEngine2Phase.Observe, "another experiment active", confidence, interval);
-        if (context.AllowBackgroundMutation && confidence >= 72 &&
-            AiSharedWorkloadPolicy.AllowsBackgroundAutomation(context.Workload))
-            return new(AiEngine2Phase.EligibleForMeasuredTrial,
-                "stable measured trial window", confidence, interval);
-        return new(AiEngine2Phase.Observe, context.Reason, confidence, interval);
+        if (!RustNativeCore.TryAiEngine2Evaluate(
+                context is not null,
+                context?.UpdatedUtc.Ticks ?? 0,
+                (byte)(context?.UpdatedUtc.Kind ?? DateTimeKind.Unspecified),
+                (int)(context?.Workload ?? AiWorkloadClass.Unknown),
+                context?.RealIdle ?? false,
+                context?.GameActive ?? false,
+                context?.LoadPercent ?? 0,
+                context?.SelfPressureScore ?? 0,
+                context?.MaintenanceIntervalSeconds ?? 0,
+                context?.Confidence ?? 0,
+                context?.AllowBackgroundMutation ?? false,
+                nowUtc.Ticks, (byte)nowUtc.Kind,
+                AiPerformanceExperimentCoordinator.IsActive,
+                out int phase, out int confidence, out int interval, out int reason))
+            return new(AiEngine2Phase.AwaitingTelemetry, "native decision core unavailable", 0, 60);
+        // Code 255 passes through the producer's own context reason.
+        string text = reason == 255 ? context!.Reason : RustNativeCore.AiDecisionReasonText(reason);
+        return new((AiEngine2Phase)phase, text, confidence, interval);
     }
 
     // No Windows writes: prove that a high-confidence or forged permission

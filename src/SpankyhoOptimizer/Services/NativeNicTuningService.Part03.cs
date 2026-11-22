@@ -103,23 +103,18 @@ internal static partial class NativeNicTuningService
 
     private static void WaitForLink(string name, CancellationToken token)
     {
-        string escaped = name.Replace("'", "''");
         DateTime deadline = DateTime.UtcNow.AddSeconds(20);
         while (DateTime.UtcNow < deadline)
         {
             token.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
-                $"SELECT MediaConnectState FROM MSFT_NetAdapter WHERE Name='{escaped}'");
-            using var resultSet = searcher.Get();
-            foreach (ManagementObject adapter in resultSet)
-            {
-                try
-                {
-                    int mediaState = Convert.ToInt32(adapter["MediaConnectState"] ?? 0);
-                    if (mediaState == 1) return;
-                }
-                finally { adapter.Dispose(); }
-            }
+            int? state = RustNativeCore.TryGetNicMediaConnectState(name);
+            if (state is null)
+                throw new InvalidOperationException("NativeCore nevrátil stav odkazu adaptéru.");
+            if (state == LinkQueryRejected)
+                throw new InvalidOperationException("WMI provider odmítl dotaz na stav odkazu adaptéru.");
+            // No row yet, or a property the provider did not fill in, is the
+            // same "not Up" answer the previous enumeration produced.
+            if (state == 1) return;
             Thread.Sleep(400);
         }
         throw new InvalidOperationException("Adaptér se po restartu nevrátil do stavu Up.");
@@ -130,10 +125,7 @@ internal static partial class NativeNicTuningService
         var total = System.Diagnostics.Stopwatch.StartNew();
         string name = FindPrimaryAdapterNameFast();
         if (string.IsNullOrWhiteSpace(name))
-        {
-            using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen aktivní síťový adaptér.");
-            name = adapter["Name"]?.ToString() ?? string.Empty;
-        }
+            throw new InvalidOperationException("NativeCore nevrátil aktivní adaptér aktivní trasy.");
         long adapterMs = total.ElapsedMilliseconds;
 
         lock (CapabilityCacheLock)
@@ -152,18 +144,23 @@ internal static partial class NativeNicTuningService
         RssReadResult rss = new(ProviderReadState.Unsupported, false);
         RscReadResult rsc = new(ProviderReadState.Unsupported, false, false);
         SelectiveSuspendReadResult selective = new(ProviderReadState.Unsupported, "Unsupported");
-        long propertiesMs = 0, rssMs = 0, rscMs = 0, selectiveMs = 0;
+        long propertiesMs = 0, linkMs = 0;
 
         Parallel.Invoke(
-            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token },
+            new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = token },
             () => { var sw = System.Diagnostics.Stopwatch.StartNew(); properties = ReadAdvancedProperties(name); propertiesMs = sw.ElapsedMilliseconds; },
-            () => { var sw = System.Diagnostics.Stopwatch.StartNew(); rss = ReadRssState(name); rssMs = sw.ElapsedMilliseconds; },
-            () => { var sw = System.Diagnostics.Stopwatch.StartNew(); rsc = ReadRscState(name); rscMs = sw.ElapsedMilliseconds; },
-            () => { var sw = System.Diagnostics.Stopwatch.StartNew(); selective = ReadSelectiveSuspend(name); selectiveMs = sw.ElapsedMilliseconds; });
+            () =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                rss = ReadRssState(name);
+                rsc = ReadRscState(name);
+                selective = ReadSelectiveSuspend(name);
+                linkMs = sw.ElapsedMilliseconds;
+            });
 
         token.ThrowIfCancellationRequested();
         LogService.Info("performance",
-            $"NIC_CAPABILITY_PHASE adapterMs={adapterMs} propertiesMs={propertiesMs} rssMs={rssMs} rscMs={rscMs} selectiveMs={selectiveMs} totalMs={total.ElapsedMilliseconds}");
+            $"NIC_CAPABILITY_PHASE adapterMs={adapterMs} propertiesMs={propertiesMs} linkMs={linkMs} totalMs={total.ElapsedMilliseconds}");
 
         var rxBuffers = FindProperty(properties, ReceiveBufferNames);
         var txBuffers = FindProperty(properties, TransmitBufferNames);
@@ -198,59 +195,55 @@ internal static partial class NativeNicTuningService
 
     private static RssReadResult ReadRssState(string name)
     {
-        try
+        var row = ReadNicLinkSettings(name);
+        if (row is null)
+            return new RssReadResult(ProviderReadState.Error, false, NativeUnavailableMessage);
+        int code = row.Value.Rss;
+        return code switch
         {
-            string escaped = name.Replace("'", "''");
-            using var searcher = new ManagementObjectSearcher(
-                GetReadScope(),
-                new ObjectQuery($"SELECT Enabled FROM MSFT_NetAdapterRssSettingData WHERE Name='{escaped}'"));
-            using var results = searcher.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    bool enabled = Convert.ToBoolean(x["Enabled"] ?? false);
-                    return new RssReadResult(ProviderReadState.Supported, enabled);
-                }
-                finally { x.Dispose(); }
-            }
-
-            return new RssReadResult(ProviderReadState.Unsupported, false);
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("nic", "RSS read-back failed for " + name, ex);
-            return new RssReadResult(ProviderReadState.Error, false, ex.Message);
-        }
+            1 or 0 => new RssReadResult(ProviderReadState.Supported, code == 1),
+            LinkMissingProperty => new RssReadResult(ProviderReadState.Supported, false),
+            LinkNoRow => new RssReadResult(ProviderReadState.Unsupported, false),
+            _ => new RssReadResult(ProviderReadState.Error, false, RejectRead(name, "RSS"))
+        };
     }
 
     private static RscReadResult ReadRscState(string name)
     {
-        try
-        {
-            string escaped = name.Replace("'", "''");
-            using var searcher = new ManagementObjectSearcher(
-                GetReadScope(),
-                new ObjectQuery($"SELECT IPv4Enabled,IPv6Enabled FROM MSFT_NetAdapterRscSettingData WHERE Name='{escaped}'"));
-            using var results = searcher.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    bool ipv4Enabled = Convert.ToBoolean(x["IPv4Enabled"] ?? false);
-                    bool ipv6Enabled = Convert.ToBoolean(x["IPv6Enabled"] ?? false);
-                    return new RscReadResult(ProviderReadState.Supported, ipv4Enabled, ipv6Enabled);
-                }
-                finally { x.Dispose(); }
-            }
-
+        var row = ReadNicLinkSettings(name);
+        if (row is null)
+            return new RscReadResult(ProviderReadState.Error, false, false, NativeUnavailableMessage);
+        int ipv4 = row.Value.RscIpv4;
+        int ipv6 = row.Value.RscIpv6;
+        if (ipv4 == LinkQueryRejected || ipv6 == LinkQueryRejected)
+            return new RscReadResult(ProviderReadState.Error, false, false, RejectRead(name, "RSC"));
+        if (ipv4 == LinkNoRow && ipv6 == LinkNoRow)
             return new RscReadResult(ProviderReadState.Unsupported, false, false);
-        }
-        catch (Exception ex)
+        return new RscReadResult(ProviderReadState.Supported, ipv4 == 1, ipv6 == 1);
+    }
+
+    private static SelectiveSuspendReadResult ReadSelectiveSuspend(string name)
+    {
+        var row = ReadNicLinkSettings(name);
+        if (row is null)
+            return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", NativeUnavailableMessage);
+        int code = row.Value.SelectiveSuspend;
+        if (code == LinkQueryRejected)
+            return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", RejectRead(name, "Selective Suspend"));
+        return code switch
         {
-            LogService.Error("nic", "RSC read-back failed for " + name, ex);
-            return new RscReadResult(ProviderReadState.Error, false, false, ex.Message);
-        }
+            1 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Disabled"),
+            2 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Enabled"),
+            _ => new SelectiveSuspendReadResult(ProviderReadState.Unsupported, "Unsupported")
+        };
+    }
+
+    private const string NativeUnavailableMessage = "native read unavailable";
+
+    private static string RejectRead(string name, string label)
+    {
+        LogService.Error("nic", label + " read-back rejected for " + name);
+        return "provider query rejected";
     }
 
     private static void SetRssEnabled(string name, bool enabled, CancellationToken token = default)
@@ -268,39 +261,6 @@ internal static partial class NativeNicTuningService
         InvalidateAdvancedPropertyCache();
     }
 
-
-    private static SelectiveSuspendReadResult ReadSelectiveSuspend(string name)
-    {
-        try
-        {
-            string escaped = name.Replace("'", "''");
-            using var searcher = new ManagementObjectSearcher(
-                GetReadScope(),
-                new ObjectQuery($"SELECT SelectiveSuspend FROM MSFT_NetAdapterPowerManagementSettingData WHERE Name='{escaped}'"));
-            using var results = searcher.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    int state = Convert.ToInt32(x["SelectiveSuspend"] ?? 0);
-                    return state switch
-                    {
-                        1 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Disabled"),
-                        2 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Enabled"),
-                        _ => new SelectiveSuspendReadResult(ProviderReadState.Unsupported, "Unsupported")
-                    };
-                }
-                finally { x.Dispose(); }
-            }
-
-            return new SelectiveSuspendReadResult(ProviderReadState.Unsupported, "Unsupported");
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("nic", "Selective Suspend read-back failed for " + name, ex);
-            return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", ex.Message);
-        }
-    }
 
     private static string FormatRssState(RssReadResult result) =>
         result.State switch

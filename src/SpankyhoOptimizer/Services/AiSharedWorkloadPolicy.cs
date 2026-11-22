@@ -4,44 +4,40 @@ namespace SpankyhoOptimizer.Services;
 
 public static class AiSharedWorkloadPolicy
 {
+    // NativeCore-only resolution; without the core only a genuinely idle,
+    // near-zero-load machine resolves to Idle, everything else stays Unknown.
     public static AiWorkloadClass Resolve(
         AdaptivePowerRuntimeStatus? status,
         bool realIdle,
         double loadPercent,
         DateTime nowUtc)
     {
-        if (AdaptivePowerRuntimeService.IsStatusFresh(status, nowUtc) &&
-            status is not null)
-        {
-            // Direct game detection is stronger than a temporarily UNKNOWN
-            // stabilized workload. Do not misclassify a known running game
-            // as ordinary background/idle automation.
-            if (status.GameActive) return AiWorkloadClass.Game;
-            if (Enum.TryParse(status.Workload, true, out AiWorkloadClass parsed) &&
-                parsed != AiWorkloadClass.Unknown)
-                return parsed;
-
-            // A true foreground-interaction fallback requires a genuinely
-            // comparable, recent native process CPU snapshot and exact window
-            // identity. A fresh outer JSON record alone is insufficient.
-            if (!realIdle && AiCpuLoadSelectionPolicy.IsValid(loadPercent) &&
-                !status.RealIdle && status.ForegroundProcessId > 0 &&
-                status.ForegroundWindowHandle != 0 &&
-                !string.IsNullOrWhiteSpace(status.ForegroundProcess) &&
-                AiCpuLoadSelectionPolicy.IsValid(status.TopCpuProcessPercent) &&
-                AiSystemSmoothnessGuardService.IsFresh(
-                    status.ProcessCpuObservedUtc, nowUtc, TimeSpan.FromSeconds(15)))
-                return AiWorkloadClass.Interactive;
-        }
-
+        if (RustNativeCore.TryAiWorkloadResolve(
+                status is not null,
+                status?.UpdatedUtc.Ticks ?? 0,
+                (byte)(status?.UpdatedUtc.Kind ?? DateTimeKind.Unspecified),
+                status?.GameActive ?? false,
+                status?.Workload,
+                status?.RealIdle ?? false,
+                status?.ForegroundProcessId ?? 0,
+                status?.ForegroundWindowHandle ?? 0,
+                status?.ForegroundProcess,
+                status?.TopCpuProcessPercent ?? 0,
+                status?.ProcessCpuObservedUtc.Ticks ?? 0,
+                (byte)(status?.ProcessCpuObservedUtc.Kind ?? DateTimeKind.Unspecified),
+                realIdle, loadPercent, nowUtc.Ticks, (byte)nowUtc.Kind, out int resolved))
+            return (AiWorkloadClass)resolved;
         return realIdle && double.IsFinite(loadPercent) && loadPercent <= 3
             ? AiWorkloadClass.Idle
             : AiWorkloadClass.Unknown;
     }
 
+    // NativeCore-only predicates; fail closed toward no automation and
+    // interaction sensitivity when the native decision core is unavailable.
     public static bool AllowsBackgroundAutomation(AiWorkloadClass workload) =>
-        workload is AiWorkloadClass.Idle or AiWorkloadClass.Background;
+        RustNativeCore.TryAiWorkloadFlags((int)workload, out int flags) && (flags & 2) != 0;
 
     public static bool IsInteractionSensitive(AiWorkloadClass workload) =>
-        workload is AiWorkloadClass.Interactive or AiWorkloadClass.Game or AiWorkloadClass.Unknown;
+        !Enum.IsDefined(workload) ? false :
+        !RustNativeCore.TryAiWorkloadFlags((int)workload, out int flags) || (flags & 4) != 0;
 }

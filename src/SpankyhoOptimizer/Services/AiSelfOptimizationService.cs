@@ -101,7 +101,11 @@ public sealed class AiSelfOptimizationService
         // native sample uses UTC for the persisted human-readable timestamp.
         DateTime now = DateTime.UtcNow;
         using Process process = Process.GetCurrentProcess();
-        TimeSpan cpu = process.TotalProcessorTime;
+        if (!RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan cpu))
+        {
+            ResetSamplingEpoch();
+            return _maintenanceIntervalSeconds;
+        }
 
         if (_lastSampleTimestamp == 0)
         {
@@ -126,8 +130,8 @@ public sealed class AiSelfOptimizationService
 
         // Sample lightweight process counters before the thread enumeration;
         // all values still belong to the same scheduled native sample.
-        double workingSetMb = process.WorkingSet64 / 1024d / 1024d;
-        int handles = process.HandleCount;
+        double workingSetMb = ReadCurrentWorkingSetMb(process);
+        int handles = ReadCurrentHandleCount(process);
         int threads = process.Threads.Count;
         double managedMemoryMb = GC.GetTotalMemory(false) / 1024d / 1024d;
 
@@ -222,13 +226,19 @@ public sealed class AiSelfOptimizationService
         _lastSampleUtc = now;
         _lastSampleTimestamp = sampleTimestamp;
         _lastCpu = cpu;
-        _lastWorkingSetMb = process.WorkingSet64 / 1024d / 1024d;
-        _lastHandleCount = process.HandleCount;
+        _lastWorkingSetMb = ReadCurrentWorkingSetMb(process);
+        _lastHandleCount = ReadCurrentHandleCount(process);
         int threadCount = process.Threads.Count;
         WriteHealth(true, 0, "Inicializace",
             _lastWorkingSetMb, threadCount, _lastHandleCount,
             GC.GetTotalMemory(false) / 1024d / 1024d, observedUtc: now);
     }
+
+    private static double ReadCurrentWorkingSetMb(Process process) =>
+        (RustNativeCore.TryReadCurrentProcessWorkingSet(out long bytes) ? bytes : process.WorkingSet64) / 1024d / 1024d;
+
+    private static int ReadCurrentHandleCount(Process process) =>
+        RustNativeCore.TryReadCurrentProcessHandleCount(out int count) ? count : process.HandleCount;
 
     // Reset moving averages when monitoring is re-enabled or monotonic sample
     // continuity is lost across a long suspend or invalid native CPU delta.
@@ -428,9 +438,11 @@ public sealed class AiSelfOptimizationService
                 ? Process.GetCurrentProcess()
                 : null;
             double roundedCpu = Math.Round(cpuPercent, 2);
-            double roundedWorkingSet = Math.Round(workingSetMb ?? fallbackProcess!.WorkingSet64 / 1024d / 1024d, 1);
+            double roundedWorkingSet = Math.Round(workingSetMb ?? ReadCurrentWorkingSetMb(fallbackProcess!), 1);
             int threadCount = threads ?? fallbackProcess!.Threads.Count;
-            int handleCount = handles ?? fallbackProcess!.HandleCount;
+            int handleCount = handles ?? (RustNativeCore.TryReadCurrentProcessHandleCount(out int nativeHandles)
+                ? nativeHandles
+                : fallbackProcess!.HandleCount);
             double roundedManaged = Math.Round(managedMemoryMb ?? GC.GetTotalMemory(false) / 1024d / 1024d, 1);
             double roundedPressure = Math.Round(pressureScore, 2);
             var fingerprint = new HealthFingerprint(

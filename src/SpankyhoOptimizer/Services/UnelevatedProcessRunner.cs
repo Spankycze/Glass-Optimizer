@@ -79,7 +79,8 @@ public static class UnelevatedProcessRunner
         CancellationToken token, Action<string>? onOutput)
     {
         var output = new StringBuilder();
-        var seenLines = 0;
+        var pending = new StringBuilder();
+        using var tail = new LogTail();
         var started = Stopwatch.StartNew();
         try
         {
@@ -92,13 +93,15 @@ public static class UnelevatedProcessRunner
                     throw new TimeoutException($"Proces běžného uživatele překročil timeout {timeout.TotalSeconds:0}s.");
                 }
 
-                ReadNewLines(log, ref seenLines, output, onOutput);
+                tail.TryOpen(log);
+                ReadNewLines(tail, pending, output, onOutput);
                 uint wait = WaitForSingleObject(pi.hProcess, 180);
                 if (wait == WAIT_OBJECT_0) break;
                 if (wait != WAIT_TIMEOUT) throw new InvalidOperationException($"WaitForSingleObject selhal: {Marshal.GetLastWin32Error()}.");
                 await Task.Delay(80, token).ConfigureAwait(false);
             }
-            ReadNewLines(log, ref seenLines, output, onOutput, includePartial: true);
+            tail.TryOpen(log);
+            ReadNewLines(tail, pending, output, onOutput, includePartial: true);
             if (!GetExitCodeProcess(pi.hProcess, out uint exit)) exit = 1;
             return new ProcessResult(unchecked((int)exit), output.ToString(), string.Empty);
         }
@@ -125,23 +128,119 @@ public static class UnelevatedProcessRunner
             LogService.Error("process", $"WaitForSingleObject failed after process termination: code=0x{wait:X8}.");
     }
 
-    private static void ReadNewLines(string log, ref int seenLines, StringBuilder output, Action<string>? onOutput, bool includePartial = false)
+    // The log only grows, so one stream positioned at the previous end replaces
+    // re-reading the whole file on every poll. A reusable StreamReader is not an
+    // option here: at end-of-stream it flushes its decoder, which would turn a
+    // UTF-8 sequence the child process had not finished writing into replacement
+    // characters. Reading raw bytes through one decoder kept for the whole run
+    // leaves that sequence inside the decoder until the rest arrives.
+    private sealed class LogTail : IDisposable
     {
-        try
+        private const int ByteChunk = 8192;
+        private readonly byte[] _bytes = new byte[ByteChunk];
+        private readonly char[] _chars = new char[ByteChunk + 4];
+        private FileStream? _stream;
+        private Decoder _decoder = Encoding.UTF8.GetDecoder();
+        private bool _startOfStream = true;
+
+        internal void TryOpen(string log)
         {
-            if (!File.Exists(log)) return;
-            string text = File.ReadAllText(log);
-            string[] lines = text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None);
-            int completeLines = lines.Length - 1;
-            if (includePartial && lines[^1].Length > 0) completeLines++;
-            for (int i = seenLines; i < completeLines; i++)
+            if (_stream is not null) return;
+            try
             {
-                string line = lines[i]; output.AppendLine(line);
-                try { onOutput?.Invoke(line); } catch { }
+                _stream = new FileStream(log, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
             }
-            seenLines = completeLines;
+            catch (IOException)
+            {
+                // The redirect has not created the file yet, or the writer is
+                // momentarily exclusive. The next poll asks again.
+            }
         }
-        catch (IOException) { }
+
+        internal void AppendNewText(StringBuilder pending)
+        {
+            if (_stream is null) return;
+            try
+            {
+                while (true)
+                {
+                    int read = _stream.Read(_bytes, 0, ByteChunk);
+                    if (read <= 0) break;
+                    int written = _decoder.GetChars(_bytes, 0, read, _chars, 0, flush: false);
+                    if (written <= 0) continue;
+                    int offset = 0;
+                    if (_startOfStream)
+                    {
+                        _startOfStream = false;
+                        // StreamReader stripped a UTF-8 preamble for the old
+                        // whole-file read, so drop the same character here.
+                        if (_chars[0] == '\uFEFF') offset = 1;
+                    }
+                    if (written > offset) pending.Append(_chars, offset, written - offset);
+                }
+            }
+            catch (IOException) { }
+        }
+
+        public void Dispose()
+        {
+            _stream?.Dispose();
+            _stream = null;
+        }
+    }
+
+    private static void ReadNewLines(LogTail tail, StringBuilder pending, StringBuilder output,
+        Action<string>? onOutput, bool includePartial = false)
+    {
+        tail.AppendNewText(pending);
+        DrainLines(pending, output, onOutput, includePartial);
+    }
+
+    // A trailing lone '\r' stays pending until the next read decides whether it
+    // was the first half of a CRLF, which is exactly how one whole-file split
+    // would have treated it.
+    private static void DrainLines(StringBuilder pending, StringBuilder output,
+        Action<string>? onOutput, bool includePartial)
+    {
+        int start = 0;
+        while (start < pending.Length)
+        {
+            int terminator = -1;
+            int terminatorLength = 0;
+            for (int i = start; i < pending.Length; i++)
+            {
+                char current = pending[i];
+                if (current == '\n')
+                {
+                    terminator = i;
+                    terminatorLength = 1;
+                    break;
+                }
+                if (current != '\r') continue;
+                if (i == pending.Length - 1 && !includePartial) break;
+                bool paired = i + 1 < pending.Length && pending[i + 1] == '\n';
+                terminator = i;
+                terminatorLength = paired ? 2 : 1;
+                break;
+            }
+            if (terminator < 0) break;
+            EmitLine(pending, start, terminator - start, output, onOutput);
+            start = terminator + terminatorLength;
+        }
+        pending.Remove(0, start);
+
+        if (!includePartial || pending.Length == 0) return;
+        EmitLine(pending, 0, pending.Length, output, onOutput);
+        pending.Clear();
+    }
+
+    private static void EmitLine(StringBuilder source, int start, int length,
+        StringBuilder output, Action<string>? onOutput)
+    {
+        string line = source.ToString(start, length);
+        output.AppendLine(line);
+        try { onOutput?.Invoke(line); } catch { }
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO

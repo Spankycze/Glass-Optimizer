@@ -30,20 +30,11 @@ public static partial class WindowsActions
     private static DateTime _memoryCompressionCacheAt;
     private static Task<bool>? _memoryCompressionInFlight;
     private static readonly object RealtekSummaryLock = new();
-    private static readonly object RealtekScopeLock = new();
-    private static readonly HashSet<string> WorkingSetTrimProtectedProcesses = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ChatGPT", "chrome", "firefox", "msedge", "msedgewebview2",
-        "RAMGuardRuntime", "SpankyhoOptimizer", "SpankyhoOptimizer.RuntimeHost",
-        "portmaster-core", "node", "codex", "codex-computer-use-swift",
-        "explorer", "dwm", "audiodg", "svchost", "services", "lsass", "winlogon", "csrss", "smss", "System"
-    };
     private const string RealtekSummaryPersistentKey = "realtek-summary-v1";
     private static readonly TimeSpan RealtekSummaryPersistentTtl = TimeSpan.FromMinutes(30);
     private static string? _realtekSummaryCache;
     private static DateTime _realtekSummaryCacheAt;
     private static Task<string>? _realtekSummaryInFlight;
-    private static ManagementScope? _realtekScope;
 
     public static async Task<bool> EnsureRecentRestorePointAsync(string description, int maxAgeMinutes = 20)
     {
@@ -51,19 +42,20 @@ public static partial class WindowsActions
         {
             bool recent = await Task.Run(() =>
             {
-                var scope = new ManagementScope("\\\\.\\root\\default");
-                scope.Connect();
-                using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT Description, CreationTime FROM SystemRestore"));
-                var results = searcher.Get();
-                return WmiMatchingRowScope.Any<ManagementObject>(results, results, item =>
+                // NativeCore reads the same SystemRestore records and reduces the
+                // CIM timestamp to one instant, so freshness is compared against UTC
+                // instead of a locally converted WMI value.
+                var records = RustNativeCore.TryGetSystemRestoreRecords();
+                if (records is null) return false;
+                long limitMs = (long)maxAgeMinutes * 60_000L;
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                foreach (var (description, createdMs) in records)
                 {
-                    string d = item["Description"]?.ToString() ?? string.Empty;
-                    string raw = item["CreationTime"]?.ToString() ?? string.Empty;
-                    if (!d.StartsWith("Spankyho Optimizer", StringComparison.OrdinalIgnoreCase) || raw.Length == 0)
-                        return false;
-                    DateTime created = ManagementDateTimeConverter.ToDateTime(raw);
-                    return DateTime.Now - created <= TimeSpan.FromMinutes(maxAgeMinutes);
-                });
+                    if (createdMs < 0) continue;
+                    if (!description.StartsWith("Spankyho Optimizer", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (nowMs - createdMs <= limitMs) return true;
+                }
+                return false;
             });
             if (recent)
             {
@@ -107,36 +99,6 @@ public static partial class WindowsActions
             throw new InvalidOperationException(
                 $"Idle maintenance selhala kódem {result.ExitCode}: {(result.StdErr + result.StdOut).Trim()}");
     }
-
-    public static async Task TrimWorkingSetsAsync()
-    {
-        await Task.Run(delegate
-        {
-            Process[] processes = Process.GetProcesses();
-            foreach (Process process in processes)
-            {
-                try
-                {
-                    string processName = process.ProcessName;
-                    if (WorkingSetTrimProtectedProcesses.Contains(processName))
-                        continue;
-
-                    EmptyWorkingSet(process.Handle);
-                }
-                catch
-                {
-                }
-                finally
-                {
-                    process.Dispose();
-                }
-            }
-        });
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("psapi.dll")]
-    private static extern bool EmptyWorkingSet(nint hProcess);
 
     public static async Task ClearTempAsync()
     {
@@ -200,27 +162,53 @@ public static partial class WindowsActions
             await Task.Run(async delegate
             {
                 bool preserveManagedShortcutOverlay = ShortcutAppearanceService.PrepareManagedOverlayForExplorerRestart();
-            Process[] processesByName = Process.GetProcessesByName("explorer");
+            IReadOnlySet<string> explorerName = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer" };
+            IReadOnlyList<(string Name, int Id)>? nativeExplorers =
+                RustNativeCore.TryGetNamedProcessIds(explorerName);
+            Process[]? processesByName = nativeExplorers is null
+                ? Process.GetProcessesByName("explorer")
+                : null;
             try
             {
-            var exitTasks = new List<Task>(processesByName.Length);
-            foreach (Process process in processesByName)
+            var exitTasks = new List<Task>(nativeExplorers?.Count ?? processesByName!.Length);
+            if (nativeExplorers is not null)
             {
-                try
+                foreach (var candidate in nativeExplorers)
                 {
-                    if (!process.HasExited)
+                    Process? process = null;
+                    bool handedToExitWaiter = false;
+                    try
                     {
+                        process = Process.GetProcessById(candidate.Id);
+                        if (!string.Equals(process.ProcessName, candidate.Name, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (process.HasExited) continue;
                         process.Kill();
-                        exitTasks.Add(WaitForExplorerExitAsync(process, token));
+                        exitTasks.Add(WaitForExplorerExitAndDisposeAsync(process, token));
+                        handedToExitWaiter = true;
                     }
+                    catch (InvalidOperationException)
+                    {
+                        // Process exited between the native snapshot and opening its managed handle.
+                    }
+                    catch (Exception ex) { LogService.Error("explorer", "Explorer kill failed", ex); }
+                    finally { if (!handedToExitWaiter) process?.Dispose(); }
                 }
-                catch (InvalidOperationException)
+            }
+            else
+            {
+                foreach (Process process in processesByName!)
                 {
-                    // Process exited between enumeration and kill.
-                }
-                catch (Exception ex)
-                {
-                    LogService.Error("explorer", "Explorer kill failed", ex);
+                    try
+                    {
+                        if (!process.HasExited)
+                        {
+                            process.Kill();
+                            exitTasks.Add(WaitForExplorerExitAsync(process, token));
+                        }
+                    }
+                    catch (InvalidOperationException) { /* Process exited during enumeration. */ }
+                    catch (Exception ex) { LogService.Error("explorer", "Explorer kill failed", ex); }
                 }
             }
             if (exitTasks.Count > 0)
@@ -228,7 +216,8 @@ public static partial class WindowsActions
             }
             finally
             {
-                ProcessSnapshotCleanup.DisposeAll(processesByName);
+                if (processesByName is not null)
+                    ProcessSnapshotCleanup.DisposeAll(processesByName);
             }
 
             if (preserveManagedShortcutOverlay)
@@ -242,8 +231,13 @@ public static partial class WindowsActions
                 token.ThrowIfCancellationRequested();
                 // Even if the first explorer is enough for verification, close
                 // every wrapper returned by GetProcessesByName.
-                bool explorerRunning = ProcessSnapshotCleanup.Inspect(
-                    () => Process.GetProcessesByName("explorer"), matches => matches.Length > 0);
+                var explorerPresence = RustNativeCore.TryGetNamedProcessAggregate(
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer" },
+                    includeCounters: false);
+                bool explorerRunning = explorerPresence is not null
+                    ? explorerPresence.Any(process => process.Count > 0)
+                    : ProcessSnapshotCleanup.Inspect(
+                        () => Process.GetProcessesByName("explorer"), matches => matches.Length > 0);
                 if (explorerRunning) { LogService.Info("explorer", "Explorer restart verified."); return; }
                 await Task.Delay(200, token);
             }
@@ -273,6 +267,12 @@ public static partial class WindowsActions
             if (!process.HasExited)
                 throw new TimeoutException("Původní Explorer se po ukončení do 2 sekund nezavřel.");
         }
+    }
+
+    private static async Task WaitForExplorerExitAndDisposeAsync(Process process, CancellationToken token)
+    {
+        try { await WaitForExplorerExitAsync(process, token).ConfigureAwait(false); }
+        finally { process.Dispose(); }
     }
 
     private static void PurgeExplorerIconCacheForManagedOverlay()
@@ -370,39 +370,29 @@ public static partial class WindowsActions
         }
     }
 
-    private static ManagementScope GetRealtekScope()
-    {
-        lock (RealtekScopeLock)
-        {
-            if (_realtekScope == null || !_realtekScope.IsConnected)
-            {
-                _realtekScope = new ManagementScope(@"\\.\root\CIMV2");
-                _realtekScope.Connect();
-            }
-            return _realtekScope;
-        }
-    }
-
     private static string LoadRealtekSummaryCore()
     {
         try
         {
-            using var searcher = new ManagementObjectSearcher(
-                GetRealtekScope(),
-                new ObjectQuery("SELECT DeviceName, DriverVersion, DriverDate, Manufacturer, InfName FROM Win32_PnPSignedDriver WHERE Manufacturer LIKE '%Realtek%' OR DeviceName LIKE '%Realtek%'"),
-                new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(2), ReturnImmediately = false, Rewindable = false });
-            List<string> list = new();
-            using var results = searcher.Get();
-            foreach (ManagementObject item in results)
-            {
-                using (item)
-                    list.Add($"{item["DeviceName"]} — {item["DriverVersion"]} ({item["InfName"]})");
-            }
+            var drivers = RustNativeCore.TryGetDriverInventory()
+                ?? throw new InvalidOperationException("NativeCore driver inventory is unavailable.");
+            List<string> list = drivers
+                .Where(x => x.Manufacturer.Contains("Realtek", StringComparison.OrdinalIgnoreCase) ||
+                            x.Name.Contains("Realtek", StringComparison.OrdinalIgnoreCase))
+                .Select(x =>
+                {
+                    string date = x.DateFileTime > 0
+                        ? DateTime.FromFileTimeUtc(x.DateFileTime).ToLocalTime().ToString()
+                        : string.Empty;
+                    return $"{x.Name} — {x.Version}{(date.Length > 0 ? $" {date}" : string.Empty)} ({x.InfName})";
+                })
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(6)
+                .ToList();
             return list.Count == 0 ? "Realtek zařízení nebylo nalezeno." : string.Join(Environment.NewLine, list.Take(6));
         }
         catch (Exception ex)
         {
-            lock (RealtekScopeLock) _realtekScope = null;
             return "Detekce Realtek driveru selhala: " + ex.Message;
         }
     }

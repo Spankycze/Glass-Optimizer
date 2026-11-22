@@ -11,18 +11,12 @@ internal static class AiKernelDriverRuntimeProbe
 {
     internal static string? BlockReason(string serviceName)
     {
-        ServiceController[] devices = Array.Empty<ServiceController>();
         try
         {
-            devices = ServiceController.GetDevices();
-            foreach (ServiceController device in devices)
-            {
-                if (!string.Equals(device.ServiceName, serviceName,
-                        StringComparison.OrdinalIgnoreCase))
-                    continue;
-                return AiDriverAutomationPolicy.LiveDriverBlockReason(
-                    discovered: true, device.Status);
-            }
+            var devices = RustNativeCore.TryGetDriverStatusSnapshot();
+            if (devices == null) return "driver SCM state unavailable";
+            if (devices.TryGetValue(serviceName, out var status))
+                return AiDriverAutomationPolicy.LiveDriverBlockReason(discovered: true, status);
             return AiDriverAutomationPolicy.LiveDriverBlockReason(
                 discovered: false, ServiceControllerStatus.Stopped);
         }
@@ -30,11 +24,6 @@ internal static class AiKernelDriverRuntimeProbe
         {
             // Inability to inspect SCM state must not grant a driver write.
             return "driver SCM state unavailable";
-        }
-        finally
-        {
-            foreach (ServiceController device in devices)
-                device.Dispose();
         }
     }
 }

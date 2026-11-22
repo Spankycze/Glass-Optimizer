@@ -34,11 +34,10 @@ internal static class AiMaintenanceCpuAdmissionPolicy
     // A still-running A/B/A service/task experiment cannot remain active
     // just because the overall CPU counter is readable. Missing/expired
     // smoothness or a non-Normal state means we cannot verify its safety.
-    // Reuse the same strict pressure floor as owned process-priority rollback.
     internal static bool HasTrustedTrialSafetyEvidence(
         bool cpuEvidenceAvailable, AiSystemSmoothnessHealth? smooth, DateTime nowUtc) =>
         cpuEvidenceAvailable && smooth is { State: "Normal", GameActive: false } &&
-        !AiAutomaticPriorityTrialPolicy.DangerousAfterApplying(smooth, nowUtc);
+        !AiSystemSmoothnessGuardService.DangerousAfterApplying(smooth, nowUtc);
 
     internal static bool MustRestoreTrial(
         bool cpuEvidenceAvailable, AiWorkloadClass workload, bool gameActive,

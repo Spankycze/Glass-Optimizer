@@ -24,14 +24,17 @@ internal static class AiOptionalWirelessUsageProbe
     {
         try
         {
+            var adapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+            if (adapters == null)
+                return AiOptionalFeatureUsage.Unknown;
             int installed = 0;
             int active = 0;
-            foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
+            foreach (var adapter in adapters)
             {
-                if (adapter.NetworkInterfaceType != NetworkInterfaceType.Wireless80211)
+                if (adapter.Type != 71)
                     continue;
                 installed++;
-                if (adapter.OperationalStatus == OperationalStatus.Up)
+                if (adapter.Status == 1)
                     active++;
             }
             return Classify(true, installed, active);

@@ -310,7 +310,7 @@ public sealed partial class App : Application
                 "shell", "Native context menu upgrade");
             SafeTaskService.Forget(
                 CheckIntegrationUpdatesAfterStartupAsync(_lifetimeCts.Token),
-                "integrations", "Deferred Chris Titus update discovery");
+                "integrations", "Deferred PowerShell Profile update discovery");
             // Runs after first paint. Never writes Windows without a user's
             // explicit per-group approval in Settings.
             SafeTaskService.Forget(

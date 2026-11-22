@@ -108,69 +108,30 @@ internal static class GameReadyCompatibilityService
 
     private static Finding CheckPagefile()
     {
-        // Unlike PagingFiles registry entries, these WMI classes separately
-        // expose the active pagefile and whether Windows manages its size.
-        bool? auto = null;
-        int entries = 0;
-        uint totalSize = 0, totalUsed = 0;
-        string drive = "";
-        try
-        {
-            var scope = new System.Management.ManagementScope(@"\\.\root\CIMV2");
-            scope.Options.Timeout = TimeSpan.FromSeconds(3);
-            scope.Connect();
-            using (var search = new System.Management.ManagementObjectSearcher(scope,
-                new System.Management.ObjectQuery("SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem"),
-                new System.Management.EnumerationOptions
-                {
-                    Timeout = TimeSpan.FromSeconds(3),
-                    ReturnImmediately = false, Rewindable = false
-                }))
-            using (var rows = search.Get())
-            {
-                foreach (System.Management.ManagementObject item in rows)
-                {
-                    using (item) { auto = item["AutomaticManagedPagefile"] as bool?; }
-                    break;
-                }
-            }
-            using (var search = new System.Management.ManagementObjectSearcher(scope,
-                new System.Management.ObjectQuery("SELECT Name,AllocatedBaseSize,CurrentUsage FROM Win32_PageFileUsage"),
-                new System.Management.EnumerationOptions
-                {
-                    Timeout = TimeSpan.FromSeconds(3),
-                    ReturnImmediately = false, Rewindable = false
-                }))
-            using (var rows = search.Get())
-                foreach (System.Management.ManagementObject item in rows)
-                {
-                    using (item)
-                    {
-                        entries++;
-                        totalSize += Convert.ToUInt32(item["AllocatedBaseSize"] ?? 0);
-                        totalUsed += Convert.ToUInt32(item["CurrentUsage"] ?? 0);
-                        string name = Convert.ToString(item["Name"]) ?? "";
-                        if (entries == 1 && name.Length >= 2 && name[1] == ':')
-                            drive = name[..2].ToUpperInvariant();
-                    }
-                }
-        }
-        catch (Exception ex) when (ex is System.Management.ManagementException or
-            System.Runtime.InteropServices.COMException or UnauthorizedAccessException or
-            System.Security.SecurityException or InvalidOperationException)
-        {
+        if (!RustNativeCore.TryReadAutomaticManagedPagefile(out bool auto) ||
+            !RustNativeCore.TryReadPagefileUsage(out string nativeSummary))
             return new Finding("Stránkovací soubor", "Nezjištěno",
                 "Nepodařilo se přečíst aktivní stránkovací soubor; není důvod automaticky měnit Windows.", false);
-        }
-        string mode = auto switch
+
+        var entries = nativeSummary.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int totalSize = 0, totalUsed = 0;
+        string drive = "";
+        foreach (string entry in entries)
         {
-            true => "Windows spravuje velikost",
-            false => "Vlastní správa velikosti",
-            _ => "Nezjištěno"
-        };
-        string state = entries > 0 ? "Aktivní" : "Nevykázaný";
-        string use = entries > 0
-            ? "Aktivní soubor: " + entries + (drive.Length > 0 ? " • " + drive : "") +
+            int colon = entry.LastIndexOf(": ", StringComparison.Ordinal);
+            int slash = entry.IndexOf('/', colon + 2);
+            int mb = entry.LastIndexOf(" MB", StringComparison.Ordinal);
+            if (colon < 0 || slash < 0 || mb <= slash) continue;
+            if (!int.TryParse(entry[(colon + 2)..slash], out int used) ||
+                !int.TryParse(entry[(slash + 1)..mb], out int allocated)) continue;
+            totalUsed = checked(totalUsed + used);
+            totalSize = checked(totalSize + allocated);
+            if (drive.Length == 0 && colon >= 2 && entry[1] == ':') drive = entry[..2].ToUpperInvariant();
+        }
+        string mode = auto ? "Windows spravuje velikost" : "Vlastní správa velikosti";
+        string state = entries.Length > 0 ? "Aktivní" : "Nevykázaný";
+        string use = entries.Length > 0
+            ? "Aktivní soubor: " + entries.Length + (drive.Length > 0 ? " • " + drive : "") +
               " • alokováno " + totalSize + " MiB • použito " + totalUsed + " MiB."
             : "WMI nevrátilo aktivní stránkovací soubor; neznamená to samo o sobě systémovou chybu.";
         return new Finding("Stránkovací soubor", state,

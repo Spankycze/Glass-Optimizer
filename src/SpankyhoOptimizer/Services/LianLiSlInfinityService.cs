@@ -367,6 +367,17 @@ public static class LianLiSlInfinityService
 
     private static int[] ReadFanRpmsCore(SafeFileHandle handle)
     {
+        // The whole tachometer transaction is one native read on the handle
+        // this method already owns. Stage codes 2..=7 say which refusal the
+        // driver gave, so the caller-visible text stays exactly as before;
+        // -1 means this build has no native read and the managed transaction
+        // below runs instead.
+        int[] nativeRpms = new int[4];
+        int stage = RustNativeCore.TryLianLiReadFanRpms(
+            handle.DangerousGetHandle(), nativeRpms, out uint detailA, out uint detailB);
+        if (stage == 1) return nativeRpms;
+        if (stage >= 2) throw CreateFanReadFailure(stage, detailA, detailB);
+
         if (!TryGetCaps(handle, out HidCaps caps) || caps.InputReportByteLength <= 0)
             throw new InvalidOperationException("Lian Li HID rozhraní nemá Input Report.");
 
@@ -399,6 +410,19 @@ public static class LianLiSlInfinityService
         return rpm;
     }
 
+    // Rebuilds, from the native stage code, the exact exception the managed
+    // transaction would have thrown for the same driver refusal.
+    private static Exception CreateFanReadFailure(int stage, uint detailA, uint detailB) => stage switch
+    {
+        2 => new InvalidOperationException("Lian Li HID rozhraní nemá Input Report."),
+        3 => new InvalidOperationException("Lian Li HID rozhraní nemá Feature Report."),
+        4 => new Win32Exception(unchecked((int)detailA), $"Lian Li Feature Report selhal ({detailB} B)."),
+        5 => new Win32Exception(unchecked((int)detailA), "Lian Li RPM Input Report selhal."),
+        6 => new InvalidOperationException($"Lian Li RPM report je krátký ({detailA} B)."),
+        _ => new InvalidOperationException(
+            $"Lian Li RPM report obsahuje neplatnou hodnotu {detailA} na kanálu {detailB}."),
+    };
+
     private static bool TryGetCaps(SafeFileHandle handle, out HidCaps caps)
     {
         caps = default;
@@ -413,11 +437,23 @@ public static class LianLiSlInfinityService
             HidD_FreePreparsedData(preparsed);
         }
     }
+    // Interface enumeration is a pure read, so a trusted native answer is
+    // final: an empty one means the scan saw no matching controller and only
+    // an untrusted one falls back to the managed enumeration below.
     private static string? FindControllerPath()
+    {
+        string? native = RustNativeCore.TryFindHidControllerPath(VendorId, ProductId);
+        if (native != null) return native.Length == 0 ? null : native;
+        return FindControllerPathManaged();
+    }
+
+    private static string? FindControllerPathManaged()
     {
         HidD_GetHidGuid(out Guid hidGuid);
         IntPtr info = SetupDiGetClassDevs(ref hidGuid, null, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
-        if (info == InvalidHandleValue) return null;
+        // SetupDiGetClassDevs is documented to fail with either INVALID_HANDLE_VALUE
+        // or NULL, and a NULL device-info set must never reach the enumerator.
+        if (info == InvalidHandleValue || info == IntPtr.Zero) return null;
 
         try
         {

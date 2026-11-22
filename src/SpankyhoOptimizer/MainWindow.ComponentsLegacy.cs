@@ -209,7 +209,7 @@ public sealed partial class MainWindow
     {
         new("Telemetry","Telemetry"), new("Feedback","Feedback"), new("Maps","Offline mapy"),
         new("Office","Microsoft Office"), new("Family","Family Safety"), new("Location","Poloha"),
-        new("Updates","Automatické aktualizace aplikací"), new("Launchers","Herní launchery")
+        new("Updates","Automatické aktualizace aplikací")
     };
 
     private ContextOption[] ContextOptionsForCurrentSub() =>

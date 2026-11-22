@@ -235,26 +235,21 @@ public sealed partial class AdaptivePowerRuntimeService
     }
 
     private static int ChooseOwnershipOriginal(AiPowerOwnership? previous, int current, bool autonomousEpp) =>
-        previous?.Managed == true && (current == previous.Applied || !autonomousEpp)
-            ? previous.Original
-            : current;
+        RustNativeCore.PowerOwnershipOriginal(previous?.Managed == true,
+            previous?.Applied ?? 0, previous?.Original ?? 0, current, autonomousEpp);
 
     // Restart, re-enable/disable and clock rollback all force a restore check.
     // After a successful check while disabled, verify again within 30 seconds.
     internal static bool ShouldRunDisabledPowerRestore(DateTime nowUtc, DateTime lastRestoreUtc,
         bool previouslyManaged) =>
-        previouslyManaged || lastRestoreUtc == DateTime.MinValue ||
-        nowUtc < lastRestoreUtc ||
-        nowUtc - lastRestoreUtc >= TimeSpan.FromSeconds(30);
+        RustNativeCore.PowerWallClockDue(nowUtc, lastRestoreUtc, TimeSpan.FromSeconds(30), previouslyManaged);
 
     // Both routine 30s power-setting rechecks and baseline self-heals are
     // elapsed-time gates. An NTP/Windows clock adjustment must not postpone
     // a needed readback or trigger extra native work in a single interval.
     internal static bool IsMonotonicPowerRefreshDue(
         long previousStamp, long nowStamp, long frequency, TimeSpan interval) =>
-        nowStamp > 0 && frequency > 0 && interval > TimeSpan.Zero &&
-        (previousStamp == 0 || (previousStamp > 0 && nowStamp >= previousStamp &&
-            (nowStamp - (double)previousStamp) / frequency > interval.TotalSeconds));
+        RustNativeCore.PowerRefreshDue(previousStamp, nowStamp, frequency, interval);
 
     internal static string RunMonotonicPowerRefreshSmoke()
     {
@@ -287,13 +282,13 @@ public sealed partial class AdaptivePowerRuntimeService
     // be represented as a successful transition in UI or future decisions.
     internal static bool CanCommitObservedMode(
         bool modeChanged, bool targetEppConfirmed, bool sameActivePlan) =>
-        !modeChanged || (targetEppConfirmed && sameActivePlan);
+        RustNativeCore.PowerObservedModeCommit(modeChanged, targetEppConfirmed, sameActivePlan);
 
     internal static bool ShouldAttemptPowerMutation(
         bool eppKnown, int currentEpp, int desiredEpp, bool aiEppControlEnabled,
         bool boostKnown, int currentBoost, int desiredBoost, bool boostSuppressed) =>
-        (eppKnown && aiEppControlEnabled && currentEpp != desiredEpp) ||
-        (boostKnown && !boostSuppressed && currentBoost != desiredBoost);
+        RustNativeCore.PowerMutationDue(eppKnown, currentEpp, desiredEpp, aiEppControlEnabled,
+            boostKnown, currentBoost, desiredBoost, boostSuppressed);
 
     // Read-only functional regression: while the user has enabled AI power
     // management, EPP automatically follows AI even if a stale ownership

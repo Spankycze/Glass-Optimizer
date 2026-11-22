@@ -144,7 +144,6 @@ public sealed partial class App : Application
                 await RunGateAsync("GPU_DEFERRED_RENDER_SMOKE", releaseUiMw.RunGpuDeferredRenderSmokeAsync);
                 await RunGateAsync("USB_DEFERRED_RENDER_SMOKE", releaseUiMw.RunUsbDeferredRenderSmokeAsync);
                 await RunGateAsync("DEFENDER_DEFERRED_ACTIONS_SMOKE", releaseUiMw.RunDefenderDeferredActionsSmokeAsync);
-                await RunGateAsync("APPS_DEFERRED_BODY_SMOKE", releaseUiMw.RunAppsDeferredBodySmokeAsync);
                 await RunGateAsync("COMMUNITY_CURSOR_POPUP_SMOKE", () =>
                 {
                     LogService.Info("release-ui-smoke", releaseUiMw.RunCommunityCursorPopupLifecycleSmoke());
@@ -394,7 +393,6 @@ public sealed partial class App : Application
                 LogService.Info("regression", UserFeatureProfileService.RunFeatureProfileFailClosedSmoke());
                 LogService.Info("regression", FanProfileService.RunFanHeartbeatInputSmoke());
                 LogService.Info("regression", SafePresetProfileService.RunFailClosedPresetSmoke());
-                LogService.Info("regression", AppUninstallService.RunCleanupIdentitySmoke());
                 LogService.Info("regression", UpstreamSourceUpdateService.RunInterruptedSnapshotRecoverySmoke());
                 LogService.Info("regression", await AiCloudProfileService.RunCloudAuthEpochSmokeAsync());
                 LogService.Info("regression", TweakDriftWatchdogService.RunDriftIncompleteSmoke());
@@ -404,7 +402,6 @@ public sealed partial class App : Application
                 LogService.Info("regression", await NativeSystemProbeService.RunStorageTemperatureGenerationSmokeAsync());
                 LogService.Info("regression", CursorCommunityPackService.RunCommunityCursorAtomicSmoke());
                 LogService.Info("regression", await ProcessRunner.RunProcessQueueDeadlineSmokeAsync());
-                LogService.Info("regression", WingetUpdateService.RunPackageIdSafetySmoke());
                 LogService.Info("regression", await OperationCoordinator.RunQueueDeadlineSmokeAsync());
                 LogService.Info("regression", GpuDriverService.RunResumeIntegritySmoke());
                 LogService.Info("regression", ArchiveSafetyService.RunArchiveEntrySmoke());
@@ -412,7 +409,6 @@ public sealed partial class App : Application
                 LogService.Info("regression", FileSecurityService.RunTrustedSignerIdentitySmoke());
                 LogService.Info("regression", SpankyExtensionService.RunManifestValidationSmoke());
                 LogService.Info("regression", await AtomicFileService.RunAtomicReplacementSmokeAsync());
-                LogService.Info("regression", LauncherProcessMatcher.RunStartupMatchingSmoke());
                 LogService.Info("regression", HardwareTelemetryBridgeService.RunBridgeRecoveryTaskSmoke());
                 LogService.Info("regression", HardwareTelemetryBridgeService.RunBridgeSnapshotAtomicRetrySmoke());
                 LogService.Info("regression", GpuNvapiUsageService.RunInteropPolicySmoke());

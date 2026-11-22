@@ -23,8 +23,6 @@ internal static partial class ChrisTitusIntegrationService
 {
     private const string ProfileOwner = "ChrisTitusTech";
     private const string ProfileRepo = "powershell-profile";
-    private const string TitusOwner = "ChrisTitusTech";
-    private const string TitusRepo = "titus-ai";
     private static readonly HttpClient Client = CreateClient();
     private static readonly string Root = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -34,35 +32,30 @@ internal static partial class ChrisTitusIntegrationService
     private static readonly SemaphoreSlim AutoUpdateGate = new(1, 1);
     private const string AutoUpdateKey = @"Software\SpankyhoOptimizer\Integrations";
     private const string ProfileAutoFlag = "ProfileAutoUpdate";
-    private const string TitusAutoFlag = "TitusAiAutoUpdate";
     private static DateTime _updateCheckUtc;
     private static TimeSpan _updateCheckTtl = TimeSpan.FromMinutes(30);
-    private static (bool ProfileUpdate, bool TitusUpdate) _updateCheckResult;
+    private static bool _profileUpdateAvailable;
 
     // Explicit opt-in only, persisted per Windows user. No background writes
     // occur until the user enables the corresponding integration in the UI.
-    internal static bool GetAutoUpdateEnabled(bool titus)
+    internal static bool GetProfileAutoUpdateEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(AutoUpdateKey);
-        return (key?.GetValue(titus ? TitusAutoFlag : ProfileAutoFlag) as int?) == 1;
+        return (key?.GetValue(ProfileAutoFlag) as int?) == 1;
     }
 
-    internal static void SetAutoUpdateEnabled(bool titus, bool enabled)
+    internal static void SetProfileAutoUpdateEnabled(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(AutoUpdateKey) ??
             throw new InvalidOperationException("Nelze uložit nastavení aktualizací.");
-        key.SetValue(titus ? TitusAutoFlag : ProfileAutoFlag, enabled ? 1 : 0, RegistryValueKind.DWord);
-        if (enabled) key.DeleteValue(titus ? "TitusLastAutoAttemptUtc" : "ProfileLastAutoAttemptUtc", false);
+        key.SetValue(ProfileAutoFlag, enabled ? 1 : 0, RegistryValueKind.DWord);
+        if (enabled) key.DeleteValue("ProfileLastAutoAttemptUtc", false);
     }
 
     private static string ProfileRepoRoot => Path.Combine(Root, ProfileRepo);
-    private static string TitusRepoRoot => Path.Combine(Root, TitusRepo);
     private static string PowerShellProfilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "PowerShell", "Microsoft.PowerShell_profile.ps1");
-    private static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private static string CodexHome => Path.Combine(UserHome, ".codex");
-    private static string AgentsHome => Path.Combine(UserHome, ".agents");
     private static string PwshPath => File.Exists(@"C:\Program Files\PowerShell\7\pwsh.exe")
         ? @"C:\Program Files\PowerShell\7\pwsh.exe"
         : "powershell.exe";
@@ -89,28 +82,7 @@ internal static partial class ChrisTitusIntegrationService
         return new(installed, sha, detail, backup);
     }
 
-    internal static ChrisTitusIntegrationStatus GetTitusAiStatus()
-    {
-        string sha = ReadInstalledCommit(TitusRepoRoot);
-        bool config = File.Exists(Path.Combine(CodexHome, "config.toml"));
-        bool agents = Directory.Exists(Path.Combine(AgentsHome, "skills"));
-        bool installed = Directory.Exists(TitusRepoRoot) && sha.Length > 0 && config && agents;
-        bool backup = Directory.Exists(Path.Combine(CodexHome, "backups")) &&
-            Directory.EnumerateDirectories(Path.Combine(CodexHome, "backups"), "titus-ai-*")
-                .Any();
-        int skillCount = agents
-            ? Directory.EnumerateDirectories(Path.Combine(AgentsHome, "skills")).Count()
-            : 0;
-        string detail = installed
-            ? $"Titus AI aktivní • source {ShortSha(sha)} • skills {skillCount}"
-            : "Titus AI není nainstalované.";
-        return new(installed, sha, detail, backup);
-    }
-
     private sealed class AutoUpdateDeferredException(string reason) : Exception(reason);
-
-    internal static bool ShouldStartAutomaticInstaller(bool enabled, bool codexRunning) =>
-        enabled && !codexRunning;
 
     internal static async Task<string> InstallOrUpdatePowerShellProfileAsync(CancellationToken token, bool automatic = false)
     {
@@ -126,7 +98,7 @@ internal static partial class ChrisTitusIntegrationService
                 ProfileOwner, ProfileRepo, sha, "setup.ps1", ProfileRepoRoot, token).ConfigureAwait(false);
             string script = Path.Combine(stage.RootPath, "setup.ps1");
             using var profileSnapshot = new UserFileSnapshot(PowerShellProfilePath);
-            if (automatic && !GetAutoUpdateEnabled(false))
+            if (automatic && !GetProfileAutoUpdateEnabled())
                 throw new AutoUpdateDeferredException("PowerShell Profile auto-update was disabled during download.");
             ProcessResult result = await RunPowerShellFileAsync(script, string.Empty, TimeSpan.FromMinutes(15), token)
                 .ConfigureAwait(false);
@@ -169,115 +141,26 @@ internal static partial class ChrisTitusIntegrationService
         }
     }
 
-    internal static async Task<string> InstallOrUpdateTitusAiAsync(
-        bool includePlugins,
-        CancellationToken token, bool automatic = false)
-    {
-        await Gate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            string sha = await GetMainCommitAsync(TitusOwner, TitusRepo, token).ConfigureAwait(false);
-            if (!includePlugins && IsCurrentManagedInstallation(ReadInstalledCommit(TitusRepoRoot), sha,
-                File.Exists(Path.Combine(CodexHome, "config.toml")) &&
-                Directory.Exists(Path.Combine(AgentsHome, "skills"))))
-                return "Titus AI již používá aktuální verzi • " + ShortSha(sha);
-            using var stage = await StageImmutableRepoAsync(
-                TitusOwner, TitusRepo, sha, Path.Combine("scripts", "install.ps1"), TitusRepoRoot, token)
-                .ConfigureAwait(false);
-            string installer = Path.Combine(stage.RootPath, "scripts", "install.ps1");
-            // Credentials and sessions are never backed up or touched. Only the
-            // config.toml managed by the upstream integration is snapshotted.
-            using var configSnapshot = new UserFileSnapshot(Path.Combine(CodexHome, "config.toml"));
-
-            string pluginArg = includePlugins ? " -Plugins" : string.Empty;
-            ProcessResult dryRun = await RunPowerShellFileAsync(
-                installer, "-DryRun" + pluginArg, TimeSpan.FromMinutes(3), token).ConfigureAwait(false);
-            EnsureSuccess(dryRun, "Titus AI dry-run");
-            if (!dryRun.StdOut.Contains("dry run complete", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Titus AI dry-run nepotvrdil dokončení.");
-
-            // Codex might have started while GitHub/staging/dry-run was in progress.
-            // Re-check opt-in and active Codex immediately before the first write.
-            if (automatic)
-            {
-                using var active = new ProcessOwner(Process.GetProcessesByName("codex"));
-                if (!ShouldStartAutomaticInstaller(GetAutoUpdateEnabled(true), active.Any))
-                    throw new AutoUpdateDeferredException(
-                        active.Any ? "Codex started while checking Titus AI update." :
-                        "Titus AI auto-update was disabled during download.");
-            }
-
-            // Capture upstream backup directory names BEFORE the installer starts.
-            // A terminated PowerShell process may never return 'backed up:' lines.
-            var previousBackupFolders = SnapshotTitusBackupFolders(CodexHome);
-            ProcessResult? install = null;
-            try
-            {
-                install = await RunPowerShellFileAsync(
-                    installer, pluginArg.Trim(), TimeSpan.FromMinutes(12), token).ConfigureAwait(false);
-                EnsureSuccess(install, "Titus AI installer");
-                if (!File.Exists(Path.Combine(CodexHome, "config.toml")))
-                    throw new InvalidOperationException("Titus AI instalace nevytvořila ~/.codex/config.toml.");
-                if (!Directory.Exists(Path.Combine(AgentsHome, "skills")))
-                    throw new InvalidOperationException("Titus AI instalace nevytvořila ~/.agents/skills.");
-
-                WriteInstalledCommit(stage.RootPath, sha);
-                configSnapshot.Commit();
-                stage.Commit(); // Only discard old repo after successful install + read-back.
-            }
-            catch
-            {
-                int restored = RestoreTitusManagedBackups(
-                    (install?.StdOut ?? string.Empty) + Environment.NewLine + (install?.StdErr ?? string.Empty),
-                    CodexHome, AgentsHome, stage.RootPath);
-                restored += RestoreTitusNewBackupFolders(previousBackupFolders,
-                    CodexHome, AgentsHome, stage.RootPath);
-                LogService.Info("integrations", "TITUS_MANAGED_ROLLBACK restored=" + restored +
-                    " (unmodified/locked items retain upstream backups)");
-                throw;
-            }
-            _updateCheckUtc = default; // Force fresh upstream check after successful install/update.
-            return includePlugins
-                ? $"Titus AI + doporučené pluginy nainstalovány • {ShortSha(sha)}"
-                : $"Titus AI nainstalováno/aktualizováno • {ShortSha(sha)}";
-        }
-        finally
-        {
-            Gate.Release();
-        }
-    }
-
     internal static void OpenPowerShellProfileSource() =>
         ProcessRunner.Open("https://github.com/ChrisTitusTech/powershell-profile");
 
-    internal static void OpenTitusAiSource() =>
-        ProcessRunner.Open("https://github.com/ChrisTitusTech/titus-ai");
-
-    internal static void OpenTitusAiBackups()
-    {
-        string backups = Path.Combine(CodexHome, "backups");
-        Directory.CreateDirectory(backups);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{backups}\"") { UseShellExecute = true });
-    }
-
     // Update checks use the GitHub API directly, with no powershell.exe/pwsh.exe process.
     // Installation is deliberately kept on the verified upstream-script path.
-    internal static async Task<(bool ProfileUpdate, bool TitusUpdate)> CheckForUpdatesAsync(CancellationToken token)
+    internal static async Task<bool> CheckForProfileUpdateAsync(CancellationToken token)
     {
         await UpdateCheckGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             DateTime now = DateTime.UtcNow;
             if (now >= _updateCheckUtc && now - _updateCheckUtc < _updateCheckTtl)
-                return _updateCheckResult;
+                return _profileUpdateAvailable;
             string profileLocal = ReadInstalledCommit(ProfileRepoRoot);
-            // Titus AI was removed; only the PowerShell profile is checked.
             var profile = await CheckOneUpdateAsync(ProfileOwner, ProfileRepo, profileLocal, token).ConfigureAwait(false);
-            _updateCheckResult = (profile.UpdateAvailable, false);
+            _profileUpdateAvailable = profile.UpdateAvailable;
             _updateCheckTtl = profile.Success
                 ? TimeSpan.FromMinutes(30) : TimeSpan.FromMinutes(2);
             _updateCheckUtc = DateTime.UtcNow;
-            return _updateCheckResult;
+            return _profileUpdateAvailable;
         }
         finally { UpdateCheckGate.Release(); }
     }
@@ -293,20 +176,20 @@ internal static partial class ChrisTitusIntegrationService
         IsGitHubCommit(local) && IsGitHubCommit(remote) &&
         !string.Equals(local, remote, StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsAutoUpdateDue(bool enabled, bool updateAvailable, DateTime lastAttemptUtc, DateTime nowUtc) =>
+    internal static bool IsProfileAutoUpdateDue(bool enabled, bool updateAvailable, DateTime lastAttemptUtc, DateTime nowUtc) =>
         enabled && updateAvailable &&
         (lastAttemptUtc == default || nowUtc < lastAttemptUtc ||
          nowUtc - lastAttemptUtc >= TimeSpan.FromHours(24));
 
-    internal static string GetAutoUpdateStatusLabel(bool titus)
+    internal static string GetProfileAutoUpdateStatusLabel()
     {
-        if (!GetAutoUpdateEnabled(titus)) return "Auto-update: vypnuto";
-        DateTime last = LastAutoUpdateAttempt(titus);
+        if (!GetProfileAutoUpdateEnabled()) return "Auto-update: vypnuto";
+        DateTime last = LastAutoUpdateAttempt();
         string outcome;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(AutoUpdateKey);
-            outcome = key?.GetValue(titus ? "TitusAutoResult" : "ProfileAutoResult") as string ?? "neznámý výsledek";
+            outcome = key?.GetValue("ProfileAutoResult") as string ?? "neznámý výsledek";
         }
         catch { outcome = "stav není dostupný"; }
         if (last == default)
@@ -317,12 +200,12 @@ internal static partial class ChrisTitusIntegrationService
             " • " + outcome;
     }
 
-    private static void SaveAutoUpdateResult(bool titus, string status)
+    private static void SaveAutoUpdateResult(string status)
     {
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(AutoUpdateKey);
-            key?.SetValue(titus ? "TitusAutoResult" : "ProfileAutoResult", status, RegistryValueKind.String);
+            key?.SetValue("ProfileAutoResult", status, RegistryValueKind.String);
         }
         catch (Exception ex)
         {
@@ -330,12 +213,12 @@ internal static partial class ChrisTitusIntegrationService
         }
     }
 
-    private static DateTime LastAutoUpdateAttempt(bool titus)
+    private static DateTime LastAutoUpdateAttempt()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(AutoUpdateKey);
-            object? value = key?.GetValue(titus ? "TitusLastAutoAttemptUtc" : "ProfileLastAutoAttemptUtc");
+            object? value = key?.GetValue("ProfileLastAutoAttemptUtc");
             long ticks = Convert.ToInt64(value ?? 0L);
             return ticks > DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks
                 ? new DateTime(ticks, DateTimeKind.Utc) : default;
@@ -343,56 +226,54 @@ internal static partial class ChrisTitusIntegrationService
         catch { return default; }
     }
 
-    private static void ClearAutoUpdateAttempt(bool titus)
+    private static void ClearAutoUpdateAttempt()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(AutoUpdateKey, writable: true);
-            key?.DeleteValue(titus ? "TitusLastAutoAttemptUtc" : "ProfileLastAutoAttemptUtc", false);
+            key?.DeleteValue("ProfileLastAutoAttemptUtc", false);
         }
         catch (Exception ex) { LogService.Info("integrations", "Auto-update deferral write: " + ex.Message); }
     }
 
-    private static void SaveAutoUpdateAttempt(bool titus)
+    private static void SaveAutoUpdateAttempt()
     {
         using var key = Registry.CurrentUser.CreateSubKey(AutoUpdateKey) ??
             throw new InvalidOperationException("Nelze uložit čas poslední aktualizace.");
-        key.SetValue(titus ? "TitusLastAutoAttemptUtc" : "ProfileLastAutoAttemptUtc",
-            DateTime.UtcNow.Ticks, RegistryValueKind.QWord);
+        key.SetValue("ProfileLastAutoAttemptUtc", DateTime.UtcNow.Ticks, RegistryValueKind.QWord);
     }
 
-    internal static async Task RunOptInAutoUpdatesAsync(
-        (bool ProfileUpdate, bool TitusUpdate) updates, CancellationToken token)
+    internal static async Task RunOptInProfileAutoUpdateAsync(bool profileUpdate, CancellationToken token)
     {
-        bool profileEnabled = GetAutoUpdateEnabled(titus: false);
+        bool profileEnabled = GetProfileAutoUpdateEnabled();
         if (!profileEnabled) return;
         await AutoUpdateGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (GetAutoUpdateEnabled(false) && IsAutoUpdateDue(profileEnabled, updates.ProfileUpdate, LastAutoUpdateAttempt(false), DateTime.UtcNow))
+            if (GetProfileAutoUpdateEnabled() && IsProfileAutoUpdateDue(profileEnabled, profileUpdate, LastAutoUpdateAttempt(), DateTime.UtcNow))
             {
                 using var identity = WindowsIdentity.GetCurrent();
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                     LogService.Info("integrations", "Profile auto-update deferred: requires administrator.");
                 else
                 {
-                    SaveAutoUpdateAttempt(false);
+                    SaveAutoUpdateAttempt();
                     try
                     {
                         string result = await InstallOrUpdatePowerShellProfileAsync(token, automatic: true).ConfigureAwait(false);
-                        SaveAutoUpdateResult(false, "úspěšná aktualizace");
+                        SaveAutoUpdateResult("úspěšná aktualizace");
                         LogService.Info("integrations", "PROFILE_AUTO_UPDATE_OK " + result);
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (AutoUpdateDeferredException ex)
                     {
-                        ClearAutoUpdateAttempt(false);
-                        SaveAutoUpdateResult(false, "odloženo");
+                        ClearAutoUpdateAttempt();
+                        SaveAutoUpdateResult("odloženo");
                         LogService.Info("integrations", "Profile auto-update deferred: " + ex.Message);
                     }
                     catch (Exception ex)
                     {
-                        SaveAutoUpdateResult(false, "chyba aktualizace");
+                        SaveAutoUpdateResult("chyba aktualizace");
                         LogService.Error("integrations", "Profile automatic update failed; rollback requested", ex);
                     }
                 }
@@ -400,12 +281,6 @@ internal static partial class ChrisTitusIntegrationService
 
         }
         finally { AutoUpdateGate.Release(); }
-    }
-
-    private sealed class ProcessOwner(Process[] processes) : IDisposable
-    {
-        public bool Any => processes.Length != 0;
-        public void Dispose() { foreach (var process in processes) process.Dispose(); }
     }
 
     private static async Task<(bool UpdateAvailable, bool Success)> CheckOneUpdateAsync(

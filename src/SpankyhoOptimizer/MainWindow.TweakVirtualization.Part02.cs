@@ -296,7 +296,7 @@ public sealed partial class MainWindow
         public string DisplayName => !_glassFeatured ? Name : _source?.Id switch
         {
             "ui.taskanim" => "Animace taskbaru", "ui.transparency" => "Průhlednost",
-            "sys.gamemode" => "Herní režim", "sys.gamedvr" => "Záznam na pozadí",
+            "sys.gamedvr" => "Záznam na pozadí",
             "privacy.telemetry" => "Omezit telemetrii", "privacy.adid" => "Vypnout reklamní ID",
             "privacy.tailored" => "Vypnout přizpůsobený obsah", "privacy.activity" => "Vypnout historii aktivit", _ => Name
         };
@@ -304,7 +304,6 @@ public sealed partial class MainWindow
         {
             "ui.taskanim" => "Zapne nebo vypne animace hlavního panelu Windows.",
             "ui.transparency" => "Povolí průhledné efekty v prostředí Windows.",
-            "sys.gamemode" => "Optimalizuje systém pro lepší výkon ve hrách.",
             "sys.gamedvr" => "Povolí nebo zakáže záznam herních klipů na pozadí.",
             "privacy.telemetry" => "Omezí odesílání diagnostických dat společnosti Microsoft.",
             "privacy.adid" => "Zakáže používání reklamního identifikátoru pro personalizaci reklam.",

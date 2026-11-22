@@ -402,7 +402,7 @@ public sealed partial class MainWindow
     }
     private static string GlassSystemGroup(SpankyhoOptimizer.Models.TweakDefinition t) => t.Id switch
     {
-        "ui.taskanim" or "ui.transparency" or "sys.gamemode" or "sys.gamedvr" => "Windows",
+        "ui.taskanim" or "ui.transparency" or "sys.gamedvr" => "Windows",
         "privacy.telemetry" or "privacy.adid" or "privacy.tailored" or "privacy.activity" => "Soukromí",
         "sys.wpbt" or "sys.hibernation" or "ui.endtask" or "ui.copydetails" or "ui.mergeconflicts" or
         "ui.persistfolders" or "ui.mostused" or "privacy.languageweb" or "privacy.scoobe" => "Windows 26H2",
@@ -410,7 +410,7 @@ public sealed partial class MainWindow
     };
     private static int GlassSystemOrder(SpankyhoOptimizer.Models.TweakDefinition t) => t.Id switch
     {
-        "ui.taskanim" => 0, "ui.transparency" => 1, "sys.gamemode" => 2, "sys.gamedvr" => 3,
+        "ui.taskanim" => 0, "ui.transparency" => 1, "sys.gamedvr" => 2,
         "privacy.telemetry" => 4, "privacy.adid" => 5, "privacy.tailored" => 6, "privacy.activity" => 7, _ => 8
     };
 

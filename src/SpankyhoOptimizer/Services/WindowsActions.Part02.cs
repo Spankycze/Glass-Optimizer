@@ -300,34 +300,30 @@ public static partial class WindowsActions
     {
         if (!WindowsCapabilityService.Supports("ps_mmagent")) throw new PlatformNotSupportedException("Memory Compression provider PS_MMAgent není na tomto Windows buildu dostupný.");
         token.ThrowIfCancellationRequested();
-        try
-        {
-            var scope = GetMemoryCompressionScope();
-            using var cls = new ManagementClass(scope, new ManagementPath("PS_MMAgent"), null);
-            using var output = cls.InvokeMethod("Get", null, null);
-            if (output?["CmdletOutput"] is not ManagementBaseObject state)
-                throw new InvalidOperationException("MMAgent nevrátil stav Memory Compression.");
-            return Convert.ToBoolean(state["MemoryCompression"] ?? false);
-        }
-        catch (ManagementException)
-        {
-            _memoryCompressionScope = null;
-            throw;
-        }
+        return RustNativeCore.TryGetMemoryCompressionState()
+            ?? throw new InvalidOperationException("MMAgent nevrátil stav Memory Compression.");
     }
 
     private static void SetMemoryCompressionNative(bool enabled, CancellationToken token)
     {
         if (!WindowsCapabilityService.Supports("ps_mmagent")) throw new PlatformNotSupportedException("Memory Compression provider PS_MMAgent není na tomto Windows buildu dostupný.");
         token.ThrowIfCancellationRequested();
-        var scope = GetMemoryCompressionScope();
-        using var cls = new ManagementClass(scope, new ManagementPath("PS_MMAgent"), null);
-        string method = enabled ? "Enable" : "Disable";
-        using var input = cls.GetMethodParameters(method);
-        input["MemoryCompression"] = true;
-        using var output = cls.InvokeMethod(method, input, null);
-        if (output != null && output["ReturnValue"] != null && Convert.ToUInt32(output["ReturnValue"]) != 0)
-            throw new InvalidOperationException($"MMAgent {method} selhal: {output["ReturnValue"]}");
+        try
+        {
+            var scope = GetMemoryCompressionScope();
+            using var cls = new ManagementClass(scope, new ManagementPath("PS_MMAgent"), null);
+            string method = enabled ? "Enable" : "Disable";
+            using var input = cls.GetMethodParameters(method);
+            input["MemoryCompression"] = true;
+            using var output = cls.InvokeMethod(method, input, null);
+            if (output != null && output["ReturnValue"] != null && Convert.ToUInt32(output["ReturnValue"]) != 0)
+                throw new InvalidOperationException($"MMAgent {method} selhal: {output["ReturnValue"]}");
+        }
+        catch (ManagementException)
+        {
+            _memoryCompressionScope = null;
+            throw;
+        }
         if (GetMemoryCompressionNative(token) != enabled)
             throw new InvalidOperationException("Memory Compression read-back nepotvrdil požadovaný stav.");
     }

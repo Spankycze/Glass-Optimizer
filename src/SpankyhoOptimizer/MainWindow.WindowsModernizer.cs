@@ -495,7 +495,7 @@ public sealed partial class MainWindow
         void RefreshStartupState()
         {
             WindowsModernizerSnapshot current = WindowsModernizerService.ReadSnapshot();
-            status.Text = $"Zpoždění Startu={(current.StartupDelayOff ? "0 ms" : "Výchozí")} • Battle.net odklad={(current.BattleNetDelayed ? "ON" : "OFF")}";
+            status.Text = $"Zpoždění Startu={(current.StartupDelayOff ? "0 ms" : "Výchozí")} • Spotify odklad={(current.SpotifyDelayed ? "ON" : "OFF")}";
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -507,8 +507,8 @@ public sealed partial class MainWindow
                 StartupManagerService.InvalidateCache(invalidateTaskScheduler: true);
                 RefreshStartupState();
                 WindowsModernizerSnapshot verified = WindowsModernizerService.ReadSnapshot();
-                if (!verified.StartupDelayOff || !verified.BattleNetDelayed)
-                    throw new InvalidOperationException("Ověřený stav řízeného spuštění neodpovídá cíli (StartupDelay/Battle.net).");
+                if (!verified.StartupDelayOff || !verified.SpotifyDelayed)
+                    throw new InvalidOperationException("Ověřený stav řízeného spuštění neodpovídá cíli (StartupDelay/Spotify).");
                 ShowActionFeedback("Řízené spuštění", ActionFeedbackKind.Verified, status.Text);
             }
             catch (Exception ex)
@@ -555,7 +555,7 @@ public sealed partial class MainWindow
         ContentStack.Children.Add(BuildSectionSurface(
             "startup",
             "Řízené spuštění",
-            "Battle.net 20 s • Spotify 35 s • bez zpoždění Startu • vratné změny • kontrola po přihlášení",
+            "Spotify 35 s • bez zpoždění Startu • vratné změny • kontrola po přihlášení",
             host));
 
         SafeTaskService.Forget(Task.Run(async () =>
@@ -572,7 +572,7 @@ public sealed partial class MainWindow
                     generation != _navigationGeneration ||
                     _section != "startup" ||
                     host.Parent == null) return;
-                status.Text = $"Zpoždění Startu={(state.StartupDelayOff ? "0 ms" : "Výchozí")} • Battle.net odklad={(state.BattleNetDelayed ? "ON" : "OFF")}";
+                status.Text = $"Zpoždění Startu={(state.StartupDelayOff ? "0 ms" : "Výchozí")} • Spotify odklad={(state.SpotifyDelayed ? "ON" : "OFF")}";
             });
         }, token), "startup", "Startup modernizer state");
     }

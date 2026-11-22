@@ -14,9 +14,7 @@ public sealed partial class AdaptivePowerRuntimeService
 {
     internal static bool CanReuseEppStatusRead(bool readKnown, bool mutationAttempted,
         string? statusGuid, string? preflightGuid) =>
-        readKnown && !mutationAttempted &&
-        !string.IsNullOrWhiteSpace(statusGuid) &&
-        string.Equals(statusGuid, preflightGuid, StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.PowerStatusReuse(readKnown, mutationAttempted, statusGuid, preflightGuid);
 
     // Same native preflight/plan/mutation safety contract applies to Boost.
     // The value MUST be read again after any attempted power change.
@@ -41,19 +39,8 @@ public sealed partial class AdaptivePowerRuntimeService
     public static bool IsStatusFresh(
         AdaptivePowerRuntimeStatus? status,
         DateTime nowUtc,
-        TimeSpan? maximumAge = null)
-    {
-        if (status == null || status.UpdatedUtc == DateTime.MinValue ||
-            status.UpdatedUtc.Kind != DateTimeKind.Utc ||
-            nowUtc.Kind != DateTimeKind.Utc)
-            return false;
-        if (status.UpdatedUtc > nowUtc.AddSeconds(5))
-            return false;
-
-        TimeSpan age = nowUtc - status.UpdatedUtc;
-        return age >= TimeSpan.Zero &&
-               age <= (maximumAge ?? TimeSpan.FromSeconds(20));
-    }
+        TimeSpan? maximumAge = null) =>
+        RustNativeCore.PowerStatusFresh(status, nowUtc, maximumAge);
 
     public static AdaptivePowerRuntimeStatus? ReadStatus()
     {
@@ -72,8 +59,7 @@ public sealed partial class AdaptivePowerRuntimeService
     // new atomic JSON file every time the busiest process name fluctuates.
     internal static bool ShouldWriteAdaptiveStatus(AdaptivePowerStatusKey? previousCriticalKey,
         AdaptivePowerStatusKey nextCriticalKey, DateTime lastWriteUtc, DateTime nowUtc) =>
-        previousCriticalKey != nextCriticalKey || nowUtc < lastWriteUtc ||
-        nowUtc - lastWriteUtc >= TimeSpan.FromSeconds(5);
+        RustNativeCore.PowerStatusWriteDue(previousCriticalKey != nextCriticalKey, lastWriteUtc, nowUtc);
 
     internal static string RunAdaptiveStatusHotpathSmoke()
     {
@@ -240,12 +226,10 @@ public sealed partial class AdaptivePowerRuntimeService
     internal static bool IsStatusWriteRetryDue(
         DateTime nowUtc,
         DateTime lastFailureUtc) =>
-        lastFailureUtc == DateTime.MinValue || nowUtc < lastFailureUtc ||
-        nowUtc - lastFailureUtc >= TimeSpan.FromSeconds(30);
+        RustNativeCore.PowerWallClockDue(nowUtc, lastFailureUtc, TimeSpan.FromSeconds(30));
 
     internal static bool IsStatusWriteErrorLogDue(DateTime nowUtc, DateTime lastLogUtc) =>
-        lastLogUtc == DateTime.MinValue || nowUtc < lastLogUtc ||
-        nowUtc - lastLogUtc >= TimeSpan.FromMinutes(5);
+        RustNativeCore.PowerWallClockDue(nowUtc, lastLogUtc, TimeSpan.FromMinutes(5));
 
     private RuntimeMode ChooseMode(
         double load,
@@ -259,180 +243,50 @@ public sealed partial class AdaptivePowerRuntimeService
         double? clockMHz,
         AiWorkloadClass workload)
     {
-        load = Math.Clamp(load, 0, 100);
-        rawLoad = Math.Clamp(rawLoad, 0, 100);
-
-        if (gameActive)
+        DateTime now = DateTime.UtcNow;
+        var input = new RustNativeCore.PowerModeInput
         {
-            // Gaming bypasses ordinary thermal-vote evaluation. Discard the
-            // previous non-gaming streak so it cannot affect the first
-            // post-game evaluation without fresh thermal evidence.
-            _thermalGuardVotes = 0;
-            _performanceVotes = 3;
-            _idleVotes = 0;
-            _exitPerformanceVotes = 0;
-            return RuntimeMode.Performance;
-        }
-
-        bool thermalGuard =
-            aiSmartEnabled &&
-            AiPowerDemandPolicy.ShouldThermalGuard(
-                gameActive,
-                aiDecision.PredictedTemp10s,
-                Math.Max(load, rawLoad),
-                aiDecision.Confidence);
-
-        _thermalGuardVotes = thermalGuard
-            ? Math.Min(3, _thermalGuardVotes + 1)
-            : Math.Max(0, _thermalGuardVotes - 1);
-
-        if (_thermalGuardVotes >= 2)
-        {
-            _performanceVotes = 0;
-            _idleVotes = 0;
-            _exitPerformanceVotes = 0;
-            return RuntimeMode.Balanced;
-        }
-
-        // A single thermal-warning epoch must not build Performance entry
-        // votes that can immediately override the safety decision next tick.
-        if (thermalGuard)
-            _performanceVotes = 0;
-
-        bool aiPerformanceSignal =
-            aiSmartEnabled &&
-            AiPowerDemandPolicy.HasPerformanceDemand(
-                gameActive,
-                Math.Max(load, rawLoad),
-                packagePowerW,
-                clockMHz,
-                aiDecision.AnomalyScore,
-                workload,
-                aiDecision.Confidence) &&
-            !thermalGuard;
-
-        bool aiIdleSignal =
-            aiSmartEnabled &&
-            AiPowerIdleAdmissionPolicy.AllowsSuggestedIdle(
-                aiDecision.PreferIdle, workload,
-                aiDecision.Confidence, aiDecision.AnomalyScore,
-                Math.Max(load, rawLoad), packagePowerW);
-
-        bool conservativeWorkload =
-            AiWorkloadContextPolicy.RequiresConservativePerformanceThreshold(workload);
-
-        if (aiPerformanceSignal)
-        {
-            int voteGain = AiPowerTransitionPolicy.PerformanceVoteGain(
-                true,
-                workload,
-                aiDecision.Confidence,
-                Math.Max(load, rawLoad),
-                packagePowerW);
-            _performanceVotes = Math.Min(3, _performanceVotes + voteGain);
-        }
-        else if (!conservativeWorkload && !thermalGuard &&
-                 (load >= 35 || rawLoad >= 60))
-        {
-            // A verified short CPU burst can precede the smoothed-load EMA.
-            // React without waiting for averaging, but retain two-vote entry,
-            // conservative-workload admission and the thermal safety gate.
-            double demandLoad = Math.Max(load, rawLoad);
-            _performanceVotes = Math.Min(3, _performanceVotes +
-                AiPowerTransitionPolicy.FallbackInteractiveVoteGain(workload, demandLoad));
-        }
-        else
-            _performanceVotes = 0;
-
-        // A delayed idle classification must never accumulate votes while
-        // the same CPU epoch reports a fresh heavy burst. The fast raw-load
-        // Performance admission and Idle admission must use compatible evidence.
-        if (AiPowerTransitionHysteresisPolicy.AllowIdleEntry(
-                realIdle, aiIdleSignal, userInputIdle,
-                _lastIdleExitUtc, DateTime.UtcNow) && rawLoad < 35 &&
-            !thermalGuard && !aiPerformanceSignal && _performanceVotes == 0)
-            _idleVotes++;
-        else
-            _idleVotes = 0;
-
-        if (_mode == RuntimeMode.Performance)
-        {
-            bool powerCoolEnough =
-                !packagePowerW.HasValue ||
-                packagePowerW.Value < 70;
-
-            // Do not exit Performance on a low EMA while the same validated
-            // tick still observes a heavy raw CPU burst. Avoid EPP oscillation
-            // without removing the existing sustained-exit hysteresis.
-            bool sustainedExitSignal =
-                !aiPerformanceSignal && rawLoad < 35 &&
-                ((load < 30 && powerCoolEnough) ||
-                 (load < 20 && rawLoad < 20));
-
-            if (sustainedExitSignal)
-                _exitPerformanceVotes++;
-            else
-                _exitPerformanceVotes = 0;
-
-            if (_exitPerformanceVotes < 4)
-                return RuntimeMode.Performance;
-            if (AiPowerTransitionHysteresisPolicy.HoldPerformanceForBriefOrdinaryDip(
-                    _lastModeTransitionUtc, DateTime.UtcNow, load, realIdle))
-            {
-                _deferredOrdinaryTransitions++;
-                return RuntimeMode.Performance;
-            }
-
-            _exitPerformanceVotes = 0;
-        }
-        else
-        {
-            _exitPerformanceVotes = 0;
-        }
-
-        if (_performanceVotes >= 2)
-        {
-            // The same interactive 25..40% load used to flip EPP20->12
-            // within 2-3 seconds after Balanced exit. Delay ONLY ordinary
-            // re-entries: games, >=60% bursts, thermal safety and strong
-            // 3-vote urgent demand remain immediate.
-            // Three accumulated ordinary votes are NOT an urgent request.
-            // Only a genuine per-tick urgent signal (game, measured burst
-            // >=60%, or high CPU-package power) can skip recovery dwell.
-            bool urgentOnThisTick = Math.Max(load, rawLoad) >= 60 ||
-                (aiPerformanceSignal &&
-                 AiPowerTransitionPolicy.PerformanceVoteGain(
-                     true, workload, aiDecision.Confidence,
-                     Math.Max(load, rawLoad), packagePowerW) >= 3);
-            if (_mode == RuntimeMode.Balanced &&
-                AiPowerTransitionHysteresisPolicy.HoldBalancedAfterRecentPerformanceExit(
-                    _lastModeTransitionUtc, DateTime.UtcNow,
-                    load, rawLoad, gameActive, urgentOnThisTick))
-            {
-                _deferredOrdinaryTransitions++;
-                return RuntimeMode.Balanced;
-            }
-            return RuntimeMode.Performance;
-        }
-
-        if (_idleVotes >= 4)
-            return RuntimeMode.Idle;
-
-        if (_mode == RuntimeMode.Idle && realIdle)
-            return RuntimeMode.Idle;
-
-        return RuntimeMode.Balanced;
-    }
-
-    private static (int Epp, int Boost) GetModeValues(RuntimeMode mode)
-    {
-        return mode switch
-        {
-            RuntimeMode.Idle => (30, 3),
-            RuntimeMode.Performance => (12, 4),
-            _ => (20, 4)
+            Load = load,
+            RawLoad = rawLoad,
+            PackagePower = packagePowerW.GetValueOrDefault(),
+            Clock = clockMHz ?? double.NaN,
+            PredictedTemperature = aiDecision.PredictedTemp10s,
+            Confidence = aiDecision.Confidence,
+            Anomaly = aiDecision.AnomalyScore,
+            LastIdleExitTicks = _lastIdleExitUtc.Ticks,
+            LastTransitionTicks = _lastModeTransitionUtc.Ticks,
+            NowTicks = now.Ticks,
+            Workload = (int)workload,
+            Mode = (int)_mode,
+            GameActive = (byte)(gameActive ? 1 : 0),
+            RealIdle = (byte)(realIdle ? 1 : 0),
+            UserInputIdle = (byte)(userInputIdle ? 1 : 0),
+            SmartEnabled = (byte)(aiSmartEnabled ? 1 : 0),
+            PreferIdle = (byte)(aiDecision.PreferIdle ? 1 : 0),
+            PackagePowerPresent = (byte)(packagePowerW.HasValue ? 1 : 0),
+            LastIdleExitKind = (byte)_lastIdleExitUtc.Kind,
+            LastTransitionKind = (byte)_lastModeTransitionUtc.Kind,
+            NowKind = (byte)now.Kind
         };
+        var state = new RustNativeCore.PowerModeState
+        {
+            PerformanceVotes = _performanceVotes,
+            IdleVotes = _idleVotes,
+            ExitVotes = _exitPerformanceVotes,
+            ThermalVotes = _thermalGuardVotes,
+            DeferredTransitions = _deferredOrdinaryTransitions
+        };
+        RuntimeMode result = (RuntimeMode)RustNativeCore.ChoosePowerMode(input, ref state);
+        _performanceVotes = state.PerformanceVotes;
+        _idleVotes = state.IdleVotes;
+        _exitPerformanceVotes = state.ExitVotes;
+        _thermalGuardVotes = state.ThermalVotes;
+        _deferredOrdinaryTransitions = state.DeferredTransitions;
+        return result;
     }
+
+    private static (int Epp, int Boost) GetModeValues(RuntimeMode mode) =>
+        RustNativeCore.PowerModeValues((int)mode);
 
     // Shared catalog avoids allocating a new 12-entry tuple array per self-heal pass.
     private static readonly (string Setting, int Value, string Name)[] BasePowerSettings =

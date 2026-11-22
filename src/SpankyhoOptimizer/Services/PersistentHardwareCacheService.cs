@@ -354,8 +354,12 @@ public static class PersistentHardwareCacheService
         {
             using var machine = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
             string machineGuid = machine?.GetValue("MachineGuid")?.ToString() ?? "?";
-            string nics = string.Join(";", NetworkInterface.GetAllNetworkInterfaces().Select(x => x.Id).OrderBy(x => x, StringComparer.Ordinal));
-            string drives = string.Join(";", DriveInfo.GetDrives().Where(x => x.DriveType == DriveType.Fixed).Select(x => x.Name).OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            var nativeAdapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+            if (nativeAdapters == null) return $"{machineGuid}|{Environment.OSVersion.Version.Build}|native-network-unavailable";
+            string[] adapterIds = nativeAdapters.Select(x => x.Id).ToArray();
+            string nics = string.Join(";", adapterIds.OrderBy(x => x, StringComparer.Ordinal));
+            string[] fixedRoots = RustNativeCore.TryGetFixedDriveRoots()?.ToArray() ?? Array.Empty<string>();
+            string drives = string.Join(";", fixedRoots.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
             return $"{machineGuid}|{Environment.OSVersion.Version.Build}|{nics}|{drives}";
         }
         catch { return Environment.OSVersion.Version.Build.ToString(); }

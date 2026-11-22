@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,92 @@ namespace SpankyhoOptimizer.Services;
 
 internal static class WorkerMutationService
 {
+    public static Task<WorkerAck> SetInterfaceMtuAsync(InterfaceMtuChangeRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (request.InterfaceIndex == 0 || (request.Family != 2 && request.Family != 23) ||
+            request.Mtu is < 576 or > 9000 || (request.Family == 23 && request.Mtu < 1280) ||
+            string.IsNullOrWhiteSpace(request.AdapterName) || request.AdapterName.Length > 128 ||
+            request.AdapterName.Any(char.IsControl))
+            throw new InvalidOperationException("Interface MTU request is outside the approved bounds.");
+        var adapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+        var target = adapters?.FirstOrDefault(x => x.Status == 1 && x.Type is not 24 and not 131 && x.Speed > 0 &&
+            string.Equals(x.Name, request.AdapterName, StringComparison.OrdinalIgnoreCase) &&
+            (request.Family == 2 ? x.Ipv4Index : x.Ipv6Index) == request.InterfaceIndex);
+        if (target == null) throw new InvalidOperationException("MTU target is no longer an eligible active adapter.");
+        if (!RustNativeCore.TrySetInterfaceMtu(request.InterfaceIndex, request.Family, request.Mtu))
+            throw new InvalidOperationException("NativeCore IP interface MTU update failed.");
+        return Task.FromResult(new WorkerAck());
+    }
+
+    public static Task<WorkerAck> SetIntelBluetoothDeviceStateAsync(
+        IntelBluetoothDeviceStateRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        const string prefix = @"USB\VID_8087&PID_";
+        string id = request.InstanceId ?? string.Empty;
+        if (id.Length is <= 27 or >= 256 || !id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            id.Any(char.IsControl) || id.Contains('"') || id.Length <= prefix.Length + 5 || id[prefix.Length + 4] != '\\' ||
+            !id.AsSpan(prefix.Length, 4).ToString().All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Intel Bluetooth PnP target is not allowlisted");
+
+        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? snapshot = RustNativeCore.TryGetPresentDevices();
+        SpankyhoOptimizer.Models.DeviceInfo? device = snapshot?.FirstOrDefault(item =>
+            item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+            item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item.InstanceId, id, StringComparison.OrdinalIgnoreCase));
+        if (device == null || device.ProblemCode is not (0 or 22))
+            throw new InvalidOperationException("Intel Bluetooth PnP target missing, ambiguous or unreadable");
+
+        bool alreadyInRequestedState = request.Enable ? device.ProblemCode == 0 : device.ProblemCode == 22;
+        if (alreadyInRequestedState) return Task.FromResult(new WorkerAck());
+        if (!RustNativeCore.TrySetIntelBluetoothDeviceState(id, request.Enable, out int error))
+            throw new System.ComponentModel.Win32Exception(error,
+                $"NativeCore Intel Bluetooth PnP mutation failed (CM={error})");
+
+        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? readback = RustNativeCore.TryGetPresentDevices();
+        SpankyhoOptimizer.Models.DeviceInfo? actual = readback?.FirstOrDefault(item =>
+            item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+            item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item.InstanceId, id, StringComparison.OrdinalIgnoreCase));
+        int expectedProblem = request.Enable ? 0 : 22;
+        if (actual?.ProblemCode != expectedProblem)
+        {
+            // Compensate only if read-back still identifies this exact target.
+            if (actual?.ProblemCode is 0 or 22)
+                RustNativeCore.TrySetIntelBluetoothDeviceState(id, enable: !request.Enable, out _);
+            throw new InvalidOperationException("Intel Bluetooth PnP read-back failed; compensating restore requested");
+        }
+        return Task.FromResult(new WorkerAck());
+    }
+
+    public static Task<WorkerAck> RemoveDisconnectedUsbHidDeviceAsync(
+        DisconnectedUsbHidRemoveRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string id = request.InstanceId ?? string.Empty;
+        if (id.Length is < 5 or >= 256 ||
+            !(id.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) ||
+              id.StartsWith("HID\\", StringComparison.OrdinalIgnoreCase)) ||
+            id.Any(char.IsControl) || id.Contains('"'))
+            throw new InvalidOperationException("Disconnected USB/HID PnP target is not allowlisted");
+
+        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? before = RustNativeCore.TryGetPresentDevices();
+        if (before == null || before.Any(item => string.Equals(item.InstanceId, id, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("USB/HID removal requires a fresh present-device snapshot proving the target is disconnected");
+        IReadOnlyList<string>? disconnected = RustNativeCore.TryGetDisconnectedUsbHidDeviceIds();
+        if (disconnected == null || !disconnected.Contains(id, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("USB/HID removal target is not confirmed in the fresh disconnected inventory");
+        if (!RustNativeCore.TryRemoveDisconnectedUsbHidDevice(id, out int error))
+            throw new System.ComponentModel.Win32Exception(error,
+                $"NativeCore disconnected USB/HID removal failed (CM={error})");
+
+        IReadOnlyList<string>? readback = RustNativeCore.TryGetDisconnectedUsbHidDeviceIds();
+        if (readback == null || readback.Contains(id, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("NativeCore removal read-back still reports the disconnected device");
+        return Task.FromResult(new WorkerAck());
+    }
+
     public static Task<WorkerAck> SetServiceAsync(ServiceChangeRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

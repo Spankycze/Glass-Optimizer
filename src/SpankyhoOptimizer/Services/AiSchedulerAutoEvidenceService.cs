@@ -234,6 +234,8 @@ internal static class AiSchedulerAutoEvidenceService
 
     private static (int Count, int Groups, int Efficiencies) ReadCpuSets()
     {
+        if (RustNativeCore.TryReadCpuSetCounts(out int count, out int groups, out int efficiencies))
+            return (count, groups, efficiencies);
         if (!GetSystemCpuSetInformation(null, 0, out uint length, 0, 0) &&
             Marshal.GetLastWin32Error() != 122)
             return (0, 0, 0);
@@ -304,9 +306,13 @@ internal static class AiSchedulerAutoEvidenceService
     {
         // TIMER_MODIFY_STATE | SYNCHRONIZE = 0x00100002: least required access.
         // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x2; no timer resolution tweak.
-        nint timer = CreateWaitableTimerEx(0, null, 0x2, 0x00100002);
-        if (timer == 0)
-            return (0, 0, false);
+        bool nativeTimer = RustNativeCore.TryCreateHighResolutionWaitableTimer(out nint timer);
+        if (!nativeTimer)
+        {
+            timer = CreateWaitableTimerEx(0, null, 0x2, 0x00100002);
+            if (timer == 0)
+                return (0, 0, false);
+        }
         try
         {
             var jitter = new List<double>(WakeSampleCount);
@@ -321,9 +327,15 @@ internal static class AiSchedulerAutoEvidenceService
                 // Negative due time is relative, in 100ns ticks.
                 long due = -50_000;
                 long before = Stopwatch.GetTimestamp();
-                if (!SetWaitableTimer(timer, ref due, 0, 0, 0, false))
+                bool scheduled = nativeTimer
+                    ? RustNativeCore.TrySetWaitableTimer(timer, ref due)
+                    : SetWaitableTimer(timer, ref due, 0, 0, 0, false);
+                if (!scheduled)
                     break;
-                if (WaitForSingleObject(timer, 60) != 0)
+                bool signaled = nativeTimer
+                    ? RustNativeCore.TryWaitWaitableTimer(timer, 60)
+                    : WaitForSingleObject(timer, 60) == 0;
+                if (!signaled)
                     break;
                 if (mayContinue is not null && !mayContinue())
                     break;
@@ -341,7 +353,10 @@ internal static class AiSchedulerAutoEvidenceService
         }
         finally
         {
-            _ = CloseHandle(timer);
+            if (nativeTimer)
+                _ = RustNativeCore.TryCloseWaitableTimer(timer);
+            else
+                _ = CloseHandle(timer);
         }
     }
 }

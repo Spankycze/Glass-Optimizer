@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -64,48 +62,7 @@ internal sealed class BundledChangelogIndex
     internal static BundledChangelogIndex Open(string path)
     {
         if (!File.Exists(path)) return Empty(path);
-        byte[] data = File.ReadAllBytes(path);
-        var result = new List<BundledChangelogIndexEntry>();
-        string? title = null;
-        Version? version = null;
-        int bodyStart = 0;
-        int position = 0;
-
-        void Finish(int bodyEnd)
-        {
-            if (title == null) return;
-            result.Add(new BundledChangelogIndexEntry(title, version, position++, bodyStart, bodyEnd));
-        }
-
-        for (int at = 0; at < data.Length;)
-        {
-            int lineStart = at;
-            while (at < data.Length && data[at] != (byte)'\n') at++;
-            int end = at;
-            if (end > lineStart && data[end - 1] == (byte)'\r') end--;
-            int following = at < data.Length ? at + 1 : at;
-            int contentStart = lineStart == 0 && end - lineStart >= 3 &&
-                               data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : lineStart;
-            bool header = (end - contentStart >= 2 && data[contentStart] == (byte)'#' &&
-                           data[contentStart + 1] == (byte)' ') ||
-                          (end - contentStart >= 3 && data[contentStart] == (byte)'#' &&
-                           data[contentStart + 1] == (byte)'#' && data[contentStart + 2] == (byte)' ');
-            if (header)
-            {
-                Finish(lineStart);
-                title = Encoding.UTF8.GetString(data, contentStart, end - contentStart).TrimStart('#').Trim();
-                Match match = Regex.Match(title, @"(?<!\d)(\d+\.\d+\.\d+)(?!\d)");
-                version = match.Success && Version.TryParse(match.Value, out Version? parsed)
-                    ? parsed : null;
-                bodyStart = following;
-            }
-            at = following;
-        }
-        Finish(data.Length);
-        var sorted = result.OrderByDescending(s => s.ReleaseVersion != null)
-            .ThenByDescending(s => s.ReleaseVersion)
-            .ThenBy(s => s.Position).ToArray();
-        return new BundledChangelogIndex(path, sorted);
+        return new BundledChangelogIndex(path, RustNativeCore.ChangelogIndex(File.ReadAllBytes(path)));
     }
 
     internal string FormatPage(IReadOnlyList<BundledChangelogIndexEntry> sections, int page, int pageSize = 8)

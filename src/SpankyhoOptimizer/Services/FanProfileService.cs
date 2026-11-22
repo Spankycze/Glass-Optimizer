@@ -224,10 +224,14 @@ public static partial class FanProfileService
 
     public static void Save(FanProfile profile)
     {
+        // The durable write must NOT hold ProfileCacheGate: it waits up to 5 s
+        // on a cross-process mutex, and every UI Load() would stall behind it.
+        // The OS mutex already serialises the replace, so the gate is only for
+        // the cache fields.
+        FanProfile normalized = WriteProfileSnapshot(StatePath, profile);
+        profile = normalized;
         lock (ProfileCacheGate)
         {
-            FanProfile normalized = WriteProfileSnapshot(StatePath, profile);
-            profile = normalized;
             // Another process may replace the profile between releasing
             // the OS mutex and inspecting its last-write stamp. Never pair
             // our previous value with another writer's metadata: the next

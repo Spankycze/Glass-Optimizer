@@ -63,6 +63,14 @@ internal sealed class ReusableFileMetadata(string path, bool trackFileIdentity =
     {
         lock (_gate)
         {
+            // One handle answers size, both timestamps and the physical identity,
+            // so the identity-tracked path no longer pays a stat plus a separate
+            // open. A refused open is not an existence verdict: stage -1 keeps the
+            // original stat-based read for locked files and directories.
+            if (trackFileIdentity &&
+                RustNativeCore.TryReadFileMetadata(_info.FullName,
+                    out FileMetadataStamp native, out _) >= 0)
+                return native;
             _info.Refresh();
             return _info.Exists
                 ? new FileMetadataStamp(true, _info.LastWriteTimeUtc,

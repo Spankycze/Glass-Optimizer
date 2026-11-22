@@ -8,6 +8,7 @@ namespace SpankyhoOptimizer.Services;
 /// counter: report it only when candidate and restored-reference snapshots
 /// are comparable, distinct, stable and return near the initial baseline.
 /// Never use this signal alone to disable a Windows service or task.
+/// NativeCore-only: without the core no RAM benefit or regression is confirmed.
 /// </summary>
 internal static class AiPassiveMemoryTrialPolicy
 {
@@ -23,9 +24,7 @@ internal static class AiPassiveMemoryTrialPolicy
     internal const double MaximumHistoricalAvailableRamBenefitMiB = 16777216;
 
     internal static bool CredibleHistoricalAvailableRamBenefit(double? value) =>
-        value is double available && double.IsFinite(available) &&
-        available >= MinimumObservedDifferenceMiB &&
-        available <= MaximumHistoricalAvailableRamBenefitMiB;
+        RustNativeCore.TryAiCredibleRamBenefit(value, out bool credible) && credible;
 
     internal readonly record struct Evidence(bool Confirmed, double BenefitMiB, string Reason);
     internal readonly record struct Regression(bool Confirmed, double LostMiB, string Reason);
@@ -34,25 +33,20 @@ internal static class AiPassiveMemoryTrialPolicy
         AiSystemSmoothnessHealth? snapshot, DateTime nowUtc,
         DateTime? previousSampleUtc, DateTime? phaseStartedUtc)
     {
-        if (snapshot is null || snapshot.State != "Normal" || snapshot.GameActive ||
-            AiAutomaticPriorityTrialPolicy.DangerousAfterApplying(snapshot, nowUtc) ||
-            nowUtc.Kind != DateTimeKind.Utc ||
-            snapshot.UpdatedUtc.Kind != DateTimeKind.Utc ||
-            (previousSampleUtc is DateTime prior && prior.Kind != DateTimeKind.Utc) ||
-            (phaseStartedUtc is DateTime phase && phase.Kind != DateTimeKind.Utc) ||
-            !double.IsFinite(snapshot.FreeRamGiB) || snapshot.FreeRamGiB <= 0 ||
-            snapshot.FreeRamGiB > 16384 ||
-            !AiSystemSmoothnessGuardService.IsFresh(
-                snapshot.UpdatedUtc, nowUtc, TimeSpan.FromSeconds(45)) ||
-            (previousSampleUtc is DateTime last &&
-                (last > nowUtc || snapshot.UpdatedUtc - last < TimeSpan.FromSeconds(15))) ||
-            // A future-dated snapshot must never be credited after a backwards
-            // clock correction, even if a provider marks it fresh.
-            snapshot.UpdatedUtc > nowUtc ||
-            (phaseStartedUtc is DateTime started &&
-                (started > nowUtc || snapshot.UpdatedUtc <= started)))
+        if (snapshot is not AiSystemSmoothnessHealth health)
             return null;
-        return snapshot.FreeRamGiB * 1024d;
+        return RustNativeCore.TryAiFreshAvailableMiB(
+            true, health.UpdatedUtc.Ticks, (byte)health.UpdatedUtc.Kind,
+            health.CpuLoadPercent, health.UsedRamPercent, health.FreeRamGiB,
+            health.State, health.GameActive,
+            health.DiskBusyPercent.HasValue, health.DiskBusyPercent ?? 0,
+            health.DiskLatencyMs.HasValue, health.DiskLatencyMs ?? 0,
+            health.LogicalCorePressureSamples,
+            health.HottestLogicalProcessorPercent.HasValue, health.HottestLogicalProcessorPercent ?? 0,
+            previousSampleUtc, phaseStartedUtc,
+            nowUtc.Ticks, (byte)nowUtc.Kind, out double? mib)
+            ? mib
+            : null;
     }
 
     internal static Evidence Evaluate(
@@ -62,36 +56,12 @@ internal static class AiPassiveMemoryTrialPolicy
         int referenceCount, double referenceTotalMiB,
         double? referenceMinMiB, double? referenceMaxMiB)
     {
-        if (baselineMiB is not double baseline || !Valid(baseline) ||
-            candidateCount != RequiredPhaseSamples ||
-            referenceCount != RequiredPhaseSamples ||
-            !Valid(candidateTotalMiB) || !Valid(referenceTotalMiB) ||
-            !ValidRange(candidateMinMiB, candidateMaxMiB) ||
-            !ValidRange(referenceMinMiB, referenceMaxMiB))
-            return new(false, 0, "missing, duplicate or invalid physical-memory snapshots");
-
-        double candidate = candidateTotalMiB / candidateCount;
-        double reference = referenceTotalMiB / referenceCount;
-        if (!Valid(candidate) || !Valid(reference) ||
-            !SampleMeanConsistent(candidate, candidateCount,
-                candidateMinMiB!.Value, candidateMaxMiB!.Value) ||
-            !SampleMeanConsistent(reference, referenceCount,
-                referenceMinMiB!.Value, referenceMaxMiB!.Value))
-            return new(false, 0, "invalid or arithmetically impossible memory-sample mean");
-
-        if (candidateMaxMiB - candidateMinMiB > MaximumPhaseSpreadMiB ||
-            referenceMaxMiB - referenceMinMiB > MaximumPhaseSpreadMiB)
-            return new(false, 0, "physical-memory samples vary too much");
-
-        if (Math.Abs(reference - baseline) > MaximumBaselineDriftMiB)
-            return new(false, 0, "restored reference RAM did not recover");
-
-        double observed = candidate - reference;
-        if (observed < MinimumObservedDifferenceMiB)
-            return new(false, 0, "physical-memory difference is not conclusive");
-
-        return new(true, Math.Round(observed, 1),
-            "observed available physical RAM in this A/B/A trial (not permanently freed RAM)");
+        if (RustNativeCore.TryAiPassiveRamEvaluate(
+                baselineMiB, candidateCount, candidateTotalMiB, candidateMinMiB, candidateMaxMiB,
+                referenceCount, referenceTotalMiB, referenceMinMiB, referenceMaxMiB,
+                out bool confirmed, out double benefit, out int reason))
+            return new(confirmed, benefit, RustNativeCore.AiRamEvaluateReasonText(reason));
+        return new(false, 0, RustNativeCore.AiRamEvaluateReasonText(0));
     }
 
     internal static Regression EvaluateRegression(
@@ -101,58 +71,24 @@ internal static class AiPassiveMemoryTrialPolicy
         int referenceCount, double referenceTotalMiB,
         double? referenceMinMiB, double? referenceMaxMiB)
     {
-        // Absence of reliable RAM observations is NOT a measured regression.
-        // Reuse the exact independent 3+3 physical snapshot requirements
-        // used when reporting a positive RAM benefit.
-        if (baselineMiB is not double baseline || !Valid(baseline) ||
-            candidateCount != RequiredPhaseSamples ||
-            referenceCount != RequiredPhaseSamples ||
-            !Valid(candidateTotalMiB) || !Valid(referenceTotalMiB) ||
-            !ValidRange(candidateMinMiB, candidateMaxMiB) ||
-            !ValidRange(referenceMinMiB, referenceMaxMiB))
-            return new(false, 0, "incomplete RAM evidence");
-
-        double candidate = candidateTotalMiB / candidateCount;
-        double reference = referenceTotalMiB / referenceCount;
-        if (!Valid(candidate) || !Valid(reference) ||
-            !SampleMeanConsistent(candidate, candidateCount,
-                candidateMinMiB!.Value, candidateMaxMiB!.Value) ||
-            !SampleMeanConsistent(reference, referenceCount,
-                referenceMinMiB!.Value, referenceMaxMiB!.Value) ||
-            candidateMaxMiB - candidateMinMiB > MaximumPhaseSpreadMiB ||
-            referenceMaxMiB - referenceMinMiB > MaximumPhaseSpreadMiB ||
-            Math.Abs(reference - baseline) > MaximumBaselineDriftMiB)
-            return new(false, 0, "unstable or non-restored RAM evidence");
-
-        double lost = reference - candidate;
-        if (lost < MinimumConfirmedRegressionMiB)
-            return new(false, 0, "no confirmed material RAM regression");
-
-        return new(true, Math.Round(lost, 1),
-            "candidate has substantially less available physical RAM than restored reference");
+        if (RustNativeCore.TryAiPassiveRamRegression(
+                baselineMiB, candidateCount, candidateTotalMiB, candidateMinMiB, candidateMaxMiB,
+                referenceCount, referenceTotalMiB, referenceMinMiB, referenceMaxMiB,
+                out bool confirmed, out double lost, out int reason))
+            return new(confirmed, lost, RustNativeCore.AiRamRegressionReasonText(reason));
+        return new(false, 0, RustNativeCore.AiRamRegressionReasonText(0));
     }
 
     internal static bool OutweighsVerifiedCpuGain(
         AiMaintenanceFeedbackVerdict cpuVerdict, Regression memoryRegression) =>
-        cpuVerdict.Ready && cpuVerdict.Accepted && memoryRegression.Confirmed;
+        RustNativeCore.TryAiRamOutweighsCpu(
+            cpuVerdict.Ready, cpuVerdict.Accepted, memoryRegression.Confirmed, out bool outweighs) &&
+        outweighs;
 
-    // An observed minimum and maximum each consume one of N actual samples.
-    // Means outside these sharp bounds prove that the phase values were
-    // mismatched, duplicated or loaded from a damaged journal.
     internal static bool SampleMeanConsistent(
         double mean, int count, double minimum, double maximum) =>
-        count >= 2 && double.IsFinite(mean) &&
-        double.IsFinite(minimum) && double.IsFinite(maximum) &&
-        minimum > 0 && maximum >= minimum &&
-        mean >= (maximum + (count - 1d) * minimum) / count - 0.000001 &&
-        mean <= (minimum + (count - 1d) * maximum) / count + 0.000001;
-
-    private static bool Valid(double value) =>
-        double.IsFinite(value) && value > 0 && value <= 16777216;
-
-    private static bool ValidRange(double? minimum, double? maximum) =>
-        minimum is double min && maximum is double max &&
-        Valid(min) && Valid(max) && min <= max;
+        RustNativeCore.TryAiSampleMeanConsistent(mean, count, minimum, maximum, out bool consistent) &&
+        consistent;
 
     internal static string RunFunctionalSmoke()
     {

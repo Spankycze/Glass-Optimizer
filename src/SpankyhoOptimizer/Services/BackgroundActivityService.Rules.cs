@@ -33,9 +33,6 @@ public static partial class BackgroundActivityService
                 definition.Key, definition.Label, definition.Processes,
                 i + 1, 0, 0, BackgroundAppPreference.Unknown, 0, 0);
         }
-        states[FirefoxAiStateIndex] = new BackgroundActivityState(
-            "firefox", "Firefox", FirefoxPresenceNames, 7, 0, 0,
-            BackgroundAppPreference.Unknown, 0, 0);
         var snapshot = new AiObservedSnapshot(states);
         foreach (Def definition in AiDefinitions)
         {
@@ -44,24 +41,25 @@ public static partial class BackgroundActivityService
                 !found.Key.Equals(definition.Key, StringComparison.Ordinal))
                 return false;
         }
-        if (!snapshot.TryGetValue("FIREFOX", out var firefox) ||
-            firefox.ProcessCount != 7 ||
+        if (snapshot.TryGetValue("FIREFOX", out _) ||
             snapshot.TryGetValue("windows-security", out _) ||
             snapshot.TryGetValue("onedrive", out _) ||
             new AiObservedSnapshot(Array.Empty<BackgroundActivityState>())
-                .TryGetValue("steam", out _) ||
-            new AiObservedSnapshot(states.AsSpan(0, states.Length - 1).ToArray())
-                .TryGetValue("firefox", out _))
+                .TryGetValue("steam", out _))
             return false;
 
         // Even if an inventory is unexpectedly reordered, fail closed
         // instead of returning the process count of another application.
-        int steamIndex = AiStateIndices["steam"];
+        // Steam is intentionally no longer an AI-owned candidate. Use an
+        // actual current AI slot for the reordered-identity proof instead of
+        // indexing a removed legacy entry.
+        string probeKey = AiDefinitions[0].Key;
+        int probeIndex = AiStateIndices[probeKey];
         var changed = (BackgroundActivityState[])states.Clone();
-        changed[steamIndex] = new BackgroundActivityState(
+        changed[probeIndex] = new BackgroundActivityState(
             "discord", "Wrong identity", Array.Empty<string>(), 99, 0, 0,
             BackgroundAppPreference.Unknown, 0, 0);
-        return !new AiObservedSnapshot(changed).TryGetValue("steam", out _);
+        return !new AiObservedSnapshot(changed).TryGetValue(probeKey, out _);
     }
 
     // In-memory oracle verifies the original stable LINQ UI ordering.
@@ -371,24 +369,24 @@ public static partial class BackgroundActivityService
         // Tasks and startup-folder sources use the same exact locator and
         // command checks. The UI must not disable a replaced task definition
         // after it displays the old command/name.
-        Def steam = ResolveDefinition("steam");
-        var task = new StartupEntry("task|\\Steam", "steam client",
-            "steam.exe", Microsoft.Win32.RegistryHive.CurrentUser,
-            "", true, "Task Scheduler", @"C:\Apps\steam.exe",
-            "ScheduledTask", "\\Steam");
+        Def app = ResolveDefinition("discord");
+        var task = new StartupEntry("task|\\Discord", "discord client",
+            "discord.exe", Microsoft.Win32.RegistryHive.CurrentUser,
+            "", true, "Task Scheduler", @"C:\Apps\discord.exe",
+            "ScheduledTask", "\\Discord");
         var folder = task with
         {
-            Id = "folder|steam", SourceKind = "StartupFolder",
-            RunPath = @"C:\Startup", SourceId = @"C:\Startup\steam.exe"
+            Id = "folder|discord", SourceKind = "StartupFolder",
+            RunPath = @"C:\Startup", SourceId = @"C:\Startup\discord.exe"
         };
-        return HasExactFreshStartupBatch(steam, new[] { task },
-                   new[] { task }) &&
-            HasExactFreshStartupBatch(steam, new[] { folder },
-                   new[] { folder }) &&
-            !HasExactFreshStartupBatch(steam, new[] { task },
+        return HasExactFreshStartupBatch(app, new[] { task },
+                    new[] { task }) &&
+            HasExactFreshStartupBatch(app, new[] { folder },
+                    new[] { folder }) &&
+            !HasExactFreshStartupBatch(app, new[] { task },
                 new[] { task with { Command = "other.exe" } }) &&
-            !HasExactFreshStartupBatch(steam, new[] { folder },
-                new[] { folder with { SourceId = @"C:\Other\steam.exe" } });
+            !HasExactFreshStartupBatch(app, new[] { folder },
+                new[] { folder with { SourceId = @"C:\Other\discord.exe" } });
     }
 
     // Pure oracle for manual UI actions. No process kill, startup writes,

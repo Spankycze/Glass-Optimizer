@@ -8,6 +8,8 @@ namespace SpankyhoOptimizer.Services;
 /// favors candidates with repeatably demonstrated A/B/A benefit.
 /// All actual Windows changes still use the existing allowlist, readback,
 /// write-ahead journal, and three-sample A/B/A proof.
+/// NativeCore-only: without the core no observation shortening, epoch credit
+/// or benefit prioritization is granted.
 /// </summary>
 internal static class AiMaintenanceOpportunityPolicy
 {
@@ -15,62 +17,28 @@ internal static class AiMaintenanceOpportunityPolicy
     internal const double MinimumProvenBenefit = 0.20;
     internal static readonly TimeSpan ProvenBenefitLifetime = TimeSpan.FromDays(7);
 
-    internal static int ObservationSeconds(int configuredSeconds, string kind)
-    {
-        // A zero/negative duration would let an A/B/A trial commit without any
-        // quiet observation window. Treat corrupt/imported values as default.
-        if (configuredSeconds <= 0)
-            configuredSeconds = StandardObservationSeconds;
-        // Respect any explicit user-defined duration, including conservative
-        // values. Shorter built-in defaults only for reversible service/task
-        // A/B/A after independent stable quiet background samples.
-        if (configuredSeconds != StandardObservationSeconds)
-            return configuredSeconds;
-        // Decode accepts older case-insensitive service/task Kind values.
-        if (string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase))
-            return 120;
-        if (string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase))
-            return 90;
-        return configuredSeconds;
-    }
+    internal static int ObservationSeconds(int configuredSeconds, string kind) =>
+        RustNativeCore.TryAiObservationSeconds(configuredSeconds, kind, out int seconds)
+            ? seconds
+            : configuredSeconds <= 0 ? StandardObservationSeconds : configuredSeconds;
 
     internal static int CandidateObservationSeconds(
         int configuredSeconds, string kind,
-        AiSystemRuntimeItemState state, DateTime nowUtc)
-    {
-        int usual = ObservationSeconds(configuredSeconds, kind);
-        if (configuredSeconds != StandardObservationSeconds ||
-            !string.Equals(kind, state.Kind, StringComparison.OrdinalIgnoreCase) ||
-            !HasRecentProvenBenefit(state, nowUtc))
-            return usual;
-
-        // Learn from the age of the most recent proven A/B/A result. Repeat a
-        // very fresh successful trial sooner; gradually approach the normal
-        // observation duration as that learned evidence ages. This adapts
-        // time-to-next useful experiment without changing the actual three
-        // A/B/A measurements or user-configured observation durations.
-        TimeSpan proofAge = nowUtc - state.LastBenefitVerifiedUtc!.Value;
-        bool service = string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase);
-        if (service)
-            return proofAge > TimeSpan.FromDays(3) ? 105 :
-                   proofAge > TimeSpan.FromDays(1) ? 90 : 75;
-        if (string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase))
-            return proofAge > TimeSpan.FromDays(3) ? 80 :
-                   proofAge > TimeSpan.FromDays(1) ? 70 : 60;
-        return usual;
-    }
+        AiSystemRuntimeItemState state, DateTime nowUtc) =>
+        RustNativeCore.TryAiCandidateObservationSeconds(
+            configuredSeconds, kind, RustNativeCore.ToEvidence(state),
+            nowUtc.Ticks, (byte)nowUtc.Kind, out int seconds)
+            ? seconds
+            : ObservationSeconds(configuredSeconds, kind);
 
     // Runtime authorization and the displayed opportunity reason MUST share
     // the Engine 2 decision. The generic context permission alone is not
     // sufficient: it can remain true during non-idle background workloads.
     internal static bool AllowsMeasuredTrial(
         AiSharedDecisionContext context, AiEngine2Decision decision) =>
-        decision.Phase == AiEngine2Phase.EligibleForMeasuredTrial &&
-        context.AllowBackgroundMutation &&
-        context.Confidence >= 72 &&
-        context.RealIdle &&
-        !context.GameActive &&
-        AiSharedWorkloadPolicy.AllowsBackgroundAutomation(context.Workload);
+        RustNativeCore.TryAiAllowsMeasuredTrial(
+            (int)decision.Phase, context.AllowBackgroundMutation, context.Confidence,
+            context.RealIdle, context.GameActive, (int)context.Workload, out bool allowed) && allowed;
 
     // A truthful reason for not attempting a Windows optimization. Unlike a
     // bare CPU threshold, it mirrors the actual opportunity gates.
@@ -79,72 +47,35 @@ internal static class AiMaintenanceOpportunityPolicy
         bool smoothnessAllowed, bool decisionAllowed, bool pendingAba,
         bool stablePressure, bool telemetryFresh = true,
         bool recoveryPending = false, bool realIdle = true,
-        string? engineReason = null)
-    {
-        if (!enabled) return "OFF: AI disabled";
-        if (recoveryPending) return "RECOVER: interrupted AI changes";
-        if (pendingAba) return "VERIFY: current A/B/A trial";
-        if (!telemetryFresh) return "WAIT: fresh CPU/workload telemetry";
-        if (!backgroundWorkload) return "ACTIVE: foreground monitoring; changes protected";
-        if (!quietCpuComparable) return "WAIT: quiet CPU evidence";
-        if (!smoothnessAllowed) return "WAIT: memory/CPU/disk recovery";
-        // Distinguish actual user activity and lost AI evidence from an
-        // arbitrary confidence threshold without allocating new status text.
-        if (!realIdle) return "ACTIVE: background monitoring; changes protected";
-        if (!decisionAllowed)
-        {
-            if (engineReason == "another experiment active")
-                return "WAIT: another performance experiment";
-            if (engineReason is "stale decision context" or
-                "invalid decision metadata" or "invalid system telemetry")
-                return "WAIT: fresh trustworthy AI decision";
-            if (engineReason == "current AI self telemetry unavailable")
-                return "WAIT: AI self-health telemetry";
-            return "WAIT: workload confidence";
-        }
-        if (!stablePressure) return "WAIT: stable 2-minute baseline";
-        return "READY: safe measurable background candidate scan";
-    }
+        string? engineReason = null) =>
+        RustNativeCore.TryAiWindowStatus(
+            enabled, backgroundWorkload, quietCpuComparable, smoothnessAllowed,
+            decisionAllowed, pendingAba, stablePressure, telemetryFresh,
+            recoveryPending, realIdle, engineReason, out int code)
+            ? RustNativeCore.AiWindowStatusText(code)
+            : RustNativeCore.AiWindowStatusText(11);
 
     internal static DateTime? NextQuietEpochStart(
         DateTime? previousStartUtc, Queue<AiBackgroundLoadSample> samples,
         bool comparable, DateTime nowUtc)
     {
-        if (!comparable || samples.Count == 0 || nowUtc.Kind != DateTimeKind.Utc)
-            return null;
-        // The sampler can discard a sequence for a missing interval or a
-        // backwards clock; a fresh first sample ends the previous epoch.
-        DateTime earliestSampleUtc = samples.Peek().Utc;
-        if (earliestSampleUtc.Kind != DateTimeKind.Utc ||
-            (previousStartUtc is DateTime previous && previous.Kind != DateTimeKind.Utc) ||
-            previousStartUtc is null || previousStartUtc > nowUtc ||
-            earliestSampleUtc > nowUtc || earliestSampleUtc < previousStartUtc ||
-            (samples.Count == 1 && earliestSampleUtc == nowUtc))
-            return nowUtc;
-        // Validate the entire short queue: a clock jump need not be on the
-        // last sample. Exit as soon as an invalid timestamp is discovered.
-        DateTime precedingUtc = earliestSampleUtc;
-        bool firstSample = true;
+        int count = samples.Count;
+        var ticks = new long[count];
+        var kinds = new byte[count];
+        var loads = new double[count];
+        int index = 0;
         foreach (AiBackgroundLoadSample sample in samples)
         {
-            DateTime sampleUtc = sample.Utc;
-            // A repeated timestamp is not a second independent quiet sample.
-            // Do not credit its epoch toward a shorter candidate observation.
-            if (!double.IsFinite(sample.LoadPercent) || sample.LoadPercent < 0 ||
-                sample.LoadPercent > AiBackgroundPerformancePolicy.MaximumQuietLoadPercent ||
-                sampleUtc.Kind != DateTimeKind.Utc || sampleUtc > nowUtc ||
-                (firstSample ? sampleUtc < precedingUtc :
-                    sampleUtc - precedingUtc < AiBackgroundPerformancePolicy.MinimumSampleGap ||
-                    sampleUtc - precedingUtc > AiBackgroundPerformancePolicy.MaximumSampleGap))
-                return nowUtc;
-            precedingUtc = sampleUtc;
-            firstSample = false;
+            ticks[index] = sample.Utc.Ticks;
+            kinds[index] = (byte)sample.Utc.Kind;
+            loads[index] = sample.LoadPercent;
+            index++;
         }
-        // Imported or paused sampler state must not count as a continuous
-        // quiet epoch when its latest measurement is already stale.
-        if (nowUtc - precedingUtc > AiBackgroundPerformancePolicy.MaximumSampleGap)
-            return nowUtc;
-        return previousStartUtc;
+        return RustNativeCore.TryAiNextQuietEpochStart(
+            previousStartUtc, ticks, kinds, loads, count, comparable,
+            nowUtc.Ticks, (byte)nowUtc.Kind, out DateTime? start)
+            ? start
+            : null;
     }
 
     // The first eligible scan already has a stable, time-spaced quiet CPU
@@ -153,85 +84,24 @@ internal static class AiMaintenanceOpportunityPolicy
     // A prior observation from a different quiet epoch must never carry over.
     internal static DateTime CandidateObservationStart(
         DateTime nowUtc, DateTime quietEpochStartUtc, DateTime? previousStartUtc,
-        int configuredSeconds, string kind, AiSystemRuntimeItemState state)
-    {
-        // Only a verified UTC quiet epoch may credit prior idle time.
-        // Local/unspecified or future epochs could shorten eligibility
-        // for a service/task on an imported or clock-skewed journal.
-        if (nowUtc.Kind != DateTimeKind.Utc ||
-            quietEpochStartUtc.Kind != DateTimeKind.Utc ||
-            quietEpochStartUtc > nowUtc)
-            return nowUtc;
-        if (previousStartUtc is DateTime previous &&
-            previous.Kind == DateTimeKind.Utc &&
-            previous >= quietEpochStartUtc && previous <= nowUtc)
-            return previous;
+        int configuredSeconds, string kind, AiSystemRuntimeItemState state) =>
+        RustNativeCore.TryAiCandidateObservationStart(
+            nowUtc.Ticks, (byte)nowUtc.Kind,
+            quietEpochStartUtc.Ticks, (byte)quietEpochStartUtc.Kind,
+            previousStartUtc, configuredSeconds, kind, RustNativeCore.ToEvidence(state),
+            out long ticks, out byte kindOut)
+            ? new DateTime(ticks, (DateTimeKind)kindOut)
+            : nowUtc;
 
-        int requiredSeconds = CandidateObservationSeconds(
-            configuredSeconds, kind, state, nowUtc);
-        if (configuredSeconds != StandardObservationSeconds || requiredSeconds <= 30)
-            return nowUtc;
-        double availableQuietSeconds = (nowUtc - quietEpochStartUtc).TotalSeconds;
-        double creditSeconds = Math.Min(Math.Min(60, requiredSeconds - 30),
-            Math.Max(0, availableQuietSeconds));
-        return nowUtc.AddSeconds(-creditSeconds);
-    }
-
-    internal static TimeSpan DiscoveryInterval(string kind, double lastScanMs)
-    {
-        bool service = string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase);
-        bool task = string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase);
-        if (lastScanMs < 0 || lastScanMs >= 50 || !double.IsFinite(lastScanMs))
-            return service ? TimeSpan.FromMinutes(2) :
-                   task ? TimeSpan.FromMinutes(3) :
-                   TimeSpan.FromMinutes(5);
-
-        // Very cheap measured discovery can run more frequently without
-        // relaxing the independent A/B/A, real-idle or workload mutation gates.
-        // Never accelerate unknown kinds or scans approaching the CPU budget.
-        if (lastScanMs > 0 && lastScanMs <= 5)
-            return service ? TimeSpan.FromSeconds(30) :
-                   task ? TimeSpan.FromSeconds(45) :
-                   TimeSpan.FromMinutes(5);
-        return service ? TimeSpan.FromSeconds(60) :
-               task ? TimeSpan.FromSeconds(90) :
-               TimeSpan.FromMinutes(5);
-    }
+    internal static TimeSpan DiscoveryInterval(string kind, double lastScanMs) =>
+        RustNativeCore.TryAiDiscoveryIntervalTicks(kind, lastScanMs, out long ticks)
+            ? TimeSpan.FromTicks(ticks)
+            : TimeSpan.FromMinutes(5);
 
     internal static bool HasRecentProvenBenefit(AiSystemRuntimeItemState state, DateTime nowUtc) =>
-        // A driver has no owned service/task A/B/A verification phase;
-        // imported CPU benefit fields must never mark it as a proven win.
-        (string.Equals(state.Kind, "service", StringComparison.OrdinalIgnoreCase) ||
-         string.Equals(state.Kind, "task", StringComparison.OrdinalIgnoreCase)) &&
-        !state.Managed &&
-        !state.Sleeping &&
-        // Imported timestamps without UTC provenance cannot establish proof;
-        // reject them before blocked-reason and demand classification.
-        nowUtc.Kind == DateTimeKind.Utc &&
-        state.LastBenefitVerifiedUtc is DateTime proofTime &&
-        proofTime.Kind == DateTimeKind.Utc &&
-        proofTime <= nowUtc &&
-        nowUtc - proofTime <= ProvenBenefitLifetime &&
-        state.Rollbacks is >= 0 and < 2 &&
-        state.FailedBenefitTrials == 0 &&
-        // A historical CPU win must not prioritize a presently protected or
-        // unavailable Windows resource ahead of valid candidates.
-        !string.IsNullOrWhiteSpace(state.Id) &&
-        AiMeasuredOptimizationPolicy.CredibleHistoricalCpuProof(state) &&
-        state.LastVerifiedBenefitAbsolute >= MinimumProvenBenefit &&
-        // Cheap proof checks reject corrupt/imported evidence before
-        // blocked-reason classification. The safety gates are unchanged.
-        AiRuntimeBlockedSummaryPolicy.Classify(state.BlockedReason) == AiRuntimeBlockedSummaryPolicy.Category.None &&
-        // Old pre-percentage journals recorded absolute A/B/A CPU evidence.
-        // Preserve their ranking without granting any mutation privileges.
-        // A former service win must not jump ahead of other work after a
-        // device/OS activation disproves continued optional idleness.
-        // Cheap cooldown validation precedes the potentially expensive
-        // optional-service demand classifier; eligibility is unchanged.
-        (state.CooldownUntilUtc is not DateTime until ||
-         (until.Kind == DateTimeKind.Utc && until <= nowUtc)) &&
-        (!string.Equals(state.Kind, "service", StringComparison.OrdinalIgnoreCase) ||
-         !AiOptionalServiceDemandPolicy.HasRecentDemand(state, nowUtc));
+        RustNativeCore.TryAiHasRecentProvenBenefit(
+            RustNativeCore.ToEvidence(state), nowUtc.Ticks, (byte)nowUtc.Kind, out bool proven) &&
+        proven;
 
     internal static int[] OrderedIndices(
         string kind, string[] candidateIds, int rotationCursor,
@@ -240,179 +110,35 @@ internal static class AiMaintenanceOpportunityPolicy
         int count = candidateIds.Length;
         if (count == 0)
             return Array.Empty<int>();
-        // A single candidate has no ordering decision: skip owner-key creation,
-        // dictionary lookup and the temporary approved-state array.
+        // A single candidate has no ordering decision: skip owner-key creation
+        // and the journal probe entirely.
         if (count == 1)
             return new[] { 0 };
+        // Canonicalize only the two allowlisted kinds; other kinds keep the
+        // rotating order inside the native core without journal evidence.
+        string? ownerPrefix =
+            string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase) ? "service|" :
+            string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase) ? "task|" : null;
+        var evidence = new RustNativeCore.AiItemEvidence[count];
+        if (ownerPrefix is not null)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                string id = candidateIds[i];
+                if (!string.IsNullOrWhiteSpace(id) &&
+                    TryGetCandidateState(states, ownerPrefix, id, out AiSystemRuntimeItemState candidate) &&
+                    candidate is not null)
+                    evidence[i] = RustNativeCore.ToEvidence(candidate);
+            }
+        }
         var order = new int[count];
-        FillRotation(order, rotationCursor);
-        if (states.Count == 0)
+        if (RustNativeCore.TryAiOrderedIndices(
+                kind, candidateIds, count, rotationCursor, evidence,
+                nowUtc.Ticks, (byte)nowUtc.Kind, order))
             return order;
-        bool serviceKind = string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase);
-        if (!serviceKind && !string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase))
-            return order;
-        // Non-UTC timestamps cannot authorize historical A/B/A proof.
-        // Keep the rotating order without probing the journal for candidates.
-        if (nowUtc.Kind != DateTimeKind.Utc)
-            return order;
-        // Cache approved candidate states for the ranking pass, avoiding
-        // repeated journal lookups while retaining stable rotation.
-        // Allocate the per-candidate evidence snapshot only for a valid proof.
-        AiSystemRuntimeItemState?[]? approved = null;
-        AiSystemRuntimeItemState? firstApproved = null;
-        int firstApprovedIndex = -1;
-        // Canonicalize only the two allowlisted kinds, retaining case-insensitive
-        // journal matching and avoiding a dynamically allocated kind prefix.
-        string ownerPrefix = serviceKind ? "service|" : "task|";
-        // Determine the strongest confirmed CPU saving before RAM tie-breaks;
-        // no chain of RAM choices may progressively lower the CPU bar.
-        double strongestCpu = 0;
-        bool hasFailedTrials = false;
+        // Fail closed: without the native core no candidate is prioritized.
         for (int i = 0; i < count; i++)
-        {
-            string id = candidateIds[i];
-            // Blank IDs can never have valid measured proof; avoid creating
-            // owner keys or probing the journal for malformed allowlist rows.
-            if (string.IsNullOrWhiteSpace(id))
-                continue;
-            if (TryGetCandidateState(states, ownerPrefix, id, out var candidate) &&
-                candidate is not null &&
-                string.Equals(candidate.Kind, kind, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(candidate.Id, id, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!candidate.Managed && !candidate.Sleeping && candidate.FailedBenefitTrials > 0)
-                    hasFailedTrials = true;
-                if (!HasRecentProvenBenefit(candidate, nowUtc))
-                    continue;
-                if (firstApprovedIndex < 0)
-                {
-                    firstApprovedIndex = i;
-                    firstApproved = candidate;
-                }
-                else
-                {
-                    if (approved is null)
-                    {
-                        approved = new AiSystemRuntimeItemState?[count];
-                        approved[firstApprovedIndex] = firstApproved;
-                    }
-                    approved[i] = candidate;
-                }
-                strongestCpu = Math.Max(strongestCpu, candidate.LastVerifiedBenefitAbsolute);
-            }
-        }
-        if (firstApprovedIndex < 0)
-            return hasFailedTrials
-                ? RankUnprovenAfterFailedTrials(order, 0, candidateIds, ownerPrefix, kind, states)
-                : order;
-        if (approved is null)
-        {
-            // A single proven candidate needs no temporary reference array.
-            // Rotation is consecutive modulo count. Compute the location
-            // directly instead of scanning every candidate a second time.
-            int origin = order[0];
-            int singleOffset = firstApprovedIndex >= origin
-                ? firstApprovedIndex - origin
-                : count - (origin - firstApprovedIndex);
-            if (singleOffset > 0)
-                (order[0], order[singleOffset]) = (order[singleOffset], order[0]);
-            return hasFailedTrials
-                ? RankUnprovenAfterFailedTrials(order, 1, candidateIds, ownerPrefix, kind, states)
-                : order;
-        }
-        int preferredOffset = -1;
-        double bestBenefit = 0;
-        double bestRamMiB = 0;
-        int bestRollbacks = int.MaxValue;
-        long bestProofAgeTicks = long.MaxValue;
-        for (int offset = 0; offset < count; offset++)
-        {
-            int index = order[offset];
-            AiSystemRuntimeItemState? state = approved[index];
-            if (state is null)
-                continue;
-            double cpuBenefit = state.LastVerifiedBenefitAbsolute;
-            // Reject weaker CPU evidence before inspecting optional RAM data.
-            // RAM can never promote a candidate outside the <=0.05pp CPU band.
-            if (cpuBenefit < strongestCpu - 0.05)
-                continue;
-            double ramMiB = AiPassiveMemoryTrialPolicy.CredibleHistoricalAvailableRamBenefit(
-                state.LastVerifiedAvailableRamBenefitMiB)
-                ? state.LastVerifiedAvailableRamBenefitMiB!.Value : 0;
-            // Learn from experiment outcomes, not just the size of the last
-            // isolated CPU/RAM win. Inside the tight 0.05pp CPU band prefer a
-            // candidate that has never needed rollback, then the most recent
-            // verified instant rather than a rounded day. For near-equal CPU
-            // proofs, a one-hour-old win beats a 23-hour-old win even when
-            // the older passive RAM observation is larger.
-            // HasRecentProvenBenefit established a past UTC instant.
-            long proofAgeTicks = (nowUtc - state.LastBenefitVerifiedUtc!.Value).Ticks;
-            bool moreUsefulEvidence = preferredOffset < 0 ||
-                state.Rollbacks < bestRollbacks ||
-                (state.Rollbacks == bestRollbacks &&
-                 (proofAgeTicks < bestProofAgeTicks ||
-                  (proofAgeTicks == bestProofAgeTicks &&
-                   (ramMiB > bestRamMiB ||
-                    (ramMiB == bestRamMiB && cpuBenefit > bestBenefit)))));
-            if (moreUsefulEvidence)
-            {
-                bestBenefit = cpuBenefit;
-                bestRamMiB = ramMiB;
-                bestRollbacks = state.Rollbacks;
-                bestProofAgeTicks = proofAgeTicks;
-                preferredOffset = offset;
-            }
-        }
-
-        // One proven win leads; the remaining candidates retain rotating
-        // coverage. We never skip or duplicate the unexplored choices.
-        if (preferredOffset > 0)
-            (order[0], order[preferredOffset]) = (order[preferredOffset], order[0]);
-        return hasFailedTrials
-            ? RankUnprovenAfterFailedTrials(order, 1, candidateIds, ownerPrefix, kind, states)
-            : order;
-    }
-
-    // Once a failed candidate's retry cooldown expires it may be explored
-    // again, but it shouldn't precede never-failed alternatives. Keep the
-    // winning proven candidate (if any) at index zero; rotate equally learned
-    // candidates as before, never removing any service/task from discovery.
-    // No extra journal scan or allocation for the usual zero-failure case.
-    private static int[] RankUnprovenAfterFailedTrials(
-        int[] order, int firstUnprovenOffset, string[] candidateIds,
-        string ownerPrefix, string kind,
-        IReadOnlyDictionary<string, AiSystemRuntimeItemState> states)
-    {
-        if (order.Length - firstUnprovenOffset < 2) return order;
-        Span<byte> failureCounts = order.Length <= 128
-            ? stackalloc byte[order.Length]
-            : new byte[order.Length];
-        for (int offset = firstUnprovenOffset; offset < order.Length; offset++)
-        {
-            string id = candidateIds[order[offset]];
-            if (!string.IsNullOrWhiteSpace(id) &&
-                TryGetCandidateState(states, ownerPrefix, id, out var state) &&
-                state is not null && !state.Managed && !state.Sleeping &&
-                string.Equals(state.Kind, kind, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(state.Id, id, StringComparison.OrdinalIgnoreCase))
-                failureCounts[offset] = (byte)Math.Clamp(state.FailedBenefitTrials, 0, 3);
-        }
-        // Stable insertion: zero failures first, then one, two and three.
-        // Preserve the original rotating order for equal learning evidence.
-        for (int i = firstUnprovenOffset + 1; i < order.Length; i++)
-        {
-            int current = order[i];
-            byte failures = failureCounts[i];
-            int j = i;
-            while (j > firstUnprovenOffset && failureCounts[j - 1] > failures)
-            {
-                order[j] = order[j - 1];
-                failureCounts[j] = failureCounts[j - 1];
-                j--;
-            }
-            order[j] = current;
-            failureCounts[j] = failures;
-        }
+            order[i] = i;
         return order;
     }
 
@@ -434,19 +160,6 @@ internal static class AiMaintenanceOpportunityPolicy
         }
         // Preserve custom dictionaries/comparers and unusually long IDs.
         return states.TryGetValue(string.Concat(ownerPrefix, id), out candidate!);
-    }
-
-    private static void FillRotation(int[] order, int rotationCursor)
-    {
-        // Only called for candidate sets with at least two entries.
-        int count = order.Length;
-        int index = AiMaintenanceCandidatePolicy.IndexAt(rotationCursor, 0, count);
-        for (int offset = 0; offset < count; offset++)
-        {
-            order[offset] = index;
-            if (++index == count)
-                index = 0;
-        }
     }
 
     internal static string RunFunctionalSmoke()

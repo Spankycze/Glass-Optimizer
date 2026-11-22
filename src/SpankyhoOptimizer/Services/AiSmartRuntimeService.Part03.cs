@@ -17,62 +17,28 @@ public sealed partial class AiSmartRuntimeService
         AiWorkloadClass workload,
         DateTime now)
     {
-        const double alphaWarmup = 0.10;
-        const double alphaStable = 0.025;
-        double alpha = _model.Samples < 50 ? alphaWarmup : alphaStable;
-
-        if (_model.Samples == 0)
-        {
-            _model = new AiSmartRuntimeModel(
-                1,
-                temp,
-                power,
-                load,
-                rpm > 100 ? rpm : 1620,
-                clock > 100 ? clock : 2800,
-                now,
-                _model.Workloads);
-        }
-        else
-        {
-            _model = _model with
-            {
-                Samples = Math.Min(500000, _model.Samples + 1),
-                AvgTempC = Ewma(_model.AvgTempC, temp, alpha),
-                AvgPowerW = Ewma(_model.AvgPowerW, power, alpha),
-                AvgLoadPercent = Ewma(_model.AvgLoadPercent, load, alpha),
-                AvgRpm = rpm > 100 ? Ewma(_model.AvgRpm, rpm, alpha) : _model.AvgRpm,
-                AvgClockMHz = clock > 100 ? Ewma(_model.AvgClockMHz, clock, alpha) : _model.AvgClockMHz,
-                UpdatedUtc = now
-            };
-        }
-
+        string key = WorkloadKey(workload);
+        AiSmartWorkloadBaseline? current = null;
+        if (workload != AiWorkloadClass.Unknown)
+            _model.Workloads?.TryGetValue(key, out current);
+        var global = RustNativeCore.SmartBaselineOf(_model);
+        var learned = RustNativeCore.SmartBaselineOf(current);
+        RustNativeCore.SmartUpdateModel(ref global, ref learned, current is not null,
+            temp, power, load, rpm, clock, now);
+        _model = RustNativeCore.SmartModelRecord(global, _model, now);
         _modelDirty = true;
         if (workload == AiWorkloadClass.Unknown)
             return;
 
-        // FanAgent owns this model on its serial tick. The saved JSON is a
-        // separate serialized copy, so recreating the whole workload dictionary
-        // on every 5–10 second learning sample only adds GC pressure.
-        // Preserve its case-insensitive key semantics and retain all baselines.
+        // FanAgent owns this dictionary on its serial tick. Retain the map,
+        // its comparer and all other learned baselines; JSON is a separate copy.
         var workloads = _model.Workloads;
         if (workloads == null)
         {
-            workloads = new Dictionary<string, AiSmartWorkloadBaseline>(
-                StringComparer.OrdinalIgnoreCase);
+            workloads = new Dictionary<string, AiSmartWorkloadBaseline>(StringComparer.OrdinalIgnoreCase);
             _model = _model with { Workloads = workloads };
         }
-
-        string key = WorkloadKey(workload);
-        workloads.TryGetValue(key, out AiSmartWorkloadBaseline? current);
-        workloads[key] = LearnWorkloadBaseline(
-            current,
-            temp,
-            power,
-            load,
-            rpm > 100 ? rpm : _model.AvgRpm,
-            clock > 100 ? clock : _model.AvgClockMHz,
-            now);
+        workloads[key] = RustNativeCore.SmartLearnedRecord(learned, now);
     }
 
     // Read-only training microbenchmark: same EWMA, same dictionary/JSON after
@@ -140,18 +106,8 @@ public sealed partial class AiSmartRuntimeService
 
     private void PersistModelIfDue(AiWorkloadClass workload, DateTime now, bool forceDue = false)
     {
-        if (!_modelDirty) return;
-        if (_lastPersistFailureUtc != DateTime.MinValue)
-        {
-            TimeSpan elapsed = now - _lastPersistFailureUtc;
-            if (elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromSeconds(30))
-                return;
-        }
-        else if (!forceDue && !AiSmartLearningPolicy.IsPersistenceDue(
-                     _modelDirty,
-                     _lastPersistUtc,
-                     workload,
-                     now))
+        if (!RustNativeCore.SmartPersistDue(_modelDirty, _lastPersistFailureUtc,
+                _lastPersistUtc, workload, now, forceDue))
             return;
 
         try
@@ -182,20 +138,11 @@ public sealed partial class AiSmartRuntimeService
     {
         DateTime now = nowOverride ?? DateTime.UtcNow;
 
-        static double Safe(double value, double minimum, double maximum, double fallback) =>
-            double.IsFinite(value) && value >= minimum && value <= maximum
-                ? value
-                : fallback;
-
-        DateTime updated = model.UpdatedUtc;
-        if (updated != DateTime.MinValue && updated > now.AddMinutes(5))
-            updated = DateTime.MinValue;
-
-        double temp = Safe(model.AvgTempC, 5, 120, 55);
-        double power = Safe(model.AvgPowerW, 0, 300, 55);
-        double load = Safe(model.AvgLoadPercent, 0, 100, 20);
-        double rpm = Safe(model.AvgRpm, 0, 5000, 1620);
-        double clock = Safe(model.AvgClockMHz, 100, 8000, 2800);
+        var global = RustNativeCore.SmartBaselineOf(model);
+        RustNativeCore.SmartSanitize(ref global, workload: false, present: true, now: now);
+        // Preserve Kind when the timestamp survives validation; comparisons in
+        // Rust use ticks only, exactly like the original DateTime operators.
+        DateTime updated = global.Updated == model.UpdatedUtc.Ticks ? model.UpdatedUtc : DateTime.MinValue;
 
         Dictionary<string, AiSmartWorkloadBaseline>? workloads = null;
         if (model.Workloads != null)
@@ -205,54 +152,20 @@ public sealed partial class AiSmartRuntimeService
 
             foreach ((string key, AiSmartWorkloadBaseline baseline) in model.Workloads)
             {
-                if (!Enum.TryParse(key, true, out AiWorkloadClass workload) ||
-                    workload == AiWorkloadClass.Unknown ||
-                    // Enum.TryParse also accepts numeric or unknown enum
-                    // values: only canonical named workload keys belong in
-                    // the persisted learning model.
-                    !string.Equals(key, WorkloadKey(workload), StringComparison.OrdinalIgnoreCase) ||
-                    // Invalid JSON can contain a null workload value even
-                    // though the record type declares baselines non-null.
-                    // Discard that one entry, not every other valid profile.
-                    baseline is null ||
-                    baseline.Samples <= 0 ||
-                    baseline.UpdatedUtc == DateTime.MinValue ||
-                    baseline.UpdatedUtc > now.AddMinutes(5) ||
-                    !double.IsFinite(baseline.AvgTempC) ||
-                    baseline.AvgTempC is < 5 or > 120 ||
-                    !double.IsFinite(baseline.AvgPowerW) ||
-                    baseline.AvgPowerW is < 0 or > 300 ||
-                    !double.IsFinite(baseline.AvgLoadPercent) ||
-                    baseline.AvgLoadPercent is < 0 or > 100 ||
-                    !double.IsFinite(baseline.AvgRpm) ||
-                    baseline.AvgRpm is < 0 or > 5000 ||
-                    !double.IsFinite(baseline.AvgClockMHz) ||
-                    baseline.AvgClockMHz is < 100 or > 8000)
-                {
+                AiWorkloadClass workload = RustNativeCore.SmartWorkloadKey(key);
+                if (workload == AiWorkloadClass.Unknown)
                     continue;
-                }
-
-                workloads[workload.ToString()] = baseline with
-                {
-                    Samples = Math.Clamp(baseline.Samples, 1, 500000)
-                };
+                var value = RustNativeCore.SmartBaselineOf(baseline);
+                if (!RustNativeCore.SmartSanitize(ref value, workload: true, present: baseline is not null, now: now))
+                    continue;
+                workloads[WorkloadKey(workload)] = RustNativeCore.SmartLearnedRecord(value, baseline!.UpdatedUtc);
             }
 
             if (workloads.Count == 0)
                 workloads = null;
         }
 
-        return model with
-        {
-            Samples = Math.Clamp(model.Samples, 0, 500000),
-            AvgTempC = temp,
-            AvgPowerW = power,
-            AvgLoadPercent = load,
-            AvgRpm = rpm,
-            AvgClockMHz = clock,
-            UpdatedUtc = updated,
-            Workloads = workloads
-        };
+        return RustNativeCore.SmartModelRecord(global, model, updated) with { Workloads = workloads };
     }
 
     private static AiSmartRuntimeModel LoadModel()
@@ -301,19 +214,7 @@ public sealed partial class AiSmartRuntimeService
     // Called each FanAgent RPM cycle: calculating the mean of at most four
     // channels should not materialize a Where iterator and a new int[].
     // Use a wide integral accumulator, matching LINQ Average(int)'s arithmetic.
-    private static double AverageActiveRpm(int[]? rpms)
-    {
-        if (rpms == null) return 0;
-        long sum = 0;
-        int count = 0;
-        foreach (int rpm in rpms)
-        {
-            if (rpm <= 100) continue;
-            sum += rpm;
-            count++;
-        }
-        return count == 0 ? 0 : (double)sum / count;
-    }
+    private static double AverageActiveRpm(int[]? rpms) => RustNativeCore.SmartAverageRpm(rpms);
 
     internal static string RunAverageRpmNoAllocationSmoke()
     {
@@ -360,33 +261,8 @@ public sealed partial class AiSmartRuntimeService
     }
 
     private static double Ewma(double current, double next, double alpha) =>
-        current + (next - current) * alpha;
+        RustNativeCore.SmartEwma(current, next, alpha);
 
-    internal static bool TryParseBlockerPercent(string blocker, out double percent)
-    {
-        percent = 0;
-        if (string.IsNullOrWhiteSpace(blocker))
-            return false;
-
-        int pct = blocker.LastIndexOf('%');
-        if (pct <= 0) return false;
-        int start = pct - 1;
-        while (start >= 0 && (char.IsDigit(blocker[start]) || blocker[start] == '.' || blocker[start] == ','))
-            start--;
-        ReadOnlySpan<char> digits = blocker.AsSpan(start + 1, pct - start - 1);
-        if (digits.IndexOf(',') < 0)
-            return double.TryParse(digits,
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out percent);
-
-        // Preserve decimal-comma normalization, but avoid Substring and
-        // Replace allocations on the recurring fan-pressure assessment.
-        Span<char> normalized = digits.Length <= 64
-            ? stackalloc char[digits.Length] : new char[digits.Length];
-        digits.CopyTo(normalized);
-        normalized.Replace(',', '.');
-        return double.TryParse(normalized,
-            System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out percent);
-    }
+    internal static bool TryParseBlockerPercent(string blocker, out double percent) =>
+        RustNativeCore.SmartBlocker(blocker, out percent);
 }

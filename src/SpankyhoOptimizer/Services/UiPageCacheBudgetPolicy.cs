@@ -20,49 +20,6 @@ internal static class UiPageCacheBudgetPolicy
         string currentSection,
         string targetSection,
         int maxPages = MaxHeavyPages,
-        int maxEvictions = MaxEvictionsPerNavigation)
-    {
-        if (present.Count <= maxPages || maxEvictions <= 0)
-            return Array.Empty<string>();
-
-        int toRelease = Math.Min(present.Count - maxPages, maxEvictions);
-        // Only the oldest one or two entries are needed on normal navigation.
-        // Select in-place without allocating and sorting the entire candidate list.
-        int eligibleCount = 0;
-        for (int i = 0; i < present.Count; i++)
-        {
-            string section = present[i].Section;
-            if (!string.Equals(section, currentSection, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(section, targetSection, StringComparison.OrdinalIgnoreCase))
-                eligibleCount++;
-        }
-        int count = Math.Min(toRelease, eligibleCount);
-        if (count == 0) return Array.Empty<string>();
-        var eviction = new string[count];
-        int previousIndex = -1;
-        for (int selected = 0; selected < count; selected++)
-        {
-            int oldest = -1;
-            for (int i = 0; i < present.Count; i++)
-            {
-                var entry = present[i];
-                if (string.Equals(entry.Section, currentSection, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(entry.Section, targetSection, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (previousIndex >= 0)
-                {
-                    int afterPrevious = entry.LastUsedUtc.CompareTo(present[previousIndex].LastUsedUtc);
-                    if (afterPrevious < 0 || (afterPrevious == 0 && i <= previousIndex))
-                        continue;
-                }
-                if (oldest < 0 ||
-                    entry.LastUsedUtc < present[oldest].LastUsedUtc ||
-                    (entry.LastUsedUtc == present[oldest].LastUsedUtc && i < oldest))
-                    oldest = i;
-            }
-            eviction[selected] = present[oldest].Section;
-            previousIndex = oldest;
-        }
-        return eviction;
-    }
+        int maxEvictions = MaxEvictionsPerNavigation) =>
+        RustNativeCore.PageCacheEvictions(present, currentSection, targetSection, maxPages, maxEvictions);
 }

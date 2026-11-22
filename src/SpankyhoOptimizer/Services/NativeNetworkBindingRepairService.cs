@@ -16,8 +16,6 @@ internal static class NativeNetworkBindingRepairService
     // filtering to avoid materializing irrelevant binding objects.
     private const string Query =
         "SELECT Name, ComponentID, Enabled FROM MSFT_NetAdapterBindingSettingData";
-    private const string DisabledRelevantQuery =
-        Query + " WHERE (ComponentID = 'ms_tcpip6' OR ComponentID = 'ms_pacer') AND Enabled = FALSE";
 
     private static HashSet<string> ActiveNames()
     {
@@ -34,27 +32,21 @@ internal static class NativeNetworkBindingRepairService
         (component.Equals("ms_tcpip6", StringComparison.OrdinalIgnoreCase) ||
          component.Equals("ms_pacer", StringComparison.OrdinalIgnoreCase));
 
-    internal static IReadOnlyList<string> ReadDisabled(CancellationToken token) =>
-        ReadDisabledWithQuery(DisabledRelevantQuery, token);
-
-    private static IReadOnlyList<string> ReadDisabledWithQuery(string query, CancellationToken token)
+    internal static IReadOnlyList<string> ReadDisabled(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var active = ActiveNames();
-        var disabled = new List<string>(4);
-        using var searcher = new ManagementObjectSearcher(BindingNamespace, query);
-        using var results = searcher.Get();
-        foreach (ManagementObject binding in results)
+        IReadOnlyList<(string Name, string ComponentId)>? rows = RustNativeCore.TryGetDisabledBindings();
+        if (rows is null)
+            throw new InvalidOperationException("NativeCore nevrátil vypnuté vazby adaptérů.");
+        var disabled = new List<string>(rows.Count);
+        foreach ((string name, string component) in rows)
         {
-            using (binding)
-            {
-                token.ThrowIfCancellationRequested();
-                string name = binding["Name"]?.ToString() ?? string.Empty;
-                string component = binding["ComponentID"]?.ToString() ?? string.Empty;
-                if (binding["Enabled"] is bool enabled &&
-                    RequiresRepair(name, component, enabled, active))
-                    disabled.Add("Binding " + name + ":" + component);
-            }
+            token.ThrowIfCancellationRequested();
+            // The native query already restricts the rows to disabled bindings
+            // of the two components; only the active-adapter filter is left.
+            if (RequiresRepair(name, component, false, active))
+                disabled.Add("Binding " + name + ":" + component);
         }
         return disabled;
     }
@@ -147,12 +139,16 @@ internal static class NativeNetworkBindingRepairService
         klass.Get();
         if (klass.Methods["Enable"] == null || klass.Methods["Disable"] == null)
             throw new InvalidOperationException("Network binding native methods missing.");
-        // No mutations: the projected WQL result must remain identical to
-        // the previous broad enumeration on this machine.
-        var filtered = ReadDisabledWithQuery(DisabledRelevantQuery, CancellationToken.None);
-        var broad = ReadDisabledWithQuery(Query, CancellationToken.None);
-        if (filtered.Count != broad.Count ||
-            !new HashSet<string>(filtered, StringComparer.OrdinalIgnoreCase).SetEquals(broad))
-            throw new InvalidOperationException("Filtered WMI binding query changed read-only results.");
+        // No mutations: the read-only rows must come from the native query and
+        // stay inside the two components the repair is allowed to touch.
+        IReadOnlyList<(string Name, string ComponentId)> rows =
+            RustNativeCore.TryGetDisabledBindings()
+                ?? throw new InvalidOperationException("NativeCore nevrátil vypnuté vazby adaptérů.");
+        foreach ((string name, string component) in rows)
+            if (string.IsNullOrWhiteSpace(name) ||
+                (!component.Equals("ms_tcpip6", StringComparison.OrdinalIgnoreCase) &&
+                 !component.Equals("ms_pacer", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException(
+                    "Native network binding rows are outside the repaired components.");
     }
 }

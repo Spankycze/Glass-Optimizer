@@ -255,14 +255,14 @@ public static class AiStorageGuardianService
         }).ToArray();
 
         var volumes = new List<AiStorageVolumeStatus>();
-        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        foreach (var drive in RustNativeCore.TryGetFixedVolumeSnapshot() ?? Array.Empty<(string Name, ulong AvailableBytes, ulong TotalBytes)>())
         {
             try
             {
-                if (drive.DriveType != DriveType.Fixed || !drive.IsReady || drive.TotalSize <= 0)
+                if (drive.AvailableBytes > long.MaxValue || drive.TotalBytes > long.MaxValue)
                     continue;
                 var available = DescribeAvailableSpace(
-                    drive.Name, drive.AvailableFreeSpace, drive.TotalSize);
+                    drive.Name, checked((long)drive.AvailableBytes), checked((long)drive.TotalBytes));
                 volumes.Add(available.Status);
                 if (available.LowSpace)
                     warnings.Add($"{drive.Name} zbývá {available.Status.FreeGiB:0.0} GiB " +

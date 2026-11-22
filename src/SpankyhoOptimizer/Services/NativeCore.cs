@@ -50,25 +50,14 @@ public static class NativeCore
     [DllImport("powrprof.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint PowerReadFriendlyName(nint rootPowerKey, ref Guid schemeGuid, nint subGroupGuid, nint settingGuid, byte[]? buffer, ref uint bufferSize);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SYSTEM_POWER_STATUS
-    {
-        public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
-        public uint BatteryLifeTime, BatteryFullLifeTime;
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
-
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [DllImport("kernel32.dll")]
     private static extern nint LocalFree(nint ptr);
 
     public static bool HasSystemBattery()
     {
-        if (!GetSystemPowerStatus(out var s)) return false;
-        return s.BatteryFlag != 128 && s.BatteryFlag != 255;
+        return RustNativeCore.TryReadSystemPowerStatus(out byte batteryFlag) &&
+            batteryFlag != 128 && batteryFlag != 255;
     }
 
     public static void SetActivePowerScheme(Guid guid)
@@ -80,6 +69,10 @@ public static class NativeCore
 
     public static string GetActivePowerSchemeName()
     {
+        // The overview snapshot reads this on every rebuild, so one native
+        // call replaces the GUID round trip, LocalFree, two
+        // PowerReadFriendlyName transitions and a byte[] per read.
+        if (RustNativeCore.TryGetActivePowerSchemeName(out string nativeName)) return nativeName;
         Guid guid = GetActivePowerScheme();
         uint size = 0;
         _ = PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, null, ref size);

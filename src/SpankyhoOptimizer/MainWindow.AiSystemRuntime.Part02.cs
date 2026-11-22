@@ -161,13 +161,6 @@ public sealed partial class MainWindow
             "Plán napájení podle aktuální zátěže; po vypnutí obnova původního stavu.",
             systemConfig.PowerPlanEnabled,
             enabled => SaveAiScopeAsync(c => c with { PowerPlanEnabled = enabled }, enabled)));
-        scope.Children.Add(BuildRuntimeToggleRow(
-            "Automatické priority procesů (CPU)",
-            "Bezpečné snížení priority vybraných procesů; po vypnutí obnova.",
-            systemConfig.AutomaticProcessPriorityEnabled,
-            enabled => SaveAiRuntimeConfigVerified(
-                c => c with { AutomaticProcessPriorityEnabled = enabled },
-                c => c.AutomaticProcessPriorityEnabled, enabled, restartAgent: true)));
         scope.Children.Add(QuickButton("Otevřít síť", () => ShowSectionAsync("network")));
         scope.Children.Add(new TextBlock
         {
@@ -178,13 +171,13 @@ public sealed partial class MainWindow
         });
         scope.Children.Add(BuildRuntimeToggleRow(
             "Služby",
-            "Jen povolené volitelné služby Windows a pomocná služba Steamu při delší nečinnosti. AI ověřuje přínos a původní stav umí obnovit.",
+            "Jen povolené volitelné služby Windows při delší nečinnosti. AI ověřuje přínos a původní stav umí obnovit.",
             systemConfig.ServicesEnabled,
             enabled => SaveAiRuntimeConfigVerified(
                 c => c with { ServicesEnabled = enabled }, c => c.ServicesEnabled, enabled, restartAgent: true)));
         scope.Children.Add(BuildRuntimeToggleRow(
             "Plánované úlohy",
-            "Jen bezpečně vybrané úlohy Windows a volitelný agent Firefoxu. Zásah až po ověření nečinnosti; při návratu používání obnova.",
+            "Jen bezpečně vybrané úlohy Windows. Zásah až po ověření nečinnosti; při návratu používání obnova.",
             systemConfig.ScheduledTasksEnabled,
             enabled => SaveAiRuntimeConfigVerified(
                 c => c with { ScheduledTasksEnabled = enabled }, c => c.ScheduledTasksEnabled, enabled, restartAgent: true)));

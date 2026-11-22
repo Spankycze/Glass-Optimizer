@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Net.NetworkInformation;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
@@ -25,38 +23,20 @@ public sealed record OverviewSnapshot(
 public static class SystemInfoService
 {
     private static readonly char[] CleanTextSeparators = { ' ', '\t', '\r', '\n' };
-    private static readonly string[] GpuRegistryChildren = { "0000", "0001" };
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatusEx
-    {
-        public uint Length;
-        public uint MemoryLoad;
-        public ulong TotalPhys;
-        public ulong AvailPhys;
-        public ulong TotalPageFile;
-        public ulong AvailPageFile;
-        public ulong TotalVirtual;
-        public ulong AvailVirtual;
-        public ulong AvailExtendedVirtual;
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
-
     // Native kernel32 physical-memory counters shared by Overview and Memory
     // Tweaks. Avoid a separate Win32_OperatingSystem WMI query for a value the
     // kernel supplies synchronously without WMI provider startup/COM traffic.
     internal static bool TryReadPhysicalMemory(out double totalGb, out double availableGb)
     {
         totalGb = availableGb = 0;
-        var state = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        if (!GlobalMemoryStatusEx(ref state) || state.TotalPhys == 0)
-            return false;
-        totalGb = state.TotalPhys / 1073741824d;
-        availableGb = Math.Min(state.AvailPhys, state.TotalPhys) / 1073741824d;
-        return true;
+        if (RustNativeCore.TryReadPhysicalMemory(out ulong nativeTotal, out ulong nativeAvailable) &&
+            nativeTotal > 0)
+        {
+            totalGb = nativeTotal / 1073741824d;
+            availableGb = Math.Min(nativeAvailable, nativeTotal) / 1073741824d;
+            return true;
+        }
+        return false;
     }
 
     // .NET 10 specialized lock avoids Monitor overhead on the high-frequency snapshot cache path.
@@ -80,6 +60,7 @@ public static class SystemInfoService
     internal sealed record HardwareIdentity(string Cpu, string Motherboard, string Ram);
     private sealed record RamModuleInfo(ulong Capacity, uint Speed, uint ConfiguredSpeed, ushort MemoryType, string Manufacturer, string PartNumber);
     private const string HardwareIdentityPersistentKey = "overview-hardware-identity-v1";
+    private const string InstalledMemoryTotalSuffix = " GB (součet bez SMBIOS detailů modulů)";
     private static readonly TimeSpan HardwareIdentityPersistentTtl = TimeSpan.FromDays(30);
     private static readonly TimeSpan SnapshotTtl = TimeSpan.FromMinutes(2);
 
@@ -209,24 +190,21 @@ public static class SystemInfoService
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-            string product = key?.GetValue("ProductName")?.ToString() ?? "Windows";
-            string buildText = key?.GetValue("CurrentBuildNumber")?.ToString() ?? Environment.OSVersion.Version.Build.ToString();
-            int build = int.TryParse(buildText, out int parsedBuild) ? parsedBuild : Environment.OSVersion.Version.Build;
+            var identity = RustNativeCore.TryGetSystemIdentity();
+            if (identity is null) return "Windows neuvedeno";
+            string product = identity.Value.Product;
+            string buildText = identity.Value.Build;
+            if (!int.TryParse(buildText, out int build) || build <= 0) return "Windows neuvedeno";
             if (build >= 22000 && product.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
                 product = product.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
             else if (build >= 22000 && !product.Contains("Windows 11", StringComparison.OrdinalIgnoreCase))
                 product = "Windows 11 " + product.Replace("Microsoft", string.Empty, StringComparison.OrdinalIgnoreCase).Replace("Windows", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
-            string display = key?.GetValue("DisplayVersion")?.ToString() ?? string.Empty;
-            string ubr = key?.GetValue("UBR")?.ToString() ?? string.Empty;
+            string display = identity.Value.Display;
+            string ubr = identity.Value.Ubr;
             string fullBuild = string.IsNullOrWhiteSpace(ubr) ? buildText : buildText + "." + ubr;
             return string.IsNullOrWhiteSpace(display) ? $"{product} • build {fullBuild}" : $"{product} • {display} • build {fullBuild}";
         }
-        catch
-        {
-            int build = Environment.OSVersion.Version.Build;
-            return build >= 22000 ? $"Windows 11 • build {build}" : Environment.OSVersion.VersionString;
-        }
+        catch { return "Windows neuvedeno"; }
     }
 
     private static HardwareIdentity GetHardwareIdentity()
@@ -238,7 +216,7 @@ public static class SystemInfoService
             var persistedSw = Stopwatch.StartNew();
             if (PersistentHardwareCacheService.TryReadMachineStable<HardwareIdentity>(
                     HardwareIdentityPersistentKey, HardwareIdentityPersistentTtl, out var persisted) &&
-                persisted != null)
+                persisted != null && IsCompleteIdentity(persisted))
             {
                 _hardwareIdentity = persisted;
                 LogService.Info("performance", $"HARDWARE_IDENTITY_PERSISTENT_HIT ms={persistedSw.ElapsedMilliseconds}");
@@ -246,7 +224,9 @@ public static class SystemInfoService
             }
 
             var built = BuildHardwareIdentity();
-            PersistentHardwareCacheService.WriteMachineStable(HardwareIdentityPersistentKey, built);
+            // A transient SMBIOS read failure must not be frozen into the 30-day machine-stable cache.
+            if (IsCompleteIdentity(built))
+                PersistentHardwareCacheService.WriteMachineStable(HardwareIdentityPersistentKey, built);
             _hardwareIdentity = built;
             return _hardwareIdentity;
         }
@@ -258,59 +238,58 @@ public static class SystemInfoService
         string motherboard = "Základní deska neuvedena";
         string ramHardware = "RAM hardware neuveden";
 
-        try
+        var inventory = RustNativeCore.TryGetSmbiosMemoryInventory();
+        if (inventory is null)
         {
-            var scope = new ManagementScope(@"\\.\root\CIMV2");
-            scope.Options.Timeout = TimeSpan.FromSeconds(2);
-            scope.Connect();
-
-            try
-            {
-                using var boardSearcher = new ManagementObjectSearcher(scope,
-                    new ObjectQuery("SELECT Manufacturer,Product FROM Win32_BaseBoard"),
-                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(2), ReturnImmediately = false, Rewindable = false });
-                var boardResults = boardSearcher.Get();
-                motherboard = WmiFirstRowScope.ReadFirst<ManagementObject, string>(
-                    boardResults, boardResults,
-                    board => FormatMotherboard(Convert.ToString(board["Manufacturer"]), Convert.ToString(board["Product"])),
-                    motherboard);
-            }
-            catch (Exception ex) { LogService.Error("hardware", "Baseboard identity probe failed", ex); }
-
-            try
-            {
-                var modules = new List<RamModuleInfo>();
-                using var ramSearcher = new ManagementObjectSearcher(scope,
-                    new ObjectQuery("SELECT Manufacturer,PartNumber,Capacity,Speed,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory"),
-                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(2), ReturnImmediately = false, Rewindable = false });
-                using var ramResults = ramSearcher.Get();
-                foreach (ManagementObject module in ramResults)
-                {
-                    using (module)
-                        modules.Add(new RamModuleInfo(
-                            ToUInt64(module["Capacity"]),
-                            ToUInt32(module["Speed"]),
-                            ToUInt32(module["ConfiguredClockSpeed"]),
-                            ToUInt16(module["SMBIOSMemoryType"]),
-                            CleanText(Convert.ToString(module["Manufacturer"])),
-                            CleanText(Convert.ToString(module["PartNumber"]))));
-                }
-                if (modules.Count > 0) ramHardware = FormatRamHardware(modules);
-            }
-            catch (Exception ex) { LogService.Error("hardware", "RAM identity probe failed", ex); }
+            LogService.Error("hardware", "Native SMBIOS hardware identity snapshot unavailable");
         }
-        catch (Exception ex) { LogService.Error("hardware", "Hardware identity WMI connection failed", ex); }
+        else
+        {
+            var modules = new List<RamModuleInfo>();
+            ulong installedTotalBytes = 0;
+            foreach (var (kind, fields) in inventory)
+            {
+                if (kind == "T")
+                {
+                    // Fallback row from GetPhysicallyInstalledSystemMemory: total only,
+                    // because this device exposes no SMBIOS type-17 records.
+                    _ = ulong.TryParse(fields[0], out installedTotalBytes);
+                }
+                else if (kind == "B")
+                {
+                    string candidate = FormatMotherboard(fields[0], fields[1]);
+                    if (!candidate.Equals("Základní deska neuvedena", StringComparison.Ordinal)) motherboard = candidate;
+                }
+                else if (ulong.TryParse(fields[0], out ulong capacity) &&
+                         uint.TryParse(fields[1], out uint speed) &&
+                         uint.TryParse(fields[2], out uint configured) &&
+                         ushort.TryParse(fields[3], out ushort memoryType))
+                {
+                    modules.Add(new RamModuleInfo(capacity, speed, configured, memoryType,
+                        CleanText(fields[4]), CleanText(fields[5])));
+                }
+            }
+            if (modules.Count > 0) ramHardware = FormatRamHardware(modules);
+            else if (installedTotalBytes >= 1024UL * 1024 * 1024)
+                ramHardware = $"{installedTotalBytes / (1024UL * 1024 * 1024)}{InstalledMemoryTotalSuffix}";
+        }
 
         LogService.Info("hardware", $"HARDWARE_IDENTITY cpu={cpu} board={motherboard} ram={ramHardware}");
         return new HardwareIdentity(cpu, motherboard, ramHardware);
     }
 
+    private static bool IsCompleteIdentity(HardwareIdentity identity) =>
+        !identity.Cpu.Equals("CPU neuvedeno", StringComparison.Ordinal) &&
+        !identity.Motherboard.Equals("Základní deska neuvedena", StringComparison.Ordinal) &&
+        !identity.Ram.Equals("RAM hardware neuveden", StringComparison.Ordinal) &&
+        !identity.Ram.EndsWith(InstalledMemoryTotalSuffix, StringComparison.Ordinal);
+
     private static string GetCpu()
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-            string value = CleanText(key?.GetValue("ProcessorNameString")?.ToString());
+            var identity = RustNativeCore.TryGetSystemIdentity();
+            string value = CleanText(identity?.Cpu);
             return string.IsNullOrWhiteSpace(value) ? "CPU neuvedeno" : value;
         }
         catch { return "CPU neuvedeno"; }
@@ -402,16 +381,13 @@ public static class SystemInfoService
                text.Equals("Not Specified", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static ulong ToUInt64(object? value) { try { return Convert.ToUInt64(value ?? 0); } catch { return 0; } }
-    private static uint ToUInt32(object? value) { try { return Convert.ToUInt32(value ?? 0); } catch { return 0; } }
-    private static ushort ToUInt16(object? value) { try { return Convert.ToUInt16(value ?? 0); } catch { return 0; } }
     public static long GetTotalPhysicalMemoryMb()
     {
         try
         {
-            var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-            if (!GlobalMemoryStatusEx(ref status) || status.TotalPhys == 0) return 0;
-            return (long)(status.TotalPhys / 1048576UL);
+            if (RustNativeCore.TryReadPhysicalMemory(out ulong nativeTotal, out _) && nativeTotal > 0)
+                return (long)(nativeTotal / 1048576UL);
+            return 0;
         }
         catch { return 0; }
     }
@@ -422,12 +398,15 @@ public static class SystemInfoService
     {
         try
         {
-            var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-            if (!GlobalMemoryStatusEx(ref status) || status.TotalPhys == 0) return "RAM neuvedena";
-            double total = status.TotalPhys / 1073741824d;
-            double free = status.AvailPhys / 1073741824d;
-            double used = Math.Max(0, total - free);
-            return $"{used:0.0} / {total:0.0} GB • {status.MemoryLoad}% využito";
+            if (RustNativeCore.TryReadMemoryStatus(
+                    out ulong nativeTotal, out ulong nativeAvailable, out uint nativeLoad))
+            {
+                double nativeTotalGb = nativeTotal / 1073741824d;
+                double nativeFreeGb = nativeAvailable / 1073741824d;
+                double nativeUsedGb = Math.Max(0, nativeTotalGb - nativeFreeGb);
+                return $"{nativeUsedGb:0.0} / {nativeTotalGb:0.0} GB • {nativeLoad}% využito";
+            }
+            return "RAM neuvedena";
         }
         catch { return "RAM neuvedena"; }
     }
@@ -439,10 +418,15 @@ public static class SystemInfoService
         try
         {
             string root = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-            var drive = new DriveInfo(root);
-            double total = drive.TotalSize / 1073741824d;
-            double free = drive.AvailableFreeSpace / 1073741824d;
-            return $"{drive.Name} {total - free:0} / {total:0} GB • {free:0} GB volno";
+            var drive = RustNativeCore.TryGetFixedVolumeSnapshot()?.FirstOrDefault(x =>
+                string.Equals(x.Name, root, StringComparison.OrdinalIgnoreCase));
+            if (drive is { TotalBytes: > 0 })
+            {
+                double total = drive.Value.TotalBytes / 1073741824d;
+                double free = drive.Value.AvailableBytes / 1073741824d;
+                return $"{drive.Value.Name} {total - free:0} / {total:0} GB • {free:0} GB volno";
+            }
+            return "Disk neuveden";
         }
         catch { return "Disk neuveden"; }
     }
@@ -460,14 +444,19 @@ public static class SystemInfoService
 
             try
             {
-                var nic = NetworkInterface.GetAllNetworkInterfaces()
-                    .FirstOrDefault(x => x.OperationalStatus == OperationalStatus.Up &&
-                        x.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                        x.NetworkInterfaceType != NetworkInterfaceType.Tunnel);
-                if (nic == null)
+                var adapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+                if (adapters == null)
+                {
+                    _networkSummary = "Síť neuvedena";
+                    _networkSummaryAt = DateTime.UtcNow;
+                    return _networkSummary;
+                }
+                var activeAdapters = adapters.Where(x => x.Status == 1 && x.Type != 24 && x.Type != 131).ToArray();
+                if (activeAdapters.Length == 0)
                     _networkSummary = "Síť odpojena";
                 else
                 {
+                    var nic = activeAdapters[0];
                     double mbps = nic.Speed > 0 ? nic.Speed / 1_000_000d : 0;
                     _networkSummary = mbps > 0 ? $"{nic.Name} • {mbps:0} Mb/s" : nic.Name;
                 }
@@ -491,33 +480,13 @@ public static class SystemInfoService
 
     private static string GetGpuNameFast()
     {
-        try
-        {
-            using var root = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Video");
-            if (root != null)
-            {
-                foreach (string adapter in root.GetSubKeyNames())
-                    foreach (string child in GpuRegistryChildren)
-                    {
-                        using var key = root.OpenSubKey(adapter + "\\" + child);
-                        string? name = key?.GetValue("DriverDesc")?.ToString();
-                        if (!string.IsNullOrWhiteSpace(name) && !name.Contains("Basic Display", StringComparison.OrdinalIgnoreCase)) return name.Trim();
-                    }
-            }
-        }
-        catch { }
-        return GetWmiValue("Win32_VideoController", "Name", "GPU neuvedeno");
-    }
-
-    private static string GetWmiValue(string cls, string prop, string fallback)
-    {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher($"SELECT {prop} FROM {cls}");
-            var results = searcher.Get();
-            return WmiFirstNonEmptyScope.Read<ManagementObject>(
-                results, results, row => Convert.ToString(row[prop]), fallback);
-        }
-        catch { return fallback; }
+        var devices = RustNativeCore.TryGetDeviceInventory("Display")
+            ?? RustNativeCore.TryGetDriverInventory();
+        if (devices == null) return "GPU neuvedeno";
+        var gpu = devices.FirstOrDefault(x =>
+            string.Equals(x.DeviceClass, "Display", StringComparison.OrdinalIgnoreCase) &&
+            x.ErrorCode == 0 &&
+            !x.Name.Contains("Basic Display", StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(gpu.Name) ? "GPU neuvedeno" : gpu.Name.Trim();
     }
 }

@@ -177,14 +177,6 @@ public sealed partial class MainWindow : Window
             CaptureDebloatPageCache();
             return;
         }
-        if (key == "apps")
-        {
-            var appsForeground = Stopwatch.StartNew();
-            await BuildAppsPageAsync(token);
-            LogService.Info("performance", $"APPS_NAV_PHASE totalMs={appsForeground.ElapsedMilliseconds}");
-            return;
-        }
-
         if (key == "fixer")
         {
             await BuildFixerPageAsync(token);

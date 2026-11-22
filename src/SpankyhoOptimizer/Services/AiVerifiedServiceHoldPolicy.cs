@@ -11,43 +11,23 @@ internal static class AiVerifiedServiceHoldPolicy
 {
     internal static readonly TimeSpan MaximumHold = TimeSpan.FromHours(6);
 
-    internal static bool ShouldRelease(AiSystemRuntimeItemState state, DateTime nowUtc)
-    {
-        if (!state.Kind.Equals("service", StringComparison.OrdinalIgnoreCase) ||
-            !state.Managed || !state.Sleeping || !state.PerformanceVerified)
-            return false;
+    internal static bool ShouldRelease(AiSystemRuntimeItemState state, DateTime nowUtc) =>
+        RustNativeCore.MaintenanceHoldRelease(1, state, nowUtc) == 2;
 
-        return state.LastChangedUtc is not DateTime changed ||
-               changed > nowUtc || nowUtc - changed >= MaximumHold;
-    }
+    internal static bool ServiceStartModeStillOwned(int? originalStart, int liveStart) =>
+        RustNativeCore.MaintenanceServiceWakeup(0, originalStart, liveStart) == 1;
 
-    internal static bool ServiceStartModeStillOwned(
-        int? originalStart, int liveStart)
-    {
-        if (originalStart is not (2 or 3))
-            return false;
-        int original = originalStart.Value;
-        int expected = original == 2 ? 3 : original;
-        return expected == liveStart;
-    }
-
-    // A service can be restarted externally during an AI-owned hold. The
-    // restart proves demand, never ownership of a subsequently edited Start
-    // mode. Only our own Start mode may be rolled back to its original value.
-    internal static string WakeupDecision(int? originalStart, int liveStart)
-    {
-        if (originalStart is not (2 or 3))
-            return "external";
-        if (ServiceStartModeStillOwned(originalStart, liveStart))
-            return "restore-owned";
-        if (liveStart == originalStart)
-            return "already-restored";
-        return "external";
-    }
+    internal static string WakeupDecision(int? originalStart, int liveStart) =>
+        RustNativeCore.MaintenanceServiceWakeup(1, originalStart, liveStart) switch
+        {
+            0 => "external",
+            1 => "restore-owned",
+            2 => "already-restored",
+            _ => throw new InvalidOperationException("NativeCore service ownership unavailable.")
+        };
 
     internal static bool RequiresRestoreStartWrite(int? originalStart, int liveStart) =>
-        WakeupDecision(originalStart, liveStart) == "restore-owned" &&
-        originalStart != liveStart;
+        RustNativeCore.MaintenanceServiceWakeup(2, originalStart, liveStart) == 1;
 
     internal static string RunFunctionalSmoke()
     {

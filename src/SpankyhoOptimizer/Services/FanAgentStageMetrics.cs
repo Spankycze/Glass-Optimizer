@@ -75,17 +75,19 @@ internal sealed class FanAgentStageMetrics
                     .Append((snapshot.peaks[i] * scale).ToString("F2",
                         System.Globalization.CultureInfo.InvariantCulture));
             }
-            using var process = Process.GetCurrentProcess();
-            process.Refresh();
-            double totalCpuMs = process.TotalProcessorTime.TotalMilliseconds;
+            if (!RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpu) ||
+                !RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet) ||
+                !RustNativeCore.TryReadCurrentProcessHandleCount(out int handles))
+                return;
+            double totalCpuMs = nativeCpu.TotalMilliseconds;
             double cpuDeltaMs = _previousCpuMs < 0 ? -1 :
                 Math.Max(0, totalCpuMs - _previousCpuMs);
             _previousCpuMs = totalCpuMs;
+            double workingSetMiB = nativeWorkingSet / 1048576d;
             LogService.Info("lianli",
                 $"FAN_TICK_PHASES samples={snapshot.samples} cpuDeltaMs={cpuDeltaMs:F1} " +
-                $"workingSetMiB={process.WorkingSet64 / 1048576d:F2} " +
-                $"privateMiB={process.PrivateMemorySize64 / 1048576d:F2} " +
-                $"handles={process.HandleCount} threads={process.Threads.Count} {phases}");
+                $"workingSetMiB={workingSetMiB:F2} " +
+                $"privateMiB=NA handles={handles} threads=NA {phases}");
         }
         catch
         {

@@ -91,6 +91,50 @@ internal static class AuthenticodeVerifier
             return false;
         }
 
+        // Native verdict first. Stages -1, -2 and -5 carry no verdict at all, so
+        // the managed verification below still decides and no file can be
+        // accepted because the native layer was unavailable.
+        int stage = RustNativeCore.TryVerifyAuthenticode(
+            Path.GetFullPath(path), out string nativeSigner, out uint nativeStatus);
+        if (stage == 0) return AcceptSigner(nativeSigner, expectedSubjectFragment, out detail);
+        if (stage == -3)
+        {
+            detail = $"WinVerifyTrust selhal: 0x{nativeStatus:X8}.";
+            return false;
+        }
+        if (stage == -4)
+        {
+            detail = "Platn? podpis nem? ?iteln? signer subject.";
+            return false;
+        }
+
+        return TryVerifyManaged(path, expectedSubjectFragment, out detail);
+    }
+
+    // The signer-fragment policy stays managed: an ordinal-ignore case-insensitive
+    // substring decision must keep exactly its .NET meaning.
+    private static bool AcceptSigner(
+        string subject, string expectedSubjectFragment, out string detail)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            detail = "Platn? podpis nem? ?iteln? signer subject.";
+            return false;
+        }
+        if (!subject.Contains(expectedSubjectFragment, StringComparison.OrdinalIgnoreCase))
+        {
+            detail = $"Signer '{subject}' neodpov?d? o?ek?van?mu '{expectedSubjectFragment}'.";
+            return false;
+        }
+
+        detail = subject;
+        return true;
+    }
+
+    private static bool TryVerifyManaged(
+        string path, string expectedSubjectFragment, out string detail)
+    {
+        detail = string.Empty;
         var fileInfo = new WinTrustFileInfo
         {
             CbStruct = (uint)Marshal.SizeOf<WinTrustFileInfo>(),
@@ -121,20 +165,7 @@ internal static class AuthenticodeVerifier
                 return false;
             }
 
-            string subject = ReadSignerSubject(trustData.StateData);
-            if (string.IsNullOrWhiteSpace(subject))
-            {
-                detail = "Platn? podpis nem? ?iteln? signer subject.";
-                return false;
-            }
-            if (!subject.Contains(expectedSubjectFragment, StringComparison.OrdinalIgnoreCase))
-            {
-                detail = $"Signer '{subject}' neodpov?d? o?ek?van?mu '{expectedSubjectFragment}'.";
-                return false;
-            }
-
-            detail = subject;
-            return true;
+            return AcceptSigner(ReadSignerSubject(trustData.StateData), expectedSubjectFragment, out detail);
         }
         catch (Exception ex)
         {

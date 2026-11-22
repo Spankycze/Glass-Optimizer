@@ -49,6 +49,8 @@ internal static class AiOptionalPrinterUsageProbe
     {
         if (!spoolerRunning)
             return default;
+        if (RustNativeCore.TryReadLocalPrinterUsage(out int nativeQueues, out int nativeJobs))
+            return new(true, nativeQueues, nativeJobs);
         IntPtr buffer = IntPtr.Zero;
         try
         {

@@ -181,11 +181,10 @@ public sealed partial class MainWindow
         {
             var coldActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             coldActions.Children.Add(QuickButton("Obnovit", () => { StartupManagerService.InvalidateCache(invalidateTaskScheduler: true); InvalidateStartupPageCache(); return ShowSectionAsync("startup"); }));
-            coldActions.Children.Add(QuickButton("Launchery", ShowLauncherStartupDialogAsync));
             ContentStack.Children.Add(BuildModernSectionHero(
                 "startup",
                 "Po spuštění",
-                "Startup aplikace, launchery a Windows Startup Delay v jednom přehledu.",
+                "Startup aplikace a Windows Startup Delay v jednom přehledu.",
                 "STARTUP",
                 "Načítám položky po spuštění…",
                 coldActions));
@@ -281,7 +280,6 @@ public sealed partial class MainWindow
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(QuickButton("Obnovit", () => { StartupManagerService.InvalidateCache(invalidateTaskScheduler: true); InvalidateStartupPageCache(); return ShowSectionAsync("startup"); }));
-        actions.Children.Add(QuickButton("Launchery", ShowLauncherStartupDialogAsync));
 
         var delta = StartupManagerService.LastDelta;
         string deltaText = delta.HasChanges ? $" • změny {delta.Summary}" : " • bez nových změn";
@@ -326,7 +324,7 @@ public sealed partial class MainWindow
 
         ContentStack.Children.Add(BuildFlatSectionHeader(
             "Ostatní aplikace",
-            "Běžné aplikace, launchery a další nesystémové položky po spuštění"));
+            "Běžné aplikace a další nesystémové položky po spuštění"));
         var appHost = new StackPanel();
         appHost.Children.Add(new TextBlock
         {

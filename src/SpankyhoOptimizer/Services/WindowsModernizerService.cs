@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -32,7 +31,6 @@ public static partial class WindowsModernizerService
             SearchCleanupMatches(),
             FileDialogProfileMatches(),
             ReadDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec") == 0,
-            TaskDelayMatches("WindowsModernizer - Battle.net delayed", 20),
             false,
             ReadDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled") != 1,
             QueryServiceStartMode("lltdio").Equals("DEMAND_START", StringComparison.OrdinalIgnoreCase),
@@ -188,7 +186,7 @@ public static partial class WindowsModernizerService
                 $"Aktivní MTU={s.ActiveMtu?.ToString() ?? "N/A"} • RSS overrides={(s.RssOverridesPresent ? "nalezené" : "ne")}",
                 s.RssOverridesPresent ? AdaptiveTweakState.Needed : AdaptiveTweakState.AlreadyOptimal, s.RssOverridesPresent, AdaptiveImpact.Medium);
 
-            int fixedDrives = DriveInfo.GetDrives().Count(d => d.IsReady && d.DriveType == DriveType.Fixed);
+            int fixedDrives = RustNativeCore.TryGetFixedDriveRoots()?.Count ?? 0;
             Add("storage.analyze", "Storage", "Storage analyze / reliability", fixedDrives > 0 ? $"{fixedDrives} fixed drive(s) lze analyzovat." : "Žádný fixed drive.", fixedDrives > 0 ? AdaptiveTweakState.ManualReview : AdaptiveTweakState.NotApplicable);
             Add("storage.retrim", "Storage", "SSD/NVMe Retrim", fixedDrives > 0 ? "Retrim je dostupný jako ruční maintenance akce." : "Žádný fixed drive.", fixedDrives > 0 ? AdaptiveTweakState.ManualReview : AdaptiveTweakState.NotApplicable);
 
@@ -313,45 +311,39 @@ public static partial class WindowsModernizerService
         public string Summary => $"{Count} proc • {PrivateBytes / 1048576d:0} MB private • {CpuSeconds:0.00}s CPU/250ms";
     }
 
-    private static async Task<Dictionary<string, ProcessUsage>> CaptureProcessUsageAsync(CancellationToken token)
+    private static async Task<Dictionary<string, ProcessUsage>?> CaptureProcessUsageAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var first = new Dictionary<int, double>();
-        ProcessSnapshotCleanup.Inspect(() => Process.GetProcesses(), processes =>
-        {
-            foreach (Process process in processes)
-            {
-                token.ThrowIfCancellationRequested();
-                try { first[process.Id] = process.TotalProcessorTime.TotalSeconds; }
-                catch (Exception ex) when (ex is InvalidOperationException or
-                    System.ComponentModel.Win32Exception or NotSupportedException) { }
-            }
-            return true;
-        });
+        var nativeFirst = RustNativeCore.TryGetProcessUsageSnapshot();
+        if (nativeFirst is null) return null;
+        var first = nativeFirst.ToDictionary(
+            process => process.Id,
+            process => (process.Name, process.CpuTicks),
+            EqualityComparer<int>.Default);
         await Task.Delay(250, token).ConfigureAwait(false);
-        var agg = new Dictionary<string, (int Count,long Private,double Cpu)>(StringComparer.OrdinalIgnoreCase);
-        ProcessSnapshotCleanup.Inspect(() => Process.GetProcesses(), processes =>
+        var agg = new Dictionary<string, (int Count, long Private, double Cpu)>(StringComparer.OrdinalIgnoreCase);
+        var nativeSecond = RustNativeCore.TryGetProcessUsageSnapshot();
+        if (nativeSecond is null) return null;
+        foreach (var process in nativeSecond)
         {
-            foreach (Process process in processes)
-            {
-                token.ThrowIfCancellationRequested();
-                try
-                {
-                    if (!first.TryGetValue(process.Id, out double initialCpu)) continue;
-                    double cpu = Math.Max(0, process.TotalProcessorTime.TotalSeconds - initialCpu);
-                    long priv = process.PrivateMemorySize64;
-                    string name = process.ProcessName;
-                    if (!agg.TryGetValue(name, out var cur)) cur = default;
-                    agg[name] = (cur.Count + 1, cur.Private + priv, cur.Cpu + cpu);
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or
-                    System.ComponentModel.Win32Exception or NotSupportedException) { }
-            }
-            return true;
-        });
-        token.ThrowIfCancellationRequested();
-        return agg.ToDictionary(x => x.Key, x => new ProcessUsage(x.Value.Count, x.Value.Private, x.Value.Cpu), StringComparer.OrdinalIgnoreCase);
+            token.ThrowIfCancellationRequested();
+            if (!first.TryGetValue(process.Id, out var initial) ||
+                !string.Equals(initial.Name, process.Name, StringComparison.OrdinalIgnoreCase))
+                continue;
+            double cpu = process.CpuTicks >= initial.CpuTicks
+                ? (process.CpuTicks - initial.CpuTicks) / 10_000_000d
+                : 0;
+            if (!agg.TryGetValue(process.Name, out var current)) current = default;
+            agg[process.Name] = (current.Count + 1,
+                SaturatedAdd(current.Private, process.PrivateBytes), current.Cpu + cpu);
+        }
+        return agg.ToDictionary(x => x.Key,
+            x => new ProcessUsage(x.Value.Count, x.Value.Private, x.Value.Cpu),
+            StringComparer.OrdinalIgnoreCase);
     }
+
+    private static long SaturatedAdd(long existing, long next) =>
+        next > 0 && existing > long.MaxValue - next ? long.MaxValue : existing + next;
 
     private static string? ExtractExecutablePath(string command)
     {
@@ -368,8 +360,9 @@ public static partial class WindowsModernizerService
         return (space > 0 ? expanded[..space] : expanded).Trim().Trim('"');
     }
 
-    private static string ProcessUsageForCommand(string command, Dictionary<string, ProcessUsage> proc)
+    private static string ProcessUsageForCommand(string command, Dictionary<string, ProcessUsage>? proc)
     {
+        if (proc is null) return "procesní údaje nedostupné";
         string? exe = ExtractExecutablePath(command);
         string name = exe == null ? string.Empty : Path.GetFileNameWithoutExtension(exe);
         if (!string.IsNullOrWhiteSpace(name) && proc.TryGetValue(name, out var usage))
@@ -440,11 +433,7 @@ public static partial class WindowsModernizerService
     private static (bool Safe, int DelaySeconds) ClassifySafeDelayedStartup(string name, string command)
     {
         string text = (name + " " + command).ToLowerInvariant();
-        if (text.Contains("battle.net")) return (true, 20);
         if (text.Contains("spotify")) return (true, 35);
-        if (text.Contains("discord")) return (true, 25);
-        if (text.Contains("epicgameslauncher") || text.Contains("epic games")) return (true, 30);
-        if (text.Contains("steam") && !text.Contains("framepacer")) return (true, 20);
         if (text.Contains("adobe") && (text.Contains("update") || text.Contains("creative cloud"))) return (true, 45);
         if (text.Contains("teams") || text.Contains("ms-teams")) return (true, 30);
         return (false, 0);

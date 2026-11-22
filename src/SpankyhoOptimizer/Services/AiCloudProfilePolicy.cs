@@ -19,22 +19,8 @@ public static class AiCloudProfilePolicy
         AiSystemRuntimeItemState? local, AiSystemRuntimeItemState remote,
         DateTime nowUtc)
     {
-        if (nowUtc.Kind != DateTimeKind.Utc ||
-            local is { Managed: true } or { Sleeping: true } ||
-            local?.VerificationStartedUtc is not null ||
-            !string.IsNullOrEmpty(local?.PendingMutation) ||
-            local?.OriginalServiceStart is not null ||
-            local?.OriginalTaskEnabled is not null)
-            return null;
-
-        int learnedRollbacks = Math.Max(local?.Rollbacks ?? 0,
-            Math.Max(0, remote.Rollbacks));
-        int learnedFailures = Math.Max(local?.FailedBenefitTrials ?? 0,
-            Math.Clamp(remote.FailedBenefitTrials, 0, 3));
-        if (local is not null && learnedRollbacks == local.Rollbacks &&
-            learnedFailures == local.FailedBenefitTrials)
-            return null;
-        if (local is null && learnedRollbacks == 0 && learnedFailures == 0)
+        if (!RustNativeCore.CloudMergeProtection(local, remote, nowUtc,
+                out int learnedRollbacks, out int learnedFailures))
             return null;
 
         AiSystemRuntimeItemState baseline = local ?? new AiSystemRuntimeItemState(
@@ -51,10 +37,7 @@ public static class AiCloudProfilePolicy
 
     public static AiSystemRuntimeItemState[] SanitizeItems(
         IEnumerable<AiSystemRuntimeItemState> items) =>
-        items.Where(x => !(string.Equals(x.Kind, "service", StringComparison.OrdinalIgnoreCase) &&
-            x.FeatureObservationSamples > 0 &&
-            !x.Managed && !x.Sleeping && x.Rollbacks == 0 &&
-            x.VerificationSamples == 0 && x.LastAction == "none"))
+        items.Where(RustNativeCore.CloudExportItem)
         .Select(x => x with
         {
             Managed = false,

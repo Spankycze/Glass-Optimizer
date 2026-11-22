@@ -45,10 +45,10 @@ internal static class WorkerHostService
     {
         "drivers", "apps", "services",
         "service-set", "service-set-batch", "debloat-remove",
-        "repair-scan", "repair-network", "repair-bad-tweaks", "default-guard-repair", "green-ethernet-disable",
+        "repair-scan", "repair-network", "repair-bad-tweaks", "default-guard-repair", "green-ethernet-disable", "interface-mtu-set",
         "feature-state", "feature-states", "feature-set",
         "tweak-set", "tweak-restore", "process-run", "windows-update-pause",
-        "task-set", "task-set-batch", "usb-power-disable", "startup-set", "startup-delete",
+        "task-set", "task-set-batch", "usb-power-disable", "intel-bluetooth-device-state", "disconnected-usb-hid-remove", "startup-set", "startup-delete",
         "modernizer-adaptive", "modernizer-startup-apply", "modernizer-startup-restore",
         "modernizer-maintenance-apply", "modernizer-maintenance-restore",
         "modernizer-vendor-apply", "modernizer-vendor-restore",
@@ -73,12 +73,17 @@ internal static class WorkerHostService
             "default-guard-repair" => WindowsDefaultGuardService.RepairApprovedMachineOnce(
                 WorkerPayloads.Decode<DefaultGuardMachineRepairRequest>(arg), token),
             "green-ethernet-disable" => NativeNicTuningService.DisableRealtekGreenEthernetNoRestart(token),
+            "interface-mtu-set" => WorkerMutationService.SetInterfaceMtuAsync(
+                WorkerPayloads.Decode<InterfaceMtuChangeRequest>(arg), token),
             "feature-state" => await WindowsFeatureStateService.IsDisabledLocalAsync(WorkerPayloads.Decode<FeatureRequest>(arg).Name, token),
             "feature-states" => await WindowsFeatureStateService.GetStatesLocalSnapshotAsync(token),
             "feature-set" => await WorkerMutationService.SetFeatureAsync(WorkerPayloads.Decode<FeatureRequest>(arg), token),
             "tweak-set" => await WorkerMutationService.SetTweakAsync(WorkerPayloads.Decode<TweakWorkerRequest>(arg), token),
             "tweak-restore" => await WorkerMutationService.RestoreTweakAsync(WorkerPayloads.Decode<TweakWorkerRequest>(arg), token),
             "process-run" => await WorkerMutationService.RunPrivilegedProcessAsync(WorkerPayloads.Decode<PrivilegedProcessRequest>(arg), token),
+            "intel-bluetooth-device-state" => await WorkerMutationService.SetIntelBluetoothDeviceStateAsync(WorkerPayloads.Decode<IntelBluetoothDeviceStateRequest>(arg), token),
+            "disconnected-usb-hid-remove" => WorkerMutationService.RemoveDisconnectedUsbHidDeviceAsync(
+                WorkerPayloads.Decode<DisconnectedUsbHidRemoveRequest>(arg), token),
             "windows-update-pause" => await WorkerMutationService.SetWindowsUpdatePauseAsync(WorkerPayloads.Decode<BooleanMutationRequest>(arg), token),
             "task-set" => await WorkerMutationService.SetTaskAsync(WorkerPayloads.Decode<TaskStateChangeRequest>(arg), token),
             "task-set-batch" => await WorkerMutationService.SetTasksBatchAsync(WorkerPayloads.Decode<TaskStateBatchRequest>(arg), token),

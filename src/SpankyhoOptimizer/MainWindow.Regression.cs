@@ -493,7 +493,7 @@ public sealed partial class MainWindow
         {
             "debloat", "system", "privacy", "ui", "update", "components",
             "spicetify", "network", "storage", "gpu", "power", "settings",
-            "startup", "restore", "fixer", "apps"
+            "startup", "restore", "fixer"
         };
         var available = CatalogService.Sections.Select(x => x.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

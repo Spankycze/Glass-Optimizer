@@ -13,12 +13,16 @@ internal static class Program
         // Pure, read-only launch probe for comparing framework-dependent
         // publishing strategies. No fan mutex, tasks, registry or HID access.
         if (HasArg(args, "--startup-probe"))
-        {
-            if (!RuntimeHostStartupPolicy.ShouldRunInSession(1,
-                watchdog: false, watchdogLoop: false, hardwareBridge: false))
-                return 40;
-            return typeof(FanProfileService).Assembly.GetName().Name is null ? 41 : 0;
-        }
+            return RunPolicyProbe(requireNative: true);
+
+        if (HasArg(args, "--startup-probe-csharp"))
+            return RunPolicyProbe(requireNative: false);
+
+        if (HasArg(args, "--policy-bench-rust"))
+            return RunPolicyBenchmark(useNative: true, args);
+
+        if (HasArg(args, "--policy-bench-csharp"))
+            return RunPolicyBenchmark(useNative: false, args);
 
         ConfigureLowOverheadProcess();
 
@@ -84,6 +88,64 @@ internal static class Program
             // Also closes the read-only logical CPU PDH query on normal agent exit.
             AiSystemSmoothnessGuardService.StopSampling();
         }
+    }
+
+    private static int RunPolicyProbe(bool requireNative)
+    {
+        if (requireNative && !RuntimeHostNativeSessionPolicy.NativeExportAvailable)
+            return 42;
+        if (!RuntimeHostStartupPolicy.ShouldRunInSessionFallback(1, hardwareBridge: false))
+            return 40;
+        if (RuntimeHostStartupPolicy.ShouldRunInSessionFallback(0, hardwareBridge: false))
+            return 43;
+        if (!RuntimeHostStartupPolicy.ShouldRunInSessionFallback(0, hardwareBridge: true))
+            return 44;
+        if (requireNative && !RuntimeHostStartupPolicy.ShouldRunInSession(1, false, false, false))
+            return 45;
+        if (requireNative && RuntimeHostStartupPolicy.ShouldRunInSession(0, false, false, false))
+            return 46;
+        if (requireNative && !RuntimeHostStartupPolicy.ShouldRunInSession(0, false, false, true))
+            return 47;
+        if (requireNative)
+        {
+            for (int session = 0; session <= 1; session++)
+            for (int watchdog = 0; watchdog <= 1; watchdog++)
+            for (int watchdogLoop = 0; watchdogLoop <= 1; watchdogLoop++)
+            for (int bridge = 0; bridge <= 1; bridge++)
+            {
+                bool native = RuntimeHostNativeSessionPolicy.TryShouldRun(
+                    session, watchdog != 0, watchdogLoop != 0, bridge != 0, out bool nativeResult);
+                if (!native || nativeResult != RuntimeHostStartupPolicy.ShouldRunInSessionFallback(session, bridge != 0))
+                    return 49;
+            }
+        }
+        return typeof(FanProfileService).Assembly.GetName().Name is null ? 41 : 0;
+    }
+
+    private static int RunPolicyBenchmark(bool useNative, string[] args)
+    {
+        int iterations = 1_000_000;
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--iterations=", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(arg.AsSpan("--iterations=".Length), out int parsed)
+                && parsed > 0)
+                iterations = parsed;
+        }
+        if (useNative && !RuntimeHostNativeSessionPolicy.NativeExportAvailable)
+            return 42;
+        int checksum = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            int session = i & 1;
+            bool bridge = (i & 2) != 0;
+            bool run = useNative
+                ? RuntimeHostNativeSessionPolicy.TryShouldRun(session, false, false, bridge, out bool nativeResult)
+                    && nativeResult
+                : RuntimeHostStartupPolicy.ShouldRunInSessionFallback(session, bridge);
+            checksum += run ? 1 : 0;
+        }
+        return checksum == iterations * 3 / 4 ? 0 : 48;
     }
 
     private static void ConfigureLowOverheadProcess()

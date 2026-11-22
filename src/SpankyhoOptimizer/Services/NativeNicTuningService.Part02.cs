@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
@@ -201,30 +200,41 @@ internal static partial class NativeNicTuningService
     {
         // The same destination as the connectivity check; this only reads Windows' routing table.
         if (GetBestInterface(0x01010101, out uint index) != 0) return string.Empty;
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (nic.OperationalStatus != OperationalStatus.Up ||
-                nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            try
-            {
-                if (nic.GetIPProperties().GetIPv4Properties()?.Index == index) return nic.Name;
-            }
-            catch (NetworkInformationException) { }
-        }
-        return string.Empty;
+        // Resolve the route-selected index through the existing NativeCore
+        // snapshot instead of walking managed NetworkInterface/IP properties.
+        var adapters = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (adapters is null) return string.Empty;
+        return adapters.FirstOrDefault(x =>
+            x.IsUp && x.Ipv4Index == index && x.Type != (uint)NetworkInterfaceType.Loopback).Name;
     }
 
-    private static ManagementObject? FindPrimaryAdapter()
+    /// The route-selected adapter, but only while its link is up, which is what
+    /// the previous `MediaConnectState=1` CIM filter guaranteed before a write.
+    /// A refused or missing native answer counts as not connected, so a
+    /// mutating caller never runs against an adapter it cannot see.
+    private static (string Name, string Description)? FindConnectedPrimaryAdapter()
     {
         string name = FindPrimaryAdapterNameFast();
         if (string.IsNullOrWhiteSpace(name)) return null;
-        string escaped = name.Replace("'", "''");
-        using var searcher = new ManagementObjectSearcher(GetReadScope(),
-            new ObjectQuery($"SELECT * FROM MSFT_NetAdapter WHERE Name='{escaped}' AND MediaConnectState=1"));
-        // The returned adapter is owned by the caller; the query result set
-        // itself must not retain its native WMI enumeration handle.
-        var results = searcher.Get();
-        return WmiFirstRowScope.TakeFirst<ManagementObject>(results, results);
+        if (RustNativeCore.TryGetNicMediaConnectState(name) != 1) return null;
+        var adapters = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (adapters is null) return null;
+        var adapter = adapters.FirstOrDefault(x =>
+            string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        return (name, adapter.Description ?? string.Empty);
+    }
+
+    private static (string Name, string Description, ulong Speed)? FindPrimaryAdapterSnapshot()
+    {
+        string name = FindPrimaryAdapterNameFast();
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var adapters = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (adapters is null) return null;
+        var adapter = adapters.FirstOrDefault(x =>
+            x.IsUp && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(adapter.Name)
+            ? null
+            : (adapter.Name, adapter.Description, adapter.Speed);
     }
 
 
@@ -253,6 +263,41 @@ internal static partial class NativeNicTuningService
     private static DateTime _capabilityCacheAt;
     private static IReadOnlyDictionary<string, string>? _capabilityCache;
 
+    // Link settings come from one NativeCore row, so the three readers that ask
+    // for RSS, RSC and Selective Suspend share it instead of each paying for the
+    // whole row. A rejected query is never cached, unlike the other snapshots.
+    private static readonly object LinkCacheLock = new();
+    private static readonly TimeSpan LinkCacheTtl = TimeSpan.FromSeconds(2);
+    private static string _linkCacheAdapter = string.Empty;
+    private static DateTime _linkCacheAt;
+    private static (int MediaConnectState, int Rss, int RscIpv4, int RscIpv6, int SelectiveSuspend)? _linkCache;
+
+    internal const int LinkQueryRejected = -3;
+    internal const int LinkNoRow = -2;
+    internal const int LinkMissingProperty = -1;
+
+    internal static (int MediaConnectState, int Rss, int RscIpv4, int RscIpv6, int SelectiveSuspend)?
+        ReadNicLinkSettings(string name)
+    {
+        lock (LinkCacheLock)
+        {
+            if (_linkCache != null &&
+                string.Equals(_linkCacheAdapter, name, StringComparison.OrdinalIgnoreCase) &&
+                DateTime.UtcNow - _linkCacheAt <= LinkCacheTtl)
+                return _linkCache;
+            var row = RustNativeCore.TryGetNicLinkSettings(name);
+            if (row is null) return null;
+            bool rejected = row.Value.MediaConnectState == LinkQueryRejected ||
+                row.Value.Rss == LinkQueryRejected || row.Value.RscIpv4 == LinkQueryRejected ||
+                row.Value.RscIpv6 == LinkQueryRejected || row.Value.SelectiveSuspend == LinkQueryRejected;
+            if (rejected) return row;
+            _linkCache = row;
+            _linkCacheAdapter = name;
+            _linkCacheAt = DateTime.UtcNow;
+            return _linkCache;
+        }
+    }
+
     internal static void InvalidateAdvancedPropertyCache()
     {
         lock (AdvancedPropertyCacheLock)
@@ -267,6 +312,12 @@ internal static partial class NativeNicTuningService
             _capabilityCacheAdapter = string.Empty;
             _capabilityCacheAt = default;
         }
+        lock (LinkCacheLock)
+        {
+            _linkCache = null;
+            _linkCacheAdapter = string.Empty;
+            _linkCacheAt = default;
+        }
     }
 
     private static List<NicProperty> ReadAdvancedProperties(string name)
@@ -279,26 +330,10 @@ internal static partial class NativeNicTuningService
                 return _advancedPropertyCache;
         }
 
-        var list = new List<NicProperty>(32);
-        string escaped = name.Replace("'", "''");
-        using var searcher = new ManagementObjectSearcher(
-            GetReadScope(),
-            new ObjectQuery($"SELECT __PATH,DisplayName,DisplayValue,RegistryKeyword,RegistryValue,ValidDisplayValues,ValidRegistryValues FROM MSFT_NetAdapterAdvancedPropertySettingData WHERE Name='{escaped}'"));
-        using var results = searcher.Get();
-        foreach (ManagementObject x in results)
-        {
-            using (x)
-            {
-                list.Add(new NicProperty(
-                    x["DisplayName"]?.ToString() ?? string.Empty,
-                    x["DisplayValue"]?.ToString() ?? string.Empty,
-                    x["RegistryKeyword"]?.ToString() ?? string.Empty,
-                    x.Path.Path,
-                    ToStrings(x["RegistryValue"]),
-                    ToStrings(x["ValidDisplayValues"]),
-                    ToStrings(x["ValidRegistryValues"])));
-            }
-        }
+        string? text = RustNativeCore.TryGetNicAdvancedProperties(name);
+        if (text is null)
+            throw new InvalidOperationException("NativeCore nevrátil pokročilé vlastnosti adaptéru.");
+        var list = ParseAdvancedProperties(text);
 
         lock (AdvancedPropertyCacheLock)
         {
@@ -308,6 +343,26 @@ internal static partial class NativeNicTuningService
         }
         return list;
     }
+
+    // Rows PATH, DISPLAY_NAME, DISPLAY_VALUE, REGISTRY_KEYWORD and the three
+    // value lists, whose items NativeCore separates with U+001F. An empty list
+    // cell stays an empty array, exactly as the managed reader produced it.
+    private static List<NicProperty> ParseAdvancedProperties(string text)
+    {
+        var list = new List<NicProperty>(32);
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.TrimEnd('\r').Split('\t');
+            if (fields.Length != 7 || string.IsNullOrWhiteSpace(fields[0]))
+                throw new InvalidOperationException("NativeCore vrátil neúplnou řádku pokročilých vlastností.");
+            list.Add(new NicProperty(fields[1], fields[2], fields[3], fields[0],
+                SplitCellList(fields[4]), SplitCellList(fields[5]), SplitCellList(fields[6])));
+        }
+        return list;
+    }
+
+    private static string[] SplitCellList(string cell) =>
+        cell.Length == 0 ? Array.Empty<string>() : cell.Split('\u001F');
 
     private static List<NicProperty> FindProperties(List<NicProperty> properties, string[] names)
     {

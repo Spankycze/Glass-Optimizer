@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Management;
-using System.Runtime.InteropServices;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -18,32 +15,21 @@ internal static class BluetoothAdapterHealthService
         try
         {
             var list = new List<Adapter>();
-            var scope = new ManagementScope(@"\\.\root\CIMV2");
-            scope.Options.Timeout = TimeSpan.FromSeconds(3);
-            scope.Connect();
-            using var query = new ManagementObjectSearcher(scope,
-                new ObjectQuery("SELECT DeviceID,Name,ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass='Bluetooth'"),
-                new EnumerationOptions { Timeout = TimeSpan.FromSeconds(3), ReturnImmediately = false, Rewindable = false });
-            using var items = query.Get();
-            foreach (ManagementObject item in items)
+            var devices = RustNativeCore.TryGetPresentDevices();
+            if (devices is null) return new Snapshot(false, []);
+            foreach (var item in devices)
             {
-                using (item)
-                {
-                    string id = Convert.ToString(item["DeviceID"], CultureInfo.InvariantCulture) ?? "";
-                    // Only physical USB/PCI adapters. BTHENUM child devices may
-                    // be paired, disconnected or have deliberate stale entries.
-                    if (!IsPhysicalAdapterId(id)) continue;
-                    int error = Convert.ToInt32(item["ConfigManagerErrorCode"] ?? 0, CultureInfo.InvariantCulture);
-                    string name = Convert.ToString(item["Name"], CultureInfo.InvariantCulture) ?? "Bluetooth adapter";
-                    if (name.Length > 90) name = name[..90];
-                    list.Add(new Adapter(name, error));
-                    if (list.Count >= 8) break;
-                }
+                if (!string.Equals(item.Class, "Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+                    !IsPhysicalAdapterId(item.InstanceId)) continue;
+                string name = string.IsNullOrWhiteSpace(item.FriendlyName) ? "Bluetooth adapter" : item.FriendlyName;
+                if (name.Length > 90) name = name[..90];
+                list.Add(new Adapter(name, item.ProblemCode));
+                if (list.Count >= 8) break;
             }
             return new Snapshot(true, list);
         }
-        catch (Exception ex) when (ex is ManagementException or COMException or
-            UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or
+            EntryPointNotFoundException or BadImageFormatException)
         { return new Snapshot(false, []); }
     }
 

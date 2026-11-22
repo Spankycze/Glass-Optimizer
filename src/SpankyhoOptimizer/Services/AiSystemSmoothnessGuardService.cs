@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 
@@ -16,19 +15,6 @@ public sealed record AiSystemSmoothnessHealth(
 
 public static class AiSystemSmoothnessGuardService
 {
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatus
-    {
-        public uint Length;
-        public uint Load;
-        public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended;
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
-
     private static readonly string StatusPath = Path.Combine(LogService.Root, "ai-system-smoothness.json");
     private static readonly ObservedJsonSnapshotCache<AiSystemSmoothnessHealth> DiskSnapshot = new(StatusPath);
     private static AiSystemSmoothnessHealth? _latest;
@@ -80,6 +66,30 @@ public static class AiSystemSmoothnessGuardService
         PreferAgentSnapshot(Volatile.Read(ref _latest), utc,
             TimeSpan.FromMinutes(2));
 
+    // NativeCore owns the pressure thresholds; a missing or unreadable verdict
+    // is never treated as safe.
+    internal static bool DangerousAfterApplying(AiSystemSmoothnessHealth? smooth, DateTime nowUtc)
+    {
+        if (smooth is null) return true;
+        bool diskBusyPresent = smooth.DiskBusyPercent is double;
+        bool diskLatencyPresent = smooth.DiskLatencyMs is double;
+        bool peakPresent = smooth.HottestLogicalProcessorPercent is double;
+        return !RustNativeCore.TryAiDangerousAfterApplying(
+                true, smooth.UpdatedUtc.Ticks, (byte)smooth.UpdatedUtc.Kind,
+                smooth.CpuLoadPercent, smooth.UsedRamPercent, smooth.FreeRamGiB, smooth.State,
+                diskBusyPresent, smooth.DiskBusyPercent ?? 0,
+                diskLatencyPresent, smooth.DiskLatencyMs ?? 0,
+                smooth.LogicalCorePressureSamples, peakPresent,
+                smooth.HottestLogicalProcessorPercent ?? 0, nowUtc.Ticks, (byte)nowUtc.Kind,
+                out bool dangerous) ||
+            dangerous;
+    }
+
+    // A baseline probe must not compete with a game or with any pressure that
+    // forbids a new A/B/A experiment.
+    internal static bool CanStartProbeBaseline(AiSystemSmoothnessHealth? smooth, DateTime nowUtc) =>
+        smooth is { State: "Normal", GameActive: false } && !DangerousAfterApplying(smooth, nowUtc);
+
     // A single FanAgent tick must use the SAME immutable CPU/RAM/disk
     // snapshot for its quiet-window decision and maintenance safety gates.
     // Missing, future-dated or stale evidence always denies new mutations.
@@ -89,7 +99,7 @@ public static class AiSystemSmoothnessGuardService
         state is { State: "Normal", GameActive: false } &&
         // "Normal" is not sufficient if a provider publishes contradictory
         // raw CPU/RAM/disk measurements. Match owned-trial fail-closed guards.
-        !AiAutomaticPriorityTrialPolicy.DangerousAfterApplying(state, utc) &&
+        !DangerousAfterApplying(state, utc) &&
         RecoveryAllowsExperiment(stableNormalSamples, lastPressureUtc, utc);
 
     internal static bool AllowsBackgroundExperiment(
@@ -152,9 +162,8 @@ public static class AiSystemSmoothnessGuardService
         _lastSampleUtc = utc;
         try
         {
-            var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-            if (!GlobalMemoryStatusEx(ref memory) || memory.TotalPhys == 0 ||
-                memory.AvailPhys > memory.TotalPhys)
+            if (!AiSystemPerformanceProbe.ReadPhysicalMemory(out ulong totalPhys, out ulong availPhys) ||
+                totalPhys == 0 || availPhys > totalPhys)
             {
                 // A provider failure must invalidate the previous quiet streak.
                 _latest = null;
@@ -169,8 +178,8 @@ public static class AiSystemSmoothnessGuardService
             var logicalCore = AiLogicalCorePdhSampler.TryRead();
             _sustainedLogicalCoreSamples = AiLogicalCorePressurePolicy.NextStreak(
                 _sustainedLogicalCoreSamples, logicalCore?.Percent, cpuLoadPercent);
-            double freeGiB = memory.AvailPhys / 1073741824d;
-            double usedPercent = 100d * (1 - memory.AvailPhys / (double)memory.TotalPhys);
+            double freeGiB = availPhys / 1073741824d;
+            double usedPercent = 100d * (1 - availPhys / (double)totalPhys);
             // Reuse the existing PDH disk utilization counter, sampled only every
             // 30s from FanAgent. Three consecutive high readings avoid reacting to
             // momentary I/O bursts and fake 'SSD speedup' claims.

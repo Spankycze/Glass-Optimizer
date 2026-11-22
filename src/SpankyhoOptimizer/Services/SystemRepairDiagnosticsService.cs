@@ -175,7 +175,9 @@ public static class SystemRepairDiagnosticsService
         // Real read-only parallel path, with stable seven-area display order.
         var sw = Stopwatch.StartNew();
         using var process = Process.GetCurrentProcess();
-        TimeSpan cpuBefore = process.TotalProcessorTime;
+        TimeSpan cpuBefore = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpuBefore)
+            ? nativeCpuBefore
+            : process.TotalProcessorTime;
         long allocatedBefore = GC.GetTotalAllocatedBytes(precise: false);
         var items = await ScanLocalAsync(token).ConfigureAwait(false);
         string[] expected = ["Windows Update", "Microsoft Store", "Explorer", "Network",
@@ -185,12 +187,18 @@ public static class SystemRepairDiagnosticsService
                 StringComparison.OrdinalIgnoreCase)).Any())
             throw new InvalidOperationException("Repair scan area order/content changed.");
         process.Refresh();
-        double cpuMs = (process.TotalProcessorTime - cpuBefore).TotalMilliseconds;
+        TimeSpan cpuAfter = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpuAfter)
+            ? nativeCpuAfter
+            : process.TotalProcessorTime;
+        double cpuMs = (cpuAfter - cpuBefore).TotalMilliseconds;
+        double workingSetMiB = RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet)
+            ? nativeWorkingSet / 1048576d
+            : process.WorkingSet64 / 1048576d;
         long allocatedKb = Math.Max(0, GC.GetTotalAllocatedBytes(precise: false) - allocatedBefore) / 1024;
         LogService.Info("performance", "REPAIR_SCAN_PARALLEL_SMOKE_OK areas=" +
             items.Count + " wallMs=" + sw.ElapsedMilliseconds +
             $" cpuMs={cpuMs:F2} allocatedKB={allocatedKb} " +
-            $"wsMB={process.WorkingSet64 / 1048576d:F2} privateMB={process.PrivateMemorySize64 / 1048576d:F2}" +
+            $"wsMB={workingSetMiB:F2} privateMB={process.PrivateMemorySize64 / 1048576d:F2}" +
             " generationGuard=true failedRetry=true writes=false");
 
         // Additional read-only cache semantics regression; run after the
@@ -235,15 +243,24 @@ public static class SystemRepairDiagnosticsService
 
     private static RepairDiagnostic CheckServicePair(string area, string a, string b)
     {
-        try
-        {
-            using var sa = new ServiceController(a); using var sb = new ServiceController(b);
-            bool ok = sa.StartType != ServiceStartMode.Disabled && sb.StartType != ServiceStartMode.Disabled;
-            string actual = $"{a}: {sa.Status}/{sa.StartType} • {b}: {sb.Status}/{sb.StartType}";
-            return new(area, ok ? "Ready" : "Needs attention", ok, actual,
-                "Obě služby nesmí být zakázané", actual);
-        }
-        catch (Exception ex) { return new(area, "Unknown", false, ex.Message); }
+        var statuses = RustNativeCore.TryGetServiceStatusSnapshot();
+        if (statuses is null || !statuses.TryGetValue(a, out ServiceControllerStatus statusA) ||
+            !statuses.TryGetValue(b, out ServiceControllerStatus statusB))
+            return new(area, "Unknown", false, "Stav služeb nelze ověřit přes NativeCore.");
+
+        if (!RustNativeCore.TryQueryServiceStartType(a, out uint startA, out int errorA))
+            return new(area, "Unknown", false, $"{a}: typ spuštění nelze ověřit (Win32 {errorA}).");
+        if (!RustNativeCore.TryQueryServiceStartType(b, out uint startB, out int errorB))
+            return new(area, "Unknown", false, $"{b}: typ spuštění nelze ověřit (Win32 {errorB}).");
+        if (startA > (uint)ServiceStartMode.Disabled || startB > (uint)ServiceStartMode.Disabled)
+            return new(area, "Unknown", false, "NativeCore vrátil neznámý typ spuštění služby.");
+
+        bool ok = startA != (uint)ServiceStartMode.Disabled &&
+                  startB != (uint)ServiceStartMode.Disabled;
+        string actual = $"{a}: {statusA}/{(ServiceStartMode)startA} • " +
+                        $"{b}: {statusB}/{(ServiceStartMode)startB}";
+        return new(area, ok ? "Ready" : "Needs attention", ok, actual,
+            "Obě služby nesmí být zakázané", actual);
     }
 
     private static RepairDiagnostic CheckStore()
@@ -262,20 +279,11 @@ public static class SystemRepairDiagnosticsService
 
     private static RepairDiagnostic CheckExplorer()
     {
-        Process[] processes = Process.GetProcessesByName("explorer");
-        try
-        {
-            bool running = processes.Length > 0;
-            string actual = running ? "explorer.exe běží" : "explorer.exe neběží";
-            return new("Explorer", running ? "Running" : "Stopped", running,
-                running ? "explorer.exe běží." : "Explorer neběží.",
-                "explorer.exe běží", actual);
-        }
-        finally
-        {
-            foreach (Process process in processes)
-                process.Dispose();
-        }
+        bool running = AiThirdPartyIdlePolicy.HasAnyRunningProcess("explorer");
+        string actual = running ? "explorer.exe běží" : "explorer.exe neběží";
+        return new("Explorer", running ? "Running" : "Stopped", running,
+            running ? "explorer.exe běží." : "Explorer neběží.",
+            "explorer.exe běží", actual);
     }
 
     private static async Task<RepairDiagnostic> CheckNetworkAsync(CancellationToken token)
@@ -371,13 +379,9 @@ public static class SystemRepairDiagnosticsService
                 issues.Add("Thumbnail cache auto-clean enabled");
         }
 
-        try
-        {
-            using var mmcss = new ServiceController("MMCSS");
-            if (mmcss.StartType == ServiceStartMode.Disabled)
-                issues.Add("MMCSS service disabled");
-        }
-        catch { }
+        if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
+            mmcssStart == (uint)ServiceStartMode.Disabled)
+            issues.Add("MMCSS service disabled");
 
         using (var mm = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management"))
         {
@@ -434,13 +438,9 @@ public static class SystemRepairDiagnosticsService
 
         foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
         {
-            try
-            {
-                using var svc = new ServiceController(serviceName);
-                if (svc.StartType == ServiceStartMode.Disabled)
-                    issues.Add(serviceName + " service disabled");
-            }
-            catch { }
+            if (RustNativeCore.TryQueryServiceStartType(serviceName, out uint startType, out _) &&
+                startType == (uint)ServiceStartMode.Disabled)
+                issues.Add(serviceName + " service disabled");
         }
 
         using (var reserve = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager"))
@@ -556,10 +556,21 @@ public static class SystemRepairDiagnosticsService
     {
         // No write operations: validate the same registry/status providers as the
         // real repair action, on the existing MMCSS Windows service.
-        using var controller = new ServiceController("MMCSS");
+        var statuses = RustNativeCore.TryGetServiceStatusSnapshot();
+        if (statuses is null || !statuses.TryGetValue("MMCSS", out ServiceControllerStatus status))
+            throw new InvalidOperationException("Native service status snapshot unavailable for MMCSS.");
+        if (!RustNativeCore.TryQueryServiceStartType("MMCSS", out uint startType, out int error))
+            throw new System.ComponentModel.Win32Exception(error, "Cannot query MMCSS service start type.");
+        if (startType > (uint)ServiceStartMode.Disabled)
+            throw new InvalidOperationException("Native service start type is invalid for MMCSS.");
         int? registryMode = ServiceSafetyService.ReadStartType("MMCSS");
-        if (registryMode == null || registryMode != (int)controller.StartType)
+        if (registryMode == null || registryMode != (int)startType)
             throw new InvalidOperationException("Native service state provider mismatch for MMCSS.");
+        if (status is not (ServiceControllerStatus.Running or ServiceControllerStatus.Stopped or
+            ServiceControllerStatus.Paused or ServiceControllerStatus.StartPending or
+            ServiceControllerStatus.StopPending or ServiceControllerStatus.ContinuePending or
+            ServiceControllerStatus.PausePending))
+            throw new InvalidOperationException("Native service status is invalid for MMCSS.");
     }
 
     internal static async Task<WorkerAck> RepairBadTweaksLocalAsync(CancellationToken token = default)

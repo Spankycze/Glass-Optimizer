@@ -5,89 +5,70 @@ namespace SpankyhoOptimizer.Services;
 /// <summary>
 /// Autonomous optimization candidate exploration and measured-outcome learning.
 /// Only changes selection cadence, never relaxes a mutation's safety checks.
+/// NativeCore-only: without the core, rotation stays at the first candidate,
+/// cooldowns stay maximal and no benefit evidence survives a restore.
 /// </summary>
 internal static class AiMaintenanceCandidatePolicy
 {
-    // Cursor/offset may originate from persisted state. Normalize each
-    // remainder before bounded addition, including Int32 edge cases.
-    internal static int NextCursor(int cursor, int count)
-    {
-        if (count <= 0) return 0;
-        int normalized = cursor % count;
-        if (normalized < 0) normalized += count;
-        return normalized == count - 1 ? 0 : normalized + 1;
-    }
+    internal static int NextCursor(int cursor, int count) =>
+        RustNativeCore.TryAiNextCursor(cursor, count, out int next) ? next : 0;
 
-    internal static int IndexAt(int cursor, int offset, int count)
-    {
-        if (count <= 0) return 0;
-        int start = cursor % count;
-        if (start < 0) start += count;
-        int delta = offset % count;
-        if (delta < 0) delta += count;
-        // Avoid a third modulo and avoid int overflow even when count is
-        // int.MaxValue. Both normalized operands are strictly < count.
-        int room = count - start;
-        return delta < room ? start + delta : delta - room;
-    }
+    internal static int IndexAt(int cursor, int offset, int count) =>
+        RustNativeCore.TryAiIndexAt(cursor, offset, count, out int index) ? index : 0;
 
     internal static bool IsMeasuredNoBenefit(AiMaintenanceFeedbackVerdict verdict) =>
-        verdict.Ready && !verdict.Accepted &&
-        (verdict.Reason.StartsWith("No repeatable background-load benefit", StringComparison.Ordinal) ||
-         verdict.Reason.StartsWith("Candidate did not beat restored reference", StringComparison.Ordinal));
+        RustNativeCore.TryAiIsMeasuredNoBenefit(
+            verdict.Ready, verdict.Accepted, verdict.Reason, out bool noBenefit) && noBenefit;
 
-    // Historical or imported failure counters may be Int32.MaxValue.
-    // Saturate before incrementing so corrupted state cannot wrap negative
-    // and silently erase the backoff learned from unsuccessful experiments.
     internal static int NextFailureCount(int current) =>
-        current >= 3 ? 3 : Math.Max(0, current) + 1;
+        RustNativeCore.TryAiNextFailureCount(current, out int next) ? next : Math.Max(0, current);
 
-    internal static TimeSpan RetryCooldown(int failureCount) => failureCount switch
-    {
-        <= 1 => TimeSpan.FromHours(12),
-        2 => TimeSpan.FromDays(2),
-        _ => TimeSpan.FromDays(7)
-    };
+    internal static TimeSpan RetryCooldown(int failureCount) =>
+        RustNativeCore.TryAiRetryCooldownTicks(failureCount, out long ticks)
+            ? TimeSpan.FromTicks(ticks)
+            : TimeSpan.FromDays(7);
 
-    // Cooldown gates NEW experimental mutations only. Managed CandidateB
-    // and ReferenceA, including non-sleeping A/B/A verification/rollback,
-    // need immediate readback. An incomplete pending journal also needs
-    // review; a separate fail-closed guard prevents an unowned pending row
-    // from ever gaining authority for a fresh Windows mutation.
     internal static bool ShouldDeferForCooldown(AiSystemRuntimeItemState state, DateTime nowUtc) =>
-        !state.Managed && string.IsNullOrWhiteSpace(state.PendingMutation) &&
-        nowUtc.Kind == DateTimeKind.Utc &&
-        state.CooldownUntilUtc is DateTime until &&
-        until.Kind == DateTimeKind.Utc && until > nowUtc;
+        !RustNativeCore.TryAiShouldDeferForCooldown(
+            RustNativeCore.ToEvidence(state), nowUtc.Ticks, (byte)nowUtc.Kind, out bool defer) ||
+        defer;
 
-    // User-requested restore / AI scope disable is not evidence that the
-    // operating system needed to undo an experimental optimization.
     internal static int RollbacksAfterRestore(int previous, bool externallyNeeded) =>
-        externallyNeeded ? (previous >= int.MaxValue ? int.MaxValue : Math.Max(0, previous) + 1) :
-        Math.Max(0, previous);
+        RustNativeCore.TryAiRollbacksAfterRestore(previous, externallyNeeded, out int rollbacks)
+            ? rollbacks
+            : Math.Max(0, previous);
 
     internal static TimeSpan RestoreCooldown(int rollbackCount, bool externallyNeeded) =>
-        !externallyNeeded ? TimeSpan.FromMinutes(10) :
-        rollbackCount >= 2 ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(30);
+        RustNativeCore.TryAiRestoreCooldownTicks(rollbackCount, externallyNeeded, out long ticks)
+            ? TimeSpan.FromTicks(ticks)
+            : TimeSpan.FromHours(6);
 
-    // A verified win remains useful for ranking after a planned six-hour
-    // release, but not after Windows/application demand disproved that the
-    // stopped component could remain unused. Never favor a candidate using
-    // benefit evidence that was followed by an external wakeup.
     internal static AiSystemRuntimeItemState AfterRestoreEvidence(
-        AiSystemRuntimeItemState state, bool externallyNeeded) =>
-        state with
+        AiSystemRuntimeItemState state, bool externallyNeeded)
+    {
+        if (RustNativeCore.TryAiAfterRestoreEvidence(
+                externallyNeeded,
+                state.LastVerifiedBenefitAbsolute, state.LastVerifiedBenefitPercent,
+                state.LastVerifiedAvailableRamBenefitMiB, state.LastBenefitVerifiedUtc,
+                out double abs, out double percent, out double? ram, out DateTime? proof))
+            return state with
+            {
+                PerformanceVerified = false,
+                LastVerifiedBenefitAbsolute = abs,
+                LastVerifiedBenefitPercent = percent,
+                LastVerifiedAvailableRamBenefitMiB = ram,
+                LastBenefitVerifiedUtc = proof
+            };
+        // Fail closed: no unverified benefit may keep ranking a candidate.
+        return state with
         {
             PerformanceVerified = false,
-            LastVerifiedBenefitAbsolute = externallyNeeded
-                ? 0 : state.LastVerifiedBenefitAbsolute,
-            LastVerifiedBenefitPercent = externallyNeeded
-                ? 0 : state.LastVerifiedBenefitPercent,
-            LastVerifiedAvailableRamBenefitMiB = externallyNeeded
-                ? null : state.LastVerifiedAvailableRamBenefitMiB,
-            LastBenefitVerifiedUtc = externallyNeeded
-                ? null : state.LastBenefitVerifiedUtc
+            LastVerifiedBenefitAbsolute = 0,
+            LastVerifiedBenefitPercent = 0,
+            LastVerifiedAvailableRamBenefitMiB = null,
+            LastBenefitVerifiedUtc = null
         };
+    }
 
     internal static string RunFunctionalSmoke()
     {

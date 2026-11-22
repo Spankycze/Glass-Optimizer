@@ -402,7 +402,6 @@ public sealed partial class MainWindow
         InvalidateSettingsPageCache();
         InvalidateThemesPageCache();
         InvalidateContextMenuUiCache();
-        InvalidateAppsPageCache();
         InvalidateAiPageCache();
         InvalidateDebloatPageCache();
         InvalidateGpuPageCache(includeStaticShell: true);

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Management;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -38,15 +37,8 @@ public static class WindowsCapabilityService
         return new WindowsCapabilitySnapshot(build, band, standard, mma, task, power, build >= 26300, missing);
     }
 
-    private static bool NamespaceExists(string path)
-    {
-        try
-        {
-            var scope = new ManagementScope(@"\\.\" + path);
-            scope.Options.Timeout = TimeSpan.FromSeconds(2);
-            scope.Connect();
-            return scope.IsConnected;
-        }
-        catch { return false; }
-    }
+    private static bool NamespaceExists(string path) =>
+        // The probe only ever distinguished a namespace that answers from one that
+        // does not, so a native provider that could not be asked keeps that answer.
+        RustNativeCore.TryIsCimNamespaceAvailable(path) == true;
 }

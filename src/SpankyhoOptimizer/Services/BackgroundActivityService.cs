@@ -45,15 +45,8 @@ public static partial class BackgroundActivityService
         new("widgets", "Windows Widgets", new[] { "Widgets", "WidgetService" }, new[] { "widgets", "widgetservice" }),
         new("copilot", "Copilot", new[] { "Copilot" }, new[] { "copilot" }),
         new("teams", "Microsoft Teams", new[] { "ms-teams", "Teams" }, new[] { "ms-teams", "teams" }),
-        new("steam", "Steam", new[] { "steam", "steamwebhelper" }, new[] { "steam.exe", "steam client" }),
-        new("battlenet", "Battle.net", new[] { "Battle.net" }, new[] { "battle.net", "battlenet" }),
-        new("epic", "Epic Games Launcher", new[] { "EpicGamesLauncher" }, new[] { "epicgameslauncher", "epic games" }),
-        new("riot", "Riot Client", new[] { "RiotClientServices", "RiotClientUx" }, new[] { "riotclient", "riot client" }),
         new("discord", "Discord", new[] { "Discord" }, new[] { "discord" }),
         new("xbox", "Xbox app", new[] { "XboxPcApp" }, new[] { "xboxpcapp", "xbox app" }),
-        new("ea", "EA app", new[] { "EADesktop", "EABackgroundService", "EALauncher" }, new[] { "eadesktop", "ea app", "ea launcher" }),
-        new("ubisoft", "Ubisoft Connect", new[] { "upc", "UbisoftConnect", "UplayWebCore" }, new[] { "ubisoftconnect", "ubisoft connect", "uplay" }),
-        new("gog", "GOG Galaxy", new[] { "GalaxyClient", "GalaxyCommunication" }, new[] { "galaxyclient", "gog galaxy" }),
         new("spotify", "Spotify", new[] { "Spotify" }, new[] { "spotify" }),
         new("slack", "Slack", new[] { "slack" }, new[] { "slack.exe", "slack" }),
         new("zoom", "Zoom", new[] { "Zoom", "ZoomWorkplace" }, new[] { "zoom.exe", "zoom workplace" })
@@ -127,12 +120,6 @@ public static partial class BackgroundActivityService
             StringComparer.OrdinalIgnoreCase)).ToArray();
     private static readonly HashSet<string> AiProcessNames = new(
         AiDefinitions.SelectMany(x => x.Processes), StringComparer.OrdinalIgnoreCase);
-    // Firefox is NOT a new AI-managed candidate. Its optional scheduled
-    // task needs a read-only presence flag, which can be collected from the
-    // exact same native process table snapshot as the managed apps.
-    private static readonly string[] FirefoxPresenceNames = { "firefox" };
-    private static readonly HashSet<string> AiPresenceProcessNames = new(
-        AiProcessNames, StringComparer.OrdinalIgnoreCase) { "firefox" };
     // Urgent owned-resource restoration checks happen every 10 seconds.
     // Resolve its trusted app key directly without scanning all definitions
     // with LINQ on every check. This table is immutable after startup.
@@ -150,15 +137,12 @@ public static partial class BackgroundActivityService
         AiDefinitions.Select((definition, index) => (definition.Key, index))
             .ToDictionary(x => x.Key, x => x.index,
                 StringComparer.OrdinalIgnoreCase);
-    private static readonly int FirefoxAiStateIndex = AiDefinitions.Length;
 
     // Reuse the already-built fixed AI inventory index for the urgent
     // 10-second owner recovery bitset; no second dictionary or linear
     // 12-key scan on every owner probe. Firefox only represents its
     // optional browser-choice task and remains outside the AI app list.
     internal static int GetAiRecoveryProbeIndex(string key) =>
-        key.Equals("firefox", StringComparison.OrdinalIgnoreCase)
-            ? FirefoxAiStateIndex :
         AiStateIndices.TryGetValue(key, out int index) ? index : -1;
 
     // A startup executable admission must compare the *canonical* managed
@@ -180,9 +164,7 @@ public static partial class BackgroundActivityService
         public bool TryGetValue(string key, out BackgroundActivityState state)
         {
             int index;
-            if (key.Equals("firefox", StringComparison.OrdinalIgnoreCase))
-                index = FirefoxAiStateIndex;
-            else if (!AiStateIndices.TryGetValue(key, out index))
+            if (!AiStateIndices.TryGetValue(key, out index))
             {
                 state = null!;
                 return false;
@@ -204,10 +186,9 @@ public static partial class BackgroundActivityService
     internal static bool HasExactAiInventoryScope() =>
         AiRecoveryProcesses.Count == AiThirdPartyIdlePolicy.AppKeys.Length &&
         AiStateIndices.Count == AiDefinitions.Length &&
-        FirefoxAiStateIndex == AiDefinitions.Length &&
         AiThirdPartyIdlePolicy.AppKeys.All(x =>
             GetAiRecoveryProbeIndex(x) is >= 0 and < 63) &&
-        GetAiRecoveryProbeIndex("FIREFOX") == FirefoxAiStateIndex &&
+        GetAiRecoveryProbeIndex("FIREFOX") == -1 &&
         GetAiRecoveryProbeIndex("windows-security") == -1 &&
         DefinitionsByKey.Count == Definitions.Length &&
         AiThirdPartyIdlePolicy.AppKeys.All(x => AiRecoveryProcesses.ContainsKey(x)) &&
@@ -218,8 +199,8 @@ public static partial class BackgroundActivityService
             x.Key, StringComparer.OrdinalIgnoreCase)) &&
         AiProcessNames.IsSubsetOf(RelevantProcessNames) &&
         !AiProcessNames.Contains("firefox") &&
-        AiPresenceProcessNames.Count == AiProcessNames.Count + 1 &&
-        AiPresenceProcessNames.Contains("firefox");
+        AiProcessNames.Count == AiDefinitions.SelectMany(x => x.Processes)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
     public static Task<IReadOnlyList<BackgroundActivityState>> ReadAsync(
         IReadOnlyList<StartupEntry> startup,
@@ -240,8 +221,6 @@ public static partial class BackgroundActivityService
     // no full process-table scan on every FanAgent tick.
     internal static bool IsRunningForAi(string key)
     {
-        if (key.Equals("firefox", StringComparison.OrdinalIgnoreCase))
-            return AiThirdPartyIdlePolicy.HasAnyRunningProcess("firefox");
         return AiRecoveryProcesses.TryGetValue(key, out string[]? names) &&
             AiThirdPartyIdlePolicy.HasAnyRunningProcess(names);
     }

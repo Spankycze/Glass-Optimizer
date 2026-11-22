@@ -194,16 +194,10 @@ public static partial class BackgroundActivityService
             RunPreferenceBitmaskParitySmoke() &&
             RunCanonicalPreferenceWriteSkipSmoke() &&
             RunPreferenceProjectionIdentitySmoke() &&
-            AiRecoveryProcesses.TryGetValue("STEAM", out var steamProcesses) &&
-            steamProcesses.Contains("steamwebhelper", StringComparer.OrdinalIgnoreCase) &&
+            AiRecoveryProcesses.TryGetValue("DISCORD", out var discordProcesses) &&
+            discordProcesses.Contains("Discord", StringComparer.OrdinalIgnoreCase) &&
             !AiRecoveryProcesses.ContainsKey("widgets") &&
             !AiRecoveryProcesses.ContainsKey("onedrive") &&
-            ReadFirefoxPresence(new Dictionary<string, BackgroundProcessStats>()) ==
-                0 &&
-            ReadFirefoxPresence(new Dictionary<string, BackgroundProcessStats>
-            {
-                ["firefox"] = new(2, 0, 0)
-            }) == 2 &&
             ReferenceEquals(ResolveProfile(protectedApp), protectedApp) &&
             GetPreference(ResolveProfile(protectedApp), "spotify") ==
                 BackgroundAppPreference.Keep &&
@@ -224,13 +218,6 @@ public static partial class BackgroundActivityService
                 BackgroundAppPreference.Keep;
     }
 
-    // Pure projection from the existing AI process table. An extra native
-    // GetProcessesByName would repeat enumeration and open/close handles.
-    internal static int ReadFirefoxPresence(
-        IReadOnlyDictionary<string, BackgroundProcessStats> metrics) =>
-        metrics.TryGetValue("firefox", out BackgroundProcessStats value)
-            ? value.Count : 0;
-
     private static BackgroundActivityState[] ReadCore(
         IReadOnlyList<StartupEntry> startup,
         CancellationToken token, bool includeDormant = false,
@@ -248,7 +235,7 @@ public static partial class BackgroundActivityService
         // Automatic decisions only enumerate process names that can actually
         // be managed by AI. UI still captures every configured process.
         var processMetrics = BackgroundProcessSnapshotService.Capture(
-            includeDormant ? AiPresenceProcessNames : RelevantProcessNames, token,
+            includeDormant ? AiProcessNames : RelevantProcessNames, token,
             readResourceCounters: BackgroundProcessSnapshotService
                 .ShouldReadResourceCounters(includeDormant));
         // The normal UI needs full startup scoring; AI presence snapshots
@@ -316,10 +303,6 @@ public static partial class BackgroundActivityService
             // Internal AI-only presence row; never added to the UI or the
             // list of apps allowed to be automatically disabled. No List
             // capacity growth or final ToArray copy in this hot path.
-            result[resultIndex] = new BackgroundActivityState(
-                "firefox", "Firefox", FirefoxPresenceNames,
-                ReadFirefoxPresence(processMetrics), 0, 0,
-                BackgroundAppPreference.Unknown, 0, 0);
             return result;
         }
         return ProjectUiStatesStable(result, resultIndex);

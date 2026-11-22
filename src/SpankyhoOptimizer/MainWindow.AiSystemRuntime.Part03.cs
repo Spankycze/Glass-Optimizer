@@ -387,9 +387,6 @@ public sealed partial class MainWindow
                         $"AI Runtime config read-back nesouhlasí. Požadováno={requested}, skutečnost={actual}.");
                 if (actualConfig == original)
                     return; // Idempotent: neither JSON rewrite nor agent startup.
-                if (original!.AutomaticProcessPriorityEnabled &&
-                    !actualConfig.AutomaticProcessPriorityEnabled)
-                    AiSystemResourceManagerService.RestoreProcessPriorityNow();
                 if (restartAgent) FanProfileService.StartAgentIfNeeded();
             });
         }

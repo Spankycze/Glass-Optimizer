@@ -56,7 +56,18 @@ internal static class PowerShellSyntaxService
             return false;
 
         object?[] arguments = { path, null, null };
-        method.Invoke(null, arguments);
+        try
+        {
+            method.Invoke(null, arguments);
+        }
+        catch (Exception ex) when (ex is TargetInvocationException or InvalidOperationException
+                                       or NotSupportedException or TypeInitializationException)
+        {
+            // The hosted parser can fail on its own infrastructure (missing satellite
+            // resources, ETW provider). Out-of-process pwsh still validates strictly.
+            return false;
+        }
+
         if (arguments[2] is Array errors && errors.Length > 0)
         {
             object? first = errors.GetValue(0);
@@ -88,8 +99,9 @@ internal static class PowerShellSyntaxService
             throw new InvalidOperationException("PowerShell script syntax invalid: " + result.StdOut.Trim());
     }
 
-    // PowerShell 7 ships as an MSI (Program Files\PowerShell\7) or as a Store/MSIX package
-    // (Program Files\WindowsApps\microsoft.powershell_<version>_*), so probe both.
+    // PowerShell 7 ships as an MSI (Program Files\PowerShell\7) or as a portable
+    // extract; a Store/MSIX package under WindowsApps cannot be loaded in place and a
+    // lone copied assembly loses the resources the hosted parser initializes.
     private static string? ResolveParserAssembly()
     {
         if (_resolvedAssemblyPath is not null && File.Exists(_resolvedAssemblyPath))
@@ -100,41 +112,11 @@ internal static class PowerShellSyntaxService
             if (!File.Exists(candidate))
                 continue;
 
-            // Store packages live under WindowsApps, which denies assembly loading in place.
-            string? usable = candidate.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase)
-                ? Materialize(candidate)
-                : candidate;
-            if (usable is null)
-                continue;
-
-            _resolvedAssemblyPath = usable;
-            return usable;
+            _resolvedAssemblyPath = candidate;
+            return candidate;
         }
 
         return null;
-    }
-
-    private static string? Materialize(string source)
-    {
-        try
-        {
-            string cacheRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SpankyhoOptimizer", "Cache", "PowerShellParser");
-            Directory.CreateDirectory(cacheRoot);
-
-            string package = Path.GetFileName(Path.GetDirectoryName(source) ?? "powershell");
-            string target = Path.Combine(cacheRoot, package + "-" + Path.GetFileName(source));
-            if (File.Exists(target) && new FileInfo(target).Length == new FileInfo(source).Length)
-                return target;
-
-            File.Copy(source, target, true);
-            return target;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
     private static IEnumerable<string> EnumerateCandidates()
@@ -142,51 +124,10 @@ internal static class PowerShellSyntaxService
         string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         yield return Path.Combine(programFiles, "PowerShell", "7", ParserAssemblyName);
 
-        foreach (string root in StoreRoots(programFiles))
-        {
-            foreach (string directory in VersionedDirectories(root, "microsoft.powershell*"))
-                yield return Path.Combine(directory, ParserAssemblyName);
-        }
-
         // A pwsh.exe on PATH sits next to the parser assembly in MSI and portable installs.
         string? onPath = FindOnPath("pwsh.exe");
         if (onPath is not null)
             yield return Path.Combine(Path.GetDirectoryName(onPath)!, ParserAssemblyName);
-    }
-
-    private static IEnumerable<string> StoreRoots(string programFiles)
-    {
-        yield return Path.Combine(programFiles, "WindowsApps");
-
-        string? modulePath = Environment.GetEnvironmentVariable("PSModulePath");
-        if (string.IsNullOrWhiteSpace(modulePath))
-            yield break;
-
-        foreach (string entry in modulePath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string trimmed = entry.Trim();
-            if (trimmed.Length == 0 || !trimmed.StartsWith(Path.Combine(programFiles, "WindowsApps"), StringComparison.OrdinalIgnoreCase))
-                continue;
-            string? root = Path.GetDirectoryName(trimmed);
-            if (!string.IsNullOrEmpty(root))
-                yield return root!;
-        }
-    }
-
-    private static IEnumerable<string> VersionedDirectories(string root, string pattern)
-    {
-        string[] directories;
-        try
-        {
-            directories = Directory.GetDirectories(root, pattern);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            yield break;
-        }
-
-        foreach (string directory in directories.OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
-            yield return directory;
     }
 
     private static string? FindOnPath(string fileName)

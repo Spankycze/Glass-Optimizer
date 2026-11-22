@@ -37,17 +37,6 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (HasArg(cli, "--launcher-startup-match-smoke"))
-        {
-            try
-            {
-                LogService.Info("regression", LauncherProcessMatcher.RunStartupMatchingSmoke());
-                Environment.Exit(0);
-            }
-            catch (Exception ex) { LogService.Error("LAUNCHER_STARTUP_MATCH_SMOKE_FAIL", ex); Environment.Exit(134); }
-            return true;
-        }
-
         if (HasArg(cli, "--atomic-file-smoke"))
         {
             try

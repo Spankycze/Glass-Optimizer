@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,13 +35,12 @@ public static class SelfDiagnosticsService
         string winAppRuntime = Path.Combine(AppContext.BaseDirectory, "Microsoft.WindowsAppRuntime.dll");
         items.Add(new("Windows App Runtime", File.Exists(winAppRuntime), File.Exists(winAppRuntime) ? "Runtime inicializován" : "Microsoft.WindowsAppRuntime.dll chybí"));
 
-        var scheduleTask = CheckServiceAsync("Schedule", "Task Scheduler", token);
-        var wmiTask = CheckServiceAsync("Winmgmt", "WMI", token);
-        var rpcTask = CheckServiceAsync("RpcSs", "RPC", token);
-        await Task.WhenAll(scheduleTask, wmiTask, rpcTask).ConfigureAwait(false);
-        items.Add(await scheduleTask.ConfigureAwait(false));
-        items.Add(await wmiTask.ConfigureAwait(false));
-        items.Add(await rpcTask.ConfigureAwait(false));
+        token.ThrowIfCancellationRequested();
+        IReadOnlyDictionary<string, ServiceControllerStatus>? services =
+            RustNativeCore.TryGetServiceStatusSnapshot();
+        items.Add(CheckService(services, "Schedule", "Task Scheduler"));
+        items.Add(CheckService(services, "Winmgmt", "WMI"));
+        items.Add(CheckService(services, "RpcSs", "RPC"));
         // Core diagnostics use native Windows and .NET providers. PowerShell is
         // optional and is checked by the PowerShell Center when explicitly used.
         bool nvidia = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "nvapi64.dll"));
@@ -50,19 +48,14 @@ public static class SelfDiagnosticsService
         return new SelfDiagnosticReport(DateTime.UtcNow, items);
     }
 
-    private static Task<SelfDiagnosticItem> CheckServiceAsync(string name, string label, CancellationToken token)
+    private static SelfDiagnosticItem CheckService(
+        IReadOnlyDictionary<string, ServiceControllerStatus>? services, string name, string label)
     {
-        return Task.Run(() =>
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                using var service = new ServiceController(name);
-                var status = service.Status;
-                bool ok = status is ServiceControllerStatus.Running or ServiceControllerStatus.Paused;
-                return new SelfDiagnosticItem(label, ok, status.ToString());
-            }
-            catch (Exception ex) { return new SelfDiagnosticItem(label, false, ex.Message); }
-        }, token);
+        if (services is null)
+            return new SelfDiagnosticItem(label, false, "Stav nelze ověřit");
+        if (!services.TryGetValue(name, out ServiceControllerStatus status))
+            return new SelfDiagnosticItem(label, false, "Služba nenalezena");
+        bool ok = status is ServiceControllerStatus.Running or ServiceControllerStatus.Paused;
+        return new SelfDiagnosticItem(label, ok, status.ToString());
     }
 }

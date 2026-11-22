@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -24,7 +22,6 @@ public sealed record PowerPlanSnapshot(
 
 public static class PowerPlanStateService
 {
-    private static readonly char[] LineSeparators = { '\r', '\n' };
     private sealed record Def(string Id, string Title, string Description, string Group, string Setting, int Recommended);
     private sealed record SchemeIndex(bool Success, string? ActiveGuid, string ActivePlanName, List<string> NamedPlanGuids);
     private static readonly Def[] Definitions =
@@ -114,11 +111,11 @@ public static class PowerPlanStateService
 
         var adaptive = PerformanceProfilesService.GetAdaptivePowerProfile();
         int usb = adaptive.Mobile ? 1 : 0;
-        var schemeIndex = ReadSchemeIndexFromRegistry("Spankyho Performance");
+        var schemeIndex = ReadSchemeIndexNative("Spankyho Performance");
         if (!schemeIndex.Success || string.IsNullOrWhiteSpace(schemeIndex.ActiveGuid)) return false;
 
-        var values = ReadActiveAcValuesFromRegistry(schemeIndex.ActiveGuid);
-        if (values.Count == 0) return false;
+        var values = ReadActiveAcValuesNative(schemeIndex.ActiveGuid);
+        if (values.Count != Definitions.Length) return false;
 
         var states = new List<PowerSettingState>(Definitions.Length);
         foreach (var def in Definitions)
@@ -197,38 +194,18 @@ public static class PowerPlanStateService
         var adaptive = PerformanceProfilesService.GetAdaptivePowerProfile();
         int usb = adaptive.Mobile ? 1 : 0;
 
-        var schemeIndex = ReadSchemeIndexFromRegistry("Spankyho Performance");
+        var schemeIndex = ReadSchemeIndexNative("Spankyho Performance");
         string? activeGuid = schemeIndex.ActiveGuid;
         string activePlanName = schemeIndex.ActivePlanName;
         List<string> named = schemeIndex.NamedPlanGuids;
-        string planSource = schemeIndex.Success ? "registry" : "powercfg";
+        string planSource = schemeIndex.Success ? "native-core" : "unavailable";
 
         if (!schemeIndex.Success)
-        {
-            var list = await ProcessRunner.RunAsync("powercfg.exe", "/list", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-            string listText = list.StdOut + "\n" + list.StdErr;
-            string activeText = listText.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(line => line.Contains('*') && ExtractGuid(line) != null) ?? string.Empty;
-            activeGuid = ExtractGuid(activeText);
+            return new PowerPlanSnapshot(activePlanName, null, null, 0,
+                Definitions.Select(def => new PowerSettingState(def.Id, def.Title, def.Description,
+                    def.Group, def.Setting, null, def.Recommended, "Neznámé", FormatValue(def.Id, def.Recommended))).ToArray());
 
-            if (string.IsNullOrWhiteSpace(activeGuid))
-            {
-                var active = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-                activeText = (active.StdOut + " " + active.StdErr).Trim();
-                activeGuid = ExtractGuid(activeText);
-            }
-
-            named = ParseNamedPlans(listText, "Spankyho Performance");
-            activePlanName = ParsePlanName(activeText, activeGuid, listText);
-        }
-
-        var values = ReadActiveAcValuesFromRegistry(activeGuid);
-        if (values.Count == 0)
-        {
-            var query = await ProcessRunner.RunAsync("powercfg.exe", "/qh SCHEME_CURRENT", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
-            values = ParseAllValues(query.StdOut + "\n" + query.StdErr);
-            planSource += "+qh";
-        }
+        var values = ReadActiveAcValuesNative(activeGuid);
         var states = new List<PowerSettingState>(Definitions.Length);
         foreach (var def in Definitions)
         {
@@ -264,135 +241,38 @@ public static class PowerPlanStateService
         return snapshot;
     }
 
-    private static SchemeIndex ReadSchemeIndexFromRegistry(string targetName)
+    private static SchemeIndex ReadSchemeIndexNative(string targetName)
     {
-        const string root = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
-        try
-        {
-            using var schemes = Registry.LocalMachine.OpenSubKey(root);
-            if (schemes == null)
-                return new SchemeIndex(false, null, "Aktivní power plán", new List<string>());
-
-            string? activeGuid = schemes.GetValue("ActivePowerScheme")?.ToString()?.Trim();
-            if (string.IsNullOrWhiteSpace(activeGuid))
-                return new SchemeIndex(false, null, "Aktivní power plán", new List<string>());
-
-            string activeName = "Aktivní power plán";
-            var named = new List<string>();
-            foreach (string guid in schemes.GetSubKeyNames())
-            {
-                using var plan = schemes.OpenSubKey(guid);
-                string displayName = NormalizeFriendlyName(plan?.GetValue("FriendlyName")?.ToString());
-                if (guid.Equals(activeGuid, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(displayName))
-                    activeName = displayName;
-                if (!string.IsNullOrWhiteSpace(displayName) &&
-                    displayName.Contains(targetName, StringComparison.OrdinalIgnoreCase) &&
-                    !named.Contains(guid, StringComparer.OrdinalIgnoreCase))
-                    named.Add(guid);
-            }
-
-            return new SchemeIndex(true, activeGuid, activeName, named);
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("power", "Power scheme registry index failed", ex);
+        var schemes = RustNativeCore.TryGetPowerSchemeSnapshot();
+        if (schemes is null)
             return new SchemeIndex(false, null, "Aktivní power plán", new List<string>());
-        }
+        var activeSchemes = schemes.Where(x => x.Active).ToArray();
+        if (activeSchemes.Length != 1)
+            return new SchemeIndex(false, null, "Aktivní power plán", new List<string>());
+        var active = activeSchemes[0];
+        var named = schemes.Where(x => x.Name.Contains(targetName, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Guid.ToString("D")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return new SchemeIndex(true, active.Guid.ToString("D"),
+            string.IsNullOrWhiteSpace(active.Name) ? "Aktivní power plán" : active.Name, named);
     }
 
-    private static string NormalizeFriendlyName(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-        string value = raw.Trim();
-        if (value.StartsWith('@'))
-        {
-            int comma = value.LastIndexOf(',');
-            if (comma >= 0 && comma + 1 < value.Length)
-            {
-                string fallback = value[(comma + 1)..].Trim();
-                if (!string.IsNullOrWhiteSpace(fallback)) return fallback;
-            }
-        }
-        return value;
-    }
-
-    private static Dictionary<string, int> ReadActiveAcValuesFromRegistry(string? activeGuid)
+    private static Dictionary<string, int> ReadActiveAcValuesNative(string? activeGuid)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(activeGuid)) return map;
-        const string root = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
+        if (!Guid.TryParse(activeGuid, out Guid scheme) || !RustNativeCore.IsAvailable)
+            return map;
         foreach (var def in Definitions)
         {
-            try
-            {
-                using var key = Registry.LocalMachine.OpenSubKey($@"{root}\{activeGuid}\{def.Group}\{def.Setting}");
-                object? raw = key?.GetValue("ACSettingIndex");
-                if (raw != null) map[NormalizeSetting(def.Setting)] = Convert.ToInt32(raw);
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("power", $"Power registry read failed: {def.Id}", ex);
-            }
+            if (!Guid.TryParse(def.Group, out Guid subgroup) ||
+                !Guid.TryParse(def.Setting, out Guid setting)) continue;
+            if (RustNativeCore.TryReadAcPowerValueIndex(scheme, subgroup, setting, out uint value) &&
+                value <= int.MaxValue)
+                map[NormalizeSetting(def.Setting)] = (int)value;
         }
         return map;
     }
 
-    private static string ParsePlanName(string activeText, string? activeGuid, string listText)
-    {
-        static string? FromLine(string line)
-        {
-            var m = Regex.Match(line ?? string.Empty, @"\(([^()]*)\)\s*\*?\s*$");
-            return m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value) ? m.Groups[1].Value.Trim() : null;
-        }
-        string? direct = FromLine(activeText);
-        if (!string.IsNullOrWhiteSpace(direct)) return direct;
-        if (!string.IsNullOrWhiteSpace(activeGuid))
-        {
-            foreach (string line in (listText ?? string.Empty).Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
-                if (line.Contains(activeGuid, StringComparison.OrdinalIgnoreCase))
-                {
-                    string? name = FromLine(line);
-                    if (!string.IsNullOrWhiteSpace(name)) return name;
-                }
-        }
-        return "Aktivní power plán";
-    }
-
-    private static Dictionary<string, int> ParseAllValues(string text)
-    {
-        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        string? setting = null;
-        foreach (string line in text.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var sg = Regex.Match(line, @"Power Setting GUID:\s*([0-9a-fA-F-]{36})(?:\s+\(([^)]+)\))?", RegexOptions.IgnoreCase);
-            if (sg.Success) { setting = !string.IsNullOrWhiteSpace(sg.Groups[2].Value) ? sg.Groups[2].Value : sg.Groups[1].Value; continue; }
-            if (setting == null) continue;
-            var ac = Regex.Match(line, @"Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)", RegexOptions.IgnoreCase);
-            if (ac.Success && int.TryParse(ac.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, null, out int value)) map[NormalizeSetting(setting)] = value;
-        }
-        return map;
-    }
     private static string NormalizeSetting(string value) => value.Trim().ToUpperInvariant();
-
-    private static string? ExtractGuid(string text)
-    {
-        var m = Regex.Match(text ?? string.Empty,
-            @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-        return m.Success ? m.Value : null;
-    }
-
-    private static List<string> ParseNamedPlans(string text, string name)
-    {
-        var result = new List<string>();
-        foreach (string line in (text ?? string.Empty).Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (!line.Contains(name, StringComparison.OrdinalIgnoreCase)) continue;
-            string? guid = ExtractGuid(line);
-            if (!string.IsNullOrWhiteSpace(guid) && !result.Contains(guid, StringComparer.OrdinalIgnoreCase))
-                result.Add(guid);
-        }
-        return result;
-    }
 
     private static string FormatValue(string id, int? value)
     {

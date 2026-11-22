@@ -82,10 +82,11 @@ internal static partial class NativeNicTuningService
     public static string ReadSummary(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen aktivní síťový adaptér.");
-        string name = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindPrimaryAdapterSnapshot()
+            ?? throw new InvalidOperationException("NativeCore nevrátil aktivní síťový adaptér.");
+        string name = adapter.Name;
         var sb = new StringBuilder();
-        sb.AppendLine(name + " — " + (adapter["InterfaceDescription"]?.ToString() ?? string.Empty));
+        sb.AppendLine(name + " — " + adapter.Description);
         foreach (var prop in ReadAdvancedProperties(name))
             if (ReadbackTargets.Contains(prop.DisplayName, StringComparer.OrdinalIgnoreCase))
                 sb.AppendLine(prop.DisplayName + " = " + prop.DisplayValue);
@@ -101,15 +102,14 @@ internal static partial class NativeNicTuningService
     public static string ReadDetailedSummary(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen aktivní síťový adaptér.");
-        string name = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindPrimaryAdapterSnapshot()
+            ?? throw new InvalidOperationException("NativeCore nevrátil aktivní síťový adaptér.");
+        string name = adapter.Name;
         var sb = new StringBuilder();
         sb.AppendLine("Adapter: " + name);
-        sb.AppendLine("Description: " + (adapter["InterfaceDescription"]?.ToString() ?? string.Empty));
-        long receiveLink = ToLong(adapter["ReceiveLinkSpeed"]);
-        long transmitLink = ToLong(adapter["TransmitLinkSpeed"]);
-        sb.AppendLine("Link: " + FormatLink(Math.Max(receiveLink, transmitLink)));
-        sb.AppendLine("Driver: " + (adapter["DriverVersionString"]?.ToString() ?? string.Empty));
+        sb.AppendLine("Description: " + adapter.Description);
+        sb.AppendLine("Link: " + FormatLink((long)Math.Min(adapter.Speed, (ulong)long.MaxValue)));
+        sb.AppendLine("Driver: NativeCore snapshot");
         sb.AppendLine();
         sb.AppendLine("Advanced properties:");
         foreach (var prop in ReadAdvancedProperties(name))
@@ -127,8 +127,8 @@ internal static partial class NativeNicTuningService
     public static string SetPropertyEnabled(string[] names, bool enabled, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen primární aktivní adaptér.");
-        string adapterName = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen primární aktivní adaptér.");
+        string adapterName = adapter.Name;
         var prop = FindProperty(ReadAdvancedProperties(adapterName), names);
         if (prop == null)
             throw new PlatformNotSupportedException($"Aktivní NIC driver vlastnost '{string.Join(" / ", names)}' nepodporuje.");
@@ -154,8 +154,8 @@ internal static partial class NativeNicTuningService
     public static string SetProperty(string[] names, string value, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen adaptér aktivní trasy.");
-        string adapterName = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen adaptér aktivní trasy.");
+        string adapterName = adapter.Name;
         InvalidateAdvancedPropertyCache();
         var prop = FindProperty(ReadAdvancedProperties(adapterName), names)
             ?? throw new PlatformNotSupportedException("Driver nepodporuje: " + string.Join(" / ", names));
@@ -201,13 +201,13 @@ internal static partial class NativeNicTuningService
     public static string? ReadRealtekGreenEthernetStatus(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter();
+        var adapter = FindPrimaryAdapterSnapshot();
         token.ThrowIfCancellationRequested();
         if (adapter == null ||
-            !string.Equals(adapter["InterfaceDescription"]?.ToString(),
+            !string.Equals(adapter.Value.Description,
                 "Realtek Gaming 2.5GbE Family Controller", StringComparison.OrdinalIgnoreCase))
             return null;
-        string name = adapter["Name"]?.ToString() ?? string.Empty;
+        string name = adapter.Value.Name;
         if (string.IsNullOrWhiteSpace(name)) return null;
         var advancedProperties = ReadAdvancedProperties(name);
         token.ThrowIfCancellationRequested();
@@ -233,10 +233,10 @@ internal static partial class NativeNicTuningService
     public static string DisableRealtekGreenEthernetNoRestart(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter()
+        var adapter = FindConnectedPrimaryAdapter()
             ?? throw new InvalidOperationException("Primární aktivní síťový adaptér není dostupný.");
-        string name = adapter["Name"]?.ToString() ?? string.Empty;
-        string description = adapter["InterfaceDescription"]?.ToString() ?? string.Empty;
+        string name = adapter.Name;
+        string description = adapter.Description;
         if (!string.Equals(description, "Realtek Gaming 2.5GbE Family Controller",
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Green Ethernet lze tímto tlačítkem změnit pouze na ověřené Realtek Gaming 2.5GbE.");
@@ -316,8 +316,8 @@ internal static partial class NativeNicTuningService
     public static NicPropertyOptionState? ReadPropertyOptions(string[] names, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen primární aktivní adaptér.");
-        string adapterName = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen primární aktivní adaptér.");
+        string adapterName = adapter.Name;
         var prop = FindProperty(ReadAdvancedProperties(adapterName), names);
         if (prop == null) return null;
         return new NicPropertyOptionState(
@@ -329,8 +329,8 @@ internal static partial class NativeNicTuningService
     public static string SetRscEnabled(bool enabled, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var adapter = FindPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen adaptér aktivní trasy.");
-        string adapterName = adapter["Name"]?.ToString() ?? string.Empty;
+        var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen adaptér aktivní trasy.");
+        string adapterName = adapter.Name;
         var before = ReadRscState(adapterName);
         if (before.State != ProviderReadState.Supported)
             throw new PlatformNotSupportedException("RSC není tímto driverem/providerem podporováno: " + FormatRscState(before));

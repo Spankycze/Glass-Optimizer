@@ -86,7 +86,6 @@ public sealed partial class MainWindow
         Add(_fixerPageCache != null, "fixer", _fixerDynamicAt);
         Add(_defenderPageCache != null, "defender", _defenderPageCacheAt);
         Add(_debloatPageCache != null, "debloat", _debloatPageCacheAt);
-        Add(_appsPageCache != null, "apps", _appsUiDataAt);
         Add(_startupPageCache != null, "startup", _startupPageCacheAt);
         Add(_aiPageCache != null, "ai", _aiPageCacheAt);
         Add(_updatePageCache != null, "update", _updatePageCacheUsedAt);
@@ -113,7 +112,6 @@ public sealed partial class MainWindow
                 case "fixer": InvalidateFixerPageCache(); break;
                 case "defender": InvalidateDefenderPageCache(includeStaticShell: true); break;
                 case "debloat": InvalidateDebloatPageCache(); break;
-                case "apps": InvalidateAppsPageCache(); break;
                 case "startup": InvalidateStartupPageCache(); break;
                 case "ai": InvalidateAiPageCache(); break;
                 case "update": InvalidateUpdatePageCache(); break;
@@ -131,7 +129,6 @@ public sealed partial class MainWindow
         if (_restorePageCache != null && now - _restorePageCacheUsedAt > TimeSpan.FromMinutes(5)) InvalidateRestorePageCache();
         if (_startupPageCache != null && now - _startupPageCacheAt > TimeSpan.FromSeconds(20)) InvalidateStartupPageCache();
         if (_defenderPageCache != null && now - _defenderPageCacheAt > TimeSpan.FromSeconds(20)) InvalidateDefenderPageCache();
-        if (_appsPageCache != null && now - _appsUiDataAt > TimeSpan.FromSeconds(60)) InvalidateAppsPageCache();
         if (_debloatPageCache != null && now - _debloatPageCacheAt > TimeSpan.FromSeconds(60)) InvalidateDebloatPageCache();
         if (_fixerPageCache != null && now - _fixerDynamicAt > TimeSpan.FromMinutes(5)) InvalidateFixerPageCache();
         if (_aiPageCache != null && now - _aiPageCacheAt > TimeSpan.FromSeconds(60)) InvalidateAiPageCache();
@@ -291,7 +288,6 @@ public sealed partial class MainWindow
         InvalidateUpdatePageCache();
         InvalidateSpicetifyPageCache();
         InvalidateAiPageCache();
-        InvalidateAppsPageCache();
         InvalidateDebloatPageCache();
         InvalidateSettingsPageCache();
         InvalidateSystemPageCache();

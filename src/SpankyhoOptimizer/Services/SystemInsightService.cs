@@ -20,7 +20,7 @@ public sealed record StorageDeviceInsight(
     string Name, string MediaType, string BusType, string Health,
     string Operational, double SizeGb, long WriteCacheBytes,
     string DriverProvider, string DriverVersion, string Firmware,
-    double? TemperatureC, bool TrimEnabled);
+    double? TemperatureC, bool? TrimEnabled);
 
 public sealed record StartupInsight(
     string Id, string Impact, string SignatureStatus, string Signer,
@@ -421,7 +421,7 @@ public static class SystemInsightService
         static string LegacyImpact(string hay, bool enabled)
         {
             if (!enabled) return "Low";
-            string[] high = { "steam", "discord", "teams", "epic", "battle.net", "adobe", "onedrive", "launcher", "updater", "update.exe" };
+            string[] high = { "steam", "teams", "epic", "battle.net", "adobe", "onedrive", "launcher", "updater", "update.exe" };
             string[] medium = { "spotify", "dropbox", "icloud", "java", "razer", "logitech", "corsair", "asus", "armoury" };
             if (high.Any(hay.Contains)) return "High";
             if (medium.Any(hay.Contains)) return "Medium";
@@ -528,7 +528,7 @@ public static class SystemInsightService
     }
 
     private static readonly string[] StartupHighImpactTokens =
-        ["steam", "discord", "teams", "epic", "battle.net", "adobe", "onedrive", "launcher", "updater", "update.exe"];
+        ["steam", "teams", "epic", "battle.net", "adobe", "onedrive", "launcher", "updater", "update.exe"];
     private static readonly string[] StartupMediumImpactTokens =
         ["spotify", "dropbox", "icloud", "java", "razer", "logitech", "corsair", "asus", "armoury"];
 

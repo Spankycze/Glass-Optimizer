@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography.X509Certificates;
 using System.Runtime.InteropServices;
@@ -21,37 +20,16 @@ public static partial class NativeSystemProbeService
     {
         Interlocked.Increment(ref _storageTemperatureFreshLoadCount);
         var map = new Dictionary<uint, double?>();
-        ManagementScope? scope = null;
         try
         {
-            lock (StorageScopeLock)
+            var disks = RustNativeCore.TryGetPhysicalDiskSnapshot();
+            if (disks is null)
+                throw new InvalidOperationException("Native disk temperature snapshot unavailable.");
+            foreach (var disk in disks)
             {
-                scope = _storageReliabilityScope;
-                if (scope == null || !scope.IsConnected)
-                {
-                    scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
-                    scope.Connect();
-                    _storageReliabilityScope = scope;
-                }
+                if (disk.Temperature is > 0 and < 200)
+                    map[disk.Index] = disk.Temperature;
             }
-
-            using var q = new ManagementObjectSearcher(
-                scope,
-                new ObjectQuery("SELECT DeviceId,Temperature FROM MSFT_StorageReliabilityCounter"),
-                QueryOptions());
-
-            var results = q.Get();
-            WmiEnumerationScope.ForEach<ManagementObject>(results, results,
-                CancellationToken.None, counter =>
-            {
-                if (counter["DeviceId"] is null) return;
-                if (!uint.TryParse(counter["DeviceId"]?.ToString(), out uint deviceId)) return;
-                double? temp = counter["Temperature"] is null
-                    ? null
-                    : Convert.ToDouble(counter["Temperature"]);
-                map[deviceId] = temp;
-            });
-
             if (generation == Volatile.Read(ref _storageTemperatureGeneration))
             {
                 var samples = new DiskTemperatureSample[map.Count];
@@ -65,11 +43,6 @@ public static partial class NativeSystemProbeService
         }
         catch (Exception ex)
         {
-            lock (StorageScopeLock)
-            {
-                if (ReferenceEquals(_storageReliabilityScope, scope))
-                    _storageReliabilityScope = null;
-            }
             LogService.Error("storage", "Storage temperature probe failed", ex);
         }
         return map;
@@ -162,27 +135,15 @@ public static partial class NativeSystemProbeService
         }
 
         var map = new Dictionary<string, (string Provider, string Version)>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            using var q = new ManagementObjectSearcher(
-                GetStorageDriverScope(),
-                new ObjectQuery("SELECT DeviceID,DriverProviderName,DriverVersion FROM Win32_PnPSignedDriver WHERE DeviceClass='DISKDRIVE'"),
-                QueryOptions());
-            var results = q.Get();
-            WmiEnumerationScope.ForEach<ManagementObject>(results, results,
-                CancellationToken.None, x =>
-            {
-                string deviceId = x["DeviceID"]?.ToString() ?? string.Empty;
-                if (deviceId.Length > 0)
-                    map[deviceId] = (
-                        x["DriverProviderName"]?.ToString() ?? string.Empty,
-                        x["DriverVersion"]?.ToString() ?? string.Empty);
-            });
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("storage", "Disk driver metadata probe failed", ex);
-        }
+        var nativeDrivers = RustNativeCore.TryGetDeviceInventory("DiskDrive")
+            ?? RustNativeCore.TryGetDriverInventory();
+        if (nativeDrivers is null)
+            LogService.Error("storage", "Disk driver metadata unavailable: NativeCore inventory failed closed.");
+        else
+            foreach (var driver in nativeDrivers)
+                if (string.Equals(driver.DeviceClass, "DiskDrive", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(driver.DeviceId))
+                    map[driver.DeviceId] = (driver.Provider, driver.Version);
 
         if (map.Count > 0)
         {
@@ -198,82 +159,24 @@ public static partial class NativeSystemProbeService
         }
         return map;
     }
-    internal static bool ReadTrimStateCached() => ReadTrimState();
+    internal static bool ReadTrimStateCached() =>
+        ReadTrimState() ?? throw new InvalidOperationException("Stav TRIM není dostupný z NativeCore.");
 
-    private static bool ReadTrimState()
+    private static bool? ReadTrimState()
     {
-        lock (ProbeCacheLock) if (_trimCacheAt != default && DateTime.UtcNow - _trimCacheAt < TimeSpan.FromMinutes(5)) return _trimCache;
+        if (RustNativeCore.TryReadNtfsTrimState(out bool enabled))
+        {
+            PersistentHardwareCacheService.WriteMachineStable(PersistentTrimKey, new TrimPersistentState(enabled));
+            return enabled;
+        }
 
+        // HKLM\...\FileSystem is administrator-readable only, so an unelevated probe keeps the
+        // last machine-stable value written by an elevated read instead of inventing a state.
         if (PersistentHardwareCacheService.TryReadMachineStable<TrimPersistentState>(
-                PersistentTrimKey, PersistentTrimTtl, out var persisted) &&
-            persisted != null)
-        {
-            lock (ProbeCacheLock) { _trimCache = persisted.Enabled; _trimCacheAt = DateTime.UtcNow; }
-            LogService.Info("performance", $"STORAGE_TRIM_PERSISTENT_HIT enabled={persisted.Enabled}");
+                PersistentTrimKey, PersistentTrimTtl, out TrimPersistentState? persisted) && persisted is not null)
             return persisted.Enabled;
-        }
 
-        try
-        {
-            using (RegistryKey? fileSystem = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem"))
-            {
-                object? raw = fileSystem?.GetValue("NtfsDisableDeleteNotify");
-                if (raw != null)
-                {
-                    bool registryValue = Convert.ToInt32(raw) == 0;
-                    lock (ProbeCacheLock) { _trimCache = registryValue; _trimCacheAt = DateTime.UtcNow; }
-                    PersistentHardwareCacheService.WriteMachineStable(PersistentTrimKey, new TrimPersistentState(registryValue));
-                    return registryValue;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            LogService.Info("storage", "TRIM registry fast-path unavailable: " + ex.Message);
-        }
-
-        try
-        {
-            using var p = new System.Diagnostics.Process
-            {
-                StartInfo = new System.Diagnostics.ProcessStartInfo("fsutil.exe", "behavior query DisableDeleteNotify")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                }
-            };
-            var outputBuffer = new StringBuilder();
-            p.OutputDataReceived += (_, e) => { if (e.Data != null) lock (outputBuffer) outputBuffer.AppendLine(e.Data); };
-            // Drain stderr even when not used, to avoid blocking the child process.
-            p.ErrorDataReceived += (_, _) => { };
-            if (!p.Start())
-            {
-                LogService.Error("storage", "TRIM state probe failed to start fsutil.exe");
-                return false;
-            }
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-            if (!p.WaitForExit(3000))
-            {
-                try { p.Kill(true); } catch { }
-                LogService.Error("storage", "TRIM state probe timed out", new System.TimeoutException("fsutil.exe behavior query DisableDeleteNotify exceeded 3 seconds."));
-                return false;
-            }
-            p.WaitForExit(); // flush pending async output events after exit
-            string output;
-            lock (outputBuffer) output = outputBuffer.ToString();
-            bool value = p.ExitCode == 0 && output.Contains("= 0", StringComparison.OrdinalIgnoreCase);
-            lock (ProbeCacheLock) { _trimCache = value; _trimCacheAt = DateTime.UtcNow; }
-            PersistentHardwareCacheService.WriteMachineStable(PersistentTrimKey, new TrimPersistentState(value));
-            return value;
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("storage", "TRIM state probe failed", ex);
-            return false;
-        }
+        return null;
     }
 
     public static (string Status, string Signer) ReadSignature(string path)
@@ -305,7 +208,9 @@ public static partial class NativeSystemProbeService
             reboot = cbs != null || wu != null;
         long rebootMs = sw.ElapsedMilliseconds - pauseMs;
 
-        string services = string.Join("; ", new[] { "wuauserv", "bits", "cryptsvc", "usosvc" }.Select(ServiceState));
+        IReadOnlyDictionary<string, string> serviceStates = ReadWindowsUpdateServiceStates();
+        string services = string.Join("; ", new[] { "wuauserv", "bits", "cryptsvc", "usosvc" }
+            .Select(name => ServiceState(name, serviceStates)));
         long servicesMs = sw.ElapsedMilliseconds - pauseMs - rebootMs;
 
         var errors = ReadWindowsUpdateErrors();
@@ -326,10 +231,23 @@ public static partial class NativeSystemProbeService
         catch { return null; }
     }
 
-    private static string ServiceState(string name)
+    private static string ServiceState(string name, IReadOnlyDictionary<string, string> states)
     {
-        try { using var s = new ServiceController(name); return name + "=" + s.Status; }
-        catch { return name + "=Unknown"; }
+        return name + "=" + states.GetValueOrDefault(name, "Unknown");
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadWindowsUpdateServiceStates()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, ServiceControllerStatus>? snapshot =
+            RustNativeCore.TryGetServiceStatusSnapshot();
+        if (snapshot is null)
+            return result;
+
+        foreach (string name in new[] { "wuauserv", "bits", "cryptsvc", "usosvc" })
+            if (snapshot.TryGetValue(name, out ServiceControllerStatus state))
+                result[name] = state.ToString();
+        return result;
     }
 
     private static (int Count, string LastError) ReadWindowsUpdateErrors()
@@ -372,6 +290,7 @@ public static partial class NativeSystemProbeService
         finally { if (session != null && System.Runtime.InteropServices.Marshal.IsComObject(session)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(session); }
         return list;
     }
+
     private static string SafeDynamic(dynamic value, string member)
     {
         try
@@ -389,6 +308,13 @@ public static partial class NativeSystemProbeService
 
     private static bool VerifyAuthenticode(string path)
     {
+        // Native first; -1 and -2 mean wintrust gave no verdict, so the managed
+        // P/Invoke below still decides and a file is never called unsigned
+        // because the native layer was missing.
+        int verdict = RustNativeCore.TryProbeFileSigned(path);
+        if (verdict == 1) return true;
+        if (verdict == 0) return false;
+
         IntPtr filePtr = IntPtr.Zero;
         try
         {
@@ -451,39 +377,4 @@ public static partial class NativeSystemProbeService
         public uint dwUIContext;
     }
 
-    private static ManagementScope GetStorageDiskScope()
-    {
-        lock (StorageDiskScopeLock)
-        {
-            if (_storageDiskScope == null || !_storageDiskScope.IsConnected)
-            {
-                _storageDiskScope = new ManagementScope(@"\\.\root\CIMV2");
-                _storageDiskScope.Connect();
-            }
-            return _storageDiskScope;
-        }
-    }
-
-    private static ManagementScope GetStorageDriverScope()
-    {
-        lock (StorageDriverScopeLock)
-        {
-            if (_storageDriverScope == null || !_storageDriverScope.IsConnected)
-            {
-                _storageDriverScope = new ManagementScope(@"\\.\root\CIMV2");
-                _storageDriverScope.Connect();
-            }
-            return _storageDriverScope;
-        }
-    }
-
-    private static System.Management.EnumerationOptions QueryOptions() => new()
-    {
-        Timeout = TimeSpan.FromSeconds(2),
-        ReturnImmediately = false,
-        Rewindable = false
-    };
-
-    private static string Wql(string s) => "'" + s.Replace("'", "''") + "'";
-    private static double ToDouble(object? x) { try { return Convert.ToDouble(x ?? 0); } catch { return 0; } }
 }

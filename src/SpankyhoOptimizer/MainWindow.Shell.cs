@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         ("Přehled","overview"),("Systémové tweaky","system"),("Power Plan","power"),
         ("Internet / Síť","network"),("GPU / Display","gpu"),("Úložiště / NVMe","storage"),
         ("USB / HID","usb"),("Ventilátory","lianli"),("Po spuštění","startup"),("UI / Explorer","ui"),("Personalizace","themes"),("Windows Update","update"),
-        ("Spotify / Spicetify","spicetify"),("Programy / Launchery","apps"),("Soukromí","privacy"),("AI Debloater","ai"),("AI System Runtime","ai-runtime"),
+        ("Spotify / Spicetify","spicetify"),("Soukromí","privacy"),("AI Debloater","ai"),("AI System Runtime","ai-runtime"),
         ("Defender","defender"),("Debloater","debloat"),("Fixer","fixer"),("Nastavení","settings")
     };
 

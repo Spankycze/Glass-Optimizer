@@ -41,9 +41,9 @@ public static partial class WindowsModernizerService
     public static async Task<string> AnalyzeFixedDrivesAsync(CancellationToken token)
     {
         var sb = new StringBuilder();
-        foreach (var d in DriveInfo.GetDrives().Where(d=>d.IsReady && d.DriveType==DriveType.Fixed))
+        foreach (string root in RustNativeCore.TryGetFixedDriveRoots() ?? Array.Empty<string>())
         {
-            string letter=d.Name.TrimEnd('\\');
+            string letter = root.TrimEnd('\\');
             var r=await RunAsync("defrag.exe", $"{letter} /A /U /V", token, true);
             sb.Append(letter).Append(": ").Append(r.ExitCode==0?"OK":"check").Append(" | ");
         }
@@ -56,9 +56,9 @@ public static partial class WindowsModernizerService
             return await WorkerClientService.RunAsync<string>("modernizer-retrim", timeout: TimeSpan.FromMinutes(15), token: token).ConfigureAwait(false);
 
         var sb = new StringBuilder();
-        foreach (var d in DriveInfo.GetDrives().Where(d=>d.IsReady && d.DriveType==DriveType.Fixed))
+        foreach (string root in RustNativeCore.TryGetFixedDriveRoots() ?? Array.Empty<string>())
         {
-            string letter=d.Name.TrimEnd('\\');
+            string letter = root.TrimEnd('\\');
             var r=await RunAsync("defrag.exe", $"{letter} /L /U /V", token, true);
             sb.Append(letter).Append(": ").Append(r.ExitCode==0?"Retrim OK":"check").Append(" | ");
         }
@@ -134,50 +134,27 @@ public static partial class WindowsModernizerService
     public static async Task<string> RunPostLoginAuditAsync(int seconds, CancellationToken token)
     {
         seconds = Math.Clamp(seconds, 10, 300);
-        // Both native process snapshots must be released in full, including
-        // when the audit is cancelled or a process exits while being inspected.
-        var before = ProcessSnapshotCleanup.Inspect(Process.GetProcesses, processes =>
-        {
-            var cpu = new Dictionary<int, double>(processes.Length);
-            foreach (Process process in processes)
-            {
-                token.ThrowIfCancellationRequested();
-                try { cpu[process.Id] = SafeCpu(process); }
-                catch (InvalidOperationException) { /* Exited during snapshot. */ }
-            }
-            return cpu;
-        });
+        token.ThrowIfCancellationRequested();
+        var beforeSnapshot = RustNativeCore.TryGetProcessUsageSnapshot()
+            ?? throw new InvalidOperationException("NativeCore process usage snapshot is unavailable.");
+        var before = beforeSnapshot.ToDictionary(x => x.Id, x => x.CpuTicks / 10_000_000d);
         await Task.Delay(TimeSpan.FromSeconds(seconds), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var afterSnapshot = RustNativeCore.TryGetProcessUsageSnapshot()
+            ?? throw new InvalidOperationException("NativeCore process usage snapshot is unavailable.");
         var rows = new List<(string Name,double Cpu,long Private)>();
-        ProcessSnapshotCleanup.Inspect(Process.GetProcesses, processes =>
+        foreach (var process in afterSnapshot)
         {
-            foreach (Process process in processes)
-            {
-                token.ThrowIfCancellationRequested();
-                try
-                {
-                    double now = SafeCpu(process);
-                    if (!before.TryGetValue(process.Id, out double old)) continue;
-                    double delta = Math.Max(0, now - old);
-                    if (delta < 0.05) continue;
-                    long priv = 0; try { priv = process.PrivateMemorySize64; } catch { }
-                    rows.Add((process.ProcessName, delta, priv));
-                }
-                catch (InvalidOperationException) { /* Process exited. */ }
-                catch (System.ComponentModel.Win32Exception) { /* Protected process. */ }
-            }
-            return 0;
-        });
+            token.ThrowIfCancellationRequested();
+            if (!before.TryGetValue(process.Id, out double old)) continue;
+            double delta = Math.Max(0, process.CpuTicks / 10_000_000d - old);
+            if (delta < 0.05) continue;
+            rows.Add((process.Name, delta, process.PrivateBytes));
+        }
         var top = rows.OrderByDescending(x => x.Cpu).Take(5)
             .Select(x => $"{x.Name} {x.Cpu:0.0}s/{x.Private/1048576d:0}MB");
         return string.Join(" • ", top);
     }
-
-    private static double SafeCpu(Process p)
-    {
-        try { return p.TotalProcessorTime.TotalSeconds; } catch { return 0; }
-    }
-
 
     private static bool UiBaselineMatches()
     {
@@ -317,6 +294,7 @@ public static partial class WindowsModernizerService
         }
         catch { return null; }
     }
+
     // One vendor task toggle used to cost one schtasks process, and a single
     // restore issues two of them. The scheduler property behind /Change is one COM
     // write, so it goes first; the read-back is the same TaskCache file the app

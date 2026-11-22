@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace SpankyhoOptimizer.Services;
@@ -28,46 +25,23 @@ internal static class BackgroundProcessSnapshotService
         token.ThrowIfCancellationRequested();
         if (wanted.Count == 0)
             return new Dictionary<string, BackgroundProcessStats>(StringComparer.OrdinalIgnoreCase);
-        var metrics = new Dictionary<string, BackgroundProcessStats>(wanted.Count, StringComparer.OrdinalIgnoreCase);
-        Process[] processes = Process.GetProcesses();
-        try
+        IReadOnlyList<(string Name, int Count, long WorkingSetBytes, double CpuSeconds)>? native =
+            RustNativeCore.TryGetNamedProcessAggregate(wanted, readResourceCounters);
+        if (native != null)
         {
-            foreach (Process process in processes)
+            var nativeMetrics = new Dictionary<string, BackgroundProcessStats>(wanted.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var process in native)
             {
                 token.ThrowIfCancellationRequested();
-                try
-                {
-                    string name = process.ProcessName;
-                    if (!wanted.Contains(name)) continue;
-                    long ws = 0;
-                    double cpuSeconds = 0;
-                    if (readResourceCounters)
-                    {
-                        try
-                        {
-                            ws = Math.Max(0, process.WorkingSet64);
-                            cpuSeconds = Math.Max(0, process.TotalProcessorTime.TotalSeconds);
-                        }
-                        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
-                        {
-                            // Still count a matching process if its protected counters cannot be read.
-                        }
-                    }
-                    Add(metrics, name, ws, cpuSeconds);
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-                {
-                    // Processes may exit between enumeration and reading their names.
-                }
+                nativeMetrics[process.Name] = new BackgroundProcessStats(
+                    process.Count, readResourceCounters ? process.WorkingSetBytes : 0,
+                    readResourceCounters ? process.CpuSeconds : 0);
             }
+            return nativeMetrics;
         }
-        finally
-        {
-            // A single native Dispose failure must not prevent releasing the
-            // remaining process handles acquired in the same snapshot.
-            ProcessSnapshotCleanup.DisposeAll(processes);
-        }
-        return metrics;
+        token.ThrowIfCancellationRequested();
+        throw new InvalidOperationException(
+            "NativeCore process aggregate is unavailable; background activity inventory failed closed.");
     }
 
     internal static IReadOnlySet<string> PrepareNames(IReadOnlyCollection<string> names) =>
@@ -75,17 +49,4 @@ internal static class BackgroundProcessSnapshotService
             ? ready
             : new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
 
-    internal static void Add(Dictionary<string, BackgroundProcessStats> metrics,
-        string name, long workingSetBytes, double cpuSeconds)
-    {
-        // A matching process previously hashed its name twice (lookup then
-        // indexed replacement). The per-capture dictionary is exclusively
-        // owned here; one mutable value-ref avoids the redundant lookup.
-        ref BackgroundProcessStats slot = ref CollectionsMarshal.GetValueRefOrAddDefault(
-            metrics, name, out _);
-        slot = new BackgroundProcessStats(
-            slot.Count + 1,
-            slot.WorkingSetBytes + Math.Max(0, workingSetBytes),
-            slot.CpuSeconds + Math.Max(0, cpuSeconds));
-    }
 }

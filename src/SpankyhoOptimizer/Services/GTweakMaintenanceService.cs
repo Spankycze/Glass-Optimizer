@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,8 +14,9 @@ internal static class GTweakMaintenanceService
     {
         string? root = Path.GetPathRoot(Path.GetFullPath(path));
         if (string.IsNullOrWhiteSpace(root)) return false;
-        var drive = DriveInfo.GetDrives().FirstOrDefault(d => d.IsReady && d.Name.Equals(root, StringComparison.OrdinalIgnoreCase));
-        return drive?.DriveFormat.Equals("NTFS", StringComparison.OrdinalIgnoreCase) == true;
+        var native = RustNativeCore.TryGetFixedVolumeMetadata()?.FirstOrDefault(x =>
+            x.Name.Equals(root, StringComparison.OrdinalIgnoreCase));
+        return native is { } volume && volume.FileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase);
     }
 
     public static async Task<ProcessResult> SetNtfsCompressionAsync(string path, bool compress, CancellationToken token)
@@ -98,26 +100,53 @@ internal static class GTweakMaintenanceService
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 token.ThrowIfCancellationRequested();
-                await ProcessSnapshotCleanup.InspectAsync(
-                    () => Process.GetProcessesByName("explorer"),
-                    async processes =>
+                IReadOnlySet<string> explorerName = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer" };
+                IReadOnlyList<(string Name, int Id)>? nativeExplorers =
+                    RustNativeCore.TryGetNamedProcessIds(explorerName);
+                if (nativeExplorers is not null)
+                {
+                    foreach (var candidate in nativeExplorers)
                     {
-                        foreach (Process process in processes)
+                        token.ThrowIfCancellationRequested();
+                        try
                         {
-                            token.ThrowIfCancellationRequested();
-                            try
-                            {
-                                process.Kill();
-                                explorerStopped = true;
-                                using var exitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                                exitCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
-                                try { await process.WaitForExitAsync(exitCts.Token).ConfigureAwait(false); }
-                                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
-                            }
-                            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                            catch { }
+                            using Process process = Process.GetProcessById(candidate.Id);
+                            if (!string.Equals(process.ProcessName, candidate.Name, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            process.Kill();
+                            explorerStopped = true;
+                            using var exitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            exitCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+                            try { await process.WaitForExitAsync(exitCts.Token).ConfigureAwait(false); }
+                            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
                         }
-                    }).ConfigureAwait(false);
+                        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                        catch { }
+                    }
+                }
+                else
+                {
+                    await ProcessSnapshotCleanup.InspectAsync(
+                        () => Process.GetProcessesByName("explorer"),
+                        async processes =>
+                        {
+                            foreach (Process process in processes)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                try
+                                {
+                                    process.Kill();
+                                    explorerStopped = true;
+                                    using var exitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                                    exitCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+                                    try { await process.WaitForExitAsync(exitCts.Token).ConfigureAwait(false); }
+                                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                                }
+                                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                                catch { }
+                            }
+                        }).ConfigureAwait(false);
+                }
 
             await Task.Delay(120, token);
             await Task.Run(() =>
@@ -153,8 +182,13 @@ internal static class GTweakMaintenanceService
                 // Do not kill Explorer again: start it only if it is still absent.
                 try
                 {
-                    bool running = ProcessSnapshotCleanup.Inspect(
-                        () => Process.GetProcessesByName("explorer"), processes => processes.Length > 0);
+                    var explorerPresence = RustNativeCore.TryGetNamedProcessAggregate(
+                        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer" },
+                        includeCounters: false);
+                    bool running = explorerPresence is not null
+                        ? explorerPresence.Any(process => process.Count > 0)
+                        : ProcessSnapshotCleanup.Inspect(
+                            () => Process.GetProcessesByName("explorer"), processes => processes.Length > 0);
                     if (!running)
                     {
                         using Process? restored = Process.Start(new ProcessStartInfo("explorer.exe")

@@ -405,14 +405,17 @@ exit /b 0
     // prefix, appended command, changed parameter, or other encoding.
     internal const int GuardScriptMaxBytes = 64 * 1024;
 
-    internal static bool IsExpectedGuardScriptContent(ReadOnlySpan<byte> actual)
-    {
-        string script = BuildGuardScript().Replace("\r\n", "\n");
-        byte[] lf = Encoding.UTF8.GetBytes(script);
-        if (actual.SequenceEqual(lf)) return true;
-        byte[] crlf = Encoding.UTF8.GetBytes(script.Replace("\n", "\r\n"));
-        return actual.SequenceEqual(crlf);
-    }
+    // The script ships as a literal, so its two accepted encodings are constant.
+    // Building and re-encoding ~7 KB on every guard check (several per EnsureAsync
+    // and once per scheduled run) only produced garbage.
+    private static readonly byte[] GuardScriptLfBytes = ToGuardScriptBytes("\n");
+    private static readonly byte[] GuardScriptCrlfBytes = ToGuardScriptBytes("\r\n");
+
+    private static byte[] ToGuardScriptBytes(string newLine) =>
+        Encoding.UTF8.GetBytes(BuildGuardScript().Replace("\r\n", "\n").Replace("\n", newLine));
+
+    internal static bool IsExpectedGuardScriptContent(ReadOnlySpan<byte> actual) =>
+        actual.SequenceEqual(GuardScriptLfBytes) || actual.SequenceEqual(GuardScriptCrlfBytes);
 
     internal static void EnsureGuardScriptContentMayBeRun(byte[]? actual)
     {

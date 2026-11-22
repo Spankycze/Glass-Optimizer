@@ -53,9 +53,7 @@ public sealed partial class AiSystemResourceManagerService
         {
             // Never reinterpret a corrupt/unreadable previous owner snapshot
             // as an empty first-install state. Keep its original file intact.
-            // Independently owned process priorities may still be restored.
             _quietLoadSamples.Clear();
-            _processPriority.Tick(false, null, AiWorkloadClass.Unknown, now);
             WriteHealth(config, loadPercent, false, realIdle);
             return;
         }
@@ -170,38 +168,16 @@ public sealed partial class AiSystemResourceManagerService
         else if (_lastError.StartsWith("Windows Search task: ", StringComparison.Ordinal))
             _lastError = string.Empty;
 
-        // One immutable agent telemetry epoch is shared by the foreground
-        // response A/B/A admission and the subsequent service/task/driver
-        // quiet-window gates, including recovery and RAM readback.
+        // One immutable agent telemetry epoch is shared by the
+        // service/task/driver quiet-window gates, including recovery and RAM
+        // readback.
         AiSystemSmoothnessHealth? smoothnessSnapshot =
             AiSystemSmoothnessGuardService.ReadAgentSnapshot(now);
-        // Independent per-process evidence; no user-selectable Gaming/Work/
-        // Stream profile or background process table. Reuses existing
-        // adaptive workload + cached smoothness telemetry and restores on OFF.
-        bool aiProcessSchedulingAllowed =
-            AiMaintenancePowerTelemetryPolicy.MayScheduleProcessTrial(
-                powerTelemetryComparable,
-                cpuEvidenceAvailable && config.Enabled && config.SelfOptimizationEnabled &&
-                config.AutomaticProcessPriorityEnabled && !_recoverInterruptedTrials && !AiPerformanceExperimentCoordinator.IsActive);
-        // No native GUI ping when none of the five allowlisted background
-        // processes can qualify. Keep collecting during an owned or restored
-        // A/B/A phase even when the candidate entered its cooldown.
-        // Passing false also invalidates a previous pending WM_NULL result;
-        // it never touches the user's foreground window.
-        bool responseNeeded = _processPriority.NeedsForegroundResponse(
-            aiProcessSchedulingAllowed, powerStatus, workload, now, smoothnessSnapshot);
-        _foregroundResponse.QueueIfDue(responseNeeded,
-            powerStatus, workload, now);
-        _processPriority.Tick(aiProcessSchedulingAllowed,
-            powerStatus, workload, now, _foregroundResponse.ReadCurrent(), smoothnessSnapshot);
-
-        // Foreground process A/B/A scheduling runs BEFORE expensive
-        // Task Scheduler COM and full Windows inventory work on this tick.
-        // Defer the read-only inventory during actual gaming or pressure;
-        // the last completed inventory remains valid for display.
+        // Expensive Task Scheduler COM and full Windows inventory work stays
+        // behind the pressure gate; the last completed inventory remains
+        // valid for display.
         bool inventoryPressure = gameActive ||
             smoothnessSnapshot is { State: not "Normal" } ||
-            _processPriority.IsMeasurementInFlight ||
             AiPerformanceExperimentCoordinator.IsActive;
         await _fullInventory.TickAsync(config.Enabled, inventoryPressure, token)
             .ConfigureAwait(false);
@@ -281,7 +257,6 @@ public sealed partial class AiSystemResourceManagerService
             config.Enabled && config.SelfOptimizationEnabled &&
             !_recoverInterruptedTrials && !gameActive &&
             !AiPerformanceExperimentCoordinator.IsActive &&
-            !_processPriority.IsMeasurementInFlight &&
             smoothnessSnapshot is {
                 State: "Normal", GameActive: false,
                 CpuLoadPercent: >= 0 and <= 65,
@@ -476,7 +451,7 @@ public sealed partial class AiSystemResourceManagerService
                 AiMaintenanceSchedulingPolicy.ActiveObservation(
                     config.Enabled, powerTelemetryComparable, gameActive,
                     loadPercent,
-                    AiAutomaticPriorityTrialPolicy.CanStartProbeBaseline(
+                    AiSystemSmoothnessGuardService.CanStartProbeBaseline(
                         smoothnessSnapshot, now));
             bool allowActiveObservation = observation.Allowed;
 

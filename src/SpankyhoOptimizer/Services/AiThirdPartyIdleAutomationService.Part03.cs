@@ -29,11 +29,9 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         if (!enabled || (!canOptimizeNow && !allowInactiveAppObservation) || gameActive)
         {
             _absentSince.Clear();
-            _steamPreStopSamples.Clear();
             _lastObservationUtc = default;
         }
-        else if (_absentSince.Count != 0 || _steamPreStopSamples.Count != 0 ||
-                 _owned.Count != 0)
+        else if (_absentSince.Count != 0 || _owned.Count != 0)
         {
             // Only metadata is read on unchanged profiles. Skip the extra
             // check when nothing is being observed or recovered.
@@ -42,21 +40,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         if (!_journalHealthy &&
             !AiThirdPartyIdlePolicy.MayRetryJournalRead(_lastJournalErrorUtc, now))
             return;
-        // The startup lane may observe Steam even with service management
-        // turned OFF. Its hour of absent-process evidence must NOT be reused
-        // to stop Steam Client Service immediately after services are enabled.
-        // Start a fresh service-eligible window at each service-switch change;
-        // do not discard other applications' independent startup evidence.
-        if (_lastServicesEnabled != config.ServicesEnabled)
-        {
-            _absentSince.Remove("steam");
-            _steamPreStopSamples.Clear();
-        }
-        // The optional Firefox task has its own idle clock. Switching task
-        // automation off/on invalidates earlier absence evidence, including
-        // when the disabled tick skipped native inventories entirely.
-        if (_lastTasksEnabled != config.ScheduledTasksEnabled)
-            _absentSince.Remove("firefox");
         // Changes to global AI/service/task switches must not be delayed
         // by the normal 3-minute idle inventory throttle.
         bool configurationChanged =
@@ -191,15 +174,10 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             if (!mayObserveAny)
             {
                 _absentSince.Clear();
-                _steamPreStopSamples.Clear();
                 _lastObservationUtc = default;
             }
             else if (!mayIntroduceAtScan)
             {
-                // An app-specific startup absence hour must never be
-                // recycled as Steam SERVICE idle evidence.
-                _absentSince.Remove("steam");
-                _steamPreStopSamples.Clear();
             }
             // An unowned, reference-free AI has nothing to recover while
             // a game is active or the machine is not in a quiet window.
@@ -289,7 +267,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 // Discard historical credits so a future repaired profile
                 // must observe a fresh quiet period before any new change.
                 _absentSince.Clear();
-                _steamPreStopSamples.Clear();
                 _lastObservationUtc = default;
             }
             // Fixed AI inventory order has a prebuilt static key index.
@@ -300,42 +277,11 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 AiThirdPartyIdlePolicy.MayObserveReference(
                     enabled, config.ServicesEnabled, trustedPreferences),
                 canOptimizeNow && !gameActive,
-                observed.TryGetValue("steam", out var observedSteam) &&
-                observedSteam.ProcessCount == 0, telemetry, token).ConfigureAwait(false);
-            // Firefox browser-agent task is a narrowly scoped optional task.
-            // It has no startup preference entry in the background app list.
-            bool shouldReadFirefoxPresence =
-                AiThirdPartyIdlePolicy.NeedsFirefoxPresence(
-                    enabled,
-                    ownedPresence.HasFirefoxTask,
-                    AiThirdPartyIdlePolicy.MayIntroduceChange(
-                        enabled, canOptimizeNow, gameActive, _owned.Count,
-                        ownedPresence.HasService,
-                        _references.Count != 0),
-                    config.ScheduledTasksEnabled, trustedPreferences);
-            if (shouldReadFirefoxPresence)
-                Interlocked.Increment(ref _perfFirefoxScans);
-            else
-                Interlocked.Increment(ref _perfFirefoxSkips);
-            // Read the Firefox presence bit from the ALREADY captured
-            // single AI process-table snapshot. Keep the independent
-            // immediate prewrite recheck below before any task mutation.
-            // Missing process telemetry is UNKNOWN, not proof of absence.
-            // The existing pre-write recheck remains mandatory, but cannot
-            // make a stale hour-long idle clock trustworthy retroactively.
-            BackgroundActivityState firefoxPresence = null!;
-            bool firefoxPresenceKnown = shouldReadFirefoxPresence &&
-                observed.TryGetValue("firefox", out firefoxPresence);
-            bool firefoxRunning = firefoxPresenceKnown &&
-                firefoxPresence.ProcessCount > 0;
-
+                telemetry, token).ConfigureAwait(false);
             bool Activity(string app) =>
-                app.Equals("firefox", StringComparison.OrdinalIgnoreCase)
-                    ? AiThirdPartyIdlePolicy.OwnedPresenceRequiresRestore(
-                        firefoxPresenceKnown, firefoxRunning)
-                    : !observed.TryGetValue(app, out var state) ||
-                      AiThirdPartyIdlePolicy.OwnedPresenceRequiresRestore(
-                          true, state.ProcessCount > 0);
+                !observed.TryGetValue(app, out var state) ||
+                AiThirdPartyIdlePolicy.OwnedPresenceRequiresRestore(
+                    true, state.ProcessCount > 0);
 
             // Always restore before discovering anything new. An owned entry
             // remains in the journal if the original state cannot be restored.
@@ -357,9 +303,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 // after the shared inventory was sampled.
                 bool appActive = Activity(owner.AppKey) ||
                     (withinHold && BackgroundActivityService.IsRunningForAi(owner.AppKey));
-                // Firefox's optional task is intentionally presence-only:
-                // its snapshot preference is always Unknown, so consult
-                // the trusted feature profile for ALL owned kinds.
                 bool userKeepsApp = trustedPreferences &&
                     profile!.Keeps("bg:" + owner.AppKey + ":keep");
                 bool noGainRollback = enabled && owner.Kind == "service" &&
@@ -461,12 +404,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     _absentSince[app] = absent = now;
                 if (!AiThirdPartyIdlePolicy.CanReduce(
                     now - absent, state.Preference, false, gameActive,
-                    canOptimizeNow || (allowInactiveAppStartup && app != "steam")))
+                    canOptimizeNow || allowInactiveAppStartup))
                     continue;
 
                 // First do not start/stop ANY currently running app.
                 // Disable one optional HKCU user-start item only, never
-                // auto-disable Windows/Google/Edge/Firefox security updates.
+                // auto-disable Windows/Google/Edge security updates.
                 // Select the first ACTUALLY movable startup, not merely the
                 // first loosely recognized inventory row. A malformed first
                 // row must not mask a later safe independent registry view.
@@ -509,140 +452,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 }
             }
 
-            // Steam helper is not Steam itself. It is demand-started and only
-            // considered after a full hour with no Steam process activity.
-            bool steamServiceCandidate = enabled && canOptimizeNow &&
-                config.ServicesEnabled && _owned.Count < 3 &&
-                !_references.ContainsKey(SteamServiceOwnerKey) &&
-                !IsSteamServiceRetryDeferred(_feedback, now) &&
-                !ownedPresence.HasSteamService &&
-                observed.TryGetValue("steam", out var steam) &&
-                steam.ProcessCount == 0 &&
-                _absentSince.TryGetValue("steam", out DateTime lastSteam) &&
-                AiThirdPartyIdlePolicy.CanReduce(
-                    now - lastSteam, steam.Preference, false, gameActive, canOptimizeNow);
-            if (!steamServiceCandidate)
-                _steamPreStopSamples.Clear();
-            if (steamServiceCandidate &&
-                TryGetStableSteamBaseline(now, true, telemetry,
-                    out double baselineCpu, out double baselineRamMiB))
-            {
-                using var service = new ServiceController("Steam Client Service");
-                try
-                {
-                    bool freshTelemetry = AiSystemSmoothnessGuardService.IsFresh(
-                        telemetry?.UpdatedUtc ?? default, now, TimeSpan.FromSeconds(65)) &&
-                        telemetry is { GameActive: false, State: "Normal" } &&
-                        double.IsFinite(telemetry.CpuLoadPercent) &&
-                        telemetry.CpuLoadPercent is >= 0 and <= 100 &&
-                        double.IsFinite(telemetry.FreeRamGiB) &&
-                        telemetry.FreeRamGiB > 0;
-                    // Do not stop a live service unless its baseline can
-                    // actually be measured and any benefit/rollback assessed.
-                    if (freshTelemetry &&
-                        service.Status == ServiceControllerStatus.Running &&
-                        service.CanStop &&
-                        (int)service.StartType is 2 or 3 &&
-                        HasNoActiveDependents(service))
-                    {
-                        Owner owner = new("service", "Steam Client Service",
-                            "steam", now, true, true,
-                            BaselineCpuPercent: baselineCpu,
-                            BaselineRamMiB: baselineRamMiB,
-                            OriginalServiceStartMode: (int)service.StartType);
-                        if (await ApplyAsync(owner, () =>
-                        {
-                            if (AiThirdPartyIdlePolicy.HasAnyRunningProcess(
-                                    "steam", "steamwebhelper") ||
-                                !AiThirdPartyIdlePolicy.MayTouchApp(
-                                    UserFeatureProfileService.Load(), "steam"))
-                                throw new PrewriteAdmissionException(
-                                    "Steam became active or protected before helper stop");
-                            service.Refresh();
-                            // The earlier dependency scan may be stale after
-                            // write-ahead journal admission. Revalidate SCM
-                            // dependents immediately before the native stop.
-                            // Any newly running or paused dependency blocks
-                            // the write, preserving the user's live service.
-                            if (service.Status != ServiceControllerStatus.Running ||
-                                !service.CanStop ||
-                                (int)service.StartType != owner.OriginalServiceStartMode ||
-                                !HasNoActiveDependents(service))
-                                throw new PrewriteAdmissionException(
-                                    "Steam helper or dependent service changed before stop");
-                            RequireLiveAiWriteScope("service");
-                            service.Stop();
-                            service.WaitForStatus(ServiceControllerStatus.Stopped,
-                                TimeSpan.FromSeconds(8));
-                            return Task.CompletedTask;
-                        }, token).ConfigureAwait(false))
-                            return; // Exactly one new mutation in this tick.
-                    }
-                }
-                catch (InvalidOperationException) { /* Service not registered. */ }
-            }
-
-            // Optional third-party usage agent: never alter updates/security
-            // schedulers or the user's ASUS peripheral/GearLink tasks.
-            // Unlike the other 12 managed apps, Firefox uses a separate
-            // optional task instead of the background-app inventory. Its
-            // idle timer must also honor KEEP, a disabled Tasks switch and
-            // the post-restore external-override grace period. Otherwise
-            // re-enabling tasks could immediately reuse old idle credit.
-            bool firefoxProtected = !firefoxPresenceKnown ||
-                !config.ScheduledTasksEnabled ||
-                profile!.Keeps("bg:firefox:keep") ||
-                (_externallyOverriddenUntil.TryGetValue("firefox", out DateTime firefoxOverride) &&
-                 firefoxOverride > now);
-            if (firefoxRunning || firefoxProtected)
-                _absentSince.Remove("firefox");
-            if (enabled && canOptimizeNow && !firefoxProtected && !firefoxRunning &&
-                !ownedPresence.HasApp("firefox"))
-            {
-                if (!_absentSince.TryGetValue("firefox", out var idle))
-                    _absentSince["firefox"] = idle = now;
-                if (now - idle >= TimeSpan.FromHours(1))
-                {
-                    foreach (var (_, prefix) in AiThirdPartyIdlePolicy.Tasks)
-                    {
-                        var task = await Task.Run(() => GetMatchingTask(prefix, token), token)
-                            .ConfigureAwait(false);
-                        if (task is null) continue;
-                        // A process can launch between the periodic snapshot
-                        // and actual COM write; recheck just before mutation.
-                        bool liveFirefox = ProcessSnapshotCleanup.Inspect(
-                            () => Process.GetProcessesByName("firefox"),
-                            processes => processes.Length != 0);
-                        if (liveFirefox) { _absentSince.Remove("firefox"); break; }
-                        var current = TaskSchedulerComService.GetRuntimeState(task, token);
-                        if (!current.Enabled || current.Running ||
-                            AiMaintenanceRevalidationPolicy.TaskReapplyBlockReason(current, now) != null)
-                            continue;
-                        Owner owner = new("task", task, "firefox", now, true, false);
-                        await ApplyAsync(owner, () =>
-                        {
-                            if (AiThirdPartyIdlePolicy.HasAnyRunningProcess("firefox") ||
-                                !AiThirdPartyIdlePolicy.MayTouchApp(
-                                    UserFeatureProfileService.Load(), "firefox"))
-                                throw new PrewriteAdmissionException(
-                                    "Firefox became active or protected before optional task");
-                            var freshTask = TaskSchedulerComService.GetRuntimeState(task, token);
-                            if (!freshTask.Enabled || freshTask.Running ||
-                                AiMaintenanceRevalidationPolicy
-                                    .TaskReapplyBlockReason(freshTask, DateTime.UtcNow) != null)
-                                throw new PrewriteAdmissionException(
-                                    "Optional Firefox task changed before AI write");
-                            RequireLiveAiWriteScope("task");
-                            TaskSchedulerComService.SetEnabled(task, false, token);
-                            if (TaskSchedulerComService.GetRuntimeState(task, token).Enabled)
-                                throw new InvalidOperationException(
-                                    "Optional Firefox task disable readback failed");
-                            return Task.CompletedTask;
-                        }, token).ConfigureAwait(false);
-                        break;
-                    }
-                }
-            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)

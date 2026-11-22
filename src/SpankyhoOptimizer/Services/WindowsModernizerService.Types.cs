@@ -18,7 +18,6 @@ public sealed record WindowsModernizerSnapshot(
     bool SearchCleanupConfigured,
     bool FileDialogProfileConfigured,
     bool StartupDelayOff,
-    bool BattleNetDelayed,
     bool SpotifyDelayed,
     bool MaintenanceEnabled,
     bool LltdioManual,

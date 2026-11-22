@@ -115,7 +115,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // restart the service merely to manufacture a counterfactual reading.
     // Reuse FanAgent's cached health; at most three persisted samples.
     private async Task AdvancePassiveReferenceAsync(
-        DateTime now, bool enabled, bool comparableIdle, bool steamAbsent,
+        DateTime now, bool enabled, bool comparableIdle,
         AiSystemSmoothnessHealth? telemetry, CancellationToken token)
     {
         if (_references.Count == 0) return;
@@ -125,9 +125,9 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         foreach (var (key, reference) in _references)
         {
             token.ThrowIfCancellationRequested();
-            // If AI is switched off, Steam is used, or the persisted clock
+            // If AI is switched off or the persisted clock
             // is invalid, abandon comparison without rewriting old evidence.
-            if (!enabled || !steamAbsent ||
+            if (!enabled ||
                 reference.RestoredUtc.Kind != DateTimeKind.Utc ||
                 reference.RestoredUtc > now)
             {
@@ -225,24 +225,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     $"samples={reference.Samples} causalProof=false");
             }
         }
-    }
-
-    private static string? GetMatchingTask(string prefix, CancellationToken token)
-    {
-        // A narrow, read-only registry task inventory. No arbitrary task
-        // enumeration with mutation rights and no create/register call.
-        token.ThrowIfCancellationRequested();
-        using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-            @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Mozilla");
-        if (root == null) return null;
-        foreach (string name in root.GetSubKeyNames())
-        {
-            string path = @"\Mozilla\" + name;
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                AiThirdPartyIdlePolicy.MatchesOptionalFirefoxTask(path))
-                return path;
-        }
-        return null;
     }
 
     // Decisions begin with the tick's quiet CPU/game/disk evidence, but

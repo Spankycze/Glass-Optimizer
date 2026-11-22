@@ -227,50 +227,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // No live registry/SCM/filesystem calls: both retention modes must
     // evict expired/old outcomes without losing an active owned rollback
     // record or a still-measured passive A2 reference.
-    internal static bool RunFeedbackRetentionSmoke()
-    {
-        DateTime now = new(2026, 10, 23, 1, 0, 0, DateTimeKind.Utc);
-        static FeedbackOutcome Feedback(DateTime at) =>
-            new(at, "deferred-until-next-startup", 0, AppKey: "spotify");
-        var worker = new AiThirdPartyIdleAutomationService();
-        const string ownedKey = "startup|protected-owner";
-        const string referenceKey = "service|Steam Client Service";
-        worker._owned[ownedKey] = new Owner(
-            "startup", "protected-owner", "spotify", now, true, false);
-        worker._references[referenceKey] = new ReferenceTrial(
-            "Steam Client Service", "steam", now, 8, 8192, 7, 8300);
-        worker._feedback[ownedKey] = Feedback(now.AddDays(-31));
-        worker._feedback[referenceKey] = Feedback(now.AddDays(-31));
-        worker._feedback["startup|boundary"] = Feedback(now.AddDays(-30));
-        for (int i = 0; i < 130; i++)
-            worker._feedback["startup|history-" + i] =
-                Feedback(now.AddDays(i < 80 ? -32 : -1));
-        worker.PruneFeedback(now);
-        if (worker._feedback.Count != 53 ||
-            !worker._feedback.ContainsKey(ownedKey) ||
-            !worker._feedback.ContainsKey(referenceKey) ||
-            !worker._feedback.ContainsKey("startup|boundary") ||
-            worker._feedback.ContainsKey("startup|history-0") ||
-            !worker._feedback.ContainsKey("startup|history-129"))
-            return false;
 
-        var capped = new AiThirdPartyIdleAutomationService();
-        capped._owned[ownedKey] = worker._owned[ownedKey];
-        capped._references[referenceKey] = worker._references[referenceKey];
-        capped._feedback[ownedKey] = Feedback(now.AddDays(-29));
-        capped._feedback[referenceKey] = Feedback(now.AddDays(-29));
-        for (int i = 0; i < 150; i++)
-            capped._feedback["startup|history-" + i] =
-                Feedback(now.AddDays(-25).AddMinutes(i));
-        capped.PruneFeedback(now);
-        return capped._feedback.Count == 96 &&
-            capped._feedback.ContainsKey(ownedKey) &&
-            capped._feedback.ContainsKey(referenceKey) &&
-            !capped._feedback.ContainsKey("startup|history-0") &&
-            !capped._feedback.ContainsKey("startup|history-55") &&
-            capped._feedback.ContainsKey("startup|history-56") &&
-            capped._feedback.ContainsKey("startup|history-149");
-    }
 
     // Oracle parity: the previous stable LINQ pipeline is retained only
     // inside this deterministic in-memory test, never on the UI hot path.
@@ -324,82 +281,5 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     }
 
     // UI projection is pure and NEVER reads real Windows resources.
-    internal static bool RunFeedbackProjectionSmoke()
-    {
-        DateTime now = DateTime.UtcNow;
-        var owner = new Owner("service", "Steam Client Service", "steam",
-            now.AddMinutes(-2), true, true, OriginalServiceStartMode: 3);
-        string ownerKey = Key(owner.Kind, owner.Id);
-        var feedback = new Dictionary<string, FeedbackOutcome>
-        {
-            [ownerKey] = new FeedbackOutcome(now.AddMinutes(-1),
-                "inconclusive", 2, AppKey: "steam"),
-            ["task|\\Mozilla\\Firefox Update Agent 308046B0AF4A39CB"] =
-                new FeedbackOutcome(now, "inconclusive", 1, AppKey: "firefox"),
-            ["task|\\Mozilla\\Firefox Default Browser Agent 308046B0AF4A39CB"] =
-                new FeedbackOutcome(now, "inconclusive", 1, AppKey: "steam"),
-            ["service|WinDefend"] =
-                new FeedbackOutcome(now, "positive-system-trend", 3,
-                    AppKey: "steam")
-        };
-        var journal = new Journal(
-            new Dictionary<string, Owner> { [ownerKey] = owner }, feedback);
-        var trusted = SelectTrustedFeedbackForUi(journal, now);
-        var invalidOwners = journal with
-        {
-            Owned = new Dictionary<string, Owner>
-            {
-                [ownerKey] = owner with { AppKey = "defender" }
-            }
-        };
-        // A verified HKCU Run opt-out can outlive historical 14-day UI
-        // retention. Keep showing the pending-next-login verdict ONLY while
-        // a matching, completed durable startup owner remains, not after
-        // restoration, for pending WAL entries or for ordinary service data.
-        var epicOwner = new Owner("startup",
-            @"CurrentUser|Registry64|Software\Microsoft\Windows\CurrentVersion\Run|EpicGamesLauncher",
-            "epic", now.AddDays(-30), true, false,
-            "EpicGamesLauncher", @"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
-            @"Software\Microsoft\Windows\CurrentVersion\Run", 256, Pending: false);
-        string epicKey = Key(epicOwner.Kind, epicOwner.Id);
-        var oldFeedback = new Dictionary<string, FeedbackOutcome>
-        {
-            [epicKey] = new FeedbackOutcome(now.AddDays(-20),
-                "deferred-until-next-startup", 0, AppKey: "epic")
-        };
-        var longOwnedJournal = new Journal(new Dictionary<string, Owner>
-        {
-            [epicKey] = epicOwner
-        }, oldFeedback);
-        var longOwned = SelectTrustedFeedbackForUi(longOwnedJournal, now);
-        if (longOwned.Length != 1 || longOwned[0].AppKey != "epic" ||
-            longOwned[0].Verdict != "deferred-until-next-startup" ||
-            SelectTrustedFeedbackForUi(longOwnedJournal with
-                { Owned = new Dictionary<string, Owner>() }, now).Length != 0 ||
-            SelectTrustedFeedbackForUi(longOwnedJournal with
-                {
-                    Owned = new Dictionary<string, Owner>
-                    {
-                        [epicKey] = epicOwner with { Pending = true }
-                    }
-                }, now).Length != 0 ||
-            SelectTrustedFeedbackForUi(longOwnedJournal with
-                {
-                    Owned = new Dictionary<string, Owner>
-                    {
-                        [epicKey] = epicOwner with { AppKey = "discord" }
-                    }
-                }, now).Length != 0)
-            return false;
-        return trusted.Length == 1 &&
-            trusted[0].Kind == "service" &&
-            trusted[0].Id == "Steam Client Service" &&
-            trusted[0].AppKey == "steam" &&
-            SelectTrustedFeedbackForUi(invalidOwners, now).Length == 0 &&
-            SelectTrustedFeedbackForUi(journal, now.AddDays(15)).Length == 0 &&
-            !MissingJournalRequiresFailClosed(false, false, 0, 0) &&
-            MissingJournalRequiresFailClosed(true, true, 0, 0) &&
-            MissingJournalRequiresFailClosed(false, false, 1, 0) &&
-            MissingJournalRequiresFailClosed(false, false, 0, 1);
-    }
+
 }

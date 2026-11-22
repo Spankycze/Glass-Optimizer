@@ -13,13 +13,13 @@ internal static class AiMaintenanceWriteAheadPolicy
     internal const string DriverDisable = "driver-disable";
 
     internal static bool IsPending(AiSystemRuntimeItemState state) =>
-        state.Managed && !string.IsNullOrWhiteSpace(state.PendingMutation);
+        RustNativeCore.JournalMatches(state, RustNativeCore.JournalQuery.OwnedPending);
 
     // An imported/incomplete intent without confirmed AI ownership is NOT
     // permission to mutate Windows. Keep it durable for manual recovery,
     // rather than accidentally considering it a new experiment candidate.
     internal static bool IsUnownedPending(AiSystemRuntimeItemState state) =>
-        !state.Managed && !string.IsNullOrWhiteSpace(state.PendingMutation);
+        RustNativeCore.JournalMatches(state, RustNativeCore.JournalQuery.UnownedPending);
 
     // A confirmed A/B/A win still changes Windows for a second time.
     // The same durable crash-recovery protocol as initial Candidate B MUST
@@ -27,24 +27,18 @@ internal static class AiMaintenanceWriteAheadPolicy
     internal static AiSystemRuntimeItemState CreateReapplyIntent(
         AiSystemRuntimeItemState reference)
     {
-        if (!reference.Managed || reference.Sleeping ||
-            reference.VerificationStartedUtc is null ||
-            !string.Equals(reference.VerificationPhase, "ReferenceA",
-                StringComparison.OrdinalIgnoreCase) ||
-            !string.IsNullOrWhiteSpace(reference.PendingMutation))
+        int decision = RustNativeCore.CreateMutationIntent(reference, true);
+        if (decision == 0)
             throw new InvalidOperationException(
                 "A/B/A reapply requires an owned, complete Reference A phase.");
 
-        string mutation;
-        if (string.Equals(reference.Kind, "service", StringComparison.OrdinalIgnoreCase) &&
-            reference.OriginalServiceStart is 2 or 3)
-            mutation = ServiceStop;
-        else if (string.Equals(reference.Kind, "task", StringComparison.OrdinalIgnoreCase) &&
-                 reference.OriginalTaskEnabled == true)
-            mutation = TaskDisable;
-        else
-            throw new InvalidOperationException(
-                "A/B/A reapply cannot prove the original Windows state.");
+        string mutation = decision switch
+        {
+            1 => ServiceStop,
+            2 => TaskDisable,
+            _ => throw new InvalidOperationException(
+                "A/B/A reapply cannot prove the original Windows state.")
+        };
 
         return reference with
         {
@@ -60,69 +54,39 @@ internal static class AiMaintenanceWriteAheadPolicy
     internal static AiSystemRuntimeItemState CreateRollbackIntent(
         AiSystemRuntimeItemState active)
     {
-        if (!active.Managed || !string.IsNullOrWhiteSpace(active.PendingMutation))
+        int decision = RustNativeCore.CreateMutationIntent(active, false);
+        if (decision == 0)
             throw new InvalidOperationException(
                 "AI rollback intent requires exclusive managed Windows ownership.");
-        string intent;
-        if (string.Equals(active.Kind, "service", StringComparison.OrdinalIgnoreCase) &&
-            active.OriginalServiceStart is 2 or 3)
-            intent = ServiceStop;
-        else if (string.Equals(active.Kind, "task", StringComparison.OrdinalIgnoreCase) &&
-                 active.OriginalTaskEnabled == true)
-            intent = TaskDisable;
-        else
-            throw new InvalidOperationException(
-                "AI rollback intent cannot prove the original Windows setting.");
+        string intent = decision switch
+        {
+            1 => ServiceStop,
+            2 => TaskDisable,
+            _ => throw new InvalidOperationException(
+                "AI rollback intent cannot prove the original Windows setting.")
+        };
         return active with { PendingMutation = intent };
     }
 
-    // Avoid allocating kind.ToLowerInvariant() for each restart intent.
-    // Persisted Kind uses the same case-insensitive identity as the owner
-    // dictionary; unknown kinds and unknown mutation strings fail closed.
     internal static bool IsExpected(string kind, string? mutation) =>
-        (string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase) &&
-         string.Equals(mutation, ServiceStop, StringComparison.Ordinal)) ||
-        (string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase) &&
-         string.Equals(mutation, TaskDisable, StringComparison.Ordinal)) ||
-        (string.Equals(kind, "driver", StringComparison.OrdinalIgnoreCase) &&
-         string.Equals(mutation, DriverDisable, StringComparison.Ordinal));
+        RustNativeCore.ExpectedMutation(kind, mutation);
 
-    internal static string ServiceRecoveryState(int? original, int actualStart, bool running)
-    {
-        // Corrupt pre-upgrade journals with boot/system/disabled originals
-        // cannot establish AI ownership of a reversible service stop.
-        if (original is not (2 or 3))
-            return "external";
-        int start = original.Value;
-        if (actualStart != start && (start != 2 || actualStart != 3))
-            return "external";
-        if (running && actualStart == start)
-            return "unchanged";
-        return "restore";
-    }
+    internal static string ServiceRecoveryState(int? original, int actualStart, bool running) =>
+        RustNativeCore.RecoveryState(0, original ?? -1, actualStart, running);
 
     internal static string DriverRecoveryState(int? original, int actualStart) =>
-        // A valid AI driver mutation always began at Demand Start (3).
-        // Never recover an invalid old journal by writing Boot/System/Auto.
-        original != 3 ? "external" :
-        actualStart == 3 ? "unchanged" :
-        actualStart == 4 ? "restore" : "external";
+        RustNativeCore.RecoveryState(1, original ?? -1, actualStart);
 
-    // SCM may return from a registry update before another component
-    // replaces that Start mode. Never clear the durable owner journal
-    // until a fresh read confirms the original, safely owned Demand mode.
-    internal static string? DriverRestoreReadbackReason(
-        int? original, int currentStart) =>
-        original == 3 && currentStart == 3
+    internal static string? DriverRestoreReadbackReason(int? original, int currentStart) =>
+        RustNativeCore.MutationReadback(0, original ?? -1, currentStart) == 0
             ? null : "AI driver original Demand Start was not restored";
 
     internal static string? DriverDisableReadbackReason(int currentStart) =>
-        currentStart == 4 ? null :
+        RustNativeCore.MutationReadback(1, 0, currentStart) == 0 ? null :
         "AI driver disable was not confirmed as Start=Disabled";
 
     internal static string TaskRecoveryState(bool? originallyEnabled, bool enabled) =>
-        originallyEnabled != true ? "external" :
-        enabled ? "unchanged" : "restore";
+        RustNativeCore.RecoveryState(2, originallyEnabled == true ? 1 : 0, enabled ? 1 : 0);
 
     internal static string RunFunctionalSmoke()
     {

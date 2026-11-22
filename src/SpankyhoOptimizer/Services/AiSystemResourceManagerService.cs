@@ -24,7 +24,6 @@ public sealed record AiSystemRuntimeConfig(
     bool TweaksEnabled = true,
     bool PowerPlanEnabled = true,
     bool SecurityEnabled = true,
-    bool AutomaticProcessPriorityEnabled = true,
     bool DisableWindowsSearchIndexing = false);
 
 public sealed record AiSystemRuntimeItemState(
@@ -289,7 +288,6 @@ public sealed partial class AiSystemResourceManagerService
     private readonly AiSelfOptimizationService _selfOptimizer = new();
     // Learned local hour/day activity; only defers NEW optional trials.
     private readonly AiWorkloadForecastService _forecast = new();
-    private readonly AiAutomaticProcessPriorityService _processPriority = new();
     private readonly AiWindowsSearchOptimizationService _searchOptimization = new();
     private readonly AiUnusedBluetoothOptimizationService _bluetoothOptimization = new();
     private readonly AiUnusedLocationOptimizationService _locationOptimization = new();
@@ -298,7 +296,6 @@ public sealed partial class AiSystemResourceManagerService
     private readonly AiOptionalTaskOptimizationService _optionalTasks = new();
     private readonly AiSystemInventoryCoverageService _fullInventory = new();
     private readonly AiThirdPartyIdleAutomationService _thirdPartyIdle = new();
-    private readonly AiForegroundWindowResponseProbe _foregroundResponse = new();
     private readonly AiTweakRuntimeService _tweakRuntime = new();
     private readonly AiSecurityHardeningService _securityRuntime = new();
     // Security-sensitive service ownership/dependency cache ages by elapsed
@@ -333,6 +330,7 @@ public sealed partial class AiSystemResourceManagerService
 
     public AiSystemResourceManagerService()
     {
+        AiProcessPriorityRetirement.DrainOnce();
         LoadItems();
         _recoverInterruptedTrials =
             AiPendingTrialSelectionPolicy.HasInterruptedOrPendingJournal(_items.Values);

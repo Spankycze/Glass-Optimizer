@@ -55,6 +55,8 @@ internal static class DiskPdhUsageService
         lock (Gate)
         {
             if (IsTemporarilyUnavailable()) return null;
+            if (RustNativeCore.TryReadDiskPdh(out double nativeBusy, out _))
+                return Math.Clamp(nativeBusy, 0d, 100d);
             if (!_initialized && !TryInitialize()) return null;
             if (PdhNative.PdhCollectQueryData(_query) != ErrorSuccess) return null;
             double? busy = ReadCounter(_counter);
@@ -69,6 +71,12 @@ internal static class DiskPdhUsageService
         lock (Gate)
         {
             if (IsTemporarilyUnavailable()) return (null, null);
+            if (RustNativeCore.TryReadDiskPdh(out double nativeBusy, out double? nativeLatency))
+            {
+                double? nativeLatencyMs = nativeLatency is >= 0 and <= 5
+                    ? nativeLatency.Value * 1000d : null;
+                return (Math.Clamp(nativeBusy, 0d, 100d), nativeLatencyMs);
+            }
             if (!_initialized && !TryInitialize()) return (null, null);
             if (PdhNative.PdhCollectQueryData(_query) != ErrorSuccess) return (null, null);
             double? busy = ReadCounter(_counter);
@@ -140,6 +148,7 @@ internal static class DiskPdhUsageService
     {
         lock (Gate)
         {
+            RustNativeCore.DisposeDiskPdh();
             if (_query != IntPtr.Zero)
             {
                 uint closeStatus = PdhNative.PdhCloseQuery(_query);

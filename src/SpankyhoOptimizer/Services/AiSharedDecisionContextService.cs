@@ -30,75 +30,43 @@ public static class AiSharedDecisionContextService
         bool requireFreshSelfHealth = false)
     {
         // Self-health is sampled periodically; an older or future-dated
-        // snapshot is not evidence of the current system pressure.
+        // snapshot is not evidence of the current system pressure. The pure
+        // confidence/permission computation lives in the native decision core;
+        // only the immutable publication ordering stays managed.
         bool utcTimestamp = now.Kind == DateTimeKind.Utc && now != default;
-        bool healthFresh = utcTimestamp && selfHealth != null &&
-            selfHealth.UpdatedUtc.Kind == DateTimeKind.Utc &&
-            selfHealth.UpdatedUtc <= now &&
-            now - selfHealth.UpdatedUtc <= TimeSpan.FromMinutes(5);
-        double pressure = healthFresh ? selfHealth!.PressureScore : 0;
-        // This producer reports a bounded 0..10 pressure score. A finite but
-        // corrupt negative or above-range value must not look like idle load.
-        if (!double.IsFinite(pressure) || pressure < 0 || pressure > 10)
-            pressure = 10;
-        int interval = healthFresh ? selfHealth!.MaintenanceIntervalSeconds : 60;
-        // The sampler emits 45..240 seconds. Invalid persisted telemetry
-        // must not advertise an unbounded or aggressively short cycle.
-        if (healthFresh && (interval < 45 || interval > 240))
-            interval = 240;
-        int confidence = 100;
-        string reason = "stable";
-        bool loadValid = double.IsFinite(loadPercent) && loadPercent >= 0 && loadPercent <= 100;
-
-        if (workload is AiWorkloadClass.Game or AiWorkloadClass.Interactive)
+        bool trustedOverhead = !requireFreshSelfHealth ||
+            AiCurrentSelfHealthEvidencePolicy.HasTrustedOverheadSample(selfHealth, now);
+        int confidence;
+        int interval;
+        bool allow;
+        double roundedLoad;
+        double roundedPressure;
+        string resolvedReason;
+        if (RustNativeCore.TryAiDecisionCompute(
+                (int)workload, realIdle, gameActive, loadPercent,
+                now.Ticks, (byte)now.Kind,
+                selfHealth is not null,
+                selfHealth?.UpdatedUtc.Ticks ?? 0,
+                (byte)(selfHealth?.UpdatedUtc.Kind ?? DateTimeKind.Unspecified),
+                selfHealth?.PressureScore ?? 0,
+                selfHealth?.MaintenanceIntervalSeconds ?? 0,
+                requireFreshSelfHealth, trustedOverhead,
+                out confidence, out interval, out allow,
+                out roundedLoad, out roundedPressure, out int reasonCode))
         {
-            confidence -= 35;
-            reason = "interactive workload";
+            resolvedReason = RustNativeCore.AiDecisionReasonText(reasonCode);
         }
-        if (gameActive) { confidence -= 30; reason = "game active"; }
-        if (!realIdle) { confidence -= 15; reason = "user activity"; }
-        if (loadPercent >= 70) { confidence -= 20; reason = "high load"; }
-        else if (loadPercent >= 40) confidence -= 8;
-        // AiSelfOptimizationPolicy computes a 0..10 pressure score, NOT 0..100.
-        // Its pressured threshold is 1.15; an idle machine under pressure
-        // must not pass the >=72 confidence gate for background mutation.
-        if (pressure >= 1.15) { confidence -= 35; reason = "self pressure"; }
-        else if (pressure >= 0.70) confidence -= 10;
-        // Do not describe uncertain workload as stable after pressure adjustments.
-        if (workload == AiWorkloadClass.Unknown)
+        else
         {
+            // Fail closed: publish an explicitly unauthorized snapshot rather
+            // than re-implementing the admission decision in managed code.
             confidence = 0;
-            reason = "unknown workload";
+            interval = 60;
+            allow = false;
+            roundedLoad = -1;
+            roundedPressure = 0;
+            resolvedReason = "native decision core unavailable";
         }
-
-        // Invalid load telemetry is not a valid quiet-window measurement.
-        // Never allow mutations merely because comparisons with NaN are false.
-        if (!loadValid) { confidence = 0; reason = "invalid load telemetry"; }
-        if (!utcTimestamp) { confidence = 0; reason = "invalid decision timestamp"; }
-        // A cached health file from another FanAgent lifetime cannot prove
-        // that the current optimizer overhead is safe for new mutations.
-        if (requireFreshSelfHealth &&
-            !AiCurrentSelfHealthEvidencePolicy.HasTrustedOverheadSample(selfHealth, now))
-        {
-            confidence = 0;
-            reason = "current AI self telemetry unavailable";
-        }
-        confidence = Math.Clamp(confidence, 0, 100);
-        // A confirmed idle interval is required for new unattended writes;
-        // Background workload observations can continue without that permission.
-        // Align the producer and every consumer with Engine 2: read-only
-        // background sampling may continue during user activity, but no new
-        // unattended mutation is approved without real idle evidence or while
-        // system/self pressure is high. The centralized gate rechecks again.
-        double roundedLoad = loadValid ? Math.Round(loadPercent, 1) : -1;
-        double roundedPressure = Math.Round(pressure, 1);
-        // Publish and authorize from the SAME values. E.g. raw 69.96% was
-        // previously authorized then rounded to 70.0%, where the Engine 2
-        // consumer rejected it. Use fail-closed admission at the boundary.
-        bool allow = IsPublishedSnapshotEligible(workload, confidence, realIdle,
-            gameActive, roundedLoad, roundedPressure);
-        string resolvedReason = allow ? "stable background window" :
-            reason == "stable" ? "rounded telemetry admission boundary" : reason;
 
         // Immutable record reuse on identical FanAgent ticks avoids an
         // allocation every 1-5 seconds. The capped 4s age always leaves
@@ -145,10 +113,9 @@ public static class AiSharedDecisionContextService
     internal static bool IsPublishedSnapshotEligible(AiWorkloadClass workload,
         int confidence, bool realIdle, bool gameActive,
         double loadPercent, double selfPressure) =>
-        confidence >= 72 && confidence <= 100 && realIdle && !gameActive &&
-        double.IsFinite(loadPercent) && loadPercent >= 0 && loadPercent < 70 &&
-        double.IsFinite(selfPressure) && selfPressure >= 0 && selfPressure < 1.15 &&
-        AiSharedWorkloadPolicy.AllowsBackgroundAutomation(workload);
+        RustNativeCore.TryAiPublishedEligible(
+            (int)workload, confidence, realIdle, gameActive,
+            loadPercent, selfPressure, out bool eligible) && eligible;
 
     internal static string RunPublishedPermissionSmoke()
     {

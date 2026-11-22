@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         FrameworkElement hero = BuildModernSectionHero(
             "powershell",
             "Titus PowerShell",
-            "Chris Titus PowerShell profil pro PowerShell 7. Pouze tento profil, žádné Titus AI ani doplňkové shell nástroje.",
+            "Chris Titus PowerShell profil pro PowerShell 7. Pouze ověřený profil, bez doplňkových shell nástrojů.",
             "TERMINAL",
             "ChrisTitusTech • powershell-profile",
             actions);

@@ -115,10 +115,9 @@ public sealed partial class MainWindow
 
         await PowerPlanStateService.ReadAsync(forceRefresh: true);
         InvalidatePowerPageCache();
-        _section = "power";
 
         var sw = Stopwatch.StartNew();
-        await ShowSectionAsync("power");
+        await ShowSectionAsync("power", forceNavigation: true);
         sw.Stop();
 
         if (sw.ElapsedMilliseconds > 75)

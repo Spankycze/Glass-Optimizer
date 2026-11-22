@@ -526,11 +526,15 @@ public sealed partial class AiSystemResourceManagerService
             return "reference service is no longer running";
         if (!controller.CanStop)
             return "service is no longer safely stoppable";
-        // Direct probe, not 30-second cache: dependencies may be started by
-        // the OS during A/B/A. Unknown statuses are blocked too.
-        if (AiDependentServiceProbe.HasRunningOrUnknown(
-                controller.DependentServices,
-                dependent => dependent.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending))
+        // Direct probe, not the 30-second observation cache: dependencies may
+        // be started by the OS during A/B/A. The NativeCore ABI distinguishes
+        // a valid empty result from every error/incomplete read; any error is
+        // unknown and blocks this prewrite gate.
+        IReadOnlyList<ServiceControllerStatus>? dependentStatuses =
+            RustNativeCore.TryGetServiceDependentsStatus(name);
+        // NativeCore enumerates SERVICE_ACTIVE, so every returned status
+        // (including paused and pending states) must block the stop.
+        if (dependentStatuses == null || dependentStatuses.Count > 0)
             return "service now has active/unknown dependents";
         return null;
     }

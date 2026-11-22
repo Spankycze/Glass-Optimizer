@@ -10,19 +10,23 @@ internal static class AiOptionalFeatureProbeCadencePolicy
 {
     internal static readonly TimeSpan MinimumInterval = TimeSpan.FromMinutes(2);
 
-    internal static bool Due(DateTime? lastProbeUtc, DateTime nowUtc)
-    {
-        if (nowUtc.Kind != DateTimeKind.Utc)
-            return false;
-        if (lastProbeUtc is not DateTime last || last.Kind != DateTimeKind.Utc ||
-            last > nowUtc)
-            return true;
-        return nowUtc - last >= MinimumInterval;
-    }
+    // NativeCore-only; without the core no new probe is scheduled and any
+    // observed change still forces a read-only refresh.
+    internal static bool Due(DateTime? lastProbeUtc, DateTime nowUtc) =>
+        RustNativeCore.TryAiProbeDue(
+            lastProbeUtc, nowUtc.Ticks, (byte)nowUtc.Kind, out bool due) && due;
 
     internal static bool MustRefresh(
         AiOptionalFeatureObservation? previous,
         AiOptionalFeatureObservation next,
-        bool deviceProbeDue) =>
-        deviceProbeDue || previous != next;
+        bool deviceProbeDue)
+    {
+        AiOptionalFeatureObservation prev = previous ?? default;
+        bool prevPresent = previous.HasValue;
+        return !RustNativeCore.TryAiProbeMustRefresh(
+            deviceProbeDue, prevPresent,
+            prev.FirstUtc.Ticks, prev.LastUtc.Ticks, prev.Samples, prev.WasRunning,
+            next.FirstUtc.Ticks, next.LastUtc.Ticks, next.Samples, next.WasRunning,
+            out bool refresh) || refresh;
+    }
 }

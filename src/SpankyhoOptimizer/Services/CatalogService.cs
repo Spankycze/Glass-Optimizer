@@ -28,7 +28,6 @@ public static partial class CatalogService
         new("ui", "UI / Explorer", "Průzkumník, taskbar a vzhled Windows", "\ue771"),
         new("update", "Windows Update", "Aktualizace a Delivery Optimization", "\ue895"),
         new("spicetify", "Spotify / Spicetify", "Themes, extensions, Marketplace a správa Spotify klienta", "\ue93f"),
-        new("apps", "Programy / Launchery", "Launchery, cache a aplikační optimalizace", "\ue71d"),
         new("privacy", "Soukromí", "Telemetry, oprávnění aplikací a doporučený obsah", "\ue72e"),
         new("ai", "AI Debloater", "Copilot, Recall a AI komponenty Windows", "\ue99a"),
         new("ai-runtime", "AI System Runtime", "Lokální AI řízení výkonu, ventilátorů a systémových prostředků", "\ue99a"),
@@ -141,8 +140,6 @@ public static partial class CatalogService
     {
         var list = new List<TweakDefinition>
         {
-            TweakFactory.Dword("sys.gamemode", "system", "Gaming", "Game Mode", "Windows Game Mode.", RegistryHive.CurrentUser, "Software\\Microsoft\\GameBar", "AutoGameModeEnabled", 1, 0, false, true),
-            TweakFactory.Dword("sys.gamemode2", "system", "Gaming", "Game Mode povolený systémem", "Druhá hodnota Game Mode používaná Windows.", RegistryHive.CurrentUser, "Software\\Microsoft\\GameBar", "AllowAutoGameMode", 1, 0, false, true),
             TweakFactory.Command("sys.audioenhancements", "system", "Zvuk", "Vypnout Audio Enhancements",
                 "Volitelně vypne systémové a výrobní efekty na zvukových výstupech i mikrofonech. Před změnou ukládá původní hodnoty a při vypnutí přepínače je obnoví.",
                 AudioEnhancementsTweakService.IsDisabledAsync,

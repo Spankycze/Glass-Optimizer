@@ -15,6 +15,11 @@ public static class RuntimeHostStartupPolicy
         // The hardware telemetry bridge is intentionally exempt: it may run in a
         // protected/elevated context and is designed to publish telemetry to the
         // user-session agent.
+        return ShouldRunInSessionFallback(sessionId, hardwareBridge);
+    }
+
+    public static bool ShouldRunInSessionFallback(int sessionId, bool hardwareBridge)
+    {
         if (hardwareBridge)
             return true;
 

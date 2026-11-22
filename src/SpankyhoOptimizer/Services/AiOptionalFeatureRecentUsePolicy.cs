@@ -11,26 +11,18 @@ internal static class AiOptionalFeatureRecentUsePolicy
 {
     internal static readonly TimeSpan RecentUseWindow = TimeSpan.FromHours(24);
 
+    // NativeCore-only; without the core earlier confirmed demand is preserved.
     internal static DateTime? LastConfirmedUse(
-        DateTime? priorUtc, AiOptionalFeatureUsage current, DateTime nowUtc)
-    {
-        // Do not erase earlier confirmed demand after a clock rollback or
-        // corrupt/non-UTC journal. The admission gate treats uncertain use
-        // as a one-way veto until its timestamp can be evaluated safely.
-        if (nowUtc.Kind != DateTimeKind.Utc)
-            return priorUtc;
-        if (current == AiOptionalFeatureUsage.InUse)
-            return nowUtc;
-        if (priorUtc is not DateTime last)
-            return null;
-        if (last.Kind != DateTimeKind.Utc || last > nowUtc)
-            return last;
-        return nowUtc - last <= RecentUseWindow ? last : null;
-    }
+        DateTime? priorUtc, AiOptionalFeatureUsage current, DateTime nowUtc) =>
+        RustNativeCore.TryAiLastConfirmedUse(
+            priorUtc, (int)current, nowUtc.Ticks, (byte)nowUtc.Kind, out DateTime? use)
+            ? use
+            : priorUtc;
 
     internal static AiOptionalFeatureUsage Effective(
         AiOptionalFeatureUsage current, DateTime? lastUsedUtc, DateTime nowUtc) =>
-        LastConfirmedUse(lastUsedUtc, current, nowUtc).HasValue
-            ? AiOptionalFeatureUsage.InUse
-            : current;
+        RustNativeCore.TryAiEffectiveUsage(
+            (int)current, lastUsedUtc, nowUtc.Ticks, (byte)nowUtc.Kind, out int usage)
+            ? (AiOptionalFeatureUsage)usage
+            : lastUsedUtc.HasValue ? AiOptionalFeatureUsage.InUse : current;
 }

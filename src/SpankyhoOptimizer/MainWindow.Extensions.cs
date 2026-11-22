@@ -69,7 +69,6 @@ public sealed partial class MainWindow
                 if (token.IsCancellationRequested || generation != _navigationGeneration || _section != "extensions" || body.Parent == null) return;
                 var render = System.Diagnostics.Stopwatch.StartNew();
                 body.Children.Clear();
-                body.Children.Add(ActionCard("Aktualizace programů", "Grafická správa aktualizací přes Winget s výběrem jednotlivých aplikací, verzemi a hromadnou aktualizací.", "Otevřít", () => ShowSoftwareManagerAsync(token)));
                 body.Children.Add(ActionCard("Volitelné funkce Windows", "Správa funkcí Windows používaných Optimizerem bez zbytečného kompletního DISM skenu.", "Otevřít", () => ShowOptionalFeaturesAsync(token)));
                 string upstreamSummary = string.Join(" • ", data.upstream.Select(x => $"{x.Name}: {(x.UpdateDownloaded ? "archiv " + x.Commit[..Math.Min(8, x.Commit.Length)] : "kopie neověřena")} ({x.IntegrationMode})"));
                 body.Children.Add(ActionCard("Aktualizace zdrojů", upstreamSummary, "Zkontrolovat", () => ShowUpstreamSourcesAsync(token, force: true)));

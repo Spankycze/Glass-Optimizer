@@ -215,7 +215,6 @@ public static partial class WindowsModernizerService
 
         BackupReg("startup.delay", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec");
         SetDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", 0);
-        await StageRunEntryAsync("Battle.net", "WindowsModernizer - Battle.net delayed", 20, token);
         await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
         InvalidateAdaptiveScanCache();
     }
@@ -230,14 +229,11 @@ public static partial class WindowsModernizerService
         {
             RestoreReg("startup.delay");
             var localBackup = LoadBackup();
-            foreach (var pair in new[]{("Battle.net","WindowsModernizer - Battle.net delayed")})
+            await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
+            if (localBackup.Values.TryGetValue("run.Spotify", out var cmd))
             {
-                await DeleteTaskAsync(pair.Item2, token);
-                if (localBackup.Values.TryGetValue("run."+pair.Item1, out var cmd))
-                {
-                    using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-                    if (cmd == null) k?.DeleteValue(pair.Item1, false); else k?.SetValue(pair.Item1, cmd, RegistryValueKind.String);
-                }
+                using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                if (cmd == null) k?.DeleteValue("Spotify", false); else k?.SetValue("Spotify", cmd, RegistryValueKind.String);
             }
         }
 
@@ -245,13 +241,13 @@ public static partial class WindowsModernizerService
         var b = LoadBackup();
         if (!RegistryBackupMatches("startup.delay"))
             throw new InvalidOperationException("Startup restore read-back nepotvrdil původní StartupDelayInMSec.");
-        if (TaskExists("WindowsModernizer - Battle.net delayed"))
-            throw new InvalidOperationException("Startup restore read-back našel zbylou Battle.net delayed task.");
-        if (b.Values.TryGetValue("run.Battle.net", out var expectedRun))
+        if (TaskExists("WindowsModernizer - Spotify delayed"))
+            throw new InvalidOperationException("Startup restore read-back našel zbylou Spotify delayed task.");
+        if (b.Values.TryGetValue("run.Spotify", out var expectedRun))
         {
-            string? actualRun = ReadString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "Battle.net");
+            string? actualRun = ReadString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "Spotify");
             if (!string.Equals(actualRun, expectedRun, StringComparison.Ordinal))
-                throw new InvalidOperationException("Startup restore read-back nepotvrdil původní Battle.net Run hodnotu.");
+                throw new InvalidOperationException("Startup restore read-back nepotvrdil původní Spotify Run hodnotu.");
         }
     }
 

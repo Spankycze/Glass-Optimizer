@@ -55,18 +55,19 @@ internal static class SelectedFixerChecksService
         Task.Run<IReadOnlyList<Result>>(() =>
         {
             token.ThrowIfCancellationRequested();
+            var serviceStatuses = RustNativeCore.TryGetServiceStatusSnapshot();
             var result = new List<Result>(4)
             {
-                CheckXbox(),
-                CheckBluetooth(),
-                CheckNvidiaControlPanel(),
-                CheckWindowsSearch()
+                CheckXbox(serviceStatuses),
+                CheckBluetooth(serviceStatuses),
+                CheckNvidiaControlPanel(serviceStatuses),
+                CheckWindowsSearch(serviceStatuses)
             };
             token.ThrowIfCancellationRequested();
             return result;
         }, token);
 
-    private static Result CheckXbox()
+    private static Result CheckXbox(IReadOnlyDictionary<string, ServiceControllerStatus>? serviceStatuses)
     {
         bool? installed = PackageInstalled("Microsoft.GamingServices_8wekyb3d8bbwe");
         // Xbox/Game Pass is optional. Absent Gaming Services is not a Windows
@@ -75,8 +76,8 @@ internal static class SelectedFixerChecksService
             return new(Xbox, "Xbox / Game Pass", "Volitelné", false,
                 "Gaming Services není nainstalovaná.", "Instaluj pouze pokud používáš Xbox aplikaci nebo Game Pass.",
                 "ms-windows-store://pdp/?productid=9MWPM2CQNLHN", "Otevřít Gaming Services ve Store");
-        string service = ServiceState("GamingServices");
-        string serviceNet = ServiceState("GamingServicesNet");
+        string service = ServiceState("GamingServices", serviceStatuses);
+        string serviceNet = ServiceState("GamingServicesNet", serviceStatuses);
         if ((service == "Disabled" || serviceNet == "Disabled") && installed == true)
             return new(Xbox, "Xbox / Game Pass", "Prověřit", true,
                 "Gaming Services je nainstalovaná, ale služba je zakázaná: GamingServices=" + service +
@@ -93,9 +94,9 @@ internal static class SelectedFixerChecksService
             "ms-settings:appsfeatures-app?Microsoft.GamingServices_8wekyb3d8bbwe", "Otevřít možnosti Gaming Services");
     }
 
-    private static Result CheckBluetooth()
+    private static Result CheckBluetooth(IReadOnlyDictionary<string, ServiceControllerStatus>? serviceStatuses)
     {
-        string support = ServiceState("bthserv");
+        string support = ServiceState("bthserv", serviceStatuses);
         var hardware = BluetoothAdapterHealthService.Read();
         if (hardware.Available)
         {
@@ -131,13 +132,13 @@ internal static class SelectedFixerChecksService
         };
     }
 
-    private static Result CheckNvidiaControlPanel()
+    private static Result CheckNvidiaControlPanel(IReadOnlyDictionary<string, ServiceControllerStatus>? serviceStatuses)
     {
         bool? present = PackageInstalled("NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj");
         string classic = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             "NVIDIA Corporation", "Control Panel Client", "nvcplui.exe");
         bool legacy = File.Exists(classic);
-        string service = ServiceState("NVDisplay.ContainerLocalSystem");
+        string service = ServiceState("NVDisplay.ContainerLocalSystem", serviceStatuses);
         if ((present == true || legacy) && service == "Disabled")
             return new(Nvidia, "NVIDIA Control Panel", "Prověřit službu", true,
                 "NVIDIA Control Panel je přítomný, ale NVIDIA Display Container je zakázaný.",
@@ -162,8 +163,8 @@ internal static class SelectedFixerChecksService
             "Zkontroluj jej v Nainstalovaných aplikacích.");
     }
 
-    private static Result CheckWindowsSearch() =>
-        CheckWindowsSearchState(ServiceState("WSearch"));
+    private static Result CheckWindowsSearch(IReadOnlyDictionary<string, ServiceControllerStatus>? serviceStatuses) =>
+        CheckWindowsSearchState(ServiceState("WSearch", serviceStatuses));
 
     // Pure mapping for service-state-specific user-initiated repair paths.
     internal static Result CheckWindowsSearchState(string service)
@@ -203,18 +204,17 @@ internal static class SelectedFixerChecksService
         { return null; }
     }
 
-    private static string ServiceState(string name)
+    private static string ServiceState(
+        string name, IReadOnlyDictionary<string, ServiceControllerStatus>? statuses)
     {
-        try
-        {
-            using var svc = new ServiceController(name);
-            return svc.StartType == ServiceStartMode.Disabled
-                ? "Disabled" : svc.Status.ToString();
-        }
-        catch (InvalidOperationException) { return "Missing"; }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or
-            System.ComponentModel.Win32Exception or System.Security.SecurityException)
-        { return "Unknown"; }
+        if (!RustNativeCore.TryQueryServiceStartType(name, out uint startType, out int error))
+            return error == 1060 ? "Missing" : "Unknown";
+        if (startType > (uint)ServiceStartMode.Disabled) return "Unknown";
+        if (startType == (uint)ServiceStartMode.Disabled) return "Disabled";
+        if (statuses is null) return "Unknown";
+        return statuses.TryGetValue(name, out ServiceControllerStatus status)
+            ? status.ToString()
+            : "Missing";
     }
 
     internal static string RunPolicySmoke()

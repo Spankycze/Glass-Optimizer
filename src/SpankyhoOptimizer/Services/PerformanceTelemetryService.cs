@@ -11,12 +11,17 @@ public static class PerformanceTelemetryService
 
     public static PerformanceSnapshot GetSnapshot()
     {
-        using var p = Process.GetCurrentProcess();
+        long workingSetBytes = RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet)
+            ? nativeWorkingSet
+            : 0;
+        int handles = RustNativeCore.TryReadCurrentProcessHandleCount(out int nativeHandles)
+            ? nativeHandles
+            : 0;
         return new PerformanceSnapshot(
-            p.WorkingSet64 / 1024 / 1024,
-            p.PrivateMemorySize64 / 1024 / 1024,
+            workingSetBytes / 1024 / 1024,
+            0,
             GC.GetTotalMemory(false) / 1024 / 1024,
-            p.HandleCount,
+            handles,
             GC.CollectionCount(0),
             GC.CollectionCount(1),
             GC.CollectionCount(2));

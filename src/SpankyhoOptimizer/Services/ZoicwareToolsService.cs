@@ -175,25 +175,19 @@ public static class ZoicwareToolsService
     public static string GetAiBackendActivitySummary()
     {
         string[] names = { "TrustedInstaller", "TiWorker", "dism", "dismhost", "powershell", "pwsh" };
-        var active = new List<string>();
         try
         {
-            var processes = System.Diagnostics.Process.GetProcesses();
-            try
-            {
-                foreach (var process in processes)
-                {
-                    string name;
-                    try { name = process.ProcessName; } catch { continue; }
-                    if (names.Any(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) &&
-                        !active.Contains(name, StringComparer.OrdinalIgnoreCase))
-                        active.Add(name);
-                }
-            }
-            finally { foreach (var process in processes) process.Dispose(); }
+            var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<(string Name, int Count, long WorkingSetBytes, double CpuSeconds)>? native =
+                RustNativeCore.TryGetNamedProcessAggregate(wanted, includeCounters: false);
+            if (native is null) return "stav backendu CBS/DISM/TI nedostupný";
+            var running = new HashSet<string>(
+                native.Where(process => process.Count > 0).Select(process => process.Name),
+                StringComparer.OrdinalIgnoreCase);
+            string[] active = names.Where(running.Contains).ToArray();
+            return active.Length == 0 ? "žádný známý CBS/DISM/TI proces" : string.Join(", ", active);
         }
-        catch { }
-        return active.Count == 0 ? "žádný známý CBS/DISM/TI proces" : string.Join(", ", active);
+        catch { return "stav backendu CBS/DISM/TI nedostupný"; }
     }
 
     private static TimeSpan GetAiOptionTimeout(string option) =>

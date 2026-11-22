@@ -87,15 +87,11 @@ public sealed partial class MainWindow
         if (smokeGate != null) _storageSnapshotSmokeBody = host;
         try
         {
-            var rows = await Task.Run(() => DriveInfo.GetDrives().Select(d =>
-            {
-                try
-                {
-                    if (!d.IsReady) return (Ready: false, Text: string.Empty);
-                    return (Ready: true, Text: $"{d.Name}  •  {d.DriveFormat}  •  {d.VolumeLabel}\nVolno {d.AvailableFreeSpace / 1073741824} GB z {d.TotalSize / 1073741824} GB");
-                }
-                catch { return (Ready: false, Text: string.Empty); }
-            }).Where(x => x.Ready).Select(x => x.Text).ToArray(), token).ConfigureAwait(false);
+            var rows = await Task.Run(() => (RustNativeCore.TryGetFixedVolumeMetadata() ??
+                Array.Empty<(string Name, string FileSystem, string Label, ulong AvailableBytes, ulong TotalBytes)>())
+                .Select(static volume =>
+                    $"{volume.Name}  •  {volume.FileSystem}  •  {volume.Label}\nVolno {volume.AvailableBytes / 1073741824} GB z {volume.TotalBytes / 1073741824} GB")
+                .ToArray(), token).ConfigureAwait(false);
             if (smokeGate != null)
             {
                 smokeEntered!.TrySetResult(true);
@@ -210,7 +206,23 @@ public sealed partial class MainWindow
             });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { LogService.Error("activity", "Process inventory failed", ex); }
+        catch (Exception ex)
+        {
+            LogService.Error("activity", "Process inventory failed", ex);
+            if (generation == _navigationGeneration && _section == "activity")
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ReferenceEquals(_activityProcessRowsHost, host))
+                    {
+                        host.Children.Clear();
+                        host.Children.Add(new TextBlock
+                        {
+                            Text = "Seznam procesů není dostupný.",
+                            Foreground = TextSecondaryBrush(), FontSize = 12
+                        });
+                    }
+                });
+        }
     }
 
 }

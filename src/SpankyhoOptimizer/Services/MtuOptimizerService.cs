@@ -4,9 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Collections.Generic;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,7 +16,9 @@ public sealed record MtuAdapterInfo(
     int Ipv4Mtu,
     int Ipv6Mtu,
     long Speed,
-    string? Gateway);
+    string? Gateway,
+    uint Ipv4InterfaceIndex = 0,
+    uint Ipv6InterfaceIndex = 0);
 
 public sealed record MtuProbeResult(
     MtuAdapterInfo Adapter,
@@ -36,75 +36,10 @@ public static class MtuOptimizerService
     private const ushort AfInet = 2;
     private const ushort AfInet6 = 23;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MibIpInterfaceRow
-    {
-        public ushort Family;
-        private ushort _familyPad1;
-        private uint _familyPad2;
-        public ulong InterfaceLuid;
-        public uint InterfaceIndex;
-        public uint MaxReassemblySize;
-        public ulong InterfaceIdentifier;
-        public uint MinRouterAdvertisementInterval;
-        public uint MaxRouterAdvertisementInterval;
-        [MarshalAs(UnmanagedType.U1)] public bool AdvertisingEnabled;
-        [MarshalAs(UnmanagedType.U1)] public bool ForwardingEnabled;
-        [MarshalAs(UnmanagedType.U1)] public bool WeakHostSend;
-        [MarshalAs(UnmanagedType.U1)] public bool WeakHostReceive;
-        [MarshalAs(UnmanagedType.U1)] public bool UseAutomaticMetric;
-        [MarshalAs(UnmanagedType.U1)] public bool UseNeighborUnreachabilityDetection;
-        [MarshalAs(UnmanagedType.U1)] public bool ManagedAddressConfigurationSupported;
-        [MarshalAs(UnmanagedType.U1)] public bool OtherStatefulConfigurationSupported;
-        [MarshalAs(UnmanagedType.U1)] public bool AdvertiseDefaultRoute;
-        private byte _boolPad1;
-        private byte _boolPad2;
-        private byte _boolPad3;
-        public int RouterDiscoveryBehavior;
-        public uint DadTransmits;
-        public uint BaseReachableTime;
-        public uint RetransmitTime;
-        public uint PathMtuDiscoveryTimeout;
-        public int LinkLocalAddressBehavior;
-        public uint LinkLocalAddressTimeout;
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)]
-        public uint[] ZoneIndices;
-        public uint SitePrefixLength;
-        public uint Metric;
-        public uint NlMtu;
-        [MarshalAs(UnmanagedType.U1)] public bool Connected;
-        [MarshalAs(UnmanagedType.U1)] public bool SupportsWakeUpPatterns;
-        [MarshalAs(UnmanagedType.U1)] public bool SupportsNeighborDiscovery;
-        [MarshalAs(UnmanagedType.U1)] public bool SupportsRouterDiscovery;
-        public uint ReachableTime;
-        public byte TransmitOffload;
-        public byte ReceiveOffload;
-        [MarshalAs(UnmanagedType.U1)] public bool DisableDefaultRoutes;
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("iphlpapi.dll")]
-    private static extern uint GetIpInterfaceEntry(ref MibIpInterfaceRow row);
-
     private static int TryGetNativeNlMtu(int interfaceIndex, ushort family)
     {
-        if (interfaceIndex <= 0) return 0;
-        try
-        {
-            var row = new MibIpInterfaceRow
-            {
-                Family = family,
-                InterfaceIndex = (uint)interfaceIndex,
-                ZoneIndices = new uint[16]
-            };
-            uint error = GetIpInterfaceEntry(ref row);
-            if (error != 0 || row.NlMtu < 576 || row.NlMtu > 9000) return 0;
-            return checked((int)row.NlMtu);
-        }
-        catch
-        {
-            return 0;
-        }
+        if (interfaceIndex <= 0 || !RustNativeCore.TryGetInterfaceMtu((uint)interfaceIndex, family, out uint mtu)) return 0;
+        return mtu is >= 576 and <= 9000 ? (int)mtu : 0;
     }
 
     private static readonly string RollbackPath = Path.Combine(LogService.Root, "mtu-rollback.json");
@@ -115,45 +50,27 @@ public static class MtuOptimizerService
     private static readonly TimeSpan RecommendationCacheTtl = TimeSpan.FromMinutes(10);
     public static bool HasRollbackSnapshot => File.Exists(RollbackPath);
 
-    private static bool IsUsable(NetworkInterface nic)
+    private static bool IsUsable((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount) nic)
     {
-        if (nic.OperationalStatus != OperationalStatus.Up) return false;
-        if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) return false;
+        if (!nic.IsUp || nic.Type is 24 or 131) return false;
         string text = (nic.Name + " " + nic.Description).ToLowerInvariant();
         string[] blocked = { "vpn", "tap", "tun", "hyper-v", "virtual", "loopback", "wireguard", "wintun", "wfp", "lightweight filter", "filter-", "vethernet", "bluetooth" };
         return !blocked.Any(text.Contains);
     }
 
-    private static MtuAdapterInfo? ToInfo(NetworkInterface nic)
+    private static MtuAdapterInfo? ToInfo((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount) nic)
     {
         try
         {
-            var props = nic.GetIPProperties();
-            int ipv4 = 0;
+            uint ipv4Index = nic.Ipv4Index, ipv6Index = nic.Ipv6Index;
+            int ipv4 = nic.Mtu <= int.MaxValue ? (int)nic.Mtu : 0;
             int ipv6 = 0;
-            try
-            {
-                var v4 = props.GetIPv4Properties();
-                if (v4 != null)
-                    ipv4 = TryGetNativeNlMtu(v4.Index, AfInet);
-                if (ipv4 <= 0)
-                    ipv4 = v4?.Mtu ?? 0;
-            }
-            catch { }
-            try
-            {
-                var v6 = props.GetIPv6Properties();
-                if (v6 != null)
-                    ipv6 = TryGetNativeNlMtu(v6.Index, AfInet6);
-                if (ipv6 <= 0)
-                    ipv6 = v6?.Mtu ?? 0;
-            }
-            catch { }
-            string? gateway = props.GatewayAddresses
-                .Select(x => x.Address)
-                .FirstOrDefault(x => x.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Any.Equals(x))
-                ?.ToString();
-            return new(nic.Name, nic.Description, ipv4, ipv6, nic.Speed, gateway);
+            if (RustNativeCore.TryGetInterfaceMtu(ipv4Index, AfInet, out uint nativeV4) && nativeV4 is >= 576 and <= 9000)
+                ipv4 = (int)nativeV4;
+            if (RustNativeCore.TryGetInterfaceMtu(ipv6Index, AfInet6, out uint nativeV6) && nativeV6 is >= 1280 and <= 9000)
+                ipv6 = (int)nativeV6;
+            return new(nic.Name, nic.Description, ipv4, ipv6, nic.Speed <= long.MaxValue ? (long)nic.Speed : long.MaxValue,
+                nic.Gateway, ipv4Index, ipv6Index);
         }
         catch { return null; }
     }
@@ -162,22 +79,15 @@ public static class MtuOptimizerService
         token.ThrowIfCancellationRequested();
         FaultInjectionService.ThrowIfInjected("network.adapter-enumeration");
 
-        var info = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(IsUsable)
-            .Select(ToInfo)
-            .Where(x => x != null)
-            .Cast<MtuAdapterInfo>()
+        var candidates = ReadCandidates();
+        if (candidates == null) throw new InvalidOperationException("Nativní snapshot síťových adaptérů není dostupný.");
+        var activeCandidates = candidates.ToArray();
+        var info = activeCandidates
             .Where(x => !string.IsNullOrWhiteSpace(x.Gateway))
             .OrderByDescending(x => x.Speed)
             .FirstOrDefault();
 
-        info ??= NetworkInterface.GetAllNetworkInterfaces()
-            .Where(IsUsable)
-            .Select(ToInfo)
-            .Where(x => x != null)
-            .Cast<MtuAdapterInfo>()
-            .OrderByDescending(x => x.Speed)
-            .FirstOrDefault();
+        info ??= activeCandidates.OrderByDescending(x => x.Speed).FirstOrDefault();
 
         if (info == null)
             throw new InvalidOperationException("Nebyl nalezen aktivní fyzický síťový adaptér.");
@@ -185,30 +95,17 @@ public static class MtuOptimizerService
         return Task.FromResult(info);
     }
 
-    private static MtuAdapterInfo? GetAdapterByName(string adapterName)
-    {
-        return NetworkInterface.GetAllNetworkInterfaces()
-            .FirstOrDefault(x => x.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase)) is { } nic
-            ? ToInfo(nic)
-            : null;
-    }
+    private static List<MtuAdapterInfo>? ReadCandidates() =>
+        RustNativeCore.TryGetMtuAdapterSnapshot()?.Where(IsUsable).Select(ToInfo)
+            .Where(x => x != null).Cast<MtuAdapterInfo>().ToList();
 
-    private static string[] ReadDnsFingerprint(string adapterName)
-    {
-        try
-        {
-            var nic = NetworkInterface.GetAllNetworkInterfaces()
-                .FirstOrDefault(x => x.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase));
-            if (nic == null) return Array.Empty<string>();
-            return nic.GetIPProperties().DnsAddresses
-                .Select(x => x.ToString())
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-        }
-        catch { return Array.Empty<string>(); }
-    }
+    private static MtuAdapterInfo? GetAdapterByName(string adapterName) =>
+        RustNativeCore.TryGetMtuAdapterSnapshot()?.Where(IsUsable).Select(ToInfo)
+            .FirstOrDefault(x => x != null && x.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase));
+
+    private static string[] ReadDnsFingerprint(string adapterName) =>
+        RustNativeCore.TryGetMtuAdapterSnapshot()?.FirstOrDefault(x =>
+            x.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase)).Dns ?? Array.Empty<string>();
 
     private static async Task<bool> CanReachInternetAsync(CancellationToken token)
     {
@@ -246,6 +143,27 @@ public static class MtuOptimizerService
         return last ?? throw new InvalidOperationException(
             $"Síťový adaptér '{before.Name}' po MTU změně zmizel.");
     }
+
+    private static async Task SetInterfaceMtuAsync(uint index, ushort family, int mtu, CancellationToken token)
+    {
+        if (index == 0) throw new InvalidOperationException("Native IP interface index is unavailable.");
+        if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
+        {
+            await WorkerClientService.RunAsync<WorkerAck>("interface-mtu-set",
+                WorkerPayloads.Encode(new InterfaceMtuChangeRequest(
+                    GetAdapterByNameIndex(index)?.Name ?? throw new InvalidOperationException("Adapter changed before MTU update."),
+                    index, family, checked((uint)mtu))),
+                TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
+            return;
+        }
+        if (!RustNativeCore.TrySetInterfaceMtu(index, family, checked((uint)mtu)))
+            throw new InvalidOperationException($"NativeCore MTU update failed (family={family}, index={index}).");
+    }
+
+    private static MtuAdapterInfo? GetAdapterByNameIndex(uint index) =>
+        RustNativeCore.TryGetMtuAdapterSnapshot()?.Where(IsUsable).Select(ToInfo)
+            .FirstOrDefault(info => info != null &&
+                (info.Ipv4InterfaceIndex == index || info.Ipv6InterfaceIndex == index));
 
     private static string BuildRecommendationCacheKey(MtuAdapterInfo adapter) =>
         $"{adapter.Name}|{adapter.Ipv4Mtu}|{adapter.Gateway}|{string.Join(",", ReadDnsFingerprint(adapter.Name))}";
@@ -380,13 +298,16 @@ public static class MtuOptimizerService
         await FaultInjectionService.InjectAsync("network.mtu-probe", token).ConfigureAwait(false);
         try
         {
-            using var ping = new Ping();
-            var options = new PingOptions(64, true);
-            byte[] buffer = new byte[payloadBytes];
-            PingReply reply = await ping.SendPingAsync(target, 1200, buffer, options)
-                .WaitAsync(TimeSpan.FromSeconds(2), token)
-                .ConfigureAwait(false);
-            return reply.Status == IPStatus.Success;
+            if (target.AddressFamily != AddressFamily.InterNetwork || payloadBytes is < 548 or > 1472)
+                return false;
+            byte[] addressBytes = target.GetAddressBytes();
+            if (addressBytes.Length != 4) return false;
+            // IcmpSendEcho expects the DWORD representation of in_addr.s_addr.
+            uint destination = BitConverter.ToUInt32(addressBytes);
+            Task<bool> probe = Task.Run(() =>
+                RustNativeCore.TryIpv4DfEcho(destination, checked((ushort)payloadBytes), 1200, out bool success) && success,
+                CancellationToken.None);
+            return await probe.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -396,10 +317,7 @@ public static class MtuOptimizerService
         {
             return false;
         }
-        catch (PingException)
-        {
-            return false;
-        }
+        catch (Exception) when (!token.IsCancellationRequested) { return false; }
     }
 
     private static async Task EnsureRollbackSnapshotAsync(MtuAdapterInfo adapter, CancellationToken token)
@@ -438,23 +356,13 @@ public static class MtuOptimizerService
 
         if (snapshot.Ipv4Mtu > 0)
         {
-            var v4 = await PrivilegedProcessRunner.RunAsync(
-                "netsh.exe",
-                $"interface ipv4 set subinterface \"{snapshot.AdapterName}\" mtu={snapshot.Ipv4Mtu} store=persistent",
-                TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
-            if (!v4.Success)
-                throw new InvalidOperationException(("Obnova IPv4 MTU selhala: " + v4.StdErr + " " + v4.StdOut).Trim());
+            await SetInterfaceMtuAsync(current.Ipv4InterfaceIndex, AfInet, snapshot.Ipv4Mtu, token).ConfigureAwait(false);
         }
 
         bool restoreIpv6 = snapshot.Ipv6Mtu >= 1280;
         if (restoreIpv6)
         {
-            var v6 = await PrivilegedProcessRunner.RunAsync(
-                "netsh.exe",
-                $"interface ipv6 set subinterface \"{snapshot.AdapterName}\" mtu={snapshot.Ipv6Mtu} store=persistent",
-                TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
-            if (!v6.Success)
-                throw new InvalidOperationException(("Obnova IPv6 MTU selhala: " + v6.StdErr + " " + v6.StdOut).Trim());
+            await SetInterfaceMtuAsync(current.Ipv6InterfaceIndex, AfInet6, snapshot.Ipv6Mtu, token).ConfigureAwait(false);
         }
 
         var after = await ReadBackAsync(current, snapshot.Ipv4Mtu, restoreIpv6 ? snapshot.Ipv6Mtu : null, token).ConfigureAwait(false);
@@ -485,13 +393,9 @@ public static class MtuOptimizerService
             try
             {
                 if (before.Ipv4Mtu > 0)
-                    await PrivilegedProcessRunner.RunAsync("netsh.exe",
-                        $"interface ipv4 set subinterface \"{name}\" mtu={before.Ipv4Mtu} store=persistent",
-                        TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+                    await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, before.Ipv4Mtu, CancellationToken.None).ConfigureAwait(false);
                 if (applyIpv6 && before.Ipv6Mtu >= 1280)
-                    await PrivilegedProcessRunner.RunAsync("netsh.exe",
-                        $"interface ipv6 set subinterface \"{name}\" mtu={before.Ipv6Mtu} store=persistent",
-                        TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+                    await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, before.Ipv6Mtu, CancellationToken.None).ConfigureAwait(false);
                 LogService.Info("network", $"MTU_AUTO_ROLLBACK_OK adapter={name} ipv4={before.Ipv4Mtu} ipv6={before.Ipv6Mtu}");
             }
             catch (Exception ex) { LogService.Error("network", "MTU auto rollback failed", ex); }
@@ -499,23 +403,13 @@ public static class MtuOptimizerService
 
         try
         {
-            var ipv4 = await PrivilegedProcessRunner.RunAsync(
-                "netsh.exe",
-                $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=persistent",
-                TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
-            if (!ipv4.Success)
-                throw new InvalidOperationException(("IPv4 MTU apply selhal: " + ipv4.StdErr + " " + ipv4.StdOut).Trim());
+            await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, mtu, token).ConfigureAwait(false);
 
             if (applyIpv6)
             {
                 if (mtu < 1280)
                     throw new ArgumentOutOfRangeException(nameof(mtu), "IPv6 MTU nesmí být nižší než 1280.");
-                var ipv6 = await PrivilegedProcessRunner.RunAsync(
-                    "netsh.exe",
-                    $"interface ipv6 set subinterface \"{name}\" mtu={mtu} store=persistent",
-                    TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
-                if (!ipv6.Success)
-                    throw new InvalidOperationException(("IPv6 MTU apply selhal: " + ipv6.StdErr + " " + ipv6.StdOut).Trim());
+                await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, mtu, token).ConfigureAwait(false);
             }
 
             var after = await ReadBackAsync(before, mtu, applyIpv6 ? mtu : null, token).ConfigureAwait(false);

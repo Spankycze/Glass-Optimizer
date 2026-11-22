@@ -26,15 +26,13 @@ public sealed class ServiceCatalogService
     internal static Dictionary<string, int> ReadRecommendedStartTypes()
     {
         var found = new Dictionary<string, int>(RecommendedTargetNames.Length, StringComparer.OrdinalIgnoreCase);
-        using RegistryKey? root = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
-        if (root == null) return found;
+        var snapshot = RustNativeCore.TryGetServiceConfigSnapshot();
+        if (snapshot == null) return found;
         foreach (string name in RecommendedTargetNames)
         {
-            using RegistryKey? key = root.OpenSubKey(name);
-            if (key == null) continue;
-            int type = Convert.ToInt32(key.GetValue("Type", 0));
-            if ((type & 0x10) == 0 && (type & 0x20) == 0) continue;
-            found.Add(name, Convert.ToInt32(key.GetValue("Start", 3)));
+            if (snapshot.TryGetValue(name, out var service) &&
+                ((service.Type & 0x10) != 0 || (service.Type & 0x20) != 0))
+                found[name] = checked((int)service.StartType);
         }
         return found;
     }

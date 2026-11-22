@@ -79,14 +79,6 @@ public sealed partial class MainWindow
             _spicetifyCachedStatus != null)
             throw new InvalidOperationException("Spicetify cache lifetime cleanup incomplete.");
 
-        InvalidateAppsPageCache();
-        if (_appsPageCache != null ||
-            _appsWingetStatus != null ||
-            _appsDetectedHost != null ||
-            _appsDeferredBody != null ||
-            _appsLauncherCacheHost != null)
-            throw new InvalidOperationException("Apps cache lifetime cleanup incomplete.");
-
         InvalidateSettingsPageCache();
         InvalidateThemesPageCache();
         if (_themesPageCache != null)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace SpankyhoOptimizer.Services;
@@ -8,130 +7,63 @@ namespace SpankyhoOptimizer.Services;
 /// Negative cache ONLY for native Win32 ERROR_ACCESS_DENIED (5) while reading
 /// per-process CPU time. A failed query yielded NO CPU reading already; skipping
 /// at most the next 3 snapshots avoids repeating the same exception/native
-/// OpenProcess attempts. Never suppress current foreground, known games or
-/// one of the five trusted AI process candidates.
+/// OpenProcess attempts. Never suppress the current foreground PID. There are no
+/// name exemptions: a read that already failed yields no CPU data, and the native
+/// process name stays available to every caller.
+/// All cycle, expiry, eviction, activation and name decisions live in
+/// NativeCore; this class only owns the handle and marshals the calls.
 /// </summary>
 internal sealed class AdaptiveCpuAccessDeniedCache
 {
-    private readonly record struct Entry(
-        string Name, int RetryCycle, DateTime DeniedUtc);
-    // Pre-size the fixed-capacity cache to avoid resize allocations during scans.
-    private readonly Dictionary<int, Entry> _denied = new(256);
-    private readonly List<int> _expired = new(256);
+    // Mirrors the NativeCore contract asserted behaviourally below.
     private const int RecheckEveryCycles = 4;
     private const int MaximumEntries = 256;
     private const int MinimumDeniedEntriesForSkipping = 8;
-    private int _cycle;
-    private DateTime _cycleUtc;
-    private int _suppressed;
-    private int _accessDenied;
 
-    internal int SuppressedThisCycle => _suppressed;
-    internal int AccessDeniedThisCycle => _accessDenied;
-    internal int EntryCount => _denied.Count;
+    private readonly RustNativeCore.CpuDeniedCacheHandle? _native =
+        RustNativeCore.CreateAiCpuDeniedCache();
 
-    internal void BeginCycle(DateTime nowUtc)
-    {
-        // Two-second CPU scan means a denied PID is retried within 8 seconds,
-        // even if the machine slept or the wall clock moved backwards.
-        // The caller supplies its already sampled DateTime.UtcNow.
-        bool clockRolledBack = _cycleUtc != default && nowUtc < _cycleUtc;
-        _cycleUtc = nowUtc;
-        _cycle++;
-        _suppressed = 0;
-        _accessDenied = 0;
-        if (clockRolledBack)
-        {
-            // Invalid timestamps must never contribute to the >=8 PID gate.
-            _denied.Clear();
-            return;
-        }
-        if ((_cycle & 7) != 0 || _denied.Count == 0)
-            return;
-        _expired.Clear();
-        foreach (var pair in _denied)
-            if (_cycle >= pair.Value.RetryCycle ||
-                nowUtc < pair.Value.DeniedUtc ||
-                nowUtc - pair.Value.DeniedUtc >= TimeSpan.FromSeconds(8))
-                _expired.Add(pair.Key);
-        foreach (int pid in _expired)
-            _denied.Remove(pid);
-        _expired.Clear();
-    }
+    internal int SuppressedThisCycle =>
+        RustNativeCore.TryGetAiCpuDeniedCounters(_native, out int suppressed, out _, out _)
+            ? suppressed : 0;
+
+    internal int AccessDeniedThisCycle =>
+        RustNativeCore.TryGetAiCpuDeniedCounters(_native, out _, out int denied, out _)
+            ? denied : 0;
+
+    internal int EntryCount =>
+        RustNativeCore.TryGetAiCpuDeniedCounters(_native, out _, out _, out int entries)
+            ? entries : 0;
+
+    internal void BeginCycle(DateTime nowUtc) =>
+        RustNativeCore.TryBeginAiCpuDeniedCycle(_native, nowUtc);
 
     internal bool ShouldSkip(int pid, string processName, int foregroundPid)
     {
-        // Elevated Optimizer can have just one denied system process while
-        // a low-privilege monitoring context has hundreds. Do not pay the
-        // negative-cache lookup/name-filter cost or change observation timing
-        // at all unless at least eight distinct denied background PIDs exist.
-        if (pid <= 0 || pid == foregroundPid ||
-            _denied.Count < MinimumDeniedEntriesForSkipping)
+        // Elevated Optimizer can have just one denied system process while a
+        // low-privilege monitoring context has hundreds. The name is marshalled
+        // only for a PID NativeCore has already found in the denied set.
+        if (!RustNativeCore.TryProbeAiCpuDeniedSkip(
+                _native, pid, foregroundPid, out int state))
             return false;
-        if (!_denied.TryGetValue(pid, out Entry entry))
-            return false;
-        if (string.IsNullOrWhiteSpace(processName) ||
-            IsProtectedFromSkipping(processName))
-            return false;
-        if (!string.Equals(entry.Name, processName,
-                StringComparison.OrdinalIgnoreCase) ||
-            _cycle >= entry.RetryCycle ||
-            _cycleUtc < entry.DeniedUtc ||
-            _cycleUtc - entry.DeniedUtc >= TimeSpan.FromSeconds(8))
-        {
-            _denied.Remove(pid); // New name or retry point: try fresh CPU.
-            return false;
-        }
-        _suppressed++;
-        return true;
+        return state == RustNativeCore.CpuDeniedSkipNeedsName &&
+            RustNativeCore.TryConfirmAiCpuDeniedSkip(_native, pid, processName);
     }
 
-    internal void RecordDenied(int pid, string name, int foregroundPid)
+    internal void RecordDenied(int pid, string name, int foregroundPid) =>
+        RustNativeCore.TryRecordAiCpuDenied(_native, pid, name, foregroundPid);
+
+    private static void RequireNative(RustNativeCore.CpuDeniedCacheHandle? handle)
     {
-        _accessDenied++;
-        if (pid <= 0 || pid == foregroundPid ||
-            string.IsNullOrWhiteSpace(name) ||
-            IsProtectedFromSkipping(name))
-            return;
-        if (_denied.Count >= MaximumEntries && !_denied.ContainsKey(pid))
-        {
-            // Reclaim expired entries first. A stale denial should never
-            // evict a live entry merely because periodic pruning has not run.
-            _expired.Clear();
-            foreach (var pair in _denied)
-                if (_cycle >= pair.Value.RetryCycle ||
-                    _cycleUtc < pair.Value.DeniedUtc ||
-                    _cycleUtc - pair.Value.DeniedUtc >= TimeSpan.FromSeconds(8))
-                    _expired.Add(pair.Key);
-            foreach (int expiredPid in _expired)
-                _denied.Remove(expiredPid);
-            _expired.Clear();
-        }
-        if (_denied.Count >= MaximumEntries && !_denied.ContainsKey(pid))
-        {
-            // Evict only the oldest denial. Clearing the whole cache caused
-            // a burst of redundant native access-denied calls next tick.
-            int oldestPid = 0;
-            int oldestCycle = int.MaxValue;
-            foreach (var pair in _denied)
-            {
-                if (pair.Value.RetryCycle >= oldestCycle)
-                    continue;
-                oldestPid = pair.Key;
-                oldestCycle = pair.Value.RetryCycle;
-            }
-            _denied.Remove(oldestPid);
-        }
-        _denied[pid] = new Entry(name, _cycle + RecheckEveryCycles, _cycleUtc);
+        if (!RustNativeCore.TryGetAiCpuDeniedCounters(handle, out _, out _, out _))
+            throw new InvalidOperationException(
+                "Native CPU access-denied cache is unavailable; suppression cannot be verified.");
     }
-
-    private static bool IsProtectedFromSkipping(string name) =>
-        AiAutomaticProcessPriorityPolicy.IsAllowlisted(name) ||
-        AiKnownGameProcessPolicy.IsKnownGame(name);
 
     internal static string RunFunctionalSmoke()
     {
         var cache = new AdaptiveCpuAccessDeniedCache();
+        RequireNative(cache._native);
         DateTime now = new(2026, 10, 13, 12, 0, 0, DateTimeKind.Utc);
         var few = new AdaptiveCpuAccessDeniedCache();
         few.BeginCycle(now);
@@ -169,21 +101,12 @@ internal sealed class AdaptiveCpuAccessDeniedCache
         if (cache.EntryCount != 0 ||
             cache.ShouldSkip(7100, "SleepyProcess", 100))
             throw new InvalidOperationException("Backward clock jump retained stale denial.");
-        foreach (string name in new[] {
-            "OneDrive", "Dropbox", "SearchIndexer",
-            "SearchProtocolHost", "SearchFilterHost", "DiabloImmortal",
-            "Diablo Immortal", "cs2", "Cyberpunk2077"
-        })
-        {
-            cache.RecordDenied(8000, name, 100);
-            if (cache.ShouldSkip(8000, name, 100))
-                throw new InvalidOperationException("Trusted candidate/game suppressed: " + name);
-        }
         for (int i = 0; i < 1000; i++)
             cache.RecordDenied(i + 10000, "DeniedBackground", 100);
         if (cache.EntryCount > MaximumEntries)
             throw new InvalidOperationException("Negative CPU cache grew unbounded.");
         var fullCache = new AdaptiveCpuAccessDeniedCache();
+        RequireNative(fullCache._native);
         fullCache.BeginCycle(now);
         for (int i = 0; i < MaximumEntries; i++)
             fullCache.RecordDenied(20000 + i, "DeniedBackground", 100);
@@ -195,6 +118,7 @@ internal sealed class AdaptiveCpuAccessDeniedCache
         // Saturation with an expired generation should reclaim stale entries
         // instead of evicting the recently refreshed live PID.
         var mixedCache = new AdaptiveCpuAccessDeniedCache();
+        RequireNative(mixedCache._native);
         mixedCache.BeginCycle(now);
         for (int i = 0; i < MaximumEntries; i++)
             mixedCache.RecordDenied(40000 + i, "DeniedBackground", 100);
@@ -229,10 +153,10 @@ internal sealed class AdaptiveCpuAccessDeniedCache
         if (bytes > 128)
             throw new InvalidOperationException("Access denied CPU hot path allocated memory.");
         return $"ADAPTIVE_CPU_ACCESS_DENIED_CACHE_SMOKE_OK protectedForeground=true " +
-            $"protectedGames=true protectedAiCandidates=true nameChangeRetry=true " +
+            $"nameExemptions=none nameChangeRetry=true " +
             $"retryEveryCycles={RecheckEveryCycles} boundedEntries={MaximumEntries} " +
             $"minDeniedActivation={MinimumDeniedEntriesForSkipping} " +
             "lowDenialCostAvoided=true suspendAndClockRollbackRetry=true " +
-            $"hotChecks={probes} hotMs={ms:0.###} hotAllocB={bytes} writes=0";
+            $"hotChecks={probes} hotMs={ms:0.###} hotAllocB={bytes} writes=0 nativeOwned=true";
     }
 }

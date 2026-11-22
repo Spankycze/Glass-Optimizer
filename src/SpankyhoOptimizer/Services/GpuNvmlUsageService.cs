@@ -98,6 +98,11 @@ internal static class GpuNvmlUsageService
     {
         lock (Gate)
         {
+            // The native provider owns the probe cooldown and the stale-handle
+            // recovery, so a trusted 0 answer is final: it must not start a
+            // second initialization here. -1 is the only "fall back" signal.
+            int native = RustNativeCore.TryReadNvmlUtilization(out uint nativePercent);
+            if (native >= 0) return native == 1 ? nativePercent : (double?)null;
             if (!EnsureReady()) return null;
             try
             {
@@ -136,6 +141,8 @@ internal static class GpuNvmlUsageService
     {
         lock (Gate)
         {
+            int native = RustNativeCore.TryReadNvmlTemperature(out uint nativeCelsius);
+            if (native >= 0) return native == 1 ? nativeCelsius : (double?)null;
             if (!EnsureReady()) return null;
             try
             {
@@ -155,6 +162,7 @@ internal static class GpuNvmlUsageService
     {
         lock (Gate)
         {
+            RustNativeCore.TryShutdownNvml();
             if (_ready)
             {
                 try { _ = Shutdown(); }

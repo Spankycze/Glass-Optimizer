@@ -273,7 +273,9 @@ public static class NetworkDiagnosticsService
         {
             using var process = Process.GetCurrentProcess();
             process.Refresh();
-            TimeSpan cpuBefore = process.TotalProcessorTime;
+            TimeSpan cpuBefore = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpuBefore)
+                ? nativeCpuBefore
+                : process.TotalProcessorTime;
             long allocatedBefore = GC.GetTotalAllocatedBytes(precise: false);
             var sw = Stopwatch.StartNew();
             var left = MeasureAsync("127.0.0.1", samples: 5, token: token, intervalMs: 90);
@@ -281,14 +283,20 @@ public static class NetworkDiagnosticsService
             var result = await Task.WhenAll(left, right).ConfigureAwait(false);
             sw.Stop();
             process.Refresh();
+            TimeSpan cpuAfter = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpuAfter)
+                ? nativeCpuAfter
+                : process.TotalProcessorTime;
+            double workingSetMiB = RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet)
+                ? nativeWorkingSet / 1048576d
+                : process.WorkingSet64 / 1048576d;
             if (result[0].Sent != 5 || result[1].Sent != 6 ||
                 ReferenceEquals(result[0], result[1]))
                 throw new InvalidOperationException("Independent network measurements were mixed.");
             LogService.Info("performance",
                 $"NETWORK_PARALLEL_SMOKE_OK wallMs={sw.Elapsed.TotalMilliseconds:F2}" +
-                $" cpuMs={(process.TotalProcessorTime - cpuBefore).TotalMilliseconds:F2}" +
+                $" cpuMs={(cpuAfter - cpuBefore).TotalMilliseconds:F2}" +
                 $" allocatedKB={(GC.GetTotalAllocatedBytes(false) - allocatedBefore) / 1024}" +
-                $" wsMB={process.WorkingSet64 / 1048576d:F2}" +
+                $" wsMB={workingSetMiB:F2}" +
                 $" samples=5+6 pacingMs=90 loopback=true writes=false");
 
             // A longer tuning-style benchmark must own both permits, so
@@ -333,9 +341,10 @@ public static class NetworkDiagnosticsService
         return Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            var lines = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up)
-                .Select(n => $"{n.Name} • {n.NetworkInterfaceType} • {n.Speed / 1_000_000} Mb/s • {n.OperationalStatus}");
+            var nativeAdapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
+            if (nativeAdapters == null) return "Síťová rozhraní nejsou dostupná.";
+            var lines = nativeAdapters.Where(n => n.Status == 1)
+                .Select(n => $"{n.Name} • {(NetworkInterfaceType)n.Type} • {n.Speed / 1_000_000} Mb/s • {OperationalStatus.Up}");
             string text = string.Join(Environment.NewLine, lines);
             return string.IsNullOrWhiteSpace(text)
                 ? "Žádné aktivní síťové rozhraní."

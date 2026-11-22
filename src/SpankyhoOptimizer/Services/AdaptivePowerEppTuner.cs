@@ -17,11 +17,6 @@ internal sealed class AdaptivePowerEppTuner
     internal const int ReferenceEpp = 20;
     internal const int CandidateEpp = 12;
     private const string LeaseOwner = "power-epp-aba";
-    private static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
-    private static readonly TimeSpan InterruptedCooldown = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan EarlyInterruptedCooldown =
-        AiEppTrialOpportunityPolicy.EarlyInterruptedCooldown;
-    private static readonly TimeSpan FailedCooldown = TimeSpan.FromHours(1);
     private static readonly TimeSpan TrialLimit = TimeSpan.FromMinutes(6);
     private static readonly TimeSpan SampleGap = TimeSpan.FromSeconds(5);
     private readonly AiSystemPerformanceProbe _probe = new();
@@ -69,9 +64,8 @@ internal sealed class AdaptivePowerEppTuner
         _opportunityStatus = AiEppTrialOpportunityPolicy.Describe(
             enabled, balancedMode, gameActive, realIdle, cpuPercent, temperatureC,
             planActive, stableBalancedMode, cooldownActive, _phase.Length != 0);
-        if (!enabled || !balancedMode || gameActive || realIdle ||
-            !double.IsFinite(cpuPercent) || cpuPercent < 3 || cpuPercent > 35 || temperatureC is not double temperature ||
-            !AiPowerTelemetryEvidencePolicy.HasUsableCpuTemperature(temperature) || temperature >= 70 || string.IsNullOrWhiteSpace(plan))
+        if (RustNativeCore.EppOpportunity(1, enabled, balancedMode, gameActive, realIdle,
+                cpuPercent, temperatureC, planActive, stableBalancedMode, cooldownActive, _phase.Length != 0) != 1)
         {
             _preflightFirst = null;
             AbortTrial("workload/mode/temperature changed");
@@ -327,14 +321,10 @@ internal sealed class AdaptivePowerEppTuner
     // NTP and daylight/clock corrections must not expire a six-minute trial
     // prematurely or postpone its next five-second sample indefinitely.
     internal static bool IsTrialTimeout(long started, long now, long frequency) =>
-        started <= 0 || frequency <= 0 || now < started ||
-        (now - (double)started) / frequency > TrialLimit.TotalSeconds;
+        RustNativeCore.EppTiming(0, started, now, frequency);
 
     internal static bool IsSampleDue(long previous, long now, long frequency) =>
-        frequency > 0 && now >= 0 &&
-        (previous <= 0 ||
-         (now >= previous &&
-          (now - (double)previous) / frequency >= SampleGap.TotalSeconds));
+        RustNativeCore.EppTiming(1, previous, now, frequency);
 
     internal static string RunMonotonicTimingSmoke()
     {
@@ -363,22 +353,14 @@ internal sealed class AdaptivePowerEppTuner
     }
 
     internal static bool IsSamplerBusy(AiSystemPerformanceSample sample) =>
-        !sample.Valid && string.Equals(sample.Reason,
-            "Native process sampler busy; stale queued read skipped",
-            StringComparison.Ordinal);
+        !sample.Valid && RustNativeCore.EppEvidence(4, sample.Reason) == 1;
 
     private static bool ThermalGuard(IReadOnlyList<AiSystemPerformanceSample> a,
-        IReadOnlyList<AiSystemPerformanceSample> b, IReadOnlyList<AiSystemPerformanceSample> r)
-    {
-        double baseline = Math.Min(
-            AiSystemPerformancePolicy.WindowMedian(a,
-                AiSystemPerformancePolicy.WindowMetric.Temperature),
-            AiSystemPerformancePolicy.WindowMedian(r,
-                AiSystemPerformancePolicy.WindowMetric.Temperature));
-        double candidate = AiSystemPerformancePolicy.WindowMedian(b,
-            AiSystemPerformancePolicy.WindowMetric.Temperature);
-        return candidate <= baseline + 3;
-    }
+        IReadOnlyList<AiSystemPerformanceSample> b, IReadOnlyList<AiSystemPerformanceSample> r) =>
+        RustNativeCore.EppThermal(
+            AiSystemPerformancePolicy.WindowMedian(a, AiSystemPerformancePolicy.WindowMetric.Temperature),
+            AiSystemPerformancePolicy.WindowMedian(b, AiSystemPerformancePolicy.WindowMetric.Temperature),
+            AiSystemPerformancePolicy.WindowMedian(r, AiSystemPerformancePolicy.WindowMetric.Temperature));
 
     private void AbortTrial(string reason)
     {
@@ -388,10 +370,8 @@ internal sealed class AdaptivePowerEppTuner
         // candidate EPP=12 is a cheap preflight interruption, not evidence
         // of a failed A/B/A comparison. Retry later, but do not lock out for
         // the full 20-minute in-progress-experiment cooldown.
-        bool early = _phase == "A1" &&
-            _baseline.Count < AiSystemPerformancePolicy.SamplesPerWindow &&
-            _candidate.Count == 0 && _reference.Count == 0 &&
-            !reason.Contains("failure", StringComparison.OrdinalIgnoreCase);
+        bool early = RustNativeCore.EppEarlyAbort(_phase, _baseline.Count,
+            _candidate.Count, _reference.Count, reason);
         _saved = new(_plan, Environment.OSVersion.Version.Build, ReferenceEpp,
             DateTime.UtcNow,
             (early ? "Trial interrupted early: " : "Trial interrupted: ") + reason);
@@ -451,7 +431,7 @@ internal sealed class AdaptivePowerEppTuner
     // measured performance and temperature passed all independent trial gates.
     internal static bool CanActivateCandidate(
         bool statisticallyAccepted, bool thermalGuardPassed, bool evidencePersisted) =>
-        statisticallyAccepted && thermalGuardPassed && evidencePersisted;
+        RustNativeCore.EppActivate(statisticallyAccepted, thermalGuardPassed, evidencePersisted);
 
     // Exact allowlist: only an A/B/A comparison with changed reference
     // conditions is inconclusive. Candidate regressions/no repeatable gain
@@ -459,97 +439,41 @@ internal sealed class AdaptivePowerEppTuner
     internal static bool IsInconclusiveVerdict(AiPerformanceVerdict verdict) =>
         !verdict.Accepted && IsInconclusiveReason(verdict.Reason);
 
-    internal static bool IsInconclusiveReason(string? reason) => reason is
-            "Reference CPU/workload changed" or
-            "Reference memory/workload changed" or
-            "Workload changed; reduced activity is not a gain" or
-            "Foreground workload changed; lower activity is not proof of productivity" or
-            "Original-state reference did not recover baseline; inconclusive" or
-            "Temperature changed; inconclusive" or
-            "Temperature changed between A/B/A windows; inconclusive" or
-            "Reference scheduler-delay changed; inconclusive";
+    internal static bool IsInconclusiveReason(string? reason) =>
+        RustNativeCore.EppEvidence(0, reason) == 1;
 
-    // A forged/invalid "Trial inconclusive:" prefix must not shorten the
-    // rejection cooldown for an actual candidate regression.
-    internal static bool HasInconclusiveEvidence(string? evidence)
-    {
-        if (IsInconclusiveReason(evidence)) return true; // legacy evidence
-        const string prefix = "Trial inconclusive: ";
-        return evidence is not null &&
-            evidence.StartsWith(prefix, StringComparison.Ordinal) &&
-            IsInconclusiveReason(evidence[prefix.Length..]);
-    }
+    internal static bool HasInconclusiveEvidence(string? evidence) =>
+        RustNativeCore.EppEvidence(1, evidence) == 1;
 
-    internal static TimeSpan RetryCooldownForEvidence(string? evidence)
-    {
-        if (string.IsNullOrWhiteSpace(evidence)) return Cooldown;
-        // Old releases persisted unprefixed inconclusive comparisons as
-        // full 24-hour losses. Migrate those exact reasons without altering
-        // successful/actual rejected candidates.
-        if (HasInconclusiveEvidence(evidence))
-            return InterruptedCooldown;
-        if (evidence.StartsWith("Trial interrupted early: ", StringComparison.Ordinal))
-            return evidence.Contains("failure", StringComparison.OrdinalIgnoreCase)
-                ? FailedCooldown : EarlyInterruptedCooldown;
-        if (!evidence.StartsWith("Trial interrupted:", StringComparison.Ordinal))
-            return Cooldown;
-        return evidence.Contains("failure", StringComparison.OrdinalIgnoreCase)
-            ? FailedCooldown : InterruptedCooldown;
-    }
+    internal static TimeSpan RetryCooldownForEvidence(string? evidence) =>
+        TimeSpan.FromSeconds(RustNativeCore.EppEvidence(2, evidence));
 
     public string StatusText => _phase.Length != 0
         ? "EPP A/B/A: " + _phase
         : IsApproved(_saved, _currentPlan, Environment.OSVersion.Version.Build)
             ? "EPP A/B/A: zlepšení ověřeno"
-            : (_saved.Evidence.StartsWith("Trial interrupted:", StringComparison.Ordinal) ||
-               _saved.Evidence.StartsWith("Trial interrupted early:", StringComparison.Ordinal))
+            : RustNativeCore.EppEvidence(5, _saved.Evidence) == 1
                 ? "EPP A/B/A: přerušeno, automatické opakování s prodlevou"
                 : HasInconclusiveEvidence(_saved.Evidence)
                     ? "EPP A/B/A: neporovnatelné zatížení, opakování po zklidnění"
                     : "EPP: výchozí režim";
 
-    // Keep persisted evidence from an older/broken build or hand-edited file
-    // from approving EPP 12 simply because it contains the words "A/B/A".
-    // This validates the actual fixed-work verdict format emitted by Compare.
-    private const string VerifiedEvidencePrefix = "A/B/A fixed-work improvement ";
-    private const string VerifiedEvidenceSuffix =
-        "% with stable workload; memory/scheduler guards passed";
-
-    internal static bool HasVerifiedImprovementEvidence(string? evidence)
-    {
-        if (string.IsNullOrWhiteSpace(evidence) ||
-            !evidence.StartsWith(VerifiedEvidencePrefix, StringComparison.Ordinal) ||
-            !evidence.EndsWith(VerifiedEvidenceSuffix, StringComparison.Ordinal))
-            return false;
-        ReadOnlySpan<char> numeric = evidence.AsSpan(
-            VerifiedEvidencePrefix.Length,
-            evidence.Length - VerifiedEvidencePrefix.Length - VerifiedEvidenceSuffix.Length);
-        if (numeric.IsEmpty || !(
-            double.TryParse(numeric, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
-            double.TryParse(numeric, NumberStyles.Float, CultureInfo.GetCultureInfo("cs-CZ"), out value)))
-            return false;
-        return double.IsFinite(value) && value >= 10 && value < 100;
-    }
+    internal static bool HasVerifiedImprovementEvidence(string? evidence) =>
+        RustNativeCore.EppEvidence(3, evidence) == 1;
 
     // DateTime.MaxValue from corrupt saved JSON must not overflow Add(cooldown)
     // or hold the agent in a permanent future lockout. A new candidate still
     // needs all native workload/thermal A/B/A gates before being enabled.
     internal static bool IsPlausibleEvidenceTime(DateTime checkedUtc, DateTime nowUtc) =>
-        checkedUtc != DateTime.MinValue && checkedUtc <= nowUtc.AddMinutes(5);
+        RustNativeCore.EppTime(0, checkedUtc, nowUtc);
 
     internal static bool IsRetryCooldownActive(DateTime checkedUtc, string? evidence, DateTime nowUtc) =>
-        IsPlausibleEvidenceTime(checkedUtc, nowUtc) &&
-        nowUtc - checkedUtc < RetryCooldownForEvidence(evidence);
+        RustNativeCore.EppTime(1, checkedUtc, nowUtc, evidence);
 
     private static bool IsApproved(SavedState state, string plan, int build) =>
-        state.Epp == CandidateEpp && state.WindowsBuild == build &&
-        IsPlausibleEvidenceTime(state.CheckedUtc, DateTime.UtcNow) &&
-        string.Equals(state.Plan, plan, StringComparison.OrdinalIgnoreCase) &&
-        // A power plan and Windows build can survive a motherboard/CPU swap.
-        // Never reuse previously learned EPP across different CPU hardware.
-        !string.IsNullOrWhiteSpace(state.CpuIdentity) &&
-        string.Equals(state.CpuIdentity, CurrentCpuIdentity, StringComparison.Ordinal) &&
-        HasVerifiedImprovementEvidence(state.Evidence);
+        RustNativeCore.EppApprovalPrerequisites(state.Plan, plan, state.CpuIdentity,
+            state.Epp, state.WindowsBuild, build, state.CheckedUtc, DateTime.UtcNow) &&
+        RustNativeCore.EppIdentityVerified(state.CpuIdentity, CurrentCpuIdentity, state.Evidence);
 
     internal static string RunOfflineSmoke()
     {

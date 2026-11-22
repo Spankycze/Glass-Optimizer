@@ -269,7 +269,8 @@ public sealed partial class MainWindow
             }
 
             int healthyCount = disks.Count(x => x.Health.Equals("Healthy", StringComparison.OrdinalIgnoreCase));
-            int trimCount = disks.Count(x => x.TrimEnabled);
+            int trimCount = disks.Count(x => x.TrimEnabled == true);
+            int trimKnownCount = disks.Count(x => x.TrimEnabled.HasValue);
             double hottest = disks.Where(x => x.TemperatureC.HasValue && x.TemperatureC.Value > 0)
                 .Select(x => x.TemperatureC!.Value)
                 .DefaultIfEmpty(0)
@@ -277,7 +278,7 @@ public sealed partial class MainWindow
             body.Children.Add(BuildDashboardMetricGrid(
                 BuildDashboardMetric("Disky", disks.Count.ToString(), "Detekované jednotky"),
                 BuildDashboardMetric("Healthy", $"{healthyCount}/{disks.Count}", "Storage health", healthyCount == disks.Count ? "SpankySuccessBrush" : "SpankyWarningBrush"),
-                BuildDashboardMetric("TRIM", $"{trimCount}/{disks.Count}", "Zapnuto", trimCount == disks.Count ? "SpankySuccessBrush" : "SpankyWarningBrush"),
+                BuildDashboardMetric("TRIM", $"{trimCount}/{trimKnownCount}", trimKnownCount == 0 ? "Stav neznámý" : "Zapnuto", trimKnownCount == 0 ? "SpankyWarningBrush" : trimCount == trimKnownCount ? "SpankySuccessBrush" : "SpankyWarningBrush"),
                 BuildDashboardMetric("Teplota", hottest > 0 ? $"{hottest:0} °C" : "N/A", "Nejvyšší dostupná")));
 
             foreach (var d in disks)
@@ -290,7 +291,8 @@ public sealed partial class MainWindow
                 item.Children.Add(new TextBlock { Text = $"{d.MediaType} • {d.BusType} • {d.SizeGb:0.0} GB • {d.Operational}", FontSize = 11, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });
                 string temp = d.TemperatureC.HasValue && d.TemperatureC.Value > 0 ? $" • {d.TemperatureC.Value:0} °C" : string.Empty;
                 string firmware = string.IsNullOrWhiteSpace(d.Firmware) ? "FW N/A" : "FW " + d.Firmware;
-                item.Children.Add(new TextBlock { Text = $"TRIM {(d.TrimEnabled ? "zapnutý" : "vypnutý")} • {firmware}{temp} • Driver {d.DriverProvider} {d.DriverVersion}", FontSize = 10.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });
+                string trimText = d.TrimEnabled switch { true => "zapnutý", false => "vypnutý", _ => "nezjištěn" };
+                item.Children.Add(new TextBlock { Text = $"TRIM {trimText} • {firmware}{temp} • Driver {d.DriverProvider} {d.DriverVersion}", FontSize = 10.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });
                 body.Children.Add(new Border { Background = SectionCardBackgroundBrush(), BorderBrush = SectionBorderBrush(), BorderThickness = new Thickness(_darkTheme ? 1.15 : 1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Child = item });
             }
         });
@@ -319,7 +321,7 @@ public sealed partial class MainWindow
             body.Children.Add(new TextBlock { Text = $"{(d.Eligible ? "✓" : "—")} {name} — {d.Reason}", FontSize = 10.5, Foreground = d.Eligible ? TextSecondaryBrush() : UiBrush("SpankyWarningBrush"), TextWrapping = TextWrapping.Wrap });
         }
         if (section == "memory")
-            body.Children.Add(QuickButton("BIOS / RAM / ReBAR – zkontrolovat", ShowFirmwareReadinessAsync));
+            body.Children.Add(QuickButton("RAM / ReBAR – zkontrolovat", ShowFirmwareReadinessAsync));
         var panel = BuildSectionSurface(section, "Doporučení podle hardwaru", plan.HardwareSummary, body);
         if (section == "memory")
         {

@@ -1,12 +1,11 @@
-using System;
-
 namespace SpankyhoOptimizer.Services;
 
 /// <summary>
 /// The bounded EPP A/B/A sampler may repeat a noisy measurement window while
 /// holding the SAME original A or candidate B setting. A workload transition,
 /// thermal problem, invalid native sample, or changed Windows plan is never
-/// recoverable by "trying until it wins".
+/// recoverable by "trying until it wins". The retry decision is NativeCore-only
+/// and fails closed (no retry) when the core is unavailable.
 /// </summary>
 internal static class AiEppWindowRetryPolicy
 {
@@ -15,10 +14,6 @@ internal static class AiEppWindowRetryPolicy
 
     internal static bool CanRetry(
         string? windowBlocker, int previousPhaseRetries, int previousTrialRetries) =>
-        (string.Equals(windowBlocker, "Measurements too noisy", StringComparison.Ordinal) ||
-         string.Equals(windowBlocker, "Insufficient observation window", StringComparison.Ordinal) ||
-         string.Equals(windowBlocker, "Duplicate/out-of-order/gapped measurements",
-             StringComparison.Ordinal)) &&
-        previousPhaseRetries >= 0 && previousPhaseRetries < MaxRetriesPerPhase &&
-        previousTrialRetries >= 0 && previousTrialRetries < MaxRetriesPerTrial;
+        RustNativeCore.TryAiEppWindowCanRetry(
+            windowBlocker, previousPhaseRetries, previousTrialRetries, out bool canRetry) && canRetry;
 }

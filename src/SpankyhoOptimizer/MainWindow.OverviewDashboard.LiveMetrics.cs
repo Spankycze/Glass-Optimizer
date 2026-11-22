@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
@@ -312,12 +311,13 @@ public sealed partial class MainWindow
 
     private double? ReadCpuUsage()
     {
-        if (!GetSystemTimes(out var idle, out var kernel, out var user))
+        if (!RustNativeCore.TryReadSystemTimes(out ulong idle, out ulong kernel, out ulong user) ||
+            idle > long.MaxValue || kernel > long.MaxValue || user > long.MaxValue)
         {
             _lastCpuKernel = 0; // Do not compare with counters from a prior failed read.
             return null;
         }
-        long i = idle.Value, k = kernel.Value, u = user.Value;
+        long i = (long)idle, k = (long)kernel, u = (long)user;
         if (_lastCpuKernel == 0)
         {
             _lastCpuIdle = i; _lastCpuKernel = k; _lastCpuUser = u;
@@ -344,11 +344,11 @@ public sealed partial class MainWindow
 
     private static (double? Percent, double UsedGb, double TotalGb) ReadRamSnapshot()
     {
-        var status = new LiveMemoryStatus { Length = (uint)Marshal.SizeOf<LiveMemoryStatus>() };
-        if (!GlobalMemoryStatusEx(ref status))
+        if (!RustNativeCore.TryReadMemoryStatus(
+                out ulong totalBytes, out ulong availableBytes, out uint memoryLoad))
             return (null, 0, 0);
         return ComputeOverviewRamSnapshot(
-            status.TotalPhys, status.AvailPhys, status.MemoryLoad);
+            totalBytes, availableBytes, memoryLoad);
     }
 
     internal static (double? Percent, double UsedGb, double TotalGb)
@@ -364,29 +364,6 @@ public sealed partial class MainWindow
 
     private static double? ReadGpuUsage() => GpuPdhUsageService.TryRead();
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct LiveFileTime
-    {
-        public uint Low;
-        public uint High;
-        public long Value => ((long)High << 32) | Low;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct LiveMemoryStatus
-    {
-        public uint Length;
-        public uint MemoryLoad;
-        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
-    }
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetSystemTimes(out LiveFileTime idle, out LiveFileTime kernel, out LiveFileTime user);
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GlobalMemoryStatusEx(ref LiveMemoryStatus status);
     private FrameworkElement OverviewGlowIcon(string tag, double iconSize, SolidColorBrush accent)
     { return SectionIcon(tag, iconSize); }
     private static Brush? _overviewCardBackground;

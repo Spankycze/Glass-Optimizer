@@ -13,39 +13,20 @@ internal static class AiMaintenanceTrialTimePolicy
 
     internal static string? InvalidPhaseReason(
         DateTime? startedUtc, DateTime? lastSampleUtc, DateTime nowUtc,
-        int verificationSamples = 0)
-    {
-        if (nowUtc.Kind != DateTimeKind.Utc ||
-            startedUtc is not DateTime started ||
-            started.Kind != DateTimeKind.Utc ||
-            started > nowUtc)
-            return "missing, future or non-UTC verification start";
-
-        // Persisted journals must never credit existing measurements without
-        // the timestamp that proves sampling continuity and phase identity.
-        // Similarly a timestamp without its sample is inconsistent evidence.
-        if (verificationSamples < 0 ||
-            verificationSamples > AiMaintenanceFeedbackPolicy.RequiredCandidateSamples)
-            return "A/B/A verification sample count is invalid";
-        if (verificationSamples > 0 && lastSampleUtc is null)
-            return "A/B/A previous samples have no timestamp";
-        if (verificationSamples == 0 && lastSampleUtc is not null)
-            return "A/B/A timestamp has no corresponding sample";
-
-        if (nowUtc - started > AiMaintenanceFeedbackPolicy.MaximumVerificationDuration)
-            return "A/B/A verification watchdog expired";
-
-        // No first sample for over five minutes is also a stalled trial.
-        if (lastSampleUtc is not DateTime last)
-            return nowUtc - started > MaximumSampleSilence
-                ? "A/B/A first sample did not arrive" : null;
-        if (last.Kind != DateTimeKind.Utc || last < started || last > nowUtc)
-            return "verification sample outside live phase or wall-clock rollback";
-
-        if (nowUtc - last > MaximumSampleSilence)
-            return "lost A/B/A sampling continuity";
-        return null;
-    }
+        int verificationSamples = 0) =>
+        RustNativeCore.MaintenanceTrialTime(startedUtc, lastSampleUtc, nowUtc, verificationSamples) switch
+        {
+            0 => null,
+            1 => "missing, future or non-UTC verification start",
+            2 => "A/B/A verification sample count is invalid",
+            3 => "A/B/A previous samples have no timestamp",
+            4 => "A/B/A timestamp has no corresponding sample",
+            5 => "A/B/A verification watchdog expired",
+            6 => "A/B/A first sample did not arrive",
+            7 => "verification sample outside live phase or wall-clock rollback",
+            8 => "lost A/B/A sampling continuity",
+            _ => "NativeCore trial evidence unavailable"
+        };
 
     // Pure timestamp/journal regression: no OS service, task or registry writes.
     internal static string RunFunctionalSmoke()

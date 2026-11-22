@@ -25,21 +25,6 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (HasArg(cli, "--winget-id-safety-smoke"))
-        {
-            try
-            {
-                LogService.Info("winget", WingetUpdateService.RunPackageIdSafetySmoke());
-                Environment.Exit(0);
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("winget", "WINGET_PACKAGE_ID_SAFETY_SMOKE_FAIL", ex);
-                Environment.Exit(111);
-            }
-            return true;
-        }
-
         if (HasArg(cli, "--operation-queue-deadline-smoke"))
         {
             try

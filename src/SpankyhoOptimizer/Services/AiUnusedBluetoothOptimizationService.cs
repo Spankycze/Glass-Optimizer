@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.ServiceProcess;
 using System.Text.Json;
 
@@ -243,25 +242,19 @@ internal sealed class AiUnusedBluetoothOptimizationService
     // Intel radio itself or old disconnected pairings. Failure fails closed.
     private static bool HasActiveBluetoothPeripherals()
     {
-        var scope = new ManagementScope(@"\\.\root\CIMV2");
-        scope.Options.Timeout = TimeSpan.FromSeconds(3);
-        scope.Connect();
-        using var query = new ManagementObjectSearcher(scope, new ObjectQuery(
-            "SELECT DeviceID,ConfigManagerErrorCode FROM Win32_PnPEntity " +
-            "WHERE DeviceID LIKE 'BTHENUM%' OR DeviceID LIKE 'BTHLEDEVICE%' " +
-            "OR DeviceID LIKE 'BTHHFENUM%' OR DeviceID LIKE 'BTHHID%'"),
-            new System.Management.EnumerationOptions {
-                Timeout = TimeSpan.FromSeconds(3),
-                ReturnImmediately = false, Rewindable = false
-            });
-        using var devices = query.Get();
-        foreach (ManagementObject device in devices)
+        var devices = RustNativeCore.TryGetPresentDevices();
+        if (devices is null)
+            throw new InvalidOperationException("NativeCore Bluetooth device inventory is unavailable.");
+
+        foreach (var device in devices)
         {
-            using (device)
-            {
-                if (Convert.ToInt32(device["ConfigManagerErrorCode"] ?? -1) == 0)
-                    return true;
-            }
+            string id = device.InstanceId;
+            if (device.ProblemCode == 0 &&
+                (id.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase) ||
+                 id.StartsWith("BTHLEDEVICE", StringComparison.OrdinalIgnoreCase) ||
+                 id.StartsWith("BTHHFENUM", StringComparison.OrdinalIgnoreCase) ||
+                 id.StartsWith("BTHHID", StringComparison.OrdinalIgnoreCase)))
+                return true;
         }
         return false;
     }

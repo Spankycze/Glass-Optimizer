@@ -89,7 +89,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     }
 
     // In the absence of owned state, an ineligible cycle is deliberately
-    // journal-only; it must not carry stale idle or Steam A/B/A evidence.
+    // journal-only; it must not carry stale idle evidence.
     private void ObserveFeatureProfile(UserFeatureProfile current)
     {
         UserFeatureProfile? previous = _lastObservedFeatureProfile;
@@ -103,7 +103,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             // native-inventory cooldown was active. Never spend idle credit
             // accumulated under the old preference snapshot.
             _absentSince.Clear();
-            _steamPreStopSamples.Clear();
             _lastObservationUtc = default;
         }
         _lastObservedFeatureProfile = current;
@@ -113,14 +112,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         DateTime now, bool enabled, bool servicesEnabled, bool tasksEnabled)
     {
         _absentSince.Clear();
-        _steamPreStopSamples.Clear();
         _lastObservationUtc = default;
         _lastScanUtc = now;
         _lastAiEnabled = enabled;
         _lastServicesEnabled = servicesEnabled;
         _lastTasksEnabled = tasksEnabled;
         Interlocked.Increment(ref _perfStartupSkips);
-        Interlocked.Increment(ref _perfFirefoxSkips);
         Interlocked.Increment(ref _perfAppInventorySkips);
     }
 
@@ -170,111 +167,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         return false;
     }
 
-    // These fixtures are in memory only. Probe every allowed identity,
-    // Firefox, mixed-case duplicates and foreign names without rechecking
-    // any process name. Confirm earliest-match short circuit semantics.
-    internal static bool RunOwnedProbeBitsetSmoke()
-    {
-        DateTime at = new(2026, 10, 23, 2, 0, 0, DateTimeKind.Utc);
-        if (AiThirdPartyIdlePolicy.AppKeys.Length >= 63 ||
-            OwnerProbeIndex("FIREFOX") != AiThirdPartyIdlePolicy.AppKeys.Length ||
-            OwnerProbeIndex("windows") != -1)
-            return false;
-        var distinctSlots = new HashSet<int>();
-        foreach (string key in AiThirdPartyIdlePolicy.AppKeys)
-        {
-            int slot = OwnerProbeIndex(key);
-            if (slot < 0 || slot >= 63 || !distinctSlots.Add(slot) ||
-                slot != OwnerProbeIndex(key.ToUpperInvariant()))
-                return false;
-        }
-        if (distinctSlots.Contains(OwnerProbeIndex("firefox")))
-            return false;
-        var owners = new Dictionary<string, Owner>(StringComparer.OrdinalIgnoreCase);
-        int ordinal = 0;
-        void Add(string name)
-        {
-            string id = (++ordinal).ToString(CultureInfo.InvariantCulture);
-            owners["startup|" + id] =
-                new Owner("startup", id, name, at, true, false);
-        }
-        Add("steam");
-        Add("STEAM"); // A known duplicate must still count as an earlier row.
-        Add("custom");
-        Add("CUSTOM"); // Untrusted fallback preserves distinct probes.
-        Add("firefox");
-        Add("FIREFOX");
-        foreach (string name in AiThirdPartyIdlePolicy.AppKeys)
-        {
-            Add(name);
-            Add(name.ToUpperInvariant());
-        }
-        int count = 0;
-        bool any = AnyOwnedAppReopened(owners, _ => { count++; return false; });
-        int expected = AiThirdPartyIdlePolicy.AppKeys.Length + 2;
-        if (any || count != expected) return false;
-        count = 0;
-        if (!AnyOwnedAppReopened(owners, x =>
-            {
-                count++;
-                return x.Equals("custom", StringComparison.OrdinalIgnoreCase);
-            }) || count != 2)
-            return false;
-        count = 0;
-        if (!AnyOwnedAppReopened(owners, x =>
-            {
-                count++;
-                return x.Equals("firefox", StringComparison.OrdinalIgnoreCase);
-            }) || count != 3)
-            return false;
-        return !AnyOwnedAppReopened(new Dictionary<string, Owner>(), _ => true);
-    }
-
-    // A direct exact journal-key lookup must preserve the old case-insensitive
-    // LINQ cooldown logic and may not adopt cooldown from unrelated feedback.
-    internal static bool RunSteamRetryLookupParitySmoke()
-    {
-        DateTime now = new(2026, 10, 23, 2, 0, 0, DateTimeKind.Utc);
-        var feedback = new Dictionary<string, FeedbackOutcome>(
-            StringComparer.OrdinalIgnoreCase);
-        static bool Old(IReadOnlyDictionary<string, FeedbackOutcome> rows, DateTime time) =>
-            rows.Any(x => x.Key.Equals(SteamServiceOwnerKey,
-                StringComparison.OrdinalIgnoreCase) &&
-                AiThirdPartyIdlePolicy.DeferServiceRetry(
-                    x.Value.Verdict, x.Value.UpdatedUtc, time));
-        bool Equal() => IsSteamServiceRetryDeferred(feedback, now) ==
-                        Old(feedback, now);
-        if (!Equal()) return false;
-        feedback["service|Other"] =
-            new FeedbackOutcome(now, "positive-system-trend", 3, AppKey: "steam");
-        if (!Equal() || IsSteamServiceRetryDeferred(feedback, now))
-            return false;
-        feedback["SERVICE|steam client service"] =
-            new FeedbackOutcome(now.AddHours(-2), "no-observed-gain", 3,
-                AppKey: "steam");
-        if (!Equal() || !IsSteamServiceRetryDeferred(feedback, now))
-            return false;
-        feedback[SteamServiceOwnerKey] =
-            new FeedbackOutcome(now.AddDays(-8), "aba-matched-system-trend", 3,
-                AppKey: "steam");
-        if (!Equal() || IsSteamServiceRetryDeferred(feedback, now))
-            return false;
-        feedback[SteamServiceOwnerKey] =
-            new FeedbackOutcome(now.AddMinutes(1), "inconclusive", 2,
-                AppKey: "steam");
-        if (!Equal() || !IsSteamServiceRetryDeferred(feedback, now))
-            return false;
-        feedback.Remove(SteamServiceOwnerKey);
-        return Equal() && !IsSteamServiceRetryDeferred(feedback, now);
-    }
-
-    // Bound to the durable, validated owner journal (at most 64 entries).
-    // A short direct dictionary walk avoids per-app captured LINQ predicates
-    // during 1-3 minute scans, without changing kind/identity admission.
-    // Case-insensitive app identity is intentionally conservative: it must
-    // not permit a second mutation for an already-owned differently-cased app.
-    private const string SteamServiceOwnerKey = "service|Steam Client Service";
-
     // Restrict loaded owner/feedback identities to the same immutable
     // allowlist as native AI observations. The shared index includes one
     // extra Firefox PRESENCE slot, which is intentionally NOT an automatic
@@ -285,15 +177,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         int slot = BackgroundActivityService.GetAiRecoveryProbeIndex(appKey);
         return slot >= 0 && slot < AiThirdPartyIdlePolicy.AppKeys.Length;
     }
-
-    // Journal feedback map is always OrdinalIgnoreCase once validated and
-    // loaded under the lease. A direct key lookup avoids enumerating every
-    // historical outcome and rebuilding the same "service|..." string.
-    private static bool IsSteamServiceRetryDeferred(
-        IReadOnlyDictionary<string, FeedbackOutcome> feedback, DateTime now) =>
-        feedback.TryGetValue(SteamServiceOwnerKey, out var outcome) &&
-        AiThirdPartyIdlePolicy.DeferServiceRetry(
-            outcome.Verdict, outcome.UpdatedUtc, now);
 
     private static bool HasOwnedResource(
         Dictionary<string, Owner> owned, string? kind = null,
@@ -316,12 +199,10 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // re-enumerating up to 64 owners for every policy gate and app candidate.
     private readonly struct OwnedPresence(
         Dictionary<string, Owner> owners, ulong appBits,
-        bool service, bool startup, bool firefoxTask, bool steamService)
+        bool service, bool startup)
     {
         internal bool HasService => service;
         internal bool HasStartup => startup;
-        internal bool HasFirefoxTask => firefoxTask;
-        internal bool HasSteamService => steamService;
 
         internal bool HasApp(string appKey)
         {
@@ -339,27 +220,17 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     {
         ulong appBits = 0;
         bool service = false, startup = false;
-        bool firefoxTask = false, steamService = false;
         foreach (Owner owner in owners.Values)
         {
             int slot = OwnerProbeIndex(owner.AppKey);
             if (slot is >= 0 and < 64)
                 appBits |= 1UL << slot;
             if (owner.Kind == "service")
-            {
                 service = true;
-                if (owner.AppKey.Equals("steam",
-                    StringComparison.OrdinalIgnoreCase))
-                    steamService = true;
-            }
             else if (owner.Kind == "startup")
                 startup = true;
-            else if (owner.Kind == "task" &&
-                owner.AppKey.Equals("firefox", StringComparison.OrdinalIgnoreCase))
-                firefoxTask = true;
         }
-        return new OwnedPresence(owners, appBits, service, startup,
-            firefoxTask, steamService);
+        return new OwnedPresence(owners, appBits, service, startup);
     }
 
     // Preserve original stable OrderBy precedence without allocating a

@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Management;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -62,63 +60,36 @@ public static class UsbHidInventoryService
     {
         try
         {
-            var hardware = await HardwareSnapshotService.GetAsync(false, token).ConfigureAwait(false);
             var items = await Task.Run(() =>
             {
-                try
+                // NativeCore is authoritative for this read-only inventory.
+                // A missing snapshot is not an empty device list and must not
+                // trigger a managed/WMI fallback.
+                var native = RustNativeCore.TryGetPresentDevices();
+                if (native is null)
                 {
-                    var native = hardware.Devices
-                        .Where(x => IsUsbHid(x.InstanceId, x.Class, x.FriendlyName))
-                        .Select(x => new UsbHidDeviceInfo(
-                            x.InstanceId,
-                            string.IsNullOrWhiteSpace(x.FriendlyName) ? x.InstanceId : x.FriendlyName,
-                            x.Class,
-                            x.Manufacturer,
-                            x.ProblemCode == 0 ? "OK" : "Error",
-                            x.ProblemCode,
-                            IsControllerOrHub(x.Class, x.FriendlyName)))
-                        .GroupBy(x => x.DeviceId, StringComparer.OrdinalIgnoreCase)
-                        .Select(x => x.First())
-                        .OrderByDescending(x => x.IsControllerOrHub)
-                        .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
-                        .ToArray();
-
-                    if (native.Length > 0)
-                    {
-                        LogService.Info("usb", $"USB_HID_PROVIDER provider=SetupAPI devices={native.Length}");
-                        return (IReadOnlyList<UsbHidDeviceInfo>)native;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogService.Error("usb", "SetupAPI USB/HID inventory failed; falling back to WMI.", ex);
+                    LogService.Info("usb", "USB_HID_PROVIDER provider=NativeCore unavailable");
+                    throw new InvalidOperationException("NativeCore PnP inventory is unavailable.");
                 }
 
-                var result = new List<UsbHidDeviceInfo>();
-                using var searcher = new ManagementObjectSearcher(
-                    "SELECT DeviceID,Name,PNPClass,Manufacturer,Status,ConfigManagerErrorCode FROM Win32_PnPEntity");
-                var rows = searcher.Get();
-                WmiEnumerationScope.ForEach<ManagementObject>(rows, rows, token, x =>
-                {
-                    string id = x["DeviceID"]?.ToString() ?? string.Empty;
-                    string cls = x["PNPClass"]?.ToString() ?? string.Empty;
-                    string name = x["Name"]?.ToString() ?? id;
-                    if (!IsUsbHid(id, cls, name)) return;
-
-                    string manufacturer = x["Manufacturer"]?.ToString() ?? "Unknown";
-                    string status = x["Status"]?.ToString() ?? "Unknown";
-                    int error = Convert.ToInt32(x["ConfigManagerErrorCode"] ?? 0, CultureInfo.InvariantCulture);
-                    result.Add(new UsbHidDeviceInfo(
-                        id, name, cls, manufacturer, status, error, IsControllerOrHub(cls, name)));
-                });
-
-                LogService.Info("usb", $"USB_HID_PROVIDER provider=WMI devices={result.Count}");
-                return (IReadOnlyList<UsbHidDeviceInfo>)result
+                var result = native
+                    .Where(x => IsUsbHid(x.InstanceId, x.Class, x.FriendlyName))
+                    .Select(x => new UsbHidDeviceInfo(
+                        x.InstanceId,
+                        string.IsNullOrWhiteSpace(x.FriendlyName) ? x.InstanceId : x.FriendlyName,
+                        x.Class,
+                        string.IsNullOrWhiteSpace(x.Manufacturer) ? "Unknown" : x.Manufacturer,
+                        x.ProblemCode == 0 ? "OK" : "Error",
+                        x.ProblemCode,
+                        IsControllerOrHub(x.Class, x.FriendlyName)))
                     .GroupBy(x => x.DeviceId, StringComparer.OrdinalIgnoreCase)
                     .Select(x => x.First())
                     .OrderByDescending(x => x.IsControllerOrHub)
                     .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                     .ToArray();
+
+                LogService.Info("usb", $"USB_HID_PROVIDER provider=NativeCore devices={result.Length}");
+                return (IReadOnlyList<UsbHidDeviceInfo>)result;
             }, token).ConfigureAwait(false);
 
             lock (Gate)

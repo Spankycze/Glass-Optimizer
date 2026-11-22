@@ -128,7 +128,14 @@ public static class HardwareSnapshotService
         {
             token.ThrowIfCancellationRequested();
             Interlocked.Increment(ref _presentDeviceScanCount);
-            return NativeCore.GetPresentDevices().Where(x => x.Present).ToArray();
+            // Hardware inventory is an authoritative snapshot. Do not publish a
+            // managed fallback as if it were the same generation when NativeCore
+            // is unavailable or its ABI result is invalid; callers must retry or
+            // surface the unavailable state instead of caching incomplete data.
+            var nativeDevices = RustNativeCore.TryGetPresentDevices();
+            if (nativeDevices is null)
+                throw new InvalidOperationException("NativeCore hardware snapshot is unavailable.");
+            return nativeDevices.Where(x => x.Present).ToArray();
         }, token).ConfigureAwait(false);
 
         // The native scan can take ~100ms. If PnP changed mid-scan, never

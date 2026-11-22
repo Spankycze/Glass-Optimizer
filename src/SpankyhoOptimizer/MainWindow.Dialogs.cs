@@ -96,10 +96,6 @@ public sealed partial class MainWindow : Window
         {
             await WindowsActions.RunIdleMaintenanceAsync();
         }));
-        row.Children.Add(QuickButton("Uvolnit nepoužívanou paměť", async delegate
-        {
-            await WindowsActions.TrimWorkingSetsAsync();
-        }));
         row.Children.Add(QuickButton("Komprese paměti", async delegate
         {
             var state = await WindowsActions.GetMemoryCompressionAsync();
@@ -117,7 +113,7 @@ public sealed partial class MainWindow : Window
         memoryTools.Children.Add(BuildGTweakMemoryAdvancedActions());
         ContentStack.Children.Add(BuildDashboardExpander(
             "Paměťové nástroje",
-            "Údržba paměti • uvolnění nepoužívané paměti • komprese • pokročilé čištění",
+            "Údržba paměti • komprese • pokročilé čištění",
             memoryTools));
     }
 

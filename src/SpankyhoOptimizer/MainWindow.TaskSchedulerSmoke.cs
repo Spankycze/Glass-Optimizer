@@ -28,20 +28,12 @@ public sealed partial class MainWindow
         // Reuse the existing third-party policy smoke; previously uninvoked,
         // it guards startup ownership, native rollback and preference gates.
         LogService.Info("ai-system", AiThirdPartyIdlePolicy.RunFunctionalSmoke());
-        // Existing read-only race smoke: a fresh user Run override must beat
-        // an old AI-owned disabled snapshot, including read failure/cancel.
-        if (!await AiThirdPartyIdleAutomationService.RunFreshOwnedStartupOverrideSmoke())
-            throw new InvalidOperationException("AI owned startup fresh-native-override smoke failed.");
-        LogService.Info("ai-system", AiAutomaticProcessPriorityPolicy.RunFunctionalSmoke());
-        LogService.Info("ai-system", AiAutomaticPriorityTrialPolicy.RunFunctionalSmoke());
-        LogService.Info("ai-system", AiPriorityTrialMemoryPolicy.RunFunctionalSmoke());
-        LogService.Info("ai-system", AiPriorityProcessMemoryPolicy.RunFunctionalSmoke());
+        LogService.Info("ai-system", AiProcessPriorityRetirement.RunFunctionalSmoke());
         LogService.Info("ai-system", AiWorkingSetSamplingPolicy.RunFunctionalSmoke());
         LogService.Info("performance", AiWorkingSetNativeCostSmoke.RunFunctionalSmoke());
         LogService.Info("performance", AdaptiveProcessSampleMetricWindow.RunFunctionalSmoke());
         LogService.Info("ai-system", AdaptiveCpuAccessDeniedCache.RunFunctionalSmoke());
         LogService.Info("performance", AdaptiveCpuDeniedNativeCostSmoke.RunFunctionalSmoke());
-        LogService.Info("ai-system", AiPriorityProcessIdentityPolicy.RunFunctionalSmoke());
         LogService.Info("ai-system", AiForegroundWindowResponsePolicy.RunFunctionalSmoke());
         LogService.Info("ai-system", AiForegroundNativeOwnedWindowSmoke.RunFunctionalSmoke());
         LogService.Info("ai-system", AiAutomaticWorkloadSafetyPolicy.RunFunctionalSmoke());

@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.ServiceProcess;
 using System.Text.Json;
 using System.Threading;
@@ -48,12 +47,12 @@ internal sealed class AiSystemInventoryCoverageService
             return;
         _lastStamp = now;
 
-        ServiceController[] services = Array.Empty<ServiceController>();
-        ServiceController[] drivers = Array.Empty<ServiceController>();
         try
         {
-            services = ServiceController.GetServices();
-            drivers = ServiceController.GetDevices();
+            var services = RustNativeCore.TryGetServiceStatusSnapshot();
+            var drivers = RustNativeCore.TryGetDriverStatusSnapshot();
+            if (services == null || drivers == null)
+                throw new InvalidOperationException("NativeCore SCM inventory unavailable.");
             // Reuse the existing Task Scheduler cached inventory and its
             // single-flight COM loader instead of introducing a new scanner.
             var scheduler = new TaskSchedulerService();
@@ -61,20 +60,24 @@ internal sealed class AiSystemInventoryCoverageService
                 await scheduler.GetBasicAsync(forceRefresh: false, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             // Device Manager is a different object model from kernel-driver
-            // SERVICES. Missing/disconnected PnP entries do not indicate that
-            // stopping any driver would help performance. Count only what
-            // Win32_PnPEntity exposes, not every disconnected ghost node.
-            // Failure cannot authorize a device mutation.
-            (int? observed, int? present, int? disabled, int? absent,
-                int? problems) = ReadPnpInventory(token);
+            // SERVICES. The NativeCore SetupAPI coverage includes disconnected
+            // nodes and explicitly marks presence; failure cannot authorize a
+            // device mutation.
+            var pnp = RustNativeCore.TryGetPnpCoverage(token);
+            int? observed = pnp?.Count;
+            int? present = pnp?.Count(x => x.Present);
+            int? disabled = pnp?.Count(x => x.ProblemCode == 22);
+            int? absent = pnp?.Count(x => !x.Present);
+            int? problems = pnp?.Count(x =>
+                x.Present && x.ProblemCode != 0 && x.ProblemCode != 22);
             var snapshot = new Snapshot(
                 DateTime.UtcNow,
-                services.Length,
-                services.Count(s => s.Status == ServiceControllerStatus.Stopped),
+                services.Count,
+                services.Values.Count(s => s == ServiceControllerStatus.Stopped),
                 tasks.Count,
                 tasks.Count(t => !t.Enabled),
-                drivers.Length,
-                drivers.Count(s => s.Status == ServiceControllerStatus.Stopped),
+                drivers.Count,
+                drivers.Values.Count(s => s == ServiceControllerStatus.Stopped),
                 Math.Round(Stopwatch.GetElapsedTime(now).TotalMilliseconds, 1),
                 observed, present, disabled, absent, problems);
             AtomicFileService.WriteAllBytesAtomic(StatusPath,
@@ -89,60 +92,6 @@ internal sealed class AiSystemInventoryCoverageService
             // A failed inventory scan must not remove prior evidence or
             // accidentally authorize an OS mutation from missing telemetry.
             LogService.Error("ai-system", "Full system inventory scan failed", ex);
-        }
-        finally
-        {
-            foreach (var service in services) service.Dispose();
-            foreach (var driver in drivers) driver.Dispose();
-        }
-    }
-
-    // Read-only Device Manager coverage. Unlike DeviceManaged (actual AI
-    // ownership), these fields merely report what Windows enumerated.
-    // Win32_PnPEntity can omit historical ghost HID/USB/storage entries;
-    // only enumerated records are counted. Missing rows must NEVER be
-    // mistaken for evidence that those devices are unused or safe to disable.
-    private static (int?, int?, int?, int?, int?) ReadPnpInventory(
-        CancellationToken token)
-    {
-        try
-        {
-            using var search = new ManagementObjectSearcher(
-                new ManagementScope(@"\\.\root\CIMV2"),
-                new ObjectQuery(
-                    "SELECT DeviceID,Present,ConfigManagerErrorCode FROM Win32_PnPEntity"),
-                new System.Management.EnumerationOptions
-                {
-                    Timeout = TimeSpan.FromSeconds(7),
-                    ReturnImmediately = false,
-                    Rewindable = false
-                });
-            using var all = search.Get();
-            int observed = 0, present = 0, disabled = 0, absent = 0, problems = 0;
-            foreach (ManagementObject item in all)
-            {
-                using (item)
-                {
-                    if ((observed & 31) == 0) token.ThrowIfCancellationRequested();
-                    if (string.IsNullOrEmpty(Convert.ToString(item["DeviceID"])))
-                        continue;
-                    observed++;
-                    bool live = item.Properties["Present"]?.Value is true;
-                    int code = Convert.ToInt32(item["ConfigManagerErrorCode"] ?? -1);
-                    if (live) present++;
-                    else absent++;
-                    if (code == 22) disabled++;
-                    else if (live && code != 0) problems++;
-                }
-            }
-            return (observed, present, disabled, absent, problems);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            // Distinguish unavailable inventory from "zero devices".
-            LogService.Error("ai-system", "Read-only PnP inventory unavailable", ex);
-            return (null, null, null, null, null);
         }
     }
 

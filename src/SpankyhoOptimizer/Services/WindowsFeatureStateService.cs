@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Management;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -12,8 +11,6 @@ public static class WindowsFeatureStateService
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly object ClientLock = new();
-    private static readonly object ClientScopeLock = new();
-    private static ManagementScope? _clientFeatureScope;
     private static readonly Dictionary<string, (bool Enabled, DateTime At)> ClientFeatureCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Task<bool>> ClientFeatureFlights = new(StringComparer.OrdinalIgnoreCase);
     private static Task<Dictionary<string, bool>>? ClientSnapshotFlight;
@@ -166,57 +163,37 @@ public static class WindowsFeatureStateService
         return fallbackEnabled;
     }
 
-    private static ManagementScope GetClientFeatureScope()
-    {
-        lock (ClientScopeLock)
-        {
-            if (_clientFeatureScope == null || !_clientFeatureScope.IsConnected)
-            {
-                _clientFeatureScope = new ManagementScope(@"\\.\root\cimv2");
-                _clientFeatureScope.Connect();
-            }
-            return _clientFeatureScope;
-        }
-    }
-
     private static Task<Dictionary<string, bool>> ReadClientSnapshotNativeAsync() => Task.Run(() =>
     {
         var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        try
+        // NativeCore reads Win32_OptionalFeature through the same CIM namespace;
+        // a null result means the read was unavailable, so every feature keeps
+        // its existing DISM fallback instead of being reported as disabled.
+        var rows = RustNativeCore.TryGetOptionalFeatureStates();
+        if (rows is null)
         {
-            const string query = "SELECT Name, InstallState FROM Win32_OptionalFeature WHERE Name='Microsoft-Hyper-V-All' OR Name='VirtualMachinePlatform' OR Name='HypervisorPlatform' OR Name='SMB1Protocol'";
-            using var searcher = new ManagementObjectSearcher(GetClientFeatureScope(), new ObjectQuery(query));
-            using var results = searcher.Get();
-            foreach (ManagementObject item in results)
-            {
-                using (item)
-                {
-                    string name = item["Name"]?.ToString() ?? string.Empty;
-                    if (name.Length == 0 || item["InstallState"] == null) continue;
-                    map[name] = Convert.ToUInt32(item["InstallState"]) == 1u;
-                }
-            }
+            LogService.Error("features", "Win32_OptionalFeature native snapshot unavailable; DISM fallback will be used.");
+            return map;
+        }
+        foreach (var (name, installState) in rows)
+        {
+            if (installState < 0) continue;
+            map[name] = installState == 1;
+        }
 
-            // Win32_OptionalFeature may omit features that are disabled or unavailable on
-            // the current edition. For the known feature set used by tweak detection,
-            // an omitted item from a successful query is effectively disabled and should
-            // not trigger a 1-2 second DISM fallback on the UI/background detect path.
-            string[] known =
-            {
-                "Microsoft-Hyper-V-All",
-                "VirtualMachinePlatform",
-                "HypervisorPlatform",
-                "SMB1Protocol"
-            };
-            foreach (string name in known)
-                map.TryAdd(name, false);
-        }
-        catch (Exception ex)
+        // Win32_OptionalFeature may omit features that are disabled or unavailable on
+        // the current edition. For the known feature set used by tweak detection,
+        // an omitted item from a successful query is effectively disabled and should
+        // not trigger a 1-2 second DISM fallback on the UI/background detect path.
+        string[] known =
         {
-            lock (ClientScopeLock) _clientFeatureScope = null;
-            LogService.Error("features", "Win32_OptionalFeature snapshot failed; DISM fallback will be used.", ex);
-            map.Clear();
-        }
+            "Microsoft-Hyper-V-All",
+            "VirtualMachinePlatform",
+            "HypervisorPlatform",
+            "SMB1Protocol"
+        };
+        foreach (string name in known)
+            map.TryAdd(name, false);
         return map;
     });
 

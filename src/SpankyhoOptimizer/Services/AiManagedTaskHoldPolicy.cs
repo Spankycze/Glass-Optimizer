@@ -14,32 +14,16 @@ internal static class AiManagedTaskHoldPolicy
     internal static readonly TimeSpan RecoveryCooldown = TimeSpan.FromHours(1);
 
     internal static bool SavedScheduleIsDueSoon(DateTime? originalNextRunUtc, DateTime nowUtc) =>
-        originalNextRunUtc is DateTime next &&
-        next <= nowUtc.Add(BeforeScheduledRun);
+        RustNativeCore.MaintenanceScheduleDue(originalNextRunUtc, nowUtc);
 
-    internal static string? ReleaseReason(AiSystemRuntimeItemState state, DateTime nowUtc)
-    {
-        if (!state.Kind.Equals("task", StringComparison.OrdinalIgnoreCase) ||
-            !state.Managed || !state.Sleeping)
-            return null;
-
-        // An already-due task also needs release. A disabled task can have
-        // stale/empty next-run COM metadata: use the original saved deadline.
-        if (SavedScheduleIsDueSoon(state.OriginalTaskNextRunUtc, nowUtc))
-            return "scheduled run is approaching or overdue";
-
-        if (!state.PerformanceVerified)
-            return null; // A/B/A in flight has its own strict 30m watchdog.
-
-        // Successful optimization is bounded too, even for demand-triggered
-        // tasks with no NextRunUtc. Old persisted records are released safely.
-        if (state.LastChangedUtc is not DateTime lastChanged ||
-            lastChanged > nowUtc ||
-            nowUtc - lastChanged >= MaximumVerifiedHold)
-            return "maximum verified hold elapsed or missing valid hold timestamp";
-
-        return null;
-    }
+    internal static string? ReleaseReason(AiSystemRuntimeItemState state, DateTime nowUtc) =>
+        RustNativeCore.MaintenanceHoldRelease(0, state, nowUtc) switch
+        {
+            0 => null,
+            1 => "scheduled run is approaching or overdue",
+            2 => "maximum verified hold elapsed or missing valid hold timestamp",
+            _ => throw new InvalidOperationException("NativeCore hold evidence unavailable; ownership preserved.")
+        };
 
     internal static string RunFunctionalSmoke()
     {

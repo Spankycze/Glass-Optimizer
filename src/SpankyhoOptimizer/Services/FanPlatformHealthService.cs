@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.ServiceProcess;
@@ -15,40 +16,41 @@ public static class FanPlatformHealthService
 {
     public static FanPlatformHealth Read()
     {
-        bool pawnInstalled = false;
-        bool pawnRunning = false;
-        try
-        {
-            using var pawn = new ServiceController("PawnIO");
-            _ = pawn.Status;
-            pawnInstalled = true;
-            pawnRunning = pawn.Status == ServiceControllerStatus.Running;
-        }
-        catch { }
+        IReadOnlyDictionary<string, ServiceControllerStatus>? services =
+            RustNativeCore.TryGetServiceStatusSnapshot();
+        IReadOnlyDictionary<string, ServiceControllerStatus>? drivers =
+            RustNativeCore.TryGetDriverStatusSnapshot();
+        if (services is null || drivers is null)
+            return new FanPlatformHealth(false, false, false, "Unknown");
+
+        bool pawnInstalled = drivers.TryGetValue("PawnIO", out ServiceControllerStatus pawnState);
+        bool pawnRunning = pawnInstalled && pawnState == ServiceControllerStatus.Running;
 
         var matches = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool processInventoryAvailable = false;
         try
         {
-            ProcessSnapshotCleanup.Inspect(Process.GetProcesses, processes =>
+            IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks)>? native =
+                RustNativeCore.TryGetProcessSnapshot(includeCounters: false);
+            if (native is not null)
             {
-                foreach (Process process in processes)
+                processInventoryAvailable = true;
+                foreach (var process in native)
                 {
-                    try
-                    {
-                        string name = process.ProcessName;
-                        if (name.Contains("L-Connect", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("LConnect", StringComparison.OrdinalIgnoreCase))
-                            matches.Add(name);
-                    }
-                    catch { }
+                    string name = process.Name;
+                    if (name.Contains("L-Connect", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("LConnect", StringComparison.OrdinalIgnoreCase))
+                        matches.Add(name);
                 }
-                return true;
-            });
+            }
         }
         catch { }
+        if (!processInventoryAvailable)
+            return new FanPlatformHealth(pawnInstalled, pawnRunning, false, "Unknown");
         string[] names = matches.ToArray();
 
-        bool serviceRunning = IsServiceRunning("LConnectService") || IsServiceRunning("LConnectServiceWatcher");
+        bool serviceRunning = IsRunningOrStarting(services, "LConnectService") ||
+                              IsRunningOrStarting(services, "LConnectServiceWatcher");
         bool lconnect = names.Length > 0 || serviceRunning;
         string details = names.Length > 0 ? string.Join(", ", names) : serviceRunning ? "L-Connect service" : string.Empty;
 
@@ -93,14 +95,8 @@ public static class FanPlatformHealthService
         return $"L-Connect: ukončené procesy {killed}, zastavené služby {stopped}";
     }
 
-    private static bool IsServiceRunning(string name)
-    {
-        try
-        {
-            using var service = new ServiceController(name);
-            return service.Status == ServiceControllerStatus.Running ||
-                   service.Status == ServiceControllerStatus.StartPending;
-        }
-        catch { return false; }
-    }
+    private static bool IsRunningOrStarting(
+        IReadOnlyDictionary<string, ServiceControllerStatus> services, string name) =>
+        services.TryGetValue(name, out ServiceControllerStatus status) &&
+        status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
 }

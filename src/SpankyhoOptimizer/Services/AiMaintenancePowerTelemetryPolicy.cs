@@ -11,10 +11,6 @@ internal static class AiMaintenancePowerTelemetryPolicy
         bool powerTelemetryFresh, bool otherEvidenceComparable) =>
         powerTelemetryFresh && otherEvidenceComparable;
 
-    internal static bool MayScheduleProcessTrial(
-        bool powerTelemetryFresh, bool otherwiseAllowed) =>
-        powerTelemetryFresh && otherwiseAllowed;
-
     internal static bool StopOwnedTrial(
         bool powerTelemetryFresh, bool alreadyUnsafe) =>
         !powerTelemetryFresh || alreadyUnsafe;

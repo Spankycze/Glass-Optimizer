@@ -72,30 +72,18 @@ internal static class ActivityProcessSnapshotService
 
     private static ActivityProcessEntry[] Capture()
     {
-        var processes = Process.GetProcesses();
-        try
+        IReadOnlyList<(string Name, int Id, long WorkingSetBytes)>? native =
+            RustNativeCore.TryGetTopWorkingSetSnapshot();
+        if (native == null)
+            throw new InvalidOperationException("NativeCore process inventory is unavailable.");
+        var top = new TopCollector();
+        foreach (var process in native)
         {
-            // No N-process temporary list. Keep only the largest 30 rows
-            // while the native wrappers are already being visited once.
-            var top = new TopCollector();
-            foreach (var process in processes)
-                try
-                {
-                    // Resolve the expensive process name only for rows that can enter top 30.
-                    int id = process.Id;
-                    if (id == 0) continue;
-                    long mb = process.WorkingSet64 / 1048576;
-                    if (!top.WouldAccept(mb)) continue;
-                    top.Add(new ActivityProcessEntry(process.ProcessName, id, mb));
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or
-                    System.ComponentModel.Win32Exception or NotSupportedException or ArgumentException)
-                {
-                    // A process can exit or become protected between enumeration and counter reads.
-                }
-            return top.Complete();
+            long mb = process.WorkingSetBytes / 1048576;
+            if (!top.WouldAccept(mb)) continue;
+            top.Add(new ActivityProcessEntry(process.Name, process.Id, mb));
         }
-        finally { ProcessSnapshotCleanup.DisposeAll(processes); }
+        return top.Complete();
     }
 
     // Bounded streaming top 30. Both the live process enumeration and the

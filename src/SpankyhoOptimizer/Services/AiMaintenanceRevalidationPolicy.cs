@@ -16,62 +16,44 @@ internal static class AiMaintenanceRevalidationPolicy
     internal static string? ServiceCandidateReadbackReason(
         int? originalStart, int observedStart,
         ServiceControllerStatus observedStatus) =>
-        originalStart is not (2 or 3)
-            ? "AI service candidate original Start is not Automatic/Demand" :
-        observedStatus != ServiceControllerStatus.Stopped
-            ? "AI service candidate did not remain stopped" :
-        observedStart != 3
-            ? "AI service candidate did not confirm Demand Start" :
-        null;
+        RustNativeCore.MutationReadback(2, originalStart ?? -1, observedStart, (int)observedStatus) switch
+        {
+            0 => null,
+            1 => "AI service candidate original Start is not Automatic/Demand",
+            2 => "AI service candidate did not remain stopped",
+            _ => "AI service candidate did not confirm Demand Start"
+        };
 
-    internal static string? TaskReapplyBlockReason(TaskRuntimeState task, DateTime nowUtc)
-    {
-        if (!task.Enabled)
-            return "task was disabled outside AI during reference A";
-        if (task.Running)
-            return "task is now running";
-
-        if (task.LastRunUtc is DateTime last &&
-            (last > nowUtc || nowUtc - last <= TimeSpan.FromHours(2)))
-            return "task was run recently or its last run is in the future";
-
-        // Never disable a scheduled task with an overdue deadline: Windows
-        // may legitimately launch it as soon as scheduling conditions permit.
-        if (task.NextRunUtc is DateTime next &&
-            next <= nowUtc.AddMinutes(30))
-            return "scheduled task is overdue or due within 30 minutes";
-
-        return null;
-    }
+    internal static string? TaskReapplyBlockReason(TaskRuntimeState task, DateTime nowUtc) =>
+        RustNativeCore.TaskReapply(task, nowUtc) switch
+        {
+            0 => null,
+            1 => "task was disabled outside AI during reference A",
+            2 => "task is now running",
+            3 => "task was run recently or its last run is in the future",
+            _ => "scheduled task is overdue or due within 30 minutes"
+        };
 
     // A task can start AND finish between SetEnabled(false) and readback.
     // Enabled=false / Running=false alone would count that polluted A/B/A
     // measurement as a valid gain. Compare durable Task Scheduler LastRunTime
     // on BOTH sides; unknown/lost or non-UTC evidence fails closed.
     internal static string? TaskDisableReadbackReason(
-        TaskRuntimeState before, TaskRuntimeState after)
-    {
-        if (after.Enabled)
-            return "Task Scheduler still reports Enabled=true after AI disable";
-        if (after.Running)
-            return "task began running while AI disabled scheduling";
-        if (before.LastRunUtc is DateTime previous && previous.Kind != DateTimeKind.Utc ||
-            after.LastRunUtc is DateTime current && current.Kind != DateTimeKind.Utc)
-            return "task last-run timestamp is not UTC";
-        if (before.LastRunUtc != after.LastRunUtc)
-            return "task executed or LastRunTime changed during AI disable";
-        return null;
-    }
+        TaskRuntimeState before, TaskRuntimeState after) =>
+        RustNativeCore.TaskDisableReadback(before, after) switch
+        {
+            0 => null,
+            1 => "Task Scheduler still reports Enabled=true after AI disable",
+            2 => "task began running while AI disabled scheduling",
+            3 => "task last-run timestamp is not UTC",
+            _ => "task executed or LastRunTime changed during AI disable"
+        };
 
     internal static bool IsRecognizedTrialPhase(string? phase) =>
-        string.Equals(phase, "ReferenceA", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(phase, "CandidateB", StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.OwnedState(4, 0, 0, phase);
 
-    internal static bool MatchesTrialPhase(
-        bool enabled, string? phase) =>
-        string.Equals(phase, "ReferenceA", StringComparison.OrdinalIgnoreCase)
-            ? enabled
-            : string.Equals(phase, "CandidateB", StringComparison.OrdinalIgnoreCase) && !enabled;
+    internal static bool MatchesTrialPhase(bool enabled, string? phase) =>
+        RustNativeCore.OwnedState(5, 0, enabled ? 1 : 0, phase);
 
     internal static string RunDecisionSmoke()
     {

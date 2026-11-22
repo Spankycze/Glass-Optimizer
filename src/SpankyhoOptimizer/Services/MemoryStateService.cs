@@ -38,72 +38,18 @@ public static class MemoryStateService
     private static MemoryStateSnapshot ReadNative(bool compression, CancellationToken token)
     {
         bool? autoPagefile = null;
-        bool nativePhysicalMemory = SystemInfoService.TryReadPhysicalMemory(
-            out double totalGb, out double availableGb);
+        bool nativeMemoryState = RustNativeCore.TryReadMemoryState(
+            out int largeSystemCache, out int priority, out bool? nativeAutoPagefile,
+            out ulong totalBytes, out ulong availableBytes);
+        if (nativeMemoryState) autoPagefile = nativeAutoPagefile;
+        double totalGb = nativeMemoryState ? totalBytes / 1073741824d : 0;
+        double availableGb = nativeMemoryState ? availableBytes / 1073741824d : 0;
         var pagefiles = new List<string>();
-        int largeSystemCache = ReadDword("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", "LargeSystemCache");
-        int priority = ReadDword("SYSTEM\\CurrentControlSet\\Control\\PriorityControl", "Win32PrioritySeparation");
 
-        var options = new EnumerationOptions { Timeout = TimeSpan.FromSeconds(2), ReturnImmediately = true };
-        try
-        {
-            using var q = new ManagementObjectSearcher(new ManagementScope(@"\\.\root\CIMV2"),
-                new ObjectQuery("SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem"), options);
-            using var results = q.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (x["AutomaticManagedPagefile"] != null) autoPagefile = Convert.ToBoolean(x["AutomaticManagedPagefile"]);
-                }
-                finally { x.Dispose(); }
-                break;
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { LogService.Error("memory", "ComputerSystem memory state read failed", ex); }
-        if (!nativePhysicalMemory)
-        try
-        {
-            using var q = new ManagementObjectSearcher(new ManagementScope(@"\\.\root\CIMV2"),
-                new ObjectQuery("SELECT FreePhysicalMemory,TotalVisibleMemorySize FROM Win32_OperatingSystem"), options);
-            using var results = q.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (x["FreePhysicalMemory"] != null) availableGb = Convert.ToDouble(x["FreePhysicalMemory"]) * 1024d / 1073741824d;
-                    if (totalGb <= 0 && x["TotalVisibleMemorySize"] != null) totalGb = Convert.ToDouble(x["TotalVisibleMemorySize"]) * 1024d / 1073741824d;
-                }
-                finally { x.Dispose(); }
-                break;
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { LogService.Error("memory", "OperatingSystem memory state read failed", ex); }
-
-        try
-        {
-            using var q = new ManagementObjectSearcher(new ManagementScope(@"\\.\root\CIMV2"),
-                new ObjectQuery("SELECT Name,AllocatedBaseSize,CurrentUsage,PeakUsage FROM Win32_PageFileUsage"), options);
-            using var results = q.Get();
-            foreach (ManagementObject x in results)
-            {
-                try
-                {
-                    token.ThrowIfCancellationRequested();
-                    string name = x["Name"]?.ToString() ?? "pagefile";
-                    int allocated = Convert.ToInt32(x["AllocatedBaseSize"] ?? 0);
-                    int used = Convert.ToInt32(x["CurrentUsage"] ?? 0);
-                    pagefiles.Add($"{name}: {used}/{allocated} MB");
-                }
-                finally { x.Dispose(); }
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { LogService.Error("memory", "Pagefile usage read failed", ex); }
+        token.ThrowIfCancellationRequested();
+        if (RustNativeCore.TryReadPagefileUsage(out string nativePagefileSummary) &&
+            !string.IsNullOrWhiteSpace(nativePagefileSummary))
+            pagefiles.AddRange(nativePagefileSummary.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         string pagefileSummary = pagefiles.Count == 0
             ? (autoPagefile == true ? "System managed" : autoPagefile == false ? "Manual / disabled" : "Nezjištěno")
             : string.Join(" • ", pagefiles);
@@ -136,9 +82,8 @@ public static class MemoryStateService
         const int runs = 4;
         var times = new double[runs];
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-        using var process = System.Diagnostics.Process.GetCurrentProcess();
-        process.Refresh();
-        TimeSpan cpuStart = process.TotalProcessorTime;
+        if (!RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan cpuStart))
+            throw new InvalidOperationException("NativeCore process CPU counter is unavailable.");
         for (int i = 0; i < runs; i++)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -149,12 +94,13 @@ public static class MemoryStateService
                 throw new InvalidOperationException("Memory-state provider returned invalid physical memory totals.");
             times[i] = sw.Elapsed.TotalMilliseconds;
         }
-        process.Refresh();
+        if (!RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan cpuEnd))
+            throw new InvalidOperationException("NativeCore process CPU counter is unavailable.");
         Array.Sort(times);
         return $"MEMORY_STATE_READ_BENCH_OK runs={runs} medianMs={(times[1] + times[2]) / 2:F2}" +
             $" minMs={times[0]:F2} maxMs={times[^1]:F2}" +
             $" allocatedBytes={GC.GetAllocatedBytesForCurrentThread() - allocatedBefore}" +
-            $" cpuMs={(process.TotalProcessorTime - cpuStart).TotalMilliseconds:F2} readOnly=true";
+            $" cpuMs={(cpuEnd - cpuStart).TotalMilliseconds:F2} readOnly=true";
     }
 
     public static async Task<MemoryStateSnapshot> ApplyRecommendedAsync(CancellationToken token = default)
@@ -246,18 +192,4 @@ public static class MemoryStateService
             throw new InvalidOperationException($"LargeSystemCache read-back={readBack}, požadováno={value}.");
     }
 
-    private static int ReadDword(string path, string name)
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(path, false);
-            object? raw = key?.GetValue(name);
-            return raw == null ? 0 : Convert.ToInt32(raw);
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("memory", $"Registry state read failed: {path}\\{name}", ex);
-            return 0;
-        }
-    }
 }

@@ -12,32 +12,20 @@ namespace SpankyhoOptimizer.Services;
 
 public sealed partial class AdaptivePowerRuntimeService
 {
-    private static double? ReadWorkingSetMiB(Process process)
-    {
-        // Exactly the five already-identifiable allowlisted processes in the
-        // existing CPU snapshot. Read-only, no EmptyWorkingSet, handle scans,
-        // process restarts, extra enumeration or claim of permanent RAM savings.
-        try
-        {
-            long bytes = process.WorkingSet64;
-            return bytes >= 0 ? Math.Round(bytes / 1048576d, 2) : null;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or
-            System.ComponentModel.Win32Exception or NotSupportedException or
-            ArgumentException or UnauthorizedAccessException)
-        {
-            return null; // Missing/denied is unknown, not zero RAM.
-        }
-    }
+    private readonly record struct AdaptiveProcessSnapshotEntry(
+        int Id, string Name, ulong CpuTicks, bool CpuReadable,
+        long WorkingSetBytes, int ThreadCount, bool WorkingSetReadable);
 
     private double? ReadCachedWorkingSetMiB(
-        Process process, bool refresh, bool sameProcessCpuHistory,
+        AdaptiveProcessSnapshotEntry process, bool refresh, bool sameProcessCpuHistory,
         ref int nativeReads, ref int cacheHits)
     {
         int pid = process.Id;
         if (refresh)
         {
-            double? value = ReadWorkingSetMiB(process);
+            double? value = process.WorkingSetReadable && process.WorkingSetBytes >= 0
+                ? Math.Round(process.WorkingSetBytes / 1048576d, 2)
+                : null;
             nativeReads++;
             if (_workingSetByPid.Count < 8)
                 _workingSetByPid[pid] = value;
@@ -61,9 +49,13 @@ public sealed partial class AdaptivePowerRuntimeService
         // snapshot age, foreground PID, and HWND. Never reuse again here:
         // a changed HWND with the same PID would otherwise be invisible.
         bool metricDue = now - _lastProcessSampleMetricUtc >= TimeSpan.FromMinutes(1);
-        using Process? ownMetrics = metricDue ? Process.GetCurrentProcess() : null;
-        long cpuBeforeTicks = metricDue
-            ? ownMetrics!.TotalProcessorTime.Ticks : 0;
+        long cpuBeforeTicks = -1;
+        if (metricDue)
+        {
+            cpuBeforeTicks = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCpuBefore)
+                ? nativeCpuBefore.Ticks
+                : -1;
+        }
         long sampleStart = Stopwatch.GetTimestamp();
         long allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
         bool refreshWorkingSet = AiWorkingSetSamplingPolicy.ShouldRefresh(
@@ -71,8 +63,8 @@ public sealed partial class AdaptivePowerRuntimeService
         if (refreshWorkingSet)
             _workingSetByPid.Clear();
         int nativeWorkingSetReads = 0, cachedWorkingSetReads = 0;
-        // Match the active window against the Process[] already needed for game
-        // detection and CPU deltas. Avoid an extra OpenProcess on normal ticks.
+        // Match the active window against the native snapshot already needed
+        // for game detection and CPU deltas. Avoid extra per-process opens.
         string foregroundFromSnapshot = string.Empty;
         bool foregroundFound = false;
         bool foregroundCpuComparable = false;
@@ -111,28 +103,28 @@ public sealed partial class AdaptivePowerRuntimeService
         int oneDriveInstanceCount = 0;
         int dropboxInstanceCount = 0;
         int epicInstanceCount = 0;
-        int epicPid = 0;
         int qbtInstanceCount = 0;
         int qbtPid = 0;
         int searchIndexerInstanceCount = 0;
         int searchProtocolInstanceCount = 0;
         int searchFilterInstanceCount = 0;
         int oneDrivePid = 0, dropboxPid = 0;
+        int epicPid = 0;
         int searchIndexerPid = 0, searchProtocolPid = 0, searchFilterPid = 0;
-        // Capture existing Process wrappers without extra enumeration. Read
-        // WorkingSet64 only AFTER unique-instance counts are known, BEFORE
-        // their existing snapshot-wide DisposeAll() cleanup.
-        Process? oneDriveMemoryTarget = null, dropboxMemoryTarget = null;
-        Process? epicMemoryTarget = null;
-        Process? qbtMemoryTarget = null;
-        Process? searchIndexerMemoryTarget = null;
-        Process? searchProtocolMemoryTarget = null, searchFilterMemoryTarget = null;
+        // Hold native records only for unique allowlisted instances after the
+        // enumeration has established their counts.
+        AdaptiveProcessSnapshotEntry? oneDriveMemoryTarget = null, dropboxMemoryTarget = null;
+        AdaptiveProcessSnapshotEntry? epicMemoryTarget = null;
+        AdaptiveProcessSnapshotEntry? qbtMemoryTarget = null;
+        AdaptiveProcessSnapshotEntry? searchIndexerMemoryTarget = null;
+        AdaptiveProcessSnapshotEntry? searchProtocolMemoryTarget = null, searchFilterMemoryTarget = null;
         bool oneDriveMemoryReusable = false, dropboxMemoryReusable = false;
         bool epicMemoryReusable = false;
         bool qbtMemoryReusable = false;
         bool searchIndexerMemoryReusable = false;
         bool searchProtocolMemoryReusable = false, searchFilterMemoryReusable = false;
         int duplicateWorkingSetCandidates = 0;
+        int processThreadCount = 0;
         double? oneDriveWorkingSetMiB = null, dropboxWorkingSetMiB = null;
         double? epicWorkingSetMiB = null;
         double? qbtWorkingSetMiB = null;
@@ -141,233 +133,237 @@ public sealed partial class AdaptivePowerRuntimeService
         string topProcess = string.Empty;
         bool gameActive = false;
 
-        // Process.GetProcesses returns native process wrappers for the entire
-        // snapshot. Dispose ALL of them even if a read or future cancellation
-        // interrupts iteration before the last entry is visited.
-        Process[] processes = Process.GetProcesses();
-        try
+        // One NativeCore batch supplies names, CPU counters and working sets.
+        // Missing or malformed ABI data fails closed; never substitute a
+        // partial managed process enumeration for workload evidence.
+        IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
+            int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? nativeSnapshot =
+            RustNativeCore.TryGetProcessCpuSnapshot();
+        if (nativeSnapshot is null)
         {
-            foreach (Process process in processes)
+            // Invalidate all CPU evidence and close the history cycle. Returning
+            // an explicitly uncovered sample lets TickAsync reset its workload
+            // votes instead of escaping with stale cached evidence.
+            _processCpuHistory.EndCycle();
+            _processCpuHistory.BeginCycle();
+            _processCpuHistory.EndCycle();
+            _workingSetByPid.Clear();
+            _lastWorkingSetReadUtc = DateTime.MinValue;
+            _previousProcessSampleTimestamp = sampleStart;
+            _lastProcessSampleUtc = default;
+            _cachedProcessSample = new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
+            return new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
+        }
+        IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
+            int ThreadCount, bool WorkingSetReadable, bool CpuReadable)> processes = nativeSnapshot;
+        nativeCpuReadAttempts = processes.Count;
+        foreach (var nativeProcess in processes)
+        {
+            token.ThrowIfCancellationRequested();
+            try
             {
-                token.ThrowIfCancellationRequested();
-                try
+                var snapshotProcess = new AdaptiveProcessSnapshotEntry(
+                    nativeProcess.Id, nativeProcess.Name, nativeProcess.CpuTicks,
+                    nativeProcess.CpuReadable, nativeProcess.WorkingSetBytes, nativeProcess.ThreadCount,
+                    nativeProcess.WorkingSetReadable);
+                int processId = snapshotProcess.Id;
+                processThreadCount = (int)Math.Min(int.MaxValue,
+                    (long)processThreadCount + snapshotProcess.ThreadCount);
+                // A long sleep or invalid monotonic window needs a fresh
+                // baseline, not a fabricated process CPU delta. Avoid even
+                // looking up old PID/name state on this recovery scan.
+                AdaptiveProcessCpuSample previous = default;
+                bool previouslySeen = comparableCpuWindow &&
+                    _processCpuHistory.TryGetPrevious(processId, out previous);
+                // Native CPU access is denied for many protected Windows
+                // processes. Resolve names FIRST so denied processes can
+                // still be classified as games and foreground immediately.
+                // For previously measured PIDs, reuse the name except
+                // on foreground/periodic refresh. CPU resets below force
+                // an immediate fresh name resolution (PID recycle).
+                bool reuseName = processId != foregroundPid && previouslySeen &&
+                    !refreshProcessNames && !string.IsNullOrEmpty(previous.Name);
+                string name = reuseName ? previous.Name : snapshotProcess.Name;
+                TimeSpan cpu = default;
+                // NativeCore already performed protected-process access in
+                // the batch. An unreadable counter remains UNKNOWN.
+                bool cpuKnown = snapshotProcess.CpuReadable;
+                if (cpuKnown)
                 {
-                    int processId = process.Id;
-                    // A long sleep or invalid monotonic window needs a fresh
-                    // baseline, not a fabricated process CPU delta. Avoid even
-                    // looking up old PID/name state on this recovery scan.
-                    AdaptiveProcessCpuSample previous = default;
-                    bool previouslySeen = comparableCpuWindow &&
-                        _processCpuHistory.TryGetPrevious(processId, out previous);
-                    // Native CPU access is denied for many protected Windows
-                    // processes. Resolve names FIRST so denied processes can
-                    // still be classified as games and foreground immediately.
-                    // For previously measured PIDs, reuse the name except
-                    // on foreground/periodic refresh. CPU resets below force
-                    // an immediate fresh name resolution (PID recycle).
-                    bool reuseName = processId != foregroundPid && previouslySeen &&
-                        !refreshProcessNames &&
-                        !string.IsNullOrEmpty(previous.Name);
-                    string name = reuseName ? previous.Name : process.ProcessName;
-                    TimeSpan cpu = default;
-                    bool cpuKnown = false;
-                    if (!_cpuDeniedCache.ShouldSkip(processId, name, foregroundPid))
-                    {
-                        nativeCpuReadAttempts++;
-                        try
-                        {
-                            cpu = process.TotalProcessorTime;
-                            cpuKnown = true;
-                        }
-                        catch (System.ComponentModel.Win32Exception ex)
-                        {
-                            // Only access-denied(5) may be negatively cached.
-                            // Other Win32 failures remain UNKNOWN, not zero.
-                            if (ex.NativeErrorCode == 5)
-                                _cpuDeniedCache.RecordDenied(processId, name, foregroundPid);
-                        }
-                        catch (InvalidOperationException) { /* exited process: unknown CPU */ }
-                        catch (NotSupportedException) { /* unavailable CPU property */ }
-                    }
-                    // Preserve strict PID/name identity even when the native
-                    // CPU read fails. ProcessName is much cheaper than denied
-                    // CPU queries and remains readable for most system PIDs.
-                    if (!cpuKnown && reuseName)
-                    {
-                        name = process.ProcessName;
-                        reuseName = false;
-                    }
-                    // Preserve the old strict PID/CPU-counter identity logic:
-                    // a decreasing CPU counter makes cached name unsafe.
-                    if (cpuKnown && reuseName && cpu < previous.Cpu)
-                    {
-                        name = process.ProcessName;
-                        reuseName = false;
-                    }
-                    bool canReuseMemory = AiProcessCpuEvidencePolicy.HasComparableCounter(
-                        cpuKnown, previouslySeen, previous.Cpu, cpu, elapsed, logical);
-                    if (canReuseMemory)
-                        comparableCpuCounters++;
-                    else if (cpuKnown && previouslySeen)
-                        invalidCpuCounterDeltas++;
-                    if (reuseName) reusedProcessNames++;
-                    else nativeProcessNames++;
-                    if (foregroundPid != 0 && processId == foregroundPid)
-                    {
-                        foregroundFromSnapshot = name;
-                        foregroundFound = true;
-                        foregroundCpuComparable = canReuseMemory;
-                    }
-                    if (AiKnownGameProcessPolicy.IsKnownGame(name))
-                    {
-                        gameActive = true;
-                    }
-                    if (cpuKnown)
-                        _processCpuHistory.Remember(processId, cpu, name);
-                    if (name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase))
-                    {
-                        oneDriveInstanceCount++;
-                        oneDrivePid = processId;
-                        oneDriveCpuComparable = canReuseMemory;
-                        oneDriveMemoryTarget = oneDriveInstanceCount == 1 ? process : null;
-                        oneDriveMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase))
-                    {
-                        dropboxInstanceCount++;
-                        dropboxPid = processId;
-                        dropboxCpuComparable = canReuseMemory;
-                        dropboxMemoryTarget = dropboxInstanceCount == 1 ? process : null;
-                        dropboxMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("EpicGamesLauncher", StringComparison.OrdinalIgnoreCase))
-                    {
-                        epicInstanceCount++;
-                        epicPid = processId;
-                        epicCpuComparable = canReuseMemory;
-                        epicMemoryTarget = epicInstanceCount == 1 ? process : null;
-                        epicMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("qbittorrent", StringComparison.OrdinalIgnoreCase))
-                    {
-                        qbtInstanceCount++;
-                        qbtPid = processId;
-                        qbtCpuComparable = canReuseMemory;
-                        qbtMemoryTarget = qbtInstanceCount == 1 ? process : null;
-                        qbtMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("SearchIndexer", StringComparison.OrdinalIgnoreCase))
-                    {
-                        searchIndexerInstanceCount++;
-                        searchIndexerPid = processId;
-                        searchIndexerCpuComparable = canReuseMemory;
-                        searchIndexerMemoryTarget = searchIndexerInstanceCount == 1 ? process : null;
-                        searchIndexerMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("SearchProtocolHost", StringComparison.OrdinalIgnoreCase))
-                    {
-                        searchProtocolInstanceCount++;
-                        searchProtocolPid = processId;
-                        searchProtocolCpuComparable = canReuseMemory;
-                        searchProtocolMemoryTarget = searchProtocolInstanceCount == 1 ? process : null;
-                        searchProtocolMemoryReusable = canReuseMemory;
-                    }
-                    else if (name.Equals("SearchFilterHost", StringComparison.OrdinalIgnoreCase))
-                    {
-                        searchFilterInstanceCount++;
-                        searchFilterPid = processId;
-                        searchFilterCpuComparable = canReuseMemory;
-                        searchFilterMemoryTarget = searchFilterInstanceCount == 1 ? process : null;
-                        searchFilterMemoryReusable = canReuseMemory;
-                    }
-
-                    if (canReuseMemory)
-                    {
-                        double delta = (cpu - previous.Cpu).TotalSeconds;
-                        if (delta > 0)
-                        {
-                            totalCpuSeconds += delta;
-                            // Reuse this very same native CPU-delta snapshot.
-                            // The target may cease to be the top CPU process
-                            // *because* its scheduling priority was lowered.
-                            if (name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase))
-                                oneDriveCpuSeconds += delta;
-                            else if (name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase))
-                                dropboxCpuSeconds += delta;
-                            else if (name.Equals("EpicGamesLauncher", StringComparison.OrdinalIgnoreCase))
-                                epicCpuSeconds += delta;
-                            else if (name.Equals("qbittorrent", StringComparison.OrdinalIgnoreCase))
-                                qbtCpuSeconds += delta;
-                            else if (name.Equals("SearchIndexer", StringComparison.OrdinalIgnoreCase))
-                                searchIndexerCpuSeconds += delta;
-                            else if (name.Equals("SearchProtocolHost", StringComparison.OrdinalIgnoreCase))
-                                searchProtocolCpuSeconds += delta;
-                            else if (name.Equals("SearchFilterHost", StringComparison.OrdinalIgnoreCase))
-                                searchFilterCpuSeconds += delta;
-                            if (delta > topCpuSeconds)
-                            {
-                                topCpuSeconds = delta;
-                                topProcess = name;
-                            }
-                        }
-                    }
+                    ulong ticks = snapshotProcess.CpuTicks;
+                    cpu = ticks <= (ulong)long.MaxValue
+                        ? TimeSpan.FromTicks((long)ticks)
+                        : default;
+                    cpuKnown = ticks <= (ulong)long.MaxValue;
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or
-                    System.ComponentModel.Win32Exception or NotSupportedException or ArgumentException)
+                // Preserve strict PID/name identity even when the native
+                // CPU read fails. An unreadable counter remains UNKNOWN.
+                if (!cpuKnown && reuseName)
                 {
-                    // Processes can exit or deny access during enumeration.
+                    name = snapshotProcess.Name;
+                    reuseName = false;
+                }
+                // Preserve the old strict PID/CPU-counter identity logic:
+                // a decreasing CPU counter makes cached name unsafe.
+                if (cpuKnown && reuseName && cpu < previous.Cpu)
+                {
+                    name = snapshotProcess.Name;
+                    reuseName = false;
+                }
+                bool canReuseMemory = AiProcessCpuEvidencePolicy.HasComparableCounter(
+                    cpuKnown, previouslySeen, previous.Cpu, cpu, elapsed, logical);
+                if (canReuseMemory)
+                    comparableCpuCounters++;
+                else if (cpuKnown && previouslySeen)
+                    invalidCpuCounterDeltas++;
+                if (reuseName) reusedProcessNames++;
+                else nativeProcessNames++;
+                if (foregroundPid != 0 && processId == foregroundPid)
+                {
+                    foregroundFromSnapshot = name;
+                    foregroundFound = true;
+                    foregroundCpuComparable = canReuseMemory;
+                }
+                if (AiKnownGameProcessPolicy.IsKnownGame(name))
+                    gameActive = true;
+                if (cpuKnown)
+                    _processCpuHistory.Remember(processId, cpu, name);
+                if (name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase))
+                {
+                    oneDriveInstanceCount++;
+                    oneDrivePid = processId;
+                    oneDriveCpuComparable = canReuseMemory;
+                    oneDriveMemoryTarget = oneDriveInstanceCount == 1 ? snapshotProcess : null;
+                    oneDriveMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase))
+                {
+                    dropboxInstanceCount++;
+                    dropboxPid = processId;
+                    dropboxCpuComparable = canReuseMemory;
+                    dropboxMemoryTarget = dropboxInstanceCount == 1 ? snapshotProcess : null;
+                    dropboxMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("EpicGamesLauncher", StringComparison.OrdinalIgnoreCase))
+                {
+                    epicInstanceCount++;
+                    epicPid = processId;
+                    epicCpuComparable = canReuseMemory;
+                    epicMemoryTarget = epicInstanceCount == 1 ? snapshotProcess : null;
+                    epicMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("qbittorrent", StringComparison.OrdinalIgnoreCase))
+                {
+                    qbtInstanceCount++;
+                    qbtPid = processId;
+                    qbtCpuComparable = canReuseMemory;
+                    qbtMemoryTarget = qbtInstanceCount == 1 ? snapshotProcess : null;
+                    qbtMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("SearchIndexer", StringComparison.OrdinalIgnoreCase))
+                {
+                    searchIndexerInstanceCount++;
+                    searchIndexerPid = processId;
+                    searchIndexerCpuComparable = canReuseMemory;
+                    searchIndexerMemoryTarget = searchIndexerInstanceCount == 1 ? snapshotProcess : null;
+                    searchIndexerMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("SearchProtocolHost", StringComparison.OrdinalIgnoreCase))
+                {
+                    searchProtocolInstanceCount++;
+                    searchProtocolPid = processId;
+                    searchProtocolCpuComparable = canReuseMemory;
+                    searchProtocolMemoryTarget = searchProtocolInstanceCount == 1 ? snapshotProcess : null;
+                    searchProtocolMemoryReusable = canReuseMemory;
+                }
+                else if (name.Equals("SearchFilterHost", StringComparison.OrdinalIgnoreCase))
+                {
+                    searchFilterInstanceCount++;
+                    searchFilterPid = processId;
+                    searchFilterCpuComparable = canReuseMemory;
+                    searchFilterMemoryTarget = searchFilterInstanceCount == 1 ? snapshotProcess : null;
+                    searchFilterMemoryReusable = canReuseMemory;
+                }
+
+                if (canReuseMemory)
+                {
+                    double delta = (cpu - previous.Cpu).TotalSeconds;
+                    if (delta > 0)
+                    {
+                        totalCpuSeconds += delta;
+                        if (name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase))
+                            oneDriveCpuSeconds += delta;
+                        else if (name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase))
+                            dropboxCpuSeconds += delta;
+                        else if (name.Equals("EpicGamesLauncher", StringComparison.OrdinalIgnoreCase))
+                            epicCpuSeconds += delta;
+                        else if (name.Equals("qbittorrent", StringComparison.OrdinalIgnoreCase))
+                            qbtCpuSeconds += delta;
+                        else if (name.Equals("SearchIndexer", StringComparison.OrdinalIgnoreCase))
+                            searchIndexerCpuSeconds += delta;
+                        else if (name.Equals("SearchProtocolHost", StringComparison.OrdinalIgnoreCase))
+                            searchProtocolCpuSeconds += delta;
+                        else if (name.Equals("SearchFilterHost", StringComparison.OrdinalIgnoreCase))
+                            searchFilterCpuSeconds += delta;
+                        if (delta > topCpuSeconds)
+                        {
+                            topCpuSeconds = delta;
+                            topProcess = name;
+                        }
+                    }
                 }
             }
-            // No working-set query (not even cache access) for any name with
-            // two or more instances: those samples are NEVER AI-eligible.
-            duplicateWorkingSetCandidates =
-                (oneDriveInstanceCount > 1 ? oneDriveInstanceCount : 0) +
-                (dropboxInstanceCount > 1 ? dropboxInstanceCount : 0) +
-                (epicInstanceCount > 1 ? epicInstanceCount : 0) +
-                (qbtInstanceCount > 1 ? qbtInstanceCount : 0) +
-                (searchIndexerInstanceCount > 1 ? searchIndexerInstanceCount : 0) +
-                (searchProtocolInstanceCount > 1 ? searchProtocolInstanceCount : 0) +
-                (searchFilterInstanceCount > 1 ? searchFilterInstanceCount : 0);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(oneDriveInstanceCount) &&
-                oneDriveMemoryTarget is not null)
-                oneDriveWorkingSetMiB = ReadCachedWorkingSetMiB(oneDriveMemoryTarget,
-                    refreshWorkingSet, oneDriveMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(dropboxInstanceCount) &&
-                dropboxMemoryTarget is not null)
-                dropboxWorkingSetMiB = ReadCachedWorkingSetMiB(dropboxMemoryTarget,
-                    refreshWorkingSet, dropboxMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(epicInstanceCount) &&
-                epicMemoryTarget is not null)
-                epicWorkingSetMiB = ReadCachedWorkingSetMiB(epicMemoryTarget,
-                    refreshWorkingSet, epicMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(qbtInstanceCount) &&
-                qbtMemoryTarget is not null)
-                qbtWorkingSetMiB = ReadCachedWorkingSetMiB(qbtMemoryTarget,
-                    refreshWorkingSet, qbtMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchIndexerInstanceCount) &&
-                searchIndexerMemoryTarget is not null)
-                searchIndexerWorkingSetMiB = ReadCachedWorkingSetMiB(searchIndexerMemoryTarget,
-                    refreshWorkingSet, searchIndexerMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchProtocolInstanceCount) &&
-                searchProtocolMemoryTarget is not null)
-                searchProtocolWorkingSetMiB = ReadCachedWorkingSetMiB(searchProtocolMemoryTarget,
-                    refreshWorkingSet, searchProtocolMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
-            if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchFilterInstanceCount) &&
-                searchFilterMemoryTarget is not null)
-                searchFilterWorkingSetMiB = ReadCachedWorkingSetMiB(searchFilterMemoryTarget,
-                    refreshWorkingSet, searchFilterMemoryReusable,
-                    ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+            catch (Exception ex) when (ex is InvalidOperationException or
+                System.ComponentModel.Win32Exception or NotSupportedException or ArgumentException)
+            {
+                // Native snapshot entries can disappear before later reads.
+            }
         }
-        finally
-        {
-            ProcessSnapshotCleanup.DisposeAll(processes);
-        }
+        // No working-set query (not even cache access) for any name with
+        // two or more instances: those samples are NEVER AI-eligible.
+        duplicateWorkingSetCandidates =
+            (oneDriveInstanceCount > 1 ? oneDriveInstanceCount : 0) +
+            (dropboxInstanceCount > 1 ? dropboxInstanceCount : 0) +
+            (epicInstanceCount > 1 ? epicInstanceCount : 0) +
+            (qbtInstanceCount > 1 ? qbtInstanceCount : 0) +
+            (searchIndexerInstanceCount > 1 ? searchIndexerInstanceCount : 0) +
+            (searchProtocolInstanceCount > 1 ? searchProtocolInstanceCount : 0) +
+            (searchFilterInstanceCount > 1 ? searchFilterInstanceCount : 0);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(oneDriveInstanceCount) &&
+            oneDriveMemoryTarget is not null)
+            oneDriveWorkingSetMiB = ReadCachedWorkingSetMiB(oneDriveMemoryTarget.Value,
+                refreshWorkingSet, oneDriveMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(dropboxInstanceCount) &&
+            dropboxMemoryTarget is not null)
+            dropboxWorkingSetMiB = ReadCachedWorkingSetMiB(dropboxMemoryTarget.Value,
+                refreshWorkingSet, dropboxMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(epicInstanceCount) &&
+            epicMemoryTarget is not null)
+            epicWorkingSetMiB = ReadCachedWorkingSetMiB(epicMemoryTarget.Value,
+                refreshWorkingSet, epicMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(qbtInstanceCount) &&
+            qbtMemoryTarget is not null)
+            qbtWorkingSetMiB = ReadCachedWorkingSetMiB(qbtMemoryTarget.Value,
+                refreshWorkingSet, qbtMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchIndexerInstanceCount) &&
+            searchIndexerMemoryTarget is not null)
+            searchIndexerWorkingSetMiB = ReadCachedWorkingSetMiB(searchIndexerMemoryTarget.Value,
+                refreshWorkingSet, searchIndexerMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchProtocolInstanceCount) &&
+            searchProtocolMemoryTarget is not null)
+            searchProtocolWorkingSetMiB = ReadCachedWorkingSetMiB(searchProtocolMemoryTarget.Value,
+                refreshWorkingSet, searchProtocolMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
+        if (AiWorkingSetSamplingPolicy.MayReadUniqueInstance(searchFilterInstanceCount) &&
+            searchFilterMemoryTarget is not null)
+            searchFilterWorkingSetMiB = ReadCachedWorkingSetMiB(searchFilterMemoryTarget.Value,
+                refreshWorkingSet, searchFilterMemoryReusable,
+                ref nativeWorkingSetReads, ref cachedWorkingSetReads);
 
         _processCpuHistory.EndCycle();
         if (refreshWorkingSet)
@@ -384,9 +380,9 @@ public sealed partial class AdaptivePowerRuntimeService
             0d,
             100d);
 
-        string foregroundProcess = foregroundFound
-            ? foregroundFromSnapshot
-            : ForegroundProcessProbe.GetName();
+        // Do not perform a second managed PID lookup when the batch cannot
+        // identify the foreground process; unknown is safer than mixed data.
+        string foregroundProcess = foregroundFound ? foregroundFromSnapshot : string.Empty;
 
         _cachedProcessSample = new ProcessLoadSample(
             totalPercent,
@@ -422,12 +418,7 @@ public sealed partial class AdaptivePowerRuntimeService
             searchFilterInstanceCount == 1 ? searchFilterWorkingSetMiB : null,
             _lastWorkingSetReadUtc,
             AiProcessCpuEvidencePolicy.HasRepresentativeForegroundCoverage(
-                comparableCpuCounters, processes.Length, foregroundCpuComparable),
-            AiProcessCpuEvidencePolicy.Percent(
-                epicInstanceCount, epicCpuComparable, epicCpuSeconds, elapsed, logical),
-            epicInstanceCount,
-            epicInstanceCount == 1 ? epicPid : 0,
-            epicInstanceCount == 1 ? epicWorkingSetMiB : null,
+                comparableCpuCounters, processes.Count, foregroundCpuComparable),
             AiProcessCpuEvidencePolicy.Percent(
                 qbtInstanceCount, qbtCpuComparable, qbtCpuSeconds, elapsed, logical),
             qbtInstanceCount,
@@ -443,7 +434,7 @@ public sealed partial class AdaptivePowerRuntimeService
         double thisSampleMs = Stopwatch.GetElapsedTime(sampleStart).TotalMilliseconds;
         long thisSampleAllocatedB =
             GC.GetAllocatedBytesForCurrentThread() - allocatedAtStart;
-        _sampleMetrics.Add(thisSampleMs, thisSampleAllocatedB, processes.Length,
+        _sampleMetrics.Add(thisSampleMs, thisSampleAllocatedB, processes.Count, processThreadCount,
             nativeProcessNames, reusedProcessNames,
             nativeWorkingSetReads, cachedWorkingSetReads, refreshWorkingSet,
             duplicateWorkingSetCandidates,
@@ -456,30 +447,36 @@ public sealed partial class AdaptivePowerRuntimeService
                 _sampleMetrics.TakeAndReset();
             int reusedSnapshots = _processSnapshotCacheReuses;
             _processSnapshotCacheReuses = 0;
-            ownMetrics!.Refresh();
-            long currentCpuTicks = ownMetrics.TotalProcessorTime.Ticks;
+            long currentCpuTicks = RustNativeCore.TryReadCurrentProcessCpuTime(out TimeSpan nativeCurrentCpu)
+                ? nativeCurrentCpu.Ticks
+                : -1;
             double cpuDuringThisSampleMs = TimeSpan.FromTicks(
-                Math.Max(0, currentCpuTicks - cpuBeforeTicks)).TotalMilliseconds;
-            double cpuSinceLastMetricMs = _lastMetricProcessCpuTicks < 0
+                currentCpuTicks >= 0 && cpuBeforeTicks >= 0
+                    ? Math.Max(0, currentCpuTicks - cpuBeforeTicks) : 0).TotalMilliseconds;
+            double cpuSinceLastMetricMs = _lastMetricProcessCpuTicks < 0 || currentCpuTicks < 0
                 ? -1
                 : TimeSpan.FromTicks(
                     Math.Max(0, currentCpuTicks - _lastMetricProcessCpuTicks))
                     .TotalMilliseconds;
             _lastMetricProcessCpuTicks = currentCpuTicks;
-            long processRamMiB = ownMetrics.WorkingSet64 / 1048576;
-            int processHandles = ownMetrics.HandleCount;
-            int processThreads = ownMetrics.Threads.Count;
+            long processRamMiB = RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet)
+                ? nativeWorkingSet / 1048576 : -1;
+            int processHandles = RustNativeCore.TryReadCurrentProcessHandleCount(out int nativeHandles)
+                ? nativeHandles : -1;
+            string processRamText = processRamMiB >= 0 ? $"{processRamMiB} MiB" : "—";
+            string processHandlesText = processHandles >= 0 ? processHandles.ToString() : "—";
             // Same already cached status, no extra service/file writes or
             // WinUI polling. Visible read-only metrics use the LAST minute
             // aggregate, never a fake single "average" sample.
             _lastSamplerSummary =
                 $"Sběr procesů {minute.Scans}× (cache {reusedSnapshots}×): průměr {minute.MeanMs:0.##} ms, " +
+                $"vlákna průměr {minute.MeanThreads:0.#}, max {minute.MaxThreads}; " +
                 $"max {minute.MaxMs:0.##} ms; alokace průměr " +
                 $"{minute.MeanAllocatedB / 1024:0.#} KiB, max " +
                 $"{minute.MaxAllocatedB / 1024d:0.#} KiB; " +
                 $"CPU procesu za interval " +
                 $"{(cpuSinceLastMetricMs < 0 ? "—" : cpuSinceLastMetricMs.ToString("0.#") + " ms")}; " +
-                $"RAM {processRamMiB} MiB, handly {processHandles}, vlákna {processThreads}; " +
+                $"RAM {processRamText}, handly {processHandlesText}; " +
                 $"CPU okno {(comparableCpuWindow ? "ověřené" : "nový základ")}, " +
                 $"pokrytí {( _cachedProcessSample.HasRepresentativeCpuCoverage ? "dostatečné" : "neúplné")}; " +
                 $"CPU čtení {minute.NativeCpuReadAttempts}, " +
@@ -491,13 +488,14 @@ public sealed partial class AdaptivePowerRuntimeService
                 $"maxMs={minute.MaxMs:0.###} ms={thisSampleMs:0.###} " +
                 $"avgAllocatedB={minute.MeanAllocatedB:0.#} peakAllocatedB={minute.MaxAllocatedB} " +
                 $"allocatedB={thisSampleAllocatedB} " +
-                $"avgProcesses={minute.MeanProcesses:0.#} peakProcesses={minute.MaxProcesses} " +
+                 $"avgProcesses={minute.MeanProcesses:0.#} peakProcesses={minute.MaxProcesses} " +
+                 $"avgThreads={minute.MeanThreads:0.#} peakThreads={minute.MaxThreads} " +
                 $"nameReuse={minute.ReusedNames} nativeNames={minute.NativeNameReads} " +
                 $"workingSetNativeReads={minute.NativeWorkingSetReads} " +
                 $"workingSetCacheHits={minute.WorkingSetCacheHits} " +
                 $"workingSetRefreshes={minute.WorkingSetRefreshes} " +
                 $"duplicateCandidatesSkipped={minute.DuplicateCandidatesSkipped} " +
-                $"comparableCpuCounters={comparableCpuCounters} totalProcesses={processes.Length} " +
+                $"comparableCpuCounters={comparableCpuCounters} totalProcesses={processes.Count} " +
                 $"foregroundCpuComparable={foregroundCpuComparable} " +
                 $"representativeNativeCpu={_cachedProcessSample.HasRepresentativeCpuCoverage} " +
                 $"invalidCpuDeltas={invalidCpuCounterDeltas} " +
@@ -507,7 +505,7 @@ public sealed partial class AdaptivePowerRuntimeService
                 $"selfCpuDeltaMs={cpuDuringThisSampleMs:0.##} " +
                 $"selfCpuIntervalMs={cpuSinceLastMetricMs:0.##} " +
                 $"selfWorkingSetMiB={processRamMiB} " +
-                $"selfHandles={processHandles} selfThreads={processThreads} " +
+                 $"selfHandles={processHandles} " +
                 $"foregroundSnapshot={foregroundFound} cpuWindowComparable={comparableCpuWindow} " +
                 $"cpuWindowSeconds={elapsed:0.###} cpuPercent={totalPercent:0.0}");
         }

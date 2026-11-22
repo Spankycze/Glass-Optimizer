@@ -22,28 +22,18 @@ internal static class AiEppTrialOpportunityPolicy
     // Retry a cold baseline after the existing 5-second gap. Unavailable
     // hardware, unstable foreground and all other failures retain 60 seconds.
     internal static TimeSpan FailedPreflightRetryDelay(AiSystemPerformanceSample sample) =>
-        !sample.Valid && double.IsNaN(sample.CpuPercent) &&
-        string.Equals(sample.Reason,
-            "Native CPU counters require a fresh comparable sample",
-            StringComparison.Ordinal)
-            ? PreflightSampleGap : UnstablePreflightCooldown;
+        TimeSpan.FromSeconds(RustNativeCore.EppPreflightRetryDelay(sample));
 
     // Preflight spacing must be measured by elapsed ticks. A wall-clock/NTP
     // jump cannot shorten or indefinitely extend the real 5–35s sample gap.
     internal static bool IsMonotonicPreflightGapValid(long firstStamp, long secondStamp, long frequency) =>
-        firstStamp > 0 && frequency > 0 && secondStamp >= firstStamp &&
-        (secondStamp - (double)firstStamp) / frequency >= PreflightSampleGap.TotalSeconds &&
-        (secondStamp - (double)firstStamp) / frequency <= PreflightMaximumGap.TotalSeconds;
+        RustNativeCore.EppOpportunityTiming(0, firstStamp, secondStamp, frequency);
 
     internal static bool IsPreflightRetryDue(long deadlineStamp, long currentStamp) =>
-        currentStamp > 0 && deadlineStamp >= 0 &&
-        (deadlineStamp == 0 || currentStamp >= deadlineStamp);
+        RustNativeCore.EppOpportunityTiming(1, deadlineStamp, currentStamp, 0);
 
     internal static long PreflightNextDeadline(long currentStamp, long frequency, TimeSpan delay) =>
-        currentStamp > 0 && frequency > 0 && delay > TimeSpan.Zero &&
-        delay.TotalSeconds * frequency < long.MaxValue - currentStamp
-            ? currentStamp + (long)Math.Ceiling(delay.TotalSeconds * frequency)
-            : long.MaxValue; // invalid data defers; it never silently admits.
+        RustNativeCore.EppPreflightDeadline(currentStamp, frequency, delay);
 
     internal static string RunMonotonicPreflightSmoke()
     {
@@ -85,24 +75,8 @@ internal static class AiEppTrialOpportunityPolicy
     // and comparable work cost are needed before acquiring the trial lease.
     internal static bool ComparablePreflight(
         AiSystemPerformanceSample first, AiSystemPerformanceSample second,
-        bool monotonicGapVerified = false)
-    {
-        if (AiSystemPerformancePolicy.SampleBlocker(first).Length != 0 ||
-            AiSystemPerformancePolicy.SampleBlocker(second).Length != 0 ||
-            first.Utc.Kind != DateTimeKind.Utc ||
-            second.Utc.Kind != DateTimeKind.Utc ||
-            (!monotonicGapVerified &&
-             (second.Utc < first.Utc + PreflightSampleGap ||
-              second.Utc > first.Utc + PreflightMaximumGap)) ||
-            !string.Equals(first.WorkloadKey, second.WorkloadKey, StringComparison.Ordinal))
-            return false;
-        return Math.Abs(second.WorkloadCpuPercent - first.WorkloadCpuPercent) <=
-                   Math.Max(1.0, first.WorkloadCpuPercent * 0.20) &&
-               Math.Abs(second.CpuPercent - first.CpuPercent) <=
-                   Math.Max(4.0, first.CpuPercent * 0.25) &&
-               Math.Abs(second.FixedWorkMs - first.FixedWorkMs) <=
-                   Math.Max(0.15, first.FixedWorkMs * 0.15);
-    }
+        bool monotonicGapVerified = false) =>
+        RustNativeCore.EppPreflight(first, second, monotonicGapVerified);
 
     // The production EPP admission uses monotonic elapsed time. A Windows
     // time/NTP jump must not make a newly entered Balanced mode instantly
@@ -110,9 +84,7 @@ internal static class AiEppTrialOpportunityPolicy
     internal static bool HasMonotonicStableBalancedWindow(
         bool desiredBalanced, bool actualBalanced,
         long transitionStamp, long nowStamp, long frequency) =>
-        desiredBalanced && actualBalanced &&
-        transitionStamp > 0 && frequency > 0 && nowStamp >= transitionStamp &&
-        (nowStamp - (double)transitionStamp) / frequency >= StableBalancedMinimum.TotalSeconds;
+        RustNativeCore.EppOpportunityTiming(2, transitionStamp, nowStamp, frequency, desiredBalanced, actualBalanced);
 
     internal static string RunMonotonicBalancedWindowSmoke()
     {
@@ -142,31 +114,28 @@ internal static class AiEppTrialOpportunityPolicy
     internal static bool HasStableBalancedWindow(
         bool desiredBalanced, bool actualBalanced,
         DateTime lastTransitionUtc, DateTime nowUtc) =>
-        desiredBalanced && actualBalanced &&
-        lastTransitionUtc.Kind == DateTimeKind.Utc &&
-        nowUtc.Kind == DateTimeKind.Utc &&
-        lastTransitionUtc != default &&
-        nowUtc >= lastTransitionUtc &&
-        nowUtc - lastTransitionUtc >= StableBalancedMinimum;
+        RustNativeCore.EppOpportunityTiming(3, lastTransitionUtc.Ticks, nowUtc.Ticks, 0,
+            desiredBalanced, actualBalanced, (byte)lastTransitionUtc.Kind, (byte)nowUtc.Kind);
 
     internal static string Describe(
         bool enabled, bool balanced, bool gameActive, bool realIdle,
         double cpuPercent, double? temperatureC,
         bool schemeActive, bool stableBalanced,
-        bool cooldownActive, bool trialActive)
-    {
-        if (!schemeActive) return "EPP učení: plán Optimizeru není aktivní";
-        if (!enabled) return "EPP učení: AI Smart nebo ochrana prostředků nedovoluje měření";
-        if (gameActive) return "EPP učení: probíhá hra, měření chráněno";
-        if (!balanced) return "EPP učení: vyčkává na režim Balanced; Performance je aktivní";
-        if (realIdle) return "EPP učení: chybí aktivní srovnatelná práce";
-        if (!double.IsFinite(cpuPercent) || cpuPercent < 3 || cpuPercent > 35)
-            return "EPP učení: aktuální CPU není v měřitelném rozsahu 3–35 %";
-        if (temperatureC is not double temp || !double.IsFinite(temp) || temp >= 70)
-            return "EPP učení: čeká na bezpečné měření teploty";
-        if (trialActive) return "EPP učení: probíhá vratné A/B/A měření";
-        if (cooldownActive) return "EPP učení: platí omezená ochranná prodleva";
-        if (!stableBalanced) return "EPP učení: ověřuje 15 sekund stabilního Balanced";
-        return "EPP učení: připraveno k vratnému A/B/A měření";
-    }
+        bool cooldownActive, bool trialActive) =>
+        RustNativeCore.EppOpportunity(0, enabled, balanced, gameActive, realIdle,
+            cpuPercent, temperatureC, schemeActive, stableBalanced, cooldownActive, trialActive) switch
+        {
+            0 => "EPP učení: připraveno k vratnému A/B/A měření",
+            1 => "EPP učení: plán Optimizeru není aktivní",
+            2 => "EPP učení: AI Smart nebo ochrana prostředků nedovoluje měření",
+            3 => "EPP učení: probíhá hra, měření chráněno",
+            4 => "EPP učení: vyčkává na režim Balanced; Performance je aktivní",
+            5 => "EPP učení: chybí aktivní srovnatelná práce",
+            6 => "EPP učení: aktuální CPU není v měřitelném rozsahu 3–35 %",
+            7 => "EPP učení: čeká na bezpečné měření teploty",
+            8 => "EPP učení: probíhá vratné A/B/A měření",
+            9 => "EPP učení: platí omezená ochranná prodleva",
+            10 => "EPP učení: ověřuje 15 sekund stabilního Balanced",
+            _ => "EPP učení: nativní vyhodnocení není dostupné"
+        };
 }

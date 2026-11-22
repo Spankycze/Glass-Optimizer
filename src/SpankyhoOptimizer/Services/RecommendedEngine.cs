@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SpankyhoOptimizer.Models;
+using ReasonCode = SpankyhoOptimizer.Services.RustNativeCore.RecommendedReason;
+using TierCode = SpankyhoOptimizer.Services.RustNativeCore.RecommendedTier;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -19,29 +21,6 @@ public sealed record RecommendationPlan(
 
 public static class RecommendedEngine
 {
-    private static readonly (string Key, string Label, string[] Needles)[] UsedFeatureRules =
-    {
-        ("printer", "tisk", new[] { "spooler", "print" }),
-        ("bluetooth", "Bluetooth", new[] { "bth", "bluetooth", "rfcomm" }),
-        ("xbox", "Xbox / Game Pass", new[] { "xbox", "xbl" }),
-        ("bio", "Windows Hello", new[] { "bio", "wbio" }),
-        ("phone", "Phone Link", new[] { "phone" }),
-        ("camera", "kamera/skener", new[] { "camera", "frame", "stisvc" }),
-        ("rdp", "Remote Desktop", new[] { "rdp", "termservice", "umrdp" }),
-        ("vpn", "VPN", new[] { "ras", "vpn", "wan" }),
-        ("touch", "dotyk/pero", new[] { "tablet", "touch" }),
-        ("updates", "aktualizace", new[] { "update", "wuauserv", "bits" }),
-        ("store", "Microsoft Store", new[] { "store", "appx", "clipsvc" }),
-        ("notifications", "oznámení", new[] { "wpn", "notification" }),
-        ("hyperv", "Hyper-V/WSL2", new[] { "hyperv", "hypervisor", "vmp", "whp", "vbs", "hvci" })
-    };
-
-    private static readonly string[] PrinterNeedles = { "spooler", "print" };
-    private static readonly string[] BluetoothNeedles = { "bth", "bluetooth", "rfcomm" };
-    private static readonly string[] CameraNeedles = { "camera", "frame", "stisvc", "scanner" };
-    private static readonly string[] TouchNeedles = { "tablet", "touch", "pen", "hid" };
-    private static readonly string[] BatteryNeedles = { "battery", "power", "sensor" };
-
     private readonly record struct HardwareFlags(
         bool HasGpu,
         bool HasNetwork,
@@ -53,12 +32,10 @@ public static class RecommendedEngine
         bool HasTouch);
 
     internal static bool MustBlockRecommendations(SafePresetProfile preset) =>
-        preset.IsUntrusted || preset.ExcludedTweakIds == null ||
-        preset.ExcludedTweakIds.Any(string.IsNullOrWhiteSpace);
+        RustNativeCore.RecommendedProfileBlocked(preset.IsUntrusted, preset.ExcludedTweakIds);
 
     internal static bool MustBlockFeatureProfile(UserFeatureProfile profile) =>
-        profile.IsUntrusted || profile.KeepFeatures == null ||
-        profile.KeepFeatures.Any(string.IsNullOrWhiteSpace);
+        RustNativeCore.RecommendedProfileBlocked(profile.IsUntrusted, profile.KeepFeatures);
 
     internal static RecommendationPlan BuildBlockedFeatureProfilePlan(IEnumerable<TweakDefinition> tweaks)
     {
@@ -89,9 +66,10 @@ public static class RecommendedEngine
         var features = UserFeatureProfileService.Load();
         if (MustBlockFeatureProfile(features))
             return BuildBlockedFeatureProfilePlan(tweaks);
-        var hw = await HardwareSnapshotService.GetAsync(false, token);
         var keepFeatures = features.KeepFeatures.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        uint featureMask = RustNativeCore.RecommendedFeatureMask(keepFeatures);
         var excludedTweaks = preset.ExcludedTweakIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hw = await HardwareSnapshotService.GetAsync(false, token);
         var flags = new HardwareFlags(
             HasGpu: hw.Gpu != null && !string.IsNullOrWhiteSpace(hw.Overview.Gpu),
             HasNetwork: hw.HasClass("Net"),
@@ -106,126 +84,91 @@ public static class RecommendedEngine
         foreach (var t in tweaks)
         {
             token.ThrowIfCancellationRequested();
-            list.Add(Evaluate(t, hw, flags, keepFeatures, excludedTweaks));
+            list.Add(Evaluate(t, hw, flags, featureMask, excludedTweaks));
         }
         string summary = $"{hw.Overview.Cpu} • {hw.Overview.Gpu} • build {hw.WindowsBuild}";
         return new(DateTime.UtcNow, summary, list);
     }
     private static RecommendationDecision Evaluate(
         TweakDefinition t, HardwareSnapshot hw, HardwareFlags flags,
-        HashSet<string> keepFeatures, HashSet<string> excludedTweaks)
+        uint keepFeatures, HashSet<string> excludedTweaks)
     {
-        if (!t.IsLoaded)
-            return new(t.Id, t.Current, false,
-                "Tweak není na tomto systému načtený nebo podporovaný.", "Blocked");
-        var version = TweakVersionMatrixService.Check(t);
-        if (!version.Supported)
-            return new(t.Id, t.Current, false, version.Message, "Blocked");
-        if (!t.Recommended || t.Risk == TweakRisk.Advanced)
-            return new(t.Id, t.Current, false,
-                "Není součástí bezpečného Recommended profilu.", "Manual");
-        if (excludedTweaks.Contains(t.Id))
-            return new(t.Id, t.Current, false,
-                "Vyloučeno uživatelem v bezpečném preset editoru.", "Custom");
+        static byte Flag(bool value) => (byte)(value ? 1 : 0);
 
-        string id = t.Id.ToLowerInvariant();
-        if ((id == "gpu.hags" || id.EndsWith(".hwaccel", StringComparison.Ordinal)) && !flags.HasGpu)
-            return new(t.Id, t.Current, false, "Nebyla nalezena podporovaná GPU.", "Protected");
-        if (id == "gpu.hags" && hw.WindowsBuild < 19041)
-            return new(t.Id, t.Current, false, "HAGS vyžaduje modernější Windows build.", "Blocked");
-        if (id == "storage.trim" && !flags.HasStorage)
-            return new(t.Id, t.Current, false, "Nebyl nalezen SSD/NVMe/diskový device pro bezpečný TRIM profil.", "Protected");
-        if (t.Section == "network" && !flags.HasNetwork)
-            return new(t.Id, t.Current, false, "Nebyl nalezen aktivní síťový adaptér.", "Protected");
-        if (flags.IsLaptop && id is "sys.powerthrottle" or "sys.hibernation" or "sys.faststartup")
-            return new(t.Id, t.Current, false, "Na notebooku se změna napájení neaplikuje automaticky.", "Protected");
-        if (ProtectsUsedFeature(id, t.Group, keepFeatures, out string why))
-            return new(t.Id, t.Current, false, why, "Protected");
-        if (ProtectsDetectedFeature(id, t.Group, flags, out string detectedWhy))
-            return new(t.Id, t.Current, false, detectedWhy, "AutoProtected");
-        if (id == "sys.powerthrottle" && flags.IsLaptop)
-            return new(t.Id, t.Current, false,
-                "Na notebooku může zvýšit spotřebu a teploty.", "Protected");
-        if ((id.Contains("bluetooth") || id.Contains("bth")) && flags.HasBluetooth)
-            return new(t.Id, t.Current, false,
-                "Bluetooth hardware je přítomný.", "Protected");
-        if (id == "mem.compression")
-            return new(t.Id, true, true, $"Memory Compression je doporučená pro detekovanou RAM: {hw.Overview.Ram}.", version.Tested ? "Safe" : "Revalidate");
-        if (id == "gpu.hags")
-            return new(t.Id, true, true, $"HAGS je dostupný pro {hw.Overview.Gpu} na buildu {hw.WindowsBuild}.", version.Tested ? "Safe" : "Revalidate");
-        if (id == "storage.trim")
-            return new(t.Id, true, true, "TRIM je doporučený pro detekované moderní úložiště; read-back se ověří po změně.", version.Tested ? "Safe" : "Revalidate");
-        if (t.Section == "network")
-            return new(t.Id, true, true, "Aktivní síťový adaptér byl detekován; použije se pouze podporovaný read-back stav.", version.Tested ? "Safe" : "Revalidate");
-        return new(t.Id, true, true,
-            version.Tested
-                ? flags.IsLaptop ? "Bezpečný Recommended kandidát; notebookové napájení je chráněné." : "Bezpečný Recommended kandidát pro tento hardware."
-                : version.Message,
-            version.Tested ? "Safe" : "Revalidate");
-    }
-
-    private static bool ProtectsDetectedFeature(string id, string group, HardwareFlags flags, out string reason)
-    {
-        static bool Any(string idValue, string groupValue, string[] needles)
+        // An unloaded tweak must never invoke the version matrix.
+        bool loaded = t.IsLoaded;
+        var version = loaded ? TweakVersionMatrixService.Check(t) : null;
+        var input = new RustNativeCore.RecommendedInput
         {
-            foreach (string needle in needles)
-                if (idValue.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                    groupValue.Contains(needle, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            return false;
-        }
-
-        if (flags.HasPrinter &&
-            Any(id, group, PrinterNeedles))
+            WindowsBuild = hw.WindowsBuild,
+            KeepFeatures = keepFeatures,
+            Loaded = Flag(loaded),
+            Supported = Flag(version?.Supported == true),
+            Tested = Flag(version?.Tested == true),
+            Recommended = Flag(t.Recommended),
+            Advanced = Flag(t.Risk == TweakRisk.Advanced),
+            Excluded = Flag(excludedTweaks.Contains(t.Id)),
+            HasGpu = Flag(flags.HasGpu),
+            HasNetwork = Flag(flags.HasNetwork),
+            HasStorage = Flag(flags.HasStorage),
+            IsLaptop = Flag(flags.IsLaptop),
+            HasPrinter = Flag(flags.HasPrinter),
+            HasBluetooth = Flag(flags.HasBluetooth),
+            HasCamera = Flag(flags.HasCamera),
+            HasTouch = Flag(flags.HasTouch)
+        };
+        var result = RustNativeCore.EvaluateRecommended(input, t.Id?.ToLowerInvariant(), t.Group, t.Section);
+        string reason = result.Reason switch
         {
-            reason = "Auto-protected: detected printer.";
-            return true;
-        }
-        if (flags.HasBluetooth &&
-            Any(id, group, BluetoothNeedles))
+            ReasonCode.NotLoaded => "Tweak není na tomto systému načtený nebo podporovaný.",
+            ReasonCode.Unsupported or ReasonCode.VersionMessage => version!.Message,
+            ReasonCode.Manual => "Není součástí bezpečného Recommended profilu.",
+            ReasonCode.Excluded => "Vyloučeno uživatelem v bezpečném preset editoru.",
+            ReasonCode.NoGpu => "Nebyla nalezena podporovaná GPU.",
+            ReasonCode.HagsBuild => "HAGS vyžaduje modernější Windows build.",
+            ReasonCode.NoStorage => "Nebyl nalezen SSD/NVMe/diskový device pro bezpečný TRIM profil.",
+            ReasonCode.NoNetwork => "Nebyl nalezen aktivní síťový adaptér.",
+            ReasonCode.LaptopPower => "Na notebooku se změna napájení neaplikuje automaticky.",
+            ReasonCode.DetectedPrinter => "Auto-protected: detected printer.",
+            ReasonCode.DetectedBluetooth => "Auto-protected: detected Bluetooth hardware.",
+            ReasonCode.DetectedCamera => "Auto-protected: detected camera/scanner.",
+            ReasonCode.DetectedTouch => "Auto-protected: detected touch/pen device.",
+            ReasonCode.DetectedBattery => "Auto-protected: detected battery/mobile platform.",
+            ReasonCode.LaptopHeat => "Na notebooku může zvýšit spotřebu a teploty.",
+            ReasonCode.BluetoothPresent => "Bluetooth hardware je přítomný.",
+            ReasonCode.MemoryCompression => $"Memory Compression je doporučená pro detekovanou RAM: {hw.Overview.Ram}.",
+            ReasonCode.Hags => $"HAGS je dostupný pro {hw.Overview.Gpu} na buildu {hw.WindowsBuild}.",
+            ReasonCode.Trim => "TRIM je doporučený pro detekované moderní úložiště; read-back se ověří po změně.",
+            ReasonCode.Network => "Aktivní síťový adaptér byl detekován; použije se pouze podporovaný read-back stav.",
+            ReasonCode.GeneralLaptop => "Bezpečný Recommended kandidát; notebookové napájení je chráněné.",
+            ReasonCode.General => "Bezpečný Recommended kandidát pro tento hardware.",
+            ReasonCode.UsedPrinter => "Chrání používanou funkci: tisk.",
+            ReasonCode.UsedBluetooth => "Chrání používanou funkci: Bluetooth.",
+            ReasonCode.UsedXbox => "Chrání používanou funkci: Xbox / Game Pass.",
+            ReasonCode.UsedBio => "Chrání používanou funkci: Windows Hello.",
+            ReasonCode.UsedPhone => "Chrání používanou funkci: Phone Link.",
+            ReasonCode.UsedCamera => "Chrání používanou funkci: kamera/skener.",
+            ReasonCode.UsedRdp => "Chrání používanou funkci: Remote Desktop.",
+            ReasonCode.UsedVpn => "Chrání používanou funkci: VPN.",
+            ReasonCode.UsedTouch => "Chrání používanou funkci: dotyk/pero.",
+            ReasonCode.UsedUpdates => "Chrání používanou funkci: aktualizace.",
+            ReasonCode.UsedStore => "Chrání používanou funkci: Microsoft Store.",
+            ReasonCode.UsedNotifications => "Chrání používanou funkci: oznámení.",
+            ReasonCode.UsedHyperv => "Chrání používanou funkci: Hyper-V/WSL2.",
+            _ => throw new InvalidOperationException("NativeCore returned an unknown Recommended reason; recommendations blocked.")
+        };
+        string tier = result.Tier switch
         {
-            reason = "Auto-protected: detected Bluetooth hardware.";
-            return true;
-        }
-        if (flags.HasCamera &&
-            Any(id, group, CameraNeedles))
-        {
-            reason = "Auto-protected: detected camera/scanner.";
-            return true;
-        }
-        if (flags.HasTouch &&
-            Any(id, group, TouchNeedles))
-        {
-            reason = "Auto-protected: detected touch/pen device.";
-            return true;
-        }
-        if (flags.IsLaptop &&
-            Any(id, group, BatteryNeedles))
-        {
-            reason = "Auto-protected: detected battery/mobile platform.";
-            return true;
-        }
-
-        reason = string.Empty;
-        return false;
-    }
-
-    private static bool ProtectsUsedFeature(
-        string id, string group, HashSet<string> keepFeatures, out string reason)
-    {
-        static bool Any(string value, params string[] needles) =>
-            needles.Any(value.Contains);
-
-        foreach (var rule in UsedFeatureRules)
-        {
-            if (keepFeatures.Contains(rule.Key) &&
-                (Any(id, rule.Needles) || group.Contains(rule.Key, StringComparison.OrdinalIgnoreCase)))
-            {
-                reason = $"Chrání používanou funkci: {rule.Label}.";
-                return true;
-            }
-        }
-        reason = string.Empty;
-        return false;
+            TierCode.Blocked => "Blocked",
+            TierCode.Manual => "Manual",
+            TierCode.Custom => "Custom",
+            TierCode.Protected => "Protected",
+            TierCode.AutoProtected => "AutoProtected",
+            TierCode.Safe => "Safe",
+            TierCode.Revalidate => "Revalidate",
+            _ => throw new InvalidOperationException("NativeCore returned an unknown Recommended tier; recommendations blocked.")
+        };
+        bool eligible = result.Eligible == 1;
+        return new(t.Id, eligible || t.Current, eligible, reason, tier);
     }
 }

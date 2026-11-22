@@ -19,6 +19,12 @@ public static class CrashDumpService
             string path = Path.Combine(dir, $"SpankyhoOptimizer-{DateTime.Now:yyyyMMdd-HHmmss}-{safe}.txt");
             var sb = new StringBuilder(8192);
             using var process = Process.GetCurrentProcess();
+            long workingSet = RustNativeCore.TryReadCurrentProcessWorkingSet(out long nativeWorkingSet)
+                ? nativeWorkingSet
+                : process.WorkingSet64;
+            int handles = RustNativeCore.TryReadCurrentProcessHandleCount(out int nativeHandles)
+                ? nativeHandles
+                : process.HandleCount;
             sb.AppendLine("Spankyho Optimizer crash diagnostic report");
             sb.AppendLine($"Timestamp: {DateTimeOffset.Now:O}");
             sb.AppendLine($"Source: {source}");
@@ -29,10 +35,10 @@ public static class CrashDumpService
             sb.AppendLine($"Runtime: {RuntimeInformation.FrameworkDescription}");
             sb.AppendLine($"Architecture: {RuntimeInformation.ProcessArchitecture}");
             sb.AppendLine($"Base directory: {AppContext.BaseDirectory}");
-            sb.AppendLine($"Working set: {process.WorkingSet64}");
+            sb.AppendLine($"Working set: {workingSet}");
             sb.AppendLine($"Private memory: {process.PrivateMemorySize64}");
             sb.AppendLine($"Threads: {process.Threads.Count}");
-            sb.AppendLine($"Handles: {process.HandleCount}");
+            sb.AppendLine($"Handles: {handles}");
             sb.AppendLine($"GC total memory: {GC.GetTotalMemory(false)}");
             sb.AppendLine();
             sb.AppendLine("Stack:");

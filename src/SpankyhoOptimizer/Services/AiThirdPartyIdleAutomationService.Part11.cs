@@ -208,15 +208,8 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             !HasValidOwnerTelemetry(owner))
             return false;
 
-        if (owner.Kind == "service")
-            return owner.Id.Equals("Steam Client Service",
-                       StringComparison.OrdinalIgnoreCase) &&
-                   owner.AppKey.Equals("steam", StringComparison.OrdinalIgnoreCase) &&
-                   owner.OriginallyRunning &&
-                   (owner.OriginalServiceStartMode is null or 2 or 3);
-        if (owner.Kind == "task")
-            return owner.AppKey.Equals("firefox", StringComparison.OrdinalIgnoreCase) &&
-                   AiThirdPartyIdlePolicy.MatchesOptionalFirefoxTask(owner.Id);
+        if (owner.Kind is "service" or "task")
+            return false;
         if (owner.Kind == "startup")
             return IsManagedJournalApp(owner.AppKey) &&
                    !string.IsNullOrWhiteSpace(owner.StartupName) &&

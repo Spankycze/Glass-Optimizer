@@ -7,6 +7,7 @@ namespace SpankyhoOptimizer.Services;
 /// the already-owned Spankyho power scheme. Never delays a game, confirmed
 /// >=60% foreground CPU demand or thermal shutdown of Performance.
 /// The dwell is stateful only in the existing FanAgent, with no new timers.
+/// NativeCore-only: without the native core no dwell hold is applied.
 /// </summary>
 internal static class AiPowerTransitionHysteresisPolicy
 {
@@ -20,35 +21,26 @@ internal static class AiPowerTransitionHysteresisPolicy
     internal static readonly TimeSpan IdleReentryDwell =
         TimeSpan.FromSeconds(30);
 
-    private static bool During(DateTime lastChangeUtc, DateTime nowUtc, TimeSpan limit) =>
-        lastChangeUtc.Kind == DateTimeKind.Utc &&
-        nowUtc.Kind == DateTimeKind.Utc &&
-        lastChangeUtc != default && nowUtc >= lastChangeUtc &&
-        nowUtc - lastChangeUtc < limit;
-
     // AI-suggested low CPU alone is not permission to reduce performance
     // while the user is actively typing or moving the mouse. Exiting Idle is
     // never delayed: activity, gaming and thermal safety keep precedence.
     internal static bool AllowIdleEntry(
         bool realIdle, bool aiSuggestedIdle, bool userInputIdle,
         DateTime lastIdleExitUtc, DateTime nowUtc) =>
-        (realIdle || (aiSuggestedIdle && userInputIdle)) &&
-        !During(lastIdleExitUtc, nowUtc, IdleReentryDwell);
+        RustNativeCore.TryAiPowerHysteresisAllowIdleEntry(
+            realIdle, aiSuggestedIdle, userInputIdle, lastIdleExitUtc, nowUtc, out bool allow) && allow;
 
     internal static bool HoldPerformanceForBriefOrdinaryDip(
         DateTime lastChangeUtc, DateTime nowUtc,
         double cpuPercent, bool realIdle) =>
-        !realIdle &&
-        double.IsFinite(cpuPercent) && cpuPercent >= 20 &&
-        cpuPercent <= 100 &&
-        During(lastChangeUtc, nowUtc, MinimumPerformanceDwell);
+        RustNativeCore.TryAiPowerHysteresisHoldPerformance(
+            lastChangeUtc, nowUtc, cpuPercent, realIdle, out bool hold) && hold;
 
     internal static bool HoldBalancedAfterRecentPerformanceExit(
         DateTime lastChangeUtc, DateTime nowUtc,
         double cpuPercent, double rawCpuPercent,
         bool gameActive, bool urgentPerformance) =>
-        !gameActive && !urgentPerformance &&
-        double.IsFinite(cpuPercent) && cpuPercent >= 0 && cpuPercent < 60 &&
-        double.IsFinite(rawCpuPercent) && rawCpuPercent >= 0 && rawCpuPercent < 60 &&
-        During(lastChangeUtc, nowUtc, BalancedRecoveryDwell);
+        RustNativeCore.TryAiPowerHysteresisHoldBalanced(
+            lastChangeUtc, nowUtc, cpuPercent, rawCpuPercent, gameActive, urgentPerformance,
+            out bool hold) && hold;
 }

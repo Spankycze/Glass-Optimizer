@@ -35,7 +35,7 @@ public sealed partial class MainWindow
                 var status = await Task.Run(() =>
                 {
                     var profile = ChrisTitusIntegrationService.GetPowerShellProfileStatus();
-                    var auto = ChrisTitusIntegrationService.GetAutoUpdateStatusLabel(false);
+                    var auto = ChrisTitusIntegrationService.GetProfileAutoUpdateStatusLabel();
                     return (profile, auto);
                 }, token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) return;
@@ -93,15 +93,15 @@ public sealed partial class MainWindow
             ShowActionFeedback("Titus PowerShell", ActionFeedbackKind.Verified, result.Result);
         });
         Button? auto = null;
-        auto = QuickButton(ChrisTitusIntegrationService.GetAutoUpdateEnabled(false)
+        auto = QuickButton(ChrisTitusIntegrationService.GetProfileAutoUpdateEnabled()
             ? "AUTO UPDATE: ZAPNUTO" : "AUTO UPDATE: VYPNUTO", async () =>
         {
-            bool enabled = ChrisTitusIntegrationService.GetAutoUpdateEnabled(false);
+            bool enabled = ChrisTitusIntegrationService.GetProfileAutoUpdateEnabled();
             if (!enabled && !await ShowStyledConfirmAsync(
                 "Automatické aktualizace Titus PowerShell",
                 "Povolit při budoucím spuštění Optimizeru automatickou aktualizaci profilu z GitHubu? Před aktualizací se uloží stav profilu a při chybě se vrátí zpět. Vyžaduje správce.",
                 "Zapnout", "Zrušit", "PowerShell")) return;
-            ChrisTitusIntegrationService.SetAutoUpdateEnabled(false, !enabled);
+            ChrisTitusIntegrationService.SetProfileAutoUpdateEnabled(!enabled);
             if (auto != null) auto.Content = enabled ? "AUTO UPDATE: VYPNUTO" : "AUTO UPDATE: ZAPNUTO";
             RefreshStatuses();
         });
@@ -137,7 +137,7 @@ public sealed partial class MainWindow
         ContentStack.Children.Add(BuildSectionSurface(
             "powershell",
             "Titus PowerShell",
-            "GitHub commity • bezpečný rollback • pouze profil, žádné Titus AI",
+            "GitHub commity • bezpečný rollback • pouze PowerShell profil",
             body));
         RefreshStatuses();
         var profileStatusLabel = _cttPowerShellProfileStatus;
@@ -149,12 +149,12 @@ public sealed partial class MainWindow
     {
         try
         {
-            var updates = await ChrisTitusIntegrationService.CheckForUpdatesAsync(token).ConfigureAwait(false);
+            bool profileUpdate = await ChrisTitusIntegrationService.CheckForProfileUpdateAsync(token).ConfigureAwait(false);
             if (token.IsCancellationRequested) return;
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (token.IsCancellationRequested || generation != _psCenterLoadGeneration || _section != "powershell") return;
-                if (updates.ProfileUpdate && profileLabel != null && ReferenceEquals(_cttPowerShellProfileStatus, profileLabel))
+                if (profileUpdate && profileLabel != null && ReferenceEquals(_cttPowerShellProfileStatus, profileLabel))
                     profileLabel.Text += " • NOVÁ VERZE K DISPOZICI";
             });
         }
@@ -180,7 +180,7 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(profile.Detail))
             throw new InvalidOperationException("Titus PowerShell status je prázdný.");
 
-        LogService.Info("TITUS_POWERSHELL_SMOKE_OK profileManaged=" + profile.Installed +
-            " autoUpdate=" + ChrisTitusIntegrationService.GetAutoUpdateEnabled(false));
+            LogService.Info("TITUS_POWERSHELL_SMOKE_OK profileManaged=" + profile.Installed +
+                " autoUpdate=" + ChrisTitusIntegrationService.GetProfileAutoUpdateEnabled());
     }
 }

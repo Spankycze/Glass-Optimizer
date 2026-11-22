@@ -17,19 +17,9 @@ internal static partial class AiThirdPartyIdlePolicy
 {
     internal static bool HasObservedPositiveTrend(
         double baselineCpuPercent, double baselineAvailableRamMiB,
-        double candidateCpuPercent, double candidateAvailableRamMiB, int samples)
-    {
-        if (samples < 3 ||
-            !double.IsFinite(baselineCpuPercent) || !double.IsFinite(baselineAvailableRamMiB) ||
-            !double.IsFinite(candidateCpuPercent) || !double.IsFinite(candidateAvailableRamMiB) ||
-            baselineCpuPercent is < 0 or > 100 || candidateCpuPercent is < 0 or > 100 ||
-            baselineAvailableRamMiB < 0 || candidateAvailableRamMiB < 0)
-            return false;
-        double cpuDrop = baselineCpuPercent - candidateCpuPercent;
-        double ramIncrease = candidateAvailableRamMiB - baselineAvailableRamMiB;
-        return (cpuDrop >= 0.8 && ramIncrease >= -64) ||
-               (ramIncrease >= 96 && cpuDrop >= -0.5);
-    }
+        double candidateCpuPercent, double candidateAvailableRamMiB, int samples) =>
+        RustNativeCore.ThirdPartyHasObservedPositiveTrend(baselineCpuPercent, baselineAvailableRamMiB,
+            candidateCpuPercent, candidateAvailableRamMiB, samples);
 
     // UI explanation stays explicit that CPU/RAM trends are observational.
     internal static string DescribeFeedback(
@@ -127,12 +117,6 @@ internal static partial class AiThirdPartyIdlePolicy
             CanSkipUnownedInventory(true, false, true, 0, 1) ||
             CanSkipUnownedInventory(true, true, false, 1, 0) ||
             CanSkipUnownedInventory(true, true, false, 0, 1) ||
-            NeedsFirefoxPresence(false, true, true, true, true) ||
-            !NeedsFirefoxPresence(true, true, false, false, false) ||
-            NeedsFirefoxPresence(true, false, true, false, true) ||
-            NeedsFirefoxPresence(true, false, true, true, false) ||
-            NeedsFirefoxPresence(true, false, false, true, true) ||
-            !NeedsFirefoxPresence(true, false, true, true, true) ||
             IsOwnedRecoveryProbeDue(0, default, now) ||
             !IsOwnedRecoveryProbeDue(1, default, now) ||
             IsOwnedRecoveryProbeDue(1, now.AddSeconds(-9), now) ||
@@ -176,23 +160,6 @@ internal static partial class AiThirdPartyIdlePolicy
             MayRestoreServiceStart(true, ServiceControllerStatus.Stopped, 2, 3) ||
             MayRestoreServiceStart(true, ServiceControllerStatus.Running, 3, 3) ||
             MayRestoreServiceStart(false, ServiceControllerStatus.Stopped, 3, 3) ||
-            !MayRestoreFirefoxTask(
-                @"\Mozilla\Firefox Default Browser Agent 308046B0AF4A39CB",
-                true, false) ||
-            MayRestoreFirefoxTask(
-                @"\Mozilla\Firefox Default Browser Agent 308046B0AF4A39CB",
-                true, true) ||
-            MayRestoreFirefoxTask(
-                @"\Mozilla\Firefox Update Agent 308046B0AF4A39CB",
-                true, false) ||
-            !HasOnlyStoppedDependents(Array.Empty<ServiceControllerStatus?>()) ||
-            !HasOnlyStoppedDependents(new ServiceControllerStatus?[]
-                { ServiceControllerStatus.Stopped }) ||
-            HasOnlyStoppedDependents(new ServiceControllerStatus?[]
-                { ServiceControllerStatus.Paused }) ||
-            HasOnlyStoppedDependents(new ServiceControllerStatus?[]
-                { ServiceControllerStatus.Running }) ||
-            HasOnlyStoppedDependents(new ServiceControllerStatus?[] { null }) ||
             !BackgroundActivityService.HasExactAiInventoryScope() ||
             !BackgroundActivityService.RunAiPreferenceSnapshotSmoke() ||
             StartupManagerService.NeedsPublisherMetadata(aiInventory: true) ||
@@ -209,11 +176,6 @@ internal static partial class AiThirdPartyIdlePolicy
                 { IsUntrusted = true }, "spotify") ||
             MayTouchApp(new UserFeatureProfile(Array.Empty<string>(), now), "") ||
             !CanManageStartup("spotify", genuineSpotify) ||
-            !CanManageStartup("steam", genuineSpotify with
-            {
-                FilePath = @"C:\Apps\Steam\steam.exe", Name = "Steam",
-                Command = @"""C:\Apps\Steam\steam.exe"" -silent"
-            }) ||
             CanManageStartup("spotify", fakeUpdater) ||
             CanManageStartup("spotify", genuineSpotify with { Name = "Spotify updater" }) ||
             CanManageStartup("spotify", genuineSpotify with
@@ -243,14 +205,7 @@ internal static partial class AiThirdPartyIdlePolicy
             AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(null) ||
             CanManageStartup("spotify", genuineSpotify with
                 { FilePath = "Spotify.exe" }) ||
-            CanManageStartup("discord", genuineSpotify) ||
-            !MatchesOptionalFirefoxTask(
-                @"\Mozilla\Firefox Default Browser Agent 308046B0AF4A39CB") ||
-            MatchesOptionalFirefoxTask(
-                @"\Mozilla\Firefox Default Browser Agent 308046B0AF4A39CZ") ||
-            MatchesOptionalFirefoxTask(
-                @"\Mozilla\Firefox Default Browser Agent 308046B0AF4A39CB extra") ||
-            MatchesOptionalFirefoxTask(@"\Mozilla\Firefox Update Agent 308046B0AF4A39CB"))
+            CanManageStartup("discord", genuineSpotify))
             throw new InvalidOperationException("AI third-party startup/task identity regressed.");
         if (!MayIntroduceChange(true, true, false, 0, false, false) ||
             !MayIntroduceChange(true, true, false, 2, false, false) ||
@@ -285,10 +240,8 @@ internal static partial class AiThirdPartyIdlePolicy
             CanReduce(TimeSpan.FromMinutes(59), BackgroundAppPreference.Unknown, false, false, true) ||
             !CanReduce(TimeSpan.FromMinutes(60), BackgroundAppPreference.Unknown, false, false, true) ||
             !CanReduce(TimeSpan.FromMinutes(20), BackgroundAppPreference.Unused, false, false, true) ||
-            AppKeys.Length < 12 ||
-            !AppKeys.Contains("steam", StringComparer.OrdinalIgnoreCase) ||
-            !AppKeys.Contains("spotify", StringComparer.OrdinalIgnoreCase) ||
-            Services.Length != 1 || Tasks.Length != 1 ||
+             !AppKeys.Contains("spotify", StringComparer.OrdinalIgnoreCase) ||
+             Services.Length != 0 || Tasks.Length != 0 ||
             AppKeys.Contains("chrome", StringComparer.OrdinalIgnoreCase) ||
             Services.Any(x => x.Name.Contains("update", StringComparison.OrdinalIgnoreCase)) ||
             Tasks.Any(x => x.Prefix.Contains("Update", StringComparison.OrdinalIgnoreCase)) ||
@@ -304,15 +257,6 @@ internal static partial class AiThirdPartyIdlePolicy
             IsComparablePreStopWindow(3, 4, 6, 8190, 8220) ||
             IsComparablePreStopWindow(3, 4, 5.2, 8100, 8300) ||
             !RunStartupExecutableAllocationParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunPreStopEvidenceSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunOwnedProbeBitsetSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunSteamRetryLookupParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunRestorePrioritySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunOwnedReferenceEnumerationSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunOwnedPresenceParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunStartupDirectLookupParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunStartupDualStateRestore164Smoke() ||
-            !AiThirdPartyIdleAutomationService.RunStartupOccupiedDestination165Smoke() ||
             !AiThirdPartyIdleAutomationService.RunStartupRestoreSlotCollision166Smoke() ||
             !AiThirdPartyIdleAutomationService.RunStartupExternalResolution168Smoke() ||
             !AiThirdPartyIdleAutomationService.RunStartupRegistryRace180Smoke() ||
@@ -325,19 +269,12 @@ internal static partial class AiThirdPartyIdlePolicy
             !PerformanceProfilesService.RunDuplicatePowerPlanPreflight203Smoke() ||
             !PerformanceProfilesService.RunPerformanceApplyPreflight204Smoke() ||
             !PerformanceProfilesService.RunPerformanceGuardCommit205Smoke() ||
-            !AiThirdPartyIdleAutomationService.RunJournalIdentitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunJournalAppIndexParitySmoke() ||
             !AiThirdPartyIdleAutomationService.RunOwnedJournalValidationParitySmoke() ||
             !AiThirdPartyIdleAutomationService.RunUtf8JournalWriteParitySmoke() ||
             !AiThirdPartyIdleAutomationService.RunBoundedJournalByteSliceSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunLearningRepairSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunLearningNormalizationParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunFeedbackProjectionSmoke() ||
             !AiThirdPartyIdleAutomationService.RunFeedbackTopThreeParitySmoke() ||
-            !AiThirdPartyIdleAutomationService.RunFeedbackRetentionSmoke() ||
             !AiThirdPartyIdleAutomationService.RunFailedJournalWriteSmoke() ||
             !AiThirdPartyIdleAutomationService.RunPhaseTimingSmoke() ||
-            !AiThirdPartyIdleAutomationService.RunResourceSampleRecoverySmoke() ||
             !AiThirdPartyIdleAutomationService.RunTelemetryCultureSmoke() ||
             !HasMatchedAbaTrend(8, 8000, 6.4, 8120, 8.1, 8020, 3,
                 7.9, 8.2, 8000, 8030) ||
@@ -347,12 +284,6 @@ internal static partial class AiThirdPartyIdlePolicy
                 7.9, 8.2, 8280, 8320) ||
             HasMatchedAbaTrend(8, 8000, 6.4, 8120, 8.1, 8020, 2,
                 7.9, 8.2, 8000, 8030) ||
-            !DeferServiceRetry("aba-matched-system-trend", now.AddDays(-5), now) ||
-            DeferServiceRetry("aba-matched-system-trend", now.AddDays(-8), now) ||
-            !DeferServiceRetry("aba-unconfirmed", now.AddHours(-6), now) ||
-            DeferServiceRetry("aba-unconfirmed", now.AddHours(-25), now) ||
-            !DeferServiceRetry("aba-inconclusive", now.AddHours(-3), now) ||
-            DeferServiceRetry("aba-inconclusive", now.AddHours(-5), now) ||
             !DescribeFeedback("aba-inconclusive", 1, null, null).Contains("neúplné") ||
             !DescribeFeedback("aba-matched-system-trend", 3, 1.3, 120).Contains("A/B/A") ||
             IsComparableObservedWindow(2, 4, 5.2, 8190, 8220) ||

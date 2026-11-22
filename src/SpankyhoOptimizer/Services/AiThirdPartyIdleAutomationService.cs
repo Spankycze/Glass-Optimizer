@@ -61,10 +61,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _absentSince =
         new(StringComparer.OrdinalIgnoreCase);
-    // Only a few reusable samples from existing cached FanAgent telemetry.
-    // This is local provisional evidence, never a new native polling timer.
-    private readonly Queue<(DateTime AtUtc, double Cpu, double RamMiB)>
-        _steamPreStopSamples = new();
     private readonly Dictionary<string, DateTime> _externallyOverriddenUntil =
         new(StringComparer.OrdinalIgnoreCase);
     private bool _journalHealthy = true;
@@ -98,9 +94,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     private DateTime _perfReportAtUtc = DateTime.UtcNow;
     private long _perfTicks, _perfWallTicks, _perfMaxTicks;
     private long _perfLeaseAcquired, _perfStartupScans, _perfAppScans;
-    // No extra probing: count policy decisions made by existing cycles so
-    // real users can verify avoided native HKCU/Firefox enumerations.
-    private long _perfStartupSkips, _perfFirefoxScans, _perfFirefoxSkips;
+    private long _perfStartupSkips;
     private long _perfAppInventorySkips;
     // Timings are Stopwatch deltas from EXISTING native reads, not extra
     // scans or CPU sampling. Interlocked counters need no per-tick objects.
@@ -322,7 +316,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     {
         if (elapsedTicks < 0) return;
         long count, totalTicks, maxTicks, leases, startupScans, appScans;
-        long startupSkips, firefoxScans, firefoxSkips, appInventorySkips;
+        long startupSkips, appInventorySkips;
         long journalTicks, journalMax, startupTicks, startupMax, appTicks, appMax;
         DateTime now = DateTime.UtcNow;
         lock (_perfGate)
@@ -341,8 +335,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             startupScans = Interlocked.Exchange(ref _perfStartupScans, 0);
             appScans = Interlocked.Exchange(ref _perfAppScans, 0);
             startupSkips = Interlocked.Exchange(ref _perfStartupSkips, 0);
-            firefoxScans = Interlocked.Exchange(ref _perfFirefoxScans, 0);
-            firefoxSkips = Interlocked.Exchange(ref _perfFirefoxSkips, 0);
             appInventorySkips = Interlocked.Exchange(ref _perfAppInventorySkips, 0);
             journalTicks = Interlocked.Exchange(ref _perfJournalLoadTicks, 0);
             journalMax = Interlocked.Exchange(ref _perfJournalLoadMaxTicks, 0);
@@ -381,7 +373,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 $"maxMs={PerfNumber(ElapsedMilliseconds(maxTicks))} " +
                 $"leaseAcquired={leases} startupScans={startupScans} " +
                 $"appScans={appScans} appSkipped={appInventorySkips} startupSkipped={startupSkips} " +
-                $"firefoxChecks={firefoxScans} firefoxSkipped={firefoxSkips} " +
                 $"journalAvgMs={PhaseAverageOrNa(journalTicks, leases)} " +
                 $"journalMaxMs={PhaseMaximumOrNa(journalMax, leases)} " +
                 $"startupAvgMs={PhaseAverageOrNa(startupTicks, startupScans)} " +
@@ -407,7 +398,6 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     $"maxMs={PerfNumber(ElapsedMilliseconds(maxTicks))} " +
                     $"leaseAcquired={leases} startupScans={startupScans} " +
                     $"appScans={appScans} appSkipped={appInventorySkips} startupSkipped={startupSkips} " +
-                    $"firefoxChecks={firefoxScans} firefoxSkipped={firefoxSkips} " +
                     $"journalAvgMs={PhaseAverageOrNa(journalTicks, leases)} " +
                     $"journalMaxMs={PhaseMaximumOrNa(journalMax, leases)} " +
                     $"startupAvgMs={PhaseAverageOrNa(startupTicks, startupScans)} " +

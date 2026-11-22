@@ -8,8 +8,8 @@ public static class ForegroundProcessProbe
 {
     // The adaptive power sampler already owns a complete Process[] snapshot.
     // Read the active PID without opening a second Process handle; the sampler
-    // resolves the name from that same snapshot and falls back to GetName() only
-    // when a process appeared or disappeared between the two native reads.
+    // resolves the name from that same snapshot, so no separate per-PID lookup
+    // has to marshal the whole native process list again.
     public static int GetProcessId() => GetWindowIdentity().ProcessId;
 
     // Returns HWND + PID from a single pair of native reads. Switching
@@ -19,25 +19,11 @@ public static class ForegroundProcessProbe
     {
         try
         {
-            nint hwnd = GetForegroundWindow();
-            if (hwnd == 0) return default;
-            _ = GetWindowThreadProcessId(hwnd, out uint processId);
-            return processId is > 0 and <= int.MaxValue
-                ? (hwnd, (int)processId) : default;
+            if (RustNativeCore.TryReadForegroundWindowIdentity(out nint nativeHwnd, out uint nativePid))
+                return nativePid <= int.MaxValue ? (nativeHwnd, (int)nativePid) : default;
+            return default;
         }
         catch { return default; }
-    }
-
-    public static string GetName()
-    {
-        try
-        {
-            int processId = GetProcessId();
-            if (processId == 0) return string.Empty;
-            using Process process = Process.GetProcessById(processId);
-            return process.ProcessName;
-        }
-        catch { return string.Empty; }
     }
 
     // Read-only Win32 idle evidence. Missing session input telemetry must
@@ -49,25 +35,17 @@ public static class ForegroundProcessProbe
             return false;
         try
         {
-            var input = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
-            if (!GetLastInputInfo(ref input) || input.Tick == 0)
-                return false;
+            uint lastInputTick;
+            if (!RustNativeCore.TryReadLastInputTick(out lastInputTick)) return false;
             uint currentTick = unchecked((uint)Environment.TickCount);
             return AiInputIdleEvidencePolicy.IsConfirmedIdle(
-                currentTick, input.Tick, duration);
+                currentTick, lastInputTick, duration);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or
             DllNotFoundException or EntryPointNotFoundException)
         {
             return false;
         }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct LastInputInfo
-    {
-        internal uint Size;
-        internal uint Tick;
     }
 
     // Compare the eliminated extra process-handle open with the already owned
@@ -113,15 +91,4 @@ public static class ForegroundProcessProbe
         finally { ProcessSnapshotCleanup.DisposeAll(processes); }
     }
 
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("user32.dll")]
-    private static extern bool GetLastInputInfo(ref LastInputInfo input);
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }

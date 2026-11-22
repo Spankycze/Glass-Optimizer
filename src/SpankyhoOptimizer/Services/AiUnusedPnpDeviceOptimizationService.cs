@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using SpankyhoOptimizer.Models;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -186,61 +187,41 @@ internal sealed class AiUnusedPnpDeviceOptimizationService
 
     private static Device? FindEligibleBluetoothAdapter()
     {
-        using var search = new ManagementObjectSearcher(
-            "SELECT DeviceID,PNPClass,Manufacturer,ConfigManagerErrorCode " +
-            "FROM Win32_PnPEntity WHERE PNPClass='Bluetooth'");
-        using var results = search.Get();
-        var eligible = results.Cast<ManagementObject>().Select(item =>
-        {
-            using (item)
-            {
-                string id = Convert.ToString(item["DeviceID"]) ?? "";
-                string vendor = Convert.ToString(item["Manufacturer"]) ?? "";
-                return IsAllowedInstanceId(id) &&
-                    vendor.Contains("Intel", StringComparison.OrdinalIgnoreCase)
-                    ? new Device(id, Convert.ToInt32(item["ConfigManagerErrorCode"] ?? -1))
-                    : null;
-            }
-        }).Where(x => x != null).ToArray();
-        return eligible.Length == 1 ? eligible[0] : null; // No ambiguous radio.
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        if (devices == null)
+            throw new IOException("NativeCore PnP inventory unavailable; Bluetooth mutation blocked");
+        DeviceInfo[] eligible = devices.Where(item =>
+            item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+            IsAllowedInstanceId(item.InstanceId) &&
+            item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return eligible.Length == 1
+            ? new Device(eligible[0].InstanceId, eligible[0].ProblemCode)
+            : null; // No ambiguous radio.
     }
 
     private static Device? ReadOne(string instanceId)
     {
         if (!IsAllowedInstanceId(instanceId)) return null;
-        using var search = new ManagementObjectSearcher(
-            "SELECT DeviceID,PNPClass,Manufacturer,ConfigManagerErrorCode " +
-            "FROM Win32_PnPEntity WHERE PNPClass='Bluetooth'");
-        using var devices = search.Get();
-        foreach (ManagementObject item in devices)
-        {
-            using (item)
-            {
-                if (string.Equals(Convert.ToString(item["DeviceID"]), instanceId,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    (Convert.ToString(item["Manufacturer"]) ?? "").Contains(
-                        "Intel", StringComparison.OrdinalIgnoreCase))
-                    return new Device(instanceId,
-                        Convert.ToInt32(item["ConfigManagerErrorCode"] ?? -1));
-            }
-        }
-        return null;
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        if (devices == null)
+            throw new IOException("NativeCore PnP read-back unavailable; mutation blocked");
+        DeviceInfo? device = devices.FirstOrDefault(item =>
+            item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) &&
+            item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase));
+        return device == null ? null : new Device(instanceId, device.ProblemCode);
     }
 
     private static bool HasAnyActiveBluetoothChild()
     {
-        using var query = new ManagementObjectSearcher(
-            "SELECT DeviceID,ConfigManagerErrorCode FROM Win32_PnPEntity " +
-            "WHERE DeviceID LIKE 'BTHENUM%' OR DeviceID LIKE 'BTHLEDEVICE%' " +
-            "OR DeviceID LIKE 'BTHHFENUM%' OR DeviceID LIKE 'BTHHID%'");
-        using var results = query.Get();
-        foreach (ManagementObject child in results)
-        {
-            using (child)
-                if (Convert.ToInt32(child["ConfigManagerErrorCode"] ?? -1) == 0)
-                    return true;
-        }
-        return false;
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        if (devices == null)
+            throw new IOException("NativeCore Bluetooth child inventory unavailable; mutation blocked");
+        return devices.Any(device => device.ProblemCode == 0 &&
+            (device.InstanceId.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase) ||
+             device.InstanceId.StartsWith("BTHLEDEVICE", StringComparison.OrdinalIgnoreCase) ||
+             device.InstanceId.StartsWith("BTHHFENUM", StringComparison.OrdinalIgnoreCase) ||
+             device.InstanceId.StartsWith("BTHHID", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static async Task ChangeAsync(string instanceId, bool enable,
@@ -248,14 +229,11 @@ internal sealed class AiUnusedPnpDeviceOptimizationService
     {
         if (!IsAllowedInstanceId(instanceId))
             throw new InvalidOperationException("Device Manager mutation not allowlisted");
-        string action = enable ? "/enable-device" : "/disable-device";
-        // No /force, remove/uninstall or device-tree/subtree change. PnPUtil
-        // runs under the existing elevated FanAgent Windows account.
-        var result = await ProcessRunner.RunAsync("pnputil.exe",
-            action + " \"" + instanceId + "\"", TimeSpan.FromSeconds(24),
-            token).ConfigureAwait(false);
-        if (!result.Success)
-            throw new IOException("PnPUtil returned " + result.ExitCode + ": " +
-                (result.StdErr + " " + result.StdOut).Trim());
+        token.ThrowIfCancellationRequested();
+        if (WorkerExecutionContext.IsWorker)
+            throw new InvalidOperationException("PnP mutation must be dispatched by the unelevated controller to FanAgent");
+        await WorkerClientService.RunAsync<WorkerAck>("intel-bluetooth-device-state",
+            WorkerPayloads.Encode(new IntelBluetoothDeviceStateRequest(instanceId, enable)),
+            TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
     }
 }

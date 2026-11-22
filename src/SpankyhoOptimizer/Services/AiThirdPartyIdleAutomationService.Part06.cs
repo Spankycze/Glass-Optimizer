@@ -69,18 +69,8 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     TimeSpan.FromSeconds(8));
                 return service.Status == ServiceControllerStatus.Running;
             }
-            if (owner.Kind == "task")
-            {
-                var current = TaskSchedulerComService.GetRuntimeState(owner.Id, token);
-                if (current.Enabled) return true;
-                // Another host can change task state between inventory and
-                // recovery. Reject unrecognized or actively running tasks.
-                if (!AiThirdPartyIdlePolicy.MayRestoreFirefoxTask(
-                        owner.Id, owner.OriginalEnabled, current.Running))
-                    return false;
-                TaskSchedulerComService.SetEnabled(owner.Id, true, token);
-                return TaskSchedulerComService.GetRuntimeState(owner.Id, token).Enabled;
-            }
+            // Task ownership is no longer part of the AI third-party idle
+            // automation contract. Generic startup editing remains separate.
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

@@ -10,60 +10,36 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiMaintenanceTrialConsistencyPolicy
 {
-    internal static bool MustRestoreForWorkload(
-        AiWorkloadClass workload, bool gameActive) =>
-        // A readable CPU counter alone does not prove that a game or user
-        // activity is absent. An unknown workload ends the owned trial.
-        gameActive || AiSharedWorkloadPolicy.IsInteractionSensitive(workload);
+    internal static bool MustRestoreForWorkload(AiWorkloadClass workload, bool gameActive) =>
+        RustNativeCore.MaintenanceTrialRestore(workload, gameActive);
 
     internal static string? ServiceMismatch(
         ServiceControllerStatus status, int currentStart,
-        int? originalStart, string? phase)
-    {
-        if (!AiMaintenanceRevalidationPolicy.IsRecognizedTrialPhase(phase))
-            return "invalid A/B/A service phase";
-        if (originalStart is not (2 or 3))
-            return "original service start mode missing or unsafe";
-        bool reference = string.Equals(phase, "ReferenceA",
-            StringComparison.OrdinalIgnoreCase);
-        ServiceControllerStatus expected = reference
-            ? ServiceControllerStatus.Running
-            : ServiceControllerStatus.Stopped;
-        if (status != expected)
-            return $"service was externally changed from expected {expected} to {status}";
-
-        if (originalStart is int start)
+        int? originalStart, string? phase) =>
+        RustNativeCore.MaintenanceServiceMismatch((int)status, currentStart, originalStart, phase,
+            out int expectedStatus, out int expectedStart) switch
         {
-            int expectedStart = !reference && start == 2 ? 3 : start;
-            if (currentStart != expectedStart)
-                return $"service start type externally changed (expected {expectedStart}, found {currentStart})";
-        }
+            0 => null,
+            1 => "invalid A/B/A service phase",
+            2 => "original service start mode missing or unsafe",
+            3 => $"service was externally changed from expected {(ServiceControllerStatus)expectedStatus} to {status}",
+            4 => $"service start type externally changed (expected {expectedStart}, found {currentStart})",
+            _ => "NativeCore trial evidence unavailable"
+        };
 
-        return null;
-    }
+    internal static string? TaskMismatch(TaskRuntimeState task, string? phase) =>
+        RustNativeCore.MaintenanceTaskMismatch(task.Enabled, task.Running, phase) switch
+        {
+            0 => null,
+            1 => "invalid A/B/A task phase",
+            2 => "task enable state changed outside AI",
+            3 => "task is running during reference A; measurement is not comparable",
+            4 => "task started during Candidate B",
+            _ => "NativeCore trial evidence unavailable"
+        };
 
-    internal static string? TaskMismatch(
-        TaskRuntimeState task, string? phase)
-    {
-        if (!AiMaintenanceRevalidationPolicy.IsRecognizedTrialPhase(phase))
-            return "invalid A/B/A task phase";
-        if (!AiMaintenanceRevalidationPolicy.MatchesTrialPhase(task.Enabled, phase))
-            return "task enable state changed outside AI";
-        if (task.Running)
-            return string.Equals(phase, "ReferenceA", StringComparison.OrdinalIgnoreCase)
-                ? "task is running during reference A; measurement is not comparable"
-                : "task started during Candidate B";
-        return null;
-    }
-
-    // A service/task being reactivated in Candidate B is evidence that
-    // Windows or the user needs it. Their disabling it during Reference A
-    // is a manual preference, not evidence of failed AI optimization.
     internal static bool IsExternalNeed(string? phase, bool active) =>
-        // Only an ACTIVE service during a VERIFIED Candidate B trial is
-        // evidence that the user/Windows needs it. Corrupt phase data must
-        // not poison adaptive learning or raise rollback counters.
-        string.Equals(phase, "CandidateB", StringComparison.OrdinalIgnoreCase) && active;
+        RustNativeCore.MaintenanceExternalNeed(phase, active);
 
     internal static string RunFunctionalSmoke()
     {

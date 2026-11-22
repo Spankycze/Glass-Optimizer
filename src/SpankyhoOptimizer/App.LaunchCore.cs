@@ -328,10 +328,10 @@ public sealed partial class App : Application
             // Never impact first paint. Discovery is read-only; actual automatic
             // installation requires explicit per-integration opt-in in the UI.
             await Task.Delay(15000, token).ConfigureAwait(false);
-            var updates = await ChrisTitusIntegrationService.CheckForUpdatesAsync(token).ConfigureAwait(false);
-            if (updates.ProfileUpdate)
+            bool profileUpdate = await ChrisTitusIntegrationService.CheckForProfileUpdateAsync(token).ConfigureAwait(false);
+            if (profileUpdate)
                 LogService.Info("integrations", "TITUS_POWERSHELL_UPDATE_AVAILABLE profile=true");
-            await ChrisTitusIntegrationService.RunOptInAutoUpdatesAsync(updates, token).ConfigureAwait(false);
+            await ChrisTitusIntegrationService.RunOptInProfileAutoUpdateAsync(profileUpdate, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)

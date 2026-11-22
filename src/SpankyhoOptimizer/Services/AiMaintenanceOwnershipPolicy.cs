@@ -10,41 +10,25 @@ namespace SpankyhoOptimizer.Services;
 internal static class AiMaintenanceOwnershipPolicy
 {
     internal static bool ServiceStartStillOwned(
-        int? originalStart, int actualStart, string? phase)
-    {
-        // AI never legitimately owns a service originally Disabled/Boot/System.
-        // Reject old or corrupt journals instead of restoring that Start mode.
-        if (originalStart is not (2 or 3))
-            return false;
-        int original = originalStart.Value;
-        bool reference = string.Equals(phase, "ReferenceA",
-            StringComparison.OrdinalIgnoreCase);
-        int aiApplied = !reference && original == 2 ? 3 : original;
-        return actualStart == aiApplied;
-    }
+        int? originalStart, int actualStart, string? phase) =>
+        RustNativeCore.OwnedState(0, originalStart ?? -1, actualStart, phase);
 
     // A task rollback can only reverse our own Candidate-B disable.
     // During reference A, a user/Windows disable is an external choice.
     internal static bool TaskEnableStillOwned(
         bool? originalEnabled, bool actualEnabled, string? phase) =>
-        originalEnabled == true &&
-        AiMaintenanceRevalidationPolicy.MatchesTrialPhase(actualEnabled, phase);
+        RustNativeCore.OwnedState(1, originalEnabled == true ? 1 : 0, actualEnabled ? 1 : 0, phase);
 
     internal static bool DriverStartStillOwned(
         int? originalStart, int actualStart) =>
-        // Only Demand Start (3) is ever eligible for AI driver changes.
-        // Legacy Boot/System/Auto/Disabled journal entries are not owners.
-        originalStart == 3 && actualStart == 4;
+        RustNativeCore.OwnedState(2, originalStart ?? -1, actualStart);
 
     internal static bool DriverAlreadyRestored(
         int? originalStart, int actualStart) =>
-        originalStart == 3 && actualStart == 3;
+        RustNativeCore.OwnedState(3, originalStart ?? -1, actualStart);
 
     internal static bool HasInterruptedTrial(AiSystemRuntimeItemState state) =>
-        state.Managed &&
-        state.VerificationStartedUtc != null &&
-        (state.Kind.Equals("service", StringComparison.OrdinalIgnoreCase) ||
-         state.Kind.Equals("task", StringComparison.OrdinalIgnoreCase));
+        RustNativeCore.JournalMatches(state, RustNativeCore.JournalQuery.InterruptedTrial);
 
     internal static AiSystemRuntimeItemState Relinquish(
         AiSystemRuntimeItemState state, DateTime nowUtc, string reason,

@@ -15,6 +15,28 @@ internal static class GpuPdhUsageService
     private static uint _bufferCapacity;
     private static bool _initialized;
     private static bool _unavailable;
+    private static long _retryAfterTicks;
+    private const int RetryAfterSeconds = 60;
+
+    // A PDH counter can be rejected transiently during a driver reload. Retrying
+    // on the disk-service cooldown keeps the fallback alive without letting a
+    // permanently unsupported provider reopen a query on every sample.
+    private static bool IsTemporarilyUnavailable()
+    {
+        if (!_unavailable) return false;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_retryAfterTicks != 0 && now < _retryAfterTicks) return true;
+        _unavailable = false;
+        _retryAfterTicks = 0;
+        return false;
+    }
+
+    private static void MarkUnavailable()
+    {
+        _unavailable = true;
+        _retryAfterTicks = System.Diagnostics.Stopwatch.GetTimestamp() +
+            System.Diagnostics.Stopwatch.Frequency * RetryAfterSeconds;
+    }
 
 
     [StructLayout(LayoutKind.Sequential)]
@@ -47,13 +69,15 @@ internal static class GpuPdhUsageService
     {
         lock (Gate)
         {
-            if (_unavailable) return null;
+            if (IsTemporarilyUnavailable()) return null;
+            if (RustNativeCore.TryReadGpuPdh(out double nativeValue))
+                return nativeValue;
             if (!_initialized && !TryInitialize()) return null;
             if (PdhNative.PdhCollectQueryData(_query) != ErrorSuccess) return null;
 
             uint bytes = 0, count = 0;
             uint status = PdhGetFormattedCounterArrayW(_counter, PdhFmtDouble, ref bytes, ref count, IntPtr.Zero);
-            if (status != PdhMoreData || bytes == 0 || count == 0) return null;
+            if (status != PdhMoreData || bytes == 0 || count == 0 || bytes > int.MaxValue) return null;
 
             if (_buffer == IntPtr.Zero || _bufferCapacity < bytes)
             {
@@ -89,7 +113,8 @@ internal static class GpuPdhUsageService
         uint status = PdhNative.PdhOpenQueryW(null, IntPtr.Zero, out _query);
         if (status != ErrorSuccess)
         {
-            _unavailable = true;
+            _query = IntPtr.Zero;
+            MarkUnavailable();
             return false;
         }
 
@@ -98,7 +123,8 @@ internal static class GpuPdhUsageService
         {
             _ = PdhNative.PdhCloseQuery(_query);
             _query = IntPtr.Zero;
-            _unavailable = true;
+            _counter = IntPtr.Zero;
+            MarkUnavailable();
             return false;
         }
 
@@ -112,6 +138,7 @@ internal static class GpuPdhUsageService
         // Consistent lock order with TryRead: NVAPI, NVML, then PDH.
         GpuNvapiUsageService.Dispose();
         GpuNvmlUsageService.Dispose();
+        RustNativeCore.DisposeGpuPdh();
         lock (Gate)
         {
             if (_query != IntPtr.Zero) _ = PdhNative.PdhCloseQuery(_query);
@@ -121,6 +148,8 @@ internal static class GpuPdhUsageService
             _buffer = IntPtr.Zero;
             _bufferCapacity = 0;
             _initialized = false;
+            _unavailable = false;
+            _retryAfterTicks = 0;
         }
     }
 }

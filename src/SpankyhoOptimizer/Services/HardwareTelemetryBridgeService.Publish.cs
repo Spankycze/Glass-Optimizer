@@ -250,12 +250,13 @@ public static partial class HardwareTelemetryBridgeService
     {
         try
         {
-            if (!File.Exists(RegistrationPath) || expectedRegistration == null)
-                return true;
+            if (expectedRegistration == null) return true;
             // Deliberately re-read the registration file each cycle. A newly
-            // registered bridge must replace this process without delay.
-            string actual = File.ReadAllText(RegistrationPath).Trim();
-            return RegistrationMatchesValue(actual, expectedRegistration);
+            // registered bridge must replace this process without delay. One
+            // open answers existence and content; the separate File.Exists was
+            // a second syscall on every two-second tick.
+            return RegistrationMatchesValue(
+                File.ReadAllText(RegistrationPath).Trim(), expectedRegistration);
         }
         catch { return true; }
     }

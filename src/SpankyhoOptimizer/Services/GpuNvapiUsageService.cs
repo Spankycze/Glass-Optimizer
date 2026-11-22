@@ -177,11 +177,22 @@ internal static class GpuNvapiUsageService
                 {
                     int temperature = Marshal.ReadInt32(_buffer, 20);
                     if (temperature is > 5 and < 150)
+                    {
+                        _failures = 0;
                         return temperature;
+                    }
                 }
             }
             catch (Exception ex) when (ex is SEHException or InvalidOperationException)
             {
+            }
+            // The overview temperature poll can be the only active NVAPI consumer
+            // (tray without the adaptive sampler), so it has to retire an
+            // invalidated handle itself instead of waiting for TryRead.
+            if (++_failures >= 3)
+            {
+                ResetNative();
+                _lastProbeTicks = Stopwatch.GetTimestamp();
             }
             return null;
         }

@@ -14,12 +14,6 @@ namespace SpankyhoOptimizer.Services;
 
 public sealed partial class AiSystemResourceManagerService
 {
-    public static void RestoreProcessPriorityNow()
-    {
-        var service = new AiSystemResourceManagerService();
-        service._processPriority.Tick(false, null, AiWorkloadClass.Unknown, DateTime.UtcNow);
-    }
-
     public static async Task RestoreAllNowAsync(CancellationToken token = default)
     {
         var service = new AiSystemResourceManagerService();
@@ -38,7 +32,6 @@ public sealed partial class AiSystemResourceManagerService
             // restore must not strand the Firefox or Steam recovery path.
             try
             {
-                service._processPriority.Tick(false, null, AiWorkloadClass.Unknown, DateTime.UtcNow);
                 await service.RestoreAllAsync(token).ConfigureAwait(false);
                 string? searchRestore = service._searchOptimization.Tick(enabled: false);
                 if (!string.IsNullOrEmpty(service._searchOptimization.LastError))
