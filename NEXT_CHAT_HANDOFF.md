@@ -1,76 +1,72 @@
 # NEXT_CHAT_HANDOFF
 
 Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.69.0`, `VerifiedReleaseVersion 17.68.0`, `InstalledVersion 17.68.0.0`,
+`SourceVersion 17.70.0`, `VerifiedReleaseVersion 17.69.0`, `InstalledVersion 17.69.0.0`,
 `SourceHasUnreleasedChanges=true` (nerozepsaný zdroj je jen bump po bráně).
 
-**Nesouměřitelné skutečnosti:** zdroj 17.69.0, ověřené vydání 17.68.0, instalované
-17.68.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
+**Nesouměřitelné skutečnosti:** zdroj 17.70.0, ověřené vydání 17.69.0, instalované
+17.69.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
-**Dávka 62 (uživatelská cache, vydáno jako 17.68.0).** `UserScopedCacheService
-.PathFor` skládal cestu ke každému klíči od nuly: `GetInvalidFileNameChars()`
-alokuje pokaždé nové pole, 42 `Replace` proběhlo i pro čistá ASCII jména a
-adresář cache vcházel z `GetFolderPath` při každém přístupu. Oboje je teď
-statické a nahrazovací smyčka běží až po jediném `IndexOfAny` skenu - 0,880 na
-0,135 mikrosekundy (6,51x) na 38 volacích místech, výstup pro čisté i poškozené
-klíče shodný.
+**Dávka 63 (transport workeru, vydáno jako 17.69.0).** `WorkerClientService.Escape`
+unikalo jen uvozovky. Parser argumentů Windows slučuje běh zpětných látek těsně
+před uvozovkou, takže JSON payload s hodnotou končící oddělovačem cesty
+(`...\Temp\`) dorazil do workeru zkrácený a jako neplatný JSON - a to i na
+elevované cestě přes `PrivilegedProcessRequest`. Nové quoteování zdvojnásobí běhu
+před uvozovkou i na konci argumentu. Důkaz reálným round-tripem .NET procesem:
+stará cesta převezme 3 z 8 vzorků, nová 8 z 8. 200 tisíc volání 23,2 na 21,0 ms,
+tedy bez prodražení. Transportní smoke (output path, cleanup, stream) prošly.
 
-**Zamítnuto měřením, ne odhadem.** `[GeneratedRegex]` proti ručně zavedené
-`RegexOptions.Compiled` instanci 0,94x (68,1 proti 23,1 ms na 420 tisících
-kontrol); statické `JsonSerializerOptions` 0,99-1,10x a source-gen deserializace
-0,96-1,27x oproti reflexi, tedy 4-5 ms za parse malé cache patří studenému JIT;
-memoizace `LianLiSlInfinityService.Detect()` 0,29-0,31 ms na celou HID
-enumeraci; streamové čtení cache místo `File.Exists` + `ReadAllText` 1,79x na
-14 KB ale 0,97x na 41 KB, proto vráceno. Přeskočení zápisu shodného shrnutí by
-ořezalo i známku `SavedUtc`, čímž by TTL startovalo od poslední změny místo od
-obnovení.
-
-**Vydáno a nasazeno (17.68.0).** Brána RELEASE_OK 131,60 s, end-to-end 157,24 s,
+**Vydáno a nasazeno (17.69.0).** Brána RELEASE_OK 136,64 s, end-to-end 162,97 s,
 kompakt 46,94 MB SHA
-`975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9` ověřený u
-artifactu i desktop kopie, instalace `--silent-install` přes UAC s EXIT=0. Po
-instalaci EXE 17.68.0.0, HKLM DisplayVersion 17.68.0, nativní DLL shodná
-(`01CB60C5...0126` - Rust core se letos nemění). CoreTests 116/116,
-QualityTests 43/43.
+`4868F1859B720E83E63BDF798FA8B5887C8E878DDA2473E682F157A473BF19DA` ověřený u
+artifactu i desktop kopie, `--silent-install` přes UAC s EXIT=0. Po instalaci EXE
+17.69.0.0, nativní DLL shodná (`01CB60C5...0126` - Rust core se nemění).
+CoreTests 116/116.
 
-**Proč registry a spawny dál nedávají smysl (dávka 56-59, čísla):** bodové
-nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
-6,7 mikrosekundy proti 1 550 mikrosekundám za jediné durabilní psaní souboru;
-190 ms sidebaru tvoří samotné ovládací prvky WinUI. Zbývající spawny (4krat
-powercfg jako text guardu, po jednom pnputil, netsh, bcdedit) jsou skriptové
-nebo zakázané polohy.
+**Zamítnuto měřením, ne odhadem.** Raný `--worker` dispatch v `Program.Main` před
+`Application.Start`: 464 proti 481 ms (min ze 5 běhu týhože buildu), protože
+obsluha končí před oknem v obou cestách a `Main` se dosáhne za 64 ms.
+`Process.GetProcesses()` za vydaným native snapshotem: 7,0 ms řídicí smyčka
+launcheru a 9,1 ms dvě `GetProcessesByName` proti 5,4 ms snapshotu, pod prahem
+jednoho kliknutí, a `PriorityClass` potřebuje objekt `Process`. Dřívější
+zamítnutí zůstává: `[GeneratedRegex]` 0,94x, statická `JsonSerializerOptions`
+0,99-1,10x, source-gen 0,96-1,27x, memoizace LianLi HID 0,29-0,31 ms, streamové
+čtení cache 0,97x na 41 KB, memoizace `winget --version` kryje 1,5-2 %.
 
-**Další krok:** největší zbývající číslo je workr - `Installed-app worker
-inventory` 425-1186 ms a `winget` 7,9 s. Rozpad na start procesu, vlastní sken a
-přenos payloadu se nedá měřit ani zmenšit, dokud někdo nedokončí cizí rozepsanou
-práci ve čtyřech souborech worker protokolu (`WorkerHostService.cs`,
-`WorkerMutationService.cs`, `WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`);
-stage se nesmí jich dotknout. V čistých souborech už žádné podsekundové měřitelné
-zrychlení nezbylo - další pokusy (regex, serializace, HID memoizace) padly pod
-práh. Měnit pouze bezpečné vratné body, bez živých zásahů do systému a bez nové
-diagnostiky v UI.
+**Proč se dál nedá portovat (čísla).** Read strana je vyčerpaná: bodové
+registrové čtení v inspektorech GTweak 0,90x, registrační zápis idempotentně
+6,7 mikrosekundy proti 1 550 mikrosekundám za jediné durabilní psaní souboru,
+190 ms sidebaru tvoří WinUI prvky. Zbývající nástrojová volání v čistých
+souborech jsou mutace (`fsutil behavior query` vrací efektivní stav kernelu ne
+registr, `GetTcpGlobalParameters` kryje jen část `netsh int tcp show global`,
+`pnputil /restart-device` nelze ověřit bez živého zásahu). Worker protokol
+(`WorkerHostService.cs`, `WorkerMutationService.cs`, `WorkerPayloads.cs`,
+`WorkerPrivilegePolicy.cs`) zůstává cizí rozepsaný; pod `src` a `native` je
+nyní 242 cizích dirty souborů, `native/Spanky.NativeCore` sám čisté je.
 
-- **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
-  třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu
-  spustí samy o sobě. Po úpravě EOL vždy `git diff --numstat` a kompilace.
-  Python `replace`/indexing umí zkrátit dokument na hlavičku - po zápisu
-  ověřit velikost a počet sekcí, ne jen řádek 1.
-- **`GetValueKind` padá na chybějící hodnotu**, `GetValue` vrací null; parita
-  se počítá z otevření klíče a přítomnosti hodnoty, ne z typu. Harness pouštěj
-  pod `pwsh`, ne pod `powershell.exe` 5.1, a `File.Replace` tam chce
-  tříargumentovou variantu nebo `File.Move` s přepisem.
-- **Režim 6 má jen cizí volací místa.** `AiSystemPerformancePolicy.cs` i
-  `AdaptivePowerRuntimeService.Tick.cs` jsou cizí nerozepsaná práce, takže se
-  do commitu nedostanou; wrapper zůstává s výchozím `includeThreadCounts: true`
-  a 3,72x platí pro instalovaný build, ne pro commitnutý strom.
-- Cizí dirty soubor: filtrovat celé hunky, ne `-U3`; blob skládat substitucí
-  nad `git cat-file blob HEAD:<path>`. `git status --porcelain` zde lže
-  (content filters), používá se `git diff --numstat`; cizí práce přibývá
-  během relace, dirty sadu kontrolovat těsně před stage.
-- Výpis `dotnet test` je česky (`Úspěšné!`), grep `Passed!` vrací prázdné.
-  Prázdný výstup nástroje není selhání; seznam cílů je vždy výstup příkazu.
+**Další krok:** bezpečné zůstává jen to, co se ověří bez živého zásahu -
+správnost transportu, parity čtení a regressní testy. Další dílčí kvantace
+se měří exit kódem z `Stopwatch` v sondě, ne stěhováním dispatch; `Start-Process`
+wall bezprostředně po rebuildu nafoukne antivirová sken nového exe (1 071 proti
+480 ms), takže se pro porovnání používá týž build a týž režim.
+
+- **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, ověřit
+  i to. Po úpravě EOL vždy `git diff --numstat` a kompilace. Python `replace`
+  umí zkrátit dokument na hlavičku - po zápisu ověřit velikost a počet sekcí.
+  Backtick v `py -c` přes Bash spustí command substitution - dokumentové bloky
+  psát nástrojem Edit.
+- **Escapování příkazové řádky:** `Replace("\"","\\\"")` nestačí pro data, kde
+  jsou zpětné látky běžné (JSON, cesty). Kdykoli příště stavět argumenty řetězce,
+  ověřit round-trip skutečným procesem, ne kontrolou řetězce.
+- **Harness:** `pwsh` pro `[NativeLibrary]`; výstup `dotnet test` je česky
+  (`Úspěšné!`), grep `Passed!` vrací prázdné; prázdný výstup nástroje není
+  selhání. `git status --porcelain` zde lže (content filters) - `git diff
+  --numstat`; cizí práce přibývá během relace, dirty sadu kontrolovat těsně
+  před stage; cizí soubor filtrovat celými hunky, ne `-U3`.
 - Instalace: `C:\Program Files\Spankyho Optimizer` (s mezerou), hlavní exe
-  `SpankyhoOptimizer.exe`, `$LASTEXITCODE` po RunAs může zůstat prázdný.
+  `SpankyhoOptimizer.exe`, `$LASTEXITCODE` po RunAs může zůstat prázdný; HKLM
+  odinstalační záznam letos nevypisuje `Spanky*` DisplayName, verzi potvrzuje
+  live gate a `FileVersionInfo`.
 
 **Neměnit:** čtyři `Never` v power plánu (`SUB_DISK DISKIDLE`, `SUB_VIDEO
 VIDEOIDLE`, `SUB_SLEEP STANDBYIDLE`, `SUB_SLEEP HIBERNATEIDLE` na AC) v

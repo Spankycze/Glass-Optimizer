@@ -1,4 +1,10 @@
-## 17.69.0 - 22. 11. 2026, Dávka 63 připravena, 17.68.0 nasazeno
+## 17.70.0 - 22. 11. 2026, Dávka 63 vydána a nasazena jako 17.69.0
+- Vydání 17.69.0: brána RELEASE_OK 136,64 s (end-to-end 162,97 s), kompakt
+  46,94 MB SHA `4868F1859B720E83E63BDF798FA8B5887C8E878DDA2473E682F157A473BF19DA`
+  shodný u artifactu, desktop kopie i po `--silent-install` přes UAC
+  (návratový kód 0). EXE 17.69.0.0, `Spanky.NativeCore.dll` zůstává
+  `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`,
+  CoreTests 116/116 před commitem.
 - Dávka 63 (transport workeru): `WorkerClientService.Escape` unikalo jen
   uvozovky. Parser argumentů slučuje běh zpětných látek těsně před uvozovkou,
   takže JSON payload s hodnotou končící oddělovačem cesty dorazil do workeru
@@ -14,10 +20,6 @@
   7,0 ms řídicí smyčka launcheru a 9,1 ms dvě `GetProcessesByName` proti
   5,4 ms snapshotu je pod prahem jednoho kliknutí a `PriorityClass` potřebuje
   objekt `Process`, ne textovou inventuru.
-- Vydání 17.68.0: brána RELEASE_OK 131,60 s, kompakt 46,94 MB SHA
-  `975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9` shodný u
-  artifactu, desktop kopie i po `--silent-install` přes UAC. EXE 17.68.0.0,
-  HKLM DisplayVersion 17.68.0, DLL `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
 - Dávka 62: `UserScopedCacheService.PathFor` skládal cestu od nuly -
   `GetInvalidFileNameChars()` vrací pokaždé nové pole a 42 `Replace` proběhlo
   i pro čistá ASCII jména klíčů; adresář cache pokaždé z `GetFolderPath`.
