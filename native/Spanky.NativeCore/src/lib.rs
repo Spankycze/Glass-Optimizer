@@ -1375,7 +1375,9 @@ fn smbios_record_strings(table: &[u8], formatted_end: usize) -> Option<(usize, u
 /// Raw SMBIOS structures without the firmware-table header, or None when the
 /// provider is unavailable on this device.
 fn raw_smbios_table() -> Option<Vec<u8>> {
-    const RSMB: u32 = u32::from_le_bytes(*b"RSMB");
+    // The provider signature is a big-endian FOURCC: little-endian "RSMB" is a
+    // different constant that the API rejects with a silent zero-length answer.
+    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
     let required = unsafe { GetSystemFirmwareTable(FIRMWARE_TABLE_PROVIDER(RSMB), 0, None) };
     if required < 8 {
         return None;
