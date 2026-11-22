@@ -7,16 +7,27 @@ Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`
 **Nesouměřitelné skutečnosti:** zdroj 17.66.0, ověřené vydání 17.65.0, instalované
 17.65.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
-**Co je rozepsané a hotové (dávka 55-59).** `SaveOriginalAsync` přešel na
+**Co je rozepsané a hotové (dávka 60, Debloater).** `InstalledAppService.Scan`
+četl `DisplayName` a `PublisherDisplayName` balíček po balíčku; obě hodnoty
+přicházejí z resource mapy každého balíčku (~2,3 ms) a jsou nezávislé, takže je
+nová fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole. Sdílené mapy
+log a deduplikace `GroupBy(...).First()` zůstávají sériové a v pořadí enumerace.
+A/B ve stejném buildu (`MetadataReaders` 6 proti 1): shrnutí 177–184 na 48–53 ms
+(3,4–3,8x), detail 296 na 166 ms (1,78x), výstup identický
+(`count=81 logoCache=81 logoHits=81`). Stejný sken volá i privilegovaný worker
+(`apps`). RCW `Package` je agile (113 čtení z poolových vláken, 0 selhání).
+Zamítnuto: `FindPackage()` ve zpětné kontrole odebrání (čte se jen
+`Id.FullName`, 3,1 ms pro 81 balíčků) a plán dvojitého čtení zásady Obchodu,
+který je native už od dávky 47. Build bez chyb, CoreTests 116/116,
+QualityTests 43/43, `Spanky.NativeCore.dll` beze změny
+(`01CB60C5...0126`).
+
+**Dřívější hotové (dávka 55-59).** `SaveOriginalAsync` přešel na
 `SaveOriginalsAsync`: transakce zapsala zálohu celého 34kb souboru zvlášť pro
-každou hodnotu, teď jednou. Šest hodnot 12,66 ms proti 1,55 ms, dvanáct míst
-(SettingSync, LocationExtras, MultiString, OneDriveNav, PointerPrecision,
-RealtekIdle, RotatingLockScreen, SystemInterface dvakrát, MoreSystemInterface,
-TipsToast, ExeWarnings). Rollback chování zachováno: výjimka uprostřed
-captury nejdřív uloží to, co už bylo pořízeno. Dávka 55 navíc předává jeden
-výčet jmen hodnot do strážní kontroly vlastníka: 1,97x, 80 mikrosekund na
-čtení. Obojí změřeno, build 18,59 s, CoreTests 116/116, QualityTests 43/43,
-`Spanky.NativeCore.dll` beze změny (`01CB60C5...0126`).
+každou hodnotu, teď jednou (šest hodnot 12,66 ms proti 1,55 ms, dvanáct míst).
+Rollback zachován: výjimka uprostřed captury nejdřív uloží to, co už bylo
+pořízeno. Dávka 55 předává jeden výčet jmen hodnot do strážní kontroly vlastníka
+(1,97x).
 
 **Vydáno a nasazeno (17.65.0).** Striktní brána RELEASE_OK 134,62 s, kompakt
 46,93 MB s SHA `C6949AD21C5EEAB608B76DE19D3B86156E4B8B06D1902D18C8B86B2F2B07DF20`
@@ -32,10 +43,11 @@ ikony i štětce už jsou ve sdílené cache. Spawnů zbývá 4krat powercfg jak
 text guardu, po jednom pnputil, netsh, bcdedit - všechna skriptová nebo
 zakázaná poloha.
 
-**Další krok:** konvertibilní povrch je vyčerpán, proto Debloater - uživatel ho
-staví s prioritou úplně nakonec. Změřit, co z debounce a GTweak katalogu skutečně
-odkazují na mrtvá nebo duplicovaná čtení, a měnit jen bezpečné vratné body bez
-živých zásahů do systému a bez nové diagnostiky v UI.
+**Další krok:** dávka 60 leží ve zdroji i v bloku CHANGELOG 17.66.0, ale
+dosud neběžela striktní brána ani instalace. Po vydání změřit, zda studený
+detail inventáře (81 chybějících log, 775 ms) stojí na WinRT čteních nebo na
+souborových testech; měnit jen bezpečné vratné body bez živých zásahů do
+systému a bez nové diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu

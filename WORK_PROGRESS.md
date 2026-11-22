@@ -1,29 +1,28 @@
-## 17.66.0 - 22. 11. 2026, Dávka 55-59 vydána a nasazena jako 17.65.0
-- Dávka 55: strážní kontroly vlastníka ve výměnách `ExeWarnings`, `ExplorerHome`
-  a `OneDriveNav` už vyčísly jména hodnot pro test prázdnoty klíče, ale na
-  hodnotu si sahaly podruhé přes `GetValueNames()`. Vyčíslení se předává dál:
-  pět klíčů 2 430 mikrosekund na 1 231 (1,97x), tedy 80 mikrosekund na čtení a
-  125 až 154 na klíčích se 49 a 77 hodnotami.
-- Dávka 58: každá uložená původní hodnota přepsala celý 34kilobytový soubor
-  záloh s durabilní bariérou. Šest hodnot stálo 12,66 ms proti 1,55 ms pro
-  jediné psaní, obsah souboru se nemění. Spojeno na 12 místech: SettingSync,
-  LocationExtras, MultiString, OneDriveNav, PointerPrecision, RealtekIdle,
-  RotatingLockScreen, SystemInterface dvakrát, MoreSystemInterface, TipsToast a
-  ExeWarnings. `SaveOriginalAsync` teď deleguje na `SaveOriginalsAsync`, takže
-  existuje jediná implementace; při selhání uprostřed se dosud uložené hodnoty
-  zapíšou dřív, než se vyhodí výjimka, takže rollback nepřijde o nic, co už
-  bylo pořízeno.
-- Dávka 56 a 57: změřeno a zamítnuto. Bodové nativní čtení v inspektorech
-  GTweak dalo 0,90x (602,7 ms managed proti 669,2 ms native); druhý výčet jmen
-  v audio a zálohových cestách je záměrný read-back po zápisu nebo čte jiný
-  klíč; 190 ms sidebaru (medián ze 171 startů) tvoří samotné vytváření
-  ovládacích prvků WinUI, protože ikony i štětce už jsou ve sdílené cache.
-- Dávka 59: spodní mez mutací. Idempotentní zápis stejné hodnoty stojí
-  6,7 mikrosekundy, čtení 6,8 a otevření klíče 10,8, kdežto jedno durabilní
-  psaní souboru 1 550. Registrační zápisy proto zůstávají managed - port do
-  Rustu by z celého průchodu upustil 0,1 ms. Inventura spawnů: 4krát powercfg
-  (text guardu), 1krát pnputil, netsh a bcdedit, všechna jsou skriptová nebo
-  zakázaná, žádný živý proces se nedá nahradit.
+## 17.66.0 - 22. 11. 2026, Debloater: paralelní inventář aplikací
+- Dávka 60: `InstalledAppService.Scan` četl `DisplayName` a
+  `PublisherDisplayName` balíček po balíčku. Obě hodnoty se resolvují z resource
+  mapy každého balíčku (~2,3 ms na balíček) a navzájem se neovlivňují, takže je
+  nová fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole; sdílené mapy
+  log a deduplikace `GroupBy(...).First()` zůstávají sériově a v pořadí
+  enumerace. A/B ve stejném buildu (`MetadataReaders` 6 proti 1): shrnutí
+  177–184 na 48–53 ms (3,4–3,8x), detail 296 na 166 ms (1,78x),
+  `count=81 logoCache=81 logoHits=81` identické. Tentýž sken volá i
+  privilegovaný worker (`apps`), proto zrychlení platí pro obě cesty. Selhání
+  jednoho balíčku se zachytává bez rizika, že by logovací hláška zahodila celek.
+- Bezpečnost: RCW `Package` je agile, ověřeno STA vytvoření a čtení z poolových
+  vláken (113 čtení, 0 selhání). Zamítnuto `FindPackage()` ve zpětné kontrole
+  odebrání: čte se jen `Id.FullName` (3,1 ms pro 81 balíčků) a výměna by změnila
+  semantiku ověření pro všechny uživatele bez měřitelného přínosu.
+- Původní plán „dvojité ReadStoreUpdateValue" je zastaralý: inspekce zásady
+  Obchodu chodí přes bodové nativní čtení od dávky 47.
+- Ověření: Release build bez chyb, CoreTests 116/116 za 335 ms, QualityTests
+  43/43 za 4 s, `--debloat-cache-smoke` SMOKE_EXIT=0. Rust core se nemění,
+  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+- Dávka 55-59, vydáno jako 17.65.0: jediné durabilní psaní záloh místo šesti
+  (12,66 na 1,55 ms, dvanáct míst), předaný výčet jmen hodnot ve strážní
+  kontrole (1,97x), zamítnuté bodové čtení inspektorů GTweak (0,90x) a spodní
+  mez mutací (zápis 6,7 mikrosekundy proti 1 550 mikrosekundám za psaní
+  souboru, proto registrační zápisy zůstávají managed).
 - Ověření: DEV_BUILD_OK 18,59 s, CoreTests 116/116 za 318 ms, QualityTests
   43/43 za 4 s. Rust core se neměnil, `Spanky.NativeCore.dll` zůstává
   `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.

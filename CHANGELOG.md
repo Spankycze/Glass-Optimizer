@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.66.0
+
+- Dávka 60 (Debloater): inventář aplikací četl `DisplayName` a
+  `PublisherDisplayName` balíček po balíčku. Obě hodnoty se resolvují z resource
+  mapy každého balíčku (~2,3 ms na balíček) a navzájem se neovlivňují, proto se
+  teď čtou paralelně šesti čtečkami: 81 balíčků ze 177–184 ms na 48–53 ms u
+  shrnutí (3,4–3,8x) a ze 296 ms na 166 ms u detailu (1,78x). Výsledky zůstávají
+  identické (`count=81`, `logoCache=81`, `logoHits=81`) a pořadí se zachovává,
+  protože paralelní fáze jen plní indexované pole — sdílené mapy log a
+  deduplikace `GroupBy(...).First()` zůstávají v sériové fázi. Tentýž sken používá
+  i privilegovaný worker, takže zrychlení platí pro obě cesty.
+- Bezpečnost čtení: objekt `Package` je agile, prokázáno RCW vytvořenými na STA
+  vláknu a čtenými z poolových vláken (113 čtení, 0 selhání). Dřívější kód navíc
+  mohl zahodit celý sken, pokud selže i jméno balíčku v logovací hlášce; nyní se
+  nepodařené balíčky zaznamenají a sken pokračuje.
+- Zamítnuto: `FindPackage()` místo `FindPackages().Any(...)` ve zpětné kontrole
+  odebrání. Kontrola čte jen `Id.FullName`, což je 3,1 ms pro 81 balíčků, a
+  výměna by změnila semantiku ověření pro všechny uživatele bez měřitelného
+  přínosu.
+
 ## 17.65.0
 
 - Dávka 55: strážní kontroly vlastníka ve výměnách ExeWarnings, ExplorerHome a
