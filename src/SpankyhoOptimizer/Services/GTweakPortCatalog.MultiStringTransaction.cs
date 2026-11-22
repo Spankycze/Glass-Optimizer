@@ -89,12 +89,15 @@ internal static partial class GTweakPortCatalog
             names.Length,
             async token =>
             {
+                var originals = new RegistryBackupStore.Target[names.Length];
                 for (int i = 0; i < names.Length; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(
-                        id + "." + i, hive, path, names[i], token).ConfigureAwait(false);
+                    originals[i] = new RegistryBackupStore.Target(
+                        id + "." + i, hive, path, names[i]);
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, token)
+                    .ConfigureAwait(false);
             },
             token =>
             {

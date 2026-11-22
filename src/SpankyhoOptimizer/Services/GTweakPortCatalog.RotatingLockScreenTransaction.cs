@@ -90,13 +90,16 @@ internal static partial class GTweakPortCatalog
             disableSpotlight,
             async token =>
             {
+                var originals = new RegistryBackupStore.Target[RotatingLockScreenNames.Length];
                 for (int i = 0; i < RotatingLockScreenNames.Length; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(RotatingLockScreenBackupId(i),
+                    originals[i] = new RegistryBackupStore.Target(RotatingLockScreenBackupId(i),
                         RegistryHive.CurrentUser, RotatingLockScreenRegistryPath,
-                        RotatingLockScreenNames[i], token).ConfigureAwait(false);
+                        RotatingLockScreenNames[i]);
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, token)
+                    .ConfigureAwait(false);
             },
             token =>
             {

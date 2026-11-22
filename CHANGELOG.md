@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.65.0
+
+- Dávka 55: strážní kontroly vlastníka ve výměnách ExeWarnings, ExplorerHome a
+  OneDriveNav už vyčísly jména hodnot, aby otestovaly prázdnotu klíče, ale na
+  samotnou hodnotu si sahaly podruhé přes `GetValueNames()`. Jedno vyčíslení se
+  teď předává dál: pět klíčů 2 430 µs na 1 231 µs (1,97x), tedy 80 µs na čtení
+  a 125 až 154 µs na klíčích se 49 a 77 hodnotami.
+- Dávka 58: transakce ukládaly původní hodnotu do zálohy zvlášť pro každou
+  položku, což znamenalo jedno úplné přepsání 34kb souboru s durabilní bariérou
+  na každé z nich. Šest hodnot stálo 12,66 ms proti 1,55 ms pro jediné psaní,
+  a obsah souboru zůstává stejný. Slučuje se to na dvanácti místech:
+  SettingSync, LocationExtras, MultiString, OneDriveNav, PointerPrecision,
+  RealtekIdle, RotatingLockScreen, SystemInterface dvakrát, MoreSystemInterface,
+  TipsToast a ExeWarnings.
+- Dávka 56 a 57 jsou zamítnutá měření: bodové nativní čtení v inspektorech
+  GTweak dalo 0,90x (602,7 ms managed proti 669,2 ms native), druhý výčet jmen
+  v audio a zálohových cestách je záměrný read-back po zápisu nebo čte jiný
+  klíč, a 190 ms sidebaru tvoří samotné vytváření ovládacích prvků WinUI,
+  protože ikony i štětce už jsou ve sdílené cache.
+- Zamítnut je i převod registračních zápisů do Rustu: idempotentní zápis stejné
+  hodnoty stojí 6,7 µs, čtení 6,8 µs a otevření klíče 10,8 µs, kdežto jedno
+  durabilní psaní souboru 1 550 µs. Rozhoduje disk, ne vrstva kolem něj.
+
 ## 17.64.0
 
 - Dávka 49: `spanky_get_named_process_aggregate_utf8` volal sam sebe s nulovým

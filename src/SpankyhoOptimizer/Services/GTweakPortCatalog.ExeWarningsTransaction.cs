@@ -51,10 +51,16 @@ internal static partial class GTweakPortCatalog
             await File.ReadAllTextAsync(ExeWarningsReceiptPath, token).ConfigureAwait(false));
     }
 
-    private static bool HasExpectedExeWarningValue(RegistryKey? key, string name, int desired)
+    private static bool HasExpectedExeWarningValue(RegistryKey? key, string name, int desired) =>
+        key is not null &&
+        HasExpectedExeWarningValue(key, key.GetValueNames(), name, desired);
+
+    // The ownership guards already enumerate the value names to test emptiness, so
+    // they hand the same array over instead of paying for a second enumeration.
+    private static bool HasExpectedExeWarningValue(
+        RegistryKey key, string[] valueNames, string name, int desired)
     {
-        if (key is null ||
-            !key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (!valueNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             return false;
         object? value = key.GetValue(name, null,
             RegistryValueOptions.DoNotExpandEnvironmentNames);
@@ -108,13 +114,16 @@ internal static partial class GTweakPortCatalog
                     "záznamu ji nelze bezpečně převzít ani přepsat.");
         }
 
-        await TweakFactory.Backups.SaveOriginalAsync(
-            ExeWarningsBackupIds[0], RegistryHive.LocalMachine,
-            ExeWarningsLmPath, ExeWarningsLmName, ct).ConfigureAwait(false);
+        await TweakFactory.Backups.SaveOriginalsAsync(new[]
+        {
+            new RegistryBackupStore.Target(
+                ExeWarningsBackupIds[0], RegistryHive.LocalMachine,
+                ExeWarningsLmPath, ExeWarningsLmName),
+            new RegistryBackupStore.Target(
+                ExeWarningsBackupIds[1], RegistryHive.CurrentUser,
+                ExeWarningsCuPath, ExeWarningsCuName),
+        }, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        await TweakFactory.Backups.SaveOriginalAsync(
-            ExeWarningsBackupIds[1], RegistryHive.CurrentUser,
-            ExeWarningsCuPath, ExeWarningsCuName, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         await AtomicFileService.WriteTextAsync(
             ExeWarningsReceiptPath,
@@ -143,11 +152,13 @@ internal static partial class GTweakPortCatalog
             if (!originallyExisted[i])
             {
                 using RegistryKey? current = root.OpenSubKey(paths[i], false);
+                string[] existingValues = current?.GetValueNames() ?? [];
                 if (current is not null &&
                     !CanDeleteExeWarningsCreatedKey(false, true,
-                        current.GetValueNames().Length,
+                        existingValues.Length,
                         current.GetSubKeyNames().Length != 0,
-                        HasExpectedExeWarningValue(current, names[i], desired[i])))
+                        HasExpectedExeWarningValue(current, existingValues,
+                            names[i], desired[i])))
                     throw new InvalidOperationException(
                         "Cizí registry změny EXE varování nesmějí být přepsány.");
             }
@@ -155,7 +166,8 @@ internal static partial class GTweakPortCatalog
                 ?? throw new IOException("Nastavení EXE varování nelze otevřít.");
             key.SetValue(names[i], desired[i], RegistryValueKind.DWord);
             ct.ThrowIfCancellationRequested();
-            if (!HasExpectedExeWarningValue(key, names[i], desired[i]))
+            if (!HasExpectedExeWarningValue(key, key.GetValueNames(),
+                    names[i], desired[i]))
                 throw new IOException("Windows nepotvrdil hodnotu: " + names[i]);
         }
     }
@@ -173,9 +185,10 @@ internal static partial class GTweakPortCatalog
             using (RegistryKey? key = parent.OpenSubKey(leaf, false))
             {
                 if (key is null) return;
+                string[] leafValues = key.GetValueNames();
                 if (!CanDeleteExeWarningsCreatedKey(false, true,
-                        key.GetValueNames().Length, key.GetSubKeyNames().Length != 0,
-                        HasExpectedExeWarningValue(key, name, desired)))
+                        leafValues.Length, key.GetSubKeyNames().Length != 0,
+                        HasExpectedExeWarningValue(key, leafValues, name, desired)))
                     throw new InvalidOperationException(
                         "Klíč EXE varování obsahuje cizí změny; odstranění je zablokováno.");
             }

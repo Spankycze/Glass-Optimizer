@@ -88,10 +88,13 @@ internal static partial class GTweakPortCatalog
             return;
         }
 
-        await TweakFactory.Backups.SaveOriginalAsync(
-            EdgeBoostBackupIds[0], RegistryHive.LocalMachine, EdgePolicyPath, "StartupBoostEnabled", ct).ConfigureAwait(false);
-        await TweakFactory.Backups.SaveOriginalAsync(
-            EdgeBoostBackupIds[1], RegistryHive.LocalMachine, EdgePolicyPath, "BackgroundModeEnabled", ct).ConfigureAwait(false);
+        await TweakFactory.Backups.SaveOriginalsAsync(new[]
+        {
+            new RegistryBackupStore.Target(
+                EdgeBoostBackupIds[0], RegistryHive.LocalMachine, EdgePolicyPath, "StartupBoostEnabled"),
+            new RegistryBackupStore.Target(
+                EdgeBoostBackupIds[1], RegistryHive.LocalMachine, EdgePolicyPath, "BackgroundModeEnabled"),
+        }, ct).ConfigureAwait(false);
         try
         {
             ct.ThrowIfCancellationRequested();

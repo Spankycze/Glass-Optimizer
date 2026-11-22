@@ -63,13 +63,15 @@ internal static partial class GTweakPortCatalog
             turnOffProvider,
             async token =>
             {
+                var originals = new RegistryBackupStore.Target[LocationExtrasNames.Length];
                 for (int i = 0; i < LocationExtrasNames.Length; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(LocationExtrasBackupId(i),
-                        RegistryHive.LocalMachine, LocationExtrasPath,
-                        LocationExtrasNames[i], token).ConfigureAwait(false);
+                    originals[i] = new RegistryBackupStore.Target(LocationExtrasBackupId(i),
+                        RegistryHive.LocalMachine, LocationExtrasPath, LocationExtrasNames[i]);
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, token)
+                    .ConfigureAwait(false);
             },
             token =>
             {

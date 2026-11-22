@@ -64,13 +64,15 @@ internal static partial class GTweakPortCatalog
             disableAcceleration,
             async ct =>
             {
+                var originals = new RegistryBackupStore.Target[PointerPrecisionNames.Length];
                 for (int i = 0; i < PointerPrecisionNames.Length; i++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(
+                    originals[i] = new RegistryBackupStore.Target(
                         PointerPrecisionBackupId(i), RegistryHive.CurrentUser,
-                        PointerPrecisionPath, PointerPrecisionNames[i], ct).ConfigureAwait(false);
+                        PointerPrecisionPath, PointerPrecisionNames[i]);
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, ct).ConfigureAwait(false);
             },
             ct =>
             {

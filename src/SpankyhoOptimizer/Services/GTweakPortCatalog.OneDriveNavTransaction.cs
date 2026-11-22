@@ -51,10 +51,14 @@ internal static partial class GTweakPortCatalog
         static bool IsBooleanField(string field) => field is "0" or "1";
     }
 
-    internal static bool IsOneDrivePinHidden(RegistryKey? key)
+    internal static bool IsOneDrivePinHidden(RegistryKey? key) =>
+        key is not null && IsOneDrivePinHidden(key, key.GetValueNames());
+
+    // Guards that already hold the value names pass them down; enumerating the same
+    // handle twice only costs a second registry round-trip.
+    internal static bool IsOneDrivePinHidden(RegistryKey key, string[] valueNames)
     {
-        if (key is null ||
-            !key.GetValueNames().Contains(OneDrivePinnedName, StringComparer.OrdinalIgnoreCase))
+        if (!valueNames.Contains(OneDrivePinnedName, StringComparer.OrdinalIgnoreCase))
             return false;
         return key.GetValueKind(OneDrivePinnedName) == RegistryValueKind.DWord &&
             key.GetValue(OneDrivePinnedName, null,
@@ -113,13 +117,15 @@ internal static partial class GTweakPortCatalog
                 existed[i] = key is not null;
             }
         }
+        var originals = new RegistryBackupStore.Target[OneDriveUserPaths.Length];
         for (int i = 0; i < OneDriveUserPaths.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            await TweakFactory.Backups.SaveOriginalAsync(
+            originals[i] = new RegistryBackupStore.Target(
                 OneDriveBackupIds[i], RegistryHive.CurrentUser,
-                OneDriveUserPaths[i], OneDrivePinnedName, token).ConfigureAwait(false);
+                OneDriveUserPaths[i], OneDrivePinnedName);
         }
+        await TweakFactory.Backups.SaveOriginalsAsync(originals, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         await AtomicFileService.WriteTextAsync(
             OneDriveNavReceiptFile, EncodeOneDriveNavReceipt(existed[0], existed[1]),
@@ -141,9 +147,11 @@ internal static partial class GTweakPortCatalog
             if (!originallyExisted[i])
             {
                 using RegistryKey? current = root.OpenSubKey(path, writable: false);
+                string[] currentValues = current?.GetValueNames() ?? [];
                 if (current is not null &&
-                    !CanRemoveOneDriveOverride(false, current.GetValueNames().Length,
-                        current.GetSubKeyNames().Length != 0, IsOneDrivePinHidden(current)))
+                    !CanRemoveOneDriveOverride(false, currentValues.Length,
+                        current.GetSubKeyNames().Length != 0,
+                        IsOneDrivePinHidden(current, currentValues)))
                     throw new InvalidOperationException(
                         "OneDrive namespace obsahuje cizí data; změna je zablokována.");
             }
@@ -171,8 +179,10 @@ internal static partial class GTweakPortCatalog
             using (RegistryKey? leaf = parent.OpenSubKey(leafName, writable: false))
             {
                 if (leaf is null) return;
-                if (!CanRemoveOneDriveOverride(false, leaf.GetValueNames().Length,
-                        leaf.GetSubKeyNames().Length != 0, IsOneDrivePinHidden(leaf)))
+                string[] leafValues = leaf.GetValueNames();
+                if (!CanRemoveOneDriveOverride(false, leafValues.Length,
+                        leaf.GetSubKeyNames().Length != 0,
+                        IsOneDrivePinHidden(leaf, leafValues)))
                     throw new InvalidOperationException(
                         "Klíč OneDrive obsahuje cizí hodnoty nebo podklíče; nebude odstraněn.");
             }

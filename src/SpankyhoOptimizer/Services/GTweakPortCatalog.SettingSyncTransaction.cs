@@ -64,14 +64,17 @@ internal static partial class GTweakPortCatalog
             disableSync,
             async token =>
             {
+                var originals = new RegistryBackupStore.Target[SettingSyncGroups.Length];
                 for (int i = 0; i < SettingSyncGroups.Length; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(SettingSyncBackupId(i),
+                    originals[i] = new RegistryBackupStore.Target(SettingSyncBackupId(i),
                         RegistryHive.CurrentUser,
                         SettingSyncRoot + "\\" + SettingSyncGroups[i],
-                        "Enabled", token).ConfigureAwait(false);
+                        "Enabled");
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, token)
+                    .ConfigureAwait(false);
             },
             token =>
             {

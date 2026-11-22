@@ -95,10 +95,13 @@ internal static partial class GTweakPortCatalog
             return;
         }
 
-        await TweakFactory.Backups.SaveOriginalAsync(
-            FastShutdownBackupIds[0], RegistryHive.CurrentUser, DesktopControlPath, "WaitToKillAppTimeout", ct).ConfigureAwait(false);
-        await TweakFactory.Backups.SaveOriginalAsync(
-            FastShutdownBackupIds[1], RegistryHive.CurrentUser, DesktopControlPath, "HungAppTimeout", ct).ConfigureAwait(false);
+        await TweakFactory.Backups.SaveOriginalsAsync(new[]
+        {
+            new RegistryBackupStore.Target(
+                FastShutdownBackupIds[0], RegistryHive.CurrentUser, DesktopControlPath, "WaitToKillAppTimeout"),
+            new RegistryBackupStore.Target(
+                FastShutdownBackupIds[1], RegistryHive.CurrentUser, DesktopControlPath, "HungAppTimeout"),
+        }, ct).ConfigureAwait(false);
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -221,12 +224,15 @@ internal static partial class GTweakPortCatalog
             on,
             async token =>
             {
-                await TweakFactory.Backups.SaveOriginalAsync(SecurityNotificationBackupIds[0],
-                    RegistryHive.CurrentUser, cu, "Enabled", token).ConfigureAwait(false);
-                await TweakFactory.Backups.SaveOriginalAsync(SecurityNotificationBackupIds[1],
-                    RegistryHive.LocalMachine, lm, "DisableNotifications", token).ConfigureAwait(false);
-                await TweakFactory.Backups.SaveOriginalAsync(SecurityNotificationBackupIds[2],
-                    RegistryHive.LocalMachine, policy, "DisableNotifications", token).ConfigureAwait(false);
+                await TweakFactory.Backups.SaveOriginalsAsync(new[]
+                {
+                    new RegistryBackupStore.Target(SecurityNotificationBackupIds[0],
+                        RegistryHive.CurrentUser, cu, "Enabled"),
+                    new RegistryBackupStore.Target(SecurityNotificationBackupIds[1],
+                        RegistryHive.LocalMachine, lm, "DisableNotifications"),
+                    new RegistryBackupStore.Target(SecurityNotificationBackupIds[2],
+                        RegistryHive.LocalMachine, policy, "DisableNotifications"),
+                }, token).ConfigureAwait(false);
             },
             token =>
             {

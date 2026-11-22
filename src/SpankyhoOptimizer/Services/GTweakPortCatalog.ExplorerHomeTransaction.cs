@@ -61,10 +61,16 @@ internal static partial class GTweakPortCatalog
             return HasExpectedExplorerHomePinValue(key);
         }, ct);
 
-    private static bool HasExpectedExplorerHomePinValue(RegistryKey? key)
+    private static bool HasExpectedExplorerHomePinValue(RegistryKey? key) =>
+        key is not null &&
+        HasExpectedExplorerHomePinValue(key, key.GetValueNames());
+
+    // The apply guard enumerates the same handle for its emptiness check, so the
+    // ownership test is handed that array instead of paying for a second enumeration.
+    private static bool HasExpectedExplorerHomePinValue(
+        RegistryKey key, string[] valueNames)
     {
-        if (key is null ||
-            !key.GetValueNames().Contains(ExplorerHomePinned, StringComparer.OrdinalIgnoreCase))
+        if (!valueNames.Contains(ExplorerHomePinned, StringComparer.OrdinalIgnoreCase))
             return false;
         object? value = key.GetValue(ExplorerHomePinned, null,
             RegistryValueOptions.DoNotExpandEnvironmentNames);
@@ -110,9 +116,10 @@ internal static partial class GTweakPortCatalog
             if (!originallyExisted)
             {
                 using RegistryKey? current = root.OpenSubKey(ExplorerHomePath, writable: false);
+                string[] homeValues = current?.GetValueNames() ?? [];
                 if (current is not null &&
-                    (!HasExpectedExplorerHomePinValue(current) ||
-                     current.GetValueNames().Length != 1 ||
+                    (!HasExpectedExplorerHomePinValue(current, homeValues) ||
+                     homeValues.Length != 1 ||
                      current.GetSubKeyNames().Length != 0))
                     throw new InvalidOperationException(
                         "Explorer Home vznikl po záznamu původního stavu a obsahuje jiná data.");

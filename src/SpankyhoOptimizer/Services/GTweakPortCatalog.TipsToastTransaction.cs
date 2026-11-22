@@ -82,10 +82,13 @@ internal static partial class GTweakPortCatalog
             on,
             async token =>
             {
-                await TweakFactory.Backups.SaveOriginalAsync(TipsToastBackupIds[0],
-                    RegistryHive.CurrentUser, cu, "ToastEnabled", token).ConfigureAwait(false);
-                await TweakFactory.Backups.SaveOriginalAsync(TipsToastBackupIds[1],
-                    RegistryHive.LocalMachine, lm, "AllowOnlineTips", token).ConfigureAwait(false);
+                await TweakFactory.Backups.SaveOriginalsAsync(new[]
+                {
+                    new RegistryBackupStore.Target(TipsToastBackupIds[0],
+                        RegistryHive.CurrentUser, cu, "ToastEnabled"),
+                    new RegistryBackupStore.Target(TipsToastBackupIds[1],
+                        RegistryHive.LocalMachine, lm, "AllowOnlineTips"),
+                }, token).ConfigureAwait(false);
             },
             token =>
             {

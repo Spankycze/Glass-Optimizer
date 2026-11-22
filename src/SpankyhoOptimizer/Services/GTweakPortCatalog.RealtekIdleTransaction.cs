@@ -95,13 +95,15 @@ internal static partial class GTweakPortCatalog
             on,
             async token =>
             {
+                var originals = new RegistryBackupStore.Target[RealtekIdleNames.Length];
                 for (int i = 0; i < RealtekIdleNames.Length; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    await TweakFactory.Backups.SaveOriginalAsync(RealtekIdleBackupId(i),
-                        RegistryHive.LocalMachine, discoveredPath!, RealtekIdleNames[i], token)
-                        .ConfigureAwait(false);
+                    originals[i] = new RegistryBackupStore.Target(RealtekIdleBackupId(i),
+                        RegistryHive.LocalMachine, discoveredPath!, RealtekIdleNames[i]);
                 }
+                await TweakFactory.Backups.SaveOriginalsAsync(originals, token)
+                    .ConfigureAwait(false);
             },
             token =>
             {
