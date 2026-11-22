@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.69.0
+
+- Dávka 63 (transport workeru): `WorkerClientService.Escape` unikalo jen
+  uvozovky. Parser argumentů Windows slučuje běh zpětných látek těsně před
+  uvozovkou, takže JSON payload s hodnotou končící oddělovačem cesty
+  (`...\Temp\`) dorazil do workeru zkrácený a jako neplatný JSON. Nové
+  quoteování zdvojnásobí každou běhu před uvozovkou i na konci argumentu.
+  Ověřeno reálným .NET round-tripem: stará cesta převezme 3 z 8 vzorků,
+  nová 8 z 8. Náklad 200 tisíc volání klesl z 23,2 na 21,0 ms, tedy žádné
+  prodražení. Transportní smoke (output path, cleanup, stream) a
+  CoreTests 116/116 prošly.
+- Zamítnuto měřením: rané dispatchnutí `--worker` v `Program.Main` před
+  `Application.Start`. Worker trval 464 ms proti 481 ms (minimum ze 5 běhu
+  týhože buildu), protože obsluha končí před vytvořením okna v obou cestách.
+  Samotné `Main` se dosáhne za 64 ms.
+- Zamítnuto měřením: `Process.GetProcesses()` nahradit hotovým native
+  snapshotem. Řídicí smyčka launcheru stojí 7,0 ms a dvě `GetProcessesByName`
+  9,1 ms proti 5,4 ms nativního snapshotu, což je pod prahem pro jedno
+  kliknutí; nastavení `PriorityClass` navíc potřebuje objekt `Process`, ne
+  textovou inventuru.
+- Zamítnuto bez implementace: `fsutil behavior query`, `netsh int tcp show
+  global` a `pnputil /restart-device` v čistých souborech. `fsutil` vrací
+  efektivní stav kernelu místo registrové hodnoty, `GetTcpGlobalParameters`
+  pokrývá jen část výpisu a restart zařízení nelze ověřit bez živého zásahu.
+
 ## 17.68.0
 
 - Dávka 62 (uživatelská cache): `UserScopedCacheService` skládal cestu ke

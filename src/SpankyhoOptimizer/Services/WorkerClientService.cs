@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -109,5 +110,34 @@ internal static class WorkerClientService
         }
     }
 
-    private static string Escape(string value) => value.Replace("\"", "\\\"");
+    private static string Escape(string value)
+    {
+        if (value.IndexOf('\\') < 0) return value.Replace("\"", "\\\"");
+        // Argument parsing collapses a backslash run only next to a quote, so a
+        // payload value ending in a path separator would otherwise swallow its
+        // own closing quote and arrive as truncated, invalid JSON.
+        var builder = new StringBuilder(value.Length + 8);
+        int backslashes = 0;
+        foreach (char c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+            if (c == '"')
+            {
+                builder.Append('\\', backslashes * 2 + 1);
+                builder.Append('"');
+            }
+            else
+            {
+                builder.Append('\\', backslashes);
+                builder.Append(c);
+            }
+            backslashes = 0;
+        }
+        builder.Append('\\', backslashes * 2);
+        return builder.ToString();
+    }
 }

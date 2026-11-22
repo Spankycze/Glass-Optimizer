@@ -1,10 +1,23 @@
-## 17.69.0 - 22. 11. 2026, Dávka 62 vydána a nasazena jako 17.68.0
-- Vydání 17.68.0: brána RELEASE_OK 131,60 s (end-to-end 157,24 s), kompakt
-  46,94 MB SHA `975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9`
-  shodný u artifactu, desktop kopie i po `--silent-install` přes UAC.
-  EXE 17.68.0.0, HKLM DisplayVersion 17.68.0, CoreTests 116/116,
-  QualityTests 43/43, `Spanky.NativeCore.dll` zůstává
-  `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+## 17.69.0 - 22. 11. 2026, Dávka 63 připravena, 17.68.0 nasazeno
+- Dávka 63 (transport workeru): `WorkerClientService.Escape` unikalo jen
+  uvozovky. Parser argumentů slučuje běh zpětných látek těsně před uvozovkou,
+  takže JSON payload s hodnotou končící oddělovačem cesty dorazil do workeru
+  zkrácený a jako neplatný JSON. Nové quoteování zdvojnásobí běhu před
+  uvozovkou i na konci argumentu: stará cesta převezme 3 z 8 vzorků, nová
+  všech 8 přesně podle round-tripu reálným .NET procesem.
+  200 tisíc volání 23,2 na 21,0 ms.
+  Transportní smoke (output path, cleanup, stream) a CoreTests 116/116 prošly.
+- Zamítnuto měřením: raný `--worker` dispatch v `Program.Main` před
+  `Application.Start` dal 464 proti 481 ms (minimum ze 5 běhu týhože buildu),
+  protože obsluha končí před oknem v obou cestách; `Main` se dosáhne za 64 ms.
+- Zamítnuto měřením: `Process.GetProcesses()` za vydaným native snapshotem -
+  7,0 ms řídicí smyčka launcheru a 9,1 ms dvě `GetProcessesByName` proti
+  5,4 ms snapshotu je pod prahem jednoho kliknutí a `PriorityClass` potřebuje
+  objekt `Process`, ne textovou inventuru.
+- Vydání 17.68.0: brána RELEASE_OK 131,60 s, kompakt 46,94 MB SHA
+  `975E2A58BE0A4A38833CE525DA65BEA511A25C79E13D42904FBD1D27917F0FE9` shodný u
+  artifactu, desktop kopie i po `--silent-install` přes UAC. EXE 17.68.0.0,
+  HKLM DisplayVersion 17.68.0, DLL `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
 - Dávka 62: `UserScopedCacheService.PathFor` skládal cestu od nuly -
   `GetInvalidFileNameChars()` vrací pokaždé nové pole a 42 `Replace` proběhlo
   i pro čistá ASCII jména klíčů; adresář cache pokaždé z `GetFolderPath`.
@@ -20,36 +33,27 @@
   trvalá cesta spawn už teď vůbec nedělá.
 - Blokátor dalších dávek: worker protokol (`WorkerHostService.cs`,
   `WorkerMutationService.cs`, `WorkerPayloads.cs`, `WorkerPrivilegePolicy.cs`)
-  je cize dirty a nesahatelný, přestože round-trip privilegovaného workru
-  425-1186 ms je největší zbývající čas.
-- Dávka 61: studený detail inventáře stál na tom, že `ResolveLogo` četl
-  `InstalledLocation` a `Logo` pro každý balíček zvlášť. Nové `PlanLogos`
-  prochází paměťovou i trvalou mapu sériově, missy resolvuje šesti čtečkami a
-  výsledky vrací do map a počítadel opět sériově. A/B ve stejném buildu
-  (konstanta `MetadataReaders` 6 proti 1): studený detail 840 na 293 ms (2,87x),
-  teplý 268 na 145 ms, shrnutí 165–173 na 41–46 ms. Počítadla i výstup shodné
-  (`count=81`, `logoCache=81`, 81 missů pak 81 zásahů, `logos=73`). Sonda
-  ukázala WinRT jako původce: 81 balíčků sériově 274 ms, šest čteček 61 ms,
-  osm 43 ms, hash vyřešených cest ve všech variantách stejný.
+  je cizí dirty a nesahatelný; read strana je vyčerpaná, zbývající nástrojová
+  volání v čistých souborech jsou mutace (`fsutil`, `netsh`, `pnputil
+  /restart-device`), které bez živého zásahu neověřím. Cizí dirty sada pod
+  `src` a `native` má aktuálně 242 souborů, `native/Spanky.NativeCore` sám
+  čistý je.
+- Dávka 61: `PlanLogos` resolvuje logo šesti čtečkami jen pro missy, mapy a
+  počítadla zůstávají sériové. A/B přepnutím `MetadataReaders` 6 proti 1 ve
+  stejném buildu: studený detail 840 na 293 ms (2,87x), teplý 268 na 145 ms,
+  shrnutí 165-173 na 41-46 ms, výstup shodný (`count=81`, `logos=73`).
 - Dávka 60, vydáno jako 17.66.0: `ReadMetadata` čte `DisplayName` a
-  `PublisherDisplayName` šesti čtečkami do indexovaného pole (3,4–3,8x shrnutí,
-  1,78x detail), sdílené mapy a deduplikace `GroupBy(...).First()` zůstávají
-  sériové a v pořadí enumerace. Tentýž sken volá i worker `apps`, selhání
-  jednoho balíčku už nezahodí celý sken. RCW `Package` je agile (113 čtení z
-  poolových vláken, 0 selhání). Zamítnuto `FindPackage()` ve zpětné kontrole
-  odebrání: čte se jen `Id.FullName` (3,1 ms pro 81 balíčků), výměna by změnila
-  semantiku ověření pro všechny uživatele.
+  `PublisherDisplayName` šesti čtečkami do indexovaného pole (3,4-3,8x shrnutí,
+  1,78x detail); sdílené mapy a deduplikace zůstávají sériové. RCW `Package` je
+  agile (113 čtení z poolových vláken, 0 selhání). Zamítnuto `FindPackage()` ve
+  zpětné kontrole odebrání: čte se jen `Id.FullName`, výměna by změnila
+  semantiku ověření.
 - Dávka 55–59, vydáno jako 17.65.0: jediné durabilní psaní záloh místo šesti
   (12,66 na 1,55 ms, dvanáct míst), předaný výčet jmen hodnot ve strážní
   kontrole (1,97x), zamítnuté bodové čtení inspektorů GTweak (0,90x) a spodní
   mez mutací (6,7 mikrosekundy proti 1 550 za psaní souboru).
-- Vydání 17.66.0: brána RELEASE_OK 132,50 s, kompakt 46,93 MB SHA
-  `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18` ověřený u
-  artifactu i desktop kopie, po instalaci EXE 17.66.0.0 a HKLM 17.66.0.
-  Ověření tohoto cyklu: CoreTests 116/116, QualityTests 43/43,
-  `--debloat-cache-smoke` SMOKE_EXIT=0.
-- Starší vydání 17.64.0-17.67.0: brány 127,17-134,62 s, všechna COMPACT i HKLM
-  ověřená, detail jen v `CHANGELOG.md`.
+- Starší vydání 17.64.0-17.67.0: brány 127,17-134,62 s, každé COMPACT i HKLM
+  ověřené, CoreTests 116/116 a QualityTests 43/43; detail jen v `CHANGELOG.md`.
 
 ## 17.64.0 - Dávka 48-54
 - 49: `spanky_get_named_process_aggregate_utf8` volal sám sebe s nulovým
