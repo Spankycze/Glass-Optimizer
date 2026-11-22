@@ -89,15 +89,24 @@ public static partial class WindowsActions
     {
         const string balancedGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
         await PowerPlanGuardService.DisableAsync(token);
-        var result = await PrivilegedProcessRunner.RunAsync(
-            "powercfg.exe", "/setactive SCHEME_BALANCED", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
-        if (!result.Success) throw new InvalidOperationException(result.StdErr + result.StdOut);
+        // `/setactive SCHEME_BALANCED` is PowerSetActiveScheme with that GUID and the
+        // read-back is PowerGetActiveScheme, so the activation needs no process. A
+        // refusal or an older native core keeps the verified tool pair.
+        bool restored = RustNativeCore.TrySetActivePowerScheme(new Guid(balancedGuid)) &&
+            RustNativeCore.TryGetActivePowerScheme(out Guid active) &&
+            active.ToString("D").Equals(balancedGuid, StringComparison.OrdinalIgnoreCase);
+        if (!restored)
+        {
+            var result = await PrivilegedProcessRunner.RunAsync(
+                "powercfg.exe", "/setactive SCHEME_BALANCED", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
+            if (!result.Success) throw new InvalidOperationException(result.StdErr + result.StdOut);
 
-        var verify = await ProcessRunner.RunAsync(
-            "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
-        if (!verify.Success || !verify.StdOut.Contains(balancedGuid, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException(
-                "Balanced power plan read-back nepotvrdil aktivní výchozí plán. " + (verify.StdErr + verify.StdOut).Trim());
+            var verify = await ProcessRunner.RunAsync(
+                "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
+            if (!verify.Success || !verify.StdOut.Contains(balancedGuid, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "Balanced power plan read-back nepotvrdil aktivní výchozí plán. " + (verify.StdErr + verify.StdOut).Trim());
+        }
 
         PowerPlanStateService.InvalidateCache();
     }
@@ -451,8 +460,14 @@ public static partial class WindowsActions
             throw new InvalidOperationException($"Read-back {setting} nepotvrdil AC hodnotu {expectedValue}; aktuálně {actual}.");
     }
 
-    public static Task FlushDnsAsync(CancellationToken token = default) =>
-        RequireCommandSuccessAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(20), token);
+    public static async Task FlushDnsAsync(CancellationToken token = default)
+    {
+        // DnsFlushResolverCache is the whole of what `ipconfig /flushdns` does; the
+        // tool stays for an older native core or a refused call.
+        if (RustNativeCore.TryFlushDnsCache(out int flushCode) && flushCode == 0) return;
+        await RequireCommandSuccessAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(20), token)
+            .ConfigureAwait(false);
+    }
 
     public static Task ResetWinsockAsync(CancellationToken token = default) =>
         RequireCommandSuccessAsync("netsh.exe", "winsock reset", TimeSpan.FromSeconds(30), token);

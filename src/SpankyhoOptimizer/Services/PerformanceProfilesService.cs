@@ -619,6 +619,32 @@ public static partial class PerformanceProfilesService
             LogService.Info("power",
                 $"NATIVE_POWER_AB writes={samples.Length} nativeMs={nativeWatch.ElapsedMilliseconds} toolMs={toolWatch.ElapsedMilliseconds}");
 
+            // The apply path reads the scheme inventory twice, so price that read
+            // against the tool here and prove the two agree on the same set.
+            var schemeNativeWatch = System.Diagnostics.Stopwatch.StartNew();
+            Guid[] nativeSchemes = await ListPowerSchemeGuidsAsync().ConfigureAwait(false);
+            schemeNativeWatch.Stop();
+            var schemeToolWatch = System.Diagnostics.Stopwatch.StartNew();
+            Guid[] toolSchemes = await ListPowerSchemeGuidsWithToolAsync().ConfigureAwait(false);
+            schemeToolWatch.Stop();
+            bool schemeParity = nativeSchemes.Order().SequenceEqual(toolSchemes.Order());
+            LogService.Info("power",
+                $"NATIVE_SCHEME_LIST nativeMs={schemeNativeWatch.ElapsedMilliseconds} " +
+                $"toolMs={schemeToolWatch.ElapsedMilliseconds} schemes={nativeSchemes.Length} " +
+                $"toolSchemes={toolSchemes.Length} parity={(schemeParity ? "ok" : "MISMATCH")}");
+            if (!schemeParity)
+                throw new InvalidOperationException("Native inventura schémat neodpovídá powercfg /list.");
+
+            // The restore paths now re-apply the active scheme natively. Proving
+            // that without changing the live plan means writing the GUID that is
+            // already active, which is the idempotent case: the read-back has to
+            // answer the same GUID and the machine stays as found.
+            if (!RustNativeCore.TrySetActivePowerScheme(activeBefore) ||
+                !RustNativeCore.TryGetActivePowerScheme(out Guid reapplied) ||
+                reapplied != activeBefore)
+                throw new InvalidOperationException("Idempotentní aktivace stejného schématu neprošla.");
+            LogService.Info("power", "NATIVE_SETACTIVE reapplied=ok");
+
             if (!RustNativeCore.TryFlushDnsCache(out int dnsCode) || dnsCode != 0)
                 throw new InvalidOperationException($"DnsFlushResolverCache vrátil {dnsCode}.");
         }
@@ -673,6 +699,25 @@ public static partial class PerformanceProfilesService
     }
 
     private static async Task<Guid[]> ListPowerSchemeGuidsAsync()
+    {
+        // One PowerEnumerate pass returns the same scheme set the tool prints, so
+        // the twice-per-apply inventory no longer needs a process. The refusal of
+        // an older native core keeps the verified tool path.
+        IReadOnlyList<(Guid Guid, bool Active, string Name)>? native =
+            RustNativeCore.TryGetPowerSchemeSnapshot();
+        if (native != null)
+        {
+            Guid[] ids = new Guid[native.Count];
+            for (int i = 0; i < native.Count; i++) ids[i] = native[i].Guid;
+            return ids;
+        }
+
+        return await ListPowerSchemeGuidsWithToolAsync().ConfigureAwait(false);
+    }
+
+    /// Tool-only inventory, kept for an older native core and as the A/B baseline
+    /// of the native scheme list in <see cref="RunNativeMutationSmokeAsync"/>.
+    private static async Task<Guid[]> ListPowerSchemeGuidsWithToolAsync()
     {
         var list = await ProcessRunner.RunAsync(
             "powercfg.exe", "/list", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);

@@ -218,9 +218,19 @@ public sealed partial class AdaptivePowerRuntimeService
             // Refresh only the already-active Spanky scheme; never activate an old/inactive scheme.
             if (TryGetActiveSpankyScheme(out var active) && active != null && changedSchemes.Contains(active))
             {
-                var refresh = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive " + active,
-                    TimeSpan.FromSeconds(8), token).ConfigureAwait(false);
-                if (!refresh.Success) throw new InvalidOperationException("AI power restore refresh failed");
+                // The refresh re-applies the scheme that is already active, so the
+                // read-back is the same PowerGetActiveScheme the snapshot uses and no
+                // process is needed to prove it.
+                bool reapplied = TryActivateSchemeNative(active) &&
+                    Guid.TryParse(active, out Guid activeGuid) &&
+                    RustNativeCore.TryGetActivePowerScheme(out Guid confirmed) &&
+                    confirmed == activeGuid;
+                if (!reapplied)
+                {
+                    var refresh = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive " + active,
+                        TimeSpan.FromSeconds(8), token).ConfigureAwait(false);
+                    if (!refresh.Success) throw new InvalidOperationException("AI power restore refresh failed");
+                }
             }
     }
 
