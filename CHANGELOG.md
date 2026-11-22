@@ -12,10 +12,12 @@
   worker host (`"selfdiag"`), takže skutečná kontrola neboursaného běhu přetrvává.
 - `_PHASE` / `_STAGE` / `_BATCH` časování ze logu: změřeno na živém session
   logu, 45 markerů se v `src/` už nevyskytuje vůbec. `LogService.BeginScope`
-  už netiskne `START` a `END` píše jen nad 200 ms – z 577 dopadajících
-  `SCOPE` řádků jich 556 skončilo pod touto mezí, tedy řádek, který nic
-  neprozradí. Projekce na posledním session logu (3 250 řádků):
-  **-1 123 řádků (34,5 %)**, **-130 757 B (39,3 %)**.
+  už netiskne `START` a `END` píše jen nad 200 ms – z 424 dopadajících
+  `SCOPE END` řádků jich 64 skončilo nad touto mezí, zbylých 403 řádků
+  nevypovědělo nic. Na kompletním session logu před změnou (4 216 řádků /
+  459 566 B) odstraněné výroby tvořily **1 124 řádků (26,7 %)** a
+  **130 889 B (28,5 %)**. Po instalaci sudahová relace neobsahuje ani jeden
+  ze 45 markerů a žádné `SCOPE START`.
 - Vedlejší efekt: 46 veřejných API signatur, které tím zmizely z
   `SpankyhoOptimizer.Core`, je nutné evidovat jako přezkoumané stažení v
   `quality-reviewed-api-retirements.txt`; bez nich `api-compat-gate.ps1`
@@ -23,9 +25,10 @@
   `SelfDiagnosticsService.RunAsync`, takže se nemohou vrátit bez revize.
 - Disk: smazáno 147,4 MB, u kterých šlo dokázat, že jsou nečtené nebo
   starší retenčního okna: `etwprof-target` 146,64 MB (356 souborů z
-  nedokončeného měření), `ai-action-journal.bin` + `.bin.tmp` (28 431 B,
-  deník vypnuté funkce) a 51 výpisů pádů starších 30 dní (735,3 KB).
-  V adresáři zbývá 76 výpisů / 0,86 MB.
+  nedokončeného měření), `ai-action-journal.bin` + `.bin.tmp` (28 431 B –
+  jeho název se v `src/` nevyskytuje ani jednou a od smazání se soubor
+  neobnovil) a 51 výpisů pádů starších 30 dní
+  (735,3 KB). V adresáři zbývá 76 výpisů / 0,86 MB.
 - Záměrně jsme nesáhli na to, co diagnostika jen předstírá: `LiveMetrics`
   dashboard je produktová obrazovka, `VerifyPopupCzechLabelsAsync` je
   volaný `RunGlassContinuationChecksAsync`, `.lock` / `.lease` /
@@ -34,6 +37,14 @@
 - Zjištění pro příště: 65 `Missing --worker-out` selhání spuštění vygeneruje
   výpis pádu a `Environment.Exit(70)`; žádný aktuální zdroj ani skript
   holé `--worker` nespouští. `CrashDumpService` retenční okno nemá.
+- Záchranu před vydáním přinesl `--full-smoke`: tři odmazané výroby logu
+  byly jediným těvem `if` bez složených závorek, takže hlavička `if`
+  spolkla následující příkaz a změnila sémantiku. `navigationCts.CancelAfter`
+  se volal jen při pomalé navigaci, `QueueReferenceOverviewCardBatch` jen po
+  uplynutí 8 ms a navazující davka postranní lišty byla podmíněná
+  rozpočtovým překročením – proto `overview: layout se ani po čekání
+  nenačetl`. Odstranili jsme i ty tři hlavičky a mechanický sken celého
+  commitu už žádný takový vzor nenachází.
 - Nedělali jsme žádné změny ABI ani nativního jádra; `Spanky.NativeCore.dll`
   zůstává byte-identická.
 

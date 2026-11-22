@@ -132,7 +132,6 @@ public sealed partial class MainWindow : Window
             long navSetupMs = sw.ElapsedMilliseconds;
             await ShowSectionCoreAsync(key, generation, token);
             long buildMs = sw.ElapsedMilliseconds;
-            if (buildMs >= 5)
             // The 20s timeout guards the foreground navigation build only. Deferred work for the
             // active section should stay alive until the next navigation cancels this CTS.
             navigationCts.CancelAfter(Timeout.InfiniteTimeSpan);

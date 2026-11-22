@@ -80,9 +80,6 @@ public sealed partial class MainWindow
             long batchMs = batch.ElapsedMilliseconds;
             _deferredSidebarBatchCount++;
             _deferredSidebarLongestBatchMs = Math.Max(_deferredSidebarLongestBatchMs, batchMs);
-            // Log only an actual dispatcher hitch; the final aggregate
-            // already records the full sidebar build and slowest batch.
-            if (batchMs >= DeferredSidebarBatchBudgetMs)
 
             if (end < items.Length)
             {

@@ -67,7 +67,6 @@ public sealed partial class MainWindow
                 Padding = new Thickness(0), Child = shell };
             _overviewGaugePanel = panel;
             host.Children.Add(panel);
-            if (sw.ElapsedMilliseconds >= 8)
 
             // Two cards per dispatcher turn avoid seven chained callbacks.
             // Keep each batch bounded so the first frame and user input remain responsive.
