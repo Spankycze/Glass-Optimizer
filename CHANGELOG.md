@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.74.0
+
+- Dávka 70 (zastavení procesů na pozadí nativně): definice
+  `BackgroundActivity` s více procesy platily jeden průchod tabulkou procesů
+  na každé jméno. `StopProcessesAsync` teď používá jeden davkový snapshot
+  `spanky_get_named_process_ids_utf8` — změřeno **14,90 ms / 136 016 B**
+  (čtyři managed lookupy) proti **6,92 ms / 27 496 B**, tedy **2,15×** a
+  **4,9×** méně allokací, parita PID **98/98 bez rozdílu**. Kill, čekání na
+  ukončení i zpracování chyb jsou týž kód sdílený oběma cestami; single-name
+  definice zůstávají managed, protože jeden průchod je levnější než snapshot.
+- Zavřeno měřením, port by byl ztráta: Rust snapshot procesů (režim 6) stál
+  **12,1–17,7 ms** proti managed `Process.GetProcesses()` **3,6–3,9 ms** —
+  `FanPlatformHealthService`, `StartupAndSystemServices` a
+  `ForegroundProcessProbe` proto zůstávají managed.
+- Zavřeno měřením bez nového ABI: rekurzní hledání souborů (`clink*.exe`,
+  `setup.exe`) — `Directory.EnumerateFiles(pattern, AllDirectories)`
+  **12,9 / 762,6 / 57,1 ms** proti chodu s jedním handle na adresář
+  **77,7 / 5 287 / 108,3 ms**, tj. **0,14–0,53×**; prohledávač se do Rustu
+  nepřenáší.
+- `SteamReadOnlyInventoryService` zůstává managed: agregátový export
+  neposkytuje počty vláken a handleů, které snímek vyžaduje.
+
 ## 17.73.0
 
 - Dávka 67 (inventura síťových adaptérů nativně):
