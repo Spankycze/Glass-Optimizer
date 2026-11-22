@@ -1,44 +1,63 @@
-## 17.76.0 - 22. 11. 2026, Dávka 71: náprava dávky 70, snapshot jmen procesů se nevrací (vydáno jako 17.75.0)
+## 17.77.0 - 22. 11. 2026, Dávka 72: zbytečná diagnostika odstraněna (vydáno jako 17.76.0)
 
-- Dávka 70 byla zapojená na základě měření se čtyřmi jmény
-  (14,90 → 6,92 ms = 2,15×), ale žádná z deseti definic
-  `BackgroundActivity` nemá víc než dvě. Nové měření na stejném DLL
-  (`7473440E…21C5`, 9 kol, zahřátá velikostní hinta, minimum, parita PID
-  vždy 0 rozdílů): dvě běžící jména `explorer+RuntimeBroker`
-  **5,43 vs 6,76 ms**, `taskhostw+dllhost` **5,42 vs 6,69 ms**,
-  `explorer+csrss` **5,85 vs 6,81 ms** ⇒ **0,80–0,86×**, tedy ztráta.
-  Čtyři jména **12,36 vs 7,02 ms** (1,76×) a `svchost+explorer` s 83 PIDy
-  **6,54 vs 6,27 ms** (1,04×) zrychlují, jenže to není výrobní tvar.
-  Úspora allokací (**16 272 → 856 B**) ztrátu času nenahradí.
-- Druhá ztráta je v samotném ABI: když žádný požadovaný proces neběží,
-  export vrátí jediný byte `\n`, velikostní dotaz na něj je `-1` a to je
-  zároveň sentinel „žádný verdikt“ ⇒ wrapper spadne na managed cestu a akce
-  by zaplatila snapshot i následný průchod tabulkou procesů.
-- Návrat je obsahový: `BackgroundActivityService.cs` obnovený z blobu
-  `8df1a5e~1` (28/81 řádků zpět), pryč jsou `StopOneProcess`,
-  `StopOneProcessById` i krytí `ArgumentException` pro PID zmizený mezi
-  snapshotem a `GetProcessById`. `dotnet build -c Release --no-incremental`
-  = 0 chyb, 46,41 s. Export `spanky_get_named_process_ids_utf8` zůstává
-  zapojený jen na dříve ověřených místech.
-- Vydáno a nainstalováno jako `17.75.0`: brána 143,84 s, instalátor SHA
-  `9523D5298425E70F4BA3DC63323FE99EB8A614C3D355100D905DC81DF07936D9`,
-  46,93 MB, exit 0, EXE `17.75.0.0`, HKLM `17.75.0`, Source `17.76.0`.
-  Nativní DLL `7473440E3440109625776EF82E3848EF6D8C5893E28CF8B593E60D1341DF21C5`,
-  667 648 B, crate `13.9.0`, ABI `0x000D2F00` – bez změny (brána hlásí
-  `NATIVE_CACHE_HIT`). Předchozí překlop z `32575C10…ACA3A6` na tutéž
-  velikost způsobilo, že po experimentu dávky 68 byla cache miss a
-  `build-native.ps1 -StrictHash` rebuildnul podle SHA zdrojů, ne bajtů.
-- Poučení: (1) množinu vstupů pro A/B musím brát z výrobní tabulky definic,
-  ne ze sondy – sonda se čtyřmi jmény tvrdila dvojnásobek tam, kde výrobní
-  dvojice dělá 0,8×. (2) `build-release.ps1` smí běžet jen pod `pwsh` 7;
-  pod `powershell.exe` 5.1 spadne na `Verify-OptimizerReleaseArtifactManifest.ps1`,
-  který používá `[Convert]::FromHexString` (74 řádků logu, žádný instalátor).
+- Uživatel zvolil všechny čtyři rozsahy. Mrtvé self-check kódy: rekord
+  `CursorDiagnostics` (41 API členů) + `CursorThemeService.GetDiagnostics` +
+  `HotspotValid`, `ShowSelfDiagnosticsAsync`, `ExportManualCrashReportAsync`,
+  `SelfDiagnosticsService.RunAsync` + `LastReport`, celý `CrashReportService`
+  (80 řádků) a soubor `MainWindow.OverviewHudTelemetry.cs` (mrtvý wrapper).
+  Cesta `"selfdiag" => RunLocalAsync` ve `WorkerHostService.cs:108` zůstává.
+- Šum v logu: 45 markerů `_PHASE/_STAGE/_BATCH` se v `src/` už nevyskytuje,
+  `LogService.BeginScope` netiskne `START` a `END` jen nad 200 ms. Na starším
+  kompletním session logu (4 216 řádků / 459 566 B) šlo o **1 124 řádků
+  (26,7 %)** a **130 889 B (28,5 %)**; relace 22:37 po instalaci má těchto
+  markerů 0 a `SCOPE START` 0 (22 END zůstalo, všechny nad 200 ms).
+- Metriky v UI: kromě mrtvého HUD wrapperu nic dalšího není – zbývající
+  `BuildDashboardMetric` dlaždice jsou produktové shrady sekcí, `LiveMetrics`
+  je dashboard (sourovně vstup `visual-regression.ps1` a
+  `LiveMetricsRegression.cs`), tedy záměrně zachováno.
+- Disk 147,4 MB: `etwprof-target` 146,64 MB / 356 souborů,
+  `ai-action-journal.bin` + `.bin.tmp` 28 431 B (název se v `src/` nevyskytuje
+  ani jednou a po smazání se neobnovil), 51 výpisů pádů starších 30 dní
+  735,3 KB (zbývá 76 / 0,86 MB). Nesahali jsme na `.lock`/`.lease`,
+  `DriverCache\*.partial`, `updates\` (retention 14 dní / 2 instalátory) ani
+  `LOCALAPPDATA\Backups` (vratnost registrů).
+- API: 46 stažených signatur připsáno do
+  `quality-reviewed-api-retirements.txt`; `api-compat-gate.ps1` je vyhodnotí
+  jako přezkoumané. Brána je volaná jen z `build-full-test.ps1:58`,
+  `quality-audit.ps1:46` a `smart-quality.ps1:26`, ne ze `build-release.ps1`.
+  V HEAD zůstává 5 cizích rozpadlých záznamů (`NativeDiskProbe|TrimEnabled`,
+  `StorageDeviceInsight|TrimEnabled`, `WindowsModernizerSnapshot|BattleNetDelayed`,
+  `NativeClipboardService`, `WindowsActions|GetActivePowerPlanAsync`) a 1
+  přidaný (`AppUpdateService|CheckOfficialGithubAsync`) – nejsou moje,
+  nezasahoval jsem.
+- BRÁNA ZACHYTILA MOJI CHYBU: tři odmazané logy byly jediným těvem `if` bez
+  závorek, takže hlavička spolkla další příkaz (`navigationCts.CancelAfter`,
+  `QueueReferenceOverviewCardBatch`, navazující davka postranní lišty).
+  `--full-smoke` padl s exit 51 na `overview: layout se ani po čekání
+  nenačetl`. Oprava `88547ce` odstranila i hlavičky; mechanický sken commitu
+  na vzor „odstraněný řádek = jediné tělo if“ už nic dalšího nenašel.
+- Vydáno a nainstalováno jako **17.76.0**: brána 153,3 s, exit 0; instalátor
+  SHA `B992AE218FDE579905BD30FA60D120B43C11B65D7CD1BE3E61EF13E85A01E170`,
+  46,93 MB; install exit 0; EXE i DLL `17.76.0.0`, HKLM `17.76.0`,
+  live `VerifiedReleaseVersion=17.76.0`, `SourceVersion=17.77.0`. Nativní
+  DLL beze změny: `7473440E3440109625776EF82E3848EF6D8C5893E28CF8B593E60D1341DF21C5`,
+  667 648 B, ABI `0x000D2F00`, crate `13.9.0`.
+
+## Dávka 71 (17.75.0) – zkráceně
+
+- Davkový snapshot jmen procesů se do `StopProcessesAsync` nevrátil: výrobní
+  dvojice jmen dávají 0,80–0,86× (sonda se čtyřmi jmény tvrdila 2,15×),
+  prázdný výsledek vrací `-1`, což je zároveň sentinel „žádný verdikt“.
+  Návrat z blobu `8df1a5e~1`, 46,41 s build. Brána 143,84 s, SHA
+  `9523D5298425E70F4BA3DC63323FE99EB8A614C3D355100D905DC81DF07936D9`.
 
 ## Still open
 
-- Read strana portu je vyčerpaná z obou stran (dávka 68 dotazem na zdroj,
-  dávka 69 z produkčních časů) a dávka 71 totéž pro davkové procesové
-  lookupy: výrobní množiny jmen jsou moc malé na to, aby snapshot zaplatil
-  sám sebe. Mimo GTweak/Debloater, který až úplně nakonec, nezůstává wait na
-  port.
-- Další smysl má jen uživatelsky zadaný cíl (UI oprava, mutace, Debloater).
+- Read strana portu je vyčerpaná (dávky 68, 69, 71); mimo GTweak/Debloater,
+  který jde až úplně nakonec, nezůstává další wait na port.
+- Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal“
+  91× v logu 21:11–22:42 (vlastní cesta `ai-third-party-idle-ownership.json`,
+  začalo před úklidem disku) a dříve měřených 65 selhání `Missing --worker-out`
+  s `Environment.Exit(70)`; `CrashDumpService` nemá retenční okno.
+- Odstraněné diagnostické panely už v UI nejsou – uživatel zakázal jakékoli
+  nové diagnostiky.
