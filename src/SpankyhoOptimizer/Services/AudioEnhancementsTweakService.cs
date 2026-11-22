@@ -111,7 +111,9 @@ internal static partial class AudioEnhancementsTweakService
                 string endpoint = rootPath + @"\" + id + @"\FxProperties";
                 if (!AudioEnhancementsOwnershipPolicy.IsTrustedEndpointPath(endpoint))
                     continue;
-                using var properties = Registry.LocalMachine.OpenSubKey(endpoint);
+                // Resolved from the already-open audio root: one path segment
+                // per endpoint instead of re-walking HKLM for each one.
+                using var properties = root.OpenSubKey(id + @"\FxProperties");
                 if (properties != null) endpoints.Add(endpoint);
             }
         }

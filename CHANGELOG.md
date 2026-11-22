@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.61.0
+
+- Dávka 46: dva zbývající místa, kde managed otevíral registry znovu od kořene nebo
+  dvakrát enumeroval. `AudioEnhancementsTweakService.EnumerateEndpoints` otevírá
+  `…\<id>\FxProperties` relativně z už drženého audio kořene a
+  `RegistryBackupStore.RestoreOriginalKey` volá `GetValueNames()` jednou místo dvakrát
+  za sebou.
+- Měřeno bez zápisu: 14 audio endpointů (Render + Capture), plná cesta od `HKLM`
+  0,56 a 1,14 ms na průchod, relativní cesta 0,39 a 0,43 ms. Úspora je tedy řádově
+  desetin ms na inventuru - je to volání navíc méně, ne měřitelné zrychlení aplikace.
+- Dvojí enumerace při obnově byla čistě redundantní: kontrola „klíč obsahuje právě
+  jednu hodnotu se správným jménem" enumerovala jména dvakrát za sebou. Nyní
+  `string[] names = fresh.GetValueNames();` a z pole se bere počet i jméno;
+  chování včetně odmítnutí cizích dat je stejné.
+- **Žádné nové ABI** – crate 13.8.0 a `spanky_native_version()=0x000D2D00` beze změny.
+  Nativní bodové čtení se sem nedostává: čte se na již otevřeném handlu, což je
+  tvar změřený na 0,3-0,7x.
+- Ověřeno: `SpankyhoOptimizer.Core` i app build 17.61.0 bez chyb, CoreTests `116/116`,
+  QualityTests `43/43`.
+
 ## 17.60.0
 
 - Dávka 45: inventura i mutace USB Device Parameters přestaly přecházet celou cestu od

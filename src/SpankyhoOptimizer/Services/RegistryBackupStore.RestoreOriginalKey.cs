@@ -133,8 +133,10 @@ public sealed partial class RegistryBackupStore
                         if (fresh is null)
                             throw new IOException(
                                 "Registry klíč zmizel před ověřením obnovení.");
-                        bool oneValue = fresh.GetValueNames().Length == 1 &&
-                            fresh.GetValueNames().Contains(
+                        // One enumeration: the same array carries the count and the name.
+                        string[] names = fresh.GetValueNames();
+                        bool oneValue = names.Length == 1 &&
+                            names.Contains(
                                 original.Name, StringComparer.OrdinalIgnoreCase) &&
                             CheckCurrentAppliedDword(
                                 fresh, original.Name, expectedAppliedDword) == true;
