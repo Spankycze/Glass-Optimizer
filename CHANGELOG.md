@@ -1,4 +1,39 @@
 # Changelog
+## 17.57.0
+
+- Ukládání původní hodnoty přestává číst celý klíč. `RegistryBackupStore` potřeboval u jednoho
+  tweaku tři věci - jestli existuje klíč, jestli v něm hodnota je a jakého je typu - a managed
+  čtení na to použilo úplný seznam jmen hodnot plus dva lookupy navíc. Na klíči
+  `Explorer\Advanced` to je osmdesát `RegEnumValueW` pro jednu zálohu. Teď na tři bodová místa
+  (`SaveOriginalBatchAsync`, `SaveOriginalAsync`, `IsOriginalStateRestoredAsync`) stačí jeden
+  `RegQueryValueExW`; handle se otevírá lenivě, takže skupina, kterou vyřídilo jádro, se k
+  registry vůbec nedostane.
+
+- Stejný princip na čtyřech dalších čtecích místech. Detekce `TweakFactory.Dword` mimo batch
+  scope, capture `AdvancedCenterService`, capture `MainWindow.SetStartupDelayAsync` a tři sondy
+  `AudioEnhancementsTweakService` (ovládací smyčka, snapshot nových endpointů, obnova) odpovídají
+  „existuje / jaký typ / jaká hodnota“ nativně. Inventura Run klíčů v
+  `WindowsModernizerService` jde celým klíčem přes `TryReadRegistryKeyValues`, tedy jedna
+  enumerace místo seznamu jmen a lookupu za každým jménem.
+
+- Oprava, která se projevila až při měření parity: dekodér četl DWORD a QWORD
+  `int.TryParse`/`long.TryParse`, jenže jádro píše neznaménkový text. Hodnota od 2^31 výš -
+  třeba `0xFFFFFFFF`, což v registry bývá běžný i u barev a příznaků - se proto zamítla a celý
+  klíč `Control Panel\Desktop` s 49 hodnotami padal zpátky na managed čtení. Nyní se dekóduje jako
+  `uint`/`ulong` s `unchecked` covem na `Int32`/`Int64`, tedy přesně ty typy,
+  které vrací `RegistryKey`; odpověď se nemění, jen ji stíhá vyřídit rychlejší cesta.
+
+- Změna se prokazuje na reálných datech, ne na domešce: 354 hodnot ve 27 klíčích odpovědělo
+  shodně s managed cestou (`differs=0`, `nativeRefusals=0`) a zastoupené druhy jsou DWORD,
+  STRING, MULTI_SZ, BINARY, EXPAND_SZ i QWORD. Probe na neexistující jméno i na neexistující
+  klíč dává tutéž trojici příznaků, 14 zvukových endpointů, Run seznam včetně pořadí i
+  detekce 168 DWORD hodnot se čtyřmi kandidáty shodují. Za 17 700 bodových čtení je
+  262 ms proti 1 431 ms (5,5x) a 650 celoklíčových snapshotů 54 ms proti 79 ms (1,5x).
+
+- Vědomé meze zůstávají: `TweakEngine.DetectRegistryHive` si drží jeden handle na celou skupinu
+  cest, a tam bodové čtení prohrává - proto zůstává managed, stejně jako kontrola nad writable
+  handle a read-back bezprostředně po zápisu. Nové ABI ani rustovský kód tahle dávka neobsahuje.
+
 
 ## 17.56.0
 

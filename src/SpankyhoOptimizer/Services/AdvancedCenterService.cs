@@ -103,13 +103,29 @@ public static class AdvancedCenterService
             return;
         }
 
-        using var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", writable: true);
+        const string settingsPath = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+        using var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(settingsPath, writable: true);
         if (key == null) throw new InvalidOperationException("Windows Update settings registry není dostupný.");
 
+        // The capture asks one question per name - is it there, of what type, with
+        // what data - and each managed answer enumerates every value name of the
+        // key before looking this one up twice more. A native point read answers
+        // all three in a single query. The writable handle stays the authority for
+        // the write itself and for the read-back that follows it.
         var original = WindowsUpdatePauseValueNames.ToDictionary(
             name => name,
             name =>
             {
+                RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                    Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64,
+                    settingsPath, name);
+                if (reading is { } answer)
+                    return (
+                        Exists: answer.Present,
+                        Value: answer.Present ? answer.Value : null,
+                        Kind: answer.Present
+                            ? (Microsoft.Win32.RegistryValueKind)answer.Kind
+                            : Microsoft.Win32.RegistryValueKind.String);
                 bool exists = key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase);
                 object? value = exists
                     ? key.GetValue(name, null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames)

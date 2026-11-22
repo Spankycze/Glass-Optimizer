@@ -187,12 +187,26 @@ internal static partial class AudioEnhancementsTweakService
         foreach (string path in EnumerateEndpoints())
         {
             token.ThrowIfCancellationRequested();
-            using var key = Registry.LocalMachine.OpenSubKey(path);
-            if (key == null) continue;
-            bool exists = key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
-            if (exists && key.GetValueKind(Property) != RegistryValueKind.DWord)
-                throw new InvalidOperationException("Audio endpoint používá jiný typ FxProperties.");
-            int original = exists ? Convert.ToInt32(key.GetValue(Property)) : 0;
+            RustNativeCore.RegistryValueReading? captureReading = RustNativeCore.TryReadRegistryValue(
+                RegistryHive.LocalMachine, RegistryView.Registry64, path, Property);
+            bool exists;
+            int original;
+            if (captureReading is { } answer)
+            {
+                exists = answer.Present;
+                if (exists && answer.Kind != (int)RegistryValueKind.DWord)
+                    throw new InvalidOperationException("Audio endpoint používá jiný typ FxProperties.");
+                original = exists ? Convert.ToInt32(answer.Value) : 0;
+            }
+            else
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(path);
+                if (key == null) continue;
+                exists = key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
+                if (exists && key.GetValueKind(Property) != RegistryValueKind.DWord)
+                    throw new InvalidOperationException("Audio endpoint používá jiný typ FxProperties.");
+                original = exists ? Convert.ToInt32(key.GetValue(Property)) : 0;
+            }
             if (exists && original == 1) continue; // Already disabled outside this app.
             originals.Add(new OriginalValue(path, exists, original));
         }
@@ -319,12 +333,26 @@ internal static partial class AudioEnhancementsTweakService
             // An actual access-denied error still propagates and rolls back.
             // Read-only first. Repeated requests for already-disabled devices
             // must not require the protected FxProperties write permission.
-            using var read = Registry.LocalMachine.OpenSubKey(entry.Path);
-            if (read == null) continue;
-            bool exists = read.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
-            if (exists && read.GetValueKind(Property) != RegistryValueKind.DWord)
-                throw new InvalidOperationException("Zvukové nastavení změnilo typ.");
-            int current = exists ? Convert.ToInt32(read.GetValue(Property)) : 0;
+            RustNativeCore.RegistryValueReading? preReading = RustNativeCore.TryReadRegistryValue(
+                RegistryHive.LocalMachine, RegistryView.Registry64, entry.Path, Property);
+            bool exists;
+            int current;
+            if (preReading is { } answer)
+            {
+                exists = answer.Present;
+                if (exists && answer.Kind != (int)RegistryValueKind.DWord)
+                    throw new InvalidOperationException("Zvukové nastavení změnilo typ.");
+                current = exists ? Convert.ToInt32(answer.Value) : 0;
+            }
+            else
+            {
+                using var read = Registry.LocalMachine.OpenSubKey(entry.Path);
+                if (read == null) continue;
+                exists = read.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
+                if (exists && read.GetValueKind(Property) != RegistryValueKind.DWord)
+                    throw new InvalidOperationException("Zvukové nastavení změnilo typ.");
+                current = exists ? Convert.ToInt32(read.GetValue(Property)) : 0;
+            }
             AudioOwnedWriteDecision decision = AudioEnhancementsOwnershipPolicy.SelectApply(
                 entry.Existed, entry.Value, exists, current);
             if (decision == AudioOwnedWriteDecision.Conflict)
@@ -384,14 +412,31 @@ internal static partial class AudioEnhancementsTweakService
 
     private static void RestoreOriginalEntry(OriginalValue entry)
     {
-        using var read = Registry.LocalMachine.OpenSubKey(entry.Path);
-        // A disconnected endpoint must retain its recovery journal record.
-        if (read == null)
-            throw new InvalidOperationException(
-                "Audio Enhancements: odpojené zařízení; původní nastavení zůstává uloženo.");
-        bool exists = read.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
-        bool dword = exists && read.GetValueKind(Property) == RegistryValueKind.DWord;
-        int current = dword ? Convert.ToInt32(read.GetValue(Property)) : 0;
+        // An answer from the native core also proves the endpoint key opened, so
+        // the disconnected-endpoint rule stays intact; without an answer the
+        // reader below still distinguishes a missing key from a missing value.
+        RustNativeCore.RegistryValueReading? restoreReading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.LocalMachine, RegistryView.Registry64, entry.Path, Property);
+        bool exists;
+        bool dword;
+        int current;
+        if (restoreReading is { } answer)
+        {
+            exists = answer.Present;
+            dword = exists && answer.Kind == (int)RegistryValueKind.DWord;
+            current = dword ? Convert.ToInt32(answer.Value) : 0;
+        }
+        else
+        {
+            using var read = Registry.LocalMachine.OpenSubKey(entry.Path);
+            // A disconnected endpoint must retain its recovery journal record.
+            if (read == null)
+                throw new InvalidOperationException(
+                    "Audio Enhancements: odpojené zařízení; původní nastavení zůstává uloženo.");
+            exists = read.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
+            dword = exists && read.GetValueKind(Property) == RegistryValueKind.DWord;
+            current = dword ? Convert.ToInt32(read.GetValue(Property)) : 0;
+        }
         if (AudioEnhancementsOwnershipPolicy.SelectRestore(exists, dword, current) !=
             AudioOwnedRestoreDecision.RestoreOriginal) return;
 

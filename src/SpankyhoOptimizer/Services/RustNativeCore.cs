@@ -5764,17 +5764,22 @@ public static partial class RustNativeCore
                 return true;
             // An `x` cell under an integer kind means the stored byte count
             // contradicted the declared type, so refuse instead of padding.
+            // The core writes the raw unsigned bit pattern, while the managed
+            // reader hands a DWORD back as Int32, so a value at or above 2^31
+            // - such as the 0xFFFFFFFF a flag or a color often stores - has to
+            // arrive through the unsigned parse and wrap like the runtime does.
+            // Parsing it signed would refuse the whole key instead.
             case 4:
-                if (!int.TryParse(cell, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out int dword))
+                if (!uint.TryParse(cell, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out uint dword))
                     return false;
-                value = dword;
+                value = unchecked((int)dword);
                 return true;
             case 11:
-                if (!long.TryParse(cell, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out long qword))
+                if (!ulong.TryParse(cell, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out ulong qword))
                     return false;
-                value = qword;
+                value = unchecked((long)qword);
                 return true;
             default:
                 if (cell == "-") return true;

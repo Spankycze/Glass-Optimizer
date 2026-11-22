@@ -86,25 +86,67 @@ public sealed partial class RegistryBackupStore
             var pending = new Dictionary<string, RegistryBackupValue>(StringComparer.OrdinalIgnoreCase);
             foreach (var group in missing.GroupBy(x => (Hive: x.RegistryHive!.Value, Path: x.RegistryPath!)))
             {
-                using RegistryKey baseKey = RegistryKey.OpenBaseKey(group.Key.Hive, RegistryView.Registry64);
-                using RegistryKey? key = baseKey.OpenSubKey(group.Key.Path, writable: false);
-                var names = (key?.GetValueNames() ?? Array.Empty<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var tweak in group)
+                // The native point read answers existence, type and data with one
+                // key open and one query. The managed reader below lists every
+                // value name of the key - a full enumeration per group - and then
+                // looks the name up twice more, which on a key such as
+                // Explorer\Advanced costs around eighty registry calls for one
+                // backed-up value. The handle opens lazily, so a group the native
+                // core answered never touches it. An answer also proves the key
+                // opened, because a key that could not be opened is no answer.
+                RegistryKey? nativeBaseKey = null;
+                RegistryKey? nativeKey = null;
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (dictionary.ContainsKey(tweak.Id) || pending.ContainsKey(tweak.Id)) continue;
-                    string valueName = tweak.RegistryValueName!;
-                    bool existed = names.Contains(valueName);
-                    string kind = "None";
-                    string? valueBase = null;
-                    if (existed && key != null)
+                    foreach (var tweak in group)
                     {
-                        object? value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                        RegistryValueKind valueKind = key.GetValueKind(valueName);
-                        kind = valueKind.ToString();
-                        valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new SerializableRegistryValue(valueKind, Normalize(value))));
+                        token.ThrowIfCancellationRequested();
+                        if (dictionary.ContainsKey(tweak.Id) || pending.ContainsKey(tweak.Id)) continue;
+                        string valueName = tweak.RegistryValueName!;
+                        bool existed;
+                        string kind = "None";
+                        string? valueBase = null;
+                        bool keyExists;
+                        RustNativeCore.RegistryValueReading? reading =
+                            RustNativeCore.TryReadRegistryValue(group.Key.Hive, RegistryView.Registry64,
+                                group.Key.Path, valueName);
+                        if (reading is { } answer)
+                        {
+                            keyExists = true;
+                            existed = answer.Present;
+                            if (existed)
+                            {
+                                var valueKind = (RegistryValueKind)answer.Kind;
+                                kind = valueKind.ToString();
+                                valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+                                    new SerializableRegistryValue(valueKind, Normalize(answer.Value))));
+                            }
+                        }
+                        else
+                        {
+                            nativeBaseKey ??= RegistryKey.OpenBaseKey(group.Key.Hive, RegistryView.Registry64);
+                            nativeKey ??= nativeBaseKey.OpenSubKey(group.Key.Path, writable: false);
+                            existed = (nativeKey?.GetValueNames() ?? Array.Empty<string>())
+                                .Contains(valueName, StringComparer.OrdinalIgnoreCase);
+                            keyExists = nativeKey is not null;
+                            if (existed && nativeKey != null)
+                            {
+                                object? value = nativeKey.GetValue(valueName, null,
+                                    RegistryValueOptions.DoNotExpandEnvironmentNames);
+                                RegistryValueKind valueKind = nativeKey.GetValueKind(valueName);
+                                kind = valueKind.ToString();
+                                valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+                                    new SerializableRegistryValue(valueKind, Normalize(value))));
+                            }
+                        }
+                        pending[tweak.Id] = new RegistryBackupValue(tweak.Id, group.Key.Hive.ToString(),
+                            group.Key.Path, valueName, existed, kind, valueBase, keyExists);
                     }
-                    pending[tweak.Id] = new RegistryBackupValue(tweak.Id, group.Key.Hive.ToString(), group.Key.Path, valueName, existed, kind, valueBase, key is not null);
+                }
+                finally
+                {
+                    nativeKey?.Dispose();
+                    nativeBaseKey?.Dispose();
                 }
             }
             long captureMs = perf.ElapsedMilliseconds - loadMs;
@@ -139,19 +181,46 @@ public sealed partial class RegistryBackupStore
                 ValidateBackupTargetIdentity(id, hive, path, name, existing);
                 return;
             }
-            using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-            using RegistryKey key = baseKey.OpenSubKey(path, writable: false);
-            bool flag = (key?.GetValueNames() ?? Array.Empty<string>()).Contains<string>(name, StringComparer.OrdinalIgnoreCase);
+            // One query answers existence, type and data here, where the managed
+            // reader opens the key, enumerates every value name of it and then
+            // looks this one name up twice more. The original captured here is
+            // what a later restore writes back, so the row is decoded by the same
+            // reader the inventory uses and a key the native core could not read
+            // keeps the managed path instead of guessing.
+            bool flag;
             string kind = "None";
-            string valueBase = null;
-            if (flag && key != null)
+            string? valueBase = null;
+            bool keyExists;
+            RustNativeCore.RegistryValueReading? singleReading =
+                RustNativeCore.TryReadRegistryValue(hive, RegistryView.Registry64, path, name);
+            if (singleReading is { } answer)
             {
-                object value = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                RegistryValueKind valueKind = key.GetValueKind(name);
-                kind = valueKind.ToString();
-                valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new SerializableRegistryValue(valueKind, Normalize(value))));
+                keyExists = true;
+                flag = answer.Present;
+                if (flag)
+                {
+                    var answerKind = (RegistryValueKind)answer.Kind;
+                    kind = answerKind.ToString();
+                    valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+                        new SerializableRegistryValue(answerKind, Normalize(answer.Value))));
+                }
             }
-            var pending = new RegistryBackupValue(id, hive.ToString(), path, name, flag, kind, valueBase, key is not null);
+            else
+            {
+                using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using RegistryKey? key = baseKey.OpenSubKey(path, writable: false);
+                flag = (key?.GetValueNames() ?? Array.Empty<string>())
+                    .Contains<string>(name, StringComparer.OrdinalIgnoreCase);
+                keyExists = key is not null;
+                if (flag && key != null)
+                {
+                    object? value = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    RegistryValueKind valueKind = key.GetValueKind(name);
+                    kind = valueKind.ToString();
+                    valueBase = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new SerializableRegistryValue(valueKind, Normalize(value))));
+                }
+            }
+            var pending = new RegistryBackupValue(id, hive.ToString(), path, name, flag, kind, valueBase, keyExists);
             var persisted = new Dictionary<string, RegistryBackupValue>(dictionary, StringComparer.OrdinalIgnoreCase)
             {
                 [id] = pending
@@ -200,6 +269,18 @@ public sealed partial class RegistryBackupStore
                 expectedValueName, saved);
             token.ThrowIfCancellationRequested();
             var (kind, original) = DecodeOriginalSnapshot(saved);
+            // One query answers presence, type and value here, where the managed
+            // reader enumerates every value name of the key and then looks this
+            // name up twice more. The predicate itself is untouched, and a key the
+            // native core could not open still runs through the reader that tells
+            // an unreadable key from a missing value.
+            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                expectedHive, RegistryView.Registry64, expectedPath, expectedValueName);
+            if (reading is { } answer)
+                return MatchesCompleteOriginalSnapshot(
+                    saved, true, answer.Present,
+                    answer.Present ? (RegistryValueKind)answer.Kind : RegistryValueKind.None,
+                    answer.Present ? answer.Value : null, kind, original);
             using RegistryKey root = RegistryKey.OpenBaseKey(expectedHive, RegistryView.Registry64);
             using RegistryKey? key = root.OpenSubKey(expectedPath, writable: false);
             bool present = key is not null && key.GetValueNames().Contains(

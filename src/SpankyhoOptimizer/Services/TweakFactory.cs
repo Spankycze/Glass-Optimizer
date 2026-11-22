@@ -65,6 +65,14 @@ public static partial class TweakFactory
                     object? value = scopedKey?.GetValue(valueName);
                     return Task.FromResult(value != null && scopedKey!.GetValueKind(valueName) == RegistryValueKind.DWord && Convert.ToInt64(value) == enabledValue);
                 }
+                // Outside a batch scope this path opened the base key, opened the
+                // subkey and then queried the value twice, once for the data and
+                // once for the type. One native query answers both, and a value the
+                // native core cannot represent falls through to the reader below.
+                if (RustNativeCore.TryReadRegistryValue(hive, RegistryView.Registry64, path, valueName) is { } answer)
+                    return Task.FromResult(answer.Present &&
+                        answer.Kind == (int)RegistryValueKind.DWord &&
+                        Convert.ToInt64(answer.Value) == enabledValue);
                 using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
                 using RegistryKey? key = baseKey.OpenSubKey(path, writable: false);
                 object? direct = key?.GetValue(valueName);

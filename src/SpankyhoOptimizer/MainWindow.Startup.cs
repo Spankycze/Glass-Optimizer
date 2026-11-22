@@ -711,12 +711,31 @@ public sealed partial class MainWindow
                 const string path = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize";
                 const string name = "StartupDelayInMSec";
 
-                using RegistryKey? beforeKey = Registry.CurrentUser.OpenSubKey(path, writable: false);
-                bool existed = beforeKey?.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase) == true;
-                object? originalValue = existed
-                    ? beforeKey!.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)
-                    : null;
-                RegistryValueKind? originalKind = existed ? beforeKey!.GetValueKind(name) : null;
+                // The capture needs existence, type and data for one name, which
+                // the managed reader answers by enumerating every value name of
+                // the key and then querying that name twice. One native query
+                // answers all three; the write and its rollback read-back keep
+                // running over their own handles.
+                RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+                    RegistryHive.CurrentUser, RegistryView.Registry64, path, name);
+                bool existed;
+                object? originalValue;
+                RegistryValueKind? originalKind;
+                if (reading is { } answer)
+                {
+                    existed = answer.Present;
+                    originalValue = answer.Present ? answer.Value : null;
+                    originalKind = answer.Present ? (RegistryValueKind)answer.Kind : null;
+                }
+                else
+                {
+                    using RegistryKey? beforeKey = Registry.CurrentUser.OpenSubKey(path, writable: false);
+                    existed = beforeKey?.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase) == true;
+                    originalValue = existed
+                        ? beforeKey!.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)
+                        : null;
+                    originalKind = existed ? beforeKey!.GetValueKind(name) : null;
+                }
 
                 try
                 {
