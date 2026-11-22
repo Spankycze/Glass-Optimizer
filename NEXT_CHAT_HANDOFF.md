@@ -1,13 +1,13 @@
 # NEXT_CHAT_HANDOFF
 
 Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.66.0`, `VerifiedReleaseVersion 17.65.0`, `InstalledVersion 17.65.0.0`,
+`SourceVersion 17.67.0`, `VerifiedReleaseVersion 17.66.0`, `InstalledVersion 17.66.0.0`,
 `SourceHasUnreleasedChanges=true` (nerozepsaný zdroj je jen bump po bráně).
 
-**Nesouměřitelné skutečnosti:** zdroj 17.66.0, ověřené vydání 17.65.0, instalované
-17.65.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
+**Nesouměřitelné skutečnosti:** zdroj 17.67.0, ověřené vydání 17.66.0, instalované
+17.66.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
-**Co je rozepsané a hotové (dávka 60, Debloater).** `InstalledAppService.Scan`
+**Co je hotové a vydáno (dávka 60, Debloater).** `InstalledAppService.Scan`
 četl `DisplayName` a `PublisherDisplayName` balíček po balíčku; obě hodnoty
 přicházejí z resource mapy každého balíčku (~2,3 ms) a jsou nezávislé, takže je
 nová fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole. Sdílené mapy
@@ -29,25 +29,25 @@ Rollback zachován: výjimka uprostřed captury nejdřív uloží to, co už byl
 pořízeno. Dávka 55 předává jeden výčet jmen hodnot do strážní kontroly vlastníka
 (1,97x).
 
-**Vydáno a nasazeno (17.65.0).** Striktní brána RELEASE_OK 134,62 s, kompakt
-46,93 MB s SHA `C6949AD21C5EEAB608B76DE19D3B86156E4B8B06D1902D18C8B86B2F2B07DF20`
-ověřeným proti výstupu brány, instalace `--silent-install` přes UAC. Po instalaci:
-EXE 17.65.0.0, HKLM DisplayVersion 17.65.0, nativní DLL hash shodný s branou.
+**Vydáno a nasazeno (17.66.0).** Striktní brána RELEASE_OK 132,50 s, kompakt
+46,93 MB s SHA `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18`
+ověřeným u artifactu i desktop kopie, instalace `--silent-install` přes UAC.
+Po instalaci EXE 17.66.0.0, HKLM DisplayVersion 17.66.0, nativní DLL shodná
+s branou. Předchozí 17.65.0 (brána 134,62 s, SHA `C6949AD2…DF20`) zůstává
+v historie a v CHANGELOGu.
 
-**Proč dál nic portovat nemá smysl (dávka 56-59, čísla):** bodové nativní
-čtení v inspektorech GTweak 0,90x (602,7 managed proti 669,2 native);
-registrační zápis idempotentně 6,7 mikrosekundy, čtení 6,8, otevření klíče
-10,8 - proti 1 550 mikrosekundám za jediné durabilní psaní souboru. 190 ms
-sidebaru (medián ze 171 startů) je samotné tvoření ovládacích prvků WinUI,
-ikony i štětce už jsou ve sdílené cache. Spawnů zbývá 4krat powercfg jako
-text guardu, po jednom pnputil, netsh, bcdedit - všechna skriptová nebo
-zakázaná poloha.
+**Proč registry a spawny dál nedávají smysl (dávka 56-59, čísla):** bodové
+nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
+6,7 mikrosekundy proti 1 550 mikrosekundám za jediné durabilní psaní souboru;
+190 ms sidebaru tvoří samotné ovládací prvky WinUI. Zbývající spawny (4krat
+powercfg jako text guardu, po jednom pnputil, netsh, bcdedit) jsou skriptové
+nebo zakázané polohy.
 
-**Další krok:** dávka 60 leží ve zdroji i v bloku CHANGELOG 17.66.0, ale
-dosud neběžela striktní brána ani instalace. Po vydání změřit, zda studený
-detail inventáře (81 chybějících log, 775 ms) stojí na WinRT čteních nebo na
-souborových testech; měnit jen bezpečné vratné body bez živých zásahů do
-systému a bez nové diagnostiky v UI.
+**Další krok:** 17.66.0 je vydáno a nainstalováno. Změřit, na čem stojí
+studený detail inventáře (81 chybějících log, 775 ms proti 166 ms teplému) -
+WinRT čtení `InstalledLocation`/`Logo`, nebo souborové testy - a paralelně číst
+jen to, co prokáže rozdíl. Měnit pouze bezpečné vratné body, bez živých zásahů
+do systému a bez nové diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu

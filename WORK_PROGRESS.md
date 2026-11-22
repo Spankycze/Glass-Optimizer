@@ -1,4 +1,9 @@
-## 17.66.0 - 22. 11. 2026, Debloater: paralelní inventář aplikací
+## 17.67.0 - 22. 11. 2026, Dávka 60 vydána a nasazena jako 17.66.0
+- Vydání 17.66.0: striktní brána RELEASE_OK 132,50 s, kompakt 46,93 MB s SHA
+  `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18` ověřeným
+  oběma kopiím na diskách, nasazeno `--silent-install` přes UAC. Po instalaci
+  EXE 17.66.0.0, HKLM DisplayVersion 17.66.0,
+  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
 - Dávka 60: `InstalledAppService.Scan` četl `DisplayName` a
   `PublisherDisplayName` balíček po balíčku. Obě hodnoty se resolvují z resource
   mapy každého balíčku (~2,3 ms na balíček) a navzájem se neovlivňují, takže je
