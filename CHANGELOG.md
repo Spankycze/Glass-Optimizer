@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.50.0
+
+- Otevřen další vývojový cyklus po ověření 17.49.0; zatím žádné uzamčené změny.
+
 ## 17.49.0
 
 - Přepínač naplánované úlohy už není proces. `IRegisteredTask::SetEnabled` je tentýž vtable slot, který zapisuje `schtasks /Change /Enable` i `/Disable`, takže k němu stačí rukojeť získaná jménem. Nový export `spanky_set_task_enabled` nastoupil nad ABI `0x000D2700`; `MutationAbi` zůstává `0x000D2600`, aby nová konstanta nevypnula cesty, které už starší instalované jádro umí. Spolu s dříve vydanými `spanky_delete_task` a `spanky_get_task_state` zasazuje pět míst ve `WindowsModernizerService` - dva `schtasks /Delete /F` a tři `/Change`. Každé drží ten samý důkaz, který aplikace považuje za platný: po native zápisu se stav přečte ze TaskCache a teprve nesedí-li, běží dál nástroj, takže fallback platí i tam, kde úlohu přečíst nelze.
