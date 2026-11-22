@@ -332,6 +332,12 @@ public static partial class FanProfileService
         {
             try
             {
+                // `schtasks /Delete /F` is one RemoveTask call, and an already
+                // absent task answers as removed. A refusal still runs the tool,
+                // whose result this best-effort cleanup discards anyway.
+                if (RustNativeCore.TryDeleteTask(taskName, out int deleteCode) && deleteCode == 0)
+                    continue;
+
                 _ = await ProcessRunner.RunAsync(
                         "schtasks.exe",
                         $"/Delete /TN \"{taskName}\" /F",
@@ -386,9 +392,17 @@ public static partial class FanProfileService
                 existing.Contains("LogonTrigger", StringComparison.OrdinalIgnoreCase))
                 return true;
 
+            string taskXml = BuildFanAgentTaskXml(exe, sid);
+            // RegisterTask takes the definition directly, so the task needs no
+            // temp file and no process. A refused or unsupported call still runs
+            // `schtasks /Create /F /XML`, which reads that file today.
+            if (RustNativeCore.TryRegisterTaskFromXml(AgentTaskName, taskXml, out int registerCode) &&
+                registerCode == 0)
+                return true;
+
             Directory.CreateDirectory(StateDirectory);
             string xmlPath = Path.Combine(StateDirectory, "fan-agent-task.xml");
-            File.WriteAllText(xmlPath, BuildFanAgentTaskXml(exe, sid), System.Text.Encoding.Unicode);
+            File.WriteAllText(xmlPath, taskXml, System.Text.Encoding.Unicode);
             ProcessResult result = await ProcessRunner.RunAsync(
                     "schtasks.exe",
                     $"/Create /F /TN \"{AgentTaskName}\" /XML \"{xmlPath}\"",

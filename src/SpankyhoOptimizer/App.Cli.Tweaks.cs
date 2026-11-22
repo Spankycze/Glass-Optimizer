@@ -57,6 +57,17 @@ public sealed partial class App : Application
             return true;
         }
 
+        if (HasArg(cli, "--native-power-task-mutation-smoke"))
+        {
+            try
+            {
+                await PerformanceProfilesService.RunNativeMutationSmokeAsync();
+                Environment.Exit(0);
+            }
+            catch (Exception ex) { LogService.Error("NATIVE_MUTATION_SMOKE_FAIL", ex); Environment.Exit(150); }
+            return true;
+        }
+
         if (HasArg(cli, "--pchealth-mutation-smoke"))
         {
             try

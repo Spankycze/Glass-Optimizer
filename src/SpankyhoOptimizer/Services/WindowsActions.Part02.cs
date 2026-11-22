@@ -371,10 +371,16 @@ public static partial class WindowsActions
     public static async Task SetUsbSelectiveSuspendAsync(bool disabled, CancellationToken token = default)
     {
         var value = disabled ? 0 : 1;
-        var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {UsbPowerSubgroup} {UsbSelectiveSuspendSetting} {value}", TimeSpan.FromSeconds(15), token);
-        if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
-        var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
-        if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+        if (!TryWriteCurrentAcValueNative(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value))
+        {
+            var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {UsbPowerSubgroup} {UsbSelectiveSuspendSetting} {value}", TimeSpan.FromSeconds(15), token);
+            if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+        }
+        if (!TryReapplyActiveSchemeNative())
+        {
+            var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
+            if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+        }
         await VerifyCurrentPowerOptionAsync(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value, token);
         PowerPlanStateService.InvalidateCache();
     }
@@ -387,13 +393,39 @@ public static partial class WindowsActions
 
     public static async Task SetCurrentPowerOptionAsync(string subgroup, string setting, int value, CancellationToken token = default)
     {
-        var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {subgroup} {setting} {value}", TimeSpan.FromSeconds(15), token);
-        if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
-        var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
-        if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+        if (!TryWriteCurrentAcValueNative(subgroup, setting, value))
+        {
+            var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {subgroup} {setting} {value}", TimeSpan.FromSeconds(15), token);
+            if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+        }
+        if (!TryReapplyActiveSchemeNative())
+        {
+            var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
+            if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+        }
         await VerifyCurrentPowerOptionAsync(subgroup, setting, value, token);
         PowerPlanStateService.InvalidateCache();
     }
+
+    /// Writes one AC value of the active scheme through `PowerWriteACValueIndex`,
+    /// the call behind `powercfg /setacvalueindex SCHEME_CURRENT`. A token that is
+    /// not a GUID, an older native core and a refused write all answer false, so
+    /// the privileged tool path still runs and the read-back below stays valid.
+    private static bool TryWriteCurrentAcValueNative(string subgroup, string setting, int value)
+    {
+        if (value < 0) return false;
+        if (!Guid.TryParse(subgroup, out Guid subgroupGuid) ||
+            !Guid.TryParse(setting, out Guid settingGuid))
+            return false;
+        return RustNativeCore.TryWriteActiveSchemeAcValueIndex(
+            subgroupGuid, settingGuid, (uint)value, out int code) && code == 0;
+    }
+
+    /// `powercfg /setactive SCHEME_CURRENT` re-applies the scheme Windows already
+    /// considers active, which is the same `PowerSetActiveScheme` with its own GUID.
+    private static bool TryReapplyActiveSchemeNative() =>
+        RustNativeCore.TryGetActivePowerScheme(out Guid active) &&
+        RustNativeCore.TrySetActivePowerScheme(active);
 
     private static async Task VerifyCurrentPowerOptionAsync(string subgroup, string setting, int expectedValue, CancellationToken token)
     {

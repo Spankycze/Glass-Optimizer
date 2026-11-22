@@ -309,6 +309,28 @@ public static partial class RustNativeCore
     private static extern int spanky_read_ac_power_value_index(
         ref Guid scheme, ref Guid subgroup, ref Guid setting, out uint value);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_write_ac_power_value_index(
+        ref Guid scheme, ref Guid subgroup, ref Guid setting, uint value);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_duplicate_power_scheme(ref Guid source, out Guid created);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_delete_power_scheme(ref Guid guid);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_flush_dns_cache();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_register_task_from_xml(string name, string xml);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_delete_task(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_get_task_state(string name);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_change_service_start_type(string name, uint startType, out int error);
 
@@ -3339,6 +3361,143 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The mutating entry points arrived together in ABI 0x000D2600. An older core
+    // simply keeps the tool path it always used, so no call site needs a version
+    // test of its own.
+    private const uint MutationAbi = 0x000D2600;
+
+    /// Writes the AC value index of one setting of one scheme, the API behind
+    /// `powercfg /setacvalueindex`. `code` is the HRESULT; the caller still reads
+    /// the value back, exactly as it did after the tool ran.
+    public static bool TryWriteAcPowerValueIndex(
+        Guid scheme, Guid subgroup, Guid setting, uint value, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_write_ac_power_value_index(ref scheme, ref subgroup, ref setting, value);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Writes against the active scheme, which is the only thing the alias
+    /// `SCHEME_CURRENT` selects.
+    public static bool TryWriteActiveSchemeAcValueIndex(
+        Guid subgroup, Guid setting, uint value, out int code)
+    {
+        code = 0;
+        if (!TryGetActivePowerScheme(out Guid scheme)) return false;
+        return TryWriteAcPowerValueIndex(scheme, subgroup, setting, value, out code);
+    }
+
+    /// Creates a copy of a power scheme and reports its new GUID, the API behind
+    /// `powercfg /duplicatescheme`.
+    public static bool TryDuplicatePowerScheme(Guid source, out Guid created, out int code)
+    {
+        created = Guid.Empty;
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_duplicate_power_scheme(ref source, out created);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Removes a power scheme, the API behind `powercfg /delete`. Windows refuses
+    /// the active scheme, so the caller activates its replacement first.
+    public static bool TryDeletePowerScheme(Guid guid, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_delete_power_scheme(ref guid);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Empties the DNS resolver cache, the whole of what `ipconfig /flushdns`
+    /// does, without a process and without a localized message to parse.
+    public static bool TryFlushDnsCache(out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_flush_dns_cache();
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Registers or replaces a task from an XML definition, the call behind
+    /// `schtasks /Create /F /TN <name> /XML <file>`. A parent folder that needs
+    /// elevation answers with an HRESULT and the caller runs the tool instead.
+    public static bool TryRegisterTaskFromXml(string name, string xml, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_register_task_from_xml(name, xml);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Removes a task, the call behind `schtasks /Delete /TN <name> /F`. The code
+    /// is returned so a caller can tell an absent task from a refused read.
+    public static bool TryDeleteTask(string name, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < MutationAbi) return false;
+        try
+        {
+            code = spanky_delete_task(name);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Reads whether a task is registered and whether it is enabled without a COM
+    /// apartment or a scheduler session. False means no verdict, so the caller
+    /// keeps its own path; a registered task with `enabled == false` is an answer.
+    public static bool TryGetTaskState(string name, out bool registered, out bool enabled)
+    {
+        registered = false;
+        enabled = false;
+        if (!IsAvailable || Version < MutationAbi || string.IsNullOrWhiteSpace(name)) return false;
+        int flags;
+        try
+        {
+            flags = spanky_get_task_state(name);
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        if (flags < 0) return false;
+        registered = (flags & 1) != 0;
+        enabled = (flags & 2) != 0;
+        return true;
     }
 
     /// Reads a native UTF-8 snapshot in a single pass. A zero-capacity query

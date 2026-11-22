@@ -79,11 +79,37 @@ public sealed partial class AdaptivePowerRuntimeService
 
     private static async Task SetVerifiedPowerAsync(string guid, string setting, int value, CancellationToken token)
     {
-        var write = await PrivilegedProcessRunner.RunAsync("powercfg.exe",
-            $"/setacvalueindex {guid} {CpuSubgroup} {setting} {value}", TimeSpan.FromSeconds(8), token).ConfigureAwait(false);
-        if (!write.Success || !TryReadAcSetting(guid, setting, out int actual) || actual != value)
-            throw new InvalidOperationException("AI power read-back failed: " + setting + " " + write.StdErr);
+        string toolError = string.Empty;
+        // PowerWriteACValueIndex is the call behind the tool and the read-back
+        // below is the verdict either way, so a refused write only runs powercfg.
+        if (!TryWriteAcValueNative(guid, setting, value))
+        {
+            var write = await PrivilegedProcessRunner.RunAsync("powercfg.exe",
+                $"/setacvalueindex {guid} {CpuSubgroup} {setting} {value}", TimeSpan.FromSeconds(8), token).ConfigureAwait(false);
+            toolError = write.StdErr;
+            if (!write.Success)
+                throw new InvalidOperationException("AI power read-back failed: " + setting + " " + toolError);
+        }
+        if (!TryReadAcSetting(guid, setting, out int actual) || actual != value)
+            throw new InvalidOperationException("AI power read-back failed: " + setting + " " + toolError);
     }
+
+    /// Writes one AC value of a scheme through the power API instead of a process,
+    /// resolving the same GUIDs `TryReadAcSetting` reads back. A negative value or
+    /// an unresolved GUID gives no answer, so the tool path still runs.
+    private static bool TryWriteAcValueNative(string guid, string setting, int value)
+    {
+        if (value < 0) return false;
+        return Guid.TryParse(guid, out Guid schemeGuid) &&
+            Guid.TryParse(CpuSubgroup, out Guid subgroupGuid) &&
+            Guid.TryParse(setting, out Guid settingGuid) &&
+            RustNativeCore.TryWriteAcPowerValueIndex(schemeGuid, subgroupGuid, settingGuid, (uint)value, out int code) &&
+            code == 0;
+    }
+
+    /// `powercfg /setactive <guid>` is `PowerSetActiveScheme` with that scheme.
+    private static bool TryActivateSchemeNative(string guid) =>
+        Guid.TryParse(guid, out Guid schemeGuid) && RustNativeCore.TrySetActivePowerScheme(schemeGuid);
 
     // Only called within RunAiPowerTransactionAsync. Ownership must not be
     // released between EPP, Boost and /setactive: another UI/RuntimeHost
@@ -324,6 +350,7 @@ public sealed partial class AdaptivePowerRuntimeService
             },
             async ct =>
             {
+                if (TryActivateSchemeNative(guid)) return;
                 var refresh = await PrivilegedProcessRunner.RunAsync(
                     "powercfg.exe", $"/setactive {guid}",
                     TimeSpan.FromSeconds(8), ct).ConfigureAwait(false);
@@ -423,6 +450,16 @@ public sealed partial class AdaptivePowerRuntimeService
     private static bool TryReadAcSetting(string guid, string setting, out int value)
     {
         value = 0;
+        if (Guid.TryParse(guid, out Guid schemeGuid) &&
+            Guid.TryParse(CpuSubgroup, out Guid subgroupGuid) &&
+            Guid.TryParse(setting, out Guid settingGuid) &&
+            RustNativeCore.TryReadAcPowerValueIndex(schemeGuid, subgroupGuid, settingGuid, out uint nativeValue) &&
+            nativeValue <= int.MaxValue)
+        {
+            value = (int)nativeValue;
+            return true;
+        }
+
         try
         {
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(

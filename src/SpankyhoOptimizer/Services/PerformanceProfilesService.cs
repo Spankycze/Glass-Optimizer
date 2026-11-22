@@ -182,12 +182,24 @@ public static partial class PerformanceProfilesService
                 originalGuid = preflight.ActiveGuid;
                 duplicateGuids.AddRange(preflight.ReusableGuids);
                 newGuid = duplicateGuids.FirstOrDefault(g => string.Equals(g, originalGuid, StringComparison.OrdinalIgnoreCase)) ?? duplicateGuids.FirstOrDefault();
+                // The alias map is needed before the plan is created: it turns
+                // SCHEME_BALANCED into the GUID PowerDuplicateScheme expects.
+                var powerAliases = await ReadPowerAliasesAsync(ct).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(newGuid))
                 {
-                    var duplicate = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/duplicatescheme SCHEME_BALANCED", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-                    newGuid = Regex.Match(duplicate.StdOut + duplicate.StdErr, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").Value;
-                    if (!duplicate.Success ||
-                        !Guid.TryParse(newGuid, out Guid createdGuid) ||
+                    if (TryDuplicateBalancedSchemeNative(powerAliases, out string duplicatedGuid))
+                    {
+                        newGuid = duplicatedGuid;
+                    }
+                    else
+                    {
+                        var duplicate = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/duplicatescheme SCHEME_BALANCED", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+                        newGuid = Regex.Match(duplicate.StdOut + duplicate.StdErr, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").Value;
+                        if (!duplicate.Success)
+                            throw new InvalidOperationException(
+                                "powercfg nepotvrdil vytvoření platného výkonového plánu.");
+                    }
+                    if (!Guid.TryParse(newGuid, out Guid createdGuid) ||
                         createdGuid == Guid.Empty)
                         throw new InvalidOperationException(
                             "powercfg nepotvrdil vytvoření platného výkonového plánu.");
@@ -228,8 +240,8 @@ public static partial class PerformanceProfilesService
                     ($"/setacvalueindex {newGuid} 9596fb26-9850-41fd-ac3e-f7c3c00afd4b 10778347-1370-4ee0-8bbd-33bdacaade49 1", "Video playback bias", "Performance"),
                     ($"/setacvalueindex {newGuid} 9596fb26-9850-41fd-ac3e-f7c3c00afd4b 34c7b99f-9a6d-4b3c-8dc7-b6693b78cef4 0", "Video quality bias", "Optimize Quality")
                 };
-                var powerAliases = await ReadPowerAliasesAsync(ct).ConfigureAwait(false);
                 int changedSettings = 0;
+                int nativeWrites = 0;
                 int unchangedSettings = 0;
                 int unsupportedSettings = 0;
                 for (int i = 0; i < settings.Length; i++)
@@ -238,6 +250,7 @@ public static partial class PerformanceProfilesService
                     progressStep = 3 + i;
                     int pct = 6 + (int)Math.Round((i + 1) * 68d / settings.Length);
 
+                    bool writtenNatively = false;
                     if (TryParseSetAcValueArgs(item.Args, out string subgroup, out string setting, out int desired))
                     {
                         if (!IsPowerSettingSupported(subgroup, setting, powerAliases))
@@ -254,15 +267,20 @@ public static partial class PerformanceProfilesService
                             Report("Kontrola", $"{item.Label} už odpovídá", pct);
                             continue;
                         }
+
+                        writtenNatively = TryWritePlanAcValueNative(
+                            newGuid, subgroup, setting, desired, powerAliases);
                     }
 
                     Report("Aplikuji", $"{item.Label} → {item.Target}", pct);
-                    await RequirePowerCfgAsync(item.Args, ct);
+                    if (writtenNatively) nativeWrites++;
+                    else await RequirePowerCfgAsync(item.Args, ct);
                     changedSettings++;
                 }
-                LogService.Info("performance", $"POWER_SELECTIVE_APPLY changed={changedSettings} unchanged={unchangedSettings} unsupported={unsupportedSettings} total={settings.Length}");
+                LogService.Info("performance", $"POWER_SELECTIVE_APPLY changed={changedSettings} unchanged={unchangedSettings} unsupported={unsupportedSettings} native={nativeWrites} total={settings.Length}");
                 progressStep = 37; Report("Aktivace", "Aktivuji Spankyho Performance…", 76);
-                await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
+                if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
+                    await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
                 await Task.Delay(450, ct);
                 var verifyActive = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
                 EnsureAppliedPowerSchemeReadback(
@@ -320,6 +338,17 @@ public static partial class PerformanceProfilesService
                     },
                     async (guid, t) =>
                     {
+                        // PowerDeleteScheme is the API behind `powercfg /delete`;
+                        // the active scheme and an older native core stay on the
+                        // privileged process path, which reports the same success.
+                        if (Guid.TryParse(guid, out Guid duplicate) &&
+                            RustNativeCore.TryDeletePowerScheme(duplicate, out int deleteCode) &&
+                            deleteCode == 0)
+                        {
+                            LogService.Info("power", $"Removed duplicate Spankyho Performance guid={guid}");
+                            return true;
+                        }
+
                         var del = await PrivilegedProcessRunner.RunAsync(
                             "powercfg.exe", $"/delete {guid}", TimeSpan.FromSeconds(12), t)
                             .ConfigureAwait(false);
@@ -351,8 +380,14 @@ public static partial class PerformanceProfilesService
                 {
                     try
                     {
-                        var rollback = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setactive {originalGuid}", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-                        if (!rollback.Success) LogService.Error("power", "Rollback active scheme failed: " + rollback.StdErr + rollback.StdOut);
+                        bool restored = Guid.TryParse(originalGuid, out Guid previous)
+                            ? RustNativeCore.TrySetActivePowerScheme(previous)
+                            : false;
+                        if (!restored)
+                        {
+                            var rollback = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setactive {originalGuid}", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+                            if (!rollback.Success) LogService.Error("power", "Rollback active scheme failed: " + rollback.StdErr + rollback.StdOut);
+                        }
                     }
                     catch (Exception ex) { LogService.Error("power", "Rollback active scheme threw", ex); }
                 }
@@ -360,8 +395,13 @@ public static partial class PerformanceProfilesService
                 {
                     try
                     {
-                        var cleanup = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/delete {newGuid}", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-                        if (!cleanup.Success) LogService.Error("power", "Rollback cleanup failed: " + cleanup.StdErr + cleanup.StdOut);
+                        bool removed = Guid.TryParse(newGuid, out Guid created)
+                            && RustNativeCore.TryDeletePowerScheme(created, out int deleteCode) && deleteCode == 0;
+                        if (!removed)
+                        {
+                            var cleanup = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/delete {newGuid}", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+                            if (!cleanup.Success) LogService.Error("power", "Rollback cleanup failed: " + cleanup.StdErr + cleanup.StdOut);
+                        }
                     }
                     catch (Exception ex) { LogService.Error("power", "Rollback cleanup threw", ex); }
                 }
@@ -485,6 +525,221 @@ public static partial class PerformanceProfilesService
     {
         if (Guid.TryParse(token, out Guid parsed)) return parsed.ToString("D");
         return aliases.TryGetValue(token, out string? resolved) ? resolved : token;
+    }
+
+    /// Writes one AC value through `PowerWriteACValueIndex`, the API behind
+    /// `powercfg /setacvalueindex`. Tokens resolve through the cached alias map,
+    /// so an unresolved token, an older native core or a refused write all yield
+    /// false and the caller still runs powercfg.
+    private static bool TryWritePlanAcValueNative(
+        string scheme,
+        string subgroup,
+        string setting,
+        int value,
+        IReadOnlyDictionary<string, string> aliases)
+    {
+        if (value < 0) return false;
+        if (!TryResolvePowerGuid(scheme, aliases, out Guid schemeGuid)) return false;
+        if (!TryResolvePowerGuid(subgroup, aliases, out Guid subgroupGuid)) return false;
+        if (!TryResolvePowerGuid(setting, aliases, out Guid settingGuid)) return false;
+        return RustNativeCore.TryWriteAcPowerValueIndex(
+            schemeGuid, subgroupGuid, settingGuid, (uint)value, out int code) && code == 0;
+    }
+
+    /// Creates the performance plan through `PowerDuplicateScheme`, the API
+    /// behind `powercfg /duplicatescheme SCHEME_BALANCED`.
+    private static bool TryDuplicateBalancedSchemeNative(
+        IReadOnlyDictionary<string, string> aliases,
+        out string newGuid)
+    {
+        newGuid = string.Empty;
+        if (!TryResolvePowerGuid("SCHEME_BALANCED", aliases, out Guid source)) return false;
+        if (!RustNativeCore.TryDuplicatePowerScheme(source, out Guid created, out int code)) return false;
+        if (code != 0 || created == Guid.Empty) return false;
+        newGuid = created.ToString("D");
+        return true;
+    }
+
+    private static bool TryResolvePowerGuid(
+        string token,
+        IReadOnlyDictionary<string, string> aliases,
+        out Guid guid) =>
+        Guid.TryParse(ResolvePowerToken(token, aliases), out guid);
+
+    /// Proves the native power, DNS and task mutation calls against the live
+    /// system and leaves it exactly as found. Values are written only on a scheme
+    /// and a task this smoke created itself, both deleted afterwards; the active
+    /// plan is never activated, so no live power setting changes.
+    internal static async Task RunNativeMutationSmokeAsync()
+    {
+        if (!RustNativeCore.IsAvailable)
+            throw new InvalidOperationException("Nativní jádro není dostupné.");
+
+        var aliases = await ReadPowerAliasesAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!RustNativeCore.TryGetActivePowerScheme(out Guid activeBefore))
+            throw new InvalidOperationException("Nelze přečíst aktivní power plán.");
+        Guid[] schemesBefore = await ListPowerSchemeGuidsAsync().ConfigureAwait(false);
+
+        if (!TryDuplicateBalancedSchemeNative(aliases, out string tempScheme))
+            throw new InvalidOperationException("PowerDuplicateScheme nevytvoil ověřovací schéma.");
+        Guid temp = Guid.Parse(tempScheme);
+
+        var samples = new (string Subgroup, string Setting, int Value)[]
+        {
+            ("SUB_DISK", "DISKIDLE", 0),
+            ("SUB_VIDEO", "VIDEOIDLE", 0),
+            ("SUB_SLEEP", "STANDBYIDLE", 0),
+            ("SUB_PROCESSOR", "PROCTHROTTLEMAX", 100)
+        };
+        Exception? probeFailure = null;
+        try
+        {
+            foreach (var sample in samples)
+            {
+                if (!TryWritePlanAcValueNative(tempScheme, sample.Subgroup, sample.Setting, sample.Value, aliases))
+                    throw new InvalidOperationException(
+                        $"PowerWriteACValueIndex {sample.Subgroup}/{sample.Setting} selhal.");
+                if (!TryReadPlanAcValueNative(temp, sample.Subgroup, sample.Setting, aliases, out int read) ||
+                    read != sample.Value)
+                    throw new InvalidOperationException(
+                        $"Read-back {sample.Subgroup}/{sample.Setting} vrátil {read}, očekáváno {sample.Value}.");
+            }
+
+            var nativeWatch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < samples.Length; i++)
+                _ = TryWritePlanAcValueNative(tempScheme, samples[i].Subgroup, samples[i].Setting, samples[i].Value, aliases);
+            nativeWatch.Stop();
+
+            var toolWatch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < samples.Length; i++)
+                await RequirePowerCfgAsync(
+                    $"/setacvalueindex {tempScheme} {samples[i].Subgroup} {samples[i].Setting} {samples[i].Value}",
+                    CancellationToken.None).ConfigureAwait(false);
+            toolWatch.Stop();
+            LogService.Info("power",
+                $"NATIVE_POWER_AB writes={samples.Length} nativeMs={nativeWatch.ElapsedMilliseconds} toolMs={toolWatch.ElapsedMilliseconds}");
+
+            if (!RustNativeCore.TryFlushDnsCache(out int dnsCode) || dnsCode != 0)
+                throw new InvalidOperationException($"DnsFlushResolverCache vrátil {dnsCode}.");
+        }
+        catch (Exception ex) { probeFailure = ex; }
+
+        // Cleanup runs before any reported failure so a half-finished probe can
+        // never leave the temporary scheme behind, and the first failure stays
+        // authoritative instead of being replaced from a finally block.
+        string? cleanupError = await TryRemoveProbeSchemeAndVerifyAsync(
+            temp, schemesBefore, activeBefore).ConfigureAwait(false);
+        if (probeFailure is not null) throw probeFailure;
+        if (cleanupError is not null) throw new InvalidOperationException(cleanupError);
+
+        await RunTaskMutationSmokeAsync().ConfigureAwait(false);
+        LogService.Info("power", "NATIVE_MUTATION_SMOKE_OK scheme=temporary-deleted dns=flushed task=registered-deleted");
+    }
+
+    private static async Task<string?> TryRemoveProbeSchemeAndVerifyAsync(
+        Guid temp, Guid[] schemesBefore, Guid activeBefore)
+    {
+        try
+        {
+            bool removed = RustNativeCore.TryDeletePowerScheme(temp, out int deleteCode) && deleteCode == 0;
+            Guid[] schemesAfter = await ListPowerSchemeGuidsAsync().ConfigureAwait(false);
+            bool activeUnchanged = RustNativeCore.TryGetActivePowerScheme(out Guid activeAfter)
+                && activeAfter == activeBefore;
+            return !removed || !activeUnchanged ||
+                !schemesBefore.Order().SequenceEqual(schemesAfter.Order())
+                ? $"Úklid ověřovacího schéma neprošel removed={removed} active={activeUnchanged} " +
+                  $"before={schemesBefore.Length} after={schemesAfter.Length} code=0x{deleteCode:X8}"
+                : null;
+        }
+        catch (Exception ex)
+        {
+            return "Úklid ověřovacího schéma selhal: " + ex.Message;
+        }
+    }
+
+    private static bool TryReadPlanAcValueNative(
+        Guid scheme,
+        string subgroup,
+        string setting,
+        IReadOnlyDictionary<string, string> aliases,
+        out int value)
+    {
+        value = -1;
+        if (!TryResolvePowerGuid(subgroup, aliases, out Guid sub)) return false;
+        if (!TryResolvePowerGuid(setting, aliases, out Guid set)) return false;
+        if (!RustNativeCore.TryReadAcPowerValueIndex(scheme, sub, set, out uint read)) return false;
+        value = (int)read;
+        return true;
+    }
+
+    private static async Task<Guid[]> ListPowerSchemeGuidsAsync()
+    {
+        var list = await ProcessRunner.RunAsync(
+            "powercfg.exe", "/list", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+        if (!list.Success) throw new InvalidOperationException("powercfg /list selhal.");
+
+        var ids = new List<Guid>();
+        foreach (string line in (list.StdOut + "\n" + list.StdErr)
+            .Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (TryParsePowerSchemeInventoryRow(line, out Guid scheme, out _)) ids.Add(scheme);
+        }
+        if (ids.Count == 0) throw new InvalidOperationException("powercfg /list nevrátil žádný power plán.");
+        return ids.ToArray();
+    }
+
+    /// Registers one never-firing task, compares the native probe with the COM
+    /// runtime state and deletes it again, so the scheduler ends with the same
+    /// set of tasks it started with.
+    private static async Task RunTaskMutationSmokeAsync()
+    {
+        const string TaskName = "SpankyhoOptimizer-NativeMutationSmoke";
+        // RegisterTask rejects a ServiceAccount principal from a non-SYSTEM
+        // author, so the probe uses the same InteractiveToken shape the fan
+        // agent task ships with. The 2099 trigger never fires.
+        string sid = System.Net.WebUtility.HtmlEncode(
+            System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? string.Empty);
+        string xml =
+            $$"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Description>Spankyho Optimizer native mutation smoke</Description></RegistrationInfo>
+              <Triggers><CalendarTrigger><StartBoundary>2099-01-01T00:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
+              <Principals><Principal id="Author"><UserId>{{sid}}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+              <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>true</Hidden><RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>
+              <Actions Context="Author"><Exec><Command>cmd.exe</Command><Arguments>/c rem</Arguments></Exec></Actions>
+            </Task>
+            """;
+
+        if (!RustNativeCore.TryRegisterTaskFromXml(TaskName, xml, out int registerCode) || registerCode != 0)
+            throw new InvalidOperationException($"RegisterTask vrátil 0x{registerCode:X8}.");
+
+        Exception? probeFailure = null;
+        try
+        {
+            if (!RustNativeCore.TryGetTaskState(TaskName, out bool registered, out bool enabled))
+                throw new InvalidOperationException("Native probe Task Scheduler nedostal odpověď.");
+            if (!registered)
+                throw new InvalidOperationException("Native probe nevidí právě registrovanou úlohu.");
+
+            TaskRuntimeState viaCom = await Task.Run(
+                () => TaskSchedulerComService.GetRuntimeState(TaskName, CancellationToken.None))
+                .ConfigureAwait(false);
+            if (viaCom.Enabled != enabled)
+                throw new InvalidOperationException(
+                    $"Parita stavu úlohy se liší: native={enabled} COM={viaCom.Enabled}.");
+        }
+        catch (Exception ex) { probeFailure = ex; }
+
+        string? cleanupError = null;
+        if (!RustNativeCore.TryDeleteTask(TaskName, out int deleteCode) || deleteCode != 0)
+            cleanupError = $"DeleteTask vrátil 0x{deleteCode:X8}.";
+        else if (RustNativeCore.TryGetTaskState(TaskName, out bool stillRegistered, out _) && stillRegistered)
+            cleanupError = "Ověřovací úloha po odstranění stále existuje.";
+        if (probeFailure is not null) throw probeFailure;
+        if (cleanupError is not null) throw new InvalidOperationException(cleanupError);
+
+        LogService.Info("tasks", $"NATIVE_TASK_MUTATION_SMOKE register=0x{registerCode:X8} parity=com read-back=ok deleted=ok");
     }
 
     private static async Task VerifyPowerValueFallbackAsync(

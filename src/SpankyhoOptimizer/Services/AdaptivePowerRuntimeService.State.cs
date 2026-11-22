@@ -480,6 +480,7 @@ public sealed partial class AdaptivePowerRuntimeService
             },
             async ct =>
             {
+                if (TryActivateSchemeNative(guid)) return;
                 var refresh = await PrivilegedProcessRunner.RunAsync(
                     "powercfg.exe", $"/setactive {guid}",
                     TimeSpan.FromSeconds(8), ct).ConfigureAwait(false);

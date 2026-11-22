@@ -366,7 +366,10 @@ internal static class DnsProfileService
             }
         }
 
-        await PrivilegedProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+        // A resolver-cache flush is the whole of what `ipconfig /flushdns` does, so
+        // one API call replaces the process; a refusal keeps the tool path.
+        if (!RustNativeCore.TryFlushDnsCache(out int flushCode) || flushCode != 0)
+            await PrivilegedProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
         await Task.Delay(350, token);
 
         string[] expected = v4.Concat(v6).ToArray();
@@ -413,7 +416,10 @@ internal static class DnsProfileService
                     token);
         }
 
-        await PrivilegedProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+        // A resolver-cache flush is the whole of what `ipconfig /flushdns` does, so
+        // one API call replaces the process; a refusal keeps the tool path.
+        if (!RustNativeCore.TryFlushDnsCache(out int flushCode) || flushCode != 0)
+            await PrivilegedProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
 
         // Static snapshots must match after rollback. DHCP snapshots intentionally skip
         // exact server comparison because the lease can legitimately return different resolvers.

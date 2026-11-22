@@ -715,8 +715,13 @@ public static class SystemRepairDiagnosticsService
 
     internal static async Task<WorkerAck> FlushNetworkLocalAsync(CancellationToken token = default)
     {
-        var dns = await ProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(20), token);
-        if (!dns.Success) throw new InvalidOperationException(dns.StdErr + dns.StdOut);
+        // DnsFlushResolverCache is the whole of `ipconfig /flushdns`; the tool stays
+        // for an older native core or a refused call, with the same failure text.
+        if (!RustNativeCore.TryFlushDnsCache(out int flushCode) || flushCode != 0)
+        {
+            var dns = await ProcessRunner.RunAsync("ipconfig.exe", "/flushdns", TimeSpan.FromSeconds(20), token);
+            if (!dns.Success) throw new InvalidOperationException(dns.StdErr + dns.StdOut);
+        }
         var winsock = await ProcessRunner.RunAsync("netsh.exe", "winsock reset", TimeSpan.FromSeconds(25), token);
         if (!winsock.Success) throw new InvalidOperationException(winsock.StdErr + winsock.StdOut);
         return new WorkerAck();

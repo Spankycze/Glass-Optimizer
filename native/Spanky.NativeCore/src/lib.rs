@@ -1291,7 +1291,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2500
+    0x000D2600
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2840,6 +2840,157 @@ pub unsafe extern "C" fn spanky_set_active_power_scheme(guid: *const Guid) -> i3
     windows::Win32::System::Power::PowerSetActiveScheme(None, Some(guid.cast())).0 as i32
 }
 
+/// Writes the AC value index of one setting in one scheme, which is exactly what
+/// `powercfg /setacvalueindex` does.
+///
+/// The tool accepts the alias `SCHEME_CURRENT`; this API does not, so the caller
+/// resolves the alias to a scheme GUID first. Returns `0` on success and the
+/// HRESULT otherwise, matching `spanky_set_active_power_scheme`.
+///
+/// # Safety
+/// Every non-null pointer must stay valid, aligned and readable for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_write_ac_power_value_index(
+    scheme: *const Guid,
+    subgroup: *const Guid,
+    setting: *const Guid,
+    value: u32,
+) -> i32 {
+    if scheme.is_null() || subgroup.is_null() || setting.is_null() {
+        return 87;
+    }
+    windows::Win32::System::Power::PowerWriteACValueIndex(
+        None,
+        scheme.cast(),
+        Some(subgroup.cast()),
+        Some(setting.cast()),
+        value,
+    )
+    .0 as i32
+}
+
+/// Duplicates a power scheme and stores the new scheme GUID in `out_guid`, the
+/// equivalent of `powercfg /duplicatescheme`. A created scheme is inert until it
+/// is activated, so the caller's own rollback still applies.
+///
+/// # Safety
+/// `source` and `out_guid` must point to readable/writable aligned `Guid` values
+/// for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_duplicate_power_scheme(
+    source: *const Guid,
+    out_guid: *mut Guid,
+) -> i32 {
+    if source.is_null() || out_guid.is_null() {
+        return 87;
+    }
+    let mut created: *mut windows::core::GUID = null_mut();
+    let code = windows::Win32::System::Power::PowerDuplicateScheme(None, source.cast(), &mut created)
+        .0 as i32;
+    if code != 0 {
+        return code;
+    }
+    if created.is_null() {
+        return 87;
+    }
+    *out_guid = *(created as *const Guid);
+    // The API allocates the identifier it hands back, the same way
+    // `PowerGetActiveScheme` does.
+    let _ = LocalFree(Some(HLOCAL(created.cast())));
+    0
+}
+
+/// Deletes a non-active power scheme, the equivalent of `powercfg /delete`.
+/// Windows refuses to remove the active scheme, so a caller that wants the
+/// current plan gone has to activate another one first.
+///
+/// # Safety
+/// `guid` must point to a readable, aligned, initialized `Guid` for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_delete_power_scheme(guid: *const Guid) -> i32 {
+    if guid.is_null() {
+        return 87;
+    }
+    windows::Win32::System::Power::PowerDeleteScheme(None, guid.cast()).0 as i32
+}
+
+/// Flushes the DNS resolver cache, which is the only thing `ipconfig /flushdns`
+/// does. Returns `0` on success and a non-zero code when the resolver refused or
+/// the entry point could not be resolved, so the caller keeps its process
+/// fallback. No resolver setting is read or written.
+#[no_mangle]
+pub extern "C" fn spanky_flush_dns_cache() -> i32 {
+    use windows::Win32::Foundation::HMODULE;
+    use windows::Win32::System::LibraryLoader::{
+        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
+    type Flush = unsafe extern "system" fn() -> windows::core::BOOL;
+    // `LoadLibraryExW` pins the module for the life of the process, and
+    // `DnsFlushResolverCache` is not in the metadata of the pinned `windows`
+    // crate, so it is late-bound the way the other optional entry points are.
+    static ENTRY: std::sync::OnceLock<Option<Flush>> = std::sync::OnceLock::new();
+    let flush = *ENTRY.get_or_init(|| {
+        let name: Vec<u16> = "dnsapi.dll"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let module: Option<HMODULE> =
+            unsafe { LoadLibraryExW(windows::core::PCWSTR(name.as_ptr()), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok();
+        let address = module.and_then(|module| unsafe {
+            GetProcAddress(
+                module,
+                windows::core::PCSTR(c"DnsFlushResolverCache".as_ptr().cast()),
+            )
+        })?;
+        // FARPROC carries the system ABI, which is the ABI of this entry point.
+        Some(unsafe { std::mem::transmute_copy(&address) })
+    });
+    let Some(flush) = flush else {
+        return 127;
+    };
+    if unsafe { flush() }.as_bool() {
+        return 0;
+    }
+    // A refused flush carries a Win32 error; a zero one still means no verdict.
+    match unsafe { GetLastError() } {
+        ERROR_SUCCESS => 1,
+        other => other.0 as i32,
+    }
+}
+
+/// Registers or replaces a scheduled task from an XML definition, the equivalent
+/// of `schtasks /Create /F /TN <name> /XML <file>`. The task name may carry a
+/// folder path (`\ASUS\Agent`), which is resolved the same way the tool does.
+/// Returns `0` on success, `87` for unusable arguments and the HRESULT otherwise.
+///
+/// # Safety
+/// `name` and `xml` must be null-terminated UTF-16 strings readable for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_register_task_from_xml(name: *const u16, xml: *const u16) -> i32 {
+    tasks::register_from_xml(name, xml)
+}
+
+/// Removes a scheduled task, the equivalent of `schtasks /Delete /TN <name> /F`.
+///
+/// # Safety
+/// `name` must be a null-terminated UTF-16 string readable for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_delete_task(name: *const u16) -> i32 {
+    tasks::delete(name)
+}
+
+/// Reads one scheduled task as `bit0` registered and `bit1` enabled, so a caller
+/// can compare a requested state before writing and prove the write afterwards.
+/// A negative return means no verdict: the scheduler was unreachable, the folder
+/// could not be read or the property was refused.
+///
+/// # Safety
+/// `name` must be a null-terminated UTF-16 string readable for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_task_state(name: *const u16) -> i32 {
+    tasks::state(name).unwrap_or(-1)
+}
+
 fn service_error_code(error: windows::core::Error) -> i32 {
     let code = error.code().0;
     if (code as u32) & 0xFFFF_0000 == 0x8007_0000 {
@@ -4295,7 +4446,7 @@ pub unsafe extern "C" fn spanky_get_net_adapter_cim_utf8(
 
 /// Copies at most `limit` UTF-16 code units of a NUL-terminated string.
 /// A missing terminator inside the limit is rejected instead of truncated.
-unsafe fn read_bounded_utf16(value: *const u16, limit: usize) -> Option<String> {
+pub(crate) unsafe fn read_bounded_utf16(value: *const u16, limit: usize) -> Option<String> {
     if value.is_null() {
         return None;
     }

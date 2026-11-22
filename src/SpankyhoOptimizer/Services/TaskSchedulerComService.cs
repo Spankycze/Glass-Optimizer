@@ -266,6 +266,11 @@ internal static partial class TaskSchedulerComService
     public static bool GetEnabled(string path, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        // The scheduler answers Enabled without a session, an apartment or a
+        // binder lookup per property. An absent or unreadable task falls through
+        // so the COM path below still raises the error the callers expect.
+        if (RustNativeCore.TryGetTaskState(path, out bool registered, out bool enabled) && registered)
+            return enabled;
         using var session = TaskComSession.Open(path, out dynamic folder);
         object? taskObj = null;
         try

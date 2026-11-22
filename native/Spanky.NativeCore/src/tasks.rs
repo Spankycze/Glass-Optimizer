@@ -1,4 +1,4 @@
-//! Read-only Task Scheduler inventory through typed COM interfaces.
+//! Task Scheduler inventory and the task mutations, through typed COM interfaces.
 //!
 //! The managed walk drove every property through `dynamic`, so each `Path`,
 //! `Enabled` and `Xml` read paid a DLR binder lookup plus an
@@ -8,15 +8,20 @@
 //! and the task XML is scanned inside the BSTR the scheduler already allocated,
 //! so a full task definition never becomes a managed string.
 //!
-//! Nothing is written: only `Connect`, `GetFolder`, `GetTasks`, `GetFolders`,
-//! enumeration, `Path`, `Enabled` and `Xml` are called.
+//! The inventory path writes nothing: only `Connect`, `GetFolder`, `GetTasks`,
+//! `GetFolders`, enumeration, `Path`, `Enabled` and `Xml` are called. The entry
+//! points below reach the same scheduler through the interfaces `schtasks.exe`
+//! uses, so registering, removing and reading back a task no longer needs a
+//! process, and a refused call carries an HRESULT instead of an exit code.
 
 use std::fmt::Write as _;
 
 use windows::core::{BSTR, Interface};
 use windows::Win32::System::Com::{CoCreateInstance, CLSIDFromProgID, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Ole::IEnumVARIANT;
-use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskFolder, ITaskService};
+use windows::Win32::System::TaskScheduler::{
+    IRegisteredTask, ITaskFolder, ITaskService, TASK_LOGON_NONE,
+};
 use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_DISPATCH, VT_UNKNOWN};
 
 use crate::cim_read::ComApartment;
@@ -264,11 +269,33 @@ fn walk_folder(
 /// requested, or a bound was exceeded. `cancel` is an optional pointer to an
 /// `i32` flag polled per entry and per batch.
 pub fn read_inventory(enrich: bool, cancel: *const i32) -> Option<String> {
+    let (_apartment, service) = connect()?;
+    let root = unsafe { service.GetFolder(&BSTR::from("\\")) }.ok()?;
+
+    let mut rows = String::new();
+    let mut encoded = 0usize;
+    walk_folder(&root, enrich, 1, &mut rows, &mut encoded, cancel)?;
+    Some(rows)
+}
+
+/// `TASK_CREATE_OR_UPDATE`: replace the definition when the name exists and
+/// create it otherwise, which is what `schtasks /Create /F` does.
+const TASK_CREATE_OR_UPDATE: i32 = 0x0000_0006;
+
+/// HRESULT the scheduler answers for a task or folder that is not registered.
+/// A caller that only tolerates absence needs to distinguish it from a refused
+/// read, because `schtasks` reported both as a non-zero exit.
+pub const SCHED_E_NOT_FOUND: i32 = 0x8007_0490u32 as i32;
+
+/// Connects to the local Task Scheduler, keeping the COM apartment alive for the
+/// returned service.
+///
+/// Resolved from the ProgID rather than a compiled-in CLSID: that is exactly what
+/// the managed reader did through `Type.GetTypeFromProgID`, and the scheduler
+/// class is registered under that ProgID rather than the header constant, which is
+/// not present in this machine's registry at all.
+fn connect() -> Option<(ComApartment, ITaskService)> {
     let _apartment = ComApartment::initialize()?;
-    // Resolved from the ProgID rather than a compiled-in CLSID: that is exactly
-    // what the managed reader did through `Type.GetTypeFromProgID`, and the
-    // scheduler class is registered under that ProgID rather than the header
-    // constant, which is not present in this machine's registry at all.
     let progid: Vec<u16> = "Schedule.Service"
         .encode_utf16()
         .chain(std::iter::once(0))
@@ -283,10 +310,110 @@ pub fn read_inventory(enrich: bool, cancel: *const i32) -> Option<String> {
         variant_empty(),
     );
     unsafe { service.Connect(&server, &user, &domain, &password) }.ok()?;
-    let root = unsafe { service.GetFolder(&BSTR::from("\\")) }.ok()?;
-
-    let mut rows = String::new();
-    let mut encoded = 0usize;
-    walk_folder(&root, enrich, 1, &mut rows, &mut encoded, cancel)?;
-    Some(rows)
+    Some((_apartment, service))
 }
+
+/// Splits a `schtasks /TN` name into the folder to open and the leaf to act on.
+/// `Task` and `\Task` both address the root folder, `\ASUS\Agent` addresses the
+/// leaf `Agent` inside `\ASUS`.
+fn split_name(name: &str) -> Option<(&str, &str)> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.rfind('\\') {
+        Some(position) if position + 1 < trimmed.len() => {
+            let folder = &trimmed[..position];
+            Some((
+                if folder.is_empty() { "\\" } else { folder },
+                &trimmed[position + 1..],
+            ))
+        }
+        _ => Some(("\\", trimmed.trim_start_matches('\\'))),
+    }
+}
+
+/// Runs one action against a folder addressed by a `/TN`-style path. The
+/// apartment outlives the action because every returned interface belongs to it.
+fn with_folder<T>(
+    folder_path: &str,
+    action: impl FnOnce(&ITaskFolder) -> windows::core::Result<T>,
+) -> i32 {
+    let Some((_apartment, service)) = connect() else {
+        return 87;
+    };
+    let folder = match unsafe { service.GetFolder(&BSTR::from(folder_path)) } {
+        Ok(folder) => folder,
+        Err(error) => return error.code().0,
+    };
+    match action(&folder) {
+        Ok(_) => 0,
+        Err(error) => error.code().0,
+    }
+}
+
+/// Registers or replaces one task from an XML definition. An unusable argument
+/// yields `87`; a missing parent folder yields the scheduler error, so the
+/// caller's `schtasks` fallback still runs.
+pub unsafe fn register_from_xml(name: *const u16, xml: *const u16) -> i32 {
+    let Some(name) = crate::read_bounded_utf16(name, 260) else {
+        return 87;
+    };
+    let Some(xml) = crate::read_bounded_utf16(xml, 4 * 1024 * 1024) else {
+        return 87;
+    };
+    let Some((folder_path, leaf)) = split_name(&name) else {
+        return 87;
+    };
+    with_folder(folder_path, |folder| {
+        // `ITaskFolder::RegisterTask` is the XML entry point of the interface; the
+        // definition carries its own principal, so no user, password or security
+        // descriptor is supplied, exactly as `/Create /F /XML` behaves.
+        unsafe {
+            folder.RegisterTask(
+                &BSTR::from(leaf),
+                &BSTR::from(xml),
+                TASK_CREATE_OR_UPDATE,
+                &variant_empty(),
+                &variant_empty(),
+                TASK_LOGON_NONE,
+                &variant_empty(),
+            )
+        }
+    })
+}
+
+/// Removes one task. `0` also covers "already gone", which the callers treat as
+/// success the same way `schtasks /Delete /F` does.
+pub unsafe fn delete(name: *const u16) -> i32 {
+    let Some(name) = crate::read_bounded_utf16(name, 260) else {
+        return 87;
+    };
+    let Some((folder_path, leaf)) = split_name(&name) else {
+        return 87;
+    };
+    let status = with_folder(folder_path, |folder| unsafe {
+        folder.DeleteTask(&BSTR::from(leaf), 0)
+    });
+    if status == SCHED_E_NOT_FOUND {
+        0
+    } else {
+        status
+    }
+}
+
+/// Reads one task as `bit0` registered and `bit1` enabled. The scheduler answers
+/// a name it never registered with `SCHED_E_NOT_FOUND`, which is the absence the
+/// caller needs to tell apart from a refused read; `None` is only the latter.
+pub unsafe fn state(name: *const u16) -> Option<i32> {
+    let name = crate::read_bounded_utf16(name, 260)?;
+    let (folder_path, leaf) = split_name(&name)?;
+    let (_apartment, service) = connect()?;
+    let folder = (unsafe { service.GetFolder(&BSTR::from(folder_path)) }).ok()?;
+    match unsafe { folder.GetTask(&BSTR::from(leaf)) } {
+        Ok(task) => Some(1 | (i32::from(unsafe { task.Enabled() }.ok()?.0 != 0) << 1)),
+        Err(error) if error.code().0 == SCHED_E_NOT_FOUND => Some(0),
+        Err(_) => None,
+    }
+}
+
