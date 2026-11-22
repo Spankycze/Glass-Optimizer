@@ -1,64 +1,53 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~11:40 (Spankyvole):
-- **Zdroj 17.54.0** (brána po ověření 17.53.0 automaticky otevřela cyklus), **ověřené vydání
-  17.53.0**, **instalováno 17.53.0.0** (installer SHA
-  `452729377ABBF9D659F5A418C4A5CFD39724C3DF32F7644BFA20CE798645FD8B`, 46,90 MB,
-  `INSTALLER_EXIT=0`, `EXE_FILE=17.53.0.0`, `EXE_PRODUCT=17.53.0+8684816…`,
-  `HKLM[Glass Optimizer]=17.53.0`, `RELEASE_OK total=127,54s`, CoreTests release stage
-  `24/24` a lokálně `116/116`, `ARCHITECTURE_GATE verified=43/43`, instalovaná nativní DLL
-  `2BA9120611F69260…` = táž DLL jako build i zkouška; žádné varování brány).
-- **Dávka 38 = stav úloh a definice nativní dávkou** (commit `3fa0449`, ABI `0x000D2900`):
-  `spanky_get_task_runtime_list` (24B řádky) + `spanky_get_task_xml_utf16` nad typovaným
-  `IRegisteredTask`, native-first per-delete revalidace a `TryFlushDnsCache` v GTweak bloku.
-  `tasks=254 nativeMs=184 managedMs=224 parity=ok`, `NATIVE_TASK_XML reads=60 mismatch=0
-  speedup=1.64x`, `NATIVE_TASK_SELFDRIFT insideSelfDrift=27 outsideSelfDrift=0`.
-- **Dávka 39 = dvojice definic přes jedno spojení + four/debug mostu** (commit `8684816`,
-  ABI `0x000D2A00`): `spanky_get_task_xml_batch_utf16` s `split_names` a `folder_cache`,
-  `0x40000001` = „nejsem ochoten posoudit“ (volající si pro tu jednu cestu čte sám),
-  absence zůstává `null`, jiné odmítnutí letí jako `COMException` v pořadí jmen. Zapojeno ve
-  `ReadStatusAsync`, preflightu před smazáním, `TryGetConfiguredGuidAsync` a v úvodním +
-  finálním read-backu `EnsureAsync`; kontrola bezprostředně před `/F` zůstává jednotlivá.
-  Měřeno: `n=2 singleMs=1,17 batchMs=0,88 1,33x parity=ok` … `n=33 1,97x`,
-  `ABSENCE singleHr=0x80070002 batchHr=0x80070002 same=ok`.
-- **Opravené debugy:** pět `catch { _available = false; }` ve `RustNativeCore.cs`
-  (`TryGetActivePowerScheme`, `TrySetActivePowerScheme`, `TryQueryServiceStartType`,
-  inventura stavů služeb, inventura zařízení) — benigní výjimka nad jedním payloadem
-  vypnula nativní jádro na celý proces. Nativní jádro teď odpouští jen `DllNotFound` /
-  `BadImageFormat`; `EntryPointNotFound` vyřadí pouze daný export. Odešly tři exporty bez
-  volajícího: `TryQueryServiceState`, `TryChangeServiceStartType`, `TryReadProcessCpuTime`.
-- **Okamžitý další krok (dávka 40):** `NativeSystemProbeService.Part02.cs`
-  `ReadAvailableDriverUpdates` — late-bound WUA přes `dynamic` + `SafeDynamic`; crate
-  `windows 0.62.2` má `Win32::System::UpdateAgent`, chybí jen feature v `Cargo.toml`.
-  Dále 36 zbylých `dynamic` rozcestníků v `TaskSchedulerComService*` (managed interop
-  rozhraní nelze napsat bez známých IID, takže buď nativní export, nebo nechat), inventura
-  mrtvých mostních exportů, a `WindowsDefaultGuardService` registry smyčky přes už vydaný
-  `TryReadRegistryKeyValues` (11 pravidel, 4 volání na pravidlo; pozor na to, že empty list
- nerozezná „klíč neexistuje“ od „klíč bez hodnot“ — labels se liší).
-  **Debloater/GTweak funkcí až úplně nakonec.** Před jakýmkoli tvrzením o verzi znovu
+Stav 22. 11. 2026 ~11:05 (Spankyvole):
+- **Zdroj 17.56.0**, **ověřené vydání 17.55.0**, **instalováno 17.55.0.0** (installer SHA
+  `D81B94EAD46727AAC8B056D30593AE22AA7A848DA0765BC5786486691C448797`, 46,90 MB,
+  `INSTALLER_EXIT=0`, `EXE_FILE=17.55.0.0`, `EXE_PRODUCT=17.55.0+af0c201…`,
+  `HKLM[SpankyhoOptimizer] Glass Optimizer=17.55.0`, nativní DLL
+  `3977A347559C539C…5E97F60B` = táž DLL jako `NATIVE_BUILD_OK` i install;
+  `RELEASE_OK total=135,76s`, CoreTests release stage `24/24` + lokálně `116/116`,
+  `ARCHITECTURE_GATE verified=43/43`).
+- **Dávka 40 = přepínání úloh davkou** (commity `1f87ed5` + `af0c201`, ABI `0x000D2C00`):
+  `spanky_set_task_enabled_checked` nad `IRegisteredTask::SetEnabled`, jedno spojení, cache
+  složek, šest verdiktů (0 applied, 1 already, 2 missing, 3 refused, 4 unconfirmed,
+  5 cancelled, 6 rollback failed). Vrací se jen potvrzený zápis, po prvním odmítnutí se
+  zbytek vynechá a změny se řeší pozpátku přes nově otevřený objekt. Text chyby dává
+  `Marshal.GetExceptionForHR` → byte shoda s managed cestou. Měřeno: `already=5 applied=0
+  writes=0`, `RESTORED=True` (`off/1 → on/3 → off/1`), za studena 3 ms vs 13 ms, zápis
+  2+2 ms vs 6+2 ms. Odešly i dva mrtvé exporty (`spanky_query_service_state`,
+  `spanky_change_service_start_type`).
+- **Zamítnuto po měření (vrací se z 17.54.0 artefaktu, který se proto neinstaloval):**
+  WUA čtení ovladačů přes `IUpdateSession`/`IWindowsDriverUpdate`. Parita `rows=1
+  mismatch=0` držela, ale `managed_med=2130ms` proti `native_med=3485ms` a první volání
+  5,1 s. Důvod zpoždění není prokázaný; binder to není — `GetIDsOfNames` na `DriverClass`,
+  `DriverManufacturer`, `DriverVerDate` hází `DISP_E_UNKNOWNNAME` v každém locale.
+- **Strop `windows 0.62.2` pro WUA:** neobsahuje `IUpdateAgentRuleStore`
+  (`CreateUpdate`/`ImportUpdateWithCachedData`), `IUpdateList`, `IUpdate.DefaultProperties`,
+  `IUpdate.SetTitle` ani group methody `IUpdateServiceManager2`
+  (`AddServiceToGroup`, `RemoveServiceFromGroup`, `CreateServiceGroup`, `DeleteServiceGroup`,
+  `SetServiceGroupExpiration`, `EnumRegisteredServicesEx`). Bez ručně psaných vtabulek se
+  WUA cache a skupiny nedají portovat typovaně — ty cesty zůstávají managed. Ověřeno grepem
+  `pub struct <Name>_Vtbl` nad zdrojem crateu.
+- **Okamžitý další krok (dávka 41):** 36 zbývajících `dynamic` rozcestníků ve
+  `TaskSchedulerComService*` (rozhodnout nativní export vs nechat — RIP je typované
+  `IRegisteredTask`, které už most má), inventura zbývajících mrtvých exportů mostu
+  (pozor na `NativeLibrary.TryGetExport`, grep přes `DllImport` tam nestačí) a
+  `WindowsDefaultGuardService` registry smyčky přes už vydaný `TryReadRegistryKeyValues`.
+  **Debloater/GTweak funkce až úplně nakonec.** Před jakýmkoli tvrzením o verzi znovu
   `get-live-project-state.ps1 -AsJson`.
-- **Proč zůstávají nástroje:** `PowerPlanGuardService` `/Create /F` (`RegisterTask` s
-  principálem `ServiceAccount` vrací `0x80041318`, změřeno sondou v dávce 35);
-  `pnputil /remove-device` je nevratný; `powercfg /aliases` se v registru nedrží; firewall
-  read je dvojitě cachovaný; `whoami /groups` ověřuje elevovaný tok dítěte; `w32tm`/`netsh`
-  záporné strany vyžadují živý zásah.
-- **Recept, který dvakrát zachránil commit:** cizí hunky se nesmí filtrovat z `git diff -U3`.
-  Stavět blob z pracovního souboru přesnou substitucí cizího bloku zpět na verzi z HEAD →
-  `git hash-object -w` → `git update-index --cacheinfo` → commit; worktree pak obsahuje jen
-  cizí práci. Pozor: `CHANGELOG.md` je CRLF, zápis přes Python s `newline="\n"` z něj udělá
-  LF a diff naběhne na 420/408 řádků — psát binárně a převést na CRLF.
-- `analyzer-regression-gate.ps1` vrací 42 (`current=6549 baseline=3708`, vše AsyncFixer01 v
-  cizích souborech) — zastaralý baseline, záměrně neaktualizován, `build-release.ps1` ho
-  nekonzumuje. `RELEASE_HOST_SAFE_RETRY` (MSB3030 → rebuild s project references) je
-  self-healing větev, brána končí 0. `devtools/auto-watch-check.ps1` hlásí
-  `AUTO_WATCH_SKIPPED noSupportedFileChanges=true` (sáha jen na allowlist 9 souborů) —
-  sady je třeba spustit přímo: `dotnet test tools/CoreTests/CoreTests.csproj -c Release`
-  (116) a `dotnet test tools/Spankyho.QualityTests/Spankyho.QualityTests.csproj` (43).
-- Souběžná cizí práce v pracovním stromě (necommitnutá, zachovaná): `GuardScriptLfBytes`
-  cache ve `PowerPlanGuardService.cs` (11/8), MMAgent refactor v `WindowsActions.Part02.cs`,
+- **Recept, který drží commit čistý:** u souboru se cizí prací (`NativeSystemProbeService.
+  Part02.cs` nese 163 cizích řádků WMI úklidu) stavět blob z `git cat-file blob HEAD:<path>`
+  a filtr `-U3` hunky nepoužívat; pro revert vlastního bloku stačí
+  `git update-index --cacheinfo 100644,$(git rev-parse <commit>^:<path>),<path>`.
+  `CHANGELOG.md`, `WORK_PROGRESS.md` i handoff jsou CRLF — Python zápis s `newline="\n"` z
+  nich udělá LF a diff naskočí na tisíce řádků. Hlavička `WORK_PROGRESS.md` musí být
+  `## <SpankyVersion> `, kontroluje ji QualityTests.
+- Souběžná cizí práce v pracovním stromě (necommitnutá, zachovaná): WMI úklid v
+  `NativeSystemProbeService.Part02.cs`, `GuardScriptLfBytes` cache ve
+  `PowerPlanGuardService.cs`, MMAgent refactor v `WindowsActions.Part02.cs`,
   `ProfileCacheGate` ve `FanProfileService.cs`, `RustNativeCore.Power*` delegace v
-  `AdaptivePowerRuntimeService.*`, ~340 dalších souborů a untracked testy.
-  `src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll` se necommituje.
+  `AdaptivePowerRuntimeService.*`, ~330 dalších souborů a untracked testy.
 - Neměnit: čtyři `Never` hodnoty time-off plánu (`SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`,
   `SUB_SLEEP STANDBYIDLE`, `SUB_SLEEP HIBERNATEIDLE`) v `PerformanceProfilesService`
   i `PowerPlanGuardService.BuildGuardScript`, `Contracts.cs`, `MainWindow.Workloads.cs`,
