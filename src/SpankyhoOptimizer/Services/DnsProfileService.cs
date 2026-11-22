@@ -238,14 +238,16 @@ internal static class DnsProfileService
             "rollbackPreflight=9 atomicFileCancelAndCommit=true networkWrites=0";
     }
 
+    private static string[] BlockedAdapterKeywords { get; } =
+        { "wfp", "lightweight filter", "filter-", "hyper-v", "vethernet", "virtual", "vpn", "wireguard", "tap", "tun", "loopback", "bluetooth" };
+
     private static bool IsDnsTargetAdapter(NetworkInterface nic)
     {
         if (nic.OperationalStatus != OperationalStatus.Up) return false;
         if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) return false;
 
         string identity = (nic.Name + " " + nic.Description).ToLowerInvariant();
-        string[] blocked = { "wfp", "lightweight filter", "filter-", "hyper-v", "vethernet", "virtual", "vpn", "wireguard", "tap", "tun", "loopback", "bluetooth" };
-        if (blocked.Any(identity.Contains)) return false;
+        if (BlockedAdapterKeywords.Any(identity.Contains)) return false;
 
         try
         {
@@ -263,6 +265,31 @@ internal static class DnsProfileService
     private static IEnumerable<NetworkInterface> ActiveAdapters() => NetworkInterface.GetAllNetworkInterfaces()
         .Where(IsDnsTargetAdapter)
         .OrderByDescending(x => x.Speed);
+
+    // The snapshot already drops the 0.0.0.0 and 0.0.0.1 gateway placeholders, so
+    // a reported gateway is the same condition the managed predicate checks, and
+    // the DNS list keeps the order the operating system reports.
+    private static string? TryNativeActiveDnsSummary()
+    {
+        var rows = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (rows is not { Count: > 0 }) return null;
+        var candidates = rows
+            .Where(x => x.IsUp && x.Type is not (24 or 131))
+            .Where(x => x.Gateway is { Length: > 0 })
+            .Where(x =>
+            {
+                string identity = (x.Name + " " + x.Description).ToLowerInvariant();
+                return !BlockedAdapterKeywords.Any(identity.Contains);
+            })
+            .Where(x => x.Ipv4Unicast.Any(value =>
+                IPAddress.TryParse(value, out var address) && !IPAddress.IsLoopback(address)))
+            .OrderByDescending(x => x.Speed)
+            .ToList();
+        if (candidates.Count == 0) return null;
+        string[] servers = candidates[0].Dns;
+        string dns = servers.Length == 0 ? "DHCP / nezjištěno" : string.Join(" / ", servers.Take(2));
+        return $"{candidates[0].Name} • DNS {dns}";
+    }
 
     // netsh wraps adapter names in quotes. Validate before preparing a
     // rollback snapshot or invoking ANY network command, including restore.
@@ -319,6 +346,8 @@ internal static class DnsProfileService
         FaultInjectionService.ThrowIfInjected("dns.read");
         try
         {
+            string? native = TryNativeActiveDnsSummary();
+            if (native is not null) return native;
             var adapter = ActiveAdapters().FirstOrDefault();
             if (adapter == null) return "Aktuální DNS: adaptér nenalezen";
             string[] servers = adapter.GetIPProperties().DnsAddresses.Select(x => x.ToString()).ToArray();

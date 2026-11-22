@@ -57,9 +57,10 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Printing::{EnumPrintersW, PRINTER_ENUM_LOCAL, PRINTER_INFO_2W};
 use windows::Win32::NetworkManagement::IpHelper::{
-    GetAdaptersAddresses, GetIpInterfaceEntry, SetIpInterfaceEntry, GAA_FLAG_SKIP_ANYCAST,
-    GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GAA_FLAG_SKIP_UNICAST,
-    IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_UNICAST_ADDRESS_LH, MIB_IPINTERFACE_ROW,
+    GetAdaptersAddresses, GetIpInterfaceEntry, SetIpInterfaceEntry, GAA_FLAG_INCLUDE_GATEWAYS,
+    GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+    GAA_FLAG_SKIP_UNICAST, IP_ADAPTER_ADDRESSES_LH, IP_ADAPTER_UNICAST_ADDRESS_LH,
+    MIB_IPINTERFACE_ROW,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
@@ -1292,7 +1293,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2E00
+    0x000D2F00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -4677,8 +4678,14 @@ pub unsafe extern "C" fn spanky_is_cim_namespace_available(namespace: *const u16
     }
 }
 
-/// Returns adapter data needed by MTU discovery, including IPv4 gateway and DNS.
-/// Records are `NAME\tDESCRIPTION\tTYPE\tUP\tSPEED\tMTU\tIPV4_INDEX\tIPV6_INDEX\tGATEWAY\tDNS_CSV\n`.
+/// Returns adapter data needed by MTU discovery and DNS inspection: IPv4
+/// gateway, DNS servers and the IPv4 unicast addresses of every interface.
+/// Records are
+/// `NAME\tDESCRIPTION\tTYPE\tUP\tSPEED\tMTU\tIPV4_INDEX\tIPV6_INDEX\tGATEWAY\tDNS_CSV\tIPV6_UNICAST_COUNT\tIPV4_UNICAST_CSV\n`.
+/// `GATEWAY` is the first IPv4 gateway the interface reports, with the unusable
+/// `0.0.0.0` and `0.0.0.1` placeholders skipped. `DNS_CSV` keeps the order the
+/// interface reports, so the managed display order and before/after comparisons
+/// stay identical to the operating system.
 ///
 /// # Safety
 /// `buffer` must be null when `capacity` is zero, or point to writable storage
@@ -4694,7 +4701,7 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
     };
     use windows::Win32::Networking::WinSock::{SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6};
 
-    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST;
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_INCLUDE_GATEWAYS;
     let mut required = 15 * 1024u32;
     let mut adapters = vec![0u8; required as usize];
     let mut result = GetAdaptersAddresses(
@@ -4763,6 +4770,7 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
         let clean = |value: String| value.replace(['\t', '\r', '\n'], " ");
 
         let mut gateway = String::new();
+        let mut gateway_found = false;
         let mut gw = item.FirstGatewayAddress;
         for _ in 0..64 {
             if gw.is_null() {
@@ -4787,18 +4795,19 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
             {
                 let sin = std::ptr::read_unaligned(entry.Address.lpSockaddr.cast::<SOCKADDR_IN>());
                 let bytes = sin.sin_addr.S_un.S_addr.to_ne_bytes();
-                if bytes != [0, 0, 0, 0] {
+                if bytes != [0, 0, 0, 0] && bytes != [0, 0, 0, 1] {
                     let _ = write!(
                         gateway,
                         "{}.{}.{}.{}",
                         bytes[0], bytes[1], bytes[2], bytes[3]
                     );
+                    gateway_found = true;
                     break;
                 }
             }
             gw = entry.Next;
         }
-        if !gw.is_null() {
+        if !gw.is_null() && !gateway_found {
             return -1;
         }
 
@@ -4849,13 +4858,9 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
                         std::ptr::read_unaligned(entry.Address.lpSockaddr.cast::<SOCKADDR_IN6>());
                     let bytes = sin6.sin6_addr.u.Byte;
                     if bytes != [0; 16] {
-                        let address = std::net::Ipv6Addr::from(bytes);
-                        let scope_id = unsafe { sin6.Anonymous.sin6_scope_id };
-                        if scope_id == 0 {
-                            dns.push(address.to_string());
-                        } else {
-                            dns.push(format!("{address}%{scope_id}"));
-                        }
+                        // .NET never renders the zone id for DNS servers, so
+                        // sin6_scope_id stays out of the string for parity.
+                        dns.push(std::net::Ipv6Addr::from(bytes).to_string());
                     }
                 }
             }
@@ -4864,10 +4869,12 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
         if !dns_ptr.is_null() {
             return -1;
         }
-        dns.sort_unstable();
-        dns.dedup();
+        // The list stays in the order the interface reports it, so the managed
+        // display order and every before/after fingerprint comparison match the
+        // operating system instead of a re-sorted copy of it.
 
         let mut ipv6_unicast_count = 0u32;
+        let mut ipv4_unicast = String::new();
         let mut unicast = item.FirstUnicastAddress;
         for _ in 0..256 {
             if unicast.is_null() {
@@ -4882,6 +4889,28 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
                 return -1;
             }
             let entry = std::ptr::read_unaligned(unicast);
+            if !entry.Address.lpSockaddr.is_null()
+                && entry.Address.iSockaddrLength as usize >= std::mem::size_of::<SOCKADDR_IN>()
+                && within(
+                    entry.Address.lpSockaddr.cast(),
+                    std::mem::size_of::<SOCKADDR_IN>(),
+                )
+                && (*entry.Address.lpSockaddr).sa_family.0 == 2
+            {
+                let sin =
+                    std::ptr::read_unaligned(entry.Address.lpSockaddr.cast::<SOCKADDR_IN>());
+                let bytes = sin.sin_addr.S_un.S_addr.to_ne_bytes();
+                if bytes != [0, 0, 0, 0] {
+                    if !ipv4_unicast.is_empty() {
+                        ipv4_unicast.push(',');
+                    }
+                    let _ = write!(
+                        ipv4_unicast,
+                        "{}.{}.{}.{}",
+                        bytes[0], bytes[1], bytes[2], bytes[3]
+                    );
+                }
+            }
             if !entry.Address.lpSockaddr.is_null()
                 && entry.Address.iSockaddrLength as usize >= std::mem::size_of::<SOCKADDR_IN6>()
                 && within(
@@ -4922,7 +4951,7 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
         if !id.is_empty() {
             let _ = writeln!(
                 output,
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 clean(name),
                 clean(description),
                 item.IfType,
@@ -4933,7 +4962,8 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
                 item.Ipv6IfIndex,
                 gateway,
                 dns.join(","),
-                ipv6_unicast_count
+                ipv6_unicast_count,
+                ipv4_unicast
             );
         }
         current = item.Next;
@@ -5452,50 +5482,11 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
         return 0;
     }
 
-    let snapshot_mode = if include_counters != 0 { 3 } else { 0 };
-    const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
-    // A size query is not a cheap metadata call here: rendering the table is
-    // what discovers its length, so the null-buffer pass re-enumerates every
-    // process, thread and working set only to throw the rows away. Rendering
-    // straight into a buffer and remembering the last accepted length turns the
-    // steady state into one enumeration instead of two.
-    static LAST_SNAPSHOT_BYTES: std::sync::atomic::AtomicUsize =
-        std::sync::atomic::AtomicUsize::new(0);
-    let mut snapshot_size = LAST_SNAPSHOT_BYTES
-        .load(std::sync::atomic::Ordering::Relaxed)
-        .clamp(256 * 1024, MAX_SNAPSHOT_BYTES);
-    let mut snapshot = None;
-    // Processes appear and vanish faster than one enumeration takes, so the
-    // guess is routinely smaller than the list the fill pass renders.
-    // Retrying at the size the fill pass demanded keeps a busy machine from
-    // turning a perfectly readable process list into no verdict.
-    for _ in 0..4 {
-        let mut candidate = vec![0u8; snapshot_size];
-        let written = spanky_get_process_snapshot_utf8(
-            candidate.as_mut_ptr(),
-            candidate.len(),
-            snapshot_mode,
-        );
-        // A zero-length table is no verdict, same as the old size query.
-        if written > 0 && written as usize <= candidate.len() {
-            candidate.truncate(written as usize);
-            LAST_SNAPSHOT_BYTES.store(
-                written as usize + 4096,
-                std::sync::atomic::Ordering::Relaxed,
-            );
-            snapshot = Some(candidate);
-            break;
-        }
-        let Some(needed) = (written < 0 && written != isize::MIN).then_some(written.unsigned_abs())
-        else {
-            break;
-        };
-        if needed > MAX_SNAPSHOT_BYTES {
-            break;
-        }
-        snapshot_size = needed;
-    }
-    let Some(snapshot) = snapshot else {
+    // Mode 6 is mode 3 without the system-wide thread enumeration. The
+    // aggregate reports presence, working set and CPU time only, so the thread
+    // column it would have produced was parsed away by every consumer.
+    let snapshot_mode = if include_counters != 0 { 6 } else { 0 };
+    let Some(snapshot) = render_process_snapshot(snapshot_mode) else {
         return -1;
     };
 
@@ -5536,6 +5527,47 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
     }
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     bytes.len() as isize
+}
+
+/// Renders the process table straight into a buffer and remembers the last
+/// accepted length. A size query is not a cheap metadata call here: rendering
+/// the table is what discovers its length, so the null-buffer pass enumerates
+/// every process, thread and working set only to throw the rows away.
+fn render_process_snapshot(mode: i32) -> Option<Vec<u8>> {
+    const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
+    static LAST_SNAPSHOT_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+    let mut snapshot_size = LAST_SNAPSHOT_BYTES
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .clamp(256 * 1024, MAX_SNAPSHOT_BYTES);
+    // Processes appear and vanish faster than one enumeration takes, so the
+    // guess is routinely smaller than the list the fill pass renders. Retrying
+    // at the size the fill pass demanded keeps a busy machine from turning a
+    // perfectly readable process list into no verdict.
+    for _ in 0..4 {
+        let mut candidate = vec![0u8; snapshot_size];
+        let written = unsafe {
+            spanky_get_process_snapshot_utf8(candidate.as_mut_ptr(), candidate.len(), mode)
+        };
+        // A zero-length table is no verdict, same as the old size query.
+        if written > 0 && written as usize <= candidate.len() {
+            candidate.truncate(written as usize);
+            LAST_SNAPSHOT_BYTES.store(
+                written as usize + 4096,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            return Some(candidate);
+        }
+        let Some(needed) = (written < 0 && written != isize::MIN).then_some(written.unsigned_abs())
+        else {
+            break;
+        };
+        if needed > MAX_SNAPSHOT_BYTES {
+            break;
+        }
+        snapshot_size = needed;
+    }
+    None
 }
 
 // SystemProcessInformation exposes resident working-set counters in one

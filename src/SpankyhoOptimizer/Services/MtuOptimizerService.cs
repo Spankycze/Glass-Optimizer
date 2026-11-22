@@ -50,7 +50,7 @@ public static class MtuOptimizerService
     private static readonly TimeSpan RecommendationCacheTtl = TimeSpan.FromMinutes(10);
     public static bool HasRollbackSnapshot => File.Exists(RollbackPath);
 
-    private static bool IsUsable((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount) nic)
+    private static bool IsUsable((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast) nic)
     {
         if (!nic.IsUp || nic.Type is 24 or 131) return false;
         string text = (nic.Name + " " + nic.Description).ToLowerInvariant();
@@ -58,7 +58,7 @@ public static class MtuOptimizerService
         return !blocked.Any(text.Contains);
     }
 
-    private static MtuAdapterInfo? ToInfo((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount) nic)
+    private static MtuAdapterInfo? ToInfo((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast) nic)
     {
         try
         {

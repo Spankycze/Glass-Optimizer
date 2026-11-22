@@ -1,5 +1,37 @@
 # Changelog
 
+## 17.73.0
+
+- Dávka 67 (inventura síťových adaptérů nativně):
+  `spanky_get_mtu_adapter_snapshot_utf8` je jeden UTF-8 snapshot se 12 sloupci
+  (přibyl `IPV4_UNICAST_CSV`) a je zapojený do čtecí cesty
+  `DnsProfileService.GetActiveDnsSummary`. Aplikování resolverů a rollback
+  zůstávají managed, protože to jsou zápisy.
+- Dvě skryté degradace dosavadního exportu opraveny: `GATEWAY` byl vždy prázdný,
+  protože volání nepoužilo `GAA_FLAG_INCLUDE_GATEWAYS` – přes nativní cestu pak
+  `GetActiveAdapterAsync` nemohl vybrat adaptér podle brány. `DNS_CSV` se
+  třídilo a deduplikovalo, takže ztrácelo pořadí, které hlásí `.NET` a které se
+  používá ve zobrazení i ve fingerprintu před/po.
+- `IPv6` resolver se nerendruje se zónou `%scope`, protože
+  `DnsProperties.UnicastAddresses`/`DnsAddresses` v `.NET` `sin6_scope_id`
+  ignorují – s příponou se lišily čtyři z šesti adaptérů.
+- Traverzování bran končí na prvním použitelném záznamu, proto předčasné
+  `break` nesmí být zaměněné s oříznutým výčtem; hlídá to `gateway_found` a
+  fail-closed `-1` zůstává vyhrazené pro skutečně zkrácený seznam.
+- Agregát procesů: systémový výčet vláken (`TH32CS_SNAPTHREAD`) je zbytečný pro
+  konzumenta, který počítadla nechce – režim 3 nahradil režim 6 a obě cesty
+  sdílejí `render_process_snapshot(mode)`.
+- Měření na Spankyvole: výběr cílového adaptéru 15,24 → 2,675 ms (5,70×),
+  cesta summary 15,09 → 2,586 ms (5,84×), alokace 51 016 → 11 296 B. Parita
+  `compared=6 dnsSameOrder=6 gwSame=6 fieldCount=12` a
+  `targetListIdentical=True`. Agregát: 420 řádků v obou režimech,
+  11,0 → 6,6 ms, syrový snapshot 39,2 → 11,4 ms.
+- Zamítnuto po měření: counters export pro proces podle jména (0,90×),
+  navázání jen indexů procesů (0,44–0,49×), `SteamReadOnlyInventoryService`
+  je mrtvý kód bez volajícího.
+- ABI `0x000D2F00` (konstanta `AdapterSnapshotGatewaysAbi`), CoreTests
+  116/116, QualityTests 43/43, `cargo clippy` bez hlášení.
+
 ## 17.72.0
 
 - Dávka 66 (čtení kanálů Event Logu bez procesu): `wevtutil.exe el` byl

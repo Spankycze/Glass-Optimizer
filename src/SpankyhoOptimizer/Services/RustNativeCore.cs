@@ -5008,20 +5008,24 @@ public static partial class RustNativeCore
         return result;
     }
 
-    internal static IReadOnlyList<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount)>? TryGetMtuAdapterSnapshot()
+    // The adapter snapshot gained the IPv4 unicast column and started asking the
+    // kernel for gateway lists, so readers must not parse an older payload.
+    private const uint AdapterSnapshotGatewaysAbi = 0x000D2F00;
+
+    internal static IReadOnlyList<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast)>? TryGetMtuAdapterSnapshot()
     {
-        if (!IsAvailable) return null;
+        if (!IsAvailable || Version < AdapterSnapshotGatewaysAbi) return null;
         try
         {
             if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_mtu_adapter_snapshot_utf8(buffer, capacity),
                     ref _mtuAdapterSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
                 return null;
             {
-                var result = new List<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount)>();
+                var result = new List<(string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast)>();
                 foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
-                    if (fields.Length != 11 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
+                    if (fields.Length != 12 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
                         fields.Take(2).Any(x => x.Contains('\r') || x.Contains('\n')) ||
                         !uint.TryParse(fields[2], out uint type) || !uint.TryParse(fields[3], out uint up) || up > 1 ||
                         !ulong.TryParse(fields[4], out ulong speed) || !uint.TryParse(fields[5], out uint mtu) ||
@@ -5031,7 +5035,10 @@ public static partial class RustNativeCore
                     if (gateway != null && (!System.Net.IPAddress.TryParse(gateway, out System.Net.IPAddress? parsed) || parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || System.Net.IPAddress.Any.Equals(parsed))) return null;
                     string[] dns = fields[9].Length == 0 ? Array.Empty<string>() : fields[9].Split(',', StringSplitOptions.RemoveEmptyEntries);
                     if (dns.Any(x => !System.Net.IPAddress.TryParse(x, out _))) return null;
-                    result.Add((fields[0], fields[1], type, up == 1, speed, mtu, ipv4Index, ipv6Index, gateway, dns, ipv6UnicastCount));
+                    string[] ipv4Unicast = fields[11].Length == 0 ? Array.Empty<string>() : fields[11].Split(',', StringSplitOptions.RemoveEmptyEntries);
+                    if (ipv4Unicast.Any(x => !System.Net.IPAddress.TryParse(x, out System.Net.IPAddress? address) ||
+                        address!.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)) return null;
+                    result.Add((fields[0], fields[1], type, up == 1, speed, mtu, ipv4Index, ipv6Index, gateway, dns, ipv6UnicastCount, ipv4Unicast));
                 }
                 return result;
             }
