@@ -1,5 +1,33 @@
 # Changelog
 
+## 17.68.0
+
+- Dávka 62 (uživatelská cache): `UserScopedCacheService` skládal cestu ke
+  každému klíči od nuly. `Path.GetInvalidFileNameChars()` vrací pokaždé nové
+  pole, 42 volání `Replace` proběhla i pro čistá ASCII jména klíčů a adresář
+  cache se počítal z `Environment.GetFolderPath` při každém přístupu. sada
+  neplatných znaků i adresář jsou teď statická pole a nahrazovací smyčka
+  běží až po jednom `IndexOfAny` skenu. Parita ověřena pro čisté i poškozené
+  klíče, výstup je shodný. Změřeno 0,880 na 0,135 mikrosekundy na volání
+  (6,51x) na 38 volacích místech.
+- Zamítnuto měřením, ne implementací: `[GeneratedRegex]` proti ručně
+  zavedené instanci s `RegexOptions.Compiled` dalo 0,94x (68,1 ms oproti
+  23,1 ms na 420 tisících kontrol), statická `JsonSerializerOptions` oproti
+  výchozím 0,99 až 1,10x a source-generovaná deserializace oproti reflexi
+  0,96 až 1,27x. Naměřených 4 až 5 ms za parse malé cache v produkci proto
+  patří studenému JIT, ne volbě converteru.
+- Vráceno: streamové čtení cache místo `File.Exists` a `ReadAllText` pomohlo
+  na 14 KB souboru o 1,79x (130 na 73 mikrosekund), ale na 41 KB shrnutí
+  dalo 0,97x (392 na 404 mikrosekund). Smíšený výsledek je pod prahem,
+  čtení zůstává původní.
+- Dále pod prahem: memoizace `LianLiSlInfinityService.Detect()` – replikace
+  řízené enumerace HID projde 23 rozhraní za 0,29 až 0,31 ms, tedy ani po
+  sečtení čtyř volání při buildu sidebaru nedosáhne na milisekundy.
+  `LogService` už sanitizuje cestu za `ModulePathCache.GetOrAdd` a
+  přeskočení zápisu shodného shrnutí cache by ořezalo i známku stáří
+  `SavedUtc`, takže by TTL startovalo od poslední změny místo od
+  posledního obnovení.
+
 ## 17.67.0
 
 - Dávka 61 (Debloater): studenou cestu detailu inventáře drží načtení

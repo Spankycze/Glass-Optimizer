@@ -10,8 +10,8 @@ internal static class UserScopedCacheService
     private sealed record CacheEnvelope<T>(DateTime SavedUtc, T Value);
     private static readonly object Gate = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-    private static string CacheDir => Path.Combine(
+    private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+    private static readonly string CacheDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SpankyhoOptimizer", "Cache");
 
@@ -97,7 +97,13 @@ internal static class UserScopedCacheService
 
     private static string PathFor(string key)
     {
-        foreach (char c in Path.GetInvalidFileNameChars()) key = key.Replace(c, '_');
+        // Cache keys are ASCII identifiers, so the replacement loop is the rare
+        // path. Scanning once and only sanitizing on a hit keeps the common
+        // lookup free of the per-character string copies the loop implies.
+        if (key.AsSpan().IndexOfAny(InvalidFileNameChars) >= 0)
+        {
+            foreach (char c in InvalidFileNameChars) key = key.Replace(c, '_');
+        }
         return Path.Combine(CacheDir, key + ".json");
     }
 }
