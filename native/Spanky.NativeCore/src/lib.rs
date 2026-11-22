@@ -3456,40 +3456,6 @@ unsafe extern "C" fn spanky_try_read_current_process_cpu_ticks(ticks: *mut i64) 
 }
 
 #[no_mangle]
-unsafe extern "C" fn spanky_try_read_process_cpu_time(handle: isize, ticks: *mut u64) -> i32 {
-    use windows::Win32::Foundation::{FILETIME, HANDLE};
-    use windows::Win32::System::Threading::GetProcessTimes;
-
-    if handle == 0 || ticks.is_null() {
-        return 0;
-    }
-    let (mut creation, mut exit, mut kernel, mut user) = (
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-    );
-    if GetProcessTimes(
-        HANDLE(handle as *mut _),
-        &mut creation,
-        &mut exit,
-        &mut kernel,
-        &mut user,
-    )
-    .is_err()
-    {
-        return 0;
-    }
-    let value =
-        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
-    let Some(total) = value(kernel).checked_add(value(user)) else {
-        return 0;
-    };
-    *ticks = total;
-    1
-}
-
-#[no_mangle]
 unsafe extern "C" fn spanky_try_read_current_process_handle_count(count: *mut i32) -> i32 {
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
 

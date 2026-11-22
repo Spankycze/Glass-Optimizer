@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.71.0
+
+- Dávka 65 (čistka nativního ABI): `spanky_try_read_process_cpu_time` byl
+  jediný export bez volajícího — žádný `[DllImport]` ani
+  `NativeLibrary.TryGetExport` v `src/` ani `tools/` a žádný volič uvnitř
+  crates. Jeho zapojený dvojčec `spanky_try_read_current_process_cpu_ticks`
+  zůstává, stejně `spanky_runtime_host_should_run_in_session`.
+- Metoda skenu: sám výčet `[DllImport]` jmen nestačí.
+  `spanky_runtime_host_should_run_in_session` se váže dynamicky ve
+  `RuntimeHostNativeSessionPolicy.cs:33`, proto se při prvním průchodu jevil
+  jako mrtvý. Až sjednocení `DllImport` jmen a řetězců `TryGetExport` nad
+  celým `src/` a `tools/` dalo jeden skutečný nález.
+- Audity bez nálezu: 42 akcí v `WorkerHostService` odpovídá `HandledActions`
+  a žádná mutující akce nechybí v `PrivilegedActions` (`repair-scan` je
+  read-only inventura). Vypnutí jádra hlásí pouze 266 trojic
+  `DllNotFound`/`EntryPointNotFound`/`BadImageFormat`; jediné holé
+  `catch { }` na `RustNativeCore.cs:4850` je ochranná síť pro WMI událost a
+  `_available` nesáhne.
+- Třída „smazaný fallback“ nemá druhý výskyt: 70 volání házejících nativních
+  metod bez lokálního `catch` bylo vystopováno až k vláknu. Navigace sekce má
+  vlastní `try/catch` (`MainWindow.Navigation.cs:129`, záchyty 190/195/205),
+  vzorkování i adaptivní výkon běží uvnitř agent smyčky
+  (`FanProfileService.Core.cs:360`, `AdaptivePowerEppTuner.cs:117`), odložené
+  GPU a storage panely mají `catch` pod voláním.
+- Beze změny ponecháno: `WindowsModernizerService.Part03.cs:209` staví
+  `schtasks /TR` a stejný důvod jako u `PowerPlanGuardService.cs:75` se
+  nedá ověřit bez živého zásahu do Task Scheduleru, který je zakázán.
+- Nativní knihovna se proto poprvé po několika vydáních změnila:
+  `Spanky.NativeCore.dll` má SHA256 `461371CCD93686865EABFCBE6FA2DE14C4FC78817F35025FE5DE8607E55C3CDA`
+  a 670 208 B proti dosavadnímu `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+  Číslo ABI se nemění — z rozhraní nic neubělo pro C# stranu, export byl
+  nedostupný.
+
 ## 17.70.0
 
 - Dávka 64 (worker privilegia): `disconnected-usb-hid-remove` chyběl v
