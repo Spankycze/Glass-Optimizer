@@ -1,4 +1,4 @@
-## 17.65.0 - 22. 11. 2026, Dávka 55-59: jedna záloha na transakci; 17.64.0 vydáno a nasazeno
+## 17.66.0 - 22. 11. 2026, Dávka 55-59 vydána a nasazena jako 17.65.0
 - Dávka 55: strážní kontroly vlastníka ve výměnách `ExeWarnings`, `ExplorerHome`
   a `OneDriveNav` už vyčísly jména hodnot pro test prázdnoty klíče, ale na
   hodnotu si sahaly podruhé přes `GetValueNames()`. Vyčíslení se předává dál:
@@ -27,6 +27,11 @@
 - Ověření: DEV_BUILD_OK 18,59 s, CoreTests 116/116 za 318 ms, QualityTests
   43/43 za 4 s. Rust core se neměnil, `Spanky.NativeCore.dll` zůstává
   `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
+- Vydání 17.65.0: striktní brána RELEASE_OK 134,62 s, instalátor
+  `C6949AD21C5EEAB608B76DE19D3B86156E4B8B06D1902D18C8B86B2F2B07DF20`
+  (46,93 MB), nasazeno `--silent-install` přes UAC. Live gate ukazuje
+  Installed 17.65.0.0, HKLM DisplayVersion 17.65.0, Source 17.66.0;
+  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
 - Brána 17.64.0: CoreTests 116/116, QualityTests 43/43, RELEASE_OK
   total=133,05 s, kompakt 46,92 MB SHA
   `2EB23C97F92092D55742D043D85123D4BCAB2854D54DE2DE84DE46217B86904B`; po

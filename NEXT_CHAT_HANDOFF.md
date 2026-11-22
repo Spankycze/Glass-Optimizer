@@ -1,11 +1,11 @@
 # NEXT_CHAT_HANDOFF
 
 Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.65.0`, `VerifiedReleaseVersion 17.64.0`, `InstalledVersion 17.64.0.0`,
-`SourceHasUnreleasedChanges=true` (Dávka 55-59 jsou jen C#, Rust core se neměnil).
+`SourceVersion 17.66.0`, `VerifiedReleaseVersion 17.65.0`, `InstalledVersion 17.65.0.0`,
+`SourceHasUnreleasedChanges=true` (nerozepsaný zdroj je jen bump po bráně).
 
-**Nesouměřitelné skutečnosti:** zdroj 17.65.0, ověřené vydání 17.64.0, instalované
-17.64.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
+**Nesouměřitelné skutečnosti:** zdroj 17.66.0, ověřené vydání 17.65.0, instalované
+17.65.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
 **Co je rozepsané a hotové (dávka 55-59).** `SaveOriginalAsync` přešel na
 `SaveOriginalsAsync`: transakce zapsala zálohu celého 34kb souboru zvlášť pro
@@ -18,6 +18,11 @@ výčet jmen hodnot do strážní kontroly vlastníka: 1,97x, 80 mikrosekund na
 čtení. Obojí změřeno, build 18,59 s, CoreTests 116/116, QualityTests 43/43,
 `Spanky.NativeCore.dll` beze změny (`01CB60C5...0126`).
 
+**Vydáno a nasazeno (17.65.0).** Striktní brána RELEASE_OK 134,62 s, kompakt
+46,93 MB s SHA `C6949AD21C5EEAB608B76DE19D3B86156E4B8B06D1902D18C8B86B2F2B07DF20`
+ověřeným proti výstupu brány, instalace `--silent-install` přes UAC. Po instalaci:
+EXE 17.65.0.0, HKLM DisplayVersion 17.65.0, nativní DLL hash shodný s branou.
+
 **Proč dál nic portovat nemá smysl (dávka 56-59, čísla):** bodové nativní
 čtení v inspektorech GTweak 0,90x (602,7 managed proti 669,2 native);
 registrační zápis idempotentně 6,7 mikrosekundy, čtení 6,8, otevření klíče
@@ -27,9 +32,10 @@ ikony i štětce už jsou ve sdílené cache. Spawnů zbývá 4krat powercfg jak
 text guardu, po jednom pnputil, netsh, bcdedit - všechna skriptová nebo
 zakázaná poloha.
 
-**Další krok:** naskládat jen svých 12 souborů (cizí práce zůstává v worktree),
-spustit striktní bránu 17.65.0, nainstalovat ověřený kompakt a pak se vrátit k
-Debloateru, který má uživatel prioritou úplně nakonec.
+**Další krok:** konvertibilní povrch je vyčerpán, proto Debloater - uživatel ho
+staví s prioritou úplně nakonec. Změřit, co z debounce a GTweak katalogu skutečně
+odkazují na mrtvá nebo duplicovaná čtení, a měnit jen bezpečné vratné body bez
+živých zásahů do systému a bez nové diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu
