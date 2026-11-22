@@ -1,42 +1,32 @@
 # NEXT_CHAT_HANDOFF
 
 Stav 22. 11. 2026 (Spankyvole), živý gate `get-live-project-state.ps1 -AsJson`:
-`SourceVersion 17.67.0`, `VerifiedReleaseVersion 17.66.0`, `InstalledVersion 17.66.0.0`,
+`SourceVersion 17.68.0`, `VerifiedReleaseVersion 17.67.0`, `InstalledVersion 17.67.0.0`,
 `SourceHasUnreleasedChanges=true` (nerozepsaný zdroj je jen bump po bráně).
 
-**Nesouměřitelné skutečnosti:** zdroj 17.67.0, ověřené vydání 17.66.0, instalované
-17.66.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
+**Nesouměřitelné skutečnosti:** zdroj 17.68.0, ověřené vydání 17.67.0, instalované
+17.67.0.0. Instalovanou verzi určuje výhradně live gate, ne název instalátoru.
 
-**Co je hotové a vydáno (dávka 60, Debloater).** `InstalledAppService.Scan`
+**Dávka 60-61 (Debloater, vydáno jako 17.67.0).** `InstalledAppService.Scan`
 četl `DisplayName` a `PublisherDisplayName` balíček po balíčku; obě hodnoty
 přicházejí z resource mapy každého balíčku (~2,3 ms) a jsou nezávislé, takže je
-nová fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole. Sdílené mapy
-log a deduplikace `GroupBy(...).First()` zůstávají sériové a v pořadí enumerace.
-A/B ve stejném buildu (`MetadataReaders` 6 proti 1): shrnutí 177–184 na 48–53 ms
-(3,4–3,8x), detail 296 na 166 ms (1,78x), výstup identický
-(`count=81 logoCache=81 logoHits=81`). Stejný sken volá i privilegovaný worker
-(`apps`). RCW `Package` je agile (113 čtení z poolových vláken, 0 selhání).
-Zamítnuto: `FindPackage()` ve zpětné kontrole odebrání (čte se jen
-`Id.FullName`, 3,1 ms pro 81 balíčků) a plán dvojitého čtení zásady Obchodu,
-který je native už od dávky 47. Build bez chyb, CoreTests 116/116,
-QualityTests 43/43, `Spanky.NativeCore.dll` beze změny
-(`01CB60C5...0126`).
+fáze `ReadMetadata` čte šesti čtečkami do indexovaného pole. `PlanLogos` navíc
+řeší log paralelně jen pro balíčky bez platné cache a výsledky vrací do map
+počítadel sériově. Sdílené mapy a deduplikace `GroupBy(...).First()` zůstávají
+sériové a v pořadí enumerace. A/B ve stejném buildu (`MetadataReaders` 6 proti
+1): shrnutí 165–173 na 41–46 ms, teplý detail 268 na 145 ms, studený detail 840
+na 293 ms (2,87x); počítadla i výstup shodné (`count=81 logoCache=81`, 81 missů
+pak 81 zásahů, `logos=73`). RCW `Package` je agile (113 čtení z poolových vláken,
+0 selhání). Zamítnuto: `FindPackage()` ve zpětné kontrole odebrání, protože se
+tam čte jen `Id.FullName` (3,1 ms), a plán dvojitého čtení zásady Obchodu, který
+je native už od dávky 47.
 
-**Dávka 61, nerozepsaný zdroj 17.67.0.** `PlanLogos` řeší log paralelně jen pro
-balíčky bez platné cache: sériově projde paměťovou i trvalou mapu, missy
-resolvuje šesti čtečkami a návraty serializuje zpět do map a počítadel. A/B ve
-stejném buildu (`MetadataReaders` 6 proti 1): studený detail 840 na 293 ms
-(2,87x), teplý 268 na 145 ms, shrnutí 165–173 na 41–46 ms; počítadla i soubor
-výstupu shodné. Sonda: 81 balíčků sériově 274 ms, šest čteček 61 ms, osm 43 ms,
-hash vyřešených cest stejný. CoreTests 116/116, QualityTests 43/43,
-`--debloat-cache-smoke` SMOKE_EXIT=0, Rust core beze změny.
-
-**Vydáno a nasazeno (17.66.0).** Striktní brána RELEASE_OK 132,50 s, kompakt
-46,93 MB s SHA `08FDBC2EFF634734E4D65DE8CF7D9D98533F847411A01083E29806BF5A126B18`
-ověřeným u artifactu i desktop kopie, instalace `--silent-install` přes UAC.
-Po instalaci EXE 17.66.0.0, HKLM DisplayVersion 17.66.0, nativní DLL shodná
-s branou. Předchozí 17.65.0 (brána 134,62 s, SHA `C6949AD2…DF20`) zůstává
-v historie a v CHANGELOGu.
+**Vydáno a nasazeno (17.67.0).** Brána RELEASE_OK 127,17 s, kompakt 46,93 MB SHA
+`999F298F7F861A7FB088D2AB14E5CDF7508AD78C68F69ED3D720C34E7796CAB6` ověřený u
+artifactu i desktop kopie, instalace `--silent-install` přes UAC. Po instalaci EXE
+17.67.0.0, HKLM DisplayVersion 17.67.0, nativní DLL shodná s branou
+(`01CB60C5...0126`). Předešlé 17.66.0 šlo branou 132,50 s s SHA
+`08FDBC2E...6B18`.
 
 **Proč registry a spawny dál nedávají smysl (dávka 56-59, čísla):** bodové
 nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
@@ -45,11 +35,11 @@ nativní čtení v inspektorech GTweak 0,90x; registrační zápis idempotentně
 powercfg jako text guardu, po jednom pnputil, netsh, bcdedit) jsou skriptové
 nebo zakázané polohy.
 
-**Další krok:** 17.67.0 dosud nebylo bránováni ani nainstalováno. Největší
-zůstává číslo workera: `Installed-app worker inventory` 474–639 ms, kde sken je
-teď paralelní v obou procesech — změřit rozpad na start procesu, vlastní sken a
-přenos payloadu, a zmenšit jen to, co prokáže rozdíl. Měnit pouze bezpečné
-vratné body, bez živých zásahů do systému a bez nové diagnostiky v UI.
+**Další krok:** největší zbývající číslo je workera: `Installed-app worker
+inventory` 474–639 ms, přičemž sken je teď paralelní v obou procesech. Změřit
+rozpad na start procesu, vlastní sken a přenos payloadu, a zmenšit jen to, co
+prokáže rozdíl. Měnit pouze bezpečné vratné body, bez živých zásahů do systému
+a bez nové diagnostiky v UI.
 
 - **Konvence souborů:** kontrola `crlf == newline` nepostihne dvojité CR, je
   třeba ověřit i to; dva voiced vozy za sebou v textu dokumentu kontrolu

@@ -1,4 +1,9 @@
-## 17.67.0 - 22. 11. 2026, Debloater: paralelní resolve log (dávka 61)
+## 17.68.0 - 22. 11. 2026, Dávka 61 vydána a nasazena jako 17.67.0
+- Vydání 17.67.0: brána RELEASE_OK 127,17 s, kompakt 46,93 MB SHA
+  `999F298F7F861A7FB088D2AB14E5CDF7508AD78C68F69ED3D720C34E7796CAB6` ověřený u
+  artifactu i desktop kopie, nasazeno `--silent-install` přes UAC. Po instalaci
+  EXE 17.67.0.0, HKLM DisplayVersion 17.67.0,
+  `Spanky.NativeCore.dll` zůstává `01CB60C5DEC703068FF11EA57DC1ABDB8EC67C576E46479234C9810CA7860126`.
 - Dávka 61: studený detail inventáře stál na tom, že `ResolveLogo` četl
   `InstalledLocation` a `Logo` pro každý balíček zvlášť. Nové `PlanLogos`
   prochází paměťovou i trvalou mapu sériově, missy resolvuje šesti čtečkami a
