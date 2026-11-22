@@ -1,8 +1,19 @@
 # Changelog
 
+## 17.52.0
+
+- Otevřen další vývojový cyklus po ověření 17.51.0; zatím žádné uzamčené změny.
 ## 17.51.0
 
-- Otevřen další vývojový cyklus po ověření 17.50.0; zatím žádné uzamčené změny.
+- Preflight aplikace power profilu už neračí text nástroje. Aktivní plán a sadu znovupoužitelných duplicit dosud určovaly dva spawny `powercfg /getactivescheme` a `powercfg /list`, jejichž výstup parsoval fail-closed validátor, a aktivace se potvrzovala třetím spawnem. `PowerEnumerate(ACCESS_SCHEME)` s `PowerReadFriendlyName` vrací tutéž inventuru a příznak aktivního plánu přímo od OS, ne lokalizovanou hvězdičku, takže se obě rozhodnutí počítají z GUID. Složení candidateů pro zachování a mazání je ortaké, proto se nativní sestavení nemůže rozjížd od toho nástrojového.
+
+- Odmítnutí, nejednoznačný aktivní plán i starší jádro ponechávají původní nástrojovou cestu a textový validátor beze změny; `BuildPerformanceApplyPreflight` a `EnsureAppliedPowerSchemeReadback` měly teď jen sdílený GUID základ `EnsureAppliedPowerScheme`, takže testy 204 a 207 zůstávají platné bez jediného nového případu.
+
+- Měřeno elevovaně ve stejném procesu a buildu: `NATIVE_PREFLIGHT nativeMs=11 toolMs=41 reusable=1 toolReusable=1 active=0edf4e96-… parity=ok` a `NATIVE_READBACK active=ok`, ze zkoušky `SMOKE37_EXIT=0`. Parita je tvrdá - liší-li se aktivní GUID nebo množina duplicit, zkouška hází. Stav stroje se nemění: inventura i read-back jsou čisté čtecí operace, po běhu je 8 schémat a ověřovací úloha neexistuje.
+
+- Spolu s tím odchází i cesty, které inventuru opakují: `CleanupDuplicatePowerPlansAsync` použije nativní plán čištění duplicit a při odmítnutí padá zpět na `powercfg`. Per-delete revalidace zůstává u nástroje, protože krmí textový validátor `EnsureDuplicatePowerPlanDeletionStillSafe` a ten má vlastní CoreTests - sintetický výstup by nebyl doklad.
+
+- Žádné nové diagnostické UI, žádný testovací soubor ani případ; allowlist 9/116 CoreTests a 43/43 QualityTests beze změny.
 ## 17.50.0
 
 - Inventura power schémat a přepnutí aktivního plánu už nejsou proces. `PowerEnumerate` s `ACCESS_SCHEME` vrací tutéž množinu jako `powercfg /list` a `PowerSetActiveScheme` je přesně to, co dělá `/setactive` - oba exporty vydala 17.48.0, jen je aplikační cesty nepoužívaly. `ListPowerSchemeGuidsAsync` proto projde jedno nativní kolečko místo dvou spawnů na každé aplicování a `RestoreBalancedPowerPlanAsync` i AI obnova aktivují nativně s read-backem přes `PowerGetActiveScheme`. Návrat ke `powercfg` zůstává pro starší jádro i odmítnuté volání; ABI se nemění na `0x000D2700`.
