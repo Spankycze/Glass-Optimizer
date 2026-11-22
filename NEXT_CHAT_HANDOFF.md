@@ -1,10 +1,9 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~01:45 (live gate, Spankyvole):
-- **Zdroj 17.44.0**, **ověřené vydání 17.43.0**, **instalováno 17.43.0.0**
-  (`VERIFIED_CHECKPOINT_DESKTOP_HASH`, `DesktopInstallerCount=1`,
-  `SourceHasUnreleasedChanges=true`).
-- **Dávka 30 hotová v pracovním stromě:** inventura Task Scheduler v Rustu.
+Stav 22. 11. 2026 ~01:52 (live gate, Spankyvole):
+- **Zdroj 17.45.0** (cyklus otevřel `build-release.ps1`), **ověřené vydání 17.44.0**,
+  **instalováno 17.44.0.0** (`VERIFIED_CHECKPOINT_DESKTOP_HASH`, `DesktopInstallerCount=1`).
+- **Dávka 30 = vydání 17.44.0, zacommitováno lokálně:** inventura Task Scheduler v Rustu.
   `src/tasks.rs` + `spanky_get_task_inventory_utf8(enrich, cancel, buffer, capacity)` vrátí celý
   strom úloh jako řádky `path\tenabled\tstartup\tcommand` jedním průchodem; `Path`/`Enabled`/`Xml`
   se čtou přes typované COM rozhraní místo `dynamic` (každá vlastnost stála binder lookup +
@@ -14,6 +13,7 @@ Stav 22. 11. 2026 ~01:45 (live gate, Spankyvole):
   300 inventářů za sebou = working set +3 MB, `gc_after=0` → žádný únik COM referencí.
   `TaskSchedulerComService.GetAll` je native-first, bez verdiktu fallbackuje na managed walk,
   po zrušení už se nespouští. Dekód `<Command>` zůstal na jednom místě (`DecodeCommand`).
+- **Brána:** první průchad odmítl `changelog-current-release-is-first` (chyběl úvodní blok `## 17.44.0` v `CHANGELOG.md`), pak `RELEASE_OK total=115,73s`, oba task smokes exit=0, installer `65494A3A…`, `INSTALL_EXIT=0`. Neblokující varování `smoke-software-updater` 11 400 ms proti medianu 4 810 ms (síť, mimo tuto dávku).
 - **Runtime ABI `0x000D2300`**, `RuntimePolicyAbi` zůstává `0x000D1900`; import je additivní →
   proti starší nainstalované DLL se app chová přesně jako dřív.
 - **Dávka 29 změřena a zamítnuta (žádný kód v hlavně):** tree read drží paritu, ale C# A/B prohrál

@@ -1,4 +1,4 @@
-## 17.44.0 — 22. 11. 2026, Dávka 30: inventura Task Scheduler v Rustu
+## 17.45.0 — 22. 11. 2026, Dávka 30 (dokončena, vydáno 17.44.0, commit `5f90885`): inventura Task Scheduler v Rustu
 - Nový `src/tasks.rs` + export `spanky_get_task_inventory_utf8(enrich, cancel, buffer, capacity)`
   vrátí celý strom plánovaných úloh jako řádky `path\tenabled\tstartup\tcommand` v jednom průchodu.
   Managed walk řešil každé `Path`/`Enabled`/`Xml` přes `dynamic`, tedy binder lookup PLUS
@@ -12,6 +12,7 @@
 - **A/B ve stejném buildu:** `1,134x` bez enrich, `1,082x` s enrich. V aplikaci (254 úloh,
   `TASK_COM_WALK_DIAG`) media `92,4 → 75,5 ms` a `172,6 → 127,0 ms`, označeno `source=native`.
   **Leak probe:** 300 bohatých inventářů za sebou, working set +3 MB, `gc_after=0 MB`.
+- **Brána:** první průchad padl na `changelog-current-release-is-first` (Expected 17.44.0, got 17.43.0) — chyběl úvodní blok `CHANGELOG.md`, což je vázaná součást release, ne nová diagnostika. Pak `RELEASE_OK total=115,73s`, full-test `BUILD_CHECKPOINT_OK kind=test-full built=17.44.0` (91,99 s), `--task-scheduler-basic-smoke` i `--task-scheduler-backend-smoke` exit=0. Installer SHA-256 `65494A3A…`, `INSTALL_EXIT=0`, live gate `InstalledVersion=17.44.0.0`. Varování (neblokující): `RELEASE_PERFORMANCE_REGRESSION smoke-software-updater 11 400 ms vs median 4 810 ms` — síťový updater, nesouvisí s read-path této dávky.
 - `TaskSchedulerComService.GetAll` je native-first s fail-closed fallbackem: žádný verdikt →
   stávající managed walk; po zrušení už se managed walk nespouští
   (`token.ThrowIfCancellationRequested()`). Dekódování `<Command>` zůstává na jednom místě —
@@ -20,7 +21,7 @@
   (`{42ACB851-…}`) se v registru tohoto stroje vůbec nevyskytuje a `CoCreateInstance` na něm vrátil
   `REGDB_E_CLASSNOTREG`; odhalil to jen dočasný HRESULT trace, který se před bránou smazal.
 
-## 17.44.0 — 21. 11. 2026, Dávka 29 (změřena a zamítnuta): tree read registry v Rustu
+## 17.44.0 (cyklus) — 21. 11. 2026, Dávka 29 (změřena a zamítnuta): tree read registry v Rustu
 - `spanky_read_registry_children_utf8` (ABI `0x000D2300`) drží paritu (`checked=7 bad=0` proti
   `winreg`), ale **C# A/B ve stejném buildu prohrál: 4,335 vs 9,374 ms (0,46x)** — managed udělá
   táž volání (open + N point lookups) a snapshot navíc staví text a marshallová i jména, o která
