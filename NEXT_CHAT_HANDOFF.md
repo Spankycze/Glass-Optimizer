@@ -1,7 +1,8 @@
 # NEXT_CHAT_HANDOFF
 
-Stav 22. 11. 2026 ~09:20 (Spankyvole):
-- **Zdroj 17.49.0** (cyklus otevřen po bráně), **ověřené vydání 17.48.0**,
+Stav 22. 11. 2026 ~07:55 (Spankyvole):
+- **Zdroj 17.49.0** (cyklus otevřen a záznam vydání v commitu `0243287`),
+  **ověřené vydání 17.48.0**,
   **instalováno 17.48.0.0** (installer SHA
   `14D6480F12D90B5A8ABF608F81393B1EECA4757BC2CE1E6E02C08BFDE2155162`, 46,88 MB,
   `INSTALLER_EXIT=0`, `RELEASE_OK total=160,76s`, `QUALITY 43/43`).
