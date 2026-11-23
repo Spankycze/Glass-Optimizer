@@ -1,5 +1,46 @@
 # Changelog
 
+## 17.87.0
+
+- Komprese NTFS byla jediná zbylá produkční cesta, která pro procházku stromu
+  spouštěla `compact.exe`. Nástroj nad konkrétní složkou není dávkové API:
+  `compact /C|/U /S:"root" /I /Q "root\*"` projde položky a na každou pošle
+  jeden `FSCTL_SET_COMPRESSION`. Nový export `spanky_set_ntfs_compression`
+  dělá týž průchod bez dětského procesu a bez cizí procházky.
+- Průchod vrací řádek šesti počitadel `entries / applied / already / skipped /
+  failed / lastError`. `-1` = žádný verdikt (odmítnutý nebo neprohlédnutelný
+  kořen, kořen který je sám odkaz, zrušený průchod, nedokončená procházka,
+  moc malý buffer) a C# si pak ponechá nástroj. `failed` napodobuje `/I`:
+  položku, které se nedotkne, počítá a neukončuje průchod.
+- Export záměrně nemá sizing mód, na rozdíl od enumerací: dotaz, který nemůže
+  dostat odpověď, nesmí provést mutaci, o které pak neřekne nic. Sizing mód se
+  při měření ukázal jako reálnou chybu (práce se udělala dvakrát a druhý řádek
+  lhal `applied=0`), proto je pevná kapacita řádku ověřena před prvním openem.
+- Dvě další změřené odhalení při paritě: `FSCTL_GET_COMPRESSION` je
+  `0x0009C03C` (hodnota `639044` vrátila chybu 5), a `compact` se uzlu spojení
+  ani nedotkne a nevstoupí do něj – původní nativní verze ho zkomprimovala.
+  Nativní cesta odkazy vynechává se stejnou semantikou a počítá je v `skipped`.
+- Parita měřena dvojčecími stromy po 421 položkách (stejný základ před startem,
+  1 uzel spojení, 1 jeho cíl mimo dosah procházky, ReadOnly, skryté položky,
+  zero-byte soubor, Unicode `Činení-čárky.txt`, 400 položek v bulku, dvě polohy
+  nad délkovou mezí): 421/421 porovnáno nad stejným zdrojem signálu,
+  **0 nevysvětlených rozdílů**; 2 oznámené odchýlené polohy při délce celé cesty
+  260 a 269 znaků, kde `compact` sám přestane a nativní průchod naproti tomu
+  pokračuje, protože slib „rekurzivně“ v dialogu platí. Uzel spojení zůstal 0/0,
+  jeho cíl 2/2, atributy u ReadOnly 2081/2081.
+- Zrušení: `-1` a 21 navštívených položek se 0 změněnými stavy; C# hodí
+  stornování před cestou nástroje, aby nástroj nedokončil práci, kterou uživatel
+  právě zastavil. Odmítnuté kořeny (prázdný, relativní, s hvězdičkou,
+  neexistující, uzel spojení) vrátí `-1` pokaždé.
+- Idempotence: druhý nativní průchod `applied=0 already=420 skipped=1`;
+  nad nástrojovým stromem nativní doplní přesně 2 hluboké polohy. Po
+  dekompresi je nativní strom celý ve stavu 0, nástrojový ve 2 (stejná mez).
+- Čas nad týmiž stromy, dva samostatné průchody sondy: komprimace 192,8 ms
+  proti 146,5 ms (1,32×) a 365,1 ms proti 242,4 ms (1,51×), dekomprese 159,8 ms
+  proti 135,1 ms (1,18×) a 261,5 ms proti 223,6 ms (1,17×) – a o jeden proces méně.
+- Crate 13.9.0, runtime ABI zvýšeno na `0x000D3200` (konstanta
+  `NtfsCompressionAbi`), jádro `EDEF32017FEAF9E37991104698B577BFD74311A4504B238D576189CE03C7E685`, 676 352 B.
+
 ## 17.86.0
 
 - Výčet kanálů Event Vieweru se stal nativním výčtem v dávce 66, ale mazání

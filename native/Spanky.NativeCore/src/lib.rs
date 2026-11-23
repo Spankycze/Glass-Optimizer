@@ -25,6 +25,7 @@ const SEPARATOR: char = 0x5C as char;
 mod file_meta;
 mod net_semantics;
 mod net_tables;
+mod ntfs_compression;
 mod nvml;
 mod recommended;
 mod reg_values;
@@ -1294,7 +1295,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3100
+    0x000D3200
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2628,6 +2629,51 @@ pub unsafe extern "C" fn spanky_get_active_power_scheme_name_utf8(
     bytes.len() as isize
 }
 
+/// Validates a directory path handed to a snapshot export and returns it with
+/// the extended-length prefix the find APIs need.
+///
+/// A directory path may legitimately contain spaces, but not wildcards:
+/// `FindFirstFile` would expand them, while the managed enumeration treats the
+/// name literally. The scan is bounded so a non-terminated pointer cannot run
+/// off the caller's buffer.
+unsafe fn rooted_extended_path(root: *const u16) -> Option<String> {
+    if root.is_null() {
+        return None;
+    }
+    let mut units: Vec<u16> = Vec::with_capacity(260);
+    let mut index = 0usize;
+    loop {
+        let unit = *root.add(index);
+        if unit == 0 {
+            break;
+        }
+        if index >= 32_767 || unit < 0x20 || unit == 0x7f || unit == 0x2A || unit == 0x3F {
+            return None;
+        }
+        units.push(unit);
+        index += 1;
+    }
+    let raw = String::from_utf16(&units)
+        .ok()?
+        .replace('/', dir_walk::SEPARATOR.to_string().as_str());
+    let mut path = raw
+        .as_str()
+        .trim_end_matches(dir_walk::SEPARATOR)
+        .to_owned();
+    if path.is_empty() {
+        return None;
+    }
+    // Extended-length prefixes disable parsing, so the path must already be
+    // absolute and normalised. Nothing rooted here can be relative.
+    if !is_rooted_path(&path) {
+        return None;
+    }
+    if !path.starts_with(dir_walk::EXTENDED_PREFIX) {
+        path = format!("{}{}", dir_walk::EXTENDED_PREFIX, path);
+    }
+    Some(path)
+}
+
 /// Reports recursive directory usage as one UTF-8 row.
 ///
 /// The managed size scan paid three metadata round trips per file: the
@@ -2655,45 +2701,9 @@ pub unsafe extern "C" fn spanky_get_directory_usage_utf8(
 ) -> isize {
     use std::fmt::Write;
 
-    if root.is_null() {
-        return -1;
-    }
-    // A directory path may legitimately contain spaces, but not wildcards:
-    // FindFirstFile would expand them, while the managed enumeration treats the
-    // name literally. The scan is bounded so a non-terminated pointer cannot
-    // run off the caller's buffer.
-    let mut units: Vec<u16> = Vec::with_capacity(260);
-    let mut index = 0usize;
-    loop {
-        let unit = *root.add(index);
-        if unit == 0 {
-            break;
-        }
-        if index >= 32_767 || unit < 0x20 || unit == 0x7f || unit == 0x2A || unit == 0x3F {
-            return -1;
-        }
-        units.push(unit);
-        index += 1;
-    }
-    let Ok(raw) = String::from_utf16(&units) else {
+    let Some(path) = rooted_extended_path(root) else {
         return -1;
     };
-    let raw = raw.replace('/', dir_walk::SEPARATOR.to_string().as_str());
-    let mut path = raw
-        .as_str()
-        .trim_end_matches(dir_walk::SEPARATOR)
-        .to_owned();
-    if path.is_empty() {
-        return -1;
-    }
-    // Extended-length prefixes disable parsing, so the path must already be
-    // absolute and normalised. Nothing rooted here can be relative.
-    if !is_rooted_path(&path) {
-        return -1;
-    }
-    if !path.starts_with(dir_walk::EXTENDED_PREFIX) {
-        path = format!("{}{}", dir_walk::EXTENDED_PREFIX, path);
-    }
     let Some(usage) = dir_walk::walk(&path, cancel) else {
         // A cancelled walk and an uninspectable root share `-1`: the caller
         // falls back, and its own traversal answers the cancellation.
@@ -2710,6 +2720,50 @@ pub unsafe extern "C" fn spanky_get_directory_usage_utf8(
     if buffer.is_null() || capacity < needed {
         return -(needed as isize);
     }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Sets or clears the NTFS compression state of every entry under `root`, which
+/// is the pass `compact.exe /C|/U /S:"root" /I /Q "root\*"` makes one
+/// `FSCTL_SET_COMPRESSION` at a time.
+///
+/// Row layout is `entries\tapplied\talready\tskipped\tfailed\tlastError`, ended
+/// by `\n` and a NUL. `-1` means no verdict: a rejected or uninspectable root, a root
+/// that is itself a link, a sweep the caller asked to stop, a tree the walk
+/// refused to finish, or a buffer too small for the row. The caller keeps its
+/// own answer in every one of those cases, which also keeps a partial sweep
+/// from being reported as a completed one.
+///
+/// Unlike the snapshot queries this export has no sizing mode. A call that
+/// cannot receive its answer must not run a mutation that then reports nothing,
+/// so the capacity is checked before the first entry opens against
+/// `MIN_ROW_CAPACITY`, which is a proven upper bound on the row.
+///
+/// # Safety
+/// `root` must be a NUL-terminated UTF-16 path, `cancel` must be null or point
+/// to a readable `i32`, and `buffer` must point to `capacity` writable bytes
+/// with `capacity` at least `MIN_ROW_CAPACITY`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_set_ntfs_compression(
+    root: *const u16,
+    compress: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(path) = rooted_extended_path(root) else {
+        return -1;
+    };
+    if buffer.is_null() || capacity < ntfs_compression::MIN_ROW_CAPACITY {
+        return -1;
+    }
+    let Some(mut row) = ntfs_compression::set_tree(&path, compress != 0, cancel) else {
+        return -1;
+    };
+    row.push('\n');
+    let bytes = row.as_bytes();
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize

@@ -33,7 +33,7 @@ const MAX_CHANNELS: usize = 4_096;
 /// Recovers the Win32 error code from an `Error`. Bindings report either the
 /// raw code or the `0x8007` facility form of it, so both spellings are folded
 /// onto one number before the loop decides what the failure means.
-fn win32_code(error: &windows::core::Error) -> u32 {
+pub(crate) fn win32_code(error: &windows::core::Error) -> u32 {
     let raw = error.code().0 as u32;
     if raw & 0xFFFF_0000 == 0x8007_0000 {
         raw & 0x0000_FFFF

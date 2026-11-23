@@ -298,6 +298,10 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_directory_usage_utf8(
         string root, nint cancel, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_set_ntfs_compression(
+        string root, int compress, nint cancel, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_task_inventory_utf8(
         int enrich, nint cancel, nint buffer, nuint capacity);
@@ -3910,6 +3914,7 @@ public static partial class RustNativeCore
     private static int _deviceInventoryHint = 8 * 1024;
     private static int _serviceRegistryHint = 4 * 1024;
     private static int _directoryUsageHint = 4 * 1024;
+    private const int NtfsCompressionRowBytes = 256;
     private static int _taskInventoryHint = 128 * 1024;
     private static int _registryKeyValuesHint = 16 * 1024;
     private static int _registryValueHint = 4 * 1024;
@@ -5585,6 +5590,74 @@ public static partial class RustNativeCore
     private static bool TryParseUsageCell(string cell, out long value) =>
         long.TryParse(cell, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out value);
+
+    private const uint NtfsCompressionAbi = 0x000D3200;
+
+    /// Counters for one NTFS compression sweep over a directory tree.
+    internal readonly record struct NtfsCompressionSweep(
+        long Entries, long Applied, long Already, long Skipped, long Failed, int LastError);
+
+    /// Sets or clears the NTFS compression state of every entry under `root`.
+    ///
+    /// `compact.exe /C|/U /S:"root" /I /Q "root\*"` is not a volume call: it is
+    /// one `FSCTL_SET_COMPRESSION` per entry, so NativeCore makes the same pass
+    /// without a child process and without the tool's own traversal. `false`
+    /// means no verdict — a root that could not be inspected or is itself a
+    /// link, a sweep the caller cancelled, or a tree the walk refused to cover
+    /// partially — and then the caller keeps the tool. `Failed` mirrors the
+    /// tool's `/I`: an entry that could not be touched is counted, not fatal,
+    /// and `Skipped` counts the reparse points the tool likewise leaves alone.
+    ///
+    /// The export has no sizing mode, because a query must not run a mutation
+    /// it cannot report; the row is bounded, so one fixed buffer is enough.
+    internal static bool TrySetNtfsCompression(
+        string root, bool compress, CancellationToken token, out NtfsCompressionSweep sweep)
+    {
+        sweep = default;
+        if (!IsAvailable || Version < NtfsCompressionAbi ||
+            string.IsNullOrWhiteSpace(root) || root.Length > 32_767)
+            return false;
+
+        var cancelBox = new int[1];
+        byte[] row = new byte[NtfsCompressionRowBytes];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        GCHandle rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            nint written = spanky_set_ntfs_compression(
+                root, compress ? 1 : 0, pinned.AddrOfPinnedObject(),
+                rowPinned.AddrOfPinnedObject(), (nuint)row.Length);
+            if (written < 0 || written > row.Length - 1) return false;
+
+            string text = Encoding.UTF8.GetString(row, 0, (int)written);
+            if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 6) return false;
+            if (!TryParseUsageCell(cells[0], out long entries) ||
+                !TryParseUsageCell(cells[1], out long applied) ||
+                !TryParseUsageCell(cells[2], out long already) ||
+                !TryParseUsageCell(cells[3], out long skipped) ||
+                !TryParseUsageCell(cells[4], out long failed) ||
+                !int.TryParse(cells[5], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int lastError))
+                return false;
+
+            sweep = new NtfsCompressionSweep(entries, applied, already, skipped, failed, lastError);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { return false; }
+        catch (BadImageFormatException) { return false; }
+        finally
+        {
+            registration.Dispose();
+            rowPinned.Free();
+            pinned.Free();
+        }
+    }
 
     /// One registry value as the native enumeration reported it.
     ///

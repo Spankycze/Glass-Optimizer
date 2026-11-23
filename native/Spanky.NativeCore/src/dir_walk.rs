@@ -19,7 +19,7 @@ const FIND_NAME_UNITS: usize = 260;
 
 /// Depth at which the walk stops descending and reports itself limited, so the
 /// caller can fall back instead of accepting an undercount.
-const MAX_DEPTH: usize = 128;
+pub(crate) const MAX_DEPTH: usize = 128;
 
 /// Native path separator, spelled numerically so this file has no escaped literal.
 pub const SEPARATOR: char = '\u{5c}';
@@ -39,7 +39,7 @@ pub struct Usage {
 }
 
 /// Builds the wildcard pattern for one directory.
-fn pattern_for(dir: &str) -> String {
+pub(crate) fn pattern_for(dir: &str) -> String {
     if dir.starts_with(EXTENDED_PREFIX) {
         format!("{dir}{SEPARATOR}*")
     } else {
@@ -48,7 +48,7 @@ fn pattern_for(dir: &str) -> String {
 }
 
 /// Appends one entry without doubling a trailing separator.
-fn join(dir: &str, name: &str) -> String {
+pub(crate) fn join(dir: &str, name: &str) -> String {
     if dir.ends_with(SEPARATOR) {
         format!("{dir}{name}")
     } else {
@@ -57,7 +57,7 @@ fn join(dir: &str, name: &str) -> String {
 }
 
 /// Reads a NUL-terminated UTF-16 entry name out of the find buffer.
-fn entry_name(raw: &[u16; FIND_NAME_UNITS]) -> String {
+pub(crate) fn entry_name(raw: &[u16; FIND_NAME_UNITS]) -> String {
     let end = raw.iter().position(|c| *c == 0).unwrap_or(raw.len());
     String::from_utf16_lossy(&raw[..end])
 }
@@ -67,7 +67,7 @@ fn entry_name(raw: &[u16; FIND_NAME_UNITS]) -> String {
 /// Files dominate a recursive scan and their names never leave the loop, so
 /// only directories are worth a `String`; the dot records are the two cases
 /// where even that allocation would be wasted.
-fn is_dot_entry(raw: &[u16; FIND_NAME_UNITS]) -> bool {
+pub(crate) fn is_dot_entry(raw: &[u16; FIND_NAME_UNITS]) -> bool {
     let mut len = 0usize;
     while len < raw.len() && raw[len] != 0 {
         len += 1;
@@ -77,12 +77,12 @@ fn is_dot_entry(raw: &[u16; FIND_NAME_UNITS]) -> bool {
 }
 
 /// Borrows a NUL-terminated UTF-16 buffer as a `PCWSTR`.
-fn as_pcwstr(units: &[u16]) -> windows::core::PCWSTR {
+pub(crate) fn as_pcwstr(units: &[u16]) -> windows::core::PCWSTR {
     windows::core::PCWSTR(units.as_ptr())
 }
 
 /// Encodes a path with its terminating NUL for a Win32 wide call.
-fn encode(path: &str) -> Vec<u16> {
+pub(crate) fn encode(path: &str) -> Vec<u16> {
     path.encode_utf16().chain(std::iter::once(0)).collect()
 }
 

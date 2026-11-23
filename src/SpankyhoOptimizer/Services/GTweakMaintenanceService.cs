@@ -19,14 +19,33 @@ internal static class GTweakMaintenanceService
         return native is { } volume && volume.FileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static async Task<ProcessResult> SetNtfsCompressionAsync(string path, bool compress, CancellationToken token)
+    public static async Task SetNtfsCompressionAsync(string path, bool compress, CancellationToken token)
     {
         if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
         if (!IsNtfs(path)) throw new NotSupportedException("Vybraná složka není na NTFS svazku.");
+        // compact.exe does not compress a tree as one operation: it walks it and
+        // issues one FSCTL_SET_COMPRESSION per entry. NativeCore makes the same
+        // pass without a child process; the tool stays for an older core or a
+        // root NativeCore will not answer for.
+        RustNativeCore.NtfsCompressionSweep sweep = default;
+        bool answered = await Task.Run(
+            () => RustNativeCore.TrySetNtfsCompression(path, compress, token, out sweep),
+            token).ConfigureAwait(false);
+        if (answered)
+        {
+            LogService.Info("storage",
+                $"NTFS_COMPRESSION provider=NativeCore entries={sweep.Entries} applied={sweep.Applied} " +
+                $"already={sweep.Already} skipped={sweep.Skipped} failed={sweep.Failed} " +
+                $"lastError={sweep.LastError} " +
+                $"compress={(compress ? 1 : 0)}");
+        }
+        // A cancelled sweep deliberately has no verdict, and a tool that picked
+        // the work up afterwards would finish what the user just stopped.
+        token.ThrowIfCancellationRequested();
+        if (answered) return;
         string mode = compress ? "/C" : "/U";
         var result = await ProcessRunner.RunAsync("compact.exe", $"{mode} /S:\"{path}\" /I /Q \"{path}\\*\"", TimeSpan.FromMinutes(30), token).ConfigureAwait(false);
         if (!result.Success) throw new InvalidOperationException(result.StdErr + result.StdOut);
-        return result;
     }
 
     public static string WindowsOldPath =>
