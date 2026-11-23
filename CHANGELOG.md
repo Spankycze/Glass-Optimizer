@@ -3,7 +3,7 @@
 ## 17.92.0
 
 - Čtyři rozhodnutí, která už text držela v ruce, počítá jádro: popisek AC
-  hodnoty power plánu (`FormatValue`, 152 volání na snapshot), popisek politiky
+  hodnoty power plánu (`FormatValue`, 78 volání na snapshot), popisek politiky
   přerušení, skupina zařízení pro seznam interruptů a rozklad fixní tabulky,
   kterou tiskne `winget upgrade`. Managed čtení zůstává jako fallback, ne jako
   druhý zdroj pravdy.

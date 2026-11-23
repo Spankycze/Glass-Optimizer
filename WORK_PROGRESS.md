@@ -1,31 +1,35 @@
-## 17.92.0 - 23. 11. 2026, Dávka 89: Skupina řádku se počítá v jádře (vydáno jako 17.91.0)
+## 17.93.0 - 23. 11. 2026, Dávka 90: Popisky a kodér tabulky počítá jádro (vydáno jako 17.92.0)
 
-- Skupina ovladačů se odvozovala z `class + " " + name` v další managed passi
-  nad řádky, které jádro právě sestavilo; nově jede jako 11. sloupec a
-  `DriverInventoryService.Classify` je pryč. Skupinu balíčku Debloateru počítá
-  ze samostatného názvu balíčku jádro (`spanky_classify_installed_app`);
-  parametr `publisher` se v pravidle nikdy nečetl, proto zmizel.
-- Fold je jednosignální horní mapa, tedy totéž co ordinal-ignore-case. Znaky s
-  vícesignálovou horní mapou (`ß`, ligatury) se nerozšiřují, aby needle
-  nikdy nevznikl pouze expanzí.
-- Parita: 202/202 řádků ovladačů (2 s prázdným názvem běžely nad id, 137 s
-  diakritikou), 179/179 názvů balíčku (172 reálných + 7 hraničních) a jeden
-  prázdný název bez verdiktu, kde managed pravidlo odpoví stejně.
-- Žádné tvrzení o zrychlení: 0,40 µs foldu na řádek (~80 µs inventura), pass
-  nad 179 názvy 0,48 ms native proti 0,59 ms managed – oboje pod rozlišením
-  sondy. Přínosem je pokrytí Rustu, ne výkon.
-- Vydáno a nainstalováno jako **17.91.0** (commit `d9b6893`): brána 140,87 s,
-  instalátor SHA `4F50DB71…1F1D83`, EXE i RuntimeHost `17.91.0.0`, HKLM
-  `17.91.0`, Source `17.92.0`, 24/24 + 92/92 + 43/43. Crate 13.11.0, ABI
-  `0x000D3400`, DLL `627D87BF…2512ADF` / 684 032 B i v Program Files. Debloater: `drivers` a `repair-scan`
-  čekají na v-process náhradu tvrdého zabití při timeoutu; reálný čas
-  otevření dluží uživatel. Živý plán ani registry ne, žádná živá odinstalace,
-  čtyři hodnoty `Never` beze změny.
+- Čtyři rozhodnutí, která už měla text v ruce, jsou v jádře: popisek AC hodnoty
+  plánu (`PowerPlanStateService.FormatValue`), popisek politiky přerušení,
+  skupina zařízení pro interrupt list a rozklad fixní tabulky `winget upgrade`
+  (`upgrade_table.rs`). Managed čtení zůstává fallback.
+- Tabulková kodér počítá indexy po UTF-16 jednotkách, sada bílých znaků (25)
+  je změřená z runtime, fold jednostupňový. Fail-closed bez verdiktu: neznámé
+  id, vnořená NUL, nezakroužený surrogát. Null class/name se čte jako prázdný
+  text, `bounded_utf16_or_empty` to dlužil své vlastní dokumentaci – sonda to
+  odhalila a limit class/name se zdvihl na 4 095/65 535 jednotek.
+- Parita `devtools/probe-label-and-table-codecs-native.ps1`: 714 kombinací id ×
+  hodnota (555 v jádře, 159 odmítnutí vše mimo produkční katalog), 14 politik,
+  29 dvojic class/name (28 v jádře, jediné odmítnutí vnořená NUL), 35 textů
+  tabulky (32 v jádře, 3 odmítnutí = 2 surrogáty + 1 NUL), 322 řádků po pěti
+  buňkách – **0 rozdílů**. Žádné tvrzení o zrychlení, přínosem je pokrytí.
+- Vydáno a nainstalováno jako **17.92.0** (commit `dc3773c`): brána 133,03 s
+  (24/24 + 43/43) a 92/92 power-plan regrese cíleně, instalátor SHA
+  `EB90B3AB…D2DF9ED`, EXE `17.92.0.0`, HKLM `17.92.0`, Source `17.93.0`. Crate
+  13.12.0, ABI `0x000D3500` se čtyřmi bránami, DLL `C5BF61A8…824E3A` / 697 344 B
+  i v Program Files. Debloater: `drivers` a `repair-scan` čekají na v-process
+  náhradu tvrdého zabití při timeoutu; reálný čas otevření dluží uživatel. Živý
+  plán ani registry ne, čtyři hodnoty `Never` beze změny.
 
-## Dávky 72-88 (17.76.0-17.90.0) – zkráceně
+## Dávky 72-89 (17.76.0-17.91.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
+- 89 / 17.91.0 (`d9b6893`): skupina řádku inventury ovladačů (11. sloupec) a
+  skupina balíčku Debloateru se počítají v jádře; 202/202 a 179/179, 0
+  rozdílů, oboje pod rozlišovací schopností sondy. Crate 13.11.0, ABI
+  `0x000D3400`.
 - 88 / 17.90.0 (`cbbdd7a`): detail Debloateru se nepočítá ve druhé kopii
   aplikace – akce `apps` není v `PrivilegedActions`, takže dětský proces jen
   zdědil token a 345–374 ms (62 % pasu) byla režie launche. Nenucený detail
