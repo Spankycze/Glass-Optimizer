@@ -27,6 +27,7 @@ mod net_semantics;
 mod net_tables;
 mod ntfs_compression;
 mod nvml;
+mod power_alias;
 mod recommended;
 mod reg_values;
 mod shell_text;
@@ -1295,7 +1296,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3200
+    0x000D3300
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2998,6 +2999,38 @@ pub unsafe extern "C" fn spanky_delete_power_scheme(guid: *const Guid) -> i32 {
         return 87;
     }
     windows::Win32::System::Power::PowerDeleteScheme(None, guid.cast()).0 as i32
+}
+
+/// The `powercfg /aliases` table as rows, `SYMBOL\tguid\n` per line. The
+/// symbols are compiled into the tool and exist in no registry key, so this is
+/// the whole of what the child process prints, without one.
+///
+/// Returns the number of bytes written including the terminating NUL; a null
+/// `buffer` or `capacity == 0` asks for the required capacity, and a capacity
+/// below it is returned negated.
+///
+/// # Safety
+/// `buffer`, when non-null, must be writable for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_power_alias_rows_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let text = power_alias::rows();
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
 }
 
 /// Flushes the DNS resolver cache, which is the only thing `ipconfig /flushdns`

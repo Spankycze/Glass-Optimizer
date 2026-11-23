@@ -369,6 +369,9 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_event_log_channels_utf8(nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_power_alias_rows_utf8(nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_clear_event_log(string channel);
 
@@ -3909,6 +3912,7 @@ public static partial class RustNativeCore
     private static int _presentDevicesHint = 64 * 1024;
     private static int _disconnectedUsbHidHint = 8 * 1024;
     private static int _eventLogChannelsHint = 64 * 1024;
+    private static int _powerAliasRowsHint = 4 * 1024;
     private static int _disconnectedDevicesHint = 64 * 1024;
     private static int _driverInventoryHint = 128 * 1024;
     private static int _deviceInventoryHint = 8 * 1024;
@@ -6080,6 +6084,45 @@ public static partial class RustNativeCore
                 }
                 return result;
             }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    /// One `powercfg` alias and the GUID it names.
+    internal readonly record struct PowerAliasRow(string Symbol, string Identifier);
+
+    // `powercfg /aliases` costs a child process and prints text whose layout a
+    // locale change owns, while the map it returns decides whether a power read
+    // or write stays native at all. The symbols exist in no registry key, so the
+    // table is compiled into the tool; the same 33 rows are answered from a
+    // static table here, and a row that does not parse yields null so the caller
+    // keeps reading the tool rather than resolving against a partial map.
+    private const uint PowerAliasAbi = 0x000D3300;
+
+    internal static IReadOnlyList<PowerAliasRow>? TryGetPowerAliasRows()
+    {
+        if (!IsAvailable || Version < PowerAliasAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_power_alias_rows_utf8(buffer, capacity),
+                    ref _powerAliasRowsHint, 64 * 1024, out byte[] bytes))
+                return null;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text.Length == 0 || !text.EndsWith('\n')) return null;
+            var rows = new List<PowerAliasRow>();
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] cells = line.Split('\t');
+                if (cells.Length != 2) return null;
+                if (cells[0].Length == 0 || !Guid.TryParse(cells[1], out _)) return null;
+                rows.Add(new PowerAliasRow(cells[0], cells[1]));
+            }
+            if (rows.Count == 0) return null;
+            return rows;
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }

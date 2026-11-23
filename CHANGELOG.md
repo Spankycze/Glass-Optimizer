@@ -1,5 +1,39 @@
 # Changelog
 
+## 17.88.0
+
+- `powercfg /aliases` bylo poslední primární čtení přes dětský proces na
+  cestě nativních power zápisů: mapa aliasů rozhoduje, zda čtení i zápis AC
+  hodnoty vůbec může odpovědět `PowerReadACValueIndex` /
+  `PowerWriteACValueIndex`, a bez ní se každé nasazení plánu vracelo ke
+  `powercfg`. Nový export `spanky_get_power_alias_rows_utf8` odpoví týž
+  seznam bez procesu.
+- Symboly aliasů se nevyskytují v registru – klíče pod
+  `Control\Power\PowerSettings` jsou GUID a nesou jen lokalizované
+  `FriendlyName`. Tabulka tedy patří do nástroje, takže port je přenos dat,
+  ne reimplementace systémové služby; 33 párů `SYMBOL` → GUID drží
+  `native/Spanky.NativeCore/src/power_alias.rs` a rows vrací ve tvaru, na
+  který je řídicí vrstva zvyklá.
+- Export je read-only, proto má sizing mód jako ostatní enumerace: `NULL`
+  buffer nebo `capacity == 0` řekne požadovanou velikost (1 621 B) a kapacita
+  těsně pod ni vrací `-1621`, takže volající sáhne po větším bufferu místo
+  aby přijal useknutou tabulku. C# výčet parsuje přísně – řádek bez dvou buněk,
+  prázdný symbol nebo GUID, který se nerozparsuje, znamená „žádný verdikt“ a
+  čtení jde zpět na nástroj, protože částečná mapa by tiše snížila počet
+  nativních zápisů.
+- Parita měřena `devtools/probe-power-alias-native.ps1`: 33/33 symbolů
+  porovnáno dvakrát, jednou case-insensitive tak, jak je resolvuje aplikace,
+  podruhé byte po byteu – **0 rozdílů, 0 rozdílů jen ve velikosti písmen**,
+  žádné `MISSING` ani `EXTRA`. Cesta token → GUID, kterou aplikace volá pro
+  15 jmen (včetně `SCHEME_CURRENT` a cizího řetězce, jež zůstávají
+  nevyřešené na obou cestách), 15/15 shodných. Brána kapacity `-1621` přesně.
+- Časování: průměr z 5 pouhých `powercfg /aliases` 58,8 ms proti 200 čtením
+  tabulky, tedy 7,58 µs na volání – **7 757×** a o jeden proces méně při
+  každém nasazení plánu.
+- Crate `13.10.0`, ABI `spanky_native_version() = 0x000D3300`, brána
+  `PowerAliasAbi` na stejné hodnotě. Řízení zůstává na čtyřech hodnotách
+  `Never` beze změny a živý plán se neměnil.
+
 ## 17.87.0
 
 - Komprese NTFS byla jediná zbylá produkční cesta, která pro procházku stromu

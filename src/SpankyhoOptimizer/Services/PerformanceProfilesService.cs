@@ -924,6 +924,32 @@ public static partial class PerformanceProfilesService
         lock (PowerAliasCacheLock)
             if (_powerAliasCache != null) return _powerAliasCache;
 
+        // The alias map decides whether a power read or write can be answered by
+        // the native API at all, so the child process was on the path of every
+        // plan apply. NativeCore holds the same table; the tool stays for an
+        // older core.
+        IReadOnlyList<RustNativeCore.PowerAliasRow>? native = RustNativeCore.TryGetPowerAliasRows();
+        if (native is { Count: > 0 })
+        {
+            var nativeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (RustNativeCore.PowerAliasRow row in native)
+                nativeMap[row.Symbol] = row.Identifier;
+            LogService.Info("performance",
+                $"POWER_ALIASES provider=NativeCore aliases={nativeMap.Count}");
+            lock (PowerAliasCacheLock)
+                return _powerAliasCache ??= nativeMap;
+        }
+
+        var map = await ReadPowerAliasesFallbackAsync(token).ConfigureAwait(false);
+        LogService.Info("performance", $"POWER_ALIASES provider=powercfg aliases={map.Count}");
+        lock (PowerAliasCacheLock)
+            return _powerAliasCache ??= map;
+    }
+
+    // Fallback for an older installed core: the tool's own text, parsed exactly
+    // as before, with its own failure still reported.
+    private static async Task<IReadOnlyDictionary<string, string>> ReadPowerAliasesFallbackAsync(CancellationToken token)
+    {
         var result = await ProcessRunner.RunAsync("powercfg.exe", "/aliases", TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
         if (!result.Success) throw new InvalidOperationException("Nelze načíst powercfg aliasy.");
 
@@ -933,9 +959,7 @@ public static partial class PerformanceProfilesService
             var match = Regex.Match(line, @"^\s*([0-9a-fA-F-]{36})\s+([A-Za-z0-9_]+)\s*$");
             if (match.Success) map[match.Groups[2].Value] = match.Groups[1].Value;
         }
-
-        lock (PowerAliasCacheLock)
-            return _powerAliasCache ??= map;
+        return map;
     }
 
     // Pure preflight for destructive duplicate-plan cleanup. A failed or
