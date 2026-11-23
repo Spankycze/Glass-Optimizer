@@ -1,98 +1,91 @@
-## 17.89.0 - 23. 11. 2026, Dávka 85: tabulka powercfg aliasů je nativní (vydáno jako 17.88.0)
+## 17.90.0 - 23. 11. 2026, Dávka 86: Debloater se ptá na jednu identitu (vydáno jako 17.89.0)
 
-- `powercfg /aliases` bylo poslední primární čtení přes dětský proces na cestě
-  nativních power zápisů – mapa aliasů rozhoduje, zda `PowerReadACValueIndex` /
-  `PowerWriteACValueIndex` vůbec dostane GUID. Nový
-  `spanky_get_power_alias_rows_utf8` odpoví 33 řádků `SYMBOL\tguid` bez procesu;
-  nástroj zůstává fallback pro starší jádro.
-- Symboly neexistují v registru (`Control\Power\PowerSettings` má jen GUID klíče
-  s lokalizovaným `FriendlyName`), takže jde o přenos tabulky do
-  `native/Spanky.NativeCore/src/power_alias.rs`, ne o reimplementaci služby.
-- Read-only export má sizing mód: `NULL`/`capacity==0` řekne velikost (1 621 B),
-  kapacita pod ní vrací `-1621`. C# parsuje přísně – řádek bez dvou buněk,
-  prázdný symbol nebo nerozparsovatelný GUID = žádný verdikt → nástroj,
-  protože částečná mapa by tiše snížila počet nativních zápisů.
-- Sonda `devtools/probe-power-alias-native.ps1`: **33/33 symbolů, 0 rozdílů,
-  0 rozdílů jen ve velikosti písmen**, žádná `MISSING`/`EXTRA`; token→GUID
-  15/15 shodných (včetně `SCHEME_CURRENT` a cizího řetězce, zůstávají
-  nevyřešené na obou cestách); brána kapacity `-1621` přesně. Čas 58,8 ms
-  (průměr z 5) proti 7,58 µs na volání = **7 757×**, o jeden proces méně
-  při každém nasazení plánu.
-- Crate 13.10.0, runtime ABI `0x000D3300` (`PowerAliasAbi`), jádro
-  `FDE8F520B12AEE73A26B35A7F6E4B9FA1AC1833E5CDBEB7FFD247F4BDBF2BEAE`, 680 960 B.
-  `rustfmt --check` čistý, `clippy` bez varování, CoreTests 116/116,
-  QualityTests 43/43. Čtyři hodnoty `Never` beze změny, živý plán se neměnil.
-- Vydáno a nainstalováno jako **17.88.0** (commit `857c0aa`): brána 138,26 s,
-  instalátor SHA `CE135E3E…D84D8`, EXE `17.88.0.0`, HKLM `17.88.0`, jádro
-  v Program Files shodné se `src/.../Native`.
+- Odebrání balíčku dvakrát vyjmenovalo všechny balíčky všech uživatelů
+  (ověření cíle na privilegovaném prahu + read-back), aby odpovědělo stav
+  jedné identity. `InstalledAppService.FindRegisteredPackage` /
+  `IsPackageRegistered` nyní kladou otázku přes `FindPackage(fullName)`
+  resp. `FindPackageForUser(sid, fullName)`; `IsPackageInstalledAsync`
+  a `WorkerMutationService.RemovePackageAsync` používají týž zdroj.
+- Sonda `devtools/probe-package-lookup-parity.ps1` (398 identit, 0 rozdílů,
+  0 chyb): 124 strojových registrací, 113 registrací aktuálního uživatele,
+  všech 207 klíčů AppModel Repository (včetně 94, jejichž balíček už
+  registrovaný není – přesně stav po odebrání), 80 verzově pozměněných jmen,
+  která nikdy neexistovala, a 100 jmen v jiných písmenech. Čas: strojový výčet
+  45,9 ms proti 0,30 ms na cílený dotaz (154×), výčet uživatele 6,6 ms proti
+  0,33 ms (20×).
+- Uzavřeno měřením, žádný kód: AppModel Repository nemůže registraci
+  zastoupit – 19 registrovaných resource balíčků klíč nemá, 94 klíčů přežívá
+  bez registrace a 18 z nich neexistuje ani na disku. Deployment API se
+  shoduje s výčtem bez výjimky, klíč by lhal oběma směry.
+- Detekce DWORD tweaků dotazovala týž klíč podruhé na typ, přestože typ nese
+  návratová hodnota (`DWord` je jediný typ, který vrací `int`). Jedna dotaz
+  v `TweakEngine.DetectRegistryHive`, obou větvích `TweakFactory.Dword`
+  a read-back `DwordEnabled`. Sonda `devtools/probe-tweak-detect-native.ps1`
+  na 168 řádcích výrobní tabulky: 0 rozdílů verdiktů (105/13/43/7),
+  1,75 → 1,40 ms = **1,25×**. Nativní čtení jedné hodnoty 3,12 ms = **0,56×**
+  (otevírá každou cestu od kořene, kdežto řízená drží rodiče) → read cesta
+  zůstává managed, žádné nové ABI.
+- Jádro beze změny (`NATIVE_CACHE_HIT`), crate 13.10.0, ABI `0x000D3300`,
+  DLL `FDE8F520…BEAE` / 680 960 B i v Program Files. CoreTests 116/116,
+  QualityTests 43/43. Čtyři hodnoty `Never` beze změny, živý plán ani registry
+  se měněny nebyly, žádná živá odinstalace.
+- Vydáno a nainstalováno jako **17.89.0** (commit `28508e2`): brána 140,85 s,
+  instalátor SHA `001949BB…3F33`, EXE i RuntimeHost `17.89.0.0`,
+  HKLM `17.89.0`, Source `17.90.0`.
 
-## Dávky 72-84 (17.76.0-17.87.0) – zkráceně
+## Dávky 72-85 (17.76.0-17.88.0) – zkráceně
 
-- 84 / 17.87.0 (`fc57413`): `compact /C|/U /S /I /Q` je jeden
-  `FSCTL_SET_COMPRESSION` na položku, nyní `spanky_set_ntfs_compression` s
-  řádkem `entries/applied/already/skipped/failed/lastError`; `-1` = žádný
-  verdikt, `skipped` počítá uzly spojení. Dvě změřené chyby: sizing dotaz
-  u mutací provedl práci dvakrát a podruhé lhal `applied=0` (proto mutace
-  sizing mód nemá), native zkomprimoval uzel spojení, kterého se `compact`
-  nedotkne. `FSCTL_GET_COMPRESSION` je `0x0009C03C` (639044 = chyba 5).
-  Parita 421/421, 0 nevysvětlených rozdílů, 2 oznámené odchýleniny při
-  délce cesty 260/269, zrušení `-1` po 21 navštívených / 0 změněných.
+Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
-- 83 / 17.86.0 (`2cf21fa`): mazání kanálů bylo jeden `wevtutil cl` na kanál,
-  nyní jediné `EvtClearLog(None, channel, NULL, 0)`; `-1` = neodpověděl →
-  fallback, nikdy se nepočítá jako vymazané. 317 prázdných kanálů, 0 rozdílů
-  ve verdiktu, 315/315 stejný kód 5, 150 ms proti 4 181 ms = 27,94×.
-
-- 82 / 17.85.0 (`af030b8`): `Package.DisplayName` se maršaluje znovu pro každý
-  objekt projekce (36-40 ms teplý, 111-131 ms studený nad 81 balíčky). Hodnota
-  z AppModel Repository se rozbaluje `shlwapi!SHLoadIndirectString` novým
-  exportem; fail-closed – bez `ms-resource:` prefixu, jinak autoritou zůstává
-  projekce. 59/81 přijato, 0 přijatých rozdílů, 131 → 45 ms studený.
-  ABI `0x000D3000`, jádro `ECC42C82…965BBB` / 669 184 B.
-- 81 / 17.84.0 (`fb0bab9`): kořen balíčku z `PackageRootFolder` v AppModel
-  Repository místo `InstalledLocation` (0,85 ms/bal), guard na `AppxManifest.xml`
-  (2 balíčky mimo store → fallback). 79/81 shodných kořenů, 81/81 cest k ikoně,
-  miss pasáž 249 → 209 ms. Žádné nové ABI.
-- 80 / 17.83.0 (`a2559f4`): `PlanLogos` četla `InstalledLocation` a `Package.Id`
-  dvakrát; 275 → 191 ms studený, alokace 495 096 → 338 128 B, 0 rozdílů.
-- 79 / 17.82.0 (`64e2116`): RuntimeHost publish v bráně vždy spadl na `MSB3030`
-  (P2R na Core i s `BuildProjectReferences=false`); brána nyní kopíruje čerstvé
-  Core (`RELEASE_HOST_CORE_SEEDED`), `RELEASE_HOST_PUBLISH_MS 3966 → 846`.
-- 78 / 17.81.0 (`642d200`): `spanky_try_set_interface_mtu` pro IPv4 padal vždy
-  (`GetIpInterfaceEntry` vrací legacy `SitePrefixLength=64`, zápis >32 = chyba
-  87). Při AF_INET se posílá nula; důkaz idempotentní sondou.
-- 77 / 17.80.0: `DebloatSearch.Normalize` memozi složení bez diakritiky
-  (limit 4096) – 0,49 ms a 235 543 B na kláves → 0,07-0,09 ms, verdikty
-  2 100/2 100. Není port – přes FFI by se kopírovaly texty.
-- 76 / 17.79.0: DF test modernizátoru bez `ping.exe` (6,2 s → 0, 1 026 → 4 ms),
-  read-back a vrácení hodnoty v `finally`.
+- 85 / 17.88.0 (`857c0aa`): `spanky_get_power_alias_rows_utf8` místo
+  `powercfg /aliases` – 33 řádků `SYMBOL\tguid`, 58,8 ms proti 7,58 µs =
+  7 757×, parita 33/33, token→GUID 15/15, sizing `-1621`.
+- 84 / 17.87.0 (`fc57413`): `spanky_set_ntfs_compression` místo
+  `compact /C|/U`; parita 421/421, 1,32-1,51×; mutace nemá sizing mód.
+- 83 / 17.86.0 (`2cf21fa`): `EvtClearLog` místo `wevtutil cl`; 317 kanálů,
+  0 rozdílů, 150 ms proti 4 181 ms = 27,94×.
+- 82 / 17.85.0 (`af030b8`): `spanky_resolve_indirect_string_utf8` rozbaluje
+  `DisplayName`; 59/81 přijato, 131 → 45 ms studený, ABI `0x000D3000`.
+- 81 / 17.84.0 (`fb0bab9`): kořen balíčku z `PackageRootFolder`; 79/81 kořenů,
+  81/81 ikon, miss pasáž 249 → 209 ms.
+- 80 / 17.83.0 (`a2559f4`): `PlanLogos` bez dvojího čtení; 275 → 191 ms
+  studený, alokace 495 096 → 338 128 B.
+- 79 / 17.82.0 (`64e2116`): brána seedne Core → `MSB3030` pryč,
+  `RELEASE_HOST_PUBLISH_MS 3966 → 846`.
+- 78 / 17.81.0 (`642d200`): IPv4 zápis MTU (legacy `SitePrefixLength=64`,
+  chyba 87) – při AF_INET se posílá nula.
+- 77 / 17.80.0: memoizace `DebloatSearch.Normalize`, 0,49 ms + 235 543 B na
+  kláves → 0,07-0,09 ms; přes FFI by se jen kopírovaly texty.
+- 76 / 17.79.0: DF test bez `ping.exe` (6,2 s → 0; 1 026 → 4 ms).
 - 72-75 / 17.76.0-17.78.0: úklid diagnostiky (45 markerů, 147,4 MB), bílé
   bliknutí při otevírání/zavírání (`hbrBackground` třídy `Win32Window`),
   zbylí read kandidáti uzavřeni měřením.
 
 ## Still open
 
-- Produkční `debloat.log` nedokáže rozlišit ~10 ms na inventurním pasu
-  (rozptyl 41-53 ms); příští měřitelná dávka musí mít efekt řádově větší nebo
-  důkaz v kompilované sondě.
+- Produkční `debloat.log` nerozliší ~10 ms na inventurním pasu (rozptyl
+  41-53 ms); měřitelná dávka musí dopředu počítat s řádovým efektem nebo
+  kompilovanou sondou.
 - Read strana je měřeně uzavřená: 68 zdroj, 69 produkční časy, 71 davkové
   procesy, 75 zbylí kandidáti, 76 nástrojová strana, 80 dvojí čtení, 81 kořen,
-  82 název. V miss pasáži zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo
-  registr), 21 resource-map fallbacků a psaní na disk (1-5 ms).
-- Dávkou 83 je uzavřený i poslední spravovaný subprocess-loop (Event Log).
-  Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (659 s v
-  produkčních logech, struktura jen v jeho COM API), `dism`/`sfc`/`takeown`/
-  `icacls`/`fsutil`/`netsh` servicing, `tar` výčet jako guard před extrakcí
-  ovladačů. Jejich mutace se nedají dokázat bez živého zásahu, který pravidla
-  zakazují; registry mutace zůstávají na trvanlivém zápisu (6,7 µs zápis proti
-  1 550 µs zápis souboru).
+  82 název, 86 cílený dotaz na registraci i jednodotazová detekce. V miss
+  pasáži inventáře zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo registr),
+  21 resource-map fallbacků a psaní na disk (1-5 ms).
+- Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (struktura jen
+  v jeho COM API), `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
+  `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` guard před extrakcí
+  ovladačů, `whoami /groups` ověření tokenu, `GTweakLocalScriptService`
+  spouští skripty uživatele. Jejich mutace se nedají
+  dokázat bez živého zásahu, který pravidla zakazují; registry mutace zůstávají
+  na trvanlivém zápisu (6,7 µs zápis proti 1 550 µs zápis souboru).
 - IPv4 zápis MTU funguje; skutečná změna hodnoty na živém rozhraní s rollbackem
-  v `finally` zatím spuštěna nebyla (důkaz je idempotentní zápis).
-- GTweak zůstává; strážné brány, čtecí cesty i ochranná omezení se nemění,
-  žádné živé odinstalace.
+  v `finally` spuštěna nebyla (důkaz je idempotentní zápis).
+- Debloater zůstává na deployment API a privilegovaném workeru – enumeraci
+  registrací nic spravovaného nenahradí; strážné brány, čtecí cesty i ochranná
+  omezení se nemění, žádné živé odinstalace.
 - Vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
   65 selhání `Missing --worker-out` s `Environment.Exit(70)`, `CrashDumpService`
   bez retenčního okna.
-- Žádná nová diagnostická UI; dávky 76-83 mění jen rozhodovací, čtecí,
+- Žádná nová diagnostická UI; dávky 76-86 mění jen rozhodovací, čtecí,
   sestavovací nebo mazací cestu.
