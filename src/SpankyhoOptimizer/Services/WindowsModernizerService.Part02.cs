@@ -390,14 +390,16 @@ public static partial class WindowsModernizerService
             DeleteValue(RegistryHive.LocalMachine, classPath, n);
         }
         string gw = nic.GetIPProperties().GatewayAddresses.FirstOrDefault(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork)?.Address.ToString() ?? "1.1.1.1";
+        uint mtuInterfaceIndex = Ipv4InterfaceIndex(nic);
         bool committed = false;
         try
         {
             foreach (int mtu in new[]{1500,1492,1488})
             {
-                await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=active", token);
-                bool g = await PingDfAsync(gw, mtu, token);
-                bool i = await PingDfAsync("1.1.1.1", mtu, token);
+                if (!await TrySetActiveMtuAsync(mtuInterfaceIndex, name, mtu, token))
+                    continue;
+                bool g = await ProbeDfMtuAsync(gw, mtu, token);
+                bool i = await ProbeDfMtuAsync("1.1.1.1", mtu, token);
                 if (g && i)
                 {
                     await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=persistent", token);
@@ -411,9 +413,71 @@ public static partial class WindowsModernizerService
         {
             // Cancel/exception/no candidate: restore the original active MTU with a non-cancelled token.
             if (!committed)
-                await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={oldMtu} store=active", CancellationToken.None, true);
+                await TrySetActiveMtuAsync(mtuInterfaceIndex, name, oldMtu, CancellationToken.None);
         }
         InvalidateAdaptiveScanCache();
         return oldMtu;
+    }
+
+    private static uint Ipv4InterfaceIndex(NetworkInterface nic)
+    {
+        try { return (uint)(nic.GetIPProperties().GetIPv4Properties()?.Index ?? 0); }
+        catch { return 0; }
+    }
+
+    private static async Task<bool> TrySetActiveMtuAsync(uint interfaceIndex, string name, int mtu, CancellationToken token)
+    {
+        await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=active", token, true);
+        return await ActiveMtuReachedAsync(interfaceIndex, mtu, token);
+    }
+
+    private static bool ActiveMtuMatches(uint interfaceIndex, int mtu) =>
+        interfaceIndex != 0 && RustNativeCore.TryGetInterfaceMtu(interfaceIndex, 2, out uint readback) && readback == (uint)mtu;
+
+    private static async Task<bool> ActiveMtuReachedAsync(uint interfaceIndex, int mtu, CancellationToken token)
+    {
+        // Bez indexu není co číst – chovej se jako dosud a nech zápis projít bez ověření.
+        if (interfaceIndex == 0 || ActiveMtuMatches(interfaceIndex, mtu)) return true;
+        foreach (int delay in new[]{80, 180, 350})
+        {
+            await Task.Delay(delay, token).ConfigureAwait(false);
+            if (ActiveMtuMatches(interfaceIndex, mtu)) return true;
+        }
+        return false;
+    }
+
+    private static async Task<bool> ProbeDfMtuAsync(string host, int mtu, CancellationToken token)
+    {
+        if (RustNativeCore.IsAvailable && mtu is >= 576 and <= 1500 &&
+            System.Net.IPAddress.TryParse(host, out var ip) &&
+            ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            uint destination = BitConverter.ToUInt32(ip.GetAddressBytes());
+            ushort payload = checked((ushort)(mtu - 28));
+            bool native = false;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                bool? verdict = await DfEchoAsync(destination, payload, token);
+                if (!verdict.HasValue)
+                    break;
+                native = true;
+                if (verdict.Value)
+                    return true;
+            }
+            if (native)
+                return false;
+        }
+        return await PingDfAsync(host, mtu, token);
+    }
+
+    private static async Task<bool?> DfEchoAsync(uint destination, ushort payload, CancellationToken token)
+    {
+        try
+        {
+            return await Task.Run(
+                () => RustNativeCore.TryIpv4DfEcho(destination, payload, 1200, out bool success) ? success : (bool?)null,
+                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3), token).ConfigureAwait(false);
+        }
+        catch (TimeoutException) { return null; }
     }
 }

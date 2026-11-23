@@ -1,5 +1,39 @@
 # Changelog
 
+## 17.79.0
+
+- Síťová část Modernizátoru (`OptimizeNetworkAsync`) už nespouští `ping.exe`.
+  DF zjištění používá již vydaný nativní export `spanky_try_ipv4_df_echo`
+  (`IcmpSendEcho` s `IP_FLAG_DF`); nástroj zůstává jako fallback, když jádro
+  nedá verdikt. Rozhodování dosud záviselo na textu výstupu
+  (`Output.Contains("TTL=")`), což je citlivé na jazyk systému – to teď mizí.
+- Změřeno idempotentním během, bez jakékoli změny MTU (žádná vyšší hodnota
+  se nezapisovala): shoda verdiktů 8/8 (1.1.1.1 s payloady 1 444, 1 460, 1 464,
+  1 472 a TEST-NET cíl bez odpovědi), nástroj 1 026 ms na jedno zjištění,
+  jádro 4 ms při úspěchu a 1 ms při DF zamítnutí; při absenci odpovědi
+  2 000 ms proti 2 900 ms. Cyklus tak místo šesti spouštění procesu
+  (celkem 6,2 s) nepoužije žádné.
+- Zápis aktivního MTU zůstává na `netsh … store=active`, ale přestal být
+  nedočtený: po zápisu musí cílovou hodnotu potvrdit read-back
+  `spanky_try_get_interface_mtus` (s prodlevami 80, 180 a 350 ms). Dosud se
+  výsledek zápisu ignoroval – pokud netsh selhal, smyčka stejně zkoušela MTU,
+  které nikdy nenastaveno bylo, a mohla ho zapsat jako persistentní. Pokud
+  read-back nesedí, kandidát se přeskočí a nic se nepotvrdí; to je stejný
+  verdikt jako DF zjištění, protože obojí omezuje tentýž efektivní MTU
+  rozhraní.
+- Zjištění, které brání dalšímu portu zápisu: `spanky_try_set_interface_mtu`
+  pro AF_INET selže i zvýšeně a se všemi třemi způsoby identifikace
+  (řádek po Get, jen Index, jen Luid) s návratovým kódem 87 =
+  ERROR_INVALID_PARAMETER; pro AF_INET6 týž import projde. Příčina změřena:
+  `GetIpInterfaceEntry` vyplní u IPv4 `SitePrefixLength=64` a
+  `SetIpInterfaceEntry` u IPv4 hodnoty nad 32 odmítá, takže round-trip celého
+  řádku vždy padne. Důsledek: `MtuOptimizerService.ApplyAsync` teď končí
+  na IPv4 větvi hláškou „NativeCore MTU update failed“. Oprava by zapsala
+  `SitePrefixLength=0`, což už není idempotentní zápis (legacy pole,
+  RFC 3519 je mrtvý), proto ji bez pokynu nedělám a Modernizátor zůstává
+  u netsh.
+- Cílené ověření: CoreTests 116/116, QualityTests 43/43, appka i Core bez chyb.
+
 ## 17.78.0
 
 - Zpřesnění opravy bliknutí z 17.77.0: ochranné porovnání drželo jen naposledy
