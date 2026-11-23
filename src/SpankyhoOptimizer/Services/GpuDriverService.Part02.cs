@@ -393,7 +393,9 @@ public static partial class GpuDriverService
     public static async Task<DriverReleaseInfo?> ResolveExostenzaDownloadAsync(DriverReleaseInfo release, CancellationToken token = default)
     {
         string html = await Http.GetStringAsync(release.DetailsUrl, token);
-        var ids = Regex.Matches(html, @"drive\.google\.com/file/d/([A-Za-z0-9_-]+)", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).Distinct().ToArray();
+        IReadOnlyList<string> ids = RustNativeCore.TryReadGoogleDriveFileIds(html, out IReadOnlyList<string> nativeIds)
+            ? nativeIds
+            : Regex.Matches(html, @"drive\.google\.com/file/d/([A-Za-z0-9_-]+)", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value).Distinct().ToArray();
         foreach (string id in ids)
         {
             string direct = "https://drive.usercontent.google.com/download?id=" + id + "&export=download&confirm=t";

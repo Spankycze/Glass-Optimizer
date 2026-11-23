@@ -163,6 +163,7 @@ public static partial class CatalogService
             TweakFactory.Command("sys.hypervisor", "system", "Virtualizace", "Microsoft Hypervisor vypnutý", "bcdedit hypervisorlaunchtype Off.", async delegate(CancellationToken ct)
         {
             string output = await BcdEditStateService.GetCurrentForUiAsync(ct).ConfigureAwait(false);
+            if (RustNativeCore.TryReadBcdHypervisorOff(output, out bool nativeOff)) return nativeOff;
             return Regex.IsMatch(output, @"(?im)^\s*hypervisorlaunchtype\s+Off\s*$");
         }, async delegate(bool on, CancellationToken ct)
         {

@@ -425,6 +425,23 @@ public static partial class RustNativeCore
     private static extern nint spanky_parse_winget_upgrade_rows_utf8(
         string text, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_read_bcd_hypervisor_off(string text);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_read_bcd_timer_override(string text);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_read_ipv6_transition_disabled(string text);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_google_drive_file_ids_utf8(
+        string html, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_cpu_architecture_utf8(
+        string cpu, string vendor, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
 
@@ -6307,6 +6324,96 @@ public static partial class RustNativeCore
             }
             items = rows;
             return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The rule these read is a constant; only the text it is asked of arrives at
+    // run time, and the text is already in the caller's hand. The native answer
+    // is therefore either exactly what the managed pattern would have said or no
+    // answer at all, which happens when a character class or a line terminator
+    // could be read differently by the two engines - then the caller keeps its
+    // own pattern and the verdict stays written where it is used.
+    private const uint ToolOutputVerdictAbi = 0x000D3600;
+
+    private static int _googleDriveIdsHint = 4 * 1024;
+    private static int _cpuArchitectureHint = 64;
+
+    internal static bool TryReadBcdHypervisorOff(string? text, out bool off)
+        => ReadToolVerdict(ToolOutputVerdictAbi, text, spanky_read_bcd_hypervisor_off, out off);
+
+    internal static bool TryReadBcdTimerOverride(string? text, out bool overridden)
+        => ReadToolVerdict(ToolOutputVerdictAbi, text, spanky_read_bcd_timer_override, out overridden);
+
+    internal static bool TryReadIpv6TransitionDisabled(string? text, out bool disabled)
+        => ReadToolVerdict(ToolOutputVerdictAbi, text, spanky_read_ipv6_transition_disabled, out disabled);
+
+    private static bool ReadToolVerdict(
+        uint requiredVersion, string? text, Func<string, int> ask, out bool answer)
+    {
+        answer = false;
+        if (!IsAvailable || Version < requiredVersion || text is null || text.Contains('\0'))
+            return false;
+        try
+        {
+            int verdict = ask(text);
+            if (verdict < 0) return false;
+            answer = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// One Google Drive file identifier per row, in the order the page links
+    /// them - the order the download loop tries them in.
+    internal static bool TryReadGoogleDriveFileIds(string? html, out IReadOnlyList<string> ids)
+    {
+        ids = Array.Empty<string>();
+        if (!IsAvailable || Version < ToolOutputVerdictAbi || html is null || html.Contains('\0'))
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_google_drive_file_ids_utf8(
+                        html, buffer, capacity),
+                    ref _googleDriveIdsHint, 4 * 1024 * 1024, out byte[] bytes))
+                return false;
+            string payload = Encoding.UTF8.GetString(bytes);
+            if (payload.Length == 0) return true;
+            if (!payload.EndsWith('\n')) return false;
+            var rows = new List<string>();
+            foreach (string row in payload.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (row.Contains('\t')) return false;
+                rows.Add(row);
+            }
+            ids = rows;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryDetectCpuArchitecture(
+        string? cpu, string? vendor, out string architecture)
+    {
+        architecture = string.Empty;
+        if (!IsAvailable || Version < ToolOutputVerdictAbi ||
+            cpu is null || vendor is null || cpu.Contains('\0') || vendor.Contains('\0'))
+            return false;
+        try
+        {
+            if (TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_cpu_architecture_utf8(
+                        cpu, vendor, buffer, capacity),
+                    ref _cpuArchitectureHint, 256, out byte[] bytes))
+                architecture = Encoding.UTF8.GetString(bytes);
+            return !string.IsNullOrEmpty(architecture);
         }
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }

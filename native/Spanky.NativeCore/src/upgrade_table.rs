@@ -14,13 +14,13 @@
 /// Characters `char.IsWhiteSpace` accepts, and therefore the ones `Trim`
 /// removes. Measured from the runtime rather than copied from a table: U+200B
 /// is deliberately absent, U+0085 and U+00A0 are deliberately present.
-const WHITESPACE: [u16; 25] = [
+pub(crate) const WHITESPACE: [u16; 25] = [
     0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680, 0x2000, 0x2001, 0x2002,
     0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F,
     0x3000,
 ];
 
-fn is_space(unit: u16) -> bool {
+pub(crate) fn is_space(unit: u16) -> bool {
     WHITESPACE.contains(&unit)
 }
 
@@ -52,7 +52,7 @@ fn is_blank(units: &[u16]) -> bool {
 /// case is a sequence (`ß`, the ligatures) also keeps its value, which is the
 /// managed behaviour and the reason a needle can never appear through
 /// expansion alone.
-fn fold_unit(unit: u16) -> u16 {
+pub(crate) fn fold_unit(unit: u16) -> u16 {
     if (0xD800..=0xDFFF).contains(&unit) {
         return unit;
     }

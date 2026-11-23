@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.93.0
+
+- Pět rozhodnutí, která už text držela v ruce, počítá jádro: `bcdedit`
+  `hypervisorlaunchtype Off`, BCD override časování (`disabledynamictick`,
+  `useplatformclock`), stav přechodových rozhraní IPv6 z `netsh`, label
+  architektury CPU z názvu procesoru a identifikátory souborů na Googlu, které
+  stránku nabízejí. Řetězec se nepřepisuje přes proces ani přes FFI dvakrát –
+  volající mu už dál jen položí otázku.
+- Otázka je konstanta, proto pravidlo přestěhovalo k čtenáři, který text
+  vyrobil, místo vzorce kompilovaného na místě volání. Nativní odpověď může
+  buď říct totéž co `Regex`, nebo se odmlčet; třetí možnost je vyloučená.
+- Parita měřená, ne odhadovaná: 948 597 srovnání obou algoritmů v 15
+  vyčerpávajících auditech (65 535 jednotek na audit) plus 166 výrobních tvarů,
+  0 rozdílů. Audity pokrývají mezeru kolem hodnoty, zakončení řádku, pozici ve
+  slově s ignorovaným velikem, pozici číslice, mezeru u přechodového slova a
+  třídu znaku identifikátoru.
+- Odmlčování má jen čtyři důvody, všechny zdokumentované: osamocený `CR`,
+  U+0085, U+2028 a U+2029 (kotvy `^`/`$` jsme neměřili), jednotka, jejíž horní
+  a dolní model se rozcházejí (`İ`, `ı`, `ſ`, kelvinské `K`, surrogáty), číslice
+  mimo ASCII (`²`, `½`, arabské, dévanágarí a dalších ~725 jednotek) a
+  vnořená NUL. Čeština v `netsh` výstupu (`Zakázáno`, `Vypnuto`) odmlčení
+  nepotřebuje – jednotkový fold ji pokryje, ověřeno auditem.
+- ABI `0x000D3600`, crate `13.13.0`. Read-back `bcdedit /deletevalue` a
+  ochranná pravidla zůstávají čitelná v managed volajícím.
+
 ## 17.92.0
 
 - Čtyři rozhodnutí, která už text držela v ruce, počítá jádro: popisek AC

@@ -115,6 +115,8 @@ public static partial class PerformanceProfilesService
 
     private static string DetectCpuArchitecture(string cpu, string vendor)
     {
+        if (RustNativeCore.TryDetectCpuArchitecture(cpu, vendor, out string nativeArchitecture))
+            return nativeArchitecture;
         if (vendor == "AMD")
         {
             if (Regex.IsMatch(cpu, @"Ryzen\s+(7|9|5|3)\s+[789]\d{3}", RegexOptions.IgnoreCase) ||

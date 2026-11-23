@@ -34,9 +34,13 @@ mod recommended;
 mod reg_values;
 mod shell_text;
 mod tasks;
+mod tool_output;
 mod upgrade_table;
 mod ver_info;
 mod wmi_events;
+
+/// Tool output is a few kilobytes; this bound only stops a runaway pointer.
+const TOOL_OUTPUT_LIMIT: usize = 1_048_575;
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -1303,7 +1307,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3500
+    0x000D3600
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7170,6 +7174,115 @@ pub unsafe extern "C" fn spanky_parse_winget_upgrade_rows_utf8(
     };
     match upgrade_table::rows(&units) {
         Some(rows) => write_text(&rows, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Answers the `bcdedit` question the `sys.hypervisor` tweak asks: is the
+/// hypervisor launch type switched off on a line of its own.
+///
+/// `1` is off, `0` is not off, and `-1` is no verdict - the text is missing,
+/// too long to be tool output, or carries a character the two regular
+/// expression engines could read differently, in which case the caller keeps
+/// its own rule.
+///
+/// # Safety
+/// `text` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_bcd_hypervisor_off(text: *const u16) -> i32 {
+    let Some(units) = read_bounded_utf16_units(text, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(tool_output::hypervisor_launch_off(&units))
+}
+
+/// Answers the repair-diagnostics question about a BCD timer override: the
+/// dynamic-tick line switched on, or the platform-clock line carrying any of
+/// its four values.
+///
+/// # Safety
+/// `text` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_bcd_timer_override(text: *const u16) -> i32 {
+    let Some(units) = read_bounded_utf16_units(text, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(tool_output::bcd_timer_override(&units))
+}
+
+/// Answers the `netsh` question about an IPv6 transition or privacy component
+/// having been disabled on the same line it names itself.
+///
+/// # Safety
+/// `text` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_ipv6_transition_disabled(text: *const u16) -> i32 {
+    let Some(units) = read_bounded_utf16_units(text, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(tool_output::ipv6_transition_disabled(&units))
+}
+
+/// Reads the Google Drive file identifiers a Guru3D thread links, as one
+/// identifier per newline-terminated UTF-8 row.
+///
+/// An empty answer is the verdict "this page links no Drive file", which is
+/// what the managed scan answers for a page without the link prefix.
+///
+/// # Safety
+/// `html` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_google_drive_file_ids_utf8(
+    html: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(html, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    match tool_output::google_drive_file_ids(&units) {
+        Some(rows) => write_text(&rows, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Names the CPU architecture the way the profile table shows it, as
+/// NUL-terminated UTF-8, out of the processor name and the vendor string WMI
+/// reported.
+///
+/// `-1` means no verdict and the caller keeps its own rule: a missing or
+/// oversized text, or one whose character classes the two engines could answer
+/// differently.
+///
+/// # Safety
+/// `cpu` and `vendor` must point to readable NUL-terminated UTF-16, and
+/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_cpu_architecture_utf8(
+    cpu: *const u16,
+    vendor: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(cpu) = read_bounded_utf16_units(cpu, 4_095) else {
+        return -1;
+    };
+    let Some(vendor) = read_bounded_utf16_units(vendor, 255) else {
+        return -1;
+    };
+    match tool_output::cpu_architecture(&cpu, &vendor) {
+        Some(label) => write_text(label, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Turns a yes/no rule into the verdict the ABI answers with, keeping the
+/// absence of a verdict distinct from a `0`.
+fn verdict(answer: Option<bool>) -> i32 {
+    match answer {
+        Some(true) => 1,
+        Some(false) => 0,
         None => -1,
     }
 }
