@@ -1,26 +1,31 @@
-## 17.82.0 - 23. 11. 2026, Dávka 78: IPv4 MTU se nativně zapíše (vydáno jako 17.81.0)
+## 17.83.0 - 23. 11. 2026, Dávka 79: RuntimeHost publish v bráně bez zbytečného selhání (vydáno jako 17.82.0)
 
-- `spanky_try_set_interface_mtu` pro IPv4 dosud padal pokaždé:
-  `GetIpInterfaceEntry` vrací mrtvé legacy pole `SitePrefixLength` jako 64 a
-  `SetIpInterfaceEntry` hodnotu nad 32 odmítá chybou 87, takže přečtený řádek
-  šel zapsat zpět jen u IPv6. Při zápisu pro AF_INET se nyní posílá nula –
-  dokumentovaná hodnota pro toto nepodporované pole.
-- Důkaz zvýšenou idempotentní sondou `devtools/probe-mtu-set-native-fix.ps1`
-  (zapisuje MTU, který rozhraní už má): Ethernet index 9, IPv4 `set_rc=1`,
-  1492 před i po zápisu, read-back týmž API sedí; IPv6 `set_rc=1`, 1488.
-  Před opravou `set_rc=0` s chybou 87. Jediný trvalý vedlejší efekt je
-  `SitePrefixLength` 64 -> 0, aktivní MTU se nezměnilo.
-- Změna uvnitř existujícího exportu: podpis ani ABI (`0x000D2F00`) se nemění,
-  přeložené jádro ano – `Spanky.NativeCore.dll` 667 648 B, SHA256
-  `12841E90…CD5E` (dříve `7473440E…21C5`), commit `642d200`.
-  `cargo fast-check` i `cargo clippy --all-targets` čisté.
-- Vydáno a nainstalováno jako **17.81.0**: brána 141,21 s, instalátor SHA
-  `F2201519…FE039`, 46,93 MB, EXE `17.81.0.0`, HKLM `17.81.0`, DLL v
-  Program Files shodná se zdrojovou. CoreTests 116/116 (v bráně 24),
-  QualityTests 43/43.
-- Pomůcka: `MSB3030` při publish RuntimeHostu ošetřuje `RELEASE_HOST_SAFE_RETRY`
-  a brána běží dál; gate log vždy mimo `artifacts/`, verdikt z
+- Rychlá cesta `-p:BuildProjectReferences=false` dosud vždy spadla na `MSB3030`:
+  MSBuild vyhodnotí odkaz na projekt Core na
+  `BaseOutputPath\Release\<tfm>\SpankyhoOptimizer.Core.dll`, kterou izolované
+  publikování hosta nikdy nevytvořilo, a `RELEASE_HOST_SAFE_RETRY` pak
+  překompiloval celý Core podruhé.
+- Brána nyní do této přesné cesty nakopíruje čerstvě vyprodukované Core
+  (`RELEASE_HOST_CORE_SEEDED bytes=…`). Verzi potvrzuje existující kontrola
+  FileVersion, výsledek hlídá hash artefaktů a opakování zůstává pojistkou.
+- Měřeno odděleně se stejnými argumenty i přesměrovaným obj: bez seedu
+  `exit=1` / 2 051 ms, se seedem `exit=0` / 666 ms. V bráně
+  `RELEASE_HOST_PUBLISH_MS 3966 -> 846`. Chování aplikace se nemění.
+- Vydáno a nainstalováno jako **17.82.0** (commit `64e2116`): brána 142,65 s,
+  instalátor SHA `36E1FAE4…D4BE`, EXE i RuntimeHost `17.82.0.0`, HKLM
+  `17.82.0`, DLL `12841E90…CD5E` beze změny. CoreTests 116/116,
+  QualityTests 43/43. Pomůcka: gate log vždy mimo `artifacts/`, verdikt z
   `LAST_RELEASE_CHECKPOINT.json`.
+
+## Dávka 78 (17.81.0) – zkráceně
+
+- `spanky_try_set_interface_mtu` pro IPv4 padal vždy: `GetIpInterfaceEntry`
+  vrací mrtvé legacy `SitePrefixLength=64` a `SetIpInterfaceEntry` hodnotu nad
+  32 odmítá chybou 87. Při zápisu pro AF_INET se posílá nula. Idempotentní
+  sonda `devtools/probe-mtu-set-native-fix.ps1`: IPv4 `set_rc=1`, 1492 před i
+  po zápisu, read-back týmž API; IPv6 `set_rc=1`, 1488. ABI i podpis neměněny,
+  přeložené jádro ano – `12841E90…CD5E` / 667 648 B, commit `642d200`.
+  Brána 141,21 s, SHA `F2201519…FE039`, EXE `17.81.0.0`.
 
 ## Dávka 77 (17.80.0) – zkráceně
 
@@ -46,13 +51,12 @@
 
 ## Dávka 75 (bez vydání) – zkráceně
 
-- Kandidáty jen z produkčních časů, všechny změřeny: firewall late-bound COM
-  0,79 ms/čtení při cache 20 s, `winget --version` 121,8 ms proti
-  `Get-AppxPackage Microsoft.DesktopAppInstaller` 128,9 ms s lišícím se stringem,
-  `netsh int tcp show global` 70,0 ms kde text je produkt,
-  `LianLiSlInfinityService` řídí `Thread.Sleep(120)` na kanál. Memory je
-  nativní, zbylé WMI jsou jen metody (mutace); powercfg, schtasks, `wevtutil el`,
-  `flushdns`, snapshot adaptérů i registry point-reads už jsou native-first.
+- Zbylí read kandidáti změřeni a uzavřeni: firewall late-bound COM 0,79 ms/čtení
+  při cache 20 s, `winget --version` 121,8 ms proti `Get-AppxPackage` 128,9 ms
+  s lišícím se stringem, `netsh int tcp show global` 70,0 ms kde text je
+  produkt, LianLi `Thread.Sleep(120)` na kanál. Zbylá WMI jsou jen metody
+  (mutace); powercfg, schtasks, `wevtutil el`, `flushdns`, snapshot adaptérů i
+  registry point-reads už jsou native-first.
 
 ## Dávky 72-74 (17.76.0-17.78.0) – zkráceně
 
@@ -79,11 +83,10 @@
 - IPv4 zápis MTU je funkční; důkaz je idempotentní zápis tuté hodnoty, tedy
   skutečná změna MTU na živém rozhraní (a rollback v `finally`) zatím spuštěn
   nebyl.
-- Port read strany je měřeně uzavřen; mimo Debloater/GTweak, který jde pořadím
-  úplně nakonec, nezůstává kandidát na přenos do Rustu. Debloater opatrně:
+- Port read strany je měřeně uzavřen; memoizace foldu (17.80.0) i IPv4 zápis
+  MTU (17.81.0) jsou hotové, takže mimo Debloater/GTweak – který jde pořadím
+  úplně nakonec – nezůstává kandidát na přenos do Rustu. Debloater opatrně:
   strážné brány, čtecí cesty a ochranná omezení zůstanou, žádné živé odinstalace.
-- Memoizace foldu ve filtru Debloateru je hotová (17.80.0); mimo ni zbývá u
-  Debloateru už jen jeho vlastní funkce, která jde pořadím úplně nakonec.
 - Vizuální potvrzení bliknutí z 17.77.0 dluží uživatel; na dálko se změřit nedá
   (`--smoke` okno je off-screen, `PrintWindow` na WinUI DirectComposition selhává).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal“ 91× a

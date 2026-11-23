@@ -1,32 +1,33 @@
 # Next chat handoff
 
-## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` v 08:30)
+## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` v 08:43)
 
-- Source `17.82.0`, VerifiedRelease `17.81.0`, Installed `17.81.0.0`.
+- Source `17.83.0`, VerifiedRelease `17.82.0`, Installed `17.82.0.0`.
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
   46,93 MB, SHA256
-  `F2201519E165D53AEE6D5690C00AEF1E7C3280B3DCDC41AB615B963777BFE039`,
-  HKLM `DisplayVersion=17.81.0`, EXE `17.81.0.0`.
+  `36E1FAE44F047C06EDCACD04B068C8D46EF62CF85D8A557727E1344A2783D4BE`,
+  HKLM `DisplayVersion=17.82.0`, EXE i RuntimeHost `17.82.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
   `12841E90554DF3CA48F7591D7AC8FF12B1D9066DC61AC06CC2EFCFFECDB9CD5E`,
   667 648 B, stejné v `src/SpankyhoOptimizer/Native` i v
-  `C:\Program Files\Spankyho Optimizer` (dávka 78 měnila Rust; předtím
-  `7473440E…21C5`). Runtime ABI `0x000D2F00`, `RuntimePolicyAbi` `0x000D1900`,
-  crate 13.9.0.
-- Commity: `642d200` (dávka 78), `0ae0184` (77), `fe989dd` (76),
-  `9435015` (75), `8c3d8a6`+`51c5dff` (74).
+  `C:\Program Files\Spankyho Optimizer` (dávka 78 měnila Rust, 79 jen nástroje).
+  Runtime ABI `0x000D2F00`, `RuntimePolicyAbi` `0x000D1900`, crate 13.9.0.
+- Commity: `64e2116` (dávka 79), `642d200` (78), `0ae0184` (77),
+  `fe989dd` (76), `9435015` (75).
 
-## Dávka 78 (vydáno jako 17.81.0) – IPv4 MTU se nativně zapíše
+## Dávka 79 (vydáno jako 17.82.0) – RuntimeHost publish bez zbytečného selhání
 
-- `spanky_try_set_interface_mtu` pro AF_INET dosud selhal vždy:
-  `GetIpInterfaceEntry` vrací mrtvé legacy pole `SitePrefixLength` jako 64 a
-  `SetIpInterfaceEntry` hodnotu nad 32 odmítá chybou 87. Při zápisu se pro
-  IPv4 posílá nula, což je dokumentovaná hodnota nepodporovaného pole.
-- Důkaz zvýšenou idempotentní sondou `devtools/probe-mtu-set-native-fix.ps1`:
-  Ethernet index 9, IPv4 `set_rc=1`, 1492 před i po, read-back týmž API;
-  IPv6 `set_rc=1`, 1488. Před opravou `set_rc=0` / chyba 87.
-- ABI i podpis exportu neměněné, DLL přeložené znovu a commitnuté. Brána
-  141,21 s, CoreTests 116/116 (24 v bráně), QualityTests 43/43.
+- Rychlá cesta `-p:BuildProjectReferences=false` v bráně vždy spadla na
+  `MSB3030`: MSBuild vyhodnotí projektový odkaz na Core jako
+  `BaseOutputPath\Release\<tfm>\SpankyhoOptimizer.Core.dll`, kterou izolované
+  publikování hosta nevytvořilo; `RELEASE_HOST_SAFE_RETRY` pak podruhé
+  přeložil celý Core.
+- Brána nyní tamtéž nakopíruje čerstvě vyprodukované Core
+  (`RELEASE_HOST_CORE_SEEDED`). FileVersion kontrola nad tím a hash artefaktů
+  pod tím zůstávají, opakování je jen pojistka.
+- Měřeno: bez seedu `exit=1` / 2 051 ms, se seedem `exit=0` / 666 ms;
+  `RELEASE_HOST_PUBLISH_MS 3966 -> 846`. Změna je jen v sestavovací cestě.
+- Brána 142,65 s, CoreTests 116/116, QualityTests 43/43, DLL beze změny.
 
 ## Další krok
 
@@ -53,12 +54,10 @@
 - Odstranění logovací věty bez složených závorek pod `if` změní sémantiku – `if`
   si vezme následující příkaz; kompilátor nevaruje a chytila to jen smoke.
 - Pozadí třídy okna (ne obsah `Gridu`) rozhoduje bliknutí před prvním XAML
-  vykreslením a `hbrBackground` je sdílená pro všechna okna – idempotence se
-  testuje nad hodnotou třídy, ne nad handlem. Stejných řádků v logu je víc, aniž
-  by se v jednom procesu opakovaly: `LogService` zapisuje bez PID.
-- Brána maže `artifacts/`, tudíž `> soubor` ani `| tee` do něj ztratí celý log;
-  logovat mimo `artifacts` (např. `%TEMP%`). Verdikt je v
-  `.ai-state/LAST_RELEASE_CHECKPOINT.json` (`outcome=OK`, `builtVersion`),
+  vykreslením; `hbrBackground` je sdílená pro všechna okna, takže idempotence
+  se testuje nad hodnotou třídy, ne nad handlem (`LogService` píše bez PID).
+- Brána maže `artifacts/` ⇒ log mimo něj (např. `%TEMP%`); verdikt je v
+  `.ai-state/LAST_RELEASE_CHECKPOINT.json` (`outcome`, `builtVersion`),
   `RELEASE_OK` a `RELEASE_PERF_HISTORY_OK … totalMs=` jen ve stdoutu.
 - `MIB_IPINTERFACE_ROW` má jen `NlMtu` (≡ sloupec MTU v `netsh … show
   subinterfaces`), kdežto .NET `IPv4InterfaceProperties.Mtu` vrací link MTU
@@ -68,13 +67,14 @@
 - `powershell.exe -Command "… $_ …"` volaný z Bashu: dvojkové uvozovky rozepíšou
   `$_` na `extglob.`; celý argument dat do jednoduchých uvozovek. Stejně tak
   vnořené `\"…\"` v `-Command` rozbijí interpretaci – raději dočasný `.ps1`.
-- Důkaz mutace nemusí měnit nastavení: sonda přečte cílovou hodnotu a zapíše
-  tutouž (idempotentní zápis). Tady to ale samo nestačilo – řádek musí projít
-  validací `SetIpInterfaceEntry`, proto se legacy `SitePrefixLength` zapsal na 0
-  (ne-idempotentní zásah, schválený uživatelem).
-- `MSB3030` při publish RuntimeHostu v bráně není selhání:
-  `RELEASE_HOST_SAFE_RETRY` dostaví project references a brána dokončí;
-  verdikt počítá z `RELEASE_OK` a `LAST_RELEASE_CHECKPOINT.json`.
+- Důkaz mutace nemusí měnit nastavení: sonda přečte a zapíše tutouž hodnotu.
+  Tady to nestačilo – řádek musí projít validací `SetIpInterfaceEntry`, proto
+  se legacy `SitePrefixLength` zapsal na 0 (zásah schválený uživatelem).
+- `MSB3030` při publish RuntimeHostu v bráně nebyl selhání release –
+  `RELEASE_HOST_SAFE_RETRY` ho zachytil – ale každou bránu stál zbytečný
+  překlad Core. Příčina: i s `-p:BuildProjectReferences=false` se projektový
+  odkaz vyhodnotí na `BaseOutputPath\Release\<tfm>\…Core.dll`; řešení je tam
+  nakopírovat vyprodukované Core (dávka 79).
 
 ## Neměnit
 
