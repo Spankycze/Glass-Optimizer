@@ -1,27 +1,36 @@
-## 17.87.0 - 23. 11. 2026, Dávka 83: vymazání Event Logu je jedno EvtClearLog (vydáno jako 17.86.0)
+## 17.88.0 - 23. 11. 2026, Dávka 84: komprese NTFS je nativní průchod (vydáno jako 17.87.0)
 
-- Dávka 66 převedla výčet kanálů, ale mazání zůstával jeden `wevtutil.exe cl`
-  na kanál – úklid proto stál stovky procesů. Byl to poslední větší spravovaný
-  subprocess-loop v produkční cestě.
-- `wevtutil cl` bez `/bu:` je jediné `EvtClearLog(None, channel, NULL, 0)`.
-  Nový export `spanky_clear_event_log` vrací Win32 verdikt jako číslo;
-  `-1` = „neodpověděl jsem“ (prázdné jméno, NUL, >255 jednotek) → wrapper
-  vrací `false` a fallback na nástroj zůstává, nikdy se nepočítá jako vymazáno.
-- Sonda `devtools/probe-event-log-clear-native.ps1` nad 317 kanály s
-  `RecordCount = 0` (sweep nemá co zničit), obě cesty nad týmž seznamem:
-  **0 rozdílů ve verdiktu**, 315/315 odmítnutí se **stejným kódem 5** (bez
-  elevace), 2 úspěchy shodně, po sweepu všech 317 stále prázdných. Neexistující
-  kanál 15007 na obou stranách. Čas 150 ms (p50 0,44) proti 4 181 ms
-  (p50 12,89) = **27,94×**, o 317 spuštění procesu méně.
-- Crate 13.9.0, runtime ABI `0x000D3100` (`EventLogClearAbi`), jádro
-  `46305DB3970DC964ABB501E5EEB9AB268182096D4501E8E4649A98392B2AB6BD`, 669 696 B.
-  `cargo fast-check` čistý, `clippy` bez varování, build-fast 35,78 s.
-- Vydáno a nainstalováno jako **17.86.0** (commit `2cf21fa`): brána 136,61 s,
-  instalátor SHA `E1610065…4B346A`, EXE i RuntimeHost `17.86.0.0`, HKLM `17.86.0`,
-  jádro v Program Files stejné jako v `src/.../Native`. CoreTests 116/116,
+- `compact /C|/U /S:"root" /I /Q "root\*"` není dávkové API svazku, ale jeden
+  `FSCTL_SET_COMPRESSION` na položku. Nový export `spanky_set_ntfs_compression`
+  dělá týž průchod bez dětského procesu; vrací řádek `entries / applied /
+  already / skipped / failed / lastError`, `-1` = žádný verdikt → C# ponechá
+  nástroj. `failed` napodobuje `/I`, `skipped` počítá uzly spojení.
+- Parita našla dvě skutečné chyby: sizing dotaz provedl mutaci dvakrát a
+  podruhé lhal `applied=0` (proto pevná kapacita řádku před prvním openem,
+  sizing mód export mutací nemá), a native zkomprimoval uzel spojení, který
+  `compact` nikdy nesáhne. Dále změřeno: `FSCTL_GET_COMPRESSION` je
+  `0x0009C03C` (ne 639044 = chyba 5); `SET` vyžaduje `GENERIC_ALL`,
+  fallback `MAXIMUM_ALLOWED`, kdežto `GET` si vystačí s `GENERIC_READ`.
+- Sonda `devtools/probe-ntfs-compression-native.ps1`, dvojčecí stromy po 421
+  položkách: **0 nevysvětlených rozdílů**, 2 oznámené odchýleniny při délce
+  cesty 260/269 (compact tam přestane), uzel spojení 0/0 a jeho cíl 2/2, ReadOnly 2081/2081,
+  zrušení `-1` se 21 navštívenými a 0 změněnými stavy, pět odmítnutých kořenů
+  `-1`, idempotence `applied=0 already=420 skipped=1`. Čas 1,32× a 1,51×
+  komprimace, 1,18× a 1,17× dekomprimace, o jeden proces méně.
+- Crate 13.9.0, runtime ABI `0x000D3200` (`NtfsCompressionAbi`), jádro
+  `EDEF32017FEAF9E37991104698B577BFD74311A4504B238D576189CE03C7E685`, 676 352 B.
+  `rustfmt --check` čistý, `clippy` bez varování, CoreTests 116/116,
   QualityTests 43/43.
+- Vydáno a nainstalováno jako **17.87.0** (commit `fc57413`): brána 149,03 s,
+  instalátor SHA `0088C1A5…40A92D`, EXE i RuntimeHost `17.87.0.0`, HKLM
+  `17.87.0`, jádro v Program Files shodné se `src/.../Native`.
 
-## Dávky 72-82 (17.76.0-17.85.0) – zkráceně
+## Dávky 72-83 (17.76.0-17.86.0) – zkráceně
+
+- 83 / 17.86.0 (`2cf21fa`): mazání kanálů bylo jeden `wevtutil cl` na kanál,
+  nyní jediné `EvtClearLog(None, channel, NULL, 0)`; `-1` = neodpověděl →
+  fallback, nikdy se nepočítá jako vymazané. 317 prázdných kanálů, 0 rozdílů
+  ve verdiktu, 315/315 stejný kód 5, 150 ms proti 4 181 ms = 27,94×.
 
 - 82 / 17.85.0 (`af030b8`): `Package.DisplayName` se maršaluje znovu pro každý
   objekt projekce (36-40 ms teplý, 111-131 ms studený nad 81 balíčky). Hodnota
