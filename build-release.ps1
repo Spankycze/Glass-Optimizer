@@ -903,6 +903,22 @@ if($appChanged){
     $hostSkipRefs=$coreRefFresh -and (Test-Path -LiteralPath $hostNugetAssets)
     $hostRefsArg=if($hostSkipRefs){'-p:BuildProjectReferences=false'}else{'-p:BuildProjectReferences=true'}
     Write-Host ('RELEASE_HOST_PROJECT_REFS '+$(if($hostSkipRefs){'skip-verified-core'}else{'build-safe-fallback'}))
+    # BuildProjectReferences=false still resolves the Core project reference to
+    # BaseOutputPath\Release\<tfm>\SpankyhoOptimizer.Core.dll, a path this
+    # isolated publish never created, so the first attempt failed with MSB3030
+    # and the safe retry rebuilt Core from scratch. Seed that exact path with
+    # the freshly published Core bytes; the version check above already proved
+    # them current, and the artifact hash check below still gates the result.
+    if($hostSkipRefs){
+      $hostP2rCore=Join-Path $hostBuildRoot 'Release\net11.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hostP2rCore) | Out-Null
+      Copy-Item -LiteralPath $publishedCore -Destination $hostP2rCore -Force
+      $publishedCorePdb=Join-Path $appCache 'SpankyhoOptimizer.Core.pdb'
+      if(Test-Path -LiteralPath $publishedCorePdb){
+        Copy-Item -LiteralPath $publishedCorePdb -Destination (Join-Path (Split-Path -Parent $hostP2rCore) 'SpankyhoOptimizer.Core.pdb') -Force
+      }
+      Write-Host ('RELEASE_HOST_CORE_SEEDED bytes='+(Get-Item -LiteralPath $hostP2rCore).Length)
+    }
     dotnet publish $runtimeHost -c Release -r win-x64 --self-contained false -m -o $runtimeHostOut --nologo -v:q `
       -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false $hostIsolationArgs $hostRefsArg | Out-Host
     if($LASTEXITCODE -ne 0 -and $hostSkipRefs){

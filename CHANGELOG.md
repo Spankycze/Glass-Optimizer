@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.82.0
+
+- Rychlá cesta publikování RuntimeHostu v bráně dosud vždy selhala na
+  `MSB3030` a brána musela znovu sestavit celý Core. Příčina: i s
+  `-p:BuildProjectReferences=false` MSBuild vyhodnotí odkaz na projekt Core na
+  cestu `BaseOutputPath\Release\<tfm>\SpankyhoOptimizer.Core.dll`, kterou
+  izolované publikování nikdy nevytvořilo.
+- Brána nyní do této přesné cesty nakopíruje Core, které právě vydala, a proto
+  rychlá cesta proběhne napoprvé; `RELEASE_HOST_SAFE_RETRY` zůstává jen
+  pojistkou. Změněna je pouze sestavovací cesta, ne chování aplikace.
+- Změřeno odděleně mimo bránu (stejné argumenty, stejný přesměrovaný obj):
+  bez seedu `exit=1`, 2 051 ms; se seedem `exit=0`, 666 ms, Core ve výstupu
+  4 839 936 B. V bráně to dřív znamenalo jeden zbytečný pokus a navíc celé
+  překompilování Core.
+- Nová značka `RELEASE_HOST_CORE_SEEDED bytes=…` v logu brány.
+
 ## 17.81.0
 
 - Nativní export `spanky_try_set_interface_mtu` dosud pro IPv4 selhal pokaždé:
