@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.80.0
+
+- Filtr v seznamu Debloateru i v dialogu výběru překládal každý řádek bez
+  diakritiky znovu: při každém klávesi se složila tři pole všech stovek řádků.
+  `DebloatSearch.Normalize` nově drží složené texty v memozi, protože složení
+  je čistá funkce textu – žádná invalidace není potřeba a položka platí, dokud
+  platí její text.
+- Změřeno zkompilovanou sondou na výrobním tvaru (300 řádků × 3 pole ×
+  7 dotazů): verdikty 2 100/2 100 bez jediného rozdílu. Původní cesta
+  3,44 ms a 1 648 800 B na sedm kláves, tedy 0,49 ms a 235 543 B na jeden;
+  s memozí 0,52-0,66 ms a 40 B celkem, tedy 0,07-0,09 ms a ~6 B na kláves.
+  To je 5,2-6,7× rychleji a 41 220× méně alokací.
+- Není to přenos do Rustu: práce je skládání řetězců na managed heapu a přes FFI
+  by se jen přidalo kopírování textů. Chování filtru ani veřejné API
+  (`Normalize`, `Contains`) se nezměnily.
+- Cílené ověření: CoreTests 116/116, QualityTests 43/43, bez nových testovacích
+  souborů.
+
 ## 17.79.0
 
 - Síťová část Modernizátoru (`OptimizeNetworkAsync`) už nespouští `ping.exe`.
