@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.90.0
+
+- Detailní inventura Debloateru se počítala ve druhé kopii téže aplikace. Akce
+  `apps` není v `PrivilegedActions`, takže se nežádá o elevaci a dětský proces
+  dědí token rodiče – proces navíc nepřidal žádné právo, jen čas.
+- Měřeno ve výrobních logech týž pas dvakrát: `Installed-app worker inventory
+  logos=True` 599 ms oproti `Installed-app local inventory logos=True` 225 ms,
+  podruhé 507 ms oproti 162 ms. Samotné spuštění procesu a IPC bylo 345–374 ms,
+  tedy 62 % pasu.
+- Nenucený detailní požadavek teď jde cestou, kterou výroba už používala pro
+  vynucené obnovení: čerstvý souhrn balíčků spojí s trvalou mapou ikon. Když
+  mapa nepokryje každý balíček (nově nainstalovaný), fallback udělá týž
+  detailní sken v tomto procesu; `GetViaWorkerAsync` je pryč.
+- Očekávaný výsledek: 599 → 62 ms při pokryté mapě (9,7×), 599 → 225 ms při
+  fallbacku (2,7×). Sken je týž kód jako ten, co dosud běžel v child procese,
+  týž token, týž generační stráž cache; `--debloat-cache-smoke` v bráně
+  kontroluje, že identity cache a počet řádků zůstávají.
+- Procesový worker zůstává tam, kde proces něco nese: privileged mutace
+  (zabití při timeoutu, izolace pádu) a streamované akce.
+
 ## 17.89.0
 
 - Debloater odpovídal na otázku „je ten jeden balíček ještě registrovaný“ tak,

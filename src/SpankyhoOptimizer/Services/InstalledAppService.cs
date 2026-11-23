@@ -250,11 +250,11 @@ public static class InstalledAppService
 
             if (forceRefresh) _inventoryGeneration++;
             int generation = _inventoryGeneration;
+            // The detail scan stays in this process: a worker inherits our token, so a
+            // child would add a process launch without adding any privilege.
             var created = WorkerExecutionContext.IsWorker || !includeLogos
                 ? Task.Run(() => Scan(CancellationToken.None, includeLogos, generation))
-                : forceRefresh
-                    ? RefreshDetailFromFreshSummaryAsync(generation, CancellationToken.None)
-                    : GetViaWorkerAsync(includeLogos, generation, CancellationToken.None);
+                : RefreshDetailFromFreshSummaryAsync(generation, CancellationToken.None);
             if (includeLogos) _detailFlight = created; else _summaryFlight = created;
             _ = created.ContinueWith(t =>
             {
@@ -290,7 +290,7 @@ public static class InstalledAppService
             persistedLogos == null || persistedLogos.Count == 0)
         {
             LogService.Info("debloat", $"DEBLOAT_DETAIL_FAST_FALLBACK reason=no-logo-map summaryMs={summaryMs}");
-            return await GetViaWorkerAsync(includeLogos: true, generation, token).ConfigureAwait(false);
+            return await Task.Run(() => Scan(token, includeLogos: true, generation), token).ConfigureAwait(false);
         }
 
         var detailed = new InstalledAppInfo[summary.Count];
@@ -315,7 +315,7 @@ public static class InstalledAppService
         if (!complete)
         {
             LogService.Info("debloat", $"DEBLOAT_DETAIL_FAST_FALLBACK reason=coverage summaryMs={summaryMs}");
-            return await GetViaWorkerAsync(includeLogos: true, generation, token).ConfigureAwait(false);
+            return await Task.Run(() => Scan(token, includeLogos: true, generation), token).ConfigureAwait(false);
         }
 
         PublishCache(detailed, includeLogos: true, generation);
@@ -337,15 +337,6 @@ public static class InstalledAppService
 
         var detail = await detailFlight.ConfigureAwait(false);
         return detail.Select(x => string.IsNullOrWhiteSpace(x.LogoPath) ? x : x with { LogoPath = null }).ToArray();
-    }
-
-    private static async Task<IReadOnlyList<InstalledAppInfo>> GetViaWorkerAsync(bool includeLogos, int generation, CancellationToken token)
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var result = await WorkerClientService.RunAsync<InstalledAppInfo[]>("apps", includeLogos ? "logos" : null, TimeSpan.FromSeconds(45), token).ConfigureAwait(false);
-        PublishCache(result, includeLogos, generation);
-        LogService.Info("debloat", $"Installed-app worker inventory logos={includeLogos} count={result.Length} ms={sw.ElapsedMilliseconds}");
-        return result;
     }
 
     private static void PublishCache(IReadOnlyList<InstalledAppInfo> result, bool includeLogos, int generation)
