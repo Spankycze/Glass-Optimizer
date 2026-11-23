@@ -20,21 +20,25 @@
   před přechodem, a text přes 1 MB. Pravidlo pak neodpoví a volající zůstane u
   svého vzoru; `int.TryParse` zůstává u volajícího, tedy číslo, které odmítne
   managed, je neznámé i tady.
-- Čas obou algoritmů na týchž tvarech, čtyři soběstačná měření: 0,43–1,17×,
-  tedy 0,38–2,68 µs nativně proti 0,16–1,53 µs managed. Nic se nezrychlilo –
-  port odůvodňuje pokrytí, ne rychlost, a lišení nejvýš 1,5 µs nepoznají cesty,
-  které před otázkou platily spuštění nástroje v řádu milisekund.
+- Čas obou algoritmů na týchž tvarech, osm soběstačných měření: nic se
+  nezrychlilo. Celý rozsah poměrů je 0,40–1,20× a měření se navzájem liší víc
+  než rodiny mezi sebou: `TRIM` 0,58–1,17×, `DisableLastAccess` 0,70–1,70×, stav
+  svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, argument `/setacvalueindex`
+  0,41–0,59×. Absolutní rozdíl je všude 0,1–1,6 µs, tedy pod šumem cest, které
+  před otázkou platily spuštění nástroje v milisekundách – port odůvodňuje
+  pokrytí, ne rychlost.
 - Proč tato pravidla zůstávají krátká, měřeno taky: na 20 480 jednotkách prohrává
-  sken po jednotkách 0,02× a zpevnění řetězce místo jeho zkopírování marshalérem
-  nic nemění (65,12–47,52 µs proti 69,51–48,54 µs). Ten samý rozklad zavřel
-  pátého kandidáta, verzi modulového manifestu: prověřit soubor celý stojí
-  6,5–7,7× víc než kompilovaný vzor, který zastaví na první řádce, takže
-  `PowerShellCenterService` zůstává u vlastního regexu.
+  sken po jednotkách 0,01–0,02× a zpevnění řetězce místo jeho zkopírování
+  marshaléro nic nemění – čtyři měření dávají 1,9–6,5 % tam i zpět. Ten samý
+  rozklad zavřel pátého kandidáta, verzi modulového manifestu: prověřit soubor
+  celý stojí 6,5–7,7× víc než kompilovaný vzor, který zastaví na první řádce,
+  takže `PowerShellCenterService` zůstává u vlastního regexu.
 - `fold_unit` má rychlou cestu pro ASCII a dvě strážní procházky textem se slily
   v jedinou (`fold_and_digit_are_provable`); řádek `/setacvalueindex` se skládá
-  do jednoho bufferu místo čtyř alokací. Obojí je jen šetří práci, kterou
-  pravidlo dělá tak jako tak – test `one_pass_answers_what_the_separate_passes_answered`
-  drží, že slité stráže odpovídají oběm zvlášť.
+  do jednoho bufferu místo čtyř alokací. Obojí jen šetří práci, kterou pravidlo
+  dělá tak jako tak – test `one_pass_answers_what_the_separate_passes_answered`
+  drží, že slité stráže odpovídají oběm zvlášť – a v měření se to neojevilo jako
+  zrychlení, hodnoty zůstaly v témž pásmu.
 - ABI zůstává `0x000D3800`, crate `13.15.0`. Ochranná pravidla a read-back
   zůstávají v managed volajících.
 

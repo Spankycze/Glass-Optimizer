@@ -1,4 +1,4 @@
-## 17.95.0 - 23. 11. 2026, Dávka 93: Hranice slova má tabulku z běhu, zbylá textová pravidla počítá jádro
+## 17.96.0 - 23. 11. 2026, Dávka 93: Hranice slova má tabulku z běhu, zbylá textová pravidla počítá jádro (vydáno jako 17.95.0)
 
 - Pět otázek nad textem, který už volající drží v ruce, přešlo do
   `tool_output.rs`: číslice `NTFS DisableDeleteNotify` (`\b` na obou koncích),
@@ -16,18 +16,24 @@
   jednotkách + 88 výrobních tvarů = **941 418 srovnání, 0 rozdílů**. Odmlčení
   41 656, z toho 0 v ASCII (číslice mimo ASCII, nepárové surrogáty, vnořená NUL
   už před přechodem, text přes 1 MB).
-- Čas, čtyři nezávislá měření: 0,43–1,17×, tedy 0,38–2,68 µs proti 0,16–1,53 µs.
-  **Nic se nezrychlilo** – port je pro pokrytí a lišení < 1,5 µs na cestě, kde
-  volající platí spuštění nástroje v milisekundách. Na 20 480 jednotkách prohrává
-  sken 0,02× a zpevnění řetězce místo kopie marshaléru nic nemění.
+- Čas, osm nezávislých měření: poměry 0,40–1,20× a navzájem se liší víc než
+  rodiny mezi sebou (`TRIM` 0,58–1,17×, `DisableLastAccess` 0,70–1,70×, stav
+  svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, `/setacvalueindex` 0,41–0,59×).
+  **Nic se nezrychlilo** – port je pro pokrytí; absolutní rozdíl 0,1–1,6 µs
+  nepozná cesta, která před otázkou platí spuštění nástroje v milisekundách. Na
+  20 480 jednotkách prohrává sken 0,01–0,02× a zpevnění řetězce místo kopie
+  marshalérem nic nemění (1,9–6,5 % tam i zpět).
 - Zavřeno měřením, ne odhadem: pátý kandidát `ModuleVersion` z `.psd1` manifestu
   zůstává managed regex (6,5–7,7× pomalejší – prověřit soubor celý proti vzoru,
   který zastaví na první řádce). Důvod je zaznamenán u `CleanPowerShellMessage`.
 - Šetří práci, kterou pravidlo dělá tak jako tak: slité stráže
   `fold_and_digit_are_provable` a jeden buffer pro řádek `/setacvalueindex` místo
-  čtyř alokací. Crate `13.15.0`, ABI `0x000D3800` beze změny, místní rebuild DLL
-  `DFFDEBF20E26A82D29DF9A1144CF432D6CBD993D134BB639E5C01853D69C5A92` / 733 184 B.
-  62/62 Rust testů, clippy čistý.
+  čtyř alokací. Crate `13.15.0`, ABI `0x000D3800` beze změny, DLL
+  `DFFDEBF20E26A82D29DF9A1144CF432D6CBD993D134BB639E5C01853D69C5A92` / 733 184 B
+  (shodná v `src/.../Native`, Program Files i v committu). 62/62 Rust testů,
+  clippy čistý. Vydáno a nainstalováno: brána 137,72 s, instalátor SHA
+  `842F2A1FFF38514AD9DA7C8694393700355A5C2BA4790A1A4649B290F427B65C`, EXE
+  `17.95.0.0`, HKLM `17.95.0`, commit `be708cc`, Source `17.96.0`.
   Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
   zabití; reálný čas otevření dluží uživatel. Živý plán ani registry ne, čtyři
   hodnoty `Never` beze změny.

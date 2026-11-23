@@ -2,105 +2,64 @@
 
 ## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.95.0`, VerifiedRelease `17.94.0`, Installed `17.94.0.0`.
+- Source `17.96.0`, VerifiedRelease `17.95.0`, Installed `17.95.0.0`.
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
-  46,97 MB, SHA256 `627D6E4360BD94D7E31F2930C6C8FF156271D191D793B748D1351877D2971150`,
-  HKLM `DisplayVersion=17.94.0`, EXE i RuntimeHost `17.94.0.0`.
+  46,97 MB, SHA256 `842F2A1FFF38514AD9DA7C8694393700355A5C2BA4790A1A4649B290F427B65C`,
+  HKLM `DisplayVersion=17.95.0`, EXE `17.95.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
-  `E44F2BDFF3B8CC4575266DB90A84DE9227342D84C1EB2844DD45F24A1FDCBF92`, 720 384 B
-  (shodné v Program Files i ve `src/SpankyhoOptimizer/Native`), crate 13.14.0,
-  Runtime ABI `0x000D3700`, `RuntimePolicyAbi` `0x000D1900`.
-- Commity: `5cad921` (92), `8ee5461` (91), `dc3773c` (90), `d9b6893` (89).
+  `DFFDEBF20E26A82D29DF9A1144CF432D6CBD993D134BB639E5C01853D69C5A92`, 733 184 B
+  (shodné v Program Files, ve `src/SpankyhoOptimizer/Native` i v committu),
+  crate `13.15.0`, Runtime ABI `0x000D3800`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 93 commit `be708cc`; cizí `RESUME.md` / `.ai-state/RESUME_STATE.json` /
+  `resume-history.jsonl` jsem ponechal nedotčené a nezařadil je do commitu.
+- Brána 137,72 s (`RELEASE_OK`), Rust 62/62, clippy čistý, místní formát jen
+  u mých souborů (`tasks.rs` má předexistující drift, nedotknul jsem se).
 
-## Dávka 92 (vydáno jako 17.94.0) — kodeky textu, který už volající drží
+## Co dávka 93 udělala
 
-- Tři kodeky v jádře: CLIXML zpráva (`PowerShellCenterService`), třída znaku
-  pro název cache balíčku (`GpuDriverService.TrySanitizeSource`), přímý
-  spouštěcí soubor hodnoty `Run` (`StartupManagerService.ExecutableOf`, nové
-  `startup_command.rs` s reálnou `ExpandEnvironmentStringsW`). `clixml.rs`
-  obsahuje kompletní `WebUtility.HtmlDecode` (253 entit z běhové tabulky
-  runtime). Managed `Regex` zůstává fallback; read-back zůstávají managed.
-- Důkaz `devtools/probe-message-codecs-native.ps1`: 1 332 004 srovnání,
-  0 rozdílů (22 auditů × 65 535 jednotek + 253 entit + 57 924 číselných těl).
-- Časem: zpráva 1,89×, spouštěcí příkaz 4,85×, název zdroje a 63 KB zpráva
-  srovnatelné. Dvě čtení fóra s uvolněním ovladače zůstala managed — 63 KB
-  vstup 11,79 proti 612,21 µs (0,02×).
+- Pět otázek nad textem v paměti přešlo do `tool_output.rs`: číslice
+  `NTFS DisableDeleteNotify` (potřebuje `\b`), číslice `DisableLastAccess`,
+  číslice stavu svazku a stavu `8dot3name` z `fsutil`, a tři pole argumentu
+  `/setacvalueindex`. Volající si ponechali `int.TryParse` i managed fallback.
+- `word_class_table.rs` (8 192 B) generuje
+  `devtools/generate-word-class-table.ps1` a oracle je `[regex]'\b='`, ne `\w`.
+  Přes celou BMP se liší právě `U+200C` a `U+200D`; s tabulkou z `\w` padly 4
+  rozdíly. Hlídá to test
+  `the_joiners_are_word_units_although_the_class_is_not`.
+- Parita: 941 418 srovnání, 0 rozdílů (16 auditů × 62 758 jednotek + 88
+  výrobních tvarů). Odmlčení 41 656, z toho 0 v ASCII.
+- Trvalé pravidlo z tohoto měření: port textového pravidla nad stringem, který
+  už volající drží, **nezrychluje** – vyhrávají jen porty, které odstraní
+  spuštění procesu. Pátý kandidát (`ModuleVersion` z `.psd1`) proto zůstal
+  managed regex; důvod je komentář u `PowerShellCenterService.CleanPowerShellMessage`
+  a číslo v CHANGELOGu (6,5–7,7× pomalejší, prověrka celého textu).
+- Měření time-columny: poměry 0,40–1,20× napříč osmi běhy, absolutně
+  0,1–1,6 µs. Na 20 480 jednotkách 0,01–0,02×; pinned ≡ marshalled (1,9–6,5 %).
 
-## Program: WinUI shell + Rust core
+## Další krok (v pořadí, bez nového rozhodnutí)
 
-- Schválený směr: XAML a code-behind `MainWindow*` zůstávají, takže vzhled se
-  nemění ani konstrukčně; veškerá logika pod shellem (Services, stavy,
-  rozhodování, registry/JSON/WAL, I/O a tool-volání) jde do Rustu po
-  ověřitelných dávkách s bránou a instalací.
-- Po rozhodování (89-91) a kodekách (92) následuje orchestrace I/O. Ochranná
-  pravidla (`PrivilegedActions`, `ServiceSafetyService`, `TaskSafetyService`,
-  `IsProtectedPackageName`) zůstávají čitelná v managed volajícím.
-
-## Další krok
-
-- Dávka 93: dodělat zbytek textových kodeků – `ParseUpstreamSource` a jako
-  první vyčerpatelný audit Unicode word class `\b`, bez níž zůstává třída
-  odmítnutá. Pak orchestrace I/O.
-- Co z textových kodeků zbývá: `DnsResolverCatalogService.ParseUpstreamSource`
-  (sémantika `Uri.TryCreate`/`uri.Port`), místa se třídou `\b` (zatím neměřená
-  Unicode word class), JSON v admiss/resolver denících (crate `serde_json`
-  nemá, předpoklad = ruční strict reader).
-- `drivers` a `repair-scan` také běží ve zděděném toku a ušetřily by ~350 ms,
-  ale přišly by o tvrdé zabití child procesu (45 s / 2 min). Nejdřív musí
-  existovat v-process náhrada toho zabití.
-- Mutace a streamované akce zůstávají procesové záměrně – tam izolace pádu a
-  zabití při timeoutu nesou užitek. Debloater je na programu naposledy.
-- Dluží uživatel: reálný čas otevření Debloateru a vizuální potvrzení bliknutí
-  při otevírání/zavírání (17.77.0/17.78.0).
-
-## poučení pro příště
-
-- Sken po jednotkách nenahradí kompilovaný `Regex` na velkém vstupu: .NET má
-  SIMD prefix, Rust smyčka platí ~10 ns na jednotku (63 KB: 11,79 vs 612,21 µs).
-  Ani čistá ABI hranice (strlen + 2×126 KB copy) tam nedá víc než ~0,16× —
-  kandidát se musí měřit, ne odhadovat, a zamítnutí bez sondy je omyl.
-- Rychlá cesta, která je prokazatelně totožná, patří do sdíleného helpera:
-  `fold_unit` řeší ASCII aritmetikou (0x61-0x7A o 0x20), zbytek přes
-  `char::to_uppercase()`; zlevní tím každý ignore-case sken v jádře a identitu
-  potvrdily stejné vyčerpávající audity.
-- Sonda musí napodobit hranici facade, ne jen pravidlo: facade odmítne text s
-  vnořenou NUL dřív, než překročí ABI (řetězec je NUL-ukončený), takže bez
-  stejného guardu hlásí fiktivní rozdíly.
-- Tabulku standardní knihovny se bere ze běžícího runtime, ne z paměti —
-  `HtmlEntities.s_lookupTable` reflective (253 párů, `Dictionary<ulong, char>`,
-  klíč se balí big-endian a jména delší než 8 jednotek dostávají klíč 0).
-- Edit/sed umí překlopit celý CRLF soubor na LF a vyrobit dif 7 383/7 305 řádků
-  (`lib.rs`); po každé takové úpravě `git diff --numstat` a srovnání s
-  `git cat-file blob HEAD:<path>`.
-- Nová ABI brána se musí ověřit z restartované DLL: `spanky_native_version()`
-  zůstalo na `0x000D3500`, i když C# požadovalo `0x000D3600` – port by byl
-  napsaný, změřený a nikdy nepoužitý. Sonda, která volá export přímo (bez
-  brány), to odhalí hned na prvním řádku výstupu.
-- Fail-closed model třídí celé třídy najednou (osamocený `CR`,
-  `U+0085/2028/2029`, jednotky kde se horní a dolní model rozcházejí, Unicode
-  číslice mimo ASCII) a každé odmítnutí ASCII jednotky musí být vysvětlené.
-  Export mutace nemá sizing mód – dotaz bez odpovědi by mutaci přesto vykonal.
-- `build-release.ps1` pouze přes `pwsh` 7, výstup mimo `artifacts/` (maže se),
-  verdikt v `.ai-state/LAST_RELEASE_CHECKPOINT.json`; chybějící `RELEASE_OK`
-  je jediný důkaz, že nic nevyšlo. `Add-Type` má vlastní referenční sadu –
-  v sondě používat běžnou `class`, `-Verb RunAs -Wait -PassThru` nechává
-  `ExitCode` prázdný, install dokazují EXE FileVersion, hash DLL a HKLM.
+1. `DnsResolverCatalogService.ParseUpstreamSource` ×4, `GTweakLocalScriptService`
+   sken `https?://…` a `debloat-repair-log.txt` – u každého nejdřív sonda,
+   jestli nahrazuje proces; regulární výraz nad stringem v paměti se neportuje.
+2. `drivers` a `repair-scan`: než zůstanou ve zděděném toku, potřebují
+   v-process náhradu tvrdého zabití child procesu (45 s resp. 2 min).
+3. Debloater zůstává na deployment API a je poslední; reálný čas otevření
+   a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
+4. Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
+   `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →
+   `build-release.ps1` pod `pwsh` 7 → `--silent-install` přes UAC → EXE/DLL/HKLM
+   → `get-live-project-state.ps1 -AsJson` → řádek 1 WORK_PROGRESS na nové
+   Source číslo → record commit.
 
 ## Neměnit
 
-- Pravidla jsou v `AGENTS.md` (čtyři hodnoty `Never` v
-  `PerformanceProfilesService` i `PowerPlanGuardService.BuildGuardScript`,
-  žádná diagnostická UI, žádné živé zásahy, CoreTests 9 zdrojů / 116 testů,
-  QualityTests 43). Soubory, kterých se netýkat:
-  `Contracts.cs`, `MainWindow.Workloads.cs`,
-  `HardwareTelemetryBridgeService.Snapshot.cs`, `MainWindow.Regression.cs`,
-  `WindowsModernizerService.Part03.cs`.
-
-## Postup cyklu
-
-Změna → cílený důkaz (zkompilovaná sonda na `src/.../Native/*.dll` pod `pwsh`,
-tvary vstupů z výrobních dat, vyčerpávající audit třídy znaků) → blok CHANGELOG
-**před** bránou → commit → `build-release.ps1` pod `pwsh` 7 s výstupem mimo
-`artifacts` → `--silent-install` přes UAC → EXE/HOST/DLL/HKLM →
-`get-live-project-state.ps1 -AsJson` → řádek 1 WORK_PROGRESS na nové Source
-číslo → record commit → 0 dirty.
+- Čtyři AC hodnoty `Never` (`SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`,
+  `SUB_SLEEP STANDBYIDLE`, `SUB_SLEEP HIBERNATEIDLE`) v
+  `PerformanceProfilesService` i ve čtyřech `call :ensure`
+  `PowerPlanGuardService.BuildGuardScript`; živý power plán nedotknout.
+- Žádná diagnostická novinka v UI; žádná nová testová souborová rozšíření
+  (CoreTools 9 zdrojů / 116 testů = 24 v bráně + 92 cíleně, Quality 43 zvlášť).
+- `PrivilegedActions`, `ServiceSafetyService`, `TaskSafetyService`,
+  `IsProtectedPackageName` a ochranné read-back zůstávají managed.
+- Žádné živé zásahy do NIC/DNS/registru/driverů/služeb, žádná RAM optimalizace.
+- XAML a `MainWindow*` code-behind (vzhled) neměnit; shell zůstává WinUI 3.
