@@ -157,7 +157,7 @@ public static partial class GpuDriverService
         Directory.CreateDirectory(CacheDir);
         string ext = Path.GetExtension(new Uri(release.DownloadUrl).AbsolutePath);
         if (string.IsNullOrWhiteSpace(ext)) ext = ".bin";
-        string safeSource = Regex.Replace(release.Source, @"[^A-Za-z0-9_-]+", "_");
+        string safeSource = TrySanitizeSource(release.Source);
         string basePath = Path.Combine(CacheDir, $"{safeSource}_{release.Version}{ext}");
         string? cached = TryGetCachedPackage(release);
         if (cached != null)

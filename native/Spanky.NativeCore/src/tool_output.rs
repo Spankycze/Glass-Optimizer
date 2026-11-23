@@ -19,6 +19,7 @@
 //!   refusal.
 
 use crate::upgrade_table::{fold_unit, is_space};
+use crate::word_class::is_word_boundary;
 
 const LINE_FEED: u16 = 0x000A;
 const CARRIAGE_RETURN: u16 = 0x000D;
@@ -239,7 +240,7 @@ fn intel_hybrid_generation(units: &[u16]) -> bool {
 /// The architecture label of a CPU name, or `None` for a text whose character
 /// classes `Regex` and this module could answer differently.
 pub fn cpu_architecture(cpu: &[u16], vendor: &[u16]) -> Option<&'static str> {
-    if !characters_are_provable(cpu) || !digits_are_provable(cpu) {
+    if !fold_and_digit_are_provable(cpu) {
         return None;
     }
     if equals_ordinal(vendor, "AMD") {
@@ -300,8 +301,13 @@ pub(crate) fn characters_are_provable(units: &[u16]) -> bool {
     !units.iter().any(|&unit| fold_is_uncertain(unit))
 }
 
-pub(crate) fn digits_are_provable(units: &[u16]) -> bool {
-    !units.iter().any(|&unit| digit_is_uncertain(unit))
+/// The two per-unit guards a text capture needs, walked in one pass: an ASCII
+/// unit answers certain for both lookups, so a scan of mostly-ASCII text costs
+/// one branch per unit instead of two passes over it.
+pub(crate) fn fold_and_digit_are_provable(units: &[u16]) -> bool {
+    units
+        .iter()
+        .all(|&unit| !fold_is_uncertain(unit) && !digit_is_uncertain(unit))
 }
 
 /// The line terminators `^` and `$` are known to split on here; any other one
@@ -422,12 +428,188 @@ pub fn sanitize_release_source(units: &[u16]) -> String {
     String::from_utf16_lossy(&kept)
 }
 
+/// The rule `spanky_read_tool_text_capture_utf8` is asked for. Each of these
+/// replaces one managed `Regex.Match` over text a tool or the app itself wrote.
+pub(crate) const CAPTURE_TRIM_NOTIFY: u32 = 1;
+pub(crate) const CAPTURE_LAST_ACCESS: u32 = 2;
+pub(crate) const CAPTURE_VOLUME_STATE: u32 = 3;
+pub(crate) const CAPTURE_8DOT3_STATE: u32 = 4;
+
+pub(crate) const EQUALS: u16 = 0x003D;
+pub(crate) const COLON: u16 = 0x003A;
+
+/// The unit after the digits that start at `at`. `\d` is the Unicode decimal
+/// class, and a text carrying one of those outside ASCII is refused before the
+/// scan, so here the class is the ten ASCII digits.
+fn digit_run(units: &[u16], at: usize) -> usize {
+    let mut index = at;
+    while index < units.len() && is_ascii_digit(units[index]) {
+        index += 1;
+    }
+    index
+}
+
+/// The units a capture group would have been given. The provability guards run
+/// before every scan in this file, so no surrogate reaches here and the
+/// conversion has nothing to replace.
+fn capture(units: &[u16], from: usize, to: usize) -> String {
+    String::from_utf16_lossy(&units[from..to])
+}
+
+/// `\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b`: the one digit the TRIM parser
+/// reads out of `fsutil behavior query DisableDeleteNotify`.
+///
+/// `Some(String::new())` is the verdict "this output names no NTFS line", which
+/// is what the managed match answers for `ReFS DisableDeleteNotify = 0`; the
+/// caller turns the digit itself into the yes-or-no answer.
+pub fn ntfs_trim_notify(units: &[u16]) -> Option<String> {
+    if !fold_and_digit_are_provable(units) {
+        return None;
+    }
+    let mut start = 0usize;
+    while start < units.len() {
+        if !is_word_boundary(units, start) {
+            start += 1;
+            continue;
+        }
+        let Some(after_name) = literal(units, start, "ntfs") else {
+            start += 1;
+            continue;
+        };
+        let gap = space_run(units, after_name);
+        // `\s+` needs the whitespace run to hold at least one unit.
+        if gap == after_name {
+            start += 1;
+            continue;
+        }
+        let Some(after_label) = literal(units, gap, "disabledeletenotify") else {
+            start += 1;
+            continue;
+        };
+        let around_equals = space_run(units, after_label);
+        if units.get(around_equals) != Some(&EQUALS) {
+            start += 1;
+            continue;
+        }
+        let digit = space_run(units, around_equals + 1);
+        let holds = matches!(units.get(digit), Some(&DIGIT_0) | Some(&DIGIT_1));
+        if holds && is_word_boundary(units, digit + 1) {
+            return Some(capture(units, digit, digit + 1));
+        }
+        start += 1;
+    }
+    Some(String::new())
+}
+
+/// `label` followed by `\s*`, one separator, `\s*` and `(\d+)`, IgnoreCase: the
+/// digit run `fsutil` writes after the setting it names. The caller still hands
+/// the run to `int.TryParse`, so an oversized or unknown number stays unknown.
+pub fn label_digits(units: &[u16], label: &str, separator: u16) -> Option<String> {
+    if !fold_and_digit_are_provable(units) {
+        return None;
+    }
+    let mut start = 0usize;
+    while start < units.len() {
+        let Some(after_label) = literal(units, start, label) else {
+            start += 1;
+            continue;
+        };
+        let around_separator = space_run(units, after_label);
+        if units.get(around_separator) != Some(&separator) {
+            start += 1;
+            continue;
+        }
+        let digits = space_run(units, around_separator + 1);
+        let end = digit_run(units, digits);
+        if end > digits {
+            return Some(capture(units, digits, end));
+        }
+        start += 1;
+    }
+    Some(String::new())
+}
+
+/// `^/setacvalueindex\s+\S+\s+(\S+)\s+(\S+)\s+(-?\d+)\s*$`, IgnoreCase: the
+/// subgroup, setting and value of the power argument the app itself wrote, as
+/// one tab-separated row. The value stays text for the caller's `int.TryParse`.
+pub fn set_ac_value_args(units: &[u16]) -> Option<String> {
+    if !fold_and_digit_are_provable(units) {
+        return None;
+    }
+    let answer = || Some(String::new());
+    let Some(after_verb) = literal(units, 0, "/setacvalueindex") else {
+        return answer();
+    };
+    // Every separator is `\s+` and every field `\S+`, so the split is unique:
+    // neither can give a unit to the other and no backtracking has a choice.
+    let mut at = after_verb;
+    let mut fields = [(0usize, 0usize); 4];
+    for field in fields.iter_mut() {
+        let gap = space_run(units, at);
+        if gap == at {
+            return answer();
+        }
+        let mut end = gap;
+        while end < units.len() && !is_space(units[end]) {
+            end += 1;
+        }
+        if end == gap {
+            return answer();
+        }
+        *field = (gap, end);
+        at = end;
+    }
+    if space_run(units, at) != units.len() {
+        return answer();
+    }
+    let (value, value_end) = fields[3];
+    let after_sign = usize::from(units[value] == HYPHEN);
+    let digits = digit_run(units, value + after_sign);
+    if digits == value + after_sign || digits != value_end {
+        return answer();
+    }
+    // One buffer for the whole row: three fields copied straight from the text
+    // instead of three Strings and a formatted row, which cost four allocations
+    // on a call the caller makes once per parsed line.
+    let mut row = String::with_capacity(units.len() + 3);
+    for (index, (start, end)) in fields[1..].iter().enumerate() {
+        row.extend(
+            char::decode_utf16(units[*start..*end].iter().copied())
+                .map(|decoded| decoded.unwrap_or(char::REPLACEMENT_CHARACTER)),
+        );
+        row.push(if index == 2 { '\n' } else { '\t' });
+    }
+    Some(row)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn units(text: impl AsRef<str>) -> Vec<u16> {
         text.as_ref().encode_utf16().collect()
+    }
+
+    #[test]
+    fn one_pass_answers_what_the_separate_passes_answered() {
+        for text in [
+            "plain ascii line\r\n",
+            "\u{0130}st",
+            "a\u{0660}b",
+            "lone \r carriage",
+            "a\u{2028}b",
+            "\u{0085}",
+            "\u{1F600}",
+        ] {
+            let code_units = units(text);
+            let fold = !code_units.iter().any(|&unit| fold_is_uncertain(unit));
+            let digit = !code_units.iter().any(|&unit| digit_is_uncertain(unit));
+            assert_eq!(
+                fold && digit,
+                fold_and_digit_are_provable(&code_units),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -585,5 +767,174 @@ mod tests {
             "Dlouh_zdroj"
         );
         assert_eq!(sanitize_release_source(&units("")), "");
+    }
+
+    #[test]
+    fn the_trim_line_names_ntfs_and_nothing_else() {
+        let both = units("NTFS DisableDeleteNotify = 0\r\nReFS DisableDeleteNotify = 1");
+        assert_eq!(ntfs_trim_notify(&both).as_deref(), Some("0"));
+        let off = units("NTFS DisableDeleteNotify = 1\r\nReFS DisableDeleteNotify = 0");
+        assert_eq!(ntfs_trim_notify(&off).as_deref(), Some("1"));
+        // The NTFS line is what the rule looks for; a ReFS answer is no answer.
+        let refs_only = units("ReFS DisableDeleteNotify = 0");
+        assert_eq!(ntfs_trim_notify(&refs_only), Some(String::new()));
+    }
+
+    #[test]
+    fn a_word_boundary_chooses_the_ntfs_and_the_digit() {
+        // `\b` before the name: something has to make the N the start of a word.
+        assert_eq!(
+            ntfs_trim_notify(&units("XNTFS DisableDeleteNotify = 0")),
+            Some(String::new())
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("-NTFS DisableDeleteNotify = 0")).as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("\u{301}NTFS DisableDeleteNotify = 0")),
+            Some(String::new()),
+            "a combining mark is a word unit, so the N starts no word"
+        );
+        // `\b` after the digit: a digit glued to a letter is not the capture.
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS DisableDeleteNotify = 0x")),
+            Some(String::new())
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS DisableDeleteNotify = 0.")).as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS DisableDeleteNotify = 12")),
+            Some(String::new()),
+            "the boundary sits after the run, so `[01]` has nothing to hold"
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS DisableDeleteNotify = 2")),
+            Some(String::new()),
+            "`[01]` is a class of two, not a digit"
+        );
+    }
+
+    #[test]
+    fn the_trim_rule_needs_a_gap_after_the_file_system_name() {
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFSDisableDeleteNotify = 0")),
+            Some(String::new())
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS\t DisableDeleteNotify  =  0")).as_deref(),
+            Some("0")
+        );
+    }
+
+    #[test]
+    fn an_unprovable_answer_to_the_trim_rule_is_no_answer() {
+        assert_eq!(
+            ntfs_trim_notify(&units("NTFS DisableDeleteNotify = \u{660}")),
+            None
+        );
+        assert_eq!(
+            ntfs_trim_notify(&units("\u{130}NTFS DisableDeleteNotify = 0")),
+            None
+        );
+        let mut half = units("NTFS DisableDeleteNotify = 0");
+        half.push(0xD800);
+        assert_eq!(ntfs_trim_notify(&half), None);
+    }
+
+    #[test]
+    fn a_label_and_a_separator_open_the_digit_the_tool_wrote() {
+        assert_eq!(
+            label_digits(&units("DisableLastAccess = 2"), "disablelastaccess", EQUALS).as_deref(),
+            Some("2")
+        );
+        assert_eq!(
+            label_digits(&units("DisableLastAccess: 2"), "disablelastaccess", EQUALS),
+            Some(String::new()),
+            "the rule names one separator and a space does not stand in for it"
+        );
+        assert_eq!(
+            label_digits(
+                &units("Volume state is     : 1\r\n8dot3name Creation State IS:0"),
+                "volume state is",
+                COLON
+            )
+            .as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            label_digits(
+                &units("8dot3name creation state is 1"),
+                "8dot3name creation state is",
+                COLON
+            ),
+            Some(String::new())
+        );
+        assert_eq!(
+            label_digits(
+                &units("DisableLastAccess = 12x"),
+                "disablelastaccess",
+                EQUALS
+            )
+            .as_deref(),
+            Some("12"),
+            "there is no boundary here, so the run is what the group held"
+        );
+        assert_eq!(
+            label_digits(
+                &units("= 1\r\nDisableLastAccess = 0"),
+                "disablelastaccess",
+                EQUALS
+            )
+            .as_deref(),
+            Some("0"),
+            "the first label in the text wins, not the first line"
+        );
+    }
+
+    #[test]
+    fn a_power_argument_splits_into_the_three_fields_the_caller_wants() {
+        let guid = "8a7a0e5c-1a2b-3c4d-5e6f-7a8b9c0d1e2f";
+        assert_eq!(
+            set_ac_value_args(&units(format!(
+                "/setacvalueindex {guid} SUB_DISK DISKIDLE 0"
+            )))
+            .as_deref(),
+            Some("SUB_DISK\tDISKIDLE\t0\n")
+        );
+        assert_eq!(
+            set_ac_value_args(&units("/SETACVALUEINDEX scheme a\tb\t-12 \r\n")).as_deref(),
+            Some("a\tb\t-12\n"),
+            "the verb is read without case and any run of whitespace separates"
+        );
+        for text in [
+            "/setdcvalueindex a b c 5",
+            "/setacvalueindex a b 5",
+            "/setacvalueindex a b c 5 x",
+            "/setacvalueindex a b c x",
+            "/setacvalueindex a b c 5x",
+            "/setacvalueindex a b c -",
+            "/setacvalueindexabc b c 5",
+        ] {
+            assert_eq!(
+                set_ac_value_args(&units(text)),
+                Some(String::new()),
+                "{text}"
+            );
+        }
+        assert_eq!(set_ac_value_args(&units("a\u{660}")), None);
+    }
+
+    #[test]
+    fn a_word_boundary_holds_at_the_ends_of_the_text() {
+        let one = units("a");
+        assert!(is_word_boundary(&one, 0));
+        assert!(is_word_boundary(&one, 1));
+        assert!(!is_word_boundary(&one, 2));
+        let space = units(" ");
+        assert!(!is_word_boundary(&space, 0));
+        assert!(!is_word_boundary(&space, 1));
     }
 }

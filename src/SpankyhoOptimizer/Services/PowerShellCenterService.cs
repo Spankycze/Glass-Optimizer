@@ -122,6 +122,9 @@ public static partial class PowerShellCenterService
         return CleanPowerShellMessage(result.StdOut);
     }
 
+    // A module manifest is tens of kilobytes with its version line near the top,
+    // so any native rule that first proves the whole text readable costs more
+    // than this compiled pattern, which stops at the line it matches.
     private static string CleanPowerShellMessage(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;

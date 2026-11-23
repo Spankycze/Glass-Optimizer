@@ -444,6 +444,18 @@ public static partial class PerformanceProfilesService
         subgroup = string.Empty;
         setting = string.Empty;
         value = 0;
+        // The native rule splits the same argument into the same three fields and
+        // leaves the number to this side, so a value the parser rejects is no
+        // argument on both paths; it only abstains on a text the two engines
+        // could read differently.
+        if (RustNativeCore.TryReadSetAcValueFields(
+                args, out string nativeGroup, out string nativeSetting, out string nativeValue))
+        {
+            if (nativeValue.Length == 0 || !int.TryParse(nativeValue, out value)) return false;
+            subgroup = nativeGroup;
+            setting = nativeSetting;
+            return true;
+        }
         var match = Regex.Match(args ?? string.Empty,
             @"^/setacvalueindex\s+\S+\s+(\S+)\s+(\S+)\s+(-?\d+)\s*$",
             RegexOptions.IgnoreCase);

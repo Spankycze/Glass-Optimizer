@@ -454,6 +454,14 @@ public static partial class RustNativeCore
     private static extern nint spanky_read_startup_executable_utf8(
         string command, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_tool_text_capture_utf8(
+        string text, uint rule, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_set_ac_value_args_utf8(
+        string args, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
 
@@ -6448,25 +6456,79 @@ public static partial class RustNativeCore
 
     internal static bool TryCleanPowerShellMessage(string? text, out string message)
         => ReadNativeCodec(text, spanky_clean_powershell_message_utf8,
-            ref _powershellMessageHint, out message);
+            ref _powershellMessageHint, MessageCodecAbi, out message);
 
     internal static bool TrySanitizeReleaseSource(string? source, out string safeName)
         => ReadNativeCodec(source, spanky_sanitize_release_source_utf8,
-            ref _cacheNameHint, out safeName);
+            ref _cacheNameHint, MessageCodecAbi, out safeName);
 
     // An empty answer is "this entry names no direct executable", the same verdict
     // the managed scan returns as null; no answer at all is an entry too large or
     // too strange for the two engines to agree on.
     internal static bool TryReadStartupExecutable(string? command, out string executable)
         => ReadNativeCodec(command, spanky_read_startup_executable_utf8,
-            ref _startupExecutableHint, out executable);
+            ref _startupExecutableHint, MessageCodecAbi, out executable);
+
+    // Captures over tool output and over the argument strings this application
+    // wrote itself. Each answers with the text the managed capture group would
+    // have held, so `int.TryParse` stays with the caller: a run it rejects is
+    // unknown on both sides. An empty answer is the verdict
+    // "no such capture in this text", which is what the managed match returns
+    // when it does not succeed; only a text the two engines could read
+    // differently, or one too large for the export, gives no answer at all.
+    private const uint ToolTextCaptureAbi = 0x000D3800;
+    private const uint CaptureTrimNotify = 1;
+    private const uint CaptureLastAccess = 2;
+    private const uint CaptureVolumeState = 3;
+    private const uint Capture8Dot3State = 4;
+
+    private static int _toolCaptureHint = 32;
+    private static int _acValueFieldsHint = 512;
+
+    internal static bool TryReadTrimNotifyDigit(string? output, out string digit)
+        => ReadNativeCodec(output, (text, buffer, capacity) =>
+            spanky_read_tool_text_capture_utf8(text, CaptureTrimNotify, buffer, capacity),
+            ref _toolCaptureHint, ToolTextCaptureAbi, out digit);
+
+    internal static bool TryReadLastAccessDigits(string? output, out string digits)
+        => ReadNativeCodec(output, (text, buffer, capacity) =>
+            spanky_read_tool_text_capture_utf8(text, CaptureLastAccess, buffer, capacity),
+            ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
+
+    internal static bool TryReadVolumeStateDigits(string? output, out string digits)
+        => ReadNativeCodec(output, (text, buffer, capacity) =>
+            spanky_read_tool_text_capture_utf8(text, CaptureVolumeState, buffer, capacity),
+            ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
+
+    internal static bool TryRead8Dot3StateDigits(string? output, out string digits)
+        => ReadNativeCodec(output, (text, buffer, capacity) =>
+            spanky_read_tool_text_capture_utf8(text, Capture8Dot3State, buffer, capacity),
+            ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
+
+    internal static bool TryReadSetAcValueFields(
+        string? args, out string subgroup, out string setting, out string value)
+    {
+        subgroup = setting = value = string.Empty;
+        if (!ReadNativeCodec(args, spanky_read_set_ac_value_args_utf8,
+                ref _acValueFieldsHint, ToolTextCaptureAbi, out string row))
+            return false;
+        if (row.Length == 0) return true;
+        // A field is `\S+`, so neither tab nor newline can appear inside one and
+        // the row of three is what it claims to be.
+        string[] fields = row.TrimEnd('\n').Split('\t');
+        if (fields.Length != 3) return false;
+        subgroup = fields[0];
+        setting = fields[1];
+        value = fields[2];
+        return true;
+    }
 
     private static bool ReadNativeCodec(
         string? text, Func<string, nint, nuint, nint> ask,
-        ref int hintBytes, out string value)
+        ref int hintBytes, uint requiredAbi, out string value)
     {
         value = string.Empty;
-        if (!IsAvailable || Version < MessageCodecAbi || text is null || text.Contains('\0'))
+        if (!IsAvailable || Version < requiredAbi || text is null || text.Contains('\0'))
             return false;
         try
         {

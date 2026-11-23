@@ -40,6 +40,8 @@ mod tool_output;
 mod upgrade_table;
 mod ver_info;
 mod wmi_events;
+mod word_class;
+mod word_class_table;
 
 /// Tool output is a few kilobytes; this bound only stops a runaway pointer.
 const TOOL_OUTPUT_LIMIT: usize = 1_048_575;
@@ -1309,7 +1311,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3700
+    0x000D3800
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7351,6 +7353,80 @@ pub unsafe extern "C" fn spanky_read_startup_executable_utf8(
     match startup_command::executable_candidate(&units) {
         Some(Some(candidate)) => write_text(&candidate, buffer, capacity),
         Some(None) => write_text("", buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Reads what one text rule captured out of tool or application output, as
+/// NUL-terminated UTF-8: the digit `fsutil` wrote, or the three fields of a
+/// `powercfg` argument the app itself wrote, tab-separated on one row.
+///
+/// An empty answer is the verdict "this text holds no such capture", which is
+/// what the managed match returns as no match at all. `-1` means no verdict and
+/// the caller keeps its own rule: a missing or oversized text, an unknown `rule`
+/// number, or a text whose character classes the two engines could answer
+/// differently.
+///
+/// The rule numbers are the managed facade's `ToolTextCapture` constants:
+/// `1` is `\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b`, `2` is
+/// `DisableLastAccess\s*=\s*(\d+)`, `3` is `volume state is\s*:\s*(\d+)`, `4` is
+/// `8dot3name creation state is\s*:\s*(\d+)`. What comes back is the captured
+/// text, never a parsed number - `int.TryParse` stays with the caller, so an
+/// oversized run stays as unknown there as it is here.
+///
+/// # Safety
+/// `text` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_tool_text_capture_utf8(
+    text: *const u16,
+    rule: u32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(text, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let answer = match rule {
+        tool_output::CAPTURE_TRIM_NOTIFY => tool_output::ntfs_trim_notify(&units),
+        tool_output::CAPTURE_LAST_ACCESS => {
+            tool_output::label_digits(&units, "disablelastaccess", tool_output::EQUALS)
+        }
+        tool_output::CAPTURE_VOLUME_STATE => {
+            tool_output::label_digits(&units, "volume state is", tool_output::COLON)
+        }
+        tool_output::CAPTURE_8DOT3_STATE => {
+            tool_output::label_digits(&units, "8dot3name creation state is", tool_output::COLON)
+        }
+        _ => return -1,
+    };
+    match answer {
+        Some(capture) => write_text(&capture, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Reads the subgroup, setting and value of a `/setacvalueindex` argument the
+/// app wrote for `powercfg`, as one tab-separated UTF-8 row.
+///
+/// An empty answer is the verdict "this is not such an argument", which is what
+/// the managed match answers for anything else; `-1` means no verdict and the
+/// caller keeps its own rule.
+///
+/// # Safety
+/// `args` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_set_ac_value_args_utf8(
+    args: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(args, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    match tool_output::set_ac_value_args(&units) {
+        Some(row) => write_text(&row, buffer, capacity),
         None => -1,
     }
 }

@@ -120,7 +120,10 @@ public static class StorageOptimizationService
         else
         {
             ProcessResult last = await lastTask!.ConfigureAwait(false);
-            lastMode = last.Success ? ParseFirstInt(last.StdOut + last.StdErr, @"DisableLastAccess\s*=\s*(\d+)") : null;
+            lastMode = last.Success
+                ? ParseFirstInt(last.StdOut + last.StdErr, @"DisableLastAccess\s*=\s*(\d+)",
+                    RustNativeCore.TryReadLastAccessDigits)
+                : null;
         }
         int? eightMode = eight.Success ? ParseEightDotThree(eight.StdOut + eight.StdErr) : null;
 
@@ -486,6 +489,11 @@ public static class StorageOptimizationService
         // NTFS is the reliable default for local Windows SSD volumes.
         // ReFS can have different defaults by version; don't confuse an enabled
         // ReFS line with NTFS being disabled (or vice versa).
+        // The native rule reads the digit out of the same line and abstains on a
+        // text whose case or digit classes the two engines could read
+        // differently; a line it finds no capture on is no answer here either.
+        if (RustNativeCore.TryReadTrimNotifyDigit(text, out string digit))
+            return digit.Length == 0 ? null : digit == "0";
         var match = Regex.Match(text,
             @"\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b",
             RegexOptions.IgnoreCase);
@@ -528,17 +536,26 @@ public static class StorageOptimizationService
         return "SSD_TRIM_PARSER_SMOKE_OK ntfs=independent refs=ignored lastaccess=ownership-preserved rollback=attempted-only";
     }
 
-    private static int? ParseFirstInt(string text, string pattern)
+    private delegate bool TextCapture(string? text, out string capture);
+
+    // The native rules answer with the digit run the managed group held, so this
+    // side parses it either way and an oversized or unknown number stays unknown
+    // on both paths.
+    private static int? ParseFirstInt(string text, string pattern, TextCapture? native = null)
     {
+        if (native is not null && native(text, out string digits))
+            return digits.Length != 0 && int.TryParse(digits, out int parsed) ? parsed : null;
         var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase);
         return match.Success && int.TryParse(match.Groups[1].Value, out int value) ? value : null;
     }
 
     private static int? ParseEightDotThree(string text)
     {
-        int? value = ParseFirstInt(text, @"volume state is\s*:\s*(\d+)");
+        int? value = ParseFirstInt(
+            text, @"volume state is\s*:\s*(\d+)", RustNativeCore.TryReadVolumeStateDigits);
         if (value.HasValue) return value;
-        return ParseFirstInt(text, @"8dot3name creation state is\s*:\s*(\d+)");
+        return ParseFirstInt(
+            text, @"8dot3name creation state is\s*:\s*(\d+)", RustNativeCore.TryRead8Dot3StateDigits);
     }
 
     // A real, reversible Storage Recommended tweak: preserve the original

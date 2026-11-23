@@ -1,5 +1,43 @@
 # Changelog
 
+## 17.95.0
+
+- Pět textových otázek, které dosud kladl managed vzor, počítá jádro: číslice
+  `NTFS DisableDeleteNotify`, číslice `DisableLastAccess`, číslice stavu svazku a
+  stavu `8dot3name` z výstupu `fsutil`, a tři pole argumentu `/setacvalueindex`,
+  který si aplikace sama napsala pro `powercfg`.
+- Pravidlo `TRIM` potřebovalo hranici slova, takže jádro nese tabulku třídy
+  znaku vygenerovanou z běhové odpovědi. Generátor se ptá `[regex]'\b='` na
+  každou z 65 536 jednotek; oracle `\w` vynechal právě `U+200C` a `U+200D`, které
+  hranice počítá jako slovo, a tabulka s nim nesouhlasila na dvou jednotkách –
+  test `the_joiners_are_word_units_although_the_class_is_not` to hlídá.
+- Parita měřená, ne odhadovaná: 941 418 srovnání obou algoritmů, 0 rozdílů; 16
+  vyčerpávajících auditů po 62 758 jednotkách na pozici, kde se pravidlo rozhoduje
+  (před názvem i za číslicí, na pozici písmene, oddělovače, mezery i číslice), a
+  88 výrobních tvarů včetně českých hlášek.
+- Odmlčení má jen zdokumentované třídy: číslice mimo ASCII a nepárové surrogáty
+  (41 656 odmlčení, z toho 0 v ASCII), vnořená NUL, kterou facade odmlčuje už
+  před přechodem, a text přes 1 MB. Pravidlo pak neodpoví a volající zůstane u
+  svého vzoru; `int.TryParse` zůstává u volajícího, tedy číslo, které odmítne
+  managed, je neznámé i tady.
+- Čas obou algoritmů na týchž tvarech, čtyři soběstačná měření: 0,43–1,17×,
+  tedy 0,38–2,68 µs nativně proti 0,16–1,53 µs managed. Nic se nezrychlilo –
+  port odůvodňuje pokrytí, ne rychlost, a lišení nejvýš 1,5 µs nepoznají cesty,
+  které před otázkou platily spuštění nástroje v řádu milisekund.
+- Proč tato pravidla zůstávají krátká, měřeno taky: na 20 480 jednotkách prohrává
+  sken po jednotkách 0,02× a zpevnění řetězce místo jeho zkopírování marshalérem
+  nic nemění (65,12–47,52 µs proti 69,51–48,54 µs). Ten samý rozklad zavřel
+  pátého kandidáta, verzi modulového manifestu: prověřit soubor celý stojí
+  6,5–7,7× víc než kompilovaný vzor, který zastaví na první řádce, takže
+  `PowerShellCenterService` zůstává u vlastního regexu.
+- `fold_unit` má rychlou cestu pro ASCII a dvě strážní procházky textem se slily
+  v jedinou (`fold_and_digit_are_provable`); řádek `/setacvalueindex` se skládá
+  do jednoho bufferu místo čtyř alokací. Obojí je jen šetří práci, kterou
+  pravidlo dělá tak jako tak – test `one_pass_answers_what_the_separate_passes_answered`
+  drží, že slité stráže odpovídají oběm zvlášť.
+- ABI zůstává `0x000D3800`, crate `13.15.0`. Ochranná pravidla a read-back
+  zůstávají v managed volajících.
+
 ## 17.94.0
 
 - Tři kodeky, které dosud kompilovaly vzorec na místě volání, počítá jádro:
