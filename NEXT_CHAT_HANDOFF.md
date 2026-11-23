@@ -1,19 +1,18 @@
 # Next chat handoff
 
-## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson`)
+## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.94.0`, VerifiedRelease `17.93.0`, Installed `17.93.0.0` —
-  dávka 92 je hotová a změřená, brána i instalace teprve před námi.
-- Instalátor 17.93.0: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
-  46,95 MB, SHA256 `A503F54A1592E41E0BE0D4287D9683A3DC6232A7C9A9340545340A4BD83380C6`,
-  HKLM `DisplayVersion=17.93.0`, EXE `17.93.0.0`.
-- Nativní jádro ve `src/SpankyhoOptimizer/Native` (z davky 92): SHA256
-  `A613939539C1D29884E06B8C2A62928E9064BEE0691F263F046B02DA96A63439`, 720 384 B,
-  crate 13.14.0, Runtime ABI `0x000D3700`, `RuntimePolicyAbi` `0x000D1900`.
-  V Program Files je ještě `D715A792…910A7` / 708 096 B z 17.93.0.
-- Commity: `8ee5461` (91), `dc3773c` (90), `d9b6893` (89), `cbbdd7a` (88).
+- Source `17.95.0`, VerifiedRelease `17.94.0`, Installed `17.94.0.0`.
+- Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
+  46,97 MB, SHA256 `627D6E4360BD94D7E31F2930C6C8FF156271D191D793B748D1351877D2971150`,
+  HKLM `DisplayVersion=17.94.0`, EXE i RuntimeHost `17.94.0.0`.
+- Nativní jádro: `Spanky.NativeCore.dll` SHA256
+  `E44F2BDFF3B8CC4575266DB90A84DE9227342D84C1EB2844DD45F24A1FDCBF92`, 720 384 B
+  (shodné v Program Files i ve `src/SpankyhoOptimizer/Native`), crate 13.14.0,
+  Runtime ABI `0x000D3700`, `RuntimePolicyAbi` `0x000D1900`.
+- Commity: `5cad921` (92), `8ee5461` (91), `dc3773c` (90), `d9b6893` (89).
 
-## Dávka 92 (čeká na bránu) — kodeky textu, který už volající drží
+## Dávka 92 (vydáno jako 17.94.0) — kodeky textu, který už volající drží
 
 - Tři kodeky v jádře: CLIXML zpráva (`PowerShellCenterService`), třída znaku
   pro název cache balíčku (`GpuDriverService.TrySanitizeSource`), přímý
@@ -39,9 +38,9 @@
 
 ## Další krok
 
-- Dokončit davku 92: scopový commit → `build-release.ps1` → instalace →
-  record commit; `SpankyVersion` bumpuje brána sama, řádek 1 WORK_PROGRESS musí
-  pak sedět na `17.95.0`.
+- Dávka 93: dodělat zbytek textových kodeků – `ParseUpstreamSource` a jako
+  první vyčerpatelný audit Unicode word class `\b`, bez níž zůstává třída
+  odmítnutá. Pak orchestrace I/O.
 - Co z textových kodeků zbývá: `DnsResolverCatalogService.ParseUpstreamSource`
   (sémantika `Uri.TryCreate`/`uri.Port`), místa se třídou `\b` (zatím neměřená
   Unicode word class), JSON v admiss/resolver denících (crate `serde_json`

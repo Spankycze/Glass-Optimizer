@@ -1,4 +1,4 @@
-## 17.94.0 - 23. 11. 2026, Dávka 92: Kodek textu, který už volající drží, počítá jádro
+## 17.95.0 - 23. 11. 2026, Dávka 92: Kodek textu, který už volající drží, počítá jádro (vydáno jako 17.94.0)
 
 - Tři kodeky namísto vzorců kompilovaných na místě volání: CLIXML zpráva
   (`PowerShellCenterService.CleanPowerShellMessage`), třída znaku pro název
@@ -22,8 +22,13 @@
   samotná ABI hranice tam nedá víc než řádově 0,16×.
 - `fold_unit` má rychloucestu pro ASCII (0x61-0x7A o 0x20), což zlevňuje každý
   ignore-case sken; identitu potvrdily audity. Crate 13.14.0, feature
-  `Win32_System_Environment`, ABI `0x000D3700`, DLL
-  `A613939539C1D29884E06B8C2A62928E9064BEE0691F263F046B02DA96A63439` / 720 384 B.
+  `Win32_System_Environment`, ABI `0x000D3700`, DLL vydané 17.94.0
+  `E44F2BDFF3B8CC4575266DB90A84DE9227342D84C1EB2844DD45F24A1FDCBF92` / 720 384 B
+  (místní rebuild před commitem měly jiný hash – build jádra není
+  byte-reprodukovatelný). Vydáno a nainstalováno: brána 149,50 s, instalátor
+  SHA `627D6E4360BD94D7E31F2930C6C8FF156271D191D793B748D1351877D2971150`,
+  EXE i RuntimeHost `17.94.0.0`, HKLM `17.94.0`, commit `5cad921`, Source
+  `17.95.0`.
   Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
   zabití; reálný čas otevření dluží uživatel. Živý plán ani registry ne, čtyři
   hodnoty `Never` beze změny.
