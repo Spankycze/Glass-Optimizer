@@ -1,5 +1,31 @@
 # Changelog
 
+## 17.91.0
+
+- Skupina řádku se teď počítá tam, kde už text řádku leží. Kategorie ovladačů
+  se odvozovala z `class + " " + name` v další managed passi nad řádky, které
+  jádro právě sestavilo; nově jede s řádkem jako jedenácté pole a
+  `DriverInventoryService` pravidlo neopakuje.
+- Stejný osud potkal i skupinu balíčku Debloateru, která se počítala z názvu
+  balíčku. Parametr `publisher` se v pravidle nikdy nečetl, proto zmizel.
+- Fold je jednosignální horní mapa, tedy totéž, s čím pracoval
+  ordinal-ignore-case. Znaky, jejichž horní mapa je vícesignálová (`ß`,
+  ligatury), se nerozšiřují, aby needle nikdy nevznikl pouze expanzí.
+- Parita měřena na skutečných datech: 202 řádků inventury ovladačů, 0
+  rozdílů (2 z nich měly prázdný název, takže pravidlo běželo nad id;
+  137 řádků s non-ASCII diakritikou); 179 názvů balíčku (172 reálných +
+  7 hraničních), 0 rozdílů a jeden prázdný název bez verdiktu, kde managed
+  pravidlo odpoví stejně.
+- Není to tvrzení o zrychlení. Úspora na řádku ovladače je ~0,40 µs foldu,
+  tedy ~80 µs na celou inventuru, a pass nad 179 názvy balíčku vyšel
+  0,48 ms nativně proti 0,59 ms managed – oboje pod rozlišovací schopností.
+  Přínosem je pokrytí Rustu, ne výkon.
+- Crate 13.11.0, ABI `0x000D3400` se dvěma bránami: `DriverCategoryAbi`
+  (skupina je součást řádku, bez ní inventura nevznikne) a
+  `InstalledAppGroupAbi` (bez verdiktu zůstává managed pravidlo, nejde o
+  ochranné rozhodnutí – štítek `System` drží ochranná pravidla, proto se
+  v jádru nikdy neptá na ně).
+
 ## 17.90.0
 
 - Detailní inventura Debloateru se počítala ve druhé kopii téže aplikace. Akce

@@ -447,7 +447,7 @@ public static class InstalledAppService
             string? logo = includeLogos ? logos.Paths[index] : null;
             if (includeLogos) currentPackageFullNames!.Add(info.FullName);
             var protectedApp = IsProtectedPackageName(name);
-            var category = Classify(name, publisher, protectedApp);
+            var category = Classify(name, protectedApp);
             var recommended = !protectedApp && RecommendedNames.Contains(name);
             var risk = protectedApp ? DebloatRisk.Protected : recommended ? DebloatRisk.Safe : name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ? DebloatRisk.Advanced : DebloatRisk.Optional;
             string reason = protectedApp ? "Kritická součást Windows — odstranění je blokované." : recommended ? "Volitelná aplikace běžně nepotřebná pro základní funkce Windows." : risk == DebloatRisk.Advanced ? "Microsoft balík mimo Recommended — před odstraněním zkontroluj použití." : "Volitelná aplikace třetí strany.";
@@ -905,9 +905,11 @@ public static class InstalledAppService
         return score;
     }
 
-    private static DebloatCategory Classify(string name, string publisher, bool protectedApp)
+    private static DebloatCategory Classify(string name, bool protectedApp)
     {
         if (protectedApp) return DebloatCategory.System;
+        if (RustNativeCore.TryClassifyInstalledApp(name, out int nativeCategory))
+            return (DebloatCategory)nativeCategory;
         if (name.Contains("Xbox", StringComparison.OrdinalIgnoreCase) || name.Contains("Solitaire", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Gaming;
         if (name.Contains("Zune", StringComparison.OrdinalIgnoreCase) || name.Contains("Clipchamp", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Media;
         if (name.Contains("Teams", StringComparison.OrdinalIgnoreCase) || name.Contains("People", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Communication;

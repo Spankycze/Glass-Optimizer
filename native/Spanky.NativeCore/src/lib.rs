@@ -19,6 +19,7 @@ mod changelog;
 mod cim_read;
 mod dir_walk;
 mod event_log;
+mod grouping;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
 const SEPARATOR: char = 0x5C as char;
@@ -640,9 +641,9 @@ unsafe fn enumerate_driver_inventory() -> String {
 
 /// Enumerates present PnP devices and their read-only SetupAPI driver-key
 /// metadata. Records are: id, class, name, manufacturer, provider, version,
-/// filetime, INF, signed flag and problem code. `Some(class)` restricts the walk
-/// to that class, which is the difference between reading one GPU name and
-/// rebuilding the whole inventory; an unresolvable class is no verdict rather
+/// filetime, INF, signed flag, problem code and UI group. `Some(class)` restricts
+/// the walk to that class, which is the difference between reading one GPU name
+/// and rebuilding the whole inventory; an unresolvable class is no verdict rather
 /// than an empty inventory.
 unsafe fn driver_inventory(class: Option<&str>) -> Option<String> {
     use std::fmt::Write;
@@ -722,7 +723,7 @@ unsafe fn driver_inventory(class: Option<&str>) -> Option<String> {
             }
             let _ = writeln!(
                 output,
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 id,
                 class_name,
                 name,
@@ -736,7 +737,11 @@ unsafe fn driver_inventory(class: Option<&str>) -> Option<String> {
                 date,
                 inf,
                 if signed { 1 } else { 0 },
-                error
+                error,
+                grouping::driver_category(
+                    &class_name,
+                    if name.is_empty() { id.as_str() } else { name.as_str() },
+                )
             );
         }
         index += 1;
@@ -1296,7 +1301,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3300
+    0x000D3400
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6230,6 +6235,26 @@ pub unsafe extern "C" fn spanky_get_device_inventory_utf8(
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
 }
+
+#[no_mangle]
+/// Groups an installed package by its package name, answering the ordinal of
+/// the managed `DebloatCategory`: 0 Microsoft extras, 1 media, 2 gaming,
+/// 3 communication, 4 tools, 5 third party.
+///
+/// `-1` means no verdict - a null, empty or over-long name - and the caller
+/// keeps its own reading, which answers the same way for those names. `System`
+/// is never answered here: that label is the protection verdict, and protection
+/// is not a property of a name.
+///
+/// # Safety
+/// `name` must be null or point to readable NUL-terminated UTF-16.
+pub unsafe extern "C" fn spanky_classify_installed_app(name: *const u16) -> i32 {
+    match read_bounded_utf16(name, 32_767) {
+        Some(text) => grouping::package_category(&text),
+        None => -1,
+    }
+}
+
 /// Field bits accepted by `spanky_read_service_registry_utf8`.
 const SERVICE_FIELD_IMAGE_PATH: u32 = 0x1;
 const SERVICE_FIELD_TYPE: u32 = 0x2;

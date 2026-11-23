@@ -96,25 +96,13 @@ public static class DriverInventoryService
                 catch (ArgumentOutOfRangeException) { }
             }
             result.Add(new DriverInventoryItem(item.DeviceId, item.Name, item.DeviceClass,
-                Classify(item.DeviceClass, item.Name), item.Manufacturer,
+                item.Category, item.Manufacturer,
                 string.IsNullOrWhiteSpace(item.Provider) ? item.Manufacturer : item.Provider,
                 string.IsNullOrWhiteSpace(item.Version) ? "Unknown" : item.Version,
                 date, item.InfName, item.Signed, item.ErrorCode));
         }
         return result.OrderBy(x => x.Category)
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-    }
-
-    private static string Classify(string cls, string name)
-    {
-        string x = cls + " " + name;
-        if (x.Contains("DISPLAY", StringComparison.OrdinalIgnoreCase)) return "GPU";
-        if (x.Contains("NET", StringComparison.OrdinalIgnoreCase)) return "Network";
-        if (x.Contains("MEDIA", StringComparison.OrdinalIgnoreCase) || x.Contains("AUDIO", StringComparison.OrdinalIgnoreCase)) return "Audio";
-        if (x.Contains("USB", StringComparison.OrdinalIgnoreCase) || x.Contains("HID", StringComparison.OrdinalIgnoreCase)) return "USB / HID";
-        if (x.Contains("SCSI", StringComparison.OrdinalIgnoreCase) || x.Contains("STORAGE", StringComparison.OrdinalIgnoreCase) || x.Contains("DISK", StringComparison.OrdinalIgnoreCase)) return "Storage";
-        if (x.Contains("SYSTEM", StringComparison.OrdinalIgnoreCase) || x.Contains("PCI", StringComparison.OrdinalIgnoreCase)) return "Chipset / System";
-        return "Other";
     }
 
     public static async Task<ProcessResult> ExportAsync(string infName, string destination, CancellationToken token = default)

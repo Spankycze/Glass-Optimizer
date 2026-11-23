@@ -388,6 +388,10 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_device_inventory_utf8(string deviceClass, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_classify_installed_app(
+        [MarshalAs(UnmanagedType.LPWStr)] string packageName);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_service_registry_utf8(string service, uint fields, nint buffer, nuint capacity);
 
@@ -5418,10 +5422,10 @@ public static partial class RustNativeCore
 
     internal static IReadOnlyList<(string DeviceId, string Name, string DeviceClass,
         string Manufacturer, string Provider, string Version, long DateFileTime,
-        string InfName, bool Signed, int ErrorCode)>? TryGetDriverInventory(
+        string InfName, bool Signed, int ErrorCode, string Category)>? TryGetDriverInventory(
         CancellationToken token = default)
     {
-        if (!IsAvailable) return null;
+        if (!IsAvailable || Version < DriverCategoryAbi) return null;
         try
         {
             return ParseDriverInventoryRows(
@@ -5438,10 +5442,11 @@ public static partial class RustNativeCore
     // every present device, so the same rows are read through a class filter.
     internal static IReadOnlyList<(string DeviceId, string Name, string DeviceClass,
         string Manufacturer, string Provider, string Version, long DateFileTime,
-        string InfName, bool Signed, int ErrorCode)>? TryGetDeviceInventory(
+        string InfName, bool Signed, int ErrorCode, string Category)>? TryGetDeviceInventory(
         string deviceClass, CancellationToken token = default)
     {
-        if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass)) return null;
+        if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass) ||
+            Version < DriverCategoryAbi) return null;
         try
         {
             return ParseDriverInventoryRows(
@@ -5452,6 +5457,29 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+    }
+
+    // The Debloater group of a package is decided from its name alone, and the
+    // rows that carry the name are already enumerated, so the label is answered
+    // natively. `System` is not answered: it is the protection verdict, and a
+    // protection rule must stay readable in the managed caller that enforces it.
+    private const uint InstalledAppGroupAbi = 0x000D3400;
+
+    internal static bool TryClassifyInstalledApp(string packageName, out int category)
+    {
+        category = -1;
+        if (!IsAvailable || string.IsNullOrEmpty(packageName) ||
+            Version < InstalledAppGroupAbi) return false;
+        try
+        {
+            int result = spanky_classify_installed_app(packageName);
+            if (result is < 0 or > 5) return false;
+            category = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     [Flags]
@@ -6038,25 +6066,31 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { return false; }
     }
 
-    private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int)>
+    // The driver rows now carry the UI group the kernel already had the class
+    // and description for, so the row width is part of the contract: a kernel
+    // that predates the column yields no inventory rather than an ungrouped one.
+    private const uint DriverCategoryAbi = 0x000D3400;
+
+    private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int, string)>
         ParseDriverInventoryRows(Func<nint, nuint, nint> read, ref int hintBytes,
             CancellationToken token)    {
         if (!TryReadUtf8Snapshot(read, ref hintBytes, 32 * 1024 * 1024, out byte[] bytes))
             return null;
-        var result = new List<(string, string, string, string, string, string, long, string, bool, int)>();
+        var result = new List<(string, string, string, string, string, string, long, string, bool, int, string)>();
         foreach (string rawLine in Encoding.UTF8.GetString(bytes)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             token.ThrowIfCancellationRequested();
             string[] fields = rawLine.TrimEnd('\r').Split('\t');
-            if (fields.Length != 10 || string.IsNullOrWhiteSpace(fields[0]) ||
+            if (fields.Length != 11 || string.IsNullOrWhiteSpace(fields[0]) ||
                 !long.TryParse(fields[6], out long dateFileTime) || dateFileTime < 0 ||
                 (fields[8] != "0" && fields[8] != "1") ||
-                !int.TryParse(fields[9], out int errorCode))
+                !int.TryParse(fields[9], out int errorCode) || fields[10].Length == 0)
                 return null;
             result.Add((fields[0], fields[2].Length == 0 ? fields[0] : fields[2],
                 fields[1], string.IsNullOrWhiteSpace(fields[3]) ? "Unknown" : fields[3],
-                fields[4], fields[5], dateFileTime, fields[7], fields[8] == "1", errorCode));
+                fields[4], fields[5], dateFileTime, fields[7], fields[8] == "1", errorCode,
+                fields[10]));
         }
         return result;
     }
