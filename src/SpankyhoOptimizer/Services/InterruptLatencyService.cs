@@ -354,6 +354,9 @@ public static class InterruptLatencyService
 
     private static string? Classify(DeviceInfo device)
     {
+        if (RustNativeCore.TryClassifyInterruptDevice(
+                device.Class, device.FriendlyName, out string native))
+            return native.Length == 0 ? null : native;
         string cls = device.Class ?? string.Empty;
         string name = device.FriendlyName ?? string.Empty;
         if (cls.Equals("Display", StringComparison.OrdinalIgnoreCase)) return "GPU";
@@ -377,15 +380,19 @@ public static class InterruptLatencyService
         _ => 9
     };
 
-    private static string FormatPolicy(int? policy) => policy switch
+    private static string FormatPolicy(int? policy)
     {
-        null => "Windows / driver default",
-        0 => "Machine default",
-        1 => "All close processors",
-        2 => "One close processor",
-        3 => "All processors",
-        4 => "Specified processors",
-        5 => "Spread messages across processors",
-        _ => "Policy " + policy
-    };
+        if (RustNativeCore.TryFormatInterruptPolicy(policy, out string native)) return native;
+        return policy switch
+        {
+            null => "Windows / driver default",
+            0 => "Machine default",
+            1 => "All close processors",
+            2 => "One close processor",
+            3 => "All processors",
+            4 => "Specified processors",
+            5 => "Spread messages across processors",
+            _ => "Policy " + policy
+        };
+    }
 }

@@ -1,5 +1,42 @@
 # Changelog
 
+## 17.92.0
+
+- Čtyři rozhodnutí, která už text držela v ruce, počítá jádro: popisek AC
+  hodnoty power plánu (`FormatValue`, 152 volání na snapshot), popisek politiky
+  přerušení, skupina zařízení pro seznam interruptů a rozklad fixní tabulky,
+  kterou tiskne `winget upgrade`. Managed čtení zůstává jako fallback, ne jako
+  druhý zdroj pravdy.
+- Tabulka `winget` nemá oddělovače – sloupce jsou offsety slov hlavičky, takže
+  kodér počítá indexy po UTF-16 jednotkách, tedy přesně po těch, podle kterých
+  krájí managed řetězec. Sada bílých znaků je změřená z runtime (25 jednotek;
+  U+200B v ní není, U+0085 a U+00A0 ano) a horní mapa nechává jednostupňovou,
+  protože .NET folduje po jednotkách – surrogátová polovina si hodnotu ponechá
+  a vícesignálová expanze (`ß`, ligatury) needle vytvořit nemůže.
+- Fail-closed: neznámý identifikátor hodnoty, text s vnořenou NUL a text s
+  nezakrouženým surrogátem verdikt nedostanou a rozhoduje dál managed kód.
+  Důvod je v ABI – kernel čte NUL-terminated text, takže by vnořená NUL zkrátila
+  vstup, ne jen výsledek, a ztráta páru surrogátů by zapsala jiný znak.
+- Chybějící class i description se čtou jako prázdný text, přesně jako je četl
+  managed `device.Class ?? string.Empty`; horní mez 4 095 resp. 65 535 jednotek
+  je pojistka skenu, ne datový limit. Prázdná odpověď skupiny je verdikt
+  „zařízení není v seznamu“, nikoli „nevím“.
+- Parita měřena `devtools/probe-label-and-table-codecs-native.ps1` nad
+  produkčním katalogem identifikátorů vytaženým ze zdroje: 714 kombinací
+  id × hodnota (555 odpovězeno v jádře, všech 159 bez verdiktu leží mimo
+  produkční katalog), 14 politik, 29 dvojic class/name (28 v jádře, jediné
+  odmítnutí je vnořená NUL), 35 textů tabulky (32 v jádře, 3 odmítnutí jsou
+  dva nezakroužené surrogáty a jedna NUL) – 0 rozdílů, 322 řádků porovnáno
+  po pěti buňkách.
+- Není to tvrzení o zrychlení. Popisky a třídění běží při čtení plánu a
+  inventuře zařízení, tabulka jednou za dvouminutový scan; FFI režie je proti
+  registry a procesové práci ve stejné cestě zanedbatelná. Přínosem je
+  pokrytí Rustu.
+- Crate `13.12.0`, ABI `spanky_native_version() = 0x000D3500` se čtyřmi
+  bránami (`PowerLabelAbi`, `InterruptPolicyLabelAbi`, `InterruptDeviceGroupAbi`,
+  `WingetUpgradeTableAbi`); bez nich zůstává řízené volání, žádné ochranné
+  pravidlo se do jádra nepřesunulo.
+
 ## 17.91.0
 
 - Skupina řádku se teď počítá tam, kde už text řádku leží. Kategorie ovladačů

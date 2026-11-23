@@ -409,6 +409,22 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_version_info_utf8(string path, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_format_power_value_utf8(
+        string id, int value, int hasValue, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_format_interrupt_policy_utf8(
+        int policy, int hasValue, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_classify_interrupt_device_utf8(
+        string? deviceClass, string? friendlyName, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_parse_winget_upgrade_rows_utf8(
+        string text, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
 
@@ -3927,6 +3943,10 @@ public static partial class RustNativeCore
     private static int _registryKeyValuesHint = 16 * 1024;
     private static int _registryValueHint = 4 * 1024;
     private static int _indirectStringHint = 1024;
+    private static int _powerLabelHint = 64;
+    private static int _interruptPolicyLabelHint = 64;
+    private static int _interruptDeviceGroupHint = 64;
+    private static int _wingetUpgradeRowsHint = 64 * 1024;
     private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
     private static int _netAdapterCimHint = 4 * 1024;
@@ -6162,5 +6182,134 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+    }
+
+    // A power-setting label is a short identifier and one number, and the row
+    // already carries both, so the wording is answered next to the number
+    // instead of being recomputed in the service that only shows it. An
+    // identifier the native table does not know is no verdict rather than a
+    // guess about how a later setting would want to read.
+    private const uint PowerLabelAbi = 0x000D3500;
+
+    internal static bool TryFormatPowerValue(string id, int? value, out string label)
+    {
+        label = string.Empty;
+        if (!IsAvailable || string.IsNullOrEmpty(id) || Version < PowerLabelAbi) return false;
+        try
+        {
+            if (TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_format_power_value_utf8(
+                        id, value ?? 0, value is null ? 0 : 1, buffer, capacity),
+                    ref _powerLabelHint, 256, out byte[] bytes))
+                label = Encoding.UTF8.GetString(bytes);
+            return label.Length != 0;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The affinity policy of an interrupt device names itself the same way, from
+    // one number, and the row that shows it already read that number.
+    private const uint InterruptPolicyLabelAbi = 0x000D3500;
+
+    internal static bool TryFormatInterruptPolicy(int? policy, out string label)
+    {
+        label = string.Empty;
+        if (!IsAvailable || Version < InterruptPolicyLabelAbi) return false;
+        try
+        {
+            if (TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_format_interrupt_policy_utf8(
+                        policy ?? 0, policy is null ? 0 : 1, buffer, capacity),
+                    ref _interruptPolicyLabelHint, 256, out byte[] bytes))
+                label = Encoding.UTF8.GetString(bytes);
+            return label.Length != 0;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Only devices whose affinity is worth reading appear in the interrupt list,
+    // and the rule compares the class and description the inventory already
+    // returned. An empty category is the verdict "this device is not in the
+    // list", which is not the same as no verdict at all.
+    private const uint InterruptDeviceGroupAbi = 0x000D3500;
+
+    internal static bool TryClassifyInterruptDevice(
+        string? deviceClass, string? friendlyName, out string category)
+    {
+        category = string.Empty;
+        // The ABI hands the kernel a NUL-terminated string, so text carrying a
+        // NUL would be read as ending there - shorter than the managed rule
+        // compares. No verdict keeps the whole text in front of the rule.
+        if (!IsAvailable || Version < InterruptDeviceGroupAbi ||
+            (deviceClass?.Contains('\0') ?? false) || (friendlyName?.Contains('\0') ?? false))
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_classify_interrupt_device_utf8(
+                        deviceClass, friendlyName, buffer, capacity),
+                    ref _interruptDeviceGroupHint, 256, out byte[] bytes))
+                return false;
+            category = Encoding.UTF8.GetString(bytes);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The upgrade table has no delimiters: its columns are the offsets of the
+    // header words, so the parse is index arithmetic over UTF-16 code units -
+    // the same units a managed string indexes, which is why the reader lives
+    // where the units can be kept. An empty answer is "this text holds no
+    // table", which the managed reader answers the same way; no answer at all is
+    // a string the managed reader slices around a lone surrogate in.
+    private const uint WingetUpgradeTableAbi = 0x000D3500;
+
+    internal static bool TryParseWingetUpgradeTable(
+        string? text, out IReadOnlyList<WingetUpgradeItem>? items)
+    {
+        items = null;
+        if (!IsAvailable || Version < WingetUpgradeTableAbi || (text?.Contains('\0') ?? false))
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_parse_winget_upgrade_rows_utf8(
+                        text ?? string.Empty, buffer, capacity),
+                    ref _wingetUpgradeRowsHint, 4 * 1024 * 1024, out byte[] bytes))
+                return false;
+            string payload = Encoding.UTF8.GetString(bytes);
+            if (payload.Length == 0)
+            {
+                items = Array.Empty<WingetUpgradeItem>();
+                return true;
+            }
+            if (!payload.EndsWith('\n')) return false;
+            var rows = new List<WingetUpgradeItem>();
+            foreach (string line in payload.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] cells = line.Split('\t');
+                if (cells.Length != 5) return false;
+                string? name = DecodeCell(cells[0]);
+                string? id = DecodeCell(cells[1]);
+                string? installed = DecodeCell(cells[2]);
+                string? available = DecodeCell(cells[3]);
+                string? source = DecodeCell(cells[4]);
+                if (name is null || id is null || installed is null ||
+                    available is null || source is null)
+                    return false;
+                rows.Add(new WingetUpgradeItem(name, id, installed, available, source));
+            }
+            items = rows;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 }

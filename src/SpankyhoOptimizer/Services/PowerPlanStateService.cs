@@ -276,6 +276,7 @@ public static class PowerPlanStateService
 
     private static string FormatValue(string id, int? value)
     {
+        if (RustNativeCore.TryFormatPowerValue(id, value, out string native)) return native;
         if (value is null) return "Nedostupné";
         return id switch
         {

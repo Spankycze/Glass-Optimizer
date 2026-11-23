@@ -65,6 +65,27 @@ pub fn package_category(name: &str) -> i32 {
     5
 }
 
+/// The interrupt list groups only the devices whose affinity is worth reading,
+/// and the first matching rule wins. An empty answer means the device carries
+/// no affinity of interest, which is a verdict and not a missing one.
+pub fn interrupt_category(class: &str, name: &str) -> &'static str {
+    let class = fold(class);
+    let name = fold(name);
+    if class == "DISPLAY" {
+        return "GPU";
+    }
+    if class == "NET" {
+        return "NIC";
+    }
+    if name.contains("NVME") || name.contains("NVM EXPRESS") || class == "SCSIADAPTER" {
+        return "NVMe / Storage";
+    }
+    if name.contains("USB") && name.contains("CONTROLLER") {
+        return "USB Controller";
+    }
+    ""
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,10 +93,16 @@ mod tests {
     #[test]
     fn driver_group_follows_the_first_needle() {
         assert_eq!(driver_category("Display", "Radeon 780M"), "GPU");
-        assert_eq!(driver_category("System", "PCI Serial IO"), "Chipset / System");
+        assert_eq!(
+            driver_category("System", "PCI Serial IO"),
+            "Chipset / System"
+        );
         assert_eq!(driver_category("Net", "Wi-Fi 6E Adapter"), "Network");
         assert_eq!(driver_category("Media", "USB Audio Device"), "Audio");
-        assert_eq!(driver_category("HIDClass", "HID-compliant mouse"), "USB / HID");
+        assert_eq!(
+            driver_category("HIDClass", "HID-compliant mouse"),
+            "USB / HID"
+        );
         assert_eq!(driver_category("DiskDrive", "NVMe Controller"), "Storage");
         assert_eq!(driver_category("Bluetooth", "Generic Radio"), "Other");
         // Storage wins over Chipset because SCSI precedes SYSTEM in the rule.
@@ -101,11 +128,50 @@ mod tests {
     }
 
     #[test]
+    fn interrupt_group_is_the_first_rule_that_matches() {
+        assert_eq!(interrupt_category("Display", "Radeon 780M"), "GPU");
+        assert_eq!(interrupt_category("NET", "Wi-Fi adapter"), "NIC");
+        assert_eq!(
+            interrupt_category("SCSIAdapter", "Anything"),
+            "NVMe / Storage"
+        );
+        assert_eq!(
+            interrupt_category("DiskDrive", "Samsung NVMe SSD"),
+            "NVMe / Storage"
+        );
+        assert_eq!(
+            interrupt_category("DiskDrive", "NVM Express Controller"),
+            "NVMe / Storage"
+        );
+        assert_eq!(
+            interrupt_category("USB", "USB Type-C Controller"),
+            "USB Controller"
+        );
+        // A device that matches no rule carries no affinity of interest, which
+        // the caller reads as an empty answer rather than as a missing one.
+        assert_eq!(interrupt_category("Bluetooth", "Generic Radio"), "");
+        assert_eq!(interrupt_category("Mouse", "HID-compliant mouse"), "");
+        assert_eq!(interrupt_category("", ""), "");
+        // Both halves of the USB rule must hold, and casing changes nothing.
+        assert_eq!(interrupt_category("USB", "USB 3.0 Hub"), "");
+        assert_eq!(interrupt_category("display", "RADAEN"), "GPU");
+        // Equality is a whole-class test, so a class that merely starts with the
+        // needle is not a GPU.
+        assert_eq!(interrupt_category("DisplayOther", "Radeon"), "");
+        // The folded needle cannot grow out of a character whose upper case is a
+        // sequence, exactly as the managed comparison it replaces.
+        assert_eq!(interrupt_category("", "straße"), "");
+    }
+
+    #[test]
     fn package_group_order_and_prefix() {
         assert_eq!(package_category("Microsoft.BingNews"), 0);
         assert_eq!(package_category("MicrosoftCorporation.Minecraft"), 5);
         assert_eq!(package_category("Microsoft.ZuneMusic"), 1);
-        assert_eq!(package_category("Microsoft.MicrosoftSolitaireCollection"), 2);
+        assert_eq!(
+            package_category("Microsoft.MicrosoftSolitaireCollection"),
+            2
+        );
         assert_eq!(package_category("MSTeams"), 3);
         assert_eq!(package_category("microsoft.windows.devhome"), 4);
         assert_eq!(package_category("Notepad++"), 5);

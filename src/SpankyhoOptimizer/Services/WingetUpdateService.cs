@@ -405,6 +405,8 @@ public static class WingetUpdateService
 
     private static IReadOnlyList<WingetUpgradeItem> ParseUpgradeTable(string text)
     {
+        if (RustNativeCore.TryParseWingetUpgradeTable(text, out IReadOnlyList<WingetUpgradeItem>? rows))
+            return rows;
         if (string.IsNullOrWhiteSpace(text)) return Array.Empty<WingetUpgradeItem>();
         string[] lines = text.Replace("\r", string.Empty).Split('\n');
         int separator = Array.FindIndex(lines, line =>

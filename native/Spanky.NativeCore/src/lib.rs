@@ -24,6 +24,7 @@ mod grouping;
 /// Native path separator, spelled numerically so the source has no escaped literal.
 const SEPARATOR: char = 0x5C as char;
 mod file_meta;
+mod labels;
 mod net_semantics;
 mod net_tables;
 mod ntfs_compression;
@@ -33,6 +34,7 @@ mod recommended;
 mod reg_values;
 mod shell_text;
 mod tasks;
+mod upgrade_table;
 mod ver_info;
 mod wmi_events;
 
@@ -1301,7 +1303,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3400
+    0x000D3500
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -4609,6 +4611,35 @@ pub(crate) unsafe fn read_bounded_utf16(value: *const u16, limit: usize) -> Opti
     )))
 }
 
+/// Copies at most `limit` UTF-16 code units and hands back the units
+/// themselves. A reader that counts offsets the way a managed string does has
+/// to keep them: re-encoding first would move every index after a non-ASCII
+/// character. An empty string is a reading; a missing terminator is not.
+unsafe fn read_bounded_utf16_units(value: *const u16, limit: usize) -> Option<Vec<u16>> {
+    if value.is_null() {
+        return None;
+    }
+    let mut length = 0usize;
+    while length <= limit && *value.add(length) != 0 {
+        length += 1;
+    }
+    if length > limit {
+        return None;
+    }
+    Some(std::slice::from_raw_parts(value, length).to_vec())
+}
+
+/// Reads a string the way a caller that substitutes an empty text for a null
+/// one would pass it: `Some("")` for a null pointer, `None` only when no
+/// terminator appears inside the limit.
+unsafe fn bounded_utf16_or_empty(value: *const u16, limit: usize) -> Option<String> {
+    if value.is_null() {
+        return Some(String::new());
+    }
+    let units = read_bounded_utf16_units(value, limit)?;
+    Some(String::from_utf16_lossy(&units))
+}
+
 /// Two-step UTF-8 ABI: a null buffer with zero capacity reports the negative
 /// required length, anything else copies when the caller supplied room.
 unsafe fn emit_cim_rows(output: String, buffer: *mut u8, capacity: usize) -> isize {
@@ -7023,4 +7054,139 @@ pub unsafe extern "C" fn spanky_get_version_info_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+/// Writes NUL-terminated UTF-8 into the caller's buffer the way the text
+/// exports of this batch do: a too-small or null buffer answers the exact
+/// negative capacity, a completed write answers the byte count it placed.
+/// An empty answer is a verdict of its own, distinct from the `-1` no verdict,
+/// and only reachable when the caller brought room for the terminator.
+unsafe fn write_text(text: &str, buffer: *mut u8, capacity: usize) -> isize {
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Names one power-setting value the way the state list shows it, as
+/// NUL-terminated UTF-8. `has_value` is zero for a setting the active plan does
+/// not carry, which is not the same answer as a zero value.
+///
+/// `-1` means no verdict and the caller keeps its own wording: the identifier is
+/// missing, too long to be one, or a setting this table does not know.
+///
+/// # Safety
+/// `id` must be null or point to readable NUL-terminated UTF-16, and `buffer`
+/// must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_format_power_value_utf8(
+    id: *const u16,
+    value: i32,
+    has_value: i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(id) = read_bounded_utf16(id, 127) else {
+        return -1;
+    };
+    match labels::power_value(&id, (has_value != 0).then_some(value)) {
+        Some(text) => write_text(&text, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Names one interrupt affinity policy, as NUL-terminated UTF-8. `has_value` is
+/// zero for a device that sets no policy at all, which the list labels with the
+/// Windows default rather than with a number.
+///
+/// # Safety
+/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_format_interrupt_policy_utf8(
+    policy: i32,
+    has_value: i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    write_text(
+        &labels::interrupt_policy((has_value != 0).then_some(policy)),
+        buffer,
+        capacity,
+    )
+}
+
+/// Groups a device for the interrupt-affinity list, as NUL-terminated UTF-8.
+/// Only devices whose affinity is worth reading carry a group, so an empty
+/// answer is the verdict "this device is not in the list" - the caller must not
+/// read it as a missing one, which is `-1`.
+///
+/// A text with no terminator inside its bound is `-1`: the marshaller always
+/// supplies one, so that answer means the caller handed over something the
+/// device registry cannot hold and the rule must not guess about.
+///
+/// # Safety
+/// `class` and `name` must be null or point to readable NUL-terminated UTF-16,
+/// and `buffer` must be null for a size query or point to `capacity` writable
+/// bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_classify_interrupt_device_utf8(
+    class: *const u16,
+    name: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let class = bounded_utf16_or_empty(class, 4_095);
+    let name = bounded_utf16_or_empty(name, 65_535);
+    let Some(class) = class else { return -1 };
+    let Some(name) = name else { return -1 };
+    write_text(grouping::interrupt_category(&class, &name), buffer, capacity)
+}
+
+/// Reads the fixed-position table `winget upgrade` prints as five
+/// caret-escaped UTF-8 cells per row, tab-separated and newline-terminated.
+///
+/// An empty answer is the verdict "this text holds no upgrade table", which is
+/// what the managed reader answers for a missing separator or a misordered
+/// header. `-1` means no verdict and the caller keeps its own reader: the text
+/// carries an unpaired surrogate, which the managed string slices around but a
+/// re-encoded copy would silently replace.
+///
+/// # Safety
+/// `text` must be a valid NUL-terminated UTF-16 string of at most 1_048_575
+/// units, and `buffer` must be null for a size query or point to `capacity`
+/// writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_parse_winget_upgrade_rows_utf8(
+    text: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(text, 1_048_575) else {
+        return -1;
+    };
+    match upgrade_table::rows(&units) {
+        Some(rows) => write_text(&rows, buffer, capacity),
+        None => -1,
+    }
+}
+
+#[cfg(test)]
+mod text_argument_tests {
+    use super::bounded_utf16_or_empty;
+
+    /// A managed caller that writes `device.Class ?? string.Empty` hands over a
+    /// null pointer, and the rule it calls must see the empty text it would
+    /// have compared itself - not an absent answer.
+    #[test]
+    fn a_missing_text_reads_as_empty_and_a_present_one_as_itself() {
+        let missing = unsafe { bounded_utf16_or_empty(std::ptr::null(), 255) };
+        assert_eq!(missing.as_deref(), Some(""));
+        let text: Vec<u16> = "Display".encode_utf16().chain(std::iter::once(0)).collect();
+        let present = unsafe { bounded_utf16_or_empty(text.as_ptr(), 255) };
+        assert_eq!(present.as_deref(), Some("Display"));
+    }
 }
