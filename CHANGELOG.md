@@ -24,7 +24,7 @@
 - Zjištění, které brání dalšímu portu zápisu: `spanky_try_set_interface_mtu`
   pro AF_INET selže i zvýšeně a se všemi třemi způsoby identifikace
   (řádek po Get, jen Index, jen Luid) s návratovým kódem 87 =
-  ERROR_INVALID_PARAMETER; pro AF_INET6 týž import projde. Příčina změřena:
+  ERROR_INVALID_PARAMETER; pro AF_INET6 týž export projde. Příčina změřena:
   `GetIpInterfaceEntry` vyplní u IPv4 `SitePrefixLength=64` a
   `SetIpInterfaceEntry` u IPv4 hodnoty nad 32 odmítá, takže round-trip celého
   řádku vždy padne. Důsledek: `MtuOptimizerService.ApplyAsync` teď končí

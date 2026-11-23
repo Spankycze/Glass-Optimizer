@@ -1,46 +1,47 @@
 # Next chat handoff
 
-## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson`)
+## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` v 06:54)
 
-- Source `17.79.0`, VerifiedRelease `17.78.0`, Installed `17.78.0.0`.
+- Source `17.80.0`, VerifiedRelease `17.79.0`, Installed `17.79.0.0`,
+  `SourceHasUnreleasedChanges=true` (jen bumpy stavové soubory po bráně).
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
   46,93 MB, SHA256
-  `A1E7372E92FD4B5B125052393676E478B61FF153B7EEAAE4AFD7361FAEE316A7`,
-  install exit 0, HKLM `DisplayVersion=17.78.0`.
+  `B1A22DC4921121529D383DD70C8C749C935724A88CA0266CF05CD060841899DD`,
+  HKLM `DisplayVersion=17.79.0`, EXE `17.79.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
   `7473440E3440109625776EF82E3848EF6D8C5893E28CF8B593E60D1341DF21C5`,
   667 648 B, stejné v `src/SpankyhoOptimizer/Native` i v
-  `C:\Program Files\Spankyho Optimizer`. Runtime ABI `0x000D2F00`,
-  `RuntimePolicyAbi` `0x000D1900`, crate 13.9.0.
-- Commity: `51c5dff` (korekce důkazu 74), `8c3d8a6` (dávka 74), `0a5441a`
-  (dávka 73). Dávka 75 bez kódu, jen dokumenty a pomůcka.
+  `C:\Program Files\Spankyho Optimizer` (dávka 76 měnila jen C#).
+  Runtime ABI `0x000D2F00`, `RuntimePolicyAbi` `0x000D1900`, crate 13.9.0.
+- Commity: `fe989dd` (dávka 76), `9435015` (dávka 75), `51c5dff`+`8c3d8a6`
+  (dávka 74), `0a5441a` (dávka 73).
 
-## Dávka 75 – zbylé kandidáty portu změřeny, žádný nepřejde (bez vydání)
+## Dávka 76 (vydáno jako 17.79.0) – DF zjištění nativně, MTU read-back
 
-- `FirewallStateService.ReadFresh` (late-bound `dynamic` COM): 0,79 ms na čtení při
-  cache 20 s + persistenční cache. `winget --version` 121,8 ms proti
-  `Get-AppxPackage Microsoft.DesktopAppInstaller` 128,9 ms a lišícímu se stringu.
-  `netsh int tcp show global` 70,0 ms, kde výstupní text je produkt.
-  `LianLiSlInfinityService` řídí `Thread.Sleep(120)` na kanál.
-- Memory je nativní (`TryReadMemoryState`, `TryReadPagefileUsage`,
-  `TryGetMemoryCompressionState`); zbylé WMI je jen metoda Enable/Disable, tedy
-  mutace bez možnosti ověření bez živé změny. powercfg, schtasks, `wevtutil el`,
-  `ipconfig /flushdns`, snapshot adaptérů i registry point-reads jsou už
-  native-first s nástrojovým fallbackem; `SLOW powercfg.exe` v `process.log` je
-  nástrojová strana A/B harnessu.
-- Očíslený úkol na Debloateru (pořadím poslední, nesáhl jsem na něj): fold nad
-  diakritikou ve filtru seznamu = 0,537 ms a 238 623 B alokace na kláves při
-  300 řádcích × 3 pole × 7 dotazech. Řešení je managed memoizace, ne port.
+- Modernizátor `OptimizeNetworkAsync`: šest `ping.exe` (celkem 6,2 s) nahrazen
+  vydaným `spanky_try_ipv4_df_echo`; 1 026 ms → 4 ms na zjištění, verdikty 8/8,
+  rozsudek přestal záviset na textu `TTL=`. Fallback na nástroj jen když jádro
+  nedá verdikt.
+- Zápis `store=active` se ověřuje read-backem
+  `spanky_try_get_interface_mtus` (80/180/350 ms) a v `finally` se vrátí
+  původní hodnota; persistentní potvrzení se bez read-backu neděje.
+- Uzávěrka: `spanky_try_set_interface_mtu` pro AF_INET padá na chybu 87,
+  protože round-trip row nese IPv4 `SitePrefixLength=64` (nad 32). Pro AF_INET6
+  tentýž export projde. `MtuOptimizerService.ApplyAsync` na tom končí i v
+  17.79.0 – oprava čeká na rozhodnutí uživatele, nebyl to idempotentní zápis.
 
 ## Další krok
 
-- Stojící pokyn: pokračovat na Rust ve velkých dávkách. Read i mutační strana je
-  teď měřeně uzavřená (dávky 68 zdroj, 69 produkční časy, 71 davkové procesy,
-  75 zbylí kandidáti). Smysl má jen Debloater/GTweak, který uživatel nechal
-  úplně na konec, a uvnitř něj nebezpečné mutace; před ním je jen alokační
-  memoizace foldu ve filtru Debloateru (managed).
+- Stojící pokyn: pokračovat na Rust ve velkých dávkách. Read strana je měřeně
+  uzavřená (68 zdroj, 69 produkční časy, 71 davkové procesy, 75 zbylí
+  kandidáti); 76 otevřela a hned uzavřela nástrojovou stranu DF/MTU. Smysl má
+  jen Debloater/GTweak, který uživatel nechal úplně na konec, a uvnitř něj
+  memoizace foldu nad diakritikou (managed, 0,537 ms a 238 623 B na kláves).
 - Debloater opatrně: strážné brány, čtecí cesty a ochranná omezení zůstanou,
   žádné živé odinstalace ani plošné vypínání služeb.
+- Volitelné, potřebuji pokyn: zápis `SitePrefixLength=0` v
+  `spanky_try_set_interface_mtu` (jedna ne-idempotentní legacy hodnota na živém
+  IPv4 rozhraní), jinak zůstává `MtuOptimizerService` na IPv4 větví nefunkční.
 
 ## poučení pro příště
 
@@ -57,11 +58,23 @@
   `if` si vezme následující příkaz; kompilátor nevaruje a brána to chytila jen
   přes smoke.
 - Pozadí třídy okna (ne obsah `Gridu`) rozhoduje bliknutí před prvním XAML
-  vykreslením; hodnota `hbrBackground` je sdílená pro všechna okna třídy, takže
-  idempotence se testuje nad hodnotou třídy, ne nad handlem (GDI handle jsou
-  procesové).
-- Počet stejných řádků v logu nedokazuje opakování v jednom procesu:
+  vykreslením a `hbrBackground` je sdílená pro všechna okna – idempotence se
+  testuje nad hodnotou třídy, ne nad handlem (GDI handle jsou procesové).
+  Počet stejných řádků v logu přesto není důkaz opakování v jednom procesu:
   `LogService` zapisuje bez PID a brána i instalátor pouštějí aplikaci víckrát.
+- `pwsh -File build-release.ps1 > soubor` přes Git Bash soubor nevytvořil a
+  stdout brány se ztratil; verdikt má zdroj v
+  `.ai-state/LAST_RELEASE_CHECKPOINT.json` (`outcome=OK`, `builtVersion`) a
+  `RELEASE_OK` je tištěno až po všech gatech. Nikdy nehlásit `total=` sekundy,
+  které jsem neviděl.
+- `MIB_IPINTERFACE_ROW` má jen `NlMtu`: shoduje se se sloupcem MTU v
+  `netsh interface ipv4 show subinterfaces`, ale .NET
+  `IPv4InterfaceProperties.Mtu` vrací link MTU (1488 proti 1492). Idempotentní
+  zápis musí cílit hodnotu čtenou týmž API, jinak živé MTU sníží.
+- `Start-Process -Verb RunAs -Wait -PassThru` nechává `ExitCode` prázdný –
+  instalaci dokazují EXE FileVersion, hash DLL a HKLM `DisplayVersion`.
+- `powershell.exe -Command "… $_ …"` volaný z Bashu: dvojkové uvozovky rozepíšou
+  `$_` na `extglob.`; celý argument dat do jednoduchých uvozovek.
 
 ## Neměnit
 

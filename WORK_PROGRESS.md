@@ -1,74 +1,68 @@
-## 17.79.0 - 23. 11. 2026, Dávka 75: změřené uzávěrky portu – žádný zbývající kandidát do Rustu nepřejde
+## 17.80.0 - 23. 11. 2026, Dávka 76: DF zjištění nativně, MTU zápis s read-back (vydáno jako 17.79.0)
 
-- Kandidáty jsem bral výhradně z produkčních časů a logů a každou cestu změřil.
-  Žádná z nich do NativeCore nepjde, takže dávka neobsahuje změnu kódu ani vydání.
-- `FirewallStateService.ReadFresh` (pozdně vázané `dynamic` COM přes
-  `HNetCfg.FwPolicy2`): 60 volání 47,4 ms = 0,79 ms na čtení, nad tím cache 20 s a
-  persistenční cache. Early-bound rozhraní by ušetřilo zlomek ms za nové ABI –
-  zamítnuto.
-- `winget --version` 121,8 ms proti `Get-AppxPackage Microsoft.DesktopAppInstaller`
-  128,9 ms, a výstupy se liší (`v1.29.380` proti `1.29.380.0`) – bez výhry i bez
-  parity, zamítnuto.
-- `netsh int tcp show global` 70,0 ms; výstupní text je produkt (ukládá se a
-  zobrazuje doslovně, štítky jsou anglické i na CZ OS) – port by změnil význam,
-  zamítnuto.
-- `LianLiSlInfinityService`: režii drží `Thread.Sleep(120)` na kanál, FFI přechody
-  nejsou rozpočet – zamítnuto.
-- Memory už je nativní (`TryReadMemoryState`, `TryReadPagefileUsage`,
-  `TryGetMemoryCompressionState`); zbylé WMI je jen metoda Enable/Disable, tedy
-  mutace, kterou nelze ověřit bez živé změny systému – zůstává managed.
-- Prošel jsem cestu po cestě i powercfg, schtasks, `wevtutil el`,
-  `ipconfig /flushdns`, snapshot adaptérů a registry point-reads: všechno je už
-  native-first s nástrojovým fallbackem. Šest záznamů `SLOW powercfg.exe`
-  (průměr 4,1 s) je záměrná nástrojová strana A/B harnessu, ne produkční cesta.
-- Nově očíslovaný úkol (nesahám na něj, Debloater je pořadím poslední): filtr
-  seznamu Debloateru přepočítává fold nad diakritikou pro každý řádek při každém
-  klávesi. Změřeno ve zkompilovaném C# na 300 řádcích × 3 pole × 7 dotazů:
-  0,537 ms a 238 623 B alokace na jeden kláves. Oprava je managed memoizace
-  složených řádků, nikoli Rust.
-- Pomůcka: `devtools/probe-marker-timings.ps1` agreguje `*Ms=` markery z
-  produkčních logů jako N × p90. Pole `ageMs` je stáří cache, ne čas práce, a musí
-  se z agregace vyloučit – jinak stráví 46 minut „stáří“ jako 2,7 s práci.
-- Bez vydání: Source `17.79.0`, Installed `17.78.0.0` (live gate 23. 11. 00:04),
-  ABI `0x000D2F00`, DLL `7473440E…21C5` / 667 648 B, strom bez cizích změn.
+- `WindowsModernizerService.OptimizeNetworkAsync` už pro DF test nespouští
+  `ping.exe` – volá vydaný `spanky_try_ipv4_df_echo` a nástroj zůstal jen jako
+  fallback, když jádro nedá verdikt. Tím padl i rozsudek podle textu `TTL=`,
+  který je citlivý na jazyk systému.
+- Změřeno idempotentním během, kdy se nezapisovala žádná vyšší hodnota: verdikty
+  8/8 shodné (1.1.1.1 payloady 1 444/1 460/1 464/1 472 + TEST-NET bez odpovědi),
+  nástroj 1 026 ms na zjištění, jádro 4 ms při úspěchu a 1 ms při DF zamítnutí,
+  bez odpovědi 2 000 ms proti 2 900 ms. Šest spouštění procesu (6,2 s) je
+  nulových. Pomůcka: `devtools/probe-mtu-df-native.ps1`.
+- Zápis `netsh … store=active` se nově čte zpět přes
+  `spanky_try_get_interface_mtus` s prodlevami 80/180/350 ms; nesedí-li
+  read-back, kandidát se přeskočí a nic se nepotvrdí persistentně. Dosud se
+  výsledek zápisu ignoroval.
+- Uzavřeno měřením: `spanky_try_set_interface_mtu` pro AF_INET padá i zvýšeně se
+  všemi třemi identifikátory na chybu 87, protože `GetIpInterfaceEntry` vrací
+  IPv4 `SitePrefixLength=64` a `SetIpInterfaceEntry` hodnotu nad 32 odmítá;
+  pro AF_INET6 tentýž export projde. Oprava by zapsala legacy pole na 0, což
+  už není idempotentní zápis – čeká na pokyn, Modernizátor zůstává u netsh.
+- Vydáno a nainstalováno jako **17.79.0** (commit `fe989dd`): instalátor SHA
+  `B1A22DC4…99DD`, 46,93 MB, EXE `17.79.0.0`, HKLM `17.79.0`,
+  DLL `7473440E…21C5` beze změny (dávka měnila jen C#). CoreTests 116/116,
+  QualityTests 43/43. Přesné `total=` brány se ztratilo spolu se stdout prvního
+  pokusu (redirekt do souboru selhal); checkpoint `outcome=OK`,
+  `builtVersion=17.79.0` z 06:51:13.
 
-## Dávka 74 (17.78.0) – zkráceně
+## Dávka 75 (bez vydání) – zkráceně
 
-- `ApplyClassBackground` držel jen naposledy použitý handle, takže přepnutí motivu
-  štětec vytvořilo znovu. Nyní jsou dva (tmavý `0x35100C`, světlý `0xF7F8FC`) a
-  idempotence se zjišťuje z hodnoty třídy, která je sdílená pro všechna okna;
-  při zamítnutí se štětec uvolní (`DeleteObject`), při úspěchu zůstává referencovaný.
-- Vydáno a nainstalováno jako **17.78.0** (commit `8c3d8a6`): brána 139,94 s,
-  instalátor SHA `A1E7372E92FD4B5B125052393676E478B61FF153B7EEAAE4AFD7361FAEE316A7`,
-  46,93 MB, install exit 0, EXE `17.78.0.0`, HKLM `17.78.0`. CoreTests 116/116,
-  QualityTests 43/43.
+- Kandidáty jen z produkčních časů, všechny změřeny: firewall late-bound COM
+  0,79 ms/čtení při cache 20 s, `winget --version` 121,8 ms proti
+  `Get-AppxPackage` 128,9 ms s lišícím se stringem, `netsh int tcp show global`
+  70,0 ms kde text je produkt, `LianLiSlInfinityService` řídí `Thread.Sleep(120)`
+  na kanál. Memory je nativní, zbylé WMI jsou jen metody (mutace).
+- powercfg, schtasks, `wevtutil el`, `flushdns`, snapshot adaptérů i registry
+  point-reads už jsou native-first; `SLOW powercfg.exe` v `process.log` je
+  nástrojová strana A/B harnessu.
 
-## Dávka 73 (17.77.0) – zkráceně
+## Dávky 72-74 (17.76.0-17.78.0) – zkráceně
 
-- Uživatel ohlásil bílé probliknutí při otevírání i zavírání. Dvě příčiny:
-  (1) dva dozvuky úklidu diagnostiky z 17.76.0, kde hlavička `if` bez závorek
-  spolkla `return` – přehled se stavěl dvakrát a `TryReadMachineStable` platil jen
-  pro `overview-hardware-identity-v1`, takže cache identity hardware nikdy
-  netrefila; (2) třída okna `Microsoft.UI.Window.Win32Window` má `hbrBackground` =
-  `COLOR_WINDOW` (změřeno `0xFFFFFF`), takže GDI maže plochu ve snímcích bez
-  kompozitního XAML.
-- `NativeTitleBarService.ApplyClassBackground` (`SetClassLongPtrW`,
-  `GCLP_HBRBACKGROUND = -10`) nastaví třídě barvu chromu; read-back
-  `4 → 0x10412`. Brána 132,19 s, SHA `4E8CA5F6…FB385`, commit `0a5441a`.
-
-## Dávka 72 (17.76.0) – zkráceně
-
-- Úklid diagnostiky: mrtvé self-check kódy (41 členů `CursorDiagnostics`,
-  `SelfDiagnosticsService.RunAsync`, celý `CrashReportService`), 45 markerů
+- 72: úklid diagnostiky – mrtvé self-check kódy (41 členů `CursorDiagnostics`,
+  `SelfDiagnosticsService`, celý `CrashReportService`), 45 markerů
   `_PHASE/_STAGE/_BATCH` pryč (26,7 % řádků a 28,5 % bajtů starého session logu),
-  `BeginScope` netiskne `START`, 46 stažených API signatur připsáno do
-  `quality-reviewed-api-retirements.txt`, uvolněno 147,4 MB.
-- Brána 153,3 s, SHA `B992AE21…E170`, EXE i DLL `17.76.0.0`, HKLM `17.76.0`.
+  46 stažených API signatur v `quality-reviewed-api-retirements.txt`, uvolněno
+  147,4 MB. Brána 153,3 s, SHA `B992AE21…E170`.
+- 73: bílé bliknutí při otevírání i zavírání mělo dvě příčiny – dva dozvuky
+  úklidu z 72 (hlavička `if` bez závorek spolkla `return`, takže přehled se stavěl
+  dvakrát a cache identity hardware nikdy netrefila) a `hbrBackground` třídy
+  `Microsoft.UI.Window.Win32Window` = `COLOR_WINDOW` (`0xFFFFFF`) u snímků bez
+  kompozitního XAML. `NativeTitleBarService.ApplyClassBackground`
+  (`SetClassLongPtrW`, `GCLP_HBRBACKGROUND = -10`) nastavuje barvu chromu,
+  read-back `4 → 0x10412`. Brána 132,19 s, SHA `4E8CA5F6…FB385`.
+- 74: štětec držel jen naposledy použitý handle, přepnutí motivu ho tvořilo
+  znovu. Nyní dva (tmavý `0x35100C`, světlý `0xF7F8FC`), idempotence se zjišťuje
+  z hodnoty třídy (je sdílená pro všechna okna, GDI handle jsou procesové);
+  při zamítnutí se štětec uvolní `DeleteObject`. Vydáno jako 17.78.0, brána
+  139,94 s, SHA `A1E7372E…16A7`.
 
 ## Still open
 
-- Port read i mutační strany je měřeně uzavřen; mimo Debloater/GTweak, který jde
-  pořadím úplně nakonec, nezůstává kandidát na přenos do Rustu.
+- Rozhodnutí pro uživatele: oprava `spanky_try_set_interface_mtu` pro IPv4 vyžaduje
+  jeden ne-idempotentní zápis legacy pole `SitePrefixLength=0` na živé rozhraní.
+- Port read strany je měřeně uzavřen; mimo Debloater/GTweak, který jde pořadím
+  úplně nakonec, nezůstává kandidát na přenos do Rustu. Debloater opatrně:
+  strážné brány, čtecí cesty a ochranná omezení zůstanou, žádné živé odinstalace.
 - Očíslený, ale nerealizovaný úkol: memoizace foldu nad diakritikou ve filtru
   Debloateru (0,537 ms a 238 623 B na kláves) – managed oprava, ne port.
 - Vizuální potvrzení bliknutí z 17.77.0 dluží uživatel; na dálko se změřit nedá
@@ -76,4 +70,5 @@
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal“ 91× a
   dřív měřených 65 selhání `Missing --worker-out` s `Environment.Exit(70)`;
   `CrashDumpService` nemá retenční okno.
-- Žádné nové diagnostiky do UI; dávka 75 nezměnila ani řádek kódu aplikace.
+- Žádné nové diagnostiky do UI; dávka 76 mění jen čtecí a rozhodovací cestu
+  Modernizátoru, žádné UI.
