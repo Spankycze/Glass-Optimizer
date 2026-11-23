@@ -125,6 +125,10 @@ public static partial class PowerShellCenterService
     private static string CleanPowerShellMessage(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        // The codec is the same pipeline the lines below spell out, over the units
+        // of this message; it abstains when the text carries a NUL or a unit the
+        // two case and whitespace models could read differently.
+        if (RustNativeCore.TryCleanPowerShellMessage(text, out string cleaned)) return cleaned;
         string value = text.Trim();
         if (value.Contains("#< CLIXML", StringComparison.OrdinalIgnoreCase) ||
             value.Contains("<Objs", StringComparison.OrdinalIgnoreCase))

@@ -48,11 +48,11 @@ const FAMILY_DIGITS: [u16; 4] = [DIGIT_3, DIGIT_5, DIGIT_7, DIGIT_9];
 const RYZEN_CURRENT: [u16; 3] = [DIGIT_7, DIGIT_8, DIGIT_9];
 const RYZEN_PREVIOUS: [u16; 2] = [DIGIT_3, DIGIT_5];
 
-fn is_ascii_digit(unit: u16) -> bool {
+pub(crate) fn is_ascii_digit(unit: u16) -> bool {
     (DIGIT_0..DIGIT_0 + 10).contains(&unit)
 }
 
-fn is_ascii_letter(unit: u16) -> bool {
+pub(crate) fn is_ascii_letter(unit: u16) -> bool {
     matches!(unit, 0x0041..=0x005A | 0x0061..=0x007A)
 }
 
@@ -82,7 +82,7 @@ fn space_to_line_end(units: &[u16], at: usize) -> bool {
 }
 
 /// A case-insensitive literal, answered by the unit it matched through.
-fn literal(units: &[u16], at: usize, needle: &str) -> Option<usize> {
+pub(crate) fn literal(units: &[u16], at: usize, needle: &str) -> Option<usize> {
     let mut index = at;
     for wanted in needle.encode_utf16().map(fold_unit) {
         match units.get(index) {
@@ -94,7 +94,7 @@ fn literal(units: &[u16], at: usize, needle: &str) -> Option<usize> {
 }
 
 /// `String.Contains(value, StringComparison.OrdinalIgnoreCase)`.
-fn contains_ignore_case(units: &[u16], needle: &str) -> bool {
+pub(crate) fn contains_ignore_case(units: &[u16], needle: &str) -> bool {
     let wanted: Vec<u16> = needle.encode_utf16().map(fold_unit).collect();
     if units.len() < wanted.len() {
         return false;
@@ -296,11 +296,11 @@ fn digit_is_uncertain(unit: u16) -> bool {
     char::from_u32(u32::from(unit)).is_some_and(|character| character.is_numeric())
 }
 
-fn characters_are_provable(units: &[u16]) -> bool {
+pub(crate) fn characters_are_provable(units: &[u16]) -> bool {
     !units.iter().any(|&unit| fold_is_uncertain(unit))
 }
 
-fn digits_are_provable(units: &[u16]) -> bool {
+pub(crate) fn digits_are_provable(units: &[u16]) -> bool {
     !units.iter().any(|&unit| digit_is_uncertain(unit))
 }
 
@@ -397,6 +397,29 @@ pub fn google_drive_file_ids(units: &[u16]) -> Option<String> {
 /// One unit of `[A-Za-z0-9_-]`.
 fn is_file_identifier(unit: u16) -> bool {
     is_ascii_alphanumeric(unit) || matches!(unit, UNDERSCORE | HYPHEN)
+}
+
+/// `Regex.Replace(source, @"[^A-Za-z0-9_-]+", "_")`, the cache-name sanitiser.
+///
+/// The class is ASCII on both sides and every run collapses to one underscore,
+/// so there is nothing here the two engines could disagree about.
+pub fn sanitize_release_source(units: &[u16]) -> String {
+    let mut kept: Vec<u16> = Vec::with_capacity(units.len());
+    let mut index = 0usize;
+    while index < units.len() {
+        if is_file_identifier(units[index]) {
+            kept.push(units[index]);
+            index += 1;
+            continue;
+        }
+        let run_end = units[index..]
+            .iter()
+            .position(|&unit| is_file_identifier(unit))
+            .map_or(units.len(), |next| index + next);
+        kept.push(UNDERSCORE);
+        index = run_end;
+    }
+    String::from_utf16_lossy(&kept)
 }
 
 #[cfg(test)]
@@ -546,5 +569,21 @@ mod tests {
         half.push(0xD800);
         half.extend("\u{430}X".encode_utf16());
         assert_eq!(cpu_architecture(&half, &units("AMD")), None);
+    }
+
+    #[test]
+    fn every_run_outside_the_cache_name_class_collapses_to_one_underscore() {
+        assert_eq!(sanitize_release_source(&units("winget")), "winget");
+        assert_eq!(sanitize_release_source(&units("ms store")), "ms_store");
+        assert_eq!(sanitize_release_source(&units("  !!  ")), "_");
+        assert_eq!(sanitize_release_source(&units("a-_Z9")), "a-_Z9");
+        // A surrogate half is outside the class, exactly as the managed negation
+        // reads it, and the pair collapses with everything around it.
+        assert_eq!(sanitize_release_source(&units("a\u{1F600}b")), "a_b");
+        assert_eq!(
+            sanitize_release_source(&units("Dlouhý zdroj")),
+            "Dlouh_zdroj"
+        );
+        assert_eq!(sanitize_release_source(&units("")), "");
     }
 }

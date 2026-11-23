@@ -442,6 +442,18 @@ public static partial class RustNativeCore
     private static extern nint spanky_read_cpu_architecture_utf8(
         string cpu, string vendor, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_clean_powershell_message_utf8(
+        string text, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_sanitize_release_source_utf8(
+        string source, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_startup_executable_utf8(
+        string command, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_scheme_snapshot_utf8(nint buffer, nuint capacity);
 
@@ -6414,6 +6426,56 @@ public static partial class RustNativeCore
                     ref _cpuArchitectureHint, 256, out byte[] bytes))
                 architecture = Encoding.UTF8.GetString(bytes);
             return !string.IsNullOrEmpty(architecture);
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Codecs over text the caller already holds: the CLIXML message a redirected
+    // PowerShell run leaves behind, the character class of a driver cache name,
+    // and the direct executable a Run entry names. Each rule is a constant of
+    // this application, so the native
+    // answer is either exactly what the managed pattern would have said or no
+    // answer at all - which is what an embedded NUL, a unit the two case models
+    // could read differently, or a numeric entity body the managed parse trims or
+    // signs keeps back. The caller then runs its own pattern, unchanged.
+    private const uint MessageCodecAbi = 0x000D3700;
+
+    private static int _powershellMessageHint = 4 * 1024;
+    private static int _cacheNameHint = 64;
+    private static int _startupExecutableHint = 512;
+
+    internal static bool TryCleanPowerShellMessage(string? text, out string message)
+        => ReadNativeCodec(text, spanky_clean_powershell_message_utf8,
+            ref _powershellMessageHint, out message);
+
+    internal static bool TrySanitizeReleaseSource(string? source, out string safeName)
+        => ReadNativeCodec(source, spanky_sanitize_release_source_utf8,
+            ref _cacheNameHint, out safeName);
+
+    // An empty answer is "this entry names no direct executable", the same verdict
+    // the managed scan returns as null; no answer at all is an entry too large or
+    // too strange for the two engines to agree on.
+    internal static bool TryReadStartupExecutable(string? command, out string executable)
+        => ReadNativeCodec(command, spanky_read_startup_executable_utf8,
+            ref _startupExecutableHint, out executable);
+
+    private static bool ReadNativeCodec(
+        string? text, Func<string, nint, nuint, nint> ask,
+        ref int hintBytes, out string value)
+    {
+        value = string.Empty;
+        if (!IsAvailable || Version < MessageCodecAbi || text is null || text.Contains('\0'))
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => ask(text, buffer, capacity),
+                    ref hintBytes, 4 * 1024 * 1024, out byte[] bytes))
+                return false;
+            value = Encoding.UTF8.GetString(bytes);
+            return true;
         }
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }

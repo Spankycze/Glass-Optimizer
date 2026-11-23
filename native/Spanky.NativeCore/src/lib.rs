@@ -17,6 +17,7 @@ mod ai_smart_runtime;
 mod authenticode;
 mod changelog;
 mod cim_read;
+mod clixml;
 mod dir_walk;
 mod event_log;
 mod grouping;
@@ -33,6 +34,7 @@ mod power_alias;
 mod recommended;
 mod reg_values;
 mod shell_text;
+mod startup_command;
 mod tasks;
 mod tool_output;
 mod upgrade_table;
@@ -1307,7 +1309,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3600
+    0x000D3700
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7273,6 +7275,82 @@ pub unsafe extern "C" fn spanky_read_cpu_architecture_utf8(
     };
     match tool_output::cpu_architecture(&cpu, &vendor) {
         Some(label) => write_text(label, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Cleans the message a PowerShell host wrote with its streams redirected: the
+/// CLIXML envelope decoded to the text the UI shows, as NUL-terminated UTF-8.
+///
+/// An empty answer is the verdict "this message leaves nothing to show", which
+/// is what the managed pipeline answers for blank or fully escaped text. `-1`
+/// means no verdict and the caller keeps its own pipeline: a missing or
+/// oversized message, one carrying a character the case or digit models could
+/// read differently, an entity body the managed parser would accept as
+/// whitespace, or a decode that would hand back NUL.
+///
+/// # Safety
+/// `text` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_clean_powershell_message_utf8(
+    text: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(text, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    match clixml::clean_powershell_message(&units) {
+        Some(message) => write_text(&message, buffer, capacity),
+        None => -1,
+    }
+}
+
+/// Collapses every run of characters a cache file name cannot carry into one
+/// underscore, as NUL-terminated UTF-8 - the release-source half of a cached
+/// driver package name.
+///
+/// # Safety
+/// `source` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_sanitize_release_source_utf8(
+    source: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(source, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    write_text(&tool_output::sanitize_release_source(&units), buffer, capacity)
+}
+
+/// Reads the direct executable target a Windows Run entry names, after the
+/// environment block has been substituted and the `.exe` boundary found, as
+/// NUL-terminated UTF-8.
+///
+/// An empty answer is the verdict "this command names no direct executable",
+/// which is what the managed scan returns as null for a relative or shell
+/// wrapper command. `-1` means no verdict and the caller keeps its own scan.
+/// The path-shaped guards that follow - fully qualified, an `.exe` extension,
+/// no UNC - stay with the caller either way.
+///
+/// # Safety
+/// `command` must point to readable NUL-terminated UTF-16, and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_startup_executable_utf8(
+    command: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(command, 32_767) else {
+        return -1;
+    };
+    match startup_command::executable_candidate(&units) {
+        Some(Some(candidate)) => write_text(&candidate, buffer, capacity),
+        Some(None) => write_text("", buffer, capacity),
         None => -1,
     }
 }

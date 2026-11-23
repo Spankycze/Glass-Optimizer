@@ -264,12 +264,17 @@ public static partial class GpuDriverService
     public static Task<string> DownloadAsync(DriverReleaseInfo release, IProgress<DriverDownloadProgress>? progress = null, CancellationToken token = default) =>
         OperationCoordinator.RunExclusiveAsync("gpu-download", ct => DownloadCoreAsync(release, progress, ct), TimeSpan.FromMinutes(20), token);
 
+    private static string TrySanitizeSource(string source) =>
+        RustNativeCore.TrySanitizeReleaseSource(source, out string nativeName)
+            ? nativeName
+            : Regex.Replace(source, @"[^A-Za-z0-9_-]+", "_");
+
     public static string? TryGetCachedPackage(DriverReleaseInfo release)
     {
         try
         {
             if (!Directory.Exists(CacheDir)) return null;
-            string safeSource = Regex.Replace(release.Source, @"[^A-Za-z0-9_-]+", "_");
+            string safeSource = TrySanitizeSource(release.Source);
             string prefix = safeSource + "_" + release.Version;
             return Directory.EnumerateFiles(CacheDir, prefix + ".*")
                 .Where(x => !x.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))

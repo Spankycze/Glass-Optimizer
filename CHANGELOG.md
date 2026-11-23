@@ -1,5 +1,40 @@
 # Changelog
 
+## 17.94.0
+
+- Tři kodeky, které dosud kompilovaly vzorec na místě volání, počítá jádro:
+  zpráva z redirected běhu PowerShellu (`#< CLIXML` proudy `Error`/`Output`),
+  třída znaku, která z release zdroje udělá název cache balíčku, a přímý
+  spouštěcí soubor, který hodnota `Run` ve skutečnosti startuje.
+- Kodek zprávy obsahuje kompletní `WebUtility.HtmlDecode`: pojmenované entity
+  se dotazují na 253 párů, které jsme vyčetli z běhové tabulky runtime
+  (`System.Net.WebUtility+HtmlEntities`), ne z opsaného seznamu; číselná těla
+  decimálně i hexadecimálně, neznámá entita se vrací jako text přesně jako
+  managed.
+- Parita měřená, ne odhadovaná: 1 332 004 srovnání obou algoritmů, 0 rozdílů.
+  253 pojmenovaných entit, 57 924 číselných těl (rozsah skalárů v obou zápisech
+  plus meze a přetečení) a 22 vyčerpávajících auditů po 65 535 jednotkách na
+  pozici, kde se kodek rozhoduje.
+- Odmlčení má jen zdokumentované třídy: surrogáty a čtyři jednotky, jejichž
+  horní/dolní model se rozcházejí (`İ`, `ı`, `ſ`, kelvinské `K`),
+  číslice mimo ASCII, vnořená NUL (tu odmlčuje i facade před přechodem) a
+  číselné tělo, které managed ořízne nebo podepíše. Kodek pak neodpoví a
+  volající zůstane u svého vzorce.
+- Čas obou algoritmů na týchž tvarech: zpráva 49,09 → 25,92 µs (1,89×),
+  spouštěcí příkaz 9,50 → 1,96 µs (4,85×), název zdroje 0,52 → 0,58 µs a
+  63 KB zpráva 727 → 1 031 µs, tedy obě srovnatelné.
+- Zavřeno měřením, ne odhadem: dvě čtení fóra s uvolněním ovladače — verzi z
+  titulku a `href` odkazu na příspěvek. Na 63 KB vstupu 11,79 µs proti 612,21 µs
+  (0,02×) – sken po jednotkách nemůže následovat SIMD prefix kompilovaného
+  regexu a ani samotná ABI hranice (délka stringu + kopie) tam nedá víc než
+  řádově 0,16×. Exporty proto nejsou napojené a stránka zůstává u vzorce.
+- `fold_unit` má rychlou cestu pro ASCII (malá abeceda se posune o 0x20, ostatní
+  pod 0x80 se nemění), což zlevňuje každý ignore-case sken v jádře; chování je
+  identické a audity to znovu potvrdily.
+- ABI `0x000D3700`, crate `13.14.0`, nová feature `Win32_System_Environment`
+  pro substituci proměnného bloku u spouštěcího příkazu. Ochranná pravidla a
+  read-back zůstávají v managed volajících.
+
 ## 17.93.0
 
 - Pět rozhodnutí, která už text držela v ruce, počítá jádro: `bcdedit`

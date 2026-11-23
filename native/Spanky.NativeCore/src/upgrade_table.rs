@@ -25,7 +25,7 @@ pub(crate) fn is_space(unit: u16) -> bool {
 }
 
 /// `String.Trim()` over a unit slice.
-fn trim(units: &[u16]) -> &[u16] {
+pub(crate) fn trim(units: &[u16]) -> &[u16] {
     let start = units
         .iter()
         .position(|u| !is_space(*u))
@@ -53,6 +53,17 @@ fn is_blank(units: &[u16]) -> bool {
 /// managed behaviour and the reason a needle can never appear through
 /// expansion alone.
 pub(crate) fn fold_unit(unit: u16) -> u16 {
+    // ASCII is the only page where the per-unit rule is arithmetic: a lowercase
+    // letter maps up by 0x20 and every other unit below 0x80 has no case at all.
+    // A page-sized scan calls this once per unit, so it is settled without the
+    // character lookup.
+    if unit < 0x0080 {
+        return if (0x0061..=0x007A).contains(&unit) {
+            unit - 0x20
+        } else {
+            unit
+        };
+    }
     if (0xD800..=0xDFFF).contains(&unit) {
         return unit;
     }

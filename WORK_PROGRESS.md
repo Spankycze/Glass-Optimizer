@@ -1,59 +1,51 @@
-## 17.94.0 - 23. 11. 2026, Dávka 91: Rozhodnutí nad textem nástroje počítá jádro (vydáno jako 17.93.0)
+## 17.94.0 - 23. 11. 2026, Dávka 92: Kodek textu, který už volající drží, počítá jádro
 
-- Pět otázek položených textu, který už volající drží v ruce, je v jádře
-  (`tool_output.rs`): `bcdedit` `hypervisorlaunchtype Off`
-  (`CatalogService` tweak `sys.hypervisor`), BCD override časování
-  (`disabledynamictick` / `useplatformclock`), stav přechodových rozhraní IPv6
-  z `netsh` (repair diagnostics), label architektury CPU z názvu procesoru
-  (`PerformanceProfilesService.DetectCpuArchitecture`) a identifikátory souborů
-  na Googlu ze stránky (`GpuDriverService`). Managed `Regex` zůstává fallback,
-  ochranné read-back (`/deletevalue`, `whoami`) zůstávají managed.
-- Jádro buď odpoví totéž co `Regex`, nebo se odmlčí (`-1`): osamocený `CR`,
-  U+0085, U+2028, U+2029 (kotvy jsme neměřili), jednotky, kde se horní a dolní
-  model rozcházejí (`İ`, `ı`, `ſ`, kelvinské `K`, surrogáty), číslice mimo ASCII
-  (~725 jednotek) a vnořená NUL. Český `netsh` text (`Zakázáno`, `Vypnuto`)
-  odmlčení nepotřebuje – pokrývá ho jednotkový fold, což z-portu dělá pokrytí
-  i na českém stroji.
-- Parita `devtools/probe-tool-output-native.ps1`: 15 vyčerpávajících auditů po
-  všech UTF-16 jednotkách (65 535 na audit) = **948 597 srovnání, 0 rozdílů**,
-  plus 166 výrobních tvarů (29 verdiktů + 137 textů), odmítnutí jen u
-  surrogátových vzorků. Brána 144,45 s (24/24 + 43/43) a 92/92 power-plan
-  regrese cíleně, žádné tvrzení o zrychlení – přínosem je pokrytí.
-- Vydáno a nainstalováno jako **17.93.0** (commit `8ee5461`): instalátor SHA
-  `A503F54A1592E41E0BE0D4287D9683A3DC6232A7C9A9340545340A4BD83380C6`, EXE
-  `17.93.0.0`, HKLM `17.93.0`, Source `17.94.0`. Crate 13.13.0, ABI
-  `0x000D3600` s jednou bránou `ToolOutputVerdictAbi` pro pět exportů, DLL
-  `D715A792973E656FE1162931A481A031702D69471AB0CA4DE3EF7C4F4CA910A7` / 708 096 B
-  i v Program Files. Debloater: `drivers` a `repair-scan` čekají na v-process
-  náhradu tvrdého zabití; reálný čas otevření dluží uživatel. Živý plán ani
-  registry ne, čtyři hodnoty `Never` beze změny.
+- Tři kodeky namísto vzorců kompilovaných na místě volání: CLIXML zpráva
+  (`PowerShellCenterService.CleanPowerShellMessage`), třída znaku pro název
+  cache balíčku (`GpuDriverService.TrySanitizeSource`) a přímý spouštěcí soubor
+  hodnoty `Run` (`StartupManagerService.ExecutableOf`, nové `startup_command.rs`
+  s reálnou `ExpandEnvironmentStringsW`). Managed `Regex` zůstává fallback.
+- `clixml.rs` obsahuje kompletní `WebUtility.HtmlDecode`: 253 pojmenovaných entit
+  převzatých z běhové tabulky runtime (`HtmlEntities.s_lookupTable`), numerická
+  těla obou zápisů, neznámá entita se vrací jako text. Read-back a ochranná
+  pravidla zůstávají v managed volajících.
+- Parita `devtools/probe-message-codecs-native.ps1`: 22 auditů po 65 535
+  jednotkách + 253 entit + 57 924 číselných těl = **1 332 004 srovnání,
+  0 rozdílů**. Odmlčení jen ve čtyřech třídách: surrogáty, `İ`/`ı`/`ſ`/`K`,
+  číslice mimo ASCII, vnořená NUL (tu odmlčuje i facade) a tělo, které managed
+  ořízne nebo podepíše.
+- Měřeno i časem: zpráva 49,09 → 25,92 µs (1,89×), spouštěcí příkaz 9,50 →
+  1,96 µs (4,85×), název zdroje 0,52 → 0,58 µs a 63 KB zpráva 727 → 1 031 µs,
+  oboje srovnatelné. Dvě čtení fóra s uvolněním ovladače (verze z titulku a
+  `href`) zůstala managed a bez exportu: na 63 KB vstupu 11,79 proti 612,21 µs
+  (0,02×) – sken po jednotkách nepřekoná SIMD prefix kompilovaného regexu a ani
+  samotná ABI hranice tam nedá víc než řádově 0,16×.
+- `fold_unit` má rychloucestu pro ASCII (0x61-0x7A o 0x20), což zlevňuje každý
+  ignore-case sken; identitu potvrdily audity. Crate 13.14.0, feature
+  `Win32_System_Environment`, ABI `0x000D3700`, DLL
+  `A613939539C1D29884E06B8C2A62928E9064BEE0691F263F046B02DA96A63439` / 720 384 B.
+  Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
+  zabití; reálný čas otevření dluží uživatel. Živý plán ani registry ne, čtyři
+  hodnoty `Never` beze změny.
 
-## Dávky 72-90 (17.76.0-17.92.0) – zkráceně
+## Dávky 72-91 (17.76.0-17.93.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
-- 90 / 17.92.0 (`dc3773c`): popisek AC hodnoty plánu, popisek politiky
-  přerušení, skupina zařízení interrupt listu a kodér fixní tabulky `winget
-  upgrade` (`upgrade_table.rs`) v jádře; 714 id × hodnota, 14 politik, 29
-  dvojic class/name, 35 textů tabulky, 322 řádků, 0 rozdílů. Crate 13.12.0,
-  ABI `0x000D3500`. `bounded_utf16_or_empty` dlužil null odpověď své
-  dokumentaci – sonda to odhalila, limit class/name 4 095/65 535.
-- 89 / 17.91.0 (`d9b6893`): skupina řádku inventury ovladačů (11. sloupec) a
-  skupina balíčku Debloateru v jádře; 202/202 a 179/179, oboje pod rozlišením
-  sondy. Crate 13.11.0, ABI `0x000D3400`.
-- 88 / 17.90.0 (`cbbdd7a`): detail Debloateru nepočítá druhá kopice aplikace –
-  akce `apps` není v `PrivilegedActions`, dětský proces jen zdědil token a
-  345–374 ms (62 % pasu) byla režie launche.
-- 86 / 17.89.0 (`28508e2`): `FindPackage(fullName)` / `FindPackageForUser`
-  místo dvojího vyjmenování; 398 identit, 0 rozdílů, 45,9 → 0,30 ms.
-- 85 / 17.88.0 (`857c0aa`): `spanky_get_power_alias_rows_utf8` místo
-  `powercfg /aliases`; 33/33, 58,8 ms proti 7,58 µs.
-- 84 / 17.87.0 (`fc57413`): `spanky_set_ntfs_compression` místo `compact`;
-  421/421, 1,32-1,51×; mutace nemá sizing mód.
-- 83 / 17.86.0 (`2cf21fa`): `EvtClearLog` místo `wevtutil cl`; 317 kanálů,
-  27,94×.
-- 82 / 17.85.0 (`af030b8`): `spanky_resolve_indirect_string_utf8` rozbaluje
-  `DisplayName`; 59/81 přijato, ABI `0x000D3000`.
+- 91 / 17.93.0 (`8ee5461`): pět otázek nad textem nástroje (`tool_output.rs`) –
+  `bcdedit` hypervisor, BCD override časování, stav přechodových rozhraní IPv6,
+  label architektury CPU, identifikátory souborů na Googlu; 15 auditů = 948 597
+  srovnání, 0 rozdílů; přínosem je pokrytí (český `netsh` text), ne čas. Crate
+  13.13.0, ABI `0x000D3600`, instalátor SHA `A503F54A…80C6`.
+- 82-90 / 17.85.0-17.92.0 (`af030b8`, `2cf21fa`, `fc57413`, `857c0aa`,
+  `28508e2`, `cbbdd7a`, `d9b6893`, `dc3773c`): rozbalení `DisplayName`,
+  cílový dotaz na identitu balíčku místo dvojího vyjmenování (398 identit,
+  45,9 → 0,30 ms), `powercfg /aliases` (33/33, 58,8 ms → 7,58 µs), `compact`
+  (421/421), `wevtutil cl` (317 kanálů, 27,94×), detail Debloateru bez druhé
+  kopice aplikace (345–374 ms byla režie launche), skupina inventury ovladačů
+  a skupina balíčku, popisky AC hodnoty / politiky přerušení / třídy zařízení
+  a kodér tabulky `winget upgrade` (714 id, 14 politik, 322 řádků, 0 rozdílů).
+  Crate 13.11.0-13.12.0, ABI `0x000D3400`-`0x000D3500`.
 - 72-80 / 17.76.0-17.84.0: úklid diagnostiky (45 markerů, 147,4 MB; commit
   `9435015` bez vydání), bílé bliknutí při otevírání/zavírání (`hbrBackground`
   třídy `Win32Window`), zbylí read kandidáti uzavřeni měřením, DF test bez
@@ -65,17 +57,16 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
 ## Still open
 
-- Kodek davka (92): `CleanPowerShellMessage` potřebuje tabulku HTML entit
-  (`WebUtility.HtmlDecode`), `DnsResolverCatalogService.ParseUpstreamSource`
-  sémantiku `Uri.TryCreate`/`uri.Port` a `ExecutableOf`
-  `Environment.ExpandEnvironmentVariables`; u JSON/admise deníků je povinný
-  předpoklad ruční strict JSON reader – crate `serde_json` nemá.
+- Co z textových kodeků zbývá: `DnsResolverCatalogService.ParseUpstreamSource`
+  (sémantika `Uri.TryCreate`/`uri.Port`), místa se třídou `\b` (zatím neměřená
+  Unicode word class) a JSON/admise deníky – tam je povinný předpoklad ruční
+  strict JSON reader, crate `serde_json` nemá.
 - `drivers` a `repair-scan` čtou ve zděděném toku – ušetřily by ~350 ms, ale
   přišly by o tvrdé zabití child procesu (45 s, resp. 2 min). Nejdřív musí
   existovat v-process náhrada toho zabití.
-- Read strana je měřeně uzavřená: 68, 69, 71, 75, 76, 80, 81, 82, 84-88. V miss
-  pasáži inventáře zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo registr),
-  21 resource-map fallbacků a psaní na disk (1-5 ms).
+- Read strana je měřeně uzavřená: 68, 69, 71, 75, 76, 80, 81, 82, 84-88, 92.
+  V miss pasáži inventáře zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo
+  registr), 21 resource-map fallbacků a psaní na disk (1-5 ms).
 - Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (struktura jen
   v jeho COM API), `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
   `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` guard před extrakcí
@@ -92,5 +83,5 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
   reálný čas otevření Debloateru.
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
   `CrashDumpService` bez retenčního okna.
-- Žádná nová diagnostická UI; dávky 76-91 mění jen rozhodovací, čtecí,
+- Žádná nová diagnostická UI; dávky 76-92 mění jen rozhodovací, čtecí,
   sestavovací nebo mazací cestu.

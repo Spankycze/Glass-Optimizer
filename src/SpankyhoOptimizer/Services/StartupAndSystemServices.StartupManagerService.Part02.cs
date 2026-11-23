@@ -188,6 +188,31 @@ public static partial class StartupManagerService
     // not marked orphaned because their resolution requires a process shell.
     private static string? ExecutableOf(string command)
     {
+        // The native scan substitutes the environment block and finds the
+        // executable boundary over the same code units this text is sliced from;
+        // it abstains for a command carrying a NUL or a unit the two whitespace
+        // and case models could read differently.
+        string? candidate = RustNativeCore.TryReadStartupExecutable(command, out string native)
+            ? (native.Length == 0 ? null : native)
+            : ScanExecutableText(command);
+        if (candidate is null) return null;
+
+        // Do not resolve relative executable names or UNC paths with blocking
+        // network file probes on the UI thread; a direct local absolute EXE is
+        // the only file whose missing status we can report with confidence.
+        try
+        {
+            if (!Path.IsPathFullyQualified(candidate) ||
+                !string.Equals(Path.GetExtension(candidate), ".exe", StringComparison.OrdinalIgnoreCase) ||
+                candidate.StartsWith(@"\\", StringComparison.Ordinal))
+                return null;
+        }
+        catch (ArgumentException) { return null; }
+        return candidate;
+    }
+
+    private static string? ScanExecutableText(string command)
+    {
         if (string.IsNullOrWhiteSpace(command)) return null;
         string expanded = Environment.ExpandEnvironmentVariables(command.Trim());
         string candidate;
@@ -218,18 +243,6 @@ public static partial class StartupManagerService
                 ending = after;
             } while (true);
         }
-
-        // Do not resolve relative executable names or UNC paths with blocking
-        // network file probes on the UI thread; a direct local absolute EXE is
-        // the only file whose missing status we can report with confidence.
-        try
-        {
-            if (!Path.IsPathFullyQualified(candidate) ||
-                !string.Equals(Path.GetExtension(candidate), ".exe", StringComparison.OrdinalIgnoreCase) ||
-                candidate.StartsWith(@"\\", StringComparison.Ordinal))
-                return null;
-        }
-        catch (ArgumentException) { return null; }
         return candidate;
     }
 
