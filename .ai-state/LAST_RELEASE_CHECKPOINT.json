@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-23T05:51:13.8806663Z",
+  "updatedUtc": "2026-11-23T06:09:18.2393966Z",
   "kind": "release",
   "outcome": "OK",
-  "builtVersion": "17.79.0",
-  "sourceVersion": "17.80.0",
+  "builtVersion": "17.80.0",
+  "sourceVersion": "17.81.0",
   "taskId": null,
   "taskStatus": "none",
   "taskTitle": "",
