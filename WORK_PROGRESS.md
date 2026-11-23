@@ -1,51 +1,39 @@
-## 17.96.0 - 23. 11. 2026, Dávka 93: Hranice slova má tabulku z běhu, zbylá textová pravidla počítá jádro (vydáno jako 17.95.0)
+## 17.97.0 - 24. 11. 2026, Dávka 94: Rádek 8.3 jmen hlási závěr, který vyřešil fsutil (vydáno jako 17.96.0)
 
-- Pět otázek nad textem, který už volající drží v ruce, přešlo do
-  `tool_output.rs`: číslice `NTFS DisableDeleteNotify` (`\b` na obou koncích),
-  číslice `DisableLastAccess`, číslice stavu svazku a stavu `8dot3name` z výstupu
-  `fsutil` (`StorageOptimizationService`) a tři pole argumentu
-  `/setacvalueindex`, který si aplikace psala sama (`PerformanceProfilesService`).
-  Managed `Regex` zůstává fallback, `int.TryParse` zůstává u volajícího.
-- Pravidlo `TRIM` vytáhlo do jádra tabulku třídy znaku `word_class_table.rs`
-  (8 192 B), kterou generuje `devtools/generate-word-class-table.ps1`. Důležitý
-  rozdíl: oracle je samotná hranice `[regex]'\b='`, ne `\w` – přes celou BMP se
-  liší právě `U+200C` a `U+200D`, které hranice počítá jako slovo. S tabulkou z
-  `\w` padaly 4 rozdíly; hlídá to test
-  `the_joiners_are_word_units_although_the_class_is_not`.
-- Parita `devtools/probe-tool-captures-native.ps1`: 16 auditů po 62 758
-  jednotkách + 88 výrobních tvarů = **941 418 srovnání, 0 rozdílů**. Odmlčení
-  41 656, z toho 0 v ASCII (číslice mimo ASCII, nepárové surrogáty, vnořená NUL
-  už před přechodem, text přes 1 MB).
-- Čas, devět nezávislých měření: poměry 0,29–1,70× a navzájem se liší víc než
-  rodiny mezi sebou (`TRIM` 0,58–1,17×, `DisableLastAccess` 0,70–1,70×, stav
-  svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, `/setacvalueindex` 0,41–0,59×,
-  shodný argument 0,80–1,13×, bez shody 0,29–0,71×).
-  **Nic se nezrychlilo** – port je pro pokrytí; absolutní rozdíl 0,1–1,6 µs
-  nepozná cesta, která před otázkou platí spuštění nástroje v milisekundách. Na
-  20 480 jednotkách prohrává sken 0,01–0,02× a zpevnění řetězce místo kopie
-  marshalérem nic nemění (1,9–6,5 % tam i zpět).
-- Zavřeno měřením, ne odhadem: pátý kandidát `ModuleVersion` z `.psd1` manifestu
-  zůstává managed regex (6,5–7,7× pomalejší – prověřit soubor celý proti vzoru,
-  který zastaví na první řádce). Důvod je zaznamenán u `CleanPowerShellMessage`.
-- Šetří práci, kterou pravidlo dělá tak jako tak: slité stráže
-  `fold_and_digit_are_provable` a jeden buffer pro řádek `/setacvalueindex` místo
-  čtyř alokací. Crate `13.15.0`, ABI `0x000D3800` beze změny, DLL
-  `DFFDEBF20E26A82D29DF9A1144CF432D6CBD993D134BB639E5C01853D69C5A92` / 733 184 B
-  (shodná v `src/.../Native`, Program Files i v committu). 62/62 Rust testů,
-  clippy čistý. Vydáno a nainstalováno: brána 137,72 s, instalátor SHA
-  `842F2A1FFF38514AD9DA7C8694393700355A5C2BA4790A1A4649B290F427B65C`, EXE
-  `17.95.0.0`, HKLM `17.95.0`, commit `be708cc`, Source `17.96.0`.
-- Poznámka k poctivosti měření: text CHANGELOGu pro 17.95.0 byl po vydání
-  přepsán na pásma z devíti běhů (původní znění mělo jen první běh, který
-  podsouvá „1,23×“). Vydaný instalátor nese staré znění; zdroj je přesnější a
-  příště se pásma měření publikují až po opakování.
-  Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
+- Řádek `NTFS 8.3 names` bral číslici „volume state is: N“ a popsal ji škálou
+  systémové politiky – na C: (svazek 0, politika 1) hlásil „Enabled on all
+  volumes“, kde `fsutil` dovozuje `DISABLED`. Teď čte kotvenou souhrnnou větu
+  `Based on the above settings, 8dot3 name creation is …`; bez věty je výsledek
+  `Nezjištěno`, tedy i při `Error 5` nebo zkráceném výstupu.
+- Dvě zbylá pravidla pro číslice (stav svazku, `8dot3name`) jsem odebral z
+  jádra, protože po opravené větě je nikdo nevolá. ABI `0x000D3800` beze změny:
+  starý volající dostane `-1` a zůstane u managed vzoru. Crate `13.16.0`.
+- Měřeno, proč u tohoto zjištění zůstává proces: elevated probe našel v
+  `MountedDevices` jen hodnoty, pod `\DosDevices\C:` žádný podklíč, a politika
+  `NtfsDisable8dot3NameCreation` je v `Control\Filesystem` jedna pro celý
+  systém. Teplé čtení `fsutil` 12 ms, studené 344 ms.
+- Sonda po zkrácení na dvě pravidla: 815 888 srovnání, 0 rozdílů, 36 102
+  odmlčení (0 v ASCII), `retiredRules=2 stillAnswering=0`. Smoke značka
+  `… eight=verdict-only …`, proběhlo `--drift-watchdog-smoke` s exit 0.
+- Vydáno a nainstalováno: brána 132,89 s, instalátor SHA
+  `412C997AA80188A66C56FBFDB8C6AC4269C73F0027FE263EB71C1C6C804C8224`, EXE i
+  RuntimeHost `17.96.0.0`, HKLM `17.96.0`, DLL
+  `49A329B595CE4CB7DE87DAF2A70C4FE5262B3F18528B8DD41BCECDEC80ED0D1B` / 733 184 B,
+  commit `cdce16d`, Source `17.97.0`. CoreTests 116/116, QualityTests 43/43,
+  Rust 62/62, clippy čistý.
+- Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
   zabití; reálný čas otevření dluží uživatel. Živý plán ani registry ne, čtyři
   hodnoty `Never` beze změny.
 
-## Dávky 72-92 (17.76.0-17.94.0) – zkráceně
+## Dávky 72-93 (17.76.0-17.95.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
+
+- 93 / 17.95.0 (`be708cc`, `d3c1bde`, `9273710`): pět textových otázek nad
+  řetězcem, který už volající drží, přešlo do `tool_output.rs`; hranici slova
+  hlídá `word_class_table.rs` s oraclem `[regex]'\b='` (liší se `U+200C`/
+  `U+200D` oproti `\w`). 941 418 srovnání, 0 rozdílů, devět běhů 0,29–1,70× =
+  nic se nezrychlilo, port jen pokrytí. Crate 13.15.0, ABI `0x000D3800`.
 
 - 92 / 17.94.0 (`5cad921`): tři kodeky místo vzorce na místě volání – CLIXML
   zpráva s kompletním `HtmlDecode` (253 entit z běhové tabulky runtime), třída

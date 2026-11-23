@@ -1,46 +1,47 @@
 # Next chat handoff
 
-## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
+## Živý stav (24. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.96.0`, VerifiedRelease `17.95.0`, Installed `17.95.0.0`.
+- Source `17.97.0`, VerifiedRelease `17.96.0`, Installed `17.96.0.0`.
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
-  46,97 MB, SHA256 `842F2A1FFF38514AD9DA7C8694393700355A5C2BA4790A1A4649B290F427B65C`,
-  HKLM `DisplayVersion=17.95.0`, EXE `17.95.0.0`.
+  46,97 MB, SHA256 `412C997AA80188A66C56FBFDB8C6AC4269C73F0027FE263EB71C1C6C804C8224`,
+  HKLM `DisplayVersion=17.96.0`, EXE i RuntimeHost `17.96.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
-  `DFFDEBF20E26A82D29DF9A1144CF432D6CBD993D134BB639E5C01853D69C5A92`, 733 184 B
+  `49A329B595CE4CB7DE87DAF2A70C4FE5262B3F18528B8DD41BCECDEC80ED0D1B`, 733 184 B
   (shodné v Program Files, ve `src/SpankyhoOptimizer/Native` i v committu),
-  crate `13.15.0`, Runtime ABI `0x000D3800`, `RuntimePolicyAbi` `0x000D1900`.
-- Dávka 93 commit `be708cc`; cizí `RESUME.md` / `.ai-state/RESUME_STATE.json` /
-  `resume-history.jsonl` jsem ponechal nedotčené a nezařadil je do commitu.
-- Brána 137,72 s (`RELEASE_OK`), Rust 62/62, clippy čistý, místní formát jen
-  u mých souborů (`tasks.rs` má předexistující drift, nedotknul jsem se).
+  crate `13.16.0`, Runtime ABI `0x000D3800`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 94 commit `cdce16d`; do commitu jsem nezařadil buildové artefakty
+  (`CURRENT_STATE.md`, `RESUME.md`, `.ai-state/*`), ty patří record commitu.
+- Brána 132,89 s (`RELEASE_OK`), CoreTests 116/116, QualityTests 43/43,
+  Rust 62/62, clippy čistý, `--drift-watchdog-smoke` exit 0.
 
-## Co dávka 93 udělala
+## Co dávka 94 udělala
 
-- Pět otázek nad textem v paměti přešlo do `tool_output.rs`: číslice
-  `NTFS DisableDeleteNotify` (potřebuje `\b`), číslice `DisableLastAccess`,
-  číslice stavu svazku a stavu `8dot3name` z `fsutil`, a tři pole argumentu
-  `/setacvalueindex`. Volající si ponechali `int.TryParse` i managed fallback.
-- `word_class_table.rs` (8 192 B) generuje
-  `devtools/generate-word-class-table.ps1` a oracle je `[regex]'\b='`, ne `\w`.
-  Přes celou BMP se liší právě `U+200C` a `U+200D`; s tabulkou z `\w` padly 4
-  rozdíly. Hlídá to test
-  `the_joiners_are_word_units_although_the_class_is_not`.
-- Parita: 941 418 srovnání, 0 rozdílů (16 auditů × 62 758 jednotek + 88
-  výrobních tvarů). Odmlčení 41 656, z toho 0 v ASCII.
-- Trvalé pravidlo z tohoto měření: port textového pravidla nad stringem, který
-  už volající drží, **nezrychluje** – vyhrávají jen porty, které odstraní
-  spuštění procesu. Pátý kandidát (`ModuleVersion` z `.psd1`) proto zůstal
-  managed regex; důvod je komentář u `PowerShellCenterService.CleanPowerShellMessage`
-  a číslo v CHANGELOGu (6,5–7,7× pomalejší, prověrka celého textu).
-- Měření time-columny: poměry 0,40–1,20× napříč osmi běhy, absolutně
-  0,1–1,6 µs. Na 20 480 jednotkách 0,01–0,02×; pinned ≡ marshalled (1,9–6,5 %).
+- Opravena skutečná chyba v poradci: rádek `NTFS 8.3 names` bral číslici
+  „volume state is: N“ a popsal ji škálou politiky, takže na C: (svazek 0,
+  politika 1) tvrdil „Enabled on all volumes“, kde `fsutil` z obou dovozuje
+  `DISABLED`. Nyní se čte kotvená souhrnná věta
+  `Based on the above settings, 8dot3 name creation is …`; kotva je nutná,
+  týž základ se objevuje i v obou závorkách. Bez věty (`Error 5`, zkrácený
+  výstup) je výsledek `Nezjištěno`.
+- Proč to zůstává proces, je změřeno: elevated probe našel v `MountedDevices`
+  jen hodnoty – pod `\DosDevices\C:` (i D:, E:, V:) žádný podklíč, kde by stav
+  svazku bydlal; politika `NtfsDisable8dot3NameCreation` je v
+  `Control\Filesystem` jedna pro celý systém. Teplé čtení 12 ms, studené 344 ms.
+- Dvě pravidla pro číslice (stav svazku, `8dot3name`) z jádra odebrána, protože
+  po opravené větě neměla volající – nevyužívaný export nenechávám. ABI
+  `0x000D3800` beze změny, protože starý volající dostane `-1` a zůstane u
+  vlastního vzoru. Crate `13.16.0`, `SSD_TRIM_PARSER_SMOKE_OK … eight=verdict-only …`.
+- Parita po zkrácení sondy: 815 888 srovnání, 0 rozdílů, 36 102 odmlčení (0 v
+  ASCII), `retiredRules=2 stillAnswering=0`.
 
 ## Další krok (v pořadí, bez nového rozhodnutí)
 
-1. `DnsResolverCatalogService.ParseUpstreamSource` ×4, `GTweakLocalScriptService`
-   sken `https?://…` a `debloat-repair-log.txt` – u každého nejdřív sonda,
-   jestli nahrazuje proces; regulární výraz nad stringem v paměti se neportuje.
+1. Kandidáti, co zůstávají managed, jsou uzavřeni pravidlem z dávky 93 (textové
+   pravidlo nad stringem v paměti neurychluje): `DnsResolverCatalogService.ParseUpstreamSource`,
+   `GTweakLocalScriptService` sken `https?://…`, `debloat-repair-log.txt`.
+   Otevřít se smí jen ten, u čeho sonda prokáže, že nahrazuje spuštění procesu.
+   Inventura 175 launchů už žádné „proces na položku" nenašla.
 2. `drivers` a `repair-scan`: než zůstanou ve zděděném toku, potřebují
    v-process náhradu tvrdého zabití child procesu (45 s resp. 2 min).
 3. Debloater zůstává na deployment API a je poslední; reálný čas otevření
