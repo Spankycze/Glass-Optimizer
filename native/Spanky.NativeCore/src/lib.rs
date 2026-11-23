@@ -1294,7 +1294,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3000
+    0x000D3100
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5992,6 +5992,23 @@ pub unsafe extern "C" fn spanky_get_event_log_channels_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+/// Clears one event-log channel, which is the whole of what
+/// `wevtutil.exe cl <channel>` does with no `/bu:` backup file.
+///
+/// Returns `0` when the log service cleared the channel, any other Win32 code
+/// when it refused, and `-1` when the name cannot be a channel path, so the
+/// caller keeps its own verdict instead of counting a refusal as cleared.
+///
+/// # Safety
+/// `channel` must be a UTF-16 string of at most 32767 units or null.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_clear_event_log(channel: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16(channel, 32_767) else {
+        return event_log::NO_VERDICT;
+    };
+    event_log::clear_channel(&name)
 }
 
 /// Writes disconnected PnP instance paths as UTF-8, one path per line. An empty

@@ -366,6 +366,9 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_event_log_channels_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_clear_event_log(string channel);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_disconnected_devices_utf8(
         string? deviceClass, nint buffer, nuint capacity);
 
@@ -5334,6 +5337,29 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+    }
+
+    // The channel list was one enumerator but clearing stayed one child process
+    // per channel, so a sweep over the registered channels cost hundreds of
+    // launches. `EvtClearLog` with no session and no backup file is exactly what
+    // `wevtutil cl` calls, so the Win32 code answers with the verdict the exit
+    // code used to carry. False means NativeCore did not answer at all and the
+    // caller keeps its process fallback.
+    private const uint EventLogClearAbi = 0x000D3100;
+
+    internal static bool TryClearEventLogChannel(string? channel, out int code)
+    {
+        code = -1;
+        if (!IsAvailable || Version < EventLogClearAbi) return false;
+        if (string.IsNullOrEmpty(channel)) return false;
+        try
+        {
+            code = spanky_clear_event_log(channel);
+            return code != -1;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
     }
 
     // pnputil /enum-devices /disconnected costs a child process on every read

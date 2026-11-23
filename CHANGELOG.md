@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.86.0
+
+- Výčet kanálů Event Vieweru se stal nativním výčtem v dávce 66, ale mazání
+  zůstával jeden `wevtutil.exe cl` na kanál – úklid proto stál stovky procesů.
+  Byl to poslední větší spravovaný subprocess-loop v produkční cestě.
+- `wevtutil cl <channel>` bez `/bu:` je jediné `EvtClearLog` bez session a bez
+  záložního souboru. Nový export `spanky_clear_event_log` volá tutéž API a
+  vrací verdikt jako číslo místo exit kódu, který se má parsovat z textu.
+- Řídicí pravidlo (fail-closed): `-1` znamená „já neodpovídám“ – prázdné jméno,
+  vnořený NUL nebo jméno-delší-než-255-jednotek, což nemůže být kanál, který
+  proces kdy dostal. V takovém případě C# wrapper vrací `false` a maintained
+  fallback na nástroj zůstává; odmítnutí se nikdy nepočítá jako vymazaný log.
+- Měřeno zkompilovanou sondou nad 317 kanály s `RecordCount = 0` (žádná událost
+  se tím nemohla ztratit), obě implementace nad týmž seznamem: 0 rozdílů ve
+  verdiktu, 315/315 odmítnutí se **stejným Win32 kódem 5** (sonda běží bez
+  elevace), 2 úspěchy shodně. Po sweepu zůstalo všech 317 prázdných.
+  Chybová cesta: neexistující kanál dal 15007 na obou stranách.
+- Čas sweepu: nativně 150 ms (p50 0,44 ms) proti 4 181 ms (p50 12,89 ms) –
+  27,94× a o 317 spuštění procesu méně.
+- Crate 13.9.0, runtime ABI zvýšeno na `0x000D3100` (konstanta
+  `EventLogClearAbi`), jádro `46305DB3970DC964ABB501E5EEB9AB268182096D4501E8E4649A98392B2AB6BD`, 669 696 B.
+
 ## 17.85.0
 
 - Zobrazené názvy balíčku zůstaly po dávce 81 na projekci: `Package.DisplayName`

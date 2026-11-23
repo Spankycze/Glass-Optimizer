@@ -39,9 +39,9 @@ internal static class GTweakMaintenanceService
     public static async Task<EventLogCleanupReport> ClearEventLogsAsync(CancellationToken token)
     {
         // Listing channels is a read, so NativeCore answers it without a child
-        // process and without parsing locale-formatted text. Clearing stays a
-        // per-channel tool action: it is a mutation, and a native verdict about
-        // the list must never look like an empty one.
+        // process and without parsing locale-formatted text. Clearing is the
+        // same call wevtutil makes, so a sweep costs no processes; the tool
+        // stays for an older core or a name NativeCore refuses to answer for.
         IReadOnlyList<string>? native = RustNativeCore.TryGetEventLogChannels();
         string[] channels = native is { Count: > 0 }
             ? native.Where(IsSafeEventChannelName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
@@ -53,6 +53,20 @@ internal static class GTweakMaintenanceService
         foreach (string channel in channels)
         {
             token.ThrowIfCancellationRequested();
+            // EvtClearLog blocks in the log service, so it runs off the calling
+            // thread exactly as the child process did.
+            (bool Answered, int Code) answer = await Task.Run(() =>
+            {
+                bool answered = RustNativeCore.TryClearEventLogChannel(channel, out int code);
+                return (answered, code);
+            }, token).ConfigureAwait(false);
+            if (answer.Answered)
+            {
+                if (answer.Code == 0) cleared++;
+                else failed++;
+                continue;
+            }
+
             var result = await ProcessRunner.RunAsync("wevtutil.exe", $"cl \"{channel}\"", TimeSpan.FromSeconds(20), token)
                 .ConfigureAwait(false);
             if (result.Success) cleared++;
