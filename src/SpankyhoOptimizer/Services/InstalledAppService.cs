@@ -35,6 +35,8 @@ public static class InstalledAppService
     private static readonly object CacheLock = new();
     private const string PersistentSummaryKey = "installed-apps-summary-v2";
     private const string PersistentLogoMapKey = "installed-app-logo-map-v1";
+    private const string AppModelRepositoryPackages =
+        @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
     private static readonly TimeSpan PersistentSummaryTtl = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DisplaySummaryTtl = TimeSpan.FromHours(2);
     private static readonly TimeSpan PersistentLogoMapTtl = TimeSpan.FromDays(7);
@@ -570,10 +572,10 @@ public static class InstalledAppService
                 int index = pending[slot];
                 Package package = packages[index];
                 PackageMetadata info = metadata[index];
-                // Once per package: the projected InstalledLocation is
-                // re-marshalled on every access and both the rebase and the
-                // manifest fallback need the very same root.
-                string? root = TryInstalledRoot(package);
+                // Once per package: both the rebase and the manifest fallback
+                // need the very same root, and re-reading the projection
+                // marshals a new StorageFolder every time.
+                string? root = TryInstalledRoot(package, info.FullName);
                 if (root is not null &&
                     TryRebasePersistedLogo(info.Name, info.FullName, root, persistentLogos, out var rebasedPath))
                 {
@@ -603,9 +605,34 @@ public static class InstalledAppService
         return new LogoPlan(paths, hits, rebases, misses);
     }
 
-    private static string? TryInstalledRoot(Package package)
+    // The deployment service caches each package's installed root in the per-user
+    // AppModel Repository, so one registry point read answers what the projected
+    // StorageFolder needs ~1 ms per package to marshal. A cached root is trusted
+    // only when it verifiably holds the package manifest — a few packages cache a
+    // deployment folder outside the store, and for those the projection stays the
+    // authority.
+    private static string? TryInstalledRoot(Package package, string fullName) =>
+        TryRepositoryRoot(fullName) ?? TryInstalledLocation(package);
+
+    private static string? TryInstalledLocation(Package package)
     {
         try { return package.InstalledLocation.Path; } catch { return null; }
+    }
+
+    private static string? TryRepositoryRoot(string fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return null;
+
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default,
+            AppModelRepositoryPackages + "\\" + fullName, "PackageRootFolder");
+        if (reading is null) return null;
+
+        RustNativeCore.RegistryValueReading answer = reading.Value;
+        if (!answer.Present || answer.Value is not string root) return null;
+
+        try { return File.Exists(Path.Combine(root, "AppxManifest.xml")) ? root : null; }
+        catch { return null; }
     }
 
     private static bool TryRebasePersistedLogo(
@@ -693,7 +720,7 @@ public static class InstalledAppService
             {
                 var pm = new PackageManager();
                 var package = pm.FindPackageForUser(string.Empty, packageFullName);
-                string? resolved = package == null ? null : ResolveLogo(package);
+                string? resolved = package == null ? null : ResolveLogo(package, packageFullName);
                 LogoPathCache.Set(packageFullName, resolved);
                 StorePersistedLogoPath(packageFullName, resolved);
                 return resolved;
@@ -789,7 +816,8 @@ public static class InstalledAppService
         lock (CacheLock) return (_summaryCache?.Length ?? 0, _detailCache?.Count ?? 0, LogoPathCache.Count);
     }
 
-    private static string? ResolveLogo(Package p) => ResolveLogo(TryInstalledRoot(p), p);
+    private static string? ResolveLogo(Package p, string fullName) =>
+        ResolveLogo(TryInstalledRoot(p, fullName), p);
 
     private static string? ResolveLogo(string? root, Package p)
     {

@@ -1,5 +1,32 @@
 # Changelog
 
+## 17.84.0
+
+- I po jednom readu zbývalo u každého balíčku bez cache maršalování
+  `Package.InstalledLocation`, tedy `StorageFolder` ~0,85 ms na balíček; nad
+  81 pending balíčky to bylo 68-85 ms teplý a 114-138 ms studený průchod.
+- Deployment service si kořen každého balíčku pamatuje v uživatelském
+  AppModel Repository (`…\AppModel\Repository\Packages\<PackageFullName>`,
+  hodnota `PackageRootFolder`). Klíč sedí přesně na `FullName` – pro všech 113
+  balíčků tohoto počítače existoval. Čte se už vydaným bodovým exportem
+  `spanky_read_registry_value_utf8`, žádné nové ABI.
+- Řídicí pravidlo: cached kořen se přijme jen když v něm opravdu leží
+  `AppxManifest.xml`. Dva z 81 balíčků (`Microsoft.MicrosoftEdge.Stable`,
+  `NotepadPlusPlus`) mají v reposáři adresář mimo `WindowsApps` – guard je
+  odmítne a pro ně zůstává autoritou projekce.
+- Měřeno zkompilovanou sondou na výrobním tvaru (81 pending, šestim paralelních
+  čtenářů, tentýž guard): teplý průchod 68-85 ms → 1 ms, studený proces
+  114-138 ms → 10-24 ms. Verdikty: 79/81 kořenů shodných, 0 přijatých
+  rozdílů; výsledné cesty k ikoně 81/81 shodných (2 přes fallback). Alokace
+  jsou srovnatelné (16-21 kB proti 17-19 kB), k nim se žádné tvrzení nedělá.
+- Přenos jmen se záměrně nedělá: AppModel Repository sice u všech 207 klíčů
+  drží i `DisplayName`, ale proti WinRT projekci neshodno ani jednou ze 113
+  (81 prázdných hodnot, 32 ve formě `@{…?ms-resource://…}`). Zobrazená jména
+  tedy zůstávají na resource mapě balíčku, kde se počítají.
+- Změna je jen ve čtecí cestě Debloateru a v jednonákladní cestě `GetLogoPathAsync`:
+  žádné nové UI, ochranné brány ponechány, žádný zásah do systému, čtyři
+  hodnoty Never beze změny.
+
 ## 17.83.0
 
 - Inventura Debloateru četla `Package.InstalledLocation` u každého balíčku,
