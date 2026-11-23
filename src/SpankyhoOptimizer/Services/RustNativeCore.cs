@@ -390,6 +390,9 @@ public static partial class RustNativeCore
         int hive, uint view, string subkey, string name, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_resolve_indirect_string_utf8(string source, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_version_info_utf8(string path, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -3907,6 +3910,7 @@ public static partial class RustNativeCore
     private static int _taskInventoryHint = 128 * 1024;
     private static int _registryKeyValuesHint = 16 * 1024;
     private static int _registryValueHint = 4 * 1024;
+    private static int _indirectStringHint = 1024;
     private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
     private static int _netAdapterCimHint = 4 * 1024;
@@ -5670,6 +5674,40 @@ public static partial class RustNativeCore
             if (cells.Length != 2 || !int.TryParse(cells[0], out int kind)) return null;
             if (!TryDecodeValue(kind, cells[1], out object? value)) return null;
             return new RegistryValueReading(true, kind, value);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { return null; }
+        catch (BadImageFormatException) { return null; }
+    }
+
+    // The indirect-string resolver arrived with ABI 0x000D3000; an older core has
+    // no entry point to bind, so every caller keeps its own reading.
+    private const uint ShellIndirectStringAbi = 0x000D3000;
+
+    /// Expands one shell indirect string (`@{…?ms-resource://…}`,
+    /// `@%SystemRoot%…`) into the text the shell would display.
+    ///
+    /// The deployment service caches a package display name in the registry, but
+    /// for system apps it caches the indirect form and only the shell knows how
+    /// to resolve it. One call answers what the projection pays by marshalling a
+    /// package object and walking its resource map.
+    ///
+    /// A null answer means no verdict — the text is not in the indirect grammar,
+    /// the shell refused it, or the core predates the export — and the caller
+    /// keeps its own reading instead of displaying nothing.
+    internal static string? TryResolveIndirectString(string? source)
+    {
+        if (!IsAvailable || Version < ShellIndirectStringAbi) return null;
+        if (string.IsNullOrEmpty(source) || source[0] != '@') return null;
+
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_resolve_indirect_string_utf8(source, buffer, capacity),
+                    ref _indirectStringHint, 64 * 1024, out byte[] bytes))
+                return null;
+
+            return bytes.Length == 0 ? null : Encoding.UTF8.GetString(bytes);
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { return null; }

@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.85.0
+
+- Zobrazené názvy balíčku zůstaly po dávce 81 na projekci: `Package.DisplayName`
+  se maršaluje znovu pro každý nový objekt a stál 36-40 ms teplý a 111-131 ms
+  studený průchod nad 81 pending balíčky.
+- AppModel Repository u klíče `PackageFullName` ukládá i hodnotu `DisplayName`:
+  obchody tam mají hotový text, systémové balíčky shell indirektní podobu
+  (`@{…?ms-resource://…}`), kterou umí rozbalit jen shell. Nový export
+  `spanky_resolve_indirect_string_utf8` váže `shlwapi!SHLoadIndirectString`
+  z `System32` a odpovídá tím jedním voláním místo objektu balíčku.
+- Řídicí pravidlo (fail-closed): cached odpověď se přijme jen neprázdná a bez
+  `ms-resource:` prefixu. Co shell nerozbalí nebo co je jen identifikátor
+  zdroje, zůstává na projekci – aplikaci nikdy neukážeme s hrubým ID.
+- Měřeno zkompilovanou sondou na výrobním tvaru (81 pending, šestim čtenářů,
+  vlastnost se maršaluje zvlášť pro každý pas): 59/81 přijato, 0 přijatých
+  rozdílů, 21 fallback kvůli identifikátoru zdroje, 1 bez cached hodnoty.
+  Studený proces 131 → 45 ms, teplý 36-40 → 23-24 ms.
+- `PublisherDisplayName` reposář neobsahuje (81/81 jen z projekce, 3 ms),
+  zůstává managed.
+- Crate 13.9.0, runtime ABI zvýšeno na `0x000D3000`
+  (konstanta `ShellIndirectStringAbi`), jádro po `-StrictHash` rebuildu
+  `ECC42C82EB9184FFEFDC862CCC1306AC4F2B72FFDD4A8E7D876801324F965BBB`, 669 184 B.
+
 ## 17.84.0
 
 - I po jednom readu zbývalo u každého balíčku bez cache maršalování

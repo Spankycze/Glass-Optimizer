@@ -28,6 +28,7 @@ mod net_tables;
 mod nvml;
 mod recommended;
 mod reg_values;
+mod shell_text;
 mod tasks;
 mod ver_info;
 mod wmi_events;
@@ -1293,7 +1294,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D2F00
+    0x000D3000
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6730,6 +6731,48 @@ pub unsafe extern "C" fn spanky_read_registry_value_utf8(
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
 }
+
+/// Expands one shell indirect string (`@{…?ms-resource://…}`, `@%SystemRoot%…`)
+/// into the text the shell would display, as NUL-terminated UTF-8.
+///
+/// The deployment service caches a package display name in the registry: store
+/// apps get the literal text there, system apps get the indirect grammar which
+/// only the shell can resolve. This answers the second form without marshalling
+/// a package object and walking its resource map.
+///
+/// `-1` means no verdict and the caller keeps its own reading: the string is not
+/// in the indirect grammar, the shell refused it, the resolved text would have
+/// been truncated, or the arguments cannot name a string. A null or too-small
+/// buffer answers with the exact negative capacity, as the sibling exports do.
+///
+/// # Safety
+/// `source` must point to readable NUL-terminated UTF-16 and `buffer` must be
+/// null for a size query or point to `capacity` writable bytes for the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_resolve_indirect_string_utf8(
+    source: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(text) = read_bounded_utf16(source, 32_767) else {
+        return -1;
+    };
+    let Some(resolved) = shell_text::resolve(&text) else {
+        return -1;
+    };
+    let bytes = resolved.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
 /// Reads the whole local Task Scheduler tree as `path\tenabled\tstartup\tcommand`
 /// rows in one pass.
 ///

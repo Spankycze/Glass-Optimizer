@@ -512,7 +512,7 @@ public static class InstalledAppService
             PackageId id = p.Id;
             string name = id.Name;
             return new PackageMetadata(false, name, id.FullName, id.FamilyName,
-                p.DisplayName, p.PublisherDisplayName, id.PublisherId, null);
+                ReadDisplayName(p, id.FullName), p.PublisherDisplayName, id.PublisherId, null);
         }
         catch (Exception ex)
         {
@@ -520,6 +520,21 @@ public static class InstalledAppService
             try { seen = p.Id.Name; } catch { }
             return new PackageMetadata(false, seen, "", "", "", "", "", ex);
         }
+    }
+
+    // The repository caches the name the shell shows for a package: store apps get
+    // the literal text, system apps get the shell's indirect grammar, which the
+    // native resolver expands in one call. A cached answer that still names a
+    // resource, or that the resolver refused, stays on the projection — showing a
+    // raw identifier would be worse than paying for the resource map.
+    private static string ReadDisplayName(Package package, string fullName)
+    {
+        string? cached = TryRepositoryValue(fullName, "DisplayName");
+        if (cached is not null && cached.StartsWith('@', StringComparison.Ordinal))
+            cached = RustNativeCore.TryResolveIndirectString(cached);
+        return cached is null || string.IsNullOrWhiteSpace(cached) ||
+            cached.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)
+            ? package.DisplayName : cached;
     }
 
     private readonly record struct LogoPlan(string?[] Paths, int Hits, int Rebases, int Misses);
@@ -621,18 +636,27 @@ public static class InstalledAppService
 
     private static string? TryRepositoryRoot(string fullName)
     {
+        string? root = TryRepositoryValue(fullName, "PackageRootFolder");
+        if (root is null) return null;
+
+        try { return File.Exists(Path.Combine(root, "AppxManifest.xml")) ? root : null; }
+        catch { return null; }
+    }
+
+    // One value from the repository key the deployment service keeps under the
+    // exact package full name. Null means the key or the value could not be read,
+    // which stays distinct from an empty string the service actually stored.
+    private static string? TryRepositoryValue(string fullName, string valueName)
+    {
         if (string.IsNullOrWhiteSpace(fullName)) return null;
 
         RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
             Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default,
-            AppModelRepositoryPackages + "\\" + fullName, "PackageRootFolder");
+            AppModelRepositoryPackages + "\\" + fullName, valueName);
         if (reading is null) return null;
 
         RustNativeCore.RegistryValueReading answer = reading.Value;
-        if (!answer.Present || answer.Value is not string root) return null;
-
-        try { return File.Exists(Path.Combine(root, "AppxManifest.xml")) ? root : null; }
-        catch { return null; }
+        return answer.Present && answer.Value is string text ? text : null;
     }
 
     private static bool TryRebasePersistedLogo(
