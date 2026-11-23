@@ -36,13 +36,17 @@
 ## Další krok
 
 - Stojící pokyn: pokračovat na Rust ve velkých dávkách. Read strana je měřeně
-  uzavřená (68, 69, 71, 75, 76, 80, 81, 82, 84, 85, 86); další smysl má jen
-  dávka s řádovým efektem – inventurní pas `debloat.log` má rozptyl 41-53 ms.
-- Debloater je změřený a uzavřený tam, kde to jde: nejdražší je inventura
-  (`worker inventory` P50 739 ms / `local inventory` P50 196-356 ms), která
-  potřebuje výčet registrací pro celý stroj – jednotlivé položky už nativní
-  jsou (80-82) a otázka „je ještě registrovaný“ nyní používá cílený dotaz.
-  Omezující zůstává privilegovaný worker a IPC, ne výpočet.
+  uzavřená (68, 69, 71, 75, 76, 80, 81, 82, 84, 85, 86) a v davce 87 ji
+  doplnilo i uzavření JSON kodeku trvalých cache: `DEBLOAT_DETAIL_FAST_REFRESH
+  summaryMs=55 totalMs=62` obsahuje čtení 41 KB souhrnu i 14 KB mapy log,
+  tedy kodek s čtením dohromady ≤ 7 ms z pasu – pod prahem pro vydání.
+- Jediná zbylá položka s řádovým efektem není port: priviligovaný detailní pas
+  Debloateru je p50 727 ms, scan uvnitř workeru 162-225 ms ⇒ spuštění procesu
+  a IPC 293-416 ms (40 % pasu). Zkrátit to znamená stálého privilegovaného
+  hosta, tedy rozhodnutí o bezpečnostním modelu od zadavatele.
+- Debloater je jinak změřený a uzavřený: nejdražší je inventura
+  (`worker inventory` P50 739 ms / `local inventory` P50 196-356 ms) a otázka
+  „je ještě registrovaný“ už používá cílený dotaz (86).
 - Dluží uživatel: vizuální potvrzení bliknutí při otevírání/zavírání
   (17.77.0/17.78.0) – na dálko se změřit nedá.
 
@@ -70,6 +74,9 @@
   první, každý pas potřebuje čerstvý `Fill()`, `GC.GetTotalAllocatedBytes`
   je per-thread. Odmítnutí bez elevace je důkaz, ne šum – obě cesty musejí
   vrátit tutýž Win32 kód.
+- Uzavřít kandidáta lze i aritmetikou z výrobních časů, nejen sondou: z
+  `summaryMs` a `totalMs` téhož pasu dostaneš horní mez kódování (≤ 7 ms ze
+  62 ms), která je pod publikovatelným prahem.
 - Mikrobenchmark v PowerShellu nadhadnotí smyčku o dva řády; rozhoduje
   zkompilovaná sonda s tvary vstupů z výrobní tabulky, agregátor musí vyloučit
   `ageMs`.

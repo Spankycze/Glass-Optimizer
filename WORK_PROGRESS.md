@@ -68,7 +68,10 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
   kompilovanou sondou.
 - Read strana je měřeně uzavřená: 68 zdroj, 69 produkční časy, 71 davkové
   procesy, 75 zbylí kandidáti, 76 nástrojová strana, 80 dvojí čtení, 81 kořen,
-  82 název, 86 cílený dotaz na registraci i jednodotazová detekce. V miss
+  82 název, 86 cílený dotaz na registraci i jednodotazová detekce, 87 JSON
+  kodek trvalých cache. Kodek uzavřen z výrobní logiky: `DEBLOAT_DETAIL_FAST_REFRESH
+  summaryMs=55 totalMs=62` zahrnuje čtení 41 KB souhrnu i 14 KB mapy log, tedy
+  kodek + čtení ≤ 7 ms z celého pasu – pod publikovatelným prahem. V miss
   pasáži inventáře zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo registr),
   21 resource-map fallbacků a psaní na disk (1-5 ms).
 - Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (struktura jen
@@ -83,6 +86,10 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 - Debloater zůstává na deployment API a privilegovaném workeru – enumeraci
   registrací nic spravovaného nenahradí; strážné brány, čtecí cesty i ochranná
   omezení se nemění, žádné živé odinstalace.
+- Zbylá největší položka Debloateru není port: priviligovaný detailní pas trvá
+  p50 727 ms, kdežto týž scan uvnitř workeru 162-225 ms ⇒ spuštění procesu a
+  IPC jsou 293-416 ms (40 %). Snížit to znamená stálý privilegovaný host,
+  tedy rozhodnutí o bezpečnostním modelu – ne samovolnou změnu.
 - Vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
   65 selhání `Missing --worker-out` s `Environment.Exit(70)`, `CrashDumpService`
