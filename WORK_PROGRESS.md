@@ -1,41 +1,38 @@
-## 17.90.0 - 23. 11. 2026, Dávka 86: Debloater se ptá na jednu identitu (vydáno jako 17.89.0)
+## 17.91.0 - 23. 11. 2026, Dávka 88: Detail Debloateru se počítá v žádajícím procesu (vydáno jako 17.90.0)
 
-- Odebrání balíčku dvakrát vyjmenovalo všechny balíčky všech uživatelů
-  (ověření cíle na privilegovaném prahu + read-back), aby odpovědělo stav
-  jedné identity. `InstalledAppService.FindRegisteredPackage` /
-  `IsPackageRegistered` nyní kladou otázku přes `FindPackage(fullName)`
-  resp. `FindPackageForUser(sid, fullName)`; `IsPackageInstalledAsync`
-  a `WorkerMutationService.RemovePackageAsync` používají týž zdroj.
-- Sonda `devtools/probe-package-lookup-parity.ps1` (398 identit, 0 rozdílů,
-  0 chyb): 124 strojových registrací, 113 registrací aktuálního uživatele,
-  všech 207 klíčů AppModel Repository (včetně 94, jejichž balíček už
-  registrovaný není – přesně stav po odebrání), 80 verzově pozměněných jmen,
-  která nikdy neexistovala, a 100 jmen v jiných písmenech. Čas: strojový výčet
-  45,9 ms proti 0,30 ms na cílený dotaz (154×), výčet uživatele 6,6 ms proti
-  0,33 ms (20×).
-- Uzavřeno měřením, žádný kód: AppModel Repository nemůže registraci
-  zastoupit – 19 registrovaných resource balíčků klíč nemá, 94 klíčů přežívá
-  bez registrace a 18 z nich neexistuje ani na disku. Deployment API se
-  shoduje s výčtem bez výjimky, klíč by lhal oběma směry.
-- Detekce DWORD tweaků dotazovala týž klíč podruhé na typ, přestože typ nese
-  návratová hodnota (`DWord` je jediný typ, který vrací `int`). Jedna dotaz
-  v `TweakEngine.DetectRegistryHive`, obou větvích `TweakFactory.Dword`
-  a read-back `DwordEnabled`. Sonda `devtools/probe-tweak-detect-native.ps1`
-  na 168 řádcích výrobní tabulky: 0 rozdílů verdiktů (105/13/43/7),
-  1,75 → 1,40 ms = **1,25×**. Nativní čtení jedné hodnoty 3,12 ms = **0,56×**
-  (otevírá každou cestu od kořene, kdežto řízená drží rodiče) → read cesta
-  zůstává managed, žádné nové ABI.
-- Jádro beze změny (`NATIVE_CACHE_HIT`), crate 13.10.0, ABI `0x000D3300`,
-  DLL `FDE8F520…BEAE` / 680 960 B i v Program Files. CoreTests 116/116,
-  QualityTests 43/43. Čtyři hodnoty `Never` beze změny, živý plán ani registry
-  se měněny nebyly, žádná živá odinstalace.
-- Vydáno a nainstalováno jako **17.89.0** (commit `28508e2`): brána 140,85 s,
-  instalátor SHA `001949BB…3F33`, EXE i RuntimeHost `17.89.0.0`,
-  HKLM `17.89.0`, Source `17.90.0`.
+- Akce `apps` není v `PrivilegedActions`, takže `WorkerClientService` nežádal
+  o elevaci a dětský `SpankyhoOptimizer.exe` jen zdědil token rodiče. Druhý
+  proces nepřidal právo, jen start procesu a IPC.
+- Měřeno ve výrobních logech týž pas dvakrát: `worker inventory logos=True`
+  599 ms proti 225 ms práce uvnitř workeru, podruhé 507 ms proti 162 ms ⇒
+  345–374 ms (62 % pasu) byla režie launche.
+- Nenucený detailní požadavek teď používá cestu, kterou výroba už měla pro
+  vynucené obnovení: čerstvý souhrn + trvalá mapa ikon
+  (`RefreshDetailFromFreshSummaryAsync`). Když mapa nepokryje každý balíček,
+  fallback udělá týž detailní `Scan` v tomto procesu. `GetViaWorkerAsync`
+  odstraněno, `--worker "apps"` zůstává jako dokumentovaný vstup CLI.
+- Očekáváno 599 → 62 ms při pokryté mapě, 599 → 225 ms při fallbacku. Funkční
+  důkaz v bráně: `DEBLOAT_CACHE_RELEASE_SMOKE_OK` (týž inventurní graf,
+  identity cache). Reálný čas otevření po instalaci dluží uživatel –
+  instalovanou aplikaci smí pustit jen oficiální instalátor.
+- Vydáno a nainstalováno jako **17.90.0** (commit `cbbdd7a`): brána 128,27 s,
+  instalátor SHA `9FA98AC7…2AC67`, EXE i RuntimeHost `17.90.0.0`, HKLM
+  `17.90.0`, Source `17.91.0`, `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  Quality 43/43, CoreTests 116/116. Jádro beze změny (`NATIVE_CACHE_HIT`),
+  crate 13.10.0, ABI `0x000D3300`, DLL `FDE8F520…BEAE` / 680 960 B i v Program
+  Files. Čtyři hodnoty `Never` beze změny, živý plán ani registry ne, žádná
+  živá odinstalace.
 
-## Dávky 72-85 (17.76.0-17.88.0) – zkráceně
+## Dávky 72-86 (17.76.0-17.89.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
+
+- 86 / 17.89.0 (`28508e2`): `FindPackage(fullName)` / `FindPackageForUser(sid,
+  fullName)` místo dvojího vyjmenování všech balíčků všech uživatelů; parita
+  398 identit, 0 rozdílů; 45,9 → 0,30 ms strojový dotaz (154×), 6,6 → 0,33 ms
+  (20×). AppModel Repository registraci nenahradí (19 resource balíčků bez
+  klíče, 94 klíčů přežívá bez registrace). DWORD detekce tweaků = jedna dotaz
+  (1,25×), nativní point-read 0,56× ⇒ read cesta zůstává managed, žádné ABI.
 
 - 85 / 17.88.0 (`857c0aa`): `spanky_get_power_alias_rows_utf8` místo
   `powercfg /aliases` – 33 řádků `SYMBOL\tguid`, 58,8 ms proti 7,58 µs =
@@ -68,10 +65,8 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
   kompilovanou sondou.
 - Read strana je měřeně uzavřená: 68 zdroj, 69 produkční časy, 71 davkové
   procesy, 75 zbylí kandidáti, 76 nástrojová strana, 80 dvojí čtení, 81 kořen,
-  82 název, 86 cílený dotaz na registraci i jednodotazová detekce, 87 JSON
-  kodek trvalých cache. Kodek uzavřen z výrobní logiky: `DEBLOAT_DETAIL_FAST_REFRESH
-  summaryMs=55 totalMs=62` zahrnuje čtení 41 KB souhrnu i 14 KB mapy log, tedy
-  kodek + čtení ≤ 7 ms z celého pasu – pod publikovatelným prahem. V miss
+  82 název, 86 cílený dotaz i jednodotazová detekce, 87 JSON kodek trvalých
+  cache (≤ 7 ms z 62 ms pasu), 88 proces navíc u detailní inventury. V miss
   pasáži inventáře zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo registr),
   21 resource-map fallbacků a psaní na disk (1-5 ms).
 - Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (struktura jen
@@ -83,16 +78,16 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
   na trvanlivém zápisu (6,7 µs zápis proti 1 550 µs zápis souboru).
 - IPv4 zápis MTU funguje; skutečná změna hodnoty na živém rozhraní s rollbackem
   v `finally` spuštěna nebyla (důkaz je idempotentní zápis).
-- Debloater zůstává na deployment API a privilegovaném workeru – enumeraci
-  registrací nic spravovaného nenahradí; strážné brány, čtecí cesty i ochranná
-  omezení se nemění, žádné živé odinstalace.
-- Zbylá největší položka Debloateru není port: priviligovaný detailní pas trvá
-  p50 727 ms, kdežto týž scan uvnitř workeru 162-225 ms ⇒ spuštění procesu a
-  IPC jsou 293-416 ms (40 %). Snížit to znamená stálý privilegovaný host,
-  tedy rozhodnutí o bezpečnostním modelu – ne samovolnou změnu.
-- Vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
+- Debloater zůstává na deployment API; worker mu teď slouží jen k mutacím a
+  streamovaným akcím. Strážné brány, čtecí cesty i ochranná omezení se nemění,
+  žádné živé odinstalace.
+- `drivers` a `repair-scan` čte ve zděděném toku – ušetřily by ~350 ms, ale
+  přišly by o tvrdé zabití child procesu (45 s, resp. 2 min). Nejdřív musí
+  existovat v-process náhrada toho zabití, jinak změnu nedělám.
+- Vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel, stejně jako
+  reálný čas otevření Debloateru po instalaci 17.90.0.
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
-  65 selhání `Missing --worker-out` s `Environment.Exit(70)`, `CrashDumpService`
-  bez retenčního okna.
-- Žádná nová diagnostická UI; dávky 76-86 mění jen rozhodovací, čtecí,
+  `CrashDumpService` bez retenčního okna. `Missing --worker-out` byla jedna
+  smyčka z 2026-11-22 (30×, vnější volání bez parametru), od té doby nikdy.
+- Žádná nová diagnostická UI; dávky 76-88 mění jen rozhodovací, čtecí,
   sestavovací nebo mazací cestu.
