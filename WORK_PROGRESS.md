@@ -16,9 +16,10 @@
   jednotkách + 88 výrobních tvarů = **941 418 srovnání, 0 rozdílů**. Odmlčení
   41 656, z toho 0 v ASCII (číslice mimo ASCII, nepárové surrogáty, vnořená NUL
   už před přechodem, text přes 1 MB).
-- Čas, osm nezávislých měření: poměry 0,40–1,20× a navzájem se liší víc než
+- Čas, devět nezávislých měření: poměry 0,29–1,70× a navzájem se liší víc než
   rodiny mezi sebou (`TRIM` 0,58–1,17×, `DisableLastAccess` 0,70–1,70×, stav
-  svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, `/setacvalueindex` 0,41–0,59×).
+  svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, `/setacvalueindex` 0,41–0,59×,
+  shodný argument 0,80–1,13×, bez shody 0,29–0,71×).
   **Nic se nezrychlilo** – port je pro pokrytí; absolutní rozdíl 0,1–1,6 µs
   nepozná cesta, která před otázkou platí spuštění nástroje v milisekundách. Na
   20 480 jednotkách prohrává sken 0,01–0,02× a zpevnění řetězce místo kopie
@@ -34,6 +35,10 @@
   clippy čistý. Vydáno a nainstalováno: brána 137,72 s, instalátor SHA
   `842F2A1FFF38514AD9DA7C8694393700355A5C2BA4790A1A4649B290F427B65C`, EXE
   `17.95.0.0`, HKLM `17.95.0`, commit `be708cc`, Source `17.96.0`.
+- Poznámka k poctivosti měření: text CHANGELOGu pro 17.95.0 byl po vydání
+  přepsán na pásma z devíti běhů (původní znění mělo jen první běh, který
+  podsouvá „1,23×“). Vydaný instalátor nese staré znění; zdroj je přesnější a
+  příště se pásma měření publikují až po opakování.
   Debloater: `drivers` a `repair-scan` čekají na v-process náhradu tvrdého
   zabití; reálný čas otevření dluží uživatel. Živý plán ani registry ne, čtyři
   hodnoty `Never` beze změny.

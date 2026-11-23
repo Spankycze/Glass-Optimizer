@@ -8,9 +8,11 @@ $ErrorActionPreference = 'Stop'
 # the probe asks the runtime about every UTF-16 unit through it.
 #
 # A fifth candidate, the version a PowerShell module manifest declares, was
-# measured and closed here rather than ported: the rule has to prove every unit of
-# the text readable before it answers, while the compiled pattern stops at the
-# version line near the top of a manifest of tens of kilobytes.
+# measured during this batch and then dropped rather than ported: the rule has to
+# prove every unit of the text readable before it answers, while the compiled
+# pattern stops at the version line near the top. The manifests on this machine
+# are 14 files and the two largest are 79 986 and 76 212 bytes, so that proof is
+# the whole cost - 27,65 µs against 3,59 µs over the files as they really are.
 #
 # Every audit puts one unit where a rule makes its decision and runs both engines
 # over the same text: the unit before the NTFS name and after its digit, each unit
@@ -25,11 +27,11 @@ $ErrorActionPreference = 'Stop'
 #
 # The same run times both engines over the production shapes, and then over text
 # grown past them. The exports answer these questions for coverage, not for
-# speed: on a line of tool output the two engines are within a microsecond of
-# each other, while on a file the export loses outright, because it has to prove
-# every unit of the whole text readable before it answers and a compiled pattern
-# stops at the match it found. That is why the fifth candidate, the version a
-# PowerShell module manifest declares, was measured here and left managed.
+# speed: on a line of tool output the two engines are within about a microsecond
+# and a half of each other and neither wins reliably, while on a file the export
+# loses outright, because it has to prove every unit of the whole text readable
+# before it answers and a compiled pattern stops at the match it found. That is
+# why the fifth candidate above was dropped.
 $source = @'
 using System;
 using System.Collections.Generic;

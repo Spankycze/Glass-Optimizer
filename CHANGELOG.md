@@ -20,13 +20,14 @@
   před přechodem, a text přes 1 MB. Pravidlo pak neodpoví a volající zůstane u
   svého vzoru; `int.TryParse` zůstává u volajícího, tedy číslo, které odmítne
   managed, je neznámé i tady.
-- Čas obou algoritmů na týchž tvarech, osm soběstačných měření: nic se
-  nezrychlilo. Celý rozsah poměrů je 0,40–1,20× a měření se navzájem liší víc
+- Čas obou algoritmů na týchž tvarech, devět soběstačných měření: nic se
+  nezrychlilo. Celý rozsah poměrů je 0,29–1,70× a měření se navzájem liší víc
   než rodiny mezi sebou: `TRIM` 0,58–1,17×, `DisableLastAccess` 0,70–1,70×, stav
   svazku 0,55–1,04×, `8dot3name` 0,40–0,60×, argument `/setacvalueindex`
-  0,41–0,59×. Absolutní rozdíl je všude 0,1–1,6 µs, tedy pod šumem cest, které
-  před otázkou platily spuštění nástroje v milisekundách – port odůvodňuje
-  pokrytí, ne rychlost.
+  0,41–0,59×, shodný argument 0,80–1,13× a argument bez shody 0,29–0,71×.
+  Absolutní rozdíl je všude 0,1–1,6 µs, tedy pod šumem cest, které před otázkou
+  platily spuštění nástroje v milisekundách – port odůvodňuje pokrytí, ne
+  rychlost.
 - Proč tato pravidla zůstávají krátká, měřeno taky: na 20 480 jednotkách prohrává
   sken po jednotkách 0,01–0,02× a zpevnění řetězce místo jeho zkopírování
   marshaléro nic nemění – čtyři měření dávají 1,9–6,5 % tam i zpět. Ten samý
