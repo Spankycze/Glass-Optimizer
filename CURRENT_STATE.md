@@ -1,23 +1,23 @@
 # CURRENT_STATE - BUILD-TIME SNAPSHOT (NOT LIVE INSTALL STATUS)
 
-Updated UTC: 2026-11-23T23:12:01.3405539Z
+Updated UTC: 2026-11-23T23:45:47.8081996Z
 Build kind: release
 Build outcome: OK
-Built version: 17.96.0
-Current source version: 17.97.0
-Installed version observed at build checkpoint (may be stale after later installation): 17.95.0+be708ccdfafebda5dc14e3c2526cf51fbe8cc804
+Built version: 17.97.0
+Current source version: 17.98.0
+Installed version observed at build checkpoint (may be stale after later installation): 17.96.0+cdce16d489aa156b770833ac56631d2466d4925d
 Task:  | none
 
 ## Current work
-Latest successful release checkpoint for v17.96.0.
+Latest successful release checkpoint for v17.97.0.
 
 ## Exact next action
-Continue from current source v17.97.0 and the latest user request.
+Continue from current source v17.98.0 and the latest user request.
 
 ## Build evidence
 - BUILD_CHECKPOINT: V:\ChatGPT Projects\Spankyho Optimizer\.ai-state\BUILD_CHECKPOINT.json
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- Latest verified release: {"version":"17.96.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"412C997AA80188A66C56FBFDB8C6AC4269C73F0027FE263EB71C1C6C804C8224","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
+- Latest verified release: {"version":"17.97.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"9DF06EA117CC49F3946D4756079D4FF9FF01CCF43854FDE2250D75F39662B4AC","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Continuity
 - RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.

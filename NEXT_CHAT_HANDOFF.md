@@ -2,48 +2,55 @@
 
 ## Živý stav (24. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.97.0`, VerifiedRelease `17.96.0`, Installed `17.96.0.0`.
+- Source `17.98.0`, VerifiedRelease `17.97.0`, Installed `17.97.0.0`.
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
-  46,97 MB, SHA256 `412C997AA80188A66C56FBFDB8C6AC4269C73F0027FE263EB71C1C6C804C8224`,
-  HKLM `DisplayVersion=17.96.0`, EXE i RuntimeHost `17.96.0.0`.
+  46,97 MB, SHA256 `9DF06EA117CC49F3946D4756079D4FF9FF01CCF43854FDE2250D75F39662B4AC`,
+  HKLM `DisplayVersion=17.97.0`, EXE i RuntimeHost `17.97.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
-  `49A329B595CE4CB7DE87DAF2A70C4FE5262B3F18528B8DD41BCECDEC80ED0D1B`, 733 184 B
-  (shodné v Program Files, ve `src/SpankyhoOptimizer/Native` i v committu),
-  crate `13.16.0`, Runtime ABI `0x000D3800`, `RuntimePolicyAbi` `0x000D1900`.
-- Dávka 94 commit `cdce16d`; do commitu jsem nezařadil buildové artefakty
-  (`CURRENT_STATE.md`, `RESUME.md`, `.ai-state/*`), ty patří record commitu.
-- Brána 132,89 s (`RELEASE_OK`), CoreTests 116/116, QualityTests 43/43,
-  Rust 62/62, clippy čistý, `--drift-watchdog-smoke` exit 0.
+  `B031D3A4757A73448225EB4D5149269EC2B22A916A407C0061BE60565456C236`, 733 184 B
+  (shodné v Program Files i ve `src/SpankyhoOptimizer/Native`), crate `13.17.0`,
+  Runtime ABI `0x000D3900`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 95 obsahový commit `1761121`; buildové artefakty (`CURRENT_STATE.md`,
+  `Directory.Build.props`, `.ai-state/*`) patří record commitu.
+- Brána 122,43 s (`RELEASE_OK`), CoreTests 116/116 (265 ms), QualityTests 43/43.
 
-## Co dávka 94 udělala
+## Co dávka 95 udělala
 
-- Opravena skutečná chyba v poradci: rádek `NTFS 8.3 names` bral číslici
-  „volume state is: N“ a popsal ji škálou politiky, takže na C: (svazek 0,
-  politika 1) tvrdil „Enabled on all volumes“, kde `fsutil` z obou dovozuje
-  `DISABLED`. Nyní se čte kotvená souhrnná věta
-  `Based on the above settings, 8dot3 name creation is …`; kotva je nutná,
-  týž základ se objevuje i v obou závorkách. Bez věty (`Error 5`, zkrácený
-  výstup) je výsledek `Nezjištěno`.
-- Proč to zůstává proces, je změřeno: elevated probe našel v `MountedDevices`
-  jen hodnoty – pod `\DosDevices\C:` (i D:, E:, V:) žádný podklíč, kde by stav
-  svazku bydlal; politika `NtfsDisable8dot3NameCreation` je v
-  `Control\Filesystem` jedna pro celý systém. Teplé čtení 12 ms, studené 344 ms.
-- Dvě pravidla pro číslice (stav svazku, `8dot3name`) z jádra odebrána, protože
-  po opravené větě neměla volající – nevyužívaný export nenechávám. ABI
-  `0x000D3800` beze změny, protože starý volající dostane `-1` a zůstane u
-  vlastního vzoru. Crate `13.16.0`, `SSD_TRIM_PARSER_SMOKE_OK … eight=verdict-only …`.
-- Parita po zkrácení sondy: 815 888 srovnání, 0 rozdílů, 36 102 odmlčení (0 v
-  ASCII), `retiredRules=2 stillAnswering=0`.
+- Inventura ovladačů se čte v tomto procesu, ne ve workeru. Rozhodlo měření:
+  nativní průchod SetupAPI 110–160 ms (200 zařízení, 37 906 B) proti 345–374 ms
+  režii spuštění workeru z dávky 85. Worker dědí náš token, takže u čtení bez
+  privilege přidává jen start procesu – totéž už repozitář tvrdí
+  (`InstalledAppService`) o detailním skenu balíčků.
+- Tím je splněna podmínka z dávky 94: „v-process náhrada tvrdého zabití child
+  procesu". `spanky_get_driver_inventory_utf8` má parametr `cancel` (čte se
+  jednou na zařízení); zrušený průchod odpoví `-1`, tedy žádný verdikt, aby
+  zkrácený seznam nunca byl publikován jako kompletní inventura. 400 čtení s
+  předem nastaveným flagem: `-1` za 1,0–1,4 ms, handle 569 → 571 (neteče).
+  Zrušení 20 ms po startu: `-1` do 31,9 ms. 45s rozpočet je cooperativní.
+- Odebrány čtyři nezapojené read akce workeru (`apps`, `services`,
+  `feature-state`, `feature-states`) – v celém repozitáři bez volajícího –
+  a s nimi mrtvý `GetStatesLocalSnapshotAsync` a `IsWorker` termín ve volbě
+  detailního skenu. Guard `IsWorker` v `WindowsFeatureStateService` zůstal:
+  tweak příkazy se uvnitř workeru reálně spouštějí (`CatalogService.cs:206`).
+- Záměrná změna chování: selhání `SetupDiGetClassDevsW` nedává prázdnou
+  inventuru, ale `-1` + „NativeCore driver inventory is unavailable.";
+  zrušení se liší `token.ThrowIfCancellationRequested()`.
+- `repair-scan` zůstává v workeru z měřitelného důvodu: jeho
+  `--repair-worker-ipc-smoke` je součástí striktní brány
+  (`tools/verify-repair-parallel.ps1`, voláno `build-release.ps1:535`) a kontroluje
+  sedm oblastí přes deserializaci i vyřešení health stavu. Přesun = přepis brány.
+- Důkaz: `WORKER_PROXY_SMOKE_OK drivers=200 apps=81 services=294`.
 
 ## Další krok (v pořadí, bez nového rozhodnutí)
 
-1. Kandidáti, co zůstávají managed, jsou uzavřeni pravidlem z dávky 93 (textové
+1. Kandidáti, co zůstávají managed, jsou uzavřeni zákonem dávky 93 (textové
    pravidlo nad stringem v paměti neurychluje): `DnsResolverCatalogService.ParseUpstreamSource`,
-   `GTweakLocalScriptService` sken `https?://…`, `debloat-repair-log.txt`.
-   Otevřít se smí jen ten, u čeho sonda prokáže, že nahrazuje spuštění procesu.
-   Inventura 175 launchů už žádné „proces na položku" nenašla.
-2. `drivers` a `repair-scan`: než zůstanou ve zděděném toku, potřebují
-   v-process náhradu tvrdého zabití child procesu (45 s resp. 2 min).
+   `GTweakLocalScriptService` sken `https?://…`, JSON/admise deníky,
+   `debloat-repair-log.txt`. Otevřít se smí jen ten, u čeho sonda prokáže, že
+   port nahrazuje spuštění procesu. Inventura 175 launchů už žádné
+   „proces na položku" nenašla.
+2. Read strana workeru je proměřená a uzavřená – další dávky jsou na
+   rozhodovací, mutační a textové straně, ne na straně čtení.
 3. Debloater zůstává na deployment API a je poslední; reálný čas otevření
    a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
 4. Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
@@ -64,3 +71,8 @@
   `IsProtectedPackageName` a ochranné read-back zůstávají managed.
 - Žádné živé zásahy do NIC/DNS/registru/driverů/služeb, žádná RAM optimalizace.
 - XAML a `MainWindow*` code-behind (vzhled) neměnit; shell zůstává WinUI 3.
+- `tools/Spankyho.QualityTests/SourceArchitectureTests.cs` hlídá: řádek 1
+  `WORK_PROGRESS.md` musí sedět na `SpankyVersion` z `Directory.Build.props`
+  (po bráně už nové číslo), `DriverInventoryService.cs` max. 1×
+  `.GetAwaiter().GetResult()`, `pnputil /export-driver` přes
+  `PrivilegedProcessRunner`.
