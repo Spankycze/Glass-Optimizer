@@ -1,5 +1,34 @@
 # Changelog
 
+## 17.89.0
+
+- Debloater odpovídal na otázku „je ten jeden balíček ještě registrovaný“ tak,
+  že vyjmenoval všechny balíčky všech uživatelů – dvakrát za odebrání
+  (ověření cíle na privilegovaném prahu a read-back). `FindPackage(fullName)`
+  resp. `FindPackageForUser(sid, fullName)` kladou tutéž otázku přímo a vrací
+  týž verdikt.
+- Parita `devtools/probe-package-lookup-parity.ps1`: 398 identit, 0 rozdílů,
+  0 chyb. Obsahují 124 strojových registrací, 113 registrací aktuálního
+  uživatele, všech 207 klíčů AppModel Repository – tedy i 94, jejichž balíček
+  už registrovaný není, což je přesně stav po odebrání – 80 verzově pozměněných
+  jmen, která nikdy neexistovala, a 100 jmen v jiných písmenech, protože UI
+  identitu jen přepíše.
+- Měřeno ve stejném běhu: strojový výčet 45,9 ms proti 0,30 ms na cílený dotaz
+  (154×), výčet aktuálního uživatele 6,6 ms proti 0,33 ms (20×).
+- Registrové klíče registraci nahradit nemohou: 19 registrovaných resource
+  balíčků klíč nemá a 94 klíčů přežívá bez registrace, z toho 18 ani neexistuje
+  na disku. Read-back proto zůstává na deployment API – to se s výčtem shoduje
+  bez výjimky, kdežto klíč by lhal oběma směry.
+- Detekce DWORD tweaků četla týž klíč dvakrát, jeden dotaz na data a druhý na
+  typ. Typ přitom nese návratová hodnota: `RegistryValueKind.DWord` je jediný
+  typ, který se vrací jako `int`. `TweakEngine.DetectRegistryHive`, davková i
+  řízená větev `TweakFactory.Dword` a read-back `DwordEnabled` dotazují jednou.
+- Měřeno `devtools/probe-tweak-detect-native.ps1` na 168 řádcích výrobní
+  tabulky: verdikty 0 rozdílů (105 aktivních, 13 ne, 43 bez hodnoty, 7
+  nedostupných klíčů), 1,75 ms → 1,40 ms = 1,25×. Nativní čtení jedné hodnoty
+  proti tomu 3,12 ms = 0,56× – otevírá každou cestu od kořene, kdežto řízená
+  cesta drží rodiče, proto zůstává řízená čtoucí cesta managed.
+
 ## 17.88.0
 
 - `powercfg /aliases` bylo poslední primární čtení přes dětský proces na

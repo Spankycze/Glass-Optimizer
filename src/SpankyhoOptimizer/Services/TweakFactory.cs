@@ -62,21 +62,19 @@ public static partial class TweakFactory
                 if (RegistryBatchScope.IsActive)
                 {
                     RegistryKey? scopedKey = RegistryBatchScope.OpenReadOnly(hive, path);
-                    object? value = scopedKey?.GetValue(valueName);
-                    return Task.FromResult(value != null && scopedKey!.GetValueKind(valueName) == RegistryValueKind.DWord && Convert.ToInt64(value) == enabledValue);
+                    return Task.FromResult(scopedKey?.GetValue(valueName) is int batched && batched == enabledValue);
                 }
-                // Outside a batch scope this path opened the base key, opened the
-                // subkey and then queried the value twice, once for the data and
-                // once for the type. One native query answers both, and a value the
-                // native core cannot represent falls through to the reader below.
+                // Outside a batch scope the native query below answers both the
+                // data and the type; a value the native core cannot represent
+                // falls through to the managed reader, which reads the type from
+                // the boxed value instead of asking the same key a second time.
                 if (RustNativeCore.TryReadRegistryValue(hive, RegistryView.Registry64, path, valueName) is { } answer)
                     return Task.FromResult(answer.Present &&
                         answer.Kind == (int)RegistryValueKind.DWord &&
                         Convert.ToInt64(answer.Value) == enabledValue);
                 using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
                 using RegistryKey? key = baseKey.OpenSubKey(path, writable: false);
-                object? direct = key?.GetValue(valueName);
-                return Task.FromResult(direct != null && key!.GetValueKind(valueName) == RegistryValueKind.DWord && Convert.ToInt64(direct) == enabledValue);
+                return Task.FromResult(key?.GetValue(valueName) is int direct && direct == enabledValue);
             },
             SetAsync = (on, ct) => ExecuteDwordMutationAsync(
                 on,
@@ -111,11 +109,8 @@ public static partial class TweakFactory
         };
     }
 
-    private static bool DwordEnabled(RegistryKey key, string name, int enabled)
-    {
-        object? value = key.GetValue(name);
-        return value != null && key.GetValueKind(name) == RegistryValueKind.DWord && Convert.ToInt64(value) == enabled;
-    }
+    private static bool DwordEnabled(RegistryKey key, string name, int enabled) =>
+        key.GetValue(name) is int value && value == enabled;
 
     public static TweakDefinition Command(string id, string section, string group, string name, string desc,
         Func<CancellationToken, Task<bool>> detect, Func<bool, CancellationToken, Task> set, bool recommended = false, TweakRisk risk = TweakRisk.Safe, bool restart = false,

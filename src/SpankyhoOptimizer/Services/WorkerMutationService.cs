@@ -137,8 +137,7 @@ internal static class WorkerMutationService
         var pm = new PackageManager();
         // Revalidate the actual package at the privileged boundary rather
         // than trusting a possibly stale or fabricated UI inventory row.
-        var package = (request.AllUsers ? pm.FindPackages() : pm.FindPackagesForUser(string.Empty))
-            .FirstOrDefault(p => p.Id.FullName.Equals(fullName, StringComparison.OrdinalIgnoreCase));
+        var package = InstalledAppService.FindRegisteredPackage(fullName, request.AllUsers);
         if (package is null || package.IsFramework || package.IsResourcePackage ||
             InstalledAppService.IsProtectedPackageName(package.Id.Name))
             throw new InvalidOperationException("Balík neexistuje nebo je chráněnou součástí Windows.");
@@ -147,10 +146,7 @@ internal static class WorkerMutationService
             : await pm.RemovePackageAsync(request.PackageFullName).AsTask(token);
         if (deployment.ExtendedErrorCode != null)
             throw new InvalidOperationException(deployment.ErrorText ?? deployment.ExtendedErrorCode.Message);
-        bool stillInstalled = request.AllUsers
-            ? pm.FindPackages().Any(p => p.Id.FullName.Equals(request.PackageFullName, StringComparison.OrdinalIgnoreCase))
-            : pm.FindPackagesForUser(string.Empty)
-                .Any(p => p.Id.FullName.Equals(request.PackageFullName, StringComparison.OrdinalIgnoreCase));
+        bool stillInstalled = InstalledAppService.IsPackageRegistered(fullName, request.AllUsers);
         if (stillInstalled)
             throw new InvalidOperationException(request.AllUsers
                 ? "Read-back stále vidí balík registrovaný alespoň pro jednoho uživatele."

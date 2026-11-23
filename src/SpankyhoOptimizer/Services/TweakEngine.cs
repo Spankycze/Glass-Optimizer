@@ -141,9 +141,10 @@ public sealed partial class TweakEngine
                     {
                         if (tweak.RegistryValueName!.Contains('\0')) throw new ArgumentException("Název registry hodnoty obsahuje neplatný znak.");
                         object? raw = key?.GetValue(tweak.RegistryValueName!);
-                        bool value = raw != null && key!.GetValueKind(tweak.RegistryValueName!) == RegistryValueKind.DWord &&
-                            (Convert.ToInt64(raw) == tweak.RegistryEnabledValue!.Value ||
-                             (raw is int rawInt && (uint)rawInt == (uint)tweak.RegistryEnabledValue!.Value));
+                        // The boxed return type already carries the registry
+                        // kind: only a DWORD comes back as int, so a second
+                        // query for GetValueKind asked the same key twice.
+                        bool value = raw is int dword && dword == tweak.RegistryEnabledValue!.Value;
                         bool preserveUserEdit = !resetPending && tweak.IsLoaded && tweak.IsDirty;
                         tweak.Current = value;
                         if (!preserveUserEdit) tweak.Pending = value;
