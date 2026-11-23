@@ -567,13 +567,20 @@ public static class InstalledAppService
             new ParallelOptions { MaxDegreeOfParallelism = MetadataReaders, CancellationToken = token },
             slot =>
             {
-                Package package = packages[pending[slot]];
-                if (TryRebasePersistedLogo(package, persistentLogos, out var rebasedPath))
+                int index = pending[slot];
+                Package package = packages[index];
+                PackageMetadata info = metadata[index];
+                // Once per package: the projected InstalledLocation is
+                // re-marshalled on every access and both the rebase and the
+                // manifest fallback need the very same root.
+                string? root = TryInstalledRoot(package);
+                if (root is not null &&
+                    TryRebasePersistedLogo(info.Name, info.FullName, root, persistentLogos, out var rebasedPath))
                 {
                     resolved[slot] = (rebasedPath, true);
                     return;
                 }
-                resolved[slot] = (ResolveLogo(package), false);
+                resolved[slot] = (ResolveLogo(root, package), false);
             });
 
         int rebases = 0;
@@ -596,16 +603,9 @@ public static class InstalledAppService
         return new LogoPlan(paths, hits, rebases, misses);
     }
 
-    private static bool TryRebasePersistedLogo(
-        Package package,
-        IReadOnlyDictionary<string, string?> persistentLogos,
-        out string? rebasedPath)
+    private static string? TryInstalledRoot(Package package)
     {
-        rebasedPath = null;
-        string currentRoot;
-        try { currentRoot = package.InstalledLocation.Path; }
-        catch { return false; }
-        return TryRebasePersistedLogo(package.Id.Name, package.Id.FullName, currentRoot, persistentLogos, out rebasedPath);
+        try { return package.InstalledLocation.Path; } catch { return null; }
     }
 
     private static bool TryRebasePersistedLogo(
@@ -789,13 +789,15 @@ public static class InstalledAppService
         lock (CacheLock) return (_summaryCache?.Length ?? 0, _detailCache?.Count ?? 0, LogoPathCache.Count);
     }
 
-    private static string? ResolveLogo(Package p)
+    private static string? ResolveLogo(Package p) => ResolveLogo(TryInstalledRoot(p), p);
+
+    private static string? ResolveLogo(string? root, Package p)
     {
         try
         {
-            string root = p.InstalledLocation.Path;
+            if (string.IsNullOrWhiteSpace(root)) return null;
             string rel = p.Logo?.LocalPath?.TrimStart('/', '\\') ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(rel)) return null;
+            if (string.IsNullOrWhiteSpace(rel)) return null;
 
             rel = Uri.UnescapeDataString(rel).Replace('/', Path.DirectorySeparatorChar);
             string candidate = Path.Combine(root, rel);

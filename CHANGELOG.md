@@ -1,5 +1,31 @@
 # Changelog
 
+## 17.83.0
+
+- Inventura Debloateru četla `Package.InstalledLocation` u každého balíčku,
+  který není v cache, dvakrát za sebou: jednou pro rebasing uložené cesty a
+  podruhé v náhledu z manifestu, ačkoli obě větve potřebují týž kořen.
+  WinRT projekce nemá vlastnost cacheovanou – každý přístup znovu marshalluje
+  `StorageFolder`.
+- Změřeno samostatnou sondou nad 113 skutečnými balíčky tohoto počítače, tvary
+  vstupů z produkčního stavu (všechny klíče trvalé mapy minuly, tedy 113
+  pending): dvě čtení 275 ms oproti jednomu 191 ms při studeném startu procesu
+  (1,44x), teplý stabilizovaný průběh 165 ms proti 97 ms (1,70x) a 495 096 B
+  proti 338 128 B alokací. Samotný duplicitní read stojí 96 ms na 113 balíčků,
+  tedy ~0,85 ms na balíček.
+- Verdikty obou větví jsou identické: 0 rozdílů ze 113 cest ve všech
+  opakováních, 105 nalezených log. Jméno a `FullName` se už podruhé nečtou z
+  `Package.Id`, přebírají se z metadata průchodu – tím zmizí i cesta, kdy
+  výjimka mimo `try` na `package.Id.FullName` mohla uniknout z `Parallel.For`.
+- Přenos do Rustu se u logo inventury nedělá: přenositelná část je psaní na
+  disk, což je změřeno na 1 ms teplý / 5 ms studený průchod všech 113 cest
+  (`File.Exists`, wildcard a hodnocení variant) a 0–2 ms sken trvalé mapy,
+  kdežto zbytek jsou WinRT čtení. Existující export `spanky_get_file_metadata`
+  nad týmiž 113 cestami dal 1 ms teplý a 12 ms studený proti managed
+  `File.Exists` 1 ms – žádná úspora, žádné nové ABI.
+- Změna je jen ve čtecí cestě Debloateru: žádné nové UI, ochranné brány
+  ponechány, žádný zásah do systému, čtyři hodnoty Never beze změny.
+
 ## 17.82.0
 
 - Rychlá cesta publikování RuntimeHostu v bráně dosud vždy selhala na
