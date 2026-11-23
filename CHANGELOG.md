@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.81.0
+
+- Nativní export `spanky_try_set_interface_mtu` dosud pro IPv4 selhal pokaždé:
+  `GetIpInterfaceEntry` vrací mrtvé legacy pole `SitePrefixLength` jako 64 a
+  `SetIpInterfaceEntry` hodnotu nad 32 odmítá chybou 87, takže se řádek nikdy
+  nedal zapsat zpět. Zápis MTU na IPv4 větvi proto padal.
+- Oprava: při zápisu pro rodinu AF_INET se `SitePrefixLength` posílá nulový,
+  což je dokumentovaná hodnota pro nastavení tohoto nepodporovaného pole.
+  Změna je uvnitř existujícího exportu – podpis ani ABI (`0x000D2F00`) se
+  nemění.
+- Důkaz zvýšenou sondou `devtools/probe-mtu-set-native-fix.ps1`, která píše
+  tutou hodnotu MTU, jakou rozhraní už má: Ethernet index 9, IPv4 `set_rc=1`,
+  před i po zápisu 1492, read-back týmž API sedí; IPv6 `set_rc=1`, 1488.
+  Před opravou byl výsledek `set_rc=0` s chybou 87.
+- Jediný trvalý vedlejší efekt na živém rozhraní je legacy `SitePrefixLength`
+  64 -> 0, které Windows při IPv4 zápisu vyžadují nulové; aktivní MTU se
+  nezměnilo.
+- Přeložené jádro `Spanky.NativeCore.dll`, 667 648 B, SHA256
+  `12841E90554DF3CA48F7591D7AC8FF12B1D9066DC61AC06CC2EFCFFECDB9CD5E` (dříve
+  `7473440E…21C5`). `cargo fast-check` i `cargo clippy --all-targets` čisté.
+- Ověřeno stávajícími testy: CoreTests 116/116, QualityTests 43/43, bez
+  nových testovacích souborů.
+
 ## 17.80.0
 
 - Filtr v seznamu Debloateru i v dialogu výběru překládal každý řádek bez

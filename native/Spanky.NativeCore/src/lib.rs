@@ -5099,6 +5099,13 @@ pub unsafe extern "C" fn spanky_try_set_interface_mtu(
         return 0;
     }
     row.NlMtu = mtu;
+    if family == 2 {
+        // GetIpInterfaceEntry reports the dead IPv4 site prefix as 64, which
+        // SetIpInterfaceEntry rejects as an invalid parameter (87), so the
+        // round-tripped row could never be written back. The field is
+        // unsupported for IPv4 and the documented value for a set is zero.
+        row.SitePrefixLength = 0;
+    }
     if SetIpInterfaceEntry(&mut row).0 == 0 {
         1
     } else {
