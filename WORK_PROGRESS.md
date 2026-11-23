@@ -1,27 +1,42 @@
-## 17.84.0 - 23. 11. 2026, Dávka 80: kořen balíčku se v logo inventu čte jednou (vydáno jako 17.83.0)
+## 17.85.0 - 23. 11. 2026, Dávka 81: kořen balíčku se čte z AppModel Repository (vydáno jako 17.84.0)
 
-- `PlanLogos` četla `Package.InstalledLocation` dvakrát na balíček (rebase a
-  manifest fallback) a `Package.Id` podruhé; WinRT projekce žádnou z těch
-  vlastností necacheuje, každý přístup se znovu marshalluje.
-- Sonda nad 113 balíčky bez filtru (produkční pasáž jich nechává 81), tvar
-  produkčních miss: dvě čtení
-  165 ms proti jednomu 97 ms teplý (1,70x), 275 proti 191 ms při studeném
-  startu (1,44x), alokace 495 096 -> 338 128 B, verdikty 0 rozdílů ze 113
-  cest a 105 nalezených log. Jméno i `FullName` se přebírají z metadata
-  průchodu, takže zmizela i cesta, kdy výjimka mimo `try` na
-  `package.Id.FullName` mohla uniknout z `Parallel.For`.
-- Produkce po instalaci: studená miss pasáž `logoMisses=81 ms=249` proti
-  291/298 ms předtím; teplá hits pasáž (132-164 ms) beze změny, tam se
-  nic nečte.
-- Port logo inventury do Rustu uzavřen měřením: přenositelná část (psaní na
-  disk) je 1 ms teplý / 5 ms studený ze 97-165 ms a sken trvalé mapy 0-2 ms,
-  zbytek jsou WinRT čtení. `spanky_get_file_metadata` × 113 cest = 1 ms
-  teplý / 12 ms studený proti managed `File.Exists` 1 ms => žádné nové ABI.
-- Vydáno a nainstalováno jako **17.83.0** (commit `a2559f4`): brána 134,28 s,
-  instalátor SHA `A1E29401…0D5B`, EXE `17.83.0.0`, HKLM `17.83.0`, DLL
-  `12841E90…CD5E` beze změny. CoreTests 116/116, QualityTests 43/43.
+- I po dávce 80 stál každý balíček bez cache maršalování
+  `Package.InstalledLocation` (~0,85 ms): 68-85 ms teplý a 114-138 ms studený
+  průchod nad 81 pending balíčky.
+- Deployment service drží kořen každého balíčku v uživatelském AppModel
+  Repository (`…\AppModel\Repository\Packages\<PackageFullName>`, hodnota
+  `PackageRootFolder`); klíč sedí přesně na `FullName` pro všech 113 balíčků
+  tohoto počítače. Čte se už vydaným bodovým exportem
+  `spanky_read_registry_value_utf8` – žádné nové ABI, Runtime ABI zůstává
+  `0x000D2F00`.
+- Guard: cached kořen se přijme jen pokud obsahuje `AppxManifest.xml`. Dva
+  balíčky (Edge Stable a shell link Notepad++) mají v reposáři adresář mimo
+  `WindowsApps` – guard je odmítne a autoritou zůstává projekce.
+- Sonda na výrobním tvaru (81 pending, 6 čtenářů, tentýž guard): teplý
+  68-85 → 1 ms, studený proces 114-138 → 10-24 ms. Parita kořenů 79/81
+  shodných a 0 přijatých rozdílů; výsledné cesty k ikoně 81/81 shodné
+  (2 přes fallback). Alokace srovnatelné (16-21 kB proti 17-19 kB), k nim se
+  žádné tvrzení nedělá.
+- Produkce po instalaci: miss pasáž `logoMisses=81 ms=209` proti
+  249/291/298 ms; hits pasáž 171 ms (dříve 132-171 ms), tam se kořen čte
+  pouze u balíčku, který není v cache.
+- Přenos zobrazených jmen zamítnut měřením: reposář drží i `DisplayName` pro
+  všech 207 klíčů, ale proti projekci neshodno ani jednou ze 113 (81
+  prázdných, 32 ve tvaru `@{…?ms-resource://…}`) – jména zůstávají na
+  resource mapě balíčku.
+- Vydáno a nainstalováno jako **17.84.0** (commit `fb0bab9`): brána 134,89 s,
+  instalátor SHA `2655726A…B6AC`, EXE i RuntimeHost `17.84.0.0`, HKLM
+  `17.84.0`, DLL `12841E90…CD5E` beze změny. CoreTests 116/116, QualityTests
+  43/43 v bráně.
 
-## Dávky 72-79 (17.76.0-17.82.0) – zkráceně
+## Dávky 72-80 (17.76.0-17.83.0) – zkráceně
+
+- 80 / 17.83.0 (`a2559f4`): `PlanLogos` četla `InstalledLocation` dvakrát na
+  balíček (rebase + manifest fallback) a `Package.Id` podruhé; WinRT
+  projekce vlastnost necacheuje. Nad 113 balíčky 275 → 191 ms studený,
+  165 → 97 ms teplý, alokace 495 096 → 338 128 B, 0 rozdílů ze 113 cest.
+  `FullName` a jméno se přebírají z metadata průchodu, takže výjimka mimo
+  `try` na `package.Id.FullName` už nemůže uniknout z `Parallel.For`.
 
 - 79 / 17.82.0 (`64e2116`): publikování RuntimeHostu v bráně vždy spadlo na
   `MSB3030`, protože i s `-p:BuildProjectReferences=false` se odkaz na Core
@@ -54,14 +69,18 @@
 - IPv4 zápis MTU je funkční; důkaz je idempotentní zápis tuté hodnoty, tedy
   skutečná změna MTU na živém rozhraní (a rollback v `finally`) zatím spuštěn
   nebyl.
-- Port read strany je měřeně uzavřen a dávka 80 uzavřela i Debloater:
-  přenositelná část logo inventury je 1-5 ms, zbytek jsou WinRT čtení
-  `Package`, která nelze vyjádřit C-ABI exportem. GTweak zůstává; strážné
-  brány, čtecí cesty i ochranná omezení se nemění, žádné živé odinstalace.
-- Vizuální potvrzení bliknutí z 17.77.0 dluží uživatel; na dálko se změřit nedá
-  (`--smoke` okno je off-screen, `PrintWindow` na WinUI DirectComposition selhává).
+- Read strana je měřeně uzavřená: 68 zdroj, 69 produkční časy, 71 davkové
+  procesy, 75 zbylí kandidáti, 76 nástrojová strana, 80 dvojí čtení, 81 kořen
+  balíčku. V miss pasáži zbývá ~209 ms, které drží WinRT čtení `DisplayName`
+  a `PublisherDisplayName` (~2,3 ms/bal) a psaní na disk – obojí bez
+  přenositelného C-ABI tvaru (81 změřeno, disk 1-5 ms).
+- GTweak zůstává; strážné brány, čtecí cesty i ochranná omezení se nemění,
+  žádné živé odinstalace.
+- Vizuální potvrzení bliknutí z 17.77.0 dluží uživatel; na dálko se změřit
+  nedá (`--smoke` okno je off-screen, `PrintWindow` na WinUI
+  DirectComposition selhává).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal“ 91× a
   dřív měřených 65 selhání `Missing --worker-out` s `Environment.Exit(70)`;
   `CrashDumpService` nemá retenční okno.
-- Žádné nové diagnostiky do UI; dávky 76-80 mění jen rozhodovací, čtecí nebo
+- Žádné nové diagnostiky do UI; dávky 76-81 mění jen rozhodovací, čtecí nebo
   sestavovací cestu, žádné UI.
