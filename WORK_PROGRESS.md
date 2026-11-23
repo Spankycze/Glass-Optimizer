@@ -1,31 +1,42 @@
-## 17.88.0 - 23. 11. 2026, Dávka 84: komprese NTFS je nativní průchod (vydáno jako 17.87.0)
+## 17.89.0 - 23. 11. 2026, Dávka 85: tabulka powercfg aliasů je nativní (vydáno jako 17.88.0)
 
-- `compact /C|/U /S:"root" /I /Q "root\*"` není dávkové API svazku, ale jeden
-  `FSCTL_SET_COMPRESSION` na položku. Nový export `spanky_set_ntfs_compression`
-  dělá týž průchod bez dětského procesu; vrací řádek `entries / applied /
-  already / skipped / failed / lastError`, `-1` = žádný verdikt → C# ponechá
-  nástroj. `failed` napodobuje `/I`, `skipped` počítá uzly spojení.
-- Parita našla dvě skutečné chyby: sizing dotaz provedl mutaci dvakrát a
-  podruhé lhal `applied=0` (proto pevná kapacita řádku před prvním openem,
-  sizing mód export mutací nemá), a native zkomprimoval uzel spojení, který
-  `compact` nikdy nesáhne. Dále změřeno: `FSCTL_GET_COMPRESSION` je
-  `0x0009C03C` (ne 639044 = chyba 5); `SET` vyžaduje `GENERIC_ALL`,
-  fallback `MAXIMUM_ALLOWED`, kdežto `GET` si vystačí s `GENERIC_READ`.
-- Sonda `devtools/probe-ntfs-compression-native.ps1`, dvojčecí stromy po 421
-  položkách: **0 nevysvětlených rozdílů**, 2 oznámené odchýleniny při délce
-  cesty 260/269 (compact tam přestane), uzel spojení 0/0 a jeho cíl 2/2, ReadOnly 2081/2081,
-  zrušení `-1` se 21 navštívenými a 0 změněnými stavy, pět odmítnutých kořenů
-  `-1`, idempotence `applied=0 already=420 skipped=1`. Čas 1,32× a 1,51×
-  komprimace, 1,18× a 1,17× dekomprimace, o jeden proces méně.
-- Crate 13.9.0, runtime ABI `0x000D3200` (`NtfsCompressionAbi`), jádro
-  `EDEF32017FEAF9E37991104698B577BFD74311A4504B238D576189CE03C7E685`, 676 352 B.
+- `powercfg /aliases` bylo poslední primární čtení přes dětský proces na cestě
+  nativních power zápisů – mapa aliasů rozhoduje, zda `PowerReadACValueIndex` /
+  `PowerWriteACValueIndex` vůbec dostane GUID. Nový
+  `spanky_get_power_alias_rows_utf8` odpoví 33 řádků `SYMBOL\tguid` bez procesu;
+  nástroj zůstává fallback pro starší jádro.
+- Symboly neexistují v registru (`Control\Power\PowerSettings` má jen GUID klíče
+  s lokalizovaným `FriendlyName`), takže jde o přenos tabulky do
+  `native/Spanky.NativeCore/src/power_alias.rs`, ne o reimplementaci služby.
+- Read-only export má sizing mód: `NULL`/`capacity==0` řekne velikost (1 621 B),
+  kapacita pod ní vrací `-1621`. C# parsuje přísně – řádek bez dvou buněk,
+  prázdný symbol nebo nerozparsovatelný GUID = žádný verdikt → nástroj,
+  protože částečná mapa by tiše snížila počet nativních zápisů.
+- Sonda `devtools/probe-power-alias-native.ps1`: **33/33 symbolů, 0 rozdílů,
+  0 rozdílů jen ve velikosti písmen**, žádná `MISSING`/`EXTRA`; token→GUID
+  15/15 shodných (včetně `SCHEME_CURRENT` a cizího řetězce, zůstávají
+  nevyřešené na obou cestách); brána kapacity `-1621` přesně. Čas 58,8 ms
+  (průměr z 5) proti 7,58 µs na volání = **7 757×**, o jeden proces méně
+  při každém nasazení plánu.
+- Crate 13.10.0, runtime ABI `0x000D3300` (`PowerAliasAbi`), jádro
+  `FDE8F520B12AEE73A26B35A7F6E4B9FA1AC1833E5CDBEB7FFD247F4BDBF2BEAE`, 680 960 B.
   `rustfmt --check` čistý, `clippy` bez varování, CoreTests 116/116,
-  QualityTests 43/43.
-- Vydáno a nainstalováno jako **17.87.0** (commit `fc57413`): brána 149,03 s,
-  instalátor SHA `0088C1A5…40A92D`, EXE i RuntimeHost `17.87.0.0`, HKLM
-  `17.87.0`, jádro v Program Files shodné se `src/.../Native`.
+  QualityTests 43/43. Čtyři hodnoty `Never` beze změny, živý plán se neměnil.
+- Vydáno a nainstalováno jako **17.88.0** (commit `857c0aa`): brána 138,26 s,
+  instalátor SHA `CE135E3E…D84D8`, EXE `17.88.0.0`, HKLM `17.88.0`, jádro
+  v Program Files shodné se `src/.../Native`.
 
-## Dávky 72-83 (17.76.0-17.86.0) – zkráceně
+## Dávky 72-84 (17.76.0-17.87.0) – zkráceně
+
+- 84 / 17.87.0 (`fc57413`): `compact /C|/U /S /I /Q` je jeden
+  `FSCTL_SET_COMPRESSION` na položku, nyní `spanky_set_ntfs_compression` s
+  řádkem `entries/applied/already/skipped/failed/lastError`; `-1` = žádný
+  verdikt, `skipped` počítá uzly spojení. Dvě změřené chyby: sizing dotaz
+  u mutací provedl práci dvakrát a podruhé lhal `applied=0` (proto mutace
+  sizing mód nemá), native zkomprimoval uzel spojení, kterého se `compact`
+  nedotkne. `FSCTL_GET_COMPRESSION` je `0x0009C03C` (639044 = chyba 5).
+  Parita 421/421, 0 nevysvětlených rozdílů, 2 oznámené odchýleniny při
+  délce cesty 260/269, zrušení `-1` po 21 navštívených / 0 změněných.
 
 - 83 / 17.86.0 (`2cf21fa`): mazání kanálů bylo jeden `wevtutil cl` na kanál,
   nyní jediné `EvtClearLog(None, channel, NULL, 0)`; `-1` = neodpověděl →

@@ -2,41 +2,43 @@
 
 ## Živý stav (23. 11. 2026, ověřeno `get-live-project-state.ps1 -AsJson` po bráně)
 
-- Source `17.88.0`, VerifiedRelease `17.87.0`, Installed `17.87.0.0`.
+- Source `17.89.0`, VerifiedRelease `17.88.0`, Installed `17.88.0.0`.
 - Instalátor: `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
   46,94 MB, SHA256
-  `0088C1A50B389E5255680D2B29CB98C5473B0FC810283B304EA4158C1F40A92D`,
-  HKLM `DisplayVersion=17.87.0`, EXE i RuntimeHost `17.87.0.0`.
+  `CE135E3E639E9EC40BBB49C25E36FC8BADBEE2A073ADDACCE4729151AC4D84D8`,
+  HKLM `DisplayVersion=17.88.0`, EXE `17.88.0.0`.
 - Nativní jádro: `Spanky.NativeCore.dll` SHA256
-  `EDEF32017FEAF9E37991104698B577BFD74311A4504B238D576189CE03C7E685`,
-  676 352 B, stejné v `src/SpankyhoOptimizer/Native` i v Program Files.
-  Runtime ABI `0x000D3200`, `RuntimePolicyAbi` `0x000D1900`, crate 13.9.0.
-- Commity: `fc57413` (dávka 84), `2cf21fa` (83), `af030b8` (82),
-  `a2559f4` (80), `64e2116` (79).
+  `FDE8F520B12AEE73A26B35A7F6E4B9FA1AC1833E5CDBEB7FFD247F4BDBF2BEAE`,
+  680 960 B, stejné v `src/SpankyhoOptimizer/Native` i v Program Files.
+  Runtime ABI `0x000D3300`, `RuntimePolicyAbi` `0x000D1900`, crate 13.10.0.
+- Commity: `857c0aa` (dávka 85), `fc57413` (84), `2cf21fa` (83),
+  `af030b8` (82), `a2559f4` (80).
 
-## Dávka 84 (vydáno jako 17.87.0) – komprese NTFS bez compact.exe
+## Dávka 85 (vydáno jako 17.88.0) – tabulka aliasů bez powercfg.exe
 
-- `compact /C|/U /S /I /Q` je vlastně jeden `FSCTL_SET_COMPRESSION` na položku,
-  takže celý průchod přešel do `spanky_set_ntfs_compression`; export vrací
-  řádek šesti počitadel a `-1` jako „žádný verdikt“, nad kterým zůstává nástroj.
-- Parita 421/421 položek, 0 nevysvětlených rozdílů, 2 oznámené odchýleniny při
-  délce cesty 260/269 (tam `compact` sám přestane), zrušení `-1` se 0 změněnými
-  stavy; 1,32× / 1,51× komprimace. Detaily a čítače jsou v `WORK_PROGRESS.md`.
+- `powercfg /aliases` bylo poslední primární čtení přes proces na cestě
+  nativních power zápisů; mapa rozhoduje, zda `Power*ValueIndex` vůbec dostane
+  GUID. Nyní odpovídá `spanky_get_power_alias_rows_utf8` (33 řádků, 1 621 B),
+  nástroj zůstává fallback.
+- Sonda `devtools/probe-power-alias-native.ps1`: 33/33 symbolů, 0 rozdílů,
+  token→GUID 15/15, brána kapacity `-1621`; 58,8 ms proti 7,58 µs = **7 757×**.
+  Detaily a čítače jsou v `WORK_PROGRESS.md`.
 
 ## Další krok
 
-- **Dávka 84 byla naopak vydána** – závěr „předem zamítnutá, neměřit znovu“
-  pocházel ze subagentova odhadu bez sondy a byl nesprávný.
-- Zbylé nástrojové cesty nejsou kandidáti portu: `winget` je produkt (75 zamítlo
-  `--version` paritu), `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servisní
-  a firewall/DNS mutace, `tar -tf` je guard před extrakcí ovladačů,
-  `whoami /groups` jen ověřuje token, `GTweakLocalScriptService` spouští skripty
-  uživatele. Registry mutace zůstávají na trvanlivém zápisu (6,7 µs proti
-  1 550 µs za zápis souboru).
+- Závěr „dávka 84 je předem zamítnutá, neměřit znovu“ pocházel z odhadu bez
+  sondy a byl nesprávný – vydala se jako 17.87.0. Totéž platilo o alias
+  tabulce, kterou mechanická inventura našla jako jediné zbylé primární čtení.
+- Inventura všech 68 volání `ProcessRunner`/`PrivilegedProcessRunner` je
+  hotová: zbylá místa jsou buď explicitní `…Fallback…` cesty, nebo mutace
+  nástrojem (`winget` produkt, `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/
+  `netsh`/`pnputil`/`bcdedit` servisní zásah, `tar -tf` guard před extrakcí
+  ovladačů, `whoami /groups` ověření tokenu, `GTweakLocalScriptService`
+  spouští skripty uživatele). Registry mutace zůstávají na trvanlivém zápisu
+  (6,7 µs proti 1 550 µs za zápis souboru).
 - Stojící pokyn: pokračovat na Rust ve velkých dávkách. Read strana je měřeně
-  uzavřená (68, 69, 71, 75, 76, 80, 81, 82, 84); další smysl má jen dávka s
-  řádovým efektem – inventurní pas `debloat.log` má rozptyl 41-53 ms, takže
-  ~10 ms v něm neověřím, důkaz zůstává v kompilované sondě.
+  uzavřená (68, 69, 71, 75, 76, 80, 81, 82, 84, 85); další smysl má jen dávka
+  s řádovým efektem – inventurní pas `debloat.log` má rozptyl 41-53 ms.
 - Debloater opatrně a až úplně nakonec: strážné brány, čtecí cesty a ochranná
   omezení zůstanou, žádné živé odinstalace ani plošné vypínání služeb.
 - Dluží uživatel: vizuální potvrzení bliknutí při otevírání/zavírání
@@ -44,6 +46,9 @@
 
 ## poučení pro příště
 
+- „Nic už nezbylo“ lze tvrdit až po mechanickém výčtu (`grep` přes všech 68
+  míst `ProcessRunner`/`PrivilegedProcessRunner` a rozlišení primární cesta ×
+  `…Fallback…`), ne z paměti – teprve tento výčet našel další port (dávka 85).
 - Export mutace nemá sizing mód: dotaz, který nemůže dostat odpověď, by mutaci
   přesto vykonal a o ní mlčel. Měřeno – práce proběhla dvakrát a druhý řádek
   lhal `applied=0`, proto se kapacita řádku kontroluje před prvním openem.
