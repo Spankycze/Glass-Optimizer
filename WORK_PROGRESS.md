@@ -1,4 +1,4 @@
-## 17.86.0 - 23. 11. 2026, Dávka 83: vymazání Event Logu je jedno EvtClearLog (nezveřejněno)
+## 17.87.0 - 23. 11. 2026, Dávka 83: vymazání Event Logu je jedno EvtClearLog (vydáno jako 17.86.0)
 
 - Dávka 66 převedla výčet kanálů, ale mazání zůstával jeden `wevtutil.exe cl`
   na kanál – úklid proto stál stovky procesů. Byl to poslední větší spravovaný
@@ -16,6 +16,10 @@
 - Crate 13.9.0, runtime ABI `0x000D3100` (`EventLogClearAbi`), jádro
   `46305DB3970DC964ABB501E5EEB9AB268182096D4501E8E4649A98392B2AB6BD`, 669 696 B.
   `cargo fast-check` čistý, `clippy` bez varování, build-fast 35,78 s.
+- Vydáno a nainstalováno jako **17.86.0** (commit `2cf21fa`): brána 136,61 s,
+  instalátor SHA `E1610065…4B346A`, EXE i RuntimeHost `17.86.0.0`, HKLM `17.86.0`,
+  jádro v Program Files stejné jako v `src/.../Native`. CoreTests 116/116,
+  QualityTests 43/43.
 
 ## Dávky 72-82 (17.76.0-17.85.0) – zkráceně
 
