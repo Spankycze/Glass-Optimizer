@@ -432,11 +432,8 @@ pub fn sanitize_release_source(units: &[u16]) -> String {
 /// replaces one managed `Regex.Match` over text a tool or the app itself wrote.
 pub(crate) const CAPTURE_TRIM_NOTIFY: u32 = 1;
 pub(crate) const CAPTURE_LAST_ACCESS: u32 = 2;
-pub(crate) const CAPTURE_VOLUME_STATE: u32 = 3;
-pub(crate) const CAPTURE_8DOT3_STATE: u32 = 4;
 
 pub(crate) const EQUALS: u16 = 0x003D;
-pub(crate) const COLON: u16 = 0x003A;
 
 /// The unit after the digits that start at `at`. `\d` is the Unicode decimal
 /// class, and a text carrying one of those outside ASCII is refused before the
@@ -854,23 +851,6 @@ mod tests {
             label_digits(&units("DisableLastAccess: 2"), "disablelastaccess", EQUALS),
             Some(String::new()),
             "the rule names one separator and a space does not stand in for it"
-        );
-        assert_eq!(
-            label_digits(
-                &units("Volume state is     : 1\r\n8dot3name Creation State IS:0"),
-                "volume state is",
-                COLON
-            )
-            .as_deref(),
-            Some("1")
-        );
-        assert_eq!(
-            label_digits(
-                &units("8dot3name creation state is 1"),
-                "8dot3name creation state is",
-                COLON
-            ),
-            Some(String::new())
         );
         assert_eq!(
             label_digits(

@@ -1,11 +1,22 @@
 param([switch]$Quick)
 $ErrorActionPreference = 'Stop'
 
-# davka 93 answers the text questions that were left over once the codecs moved:
-# the NTFS TRIM digit and the three fsutil digit runs, and the three fields of a
+# davka 93 answered the text questions that were left over once the codecs moved:
+# the NTFS TRIM digit and the fsutil digit runs, and the three fields of a
 # /setacvalueindex argument the app wrote for powercfg. The first of them needed a
 # word boundary, so the core now carries the runtime's own word-class table and
 # the probe asks the runtime about every UTF-16 unit through it.
+#
+# davka 94 retired two of those rules. They read the volume and the registry digit
+# out of `fsutil 8dot3name query C:` and labelled the volume digit with the
+# meaning of the system policy, so on a machine whose policy disables 8.3 names on
+# all volumes the app reported "Enabled on all volumes" while the tool's own
+# sentence one line lower said DISABLED. The caller quotes that sentence now,
+# which is pure managed text work and stays managed. The two retired numbers are
+# still asked for here, once each, to prove the core abstains on them. The query
+# itself stays a process read: an elevated process opens MountedDevices and finds
+# no subkey under \DosDevices\C: where a per-volume setting could live, and the
+# tool costs 12 ms on a warm volume against 344 ms on a cold one.
 #
 # A fifth candidate, the version a PowerShell module manifest declares, was
 # measured during this batch and then dropped rather than ported: the rule has to
@@ -48,8 +59,6 @@ public static class ToolCaptureProbe
 
     private const uint CaptureTrim = 1;
     private const uint CaptureLastAccess = 2;
-    private const uint CaptureVolumeState = 3;
-    private const uint Capture8Dot3 = 4;
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern uint spanky_native_version();
@@ -119,6 +128,7 @@ public static class ToolCaptureProbe
         input.Contains('\0') ? null : native(input);
 
     private static long compared, differences, refusals, asciiRefusals;
+    private static long retiredChecks, retiredLoud;
     private static readonly List<string> failures = new List<string>();
     private static readonly List<string> auditLines = new List<string>();
 
@@ -255,22 +265,27 @@ public static class ToolCaptureProbe
             ManagedLabel(@"DisableLastAccess\s*=\s*(\d+)"),
             input => NativeCapture(input, CaptureLastAccess));
 
-        var eight = new List<string>
+        // The two digit rules over the 8.3 query are retired. The volume and
+        // registry digits the tool prints are not the effective state - with the
+        // policy at 1 the volume still reads 0 while creation is disabled - so
+        // the caller now quotes the tool's own resolved sentence, which is pure
+        // managed text work. What is proved here is the migration path: a caller
+        // still asking the retired numbers gets no verdict at all and therefore
+        // keeps its managed rule, exactly as an older facade does.
+        string retired =
+            "The volume state is: 0 (8dot3 name creation is ENABLED)\r\n" +
+            "The registry state is: 1 (8dot3 name creation is DISABLED on all volumes)\r\n" +
+            "\r\n" +
+            "Based on the above settings, 8dot3 name creation is DISABLED on \"C:\"\r\n";
+        foreach (uint retiredRule in new uint[] { 3u, 4u })
         {
-            "8dot3name creation state is 1\r\nvolume state is: 0",
-            "volume state is : 1\r\n8dot3name creation state is 0",
-            "Volume State Is     : 1\r\n8dot3name Creation State IS:0",
-            "\u010Cesk\u00FD v\u00FDstup: stav z\u00E1jm\u011Bn\u00ED 8dot3name creation state is 1\r\n",
-            "fsutil.exe : Vol\u00E1\u010Dn\u00ED selhalo",
-            "8dot3name creation state is 12",
-            "8dot3name creation state is:",
-        };
-        foreach (string text in eight)
-        {
-            Check("volume-state", text, ManagedLabel(@"volume state is\s*:\s*(\d+)"),
-                input => NativeCapture(input, CaptureVolumeState));
-            Check("8dot3-state", text, ManagedLabel(@"8dot3name creation state is\s*:\s*(\d+)"),
-                input => NativeCapture(input, Capture8Dot3));
+            retiredChecks++;
+            string answer = NativeCapture(retired, retiredRule);
+            if (answer is not null)
+            {
+                retiredLoud++;
+                failures.Add("RETIRED rule=" + retiredRule + " answered " + Show(answer));
+            }
         }
 
         // The argument strings are the ones powercfg is handed: a GUID or a token
@@ -334,13 +349,6 @@ public static class ToolCaptureProbe
             ManagedLabel(@"DisableLastAccess\s*=\s*(\d+)"),
             input => NativeCapture(input, CaptureLastAccess), quick);
 
-        Audit("volume-label", unit => "volume sta" + unit + " is : 1",
-            ManagedLabel(@"volume state is\s*:\s*(\d+)"),
-            input => NativeCapture(input, CaptureVolumeState), quick);
-        Audit("eight-label", unit => "8dot3name creatio" + unit + "n state is: 1",
-            ManagedLabel(@"8dot3name creation state is\s*:\s*(\d+)"),
-            input => NativeCapture(input, Capture8Dot3), quick);
-
         Audit("ac-verb", unit => "/" + unit + "etacvalueindex s g v 5",
             ManagedAcValue, NativeAcValue, quick);
         Audit("ac-gap", unit => "/setacvalueindex s" + unit + "g v 5",
@@ -353,7 +361,8 @@ public static class ToolCaptureProbe
         foreach (string line in auditLines) Console.WriteLine(line);
         Console.WriteLine("TOOL_CAPTURE totals compared=" + compared +
             " differences=" + differences + " refused=" + refusals +
-            " refusedAscii=" + asciiRefusals);
+            " refusedAscii=" + asciiRefusals +
+            " retiredRules=" + retiredChecks + " stillAnswering=" + retiredLoud);
         if (failures.Count != 0)
         {
             foreach (string failure in failures.Take(20)) Console.WriteLine(failure);
@@ -397,16 +406,6 @@ public static class ToolCaptureProbe
             "ReFS DisableDeleteNotify = 0",
         };
         TimeOne("trim", trim, ManagedTrim, input => NativeCapture(input, CaptureTrim));
-        var eight = new List<string>
-        {
-            "volume state is : 1\r\n8dot3name creation state is 0",
-            "8dot3name creation state is 1\r\nvolume state is: 0",
-            "fsutil.exe : Vol\u00E1\u010Dn\u00ED selhalo",
-        };
-        TimeOne("volume", eight, ManagedLabel(@"volume state is\s*:\s*(\d+)"),
-            input => NativeCapture(input, CaptureVolumeState));
-        TimeOne("8dot3", eight, ManagedLabel(@"8dot3name creation state is\s*:\s*(\d+)"),
-            input => NativeCapture(input, Capture8Dot3));
         TimeOne("last-access", new List<string>
         {
             "DisableLastAccess = 2",

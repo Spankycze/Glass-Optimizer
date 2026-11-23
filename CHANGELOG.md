@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.96.0
+
+- Řádek `NTFS 8.3 names` v poradci bral číslici „volume state is: N" a popsal ji
+  hodnotovou škálou systémové politiky („Enabled on all volumes", „Per-volume").
+  Číslice svazku (0/1) a politiky (0–3) nejsou ve stejné škále a ani jedna sama
+  neodpovídá na otázku:
+  `fsutil 8dot3name query` váží nastavení svazku proti politice a tiskne vlastní
+  závěr. Na C: je nastavení svazku `0` (vytváření zapnuto), politika `1`
+  (vypnuto na všech svazcích) a nástroj z toho dovozuje `DISABLED` – aplikace
+  hlásila „Enabled on all volumes". Text řádku teď čte jedinou souhrnnou větu
+  `Based on the above settings, 8dot3 name creation is …`. Kotva na jejím
+  úvodu je nutná: týž základ „8dot3 name creation is" se objevuje i v závorkách
+  u obou nastavení, kde popisuje nastavení a ne výsledek. Bez věty, tedy i při `Error 5` nebo
+  zkráceném výstupu, je výsledek `Nezjištěno`.
+- Měřeno, proč u tohoto zjištění zůstává proces: stav konkrétního svazku nemá
+  registrační umístění. Probe spuštěný elevated otevřel `SYSTEM\MountedDevices`
+  a pro každý název `\DosDevices\` (C:, D:, E:, V:) podklíč nenašel – klíč nese
+  jen hodnoty; politika `NtfsDisable8dot3NameCreation` je v
+  `Control\Filesystem` jedna pro celý systém a je to právě ona, co `fsutil`
+  váží. Teplé čtení `fsutil` trvalo 12 ms, studené 344 ms, takže čtení nástroje
+  je nejlevnější zdroj správného závěru.
+- Dvě pravidla pro číslice (stav svazku, `8dot3name`) jsem z jádra odebral,
+  protože po opravené větě už je nikdo nevolá – nevyužívaný export v DLL
+  nenechávám. ABI zůstává `0x000D3800`: případný starý volající dostane `-1`
+  a zůstane u vlastního vzoru, takže odebrání pravidla si nevyžádalo nový
+  typ ani bránu. Crate `13.16.0`.
+- Sonda zkrácená na dvě zbývající pravidla: 815 888 srovnání obou algoritmů,
+  0 rozdílů, 36 102 odmlčení z toho 0 v ASCII, a obě odstažená pravidla
+  odpoví `-1` (`retiredRules=2 stillAnswering=0`).
+- `SSD_TRIM_PARSER_SMOKE_OK` hlídá nově i samotný závěr: plný text `fsutil`
+  musí dát `DISABLED`, učený bez souhrnné věty a text s chybou musí dát
+  `null`; značka smoke je `… eight=verdict-only …`.
+
 ## 17.95.0
 
 - Pět textových otázek, které dosud kladl managed vzor, počítá jádro: číslice

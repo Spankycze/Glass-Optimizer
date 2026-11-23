@@ -6479,8 +6479,6 @@ public static partial class RustNativeCore
     private const uint ToolTextCaptureAbi = 0x000D3800;
     private const uint CaptureTrimNotify = 1;
     private const uint CaptureLastAccess = 2;
-    private const uint CaptureVolumeState = 3;
-    private const uint Capture8Dot3State = 4;
 
     private static int _toolCaptureHint = 32;
     private static int _acValueFieldsHint = 512;
@@ -6493,16 +6491,6 @@ public static partial class RustNativeCore
     internal static bool TryReadLastAccessDigits(string? output, out string digits)
         => ReadNativeCodec(output, (text, buffer, capacity) =>
             spanky_read_tool_text_capture_utf8(text, CaptureLastAccess, buffer, capacity),
-            ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
-
-    internal static bool TryReadVolumeStateDigits(string? output, out string digits)
-        => ReadNativeCodec(output, (text, buffer, capacity) =>
-            spanky_read_tool_text_capture_utf8(text, CaptureVolumeState, buffer, capacity),
-            ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
-
-    internal static bool TryRead8Dot3StateDigits(string? output, out string digits)
-        => ReadNativeCodec(output, (text, buffer, capacity) =>
-            spanky_read_tool_text_capture_utf8(text, Capture8Dot3State, buffer, capacity),
             ref _toolCaptureHint, ToolTextCaptureAbi, out digits);
 
     internal static bool TryReadSetAcValueFields(

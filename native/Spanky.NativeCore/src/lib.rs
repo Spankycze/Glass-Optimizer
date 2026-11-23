@@ -7368,11 +7368,10 @@ pub unsafe extern "C" fn spanky_read_startup_executable_utf8(
 /// differently.
 ///
 /// The rule numbers are the managed facade's `ToolTextCapture` constants:
-/// `1` is `\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b`, `2` is
-/// `DisableLastAccess\s*=\s*(\d+)`, `3` is `volume state is\s*:\s*(\d+)`, `4` is
-/// `8dot3name creation state is\s*:\s*(\d+)`. What comes back is the captured
-/// text, never a parsed number - `int.TryParse` stays with the caller, so an
-/// oversized run stays as unknown there as it is here.
+/// `1` is `\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b` and `2` is
+/// `DisableLastAccess\s*=\s*(\d+)`. What comes back is the captured text, never
+/// a parsed number - `int.TryParse` stays with the caller, so an oversized run
+/// stays as unknown there as it is here.
 ///
 /// # Safety
 /// `text` must point to readable NUL-terminated UTF-16, and `buffer` must be
@@ -7391,12 +7390,6 @@ pub unsafe extern "C" fn spanky_read_tool_text_capture_utf8(
         tool_output::CAPTURE_TRIM_NOTIFY => tool_output::ntfs_trim_notify(&units),
         tool_output::CAPTURE_LAST_ACCESS => {
             tool_output::label_digits(&units, "disablelastaccess", tool_output::EQUALS)
-        }
-        tool_output::CAPTURE_VOLUME_STATE => {
-            tool_output::label_digits(&units, "volume state is", tool_output::COLON)
-        }
-        tool_output::CAPTURE_8DOT3_STATE => {
-            tool_output::label_digits(&units, "8dot3name creation state is", tool_output::COLON)
         }
         _ => return -1,
     };

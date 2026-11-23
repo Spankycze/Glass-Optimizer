@@ -11,7 +11,7 @@ public sealed record StorageOptimizationSnapshot(
     bool? TrimEnabled,
     int? LastAccessMode,
     string LastAccessText,
-    int? EightDotThreeMode,
+    string? EightDotThreeVerdict,
     string EightDotThreeText,
     bool? ScheduledOptimizeEnabled,
     string WriteCacheText);
@@ -94,8 +94,11 @@ public static class StorageOptimizationService
             "fsutil.exe", "behavior query DisableDeleteNotify", TimeSpan.FromSeconds(12), token);
         Task<ProcessResult>? lastTask = nativeLast ? null : ProcessRunner.RunAsync(
             "fsutil.exe", "behavior query disablelastaccess", TimeSpan.FromSeconds(12), token);
-        // 8.3 names are a per-volume fact that needs elevation and has no registry
-        // equivalent, so this query stays a tool read.
+        // 8.3 names are a per-volume fact that needs elevation and has no
+        // registry equivalent, so this query stays a tool read: measured here, an
+        // elevated process opens MountedDevices and still finds no subkey under
+        // \DosDevices\C: where a per-volume setting could live, and the same
+        // query costs 12 ms on a warm volume against 344 ms on a cold one.
         var eightTask = ProcessRunner.RunAsync(
             "fsutil.exe", "8dot3name query C:", TimeSpan.FromSeconds(12), token);
         var taskState = ReadScheduledOptimizeAsync(token);
@@ -125,14 +128,16 @@ public static class StorageOptimizationService
                     RustNativeCore.TryReadLastAccessDigits)
                 : null;
         }
-        int? eightMode = eight.Success ? ParseEightDotThree(eight.StdOut + eight.StdErr) : null;
+        string? eightVerdict = eight.Success
+            ? ParseEightDotThreeVerdict(eight.StdOut + eight.StdErr)
+            : null;
 
         var snapshot = new StorageOptimizationSnapshot(
             trimEnabled,
             lastMode,
             FormatLastAccess(lastMode),
-            eightMode,
-            FormatEightDotThree(eightMode),
+            eightVerdict,
+            FormatEightDotThree(eightVerdict),
             await taskState.ConfigureAwait(false),
             "Windows / driver managed • buffer flushing ponechat zapnutý");
         if (!token.IsCancellationRequested)
@@ -514,6 +519,24 @@ public static class StorageOptimizationService
             RecommendedLastAccessMode(null) != null)
             throw new InvalidOperationException("NTFS Last Access mode preservation regression.");
 
+        // The query prints three sentences that look like an answer and one that
+        // is one. Where the policy disables 8.3 names on all volumes the volume
+        // line still reads 0, so only the resolved sentence may reach the page,
+        // and the two parentheticals must not be able to feed it.
+        const string eightDisabled =
+            "The volume state is: 0 (8dot3 name creation is ENABLED)\r\n" +
+            "The registry state is: 1 (8dot3 name creation is DISABLED on all volumes)\r\n" +
+            "\r\n" +
+            "Based on the above settings, 8dot3 name creation is DISABLED on \"C:\"\r\n";
+        if (ParseEightDotThreeVerdict(eightDisabled) != "DISABLED" ||
+            FormatEightDotThree("DISABLED") != "Disabled on this volume" ||
+            FormatEightDotThree("ENABLED") != "Enabled on this volume")
+            throw new InvalidOperationException("NTFS 8.3 verdict did not survive the policy line.");
+        string withoutVerdict = eightDisabled[..eightDisabled.IndexOf("Based", StringComparison.Ordinal)];
+        if (ParseEightDotThreeVerdict(withoutVerdict) is not null ||
+            ParseEightDotThreeVerdict("fsutil.exe : Volá\u010Dn\u00ED selhalo\r\nError 5") is not null)
+            throw new InvalidOperationException("NTFS 8.3 verdict failed open on a text that has none.");
+
         var original = new StorageOptimizationSnapshot(false, 2, "", null, "", false, "");
         var restore = PlanRestore(original, true, true, true);
         if (restore.TrimDisableDeleteNotify != 1 || restore.LastAccessMode != 2 ||
@@ -533,7 +556,8 @@ public static class StorageOptimizationService
         if (restore.TrimDisableDeleteNotify != null || restore.LastAccessMode != null ||
             restore.ScheduledOptimize != null)
             throw new InvalidOperationException("Storage rollback unknown-values regression.");
-        return "SSD_TRIM_PARSER_SMOKE_OK ntfs=independent refs=ignored lastaccess=ownership-preserved rollback=attempted-only";
+        return "SSD_TRIM_PARSER_SMOKE_OK ntfs=independent refs=ignored lastaccess=ownership-preserved " +
+            "eight=verdict-only rollback=attempted-only";
     }
 
     private delegate bool TextCapture(string? text, out string capture);
@@ -549,13 +573,20 @@ public static class StorageOptimizationService
         return match.Success && int.TryParse(match.Groups[1].Value, out int value) ? value : null;
     }
 
-    private static int? ParseEightDotThree(string text)
+    // `fsutil 8dot3name query` weighs the system policy against the per-volume
+    // setting and prints its own conclusion. The digits it names before that are
+    // not the answer on their own: with the policy at 1 the volume still reads 0
+    // while creation is disabled, and the two numbers do not even share a value
+    // space. Only the resolved sentence is quoted here, and it is anchored on
+    // its own prefix because the phrase `8dot3 name creation is` appears in the
+    // two parentheticals as well, where it describes a setting and not the
+    // outcome.
+    private static string? ParseEightDotThreeVerdict(string text)
     {
-        int? value = ParseFirstInt(
-            text, @"volume state is\s*:\s*(\d+)", RustNativeCore.TryReadVolumeStateDigits);
-        if (value.HasValue) return value;
-        return ParseFirstInt(
-            text, @"8dot3name creation state is\s*:\s*(\d+)", RustNativeCore.TryRead8Dot3StateDigits);
+        var match = Regex.Match(text,
+            @"Based on the above settings,\s*8dot3 name creation is\s+(?<state>ENABLED|DISABLED)",
+            RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups["state"].Value.ToUpperInvariant() : null;
     }
 
     // A real, reversible Storage Recommended tweak: preserve the original
@@ -579,12 +610,10 @@ public static class StorageOptimizationService
         _ => "Nezjištěno"
     };
 
-    private static string FormatEightDotThree(int? mode) => mode switch
+    private static string FormatEightDotThree(string? verdict) => verdict switch
     {
-        0 => "Enabled on all volumes",
-        1 => "Disabled on all volumes",
-        2 => "Per-volume",
-        3 => "Disabled except system volume",
-        _ => "Nezjištěno / per-volume state"
+        "ENABLED" => "Enabled on this volume",
+        "DISABLED" => "Disabled on this volume",
+        _ => "Nezjištěno"
     };
 }
