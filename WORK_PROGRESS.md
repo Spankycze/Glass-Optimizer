@@ -1,38 +1,41 @@
-## 17.91.0 - 23. 11. 2026, Dávka 88: Detail Debloateru se počítá v žádajícím procesu (vydáno jako 17.90.0)
+## 17.92.0 - 23. 11. 2026, Dávka 89: Skupina řádku se počítá v jádře (vydáno jako 17.91.0)
 
-- Akce `apps` není v `PrivilegedActions`, takže `WorkerClientService` nežádal
-  o elevaci a dětský `SpankyhoOptimizer.exe` jen zdědil token rodiče. Druhý
-  proces nepřidal právo, jen start procesu a IPC.
-- Měřeno ve výrobních logech týž pas dvakrát: `worker inventory logos=True`
-  599 ms proti 225 ms práce uvnitř workeru, podruhé 507 ms proti 162 ms ⇒
-  345–374 ms (62 % pasu) byla režie launche.
-- Nenucený detailní požadavek teď používá cestu, kterou výroba už měla pro
-  vynucené obnovení: čerstvý souhrn + trvalá mapa ikon
-  (`RefreshDetailFromFreshSummaryAsync`). Když mapa nepokryje každý balíček,
-  fallback udělá týž detailní `Scan` v tomto procesu. `GetViaWorkerAsync`
-  odstraněno, `--worker "apps"` zůstává jako dokumentovaný vstup CLI.
-- Očekáváno 599 → 62 ms při pokryté mapě, 599 → 225 ms při fallbacku. Funkční
-  důkaz v bráně: `DEBLOAT_CACHE_RELEASE_SMOKE_OK` (týž inventurní graf,
-  identity cache). Reálný čas otevření po instalaci dluží uživatel –
-  instalovanou aplikaci smí pustit jen oficiální instalátor.
-- Vydáno a nainstalováno jako **17.90.0** (commit `cbbdd7a`): brána 128,27 s,
-  instalátor SHA `9FA98AC7…2AC67`, EXE i RuntimeHost `17.90.0.0`, HKLM
-  `17.90.0`, Source `17.91.0`, `RELEASE_READONLY_CORE_GATE verified=24/24`,
-  Quality 43/43, CoreTests 116/116. Jádro beze změny (`NATIVE_CACHE_HIT`),
-  crate 13.10.0, ABI `0x000D3300`, DLL `FDE8F520…BEAE` / 680 960 B i v Program
-  Files. Čtyři hodnoty `Never` beze změny, živý plán ani registry ne, žádná
-  živá odinstalace.
+- Skupina ovladačů se odvozovala z `class + " " + name` v další managed passi
+  nad řádky, které jádro právě sestavilo; nově jede jako 11. sloupec a
+  `DriverInventoryService.Classify` je pryč. Skupinu balíčku Debloateru počítá
+  ze samostatného názvu balíčku jádro (`spanky_classify_installed_app`);
+  parametr `publisher` se v pravidle nikdy nečetl, proto zmizel.
+- Fold je jednosignální horní mapa, tedy totéž co ordinal-ignore-case. Znaky s
+  vícesignálovou horní mapou (`ß`, ligatury) se nerozšiřují, aby needle
+  nikdy nevznikl pouze expanzí.
+- Parita: 202/202 řádků ovladačů (2 s prázdným názvem běžely nad id, 137 s
+  diakritikou), 179/179 názvů balíčku (172 reálných + 7 hraničních) a jeden
+  prázdný název bez verdiktu, kde managed pravidlo odpoví stejně.
+- Žádné tvrzení o zrychlení: 0,40 µs foldu na řádek (~80 µs inventura), pass
+  nad 179 názvy 0,48 ms native proti 0,59 ms managed – oboje pod rozlišením
+  sondy. Přínosem je pokrytí Rustu, ne výkon.
+- Vydáno a nainstalováno jako **17.91.0** (commit `d9b6893`): brána 140,87 s,
+  instalátor SHA `4F50DB71…1F1D83`, EXE i RuntimeHost `17.91.0.0`, HKLM
+  `17.91.0`, Source `17.92.0`, 24/24 + 92/92 + 43/43. Crate 13.11.0, ABI
+  `0x000D3400`, DLL `627D87BF…2512ADF` / 684 032 B i v Program Files. Debloater: `drivers` a `repair-scan`
+  čekají na v-process náhradu tvrdého zabití při timeoutu; reálný čas
+  otevření dluží uživatel. Živý plán ani registry ne, žádná živá odinstalace,
+  čtyři hodnoty `Never` beze změny.
 
-## Dávky 72-86 (17.76.0-17.89.0) – zkráceně
+## Dávky 72-88 (17.76.0-17.90.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
-- 86 / 17.89.0 (`28508e2`): `FindPackage(fullName)` / `FindPackageForUser(sid,
-  fullName)` místo dvojího vyjmenování všech balíčků všech uživatelů; parita
-  398 identit, 0 rozdílů; 45,9 → 0,30 ms strojový dotaz (154×), 6,6 → 0,33 ms
-  (20×). AppModel Repository registraci nenahradí (19 resource balíčků bez
-  klíče, 94 klíčů přežívá bez registrace). DWORD detekce tweaků = jedna dotaz
-  (1,25×), nativní point-read 0,56× ⇒ read cesta zůstává managed, žádné ABI.
+- 88 / 17.90.0 (`cbbdd7a`): detail Debloateru se nepočítá ve druhé kopii
+  aplikace – akce `apps` není v `PrivilegedActions`, takže dětský proces jen
+  zdědil token a 345–374 ms (62 % pasu) byla režie launche. Nenucený detail
+  jde přes čerstvý souhrn + trvalá mapa ikon, `GetViaWorkerAsync` pryč.
+
+- 86 / 17.89.0 (`28508e2`): `FindPackage(fullName)` / `FindPackageForUser`
+  místo dvojího vyjmenování všech balíčků všech uživatelů; parita 398
+  identit, 0 rozdílů, 45,9 → 0,30 ms (154×). AppModel Repository
+  registraci nenahradí (19 resource balíčků bez klíče); read cesta
+  zůstává managed (nativní point-read 0,56×), žádné ABI.
 
 - 85 / 17.88.0 (`857c0aa`): `spanky_get_power_alias_rows_utf8` místo
   `powercfg /aliases` – 33 řádků `SYMBOL\tguid`, 58,8 ms proti 7,58 µs =
