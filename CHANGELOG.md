@@ -1,5 +1,37 @@
 # Changelog
 
+## 17.97.0
+
+- Inventura ovladačů skončila v procesu. Měřeno: nativní průchod SetupAPI
+  110–160 ms (200 zařízení, 37 906 B), režie spuštění workeru 345–374 ms z
+  dávky 85. Worker přitom dědí náš token, takže u čtení bez privilege přidává
+  start procesu a nic navíc – stejnou větu už v repozitáři sepsal
+  `InstalledAppService` pro detail sken balíčků.
+- Nativní průchod má cooperativní zrušení: `spanky_get_driver_inventory_utf8`
+  otevírá parametr `cancel` a čte ho jednou na zařízení. Zrušený průchod odpoví
+  `-1`, tedy žádný verdikt – zkrácený seznam zařízení se nikdy nepublikuje jako
+  kompletní inventura. Měřeno: 400 průchodů s předem nastaveným flagem vrátilo
+  `-1` za 1,0–1,4 ms a počtem handle vyrostlo o 2 (569 → 571); zrušení 20 ms
+  po startu proběhlo do 31,9 ms.
+- Rozpočet 45 s je teď cooperativní (`CancellationTokenSource` + flag), ne
+  zabití dětského procesu. Důkaz in-process:
+  `WORKER_PROXY_SMOKE_OK drivers=200 apps=81 services=294`.
+- Spolu s `drivers` jsem odstranil čtyři další nezapojené read akce workeru
+  (`apps`, `services`, `feature-state`, `feature-states`) – žádný volající,
+  ověřeno v celém repozitáři. Padl tím i `GetStatesLocalSnapshotAsync` a
+  `WorkerExecutionContext.IsWorker` termín ve volbě detailního skenu balíčků.
+- `repair-scan` zůstává v workeru z měřitelného důvodu: jeho IPC smoke
+  (`--repair-worker-ipc-smoke`) je součástí striktní brány
+  (`tools/verify-repair-parallel.ps1`, voláno `build-release.ps1:535`) a
+  kontroluje sedm oblastí přes deserializaci i vyřešení health stavu. Přesun
+  by znamenál přepis brány, ne úsporu.
+- Záměrná změna chování: selhání `SetupDiGetClassDevsW` dřív vrátilo prázdnou
+  inventuru (0 zařízení); teď odpovídá `-1` jako žádný verdikt a volající řekne
+  „NativeCore driver inventory is unavailable." Zrušení se od nedostupného
+  jádra liší – `token.ThrowIfCancellationRequested()` před toutéž výjimkou.
+- ABI `0x000D3900` (mění se podpis exportu), crate `13.17.0`.
+
+
 ## 17.96.0
 
 - Řádek `NTFS 8.3 names` v poradci bral číslici „volume state is: N" a popsal ji

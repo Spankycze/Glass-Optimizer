@@ -43,10 +43,9 @@ internal static class WorkerHostService
     }
     internal static readonly HashSet<string> HandledActions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "drivers", "apps", "services",
         "service-set", "service-set-batch", "debloat-remove",
         "repair-scan", "repair-network", "repair-bad-tweaks", "default-guard-repair", "green-ethernet-disable", "interface-mtu-set",
-        "feature-state", "feature-states", "feature-set",
+        "feature-set",
         "tweak-set", "tweak-restore", "process-run", "windows-update-pause",
         "task-set", "task-set-batch", "usb-power-disable", "intel-bluetooth-device-state", "disconnected-usb-hid-remove", "startup-set", "startup-delete",
         "modernizer-adaptive", "modernizer-startup-apply", "modernizer-startup-restore",
@@ -61,9 +60,8 @@ internal static class WorkerHostService
     {
         return action.ToLowerInvariant() switch
         {
-            "drivers" => await DriverInventoryService.GetAsync(true, token),
-            "apps" => await InstalledAppService.GetInstalledAsync(token, true, string.Equals(arg, "logos", StringComparison.OrdinalIgnoreCase)),
-            "services" => await new ServiceCatalogService().GetAsync(true, token),
+            // Read-only inventories are absent on purpose: a worker inherits this
+            // process' token, so a child adds a launch and no privilege.
             "service-set" => await WorkerMutationService.SetServiceAsync(WorkerPayloads.Decode<ServiceChangeRequest>(arg), token),
             "service-set-batch" => await WorkerMutationService.SetServicesBatchAsync(WorkerPayloads.Decode<ServiceBatchRequest>(arg), token),
             "debloat-remove" => await WorkerMutationService.RemovePackageAsync(WorkerPayloads.Decode<DebloatPackageRequest>(arg), token),
@@ -75,8 +73,6 @@ internal static class WorkerHostService
             "green-ethernet-disable" => NativeNicTuningService.DisableRealtekGreenEthernetNoRestart(token),
             "interface-mtu-set" => WorkerMutationService.SetInterfaceMtuAsync(
                 WorkerPayloads.Decode<InterfaceMtuChangeRequest>(arg), token),
-            "feature-state" => await WindowsFeatureStateService.IsDisabledLocalAsync(WorkerPayloads.Decode<FeatureRequest>(arg).Name, token),
-            "feature-states" => await WindowsFeatureStateService.GetStatesLocalSnapshotAsync(token),
             "feature-set" => await WorkerMutationService.SetFeatureAsync(WorkerPayloads.Decode<FeatureRequest>(arg), token),
             "tweak-set" => await WorkerMutationService.SetTweakAsync(WorkerPayloads.Decode<TweakWorkerRequest>(arg), token),
             "tweak-restore" => await WorkerMutationService.RestoreTweakAsync(WorkerPayloads.Decode<TweakWorkerRequest>(arg), token),

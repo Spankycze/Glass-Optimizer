@@ -383,7 +383,8 @@ public static partial class RustNativeCore
     private static extern int spanky_remove_disconnected_usb_hid_device(string instanceId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_get_driver_inventory_utf8(nint buffer, nuint capacity);
+    private static extern nint spanky_get_driver_inventory_utf8(
+        nint cancel, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_device_inventory_utf8(string deviceClass, nint buffer, nuint capacity);
@@ -5477,22 +5478,37 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
+    // The full inventory walk is bounded by a flag the native loop reads once
+    // per device, so a caller that abandons the read does not need a child
+    // process to kill: the walk stops by itself and reports no verdict.
     internal static IReadOnlyList<(string DeviceId, string Name, string DeviceClass,
         string Manufacturer, string Provider, string Version, long DateFileTime,
         string InfName, bool Signed, int ErrorCode, string Category)>? TryGetDriverInventory(
         CancellationToken token = default)
     {
-        if (!IsAvailable || Version < DriverCategoryAbi) return null;
+        if (!IsAvailable || Version < DriverInventoryCancelAbi) return null;
+
+        var cancelBox = new int[1];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
         try
         {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            nint cancelAddress = pinned.AddrOfPinnedObject();
             return ParseDriverInventoryRows(
-                (buffer, capacity) => spanky_get_driver_inventory_utf8(buffer, capacity),
+                (buffer, capacity) => spanky_get_driver_inventory_utf8(cancelAddress, buffer, capacity),
                 ref _driverInventoryHint, token);
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+        finally
+        {
+            registration.Dispose();
+            pinned.Free();
+        }
     }
 
     // A single GPU name or disk-driver map must not rebuild driver metadata for
@@ -6127,6 +6143,11 @@ public static partial class RustNativeCore
     // and description for, so the row width is part of the contract: a kernel
     // that predates the column yields no inventory rather than an ungrouped one.
     private const uint DriverCategoryAbi = 0x000D3400;
+
+    // The full walk now takes the cancel flag as its first argument. A kernel
+    // that predates it must answer no verdict rather than be called with an
+    // argument it would read as the buffer.
+    private const uint DriverInventoryCancelAbi = 0x000D3900;
 
     private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int, string)>
         ParseDriverInventoryRows(Func<nint, nuint, nint> read, ref int hintBytes,

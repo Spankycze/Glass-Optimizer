@@ -645,8 +645,8 @@ unsafe fn class_guid(name: &str) -> Option<windows::core::GUID> {
     Some(list[0])
 }
 
-unsafe fn enumerate_driver_inventory() -> String {
-    driver_inventory(None).unwrap_or_default()
+unsafe fn enumerate_driver_inventory(cancel: *const i32) -> Option<String> {
+    driver_inventory(None, cancel)
 }
 
 /// Enumerates present PnP devices and their read-only SetupAPI driver-key
@@ -655,7 +655,11 @@ unsafe fn enumerate_driver_inventory() -> String {
 /// the walk to that class, which is the difference between reading one GPU name
 /// and rebuilding the whole inventory; an unresolvable class is no verdict rather
 /// than an empty inventory.
-unsafe fn driver_inventory(class: Option<&str>) -> Option<String> {
+///
+/// `cancel` is checked once per device. A cancelled walk reports no verdict: a
+/// prefix of the device list would otherwise reach the caller as the complete
+/// inventory.
+unsafe fn driver_inventory(class: Option<&str>, cancel: *const i32) -> Option<String> {
     use std::fmt::Write;
     let guid = match class {
         None => None,
@@ -681,6 +685,10 @@ unsafe fn driver_inventory(class: Option<&str>) -> Option<String> {
     let mut value_scratch = Vec::new();
     let mut index = 0u32;
     loop {
+        if !cancel.is_null() && unsafe { std::ptr::read_volatile(cancel) } != 0 {
+            let _ = SetupDiDestroyDeviceInfoList(set);
+            return None;
+        }
         let mut data = SP_DEVINFO_DATA {
             cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
             ..Default::default()
@@ -1311,7 +1319,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3800
+    0x000D3900
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6201,13 +6209,21 @@ pub unsafe extern "C" fn spanky_get_disconnected_devices_utf8(
 /// Writes the present read-only driver inventory as UTF-8 tab-delimited rows.
 /// A negative return value reports the required capacity.
 ///
+/// `cancel` is an optional pointer to an `i32` flag, checked once per device. A
+/// walk stopped by it answers `-1` — no verdict — because a prefix of the device
+/// list must never be published as the complete inventory.
+///
 /// # Safety
-/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+/// `buffer` must be null for a size query or point to `capacity` writable bytes,
+/// and `cancel` must be null or point to a readable `i32` for the call duration.
 pub unsafe extern "C" fn spanky_get_driver_inventory_utf8(
+    cancel: *const i32,
     buffer: *mut u8,
     capacity: usize,
 ) -> isize {
-    let text = enumerate_driver_inventory();
+    let Some(text) = enumerate_driver_inventory(cancel) else {
+        return -1;
+    };
     let bytes = text.as_bytes();
     let required = bytes.len().saturating_add(1);
     if bytes.len() > isize::MAX as usize {
@@ -6254,11 +6270,14 @@ pub unsafe extern "C" fn spanky_get_device_inventory_utf8(
         }
         String::from_utf16_lossy(std::slice::from_raw_parts(class, length))
     };
-    let text = match driver_inventory(if class.is_empty() {
-        None
-    } else {
-        Some(class.as_str())
-    }) {
+    let text = match driver_inventory(
+        if class.is_empty() {
+            None
+        } else {
+            Some(class.as_str())
+        },
+        std::ptr::null(),
+    ) {
         Some(text) => text,
         None => return -1,
     };

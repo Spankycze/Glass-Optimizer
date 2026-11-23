@@ -252,7 +252,7 @@ public static class InstalledAppService
             int generation = _inventoryGeneration;
             // The detail scan stays in this process: a worker inherits our token, so a
             // child would add a process launch without adding any privilege.
-            var created = WorkerExecutionContext.IsWorker || !includeLogos
+            var created = !includeLogos
                 ? Task.Run(() => Scan(CancellationToken.None, includeLogos, generation))
                 : RefreshDetailFromFreshSummaryAsync(generation, CancellationToken.None);
             if (includeLogos) _detailFlight = created; else _summaryFlight = created;

@@ -206,9 +206,6 @@ public static class WindowsFeatureStateService
                output.IndexOf("State : Enable Pending", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    internal static async Task<Dictionary<string, bool>> GetStatesLocalSnapshotAsync(CancellationToken token = default)
-        => new(await GetStatesAsync(token), StringComparer.OrdinalIgnoreCase);
-
     private static async Task<IReadOnlyDictionary<string, bool>> GetStatesAsync(CancellationToken token)
     {
         if (_cache != null && DateTime.UtcNow - _cacheAt < Ttl) return _cache;

@@ -52,9 +52,14 @@ public static class DriverInventoryService
 
     private static async Task<IReadOnlyList<DriverInventoryItem>> LoadFreshAsync(int generation)
     {
-        IReadOnlyList<DriverInventoryItem> result = !WorkerExecutionContext.IsWorker
-            ? await WorkerClientService.RunAsync<DriverInventoryItem[]>("drivers", null, TimeSpan.FromSeconds(45), CancellationToken.None).ConfigureAwait(false)
-            : await Task.Run(() => Scan(CancellationToken.None)).ConfigureAwait(false);
+        // The scan stays in this process: a worker inherits our token, so a child
+        // would add a process launch without adding any privilege, and the same
+        // SetupAPI walk already answers the GPU and disk probes here. The 45 s
+        // budget is enforced cooperatively — the native loop reads the cancel
+        // flag once per device and reports no verdict when it stops.
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        IReadOnlyList<DriverInventoryItem> result =
+            await Task.Run(() => Scan(budget.Token), budget.Token).ConfigureAwait(false);
         lock (CacheLock)
         {
             if (generation == _cacheGeneration)
@@ -83,8 +88,14 @@ public static class DriverInventoryService
     }
     private static DriverInventoryItem[] Scan(CancellationToken token)
     {
-        var native = RustNativeCore.TryGetDriverInventory(token)
-            ?? throw new InvalidOperationException("NativeCore driver inventory is unavailable.");
+        var native = RustNativeCore.TryGetDriverInventory(token);
+        if (native is null)
+        {
+            // A walk stopped by the budget also answers with no inventory; only
+            // a kernel that cannot answer at all is a missing NativeCore.
+            token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("NativeCore driver inventory is unavailable.");
+        }
         var result = new List<DriverInventoryItem>(native.Count);
         foreach (var item in native)
         {
