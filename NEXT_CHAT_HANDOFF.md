@@ -2,34 +2,37 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:51 +01:
-  Source `17.125.0`, VerifiedRelease `17.124.0`, Installed `17.124.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:57 +01:
+  Source `17.126.0`, VerifiedRelease `17.125.0`, Installed `17.125.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `1C96A11FB806EA5A7504396AAAEA2E994A3253BF737C8858AE7BC3E7E7E11DBD`.
+  `6EF2B16B8B7D6EAFE2A7A4A276E7F08D7A54317A87C1F85CFE5C317D0611BE90`.
+- Dávka 123 je uzavřená content commitem `2351b36`, strict release
+  `outcome=OK` a instalací `--silent-install` přes UAC, exit `0`.
 
 ## Co je hotovo
 
-- Dávka 123 přenesla finální AI write-admission konjunkci do
-  `ai_maintenance_boundary.rs`. ABI `0x000D5300`, crate `13.43.0`, jeden
-  scalar export; freshness a workload resolution zůstaly na native cestách.
+- Finální AI write-admission konjunkce je v `ai_maintenance_boundary.rs`.
+  ABI `0x000D5300`, crate `13.43.0`, jeden scalar export; freshness a workload
+  resolution zůstaly na stávajících native cestách.
 - C# je native-first s managed fallbackem. Live experiment lease a candidate
   revalidation zůstávají samostatnými branami.
 - Probe: 26 080 porovnání, 0 rozdílů; 13 hraničních vstupů, 20 raw guardů,
   tři fallback cesty. Benchmark 4,42× pomalejší; žádné zrychlení se netvrdí.
 - `rustfmt`, check/Clippy/native build, build-fast, CoreTests 116/116 a
   QualityTests 43/43 prošly. XAML, `MainWindow*`, I/O a vzhled se neměnily.
-- NativeCore má 848 384 B a SHA
+- Nasazené EXE/RuntimeHost/Core mají `17.125.0.0`, HKLM `17.125.0`.
+  NativeCore má 848 384 B a SHA
   `D1C435BFB5E2D151F92B2B4B7836A13CD734F3D36DB825A9D29C28047E5D24FA`.
 
 ## Další krok
 
-1. Zkontrolovat aktuální dirty sadu a scoped diff; vytvořit content commit.
-2. Spustit strict release `17.125.0`; rozhoduje `RELEASE_OK` a checkpoint.
-3. Nainstalovat SHA-ověřený Compact `--silent-install` přes UAC, ověřit
-   EXE/RuntimeHost/Core/NativeCore/HKLM a vytvořit record commit.
-4. Až po uzavření pokračovat dalším čistým jádrem. Debloater až nakonec;
-   DNS a bufferblot mimo cyklus.
+1. Vybrat další čisté managed rozhodovací/stavové jádro podle aktivního
+   migračního plánu; text nad drženým stringem neportovat jen pro čas.
+2. Implementovat native-first s kompletním managed fallbackem, differential
+   probe a existujícími cílenými testy; žádné nové testovací soubory.
+3. Po ověření vytvořit scoped commit, strict release, SHA-ověřenou instalaci
+   a record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
 
 ## Neměnit
 
