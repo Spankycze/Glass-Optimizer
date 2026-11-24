@@ -1,45 +1,39 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T15:11:01.1837114Z
-Source: 17.112.0
-Installed: 17.111.0+c547c8343514bc91f10ddb42700868418aace624
+Updated UTC: 2026-11-24T16:04:01.3082021Z
+Source: 17.113.0
+Installed: 17.112.0.0+364874e123c6094b775014775adfb8922ca2e188
 Task:  | none
 
 ## Where work stopped
-Dávka 109: CPU telemetry selection reducer je native-first, 17.111.0 vydáno a nainstalováno.
+Dávka 110 je vydaná a nainstalovaná jako 17.112.0. Process CPU evidence policy
+je native-first s funkčním managed fallbackem; port je architekturní, ne slib zrychlení.
 
 ## Exact next action
-Měřit AiProcessCpuEvidencePolicy jako další čistý policy kandidát; Debloater zůstává poslední.
+Měřit GPU telemetry reducer jako samostatný čistého kandidáta; nejprve
+charakterizovat skutečné vstupy a call path.
 
 ## Completed
-- ABI 0x000D4500 a crate 13.29.0
-- Parita 262144 addů, 0 rozdílů
-- Strict RELEASE_OK 130,43s
-- Instalace exit 0; EXE/Host/HKLM/DLL ověřeny
-- CoreTests 116/116; QualityTests 43/43
+- Strict brána `RELEASE_OK total=136,18s`; CoreTests 116/116, QualityTests 43/43.
+- SHA-ověřený Compact `--silent-install` přes UAC exit 0.
+- EXE i RuntimeHost `17.112.0.0`, HKLM `17.112.0`; zdroj a instalace mají
+  stejný SHA NativeCore DLL `B5072239EB4B92933866016FE50762962D29556BFFF7759B360B6B76C16BA608`.
+- Handoff a progress nastavené na Source `17.113.0`.
 
 ## Pending
-- AiProcessCpuEvidencePolicy
-- GPU telemetry reducer
-- Debloater nakonec
 
 ## Files
-- native/Spanky.NativeCore/src/cpu_telemetry.rs
-- src/SpankyhoOptimizer/Services/CpuTelemetrySelectionReducer.cs
-- src/SpankyhoOptimizer/Services/RustNativeCore.CpuTelemetry.cs
-- devtools/probe-cpu-telemetry-native.ps1
-- WORK_PROGRESS.md
-- NEXT_CHAT_HANDOFF.md
 
 ## Evidence
-- .ai-state/LAST_RELEASE_CHECKPOINT.json
+- .ai-state\BUILD_CHECKPOINT.json
+- .ai-state\LAST_RELEASE_CHECKPOINT.json
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- devtools/probe-cpu-telemetry-native.ps1
-- Verified release: {"version":"17.111.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"966495593DE77D4AD6181D16D17030732DA4490104F8FD190016F27BA8018CD6","payloadVerified":true,"installedVersion":"17.111.0+c547c8343514bc91f10ddb42700868418aace624","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
+- C:\ProgramData\SpankyhoOptimizer\release-17.112.0.log
+- Verified release: {"version":"17.112.0","installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530","payloadVerified":true,"installedVersion":"17.112.0.0","releaseLog":"C:\\ProgramData\\SpankyhoOptimizer\\release-17.112.0.log"}
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.
-- Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson.
+- Before every status claim, verify Source, VerifiedRelease and InstalledVersion with get-live-project-state.ps1 -AsJson.
 
 History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.
 Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.

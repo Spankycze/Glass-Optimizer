@@ -1,46 +1,42 @@
-## 17.112.0 - 24. 11. 2026, Dávka 109 (vydáno 17.111.0): CPU telemetry selection nativně
+## 17.113.0 - 24. 11. 2026, Dávka 110 (vydáno 17.112.0): process CPU evidence policy nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 16:06:
-  Source `17.112.0`, VerifiedRelease `17.111.0`, Installed `17.111.0.0`.
-  Jsou to tři různé skutečnosti; Source se nepoužívá jako důkaz instalace.
-- Dávka 109 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
-  `c547c83`; strict brána `RELEASE_OK total=130,43s`. Instalátor SHA
-  `966495593DE77D4AD6181D16D17030732DA4490104F8FD190016F27BA8018CD6`,
-  49 304 534 B; na desktopu je právě jeden Compact installer.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:04:
+  Source `17.113.0`, VerifiedRelease `17.112.0`, Installed `17.112.0.0`.
+  Source se nepoužívá jako důkaz instalace.
+- Dávka 110 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
+  `364874e`; strict brána `RELEASE_OK total=136,18s`. Instalátor SHA
+  `0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530`;
+  na desktopu je právě jeden Compact installer.
 - Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
-  `17.111.0.0`, HKLM `SpankyhoOptimizer` `17.111.0`. DLL
-  `C100D7B85CBA9A1AA1779B3557662CB8F3BC038D56D2AC6D74056135A5FDE24D`,
-  822 784 B; zdrojová i nainstalovaná DLL mají stejný hash.
+  `17.112.0.0`, HKLM `SpankyhoOptimizer` `17.112.0`. DLL
+  `B5072239EB4B92933866016FE50762962D29556BFFF7759B360B6B76C16BA608`,
+  824 832 B; zdrojová i nainstalovaná DLL mají stejný hash.
 - CoreTests 116/116; QualityTests 43/43. Po automatickém bumpu Source je první
-  řádek tohoto souboru nastavený na `17.112.0`; Quality test ho čte, ne CHANGELOG.
+  řádek tohoto souboru nastavený na `17.113.0`; Quality test ho čte, ne CHANGELOG.
 
-### Co dávka 109 změnila
+### Co dávka 110 změnila
 
-- Nový `native/Spanky.NativeCore/src/cpu_telemetry.rs` obsahuje stateful
-  selektor CPU teploty, teploty desky, zatížení, efektivního taktu a package
-  power. ABI `0x000D4500`, crate `13.29.0`; snapshot má 104 B.
-- `CpuTelemetrySelectionReducer` je native-first s funkčním managed fallbackem
-  pro starší jádro. Selhání native sample se fail-closed nezveřejní jako
-  částečný managed/native mix. `SafeHandle` deterministicky uvolní reducer.
-- Zachována jsou pravidla priorit, první vítěz, maximum jen u fallback priority,
-  absence hodnot, embedded NUL, osamocené surrogáty, český fallback text a
-  `.NET Math.Round` ties-to-even. Texty snapshotu platí do dalšího `add`/`destroy`.
-- `devtools/probe-cpu-telemetry-native.ps1`: 4 096 scénářů, 262 144 addů,
-  82 senzorů v realistickém pasu, 0 rozdílů nad skutečným managed reducerem
-  i produkční DLL.
-- Benchmark 34 843 ms managed proti 93 223 ms native a 1 840 064 proti
-  2 760 064 alokovaných B. Port je architekturní; žádné zrychlení se netvrdí.
-- `rustfmt`, `cargo clippy -- -D warnings`, release build NativeCore, Release
-  build aplikace/RuntimeHost/instaleru/test projektů a whitespace gate prošly.
+- Nový `native/Spanky.NativeCore/src/ai_process_cpu.rs` obsahuje porovnatelnost
+  CPU counter, reprezentativní pokrytí, pokrytí foregroundu a výpočet procent.
+  ABI `0x000D4600`, crate `13.30.0`.
+- `AiProcessCpuEvidencePolicy` je native-first s funkčním managed fallbackem.
+  Platný native `false`/`null` zůstává verdiktem a nespouští fallback.
+- Zachovány `TimeSpan` ticks, tolerance counteru, instances gate, nullable
+  výsledek, clamp a `.NET Math.Round` ties-to-even.
+- `devtools/probe-ai-process-cpu-evidence-native.ps1` srovnává skutečný
+  managed policy i C# FFI: 5 860 counter, 7 624 coverage a 22 096 percent
+  případů, 0 rozdílů; reálný snapshot 330 procesů, šest percentních callů.
+- Benchmark 46 262 ms managed vs 73 877 ms native; alokace 64 vs 64 B.
+  Port je architekturní, žádné zrychlení se netvrdí.
+- `rustfmt`, `cargo clippy --all-targets -- -D warnings`, release build,
+  CoreTests 116/116, QualityTests 43/43 a strict release gate prošly.
 
 ### Další kroky
 
-1. Další měřený kandidát: `AiProcessCpuEvidencePolicy`. Ještě je managed;
-   nejdřív charakterizovat skutečné vstupy a porovnat obě implementace.
-2. GPU telemetry reducer zůstává samostatným kandidátem.
-3. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
+1. GPU telemetry reducer zůstává samostatným měřeným kandidátem.
+2. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
    fallback, mutace nebo produkt. Debloater zůstává poslední.
 
 ### Neměnit
