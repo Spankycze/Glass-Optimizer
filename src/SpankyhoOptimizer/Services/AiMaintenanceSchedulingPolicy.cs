@@ -28,6 +28,37 @@ public static class AiMaintenanceSchedulingPolicy
         bool aiEnabled, bool telemetryComparable, bool gameActive,
         double cpuLoadPercent, bool smoothnessSafe)
     {
+        uint flags = (aiEnabled ? 1u : 0u) |
+            (telemetryComparable ? 2u : 0u) |
+            (gameActive ? 4u : 0u) |
+            (smoothnessSafe ? 8u : 0u);
+        if (RustNativeCore.TryAiActiveObservation(flags, cpuLoadPercent, out int code))
+        {
+            return code switch
+            {
+                0 => new(false, TimeSpan.Zero, "INVENTURA: AI vypnutá"),
+                1 => new(false, TimeSpan.Zero, "INVENTURA: čekám na aktuální shodná měření"),
+                2 => new(false, TimeSpan.Zero, "INVENTURA: během hry pozastavena"),
+                3 => new(false, TimeSpan.Zero, "INVENTURA: ochrana RAM/CPU/disku"),
+                4 => new(false, TimeSpan.Zero, "INVENTURA: vysoké zatížení CPU"),
+                5 => new(true, LightReadOnlyDiscoveryCadence,
+                    "INVENTURA: pouze čtení každých 6 min"),
+                6 => new(true, ActiveReadOnlyDiscoveryCadence,
+                    "INVENTURA: pouze čtení každých 15 min"),
+                7 => new(true, BusyReadOnlyDiscoveryCadence,
+                    "INVENTURA: pouze čtení každých 25 min"),
+                _ => new(true, HighLoadReadOnlyDiscoveryCadence,
+                    "INVENTURA: pouze čtení každých 30 min")
+            };
+        }
+        return ManagedActiveObservation(
+            aiEnabled, telemetryComparable, gameActive, cpuLoadPercent, smoothnessSafe);
+    }
+
+    internal static ActiveObservationDecision ManagedActiveObservation(
+        bool aiEnabled, bool telemetryComparable, bool gameActive,
+        double cpuLoadPercent, bool smoothnessSafe)
+    {
         if (!aiEnabled) return new(false, TimeSpan.Zero, "INVENTURA: AI vypnutá");
         if (!telemetryComparable || !double.IsFinite(cpuLoadPercent) ||
             cpuLoadPercent < 0 || cpuLoadPercent > 100)
@@ -59,6 +90,17 @@ public static class AiMaintenanceSchedulingPolicy
 
     internal static TimeSpan DiscoveryCadence(
         bool safeMutationWindow, TimeSpan usualInterval,
+        TimeSpan readOnlyCadence)
+    {
+        if (RustNativeCore.TryAiDiscoveryCadence(
+                safeMutationWindow ? 1u : 0u,
+                usualInterval.Ticks, readOnlyCadence.Ticks, out long selectedTicks))
+            return TimeSpan.FromTicks(selectedTicks);
+        return ManagedDiscoveryCadence(safeMutationWindow, usualInterval, readOnlyCadence);
+    }
+
+    internal static TimeSpan ManagedDiscoveryCadence(
+        bool safeMutationWindow, TimeSpan usualInterval,
         TimeSpan readOnlyCadence) =>
         safeMutationWindow ? usualInterval : readOnlyCadence;
 
@@ -68,6 +110,11 @@ public static class AiMaintenanceSchedulingPolicy
         DiscoveryCadence(safeMutationWindow, usualInterval,
             ActiveReadOnlyDiscoveryCadence);
 
+    internal static TimeSpan ManagedDiscoveryCadence(
+        bool safeMutationWindow, TimeSpan usualInterval) =>
+        ManagedDiscoveryCadence(safeMutationWindow, usualInterval,
+            ActiveReadOnlyDiscoveryCadence);
+
     internal readonly record struct ScopeDecisionResult(bool Run, bool QuietEnough);
 
     // An interval-throttled discovery is NOT evidence of user activity.
@@ -75,6 +122,17 @@ public static class AiMaintenanceSchedulingPolicy
     // independently measured workload is still safe, yet always recover
     // owned resources if the workload turns interactive.
     internal static ScopeDecisionResult ScopeDecision(
+        bool hasTrackedCandidate, bool discoveryDue, bool safeMaintenanceWindow)
+    {
+        uint flags = (hasTrackedCandidate ? 1u : 0u) |
+            (discoveryDue ? 2u : 0u) |
+            (safeMaintenanceWindow ? 4u : 0u);
+        if (RustNativeCore.TryAiScopeDecision(flags, out int mask))
+            return new((mask & 1) != 0, (mask & 2) != 0);
+        return ManagedScopeDecision(hasTrackedCandidate, discoveryDue, safeMaintenanceWindow);
+    }
+
+    internal static ScopeDecisionResult ManagedScopeDecision(
         bool hasTrackedCandidate, bool discoveryDue, bool safeMaintenanceWindow) =>
         new(hasTrackedCandidate || discoveryDue, safeMaintenanceWindow);
 
@@ -161,12 +219,22 @@ public static class AiMaintenanceSchedulingPolicy
         state.ObservationSinceUtc is null ? state :
         state with { ObservationSinceUtc = null };
 
-    internal static int NextCycle(int cycle) => unchecked(cycle + 1);
+    internal static int NextCycle(int cycle) =>
+        RustNativeCore.TryAiNextCycle(cycle, out int next) ? next : ManagedNextCycle(cycle);
+
+    internal static int ManagedNextCycle(int cycle) => unchecked(cycle + 1);
 
     // The cycle counter wraps from int.MaxValue to int.MinValue after long
     // runtimes. Interpreting it as unsigned preserves the rotation without
     // Math.Abs(int.MinValue), which throws OverflowException.
     internal static string KindAt(int cycle, int offset)
+    {
+        if (RustNativeCore.TryAiKindIndex(cycle, offset, out int index))
+            return Kinds[index];
+        return ManagedKindAt(cycle, offset);
+    }
+
+    internal static string ManagedKindAt(int cycle, int offset)
     {
         int start = (int)(unchecked((uint)cycle) % (uint)Kinds.Length);
         // Offsets are 0..2 in the agent; keep negative/large API callers

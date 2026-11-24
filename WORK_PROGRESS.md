@@ -1,48 +1,43 @@
-## 17.123.0 - 24. 11. 2026, Dávka 120 uzavřena: Tweak dependency rules nativně
+## 17.123.0 - 24. 11. 2026, Dávka 121: AI maintenance scheduling nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:51 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:08 +01:
   Source `17.123.0`, VerifiedRelease `17.122.0`, Installed `17.122.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Content commit `ba58c91`; strict release `17.122.0` prošel za 128,40 s.
-  Na desktopu je jeden Compact, SHA
+- Poslední ověřený desktopový Compact je `17.122.0`, SHA
   `4D9AACEE900BC7098996F54B4389F3BD5B429C8AAC2CD092AC626A5A5BABB22C`.
-- Instalace je potvrzena binárním read-back i transakčním logem. Původní helper
-  však nezachytil exit evidence vyšlého PowerShellu; exit kód se netvrdí a instalátor
-  se znovu nespouštěl.
+- Zdroj `17.123.0` zatím není vydán ani nasazen.
 
-### Co dávka 120 změnila
+### Co dávka 121 změnila
 
-- `native/Spanky.NativeCore/src/tweak_dependency_rules.rs` přebírá čisté rozhodnutí
-  `TweakDependencyRulesService`: shodu cílového stavu RSS, konflikt VBS/HVCI,
-  varování před chybějícím HVCI a rozdílný cílový stav hypervisoru/VBS.
-- ABI `0x000D5000`, crate `13.40.0`; scalar `u16 -> i32` bez pointerů a bez `unsafe`.
-  Rust ověřuje všech deset bitů a `Pending` bez přítomnosti; neplatný stav vrací `-1`.
-- C# `Evaluate` zůstává lazy a native-first. Zachován je kompletní managed fallback,
-  pořadí i přesné texty všech `TweakPreflightIssue`.
-- Veřejné API, XAML, `MainWindow*`, hardwarové I/O, vzhled a nastavení Windows se neměnily.
+- `native/Spanky.NativeCore/src/ai_maintenance_scheduling.rs` přebírá čisté
+  rozhodování aktivní observace, kadence čtení, scope podmínky a rotace cyklu.
+- ABI `0x000D5100`, crate `13.41.0`; pět exportů bez Stavu a bez systémového I/O.
+  Cadence používá jediný aligned `i64` out pointer; neplatný pointer vrací `0`.
+- C# `AiMaintenanceSchedulingPolicy` je native-first s kompletním managed
+  fallbackem. České statusy, `TimeSpan` mapování, `Kinds` a kolekční journalové
+  metody zůstávají v C#.
+- XAML, `MainWindow*`, hardwarové I/O, vzhled a nastavení Windows se neměnily.
 
-### Ověření a instalace
+### Ověření
 
-- Differential probe: 486 scénářů, 498 porovnání, 0 rozdílů; 13 boundary,
-  pět raw guardů, tři fallback cesty. Zahrnuto `Ordinal` i `OrdinalIgnoreCase`.
-- Benchmark: 38,874 ms managed vs 40,889 ms native (1,05× pomalejší);
-  280 B vs 320 B na evaluaci. Port je architektonický, žádné zrychlení se netvrdí.
-- `rustfmt`, `cargo check`, Clippy `--all-targets -- -D warnings`, strict native build,
+- Differential probe: 37 741 porovnání, 0 rozdílů; 9 boundary, 45 raw guardů,
+  tři fallback cesty. Zahrnuty `NaN`/infinity, CPU prahy, `TimeSpan` hranice,
+  `int.MinValue`/`MaxValue`, záporné offsety a wrapping cyklus.
+- Benchmark: 6,218 ms managed vs 20,161 ms native (3,24× pomalejší);
+  40 B vs 40 B. Port je architektonický, žádné zrychlení se netvrdí.
+- `rustfmt`, `cargo check`, Clippy `--lib -- -D warnings`, native build,
   `build-fast.ps1`, CoreTests 116/116 a QualityTests 43/43 prošly.
-- Nainstalované EXE/RuntimeHost/Core mají `FileVersion 17.122.0.0` a ProductVersion
-  `17.122.0+ba58c91c27bbd30460d7e92481c638d82863b03f`; HKLM `DisplayVersion` je `17.122.0`.
-- NativeCore má 847 360 B a SHA
-  `72A40BC3D958FFB5F27F86C4026191D64C9A93AFB7F6F889E6DB413E7979FDE5`.
-- `ui-state.json`, chybějící `user-feature-profile.json` i motiv `Dark` zůstaly beze změny.
-  `HardwareCache` je generovaný stav, ne nastavení; její agregátní A/B nebyl metodicky
-  sjednocený, proto se konkrétní změněný soubor netvrdí.
+- Specializovaní review agenti nebyli dostupní (`sonnet` unavailable);
+  revizi provedl hlavní agent nad skutečným diffem.
 
 ### Další kroky
 
-1. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
-   DNS a bufferblot zůstávají mimo cyklus.
+1. Vytvořit scoped content commit.
+2. Před releasem znovu spustit live gate, pak strict release `17.123.0`.
+3. Nainstalovat SHA-ověřený Compact `--silent-install` přes běžné UAC a ověřit
+   EXE/RuntimeHost/Core/NativeCore/HKLM. Potom vytvořit record commit.
 
 ### Neměnit
 

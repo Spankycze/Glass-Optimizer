@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.123.0
+
+- Rozhodování aktivní inventáry AI, kadenace čtení, scope podmínky a rotace
+  service/task/driver je nyní v Rust NativeCore (`ai_maintenance_scheduling.rs`)
+  za ABI `0x000D5100`, crate `13.41.0`. Pět exportů vrací kódy, masky, indexy
+  nebo ticky; české statusy, `TimeSpan` mapování a pole `Kinds` zůstávají v C#.
+- Rust zachovává pořadí guardů, `NaN`/infinity a rozsah CPU 0–100, přesné prahy
+  8/20/50/70, výběr libovolných `TimeSpan` ticků, unsigned rotaci i wrapping
+  `int` cyklu. Neplatné raw masky vrací `-1`; vadný cadence pointer vrací `0`.
+- Differential probe `devtools/probe-ai-maintenance-scheduling-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 37 741 porovnání, 0 rozdílů,
+  9 hraničních vstupů, 45 raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 6,218 ms managed
+  proti 20,161 ms native (3,24× pomalejší); obě cesty alokovaly 40 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou nebo chybějícím exportem zůstává funkční
+  managed fallback. Kolekční journalové metody zůstávají managed. XAML,
+  `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never` a nastavení Windows
+  se neměnily.
+
 ## 17.122.0
 
 - Pravidla závislostí Tweak preflightu (`TweakDependencyRulesService`) jsou nyní
