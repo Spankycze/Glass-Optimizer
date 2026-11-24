@@ -1,13 +1,20 @@
-## 17.121.0 - 24. 11. 2026, Dávka 119 (příprava vydání): Fan watchdog a AI service-start policy nativně
+## 17.122.0 - 24. 11. 2026, Dávka 119 uzavřena: Fan watchdog a AI service-start policy nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:13 +01:
-  Source `17.121.0`, VerifiedRelease `17.120.0`, Installed `17.120.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:25 +01:
+  Source `17.122.0`, VerifiedRelease `17.121.0`, Installed `17.121.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Poslední ověřený installer SHA
-  `839603C077122F15E7A641606C8BD791E2670AF265946BDF6942786BC1BFDC51`.
-- Content commit pro dávku 119 ještě nevznikl; strict release ani instalace neproběhly.
+- Content commit `ed6cb96`; strict release `17.121.0` má `RELEASE_OK`.
+  Record commit je tento záznam. Na desktopu je jeden Compact.
+- Installer SHA
+  `46003E6641EC4E3135347204FEA31499BBC40284196C63CEE5F0AA7169B571DA`.
+- Instalace `INSTALL_PASS`: exit `0`, EXE/RuntimeHost/Core `FileVersion 17.121.0.0`,
+  `ProductVersion 17.121.0+ed6cb963a1788b82144784453c574b47c1930fae`, HKLM `17.121.0`.
+- Nainstalovaná NativeCore má 846 848 B a SHA
+  `9DB5FA62F7BE30B5100D38C7B8107AB60504C4E3FF4EE53D3D51AF0A3BD11AE4`.
+- `ui-state.json`, chybějící `user-feature-profile.json`, motiv `Dark` i generovaný
+  `HardwareCache` zůstaly před/po instalaci beze změny.
 
 ### Co dávka 119 mění
 
@@ -34,12 +41,9 @@
 
 ### Další kroky
 
-1. Vytvořit scopovaný content commit se zdroji, DLL, CHANGELOGEM a probe.
-2. Spustit strict `build-release.ps1`, ověřit `RELEASE_OK` a checkpoint.
-3. Nainstalovat SHA-ověřený Compact přes `--silent-install`, ověřit binárky,
-   HKLM a uživatelská nastavení; potom doplnit record commit a live gate.
-4. Po uzavření pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+1. Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední.
    DNS a bufferblot zůstávají mimo cyklus.
+2. Před dalším releasem znovu spustit live gate a ověřit dirty sadu i installer SHA.
 
 ### Neměnit
 

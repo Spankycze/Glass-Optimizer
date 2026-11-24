@@ -2,42 +2,43 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:03 UTC:
-  Source `17.121.0`, VerifiedRelease `17.120.0`, Installed `17.120.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:25 +01:
+  Source `17.122.0`, VerifiedRelease `17.121.0`, Installed `17.121.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Dávka 118 je vydaná a nainstalovaná jako `17.120.0`; content commit `62a2ea2`,
+- Dávka 119 je vydaná a nainstalovaná jako `17.121.0`; content commit `ed6cb96`,
   record commit je tento záznam. Na desktopu je jeden Compact.
-- Strict gate vrátil `RELEASE_OK` za 130,27 s; installer SHA
-  `839603C077122F15E7A641606C8BD791E2670AF265946BDF6942786BC1BFDC51`.
-- Poslední checkpoint je `kind=release`, built `17.120.0`, source `17.121.0`.
-  EXE/RuntimeHost/Core jsou `17.120.0.0`, HKLM `17.120.0`, installer exit `0`.
-- Nainstalovaná NativeCore DLL má 846 336 B a SHA
-  `D24E6C7EFC3DA8E110C22C2BA4AE7DAE5FCF8B7161B86399005A2C0743E309D0`.
-- První řádek WORK_PROGRESS je `17.121.0`; Quality test ho čte, ne CHANGELOG.
+- Strict checkpoint je `kind=release`, `outcome=OK`, built `17.121.0`,
+  source `17.122.0`; installer SHA
+  `46003E6641EC4E3135347204FEA31499BBC40284196C63CEE5F0AA7169B571DA`.
+- Instalace `INSTALL_PASS`: exit `0`, EXE/RuntimeHost/Core `FileVersion 17.121.0.0`,
+  `ProductVersion 17.121.0+ed6cb963a1788b82144784453c574b47c1930fae`, HKLM `17.121.0`.
+- Nainstalovaná NativeCore má 846 848 B a SHA
+  `9DB5FA62F7BE30B5100D38C7B8107AB60504C4E3FF4EE53D3D51AF0A3BD11AE4`.
+- `ui-state.json`, chybějící `user-feature-profile.json`, motiv `Dark` i generovaný
+  `HardwareCache` zůstaly před/po instalaci beze změny.
+- První řádek WORK_PROGRESS je `17.122.0`; Quality test ho čte, ne CHANGELOG.
 
-## Co dávka 118 udělala
+## Co dávka 119 udělala
 
-- `ai_adaptive_process_scan.rs` přenesla pět čistých rozhodnutí
-  `AiAdaptiveProcessScanPolicy` do Rustu. ABI `0x000D4E00`, crate `13.38.0`,
-  pět scalar exportů bez pointerů a bez `unsafe`.
-- Zachovány jsou 2/3/4/5/15s kadenci, `NaN`/infinity fast path, nulový baseline,
-  přesné dvojité převody timestampů, hranice `<=60s` a `<interval`, stejné HWND/PID
-  a okamžité odmítnutí smíšeného foreground snapshotu.
-- C# zůstává native-first s funkčním managed fallbackem. Veřejná interna API
-  ani call sites v `AdaptivePowerRuntimeService` se neměnily.
-- Probe: 4 096 scénářů, 26 355 porovnání, 0 rozdílů; 1 779 boundary, 9 raw guards,
-  3 fallbacky. Benchmark 19,023 ms managed vs 30,866 ms native (1,62× pomalejší),
-  obě cesty 40 B; žádné zrychlení se netvrdí.
+- `fan_watchdog_service_start.rs` přenesla sedm čistých rozhodnutí
+  `FanWatchdogLoopPolicy` a `AiMaintenanceServiceStartPolicy` do Rustu.
+  ABI `0x000D4F00`, crate `13.39.0`, sedm scalar exportů bez pointerů a bez `unsafe`.
+- Zachovány jsou restart, periodicita, process-start shoda, heartbeat freshness,
+  normalizace SCM start režimu, držení vlastníka a reason code blokace.
+- Tick odčty používají `i128`, rozsah `DateTime` je kontrolovaný a tolerance `+2 s`
+  zůstává přesná. Přetékající `AddSeconds(2)` vrací `-1` a používá managed fallback.
+- C# zůstává native-first s funkčním managed fallbackem; veřejná API a call sites
+  se neměnily. XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily.
+- Probe: 4 096 scénářů, 28 982 porovnání, 0 rozdílů; 312 boundary, 17 raw guards,
+  3 fallbacky. Benchmark 2,833 ms managed vs 4,929 ms native (1,74× pomalejší),
+  obě cesty 0 B; žádné zrychlení se netvrdí.
 - Rust check/Clippy/build, build-fast, CoreTests 116/116, QualityTests 43/43
-  a strict release prošly. XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily.
-- Uživatelská nastavení zůstala beze změny: `ui-state.json`, chybějící
-  `user-feature-profile.json` a motiv `Dark`. `HardwareCache` se očekávaně obnovila;
-  jde o generované obálky `savedUtc`/fingerprint, nikoli o uživatelská nastavení.
+  a strict release prošly.
 
 ## Další krok
 
 1. Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední.
-   DNS a bufferbloat zůstávají mimo cyklus.
+   DNS a bufferblot zůstávají mimo cyklus.
 2. Před dalším releasem znovu spustit live gate a ověřit dirty sadu i installer SHA.
 
 ## Neměnit

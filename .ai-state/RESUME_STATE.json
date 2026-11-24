@@ -1,47 +1,44 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T20:05:12.6586236Z",
-  "sourceVersion": "17.121.0",
-  "installedVersion": "17.120.0+62a2ea2f8805d8dd4635d4175aa79adc234e05fd",
+  "updatedUtc": "2026-11-24T20:25:34.6640985Z",
+  "sourceVersion": "17.122.0",
+  "installedVersion": "17.121.0.0",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Dávka 118 je vydaná jako 17.120.0 a nainstalovaná; AiAdaptiveProcessScanPolicy běží native-first.",
-  "nextAction": "Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední. DNS a bufferbloat zůstávají mimo cyklus.",
+  "summary": "Dávka 119 je vydaná a nainstalovaná jako 17.121.0; fan watchdog a AI service-start policy běží nativně.",
+  "nextAction": "Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední a DNS/bufferblot zůstávají mimo cyklus.",
   "done": [
-    "Content commit 62a2ea2 a strict gate RELEASE_OK za 130,27 s.",
-    "Compact installer nainstalován s exit 0; EXE/RuntimeHost/Core 17.120.0.0, HKLM 17.120.0.",
-    "NativeCore 846336 B, SHA D24E6C7EFC3DA8E110C22C2BA4AE7DAE5FCF8B7161B86399005A2C0743E309D0.",
-    "CoreTests 116/116, QualityTests 43/43 a differential probe 26355/0.",
-    "ui-state.json, chybějící user-feature-profile.json a motiv Dark beze změny."
+    "Strict release 17.121.0 má RELEASE_OK; content commit ed6cb96.",
+    "Compact instalace INSTALL_PASS: exit 0, EXE/RuntimeHost/Core FileVersion 17.121.0.0, HKLM 17.121.0.",
+    "NativeCore SHA 9DB5FA62F7BE30B5100D38C7B8107AB60504C4E3FF4EE53D3D51AF0A3BD11AE4 sedí s nainstalovanou DLL.",
+    "CoreTests 116/116, QualityTests 43/43; differential probe 28 982 porovnání / 0 rozdílů.",
+    "Uživatelská nastavení a motiv Dark zůstaly beze změny."
   ],
   "pending": [],
   "filesTouched": [
     "WORK_PROGRESS.md",
     "NEXT_CHAT_HANDOFF.md",
     "RESUME.md",
-    ".ai-state/RESUME_STATE.json"
+    "CURRENT_STATE.md"
   ],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json",
     ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "C:\\Users\\spnka\\AppData\\Local\\Temp\\spanky-install-17.120.0.json"
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
   ],
   "latestRelease": {
-    "version": "17.120.0",
+    "version": "17.121.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "839603C077122F15E7A641606C8BD791E2670AF265946BDF6942786BC1BFDC51",
+    "sha256": "46003E6641EC4E3135347204FEA31499BBC40284196C63CEE5F0AA7169B571DA",
     "payloadVerified": true,
-    "installedVersion": "17.120.0.0",
-    "validationReport": null,
+    "installedVersion": "17.121.0.0",
+    "validationReport": "INSTALL_PASS",
     "releaseLog": null,
     "source": "successful-build-checkpoint-history"
   },
   "warnings": [
-    "Source version 17.121.0 differs from released 17.120.0; an automatic next-version bump is not a new verified build.",
-    "HardwareCache byla při instalaci obnovena jako generovaný hardwarový stav; nejde o změnu uživatelského nastavení.",
-    "Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
+    "Source 17.122.0 je automaticky zvýšená příští verze; není novým ověřeným buildem.",
+    "Před dalším status/releasem znovu spustit get-live-project-state.ps1 -AsJson."
   ]
 }
