@@ -1737,6 +1737,50 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
+    private const uint FanCurveAbi = 0x000D4400;
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_fan_curve_interpolate(
+        double temperature, int t1, int r1, int t2, int r2,
+        int t3, int r3, int t4, int r4, int fallback);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_fan_target_temperature_rpm(
+        int currentRpm, double temperature, int targetC, double trendPerTick);
+
+    internal static bool TryFanCurveInterpolate(
+        double temperature, int t1, int r1, int t2, int r2,
+        int t3, int r3, int t4, int r4, int fallback, out int rpm)
+    {
+        rpm = 0;
+        if (!IsAvailable || Version < FanCurveAbi) return false;
+        try
+        {
+            rpm = spanky_fan_curve_interpolate(
+                temperature, t1, r1, t2, r2, t3, r3, t4, r4, fallback);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryFanTargetTemperatureRpm(
+        int currentRpm, double temperature, int targetC, double trendPerTick, out int rpm)
+    {
+        rpm = 0;
+        if (!IsAvailable || Version < FanCurveAbi) return false;
+        try
+        {
+            rpm = spanky_fan_target_temperature_rpm(
+                currentRpm, temperature, targetC, trendPerTick);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_cpu_load_select(double hardwarePercent, double processPercent);
 

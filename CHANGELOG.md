@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.110.0
+
+- Výpočet čtyřbodové fan-křivky i AUTO65 regulátor cílové teploty jsou nyní
+  v Rust NativeCore (`fan_curve.rs`) za safe scalar ABI `0x000D4400`, crate
+  `13.28.0`. WinUI vzhled, XAML a hardwarové I/O zůstávají beze změny; řízení
+  HID, čtení teplot a zápis otáček nadále patří managed vrstvě.
+- Zachováno přesně chování .NET: `Math.Round` s ties-to-even, nezměněná
+  `NaN` cesta do prvního segmentu, nekonečné hodnoty na krajních bodech,
+  unchecked x64 odečítání a clampy 500–2100 RPM; AUTO65 drží minimum 1620 RPM.
+  Koncové body křivky vrací syrové `r1`/`r4`, segmenty clampují jako dříve.
+- Differential probe `devtools/probe-fan-curve-native.ps1` porovnala
+  65 536 reálně normalizovaných křivek a 6 080 kombinací teploty, cíle a trendu:
+  0 rozdílů. Stávající 4 096případový `RunFanCurveAllocationSmoke` prošel
+  native-first cestou se shodnými RPM a nulovou alokací; žádné HID zápisy.
+- Port je architekturní, ne slib rychlosti. Samostatná P/Invoke sonda naměřila
+  4,347 ms managed proti 6,252 ms native na 200 000 volech, takže žádné
+  zrychlení se netvrdí. Ve 4kanálovém ticku jde o řádově mikrosekundy; primárním
+  cílem je přesun rozhodovací logiky do jediného jádra.
+- Se starší nebo chybějící knihovnou se volání ani nezkusí a funkční managed
+  fallback vrátí původní výsledek. Žádné nové diagnostické UI; čtyři AC `Never`
+  hodnoty power plánu a veškerá nastavení Windows zůstala nedotčená.
+
 ## 17.109.0
 
 - Čtení boot konfigurace už nepouští proces. `bcdedit /enum {current}` byl

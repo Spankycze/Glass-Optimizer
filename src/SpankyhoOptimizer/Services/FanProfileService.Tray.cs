@@ -225,6 +225,14 @@ public static partial class FanProfileService
 
     public static int CalculateTargetTemperatureRpm(int currentRpm, double temperature, int targetC, double trendPerTick)
     {
+        if (RustNativeCore.TryFanTargetTemperatureRpm(
+                currentRpm, temperature, targetC, trendPerTick, out int rpm))
+            return rpm;
+        return CalculateTargetTemperatureRpmManaged(currentRpm, temperature, targetC, trendPerTick);
+    }
+
+    private static int CalculateTargetTemperatureRpmManaged(int currentRpm, double temperature, int targetC, double trendPerTick)
+    {
         const int Auto65MinimumRpm = 1620;
         targetC = Math.Clamp(targetC, 50, 85);
         currentRpm = Math.Clamp(currentRpm, Auto65MinimumRpm, LianLiSlInfinityService.MaximumRpm);
@@ -280,17 +288,26 @@ public static partial class FanProfileService
     private static int InterpolateCurve(double temperature,
         int t1, int r1, int t2, int r2, int t3, int r3, int t4, int r4, int fallback)
     {
+        if (RustNativeCore.TryFanCurveInterpolate(
+                temperature, t1, r1, t2, r2, t3, r3, t4, r4, fallback, out int rpm))
+            return rpm;
+        return InterpolateCurveManaged(temperature, t1, r1, t2, r2, t3, r3, t4, r4, fallback);
+    }
+
+    private static int InterpolateCurveManaged(double temperature,
+        int t1, int r1, int t2, int r2, int t3, int r3, int t4, int r4, int fallback)
+    {
         if (temperature <= t1) return r1;
         if (temperature >= t4) return r4;
         // Negated comparisons also preserve the legacy NaN fallback to the
         // first segment (rather than silently using the profile's target RPM).
-        if (!(temperature > t2)) return InterpolateCurveSegment(temperature, t1, r1, t2, r2);
-        if (!(temperature > t3)) return InterpolateCurveSegment(temperature, t2, r2, t3, r3);
-        if (!(temperature > t4)) return InterpolateCurveSegment(temperature, t3, r3, t4, r4);
+        if (!(temperature > t2)) return InterpolateCurveSegmentManaged(temperature, t1, r1, t2, r2);
+        if (!(temperature > t3)) return InterpolateCurveSegmentManaged(temperature, t2, r2, t3, r3);
+        if (!(temperature > t4)) return InterpolateCurveSegmentManaged(temperature, t3, r3, t4, r4);
         return fallback;
     }
 
-    private static int InterpolateCurveSegment(double temperature, int fromT, int fromR, int toT, int toR)
+    private static int InterpolateCurveSegmentManaged(double temperature, int fromT, int fromR, int toT, int toR)
     {
         double span = Math.Max(1, toT - fromT);
         double t = (temperature - fromT) / span;

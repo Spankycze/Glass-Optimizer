@@ -25,6 +25,7 @@ mod dir_walk;
 mod dns_upstream;
 mod entry_guard;
 mod event_log;
+mod fan_curve;
 mod grouping;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
@@ -1337,7 +1338,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4300
+    0x000D4400
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
