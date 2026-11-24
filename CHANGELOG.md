@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.121.0
+
+- Fan watchdog heartbeat/cadence a bezpečnostní start policy AI údržby jsou nyní
+  v Rust NativeCore (`fan_watchdog_service_start.rs`) za ABI `0x000D4F00`,
+  crate `13.39.0`. Sedm scalar exportů bez pointerů a bez `unsafe` rozhoduje
+  o restartu agenta, periodicité, shodě process-start timestampu, freshness
+  heartbeatu, normalizaci SCM start režimu, držení vlastníka a důvodu blokace.
+- Zachovány jsou první/epsilon interval, zpětný skok hodin, tolerance `+2 s`,
+  `DateTime` rozsah, future-heartbeat guard, neplatné raw flagy a striktní
+  automatic/demand-start brána. Tick odčty používají `i128`; u hranice
+  `DateTime.MaxValue` vrací native `-1`, aby původní .NET chování zůstalo ve fallbacku.
+- Differential probe `devtools/probe-fan-watchdog-service-start-native.ps1`
+  porovnala skutečnou C# politiku i FFI nad 4 096 scénáři: 28 982 porovnání,
+  0 rozdílů. Ověřila 312 hraničních vstupů, 17 raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 2,833 ms managed
+  proti 4,929 ms native (1,74× pomalejší); obě cesty alokovaly 0 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. XAML, `MainWindow*`, hardwarové I/O, vzhled,
+  čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.120.0
 
 - Adaptivní kadenace skenu procesů a porovnatelnost CPU oken
