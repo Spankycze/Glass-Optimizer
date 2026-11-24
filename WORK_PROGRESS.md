@@ -1,4 +1,4 @@
-## 17.99.0 - 24. 11. 2026, Dávka 97: DNS katalog upstream se skládá v jádře
+## 17.100.0 - 24. 11. 2026, Dávka 97 (vydáno jako 17.99.0): DNS katalog upstream se skládá v jádře
 
 - Čtyři searche nad cizím textem (`CreateUdpTcp`/`CreateDoh`/`CreateDot`/`CreateDoq`,
   výchozí porty, HTTPS brána, slučování klíčů) jsou `dns_upstream.rs` a export

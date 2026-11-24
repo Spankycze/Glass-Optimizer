@@ -2,54 +2,56 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.99.0`, VerifiedRelease `17.98.0`, Installed `17.98.0.0` – tři
+- Source `17.100.0`, VerifiedRelease `17.99.0`, Installed `17.99.0.0` – tři
   různé skutečnosti, nenavozuj instalovanou verzi ze zdroje.
-- Za dávku 96: commit `16806ca`, brána `RELEASE_OK total=134,26s`, CoreTests
-  116/116 (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor SHA
-  `42642801DCC6894699BB686914E0DAB6E9B6EC3C5233BC91D326D6752F47988D` / 46,97 MB,
-  `RAW_EXIT=0`, EXE `17.98.0.0`, HKLM `17.98.0`, DesktopInstallerCount 1.
-- DLL `B031D3A4757A73448225EB4D5149269EC2B22A916A407C0061BE60565456C236` /
-  733 184 B – beze změny (dávka 96 je jen C#), crate `13.17.0`,
-  Runtime ABI `0x000D3900`, `RuntimePolicyAbi` `0x000D1900`.
-- Větve `publish/17.2.0-production`, pracovní strom čistý.
+- Dávka 97 vydána jako 17.99.0: obsahový commit `789ffe9` + scopový `6ea8641`
+  (cizí resume soubory), brána `RELEASE_OK total=160,63s` (varování
+  `RELEASE_PERFORMANCE_REGRESSION gui-publish` a `payload-stage-compress`,
+  `RELEASE_PERF_HISTORY_OK` prošla), CoreTests 116/116, QualityTests 43/43,
+  instalátor SHA `D9542AEBCAD7383BD457C5DBF2943E5EAFD2156A9DE528E5B4885C7716E7584B` /
+  46,98 MB, EXE `17.99.0.0`, HKLM `17.99.0`, DesktopInstallerCount 1.
+- DLL `F33D900620A3C478D6E96BF3A4CAB97D5A2F61CD1D3A5B292BF3D177BFC70F0B` /
+  749 056 B (shodné s instalovaným), crate `13.18.0`, Runtime ABI
+  `0x000D3A00`, `RuntimePolicyAbi` `0x000D1900`.
+- Větve `publish/17.2.0-production`, po zapisování dokumentů doplní se
+  record commit.
 
-## Co dávka 96 udělala
+## Co dávka 97 udělala
 
-- Nalezla a zavřela poslední nepodmíněný launch na položku v mutační cestě:
-  revalidaci aktivního schématu při úklidu duplicitních power plánů.
-  `powercfg.exe /getactivescheme` = 20,2 ms (19–22,4) proti 0,101 ms za
-  `PowerGetActiveScheme` v jádře, 200×; parita 20/20 shodných GUID, 0 rozdílů.
-- `EnsureGuardThenCleanupPerformanceDuplicatesAsync` (Part02) má nový delegát
-  `tryRevalidateNative`; volá už vydané
-  `TryEnsureDuplicatePowerPlanDeletionStillSafeNative`, takže se nemění žádné
-  ABI. Nástrojový read zůstává jako odpověď jádra bez exportu (fallback, ne
-  dvojí práce).
-- Bezpečnostní sémantika je identická: verdikt pouští týmiž managed kontrolami,
-  jen GUID má jiný zdroj. Odmítnutí a text výjimky se nemění.
-- Smoke 205 (`RunPerformanceGuardCommit205Smoke`) zůstal čistě in-memory –
-  delegát odpoví „jádro nepoví“, aby se kontrakt kroků
-  `guard → committed → read → remove` nepřepisoval.
-- Zamítnuto po sondě: port `defrag /A`. 3 pevné disky, 29,5–105,6 ms na launch;
-  `defragapi.dll` na buildu 26300 neexistuje, `defragproxy.dll` exportuje jen
-  `DllGetClassObject`, verdikt je odpověď `defragsvc` ⇒ nástroj zůstává.
+- Čtyři searche nad upstream dokumentem (`CreateUdpTcp`/`CreateDoh`/`CreateDot`/
+  `CreateDoq`), výchozí porty, HTTPS brána a slučování klíčů jsou
+  `dns_upstream.rs` + export `spanky_parse_dns_upstream_utf8`;
+  `ParseUpstreamSource` volá nejdřív jádro a jen bez verdiktu staví tabulku sám.
+- Měřeno na živém dokumentu (62 188 B, 340 volacích míst): sken 0,344 ms proti
+  0,520 ms přes `Regex` = 1,51×, celek přes FFI 0,752 ms ⇒ vydáváme pokrytí,
+  ne zrychlení. Proces se tam nikdy nespouštěl.
+- Parita 0 rozdílů (oracle = předchozí managed builder, kandidát = produkční
+  cesta, třetí sonda tvrdí, že odpovědělo jádro: 213 odpovědí / 4 fallbacky).
+  Tři vstupy bez verdiktu záměrně: tab/newline uvnitř uvozovek, prázdný dokument.
+- Zjištěno měřením: `Uri.TryCreate` ořízne okraje, bere `\\` jako `/` a prázdný
+  port za dvojtečkou = výchozí port schématu; selhání `int.TryParse` nechává
+  výchozí port; `OrdinalIgnoreCase` skládá 1:1, Rust `to_lowercase()` může
+  prodloužit ⇒ klíč se składa po znacích.
+- Disková cesta (`dns-resolvers.json`) zůstává managed: `IsValid`/`Key` sdílí
+  JSON čtení a crate `serde_json` nemá. Vzhled ani UI se nezměnily.
+- Sonda: `devtools/probe-dns-upstream-native.ps1` (parita + časy, `PARITY_OK`).
 
 ## Další krok
 
-1. Zákon portu (dávky 92/93/94): textové pravidlo nad stringem, který už
-   volající drží, se neportuje – portátil je jen to, co odstraní spuštění
-   procesu, nebo to, co musí být na hranici fail-closed. Predikovatelnost je
-   O(n), SIMD prefix proti tomu nevyhraje.
-2. Co zbývá z textu: `DnsResolverService`/`DnsResolverCatalogService`
-   `ParseUpstreamSource` (sémantika `Uri.TryCreate`/`uri.Port`),
-   `GTweakLocalScriptService` sken `https?://…`, JSON/admise deníky – u třetí
-   bez `serde_json` v crate, tedy ruční strict reader.
-3. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
+1. Dávka 97 S3 / další dávka: tabulka `WindowsDefaultGuardService`
+   (8 skupin, 11 pravidel, odvozené `NeedsAdministrator`) – data, ne text.
+2. Zákon portu (dávky 92/93/94): textové pravidlo nad stringem, který už
+   volající drží, se neportuje – portable je jen to, co odstraní spuštění
+   procesu, nebo to, co musí být na hranici fail-closed.
+3. Co zbývá z textu: `GTweakLocalScriptService` sken `https?://…` a JSON/admise
+   deníky – tam je nutná ruka strict JSON reader, crate `serde_json` nemá.
+4. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
    bezpečnostní brána (`winget`, `dism`, `sfc`, `pnputil`, `bcdedit`, `tar -tf`,
    `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
-4. Debloater je poslední podle priority uživatele; reálný čas otevření a
+5. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-5. Pokrytí (dotaz „co není v Rustu“): C# 168 689 ř., `MainWindow*.cs` 46 969 =
-   vzhled, `Services/` 107 964; Rust 26 690 ř. / 96 exportů.
+6. Pokrytí (dotaz „co není v Rustu“): C# 162 790 ř., `MainWindow*.cs` 46 969 =
+   vzhled, `Services/` 108 055; Rust 27 237 ř. / 334 unikátních exportů.
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →
