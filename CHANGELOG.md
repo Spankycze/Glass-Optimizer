@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.131.0
+
+- Fan queued-observation evidence gate je nyní v Rust NativeCore
+  (`fan_ai_tick_evidence.rs`) za ABI `0x000D5900`, crate `13.49.0`.
+  Scalar funkce bez pointerů a bez `unsafe` rozhoduje, zda může FanAgent použít
+  odložené CPU pozorování podle dvou freshness hranic a živé foreground identity.
+- Rust zachovává čtyřsekundové okno jako `40 000 000` DateTime ticků, ignoruje
+  DateTime Kind jako původní .NET porovnání a validuje flagy `0/1`, rozsah ticků
+  i nepoužité argumenty chybějícího statusu. Neplatné raw vstupy vrací `-1`;
+  FFI hranice má `catch_unwind`.
+- Differential probe `devtools/probe-fan-ai-tick-evidence-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 408 378 porovnání, 0 rozdílů,
+  202 500 wrapper scénářů, 3 375 DateTime Kind scénářů, 11 raw guardů
+  a tři fallback cesty včetně staršího ABI a nedostupné knihovny.
+- Fronta, timer, FanAgent a veškeré Windows I/O zůstávají managed. XAML,
+  `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never` a nastavení Windows
+  se neměnily.
+
 ## 17.130.0
 
 - Ochrana vlastních změn Audio Enhancements je nyní v Rust NativeCore

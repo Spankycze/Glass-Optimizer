@@ -100,14 +100,28 @@ internal readonly record struct FanAiTickObservation(
 {
     internal bool CanUseEvidence(DateTime nowUtc, (nint Handle, int ProcessId) live)
     {
-        if (!CpuEvidenceAvailable || Status is null ||
-            CapturedUtc > nowUtc || nowUtc - CapturedUtc > TimeSpan.FromSeconds(4) ||
-            Status.UpdatedUtc > nowUtc ||
-            nowUtc - Status.UpdatedUtc > TimeSpan.FromSeconds(4))
+        if (RustNativeCore.TryFanAiTickObservationEvidence(
+                CapturedUtc, Status is not null, Status?.UpdatedUtc ?? default, nowUtc,
+                CpuEvidenceAvailable,
+                Status?.ForegroundWindowHandle ?? 0,
+                Status?.ForegroundProcessId ?? 0,
+                live.Handle, live.ProcessId, out bool canUseEvidence))
+            return canUseEvidence;
+        return ManagedCanUseEvidence(this, nowUtc, live);
+    }
+
+    internal static bool ManagedCanUseEvidence(
+        FanAiTickObservation observation, DateTime nowUtc, (nint Handle, int ProcessId) live)
+    {
+        if (!observation.CpuEvidenceAvailable || observation.Status is null ||
+            observation.CapturedUtc > nowUtc ||
+            nowUtc - observation.CapturedUtc > TimeSpan.FromSeconds(4) ||
+            observation.Status.UpdatedUtc > nowUtc ||
+            nowUtc - observation.Status.UpdatedUtc > TimeSpan.FromSeconds(4))
             return false;
-        return Status.ForegroundWindowHandle != 0 &&
-            Status.ForegroundProcessId > 0 &&
-            Status.ForegroundWindowHandle == (long)live.Handle &&
-            Status.ForegroundProcessId == live.ProcessId;
+        return observation.Status.ForegroundWindowHandle != 0 &&
+            observation.Status.ForegroundProcessId > 0 &&
+            observation.Status.ForegroundWindowHandle == (long)live.Handle &&
+            observation.Status.ForegroundProcessId == live.ProcessId;
     }
 }
