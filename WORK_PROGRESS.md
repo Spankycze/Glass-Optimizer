@@ -2,7 +2,7 @@
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:46 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:51 +01:
   Source `17.123.0`, VerifiedRelease `17.122.0`, Installed `17.122.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Content commit `ba58c91`; strict release `17.122.0` prošel za 128,40 s.
@@ -36,12 +36,12 @@
 - NativeCore má 847 360 B a SHA
   `72A40BC3D958FFB5F27F86C4026191D64C9A93AFB7F6F889E6DB413E7979FDE5`.
 - `ui-state.json`, chybějící `user-feature-profile.json` i motiv `Dark` zůstaly beze změny.
-  Generovaný `HardwareCache` obnovil během instalace pouze inventář úloh; nejde o nastavení.
+  `HardwareCache` je generovaný stav, ne nastavení; její agregátní A/B nebyl metodicky
+  sjednocený, proto se konkrétní změněný soubor netvrdí.
 
 ### Další kroky
 
-1. Record commit dávky 120 uzavírá release a install evidence; po něm ověřit čistý tree.
-2. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+1. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
    DNS a bufferblot zůstávají mimo cyklus.
 
 ### Neměnit
