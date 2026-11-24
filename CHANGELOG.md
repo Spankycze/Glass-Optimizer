@@ -1,5 +1,22 @@
 # Changelog
 
+## 17.129.0
+
+- Read-only scheduler evidence FanAgentu je nyní v Rust NativeCore
+  (`ai_scheduler_evidence.rs`) za ABI `0x000D5700`, crate `13.47.0`.
+  Tři malé exporty přebírají admission/cadence, kompletitu a severe-jitter gate
+  a interpolované P95; Windows I/O, timer handling a ThreadPool zůstávají managed.
+- Rust zachovává původní .NET hranice včetně 15/1minutového cadence, dvou rychlých
+  retry, 20minutové platnosti evidence, prahu 20 ms a striktního wake budgetu
+  pod 250 ms. Neplatné raw vstupy vrací `-1`; pointer export má null/alignment/size
+  guards a `catch_unwind`.
+- Differential probe `devtools/probe-ai-scheduler-evidence-native.ps1` porovnala
+  skutečnou C# službu i FFI: 55 513 porovnání, 0 rozdílů, 21 287 wrapper scénářů,
+  34 206 policy scénářů, 12 hraničních vstupů, 35 raw guardů, šest fallback cest
+  a osm short-circuitů; zahrnuje DateTime Kind, NaN/infinity a starší ABI.
+- XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never` a nastavení
+  Windows se neměnily.
+
 ## 17.128.0
 
 - Automatická bezpečnost vlastní údržby a cloud uploadu

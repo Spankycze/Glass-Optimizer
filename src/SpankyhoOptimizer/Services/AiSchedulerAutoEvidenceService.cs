@@ -69,21 +69,34 @@ internal static class AiSchedulerAutoEvidenceService
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(nint handle);
 
-    internal static bool IsEligible(bool enabled, double cpuLoad, bool gameActive) =>
-        enabled && !gameActive && double.IsFinite(cpuLoad) &&
-        cpuLoad is >= 25 and <= 100;
+    internal static bool IsEligible(bool enabled, double cpuLoad, bool gameActive)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceEligible(enabled, cpuLoad, gameActive, out bool eligible))
+            return eligible;
+        return enabled && !gameActive && double.IsFinite(cpuLoad) &&
+            cpuLoad is >= 25 and <= 100;
+    }
 
     // A queued ThreadPool work item is not a licence to probe minutes later,
     // when the workload may have changed. Clock remains monotonic.
     internal static bool IsFreshQueuedProbe(
-        long queuedAt, long startedAt, long frequency) =>
-        queuedAt > 0 && startedAt >= queuedAt && frequency > 0 &&
-        (double)(startedAt - queuedAt) / frequency <= MaxQueuedProbeDelaySeconds;
+        long queuedAt, long startedAt, long frequency)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceFreshQueuedProbe(
+                queuedAt, startedAt, frequency, out bool fresh))
+            return fresh;
+        return queuedAt > 0 && startedAt >= queuedAt && frequency > 0 &&
+            (double)(startedAt - queuedAt) / frequency <= MaxQueuedProbeDelaySeconds;
+    }
 
     internal static bool ShouldProbe(
         double cpuLoad, bool gameActive, long lastTimestamp, long currentTimestamp,
         long frequency, int consecutiveIncompleteProbes = 0)
     {
+        if (RustNativeCore.TrySchedulerEvidenceShouldProbe(
+                cpuLoad, gameActive, lastTimestamp, currentTimestamp, frequency,
+                consecutiveIncompleteProbes, out bool shouldProbe))
+            return shouldProbe;
         if (!IsEligible(true, cpuLoad, gameActive) ||
             currentTimestamp <= 0 || frequency <= 0)
             return false;
@@ -99,6 +112,11 @@ internal static class AiSchedulerAutoEvidenceService
 
     internal static bool SevereJitter(Evidence evidence, DateTime nowUtc)
     {
+        if (RustNativeCore.TrySchedulerEvidenceSevereJitter(
+                evidence.CapturedUtc, nowUtc, evidence.CpuSetCount, evidence.ProcessorGroups,
+                evidence.EfficiencyClasses, evidence.WakeJitterP95Ms, evidence.WakeSamples,
+                evidence.HighResolutionTimerAvailable, out bool severe))
+            return severe;
         return evidence.CapturedUtc != default &&
             nowUtc >= evidence.CapturedUtc &&
             nowUtc - evidence.CapturedUtc <= EvidenceLifetime &&
@@ -108,17 +126,31 @@ internal static class AiSchedulerAutoEvidenceService
 
     // Any failed/partial probe must not publish stale or misleading evidence.
     // Unsupported native APIs also count as incomplete and are rate-limited.
-    internal static bool HasCompleteNativeEvidence(Evidence evidence) =>
-        evidence.CapturedUtc != default && evidence.CpuSetCount > 0 &&
-        evidence.ProcessorGroups > 0 && evidence.EfficiencyClasses > 0 &&
-        evidence.HighResolutionTimerAvailable && evidence.WakeSamples == WakeSampleCount &&
-        double.IsFinite(evidence.WakeJitterP95Ms) && evidence.WakeJitterP95Ms >= 0;
+    internal static bool HasCompleteNativeEvidence(Evidence evidence)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceHasCompleteNativeEvidence(
+                evidence.CapturedUtc, evidence.CpuSetCount, evidence.ProcessorGroups,
+                evidence.EfficiencyClasses, evidence.WakeJitterP95Ms, evidence.WakeSamples,
+                evidence.HighResolutionTimerAvailable, out bool complete))
+            return complete;
+        return evidence.CapturedUtc != default && evidence.CpuSetCount > 0 &&
+            evidence.ProcessorGroups > 0 && evidence.EfficiencyClasses > 0 &&
+            evidence.HighResolutionTimerAvailable && evidence.WakeSamples == WakeSampleCount &&
+            double.IsFinite(evidence.WakeJitterP95Ms) && evidence.WakeJitterP95Ms >= 0;
+    }
 
     // B and A2 already under way always retain their original journal/rollback
     // path. Only a NEW B-phase candidate may be deferred by severe jitter.
     internal static bool ShouldDeferNewPriorityTrial(
-        bool ownedOrRestoredReference, Evidence evidence, DateTime nowUtc) =>
-        !ownedOrRestoredReference && SevereJitter(evidence, nowUtc);
+        bool ownedOrRestoredReference, Evidence evidence, DateTime nowUtc)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceShouldDeferNewPriorityTrial(
+                ownedOrRestoredReference, evidence.CapturedUtc, nowUtc, evidence.CpuSetCount,
+                evidence.ProcessorGroups, evidence.EfficiencyClasses, evidence.WakeJitterP95Ms,
+                evidence.WakeSamples, evidence.HighResolutionTimerAvailable, out bool shouldDefer))
+            return shouldDefer;
+        return !ownedOrRestoredReference && SevereJitter(evidence, nowUtc);
+    }
 
     // Fail open on unknown evidence, unsupported APIs, or a clock anomaly.
     internal static bool AllowsNewPriorityTrial(DateTime nowUtc)
@@ -283,6 +315,8 @@ internal static class AiSchedulerAutoEvidenceService
     // sustained severe jitter. Two large tail samples remain significant.
     internal static double Percentile95Sorted(IReadOnlyList<double> sorted)
     {
+        if (RustNativeCore.TrySchedulerEvidencePercentile95Sorted(sorted, out double percentile))
+            return percentile;
         if (sorted.Count == 0)
             return double.NaN;
         double index = (sorted.Count - 1) * 0.95;
@@ -295,11 +329,20 @@ internal static class AiSchedulerAutoEvidenceService
         return left + (right - left) * (index - lower);
     }
 
-    internal static bool WithinWakeProbeBudget(double elapsedMs) =>
-        double.IsFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < WakeProbeBudgetMs;
+    internal static bool WithinWakeProbeBudget(double elapsedMs)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceWithinWakeProbeBudget(elapsedMs, out bool withinBudget))
+            return withinBudget;
+        return double.IsFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < WakeProbeBudgetMs;
+    }
 
-    internal static bool HasCompleteBoundedWakeEvidence(int samples, double elapsedMs) =>
-        samples == WakeSampleCount && WithinWakeProbeBudget(elapsedMs);
+    internal static bool HasCompleteBoundedWakeEvidence(int samples, double elapsedMs)
+    {
+        if (RustNativeCore.TrySchedulerEvidenceHasCompleteBoundedWakeEvidence(
+                samples, elapsedMs, out bool complete))
+            return complete;
+        return samples == WakeSampleCount && WithinWakeProbeBudget(elapsedMs);
+    }
 
     private static (double P95Ms, int Samples, bool HighResolution) MeasureWakeLatency(
         Func<bool>? mayContinue)
