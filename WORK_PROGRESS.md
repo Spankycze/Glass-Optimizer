@@ -1,57 +1,52 @@
-## 17.108.0 - 24. 11. 2026, Dávka 105 (vydáno jako 17.107.0): Tři rozhodnutí stráže power plánu odpovídá jádro
+## 17.109.0 - 24. 11. 2026, Dávka 106 (vydáno jako 17.108.0): Read gate registrace mostu odpovídá jádro
 
-- `power_guard.rs`: komu z naplanovaných úloh patří akce `Exec` (brána, teprve
-  tato odpověď dovoluje úlohu nahradit nebo smazat;
-  `spanky_guard_exec_owned_guid_utf16` vrací i GUID vlastního strážce do 37
-  jednotek UTF-16), který řádek stavového logu stráže dokládá dokončený běh
-  (`spanky_guard_status_line_is_successful`) a zda hodnota BCD, jejímž smazáním
-  byl pověřen, v read-backu `bcdedit /enum {current}` pořád je
-  (`spanky_bcd_setting_line_present`). Portováno kvůli fail-closed hranici a
-  jednomu motoru, ne kvůli rychlosti. ABI `0x000D4200`, crate `13.26.0`.
-- Zůstává managed záměrně: rozbor XML (DTD zakázány a velikostní strop má
-  managed čtečka), okno 16 KB nad stavovým souborem, `SequenceEqual` nad
-  skriptem a text `BuildGuardScript`/`BuildCreateArguments` (produkt, ne verdikt).
-- Nález sondy: tabulka regexu `\s` a `char.IsWhiteSpace` je týž seznam jednotek
-  - `\s` ≡ `[\f\n\r\t\v\x85\p{Z}]` a `\p{Z}` zahrnuje U+2028/U+2029. Dvojí
-  tabulka v jádře splynula v jednu; sweep to byl jediný rozdíl oproti managed
-  pravidlu (4 rozdíly na U+2028), test `power_guard` to uzamýká.
-- Parita 327 838 verdiktů, 0 rozdílů: E1 36 + E1-SWEEP 131 070 (jednotka za
-  `/C`, jednotka mezi skriptem a GUID) + E1-XML 7 (produkční cesta přes XML) +
-  E2 36 + E2-SWEEP 65 535 (jednotka v razítku) + E3 84 (3 jména × 28 těl) +
-  E3-SWEEP 131 070. Export odmítl 2 (cesta mimo ASCII), wrapper 3 (NUL).
-  `PROBE_POWER_GUARD_OK` (`devtools/probe-power-guard-native.ps1`).
-- Nástrahy sondy: uzávěrka inicializátoru `List<>` je `};`, ne `];` (chyba se
-  objeví až o 20 řádků dál jako CS1001); `Add-Type` kompiluje uvnitř
-  single-quoted here-stringu, takže `\u` zůstává C# escape.
-- Vydáno: obsahový commit `f26cc6c`, brána `RELEASE_OK total=135,75s`
-  (`17.107.0 -> 17.108.0`), instalátor SHA
-  `EAECD95526D121093F61D9E9DFD1939C0176A94CC07905947FA92F05F43DEE7B` (47,00 MB)
-  na ploše, EXE `17.107.0.0`, HKLM `17.107.0`, DLL
-  `B55750CE9B7C7655457DFEE7AF749F47971CF360BB8E5083497F76DB10313F2F` /
-  802 816 B (shodná s `NATIVE_BUILD_OK` i working tree), 24+43 v bráně,
-  CoreTests 116/116 (92 cíleně), QualityTests 43/43. Varování brány
-  `RELEASE_PERFORMANCE_REGRESSION smoke-software-updater` (13 120 ms proti
-  medianu 8 474 ms) je síťový smoke, ne změna této davky. Vzhled ani UI
-  se nezměnily.
+- `HardwareTelemetryBridgeService.Snapshot.cs`: obě brány se ptaly, zda je
+  privilegovaná úloha registrována, přes `schtasks /Query /TN <název> /FO LIST`;
+  nově přes `spanky_get_task_state` (`TryVerifyTaskRegistration`), bez procesu.
+  Jedno čtení 24,75 ms versus 0,50 ms (řádově 50×; native číslo zahrnuje i
+  P-Invoke režii sondy). ABI beze změny `0x000D4200`, crate `13.26.0` - se
+  starší DLL wrapper vrátí „žádný verdikt" a nástrojová cesta zůstává.
+- Měřením nalezena chyba verdiktu: `state` porovnávalo s `0x80070490`, ale
+  `GetTask`/`DeleteTask` odpoví na neregistrované jméno `0x80070002` (úlohy jsou
+  XML soubory) a `GetFolder` týmž kódem na neexistující složku. Verdikt
+  „neexistuje" tedy nikdy nevznikl a `delete` nesložil „už odstraněno" do 0.
+  `tasks::is_absence` nyní pokrývá `0x80070002`, `0x80070490`, `0x80041325`;
+  odepřený přístup a nečitelná vlastnost zůstávají `-1`, aby brána nemohla
+  vyvodit absenci z neúspěšného čtení.
+- Parita `PROBE_TASK_LIFECYCLE_OK` (`devtools/probe-task-lifecycle-native.ps1`,
+  elevated - produkční gate běží jen se stejnými právy): 37 jmen, 0 rozdílů,
+  23× registrováno, 8× absence, 3× bez verdiktu (prázdné, bílé, 300 znaků -
+  tam se tool path spouští dál). `BRIDGE_READ toolExit=0 nativeFlags=3`.
+- Zůstává nástrojové, zdůvodněno: `/Create` (RegisterTask odmítá SYSTEM subjekt
+  psaný ne-SYSTEM procesem, změřeno `0x80041318`), `/End` a `/Run` (mutace bez
+  exportu, paritu by dal jen stop/start živé SYSTEM úlohy).
+- Nástrahy: `DllImport` bez `CharSet.Unicode` marshaluje ANSI → jádro čte smeti →
+  `-1` pro všechna jména, což vypadá jako selhání jádra; `[void] Cmdlet` je
+  parse error, `Stopwatch::new()` neběží (StartNew); elevated `Start-Process`
+  s `-Verb RunAs` nelze kombinovat s `-RedirectStandardOutput`; pod elevated
+  context se `WindowsApps\pwsh` alias nerozřeší - hostit sondu v `powershell.exe`.
+- Vydáno: obsahový commit `f19ac69`, brána `RELEASE_OK total=135,94s`
+  (`17.108.0 -> 17.109.0`), instalátor SHA
+  `8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65` (47,00 MB),
+  EXE `17.108.0.0`, HKLM `17.108.0`, DLL
+  `7A3BEDE4E7897520DB83556607737E48222A0016F5C24A39E4E0E14B4A11042E` /
+  802 816 B, CoreTests 116/116 (24 v bráně + 92 cíleně), QualityTests 43/43.
+  Živý `hardware.log` po instalaci: 0 chyb, 0 „requires task verification".
+  Vzhled ani UI se nezměnily.
 
-## Dávka 103 (17.106.0 - vydáno jako 17.105.0, obsahový commit `c6120cd`): Tři tabulky tierů zásahu
-
-- Předpony cest úloh (7+7), jména služeb (25+20, `CDPUserSvc_f4a2`) a sekce
-  automatického enginu (4 + Explorer + `ai.`) odpovídá `safety_tiers.rs`
-  čtyřmi exporty. Čísla úrovní shodná s `TaskSafetyLevel`/`ServiceSafetyLevel`;
-  `-1` = „žádný verdikt". Parita 540 verdiktů, 0 rozdílů; 498 vzalo jádro,
-  7 padlo na strop. Jádro poprvé nad U+007F neodmítá, ale odpovídá (sweep
-  65 408 BMP jednotek proti 26 jehlám: `ascii_fold_would_mislead=0`; jediná
-  jednotka s ASCII invariantním velkým písmenem je `017F->S`). Brána
-  `RELEASE_OK total=128,54s`, instalátor SHA `97F3548A…24FFD8` (46,99 MB),
-  EXE i RuntimeHost `17.105.0.0`, HKLM `17.105.0`, DLL
-  `844E1BB8…CD199D9D` / 785 920 B, 24+43 v bráně, CoreTests 116/116.
-
-## Dávky 72-104 (17.76.0-17.106.0) – zkráceně
+## Dávky 72-105 (17.76.0-17.107.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Memory.
 
-- 105 / 17.107.0: tři brány stráže power plánu (`power_guard.rs`), výše.
+- 105 / 17.107.0 (`f26cc6c`): tři brány stráže power plánu (`power_guard.rs`) -
+  komu patří akce `Exec`, který řádek stavového logu dokládá dokončený běh, a
+  zda hodnota BCD v read-backu `bcdedit /enum {current}` pořád je. Parita
+  327 838 verdiktů, 0 rozdílů. Nález: `\s` ≡ `char.IsWhiteSpace` (oba zahrnují
+  U+2028/U+2029), dvě tabulky v jádře splynuly.
+- 103 / 17.105.0 (`c6120cd`): předpony cest úloh, jména služeb a sekce enginu
+  v `safety_tiers.rs` (4 exporty, parita 540 verdiktů). Jádro poprvé nad
+  U+007F neodmítá, ale odpovídá; jediná ASCII invariantní velká písmena
+  mimo ASCII je `017F->S`.
 - 104 / 17.106.0 (`3a5730f`): čtyři strážci argumentů privilegovaného
   spouštěče (`name_rules.rs`, `release_guard.rs`, `launcher_names.rs`),
   524 371 verdiktů bez rozdílu. Nový princip: prázdná jehla nic neodpovídá.

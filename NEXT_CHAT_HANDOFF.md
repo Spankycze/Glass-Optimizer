@@ -2,62 +2,65 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.108.0`, VerifiedRelease `17.107.0`, Installed `17.107.0.0` – tři
+- Source `17.109.0`, VerifiedRelease `17.108.0`, Installed `17.108.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 105 vydána jako 17.107.0: obsahový commit `f26cc6c`, brána
-  `RELEASE_OK total=135,75s` (`VERSION_BUMP_OK 17.107.0 -> 17.108.0`),
+- Dávka 106 vydána jako 17.108.0: obsahový commit `f19ac69`, brána
+  `RELEASE_OK total=135,94s` (`VERSION_BUMP_OK 17.108.0 -> 17.109.0`),
   CoreTests 116/116 (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor
-  SHA `EAECD95526D121093F61D9E9DFD1939C0176A94CC07905947FA92F05F43DEE7B`
-  (47,00 MB, DesktopInstallerCount 1). Instalace `--silent-install` přes UAC,
-  ověřeno z živého systému: EXE `17.107.0.0`, HKLM `17.107.0`, DLL
-  `B55750CE9B7C7655457DFEE7AF749F47971CF360BB8E5083497F76DB10313F2F` /
-  802 816 B – shodná s `NATIVE_BUILD_OK` i s working tree.
+  SHA `8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65`
+  (47,00 MB). Instalace `--silent-install` přes UAC, exit 0, ověřeno z živého
+  systému: EXE `17.108.0.0`, HKLM `SpankyhoOptimizer` `17.108.0`, DLL
+  `7A3BEDE4E7897520DB83556607737E48222A0016F5C24A39E4E0E14B4A11042E` /
+  802 816 B – shodná s `NATIVE_BUILD_OK`, working tree i instalací.
+  Živý `hardware.log` po instalaci: 0 chyb, 0 „requires task verification".
 - Crate `13.26.0`, Runtime ABI `0x000D4200`, `PowerGuardGatesAbi` `0x000D4200`,
   `SafetyTiersAbi` `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`,
   `RuntimePolicyAbi` `0x000D1900`.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
-## Co dávka 105 udělala
+## Co dávka 106 udělala
 
-- Tři rozhodnutí stráže power plánu odpovídá jádro, protože každé z nich je
-  brána: komu z naplanovaných úloh patří akce `Exec` (teprve tato odpověď
-  dovoluje cizí úlohu nahradit nebo smazat – `name_rules` nesmí rozhodovat
-  dvakrát), který řádek vlastního stavového logu dokládá dokončený běh
-  (půlka záznamu nesmí číst jako úspěch) a zda hodnota BCD, jejímž smazáním
-  byl nástroj pověřen, v read-backu `bcdedit /enum {current}` pořád je
-  (omyl hlásí dokončenou opravu, která nechala override platform clock).
-- Exporty `spanky_guard_exec_owned_guid_utf16` (verdikt + GUID do 37 jednotek
-  UTF-16), `spanky_guard_status_line_is_successful`,
-  `spanky_bcd_setting_line_present`; verdikt 1/0/-1, `-1` = „žádný verdikt" a
-  volající si ponechává managed pravidlo byte za bytem.
-- Parita 327 838 verdiktů, 0 rozdílů (`devtools/probe-power-guard-native.ps1`,
-  `PROBE_POWER_GUARD_OK`): E1 36 + E1-SWEEP 131 070 + E1-XML 7 + E2 36 +
-  E2-SWEEP 65 535 + E3 84 + E3-SWEEP 131 070. Export odmítl 2 (cesta skriptu
-  mimo ASCII), wrapper 3 (NUL), 1 vstup s NUL zůstal na managed pravidle.
-- Zůstává managed s důvodem: rozbor XML dokumentu úlohy (zakázané DTD a
-  velikostní strop má managed čtečka), okno 16 KB nad stavovým souborem,
-  `SequenceEqual` nad skriptem a text `BuildGuardScript` /
-  `BuildCreateArguments` – produkt, ne verdikt.
-- Není to zrychlení: 2000 volání trvalo oracle 1 ms, export 4 ms, wrapper 2 ms;
-  přínos je jediná fail-closed hranice.
+- Ověření registrace mostu hardwarové telemetrie (`HardwareTelemetryBridge`
+  task) odpovídá jádro: obě brány ptát se `schtasks /Query /TN <název> /FO
+  LIST` nahrazeny `spanky_get_task_state` přes
+  `TryVerifyTaskRegistration(TaskName, out detail)`. Bez procesu, se
+  zachovanými predikáty `ShouldReplaceVerifiedTask` / `ShouldStartVerifiedTask`
+  a s původním textem logu na fallbacku.
+- Měřením vyšlo najevo, že verdikt „neexistuje" v jádře nikdy neexistoval:
+  `state` porovnávalo `0x80070490`, ale scheduler odpoví `0x80070002` (úlohy
+  jsou XML soubory v úložišti) a `GetFolder` týmž kódem na neexistující složku.
+  `tasks::is_absence` pokrývá i `0x80041325`; odepřený přístup a nečitelná
+  vlastnost zůstávají `-1`, aby brána nemohla vyvodit absenci z neúspěšného
+  čtení. Druhý důsledek: `delete` dosud nesložil „už odstraněno" do `0`.
+- Parita `PROBE_TASK_LIFECYCLE_OK` (`devtools/probe-task-lifecycle-native.ps1`,
+  elevated): 37 jmen, 0 rozdílů, 23× registrováno, 8× absence, 3× záměrně bez
+  verdiktu. Čas `devtools/probe-task-read-timing-native.ps1`: 24,75 ms proti
+  0,50 ms na čtení.
+- Zůstává nástrojové s důvodem: `/Create` (RegisterTask odmítá SYSTEM subjekt
+  psaný ne-SYSTEM procesem, změřeno `0x80041318`), `/End` a `/Run` (mutace bez
+  exportu, paritu by dal jen stop/start živé SYSTEM úlohy).
 
 ## Další krok
 
-1. Dávka 106: na rozhodovací straně zbývá proměřit, které z dotazů, které
-   dnes váží spuštění nástroje, jdou zavřít bez procesu (inventura
-   `ProcessRunner` z davky 85), a které jsou mutace nástrojem – ty zůstávají.
-2. Zákon portu (dávky 92/93/94/98-105): textové pravidlo nad stringem, který
+1. Dávka 107: na rozhodovací straně zbývá proměřit, které z dotazů, které dnes
+   váží spuštění nástroje, jdou zavřít bez procesu (inventura `ProcessRunner`
+   z davky 85); mutace nástrojem zůstávají. Hotové a vyloučené měřením:
+   `ParseEightDotThreeVerdict` (verdikt z textu, ne brána mutace),
+   `ModuleVersion` z `.psd1` (dávka 93), `netsh int tcp show global` (text je
+   produkt), `WindowsModernizerService` `/Create /TR /SC ONLOGON /DELAY`
+   (jiný tvar definice).
+2. Zákon portu (dávky 92/93/94/98-106): textové pravidlo nad stringem, který
    už volající drží, se neportuje pro čas – portable je to, co odstraní
    spuštění procesu, nebo to, co musí být na hranici fail-closed.
-3. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
-   bezpečnostní brána (`winget`, `dism`, `sfc`, `pnputil`, `bcdedit`, `tar -tf`,
-   `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
+3. Na mutační straně: zbývající nástroje jsou produkt nebo bezpečnostní brána
+   (`winget`, `dism`, `sfc`, `pnputil`, `bcdedit`, `tar -tf`, `whoami /groups`);
+   registry mutace zůstávají na trvanlivém zápisu.
 4. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-5. Pokrytí (dotaz „co není v Rustu", přeříkáno po davce 105): C# 163 469 ř.,
-   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 734; Rust 32 348 ř.
-   v 52 souborech a 382 `#[no_mangle]` exportů (379 + 3 nové, všech 382 jmen
-   jedinečných).
+5. Pokrytí (dotaz „co není v Rustu", přepočteno po davce 106): C# 169 415 ř.,
+   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 750; Rust 32 381 ř.
+   v 52 souborech a 382 `#[no_mangle]` exportů (všech 382 jmen jedinečných,
+   bez nového exportu - dávka 106 opravovala verdikt už vydaného).
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →
@@ -90,6 +93,9 @@ Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
   uzavírej `};` (špatně `];` se projeví až CS1001 o dvacet řádků dál);
   `DllImport` cíl musí být double-quoted C# literál (single quotes = CS1012),
   escape cesty `\\`; Rust-style `\\u{00B9}` v C# nefunguje, piš `\\u00B9`.
+- `DllImport` na task/scheduler exporty musí mít `CharSet = CharSet.Unicode`
+  (jako `RustNativeCore`); bez něj se řetězec marshaluje ANSI, jádro čte smeti
+  a vrátí `-1` pro každé jméno – vypadá to jako selhání jádra, ne sondy.
 - `cargo fmt` přes celý crate zanechá formátovací šum v otherwise nedotčených
   souborech – vracet na HEAD blob (`git cat-file blob HEAD:<path>`), a po
   jakékoli EOL úpravě kontrolovat `git diff --numstat` (lib.rs byl CRLF).
