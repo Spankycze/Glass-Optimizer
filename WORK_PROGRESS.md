@@ -1,4 +1,4 @@
-## 17.106.0 - 24. 11. 2026, Dávka 104: Čtyři strážci argumentů privilegovaného spouštěče odpovídá jádro
+## 17.107.0 - 24. 11. 2026, Dávka 104 (vydáno jako 17.106.0): Čtyři strážci argumentů privilegovaného spouštěče odpovídá jádro
 
 - Instance ID zařízení před `pnputil /remove-device` (`name_rules.rs`,
   `spanky_device_instance_id_is_bus_enumeration`), ověřitelnost manifestu
@@ -21,6 +21,13 @@
   hranice, 1 100 000 znaků = export -1), EXOSTENZA 9. `PROBE_ARGUMENT_GUARDS_OK`
   (`devtools/probe-argument-guards-native.ps1`). Nástraha sonda: tvary `"_SB"`
   mají 3 znaky, smyčka musí brát `shape.Length`, ne 4.
+- Vydáno: obsahový commit `3a5730f`, brána `RELEASE_OK total=140,18s`
+  (`17.106.0 -> 17.107.0`), instalátor SHA
+  `7ACB86DC8847C10B46E9DB80F11A94E715D825D37BC5118146B01004670550CB` (47,00 MB)
+  na ploše, EXE i RuntimeHost `17.106.0.0`, HKLM `17.106.0`, DLL
+  `289946E3D7A7ED690898FEC0D146E7DC3286A2CF36B9FC2CF723CAE99B092BF2` /
+  794 112 B (shodná s `NATIVE_BUILD_OK` i working tree), 24+43 v bráně,
+  CoreTests 116/116, QualityTests 43/43. Vzhled ani UI se nezměnily.
 
 ## Dávka 103 (17.106.0 - vydáno jako 17.105.0, obsahový commit `c6120cd`): Tři tabulky tierů zásahu
 
