@@ -1,13 +1,20 @@
 # NEXT_CHAT_HANDOFF
 
-## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026)
+## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.107.0`, VerifiedRelease `17.106.0`, Installed `17.106.0.0` – tři
+- Source `17.108.0`, VerifiedRelease `17.107.0`, Installed `17.107.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 105 připravena, brána ještě neběžela: `power_guard.rs`, ABI
-  `0x000D4200`, crate `13.26.0`, DLL
-  `B55750CE9B7C7655457DFEE7AF749F47971CF360BB8E5083497F76DB10313F2F` / 784 KB
-  (working tree, dosud nezveřejněno).
+- Dávka 105 vydána jako 17.107.0: obsahový commit `f26cc6c`, brána
+  `RELEASE_OK total=135,75s` (`VERSION_BUMP_OK 17.107.0 -> 17.108.0`),
+  CoreTests 116/116 (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor
+  SHA `EAECD95526D121093F61D9E9DFD1939C0176A94CC07905947FA92F05F43DEE7B`
+  (47,00 MB, DesktopInstallerCount 1). Instalace `--silent-install` přes UAC,
+  ověřeno z živého systému: EXE `17.107.0.0`, HKLM `17.107.0`, DLL
+  `B55750CE9B7C7655457DFEE7AF749F47971CF360BB8E5083497F76DB10313F2F` /
+  802 816 B – shodná s `NATIVE_BUILD_OK` i s working tree.
+- Crate `13.26.0`, Runtime ABI `0x000D4200`, `PowerGuardGatesAbi` `0x000D4200`,
+  `SafetyTiersAbi` `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`,
+  `RuntimePolicyAbi` `0x000D1900`.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
 ## Co dávka 105 udělala
@@ -36,10 +43,9 @@
 
 ## Další krok
 
-1. Doplnit blok `## 17.107.0` do CHANGELOGu **před** bránou (už připraven),
-   pak `build-release.ps1` pod `pwsh` 7, `--silent-install` přes UAC, ověřit
-   EXE/HKLM/DLL, přepsat řádek 1 WORK_PROGRESS na nové Source číslo, record
-   commit.
+1. Dávka 106: na rozhodovací straně zbývá proměřit, které z dotazů, které
+   dnes váží spuštění nástroje, jdou zavřít bez procesu (inventura
+   `ProcessRunner` z davky 85), a které jsou mutace nástrojem – ty zůstávají.
 2. Zákon portu (dávky 92/93/94/98-105): textové pravidlo nad stringem, který
    už volající drží, se neportuje pro čas – portable je to, co odstraní
    spuštění procesu, nebo to, co musí být na hranici fail-closed.

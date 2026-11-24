@@ -1,4 +1,4 @@
-## 17.107.0 - 24. 11. 2026, Dávka 105: Tři rozhodnutí stráže power plánu odpovídá jádro
+## 17.108.0 - 24. 11. 2026, Dávka 105 (vydáno jako 17.107.0): Tři rozhodnutí stráže power plánu odpovídá jádro
 
 - `power_guard.rs`: komu z naplanovaných úloh patří akce `Exec` (brána, teprve
   tato odpověď dovoluje úlohu nahradit nebo smazat;
@@ -23,6 +23,16 @@
 - Nástrahy sondy: uzávěrka inicializátoru `List<>` je `};`, ne `];` (chyba se
   objeví až o 20 řádků dál jako CS1001); `Add-Type` kompiluje uvnitř
   single-quoted here-stringu, takže `\u` zůstává C# escape.
+- Vydáno: obsahový commit `f26cc6c`, brána `RELEASE_OK total=135,75s`
+  (`17.107.0 -> 17.108.0`), instalátor SHA
+  `EAECD95526D121093F61D9E9DFD1939C0176A94CC07905947FA92F05F43DEE7B` (47,00 MB)
+  na ploše, EXE `17.107.0.0`, HKLM `17.107.0`, DLL
+  `B55750CE9B7C7655457DFEE7AF749F47971CF360BB8E5083497F76DB10313F2F` /
+  802 816 B (shodná s `NATIVE_BUILD_OK` i working tree), 24+43 v bráně,
+  CoreTests 116/116 (92 cíleně), QualityTests 43/43. Varování brány
+  `RELEASE_PERFORMANCE_REGRESSION smoke-software-updater` (13 120 ms proti
+  medianu 8 474 ms) je síťový smoke, ne změna této davky. Vzhled ani UI
+  se nezměnily.
 
 ## Dávka 103 (17.106.0 - vydáno jako 17.105.0, obsahový commit `c6120cd`): Tři tabulky tierů zásahu
 
