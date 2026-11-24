@@ -269,17 +269,51 @@ public static partial class WindowsDefaultGuardService
         return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "(nezjištěno)";
     }
 
-    private static bool RestoresByRemovingValue(Rule rule) =>
-        rule.GroupId is "app-shutdown" or "gpu-tdr" or "fullscreen" ||
-        rule.Name == "SvcHostSplitThresholdInKB";
+    private static bool RestoresByRemovingValue(Rule rule)
+    {
+        if (RustNativeCore.TryReadDefaultGuardRestoresByRemoving(rule.Name, out bool native))
+            return native;
 
-    private static bool IsExpectedKind(Rule rule, RegistryValueKind kind) =>
-        rule.GroupId is "app-shutdown" or "service-shutdown"
+        return rule.GroupId is "app-shutdown" or "gpu-tdr" or "fullscreen" ||
+            rule.Name == "SvcHostSplitThresholdInKB";
+    }
+
+    private static bool IsExpectedKind(Rule rule, RegistryValueKind kind)
+    {
+        if (RustNativeCore.TryReadDefaultGuardExpectedKind(rule.Name, out int native))
+            return (int)kind == native;
+
+        return rule.GroupId is "app-shutdown" or "service-shutdown"
             ? kind == RegistryValueKind.String
             : kind == RegistryValueKind.DWord;
+    }
 
+    // The core carries the same table; it only answers for a value the managed
+    // rule could have matched on, so a byte array or a number rendered with
+    // leading spaces stays a managed decision instead of being re-read here.
     private static bool ShouldRestore(Rule rule, object? raw, RegistryValueKind? kind)
     {
+        // Across the boundary travels a rendered value and a kind number, never
+        // the CLR type, so text "-1" filed under a DWORD kind would look exactly
+        // like the integer -1 that `SvcHostSplitThresholdInKB` restores on. Only
+        // a pair the registry itself can hand back - an absent value, or text
+        // whose kind claims text, or a number whose kind claims a number - may cross.
+        bool typed = raw is null
+            || raw is string && kind == RegistryValueKind.String
+            || raw is int && kind == RegistryValueKind.DWord;
+        if (typed && RustNativeCore.TryReadDefaultGuardShouldRestore(
+                rule.Name,
+                kind.HasValue ? (int)kind.Value : -1,
+                raw switch
+                {
+                    null => null,
+                    string observed => observed,
+                    int number => number.ToString(CultureInfo.InvariantCulture),
+                    _ => null
+                },
+                out bool native))
+            return native;
+
         if (raw == null || kind == null || !IsExpectedKind(rule, kind.Value)) return false;
         // Only remove overrides whose registry type is understood and recoverable.
         // Corrupt/unexpected value types are reported as unverified, NEVER deleted.

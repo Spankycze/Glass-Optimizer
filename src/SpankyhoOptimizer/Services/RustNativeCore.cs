@@ -558,6 +558,19 @@ public static partial class RustNativeCore
     private static extern int spanky_privileged_arguments_allowed(
         string executable, string arguments);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_default_guard_expected_kind(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_default_guard_restores_by_removing(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_default_guard_needs_administrator(string group);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_default_guard_should_restore(
+        string name, int kind, string? value);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6501,6 +6514,62 @@ public static partial class RustNativeCore
             int verdict = spanky_privileged_arguments_allowed(executable, arguments);
             if (verdict < 0) return false;
             allowed = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // The Default Guard table decides whether a documented registry override is
+    // bad enough to revert, whether reverting deletes the value, and whether the
+    // group needs an administrator. Each answer gates a machine registry write
+    // or an elevated repair request, so the core answers when it is certain and
+    // declines a rule name it does not carry or a number that is not the
+    // canonical decimal a REG_DWORD is rendered as; the managed rule decides
+    // those, exactly as it did before the table moved.
+    private const uint DefaultGuardAbi = 0x000D3C00;
+
+    internal static bool TryReadDefaultGuardRestoresByRemoving(string? name, out bool removes)
+        => ReadToolVerdict(DefaultGuardAbi, name, spanky_default_guard_restores_by_removing, out removes);
+
+    internal static bool TryReadDefaultGuardNeedsAdministrator(string? group, out bool elevated)
+        => ReadToolVerdict(DefaultGuardAbi, group, spanky_default_guard_needs_administrator, out elevated);
+
+    internal static bool TryReadDefaultGuardExpectedKind(string? name, out int kind)
+    {
+        kind = -1;
+        if (!IsAvailable || Version < DefaultGuardAbi || name is null || name.Contains('\0'))
+            return false;
+        try
+        {
+            int answer = spanky_default_guard_expected_kind(name);
+            if (answer < 0) return false;
+            kind = answer;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // A null `value` here is a real observation - the guarded value is absent -
+    // so it is marshalled as a null pointer rather than filtered out.
+    internal static bool TryReadDefaultGuardShouldRestore(
+        string? name,
+        int kind,
+        string? value,
+        out bool restore)
+    {
+        restore = false;
+        if (!IsAvailable || Version < DefaultGuardAbi || name is null || name.Contains('\0')
+            || (value is not null && value.Contains('\0')))
+            return false;
+        try
+        {
+            int verdict = spanky_default_guard_should_restore(name, kind, value);
+            if (verdict < 0) return false;
+            restore = verdict != 0;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }

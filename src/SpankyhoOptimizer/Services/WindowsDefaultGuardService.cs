@@ -99,8 +99,13 @@ public static partial class WindowsDefaultGuardService
         catch { return false; }
     }
 
-    public static bool NeedsAdministrator(string groupId) =>
-        Rules.Any(rule => rule.GroupId == groupId && rule.Hive == RegistryHive.LocalMachine);
+    public static bool NeedsAdministrator(string groupId)
+    {
+        if (RustNativeCore.TryReadDefaultGuardNeedsAdministrator(groupId, out bool native))
+            return native;
+
+        return Rules.Any(rule => rule.GroupId == groupId && rule.Hive == RegistryHive.LocalMachine);
+    }
 
     // All approvals are false for new installations. App user must choose EACH group.
     public static bool IsApproved(string groupId)

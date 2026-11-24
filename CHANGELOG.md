@@ -1,5 +1,36 @@
 # Changelog
 
+## 17.101.0
+
+- Rozhodovací tabulka Default Guardu je data v jádře. `WindowsDefaultGuardService`
+  je jediné místo, které řekne, že nalezená hodnota je odchylka od výchozího
+  stavu Windows; její verdikt pouští buď smazání, nebo přepsat hodnoty pod HKLM
+  a určuje, které skupiny smí worker vzít s právy správce. Nově
+  `default_guard.rs` (11 pravidel, 8 skupin) se čtyřmi dotazy:
+  `spanky_default_guard_expected_kind`, `..._restores_by_removing`,
+  `..._needs_administrator` a `..._should_restore`.
+- Parita se počítá nad maticí, ne nad vzorkem: 11 pravidel × 9 druhů hodnoty ×
+  44 tvarů hodnoty = 4 356 verdiktů s 0 rozdíly (346 vrátit, 3 978 nechat, 32
+  výjimek, které vyhodila i stará cesta), k tomu 88 buněk druhu hodnoty, 11
+  dotazů na mazání (6 maže hodnotou) a 13 dotazů na skupinu (5 vyžaduje
+  správce). Lokální kopie tabulky se pole po pole srovnala s tabulkou produkční,
+  takže port převzal právě ta data, která aplikace gerçekten drží.
+- Jádro odpovědělo 624× a pětkrát se verdiktu záměrně vyhnulo – u skupiny,
+  která v tabulce není – takže managed fallback zůstal po portu dosažitelný a
+  změřený, ne jen zachovaný.
+- Přes hranici putuje vykreslený text a číslo druhu, nikdy CLR typ. Text "-1"
+  pod druhem DWORD by v jádře vypadal jako celočíselná -1, na niž se
+  `SvcHostSplitThresholdInKB` vrací; je to jediná dvojice, kde by jádro
+  odpovědělo jinak. Produkční předměstí proto pouští jen dvojice, které může
+  registru davvero vyrobit – absenci, text pod STRING a číslo pod DWORD. Osm
+  takových dvojic sonda řeší zvlášť a všech osm odpoví jako před portem.
+- Měřeno: 0,102 µs na managed verdikt proti 0,104 µs na jeden dotaz jádra.
+  Sonda kladla jádru tři dotazy na řádek, proto celek vyšel 0,33× – žádné
+  zrychlení, portuje se fail-closed hranice před strojovým zápisem.
+- Crate `13.20.0`, ABI `0x000D3C00`, `Spanky.NativeCore.dll`
+  `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` / 767 488 B.
+  Žádná změna ve vzhledu ani v UI.
+
 ## 17.100.0
 
 - Brána privilegovaného spouštění odpovídá v jádře. `PrivilegedProcessRunner`

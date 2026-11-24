@@ -18,6 +18,7 @@ mod authenticode;
 mod changelog;
 mod cim_read;
 mod clixml;
+mod default_guard;
 mod dir_walk;
 mod dns_upstream;
 mod event_log;
@@ -1321,7 +1322,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3B00
+    0x000D3C00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7527,6 +7528,71 @@ pub unsafe extern "C" fn spanky_privileged_arguments_allowed(
         return -1;
     };
     verdict(privileged_gate::arguments_allowed(&executable, &arguments))
+}
+
+/// Answers `WindowsDefaultGuardService.IsExpectedKind`: the registry value kind
+/// a guarded name is understood as, or `-1` for a name outside the table.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_default_guard_expected_kind(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    default_guard::expected_kind(&name).unwrap_or(-1)
+}
+
+/// Answers `RestoresByRemovingValue`: `1` when the restore deletes the value so
+/// Windows restores its own default, `0` when it writes a number back.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_default_guard_restores_by_removing(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(default_guard::restores_by_removing(&name))
+}
+
+/// Answers `NeedsAdministrator` for a guard group identifier.
+///
+/// # Safety
+/// `group` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_default_guard_needs_administrator(group: *const u16) -> i32 {
+    let Some(group) = read_bounded_utf16_units(group, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(default_guard::needs_administrator(&group))
+}
+
+/// Answers `ShouldRestore`. `kind` is the registry value kind, or `-1` when the
+/// caller has no kind; `value` is the invariant-culture text of the observed
+/// value, and a null pointer is an absent value rather than an unreadable one.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16, and `value` must be
+/// null or point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_default_guard_should_restore(
+    name: *const u16,
+    kind: i32,
+    value: *const u16,
+) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let text = if value.is_null() {
+        None
+    } else {
+        match read_bounded_utf16_units(value, TOOL_OUTPUT_LIMIT) {
+            Some(units) => Some(units),
+            None => return -1,
+        }
+    };
+    verdict(default_guard::should_restore(&name, kind, text.as_deref()))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the
