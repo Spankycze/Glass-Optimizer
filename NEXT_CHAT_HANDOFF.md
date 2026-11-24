@@ -2,62 +2,70 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.102.0`, VerifiedRelease `17.101.0`, Installed `17.101.0.0` – tři
+- Source `17.103.0`, VerifiedRelease `17.102.0`, Installed `17.102.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 99 vydána jako 17.101.0: obsahový commit `5feb0a7`, brána
-  `RELEASE_OK total=133,12s` (bez varování, `RELEASE_HOST_PUBLISH_MS 831`),
-  CoreTests 116/116, QualityTests 43/43, instalátor SHA
-  `F8D72F5508D67E5D332FB8FD98907DB06D766072748B71BFC8285D19E8C38D14` /
-  49 267 670 B, `INSTALLER_EXIT 0`, EXE `17.101.0.0`
-  (product `17.101.0+5feb0a7`), HKLM `17.101.0`, DesktopInstallerCount 1.
-  V install adresáři nejsou `RuntimeHosts` (adresáře jen `Assets`, `cs-CZ`,
-  `en-us`, `Microsoft.UI.Xaml`, `Resources`), verze se proto ověřuje z EXE.
-- DLL `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` /
-  767 488 B – strict rebuild brány ji reprodukoval přesně (`NATIVE_BUILD_OK`),
-  Crate `13.20.0`, Runtime ABI `0x000D3C00`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 100 vydána jako 17.102.0: obsahový commit `8e1f680`, brána
+  `RELEASE_OK total=134,87s` (`RELEASE_END_TO_END 198,58s`,
+  `VERSION_BUMP_OK 17.102.0 -> 17.103.0`), CoreTests 24 v bráně + 92 cíleně
+  = 116/116, QualityTests 43/43, instalátor SHA
+  `D5C314004E34205B690139CFF02CB4A37F52B291DDEB8D7164A2DC56E3394AA3` /
+  49 275 862 B (souběžně ověřen na Desktopu, DesktopInstallerCount 1).
+  Instalace běžela `--silent-install` přes UAC; pod `-Verb RunAs` není exit kód
+  k dispozici, proto se ověřuje výstupem: EXE `17.102.0.0`, HKLM `17.102.0`,
+  DLL `BAB8719622CC1F0E10D6655E281D67CBFF332B6CD0509E3DC59A3C6E1E84F418` /
+  772 608 B – v adresáři instalace shodná s `NATIVE_BUILD_OK` brány.
+- Crate `13.21.0`, Runtime ABI `0x000D3D00`, `WorkerActionTablesAbi`
+  `0x000D3D00`, `RuntimePolicyAbi` `0x000D1900`.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
-## Co dávka 99 udělala
+## Co dávka 100 udělala
 
-- `WindowsDefaultGuardService` je jediné místo, které řekne, že hodnota
-  registru je odchylka od výchozího stavu Windows; verdikt pouští smazání či
-  přepis pod HKLM a vymezuje, které skupiny smí worker vzít s právy správce.
-  Tabulka 11 pravidel a 8 skupin nyní žije v `default_guard.rs` (12 testů) a
-  managed zůstává beze změny jako fallback za `-1`.
-- Parita nad maticí, ne nad vzorkem: 4 356 verdiktů (11 × 9 druhů × 44 tvarů
-  hodnoty) s 0 rozdíly, 346 vrátit / 3 978 nechat / 32 výjimek, které
-  vyhodila i stará cesta; 88 buněk druhu, 11 dotazů na mazání, 13 dotazů na
-  skupinu. Sonda srovnává i svou kopii tabulky z produkční pole po poli.
-  `devtools/probe-default-guard-table-native.ps1`.
-- Zjištění, které sonda vynutilo: přes hranici leze vykreslený text a číslo
-  druhu, nikdy CLR typ. Text `-1` pod druhem DWORD by v jádře vypadal jako
-  celočíselná `-1`, na niž se `SvcHostSplitThresholdInKB` vrací. Produkční
-  předměstí proto pouští jen dvojice, které registru skutečně vyrobí, a osm
-  hazardních dvojic odpovídá jako před portem.
-- Není to zrychlení: 0,102 µs managed proti 0,104 µs na jeden dotaz jádra,
-  celek 0,33× protože sonda kladla tři dotazy na řádek. Tvrdíme pokrytí.
-- Dávka 98 (17.100.0, `a2a57f7`): brána privileged spouštění v jádře, parita
-  86/86, 0,64×. Nález mimo port: reset na DHCP (`source=dhcp`) smlouva zamítá.
+- Tři klasifikační seznamy jsou data v jádře: `PrivilegedActions` (33 akcí jen
+  s právy správce), `HandledActions` (37 akcí, které host dispatchuje) a
+  `CriticalServiceDenylist` + `CriticalServiceFragments` (38 identit + 16
+  podřetězců). Nové `worker_actions.rs` a `critical_service.rs`, každý se čtyřmi
+  testy, a tři exporty; managed pravidla zůstala nedotčená jako fallback za `-1`
+  v `WorkerPrivilegePolicy.RequiresElevation`, `WorkerHostService.IsHandledAction`
+  a `AiSystemResourceManagerService.IsCriticalService`.
+- Parita nad korporusem jmen: 583 verdiktů zodpovězených jádrem
+  (ELEVATION 189 / HANDLED 226 / CRITICAL 168), 0 rozdílů, 6 odmítnutí. Aba se
+  obousměrně porovnala s produkcí (33/37/38/16, 0 rozdílů) a 33/33
+  privilegovaných akcí je zároveň dispatchovaných.
+  Sonda `devtools/probe-worker-actions-native.ps1`.
+- Poučení z měření (koriguje domněnku návrhu): `OrdinalIgnoreCase` nad U+007F
+  neskládá aritmeticky a na tomto runtime **nesloží** `ſ`→`S` ani `ı`→`I`
+  (`ascii_fold_would_mislead=0`). Skutečné rozlišení je ve dvou větvích
+  `IsCriticalService`: větev s `ToLowerInvariant` rozloží U+212A na ASCII `k` a
+  jméno `DIS`+U+212A je pro ni `disk` čili kritické, kdežto ignore-case větev ho
+  jako kritické nevidí (`managed_branches_disagree=1`). Jádro si mezi větvemi
+  nevybírá, proto odpovídá jen čistě ASCII.
+- Další hazardy prokázané: text s vnitřní nulou předměstí zamítne 4/4 a syrový
+  export by u 2 usekl jméno na `sfc` / `service-set` (stráž je účelná); null
+  pointer je `-1` u všech tří dotazů; čtecí strop 1 048 575 platí přesně na
+  hranici a jméno za stropem stále dostane managed verdikt.
+- Není to zrychlení: 382 lookupů managed 0,027 ms proti jádru 2,105 ms
+  (~5,5 µs na dotaz), port rozhodnutí přesunul, nezrychlil.
+- Dávka 99 (17.101.0, `5feb0a7`): rozhodovací tabulka Default Guardu v jádře,
+  4 356 verdiktů, 0 rozdílů.
 - Vzhled ani UI se nezměnily.
 
 ## Další krok
 
-1. Dávka 100: zbývající fail-closed hranice ve stejné třídě – kandidátem je
-   klasifikace akcí (`PrivilegedActions` / `HandledActions`), která rozhoduje,
-   zda akce potřebuje elevaci; srovnatelně jako dávky 98 a 99 se měří, ne
-   odhaduje, a portuje se jen to, co má lezet za hranicí.
-2. Zákon portu (dávky 92/93/94/98/99): textové pravidlo nad stringem, který už
-   volající drží, se neportuje pro čas – portable je to, co odstraní spuštění
-   procesu, nebo to, co musí být na hranici fail-closed.
-3. Co zbývá z textu: `GTweakLocalScriptService` sken `https?://…` a JSON/admise
-   deníky – tam je nutná ruka strict JSON reader, crate `serde_json` nemá.
-4. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
+1. Dávka 101: čti text, který ještě v Rustu není – `GTweakLocalScriptService`
+   sken `https?://…` a JSON/admise deníky. Podmínkou je vlastný strict JSON
+   reader (crate `serde_json` nemá), čtenář je znovu použitelný; publikuje se
+   pokrytí, ne čas.
+2. Zákon portu (dávky 92/93/94/98/99/100): textové pravidlo nad stringem, který
+   už volající drží, se neportuje pro čas – portable je to, co odstraní
+   spuštění procesu, nebo to, co musí být na hranici fail-closed.
+3. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
    bezpečnostní brána (`winget`, `dism`, `sfc`, `pnputil`, `bcdedit`, `tar -tf`,
    `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
-5. Debloater je poslední podle priority uživatele; reálný čas otevření a
+4. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-6. Pokrytí (dotaz „co není v Rustu“): C# 162 946 ř., `MainWindow*.cs` 46 969 =
-   vzhled, `Services/` 108 211; Rust 28 593 ř. / 359 unikátních exportů.
+5. Pokrytí (dotaz „co není v Rustu“, přeříkáno po davce 100): C# 162 992 ř.,
+   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 257; Rust 29 014 ř. a 362
+   `#[no_mangle]` exportů (359 + 3 nové, žádné duplikované jméno).
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →

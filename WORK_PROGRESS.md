@@ -1,4 +1,4 @@
-## 17.102.0 - 24. 11. 2026, Dávka 100: Klasifikace akcí a strážných seznamů odpovídá z jádra
+## 17.103.0 - 24. 11. 2026, Dávka 100 (vydáno jako 17.102.0): Klasifikace akcí a strážných seznamů odpovídá z jádra
 
 - Tři seznamy rozhodují o bezpečnosti: `PrivilegedActions` (která akce jen s
   právy správce), `HandledActions` (kterou host vůbec dispatchuje) a
@@ -25,8 +25,13 @@
   jádra. Dopad na produkci ~1 ms na stovky kontrol v pasu řádově stovek ms.
 - Redundance: `!IsNullOrWhiteSpace(action)` v `RequiresElevation` nemůže změnit
   verdikt (7 formulací shodně nepravda, 5 už zodpovídá jádro, 2 odmítne).
-- `devtools/probe-worker-actions-native.ps1` je sonda na tento stav; hotovo,
-  čeká na bránu a instalaci. Vzhled ani UI se nezměnily.
+- Vydáno: commit `8e1f680`, brána `RELEASE_OK total=134,87s`, instalátor SHA
+  `D5C314004E34205B690139CFF02CB4A37F52B291DDEB8D7164A2DC56E3394AA3`,
+  EXE `17.102.0.0` / HKLM `17.102.0`, DLL
+  `BAB8719622CC1F0E10D6655E281D67CBFF332B6CD0509E3DC59A3C6E1E84F418` /
+  772 608 B (v adresáři instalace shodná s `NATIVE_BUILD_OK`), 116+43.
+  `devtools/probe-worker-actions-native.ps1` je sonda na tento stav. Vzhled ani
+  UI se nezměnily.
 
 ## Dávky 72-99 (17.76.0-17.101.0) – zkráceně
 
@@ -34,13 +39,9 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
 
 - 99 / 17.101.0: rozhodovací tabulka Default Guardu je data v jádře
   (`default_guard.rs`, 11 pravidel × 8 skupin, čtyři exporty) – parita nad
-  maticí 4 356 verdiktů (346 vrátit / 3 978 nechat / 32 výjimek), 0 rozdílů,
-  624 verdiktů jádra a 5 odmítnutí. Nástraha: přes hranici leze vykreslený text
-  a číslo druhu, nikdy CLR typ, takže předměstí pouští jen dvojice, které
-  registru skutečně vyrobí (osm hazardních dvojic sedí na staré odpovědi).
-  Měřeno 0,102 µs managed proti 0,104 µs na dotaz, sonda kladla tři dotazy na
-  řádek, celek 0,33×. Crate 13.20.0, ABI `0x000D3C00`, DLL
-  `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` / 767 488 B.
+  maticí 4 356 verdiktů s 0 rozdíly, 624 verdiktů jádra a 5 odmítnutí.
+  Nástraha: přes hranici leze vykreslený text a číslo druhu, nikdy CLR typ.
+  0,33× (tři dotazy na řádek) = pokrytí. Crate 13.20.0, ABI `0x000D3C00`.
 - 98 / 17.100.0 (`a2a57f7`, record `72e8687`): brána privileged spouštění
   rozhoduje v `privileged_gate.rs` – parita 86/86 (43 přijato / 43 zamítnuto,
   85 verdiktů jádra), řídící znaky zamítá `ValidateRequest` dřív než pravidla,
