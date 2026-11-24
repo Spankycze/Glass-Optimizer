@@ -1,40 +1,40 @@
-## 17.125.0 - 24. 11. 2026, Dávka 122 uzavřena: AI experiment lease gate nativně
+## 17.125.0 - 24. 11. 2026, Dávka 123: AI write-admission brána nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:39 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:51 +01:
   Source `17.125.0`, VerifiedRelease `17.124.0`, Installed `17.124.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
   `1C96A11FB806EA5A7504396AAAEA2E994A3253BF737C8858AE7BC3E7E7E11DBD`.
-- Content commit dávky je `02aed61`; strict release proběhl za 128,30 s
-  s `RELEASE_OK` a checkpointem `outcome=OK`.
+- Dávka 122 je uzavřená content commitem `02aed61`, strict release 128,30 s
+  s `RELEASE_OK`, instalací exit `0` a record commitem `5e16386`.
 
 ### Co bylo dokončeno
 
-- `ai_experiment_lease.rs` přebírá wall-clock, monotonic a may-expire lease
-  rozhodnutí. ABI `0x000D5200`, crate `13.42.0`, tři scalar exporty bez `unsafe`.
-- C# je native-first s managed fallbackem. Držený file lease zůstává absolutní
-  brankou; samotný timeout jej neodebere. Veřejné API, I/O a stav zůstaly v C#.
-- Differential probe: 13 343 porovnání, 0 rozdílů; 15 hraničních vstupů,
-  75 raw guardů a tři fallback cesty. Benchmark 3,05× pomalejší; jde o
+- `ai_maintenance_boundary.rs` přebírá finální konjunkci AI write admission.
+  ABI `0x000D5300`, crate `13.43.0`, jeden scalar export bez pointerů a `unsafe`.
+  Freshness a workload resolution zůstávají na stávajících native exportech.
+- Rust validuje šest raw flagů, oba `DateTimeKind`, workload, `NaN`/infinity,
+  zápornou zátěž a přesnou hranici 5 %. Neplatné vstupy vrací `-1`;
+  platná rozhodnutí jsou pouze `0/1`; FFI hranice má `catch_unwind`.
+- C# je native-first s managed fallbackem. Držení AI experiment lease a live
+  candidate revalidation zůstávají samostatnými absolutními branami.
+- Differential probe: 26 080 porovnání, 0 rozdílů; 13 hraničních vstupů,
+  20 raw guardů a tři fallback cesty. Benchmark 4,42× pomalejší; jde o
   architektonický port a žádné zrychlení se netvrdí.
-- `rustfmt`, Rust check/Clippy/build, build-fast, CoreTests 116/116 a
-  QualityTests 43/43 prošly. XAML, `MainWindow*`, hardwarové I/O a vzhled
-  se neměnily.
-
-### Nasazení
-
-- Compact `17.124.0` nainstalován `--silent-install` přes UAC, exit `0`.
-- EXE, RuntimeHost i Core mají FileVersion `17.124.0.0`; HKLM hlásí `17.124.0`.
-- NativeCore má 847 872 B a SHA
-  `0B5CC15147819BC6F998FFCEE454943F51EEBCAFF0EEDC63ABA98794F5B02801`.
+- `rustfmt`, `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings`,
+  native build, build-fast, CoreTests 116/116 a QualityTests 43/43 prošly.
+- NativeCore má 848 384 B a SHA
+  `D1C435BFB5E2D151F92B2B4B7836A13CD734F3D36DB825A9D29C28047E5D24FA`.
+  XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily.
 
 ### Další krok
 
-- Vybrat další čisté managed rozhodovací/stavové jádro podle aktivního migračního
-  plánu, implementovat native-first fallback, ověřit paritu a uzavřít release.
-- Debloater zůstává poslední; DNS a bufferblot zůstávají mimo cyklus.
+- Zkontrolovat scoped diff, vytvořit content commit, spustit strict release
+  `17.125.0`, nainstalovat SHA-ověřený Compact a provést read-back.
+- Poté vytvořit record commit, aktualizovat živý stav a pokračovat dalším
+  čistým jádrem. Debloater zůstává poslední; DNS a bufferblot mimo cyklus.
 
 ### Neměnit
 

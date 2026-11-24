@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.125.0
+
+- Finální read-only brána AI write admission
+  (`AiMaintenanceBoundaryEvidencePolicy`) je nyní v Rust NativeCore
+  (`ai_maintenance_boundary.rs`) za ABI `0x000D5300`, crate `13.43.0`.
+  Jeden scalar export bez pointerů a bez `unsafe` posuzuje doporučení nové
+  service/task/driver mutace; freshness a workload resolution zůstávají na
+  stávajících native cestách.
+- Rust ověřuje všech šest raw flagů, oba `DateTimeKind`, platný workload,
+  `NaN`/infinity, zápornou zátěž a přesnou hranici 5 %. Chybějící status vrací
+  platné `0`; neplatné raw argumenty vrací `-1` pro managed fallback.
+- Differential probe `devtools/probe-ai-maintenance-boundary-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 26 080 porovnání, 0 rozdílů,
+  13 hraničních vstupů, 20 raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 3,390 ms managed
+  proti 14,989 ms native (4,42× pomalejší); obě cesty alokovaly 40 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. Držení AI experiment lease, live candidate
+  revalidation, XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never`
+  a nastavení Windows se neměnily.
+
 ## 17.124.0
 
 - Lease gate AI experimentu (`AiPerformanceExperimentCoordinator`) je nyní

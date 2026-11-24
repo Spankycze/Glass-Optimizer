@@ -13,6 +13,28 @@ internal static class AiMaintenanceBoundaryEvidencePolicy
         AdaptivePowerRuntimeStatus? workloadSample,
         DateTime nowUtc,
         bool smoothnessStillSafe,
+        bool interruptedRecoveryPending)
+    {
+        bool statusFresh = AdaptivePowerRuntimeService.IsStatusFresh(workloadSample, nowUtc);
+        AiWorkloadClass workload = statusFresh && workloadSample is not null
+            ? AiSharedWorkloadPolicy.Resolve(workloadSample,
+                workloadSample.RealIdle, workloadSample.LoadPercent, nowUtc)
+            : AiWorkloadClass.Unknown;
+        return RustNativeCore.TryAiMaintenanceBoundary(
+            workloadSample is not null, interruptedRecoveryPending, smoothnessStillSafe,
+            statusFresh, nowUtc.Kind, workloadSample?.GameActive ?? false,
+            workloadSample?.RealIdle ?? false,
+            workloadSample?.UpdatedUtc.Kind ?? DateTimeKind.Unspecified,
+            workloadSample?.LoadPercent ?? 0, (int)workload, out bool allowed)
+            ? allowed
+            : ManagedCanStartNewTrial(workloadSample, nowUtc,
+                smoothnessStillSafe, interruptedRecoveryPending);
+    }
+
+    internal static bool ManagedCanStartNewTrial(
+        AdaptivePowerRuntimeStatus? workloadSample,
+        DateTime nowUtc,
+        bool smoothnessStillSafe,
         bool interruptedRecoveryPending) =>
         !interruptedRecoveryPending &&
         smoothnessStillSafe &&
