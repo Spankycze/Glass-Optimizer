@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.130.0
+
+- Ochrana vlastních změn Audio Enhancements je nyní v Rust NativeCore
+  (`audio_enhancements_ownership.rs`) za ABI `0x000D5800`, crate `13.48.0`.
+  Jeden scalar dispatcher bez pointerů a bez `unsafe` rozhoduje o snapshotu nového
+  endpointu, aplikaci, ochraně nově zachyceného endpointu před externím přepnutím
+  a obnovení původní hodnoty; samotné registry I/O zůstává managed.
+- Rust validuje flagy `0/1`, kódy operací i nepoužité argumenty. Neplatné raw
+  vstupy vrací `-1`; FFI hranice má `catch_unwind`. Platný záporný verdikt `0`
+  zůstává platným nativním výsledkem a nespadá do fallbacku.
+- Differential probe `devtools/probe-audio-enhancements-ownership-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 1 011 porovnání, 0 rozdílů,
+  336 wrapper scénářů, 672 policy scénářů, šest hraničních hodnot, 15 raw guardů
+  a tři fallback cesty včetně staršího ABI a nedostupné knihovny.
+- Starší ABI, chybějící export nebo nedostupný NativeCore ponechávají původní
+  managed rozhodnutí. XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC
+  `Never` a nastavení Windows se neměnily.
+
 ## 17.129.0
 
 - Read-only scheduler evidence FanAgentu je nyní v Rust NativeCore

@@ -26,6 +26,7 @@ mod adaptive_process_sample_metric_window;
 mod ai_reason_text;
 mod ai_scheduler_evidence;
 mod ai_smart_runtime;
+mod audio_enhancements_ownership;
 mod ai_workload_forecast;
 mod ai_workload_stabilizer;
 mod authenticode;
@@ -1357,7 +1358,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D5700
+    0x000D5800
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through

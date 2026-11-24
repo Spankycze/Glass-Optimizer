@@ -28,10 +28,29 @@ internal static class AudioEnhancementsOwnershipPolicy
     // An endpoint attached while Audio Enhancements is ON needs its own
     // durable original only if it was not disabled independently already.
     internal static bool NeedsNewEndpointSnapshot(
+        bool isAlreadyRecorded, bool propertyExists, int currentValue)
+    {
+        if (RustNativeCore.TryAudioNeedsNewEndpointSnapshot(
+                isAlreadyRecorded, propertyExists, currentValue, out bool needed))
+            return needed;
+        return ManagedNeedsNewEndpointSnapshot(isAlreadyRecorded, propertyExists, currentValue);
+    }
+
+    internal static bool ManagedNeedsNewEndpointSnapshot(
         bool isAlreadyRecorded, bool propertyExists, int currentValue) =>
         !isAlreadyRecorded && (!propertyExists || currentValue != 1);
 
     internal static AudioOwnedWriteDecision SelectApply(
+        bool originallyExisted, int originalValue, bool currentlyExisted, int currentValue)
+    {
+        if (RustNativeCore.TryAudioSelectApply(
+                originallyExisted, originalValue, currentlyExisted, currentValue,
+                out AudioOwnedWriteDecision decision))
+            return decision;
+        return ManagedSelectApply(originallyExisted, originalValue, currentlyExisted, currentValue);
+    }
+
+    internal static AudioOwnedWriteDecision ManagedSelectApply(
         bool originallyExisted, int originalValue, bool currentlyExisted, int currentValue)
     {
         if (currentlyExisted && currentValue == 1)
@@ -49,13 +68,33 @@ internal static class AudioEnhancementsOwnershipPolicy
     internal static AudioOwnedWriteDecision SelectApplyForNewCapture(
         bool originallyExisted, int originalValue, bool currentlyExisted, int currentValue)
     {
+        if (RustNativeCore.TryAudioSelectApplyForNewCapture(
+                originallyExisted, originalValue, currentlyExisted, currentValue,
+                out AudioOwnedWriteDecision decision))
+            return decision;
+        return ManagedSelectApplyForNewCapture(
+            originallyExisted, originalValue, currentlyExisted, currentValue);
+    }
+
+    internal static AudioOwnedWriteDecision ManagedSelectApplyForNewCapture(
+        bool originallyExisted, int originalValue, bool currentlyExisted, int currentValue)
+    {
         if (currentlyExisted && currentValue == 1 &&
             (!originallyExisted || originalValue != 1))
             return AudioOwnedWriteDecision.Conflict;
-        return SelectApply(originallyExisted, originalValue, currentlyExisted, currentValue);
+        return ManagedSelectApply(originallyExisted, originalValue, currentlyExisted, currentValue);
     }
 
     internal static AudioOwnedRestoreDecision SelectRestore(
+        bool currentlyExisted, bool isDword, int currentValue)
+    {
+        if (RustNativeCore.TryAudioSelectRestore(
+                currentlyExisted, isDword, currentValue, out AudioOwnedRestoreDecision decision))
+            return decision;
+        return ManagedSelectRestore(currentlyExisted, isDword, currentValue);
+    }
+
+    internal static AudioOwnedRestoreDecision ManagedSelectRestore(
         bool currentlyExisted, bool isDword, int currentValue) =>
         currentlyExisted && isDword && currentValue == 1
             ? AudioOwnedRestoreDecision.RestoreOriginal
