@@ -138,11 +138,24 @@ public static class AiPerformanceExperimentCoordinator
     // Retained for diagnostics/compatibility only: this wall-clock predicate
     // must NEVER control the live ownership lease (NTP can jump forward).
     public static bool IsLeaseExpired(DateTime lastTouchUtc, DateTime nowUtc) =>
+        RustNativeCore.TryAiWallClockLeaseExpired(
+            lastTouchUtc.Ticks, nowUtc.Ticks, out bool expired)
+            ? expired
+            : ManagedIsLeaseExpired(lastTouchUtc, nowUtc);
+
+    internal static bool ManagedIsLeaseExpired(DateTime lastTouchUtc, DateTime nowUtc) =>
         lastTouchUtc != DateTime.MinValue &&
         nowUtc >= lastTouchUtc &&
         nowUtc - lastTouchUtc > LeaseTimeout;
 
     internal static bool IsMonotonicLeaseExpired(
+        long touchedTicks, long nowTicks, long frequency) =>
+        RustNativeCore.TryAiMonotonicLeaseExpired(
+            touchedTicks, nowTicks, frequency, out bool expired)
+            ? expired
+            : ManagedIsMonotonicLeaseExpired(touchedTicks, nowTicks, frequency);
+
+    internal static bool ManagedIsMonotonicLeaseExpired(
         long touchedTicks, long nowTicks, long frequency) =>
         touchedTicks > 0 && frequency > 0 && nowTicks >= touchedTicks &&
         (nowTicks - (double)touchedTicks) / frequency > LeaseTimeout.TotalSeconds;
@@ -154,6 +167,17 @@ public static class AiPerformanceExperimentCoordinator
     // A crashed process releases its file handle automatically; a live owner
     // only relinquishes it with Release() after restoring/checkpointing work.
     internal static bool MayExpireLocalLease(
+        bool hasOwner, bool holdsFileLease, bool elapsedTimeout)
+    {
+        uint flags = (hasOwner ? 1u : 0u) |
+            (holdsFileLease ? 2u : 0u) |
+            (elapsedTimeout ? 4u : 0u);
+        return RustNativeCore.TryAiMayExpireLocalLease(flags, out bool mayExpire)
+            ? mayExpire
+            : ManagedMayExpireLocalLease(hasOwner, holdsFileLease, elapsedTimeout);
+    }
+
+    internal static bool ManagedMayExpireLocalLease(
         bool hasOwner, bool holdsFileLease, bool elapsedTimeout) =>
         hasOwner && !holdsFileLease && elapsedTimeout;
 

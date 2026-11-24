@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.124.0
+
+- Lease gate AI experimentu (`AiPerformanceExperimentCoordinator`) je nyní
+  v Rust NativeCore (`ai_experiment_lease.rs`) za ABI `0x000D5200`, crate
+  `13.42.0`. Tři scalar exporty bez pointerů a bez `unsafe` rozhodují o wall-clock
+  expiraci, monotonic expiraci a možnosti uvolnit osiřelý lease.
+- Rust zachovává přesnou .NET aritmetiku, strictní hranici 20 minut, zpětný skok
+  hodin, `DateTime.MinValue`, nulové/negative frequency a truth table flagů.
+  Neplatné `DateTime` ticky i neznámé flag bity vrací `-1`; platné odpovědi jsou
+  pouze `0/1`. Každý export má `catch_unwind` na FFI hranici.
+- Differential probe `devtools/probe-ai-experiment-lease-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 13 343 porovnání, 0 rozdílů,
+  15 hraničních vstupů, 75 raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 10,127 ms managed
+  proti 30,867 ms native (3,05× pomalejší); obě cesty alokovaly 40 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. Držení živého file lease zůstává absolutní
+  brankou; čas samotný jej neodebere. XAML, `MainWindow*`, hardwarové I/O, vzhled,
+  čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.123.0
 
 - Rozhodování aktivní inventáry AI, kadenace čtení, scope podmínky a rotace
