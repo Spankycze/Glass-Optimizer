@@ -20,35 +20,38 @@
 
 ## Co dávka 106 udělala
 
-- Ověření registrace mostu hardwarové telemetrie (`HardwareTelemetryBridge`
-  task) odpovídá jádro: obě brány ptát se `schtasks /Query /TN <název> /FO
-  LIST` nahrazeny `spanky_get_task_state` přes
-  `TryVerifyTaskRegistration(TaskName, out detail)`. Bez procesu, se
-  zachovanými predikáty `ShouldReplaceVerifiedTask` / `ShouldStartVerifiedTask`
-  a s původním textem logu na fallbacku.
-- Měřením vyšlo najevo, že verdikt „neexistuje" v jádře nikdy neexistoval:
-  `state` porovnávalo `0x80070490`, ale scheduler odpoví `0x80070002` (úlohy
-  jsou XML soubory v úložišti) a `GetFolder` týmž kódem na neexistující složku.
-  `tasks::is_absence` pokrývá i `0x80041325`; odepřený přístup a nečitelná
-  vlastnost zůstávají `-1`, aby brána nemohla vyvodit absenci z neúspěšného
-  čtení. Druhý důsledek: `delete` dosud nesložil „už odstraněno" do `0`.
-- Parita `PROBE_TASK_LIFECYCLE_OK` (`devtools/probe-task-lifecycle-native.ps1`,
-  elevated): 37 jmen, 0 rozdílů, 23× registrováno, 8× absence, 3× záměrně bez
-  verdiktu. Čas `devtools/probe-task-read-timing-native.ps1`: 24,75 ms proti
-  0,50 ms na čtení.
-- Zůstává nástrojové s důvodem: `/Create` (RegisterTask odmítá SYSTEM subjekt
-  psaný ne-SYSTEM procesem, změřeno `0x80041318`), `/End` a `/Run` (mutace bez
-  exportu, paritu by dal jen stop/start živé SYSTEM úlohy).
+- Obě brány „je most registrován?" se ptaly `schtasks /Query /TN <název>
+  /FO LIST`; nově `spanky_get_task_state` přes `TryVerifyTaskRegistration`,
+  bez procesu, predikáty i texty logů na fallbacku beze změny.
+- Opraven verdikt, který nikdy nevznikl: jádro srovnávalo `0x80070490`,
+  scheduler ale odpovídá `0x80070002` (úlohy = XML soubory) a `GetFolder`
+  totéž; `tasks::is_absence` teď pokrývá i `0x80041325`, `delete` skládá
+  „už odstraněno" do `0`. Odepřený přístup zůstává `-1`.
+- Parita `PROBE_TASK_LIFECYCLE_OK`: 37 jmen, 0 rozdílů (23× registrováno,
+  8× absence, 3× bez verdiktu); 24,75 ms versus 0,50 ms.
+- Nástrojové s důvodem: `/Create` (RegisterTask odmítá SYSTEM subjekt psaný
+  ne-SYSTEM procesem, `0x80041318`), `/End` a `/Run` (paritu by dal jen
+  stop/start živé SYSTEM úlohy).
 
 ## Další krok
 
-1. Dávka 107: na rozhodovací straně zbývá proměřit, které z dotazů, které dnes
-   váží spuštění nástroje, jdou zavřít bez procesu (inventura `ProcessRunner`
-   z davky 85); mutace nástrojem zůstávají. Hotové a vyloučené měřením:
-   `ParseEightDotThreeVerdict` (verdikt z textu, ne brána mutace),
-   `ModuleVersion` z `.psd1` (dávka 93), `netsh int tcp show global` (text je
-   produkt), `WindowsModernizerService` `/Create /TR /SC ONLOGON /DELAY`
-   (jiný tvar definice).
+1. Dávka 107: inventura 143 míst `ProcessRunner.Run*` proměřena mechanicky +
+   ručně (29 native-first, 9 pojmenované fallbacky, 54 mutací nástrojem,
+   50 produkt nebo harness, 1 runner). Read strana tím uzavřena – jediná
+   zbývající primární čtení přes proces jsou `bcdedit /enum {current}`
+   (`BcdEditStateService.cs:112`, `SystemRepairDiagnosticsService.cs:591`) a
+   `fsutil 8dot3name query C:` (změřeno: elevovaný proces otevře
+   `MountedDevices`, ale pod `\DosDevices\C:` žádná per-volume nastavení
+   nejsou; 12 ms teplo versus 344 ms studeno).
+   `bcdedit` probe: app má `requireAdministrator`, hive `HKLM\BCD00000000` se
+   elevovaně otevírá (`Description` hodnoty, `Objects\{guid}\Description\Type`),
+   neelevovaně ACCESS_DENIED – `bcdedit /enum` je tím jediné, co funguje i bez
+   elevace. `Objects\{guid}\Elements` přes `OpenSubKey` vyjmenovat nešlo, takže
+   přístup k hodnotám není dokázán: další krok je ověřit syrový
+   `RegOpenKeyExW(KEY_READ)` z Rustu, ne spekulovat. Vyloučeno měřením dále:
+   `ParseEightDotThreeVerdict`, `ModuleVersion` z `.psd1` (93),
+   `netsh int tcp show global` (text je produkt), `…/Create /TR /SC ONLOGON`
+   (jiný tvar definice), `oh-my-posh version` (liší se od file verze).
 2. Zákon portu (dávky 92/93/94/98-106): textové pravidlo nad stringem, který
    už volající drží, se neportuje pro čas – portable je to, co odstraní
    spuštění procesu, nebo to, co musí být na hranici fail-closed.
@@ -99,5 +102,6 @@ Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 - `cargo fmt` přes celý crate zanechá formátovací šum v otherwise nedotčených
   souborech – vracet na HEAD blob (`git cat-file blob HEAD:<path>`), a po
   jakékoli EOL úpravě kontrolovat `git diff --numstat` (lib.rs byl CRLF).
-- Projektová auto-memory adresář je v této relaci zakázaný – trvalá poučení
-  jdi do Obsidian poznámky (nejprve číst, slučit, nepřepisovat cizí řádky).
+- Trvalá poučení této relace jdi do project auto-memory (index má strop
+  25 000 B na vložení; zápis binárně bezpečně přes Edit, nikdy `open('wb')`
+  před sestavenim payloadu). Sdílenou Obsidian poznámku nepřepisovat.

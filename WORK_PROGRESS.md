@@ -1,3 +1,15 @@
+## 17.109.0 - 24. 11. 2026, Dávka 107 (bez vydání): inventura launchů uzavřena měřením
+
+- Mechanická + ruční triáze 143 míst `ProcessRunner.Run*`: 29 native-first,
+  9 pojmenované fallbacky, 54 mutací nástrojem, 50 produkt/harness, 1 runner.
+  Na read straně zbývá jediné primární čtení přes proces – `bcdedit /enum
+  {current}` (dvě místa) – a `fsutil 8dot3name query C:`, které už zamítnuto
+  měřením (per-volume nastavení v registru není).
+- Probe BCD: manifest `requireAdministrator`, elevovaný hive
+  `HKLM\BCD00000000` otevírá a čte `Objects\{guid}\Description\Type`,
+  neelevovaně ACCESS_DENIED; `Elements` přes managed `OpenSubKey`
+  vyjmenovat nešly, proto port nemá dokázaný přístup k hodnotám.
+
 ## 17.109.0 - 24. 11. 2026, Dávka 106 (vydáno jako 17.108.0): Read gate registrace mostu odpovídá jádro
 
 - `HardwareTelemetryBridgeService.Snapshot.cs`: obě brány se ptaly, zda je
@@ -77,12 +89,13 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
 
 ## Still open
 
-- „Proces na položku" zbývá už jen `defrag /A` (zamítnuto měřením). Inventura
-  175 launchů je jinak fallbacky a mutacemi; read strana workeru je proměřená.
+- Read strana uzavřena měřením na 143 místech `ProcessRunner.Run*` (viz
+  dávka 107 nahoře); `defrag /A` zamítnuto dříve. Fallbacky a mutace zůstávají.
 - Zbylé nástroje jsou produkt nebo brána: `winget` (struktura jen v COM API),
   `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
-  `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` samo, `whoami /groups`
-  ověření tokenu, `GTweakLocalScriptService` spouští skripty uživatele.
+  `pnputil` a `bcdedit /set` privilegovaný zásah, `bcdedit /enum` jako
+  jediné read čeká na důkaz přístupu k `Elements`, `tar -tf` samo,
+  `whoami /groups` ověření tokenu, `GTweakLocalScriptService` skripty uživatele.
 - IPv4 zápis MTU funguje; skutečná změna hodnoty na živém rozhraní s rollbackem
   spuštěná nebyla (důkaz je idempotentní zápis).
 - Debloater zůstává na deployment API a je poslední; reálný čas otevření
