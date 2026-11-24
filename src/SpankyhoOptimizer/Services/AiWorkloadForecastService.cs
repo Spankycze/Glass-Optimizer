@@ -27,6 +27,7 @@ internal sealed class AiWorkloadForecastService
     private double[] _active = new double[Buckets];
     private double[] _game = new double[Buckets];
     private int[] _count = new int[Buckets];
+    private RustNativeCore.AiWorkloadForecastHandle? _native;
     private long _lastSampleStamp;
     private long _lastPersistStamp;
     private bool _dirty;
@@ -37,6 +38,7 @@ internal sealed class AiWorkloadForecastService
     internal AiWorkloadForecastService(string? path)
     {
         _path = path;
+        _native = RustNativeCore.CreateAiWorkloadForecast();
         Load();
     }
 
@@ -64,18 +66,18 @@ internal sealed class AiWorkloadForecastService
 
     internal void Add(DateTime local, bool active, bool game)
     {
-        int b = Bucket(local);
-        if (_count[b] == 0)
+        int bucket = Bucket(local);
+        if (_native is not null)
         {
-            _active[b] = active ? 1 : 0;
-            _game[b] = game ? 1 : 0;
+            if (RustNativeCore.AddAiWorkloadForecast(_native, bucket, active, game))
+            {
+                _dirty = true;
+                return;
+            }
+            UseManagedFallback();
         }
-        else
-        {
-            _active[b] += Alpha * ((active ? 1 : 0) - _active[b]);
-            _game[b] += Alpha * ((game ? 1 : 0) - _game[b]);
-        }
-        if (_count[b] < int.MaxValue) _count[b]++;
+
+        ManagedAdd(bucket, active, game);
         _dirty = true;
     }
 
@@ -83,19 +85,19 @@ internal sealed class AiWorkloadForecastService
     /// True when the current or next hour is learned (enough samples) and the
     /// user is usually active or gaming then. Unknown hours never defer work.
     /// </summary>
-    public bool ExpectsActivitySoon(DateTime local) =>
-        IsBusy(Bucket(local)) || IsBusy(Bucket(local.AddHours(1)));
-
-    private bool IsBusy(int b)
+    public bool ExpectsActivitySoon(DateTime local)
     {
-        if (_count[b] < MinSamples) return false;
-        double p = Math.Max(_active[b], _game[b]);
-        if (p < BusyThreshold) return false;
-        // One-sided 90% normal lower bound. A bucket near the threshold must
-        // collect more samples before it may defer AI maintenance; 30 noisy
-        // samples are not enough.
-        double standardError = Math.Sqrt(Math.Max(0, p * (1 - p)) / _count[b]);
-        return p - 1.28 * standardError >= BusyThreshold - 0.10;
+        int currentBucket = Bucket(local);
+        int nextBucket = Bucket(local.AddHours(1));
+        if (_native is not null)
+        {
+            if (RustNativeCore.TryAiWorkloadForecastExpectsActivitySoon(
+                    _native, currentBucket, nextBucket, out bool expectsActivitySoon))
+                return expectsActivitySoon;
+            UseManagedFallback();
+        }
+
+        return IsBusy(currentBucket) || IsBusy(nextBucket);
     }
 
     /// <summary>
@@ -103,6 +105,13 @@ internal sealed class AiWorkloadForecastService
     /// </summary>
     public (int LearnedHours, int BusyHours, int QuietHours, double AvgActivity) GetStatistics()
     {
+        if (_native is not null)
+        {
+            if (RustNativeCore.TryAiWorkloadForecastStatistics(_native, out var statistics))
+                return statistics;
+            UseManagedFallback();
+        }
+
         int learned = 0, busy = 0, quiet = 0;
         double totalActivity = 0;
         int activityCount = 0;
@@ -142,6 +151,12 @@ internal sealed class AiWorkloadForecastService
                         return;
                 }
                 _active = s.Active; _game = s.Game; _count = s.Count;
+                if (_native is not null &&
+                    !RustNativeCore.LoadAiWorkloadForecast(_native, _active, _game, _count))
+                {
+                    _native.Dispose();
+                    _native = null;
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -155,6 +170,24 @@ internal sealed class AiWorkloadForecastService
         if (_path is null || !_dirty) return;
         try
         {
+            if (_native is not null)
+            {
+                if (RustNativeCore.TryReadAiWorkloadForecastState(
+                        _native, out double[] active, out double[] game, out int[] count))
+                {
+                    _active = active;
+                    _game = game;
+                    _count = count;
+                }
+                else
+                {
+                    _native.Dispose();
+                    _native = null;
+                    _active = new double[Buckets];
+                    _game = new double[Buckets];
+                    _count = new int[Buckets];
+                }
+            }
             AtomicFileService.WriteAllBytesAtomic(_path,
                 JsonSerializer.SerializeToUtf8Bytes(new State(_active, _game, _count)));
             _dirty = false;
@@ -163,6 +196,50 @@ internal sealed class AiWorkloadForecastService
         {
             LogService.Info("ai-system", "Workload forecast save failed: " + ex.Message);
         }
+    }
+
+    private void ManagedAdd(int bucket, bool active, bool game)
+    {
+        if (_count[bucket] == 0)
+        {
+            _active[bucket] = active ? 1 : 0;
+            _game[bucket] = game ? 1 : 0;
+        }
+        else
+        {
+            _active[bucket] += Alpha * ((active ? 1 : 0) - _active[bucket]);
+            _game[bucket] += Alpha * ((game ? 1 : 0) - _game[bucket]);
+        }
+        if (_count[bucket] < int.MaxValue) _count[bucket]++;
+    }
+
+    private bool IsBusy(int b)
+    {
+        if (_count[b] < MinSamples) return false;
+        double p = Math.Max(_active[b], _game[b]);
+        if (p < BusyThreshold) return false;
+        // One-sided 90% normal lower bound. A bucket near the threshold must
+        // collect more samples before it may defer AI maintenance; 30 noisy
+        // samples are not enough.
+        double standardError = Math.Sqrt(Math.Max(0, p * (1 - p)) / _count[b]);
+        return p - 1.28 * standardError >= BusyThreshold - 0.10;
+    }
+
+    private void UseManagedFallback()
+    {
+        if (_native is null) return;
+        if (!RustNativeCore.TryReadAiWorkloadForecastState(
+                _native, out double[] active, out double[] game, out int[] count))
+        {
+            active = new double[Buckets];
+            game = new double[Buckets];
+            count = new int[Buckets];
+        }
+        _active = active;
+        _game = game;
+        _count = count;
+        _native.Dispose();
+        _native = null;
     }
 
     internal static string RunFunctionalSmoke()

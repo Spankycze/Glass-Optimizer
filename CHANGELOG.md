@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.114.0
+
+- Učení a vyhodnocení aktivity podle 168 hodinových bucketů je nyní v Rust
+  NativeCore (`ai_workload_forecast.rs`) za stateful ABI `0x000D4800`, crate
+  `13.32.0`. Jádro drží EMA aktivity a hraní, count a statistiky; JSON persistence,
+  minutový throttle a WinUI vzhled zůstávají beze změny.
+- Zachováno je přesné chování .NET: `Alpha = 0.05`, první vzorek při count 0,
+  saturace `int.MaxValue`, minimum 30 vzorků, hranice 0,70 a jednoduchý dolní
+  interval `p - 1,28 * sqrt(p * (1 - p) / count) >= 0,60`. Neznámá hodina
+  nikdy neodloží volitelnou údržbu.
+- Differential probe `devtools/probe-ai-workload-forecast-native.ps1` porovnala
+  4 096 scénářů, 330 108 aktualizací i 330 108 dotazů nad skutečnou službou i
+  produkční DLL: 0 rozdílů. Ověřila i chybný persisted stav, neplatná bucket/
+  pole, `NaN`/nekonečno, saturaci count, persistence, fallback a funkční smoke.
+- Port je architekturní, ne slib rychlosti. Sonda naměřila 5,076 ms managed proti
+  6,907 ms native na 100 000 cyklech; žádné zrychlení se netvrdí. Primárním cílem
+  je přesun rozhodovací logiky do jediného jádra.
+- Při nedostupném ABI zůstává funkční managed fallback; platný native `false`
+  je platný verdikt. Runtime selhání se resetuje do managed snapshotu nebo
+  čistého advisory modelu. Žádné nové diagnostické UI; čtyři AC `Never`,
+  hardwarové I/O a nastavení Windows se neměnily.
+
 ## 17.113.0
 
 - Výběr GPU telemetrie z čidel LibreHardwareMonitor je nyní v Rust NativeCore
