@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.120.0
+
+- Adaptivní kadenace skenu procesů a porovnatelnost CPU oken
+  (`AiAdaptiveProcessScanPolicy`) jsou nyní v Rust NativeCore
+  (`ai_adaptive_process_scan.rs`) za ABI `0x000D4E00`, crate `13.38.0`.
+  Pět scalar exportů bez pointerů a bez `unsafe` rozhoduje o intervalu 2/3/4/5/15 s,
+  monotonicím CPU okně, jeho porovnatelnosti, stejném foreground HWND/PID a
+  bezpečném opakovaném použití snapshotu.
+- Zachovány jsou všechny guardy: `NaN`/infinity a neplatné CPU procento berou
+  rychlou 2s cestu, idle bez potvrzené absence uživatele zůstává na 5s,
+  porovnatelné CPU okno je nejvýše 60s a snapshot expiruje striktně před `interval`.
+  Při smíšeném foreground ani změně HWND/PID se evidence nepoužije.
+- Differential probe `devtools/probe-ai-adaptive-process-scan-native.ps1`
+  porovnala skutečnou C# politiku i FFI nad 4 096 scénáři: 26 355 porovnání,
+  0 rozdílů. Ověřila 1 779 hraničních vstupů, devět raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 19,023 ms managed
+  proti 30,866 ms native (1,62× pomalejší); obě cesty alokovaly 40 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. XAML, `MainWindow*`, hardwarové I/O, vzhled,
+  čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.119.0
 
 - Bezpečnostní politika automatické správy ovladačů (`AiDriverAutomationPolicy`) je

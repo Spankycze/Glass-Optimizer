@@ -1,6 +1,6 @@
 [package]
 name = "spanky-native-core"
-version = "13.37.0"
+version = "13.38.0"
 edition = "2021"
 
 [dependencies]

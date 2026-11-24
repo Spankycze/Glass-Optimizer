@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 
 mod activity_process_ranking;
+mod ai_adaptive_process_scan;
 mod ai_candidates;
 mod ai_cpu;
 mod ai_cpu_denied;
@@ -1347,7 +1348,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4D00
+    0x000D4E00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
