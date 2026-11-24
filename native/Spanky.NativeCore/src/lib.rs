@@ -19,6 +19,7 @@ mod bcd_store;
 mod changelog;
 mod cim_read;
 mod clixml;
+mod cpu_telemetry;
 mod critical_service;
 mod default_guard;
 mod dir_walk;
@@ -1338,7 +1339,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4400
+    0x000D4500
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through

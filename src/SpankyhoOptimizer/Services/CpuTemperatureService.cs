@@ -74,11 +74,11 @@ public static class CpuTemperatureService
                 // provider order; no per-tick sensor Lists, LINQ arrays or
                 // repeated provider value reads. The Gate still serializes
                 // LibreHardwareMonitor and fan temperature safety.
-                var selection = new CpuTelemetrySelectionReducer();
+                using var selection = new CpuTelemetrySelectionReducer();
                 foreach (IHardware hardware in _computer!.Hardware)
                 {
                     UpdateTree(hardware);
-                    CollectCpuSensorSelections(hardware, ref selection);
+                    CollectCpuSensorSelections(hardware, selection);
                 }
                 CpuTelemetrySample snapshot = selection.Build();
 
@@ -217,7 +217,7 @@ public static class CpuTemperatureService
     }
 
     private static void CollectCpuSensorSelections(
-        IHardware hardware, ref CpuTelemetrySelectionReducer selection)
+        IHardware hardware, CpuTelemetrySelectionReducer selection)
     {
         string hardwareName = hardware.Name;
         HardwareType type = hardware.HardwareType;
@@ -237,7 +237,7 @@ public static class CpuTemperatureService
                     _includeMotherboardSensors);
         }
         foreach (IHardware sub in hardware.SubHardware)
-            CollectCpuSensorSelections(sub, ref selection);
+            CollectCpuSensorSelections(sub, selection);
     }
 
     // Failure-only snapshot collection for the existing missing-sensor report.

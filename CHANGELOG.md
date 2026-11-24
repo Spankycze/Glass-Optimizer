@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.111.0
+
+- Výběr CPU telemetrie z čidel LibreHardwareMonitor je nyní v Rust NativeCore
+  (`cpu_telemetry.rs`) za stateful ABI `0x000D4500`, crate `13.29.0`. Jádro
+  vybírá teplotu CPU, teplotu desky, celkové zatížení, efektivní takt a package
+  power; WinUI vzhled, XAML a hardwarové I/O zůstávají beze změny.
+- Zachována je přesná pravidla managed implementace: pořadí priorit senzorů,
+  první vítěz na stejné úrovni, maximum jen u fallback priority, prázdné a
+  chybějící hodnoty, embedded NUL, osamocené UTF-16 surrogáty a `Math.Round`
+  s ties-to-even. Snapshot má 104 B a texty platí až do dalšího `add`/`destroy`.
+- Differential probe `devtools/probe-cpu-telemetry-native.ps1` porovnala
+  4 096 scénářů a 262 144 addů nad skutečným managed reducerem i produkční DLL:
+  0 rozdílů. Zahrnuty jsou absence teploty, prázdné texty, hranice rozsahů,
+  GPU/strict/board flagy i realistický pas se 82 senzory.
+- Port je architekturní, ne slib rychlosti. Sonda naměřila 34,843 ms managed
+  proti 93,223 ms native a 1 840 064 proti 2 760 064 alokovaných B; native cesta
+  tedy v tomto fallback selektoru není rychlejší. Primárním cílem je přesun
+  rozhodovací logiky do jediného jádra.
+- Při selhání native sample se fail-closed nezveřejní částečný managed/native
+  mix. Se starší nebo chybějící knihovnou zůstává funkční managed fallback.
+  Žádné nové diagnostické UI; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.110.0
 
 - Výpočet čtyřbodové fan-křivky i AUTO65 regulátor cílové teploty jsou nyní
