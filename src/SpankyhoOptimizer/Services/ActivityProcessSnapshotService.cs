@@ -19,7 +19,7 @@ internal static class ActivityProcessSnapshotService
     private static Task<ActivityProcessEntry[]>? _flight;
     private static int _generation;
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(3);
-    private const int TopCount = 30;
+    private const int TopCount = RustNativeCore.ActivityProcessRankingTopCount;
 
     internal static Task<ActivityProcessEntry[]> GetAsync(CancellationToken token = default)
     {
@@ -76,6 +76,28 @@ internal static class ActivityProcessSnapshotService
             RustNativeCore.TryGetTopWorkingSetSnapshot();
         if (native == null)
             throw new InvalidOperationException("NativeCore process inventory is unavailable.");
+        if (RustNativeCore.IsActivityProcessRankingAvailable)
+        {
+            var candidates = new RustNativeCore.ActivityProcessRankCandidate[native.Count];
+            for (int i = 0; i < native.Count; i++)
+            {
+                var process = native[i];
+                candidates[i] = new RustNativeCore.ActivityProcessRankCandidate(
+                    process.WorkingSetBytes / 1048576, process.Id);
+            }
+            if (RustNativeCore.TryRankActivityProcesses(candidates) is { } ranked)
+            {
+                var output = new ActivityProcessEntry[ranked.Length];
+                for (int i = 0; i < ranked.Length; i++)
+                {
+                    var process = native[ranked[i]];
+                    output[i] = new ActivityProcessEntry(
+                        process.Name, process.Id, process.WorkingSetBytes / 1048576);
+                }
+                return output;
+            }
+        }
+
         var top = new TopCollector();
         foreach (var process in native)
         {
@@ -148,13 +170,38 @@ internal static class ActivityProcessSnapshotService
     // The static test helper accepts any bounded/unbounded replay fixture.
     internal static ActivityProcessEntry[] Rank(IReadOnlyList<ActivityProcessEntry> entries)
     {
+        if (RustNativeCore.IsActivityProcessRankingAvailable)
+        {
+            var candidates = new RustNativeCore.ActivityProcessRankCandidate[entries.Count];
+            for (int i = 0; i < entries.Count; i++)
+                candidates[i] = new RustNativeCore.ActivityProcessRankCandidate(entries[i].Mb, entries[i].Id);
+            if (RustNativeCore.TryRankActivityProcesses(candidates) is { } ranked)
+            {
+                var output = new ActivityProcessEntry[ranked.Length];
+                for (int i = 0; i < ranked.Length; i++)
+                    output[i] = entries[ranked[i]];
+                return output;
+            }
+        }
+        return RankManaged(entries);
+    }
+
+    internal static ActivityProcessEntry[] RankStream(IEnumerable<ActivityProcessEntry> entries)
+    {
+        if (RustNativeCore.IsActivityProcessRankingAvailable)
+            return Rank(entries.ToList());
+        return RankManagedStream(entries);
+    }
+
+    private static ActivityProcessEntry[] RankManaged(IReadOnlyList<ActivityProcessEntry> entries)
+    {
         var top = new TopCollector();
         for (int i = 0; i < entries.Count; i++)
             top.Add(entries[i]);
         return top.Complete();
     }
 
-    internal static ActivityProcessEntry[] RankStream(IEnumerable<ActivityProcessEntry> entries)
+    private static ActivityProcessEntry[] RankManagedStream(IEnumerable<ActivityProcessEntry> entries)
     {
         var top = new TopCollector();
         foreach (ActivityProcessEntry entry in entries)

@@ -1,39 +1,45 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T17:45:35Z",
+  "updatedUtc": "2026-11-24T17:59:00Z",
   "sourceVersion": "17.116.0",
   "installedVersion": "17.115.0.0",
-  "currentTask": "Dávka 113: AdaptiveProcessSampleMetricWindow nativně",
-  "taskStatus": "release-complete-record-pending",
-  "summary": "Dávka 113 je vydaná a nainstalovaná jako 17.115.0; native ABI 0x000D4900, crate 13.33.0.",
-  "nextAction": "Vytvořit record commit, uložit project paměť a vybrat další čisté managed jádro bez I/O a nového UI.",
+  "currentTask": "Dávka 114 - strict release 17.116.0",
+  "taskStatus": "release-pending",
+  "summary": "Native top-30 ranking je implementovaný a ověřený; čeká na scopový content commit a strict release.",
+  "nextAction": "Vytvořit content commit a spustit pwsh -NoProfile -File build-release.ps1.",
   "done": [
-    "AdaptiveProcessSampleMetricWindow přesunut do Rust NativeCore s managed fallbackem.",
-    "Differenční probe: 4096 scénářů, 293020 addů, 55425 čtení, 0 rozdílů i nad nainstalovanou DLL.",
-    "CoreTests 116/116, QualityTests 43/43, cargo clippy -D warnings a strict release prošly.",
-    "Instalace exit 0; EXE, RuntimeHost a HKLM 17.115.0; DLL shodná podle SHA-256."
+    "ABI 0x000D4A00 a crate 13.34.0 přenesly bounded top-30 ranking do Rustu.",
+    "Native-first produkční cesta nepřidává mezi pole; managed fallback zůstává funkční.",
+    "Probe: 4096 scénářů, 513305 řádků, 0 rozdílů, 6 boundary, 8 raw guards, 2 fallbacky.",
+    "Benchmark produkční 30řádkové cesty: 89.703 ms managed vs 32.520 ms native; alokace 37600040 vs 27840040 B.",
+    "Debug build, Rust Clippy, CoreTests 116/116 a QualityTests 43/43 prošly.",
+    "Dávka 113 uzavřená record commitem 41e4be6."
   ],
   "pending": [
-    "Record commit dávky 113.",
-    "Project auto-memory dávky 113.",
-    "Inventura dalšího vhodného managed jádra; Debloater zůstává poslední."
+    "Scopový content commit dávky 114.",
+    "Strict release 17.116.0 a ověření RELEASE_OK/checkpointu.",
+    "SHA-ověřená silent instalace přes UAC a kontrola EXE/RuntimeHost/DLL/HKLM.",
+    "Live gate, WORK_PROGRESS heading 17.117.0, record commit a project paměť."
   ],
   "filesTouched": [
-    "native/Spanky.NativeCore/src/adaptive_process_sample_metric_window.rs",
+    "native/Spanky.NativeCore/src/activity_process_ranking.rs",
     "native/Spanky.NativeCore/src/lib.rs",
     "native/Spanky.NativeCore/Cargo.toml",
     "native/Spanky.NativeCore/Cargo.lock",
-    "src/SpankyhoOptimizer/Services/AdaptiveProcessSampleMetricWindow.cs",
-    "src/SpankyhoOptimizer/Services/RustNativeCore.AdaptiveProcessSampleMetricWindow.cs",
-    "src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.cs",
     "src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll",
-    "devtools/probe-adaptive-process-sample-metric-native.ps1"
+    "src/SpankyhoOptimizer/Services/RustNativeCore.ActivityProcessRanking.cs",
+    "src/SpankyhoOptimizer/Services/ActivityProcessSnapshotService.cs",
+    "devtools/probe-activity-process-ranking-native.ps1",
+    "CHANGELOG.md",
+    "WORK_PROGRESS.md",
+    "RESUME.md"
   ],
   "evidence": [
-    ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
-    ".ai-state\\release-17.115.0.log",
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "Native DLL SHA-256 200994055D6024C739E1ACDC7B6EEFC36C17EA6550F7D9A693E5F781CB0047AF"
+    ".ai-state\\BUILD_CHECKPOINT.json",
+    "devtools/probe-activity-process-ranking-native.ps1",
+    "CoreTests 116/116",
+    "QualityTests 43/43",
+    "Native DLL SHA256 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E"
   ],
   "latestRelease": {
     "version": "17.115.0",
@@ -45,11 +51,11 @@
     "installedVersion": "17.115.0.0",
     "validationReport": null,
     "releaseLog": ".ai-state\\release-17.115.0.log",
-    "source": "verified-live-state-after-install"
+    "source": "verified-live-state-before-17.116.0"
   },
   "warnings": [
-    "Source version 17.116.0 differs from released version 17.115.0; an automatic next-version bump is not a new verified build.",
-    "Native benchmark 2,682 ms managed vs 6,274 ms native neprokazuje zrychlení; jde o architekturní přesun.",
-    "Před tvrzením o verzi ověřit Source, VerifiedRelease a InstalledVersion pomocí get-live-project-state.ps1 -AsJson."
+    "Source 17.116.0 differs from verified/installed 17.115.0; release ještě nebyl ověřen.",
+    "Po automatickém bumpu nastavit první řádek WORK_PROGRESS.md na 17.117.0.",
+    "Ignored historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
   ]
 }

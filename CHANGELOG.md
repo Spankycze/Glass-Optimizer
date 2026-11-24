@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.116.0
+
+- Finální stabilní výběr top-30 procesů podle working-set MB je nyní v Rust
+  NativeCore (`activity_process_ranking.rs`) za ABI `0x000D4A00`, crate `13.34.0`.
+  Jádro dostane 16bajtové položky `Mb`/`Id` a vrací indexy; jména, working-set
+  čtení, XAML a vzhled zůstávají ve stávajících vrstvách.
+- Zachováno je maximum 30 položek, sestupné MB, původní index jako tie-breaker,
+  ignorování `Id == 0` bez ztráty indexu a libovolné signed 64bitové vstupy.
+  Převod `WorkingSetBytes / 1048576` se nemění.
+- Differential probe `devtools/probe-activity-process-ranking-native.ps1`
+  porovnala 4 096 scénářů a 513 305 řádků nad skutečnou službou i FFI: 0 rozdílů.
+  Ověřila šest hraničních vstupů, osm raw guardů, dva fallbacky a cache/single-flight.
+- Benchmark produkční 30řádkové cesty naměřil 89,703 ms managed proti 32,520 ms
+  native (2,76× rychleji) a 37 600 040 proti 27 840 040 alokovaných B (26 % méně).
+- Se starším ABI, nedostupnou knihovnou nebo chybným výsledkem zůstává funkční
+  managed fallback. Žádné nové diagnostické UI; čtyři AC `Never` a nastavení
+  Windows se neměnily.
+
 ## 17.115.0
 
 - Minutové agregace vzorků procesního monitoringu (`Add`, `Read`, `TakeAndReset`)

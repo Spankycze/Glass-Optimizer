@@ -1,54 +1,45 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T17:45:35Z
+Updated UTC: 2026-11-24T17:59:00Z
 Source: 17.116.0
-Verified release: 17.115.0
 Installed: 17.115.0.0
-Task: Dávka 113 dokončena; record a další čisté Rust jádro
+Task: Dávka 114 - strict release 17.116.0
 
 ## Where work stopped
-Dávka 113 je vydaná a nainstalovaná jako 17.115.0. AdaptiveProcessSampleMetricWindow
-je native-first v Rust NativeCore za ABI 0x000D4900, crate 13.33.0.
+Native top-30 ranking je implementovaný a ověřený; content commit ještě nebyl vytvořen.
 
 ## Exact next action
-Vytvořit record commit dávky 113, uložit project paměť a vybrat další čisté
-managed jádro bez I/O a bez nového UI. Debloater zůstává poslední.
+Vytvořit scopový content commit a spustit `pwsh -NoProfile -File build-release.ps1`.
 
 ## Completed
-- Obsahový commit b1d9e30; strict brána RELEASE_OK total=110,52s.
-- Silent instalace přes UAC exit 0; EXE/RuntimeHost/HKLM 17.115.0.
-- DLL 200994055D6024C739E1ACDC7B6EEFC36C17EA6550F7D9A693E5F781CB0047AF,
-  833 536 B; zdroj i instalace shodné.
-- Probe: 4 096 scénářů, 293 020 addů, 55 425 čtení, 0 rozdílů; 19 invalid
-  vstupů, 90 hraničních kombinací, 4 null guards, 3 fallback cesty. I nainstalovaná
-  DLL vrátila ABI 0x000D4900 a 0 rozdílů.
-- Benchmark: 2,682 ms managed vs 6,274 ms native; obě cesty 0 B. Port je
-  architekturní, žádné zrychlení se netvrdí.
-- cargo clippy -D warnings, Release Rust/DLL a .NET build, CoreTests 116/116,
-  QualityTests 43/43 prošly.
+- ABI 0x000D4A00, crate 13.34.0, 16bajtové položky a bounded top-30 ranking v Rustu.
+- Native-first produkční cesta bez mezi pole; původní managed fallback zachován.
+- Probe: 4 096 scénářů, 513 305 řádků, 0 rozdílů, 6 boundary, 8 raw guards, 2 fallbacky.
+- Benchmark produkční 30řádkové cesty: 89,703 -> 32,520 ms (2,76x), alokace
+  37 600 040 -> 27 840 040 B (26 % méně).
+- Debug build, Rust Clippy, CoreTests 116/116 a QualityTests 43/43 prošly.
+- Zdrojová DLL SHA 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E,
+  840 704 B.
 
 ## Pending
-- Record commit a project auto-memory dávky 113.
-- Inventura a parity contract dalšího kandidáta; DNS a bufferbloat zůstávají
-  mimo cyklus, Debloater je poslední.
+- Strict release, SHA-ověřená silent instalace přes UAC, EXE/RuntimeHost/DLL/HKLM
+  a live gate, record commit, project paměť.
 
 ## Files
-- native/Spanky.NativeCore/src/adaptive_process_sample_metric_window.rs
-- native/Spanky.NativeCore/src/lib.rs
-- src/SpankyhoOptimizer/Services/AdaptiveProcessSampleMetricWindow.cs
-- src/SpankyhoOptimizer/Services/RustNativeCore.AdaptiveProcessSampleMetricWindow.cs
-- src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.cs
-- devtools/probe-adaptive-process-sample-metric-native.ps1
+- native/Spanky.NativeCore/src/activity_process_ranking.rs
+- src/SpankyhoOptimizer/Services/RustNativeCore.ActivityProcessRanking.cs
+- src/SpankyhoOptimizer/Services/ActivityProcessSnapshotService.cs
+- devtools/probe-activity-process-ranking-native.ps1
 
 ## Evidence
-- .ai-state/LAST_RELEASE_CHECKPOINT.json
-- .ai-state/release-17.115.0.log
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
+- .ai-state\BUILD_CHECKPOINT.json
 - Checkpoint desktop hash: {"sha256":"2D9884EB57D54EC495D89E5C25C6B6471BCDCD63D15A27A017DE9174C46940C4"}
+- Verified release: {"version":"17.115.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"2D9884EB57D54EC495D89E5C25C6B6471BCDCD63D15A27A017DE9174C46940C4","payloadVerified":true,"installedVersion":"17.115.0.0","validationReport":null,"releaseLog":".ai-state\\release-17.115.0.log","source":"verified-live-state-before-17.116.0"}
 
 ## Freshness warnings
-- Source version differs from released version; an automatic next-version bump is not a new verified build.
-- Before every status claim, verify Source, VerifiedRelease and InstalledVersion with get-live-project-state.ps1 -AsJson.
+- Source 17.116.0 differs from verified/installed 17.115.0; release ještě nebyl ověřen.
+- Po bumpu nastavit první řádek WORK_PROGRESS.md na 17.117.0.
+- Installed version always comes from get-live-project-state.ps1 -AsJson.
 
 History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.
 Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.
