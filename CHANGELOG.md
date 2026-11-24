@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.112.0
+
+- `AiProcessCpuEvidencePolicy` je nyní v Rust NativeCore (`ai_process_cpu.rs`)
+  za scalar ABI `0x000D4600`, crate `13.30.0`. Jádro rozhoduje o srovnatelnosti
+  CPU counter, reprezentativním pokrytí procesů a nullable procentu; WinUI,
+  XAML, hardwarové I/O a vzhled zůstávají beze změny.
+- Zachováno je rozlišení neznámé hodnoty od skutečné nuly, tick arithmetic
+  `TimeSpan`, tolerance counter window, minimum 8 procesů a 75 % pokrytí,
+  clamp 0–100 a `.NET Math.Round` ties-to-even. Platný native `false`/`null`
+  je verdikt; managed fallback se použije jen při nedostupném rozhraní.
+- Differential probe `devtools/probe-ai-process-cpu-evidence-native.ps1`
+  porovnala 5 860 counter, 7 624 coverage a 22 096 percent případů nad skutečným
+  managed policy i produkční DLL: 0 rozdílů. Benchmark použil reálný native
+  snapshot 331 procesů, šest procentních výpočtů a jednu coverage kontrolu.
+- Port je architekturní, ne slib rychlosti. Sonda naměřila 46,054 ms managed
+  proti 64,254 ms native; žádné zrychlení se netvrdí. Cílem je přesun
+  rozhodovací logiky do jediného jádra.
+- Se starší nebo chybějící knihovnou zůstává funkční managed fallback. Žádné
+  nové diagnostické UI; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.111.0
 
 - Výběr CPU telemetrie z čidel LibreHardwareMonitor je nyní v Rust NativeCore

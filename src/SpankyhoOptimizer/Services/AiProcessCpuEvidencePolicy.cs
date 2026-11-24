@@ -8,10 +8,48 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiProcessCpuEvidencePolicy
 {
-    // A counter that decreases or grows beyond all available logical CPU
-    // seconds is inconsistent with a single surviving PID. Ignore the delta;
-    // keep the latest counter as the following scan's baseline.
     internal static bool HasComparableCounter(bool readable, bool previousSeen,
+        TimeSpan previousCpu, TimeSpan currentCpu, double windowSeconds,
+        int logicalProcessors)
+    {
+        if (RustNativeCore.TryAiProcessCpuHasComparableCounter(
+                readable, previousSeen, previousCpu, currentCpu, windowSeconds,
+                logicalProcessors, out bool comparable))
+            return comparable;
+        return ManagedHasComparableCounter(readable, previousSeen, previousCpu,
+            currentCpu, windowSeconds, logicalProcessors);
+    }
+
+    internal static bool HasRepresentativeCoverage(int comparableCount, int processCount)
+    {
+        if (RustNativeCore.TryAiProcessCpuHasRepresentativeCoverage(
+                comparableCount, processCount, out bool representative))
+            return representative;
+        return ManagedHasRepresentativeCoverage(comparableCount, processCount);
+    }
+
+    internal static bool HasRepresentativeForegroundCoverage(
+        int comparableCount, int processCount, bool foregroundComparable)
+    {
+        if (RustNativeCore.TryAiProcessCpuHasRepresentativeForegroundCoverage(
+                comparableCount, processCount, foregroundComparable, out bool representative))
+            return representative;
+        return ManagedHasRepresentativeForegroundCoverage(
+            comparableCount, processCount, foregroundComparable);
+    }
+
+    internal static double? Percent(int instances, bool counterComparable,
+        double consumedCpuSeconds, double windowSeconds, int logicalProcessors)
+    {
+        if (RustNativeCore.TryAiProcessCpuPercent(
+                instances, counterComparable, consumedCpuSeconds, windowSeconds,
+                logicalProcessors, out double? percent))
+            return percent;
+        return ManagedPercent(instances, counterComparable, consumedCpuSeconds,
+            windowSeconds, logicalProcessors);
+    }
+
+    private static bool ManagedHasComparableCounter(bool readable, bool previousSeen,
         TimeSpan previousCpu, TimeSpan currentCpu, double windowSeconds,
         int logicalProcessors)
     {
@@ -24,23 +62,16 @@ internal static class AiProcessCpuEvidencePolicy
             delta <= windowSeconds * logicalProcessors * 1.05d + 0.25d;
     }
 
-    // Native process totals undercount Windows-wide CPU when too many process
-    // counters are denied/unavailable. Permit an aggregate hardware fallback
-    // only after a representative majority of enumerated PIDs is comparable.
-    // This is an admission heuristic, NOT proof that missing PIDs are idle.
-    internal static bool HasRepresentativeCoverage(int comparableCount, int processCount) =>
+    private static bool ManagedHasRepresentativeCoverage(int comparableCount, int processCount) =>
         processCount >= 8 && comparableCount >= 8 &&
         comparableCount <= processCount &&
         (long)comparableCount * 4 >= (long)processCount * 3;
 
-    // If the user's actual foreground process is unreadable, aggregate CPU
-    // is not sufficient evidence for an automatic Windows power choice,
-    // regardless of how many other background processes are readable.
-    internal static bool HasRepresentativeForegroundCoverage(
+    private static bool ManagedHasRepresentativeForegroundCoverage(
         int comparableCount, int processCount, bool foregroundComparable) =>
-        foregroundComparable && HasRepresentativeCoverage(comparableCount, processCount);
+        foregroundComparable && ManagedHasRepresentativeCoverage(comparableCount, processCount);
 
-    internal static double? Percent(int instances, bool counterComparable,
+    private static double? ManagedPercent(int instances, bool counterComparable,
         double consumedCpuSeconds, double windowSeconds, int logicalProcessors)
     {
         if (instances != 1 || !counterComparable || logicalProcessors <= 0 ||
