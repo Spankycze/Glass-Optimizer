@@ -28,13 +28,18 @@ internal static class WindowsComponentCatalogPolicy
         catch { return null; } // Unknown inventory is NOT proof of absence.
     }
 
-    private static bool IsRetired(string name, int build) =>
-        build >= 26100 &&
-        (name.Equals("AJRouter", StringComparison.OrdinalIgnoreCase) ||
-         name.Equals("SharedRealitySvc", StringComparison.OrdinalIgnoreCase) ||
-         name.Equals("spectrum", StringComparison.OrdinalIgnoreCase) ||
-         name.Equals("perceptionsimulation", StringComparison.OrdinalIgnoreCase) ||
-         name.Equals("MixedRealityOpenXRSvc", StringComparison.OrdinalIgnoreCase));
+    private static bool IsRetired(string name, int build)
+    {
+        // The build gate is a version comparison the caller makes; the table the
+        // gate protects is the core's answer.
+        if (build < 26100) return false;
+        if (RustNativeCore.TryReadServiceComponentIsRetired(name, out bool retired)) return retired;
+        return name.Equals("AJRouter", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("SharedRealitySvc", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("spectrum", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("perceptionsimulation", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("MixedRealityOpenXRSvc", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static bool ServiceRegistered(string name)
     {

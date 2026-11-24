@@ -151,7 +151,11 @@ public static class SafeTempCleanupService
     // in both the preview and the actual deletion traversal.
     private static bool IsProtectedCacheDirectoryName(string path)
     {
-        ReadOnlySpan<char> name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        // The core owns the table; extracting the name from the path stays here
+        // because that is path grammar, not the rule being guarded.
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        if (RustNativeCore.TryReadTempCacheDirectoryIsProtected(name, out bool protectedName))
+            return protectedName;
         return name.Equals("ShaderCache", StringComparison.OrdinalIgnoreCase) ||
                name.Equals("GPUCache", StringComparison.OrdinalIgnoreCase) ||
                name.Equals("D3DSCache", StringComparison.OrdinalIgnoreCase) ||

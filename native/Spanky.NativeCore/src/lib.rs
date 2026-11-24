@@ -37,6 +37,7 @@ mod ntfs_compression;
 mod nvml;
 mod power_alias;
 mod privileged_gate;
+mod protected_names;
 mod recommended;
 mod reg_values;
 mod release_guard;
@@ -1327,7 +1328,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3E00
+    0x000D3F00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7736,6 +7737,53 @@ pub unsafe extern "C" fn spanky_git_commit_is_canonical(commit: *const u16) -> i
         return -1;
     };
     verdict(Some(release_guard::git_commit_is_canonical(&commit)))
+}
+
+/// Answers whether `name` is one of the cache directories the temporary sweep
+/// must never delete: `1` for a protected store, `0` for an ordinary folder it
+/// may clean, `-1` for a name holding a unit at or above U+007F, whose case the
+/// managed comparison decides on its own. The caller hands over the name it has
+/// already taken out of the path, so path grammar stays managed.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_temp_cache_directory_is_protected(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(protected_names::cache_directory_is_protected(&name))
+}
+
+/// Answers whether `name` is a component the running build has retired, which
+/// is the text half of the catalog's version-aware discovery: `1` for a retired
+/// identity, `0` for one it still offers, `-1` for a name outside ASCII. The
+/// `build >= 26100` gate belongs to the caller and is not part of this answer.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_service_component_is_retired(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(protected_names::retired_component_matches(&name))
+}
+
+/// Answers whether `name` is one of the two directory names the startup cleanup
+/// may treat as its own old data root: `1` for a recognised name, `0` for any
+/// other text, `-1` for a name outside ASCII. This is only the name test - the
+/// reparse point and the emptiness check that make the delete safe stay with
+/// the directory itself.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_legacy_root_name_is_recognized(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(protected_names::legacy_root_name_is_recognized(&name))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the

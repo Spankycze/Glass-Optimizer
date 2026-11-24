@@ -1,5 +1,46 @@
 # Changelog
 
+## 17.104.0
+
+- Tři tabulky jmen, nad kterými rozhoduje mazání, odpovídá jádro: chráněné
+  cache adresáře (`SafeTempCleanupService`), komponenty, které build 26100
+  odebral (`WindowsComponentCatalogPolicy`), a dvě jména kořenů, která si
+  startup cleanup smí vzít na sebe (`DataRootCleanupService`). Důvod je zákon z
+  dávek 93 a 98-101: omyl ve svolující straně tabulky smaže uživatelská data,
+  takže hranice musí být fail-closed - ne že by port něco zrychlil. Nově
+  `protected_names.rs` (devět + pět + dvě jména) se třemi dotazy:
+  `spanky_temp_cache_directory_is_protected`,
+  `spanky_service_component_is_retired`,
+  `spanky_legacy_root_name_is_recognized`. ABI `0x000D3F00`, crate 13.23.0.
+- Parita 396 verdiktů, 0 rozdílů oproti pravidlům přesně tak, jak stála před
+  portem: 207 v pěti trecích korpusů (cache cesty a odstrojené komponenty ve
+  čtyřech stavbách 22 000 / 26 099 / 26 100 / 26 300, aby zůstalo zachované
+  `build >= 26100`; 167 odpovědí jádra, 40 bez verdiktu, 64 přijato / 143
+  zamítnuto), 183 v diffu samotných tabulek (16 členů jádro přijalo všechna, ze
+  167 mutací nepřijalo ani jednu a 32 jich odmítlo) a 6 případů nad skutečnými
+  adresáři. Sonda `devtools/probe-protected-names-native.ps1`.
+- Reparse point se jménem z tabulky zůstává zamítnutý, protože u kořenu
+  rozhoduje i to, že adresář existuje, není spojení a je prázdný - to textová
+  odpověď nenahradí, a proto tam zůstal dohled nad souborovým systémem. Stejný
+  důvod má vyňatí jména z cesty (`GetFileName` /
+  `TrimEndingDirectorySeparator`) a srovnání verze, které není textové pravidlo
+  vůbec.
+- Brána nad U+007F není opatrnost nic nedělající: `fold_unit` skládá dlouhé s
+  na `S` a tečkované i na `I`, managed `OrdinalIgnoreCase` nesloží nic -
+  změřeno na tří příkladech (`managed_shoduje=0`). Žádná jednotka ≥ U+0080 se
+  přesto nerovná žádnému ASCII znaku, který tyto tabulky používají: sweep
+  65 408 jednotek BMP (včetně surrogate, 0 výjimek) proti 40 jehlám, ktere
+  tabulky skutine obsahuji, dal `ascii_fold_would_mislead=0`, tudíž odmítnutí
+  nikdy nezadrží shodu. Mimo BMP rozhoduje délka. Null pointer je `-1` u tří
+  exportů, facade odmítne text s vnitřní nulou 3/3 a čtecí strop 1 048 575
+  odpoví přesně na hranici.
+- Poctivé měření (31-52 vstupů × 200 opakování): verdikt managed 0,01-0,02 µs
+  proti primému exportu 0,79-1,56 µs, poměr 0,01×-0,09×. Žádné rozhodnutí se
+  nezrychlilo - port přesunul tabulku do jádra. Produkční číslo v sondě není
+  vypovídací, nese reflexní dispatch; publikuje se jen řádový rozdíl, a ten tu
+  není.
+
+
 ## 17.103.0
 
 - Šest strážných pravidel, která stojí před rozbalením, zásahem nebo stažením,

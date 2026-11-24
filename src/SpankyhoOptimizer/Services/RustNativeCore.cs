@@ -598,6 +598,15 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_git_commit_is_canonical(string commit);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_temp_cache_directory_is_protected(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_service_component_is_retired(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_legacy_root_name_is_recognized(string name);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6651,6 +6660,26 @@ public static partial class RustNativeCore
 
     internal static bool TryReadGitCommitIsCanonical(string? commit, out bool canonical)
         => ReadToolVerdict(TextGuardRulesAbi, commit, spanky_git_commit_is_canonical, out canonical);
+
+    // Three name tables stand in front of a delete: the caches the temporary
+    // sweep must never remove, the components the running build has retired and
+    // the two directory names the startup cleanup may read as its own. Membership
+    // is a per-unit ignore-case compare, and above U+007F the managed comparison
+    // and the core's single-unit fold are not the same rule - a long s and a
+    // dotless i are the measured examples - so the core declines any name holding
+    // such a unit and the managed table decides it. Because every entry is ASCII
+    // and no non-ASCII unit folds onto an ASCII one, the decline never withholds a
+    // match; the probe sweeps the units these tables actually use to show that.
+    private const uint ProtectedNamesAbi = 0x000D3F00;
+
+    internal static bool TryReadTempCacheDirectoryIsProtected(string? name, out bool isProtected)
+        => ReadToolVerdict(ProtectedNamesAbi, name, spanky_temp_cache_directory_is_protected, out isProtected);
+
+    internal static bool TryReadServiceComponentIsRetired(string? name, out bool retired)
+        => ReadToolVerdict(ProtectedNamesAbi, name, spanky_service_component_is_retired, out retired);
+
+    internal static bool TryReadLegacyRootNameIsRecognized(string? name, out bool recognized)
+        => ReadToolVerdict(ProtectedNamesAbi, name, spanky_legacy_root_name_is_recognized, out recognized);
 
     /// One Google Drive file identifier per row, in the order the page links
     /// them - the order the download loop tries them in.

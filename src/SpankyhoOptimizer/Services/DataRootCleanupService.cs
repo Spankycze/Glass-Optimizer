@@ -104,9 +104,7 @@ public static class DataRootCleanupService
     {
         // This executes automatically on app startup. Never infer ownership of
         // a user directory from a broad prefix or a single common file name.
-        if (!string.Equals(name, "SpankyhoOptimizerLegacy", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(name, "SpankyhoOptimizerOld", StringComparison.OrdinalIgnoreCase))
-            return false;
+        if (!LegacyRootNameIsRecognized(name)) return false;
 
         try
         {
@@ -116,6 +114,17 @@ public static class DataRootCleanupService
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    // The core owns the two names; what makes a recognised name safe to remove is
+    // the directory itself, so the reparse point and the emptiness check above
+    // stay where the file system is actually looked at.
+    private static bool LegacyRootNameIsRecognized(string name)
+    {
+        if (RustNativeCore.TryReadLegacyRootNameIsRecognized(name, out bool recognized))
+            return recognized;
+        return string.Equals(name, "SpankyhoOptimizerLegacy", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "SpankyhoOptimizerOld", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryRemoveSafeLegacyDirectory(string path, string name)
