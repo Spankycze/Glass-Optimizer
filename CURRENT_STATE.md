@@ -1,22 +1,24 @@
 # CURRENT_STATE - BUILD-TIME SNAPSHOT (NOT LIVE INSTALL STATUS)
 
-Updated UTC: 2026-11-24T18:30:14.3374399Z
-Build kind: build
+Updated UTC: 2026-11-24T18:35:53.8438748Z
+Build kind: release
 Build outcome: OK
 Built version: 17.117.0
-Current source version: 17.117.0
-Installed version observed at build checkpoint (may be stale after later installation): 17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852
+Current source version: 17.118.0
+Installed version at build checkpoint (historical): 17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852
+Live installed version verified after deployment: 17.117.0.0
 Task:  | none
 
 ## Current work
-Latest successful build checkpoint for v17.117.0.
+Dávka 115 je vydaná a nainstalovaná jako 17.117.0; Source je 17.118.0.
 
 ## Exact next action
-Continue from current source v17.117.0 and the latest user request.
+Vytvořit record commit dávky 115, uložit project auto-memory a pokračovat další čistou managed jádrou.
 
 ## Build evidence
 - BUILD_CHECKPOINT: V:\ChatGPT Projects\Spankyho Optimizer\.ai-state\BUILD_CHECKPOINT.json
-- Latest verified release: {"version":"17.116.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1","payloadVerified":true,"installedVersion":"17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852","validationReport":null,"releaseLog":".ai-state\\release-17.116.0.log","source":"verified-live-state-after-install"}
+- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
+- Latest verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Continuity
 - RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.

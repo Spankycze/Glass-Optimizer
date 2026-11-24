@@ -1,14 +1,17 @@
-## 17.117.0 - 24. 11. 2026, Dávka 115 (připraveno k strict release): observation politiky nativně
+## 17.118.0 - 24. 11. 2026, Dávka 115 (vydáno a nainstalováno 17.117.0): observation politiky nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:28:
-  Source `17.117.0`, VerifiedRelease `17.116.0`, Installed `17.116.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:38:
+  Source `17.118.0`, VerifiedRelease `17.117.0`, Installed `17.117.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Poslední vydaná a nainstalovaná verze je `17.116.0`; installer SHA
-  `C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1`.
-- Dávka 115 je implementovaná a ověřená lokálně; strict release, instalace,
-  live gate a record commit ještě nebyly provedeny.
+- Obsahový commit `c05ff67`; strict brána `RELEASE_OK total=117,70s`.
+  Instalátor SHA `8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8`.
+- `--silent-install` přes UAC doběhl exit 0. EXE, RuntimeHost i Core jsou
+  `17.117.0.0`, HKLM `SpankyhoOptimizer` `17.117.0`; na desktopu je jeden Compact.
+- Zdrojová i nainstalovaná NativeCore DLL mají SHA
+  `7D04CD4C5F8D9EB0A5904AEE2416ACF9A51B6718CE0A16635F64EB6AED608A9E`,
+  843 264 B.
 
 ### Co dávka 115 změnila
 
@@ -27,18 +30,14 @@
   a překrytí bufferů; panic nepřekročí C ABI.
 - Benchmark 50 000 realistických cyklů: 25,812 ms managed vs 31,252 ms native
   (1,21× pomalejší), obě cesty 40 B. Port je architekturní, ne rychlostní.
-- Debug build, `cargo clippy --lib -- -D warnings`, CoreTests 116/116 a
-  QualityTests 43/43 prošly. XAML a `MainWindow*` se neměnily.
+- Debug build, `cargo clippy --lib -- -D warnings`, CoreTests 116/116,
+  QualityTests 43/43 a strict release gate prošly. XAML a `MainWindow*` se neměnily.
 
 ### Další kroky
 
-1. Zkontrolovat finální diff a vytvořit scopový content commit dávky 115.
-2. Spustit strict `build-release.ps1` pod `pwsh` 7; ověřit `RELEASE_OK`,
-   testy, SHA instalátoru a bump Source `17.117.0 → 17.118.0`.
-3. Nainstalovat SHA-ověřený Compact `--silent-install` přes UAC a ověřit
-   EXE/RuntimeHost/Core/DLL/HKLM; potom live gate, heading a record commit.
-4. Pokračovat další inventárou čistého managed jádra. DNS a bufferbloat zůstávají
-   mimo cyklus; Debloater zůstává poslední.
+1. Vytvořit record commit dávky 115 a uložit trvalé poučení do project paměti.
+2. Pokračovat inventárou dalšího čistého managed jádra bez I/O a bez nového UI.
+3. DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
 
 ### Neměnit
 

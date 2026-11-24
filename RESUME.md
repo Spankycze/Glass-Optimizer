@@ -1,39 +1,43 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T18:28:57Z
-Source: 17.117.0
-Installed: 17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852
-Task: Dávka 115 - observation politiky v Rust NativeCore
+Updated UTC: 2026-11-24T18:40:03.4321585Z
+Source: 17.118.0
+Installed: 17.117.0+c05ff677db78a9165d31f962c08863c5288a418d
+Task:  | none
 
 ## Where work stopped
-Implementation and local validation are complete; strict release and installation are pending.
+Dávka 115 je vydaná a nainstalovaná jako 17.117.0; zdroj je 17.118.0. Zbývá record commit a project paměť.
 
 ## Exact next action
-Review the scoped diff, commit batch 115, then run build-release.ps1 under pwsh 7.
+Vytvořit record commit dávky 115, uložit project auto-memory a pokračovat inventárou dalšího čistého managed jádra.
 
 ## Completed
-- ABI 0x000D4B00, crate 13.35.0, 11 observation/Overview exports.
-- Native-first C# policies with functional managed fallbacks.
-- Differential probe: 49,183 comparisons, 0 differences; 31 boundary, 9 raw guards, 3 fallbacks.
-- Debug build, Rust Clippy without warnings, CoreTests 116/116, QualityTests 43/43.
+- ABI 0x000D4B00 a crate 13.35.0 přenesly 11 observation politik do Rustu; content commit c05ff67.
+- Probe: 4096 scénářů, 49183 porovnání, 0 rozdílů, 31 boundary, 9 raw guards, 3 fallbacky.
+- Strict release 17.117.0 prošel za 117,70 s; CoreTests 116/116 a QualityTests 43/43.
+- Compact --silent-install doběhl exit 0; EXE, RuntimeHost i Core jsou 17.117.0.0, HKLM 17.117.0, NativeCore SHA 7D04CD4C5F8D9EB0A5904AEE2416ACF9A51B6718CE0A16635F64EB6AED608A9E.
 
 ## Pending
-- Scoped content commit and strict release gate for 17.117.0.
-- SHA-verified Compact silent install, EXE/RuntimeHost/Core/DLL/HKLM verification.
-- Live gate, Source 17.118.0 heading alignment, record commit and project memory.
+- Record commit dávky 115.
+- Trvalé poučení do project auto-memory.
+- Inventura dalšího čistého managed jádra; Debloater poslední, DNS a bufferbloat mimo cyklus.
 
 ## Files
-- native/Spanky.NativeCore/src/observation_policies.rs
-- src/SpankyhoOptimizer/Services/RustNativeCore.ObservationPolicies.cs
-- devtools/probe-observation-policies-native.ps1
-- CHANGELOG.md, WORK_PROGRESS.md, NEXT_CHAT_HANDOFF.md
+- WORK_PROGRESS.md
+- NEXT_CHAT_HANDOFF.md
+- RESUME.md
+- CURRENT_STATE.md
+- .ai-state\RESUME_STATE.json
 
 ## Evidence
-- .ai-state\BUILD_CHECKPOINT.json
-- Verified release remains 17.116.0; source 17.117.0 is not installation evidence.
+- .ai-state\LAST_RELEASE_CHECKPOINT.json
+- .ai-state\release-17.117.0.log
+- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
+- Verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":"17.117.0+c05ff677db78a9165d31f962c08863c5288a418d","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.
-- Verify active versions with get-live-project-state.ps1 -AsJson before any status claim.
+- Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson.
 
 History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.
+Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.

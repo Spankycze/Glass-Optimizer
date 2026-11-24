@@ -2,13 +2,15 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:28:
-  Source `17.117.0`, VerifiedRelease `17.116.0`, Installed `17.116.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:38:
+  Source `17.118.0`, VerifiedRelease `17.117.0`, Installed `17.117.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Dávka 115 je hotová v pracovním stromu, ale ještě není vydaná ani nainstalovaná.
-  Poslední ověřený installer je `17.116.0`, SHA
-  `C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1`.
-- První řádek WORK_PROGRESS je `17.117.0`; Quality test ho čte, ne CHANGELOG.
+- Dávka 115 je vydaná a nainstalovaná. Content commit `c05ff67`, strict brána
+  `RELEASE_OK total=117,70s`, installer SHA
+  `8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8`.
+- EXE, RuntimeHost i Core jsou `17.117.0.0`, HKLM `17.117.0`; NativeCore DLL
+  843 264 B, SHA `7D04CD4C5F8D9EB0A5904AEE2416ACF9A51B6718CE0A16635F64EB6AED608A9E`.
+- První řádek WORK_PROGRESS je `17.118.0`; Quality test ho čte, ne CHANGELOG.
 
 ## Co dávka 115 udělala
 
@@ -26,13 +28,9 @@
 
 ## Další krok
 
-1. Zkontrolovat dirty sadu a diffs, vytvořit scopový content commit dávky 115.
-2. `build-release.ps1` pod `pwsh` 7; rozhoduje `RELEASE_OK` a checkpoint, ne
-   pouhý exit kód roury. Po úspěchu Source `17.118.0` a heading sjednotit.
-3. SHA-ověřený Compact `--silent-install` přes běžné UAC; ověřit exit,
-   EXE/RuntimeHost/Core/DLL/HKLM, pak live gate a record commit.
-4. Po uzavření pokračovat dalším čistým managed jádrem. Debloater zůstává poslední;
-   DNS a bufferbloat zůstávají mimo cyklus.
+1. Vytvořit record commit dávky 115 a uložit trvalé poučení do project paměti.
+2. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+3. DNS a bufferbloat zůstávají mimo cyklus.
 
 ## Neměnit
 
