@@ -2,17 +2,16 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.109.0`, VerifiedRelease `17.108.0`, Installed `17.108.0.0` – tři
+- Source `17.110.0`, VerifiedRelease `17.109.0`, Installed `17.109.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 107 je hotová a změřená, zatím bez vydání – čeká na blok CHANGELOG a
-  bránu.
-- Dávka 106 vydána jako 17.108.0: commit `f19ac69`, brána
-  `RELEASE_OK total=135,94s` (`17.108.0 -> 17.109.0`), CoreTests 116/116
+- Dávka 107 je hotová, změřená, vydaná a nainstalovaná.
+- Vydání 17.109.0: obsahové commity `824ff45` + `0f50156`, brána
+  `RELEASE_OK total=127,78s` (`17.109.0 -> 17.110.0`), CoreTests 116/116
   (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor SHA
-  `8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65` (47,00 MB),
-  instalace `--silent-install` přes UAC s exit 0; EXE `17.108.0.0`, HKLM
-  `SpankyhoOptimizer` `17.108.0`, DLL `7A3BEDE4…042E` / 802 816 B,
-  `hardware.log` bez chyb.
+  `9653F882138C148DEF4AEEC707D5E1D465A5D0CEA5FE8B6D3603A6C2BCAAE3A2` (47,00 MB).
+  Instalace `--silent-install` přes UAC doběhla bez chyby; EXE i RuntimeHost
+  `17.109.0.0`, HKLM `SpankyhoOptimizer` `17.109.0`, DLL
+  `29017952…20E6A0A` / 812 032 B.
 - Crate `13.27.0`, Runtime ABI `0x000D4300` (s nímž přišlo i minimum
   `BcdStoreAbi`), `PowerGuardGatesAbi` `0x000D4200`, `SafetyTiersAbi`
   `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`, `RuntimePolicyAbi`

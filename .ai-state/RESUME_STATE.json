@@ -1,28 +1,28 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T12:48:23.0966426Z",
-  "sourceVersion": "17.109.0",
-  "installedVersion": "17.108.0+f19ac69fa36c51c5055649fb25d5feb97d02843e",
+  "updatedUtc": "2026-11-24T13:25:41.8063232Z",
+  "sourceVersion": "17.110.0",
+  "installedVersion": "17.109.0+0f50156cc6a0ae1d6759153ee42403540baf58b3",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Latest successful build checkpoint for v17.109.0.",
-  "nextAction": "Continue from current source v17.109.0 and the latest user request.",
+  "summary": "Dávka 107 je vydáno jako 17.109.0 a nainstalováno; BCD read je native-first s fallbackem.",
+  "nextAction": "Pokračovat v úzkém, parity ověřeném portu deterministického jádra; Debloater zůstává poslední.",
   "done": [
-    "Build checkpoint updated automatically."
+    "RELEASE_OK 127,78s; instalace 17.109.0; CoreTests 116/116; QualityTests 43/43."
   ],
   "pending": [],
   "filesTouched": [],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json"
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
   ],
   "latestRelease": {
-    "version": "17.108.0",
+    "version": "17.109.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65",
+    "sha256": "9653F882138C148DEF4AEEC707D5E1D465A5D0CEA5FE8B6D3603A6C2BCAAE3A2",
     "payloadVerified": true,
-    "installedVersion": "17.108.0+f19ac69fa36c51c5055649fb25d5feb97d02843e",
+    "installedVersion": "17.109.0+0f50156cc6a0ae1d6759153ee42403540baf58b3",
     "validationReport": null,
     "releaseLog": null,
     "source": "successful-build-checkpoint-history"

@@ -1,4 +1,4 @@
-## 17.109.0 - 24. 11. 2026, Dávka 107 (bez vydání): BCD read nativně, proces pryč
+## 17.110.0 - 24. 11. 2026, Dávka 107 (vydáno 17.109.0): BCD read nativně, proces pryč
 
 - `bcdedit /enum {current}` bylo poslední primární čtení přes proces. Nový
   export `spanky_get_bcd_current_rows_utf8` (`bcd_store.rs`, crate `13.27.0`,
@@ -39,21 +39,22 @@
 - Revize před instalací: nečitelný `Description\Type` žádného objektu se už
   nepřeskakuje (mohl by být druhým boot managerem), nýbrž znamená `-1`; řádky
   jsou opravdu seřazené podle jména (`allowedinmemorysettings` první).
+- Vydáno: obsahové commity `824ff45` + `0f50156`, brána
+  `RELEASE_OK total=127,78s` (`17.109.0 -> 17.110.0`), instalátor SHA
+  `9653F882138C148DEF4AEEC707D5E1D465A5D0CEA5FE8B6D3603A6C2BCAAE3A2` (47,00 MB).
+  Instalace `--silent-install` přes UAC doběhla bez chyby; EXE i RuntimeHost
+  `17.109.0.0`, HKLM `17.109.0`, DLL `29017952…20E6A0A` / 812 032 B.
+  CoreTests 116/116, QualityTests 43/43; vzhled ani UI se nezměnily.
 
 ## 17.108.0 (vydáno, 24. 11. 2026): Read gate registrace mostu odpovídá jádro
 
-- Obě brány v `HardwareTelemetryBridgeService.Snapshot.cs` se ptaly na
-  registraci přes `schtasks /Query`; nově `spanky_get_task_state` bez procesu
-  (24,75 ms versus 0,50 ms). ABI beze změny, se starší DLL fallback zůstává.
-- Měřením nalezena chyba verdiktu: `state` srovnávalo `0x80070490`, ale
-  scheduler odpovídá `0x80070002` (úlohy jsou XML soubory) – verdikt „neexistuje"
-  nikdy nevznikl. `tasks::is_absence` teď pokrývá `0x80070002`, `0x80070490`,
-  `0x80041325`; odepřený přístup zůstává `-1`, aby brána nedodvozovala absenci
-  z neúspěšného čtení. Parita 37 jmen, 0 rozdílů.
-- Nástrojové zůstává `/Create` (`0x80041318`), `/End`, `/Run`.
-- Vydáno: commit `f19ac69`, `RELEASE_OK total=135,94s`, instalátor SHA
-  `8860C1D0…71F65` (47,00 MB), EXE `17.108.0.0`, HKLM `17.108.0`, DLL
-  `7A3BEDE4…042E` / 802 816 B, 116/116 + 43/43, 0 chyb v `hardware.log`.
+- `HardwareTelemetryBridgeService.Snapshot.cs` přešel ze `schtasks /Query` na
+  `spanky_get_task_state` (24,75 → 0,50 ms). Opraven verdikt absence: scheduler
+  vrací `0x80070002`, ne `0x80070490`; `tasks::is_absence` pokrývá oba i
+  `0x80041325`, přístupové odmítnutí zůstává `-1`. Parita 37 jmen, 0 rozdílů.
+- `/Create` (`0x80041318`), `/End` a `/Run` zůstávají nástrojové. Vydáno jako
+  `f19ac69`, brána 135,94 s, SHA `8860C1D0…71F65`, EXE/HKLM `17.108.0`,
+  DLL `7A3BEDE4…042E` / 802 816 B, 116/116 + 43/43.
 
 ## Dávky 72-105 (17.76.0-17.107.0) – zkráceně
 
