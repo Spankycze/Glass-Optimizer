@@ -3,13 +3,7 @@ using System.Diagnostics;
 
 namespace SpankyhoOptimizer.Services;
 
-/// <summary>
-/// Allocation-free aggregation of all existing adaptive CPU/process scans.
-/// A minute-long average and maximum are more representative than the
-/// single scan which happened to occur when the logging gate opened.
-/// No own polling, timer, process list or file writing.
-/// </summary>
-internal struct AdaptiveProcessSampleMetricWindow
+internal sealed class AdaptiveProcessSampleMetricWindow : IDisposable
 {
     internal readonly record struct Snapshot(
         int Scans, double MeanMs, double MinMs, double MaxMs,
@@ -29,8 +23,18 @@ internal struct AdaptiveProcessSampleMetricWindow
     private int _refreshes;
     private long _duplicatesSkipped;
     private long _cpuNativeReads, _cpuAccessDenied, _cpuDeniedSkipped;
+    private RustNativeCore.AdaptiveProcessSampleMetricWindowHandle? _native;
 
-    internal readonly int Count => _scans;
+    internal AdaptiveProcessSampleMetricWindow() : this(true) { }
+
+    internal AdaptiveProcessSampleMetricWindow(bool useNative)
+    {
+        if (useNative)
+            _native = RustNativeCore.CreateAdaptiveProcessSampleMetricWindow();
+    }
+
+    internal bool IsNative => _native is not null;
+    internal int Count => Read().Scans;
 
     internal void Add(double wallMs, long allocatedB, int processCount, int threadCount,
         int nativeNameReads, int reusedNames,
@@ -38,6 +42,64 @@ internal struct AdaptiveProcessSampleMetricWindow
         int duplicateCandidatesSkipped = 0,
         int nativeCpuReadAttempts = 0, int cpuAccessDenied = 0,
         int suppressedDeniedCpuReads = 0)
+    {
+        if (_native is not null)
+        {
+            RustNativeCore.AdaptiveProcessSampleMetricAddResult result =
+                RustNativeCore.AddAdaptiveProcessSampleMetric(
+                    _native, wallMs, allocatedB, processCount, threadCount,
+                    nativeNameReads, reusedNames,
+                    nativeWorkingSetReads, cacheHits, refreshed,
+                    duplicateCandidatesSkipped,
+                    nativeCpuReadAttempts, cpuAccessDenied,
+                    suppressedDeniedCpuReads);
+            if (result is RustNativeCore.AdaptiveProcessSampleMetricAddResult.Added or
+                RustNativeCore.AdaptiveProcessSampleMetricAddResult.Rejected)
+                return;
+            UseManagedFallback();
+        }
+
+        ManagedAdd(wallMs, allocatedB, processCount, threadCount,
+            nativeNameReads, reusedNames,
+            nativeWorkingSetReads, cacheHits, refreshed,
+            duplicateCandidatesSkipped,
+            nativeCpuReadAttempts, cpuAccessDenied,
+            suppressedDeniedCpuReads);
+    }
+
+    internal Snapshot Read()
+    {
+        if (_native is not null &&
+            RustNativeCore.TryReadAdaptiveProcessSampleMetric(_native, out Snapshot snapshot))
+            return snapshot;
+        UseManagedFallback();
+        return ReadManaged();
+    }
+
+    internal Snapshot TakeAndReset()
+    {
+        if (_native is not null &&
+            RustNativeCore.TryTakeAndResetAdaptiveProcessSampleMetric(_native, out Snapshot snapshot))
+            return snapshot;
+        UseManagedFallback();
+        Snapshot value = ReadManaged();
+        ResetManaged();
+        return value;
+    }
+
+    public void Dispose()
+    {
+        _native?.Dispose();
+        _native = null;
+        ResetManaged();
+    }
+
+    private void ManagedAdd(double wallMs, long allocatedB, int processCount, int threadCount,
+        int nativeNameReads, int reusedNames,
+        int nativeWorkingSetReads, int cacheHits, bool refreshed,
+        int duplicateCandidatesSkipped,
+        int nativeCpuReadAttempts, int cpuAccessDenied,
+        int suppressedDeniedCpuReads)
     {
         if (!double.IsFinite(wallMs) || wallMs < 0 ||
             allocatedB < 0 || processCount < 0 || threadCount < 0 ||
@@ -69,7 +131,7 @@ internal struct AdaptiveProcessSampleMetricWindow
         _cpuDeniedSkipped += suppressedDeniedCpuReads;
     }
 
-    internal readonly Snapshot Read() =>
+    private Snapshot ReadManaged() =>
         _scans == 0 ? default : new(
             _scans, _sumMs / _scans, _minMs, _maxMs,
             (double)_sumAllocated / _scans, _maxAllocated,
@@ -79,16 +141,33 @@ internal struct AdaptiveProcessSampleMetricWindow
             _cacheHits, _refreshes, _duplicatesSkipped,
             _cpuNativeReads, _cpuAccessDenied, _cpuDeniedSkipped);
 
-    internal Snapshot TakeAndReset()
+    private void ResetManaged()
     {
-        Snapshot value = Read();
-        this = default;
-        return value;
+        _scans = 0;
+        _sumMs = _minMs = _maxMs = 0;
+        _sumAllocated = _maxAllocated = _sumProcesses = _sumThreads = 0;
+        _maxProcesses = _maxThreads = 0;
+        _nameReads = _reusedNames = _nativeWorkingSetReads = _cacheHits = 0;
+        _refreshes = 0;
+        _duplicatesSkipped = 0;
+        _cpuNativeReads = _cpuAccessDenied = _cpuDeniedSkipped = 0;
     }
 
-    internal static string RunFunctionalSmoke()
+    private void UseManagedFallback()
     {
-        var stats = new AdaptiveProcessSampleMetricWindow();
+        if (_native is null)
+            return;
+        _native.Dispose();
+        _native = null;
+        ResetManaged();
+    }
+
+    internal static string RunFunctionalSmoke() =>
+        RunFunctionalSmoke(false) + " " + RunFunctionalSmoke(true);
+
+    private static string RunFunctionalSmoke(bool useNative)
+    {
+        using var stats = new AdaptiveProcessSampleMetricWindow(useNative);
         if (stats.Read().Scans != 0)
             throw new InvalidOperationException("Nonempty telemetry window at startup.");
         stats.Add(10, 100, 100, 200, 20, 80, 5, 0, true, 2, 90, 20, 8);
@@ -134,9 +213,9 @@ internal struct AdaptiveProcessSampleMetricWindow
             bytes > 128)
             throw new InvalidOperationException(
                 "Adaptive process sampling telemetry allocated or double-counted.");
-        return $"ADAPTIVE_PROCESS_METRIC_WINDOW_SMOKE_OK scans={rounds} " +
-            $"elapsedMs={elapsedMs:0.###} allocBytes={bytes} " +
-            "perMinuteAggregates=true cpuDeniedAttempts=true " +
+        return $"ADAPTIVE_PROCESS_METRIC_WINDOW_SMOKE_OK mode={(useNative ? "native" : "managed")} " +
+            $"activeNative={stats.IsNative} scans={rounds} elapsedMs={elapsedMs:0.###} " +
+            $"allocBytes={bytes} perMinuteAggregates=true cpuDeniedAttempts=true " +
             "cpuDeniedSkipped=true correctMinMeanMax=true writes=0";
     }
 }

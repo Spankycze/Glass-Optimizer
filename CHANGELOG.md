@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.115.0
+
+- Minutové agregace vzorků procesního monitoringu (`Add`, `Read`, `TakeAndReset`)
+  jsou nyní v Rust NativeCore (`adaptive_process_sample_metric_window.rs`) za
+  stateful ABI `0x000D4900`, crate `13.33.0`. Jádro drží sumy, min/max a počty
+  čtení, cache hitů, obnovení a potlačených CPU AccessDenied pokusů; WinUI,
+  XAML, hardwarové I/O a vzhled zůstávají beze změny.
+- Zachována je přesná .NET aritmetika: první vzorek, neplatné vstupy bez změny
+  stavu, unchecked integer přetečení, IEEE součty, signed-zero chování
+  `Math.Min`/`Math.Max` a vynulování po `TakeAndReset`. Snapshot má 152 B.
+- Differential probe `devtools/probe-adaptive-process-sample-metric-native.ps1`
+  porovnala 4 096 scénářů, 293 020 addů a 55 425 čtení nad skutečnou službou i
+  produkční DLL: 0 rozdílů. Ověřila 19 invalid vstupů, 90 hraničních kombinací,
+  čtyři null-pointer guards, oba smokes a tři fallback cesty.
+- Port je architekturní, ne slib rychlosti. Sonda naměřila 2,682 ms managed proti
+  6,274 ms native na 100 000 cyklech; obě cesty alokovaly 0 B. Native FFI je zde
+  přibližně 2,34× pomalejší, žádné zrychlení se netvrdí.
+- Se starší nebo chybějící knihovnou zůstává funkční managed fallback. Selhání
+  handleu resetuje okno a aktuální vzorek se znovu zpracuje managed cestou.
+  Žádné nové diagnostické UI; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.114.0
 
 - Učení a vyhodnocení aktivity podle 168 hodinových bucketů je nyní v Rust

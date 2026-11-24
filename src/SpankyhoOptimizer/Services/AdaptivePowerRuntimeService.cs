@@ -132,7 +132,7 @@ public sealed partial class AdaptivePowerRuntimeService
     private int _processSnapshotCacheReuses;
     private nint _lastSampledForegroundHwnd;
     private long _lastMetricProcessCpuTicks = -1;
-    private AdaptiveProcessSampleMetricWindow _sampleMetrics;
+    private readonly AdaptiveProcessSampleMetricWindow _sampleMetrics = new();
     private string _lastSamplerSummary = "Měření nákladů monitoringu se připravuje";
     private DateTime _lastWorkingSetReadUtc = DateTime.MinValue;
     private readonly Dictionary<int, double?> _workingSetByPid = new(5);

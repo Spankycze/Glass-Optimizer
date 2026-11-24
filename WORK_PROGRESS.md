@@ -1,45 +1,42 @@
-## 17.115.0 - 24. 11. 2026, Dávka 112 (vydáno 17.114.0): workload forecast nativně
+## 17.115.0 - 24. 11. 2026, Dávka 113: minutové agregace procesů nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 18:16:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 18:34:
   Source `17.115.0`, VerifiedRelease `17.114.0`, Installed `17.114.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 112 je hotová, změřena, vydaná a nainstalovaná. Obsahový commit
-  `1f94f1c`; strict brána `RELEASE_OK total=124,72s`. Instalátor SHA
-  `18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4`;
-  na desktopu je právě jeden Compact installer.
-- Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
-  `17.114.0+1f94f1c0924409b17048e8ef8c69987c9eb16cfb`, HKLM
-  `SpankyhoOptimizer` `17.114.0`. DLL
-  `B6F67944DB7149BAD0F47ACCC8E40BECBE44982EEC35B9C8EE861FC2E5712C2B`,
-  831 488 B; zdrojová i nainstalovaná DLL mají stejný hash.
-- CoreTests 116/116; QualityTests 43/43. První řádek tohoto souboru je po bumpu
-  nastavený na `17.115.0`; Quality test ho čte, ne CHANGELOG.
+- Release evidence dávky 112 bylo opraveno doplněním strojově čitelného SHA do
+  `RESUME.md`; svěžý gate vrátil `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+- Dávka 112: obsahový commit `1f94f1c`, record `91b6dfb`, strict brána
+  `RELEASE_OK total=124,72s`, instalace exit 0. Installer SHA
+  `18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4`.
 
-### Co dávka 112 změnila
+### Co dávka 113 změnila
 
-- Nový `native/Spanky.NativeCore/src/ai_workload_forecast.rs` drží 168 hodinových
-  bucketů, EMA a statistiky aktivity. ABI `0x000D4800`, crate `13.32.0`.
-- Zachovány první vzorek, `Alpha = 0.05`, minimálně 30 vzorků, práh 0,70,
-  standard error a saturace `int.MaxValue`; perzistence JSON zůstala beze změny.
-- `AiWorkloadForecastService` je native-first s funkčním managed fallbackem.
-  Runtime selhání nejprve převede snapshot a až potom přepne model.
-- Probe nad skutečnou službou i FFI: 4 096 scénářů, 330 108 addů i dotazů,
-  0 rozdílů; osm chybných modelů, invalid native inputs, oba smokes, byte shoda
-  persisted JSON.
-- Benchmark 5 076 ms managed vs 6 907 ms native; obě cesty 0 B v měřeném cyklu.
-  Port je architekturní, žádné zrychlení se netvrdí.
-- `cargo check`, `cargo clippy --all-targets -- -D warnings`, Release build,
-  CoreTests 116/116, QualityTests 43/43 a strict release gate prošly. XAML,
-  `MainWindow*`, hardwarové I/O a vzhled se neměnily.
+- Nový `native/Spanky.NativeCore/src/adaptive_process_sample_metric_window.rs`
+  drží kompletní `AdaptiveProcessSampleMetricWindow`. ABI `0x000D4900`, crate
+  `13.33.0`, snapshot 152 B, explicitní handle lifetime a `catch_unwind`.
+- `.NET` činnost zůstala jako funkční fallback: `Add`, `Read`, `TakeAndReset`,
+  dispose a oba smoky. Runtime selhání resetuje native okno; aktuální add se
+  znovu zpracuje managed cestou. Zavřený SafeHandle je bezpečně odchycen.
+- Zachovány první vzorek, invalid vstupy bez změny stavu, unchecked sumy, IEEE
+  aritmetika a signed-zero `Math.Min`/`Math.Max`. XAML a `MainWindow*` se neměnily.
+- Probe nad skutečnou službou i FFI: 4 096 scénářů, 293 020 addů, 55 425 čtení,
+  0 rozdílů; 19 invalid vstupů, 90 hraničních kombinací, 4 null guards, 3 fallbacky.
+- Benchmark 2,682 ms managed vs 6,274 ms native; obě cesty 0 B. Port je
+  architekturní, native FFI je přibližně 2,34× pomalejší; žádné zrychlení se netvrdí.
+- `cargo check`, `cargo clippy --all-targets -- -D warnings` a Release build
+  prošly. Specializovaní review agenti nebyli dostupní; review proveden ručně
+  nad celým diffem a sondou.
 
 ### Další kroky
 
-1. Přenést čistý `AdaptiveProcessSampleMetricWindow` za samostatnou ABI;
-   nejprve charakterizovat sumy, invalid vstupy, snapshot a `TakeAndReset`.
-2. DNS a bufferbloat zůstávají kvůli síťové orchestráci mimo tenhle cyklus.
-   Čtení přes proces bylo uzavřeno dávkou 107; Debloater zůstává poslední.
+1. Dokončit 116/116 CoreTests, 43/43 QualityTests a Release kompilaci.
+2. Přidat scopovaný content commit, pak `build-release.ps1` pod `pwsh` 7.
+3. Nainstalovat SHA-ověřený Compact installer `--silent-install` přes UAC,
+   ověřit EXE/RuntimeHost/DLL/HKLM a live gate, aktualizovat handoff a record.
+4. DNS a bufferbloat zůstávají kvůli síťové orchestraci mimo tenhle cyklus.
+   Čtení přes proces uzavřela dávka 107; Debloater zůstává poslední.
 
 ### Neměnit
 
