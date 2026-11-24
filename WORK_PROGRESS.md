@@ -1,38 +1,40 @@
-## 17.98.0 - 24. 11. 2026, Dávka 95: Inventura ovladačů se čte v tomto procesu (vydáno jako 17.97.0)
+## 17.99.0 - 24. 11. 2026, Dávka 96: Aktivní schéma se při úklidu duplicit ověřuje bez procesu (vydáno jako 17.98.0)
 
-- Měřeno: nativní průchod SetupAPI 110–160 ms (200 zařízení, 37 906 B) proti
-  345–374 ms režii spuštění workeru z dávky 85. Worker dědí náš token, takže u
-  čtení bez privilege přidává start procesu a nic navíc – totéž už v repozitáři
-  tvrdí `InstalledAppService` o detailním skenu balíčků.
-- `spanky_get_driver_inventory_utf8` má nový parametr `cancel`, který čte jednou
-  na zařízení. Zrušený průchod odpoví `-1`, tedy žádný verdikt – zkrácený seznam
-  se nikdy nepublikuje jako kompletní inventura. 400 čtení s předem nastaveným
-  flagem: `-1` za 1,0–1,4 ms, počet handle 569 → 571. Zrušení 20 ms po startu:
-  `-1` do 31,9 ms. Rozpočet 45 s je cooperativní, ne zabití dětského procesu.
-- Důkaz in-process: `WORKER_PROXY_SMOKE_OK drivers=200 apps=81 services=294`.
-- Odebral jsem i čtyři nezapojené read akce workeru (`apps`, `services`,
-  `feature-state`, `feature-states`) – žádný volající v celém repozitáři. Padl
-  s nimi `GetStatesLocalSnapshotAsync` a `WorkerExecutionContext.IsWorker`
-  termín ve volbě detailního skenu.
-- Záměrná změna chování: selhání `SetupDiGetClassDevsW` už nedává prázdnou
-  inventuru (0 zařízení), ale `-1` a hlášku „NativeCore driver inventory is
-  unavailable." Zrušení se od liší `token.ThrowIfCancellationRequested()`.
-- `repair-scan` zůstává v workeru z měřitelného důvodu: jeho
-  `--repair-worker-ipc-smoke` je součástí striktní brány
-  (`tools/verify-repair-parallel.ps1`, voláno `build-release.ps1:535`) a kontroluje
-  sedm oblastí přes deserializaci i vyřešení health stavu. Přesun by znamenal
-  přepis brány, ne úsporu.
-- Vydáno a nainstalováno: brána 122,43 s `RELEASE_OK`, CoreTests 116/116
-  (265 ms), QualityTests 43/43, instalátor SHA
-  `9DF06EA117CC49F3946D4756079D4FF9FF01CCF43854FDE2250D75F39662B4AC`, EXE i
-  RuntimeHost `17.97.0.0`, HKLM `17.97.0`, DLL
+- Měřeno: `powercfg.exe /getactivescheme` 20,2 ms (rozptyl 19–22,4 ms) proti
+  0,101 ms za `PowerGetActiveScheme` v jádře = 200×; parita 20/20 shodných GUID,
+  0 rozdílů.
+- Aplikační cesta `guard → úklid duplicit` volala revalidaci procesem na každý
+  kandidát. `EnsureGuardThenCleanupPerformanceDuplicatesAsync` teď bere delegát
+  `tryRevalidateNative`, který zavolá už vydané
+  `TryEnsureDuplicatePowerPlanDeletionStillSafeNative`; nástrojový read zůstává
+  jako odpověď jádra bez exportu. Žádné nové ABI.
+- Verdikt jde týmiž managed kontrolami (`EnsureDuplicatePowerPlanDeletionStillSafe`),
+  mění se jen zdroj GUID – odmítnutí i text výjimky jsou stejné.
+- Smoke 205 zůstal čistě in-memory: jeho delegát odpoví „jádro nepoví“, takže
+  kontrakt kroků `guard → committed → read → remove` se nemění.
+- Zamítnuto sondou, ne odhadem: `defrag.exe <disk> /A /U /V` (3 pevné disky,
+  29,5–105,6 ms na launch) – na buildu 26300 neexistuje `defragapi.dll` a
+  `defragproxy.dll` nabízí jen `DllGetClassObject`; verdikt je odpověď
+  `defragsvc`, ne text, který by šel přečíst z registru.
+- Pokrytí (ne rychlost): C# 168 689 ř. z toho `MainWindow*.cs` 46 969 = vzhled,
+  `Services/` 107 964; Rust 26 690 ř. a 96 exportů.
+- Vydáno a nainstalováno: brána 134,26 s `RELEASE_OK`, CoreTests 116/116,
+  QualityTests 43/43, instalátor SHA
+  `42642801DCC6894699BB686914E0DAB6E9B6EC3C5233BC91D326D6752F47988D`, EXE
+  `17.98.0.0`, HKLM `17.98.0`, DLL beze změny
   `B031D3A4757A73448225EB4D5149269EC2B22A916A407C0061BE60565456C236` / 733 184 B,
-  commit `1761121`, crate `13.17.0`, ABI `0x000D3900` (mění se podpis exportu).
+  crate `13.17.0`, ABI `0x000D3900`, commit `16806ca`.
 
-## Dávky 72-94 (17.76.0-17.96.0) – zkráceně
+## Dávky 72-95 (17.76.0-17.97.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
 
+- 95 / 17.97.0 (`1761121`): inventura ovladačů se čte v tomto procesu – nativní
+  průchod SetupAPI 110–160 ms proti 345–374 ms režii spuštění workeru. Export
+  `spanky_get_driver_inventory_utf8` má `cancel` čtený jednou na zařízení a
+  zrušený průchod odpoví `-1` = žádný verdikt. Pryč čtyři nezapojené read akce
+  workeru a mrtvý `GetStatesLocalSnapshotAsync`; `repair-scan` zůstává, protože
+  jeho `--repair-worker-ipc-smoke` je součástí striktní brány.
 - 94 / 17.96.0 (`cdce16d`, `ad72090`): rádek `NTFS 8.3 names` bral číslici
   „volume state is: N" a popisoval ji škálou politiky, takže na C: hlásil
   „Enabled on all volumes" tam, kde `fsutil` dovozuje `DISABLED`. Teď čte
@@ -71,13 +73,11 @@ Detaily, čítače a nástrahy jsou v project auto-memory a v CHANGELOGu.
   JSON/admise deníky – tam je povinný předpoklad ruční strict JSON reader, crate
   `serde_json` nemá. U všech tří platí zákon dávky 92/93: pravidlo nad stringem
   v paměti nezrychlí, port se vyplatí jen tam, kde nahradí spuštění procesu.
-- Read strana workeru je proměřená: `drivers` čte v tomto procesu,
-  `apps`/`services`/`feature-state*` byly nezapojené a pryč, `repair-scan`
-  zůstává kvůli bránovému IPC smoke. `DriverInventoryService.GetAsync` má
-  jediného volajícího – `--worker-proxy-smoke`.
-- Read strana celkem je měřeně uzavřená (dávky 68-93). V miss pasáži inventáře
-  zbývá ~209 ms: `PublisherDisplayName` (3 ms, mimo registr), 21 resource-map
-  fallbacků a psaní na disk (1-5 ms).
+- Dvě „proces na položku" cesty, kterou tvrzení z dávky 93 o uzavření
+  nezakryla: revalidace aktivního schématu (vyřešeno dávkou 96) a `defrag /A`
+  (zamítnuto měřením). Inventura 175 launchů je jinak fallbacky a mutacemi.
+- Read strana workeru je proměřená a uzavřená – další dávky jsou na
+  rozhodovací, mutační a textové straně, ne na straně čtení.
 - Zbylé nástroje jsou produkt nebo bezpečnostní brána: `winget` (struktura jen
   v jeho COM API), `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
   `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` guard před extrakcí
