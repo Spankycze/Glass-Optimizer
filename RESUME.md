@@ -1,24 +1,24 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T16:04:01.3082021Z
-Source: 17.113.0
-Installed: 17.112.0.0+364874e123c6094b775014775adfb8922ca2e188
+Updated UTC: 2026-11-24T16:43:20Z
+Source: 17.114.0
+Installed: 17.113.0.0+fa16ce5
 Task:  | none
 
 ## Where work stopped
-Dávka 110 je vydaná a nainstalovaná jako 17.112.0. Process CPU evidence policy
-je native-first s funkčním managed fallbackem; port je architekturní, ne slib zrychlení.
+Dávka 111 je vydaná a nainstalovaná jako 17.113.0. GPU telemetry reducer je
+native-first s funkčním managed fallbackem; port je architekturní, ne slib zrychlení.
 
 ## Exact next action
-Měřit GPU telemetry reducer jako samostatný čistého kandidáta; nejprve
-charakterizovat skutečné vstupy a call path.
+Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdříve
+charakterizovat skutečné vstupy a call path. Debloater zůstává poslední.
 
 ## Completed
-- Strict brána `RELEASE_OK total=136,18s`; CoreTests 116/116, QualityTests 43/43.
+- Strict brána `RELEASE_OK total=130,25s`; CoreTests 116/116, QualityTests 43/43.
 - SHA-ověřený Compact `--silent-install` přes UAC exit 0.
-- EXE i RuntimeHost `17.112.0.0`, HKLM `17.112.0`; zdroj a instalace mají
-  stejný SHA NativeCore DLL `B5072239EB4B92933866016FE50762962D29556BFFF7759B360B6B76C16BA608`.
-- Handoff a progress nastavené na Source `17.113.0`.
+- EXE i RuntimeHost `17.113.0.0`, HKLM `17.113.0`; zdroj a instalace mají
+  stejný SHA NativeCore DLL `B1F9BCB239FF05F770278416AFC3B76215ABA13EE084D9712511E355B6DA751D`.
+- Handoff a progress nastavené na Source `17.114.0`.
 
 ## Pending
 
@@ -28,8 +28,8 @@ charakterizovat skutečné vstupy a call path.
 - .ai-state\BUILD_CHECKPOINT.json
 - .ai-state\LAST_RELEASE_CHECKPOINT.json
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- C:\ProgramData\SpankyhoOptimizer\release-17.112.0.log
-- Verified release: {"version":"17.112.0","installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530","payloadVerified":true,"installedVersion":"17.112.0.0","releaseLog":"C:\\ProgramData\\SpankyhoOptimizer\\release-17.112.0.log"}
+- C:\ProgramData\SpankyhoOptimizer\release-17.113.0.log
+- Verified release: {"version":"17.113.0","installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A","payloadVerified":true,"installedVersion":"17.113.0.0","releaseLog":"C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log"}
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.

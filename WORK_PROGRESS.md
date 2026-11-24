@@ -1,14 +1,20 @@
-## 17.113.0 - 24. 11. 2026, Dávka 111: GPU telemetry reducer nativně
+## 17.114.0 - 24. 11. 2026, Dávka 111 (vydáno 17.113.0): GPU telemetry reducer nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:34:
-  Source `17.113.0`, VerifiedRelease `17.112.0`, Installed `17.112.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:43:
+  Source `17.114.0`, VerifiedRelease `17.113.0`, Installed `17.113.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 111 je implementovaná a připravená k strict release. Obsahový commit
-  zatím nevznikl; nová zdrojová DLL má SHA
-  `A07C47A2AC98A54660BA1060DE4FEFCA02B460D9B8AAD306C504E3273930F5D4`,
-  829 440 B.
+- Dávka 111 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
+  `fa16ce5`; strict brána `RELEASE_OK total=130,25s`. Instalátor SHA
+  `9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A`;
+  na desktopu je právě jeden Compact installer.
+- Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
+  `17.113.0.0`, HKLM `SpankyhoOptimizer` `17.113.0`. DLL
+  `B1F9BCB239FF05F770278416AFC3B76215ABA13EE084D9712511E355B6DA751D`,
+  829 440 B; zdrojová i nainstalovaná DLL mají stejný hash.
+- CoreTests 116/116; QualityTests 43/43. První řádek tohoto souboru je po bumpu
+  nastavený na `17.114.0`; Quality test ho čte, ne CHANGELOG.
 
 ### Co dávka 111 změnila
 
@@ -23,16 +29,16 @@
   reálný pas 24 senzorů RTX 3060 Ti.
 - Benchmark 2 326 ms managed vs 4 972 ms native; alokace 345 664 vs 528 064 B.
   Port je architekturní, žádné zrychlení se netvrdí.
-- `cargo check`, `cargo clippy --all-targets -- -D warnings`, Release build
-  aplikace, CoreTests 116/116 a QualityTests 43/43 prošly. XAML, `MainWindow*`,
-  hardwarové I/O a vzhled se neměnily.
+- `cargo check`, `cargo clippy --all-targets -- -D warnings`, Release build,
+  CoreTests 116/116, QualityTests 43/43 a strict release gate prošly. XAML,
+  `MainWindow*`, hardwarové I/O a vzhled se neměnily.
 
 ### Další kroky
 
-1. Scopový content commit včetně DLL; strict release `17.113.0` pod `pwsh` 7.
-2. SHA-ověřený Compact `--silent-install` přes UAC, kontrola EXE/HOST/DLL/HKLM.
-3. Po bumpu Source na `17.114.0` opravit heading, handoff a RESUME; 116 + 43;
-   record commit. Debloater zůstává poslední.
+1. Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdřív
+   charakterizovat skutečné vstupy a call path, ne předpokládat zisk.
+2. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
+   fallback, mutace nebo produkt. Debloater zůstává poslední.
 
 ### Neměnit
 

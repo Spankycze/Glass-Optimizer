@@ -1,42 +1,42 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T16:04:01.3082021Z",
-  "sourceVersion": "17.113.0",
-  "installedVersion": "17.112.0.0+364874e123c6094b775014775adfb8922ca2e188",
+  "updatedUtc": "2026-11-24T16:43:20Z",
+  "sourceVersion": "17.114.0",
+  "installedVersion": "17.113.0.0+fa16ce5",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Dávka 110: process CPU evidence policy je native-first, release 17.112.0 je ověřený a nainstalovaný.",
-  "nextAction": "Měřit GPU telemetry reducer jako samostatný čistého kandidáta; nejprve charakterizovat skutečné vstupy a call path.",
+  "summary": "Dávka 111: GPU telemetry reducer je native-first, release 17.113.0 je ověřený a nainstalovaný.",
+  "nextAction": "Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdříve charakterizovat skutečné vstupy a call path. Debloater zůstává poslední.",
   "done": [
-    "Strict release 17.112.0: RELEASE_OK total=136,18s.",
+    "Strict release 17.113.0: RELEASE_OK total=130,25s.",
     "SHA-ověřený Compact installer --silent-install přes UAC: exit 0.",
-    "EXE, RuntimeHost a HKLM 17.112.0; zdrojová i nainstalovaná NativeCore DLL mají stejný SHA.",
+    "EXE, RuntimeHost a HKLM 17.113.0; zdrojová i nainstalovaná NativeCore DLL mají stejný SHA.",
     "CoreTests 116/116 a QualityTests 43/43."
   ],
   "pending": [],
   "filesTouched": [
-    "native/Spanky.NativeCore/src/ai_process_cpu.rs",
-    "src/SpankyhoOptimizer/Services/AiProcessCpuEvidencePolicy.cs",
-    "src/SpankyhoOptimizer/Services/RustNativeCore.AiProcessCpuEvidence.cs",
-    "devtools/probe-ai-process-cpu-evidence-native.ps1"
+    "native/Spanky.NativeCore/src/gpu_telemetry.rs",
+    "src/SpankyhoOptimizer/Services/GpuTelemetrySelectionReducer.cs",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.GpuTelemetry.cs",
+    "devtools/probe-gpu-telemetry-native.ps1"
   ],
   "evidence": [
     ".ai-state\\BUILD_CHECKPOINT.json",
     ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
     "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "C:\\ProgramData\\SpankyhoOptimizer\\release-17.112.0.log"
+    "C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log"
   ],
   "latestRelease": {
-    "version": "17.112.0",
+    "version": "17.113.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530",
+    "sha256": "9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A",
     "payloadVerified": true,
-    "installedVersion": "17.112.0.0",
+    "installedVersion": "17.113.0.0",
     "validationReport": null,
-    "releaseLog": "C:\\ProgramData\\SpankyhoOptimizer\\release-17.112.0.log",
-    "source": "successful-build-checkpoint-history"
+    "releaseLog": "C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log",
+    "source": "verified-live-installation"
   },
   "warnings": [
     "Source version differs from released version; an automatic next-version bump is not a new verified build.",

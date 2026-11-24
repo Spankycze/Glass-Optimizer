@@ -2,39 +2,39 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:04:
-  Source `17.113.0`, VerifiedRelease `17.112.0`, Installed `17.112.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:43:
+  Source `17.114.0`, VerifiedRelease `17.113.0`, Installed `17.113.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Dávka 110 je vydaná a nainstalovaná. Obsahový commit `364874e`;
-  strict brána `RELEASE_OK total=136,18s`.
+- Dávka 111 je vydaná a nainstalovaná. Obsahový commit `fa16ce5`;
+  strict brána `RELEASE_OK total=130,25s`.
 - Instalátor `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
-  SHA `0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530`;
+  SHA `9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A`;
   na desktopu je jediný Compact installer.
-- `--silent-install` přes UAC doběhl exit 0. EXE i RuntimeHost `17.112.0.0`,
-  HKLM `SpankyhoOptimizer` `17.112.0`, DLL
-  `B5072239EB4B92933866016FE50762962D29556BFFF7759B360B6B76C16BA608`
-  / 824 832 B; zdroj i instalace mají stejný hash.
+- `--silent-install` přes UAC doběhl exit 0. EXE i RuntimeHost `17.113.0.0`,
+  HKLM `SpankyhoOptimizer` `17.113.0`, DLL
+  `B1F9BCB239FF05F770278416AFC3B76215ABA13EE084D9712511E355B6DA751D`
+  / 829 440 B; zdroj i instalace mají stejný hash.
 - CoreTests 116/116, QualityTests 43/43. První řádek WORK_PROGRESS je po bumpu
-  nastavený na `17.113.0`; Quality test ho čte, ne CHANGELOG.
+  nastavený na `17.114.0`; Quality test ho čte, ne CHANGELOG.
 
-## Co dávka 110 udělala
+## Co dávka 111 udělala
 
-- `native/Spanky.NativeCore/src/ai_process_cpu.rs` přebírá porovnatelnost CPU
-  counter, reprezentativní pokrytí, pokrytí foregroundu a výpočet procent.
-  ABI `0x000D4600`, crate `13.30.0`.
-- `AiProcessCpuEvidencePolicy` je native-first; managed tělo zůstalo funkčním
-  fallbackem. Platný native `false`/`null` se nepřepisuje fallbackem.
-- Zachovány `TimeSpan` ticks, tolerance counteru, instances gate, nullable
-  výsledek, clamp a `.NET Math.Round` ties-to-even.
-- Probe: 5 860 counter, 7 624 coverage a 22 096 percent případů, 0 rozdílů;
-  reálný snapshot 330 procesů a šest percentních callů.
-- Benchmark 46 262 ms managed vs 73 877 ms native. Port je architekturní,
-  žádné zrychlení se netvrdí.
+- `native/Spanky.NativeCore/src/gpu_telemetry.rs` přebírá výběr teploty a zátěže
+  GPU. ABI `0x000D4700`, crate `13.31.0`; snapshot 56 B.
+- Priorita teploty `GPU Core` → `Hot Spot` → maximum; zátěž
+  `GPU Core`/`Core`/`D3D 3D` → maximum. První vítěz, fallback jména GPU,
+  rozsahy, embedded NUL, surrogáty a `Math.Round` ties-to-even zůstaly.
+- `GpuTelemetrySelectionReducer` je native-first; managed tělo zůstalo funkčním
+  fallbackem. Selhání native sample vyhodí výjimku, aby nevznikl částečný mix.
+- Probe: 4 096 scénářů, 131 072 addů, 0 rozdílů; reálný pas 24 senzorů
+  RTX 3060 Ti.
+- Benchmark 2 326 ms managed vs 4 972 ms native; alokace 345 664 vs 528 064 B.
+  Port je architekturní, žádné zrychlení se netvrdí.
 - XAML, `MainWindow*`, vzhled, hardwarové I/O a čtyři AC `Never` se neměnily.
 
 ## Další krok
 
-1. Měřit GPU telemetry reducer jako samostatný čistý kandidata; nejdřív
+1. Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdřív
    charakterizovat skutečné vstupy a call path, ne předpokládat zisk.
 2. Cyklus: změna → sonda nad `src/.../Native/Spanky.NativeCore.dll` pod
    `pwsh` 7 → CHANGELOG před bránou → scopový commit → `build-release.ps1`
