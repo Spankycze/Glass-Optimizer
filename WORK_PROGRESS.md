@@ -1,36 +1,46 @@
-## 17.102.0 - 24. 11. 2026, Dávka 99 (vydáno jako 17.101.0): Rozhodovací tabulka Default Guardu odpovídá z jádra
+## 17.102.0 - 24. 11. 2026, Dávka 100: Klasifikace akcí a strážných seznamů odpovídá z jádra
 
-- `WindowsDefaultGuardService` je jediné místo, které řekne, že nalezená hodnota
-  je odchylka od výchozího stavu Windows. Rozhoduje o dvou zásazích – smazat
-  nebo přepsat hodnotu pod HKLM, a které skupiny smí worker vzít s právy
-  správce. Tabulka 11 pravidel a 8 skupin nyní žije v `default_guard.rs` se
-  čtyřmi exporty (`expected_kind`, `restores_by_removing`,
-  `needs_administrator`, `should_restore`); verdikt je trojhodnotový a `-1`
-  nechává odpovědět nedotčená managed pravidla.
-- Parita nad maticí: 4 356 verdiktů (11 pravidel × 9 druhů hodnoty × 44 tvarů
-  hodnoty) s 0 rozdíly – 346 vrátit, 3 978 nechat, 32 výjimek vyhodila i stará
-  cesta. Dále 88 buněk druhu, 11 dotazů na mazání (6 maže hodnotou) a 13 dotazů
-  na skupinu (5 vyžaduje správce). Kopie tabulky v sondě se srovnala pole po
-  poli s produkcí, port tedy převzal přesně ta data, která aplikace drží.
-- Jádro odpovědělo 624× a pětkrát verdikt odmítlo (skupina mimo tabulku), takže
-  fallback zůstal změřený, ne jen zachovaný.
-- Nástraha, kterou sonda ukázala: přes hranici leze vykreslený text a číslo
-  druhu, nikdy CLR typ. Text `-1` pod druhem DWORD by v jádře vypadal jako
-  celočíselná `-1`, na niž se `SvcHostSplitThresholdInKB` vrací. Produkční
-  předměstí proto pouští jen dvojice, které registru skutečně vyrobí – absenci,
-  text pod STRING a číslo pod DWORD – a všech osm hazardních dvojic sedí na
-  staré odpovědi.
-- Měřeno 0,102 µs managed proti 0,104 µs na jeden dotaz jádra; sonda kladla
-  tři dotazy na řádek, celek 0,33×. Portuje se fail-closed hranice před
-  strojovým zápisem, ne rychlost.
-- Crate `13.20.0`, ABI `0x000D3C00`, DLL
-  `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` / 767 488 B.
-  Vzhled ani UI se nezměnily.
+- Tři seznamy rozhodují o bezpečnosti: `PrivilegedActions` (která akce jen s
+  právy správce), `HandledActions` (kterou host vůbec dispatchuje) a
+  `CriticalServiceDenylist` + `CriticalServiceFragments` (které službě se
+  nesahovat). Nově `worker_actions.rs` (33 + 37) a `critical_service.rs`
+  (38 + 16) se třemi exporty; `-1` nechává odpovědět nedotčená managed pravidla.
+  Crate `13.21.0`, ABI `0x000D3D00`.
+- Parita nad korporusem jmen: 583 verdiktů zodpovězených jádrem
+  (ELEVATION 189, HANDLED 226, CRITICAL 168), 0 rozdílů; kopie tabulek se
+  obousměrně porovnala s produkcí (33/37/38/16, 0 rozdílů) a všech 33
+  privilegovaných akcí je zároveň dispatchovaných. Jádro odpovědělo a 6× odmítlo,
+  fallback je tedy změřený, ne jen zachovaný.
+- Hranice se dokládají: text s vnitřní nulou předměstí odmítne 4/4 a syrový
+  export by u 2 z nich přečetl useknuté jméno (= stráž je účelná), null pointer
+  je `-1`, čtecí strop 1 048 575 platí přesně na hranici a obří jméno za ní
+  stále dostane managed verdikt.
+- ASCII brána je opravená podle měření, ne podle domněnky: `OrdinalIgnoreCase`
+  nesloží `ſ`/`ı` na ASCII (`ascii_fold_would_mislead=0`), ale
+  `IsCriticalService` nad U+007F volí větev s `ToLowerInvariant`, která
+  U+212A rozloží na `k` a řekne „kritická“, kdežto ignore-case větev řekne
+  opak (`managed_branches_disagree=1`). Proto jádro nad U+007F mlčí.
+- Poctivé měření: 382 lookupů managed 0,027 ms proti jádru 2,105 ms
+  (~5,5 µs na dotaz) – tenhle port cestu NEurychluje, přesunul rozhodnutí do
+  jádra. Dopad na produkci ~1 ms na stovky kontrol v pasu řádově stovek ms.
+- Redundance: `!IsNullOrWhiteSpace(action)` v `RequiresElevation` nemůže změnit
+  verdikt (7 formulací shodně nepravda, 5 už zodpovídá jádro, 2 odmítne).
+- `devtools/probe-worker-actions-native.ps1` je sonda na tento stav; hotovo,
+  čeká na bránu a instalaci. Vzhled ani UI se nezměnily.
 
-## Dávky 72-98 (17.76.0-17.100.0) – zkráceně
+## Dávky 72-99 (17.76.0-17.101.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Memory.
 
+- 99 / 17.101.0: rozhodovací tabulka Default Guardu je data v jádře
+  (`default_guard.rs`, 11 pravidel × 8 skupin, čtyři exporty) – parita nad
+  maticí 4 356 verdiktů (346 vrátit / 3 978 nechat / 32 výjimek), 0 rozdílů,
+  624 verdiktů jádra a 5 odmítnutí. Nástraha: přes hranici leze vykreslený text
+  a číslo druhu, nikdy CLR typ, takže předměstí pouští jen dvojice, které
+  registru skutečně vyrobí (osm hazardních dvojic sedí na staré odpovědi).
+  Měřeno 0,102 µs managed proti 0,104 µs na dotaz, sonda kladla tři dotazy na
+  řádek, celek 0,33×. Crate 13.20.0, ABI `0x000D3C00`, DLL
+  `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` / 767 488 B.
 - 98 / 17.100.0 (`a2a57f7`, record `72e8687`): brána privileged spouštění
   rozhoduje v `privileged_gate.rs` – parita 86/86 (43 přijato / 43 zamítnuto,
   85 verdiktů jádra), řídící znaky zamítá `ValidateRequest` dřív než pravidla,
@@ -90,9 +100,9 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
   spuštěná nebyla (důkaz je idempotentní zápis).
 - Debloater zůstává na deployment API a je poslední; reálný čas otevření
   a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-- Pokrytí (ne rychlost), přeříkáno po davce 99: C# 162 946 ř. (`src/**/*.cs`
+- Pokrytí (ne rychlost), přeříkáno po davce 100: C# 162 992 ř. (`src/**/*.cs`
   bez `obj`/`bin`), z toho `MainWindow*.cs` 46 969 = vzhled a `Services/`
-  108 211; Rust 28 593 ř. (`native/**/src/*.rs` bez `target`) a 359 unikátních
-  `#[no_mangle]` exportů.
+  108 257; Rust 29 014 ř. (`native/**/src/*.rs` bez `target`) a 362
+  `#[no_mangle]` exportů (359 z davky 99 + 3 nové, žádné duplikované jméno).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
   `CrashDumpService` bez retenčního okna. Žádná nová diagnostická UI.

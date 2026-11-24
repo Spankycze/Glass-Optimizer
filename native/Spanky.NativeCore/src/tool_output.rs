@@ -113,6 +113,24 @@ fn equals_ordinal(units: &[u16], text: &str) -> bool {
     units.iter().copied().eq(text.encode_utf16())
 }
 
+/// Every unit is below U+0080. Managed rules that switch on this - an ASCII
+/// fast path beside a `ToLowerInvariant` path - must be reproduced per branch,
+/// because the two branches are not the same predicate.
+pub(crate) fn all_ascii(units: &[u16]) -> bool {
+    units.iter().all(|&unit| unit < 0x0080)
+}
+
+/// `String.Equals(text, StringComparison.OrdinalIgnoreCase)`, one unit at a
+/// time, which is how a managed set built with that comparer answers membership.
+pub(crate) fn equals_ignore_case(units: &[u16], text: &str) -> bool {
+    let wanted: Vec<u16> = text.encode_utf16().map(fold_unit).collect();
+    units.len() == wanted.len()
+        && units
+            .iter()
+            .zip(wanted.iter())
+            .all(|(&unit, want)| fold_unit(unit) == *want)
+}
+
 /// `(?im)^\s*<name>\s+<value>\s*$` for one value or any of a fixed set.
 fn flag_line(units: &[u16], name: &str, values: &[&str]) -> bool {
     (0..=units.len())

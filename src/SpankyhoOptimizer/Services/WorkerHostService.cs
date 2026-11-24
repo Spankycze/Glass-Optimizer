@@ -56,6 +56,14 @@ internal static class WorkerHostService
         "stream-smoke", "delay-smoke", "selfdiag"
     };
 
+    // Whether the host dispatches an action bounds what a privileged caller may
+    // ask for, so the core answers the name it carries; the managed set above
+    // stays in charge for a name it declines to read.
+    internal static bool IsHandledAction(string action) =>
+        RustNativeCore.TryReadWorkerActionIsHandled(action, out bool handled)
+            ? handled
+            : HandledActions.Contains(action);
+
     private static async Task<object> ExecuteAsync(string action, string? arg, CancellationToken token)
     {
         return action.ToLowerInvariant() switch

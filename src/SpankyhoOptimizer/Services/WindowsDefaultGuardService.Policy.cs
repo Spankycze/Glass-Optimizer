@@ -442,9 +442,9 @@ public static partial class WindowsDefaultGuardService
             new DefaultGuardMachineRepairRequest(["gpu-tdr", "gpu-priority", "mmcss-defaults"]));
         if (machine.Count != 3 || machine.Contains("app-shutdown") ||
             !WorkerPrivilegePolicy.RequiresElevation("default-guard-repair") ||
-            !WorkerHostService.HandledActions.Contains("default-guard-repair") ||
+            !WorkerHostService.IsHandledAction("default-guard-repair") ||
             !WorkerPrivilegePolicy.RequiresElevation("green-ethernet-disable") ||
-            !WorkerHostService.HandledActions.Contains("green-ethernet-disable"))
+            !WorkerHostService.IsHandledAction("green-ethernet-disable"))
             throw new InvalidOperationException("Privileged Default Guard / NIC worker wiring failed.");
         foreach (string invalid in new[] { "app-shutdown", "green-ethernet", "unknown-action" })
         {

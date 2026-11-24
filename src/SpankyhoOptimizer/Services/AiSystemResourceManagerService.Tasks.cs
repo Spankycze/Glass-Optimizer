@@ -506,6 +506,12 @@ public sealed partial class AiSystemResourceManagerService
 
     internal static bool IsCriticalService(string name)
     {
+        // The list below a service identity decides whether the resource
+        // manager may touch it at all, so the core answers it where it can read
+        // the name as ASCII; the managed rule stays in charge for every name it
+        // declines, including a non-ASCII one, which takes a different managed
+        // branch than the one the core reproduces.
+        if (RustNativeCore.TryReadAiServiceIsCritical(name, out bool native)) return native;
         if (CriticalServiceDenylist.Contains(name)) return true;
         // Windows service identities are normally ASCII. Compare the
         // denylist fragments without allocating a lowercase copy or LINQ

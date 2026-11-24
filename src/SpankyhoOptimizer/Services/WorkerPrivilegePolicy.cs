@@ -59,6 +59,11 @@ internal static class WorkerPrivilegePolicy
         "modernizer-retrim"
     };
 
+    // The list below the action name decides whether the worker is started with
+    // administrator rights at all, so the core answers it where it can; the
+    // managed set stays in charge for a name the core declines to read.
     public static bool RequiresElevation(string action) =>
-        !string.IsNullOrWhiteSpace(action) && PrivilegedActions.Contains(action);
+        RustNativeCore.TryReadWorkerActionRequiresElevation(action, out bool elevated)
+            ? elevated
+            : !string.IsNullOrWhiteSpace(action) && PrivilegedActions.Contains(action);
 }

@@ -1,5 +1,49 @@
 # Changelog
 
+## 17.102.0
+
+- Tři klasifikační seznamy rozhodující o bezpečnosti jsou data v jádře.
+  `PrivilegedActions` říká, kterou akci smí worker vzít jen s právy správce,
+  `HandledActions` říká, kterou host vůbec dispatchuje, a
+  `CriticalServiceDenylist` s `CriticalServiceFragments` rozhodují, které službě
+  se nesahovat. U všech tří jde o hranici, která pouští elevovaný proces nebo
+  odmítá zásah, tedy o důvod fail-closed - ne o zrychlení. Nově
+  `worker_actions.rs` (33 + 37 jmen) a `critical_service.rs` (38 identit + 16
+  podřetězců) se třemi dotazy: `spanky_worker_action_requires_elevation`,
+  `spanky_worker_action_is_handled`, `spanky_ai_service_is_critical`. ABI
+  `0x000D3D00`, crate 13.21.0.
+- Parita se počítá nad korporusem jmen, ne nad vzorkem: 583 verdiktů, o které se
+  postaralo jádro (ELEVATION 189, HANDLED 226, CRITICAL 168), 0 rozdílů oproti
+  managed pravidlům přesně tak, jak stála před portem. Aba se kontrolují
+  zvlášť a obousměrně - kopie 33 + 37 + 38 + 16 jmen se porovnává s množinou
+  produkce, takže port nemohl převést jiná data, než aplikace gerçekten drží.
+  Kontrola pokrytí navíc říká, že všech 33 privilegovaných akcí je zároveň
+  dispatchovaných.
+- Fail-closed hranice se prokazují, ne předpokládají. Text s vnitřní nulou
+  produkční předměstí odmítne (4/4) - a je to stráž, která něco ztrácí: syrový
+  export by u 2 z nich přečetl useknuté `sfc` / `service-set` a odpověděl
+  pravdu tam, kde managed zná neznámé jméno. Null pointer je `-1` u všech tří
+  dotazů, čtecí strop 1 048 575 jednotek platí přesně na hranici a jméno za ní
+  stále dopadne na managed verdikt (změřeno: `managed=True wired=True`).
+- Brána „jádro odpovídá jen čistě ASCII“ je zdokumentovaná měřením a opravuje
+  domněnku z návrhu davky: `OrdinalIgnoreCase` na tomto runtime nesloží `ſ`
+  (U+017F) na `S` ani `ı` (U+0131) na `I`, takže u seznamů jmen brána nic
+  neztrácí - `ascii_fold_would_mislead=0`. Skutečné rozlišení leží jinde:
+  `IsCriticalService` si nad U+007F vybírá větev s `ToLowerInvariant`, a ta
+  umí rozložit až do ASCII - jméno `DIS` + U+212A (KELVIN SIGN) v ní je slovo
+  `disk`, takže managed řekne „kritická“, kdežto ignore-case větev řekne opak
+  (`managed_branches_disagree=1`). Jádro si mezi dvěma managed větvemi vybírat
+  nemá, a proto nad U+007F mlčí.
+- Měření se hlásí poctivě i když nelichotí: 382 lookupů trvalo managed
+  0,027 ms a jádru 2,105 ms, tedy asi 5,5 µs na dotaz. Tenhle port cestu
+  neurychluje - přesunul rozhodnutí do jádra. Pro produkci je dopad řádově
+  1 ms na stovky kontrol v jednom AI pasu, který sám trvá stovky ms.
+- Redundance, kterou port odhalil: ochrana `!string.IsNullOrWhiteSpace(action)`
+  v `RequiresElevation` nemůže změnit verdikt - žádné jméno seznamu není mezera
+  a členství se ptá celého textu. Sedm mezerných formulací odpovídá shodně
+  nepravdou, pět z nich už stihne zodpovědět jádro a dvě (NBSP, zero-width
+  space) odmítne na managed cestu.
+
 ## 17.101.0
 
 - Rozhodovací tabulka Default Guardu je data v jádře. `WindowsDefaultGuardService`

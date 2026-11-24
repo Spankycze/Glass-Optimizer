@@ -18,6 +18,7 @@ mod authenticode;
 mod changelog;
 mod cim_read;
 mod clixml;
+mod critical_service;
 mod default_guard;
 mod dir_walk;
 mod dns_upstream;
@@ -41,6 +42,7 @@ mod startup_command;
 mod tasks;
 mod tool_output;
 mod upgrade_table;
+mod worker_actions;
 mod ver_info;
 mod wmi_events;
 mod word_class;
@@ -1322,7 +1324,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3C00
+    0x000D3D00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7593,6 +7595,49 @@ pub unsafe extern "C" fn spanky_default_guard_should_restore(
         }
     };
     verdict(default_guard::should_restore(&name, kind, text.as_deref()))
+}
+
+/// Answers whether a worker action may only run in an elevated worker process:
+/// `1` for a privileged action, `0` for a name the list certainly does not
+/// carry, `-1` for a name that is not pure ASCII, where the managed list keeps
+/// deciding as it did before the lists moved.
+///
+/// # Safety
+/// `action` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_worker_action_requires_elevation(action: *const u16) -> i32 {
+    let Some(action) = read_bounded_utf16_units(action, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(worker_actions::requires_elevation(&action))
+}
+
+/// Answers whether the worker host dispatches `action` at all: `1` for a
+/// handled action, `0` for one it certainly does not dispatch, `-1` for a name
+/// that is not pure ASCII, which the managed list decides as it did before.
+///
+/// # Safety
+/// `action` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_worker_action_is_handled(action: *const u16) -> i32 {
+    let Some(action) = read_bounded_utf16_units(action, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(worker_actions::is_handled(&action))
+}
+
+/// Answers whether the AI resource manager must keep its hands off a service
+/// identity: `1` for critical, `0` for a name that is not, `-1` for a name
+/// outside the ASCII branch the managed rule takes for it.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_ai_service_is_critical(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(critical_service::service_is_critical(&name))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the

@@ -571,6 +571,15 @@ public static partial class RustNativeCore
     private static extern int spanky_default_guard_should_restore(
         string name, int kind, string? value);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_worker_action_requires_elevation(string action);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_worker_action_is_handled(string action);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_ai_service_is_critical(string name);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6576,6 +6585,24 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
     }
+
+    // Which worker action needs an elevated process, which one the host
+    // dispatches at all, and which service identity the AI resource manager
+    // must never touch: three lists whose answer decides a privilege or blocks
+    // a machine mutation. The core answers a name it can read as ASCII, where
+    // ignoring case is arithmetic and cannot differ between the engines;
+    // anything else, and any name holding a NUL that a C string cannot carry,
+    // is decided by the managed lists as before.
+    private const uint WorkerActionTablesAbi = 0x000D3D00;
+
+    internal static bool TryReadWorkerActionRequiresElevation(string? action, out bool elevated)
+        => ReadToolVerdict(WorkerActionTablesAbi, action, spanky_worker_action_requires_elevation, out elevated);
+
+    internal static bool TryReadWorkerActionIsHandled(string? action, out bool handled)
+        => ReadToolVerdict(WorkerActionTablesAbi, action, spanky_worker_action_is_handled, out handled);
+
+    internal static bool TryReadAiServiceIsCritical(string? name, out bool critical)
+        => ReadToolVerdict(WorkerActionTablesAbi, name, spanky_ai_service_is_critical, out critical);
 
     /// One Google Drive file identifier per row, in the order the page links
     /// them - the order the download loop tries them in.

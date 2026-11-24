@@ -23,7 +23,10 @@
 //! `devtools/probe-privileged-gate-native.ps1` compares these answers with the
 //! managed gate over the argument shapes the product actually builds.
 
-use crate::tool_output::{characters_are_provable, contains_ignore_case, is_ascii_digit, literal};
+use crate::tool_output::{
+    all_ascii, characters_are_provable, contains_ignore_case, equals_ignore_case, is_ascii_digit,
+    literal,
+};
 use crate::upgrade_table::{fold_unit, trim};
 
 const DOUBLE_QUOTE: u16 = 0x0022;
@@ -58,10 +61,6 @@ fn file_name(units: &[u16]) -> &[u16] {
     &units[separator..]
 }
 
-fn all_ascii(units: &[u16]) -> bool {
-    units.iter().all(|&unit| unit < 0x0080)
-}
-
 fn ascii_lower(unit: u16) -> u16 {
     if (0x0041..=0x005A).contains(&unit) {
         unit + 0x20
@@ -83,16 +82,6 @@ fn equals_lowered_name(units: &[u16], name: &str) -> bool {
 /// `String.Equals(text, StringComparison.Ordinal)`.
 fn equals_ordinal(units: &[u16], text: &str) -> bool {
     units.iter().copied().eq(text.encode_utf16())
-}
-
-/// `String.Equals(text, StringComparison.OrdinalIgnoreCase)`, one unit at a time.
-fn equals_ignore_case(units: &[u16], text: &str) -> bool {
-    let wanted: Vec<u16> = text.encode_utf16().map(fold_unit).collect();
-    units.len() == wanted.len()
-        && units
-            .iter()
-            .zip(wanted.iter())
-            .all(|(&unit, want)| fold_unit(unit) == *want)
 }
 
 /// `args.StartsWith(text, StringComparison.OrdinalIgnoreCase)`.
