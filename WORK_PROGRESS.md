@@ -1,47 +1,49 @@
-## 17.127.0 - 24. 11. 2026, Dávka 124 uzavřena: AI telemetry agreement nativně
+## 17.128.0 - 24. 11. 2026, Dávka 125 uzavřena: AI CPU admission nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 23:13 +01:
-  Source `17.127.0`, VerifiedRelease `17.126.0`, Installed `17.126.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 23:31 +01:
+  Source `17.128.0`, VerifiedRelease `17.127.0`, Installed `17.127.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `58286C5C05216FF0CBB9ADE6A493F8D27EBBD48CFBA8505EDE30220F1F76145C`.
-- Content commit dávky je `6d0c914`; strict release má checkpoint
-  `outcome=OK`, `builtVersion=17.126.0`, `sourceVersion=17.127.0`.
+  `CF1AC7E067DD0CDF6099D0F53989F2EB0CD60DD55CA203B491F436B2330E3C69`.
+- Content commit dávky je `11689af`; strict release má checkpoint
+  `outcome=OK`, `builtVersion=17.127.0`, `sourceVersion=17.128.0`.
 
 ### Co bylo dokončeno
 
-- `ai_maintenance_telemetry.rs` přebírá finální telemetry agreement:
-  platnost CPU, freshness statusu, UTC, shoda `RealIdle`/`GameActive` a tolerance
-  `0.11` procentního bodu. ABI `0x000D5400`, crate `13.44.0`, scalar export.
-- Rust validuje sedm raw flagů a oba `DateTimeKind`; neplatné raw argumenty
-  vrací `-1`. `NaN`/infinity a chybějící status jsou platné rozhodnutí `0`.
-  FFI hranice má `catch_unwind`; žádné paniky nepřecházejí do C#.
-- C# je native-first s přesným managed fallbackem. Zachován původní CPU
-  short-circuit, včetně `DateTime.MaxValue`; status load nemá nový rozsah 0–100.
-- Differential probe: 77 346 porovnání, 0 rozdílů; 14 hraničních vstupů,
-  19 raw guardů a tři fallback cesty. Jde o architektonický port, ne slib časového zisku.
+- `ai_maintenance_cpu_admission.rs` přebírá osm čistých AI admission pravidel:
+  klidovou evidenci, queue tweaků, bezpečnost trialu, obnovení trialu,
+  recovery-only režim, volitelnou práci a tick interval. ABI `0x000D5500`,
+  crate `13.45.0`, jeden scalar dispatcher bez pointerů a bez `unsafe`.
+- Rust validuje flagy `0/1`, platný workload i nepoužité argumenty; neplatné raw
+  vstupy vrací `-1`. Tick se clampuje do 5–240 sekund, recovery/CPU outage zachovává
+  5s tick. FFI hranice má `catch_unwind`; žádné paniky nepřecházejí do C#.
+- C# je native-first s přesným managed fallbackem. Zachován původní .NET
+  short-circuit: `!realIdle` nebo workload vyžadující obnovu nevolá smoothness
+  guard. Staré ABI, chybějící export i nedostupná knihovna přepínají na fallback.
+- Differential probe: 706 porovnání, 0 rozdílů; 260 wrapper scénářů,
+  398 policy scénářů, 10 hraničních vstupů, 69 raw guardů, tři fallback cesty
+  a 14 ověření short-circuitu. Jde o architektonický port, ne slib zrychlení.
 - `rustfmt`, `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings`,
   native build, build-fast, CoreTests 116/116 a QualityTests 43/43 prošly.
-  XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily.
+  XAML, `MainWindow*`, hardwarové I/O, vzhled a čtyři AC `Never` se neměnily.
 
 ### Nasazení
 
-- Compact `17.126.0` nainstalován `--silent-install` přes UAC, exit `0`.
-  Artefakt nemá Authenticode podpis; přijetí stálo na ověřeném checkpointu a SHA.
-- EXE, RuntimeHost i Core mají FileVersion `17.126.0.0`; HKLM hlásí `17.126.0`.
-- EXE SHA `C9EB48D27075A64B18A88DFB6EC5592B08FA9E1F32637E4E94A8D09F2FB98507`.
-- RuntimeHost SHA `34A0637DE075077656D469DD678CEE56820B240D30A956198D1EE1D483B78333`.
-- Core SHA `362EB00CE56B5F54A4498DE3AE193021BEDCB69AD8F3DC7D5AB56C19BF6C253B`.
-- NativeCore má 848 896 B, SHA
-  `203F110A9C953E86F7535C889B197F9586272A96218EB808998B8CA8D66E90F4`
-  a nainstalovaná probe potvrdila ABI `0x000D5400` i 77 346/77 346 paritu.
+- Compact `17.127.0` nainstalován `--silent-install` přes UAC, exit `0`.
+- EXE, RuntimeHost i Core mají FileVersion `17.127.0.0`; HKLM hlásí `17.127.0`.
+- EXE SHA `39C8F8FB3829D0EBAAD4E4AD76D44EED7F583570046B2EDC947BBDBA07AE6F75`.
+- RuntimeHost SHA `0DC66689C605BB824760FEBFB73BEB9C51A6AE6ED8EEBCD6A0B68A99D0A60520`.
+- Core SHA `71F44E6DCF13D95BD2296626F5777A667E35133BAE65F7B3B2C87E403A0FBCE1`.
+- NativeCore má 849 920 B, SHA
+  `EFF1C0C93C1D4F0F977DD8D167B9355E34D9B0FE405611A2A26971D8CF2DC80F`;
+  nainstalovaná probe potvrdila ABI `0x000D5500` a 706/706 paritu.
 
 ### Další krok
 
-- Prozkoumat `AiMaintenanceCpuAdmissionPolicy` jako další čisté AI rozhodovací
-  jádro; nejprve ověřit caller a parity contract, bez rozšiřování UI nebo I/O.
+- Vybrat další čisté AI/EPP rozhodovací jádro; nejprve ověřit caller, parity
+  contract a skutečný přínos portu. Žádné rozšiřování UI, I/O nebo test bloatu.
 - Debloater zůstává poslední; DNS a bufferblot zůstávají mimo cyklus.
 
 ### Neměnit
