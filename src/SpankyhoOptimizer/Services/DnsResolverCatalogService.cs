@@ -103,6 +103,9 @@ internal static class DnsResolverCatalogService
 
     internal static IReadOnlyList<DnsResolverDefinition> ParseUpstreamSource(string source)
     {
+        var native = FromNativeRows(RustNativeCore.TryParseDnsUpstream(source));
+        if (native != null) return native;
+
         var list = new List<DnsResolverDefinition>();
 
         foreach (Match m in Regex.Matches(source, @"CreateUdpTcp\(""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*(\d+))?\)"))
@@ -136,6 +139,33 @@ internal static class DnsResolverCatalogService
             .Select(x => x.First())
             .ToArray();
     }
+
+    // The native core owns the same four scans, the port defaults, the HTTPS
+    // gate and the case-insensitive de-duplication, and hands back the rows the
+    // builder above would have built. No verdict - a quoted argument holding a
+    // control character, a protocol name from a newer core, or a core without
+    // the export - leaves this null so the managed builder reads the document.
+    private static IReadOnlyList<DnsResolverDefinition>? FromNativeRows(
+        IReadOnlyList<RustNativeCore.DnsUpstreamRow>? rows)
+    {
+        if (rows == null) return null;
+        var list = new List<DnsResolverDefinition>(rows.Count);
+        foreach (var row in rows)
+        {
+            DnsResolverProtocol? protocol = row.Protocol switch
+            {
+                "UdpTcp" => DnsResolverProtocol.UdpTcp,
+                "Doh" => DnsResolverProtocol.Doh,
+                "Dot" => DnsResolverProtocol.Dot,
+                "Doq" => DnsResolverProtocol.Doq,
+                _ => null
+            };
+            if (protocol is null) return null;
+            list.Add(new DnsResolverDefinition(row.Provider, row.Address, protocol.Value, row.Port, row.TlsHost));
+        }
+        return list;
+    }
+
     private static bool IsValid(DnsResolverDefinition x)
     {
         if (string.IsNullOrWhiteSpace(x.Provider) || string.IsNullOrWhiteSpace(x.Address)) return false;

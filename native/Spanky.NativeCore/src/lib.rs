@@ -19,6 +19,7 @@ mod changelog;
 mod cim_read;
 mod clixml;
 mod dir_walk;
+mod dns_upstream;
 mod event_log;
 mod grouping;
 
@@ -1319,7 +1320,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3900
+    0x000D3A00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3041,6 +3042,56 @@ pub unsafe extern "C" fn spanky_get_power_alias_rows_utf8(
 ) -> isize {
     let text = power_alias::rows();
     let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Reads the resolver table out of the downloaded upstream DNS document as
+/// UTF-8 `protocol\taddress\tport\ttls_host\tprovider\n` rows, in the order the
+/// managed catalog builder produced them.
+///
+/// A null buffer with zero capacity returns the required size; `-1` means the
+/// input was unusable (empty, over the bound, not UTF-8), which is the caller's
+/// signal to parse the text itself rather than an answer of "no resolvers".
+/// # Safety
+/// `source` must point to `source_length` readable UTF-8 bytes and `buffer` to
+/// `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_parse_dns_upstream_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+    source: *const u8,
+    source_length: usize,
+) -> isize {
+    if (buffer.is_null() && capacity != 0) || source.is_null() {
+        return -1;
+    }
+    // The upstream document is a source file, so a megabyte is already far
+    // past anything the real feed carries; more than that is not this parser's
+    // input and the caller keeps its own answer.
+    if source_length == 0 || source_length > 8 * 1024 * 1024 {
+        return -1;
+    }
+    let Ok(text) = std::str::from_utf8(std::slice::from_raw_parts(source, source_length)) else {
+        return -1;
+    };
+    let bytes = match dns_upstream::rows(text) {
+        Some(bytes) => bytes,
+        // An argument the row format cannot carry, or a document this parser
+        // was not written for: the caller keeps its own answer.
+        None => return -1,
+    };
     let required = bytes.len().saturating_add(1);
     if required > isize::MAX as usize {
         return -1;

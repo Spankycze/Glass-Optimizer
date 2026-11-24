@@ -548,6 +548,10 @@ public static partial class RustNativeCore
         nint buffer, nuint capacity, nint names, nuint nameCapacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_parse_dns_upstream_utf8(
+        nint buffer, nuint capacity, nint source, nuint sourceLength);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
@@ -3971,6 +3975,9 @@ public static partial class RustNativeCore
     private static int _disconnectedUsbHidHint = 8 * 1024;
     private static int _eventLogChannelsHint = 64 * 1024;
     private static int _powerAliasRowsHint = 4 * 1024;
+    // The live upstream document carries a few hundred resolvers, so the rows
+    // it produces are well past a megabyte only if something is wrong.
+    private static int _dnsUpstreamRowsHint = 32 * 1024;
     private static int _disconnectedDevicesHint = 64 * 1024;
     private static int _driverInventoryHint = 128 * 1024;
     private static int _deviceInventoryHint = 8 * 1024;
@@ -6240,6 +6247,60 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+    }
+
+    // A resolver table is read out of a document downloaded from the network,
+    // so the scan over text whose shape is not ours answers here. An argument
+    // the row format cannot carry - a tab or a newline inside a quoted name -
+    // yields null and the service parses the document itself, which is also
+    // what happens on a core without the export.
+    private const uint DnsUpstreamAbi = 0x000D3A00;
+
+    internal readonly record struct DnsUpstreamRow(
+        string Protocol,
+        string Address,
+        int Port,
+        string TlsHost,
+        string Provider);
+
+    internal static IReadOnlyList<DnsUpstreamRow>? TryParseDnsUpstream(string source)
+    {
+        if (!IsAvailable || Version < DnsUpstreamAbi || source.Length == 0) return null;
+        byte[] sourceBytes = Encoding.UTF8.GetBytes(source);
+        if (sourceBytes.Length == 0 || sourceBytes.Length > 8 * 1024 * 1024) return null;
+        nint input = Marshal.AllocHGlobal(sourceBytes.Length);
+        try
+        {
+            Marshal.Copy(sourceBytes, 0, input, sourceBytes.Length);
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_parse_dns_upstream_utf8(
+                    buffer, capacity, input, (nuint)sourceBytes.Length),
+                    ref _dnsUpstreamRowsHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            // An empty table is a verdict: the document simply held no call
+            // site. Anything that stops short of a whole row is not a table.
+            if (text.Length != 0 && !text.EndsWith('\n')) return null;
+            var rows = new List<DnsUpstreamRow>();
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] cells = line.Split('\t');
+                if (cells.Length != 5) return null;
+                if (!int.TryParse(cells[2],
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out int port))
+                    return null;
+                if (cells[0].Length == 0 || cells[1].Length == 0 || cells[4].Length == 0) return null;
+                rows.Add(new DnsUpstreamRow(cells[0], cells[1], port, cells[3], cells[4]));
+            }
+            return rows;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+        finally { Marshal.FreeHGlobal(input); }
     }
 
     // A power-setting label is a short identifier and one number, and the row

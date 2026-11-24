@@ -1,5 +1,29 @@
 # Changelog
 
+## 17.99.0
+
+- Tabulka resolverů se skládá z textu staženého sítě, takže čtyři searche nad
+  cizím tvarem odpovídají jádro: `spanky_parse_dns_upstream_utf8` přečte
+  volací místa `CreateUdpTcp`/`CreateDoh`/`CreateDot`/`CreateDoq`, výchozí
+  porty, HTTPS bránu a slučování klíčů bez rozdílu velikosti písmen.
+- Měřeno na skutečném dokumentu (62 188 B, 340 volacích míst): sken v jádře
+  0,344 ms proti 0,520 ms přes `Regex`, tedy 1,51×; celek přes hranici FFI
+  0,752 ms, protože UTF-8 kódování a dekódování řádků ten rozdíl spotřebují.
+  Vydáváme pro pokrytí, ne pro rychlost – žádné tvrzení o zrychlení.
+- Parita 0 rozdílů na 226 vstupech, kde jádro odpovědělo, s oraclem = původní
+  managed builder a kandidátem = produkční cestou `ParseUpstreamSource`
+  včetně mapování na `DnsResolverDefinition`. Tři vstupy nemají verdikt
+  záměrně: uvozovka obsahující tab nebo nový řádek se do řádkové tabulky
+  nevejde a prázdný dokument; tam služba čte text sama jako dřív.
+- Zjištění z měření, ne z dokumentace: `Uri.TryCreate` ořízne bílé okraje,
+  bere `\\` jako `/` a prázdný port za dvojtečkou znamená výchozí port
+  schématu; `int.TryParse` selže-li, řádek přežívá na výchozím portu
+  protokolu; `StringComparer.OrdinalIgnoreCase` skládá znak za znak, kdežto
+  Rust `to_lowercase()` může řetězec prodloužit, proto klíč składa 1:1.
+- Crate `13.18.0`, ABI `0x000D3A00`, `Spanky.NativeCore.dll`
+  `F33D900620A3C478D6E96BF3A4CAB97D5A2F61CD1D3A5B292BF3D177BFC70F0B` / 749 056 B.
+  Žádná změna ve vzhledu ani v UI.
+
 ## 17.98.0
 
 - Úklid duplicit výkonového plánu už se na aktivní schému neptá procesem.
