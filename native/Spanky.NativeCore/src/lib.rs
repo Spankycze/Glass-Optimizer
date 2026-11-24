@@ -15,6 +15,7 @@ mod ai_power;
 mod ai_reason_text;
 mod ai_smart_runtime;
 mod authenticode;
+mod bcd_store;
 mod changelog;
 mod cim_read;
 mod clixml;
@@ -1336,7 +1337,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4200
+    0x000D4300
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3055,6 +3056,44 @@ pub unsafe extern "C" fn spanky_get_power_alias_rows_utf8(
     capacity: usize,
 ) -> isize {
     let text = power_alias::rows();
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// The `bcdedit /enum {current}` settings the application reads, as
+/// `name\tvalue\n` rows, taken from the store hive instead of the tool.
+///
+/// Returns the number of bytes written including the terminating NUL; a null
+/// `buffer` or `capacity == 0` asks for the required capacity, a capacity below
+/// it is returned negated, and `-1` means no verdict: the hive could not be
+/// opened, `{current}` could not be resolved to exactly one boot application, an
+/// element enumeration stopped short, or a payload did not match the shape its
+/// element id promises. A `0`-length answer is a verdict, not a failure - it
+/// means the object carries none of the listed settings - which is why the
+/// no-verdict sentinel stays `-1` and never the empty row set.
+///
+/// # Safety
+/// `buffer`, when non-null, must be writable for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_bcd_current_rows_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(text) = bcd_store::current_rows() else {
+        return -1;
+    };
     let bytes = text.as_bytes();
     let required = bytes.len().saturating_add(1);
     if required > isize::MAX as usize {

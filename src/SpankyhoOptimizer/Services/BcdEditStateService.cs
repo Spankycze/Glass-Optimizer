@@ -109,11 +109,13 @@ public static class BcdEditStateService
         Interlocked.Increment(ref _loadCount);
         try
         {
-            var result = await ProcessRunner.RunAsync(
-                "bcdedit.exe", "/enum {current}", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
-            if (!result.Success)
-                throw new InvalidOperationException((result.StdErr + result.StdOut).Trim());
-            string snapshot = result.StdOut + "\n" + result.StdErr;
+            // The store is readable directly from the elevated process, and what
+            // every consumer of this snapshot asks is whether a named setting is
+            // in it, so the rows the core returns answer the same questions the
+            // tool's text did. The tool is still the fallback: an older core, a
+            // store the core refused to answer for, or a setting the row table
+            // deliberately does not name all leave the text as it was.
+            string snapshot = RustNativeCore.TryGetBcdCurrentRows() ?? await RunToolAsync().ConfigureAwait(false);
             lock (Sync)
             {
                 if (generation == _generation)
@@ -130,6 +132,15 @@ public static class BcdEditStateService
             lock (Sync)
                 if (generation == _generation) _flight = null;
         }
+    }
+
+    private static async Task<string> RunToolAsync()
+    {
+        var result = await ProcessRunner.RunAsync(
+            "bcdedit.exe", "/enum {current}", TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+        if (!result.Success)
+            throw new InvalidOperationException((result.StdErr + result.StdOut).Trim());
+        return result.StdOut + "\n" + result.StdErr;
     }
 
     internal static void ClearMemoryCacheForSmoke()

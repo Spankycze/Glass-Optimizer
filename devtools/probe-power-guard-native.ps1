@@ -54,6 +54,9 @@ public static class PowerGuardProbe
     public static string Core;
 
     private const string Dll = "__DLL__";
+    // The gates this probe exercises arrived with this ABI; a newer core still
+    // has to answer them the same way, so the floor is what matters and pinning
+    // the exact number would only make the probe expire at the next export.
     private const uint ExpectedAbi = 0x000D4200;
 
     [DllImport(Dll, EntryPoint = "spanky_native_version", CallingConvention = CallingConvention.Cdecl)]
@@ -214,8 +217,8 @@ public static class PowerGuardProbe
     {
         uint abi = VersionExport();
         Line("ABI 0x" + abi.ToString("X8"));
-        if (abi != ExpectedAbi)
-            throw new InvalidOperationException($"Ocekavano ABI 0x{ExpectedAbi:X8}, jadro dava 0x{abi:X8}");
+        if (abi < ExpectedAbi)
+            throw new InvalidOperationException($"Ocekavano ABI aspon 0x{ExpectedAbi:X8}, jadro dava 0x{abi:X8}");
 
         _core = Assembly.LoadFrom(Core);
         const BindingFlags All = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -576,7 +579,7 @@ $output = [PowerGuardProbe]::Run()
 Write-Output $output
 
 $markers = @(
-    'ABI 0x000D4200',
+    'ABI 0x[0-9A-F]{8}',
     'WIRED IsSuccessfulGuardStatusLine',
     'E1 srovnano=\d+ korpus=\d+ diffs=0',
     'E1-XML srovnano=7 korpus=7 diffs=0',

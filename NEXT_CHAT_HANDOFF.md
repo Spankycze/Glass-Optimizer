@@ -4,54 +4,54 @@
 
 - Source `17.109.0`, VerifiedRelease `17.108.0`, Installed `17.108.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 106 vydána jako 17.108.0: obsahový commit `f19ac69`, brána
-  `RELEASE_OK total=135,94s` (`VERSION_BUMP_OK 17.108.0 -> 17.109.0`),
-  CoreTests 116/116 (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor
-  SHA `8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65`
-  (47,00 MB). Instalace `--silent-install` přes UAC, exit 0, ověřeno z živého
-  systému: EXE `17.108.0.0`, HKLM `SpankyhoOptimizer` `17.108.0`, DLL
-  `7A3BEDE4E7897520DB83556607737E48222A0016F5C24A39E4E0E14B4A11042E` /
-  802 816 B – shodná s `NATIVE_BUILD_OK`, working tree i instalací.
-  Živý `hardware.log` po instalaci: 0 chyb, 0 „requires task verification".
-- Crate `13.26.0`, Runtime ABI `0x000D4200`, `PowerGuardGatesAbi` `0x000D4200`,
-  `SafetyTiersAbi` `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`,
-  `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 107 je hotová a změřená, zatím bez vydání – čeká na blok CHANGELOG a
+  bránu.
+- Dávka 106 vydána jako 17.108.0: commit `f19ac69`, brána
+  `RELEASE_OK total=135,94s` (`17.108.0 -> 17.109.0`), CoreTests 116/116
+  (24 v bráně + 92 cíleně), QualityTests 43/43, instalátor SHA
+  `8860C1D0A0B919F15CF7E9E943E4BFFE121D14BC46769128A762EE5970F71F65` (47,00 MB),
+  instalace `--silent-install` přes UAC s exit 0; EXE `17.108.0.0`, HKLM
+  `SpankyhoOptimizer` `17.108.0`, DLL `7A3BEDE4…042E` / 802 816 B,
+  `hardware.log` bez chyb.
+- Crate `13.27.0`, Runtime ABI `0x000D4300` (s nímž přišlo i minimum
+  `BcdStoreAbi`), `PowerGuardGatesAbi` `0x000D4200`, `SafetyTiersAbi`
+  `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`, `RuntimePolicyAbi`
+  `0x000D1900`. Současná DLL `687C5FF13A5DF7BF44216AF23720DDDFC871B43796B865EA9FC9EDDED09C5E92`
+  / 811 008 B.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
-## Co dávka 106 udělala
+## Co dávka 107 udělala
 
-- Obě brány „je most registrován?" se ptaly `schtasks /Query /TN <název>
-  /FO LIST`; nově `spanky_get_task_state` přes `TryVerifyTaskRegistration`,
-  bez procesu, predikáty i texty logů na fallbacku beze změny.
-- Opraven verdikt, který nikdy nevznikl: jádro srovnávalo `0x80070490`,
-  scheduler ale odpovídá `0x80070002` (úlohy = XML soubory) a `GetFolder`
-  totéž; `tasks::is_absence` teď pokrývá i `0x80041325`, `delete` skládá
-  „už odstraněno" do `0`. Odepřený přístup zůstává `-1`.
-- Parita `PROBE_TASK_LIFECYCLE_OK`: 37 jmen, 0 rozdílů (23× registrováno,
-  8× absence, 3× bez verdiktu); 24,75 ms versus 0,50 ms.
-- Nástrojové s důvodem: `/Create` (RegisterTask odmítá SYSTEM subjekt psaný
-  ne-SYSTEM procesem, `0x80041318`), `/End` a `/Run` (paritu by dal jen
-  stop/start živé SYSTEM úlohy).
+- `bcdedit /enum {current}` byl jediné zbývající primární čtení přes proces.
+  Nový export `spanky_get_bcd_current_rows_utf8` (`bcd_store.rs`) čte hive
+  elevovaného procesu přímo: `{current}` je prvek `Elements\24000001`
+  jediného objektu typu `0x10100002` (boot manager), cílový objekt pak
+  `Objects\{guid}\Elements\<8 hex>` s jedinou hodnotou `Element`. Odpoví
+  `název<TAB>podoba\n` pro 11 jmen, o která se aplikace ptá.
+- Vyloučeno záměrně a zdůvodněně: úplný text nástroje by vyžadoval enumerci
+  svazků a `IOCTL_STORAGE_GET_DEVICE_NUMBER` pro `partition=C:`, dosazení
+  aliasů a rozlišení jména podle typu objektu (`21000001` = `osdevice` proti
+  `filedevice`). Místo toho každá mezera znamená `-1` = žádný verdikt, takže
+  nástroj zůstává fallback a žádná brána nemůže usoudit absenci z neúspěchu.
+- Parita `devtools/probe-bcd-store-native.ps1` (elevovaně): 9 párů jmeno→hodnota,
+  0 rozdílů, 0 řádků navíc, 1,22 ms versus 50,6 ms = 41,4×. Šest unit testů
+  drží tabulku, pravidlo `třída = (id >> 24) & 0x0F` a formátování payloadů.
+- Zapojeno na jednom místě: `BcdEditStateService.LoadAsync` je native-first,
+  cache/TTL/single-flight/`Invalidate()` a obě BCD smoky se nezměnily;
+  read-back po `/deletevalue` v `SystemRepairDiagnosticsService` už nespustí
+  druhý proces. `CatalogService` se nedotýká – čte přes službu.
 
 ## Další krok
 
-1. Dávka 107: inventura 143 míst `ProcessRunner.Run*` proměřena mechanicky +
-   ručně (29 native-first, 9 pojmenované fallbacky, 54 mutací nástrojem,
-   50 produkt nebo harness, 1 runner). Read strana tím uzavřena – jediná
-   zbývající primární čtení přes proces jsou `bcdedit /enum {current}`
-   (`BcdEditStateService.cs:112`, `SystemRepairDiagnosticsService.cs:591`) a
-   `fsutil 8dot3name query C:` (změřeno: elevovaný proces otevře
-   `MountedDevices`, ale pod `\DosDevices\C:` žádná per-volume nastavení
-   nejsou; 12 ms teplo versus 344 ms studeno).
-   `bcdedit` probe: app má `requireAdministrator`, hive `HKLM\BCD00000000` se
-   elevovaně otevírá (`Description` hodnoty, `Objects\{guid}\Description\Type`),
-   neelevovaně ACCESS_DENIED – `bcdedit /enum` je tím jediné, co funguje i bez
-   elevace. `Objects\{guid}\Elements` přes `OpenSubKey` vyjmenovat nešlo, takže
-   přístup k hodnotám není dokázán: další krok je ověřit syrový
-   `RegOpenKeyExW(KEY_READ)` z Rustu, ne spekulovat. Vyloučeno měřením dále:
-   `ParseEightDotThreeVerdict`, `ModuleVersion` z `.psd1` (93),
-   `netsh int tcp show global` (text je produkt), `…/Create /TR /SC ONLOGON`
-   (jiný tvar definice), `oh-my-posh version` (liší se od file verze).
+1. Dávka 107: uzavřeno. Read strana inventury 143 míst `ProcessRunner.Run*`
+   (29 native-first, 9 pojmenované fallbacky, 54 mutací nástrojem, 50 produkt
+   nebo harness, 1 runner) tím nemá žádný zbývající primární read přes proces;
+   `fsutil 8dot3name query C:` zůstává zamítnuto měřením (elevovaný proces
+   otevře `MountedDevices`, ale per-volume nastavení v registru není).
+   Dále vyloučeno měřením: `ParseEightDotThreeVerdict`, `ModuleVersion`
+   z `.psd1` (93), `netsh int tcp show global` (text je produkt),
+   `…/Create /TR /SC ONLOGON` (jiný tvar definice), `oh-my-posh version`
+   (liší se od file verze).
 2. Zákon portu (dávky 92/93/94/98-106): textové pravidlo nad stringem, který
    už volající drží, se neportuje pro čas – portable je to, co odstraní
    spuštění procesu, nebo to, co musí být na hranici fail-closed.
@@ -60,10 +60,10 @@
    registry mutace zůstávají na trvanlivém zápisu.
 4. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-5. Pokrytí (dotaz „co není v Rustu", přepočteno po davce 106): C# 169 415 ř.,
-   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 750; Rust 32 381 ř.
-   v 52 souborech a 382 `#[no_mangle]` exportů (všech 382 jmen jedinečných,
-   bez nového exportu - dávka 106 opravovala verdikt už vydaného).
+5. Pokrytí (dotaz „co není v Rustu", přepočteno po davce 107): C# 163 544 ř.,
+   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 809; Rust 33 036 ř.
+   v 53 souborech a 383 `#[no_mangle]` exportů (382 z davky 106 + 1 nový,
+   všech 383 jmen jedinečných).
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →

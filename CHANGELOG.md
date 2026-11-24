@@ -1,5 +1,36 @@
 # Changelog
 
+## 17.109.0
+
+- Čtení boot konfigurace už nepouští proces. `bcdedit /enum {current}` byl
+  poslední primární read, který aplikace spouštěla jako dětský proces; nově
+  odpovídá `spanky_get_bcd_current_rows_utf8` přímo z úložiště
+  `HKLM\BCD00000000`, které elevovaný proces umí otevřít. `identifier`
+  `{current}` se resolve z prvku `Elements\24000001` jediného objektu typu
+  boot manager, hodnoty se čtou z podklíče `Elements\<id>` jako hodnota
+  `Element`. Změřeno na skutečném store: 9 jmen souhlasí jméno i podoba,
+  0 rozdílů, 1,22 ms versus 50,6 ms (41,4×) - a hlavně žádný start procesu.
+- Rozsah je záměrný, ne nedělný: úkolem aplikace je zjistit, zda pojmenované
+  nastavení v store je a jakou má hodnotu, ne reprodukovat text nástroje.
+  Plný text by vyžadoval enumerci svazků a `IOCTL_STORAGE_GET_DEVICE_NUMBER`
+  pro `device`/`osdevice`, dosazení aliasů a rozlišení jména podle typu
+  objektu (`21000001` je `osdevice` u zavaděče, `filedevice` u jiného objektu).
+  Tabulka proto pokrývá 11 id, o která aplikace žádá, a každá mezera -
+  neotevřené úložiště, nejednoznačný boot manager, nekompletní výčet,
+  payload v rozporu s id, vícehodnotový prvek, token mimo tabulku - znamená
+  „žádný verdikt". Nástroj pak zůstává fallback a nic se neztenší.
+- Zapojeno na jednom místě, `BcdEditStateService`, takže cache, single-flight
+  ani invalidace po změně se nezměnily; čtení po odstranění hodnoty
+  (`SystemRepairDiagnosticsService`) už nespustí druhý proces a při selhání
+  obou cest stále hází. Čtyři chráněné hodnoty power plánu se neměnily.
+- Souběžně opraveno vlastní chybou, kterou našlo měření: identifikátor prvku
+  se četl jako název hodnoty místo jako podklíč, takže jádro odpovídalo
+  „žádný verdikt" na všechno. Testováno na store, kde daná nastavení jsou,
+  i na synthetic payloadech; dynamicky vázané exporty zůstávají nedotčené.
+- Nové ABI minimum `0x000D4300`, crate `13.27.0`: se starší knihovnou se
+  volání ani nezkusí a postup zůstává u nástroje. Žádné nové diagnostické
+  zobrazení do aplikace; vzhled a UI se neměnily.
+
 ## 17.108.0
 
 - Ověření registrace mostu hardwarové telemetrie odpovídá jádro. Dvě brány ve

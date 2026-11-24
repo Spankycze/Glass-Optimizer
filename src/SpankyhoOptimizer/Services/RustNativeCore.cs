@@ -372,6 +372,9 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_alias_rows_utf8(nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_bcd_current_rows_utf8(nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_clear_event_log(string channel);
 
@@ -6537,6 +6540,40 @@ public static partial class RustNativeCore
 
     private static int _googleDriveIdsHint = 4 * 1024;
     private static int _cpuArchitectureHint = 64;
+
+    // `bcdedit /enum {current}` was the last primary read that started a process,
+    // and what its callers ask of it is whether one named setting is there. The
+    // rows are the store's own element values under a table limited to the ids
+    // whose spelling the tool was seen to produce, so a row here is a line the
+    // tool would have printed: separated by a tab, which every whitespace class
+    // below already treats as a separator, and complete or absent. A `{current}`
+    // that cannot be resolved uniquely, an enumeration that stops short or a
+    // payload that contradicts its element id yields null and the caller runs the
+    // tool, which is also what happens on a core without this export.
+    private const uint BcdStoreAbi = 0x000D4300;
+
+    private static int _bcdCurrentRowsHint = 4 * 1024;
+
+    internal static string? TryGetBcdCurrentRows()
+    {
+        if (!IsAvailable || Version < BcdStoreAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_bcd_current_rows_utf8(buffer, capacity),
+                    ref _bcdCurrentRowsHint, 64 * 1024, out byte[] bytes))
+                return null;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            // The core only ever answers with whole rows, so a payload that does
+            // not end its last row is not an answer this reader can trust.
+            if (bytes.Length != 0 && !text.EndsWith('\n')) return null;
+            return text;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
 
     internal static bool TryReadBcdHypervisorOff(string? text, out bool off)
         => ReadToolVerdict(ToolOutputVerdictAbi, text, spanky_read_bcd_hypervisor_off, out off);

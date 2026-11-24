@@ -589,13 +589,24 @@ public static class SystemRepairDiagnosticsService
         foreach (string arg in new[] { "/deletevalue disabledynamictick", "/deletevalue useplatformclock" })
         {
             var bcd = await ProcessRunner.RunAsync("bcdedit.exe", arg, TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
-            var current = await ProcessRunner.RunAsync("bcdedit.exe", "/enum {current}", TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
-            if (!current.Success) throw new InvalidOperationException(current.StdErr + current.StdOut);
+            // The read-back is a read, and the setting it looks for is one the
+            // core names, so it does not need a process of its own. The tool
+            // stays behind it for a core that cannot answer, and its failure
+            // still aborts: an unread store is not proof that anything was
+            // removed.
+            string? current = RustNativeCore.TryGetBcdCurrentRows();
+            if (current is null)
+            {
+                var again = await ProcessRunner.RunAsync("bcdedit.exe", "/enum {current}", TimeSpan.FromSeconds(20), token)
+                    .ConfigureAwait(false);
+                if (!again.Success) throw new InvalidOperationException(again.StdErr + again.StdOut);
+                current = again.StdOut;
+            }
             string name = arg["/deletevalue ".Length..];
             bool stillPresent = RustNativeCore.TryReadBcdSettingLinePresent(
-                current.StdOut, name, out bool nativePresent)
+                current, name, out bool nativePresent)
                     ? nativePresent
-                    : System.Text.RegularExpressions.Regex.IsMatch(current.StdOut,
+                    : System.Text.RegularExpressions.Regex.IsMatch(current,
                         @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+");
             if (stillPresent)
                 throw new InvalidOperationException("BCD read-back nepotvrdil odstranění " + name + ": " + bcd.StdErr + bcd.StdOut);
