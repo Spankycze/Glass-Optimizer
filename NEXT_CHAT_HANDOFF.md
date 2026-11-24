@@ -2,33 +2,33 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:57 +01:
-  Source `17.126.0`, VerifiedRelease `17.125.0`, Installed `17.125.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 23:13 +01:
+  Source `17.127.0`, VerifiedRelease `17.126.0`, Installed `17.126.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `6EF2B16B8B7D6EAFE2A7A4A276E7F08D7A54317A87C1F85CFE5C317D0611BE90`.
-- Dávka 123 je uzavřená content commitem `2351b36`, strict release
+  `58286C5C05216FF0CBB9ADE6A493F8D27EBBD48CFBA8505EDE30220F1F76145C`.
+- Dávka 124 je uzavřená content commitem `6d0c914`, strict release
   `outcome=OK` a instalací `--silent-install` přes UAC, exit `0`.
 
 ## Co je hotovo
 
-- Finální AI write-admission konjunkce je v `ai_maintenance_boundary.rs`.
-  ABI `0x000D5300`, crate `13.43.0`, jeden scalar export; freshness a workload
-  resolution zůstaly na stávajících native cestách.
-- C# je native-first s managed fallbackem. Live experiment lease a candidate
-  revalidation zůstávají samostatnými branami.
-- Probe: 26 080 porovnání, 0 rozdílů; 13 hraničních vstupů, 20 raw guardů,
-  tři fallback cesty. Benchmark 4,42× pomalejší; žádné zrychlení se netvrdí.
+- Finální AI telemetry agreement je v `ai_maintenance_telemetry.rs`.
+  ABI `0x000D5400`, crate `13.44.0`, jeden scalar export; CPU validity a freshness
+  zůstávají na stávajících native cestách.
+- C# je native-first s managed fallbackem. Zachována UTC/finite/tolerance `0.11`,
+  shoda flagů i původní CPU short-circuit; neplatné raw vstupy vrací `-1`.
+- Probe: 77 346 porovnání, 0 rozdílů; 14 hraničních vstupů, 19 raw guardů,
+  tři fallback cesty. Jde o architektonický port, ne slib zrychlení.
 - `rustfmt`, check/Clippy/native build, build-fast, CoreTests 116/116 a
   QualityTests 43/43 prošly. XAML, `MainWindow*`, I/O a vzhled se neměnily.
-- Nasazené EXE/RuntimeHost/Core mají `17.125.0.0`, HKLM `17.125.0`.
-  NativeCore má 848 384 B a SHA
-  `D1C435BFB5E2D151F92B2B4B7836A13CD734F3D36DB825A9D29C28047E5D24FA`.
+- Nasazené EXE/RuntimeHost/Core mají `17.126.0.0`, HKLM `17.126.0`.
+  NativeCore má 848 896 B a SHA
+  `203F110A9C953E86F7535C889B197F9586272A96218EB808998B8CA8D66E90F4`.
 
 ## Další krok
 
-1. Vybrat další čisté managed rozhodovací/stavové jádro podle aktivního
-   migračního plánu; text nad drženým stringem neportovat jen pro čas.
+1. Prozkoumat `AiMaintenanceCpuAdmissionPolicy` jako další čisté AI jádro;
+   text nad drženým stringem neportovat jen pro čas.
 2. Implementovat native-first s kompletním managed fallbackem, differential
    probe a existujícími cílenými testy; žádné nové testovací soubory.
 3. Po ověření vytvořit scoped commit, strict release, SHA-ověřenou instalaci
