@@ -99,6 +99,11 @@ pub struct Setting {
 /// notice until a machine has the element set.
 pub const SETTINGS: [Setting; 11] = [
     Setting {
+        id: 0x1700_0077,
+        name: "allowedinmemorysettings",
+        format: Format::Hex,
+    },
+    Setting {
         id: 0x2500_00c2,
         name: "bootmenupolicy",
         format: Format::Token(&[(0, "Legacy"), (1, "Standard")]),
@@ -147,11 +152,6 @@ pub const SETTINGS: [Setting; 11] = [
         id: 0x1600_0009,
         name: "recoveryenabled",
         format: Format::Boolean,
-    },
-    Setting {
-        id: 0x1700_0077,
-        name: "allowedinmemorysettings",
-        format: Format::Hex,
     },
     Setting {
         id: 0x2600_00a2,
@@ -376,8 +376,12 @@ fn resolve_current(objects: HKEY) -> Option<String> {
 
     let mut managers: Vec<&String> = Vec::new();
     for name in &names {
-        if object_type(objects, name) == Some(TYPE_BOOT_MANAGER) {
-            managers.push(name);
+        match object_type(objects, name) {
+            Some(TYPE_BOOT_MANAGER) => managers.push(name),
+            Some(_) => {}
+            // An unreadable object could be a second boot manager; skipping it
+            // would turn a partial classification into "exactly one".
+            None => return None,
         }
     }
     if managers.len() != 1 {

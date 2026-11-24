@@ -16,8 +16,9 @@
   pro `device`/`osdevice`, dosazení aliasů a rozlišení jména podle typu
   objektu (`21000001` je `osdevice` u zavaděče, `filedevice` u jiného objektu).
   Tabulka proto pokrývá 11 id, o která aplikace žádá, a každá mezera -
-  neotevřené úložiště, nejednoznačný boot manager, nekompletní výčet,
-  payload v rozporu s id, vícehodnotový prvek, token mimo tabulku - znamená
+  neotevřené úložiště, nejednoznačný boot manager, nečitelný typ nějakého
+  objektu, nekompletní výčet, payload v rozporu s id, vícehodnotový prvek,
+  token mimo tabulku - znamená
   „žádný verdikt". Nástroj pak zůstává fallback a nic se neztenší.
 - Zapojeno na jednom místě, `BcdEditStateService`, takže cache, single-flight
   ani invalidace po změně se nezměnily; čtení po odstranění hodnoty

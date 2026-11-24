@@ -16,8 +16,8 @@
 - Crate `13.27.0`, Runtime ABI `0x000D4300` (s nímž přišlo i minimum
   `BcdStoreAbi`), `PowerGuardGatesAbi` `0x000D4200`, `SafetyTiersAbi`
   `0x000D4000`, `ProtectedNamesAbi` `0x000D3F00`, `RuntimePolicyAbi`
-  `0x000D1900`. Současná DLL `687C5FF13A5DF7BF44216AF23720DDDFC871B43796B865EA9FC9EDDED09C5E92`
-  / 811 008 B.
+  `0x000D1900`. Současná DLL `29017952ADC77D6B9C0C8A88CEBEB3CC104EA429E232BE678DEDFA06720E6A0A`
+  / 812 032 B.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
 ## Co dávka 107 udělala
@@ -61,7 +61,7 @@
 4. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
 5. Pokrytí (dotaz „co není v Rustu", přepočteno po davce 107): C# 163 544 ř.,
-   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 809; Rust 33 036 ř.
+   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 809; Rust 33 040 ř.
    v 53 souborech a 383 `#[no_mangle]` exportů (382 z davky 106 + 1 nový,
    všech 383 jmen jedinečných).
 

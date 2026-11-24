@@ -36,6 +36,9 @@
   pod `pwsh` 7; `probe-power-guard-native.ps1` měl ABI jako přesnou shodu
   (`!= 0x000D4200`), což by vypršelo při každém dalším exportu – nyní je to
   spodní mez (`<`) a po bumpu zůstává `PROBE_POWER_GUARD_OK`, `TOTAL_DIFFERENCES 0`.
+- Revize před instalací: nečitelný `Description\Type` žádného objektu se už
+  nepřeskakuje (mohl by být druhým boot managerem), nýbrž znamená `-1`; řádky
+  jsou opravdu seřazené podle jména (`allowedinmemorysettings` první).
 
 ## 17.108.0 (vydáno, 24. 11. 2026): Read gate registrace mostu odpovídá jádro
 
@@ -93,7 +96,7 @@ auto-memory.
   a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
 - Pokrytí (ne rychlost), přeříkáno po davce 107: C# 163 544 ř. (`src/**/*.cs`
   bez `obj`/`bin`, 717 souborů), z toho `MainWindow*.cs` 46 969 = vzhled a
-  `Services/` 108 809; Rust 33 036 ř. v 53 souborech a 383 `#[no_mangle]`
+  `Services/` 108 809; Rust 33 040 ř. v 53 souborech a 383 `#[no_mangle]`
   exportů (382 z davky 106 + 1 nový, všech 383 jmen jedinečných, 0 mrtvých
   při skenu přes `src/**/*.cs` včetně `NativeLibrary.TryGetExport` řetězců).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91x,
