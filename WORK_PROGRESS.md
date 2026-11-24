@@ -1,46 +1,47 @@
-## 17.111.0 - 24. 11. 2026, Dávka 108 (vydáno 17.110.0): fan aritmetika nativně
+## 17.112.0 - 24. 11. 2026, Dávka 109 (vydáno 17.111.0): CPU telemetry selection nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 14:55:
-  Source `17.111.0`, VerifiedRelease `17.110.0`, Installed `17.110.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 16:06:
+  Source `17.112.0`, VerifiedRelease `17.111.0`, Installed `17.111.0.0`.
   Jsou to tři různé skutečnosti; Source se nepoužívá jako důkaz instalace.
-- Dávka 108 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
-  `2140861`; strict brána `RELEASE_OK total=127,78s`. Instalátor SHA
-  `B393A58DBA3486D90812D81D29FAE3382B8D0A66BF4C0D87EE0E836DB63FD34E`,
-  49 296 342 B; na desktopu je právě jeden Compact installer.
+- Dávka 109 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
+  `c547c83`; strict brána `RELEASE_OK total=130,43s`. Instalátor SHA
+  `966495593DE77D4AD6181D16D17030732DA4490104F8FD190016F27BA8018CD6`,
+  49 304 534 B; na desktopu je právě jeden Compact installer.
 - Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
-  `17.110.0.0`, HKLM `SpankyhoOptimizer` `17.110.0`. DLL
-  `5C259B3F4C65808B312DAFDC2C5F0E2CE61D240D19169FC4003E79FA506286D8`,
-  813 056 B. CoreTests 116/116; QualityTests 43/43 po opravě headingu.
+  `17.111.0.0`, HKLM `SpankyhoOptimizer` `17.111.0`. DLL
+  `C100D7B85CBA9A1AA1779B3557662CB8F3BC038D56D2AC6D74056135A5FDE24D`,
+  822 784 B; zdrojová i nainstalovaná DLL mají stejný hash.
+- CoreTests 116/116; QualityTests 43/43. Po automatickém bumpu Source je první
+  řádek tohoto souboru nastavený na `17.112.0`; Quality test ho čte, ne CHANGELOG.
 
-### Co dávka 108 změnila
+### Co dávka 109 změnila
 
-- Nový `native/Spanky.NativeCore/src/fan_curve.rs` obsahuje interpolaci
-  čtyřbodové křivky a AUTO65 výpočet cílového RPM. ABI `0x000D4400`, crate
-  `13.28.0`. WinUI vzhled, XAML a hardwarové I/O zůstávají beze změny.
-- `FanProfileService` je native-first; managed tělo zůstalo funkčním
-  fallbackem pro starší jádro. `RustNativeCore` hlídá spodní ABI mez a chybějící
-  export neodebere dostupnost ostatních funkcí.
-- Parita `devtools/probe-fan-curve-native.ps1`: 65 536 normalizovaných křivek
-  + 6 080 teplotních/trendových stavů, 0 rozdílů. Zahrnuty `NaN`, ±infinity,
-  hranice bodů i segmentů, clampy a AUTO65 prahy.
-- Stávající smoke `RunFanCurveAllocationSmoke`: 4 096/4 096 shod,
-  16 384 kol, `baselineB=917504 optimizedB=0`, žádné HID zápisy.
-- `cargo fast-check`, `cargo clippy --all-targets -- -D warnings`, rustfmt,
-  C# Debug build i `git -c core.whitespace=cr-at-eol diff --check` prošly.
-- Mikrobenchmark native cestu neprokazuje jako rychlejší: 200 000 volání
-  4,347 ms managed vs 6,252 ms native. Port je architekturní; žádné
-  zrychlení se netvrdí. Produkce volá jen pár kanálů za tick.
+- Nový `native/Spanky.NativeCore/src/cpu_telemetry.rs` obsahuje stateful
+  selektor CPU teploty, teploty desky, zatížení, efektivního taktu a package
+  power. ABI `0x000D4500`, crate `13.29.0`; snapshot má 104 B.
+- `CpuTelemetrySelectionReducer` je native-first s funkčním managed fallbackem
+  pro starší jádro. Selhání native sample se fail-closed nezveřejní jako
+  částečný managed/native mix. `SafeHandle` deterministicky uvolní reducer.
+- Zachována jsou pravidla priorit, první vítěz, maximum jen u fallback priority,
+  absence hodnot, embedded NUL, osamocené surrogáty, český fallback text a
+  `.NET Math.Round` ties-to-even. Texty snapshotu platí do dalšího `add`/`destroy`.
+- `devtools/probe-cpu-telemetry-native.ps1`: 4 096 scénářů, 262 144 addů,
+  82 senzorů v realistickém pasu, 0 rozdílů nad skutečným managed reducerem
+  i produkční DLL.
+- Benchmark 34 843 ms managed proti 93 223 ms native a 1 840 064 proti
+  2 760 064 alokovaných B. Port je architekturní; žádné zrychlení se netvrdí.
+- `rustfmt`, `cargo clippy -- -D warnings`, release build NativeCore, Release
+  build aplikace/RuntimeHost/instaleru/test projektů a whitespace gate prošly.
 
 ### Další kroky
 
-1. Record commit `17.110.0` uzavírá toto vydání a obnovený handoff.
-2. Následující měřený kandidát: CPU telemetry selection reducer; nejdřív
-   ověřit skutečné vstupy a obě implementace, ne předpokládat zisk.
-3. Čtení přes proces bylo uzavřeno dávkou 107. Zbývající nástroje jsou
-   fallback, mutace nebo produkt; registry mutace zůstávají kvůli trvanlivému
-   zápisu. Debloater zůstává poslední.
+1. Další měřený kandidát: `AiProcessCpuEvidencePolicy`. Ještě je managed;
+   nejdřív charakterizovat skutečné vstupy a porovnat obě implementace.
+2. GPU telemetry reducer zůstává samostatným kandidátem.
+3. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
+   fallback, mutace nebo produkt. Debloater zůstává poslední.
 
 ### Neměnit
 
@@ -55,5 +56,3 @@
   cíleně), QualityTests 43. Staré 3 372 testů nespouštět ani test bloat přidávat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.
-- Po automatickém bumpu Source je nutné přepsat první řádek WORK_PROGRESS na
-  nové `SpankyVersion`; Quality test čte právě ten řádek, ne CHANGELOG.
