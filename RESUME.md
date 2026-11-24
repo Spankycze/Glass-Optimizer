@@ -1,35 +1,42 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T16:43:20Z
-Source: 17.114.0
-Installed: 17.113.0.0+fa16ce5
+Updated UTC: 2026-11-24T18:16:52Z
+Source: 17.115.0
+Verified release: 17.114.0
+Installed: 17.114.0.0
 Task:  | none
 
 ## Where work stopped
-Dávka 111 je vydaná a nainstalovaná jako 17.113.0. GPU telemetry reducer je
+Dávka 112 je vydaná a nainstalovaná jako 17.114.0. Workload forecast je
 native-first s funkčním managed fallbackem; port je architekturní, ne slib zrychlení.
 
 ## Exact next action
-Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdříve
-charakterizovat skutečné vstupy a call path. Debloater zůstává poslední.
+Portovat čistý `AdaptiveProcessSampleMetricWindow` za samostatnou ABI, nejdříve
+charakterizovat sumy, invalid vstupy, snapshot a `TakeAndReset`. Debloater zůstává poslední.
 
 ## Completed
-- Strict brána `RELEASE_OK total=130,25s`; CoreTests 116/116, QualityTests 43/43.
+- Strict brána `RELEASE_OK total=124,72s`; CoreTests 116/116, QualityTests 43/43.
 - SHA-ověřený Compact `--silent-install` přes UAC exit 0.
-- EXE i RuntimeHost `17.113.0.0`, HKLM `17.113.0`; zdroj a instalace mají
-  stejný SHA NativeCore DLL `B1F9BCB239FF05F770278416AFC3B76215ABA13EE084D9712511E355B6DA751D`.
-- Handoff a progress nastavené na Source `17.114.0`.
+- EXE i RuntimeHost `17.114.0+1f94f1c0924409b17048e8ef8c69987c9eb16cfb`, HKLM `17.114.0`.
+- DLL `B6F67944DB7149BAD0F47ACCC8E40BECBE44982EEC35B9C8EE861FC2E5712C2B`, 831 488 B; zdroj i instalace shodné.
+- Probe: 4 096 scénářů, 330 108 addů i dotazů, 0 rozdílů; managed 5 076 ms vs native 6 907 ms.
 
 ## Pending
+- Record commit a projektová paměť dávky 112.
+- Následně `AdaptiveProcessSampleMetricWindow`; DNS a bufferbloat zůstávají mimo cyklus.
 
 ## Files
+- native/Spanky.NativeCore/src/ai_workload_forecast.rs
+- src/SpankyhoOptimizer/Services/AiWorkloadForecastService.cs
+- src/SpankyhoOptimizer/Services/RustNativeCore.AiWorkloadForecast.cs
+- devtools/probe-ai-workload-forecast-native.ps1
 
 ## Evidence
 - .ai-state\BUILD_CHECKPOINT.json
 - .ai-state\LAST_RELEASE_CHECKPOINT.json
+- .ai-state\release-17.114.0.log
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- C:\ProgramData\SpankyhoOptimizer\release-17.113.0.log
-- Verified release: {"version":"17.113.0","installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A","payloadVerified":true,"installedVersion":"17.113.0.0","releaseLog":"C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log"}
+- Installer SHA256 18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4.
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.

@@ -1,33 +1,34 @@
-## 17.114.0 - 24. 11. 2026, Dávka 111 (vydáno 17.113.0): GPU telemetry reducer nativně
+## 17.115.0 - 24. 11. 2026, Dávka 112 (vydáno 17.114.0): workload forecast nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:43:
-  Source `17.114.0`, VerifiedRelease `17.113.0`, Installed `17.113.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 18:16:
+  Source `17.115.0`, VerifiedRelease `17.114.0`, Installed `17.114.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 111 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
-  `fa16ce5`; strict brána `RELEASE_OK total=130,25s`. Instalátor SHA
-  `9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A`;
+- Dávka 112 je hotová, změřena, vydaná a nainstalovaná. Obsahový commit
+  `1f94f1c`; strict brána `RELEASE_OK total=124,72s`. Instalátor SHA
+  `18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4`;
   na desktopu je právě jeden Compact installer.
 - Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
-  `17.113.0.0`, HKLM `SpankyhoOptimizer` `17.113.0`. DLL
-  `B1F9BCB239FF05F770278416AFC3B76215ABA13EE084D9712511E355B6DA751D`,
-  829 440 B; zdrojová i nainstalovaná DLL mají stejný hash.
+  `17.114.0+1f94f1c0924409b17048e8ef8c69987c9eb16cfb`, HKLM
+  `SpankyhoOptimizer` `17.114.0`. DLL
+  `B6F67944DB7149BAD0F47ACCC8E40BECBE44982EEC35B9C8EE861FC2E5712C2B`,
+  831 488 B; zdrojová i nainstalovaná DLL mají stejný hash.
 - CoreTests 116/116; QualityTests 43/43. První řádek tohoto souboru je po bumpu
-  nastavený na `17.114.0`; Quality test ho čte, ne CHANGELOG.
+  nastavený na `17.115.0`; Quality test ho čte, ne CHANGELOG.
 
-### Co dávka 111 změnila
+### Co dávka 112 změnila
 
-- Nový `native/Spanky.NativeCore/src/gpu_telemetry.rs` vybírá teplotu a zátěž
-  GPU. ABI `0x000D4700`, crate `13.31.0`; snapshot 56 B.
-- Priorita teploty `GPU Core` → `Hot Spot` → maximum; zátěž
-  `GPU Core`/`Core`/`D3D 3D` → maximum. První vítěz, fallback jména GPU,
-  rozsahy, embedded NUL, surrogáty a `Math.Round` ties-to-even zůstaly.
-- `GpuTelemetrySelectionReducer` je native-first s funkčním managed fallbackem.
-  Selhání native sample vyhodí výjimku, aby nevznikl částečný mix.
-- Probe nad skutečným reducerem i FFI: 4 096 scénářů, 131 072 addů, 0 rozdílů;
-  reálný pas 24 senzorů RTX 3060 Ti.
-- Benchmark 2 326 ms managed vs 4 972 ms native; alokace 345 664 vs 528 064 B.
+- Nový `native/Spanky.NativeCore/src/ai_workload_forecast.rs` drží 168 hodinových
+  bucketů, EMA a statistiky aktivity. ABI `0x000D4800`, crate `13.32.0`.
+- Zachovány první vzorek, `Alpha = 0.05`, minimálně 30 vzorků, práh 0,70,
+  standard error a saturace `int.MaxValue`; perzistence JSON zůstala beze změny.
+- `AiWorkloadForecastService` je native-first s funkčním managed fallbackem.
+  Runtime selhání nejprve převede snapshot a až potom přepne model.
+- Probe nad skutečnou službou i FFI: 4 096 scénářů, 330 108 addů i dotazů,
+  0 rozdílů; osm chybných modelů, invalid native inputs, oba smokes, byte shoda
+  persisted JSON.
+- Benchmark 5 076 ms managed vs 6 907 ms native; obě cesty 0 B v měřeném cyklu.
   Port je architekturní, žádné zrychlení se netvrdí.
 - `cargo check`, `cargo clippy --all-targets -- -D warnings`, Release build,
   CoreTests 116/116, QualityTests 43/43 a strict release gate prošly. XAML,
@@ -35,10 +36,10 @@
 
 ### Další kroky
 
-1. Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdřív
-   charakterizovat skutečné vstupy a call path, ne předpokládat zisk.
-2. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
-   fallback, mutace nebo produkt. Debloater zůstává poslední.
+1. Přenést čistý `AdaptiveProcessSampleMetricWindow` za samostatnou ABI;
+   nejprve charakterizovat sumy, invalid vstupy, snapshot a `TakeAndReset`.
+2. DNS a bufferbloat zůstávají kvůli síťové orchestráci mimo tenhle cyklus.
+   Čtení přes proces bylo uzavřeno dávkou 107; Debloater zůstává poslední.
 
 ### Neměnit
 

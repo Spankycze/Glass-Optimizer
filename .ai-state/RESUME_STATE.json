@@ -1,45 +1,50 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T16:43:20Z",
-  "sourceVersion": "17.114.0",
-  "installedVersion": "17.113.0.0+fa16ce5",
+  "updatedUtc": "2026-11-24T18:16:52Z",
+  "sourceVersion": "17.115.0",
+  "installedVersion": "17.114.0.0",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Dávka 111: GPU telemetry reducer je native-first, release 17.113.0 je ověřený a nainstalovaný.",
-  "nextAction": "Vybrat dalšího čistého kandidáta z aktuálního managed povrchu; nejdříve charakterizovat skutečné vstupy a call path. Debloater zůstává poslední.",
+  "summary": "Dávka 112: workload forecast je native-first; 17.114.0 je ověřené a nainstalované.",
+  "nextAction": "Portovat AdaptiveProcessSampleMetricWindow za samostatnou ABI; charakterizovat sumy, invalid vstupy, snapshot a TakeAndReset. Debloater zůstává poslední.",
   "done": [
-    "Strict release 17.113.0: RELEASE_OK total=130,25s.",
+    "Strict release 17.114.0: RELEASE_OK total=124,72s; CoreTests 116/116, QualityTests 43/43.",
     "SHA-ověřený Compact installer --silent-install přes UAC: exit 0.",
-    "EXE, RuntimeHost a HKLM 17.113.0; zdrojová i nainstalovaná NativeCore DLL mají stejný SHA.",
-    "CoreTests 116/116 a QualityTests 43/43."
+    "EXE i RuntimeHost 17.114.0+1f94f1c0924409b17048e8ef8c69987c9eb16cfb; HKLM 17.114.0.",
+    "NativeCore DLL B6F67944DB7149BAD0F47ACCC8E40BECBE44982EEC35B9C8EE861FC2E5712C2B je shodná ve zdroji i instalaci.",
+    "Differential probe: 4096 scénářů, 330108 addů i dotazů, 0 rozdílů; managed 5076 ms vs native 6907 ms."
   ],
-  "pending": [],
+  "pending": [
+    "Record commit a projektová paměť dávky 112.",
+    "Portovat AdaptiveProcessSampleMetricWindow; DNS a bufferbloat zůstávají mimo cyklus."
+  ],
   "filesTouched": [
-    "native/Spanky.NativeCore/src/gpu_telemetry.rs",
-    "src/SpankyhoOptimizer/Services/GpuTelemetrySelectionReducer.cs",
-    "src/SpankyhoOptimizer/Services/RustNativeCore.GpuTelemetry.cs",
-    "devtools/probe-gpu-telemetry-native.ps1"
+    "native/Spanky.NativeCore/src/ai_workload_forecast.rs",
+    "src/SpankyhoOptimizer/Services/AiWorkloadForecastService.cs",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.AiWorkloadForecast.cs",
+    "devtools/probe-ai-workload-forecast-native.ps1"
   ],
   "evidence": [
     ".ai-state\\BUILD_CHECKPOINT.json",
     ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log"
+    ".ai-state\\release-17.114.0.log",
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
   ],
   "latestRelease": {
-    "version": "17.113.0",
+    "version": "17.114.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "9B0A3D12A7C582807189D820B3A77CB3E8EC258AEEA0DFECDDB8D5C27367E77A",
+    "sha256": "18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4",
     "payloadVerified": true,
-    "installedVersion": "17.113.0.0",
+    "installedVersion": "17.114.0.0",
     "validationReport": null,
-    "releaseLog": "C:\\ProgramData\\SpankyhoOptimizer\\release-17.113.0.log",
-    "source": "verified-live-installation"
+    "releaseLog": ".ai-state\\release-17.114.0.log",
+    "source": "successful-build-checkpoint-history"
   },
   "warnings": [
+    "Live gate 2026-11-24T18:16:52Z confirmed VerifiedRelease 17.114.0 and InstalledVersion 17.114.0.0.",
     "Source version differs from released version; an automatic next-version bump is not a new verified build.",
-    "Ignored historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
+    "Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
   ]
 }
