@@ -20,6 +20,7 @@ public static partial class PerformanceProfilesService
         IReadOnlyCollection<string> knownPerformanceGuids,
         Func<string, CancellationToken, Task> ensureGuard,
         Func<CancellationToken, Task<(bool Success, string Output)>> readActive,
+        Func<DuplicatePowerPlanCleanupPlan, string, bool> tryRevalidateNative,
         Func<string, CancellationToken, Task<bool>> removeDuplicate,
         Action<string> reportFailure,
         Action onGuardCommitted,
@@ -28,6 +29,7 @@ public static partial class PerformanceProfilesService
         ArgumentNullException.ThrowIfNull(knownPerformanceGuids);
         ArgumentNullException.ThrowIfNull(ensureGuard);
         ArgumentNullException.ThrowIfNull(readActive);
+        ArgumentNullException.ThrowIfNull(tryRevalidateNative);
         ArgumentNullException.ThrowIfNull(removeDuplicate);
         ArgumentNullException.ThrowIfNull(reportFailure);
         ArgumentNullException.ThrowIfNull(onGuardCommitted);
@@ -61,10 +63,16 @@ public static partial class PerformanceProfilesService
             token.ThrowIfCancellationRequested();
             try
             {
-                (bool success, string output) = await readActive(token)
-                    .ConfigureAwait(false);
-                EnsureDuplicatePowerPlanDeletionStillSafe(
-                    cleanupPlan, candidate, success, output);
+                // The core asks the power manager which scheme is active, so the
+                // safety revalidation costs no process. The injected tool answer
+                // stays for a core without the export.
+                if (!tryRevalidateNative(cleanupPlan, candidate))
+                {
+                    (bool success, string output) = await readActive(token)
+                        .ConfigureAwait(false);
+                    EnsureDuplicatePowerPlanDeletionStillSafe(
+                        cleanupPlan, candidate, success, output);
+                }
                 token.ThrowIfCancellationRequested();
                 if (await removeDuplicate(candidate, token).ConfigureAwait(false))
                     removed++;
@@ -319,6 +327,9 @@ public static partial class PerformanceProfilesService
                 steps.Add("read");
                 return Task.FromResult((true, "Power Scheme GUID: " + target));
             },
+            // Synthetic GUIDs are not the live scheme, so the smoke answers
+            // "core cannot tell" and stays on the in-memory tool delegate.
+            (_, _) => false,
             (guid, _) =>
             {
                 steps.Add("remove:" + guid);

@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.98.0
+
+- Úklid duplicit výkonového plánu už se na aktivní schému neptá procesem.
+  Měřeno: `powercfg.exe /getactivescheme` 20,2 ms (rozptyl 19–22,4 ms) proti
+  0,101 ms za `PowerGetActiveScheme` v jádře, tedy 200× a jeden launch, který
+  se dále neopakuje na každý kandidát úklidu. Parita zdrojů: 20/20 shodných
+  GUID, 0 rozdílů.
+- Změna je jen ve volbě zdroje verdiktu. `TryEnsureDuplicatePowerPlanDeletionStillSafeNative`
+  posílá GUID přímo do stejné managed kontroly
+  `EnsureDuplicatePowerPlanDeletionStillSafe`, takže odmítnutí i text výjimky
+  zůstávají stejné; jádro bez exportu stále padá na ověřený nástrojový read.
+  Žádné nové ABI – export je vydán dávku 85 a dříve.
+- Smoke 205 (`RunPerformanceGuardCommit205Smoke`) zůstává čistě in-memory:
+  jeho nový delegát odpovídá „jádro nepoví“, čímž drží původní kontrakt
+  kroků `guard → committed → read → remove` bez živého schématu.
+- Zamítnuto měřením, ne odhadem: `defrag.exe <disk> /A /U /V` (3 pevné disky,
+  29,5–105,6 ms na launch). Na buildu 26300 neexistuje `defragapi.dll`
+  (`LoadLibraryExW` selže) a `defragproxy.dll` nabízí jen `DllGetClassObject`,
+  tedy COM prostřek pro službu; verdikt „OK/check“ je odpověď `defragsvc`,
+  nikoli text, který by šel přečíst z registru. Nástroj zůstává.
+
 ## 17.97.0
 
 - Inventura ovladačů skončila v procesu. Měřeno: nativní průchod SetupAPI

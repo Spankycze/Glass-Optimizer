@@ -360,11 +360,15 @@ public static partial class PerformanceProfilesService
                     (guid, t) => PowerPlanGuardService.EnsureAsync(guid, t),
                     async t =>
                     {
+                        // Fallback for a core without the scheme read: the tool's
+                        // own answer, verified by the same managed checks.
                         var current = await ProcessRunner.RunAsync(
                             "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), t)
                             .ConfigureAwait(false);
                         return (current.Success, current.StdOut + current.StdErr);
                     },
+                    (plan, duplicate) =>
+                        TryEnsureDuplicatePowerPlanDeletionStillSafeNative(plan, duplicate),
                     async (guid, t) =>
                     {
                         // PowerDeleteScheme is the API behind `powercfg /delete`;
