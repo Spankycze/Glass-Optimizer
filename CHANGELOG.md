@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.128.0
+
+- Automatická bezpečnost vlastní údržby a cloud uploadu
+  (`AiAutomaticWorkloadSafetyPolicy`) je nyní v Rust NativeCore
+  (`ai_automatic_workload_safety.rs`) za ABI `0x000D5600`, crate `13.46.0`.
+  Jeden scalar dispatcher bez pointerů a bez `unsafe` skládá stávající native
+  workload floor a background gate se smoothness freshness, stavem a herním
+  režimem; klasifikaci workloadu neduplikuje.
+- Rust validuje flagy `0/1`, kódy smoothness stavů a konzistenci absence/freshness;
+  neplatné raw vstupy vrací `-1` pro managed fallback. Interval se clampuje do
+  45–240 sekund, pressure zvedá minimum na 240 a chybějící/starý snapshot na 180.
+  FFI hranice má `catch_unwind`.
+- Differential probe `devtools/probe-ai-automatic-workload-safety-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 5 407 porovnání, 0 rozdílů, 176 wrapper
+  scénářů, 5 376 policy scénářů, 10 hraničních vstupů, 31 raw guardů, tři fallback
+  cesty a 12 ověření short-circuit chování.
+- Starší ABI nebo chybějící nový export vrací původní managed skládání. Při úplně
+  nedostupném NativeCore zůstává původní fail-closed chování workload policy.
+  XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never` a nastavení
+  Windows se neměnily.
+
 ## 17.127.0
 
 - Osm čistých AI admission pravidel (`AiMaintenanceCpuAdmissionPolicy`) je nyní

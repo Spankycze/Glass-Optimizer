@@ -9,32 +9,62 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiAutomaticWorkloadSafetyPolicy
 {
+    private const int SmoothStateAbsent = -1;
+    private const int SmoothStateOther = 0;
+    private const int SmoothStateNormal = 1;
+    private const int SmoothStatePressure = 2;
+    private const int SmoothStateGaming = 3;
+    private const int SmoothStateUnknown = 4;
+
     internal static int MaintenanceIntervalSeconds(
         int currentSeconds, AiWorkloadClass workload,
         AiSystemSmoothnessHealth? smooth, DateTime nowUtc)
     {
-        int seconds = AiSelfOptimizationPolicy.ApplyWorkloadFloor(
+        int workloadSeconds = AiSelfOptimizationPolicy.ApplyWorkloadFloor(
             Math.Clamp(currentSeconds, 45, 240), workload);
-        if (smooth is null || !AiSystemSmoothnessGuardService.IsFresh(
-                smooth.UpdatedUtc, nowUtc, TimeSpan.FromSeconds(90)))
-            return Math.Max(seconds, 180);
-        return smooth.State switch
+        bool present = smooth is not null;
+        bool fresh = present && AiSystemSmoothnessGuardService.IsFresh(
+            smooth!.UpdatedUtc, nowUtc, TimeSpan.FromSeconds(90));
+        int state = present ? SmoothStateCode(smooth!.State) : SmoothStateAbsent;
+        if (RustNativeCore.TryAiAutomaticMaintenanceIntervalSeconds(
+                workloadSeconds, present, fresh, state, out int seconds))
+            return seconds;
+
+        if (!fresh)
+            return Math.Max(workloadSeconds, 180);
+        return state switch
         {
-            "CPU pressure" or "Single-core pressure" or "Memory pressure" or "Disk pressure" or "Disk latency" =>
-                Math.Max(seconds, 240),
-            "Gaming" => Math.Max(seconds, 180),
-            "Unknown" => Math.Max(seconds, 180),
-            _ => seconds
+            SmoothStatePressure => Math.Max(workloadSeconds, 240),
+            SmoothStateGaming or SmoothStateUnknown => Math.Max(workloadSeconds, 180),
+            _ => workloadSeconds
         };
     }
 
     internal static bool CanUploadOwnCloudProfile(
-        AiWorkloadClass workload, AiSystemSmoothnessHealth? smooth, DateTime nowUtc) =>
-        AiCloudProfilePolicy.ShouldBackgroundSync(workload) &&
-        smooth != null &&
-        AiSystemSmoothnessGuardService.IsFresh(
-            smooth.UpdatedUtc, nowUtc, TimeSpan.FromSeconds(90)) &&
-        smooth.State == "Normal" && !smooth.GameActive;
+        AiWorkloadClass workload, AiSystemSmoothnessHealth? smooth, DateTime nowUtc)
+    {
+        if (!AiCloudProfilePolicy.ShouldBackgroundSync(workload))
+            return false;
+        bool present = smooth is not null;
+        bool fresh = present && AiSystemSmoothnessGuardService.IsFresh(
+            smooth!.UpdatedUtc, nowUtc, TimeSpan.FromSeconds(90));
+        int state = present ? SmoothStateCode(smooth!.State) : SmoothStateAbsent;
+        bool gameActive = smooth?.GameActive ?? false;
+        if (RustNativeCore.TryAiAutomaticCanUploadOwnCloudProfile(
+                true, present, fresh, state, gameActive, out bool allowed))
+            return allowed;
+        return present && fresh && state == SmoothStateNormal && !gameActive;
+    }
+
+    private static int SmoothStateCode(string state) => state switch
+    {
+        "Normal" => SmoothStateNormal,
+        "CPU pressure" or "Single-core pressure" or "Memory pressure" or
+            "Disk pressure" or "Disk latency" => SmoothStatePressure,
+        "Gaming" => SmoothStateGaming,
+        "Unknown" => SmoothStateUnknown,
+        _ => SmoothStateOther
+    };
 
     internal static string RunFunctionalSmoke()
     {
