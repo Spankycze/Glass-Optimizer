@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.122.0
+
+- Pravidla závislostí Tweak preflightu (`TweakDependencyRulesService`) jsou nyní
+  v Rust NativeCore (`tweak_dependency_rules.rs`) za ABI `0x000D5000`,
+  crate `13.40.0`. Jeden scalar export bez pointerů a bez `unsafe` přijímá
+  desetibitový `u16` stav a vrací bitmasku původních Block/Warn pravidel.
+- Rust validuje přítomnost i `Pending` pěti tweaků (`net.rssglobal`, `net.rss`,
+  `sys.vbs`, `sys.hvci`, `sys.hypervisor`), odmítá neznámé bity a `Pending`
+  bez přítomnosti. Neplatný stav vrací `-1` pro managed fallback.
+- Differential probe `devtools/probe-tweak-dependency-rules-native.ps1`
+  porovnala skutečnou C# politiku i FFI nad všemi 243 platnými stavy
+  v `Ordinal` i `OrdinalIgnoreCase`: 486 scénářů, 498 porovnání, 0 rozdílů.
+  Ověřila 13 hraničních vstupů, pět raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 38,874 ms managed
+  proti 40,889 ms native (1,05× pomalejší); 280 B proti 320 B na evaluaci.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. Lazy vyhodnocování i texty zůstávají beze změny.
+  XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never` a nastavení Windows
+  se neměnily.
+
 ## 17.121.0
 
 - Fan watchdog heartbeat/cadence a bezpečnostní start policy AI údržby jsou nyní

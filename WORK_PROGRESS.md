@@ -1,49 +1,45 @@
-## 17.122.0 - 24. 11. 2026, Dávka 119 uzavřena: Fan watchdog a AI service-start policy nativně
+## 17.122.0 - 24. 11. 2026, Dávka 120: Tweak dependency rules nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:25 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 21:35 +01:
   Source `17.122.0`, VerifiedRelease `17.121.0`, Installed `17.121.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Content commit `ed6cb96`; strict release `17.121.0` má `RELEASE_OK`.
-  Record commit je tento záznam. Na desktopu je jeden Compact.
-- Installer SHA
-  `46003E6641EC4E3135347204FEA31499BBC40284196C63CEE5F0AA7169B571DA`.
-- Instalace `INSTALL_PASS`: exit `0`, EXE/RuntimeHost/Core `FileVersion 17.121.0.0`,
-  `ProductVersion 17.121.0+ed6cb963a1788b82144784453c574b47c1930fae`, HKLM `17.121.0`.
-- Nainstalovaná NativeCore má 846 848 B a SHA
-  `9DB5FA62F7BE30B5100D38C7B8107AB60504C4E3FF4EE53D3D51AF0A3BD11AE4`.
-- `ui-state.json`, chybějící `user-feature-profile.json`, motiv `Dark` i generovaný
-  `HardwareCache` zůstaly před/po instalaci beze změny.
+- Dávka 119 je vydaná a nainstalovaná jako `17.121.0`. Na desktopu je jeden Compact,
+  SHA `46003E6641EC4E3135347204FEA31499BBC40284196C63CEE5F0AA7169B571DA`.
+- Dávka 120 je připravená ve zdrojích, ještě bez content commitu a bez vydání.
+  Před releasem je nutné dokončit build-fast, cílené testy a strict gate.
 
-### Co dávka 119 mění
+### Co dávka 120 mění
 
-- Nový `native/Spanky.NativeCore/src/fan_watchdog_service_start.rs` přebírá sedm
-  čistých rozhodnutí `FanWatchdogLoopPolicy` a `AiMaintenanceServiceStartPolicy`:
-  restart agenta, periodicitu, shodu process-start timestampu, freshness heartbeatu,
-  normalizaci SCM start režimu, držení vlastníka a reason code blokace.
-- ABI `0x000D4F00`, crate `13.39.0`; scalar C ABI bez pointerů a bez `unsafe`.
-  Každý export používá `catch_unwind`; neplatná raw data vrací `-1` pro fallback.
-- Tick odčty používají `i128`, `DateTime` rozsah je kontrolovaný a tolerance `+2 s`
-  zůstává přesná. Přetékající .NET `AddSeconds(2)` na horní hranici neskončí jako
-  rozdíl: native vrátí `-1` a použije se původní managed výraz.
-- C# zůstává native-first s kompletním managed fallbackem; veřejná API a call sites
-  se neměnily. XAML, `MainWindow*`, hardwarové I/O a vzhled zůstávají beze změny.
+- `native/Spanky.NativeCore/src/tweak_dependency_rules.rs` přebírá čisté rozhodnutí
+  `TweakDependencyRulesService`: shodu cílového stavu RSS, konflikt VBS/HVCI,
+  varování před chybějícím HVCI a rozdílný cílový stav hypervisoru/VBS.
+- ABI `0x000D5000`, crate `13.40.0`; scalar `u16 -> i32` bez pointerů a bez `unsafe`.
+  Rust ověřuje všech deset bitů a `Pending` bez přítomnosti; neplatný stav vrací `-1`.
+- C# `Evaluate` zůstává lazy a native-first. Zachován je kompletní managed fallback,
+  pořadí i přesné texty všech `TweakPreflightIssue`.
+- Veřejné API, XAML, `MainWindow*`, hardwarové I/O, vzhled a nastavení Windows se neměnily.
 
 ### Ověření
 
-- Differential probe: 4 096 scénářů, 28 982 porovnání, 0 rozdílů;
-  312 hraničních vstupů, 17 raw guardů, tři fallback cesty.
-- Benchmark: 2,833 ms managed vs 4,929 ms native (1,74× pomalejší),
-  obě cesty 0 B. Port je architektonický; žádné zrychlení se netvrdí.
+- Differential probe: 486 scénářů, 498 porovnání, 0 rozdílů; 13 boundary,
+  pět raw guardů, tři fallback cesty. Zahrnuto `Ordinal` i `OrdinalIgnoreCase`.
+- Benchmark: 38,874 ms managed vs 40,889 ms native (1,05× pomalejší);
+  280 B vs 320 B na evaluaci. Port je architektonický, žádné zrychlení se netvrdí.
 - `rustfmt`, `cargo check`, Clippy `--all-targets -- -D warnings`, strict native build,
   `build-fast.ps1`, CoreTests 116/116 a QualityTests 43/43 prošly.
+  DLL má 827,5 KB a SHA
+  `72A40BC3D958FFB5F27F86C4026191D64C9A93AFB7F6F889E6DB413E7979FDE5`.
+- Ještě čeká content commit, strict release, instalace a record commit.
 
 ### Další kroky
 
-1. Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední.
+1. Dokončit cílené testy, scopovaný content commit a strict release `17.122.0`.
+2. Nainstalovat SHA-ověřený Compact přes UAC, ověřit EXE/RuntimeHost/Core/NativeCore,
+   HKLM a zachování uživatelských nastavení. Vytvořit record commit a čistý tree.
+3. Po uzavření pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
    DNS a bufferblot zůstávají mimo cyklus.
-2. Před dalším releasem znovu spustit live gate a ověřit dirty sadu i installer SHA.
 
 ### Neměnit
 
