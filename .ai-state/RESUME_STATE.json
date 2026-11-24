@@ -1,50 +1,55 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T18:16:52Z",
-  "sourceVersion": "17.115.0",
-  "installedVersion": "17.114.0.0",
-  "currentTask": null,
-  "taskStatus": "none",
-  "summary": "Dávka 112: workload forecast je native-first; 17.114.0 je ověřené a nainstalované.",
-  "nextAction": "Portovat AdaptiveProcessSampleMetricWindow za samostatnou ABI; charakterizovat sumy, invalid vstupy, snapshot a TakeAndReset. Debloater zůstává poslední.",
+  "updatedUtc": "2026-11-24T17:45:35Z",
+  "sourceVersion": "17.116.0",
+  "installedVersion": "17.115.0.0",
+  "currentTask": "Dávka 113: AdaptiveProcessSampleMetricWindow nativně",
+  "taskStatus": "release-complete-record-pending",
+  "summary": "Dávka 113 je vydaná a nainstalovaná jako 17.115.0; native ABI 0x000D4900, crate 13.33.0.",
+  "nextAction": "Vytvořit record commit, uložit project paměť a vybrat další čisté managed jádro bez I/O a nového UI.",
   "done": [
-    "Strict release 17.114.0: RELEASE_OK total=124,72s; CoreTests 116/116, QualityTests 43/43.",
-    "SHA-ověřený Compact installer --silent-install přes UAC: exit 0.",
-    "EXE i RuntimeHost 17.114.0+1f94f1c0924409b17048e8ef8c69987c9eb16cfb; HKLM 17.114.0.",
-    "NativeCore DLL B6F67944DB7149BAD0F47ACCC8E40BECBE44982EEC35B9C8EE861FC2E5712C2B je shodná ve zdroji i instalaci.",
-    "Differential probe: 4096 scénářů, 330108 addů i dotazů, 0 rozdílů; managed 5076 ms vs native 6907 ms."
+    "AdaptiveProcessSampleMetricWindow přesunut do Rust NativeCore s managed fallbackem.",
+    "Differenční probe: 4096 scénářů, 293020 addů, 55425 čtení, 0 rozdílů i nad nainstalovanou DLL.",
+    "CoreTests 116/116, QualityTests 43/43, cargo clippy -D warnings a strict release prošly.",
+    "Instalace exit 0; EXE, RuntimeHost a HKLM 17.115.0; DLL shodná podle SHA-256."
   ],
   "pending": [
-    "Record commit a projektová paměť dávky 112.",
-    "Portovat AdaptiveProcessSampleMetricWindow; DNS a bufferbloat zůstávají mimo cyklus."
+    "Record commit dávky 113.",
+    "Project auto-memory dávky 113.",
+    "Inventura dalšího vhodného managed jádra; Debloater zůstává poslední."
   ],
   "filesTouched": [
-    "native/Spanky.NativeCore/src/ai_workload_forecast.rs",
-    "src/SpankyhoOptimizer/Services/AiWorkloadForecastService.cs",
-    "src/SpankyhoOptimizer/Services/RustNativeCore.AiWorkloadForecast.cs",
-    "devtools/probe-ai-workload-forecast-native.ps1"
+    "native/Spanky.NativeCore/src/adaptive_process_sample_metric_window.rs",
+    "native/Spanky.NativeCore/src/lib.rs",
+    "native/Spanky.NativeCore/Cargo.toml",
+    "native/Spanky.NativeCore/Cargo.lock",
+    "src/SpankyhoOptimizer/Services/AdaptiveProcessSampleMetricWindow.cs",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.AdaptiveProcessSampleMetricWindow.cs",
+    "src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.cs",
+    "src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll",
+    "devtools/probe-adaptive-process-sample-metric-native.ps1"
   ],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json",
     ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
-    ".ai-state\\release-17.114.0.log",
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
+    ".ai-state\\release-17.115.0.log",
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
+    "Native DLL SHA-256 200994055D6024C739E1ACDC7B6EEFC36C17EA6550F7D9A693E5F781CB0047AF"
   ],
   "latestRelease": {
-    "version": "17.114.0",
+    "version": "17.115.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "18D67FCDC65ECFACA54CA2836BC196F4A5FFF71E55A2E6E7E1C7648EA12DCBB4",
+    "sha256": "2D9884EB57D54EC495D89E5C25C6B6471BCDCD63D15A27A017DE9174C46940C4",
     "payloadVerified": true,
-    "installedVersion": "17.114.0.0",
+    "installedVersion": "17.115.0.0",
     "validationReport": null,
-    "releaseLog": ".ai-state\\release-17.114.0.log",
-    "source": "successful-build-checkpoint-history"
+    "releaseLog": ".ai-state\\release-17.115.0.log",
+    "source": "verified-live-state-after-install"
   },
   "warnings": [
-    "Live gate 2026-11-24T18:16:52Z confirmed VerifiedRelease 17.114.0 and InstalledVersion 17.114.0.0.",
-    "Source version differs from released version; an automatic next-version bump is not a new verified build.",
-    "Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
+    "Source version 17.116.0 differs from released version 17.115.0; an automatic next-version bump is not a new verified build.",
+    "Native benchmark 2,682 ms managed vs 6,274 ms native neprokazuje zrychlení; jde o architekturní přesun.",
+    "Před tvrzením o verzi ověřit Source, VerifiedRelease a InstalledVersion pomocí get-live-project-state.ps1 -AsJson."
   ]
 }
