@@ -42,12 +42,15 @@ internal static class PrivilegedProcessRunner
             throw new InvalidOperationException("Privileged executable is not allowed: " + file);
         if (arguments.IndexOf((char)13) >= 0 || arguments.IndexOf((char)10) >= 0 || arguments.IndexOf((char)0) >= 0)
             throw new InvalidOperationException("Privileged process arguments contain invalid control characters.");
-        if (!IsAllowedArguments(name, arguments.Trim()))
+        if (!IsAllowedArguments(name, arguments))
             throw new InvalidOperationException($"Privileged arguments are outside the approved contract: {name} {arguments}");
     }
 
     internal static bool IsAllowedExecutable(string file)
     {
+        if (RustNativeCore.TryReadPrivilegedExecutableAllowed(file, out bool native))
+            return native;
+
         string name = Path.GetFileName(file).ToLowerInvariant();
         return name is
             "netsh.exe" or
@@ -59,17 +62,24 @@ internal static class PrivilegedProcessRunner
             "usoclient.exe";
     }
 
-    private static bool IsAllowedArguments(string executable, string args) => executable switch
+    private static bool IsAllowedArguments(string executable, string arguments)
     {
-        "netsh.exe" => IsAllowedNetsh(args),
-        "powercfg.exe" => IsAllowedPowerCfg(args),
-        "pnputil.exe" => IsAllowedPnpUtil(args),
-        "dism.exe" => args.Equals("/Online /Cleanup-Image /RestoreHealth", StringComparison.OrdinalIgnoreCase),
-        "sfc.exe" => args.Equals("/scannow", StringComparison.OrdinalIgnoreCase),
-        "ipconfig.exe" => args.Equals("/flushdns", StringComparison.OrdinalIgnoreCase),
-        "usoclient.exe" => args.Equals("StartScan", StringComparison.OrdinalIgnoreCase),
-        _ => false
-    };
+        if (RustNativeCore.TryReadPrivilegedArgumentsAllowed(executable, arguments, out bool native))
+            return native;
+
+        string args = arguments.Trim();
+        return executable switch
+        {
+            "netsh.exe" => IsAllowedNetsh(args),
+            "powercfg.exe" => IsAllowedPowerCfg(args),
+            "pnputil.exe" => IsAllowedPnpUtil(args),
+            "dism.exe" => args.Equals("/Online /Cleanup-Image /RestoreHealth", StringComparison.OrdinalIgnoreCase),
+            "sfc.exe" => args.Equals("/scannow", StringComparison.OrdinalIgnoreCase),
+            "ipconfig.exe" => args.Equals("/flushdns", StringComparison.OrdinalIgnoreCase),
+            "usoclient.exe" => args.Equals("StartScan", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+    }
 
     private static bool IsAllowedNetsh(string args)
     {

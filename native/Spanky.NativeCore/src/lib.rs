@@ -32,6 +32,7 @@ mod net_tables;
 mod ntfs_compression;
 mod nvml;
 mod power_alias;
+mod privileged_gate;
 mod recommended;
 mod reg_values;
 mod shell_text;
@@ -1320,7 +1321,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3A00
+    0x000D3B00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7492,6 +7493,40 @@ pub unsafe extern "C" fn spanky_read_set_ac_value_args_utf8(
         Some(row) => write_text(&row, buffer, capacity),
         None => -1,
     }
+}
+
+/// Answers the privileged launch contract for an executable path: `1` for a
+/// name on the approved list, `0` for one that is certainly not, `-1` where the
+/// managed list has to decide because the name is not pure ASCII.
+///
+/// # Safety
+/// `file` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_privileged_executable_allowed(file: *const u16) -> i32 {
+    let Some(units) = read_bounded_utf16_units(file, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(privileged_gate::executable_allowed(&units))
+}
+
+/// Answers the privileged launch contract for one executable's arguments: `1`
+/// for arguments inside the approved shape, `0` for ones outside it, `-1` for
+/// no verdict, which the caller must treat as its own refusal rule.
+///
+/// # Safety
+/// `executable` and `arguments` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_privileged_arguments_allowed(
+    executable: *const u16,
+    arguments: *const u16,
+) -> i32 {
+    let Some(executable) = read_bounded_utf16_units(executable, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(arguments) = read_bounded_utf16_units(arguments, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(privileged_gate::arguments_allowed(&executable, &arguments))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the

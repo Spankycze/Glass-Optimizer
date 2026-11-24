@@ -551,6 +551,13 @@ public static partial class RustNativeCore
     private static extern nint spanky_parse_dns_upstream_utf8(
         nint buffer, nuint capacity, nint source, nuint sourceLength);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_privileged_executable_allowed(string file);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_privileged_arguments_allowed(
+        string executable, string arguments);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6463,6 +6470,37 @@ public static partial class RustNativeCore
             int verdict = ask(text);
             if (verdict < 0) return false;
             answer = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // A privileged launch contract decides whether an elevated process may be
+    // started at all, so a core that is certain about a rejection answers with
+    // it; text whose control characters or case model the two engines could
+    // read differently is no verdict and the managed rules decide, as before.
+    private const uint PrivilegedGateAbi = 0x000D3B00;
+
+    internal static bool TryReadPrivilegedExecutableAllowed(string? file, out bool allowed)
+        => ReadToolVerdict(PrivilegedGateAbi, file, spanky_privileged_executable_allowed, out allowed);
+
+    internal static bool TryReadPrivilegedArgumentsAllowed(
+        string? executable,
+        string? arguments,
+        out bool allowed)
+    {
+        allowed = false;
+        if (!IsAvailable || Version < PrivilegedGateAbi
+            || executable is null || arguments is null
+            || executable.Contains('\0') || arguments.Contains('\0'))
+            return false;
+        try
+        {
+            int verdict = spanky_privileged_arguments_allowed(executable, arguments);
+            if (verdict < 0) return false;
+            allowed = verdict != 0;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }

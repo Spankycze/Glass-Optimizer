@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.100.0
+
+- Brána privilegovaného spouštění odpovídá v jádře. `PrivilegedProcessRunner`
+  je jediné místo, které pustí `netsh`/`powercfg`/`pnputil`/`dism`/`sfc`/
+  `ipconfig`/`usoclient` zvýšeným oprávněním; jeho sedm jmen a jeden tvar
+  argumentu na každé z nich jsou čistá funkce nad textem, který už volající
+  drží, a hranice, která musí být fail-closed. Nově `privileged_gate.rs` s
+  exporty `spanky_privileged_executable_allowed` a
+  `spanky_privileged_arguments_allowed`.
+- Parita 0 rozdílů na 86 dvojicích (43 přijatých, 43 zamítnutých), kde oracle
+  = pravidla před portem, kandidát = produkční cesta a třetí metrika říká, že
+  jádro skutečně odpovídalo: 85 verdiktů, 1 záměrný ne-verdikt. Řídicí znaky
+  (CR, LF, NUL) jádro nehodnotí vůbec – `ValidateRequest` je zamítne dřív, než
+  pravidla začnou, a `ValidateRequest` je zamítá i po portu.
+- Dvě chování, která port musel ponechat beze změny a měření je ukázalo:
+  `switch` nad název spouštěče porovnává ordinálně (název už snížil
+  `ValidateRequest`), proto jádro rovněž neskládá; a `int.TryParse` na token
+  `U+00A0` + číslice selže (naměřeno `False`), tedy i tam rozhoduje managed
+  pravidlo.
+- Zjištění z výrobního okruhu, ne změna: reset na DHCP
+  `dnsclient set dnsserver name="…" source=dhcp` brána zamítá, protože
+  kontrakt vyžaduje ` address=`. Odmítá ho i před portem; chování jsme
+  nezasáhli, jen je zdokumentovali.
+- Měřeno nad týmž okruhem: pravidla v managed 0,071 ms proti 0,110 ms za
+  verdikt jádra za 86 dotazů, tedy 0,64× – port nic nezrychluje, přidá ~0,5 µs
+  navíc na kontrolu, která předchází spuštění procesu za milisekundy.
+  Vydáváme pro pokrytí a pro fail-closed hranici, ne pro rychlost.
+- Fallback zůstává: jádro bez exportu nebo ne-verdikt rozhodují přesně stará
+  managed pravidla. Crate `13.19.0`, ABI `0x000D3B00`,
+  `Spanky.NativeCore.dll`
+  `FFF8D7FF1ADABF4A26DDD5E77FB3510ECB0551CD0B1C6FBC3329E47E14E8F7AA` / 760 320 B.
+  Žádná změna ve vzhledu ani v UI.
+
 ## 17.99.0
 
 - Tabulka resolverů se skládá z textu staženého sítě, takže čtyři searche nad
