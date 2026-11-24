@@ -2,41 +2,39 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 00:39 +01:
-  Source `17.131.0`, VerifiedRelease `17.130.0`, Installed `17.130.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 00:58 +01:
+  Source `17.132.0`, VerifiedRelease `17.131.0`, Installed `17.131.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `7958C735B628959BB272CB028A93187586E005CD4E2454A1FE653FACA0BCD121`.
-- Dávka 128 je uzavřená content commitem `ff81482`, strict release
-  `outcome=OK` pro `17.130.0` a instalací `--silent-install` přes UAC, exit `0`.
+  `0A958FB295AF3F0C3213226B05DBE470DC357D3271CB3335B77E37DD5552A541`.
+- Dávka 129 je uzavřená content commitem `6721d95`, strict release
+  `outcome=OK` pro `17.131.0` a instalací `--silent-install` přes UAC, exit `0`.
 
 ## Co je hotovo
 
-- `audio_enhancements_ownership.rs` přebírá snapshot nového endpointu, apply,
-  fresh-capture ochranu a restore decision. ABI `0x000D5800`, crate `13.48.0`,
-  jeden scalar export bez pointerů a bez `unsafe`.
-- Rust validuje flagy, operace i nepoužité argumenty; neplatné raw vstupy vrací
-  `-1`. FFI hranice má `catch_unwind`. C# je native-first s přesným managed
-  fallbackem; platné native `false` se nezaměňuje za nedostupný export.
-- Probe: 1 011 porovnání, 0 rozdílů; 336 wrapper scénářů, 672 policy scénářů,
-  šest hraničních hodnot, 15 raw guardů a tři fallback cesty. Jde o
-  architektonický port, ne slib zrychlení.
+- `fan_ai_tick_evidence.rs` přebírá fan queued-observation evidence gate pro dvě
+  freshness hranice a živou foreground identitu. ABI `0x000D5900`, crate `13.49.0`,
+  jeden scalar export bez pointerů a bez `unsafe`; fronta, timer a I/O zůstávají managed.
+- Čtyřsekundové okno je přesně `40 000 000` DateTime ticků. Rust validuje flagy,
+  ticky i nepoužité argumenty statusu; C# má kompletní managed fallback.
+- Probe: 408 378 porovnání, 0 rozdílů; 202 500 wrapper scénářů,
+  3 375 DateTime Kind scénářů, 11 raw guardů a tři fallback cesty.
 - `rustfmt`, check/Clippy/native build, Debug build, CoreTests 116/116 a
   QualityTests 43/43 prošly. XAML, `MainWindow*`, I/O a vzhled se neměnily.
-- Nasazené EXE/RuntimeHost/Core mají `17.130.0.0`, HKLM `17.130.0`.
-  EXE SHA `CE12546685F34F3CEA1C44C9138E12CFC97748BBA86527B5533836FBCC0B58C9`;
-  RuntimeHost `CA323B3317BF0B774F8A2A0B2F685ABD80012E4280666A0C0C60583A4AA0535E`;
-  Core `8143FD1696FDCEF0FCBB3910E7AA1299FA1234C2441DCCA11BEE49A192E3B87C`.
-  NativeCore má 852 480 B, SHA
-  `D15F0001E06CC052908AE0E31007B1CBAFEDEE586912432C9B7C59603CC7493E`;
-  nainstalovaná probe potvrdila ABI `0x000D5800` a 1 011/1 011 paritu.
+- Nasazené EXE/RuntimeHost/Core mají `17.131.0.0`, HKLM `17.131.0`.
+  EXE SHA `3EA71C03B255FD11B76855CB108225F1720F9B59F665E8566DD18243CF574060`;
+  RuntimeHost `4B056AFED920EBDA1A65C32BFAA98A09C8DC05AE2FF654A18CA09C094DD44CA6`;
+  Core `ADA70AB02BB06579969636029A9290B1EE6EF6121BDC20B783B44EF2886D27DC`.
+  NativeCore má 852 992 B, SHA
+  `4767F535E0B0F31A4F4D9EA56756A29A5B23C15D2521BBCC700214B21EA64BAF`;
+  nainstalovaná probe potvrdila ABI `0x000D5900` a 408 378/408 378 paritu.
 
 ## Další krok
 
 1. Vybrat další skutečné computation/state-machine jádro a nejprve ověřit
-   caller, parity contract, absenci duplikátu a přínos. Kandidáti:
-   `HardwareInvalidationDebounce`, `ProcessSamplingHistory` a fan queued-observation
-   evidence gate v `LatestOnlyAsyncWorkLane.CanUseEvidence`.
+   caller, parity contract, absenci duplikátu a přínos. `HardwareInvalidationDebounce`
+   už byl zamítnut; `ProcessSamplingHistory` je odložen kvůli duplicitní historii
+   a riziku pomalejšího per-process FFI.
 2. Implementovat native-first s kompletním managed fallbackem a differential
    probe; používat stávající cílené testy, žádné nové testovací soubory.
 3. Po ověření vytvořit scoped commit, strict release, SHA-ověřenou instalaci
