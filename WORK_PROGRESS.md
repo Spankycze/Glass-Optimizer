@@ -1,33 +1,28 @@
-## 17.107.0 - 24. 11. 2026, Dávka 104 (vydáno jako 17.106.0): Čtyři strážci argumentů privilegovaného spouštěče odpovídá jádro
+## 17.107.0 - 24. 11. 2026, Dávka 105: Tři rozhodnutí stráže power plánu odpovídá jádro
 
-- Instance ID zařízení před `pnputil /remove-device` (`name_rules.rs`,
-  `spanky_device_instance_id_is_bus_enumeration`), ověřitelnost manifestu
-  aktualizace (`release_guard.rs`, `spanky_github_asset_manifest_is_verifiable`),
-  shoda spouštěče s procesem před zabitím (`launcher_names.rs`,
-  `spanky_launcher_startup_matches`) a podpora Exostenza u GPU
-  (`spanky_gpu_supports_exostenza`). Jde o pravidla nad textem, který volající
-  už drží, portovaná kvůli fail-closed hranici: chybný argument nesmí otevřít
-  bránu k odstranění zařízení, stažení cizího manifestu ani zabití podobného
-  procesu. ABI `0x000D4100`, crate `13.25.0`, 379 exportů.
-- Nový princip: prázdná jehla nic neodpovídá - `equals_ascii`/`contains_ascii`
-  odmítají prázdnou jehlu, ačkoli managed `Equals("","")` je true; jediná
-  prázdná jehla, kterou literál vyprodukuje, je rozbitý ne-ASCII literál a
-  chyba nesmí otevřít bránu. Wrapper `CanAskAbout` odmítá null, NUL, LF v
-  procesních jménech a argument nad strop 1 048 575 jednotek; ne-ASCII jehla
-  spouštěče zůstává managed. C# native-first, managed fallback byte za bytem.
-- Parita 524 371 verdiktů, 0 rozdílů: USB 262 164 (20 korpus + sweep 65 536
-  BMP jednotek × 4 tvary u `USB\`), MANIFEST 22 (LF/CR/NEL ocásky, ne-ASCII
-  algoritmy), LAUNCHER 262 176 (30 fixtur + sweep, české cesty, surrogate
-  hranice, 1 100 000 znaků = export -1), EXOSTENZA 9. `PROBE_ARGUMENT_GUARDS_OK`
-  (`devtools/probe-argument-guards-native.ps1`). Nástraha sonda: tvary `"_SB"`
-  mají 3 znaky, smyčka musí brát `shape.Length`, ne 4.
-- Vydáno: obsahový commit `3a5730f`, brána `RELEASE_OK total=140,18s`
-  (`17.106.0 -> 17.107.0`), instalátor SHA
-  `7ACB86DC8847C10B46E9DB80F11A94E715D825D37BC5118146B01004670550CB` (47,00 MB)
-  na ploše, EXE i RuntimeHost `17.106.0.0`, HKLM `17.106.0`, DLL
-  `289946E3D7A7ED690898FEC0D146E7DC3286A2CF36B9FC2CF723CAE99B092BF2` /
-  794 112 B (shodná s `NATIVE_BUILD_OK` i working tree), 24+43 v bráně,
-  CoreTests 116/116, QualityTests 43/43. Vzhled ani UI se nezměnily.
+- `power_guard.rs`: komu z naplanovaných úloh patří akce `Exec` (brána, teprve
+  tato odpověď dovoluje úlohu nahradit nebo smazat;
+  `spanky_guard_exec_owned_guid_utf16` vrací i GUID vlastního strážce do 37
+  jednotek UTF-16), který řádek stavového logu stráže dokládá dokončený běh
+  (`spanky_guard_status_line_is_successful`) a zda hodnota BCD, jejímž smazáním
+  byl pověřen, v read-backu `bcdedit /enum {current}` pořád je
+  (`spanky_bcd_setting_line_present`). Portováno kvůli fail-closed hranici a
+  jednomu motoru, ne kvůli rychlosti. ABI `0x000D4200`, crate `13.26.0`.
+- Zůstává managed záměrně: rozbor XML (DTD zakázány a velikostní strop má
+  managed čtečka), okno 16 KB nad stavovým souborem, `SequenceEqual` nad
+  skriptem a text `BuildGuardScript`/`BuildCreateArguments` (produkt, ne verdikt).
+- Nález sondy: tabulka regexu `\s` a `char.IsWhiteSpace` je týž seznam jednotek
+  - `\s` ≡ `[\f\n\r\t\v\x85\p{Z}]` a `\p{Z}` zahrnuje U+2028/U+2029. Dvojí
+  tabulka v jádře splynula v jednu; sweep to byl jediný rozdíl oproti managed
+  pravidlu (4 rozdíly na U+2028), test `power_guard` to uzamýká.
+- Parita 327 838 verdiktů, 0 rozdílů: E1 36 + E1-SWEEP 131 070 (jednotka za
+  `/C`, jednotka mezi skriptem a GUID) + E1-XML 7 (produkční cesta přes XML) +
+  E2 36 + E2-SWEEP 65 535 (jednotka v razítku) + E3 84 (3 jména × 28 těl) +
+  E3-SWEEP 131 070. Export odmítl 2 (cesta mimo ASCII), wrapper 3 (NUL).
+  `PROBE_POWER_GUARD_OK` (`devtools/probe-power-guard-native.ps1`).
+- Nástrahy sondy: uzávěrka inicializátoru `List<>` je `};`, ne `];` (chyba se
+  objeví až o 20 řádků dál jako CS1001); `Add-Type` kompiluje uvnitř
+  single-quoted here-stringu, takže `\u` zůstává C# escape.
 
 ## Dávka 103 (17.106.0 - vydáno jako 17.105.0, obsahový commit `c6120cd`): Tři tabulky tierů zásahu
 
@@ -42,10 +37,14 @@
   EXE i RuntimeHost `17.105.0.0`, HKLM `17.105.0`, DLL
   `844E1BB8…CD199D9D` / 785 920 B, 24+43 v bráně, CoreTests 116/116.
 
-## Dávky 72-102 (17.76.0-17.104.0) – zkráceně
+## Dávky 72-104 (17.76.0-17.106.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Memory.
 
+- 105 / 17.107.0: tři brány stráže power plánu (`power_guard.rs`), výše.
+- 104 / 17.106.0 (`3a5730f`): čtyři strážci argumentů privilegovaného
+  spouštěče (`name_rules.rs`, `release_guard.rs`, `launcher_names.rs`),
+  524 371 verdiktů bez rozdílu. Nový princip: prázdná jehla nic neodpovídá.
 - 102-101 / 17.104.0 (`a6b6910`) a 17.103.0 (`13f2c3a`): tabulky jmen pro
   mazání (`protected_names.rs`) a šest strážných pravidel (`entry_guard.rs`,
   `name_rules.rs`, `release_guard.rs`). `IsNullOrWhiteSpace`/`IsPathRooted`/
@@ -83,9 +82,9 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
   spuštěná nebyla (důkaz je idempotentní zápis).
 - Debloater zůstává na deployment API a je poslední; reálný čas otevření
   a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-- Pokrytí (ne rychlost), přeříkáno po davce 103: C# 163 273 ř. (`src/**/*.cs`
-  bez `obj`/`bin`), z toho `MainWindow*.cs` 46 976 = vzhled a `Services/`
-  108 531; Rust 30 570 ř. v 50 souborech a 375 `#[no_mangle]` exportů
-  (371 z davky 102 + 4 nové, všech 375 jmen jedinečných).
+- Pokrytí (ne rychlost), přeříkáno po davce 105: C# 163 469 ř. (`src/**/*.cs`
+  bez `obj`/`bin`), z toho `MainWindow*.cs` 46 969 = vzhled a `Services/`
+  108 734; Rust 32 348 ř. v 52 souborech a 382 `#[no_mangle]` exportů
+  (379 z davky 104 + 3 nové, všech 382 jmen jedinečných).
 - Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91x,
   `CrashDumpService` bez retenčního okna. Žádná nová diagnostická UI.

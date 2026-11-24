@@ -592,8 +592,12 @@ public static class SystemRepairDiagnosticsService
             var current = await ProcessRunner.RunAsync("bcdedit.exe", "/enum {current}", TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
             if (!current.Success) throw new InvalidOperationException(current.StdErr + current.StdOut);
             string name = arg["/deletevalue ".Length..];
-            if (System.Text.RegularExpressions.Regex.IsMatch(current.StdOut,
-                @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+"))
+            bool stillPresent = RustNativeCore.TryReadBcdSettingLinePresent(
+                current.StdOut, name, out bool nativePresent)
+                    ? nativePresent
+                    : System.Text.RegularExpressions.Regex.IsMatch(current.StdOut,
+                        @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+");
+            if (stillPresent)
                 throw new InvalidOperationException("BCD read-back nepotvrdil odstranění " + name + ": " + bcd.StdErr + bcd.StdOut);
         }
         BcdEditStateService.Invalidate();

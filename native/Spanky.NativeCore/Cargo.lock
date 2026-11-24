@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "spanky-native-core"
-version = "13.25.0"
+version = "13.26.0"
 dependencies = [
  "windows",
  "windows-core",

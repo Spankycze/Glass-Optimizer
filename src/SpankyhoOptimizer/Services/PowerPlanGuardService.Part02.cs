@@ -108,10 +108,21 @@ public static partial class PowerPlanGuardService
 
             string trustedCmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
             string command = commands[0].Value.Trim().Trim('"');
+            string arguments = argumentsNodes[0].Value;
+            // The core reads the same four texts the rule below slices apart.
+            // The structural part above stays here: an Exec action that is not
+            // the single one under a single Actions node is refused before any
+            // text is compared.
+            if (RustNativeCore.TryReadGuardExecOwnership(
+                    command, trustedCmd, arguments, GuardScriptPath,
+                    out bool nativeOwned, out string? nativeGuid))
+            {
+                guid = nativeOwned ? nativeGuid! : string.Empty;
+                return nativeOwned;
+            }
             if (!string.Equals(command, trustedCmd, StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            string arguments = argumentsNodes[0].Value;
             var switches = GuardCmdSwitches.Match(arguments);
             if (!switches.Success) return false;
             string execution = arguments[switches.Length..];

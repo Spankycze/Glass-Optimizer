@@ -1,6 +1,37 @@
 # Changelog
 
-## 17.106.0
+## 17.107.0
+
+- Tři rozhodnutí stráže power plánu odpovídají jádrem (`power_guard.rs`): komu
+  z naplanovaných úloh akce `Exec` patří, tedy zda ji vůbec smíme nahradit nebo
+  smazat (`spanky_guard_exec_owned_guid_utf16`, vrací i GUID vlastního strážce
+  do 37 jednotek UTF-16), který řádek vlastního stavového logu dokládá
+  dokončený běh (`spanky_guard_status_line_is_successful`) a zda hodnota BCD,
+  jejímž smazáním byl nástroj pověřen, v read-backu `bcdedit /enum {current}`
+  pořád je (`spanky_bcd_setting_line_present`). Jde o brány nad textem, který
+  už volající drží - portujeme je proto, že hranice musí být fail-closed a musí
+  o nich rozhodovat jeden motor, ne proto, že by šlo o rychlost. ABI
+  `0x000D4200`, crate 13.26.0.
+- Zůstává managed, a záměrně: rozbor XML dokumentu úlohy (zakázané DTD a
+  velikostní strop má managed čtečka), okno 16 KB nad stavovým souborem
+  (přes hraniční posílat bajty by nepřeneslo žádné pravidlo), porovnání
+  `SequenceEqual` nad textem strážného skriptu a text samotný
+  (`BuildGuardScript`, `BuildCreateArguments`) - to je produkt, ne verdikt.
+- Oprava měřením, ne odhadem: tabulka regulárního výrazu `\s` a
+  `char.IsWhiteSpace` jsou týž seznam jednotek. `\s` je
+  `[\f\n\r\t\v\x85\p{Z}]` a `\p{Z}` zahrnuje oddělovače řádků U+2028 a U+2029.
+  Dosud rozdělené tabulky v jádře proto splynuly v jedinou; sweep nad 65 536
+  jednotkami to odhalil jako jediné místo, kde jádro odpovědělo jinak než
+  managed pravidlo (4 rozdíly), a test `power_guard` to nyní uzamýká.
+- Parita 327 838 verdiktů, 0 rozdílů: E1 36 (včetně cizího skriptu,
+  překroutěných přepínačů, environment expanze, redirectu, samostatného
+  surrogátu v cestě a payloadu 40 000 znaků), E1-SWEEP 131 070 (jednotka za
+  přepínačem `/C` a jednotka mezi skriptem a GUID), E1-XML 7 (skutečné XML
+  úlohy produkční cesty), E2 36, E2-SWEEP 65 535 (jednotka uvnitř razítka),
+  E3 84 (3 jména × 28 těl výstupu `bcdedit`) a E3-SWEEP 131 070. Export odmítl
+  2 vstupy (cesta skriptu mimo ASCII), wrapper odmítl 3 (NUL) a 1 vstup s NUL
+  zůstal u managed pravidla. `PROBE_POWER_GUARD_OK`.
+
 
 - Čtyři strážci argumentů privilegovaného spouštěče odpovídají jádrem: instance
   ID zařízení před `pnputil /remove-device` (`name_rules.rs`,

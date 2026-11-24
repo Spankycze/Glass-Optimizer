@@ -633,6 +633,19 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_gpu_supports_exostenza(string vendor, string name);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_guard_exec_owned_guid_utf16(
+        string command, string trustedCmd, string arguments, string script,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
+        uint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_guard_status_line_is_successful(
+        string line, string expectedGuid, int complete);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_bcd_setting_line_present(string output, string name);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6810,6 +6823,71 @@ public static partial class RustNativeCore
             int verdict = spanky_gpu_supports_exostenza(vendor!, name!);
             if (verdict < 0) return false;
             supported = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    // Three answers the power plan guard needs before it touches anything:
+    // which registered Task Scheduler action is its own (the gate that lets a
+    // task be replaced or deleted at all), which line of its own status log
+    // proves a completed run, and whether a BCD value it was asked to delete is
+    // still in the read-back. The guard script text and the create arguments
+    // stay managed - they are product, not a decision.
+    private const uint PowerGuardGatesAbi = 0x000D4200;
+
+    internal static bool TryReadGuardExecOwnership(
+        string? command, string? trustedCmd, string? arguments, string? script,
+        out bool owned, out string? guid)
+    {
+        owned = false;
+        guid = null;
+        if (!CanAskAbout(PowerGuardGatesAbi, command, trustedCmd, arguments, script)) return false;
+        char[] buffer = new char[37];
+        try
+        {
+            int verdict = spanky_guard_exec_owned_guid_utf16(
+                command!, trustedCmd!, arguments!, script!, buffer, (uint)buffer.Length);
+            if (verdict < 0) return false;
+            if (verdict == 0) return true;
+            owned = true;
+            guid = new string(buffer, 0, 36);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadGuardStatusLineIsSuccessful(
+        string? line, string? expectedGuid, bool complete, out bool successful)
+    {
+        successful = false;
+        if (!CanAskAbout(PowerGuardGatesAbi, line, expectedGuid)) return false;
+        try
+        {
+            int verdict = spanky_guard_status_line_is_successful(line!, expectedGuid!, complete ? 1 : 0);
+            if (verdict < 0) return false;
+            successful = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadBcdSettingLinePresent(
+        string? output, string? name, out bool present)
+    {
+        present = false;
+        if (!CanAskAbout(PowerGuardGatesAbi, output, name)) return false;
+        try
+        {
+            int verdict = spanky_bcd_setting_line_present(output!, name!);
+            if (verdict < 0) return false;
+            present = verdict != 0;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }

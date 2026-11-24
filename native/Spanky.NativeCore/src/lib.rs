@@ -31,28 +31,29 @@ const SEPARATOR: char = 0x5C as char;
 mod file_meta;
 mod labels;
 mod launcher_names;
+mod name_rules;
 mod net_semantics;
 mod net_tables;
-mod name_rules;
 mod ntfs_compression;
 mod nvml;
 mod power_alias;
+mod power_guard;
 mod privileged_gate;
 mod protected_names;
-mod safety_tiers;
 mod recommended;
 mod reg_values;
 mod release_guard;
+mod safety_tiers;
 mod shell_text;
 mod startup_command;
 mod tasks;
 mod tool_output;
 mod upgrade_table;
-mod worker_actions;
 mod ver_info;
 mod wmi_events;
 mod word_class;
 mod word_class_table;
+mod worker_actions;
 
 /// Tool output is a few kilobytes; this bound only stops a runaway pointer.
 const TOOL_OUTPUT_LIMIT: usize = 1_048_575;
@@ -69,8 +70,9 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CM_DEVNODE_STATUS_FLAGS,
     CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED, HDEVINFO,
-    SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG,
-    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+    SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC,
+    SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+    SP_DEVINFO_DATA,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::{
     HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetHidGuid, HidD_GetInputReport,
@@ -769,7 +771,11 @@ unsafe fn driver_inventory(class: Option<&str>, cancel: *const i32) -> Option<St
                 error,
                 grouping::driver_category(
                     &class_name,
-                    if name.is_empty() { id.as_str() } else { name.as_str() },
+                    if name.is_empty() {
+                        id.as_str()
+                    } else {
+                        name.as_str()
+                    },
                 )
             );
         }
@@ -1330,7 +1336,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4100
+    0x000D4200
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -1698,10 +1704,7 @@ pub unsafe extern "C" fn spanky_try_read_last_access_mode(mode: *mut i32) -> i32
         Some(&mut size),
     );
     let _ = RegCloseKey(key);
-    if result != ERROR_SUCCESS
-        || kind != REG_DWORD
-        || size != std::mem::size_of::<u32>() as u32
-    {
+    if result != ERROR_SUCCESS || kind != REG_DWORD || size != std::mem::size_of::<u32>() as u32 {
         return 0;
     }
     let masked = (stored & 0x7fff_ffff) as i32;
@@ -3006,8 +3009,9 @@ pub unsafe extern "C" fn spanky_duplicate_power_scheme(
         return 87;
     }
     let mut created: *mut windows::core::GUID = null_mut();
-    let code = windows::Win32::System::Power::PowerDuplicateScheme(None, source.cast(), &mut created)
-        .0 as i32;
+    let code =
+        windows::Win32::System::Power::PowerDuplicateScheme(None, source.cast(), &mut created).0
+            as i32;
     if code != 0 {
         return code;
     }
@@ -3065,6 +3069,118 @@ pub unsafe extern "C" fn spanky_get_power_alias_rows_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+/// Reads a text a caller may hand as null without the rule changing meaning:
+/// the managed gate treats a null status line as no success, so an empty unit
+/// vector is the faithful reading. `None` appears only when no terminator
+/// shows up inside the bound, which is a text this file must not answer for.
+unsafe fn read_utf16_or_empty(value: *const u16) -> Option<Vec<u16>> {
+    if value.is_null() {
+        return Some(Vec::new());
+    }
+    read_bounded_utf16_units(value, 32_767)
+}
+
+/// Decides which registered Task Scheduler action belongs to this optimizer's
+/// power plan guard, and hands back the GUID the guard uses as its own identity.
+///
+/// The names of the two guard tasks are shared with anything else on the
+/// machine that registers a `cmd.exe` task, so this answer is what allows or
+/// blocks replacing and deleting them; a second engine deciding it would be a
+/// second chance to remove a stranger's task.
+///
+/// `1` writes the canonical lowercase `D`-format GUID, thirty-six units plus a
+/// terminator, and means the action is ours; `0` means it is not ours; `-1`
+/// means no verdict - a script path outside ASCII or an unreadable text - and
+/// the caller keeps its own rule.
+///
+/// # Safety
+/// The four inputs must be null or point to readable, NUL-terminated UTF-16 of
+/// at most 32767 units, and `out_guid` must be writable for `capacity` units.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_guard_exec_owned_guid_utf16(
+    command: *const u16,
+    trusted_cmd: *const u16,
+    arguments: *const u16,
+    script: *const u16,
+    out_guid: *mut u16,
+    capacity: u32,
+) -> i32 {
+    if out_guid.is_null() || capacity < 37 {
+        return -1;
+    }
+    let (Some(command), Some(trusted), Some(arguments), Some(script)) = (
+        read_bounded_utf16_units(command, 32_767),
+        read_bounded_utf16_units(trusted_cmd, 32_767),
+        read_bounded_utf16_units(arguments, 32_767),
+        read_bounded_utf16_units(script, 32_767),
+    ) else {
+        return -1;
+    };
+    match power_guard::owned_exec_guid(&command, &trusted, &arguments, &script) {
+        None => -1,
+        Some(None) => 0,
+        Some(Some(guid)) => {
+            std::ptr::copy_nonoverlapping(guid.as_ptr(), out_guid, guid.len());
+            *out_guid.add(36) = 0;
+            1
+        }
+    }
+}
+
+/// Decides whether one line of the guard's own status log proves a completed
+/// run. The guard appends forever, so a torn or hand-edited last record must
+/// never read as a finished repair.
+///
+/// `1` for success, `0` for not success, `-1` for a text that could not be
+/// read. No rule here leaves ASCII, so nothing else declines.
+///
+/// # Safety
+/// `line` and `expected_guid` must be null or point to readable,
+/// NUL-terminated UTF-16 of at most 32767 units.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_guard_status_line_is_successful(
+    line: *const u16,
+    expected_guid: *const u16,
+    complete: i32,
+) -> i32 {
+    let (Some(line), Some(expected)) = (
+        read_utf16_or_empty(line),
+        read_utf16_or_empty(expected_guid),
+    ) else {
+        return -1;
+    };
+    i32::from(power_guard::status_line_is_successful(
+        &line,
+        &expected,
+        complete != 0,
+    ))
+}
+
+/// Answers whether a BCD setting is still a line head in `bcdedit /enum
+/// {current}` output, which is the read-back after asking the tool to delete
+/// the value. Reporting a finished repair that left the platform clock
+/// override in place is the failure this gate exists to prevent.
+///
+/// `1` present, `0` absent, `-1` no verdict: a name outside ASCII, an empty
+/// name, or output longer than this reader takes.
+///
+/// # Safety
+/// `output` and `name` must point to readable, NUL-terminated UTF-16, the
+/// first of at most 32767 units and the second of at most 255.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_bcd_setting_line_present(
+    output: *const u16,
+    name: *const u16,
+) -> i32 {
+    let (Some(text), Some(name)) = (
+        read_bounded_utf16_units(output, 32_767),
+        read_bounded_utf16_units(name, 255),
+    ) else {
+        return -1;
+    };
+    verdict(power_guard::setting_line_present(&text, &name))
 }
 
 /// Reads the resolver table out of the downloaded upstream DNS document as
@@ -3137,8 +3253,14 @@ pub extern "C" fn spanky_flush_dns_cache() -> i32 {
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
-        let module: Option<HMODULE> =
-            unsafe { LoadLibraryExW(windows::core::PCWSTR(name.as_ptr()), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok();
+        let module: Option<HMODULE> = unsafe {
+            LoadLibraryExW(
+                windows::core::PCWSTR(name.as_ptr()),
+                None,
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            )
+        }
+        .ok();
         let address = module.and_then(|module| unsafe {
             GetProcAddress(
                 module,
@@ -5098,8 +5220,7 @@ pub unsafe extern "C" fn spanky_get_mtu_adapter_snapshot_utf8(
                 )
                 && (*entry.Address.lpSockaddr).sa_family.0 == 2
             {
-                let sin =
-                    std::ptr::read_unaligned(entry.Address.lpSockaddr.cast::<SOCKADDR_IN>());
+                let sin = std::ptr::read_unaligned(entry.Address.lpSockaddr.cast::<SOCKADDR_IN>());
                 let bytes = sin.sin_addr.S_un.S_addr.to_ne_bytes();
                 if bytes != [0, 0, 0, 0] {
                     if !ipv4_unicast.is_empty() {
@@ -5339,15 +5460,18 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
         return -1;
     };
-    let system_working_sets =
-        if include_counters == 2 || include_counters == 3 || include_counters == 4
-            || include_counters == 6
-        {
-            query_system_working_sets()
-        } else {
-            None
-        };
-    if (include_counters == 2 || include_counters == 3 || include_counters == 4
+    let system_working_sets = if include_counters == 2
+        || include_counters == 3
+        || include_counters == 4
+        || include_counters == 6
+    {
+        query_system_working_sets()
+    } else {
+        None
+    };
+    if (include_counters == 2
+        || include_counters == 3
+        || include_counters == 4
         || include_counters == 6)
         && system_working_sets.is_none()
     {
@@ -7231,7 +7355,11 @@ pub unsafe extern "C" fn spanky_classify_interrupt_device_utf8(
     let name = bounded_utf16_or_empty(name, 65_535);
     let Some(class) = class else { return -1 };
     let Some(name) = name else { return -1 };
-    write_text(grouping::interrupt_category(&class, &name), buffer, capacity)
+    write_text(
+        grouping::interrupt_category(&class, &name),
+        buffer,
+        capacity,
+    )
 }
 
 /// Reads the fixed-position table `winget upgrade` prints as five
@@ -7405,7 +7533,11 @@ pub unsafe extern "C" fn spanky_sanitize_release_source_utf8(
     let Some(units) = read_bounded_utf16_units(source, TOOL_OUTPUT_LIMIT) else {
         return -1;
     };
-    write_text(&tool_output::sanitize_release_source(&units), buffer, capacity)
+    write_text(
+        &tool_output::sanitize_release_source(&units),
+        buffer,
+        capacity,
+    )
 }
 
 /// Reads the direct executable target a Windows Run entry names, after the
@@ -7751,11 +7883,15 @@ pub unsafe extern "C" fn spanky_git_commit_is_canonical(commit: *const u16) -> i
 /// # Safety
 /// `instance_id` must point to readable NUL-terminated UTF-16.
 #[no_mangle]
-pub unsafe extern "C" fn spanky_device_instance_id_is_bus_enumeration(instance_id: *const u16) -> i32 {
+pub unsafe extern "C" fn spanky_device_instance_id_is_bus_enumeration(
+    instance_id: *const u16,
+) -> i32 {
     let Some(instance_id) = read_bounded_utf16_units(instance_id, TOOL_OUTPUT_LIMIT) else {
         return -1;
     };
-    verdict(Some(name_rules::instance_id_is_bus_enumeration(&instance_id)))
+    verdict(Some(name_rules::instance_id_is_bus_enumeration(
+        &instance_id,
+    )))
 }
 
 /// Answers the three text conjuncts of an update manifest that has to be
@@ -7832,7 +7968,10 @@ pub unsafe extern "C" fn spanky_launcher_startup_matches(
 /// # Safety
 /// `vendor` and `name` must point to readable NUL-terminated UTF-16.
 #[no_mangle]
-pub unsafe extern "C" fn spanky_gpu_supports_exostenza(vendor: *const u16, name: *const u16) -> i32 {
+pub unsafe extern "C" fn spanky_gpu_supports_exostenza(
+    vendor: *const u16,
+    name: *const u16,
+) -> i32 {
     let Some(vendor) = read_bounded_utf16_units(vendor, TOOL_OUTPUT_LIMIT) else {
         return -1;
     };

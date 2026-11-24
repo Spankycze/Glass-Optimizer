@@ -52,6 +52,9 @@ public static partial class PowerPlanGuardService
     internal static bool IsSuccessfulGuardStatusLine(
         string? line, bool complete, string? expectedGuid)
     {
+        if (RustNativeCore.TryReadGuardStatusLineIsSuccessful(
+                line, expectedGuid, complete, out bool nativeSuccess))
+            return nativeSuccess;
         if (!complete || string.IsNullOrWhiteSpace(line) ||
             !Guid.TryParseExact(expectedGuid, "D", out var expected) ||
             expected == Guid.Empty)
