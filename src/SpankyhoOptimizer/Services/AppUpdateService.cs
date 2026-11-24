@@ -288,10 +288,22 @@ public static class AppUpdateService
     }
 
     private static bool IsGithubManifest(AppUpdateManifest manifest) =>
-        string.Equals(manifest.SignatureAlgorithm, "GITHUB-ASSET-SHA256", StringComparison.OrdinalIgnoreCase) &&
-        !string.IsNullOrWhiteSpace(manifest.Signature) &&
-        Regex.IsMatch(manifest.Sha256 ?? string.Empty, "^[0-9a-fA-F]{64}$") &&
-        HasOfficialGithubReleaseBinding(manifest);
+        ManifestTextIsVerifiable(manifest) && HasOfficialGithubReleaseBinding(manifest);
+
+    // The three text conjuncts of the checksum are the core's answer; how the
+    // URL is built is a `Uri` question and stays here. A manifest whose text the
+    // core cannot read whole is decided by the managed rules it was decided by
+    // before, including a signature or algorithm the caller never filled in.
+    private static bool ManifestTextIsVerifiable(AppUpdateManifest manifest)
+    {
+        string digest = manifest.Sha256 ?? string.Empty;
+        if (RustNativeCore.TryReadGithubAssetManifestIsVerifiable(
+                manifest.SignatureAlgorithm, manifest.Signature, digest, out bool native))
+            return native;
+        return string.Equals(manifest.SignatureAlgorithm, "GITHUB-ASSET-SHA256", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(manifest.Signature) &&
+            Regex.IsMatch(digest, "^[0-9a-fA-F]{64}$");
+    }
 
     private static bool HasOfficialGithubReleaseBinding(AppUpdateManifest manifest)
     {

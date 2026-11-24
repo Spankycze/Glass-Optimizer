@@ -1,5 +1,33 @@
 # Changelog
 
+## 17.106.0
+
+- Čtyři strážci argumentů privilegovaného spouštěče odpovídají jádrem: instance
+  ID zařízení před `pnputil /remove-device` (`name_rules.rs`,
+  `spanky_device_instance_id_is_bus_enumeration`), ověřitelnost manifestu
+  aktualizace před stažením (`release_guard.rs`,
+  `spanky_github_asset_manifest_is_verifiable`), shoda spouštěče s procesem
+  před jeho zabitím (`launcher_names.rs`, `spanky_launcher_startup_matches`)
+  a podpora Exostenza u GPU (`spanky_gpu_supports_exostenza`). Jde o pravidla
+  nad textem, který volající už drží, portované proto, že hranice musí být
+  fail-closed: chybný argument nesmí otevřít bránu k odstranění zařízení,
+  stažení cizího manifestu ani zabití procesu podobného jména. ABI
+  `0x000D4100`, crate 13.25.0.
+- Nový princip v jádru: prázdná jehla nic neodpovídá. `equals_ascii` i
+  `contains_ascii` odmítají prázdnou jehlu, ačkoli managed `Equals("","")`
+  je true - jediná prázdná jehla, kterou literál v tomto souboru vyprodukuje,
+  je rozbitý ne-ASCII literál, a taková chyba nesmí otevřít bránu.
+- Wrapper odmítá null, NUL, LF uvnitř procesních jmen (oddělovač seznamu) a
+  argument delší než čtecí strop 1 048 575 jednotek; ne-ASCII jehla u spouštěče
+  zůstává na managed pravidlu. C# je native-first se zachovaným managed
+  fallbackem byte za bytem.
+- Parita 524 371 verdiktů, 0 rozdílů: USB 262 164 (20 korpus + sweep 65 536
+  BMP jednotek × 4 tvary u značky `USB\`), MANIFEST 22 (včetně LF/CR/NEL
+  ocásků a ne-ASCII algoritmů), LAUNCHER 262 176 (30 fixtur + sweep vedle
+  značky i vedle jména procesu, české cesty, surrogate hranice, příkaz
+  1 100 000 znaků nad stropem = export -1), EXOSTENZA 9. Wrapper odmítl 10
+  očekávaných vstupů (NUL/LF), export odmítl 1 přetečení. `PROBE_ARGUMENT_GUARDS_OK`.
+
 ## 17.105.0
 
 - Tři tabulky tierů, nad kterými rozhoduje zásah, odpovídá jádro: předpony cest

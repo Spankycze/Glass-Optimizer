@@ -48,6 +48,9 @@ const TRANSITION_DISABLED: [&str; 3] = ["disabled", "zakáz", "vypnut"];
 const FAMILY_DIGITS: [u16; 4] = [DIGIT_3, DIGIT_5, DIGIT_7, DIGIT_9];
 const RYZEN_CURRENT: [u16; 3] = [DIGIT_7, DIGIT_8, DIGIT_9];
 const RYZEN_PREVIOUS: [u16; 2] = [DIGIT_3, DIGIT_5];
+/// `GpuDriverService.IsExostenzaCompatible`, both needles.
+const EXOSTENZA_VENDOR: &str = "NVIDIA";
+const EXOSTENZA_MODEL: &str = "RTX";
 
 pub(crate) fn is_ascii_digit(unit: u16) -> bool {
     (DIGIT_0..DIGIT_0 + 10).contains(&unit)
@@ -129,6 +132,85 @@ pub(crate) fn equals_ignore_case(units: &[u16], text: &str) -> bool {
             .iter()
             .zip(wanted.iter())
             .all(|(&unit, want)| fold_unit(unit) == *want)
+}
+
+/// The upper case of an ASCII unit, and `None` for every unit at or above
+/// U+0080.
+///
+/// This is the shape an ignore-case compare has when the *needle* is ASCII,
+/// which is the case for every table rule the core answers rather than declines:
+/// the running runtime does not fold a unit outside ASCII onto an ASCII letter.
+/// `string.Equals` and `IndexOf` with `OrdinalIgnoreCase`, and `Regex` with
+/// `IgnoreCase`, all answer `false` for U+0131, U+017F, U+212A, U+212F, U+00DF
+/// and U+00E9 against their ASCII letters, on the legacy and the ICU engine
+/// alike, and a sweep of the whole BMP against the needles these tables name
+/// found no unit that matches in one engine and not the other. `None` is
+/// therefore not a refusal but the answer `false` for that position, which is
+/// what the managed comparison gives too - while `fold_unit` above would read a
+/// dotless i as an `I` and open a gate the caller would have closed.
+pub(crate) fn ascii_fold(unit: u16) -> Option<u16> {
+    if unit >= 0x0080 {
+        return None;
+    }
+    Some(if (0x0061..=0x007A).contains(&unit) {
+        unit - 0x20
+    } else {
+        unit
+    })
+}
+
+/// A needle read from text the caller supplied, upper-cased - or `None`, which
+/// is the only case the ASCII rule above cannot answer for both engines because
+/// the needle itself reaches outside ASCII.
+pub(crate) fn ascii_needle(units: &[u16]) -> Option<Vec<u16>> {
+    units.iter().map(|&unit| ascii_fold(unit)).collect()
+}
+
+/// The same for a literal this file names. `None` says the literal is not
+/// ASCII, which is a mistake in this file rather than an input, and every
+/// caller declines instead of answering `true` for a needle it cannot read.
+pub(crate) fn ascii_needle_of(text: &str) -> Option<Vec<u16>> {
+    ascii_needle(&text.encode_utf16().collect::<Vec<u16>>())
+}
+
+/// `ascii_needle_of` for a literal the rule names, where a needle outside ASCII
+/// would be a mistake in this file: it comes back empty, which no text matches,
+/// so the rule closes rather than opens.
+pub(crate) fn ascii_word(literal: &str) -> Vec<u16> {
+    ascii_needle_of(literal).unwrap_or_default()
+}
+
+/// Does the window starting at `at` read as the needle, ignore-case?
+pub(crate) fn matches_ascii_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
+    at <= text.len()
+        && needle.len() <= text.len() - at
+        && text[at..at + needle.len()]
+            .iter()
+            .zip(needle.iter())
+            .all(|(&here, &want)| ascii_fold(here) == Some(want))
+}
+
+/// `String.Equals(text, OrdinalIgnoreCase)` for a needle `ascii_needle` made.
+///
+/// An empty needle is no match: the managed `Equals("", "")` is true, but the
+/// only way this file hands over an empty needle is a literal that reached
+/// outside ASCII, and no gate may open on a mistake in this file.
+pub(crate) fn equals_ascii(units: &[u16], needle: &[u16]) -> bool {
+    !needle.is_empty() && units.len() == needle.len() && matches_ascii_at(units, 0, needle)
+}
+
+/// `String.Contains(needle, OrdinalIgnoreCase)` for the same needle, with the
+/// same refusal: an empty needle matches nothing rather than everything.
+pub(crate) fn contains_ascii(text: &[u16], needle: &[u16]) -> bool {
+    !needle.is_empty()
+        && text.len() >= needle.len()
+        && (0..=text.len() - needle.len()).any(|at| matches_ascii_at(text, at, needle))
+}
+
+/// `Regex.IsMatch` or `string.Equals` against an ASCII literal, where the
+/// literal's own spelling is the thing being checked.
+pub(crate) fn equals_ascii_literal(units: &[u16], literal: &str) -> Option<bool> {
+    Some(equals_ascii(units, &ascii_needle_of(literal)?))
 }
 
 /// `(?im)^\s*<name>\s+<value>\s*$` for one value or any of a fixed set.
@@ -277,6 +359,17 @@ pub fn cpu_architecture(cpu: &[u16], vendor: &[u16]) -> Option<&'static str> {
         return Some("Intel");
     }
     Some("Generic")
+}
+
+/// `GpuDriverService.IsExostenzaCompatible`: the helper this application offers
+/// is a GeForce RTX installer, and offering it to another card is a download and
+/// an install the hardware cannot take, so the answer has to be fail-closed.
+/// The vendor is an ignore-case equality and the model token is three units,
+/// both against an ASCII needle, so an accented device name is answered rather
+/// than declined - it matches in neither engine.
+pub fn gpu_supports_exostenza(vendor: &[u16], name: &[u16]) -> bool {
+    equals_ascii(vendor, &ascii_word(EXOSTENZA_VENDOR))
+        && contains_ascii(name, &ascii_word(EXOSTENZA_MODEL))
 }
 
 /// A non-ASCII unit whose upper and lower case models could answer an
@@ -934,5 +1027,96 @@ mod tests {
         let space = units(" ");
         assert!(!is_word_boundary(&space, 0));
         assert!(!is_word_boundary(&space, 1));
+    }
+
+    #[test]
+    fn an_ascii_needle_is_only_matched_by_an_ascii_unit() {
+        // The measured half of the ASCII family: the running comparer reads a
+        // dotless i, a long s, the Kelvin and the script-l signs as themselves,
+        // so the fold that would open a gate is the one these rules refuse.
+        for unit in [
+            0x0131u16, 0x017F, 0x212A, 0x212F, 0x00DF, 0x00E9, 0xD83D, 0xDE00,
+        ] {
+            assert_eq!(ascii_fold(unit), None, "folded U+{unit:04X}");
+        }
+        assert_eq!(ascii_fold(u16::from(b'i')), Some(u16::from(b'I')));
+        assert_eq!(ascii_fold(u16::from(b'I')), Some(u16::from(b'I')));
+        assert_eq!(ascii_fold(u16::from(b'7')), Some(u16::from(b'7')));
+        assert_eq!(ascii_fold(u16::from(b'.')), Some(u16::from(b'.')));
+        assert_eq!(ascii_needle(&units("Disc\u{00F3}rd")), None);
+        assert_eq!(
+            ascii_needle(&units("Discord")),
+            Some("DISCORD".encode_utf16().collect::<Vec<u16>>())
+        );
+        // A literal outside ASCII is a mistake in this file, and the needle it
+        // makes matches nothing rather than everything.
+        assert!(ascii_word("\u{00F3}").is_empty());
+        assert!(!contains_ascii(&units("anything"), &ascii_word("\u{00F3}")));
+    }
+
+    #[test]
+    fn the_windows_a_single_unit_needle_has() {
+        let dot = ascii_word(".");
+        assert!(matches_ascii_at(&units("a.b"), 1, &dot));
+        assert!(!matches_ascii_at(&units("a.b"), 0, &dot));
+        assert!(!matches_ascii_at(&units("a"), 1, &dot));
+        assert!(!matches_ascii_at(&units("a"), 2, &dot));
+        assert!(matches_ascii_at(&units("a"), 1, &[]));
+        assert!(contains_ascii(&units("a.b.c"), &dot));
+        assert!(!contains_ascii(&units("abc"), &dot));
+        assert!(equals_ascii(&units("a"), &ascii_word("A")));
+        assert!(!equals_ascii(&units("aa"), &ascii_word("A")));
+        assert!(!equals_ascii(&units(""), &[]));
+        assert_eq!(
+            equals_ascii_literal(&units("GITHUB-ASSET-SHA256"), "github-asset-sha256"),
+            Some(true)
+        );
+        assert_eq!(
+            equals_ascii_literal(&units("github-asset-sha256\u{0131}"), "github-asset-sha256"),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn only_a_geforce_rtx_card_is_offered_the_driver_helper() {
+        assert!(gpu_supports_exostenza(
+            &units("NVIDIA"),
+            &units("NVIDIA GeForce RTX 4070")
+        ));
+        assert!(gpu_supports_exostenza(
+            &units("nvidia"),
+            &units("RTX 3060 Laptop GPU")
+        ));
+        assert!(gpu_supports_exostenza(&units("NVIDIA"), &units("RTX")));
+        // The vendor is an equality, so a name that only begins with it is not
+        // the vendor the helper was built for.
+        assert!(!gpu_supports_exostenza(
+            &units("NVIDIA_Te"),
+            &units("RTX 4070")
+        ));
+        assert!(!gpu_supports_exostenza(&units(""), &units("RTX 4070")));
+        assert!(!gpu_supports_exostenza(
+            &units("NVIDIA"),
+            &units("NVIDIA GeForce GTX 1660")
+        ));
+        assert!(!gpu_supports_exostenza(
+            &units("AMD"),
+            &units("Radeon RX 7800 XT")
+        ));
+        assert!(!gpu_supports_exostenza(
+            &units("Intel"),
+            &units("Arc A770 Graphics")
+        ));
+        // An accented or non-ASCII name is answered, not declined: neither
+        // engine reads it as the three ASCII units of the model token.
+        assert!(!gpu_supports_exostenza(
+            &units("NVIDIA"),
+            &units("\u{017f}TX")
+        ));
+        assert!(!gpu_supports_exostenza(&units("NVIDIA"), &units("")));
+        assert!(gpu_supports_exostenza(
+            &units("NVIDIA"),
+            &units("NVIDIA GeForce RTX 5090 – Founders Édition")
+        ));
     }
 }

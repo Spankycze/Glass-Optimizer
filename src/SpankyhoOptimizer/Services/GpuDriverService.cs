@@ -257,9 +257,16 @@ public static partial class GpuDriverService
         if (Version.TryParse(candidate, out var c) && Version.TryParse(installed, out var i)) return c > i;
         return !string.Equals(candidate, installed, StringComparison.OrdinalIgnoreCase);
     }
-    public static bool IsExostenzaCompatible(GpuDriverInfo? gpu) =>
-        gpu != null && gpu.Vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase) &&
-        gpu.Name.Contains("RTX", StringComparison.OrdinalIgnoreCase);
+    public static bool IsExostenzaCompatible(GpuDriverInfo? gpu)
+    {
+        if (gpu is null) return false;
+        // The core holds the two needles, so an accented device name is the same
+        // answer here and there; text it cannot read keeps the rule below.
+        if (RustNativeCore.TryReadGpuSupportsExostenza(gpu.Vendor, gpu.Name, out bool native))
+            return native;
+        return gpu.Vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase) &&
+            gpu.Name.Contains("RTX", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static Task<string> DownloadAsync(DriverReleaseInfo release, IProgress<DriverDownloadProgress>? progress = null, CancellationToken token = default) =>
         OperationCoordinator.RunExclusiveAsync("gpu-download", ct => DownloadCoreAsync(release, progress, ct), TimeSpan.FromMinutes(20), token);

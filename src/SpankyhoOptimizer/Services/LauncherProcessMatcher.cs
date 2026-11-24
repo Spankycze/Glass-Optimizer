@@ -36,6 +36,14 @@ internal static class LauncherProcessMatcher
         string launcher, IReadOnlyList<string> processNames,
         string entryName, string command)
     {
+        // The whole-word search is the core's answer, because a match here is
+        // what writes a startup entry off. A list the core cannot read as names
+        // - one whose entry itself holds the line feed the list is separated by
+        // - is no answer at all, so the rule below decides it whole.
+        if (RustNativeCore.TryReadLauncherStartupMatch(
+                launcher, JoinProcessNames(processNames), entryName, command, out bool native))
+            return native;
+
         // The launcher brand is specific enough in a startup name or command.
         if (ContainsWholeName(entryName, launcher) || ContainsWholeName(command, launcher))
             return true;
@@ -51,6 +59,18 @@ internal static class LauncherProcessMatcher
                 return true;
         }
         return false;
+    }
+
+    private static string? JoinProcessNames(IReadOnlyList<string> processNames)
+    {
+        foreach (string processName in processNames)
+        {
+            if (processName is null ||
+                processName.Contains('\n', StringComparison.Ordinal) ||
+                processName.Contains('\0', StringComparison.Ordinal))
+                return null;
+        }
+        return string.Join('\n', processNames);
     }
 
     private static bool ContainsWholeName(

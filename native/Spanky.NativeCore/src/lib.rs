@@ -30,6 +30,7 @@ mod grouping;
 const SEPARATOR: char = 0x5C as char;
 mod file_meta;
 mod labels;
+mod launcher_names;
 mod net_semantics;
 mod net_tables;
 mod name_rules;
@@ -1329,7 +1330,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4000
+    0x000D4100
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7738,6 +7739,107 @@ pub unsafe extern "C" fn spanky_git_commit_is_canonical(commit: *const u16) -> i
         return -1;
     };
     verdict(Some(release_guard::git_commit_is_canonical(&commit)))
+}
+
+/// Answers whether `instance_id` names a device on one of the two buses whose
+/// disconnected members the app may remove: `1` for `USB\` or `HID\` in any
+/// ASCII case, `0` for anything the managed pattern refuses - a shorter id, a
+/// missing separator, a unit outside ASCII in a letter position - and `-1` only
+/// for text that could not be read. Whether the device is really disconnected
+/// is a fresh inventory read and stays with the caller.
+///
+/// # Safety
+/// `instance_id` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_device_instance_id_is_bus_enumeration(instance_id: *const u16) -> i32 {
+    let Some(instance_id) = read_bounded_utf16_units(instance_id, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(name_rules::instance_id_is_bus_enumeration(&instance_id)))
+}
+
+/// Answers the three text conjuncts of an update manifest that has to be
+/// verified before its asset is downloaded and run: `1` when the algorithm is
+/// the GitHub asset checksum, the signature carries something and the digest is
+/// sixty-four hexadecimal units, `0` for a manifest the managed rule refuses,
+/// `-1` for text that could not be read. The official release binding that makes
+/// the fourth conjunct asks `Uri` how a URL is built and stays with the caller.
+///
+/// # Safety
+/// `algorithm`, `signature` and `digest` must point to readable NUL-terminated
+/// UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_github_asset_manifest_is_verifiable(
+    algorithm: *const u16,
+    signature: *const u16,
+    digest: *const u16,
+) -> i32 {
+    let Some(algorithm) = read_bounded_utf16_units(algorithm, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(signature) = read_bounded_utf16_units(signature, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(digest) = read_bounded_utf16_units(digest, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(release_guard::github_asset_manifest_is_verifiable(
+        &algorithm, &signature, &digest,
+    ))
+}
+
+/// Answers `LauncherProcessMatcher.StartupMatches` for one startup entry: `1`
+/// when the entry is the launcher's own and its enabled state may be written,
+/// `0` for an entry the managed rule leaves alone, and `-1` for an entry whose
+/// match cannot be settled here - a launcher or process name outside ASCII, or
+/// a name list the reader could not take in whole. `process_names` is the
+/// launcher's own list, one name to a LF-separated line.
+///
+/// # Safety
+/// Every pointer must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_launcher_startup_matches(
+    launcher: *const u16,
+    process_names: *const u16,
+    entry_name: *const u16,
+    command: *const u16,
+) -> i32 {
+    let Some(launcher) = read_bounded_utf16_units(launcher, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(process_names) = read_bounded_utf16_units(process_names, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(entry_name) = read_bounded_utf16_units(entry_name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(command) = read_bounded_utf16_units(command, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(launcher_names::startup_matches(
+        &launcher,
+        &process_names,
+        &entry_name,
+        &command,
+    ))
+}
+
+/// Answers `GpuDriverService.IsExostenzaCompatible`: `1` for a GeForce RTX card
+/// the helper may be offered to, `0` for any other vendor or model - an
+/// accented device name is `0`, not a refusal, because neither engine folds it
+/// onto the ASCII needles - and `-1` only for text that could not be read.
+///
+/// # Safety
+/// `vendor` and `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_gpu_supports_exostenza(vendor: *const u16, name: *const u16) -> i32 {
+    let Some(vendor) = read_bounded_utf16_units(vendor, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(tool_output::gpu_supports_exostenza(&vendor, &name)))
 }
 
 /// Answers whether `name` is one of the cache directories the temporary sweep

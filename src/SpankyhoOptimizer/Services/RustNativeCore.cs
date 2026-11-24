@@ -619,6 +619,20 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_ai_tweak_id_is_owned(string id);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_device_instance_id_is_bus_enumeration(string instanceId);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_github_asset_manifest_is_verifiable(
+        string algorithm, string signature, string digest);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_launcher_startup_matches(
+        string launcher, string processNames, string entryName, string command);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_gpu_supports_exostenza(string vendor, string name);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6730,6 +6744,92 @@ public static partial class RustNativeCore
 
     internal static bool TryReadAiTweakIdIsOwned(string? id, out bool owned)
         => ReadToolVerdict(SafetyTiersAbi, id, spanky_ai_tweak_id_is_owned, out owned);
+
+    // Four arguments a machine write is handed: which bus a device id may name
+    // before `pnputil /remove-device` runs, which manifest may be verified
+    // before its asset is downloaded and run, which startup entry belongs to a
+    // launcher whose enabled state is about to be written, and which card the
+    // driver helper may be offered to. Every needle these rules search for is
+    // ASCII, and the measured fact behind them is that the running ignore-case
+    // comparer never folds a unit at or above U+0080 onto an ASCII one - so an
+    // accented device name or a Czech path is answered here, not declined. A
+    // line feed inside a process name would be read as the end of that name, a
+    // NUL is something a C string cannot carry, and text the reader cannot take
+    // in whole all keep the managed rule.
+    private const uint PrivilegedArgumentGuardsAbi = 0x000D4100;
+
+    internal static bool TryReadDeviceInstanceIdIsBusEnumeration(string? instanceId, out bool isBus)
+        => ReadToolVerdict(
+            PrivilegedArgumentGuardsAbi, instanceId,
+            spanky_device_instance_id_is_bus_enumeration, out isBus);
+
+    internal static bool TryReadGithubAssetManifestIsVerifiable(
+        string? algorithm, string? signature, string? digest, out bool verifiable)
+    {
+        verifiable = false;
+        if (!CanAskAbout(PrivilegedArgumentGuardsAbi, algorithm, signature, digest)) return false;
+        try
+        {
+            int verdict = spanky_github_asset_manifest_is_verifiable(
+                algorithm!, signature!, digest!);
+            if (verdict < 0) return false;
+            verifiable = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadLauncherStartupMatch(
+        string? launcher, string? processNames, string? entryName, string? command,
+        out bool matches)
+    {
+        matches = false;
+        if (!CanAskAbout(PrivilegedArgumentGuardsAbi, launcher, processNames, entryName, command))
+            return false;
+        try
+        {
+            int verdict = spanky_launcher_startup_matches(
+                launcher!, processNames!, entryName!, command!);
+            if (verdict < 0) return false;
+            matches = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadGpuSupportsExostenza(string? vendor, string? name, out bool supported)
+    {
+        supported = false;
+        if (!CanAskAbout(PrivilegedArgumentGuardsAbi, vendor, name)) return false;
+        try
+        {
+            int verdict = spanky_gpu_supports_exostenza(vendor!, name!);
+            if (verdict < 0) return false;
+            supported = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    /// Every text a multi-argument guard is asked about has to reach the core
+    /// whole, because a refusal there is a partial answer and a partial answer
+    /// is no verdict; `null` the managed rule would have taken as its own input
+    /// stays with the managed rule too.
+    private static bool CanAskAbout(uint requiredVersion, params string?[] texts)
+    {
+        if (!IsAvailable || Version < requiredVersion) return false;
+        foreach (string? text in texts)
+        {
+            if (text is null || text.Contains('\0')) return false;
+        }
+        return true;
+    }
 
     /// A tier number rather than a yes/no, where `-1` is the absence of a
     /// verdict and the caller's enum values are the answer.

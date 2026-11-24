@@ -144,7 +144,14 @@ public static class GhostUsbService
 
     public static async Task RemoveAsync(string instanceId)
     {
-        if (!Regex.IsMatch(instanceId, "^(USB|HID)\\\\", RegexOptions.IgnoreCase)) throw new ArgumentException("Neplatné USB ID.");
+        // The bus an id names decides what `pnputil /remove-device` may be
+        // handed, so the core answers it; an id it cannot read whole is
+        // measured by the managed pattern, which is the rule that stood here.
+        bool namesRemovableBus = RustNativeCore.TryReadDeviceInstanceIdIsBusEnumeration(
+                instanceId, out bool nativeBus)
+            ? nativeBus
+            : Regex.IsMatch(instanceId, "^(USB|HID)\\\\", RegexOptions.IgnoreCase);
+        if (!namesRemovableBus) throw new ArgumentException("Neplatné USB ID.");
         if (!await IsCurrentlyDisconnectedAsync(instanceId).ConfigureAwait(false))
             throw new InvalidOperationException("Zařízení už není odpojené; odebrání bylo bezpečně zrušeno.");
 

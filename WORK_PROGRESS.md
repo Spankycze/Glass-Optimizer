@@ -1,84 +1,68 @@
-## 17.106.0 - 24. 11. 2026, Dávka 103 (vydáno jako 17.105.0): Tři tabulky tierů, nad kterými rozhoduje zásah, odpovídá jádro
+## 17.106.0 - 24. 11. 2026, Dávka 104: Čtyři strážci argumentů privilegovaného spouštěče odpovídá jádro
 
-- Předpony cest úloh (`TaskSafetyService`, 7 kritických + 7 podmíněných), jména
-  služeb (`ServiceSafetyService`, 25 + 20) včetně přípony instance jednoho
-  uživatele (`CDPUserSvc_f4a2`) a sekce automatického enginu
-  (`AiAutomaticMutationGuard`, 4 sekce + skupina Explorer + předpona `ai.`)
-  odpovídá `safety_tiers.rs` čtyřmi exporty
-  `spanky_task_path_safety_level`, `spanky_service_name_safety_level`,
-  `spanky_ai_tweak_section_is_manual`, `spanky_ai_tweak_id_is_owned`. Čísla
-  úrovní jsou shodná s `TaskSafetyLevel` i `ServiceSafetyLevel`, volající jen
-  přetypuje; `-1` zůstává „žádný verdikt". Crate `13.24.0`, ABI `0x000D4000`.
-  Důvod: omyl ve svolující straně vypne servicing úlohu, zastaví kritickou
-  službu nebo pustí engine do teritoria člověka.
-- Parita 540 verdiktů, 0 rozdílů oproti pravidlům přesně tak, jak stála před
-  portem: 159 cest (67/65/27 kritická/podmíněná/volná), 172 jmen služeb
-  (78/69/25), 94 dvojic sekce × skupina (62/32) a 15 identifikátorů (3/12);
-  498 vzalo jádro, 7 padlo na čtecí strop. Diff tabulek: 65 položek přijalo
-  jádro všech 65 a z 3 476 jednonáhradkových mutací ani jednu. Hranice:
-  null pointer `-1`, vnitřní nula odmítnuta 4/4 a produkce stejná 4/4, na
-  hranici 1 048 575 odpověď přišla, o znak dál už ne. Sonda
-  `devtools/probe-safety-tiers-native.ps1`.
-- Poprvé jádro nad U+007F neodmítá, ale odpovídá, a stojí to na změřeném
-  předpokladu: sweep 65 408 BMP jednotek proti 26 ASCII jehlám vlastních
-  tabulek dal `ascii_fold_would_mislead=0`. Jediná jednotka s ASCII
-  invariantním velkým písmenem je dlouhé s (`017F->S`) – proto se porovnává
-  jen okénko celé ASCII. Korekce davky 102: `fold_unit` z Rustu skládá i
-  tečkované i, .NET `ToUpperInvariant` ne.
-- Zůstalo managed s důvodem: české důvody přiřazené k tieru, brána
-  `build >= 26100` a rozbalení `TweakDefinition` - to nejsou textová pravidla.
-  Neportují se čištění jmen souborů přes `Path.GetInvalidFileNameChars()` ani
-  `LooksLikeDirectDownload` nad `Uri`; obojí je gramatika runtime, ne tabulka.
-  Měření (20 vstupů × 200): 0,83 µs managed proti 1,84 µs jádrem - port
-  nezrychluje, přináší pokrytí a jedinou fail-closed hranici.
-- Vydáno: obsahový commit `c6120cd`, brána `RELEASE_OK total=128,54s`
-  (`17.105.0 -> 17.106.0`), instalátor SHA
-  `97F3548AEA85298D60D1D2B1E2C9BB80D9D97BBDF55DEBEA074497427124FFD8` (46,99 MB),
+- Instance ID zařízení před `pnputil /remove-device` (`name_rules.rs`,
+  `spanky_device_instance_id_is_bus_enumeration`), ověřitelnost manifestu
+  aktualizace (`release_guard.rs`, `spanky_github_asset_manifest_is_verifiable`),
+  shoda spouštěče s procesem před zabitím (`launcher_names.rs`,
+  `spanky_launcher_startup_matches`) a podpora Exostenza u GPU
+  (`spanky_gpu_supports_exostenza`). Jde o pravidla nad textem, který volající
+  už drží, portovaná kvůli fail-closed hranici: chybný argument nesmí otevřít
+  bránu k odstranění zařízení, stažení cizího manifestu ani zabití podobného
+  procesu. ABI `0x000D4100`, crate `13.25.0`, 379 exportů.
+- Nový princip: prázdná jehla nic neodpovídá - `equals_ascii`/`contains_ascii`
+  odmítají prázdnou jehlu, ačkoli managed `Equals("","")` je true; jediná
+  prázdná jehla, kterou literál vyprodukuje, je rozbitý ne-ASCII literál a
+  chyba nesmí otevřít bránu. Wrapper `CanAskAbout` odmítá null, NUL, LF v
+  procesních jménech a argument nad strop 1 048 575 jednotek; ne-ASCII jehla
+  spouštěče zůstává managed. C# native-first, managed fallback byte za bytem.
+- Parita 524 371 verdiktů, 0 rozdílů: USB 262 164 (20 korpus + sweep 65 536
+  BMP jednotek × 4 tvary u `USB\`), MANIFEST 22 (LF/CR/NEL ocásky, ne-ASCII
+  algoritmy), LAUNCHER 262 176 (30 fixtur + sweep, české cesty, surrogate
+  hranice, 1 100 000 znaků = export -1), EXOSTENZA 9. `PROBE_ARGUMENT_GUARDS_OK`
+  (`devtools/probe-argument-guards-native.ps1`). Nástraha sonda: tvary `"_SB"`
+  mají 3 znaky, smyčka musí brát `shape.Length`, ne 4.
+
+## Dávka 103 (17.106.0 - vydáno jako 17.105.0, obsahový commit `c6120cd`): Tři tabulky tierů zásahu
+
+- Předpony cest úloh (7+7), jména služeb (25+20, `CDPUserSvc_f4a2`) a sekce
+  automatického enginu (4 + Explorer + `ai.`) odpovídá `safety_tiers.rs`
+  čtyřmi exporty. Čísla úrovní shodná s `TaskSafetyLevel`/`ServiceSafetyLevel`;
+  `-1` = „žádný verdikt". Parita 540 verdiktů, 0 rozdílů; 498 vzalo jádro,
+  7 padlo na strop. Jádro poprvé nad U+007F neodmítá, ale odpovídá (sweep
+  65 408 BMP jednotek proti 26 jehlám: `ascii_fold_would_mislead=0`; jediná
+  jednotka s ASCII invariantním velkým písmenem je `017F->S`). Brána
+  `RELEASE_OK total=128,54s`, instalátor SHA `97F3548A…24FFD8` (46,99 MB),
   EXE i RuntimeHost `17.105.0.0`, HKLM `17.105.0`, DLL
-  `844E1BB8…CD199D9D` / 785 920 B (shodná s `NATIVE_BUILD_OK` i working tree),
-  24+43 v bráně, CoreTests 116/116. Vzhled ani UI se nezměnily.
-
+  `844E1BB8…CD199D9D` / 785 920 B, 24+43 v bráně, CoreTests 116/116.
 
 ## Dávky 72-102 (17.76.0-17.104.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Memory.
 
-- 102-101 / 17.104.0 (`a6b6910`, record `b61a280`) a 17.103.0 (`13f2c3a`):
-  tabulky jmen, nad kterými rozhoduje mazání (`protected_names.rs`, 9 + 5 + 2
-  jmen; parita 396 verdiktů, 16/16 členů přijato, z 167 mutací ani jedna), a
-  šest strážných pravidel před rozbalením, zásahem nebo stažením
-  (`entry_guard.rs`, `name_rules.rs`, `release_guard.rs`; 439 verdiktů).
-  `IsNullOrWhiteSpace` / `IsPathRooted` / `Split('.')[0]` zůstávají gramatika
-  .NET runtime. Crate 13.22.0-13.23.0, ABI `0x000D3E00`-`0x000D3F00`.
-  Nad U+007F tu jádro ještě odmítalo.
+- 102-101 / 17.104.0 (`a6b6910`) a 17.103.0 (`13f2c3a`): tabulky jmen pro
+  mazání (`protected_names.rs`) a šest strážných pravidel (`entry_guard.rs`,
+  `name_rules.rs`, `release_guard.rs`). `IsNullOrWhiteSpace`/`IsPathRooted`/
+  `Split('.')[0]` zůstávají gramatika .NET runtime. Nad U+007F tu jádro ještě
+  odmítalo.
 - 100-99 / 17.102.0 (`8e1f680`) a 17.101.0: klasifikační seznamy
-  (`worker_actions.rs`, `critical_service.rs`; 583 verdiktů) a rozhodovací
-  tabulka Default Guardu (`default_guard.rs`, matice 4 356) jsou data v
-  jádře. Nástraha: `IsCriticalService` nad U+007F volí větev s
+  (`worker_actions.rs`, `critical_service.rs`) a Default Guard matice
+  (`default_guard.rs`). Nástraha: `IsCriticalService` nad U+007F volí
   `ToLowerInvariant`, která rozloží U+212A jinak než ignore-case.
-  Crate 13.21.0, ABI `0x000D3D00`.
-- 98-97 / 17.100.0 (`a2a57f7`, record `72e8687`) a 17.99.0 (`789ffe9`): brána
-  privileged spouštění rozhoduje v `privileged_gate.rs` (86/86), katalog
-  upstream resolverů v `dns_upstream.rs` (0 rozdílů nad dokumentem 62 188 B);
-  `Uri.TryCreate` ořízne okraje, bere `\\` jako `/` a prázdný port = výchozí.
-  Nález mimo port: reset na DHCP (`source=dhcp`) schválená smlouva zamítá –
+- 98-97 / 17.100.0 (`a2a57f7`) a 17.99.0 (`789ffe9`): brána privileged
+  spouštění (`privileged_gate.rs`) a katalog upstream resolverů
+  (`dns_upstream.rs`). Nález mimo port: reset na DHCP zamítnut smlouvou –
   čeká na rozhodnutí zadavatele.
-- 94-96 / 17.94.0-17.98.0: rádek `NTFS 8.3 names` lhal – teď čte kotvenou
-  souhrnnou větu; inventura ovladačů v procesu (SetupAPI 110-160 ms);
-  revalidace schéma přešla z `powercfg` (20,2 ms) na `PowerGetActiveScheme`
-  (0,101 ms); `defrag /A` zamítnuto: na 26300 chybí `defragapi.dll`.
-- 91-93 / 17.93.0-17.95.0: třináct otázek nad textem nástroje, tři kodeky v
-  `clixml.rs`, hranice slova v `word_class_table.rs` (oracle `[regex]'\b='`;
-  `U+200C`/`U+200D` se liší oproti `\w`). 2 822 019 srovnání, 0 rozdílů = nic
-  se nezrychlilo. Zákon: pravidlo nad stringem v paměti nezrychlí, jen tam,
-  kde nahradí launch procesu. Crate 13.13.0-13.21.0.
+- 94-96 / 17.94.0-17.98.0: rádek `NTFS 8.3 names` čte kotvenou větu; inventura
+  ovladačů v procesu; revalidace schématu přes `PowerGetActiveScheme`;
+  `defrag /A` zamítnuto (chybí `defragapi.dll`).
+- 91-93 / 17.93.0-17.95.0: 13 otázek nad textem nástroje, kodeky v `clixml.rs`,
+  hranice slova v `word_class_table.rs`. Zákon: pravidlo nad stringem v paměti
+  nezrychlí, jen tam, kde nahradí launch procesu.
 - 72-90 / 17.76.0-17.92.0: rozbalení `DisplayName`, cílový dotaz na identitu
-  balíčku, `powercfg /aliases`, `compact`, `wevtutil cl`, kodér tabulky
-  `winget upgrade`; úklid diagnostiky (45 markerů, 147,4 MB), bílé bliknutí
-  při otevírání/zavírání (`hbrBackground` třídy `Win32Window`), read kandidáti
-  uzavřeni měřením, DF test bez `ping.exe`, memoizace `DebloatSearch.Normalize`,
-  IPv4 zápis MTU, seed Core v bráně, `PlanLogos` bez dvojího WinRT čtení,
-  kořen balíčku z `PackageRootFolder`.
+  balíčku, `powercfg /aliases`, `compact`, `wevtutil cl`, úklid diagnostiky
+  (147,4 MB), bílé bliknutí (`hbrBackground` třídy `Win32Window`), read
+  kandidáti uzavřeni měřením, memoizace `DebloatSearch.Normalize`, IPv4 zápis
+  MTU, seed Core v bráně, `PlanLogos` bez dvojího WinRT čtení.
 
 ## Still open
 
@@ -88,16 +72,6 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
   `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
   `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` samo, `whoami /groups`
   ověření tokenu, `GTweakLocalScriptService` spouští skripty uživatele.
-  U privilegovaných startů, Default Guardu, klasifikačních seznamů, šesti
-  strážných textových pravidel, tabulek jmen pro mazání a tabulek tierů pro
-  zásah už rozhoduje jádro; samo spuštění a zápis zůstávají, registry mutace
-  na trvanlivém zápisu.
-- Další krok: ověřování argumentů privilegovaného spouštěče. Zavřeno bez portu
-  s důvodem: `SanitizeFileName` (`Path.GetInvalidFileNameChars()`),
-  `LooksLikeDirectDownload` (`Uri`) – gramatika runtime, ne tabulka; stejně tak
-  HTTP produktová cesta (`GTweakToolsetService` sken staženého HTML).
-  Zákon z dávek 93, 98-103: portuje se jen launch procesu nahradit nebo
-  fail-closed hranice.
 - IPv4 zápis MTU funguje; skutečná změna hodnoty na živém rozhraní s rollbackem
   spuštěná nebyla (důkaz je idempotentní zápis).
 - Debloater zůstává na deployment API a je poslední; reálný čas otevření

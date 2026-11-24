@@ -57,6 +57,17 @@ pub fn is_cs_whitespace_str(s: &str) -> bool {
     s.chars().all(is_cs_whitespace)
 }
 
+/// `string.IsNullOrWhiteSpace` read over the units a managed string is made of,
+/// which is what a boundary crossing receives. A UTF-16 unit is the same code
+/// point as the `char` the managed test is given, so a surrogate half is not
+/// whitespace here either, and an empty text is blank - as `all` is vacuously
+/// true and `IsNullOrWhiteSpace("")` is.
+pub fn units_are_blank(units: &[u16]) -> bool {
+    units
+        .iter()
+        .all(|&unit| char::from_u32(u32::from(unit)).is_some_and(is_cs_whitespace))
+}
+
 /// string.Equals(a, b, StringComparison.OrdinalIgnoreCase).
 pub fn ordinal_eq(a: &str, b: &str) -> bool {
     let mut ia = units(a);
