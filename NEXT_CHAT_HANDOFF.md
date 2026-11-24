@@ -2,48 +2,51 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.101.0`, VerifiedRelease `17.100.0`, Installed `17.100.0.0` – tři
-  různé skutečnosti, nenavozuj instalovanou verzi ze zdroje.
-- Dávka 98 vydána jako 17.100.0: obsahový commit `a2a57f7`, brána
-  `RELEASE_OK total=139,99s` (jediné ne-fat varování
-  `smoke-software-updater 11 759 ms / limit 9 416 ms`), CoreTests 116/116,
-  QualityTests 43/43, instalátor SHA
-  `943A745C7DD4290F9AC479B433014C51F09FA763018752B20EABABC44D7DB804` /
-  49 259 478 B, `INSTALLER_EXIT 0`, EXE `17.100.0.0`
-  (product `17.100.0+a2a57f7`), HKLM `17.100.0`, DesktopInstallerCount 1.
+- Source `17.102.0`, VerifiedRelease `17.101.0`, Installed `17.101.0.0` – tři
+  různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
+- Dávka 99 vydána jako 17.101.0: obsahový commit `5feb0a7`, brána
+  `RELEASE_OK total=133,12s` (bez varování, `RELEASE_HOST_PUBLISH_MS 831`),
+  CoreTests 116/116, QualityTests 43/43, instalátor SHA
+  `F8D72F5508D67E5D332FB8FD98907DB06D766072748B71BFC8285D19E8C38D14` /
+  49 267 670 B, `INSTALLER_EXIT 0`, EXE `17.101.0.0`
+  (product `17.101.0+5feb0a7`), HKLM `17.101.0`, DesktopInstallerCount 1.
   V install adresáři nejsou `RuntimeHosts` (adresáře jen `Assets`, `cs-CZ`,
   `en-us`, `Microsoft.UI.Xaml`, `Resources`), verze se proto ověřuje z EXE.
-- DLL `FFF8D7FF1ADABF4A26DDD5E77FB3510ECB0551CD0B1C6FBC3329E47E14E8F7AA` /
-  760 320 B (shodné s instalovaným), crate `13.19.0`, Runtime ABI
-  `0x000D3B00`, `RuntimePolicyAbi` `0x000D1900`.
-- Větve `publish/17.2.0-production`, po zapisování dokumentů doplní se
-  record commit.
+- DLL `B4225CF299E1F69D747A2A642CC670736B5CBFA906A6EC55602F2717777B6C51` /
+  767 488 B – strict rebuild brány ji reprodukoval přesně (`NATIVE_BUILD_OK`),
+  Crate `13.20.0`, Runtime ABI `0x000D3C00`, `RuntimePolicyAbi` `0x000D1900`.
+- Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
-## Co dávka 98 udělala
+## Co dávka 99 udělala
 
-- `PrivilegedProcessRunner` (brána toho, co smí aplikace spustit zvýšenými
-  právy) se rozhoduje v jádře: `privileged_gate.rs` (731 ř., 10 testů) a
-  exporty `spanky_privileged_executable_allowed`,
-  `spanky_privileged_arguments_allowed`. Managed pravidla zůstala beze změny
-  jako fallback za `-1`.
-- Parita 86/86, 0 rozdílů (43 povoleno / 43 zamítnuto) nad vstupy ze 23 reálných
-  volacích míst; sonda počítá i vlastní FFI dotazy (85 odpovědí / 1 odmítnutí),
-  takže nemohla projít na fallbacku. `devtools/probe-privileged-gate-native.ps1`.
-- Není to zrychlení: 0,110 ms proti 0,071 ms na řádek = 0,64×, ~0,5 µs navíc
-  před launchem procesu. Portujeme pro fail-closed hranici, tvrdíme pokrytí.
-- Z kontroly chování (ne odhad): `switch` po `Path.GetFileName().ToLowerInvariant()`
-  srovnává ordinálně ⇒ jádro nesmí skládat podruhé; `int.TryParse` na U+00A0 a
-  číslici selhává; regex `$` dovoluje koncový LF; `Trim()` ořízně přesně tabulku
-  25 WHITESPACE jednotek.
-- Nález mimo port: argument resetu DHCP (`netsh dnsclient set dnsserver … index=`)
-  stávající schválená smlouva zamítá – chování se neměnilo, čeká na rozhodnutí.
+- `WindowsDefaultGuardService` je jediné místo, které řekne, že hodnota
+  registru je odchylka od výchozího stavu Windows; verdikt pouští smazání či
+  přepis pod HKLM a vymezuje, které skupiny smí worker vzít s právy správce.
+  Tabulka 11 pravidel a 8 skupin nyní žije v `default_guard.rs` (12 testů) a
+  managed zůstává beze změny jako fallback za `-1`.
+- Parita nad maticí, ne nad vzorkem: 4 356 verdiktů (11 × 9 druhů × 44 tvarů
+  hodnoty) s 0 rozdíly, 346 vrátit / 3 978 nechat / 32 výjimek, které
+  vyhodila i stará cesta; 88 buněk druhu, 11 dotazů na mazání, 13 dotazů na
+  skupinu. Sonda srovnává i svou kopii tabulky z produkční pole po poli.
+  `devtools/probe-default-guard-table-native.ps1`.
+- Zjištění, které sonda vynutilo: přes hranici leze vykreslený text a číslo
+  druhu, nikdy CLR typ. Text `-1` pod druhem DWORD by v jádře vypadal jako
+  celočíselná `-1`, na niž se `SvcHostSplitThresholdInKB` vrací. Produkční
+  předměstí proto pouští jen dvojice, které registru skutečně vyrobí, a osm
+  hazardních dvojic odpovídá jako před portem.
+- Není to zrychlení: 0,102 µs managed proti 0,104 µs na jeden dotaz jádra,
+  celek 0,33× protože sonda kladla tři dotazy na řádek. Tvrdíme pokrytí.
+- Dávka 98 (17.100.0, `a2a57f7`): brána privileged spouštění v jádře, parita
+  86/86, 0,64×. Nález mimo port: reset na DHCP (`source=dhcp`) smlouva zamítá.
 - Vzhled ani UI se nezměnily.
 
 ## Další krok
 
-1. Dávka 99: tabulka `WindowsDefaultGuardService`
-   (8 skupin, 11 pravidel, odvozené `NeedsAdministrator`) – data, ne text.
-2. Zákon portu (dávky 92/93/94/98): textové pravidlo nad stringem, který už
+1. Dávka 100: zbývající fail-closed hranice ve stejné třídě – kandidátem je
+   klasifikace akcí (`PrivilegedActions` / `HandledActions`), která rozhoduje,
+   zda akce potřebuje elevaci; srovnatelně jako dávky 98 a 99 se měří, ne
+   odhaduje, a portuje se jen to, co má lezet za hranicí.
+2. Zákon portu (dávky 92/93/94/98/99): textové pravidlo nad stringem, který už
    volající drží, se neportuje pro čas – portable je to, co odstraní spuštění
    procesu, nebo to, co musí být na hranici fail-closed.
 3. Co zbývá z textu: `GTweakLocalScriptService` sken `https?://…` a JSON/admise
@@ -53,8 +56,8 @@
    `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
 5. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-6. Pokrytí (dotaz „co není v Rustu“): C# 162 838 ř., `MainWindow*.cs` 46 969 =
-   vzhled, `Services/` 108 103; Rust 28 003 ř. / 355 unikátních exportů.
+6. Pokrytí (dotaz „co není v Rustu“): C# 162 946 ř., `MainWindow*.cs` 46 969 =
+   vzhled, `Services/` 108 211; Rust 28 593 ř. / 359 unikátních exportů.
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →

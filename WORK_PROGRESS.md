@@ -1,4 +1,4 @@
-## 17.101.0 - 24. 11. 2026, Dávka 99: Rozhodovací tabulka Default Guardu odpovídá z jádra
+## 17.102.0 - 24. 11. 2026, Dávka 99 (vydáno jako 17.101.0): Rozhodovací tabulka Default Guardu odpovídá z jádra
 
 - `WindowsDefaultGuardService` je jediné místo, které řekne, že nalezená hodnota
   je odchylka od výchozího stavu Windows. Rozhoduje o dvou zásazích – smazat
@@ -17,7 +17,7 @@
 - Nástraha, kterou sonda ukázala: přes hranici leze vykreslený text a číslo
   druhu, nikdy CLR typ. Text `-1` pod druhem DWORD by v jádře vypadal jako
   celočíselná `-1`, na niž se `SvcHostSplitThresholdInKB` vrací. Produkční
-  předměstí proto pouští jen dvojice, které registru davvero vyrobí – absenci,
+  předměstí proto pouští jen dvojice, které registru skutečně vyrobí – absenci,
   text pod STRING a číslo pod DWORD – a všech osm hazardních dvojic sedí na
   staré odpovědi.
 - Měřeno 0,102 µs managed proti 0,104 µs na jeden dotaz jádra; sonda kladla
