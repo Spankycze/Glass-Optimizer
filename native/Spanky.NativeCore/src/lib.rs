@@ -5,6 +5,7 @@ mod ai_candidates;
 mod ai_cpu;
 mod ai_cpu_denied;
 mod ai_decision;
+mod ai_driver_automation;
 mod ai_evidence;
 mod ai_fan;
 mod ai_gates;
@@ -1346,7 +1347,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4C00
+    0x000D4D00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through

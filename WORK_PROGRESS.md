@@ -1,54 +1,58 @@
-## 17.119.0 - 24. 11. 2026, Dávka 116 (vydáno a nainstalováno 17.118.0): AiWorkloadStabilizer nativně
+## 17.119.0 - 24. 11. 2026, Dávka 117 (připraveno; strict release čeká): AiDriverAutomationPolicy nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:05:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:24:
   Source `17.119.0`, VerifiedRelease `17.118.0`, Installed `17.118.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Obsahový commit `b6cad07`; strict brána `RELEASE_OK total=132,31s`.
-  Instalátor SHA `DC26ADCB9481AD500CEC83C6791D47BF48D2F9EED3992BBA0764F0D4BD835F40`.
-- `--silent-install` přes UAC doběhl exit 0. EXE, RuntimeHost i Core jsou
-  `17.118.0.0`, HKLM `SpankyhoOptimizer` `17.118.0`; na desktopu je jeden Compact.
-- Zdrojová i nainstalovaná NativeCore DLL mají SHA
-  `05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F`,
-  844 288 B.
+- Dávka 116 je vydaná a nainstalovaná jako 17.118.0; content commit `b6cad07`,
+  record commit `2a9eea6`. Na desktopu je jeden Compact installer.
+- Poslední checkpoint je `kind=build`, built/source `17.119.0`.
+  Zdrojová NativeCore DLL má 845 312 B a SHA
+  `54E733BCC5F985AB415DF6071D89D1671D20768CCC3C4E747A7C6D7A2171919F`.
 
-### Co dávka 116 změnila
+### Co dávka 117 změnila
 
-- Nový `native/Spanky.NativeCore/src/ai_workload_stabilizer.rs` přebírá
-  rozhodovací jádro `AiWorkloadStabilizer`. ABI `0x000D4C00`, crate `13.36.0`,
-  explicitní handle a 24bajtový snapshot.
-- `AiWorkloadStabilizer.cs` je native-first; původní managed logika zůstává
-  funkčním fallbackem. Po každém úspěšném native kroku se zrcadlí `Stable`,
-  `Candidate`, `Votes` i poslední CPU timestamp, aby fallback pokračoval
-  z posledního známého stavu.
-- Zachována je hysterese: okamžitý `Game`, dva hlasy pro odchod i
-  `Background`/`Interactive`, tři pro `Idle`; duplicitní/starší timestamp
-  nehlasuje a zpětný skok alespoň o minutu evidence resetuje.
-- Probe: 2 048 scénářů × 96 kroků, 376 731 porovnání,
-  786 508 kontrolovaných stavových polí, 0 rozdílů; 16 boundary, 12 raw guards,
-  3 fallbacky. Stejná parita prošla i nad produkční release DLL.
-- Benchmark release DLL: 6,393 ms managed vs 11,600 ms native
-  (1,81× pomalejší), obě cesty 0 B. Port je architekturní, ne rychlostní.
-- `cargo check`, Clippy `--lib -- -D warnings`, native build, Debug build,
-  CoreTests 116/116, QualityTests 43/43 a strict release gate prošly.
-  XAML a `MainWindow*` se neměnily.
+- Nový `native/Spanky.NativeCore/src/ai_driver_automation.rs` přebírá čisté
+  bezpečnostní rozhodování `AiDriverAutomationPolicy`. ABI `0x000D4D00`,
+  crate `13.37.0`, devět scalar C ABI exportů bez pointerů a bez `unsafe`.
+- Rust rozhoduje o uvolnění držáku, vhodnosti start/type, observation freshness,
+  živém SCM stavu, blokaci mutace, obnově připojeného zařízení, minimální
+  observaci a reason code důvodu odmítnutí. Texty zůstávají v C#.
+- C# je native-first s funkčním managed fallbackem. Zachované jsou fail-closed
+  pořadí guardů, 24hodinové držení, zpětný timestamp, 10minutová observation
+  hranice, `DateTimeKind.Utc`, clamp 30–60 minut a přesné texty důvodů.
+- Každý C ABI vstup používá `catch_unwind`; neplatné raw flagy, `DateTimeKind`
+  a tick rozsahy vrací `-1`, tedy fallback. Devět exportů existuje v DLL a všech
+  devět má zapojené volající.
+
+### Ověření
+
+- Differential probe: 4 096 scénářů, 36 906 porovnání, 0 rozdílů;
+  42 hraničních vstupů, 9 raw guardů, 3 fallback cesty.
+- Benchmark: 30,895 ms managed vs 47,506 ms native (1,54× pomalejší),
+  obě cesty 40 B. Port je architektonický; žádné zrychlení se netvrdí.
+- `cargo check`, Clippy `--lib -- -D warnings`, native build, `build-fast.ps1`,
+  CoreTests 116/116, QualityTests 43/43 a Release build Core/WinUI/RuntimeHost/
+  installeru prošly. XAML a `MainWindow*` se neměnily.
 
 ### Další kroky
 
-1. Record commit dávky 116 se vytvoří s tímto záznamem; trvalé poučení je
-   uložené v project auto-memory.
-2. Pokračovat inventárou dalšího čistého managed jádra bez I/O a bez nového UI.
-3. DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
+1. Vytvořit scopovaný content commit dávky 117.
+2. Spustit `build-release.ps1`; ověřit `RELEASE_OK` a release checkpoint.
+3. Nainstalovat SHA-ověřený Compact přes UAC a zkontrolovat EXE/Host/Core/DLL/HKLM.
+4. Vytvořit record commit; po bumpu Source na `17.120.0` přepsat řádek 1
+   WORK_PROGRESS na `17.120.0` a obnovit handoff.
+5. Pokračovat další čistou inventárou; Debloater poslední, DNS/bufferbloat mimo cyklus.
 
 ### Neměnit
 
 - Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
   `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
-  popisu i čtyři `call :ensure` guard skriptu. Živý power plán nedlábit.
+  popisu i čtyři `call :ensure` v guard skriptu. Živý power plán nedlábit.
 - Žádné živé změny NIC, DNS, registry, driverů, služeb ani browser profilů;
   žádný RAM cleanup. Nainstalovanou aplikaci nerestartovat ručně.
-- CoreTests zůstává na fixních 9 zdrojích a 116 testech (24 v bráně + 92
-  cíleně), QualityTests 43. Staré 3 372 testů nespouštět ani test bloat přidávat.
+- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
+  Staré 3 372 testů nespouštět ani test bloat přidávat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

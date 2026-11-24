@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.119.0
+
+- Bezpečnostní politika automatické správy ovladačů (`AiDriverAutomationPolicy`) je
+  nyní v Rust NativeCore (`ai_driver_automation.rs`) za ABI `0x000D4D00`,
+  crate `13.37.0`. Devět scalar exportů rozhoduje o uvolnění držáku, vhodnosti
+  typu a start režimu, freshness evidence, živém SCM stavu, blokaci mutace,
+  obnově připojeného zařízení, minimální observaci a důvodu odmítnutí.
+- Zachovány jsou fail-closed pořadí guardů, 24hodinový limit držení, zpětně
+  posunutý timestamp, 10minutová observation hranice, `DateTimeKind.Utc`,
+  clamp 30–60 minut a přesné české/technické texty důvodů v C#.
+- Differential probe `devtools/probe-ai-driver-automation-native.ps1` porovnala
+  skutečnou C# politiku i FFI nad 4 096 scénáři: 36 906 porovnání, 0 rozdílů.
+  Ověřila 42 hraničních vstupů, devět raw guardů a tři fallback cesty.
+- Port je architektonický, ne slib rychlosti. Sonda naměřila 30,895 ms managed
+  proti 47,506 ms native (1,54× pomalejší); obě cesty alokovaly 40 B.
+  Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. XAML, `MainWindow*`, hardwarové I/O, vzhled,
+  čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.118.0
 
 - Stabilizace AI workload (`Game`/`Idle`/`Background`/`Interactive`) je nyní

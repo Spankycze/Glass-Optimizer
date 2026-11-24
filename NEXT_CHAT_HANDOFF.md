@@ -2,39 +2,45 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:05:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:24:
   Source `17.119.0`, VerifiedRelease `17.118.0`, Installed `17.118.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Dávka 116 je vydaná a nainstalovaná jako 17.118.0. Content commit `b6cad07`,
-  strict brána `RELEASE_OK total=132,31s`, installer SHA
-  `DC26ADCB9481AD500CEC83C6791D47BF48D2F9EED3992BBA0764F0D4BD835F40`.
-- EXE, RuntimeHost i Core jsou `17.118.0.0`, HKLM `17.118.0`; NativeCore DLL
-  844 288 B, SHA `05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F`.
+- Dávka 116 je vydaná a nainstalovaná jako 17.118.0 (`b6cad07` + `2a9eea6`).
   Na desktopu je jeden Compact.
-- První řádek WORK_PROGRESS je `17.119.0`; Quality test ho čte, ne CHANGELOG.
+- Dávka 117 je implementovaná a lokálně ověřená, ale ještě nevydaná.
+  Poslední checkpoint je `kind=build` pro Source `17.119.0`.
+- Zdrojová NativeCore DLL má 845 312 B a SHA
+  `54E733BCC5F985AB415DF6071D89D1671D20768CCC3C4E747A7C6D7A2171919F`.
+  První řádek WORK_PROGRESS je `17.119.0`; Quality test ho čte, ne CHANGELOG.
 
-## Co dávka 116 udělala
+## Co dávka 117 udělala
 
-- `ai_workload_stabilizer.rs` přenesla stav `AiWorkloadStabilizer` do Rustu.
-  ABI `0x000D4C00`, crate `13.36.0`, handle + 24bajtový snapshot.
-- C# zůstává native-first s funkčním managed fallbackem a po každém úspěšném
-  native kroku zrcadlí všechny stavové pole, včetně kandidáta a timestampu.
-- Parita drží okamžitý `Game`, dva hlasy pro odchod a `Background`/`Interactive`,
-  tři pro `Idle`, distinct CPU timestamp, rollback o minutu a `ResetEvidence`.
-- Probe: 2 048 scénářů × 96 kroků, 376 731 porovnání,
-  786 508 stavových polí, 0 rozdílů; 16 boundary, 12 raw guards, 3 fallbacky.
-- Release benchmark: 6,393 ms managed vs 11,600 ms native (1,81× pomalejší),
-  obě cesty 0 B; žádné zrychlení se netvrdí.
-- Debug build, Clippy bez varování, CoreTests 116/116, QualityTests 43/43
-  a strict release gate prošly. XAML, `MainWindow*`, hardwarové I/O a vzhled
-  se neměnily.
+- `ai_driver_automation.rs` přenesla deterministické bezpečnostní rozhodování
+  `AiDriverAutomationPolicy` do Rustu. ABI `0x000D4D00`, crate `13.37.0`,
+  devět scalar exportů bez pointerů a bez `unsafe`.
+- Zachovány jsou fail-closed pořadí guardů, 24hodinové držení, zpětný timestamp,
+  10minutová observation hranice, `DateTimeKind.Utc`, clamp 30–60 minut
+  a přesné české/technické texty důvodů v C#.
+- C# zůstává native-first s funkčním managed fallbackem. Chybná raw data,
+  staré ABI, chybějící export i nedostupná knihovna bezpečně spadnou do fallbacku.
+- Probe: 4 096 scénářů, 36 906 porovnání, 0 rozdílů; 42 boundary, 9 raw guards,
+  3 fallbacky. Benchmark 30,895 ms managed vs 47,506 ms native (1,54× pomalejší),
+  obě cesty 40 B; žádné zrychlení se netvrdí.
+- Rust check/Clippy/build, build-fast, CoreTests 116/116, QualityTests 43/43
+  a Release build Core/WinUI/RuntimeHost/installeru prošly. XAML, `MainWindow*`,
+  hardwarové I/O a vzhled se neměnily.
 
 ## Další krok
 
-1. Record commit dávky 116 se vytvoří s tímto záznamem; trvalé poučení je
-   uložené v project auto-memory.
-2. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
-3. DNS a bufferbloat zůstávají mimo cyklus.
+1. Vytvořit scopovaný content commit dávky 117; před stage zkontrolovat dirty sadu.
+2. Spustit strict `build-release.ps1` a ověřit `RELEASE_OK` +
+   `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
+3. Nainstalovat nový SHA-ověřený Compact `--silent-install` přes běžné UAC;
+   ověřit exit, EXE/RuntimeHost/Core/DLL a HKLM verzi.
+4. Vytvořit record commit. Po úspěšném bumpu Source na `17.120.0` musí první
+   řádek WORK_PROGRESS obsahovat `17.120.0`; handoff/current state obnovit živě.
+5. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+   DNS a bufferbloat zůstávají mimo cyklus.
 
 ## Neměnit
 
