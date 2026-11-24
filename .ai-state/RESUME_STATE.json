@@ -1,28 +1,41 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T13:25:41.8063232Z",
-  "sourceVersion": "17.110.0",
-  "installedVersion": "17.109.0+0f50156cc6a0ae1d6759153ee42403540baf58b3",
+  "updatedUtc": "2026-11-24T13:59:44.6920211Z",
+  "sourceVersion": "17.111.0",
+  "installedVersion": "17.110.0+2140861414fd4eabe2bd98c4c83c077cbe68a62c",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Dávka 107 je vydáno jako 17.109.0 a nainstalováno; BCD read je native-first s fallbackem.",
-  "nextAction": "Pokračovat v úzkém, parity ověřeném portu deterministického jádra; Debloater zůstává poslední.",
+  "summary": "Dávka 108 je vydáno jako 17.110.0 a nainstalováno; fan-křivka a AUTO65 RPM jsou native-first v Rustu s funkčním fallbackem.",
+  "nextAction": "Po uložení tohoto stavu měřit CPU telemetry selection reducer; Debloater zůstává poslední.",
   "done": [
-    "RELEASE_OK 127,78s; instalace 17.109.0; CoreTests 116/116; QualityTests 43/43."
+    "RELEASE_OK 127,78s; instalace 17.110.0 exit 0; EXE/Host/HKLM 17.110.0.",
+    "Parita 65 536 křivek + 6 080 cílů, 0 rozdílů; fan smoke 4 096/4 096.",
+    "CoreTests 116/116; QualityTests 43/43."
   ],
-  "pending": [],
-  "filesTouched": [],
+  "pending": [
+    "CPU telemetry selection reducer jako další měřený kandidát."
+  ],
+  "filesTouched": [
+    "native/Spanky.NativeCore/src/fan_curve.rs",
+    "src/SpankyhoOptimizer/Services/FanProfileService.Tray.cs",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.cs",
+    "devtools/probe-fan-curve-native.ps1",
+    "WORK_PROGRESS.md",
+    "NEXT_CHAT_HANDOFF.md"
+  ],
   "evidence": [
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
+    ".ai-state/LAST_RELEASE_CHECKPOINT.json",
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
+    "devtools/probe-fan-curve-native.ps1"
   ],
   "latestRelease": {
-    "version": "17.109.0",
+    "version": "17.110.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "9653F882138C148DEF4AEEC707D5E1D465A5D0CEA5FE8B6D3603A6C2BCAAE3A2",
+    "sha256": "B393A58DBA3486D90812D81D29FAE3382B8D0A66BF4C0D87EE0E836DB63FD34E",
     "payloadVerified": true,
-    "installedVersion": "17.109.0+0f50156cc6a0ae1d6759153ee42403540baf58b3",
+    "installedVersion": "17.110.0+2140861414fd4eabe2bd98c4c83c077cbe68a62c",
     "validationReport": null,
     "releaseLog": null,
     "source": "successful-build-checkpoint-history"

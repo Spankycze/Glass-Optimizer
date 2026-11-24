@@ -1,26 +1,26 @@
-## 17.110.0 - 24. 11. 2026, Dávka 108 (připraveno): fan aritmetika nativně
+## 17.111.0 - 24. 11. 2026, Dávka 108 (vydáno 17.110.0): fan aritmetika nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 14:48:
-  Source `17.110.0`, VerifiedRelease `17.109.0`, Installed `17.109.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 14:55:
+  Source `17.111.0`, VerifiedRelease `17.110.0`, Installed `17.110.0.0`.
   Jsou to tři různé skutečnosti; Source se nepoužívá jako důkaz instalace.
-- Dávka 107 je uzavřená releasem 17.109.0 (`824ff45`, `0f50156`, record
-  `fced5e0`). Brána `RELEASE_OK total=127,78s`; CoreTests 116/116,
-  QualityTests 43/43. Instalátor SHA
-  `9653F882138C148DEF4AEEC707D5E1D465A5D0CEA5FE8B6D3603A6C2BCAAE3A2`.
-- Dávka 108 je implementovaná a cíleně ověřená, ale ještě neprošla strict
-  release bránou ani instalací. Po gate se Source zvýší na `17.111.0`.
+- Dávka 108 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
+  `2140861`; strict brána `RELEASE_OK total=127,78s`. Instalátor SHA
+  `B393A58DBA3486D90812D81D29FAE3382B8D0A66BF4C0D87EE0E836DB63FD34E`,
+  49 296 342 B; na desktopu je právě jeden Compact installer.
+- Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
+  `17.110.0.0`, HKLM `SpankyhoOptimizer` `17.110.0`. DLL
+  `5C259B3F4C65808B312DAFDC2C5F0E2CE61D240D19169FC4003E79FA506286D8`,
+  813 056 B. CoreTests 116/116; QualityTests 43/43 po opravě headingu.
 
 ### Co dávka 108 změnila
 
 - Nový `native/Spanky.NativeCore/src/fan_curve.rs` obsahuje interpolaci
   čtyřbodové křivky a AUTO65 výpočet cílového RPM. ABI `0x000D4400`, crate
-  `13.28.0`; zdrojová DLL SHA
-  `5C259B3F4C65808B312DAFDC2C5F0E2CE61D240D19169FC4003E79FA506286D8`,
-  813 056 B. Není to ještě nainstalovaná DLL.
-- `FanProfileService` je native-first, managed tělo zůstalo jako funkční
-  fallback pro starší jádro. `RustNativeCore` hlídá spodní ABI mez a chybějící
+  `13.28.0`. WinUI vzhled, XAML a hardwarové I/O zůstávají beze změny.
+- `FanProfileService` je native-first; managed tělo zůstalo funkčním
+  fallbackem pro starší jádro. `RustNativeCore` hlídá spodní ABI mez a chybějící
   export neodebere dostupnost ostatních funkcí.
 - Parita `devtools/probe-fan-curve-native.ps1`: 65 536 normalizovaných křivek
   + 6 080 teplotních/trendových stavů, 0 rozdílů. Zahrnuty `NaN`, ±infinity,
@@ -30,21 +30,17 @@
 - `cargo fast-check`, `cargo clippy --all-targets -- -D warnings`, rustfmt,
   C# Debug build i `git -c core.whitespace=cr-at-eol diff --check` prošly.
 - Mikrobenchmark native cestu neprokazuje jako rychlejší: 200 000 volání
-  4,347 ms managed vs 6,252 ms native. Port je proto architekturní; žádné
+  4,347 ms managed vs 6,252 ms native. Port je architekturní; žádné
   zrychlení se netvrdí. Produkce volá jen pár kanálů za tick.
 
 ### Další kroky
 
-1. Scopový obsahový commit zdrojů, sondy a CHANGELOGU; build-generated
-   `.ai-state`, `CURRENT_STATE.md` a `RESUME.md` do něj nezařazovat.
-2. Strict `build-release.ps1` pod `pwsh` 7; log mimo `artifacts/`, protože je
-   brána maže. Verdikt `RELEASE_OK`, ne jen exit roury.
-3. Nainstalovat jediný SHA-ověřený Compact installer `--silent-install` přes
-   běžné UAC; zkontrolovat exit, EXE, RuntimeHost, HKLM a DLL.
-4. `get-live-project-state.ps1 -AsJson`, WORK_PROGRESS řádek 1 na nové Source,
-   QualityTests 43/43, krátký record commit a obnova handoffu.
-5. Následující měřený kandidát: CPU telemetry selection reducer. Debloater
-   zůstává poslední.
+1. Record commit `17.110.0` uzavírá toto vydání a obnovený handoff.
+2. Následující měřený kandidát: CPU telemetry selection reducer; nejdřív
+   ověřit skutečné vstupy a obě implementace, ne předpokládat zisk.
+3. Čtení přes proces bylo uzavřeno dávkou 107. Zbývající nástroje jsou
+   fallback, mutace nebo produkt; registry mutace zůstávají kvůli trvanlivému
+   zápisu. Debloater zůstává poslední.
 
 ### Neměnit
 
@@ -59,5 +55,5 @@
   cíleně), QualityTests 43. Staré 3 372 testů nespouštět ani test bloat přidávat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.
-- Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou fallback,
-  mutace nebo produkt. Registry mutace zůstávají kvůli trvanlivému zápisu.
+- Po automatickém bumpu Source je nutné přepsat první řádek WORK_PROGRESS na
+  nové `SpankyVersion`; Quality test čte právě ten řádek, ne CHANGELOG.
