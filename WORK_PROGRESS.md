@@ -1,13 +1,16 @@
-## 17.116.0 - 24. 11. 2026, Dávka 114 (připraveno k vydání): top-30 procesů nativně
+## 17.117.0 - 24. 11. 2026, Dávka 114 (vydáno 17.116.0): top-30 procesů nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 18:59:
-  Source `17.116.0`, VerifiedRelease `17.115.0`, Installed `17.115.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:11:
+  Source `17.117.0`, VerifiedRelease `17.116.0`, Installed `17.116.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 113 je uzavřená record commitem `41e4be6`; vydaná a nainstalovaná verze
-  `17.115.0` zůstává posledním ověřeným releasem.
-- Dávka 114 je implementovaná a ověřená, ale ještě nevydaná a nenainstalovaná.
+- Obsahový commit `3f0fd4b`; strict brána `RELEASE_OK total=175,52s`.
+  Instalátor SHA `C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1`.
+- `--silent-install` přes UAC doběhl exit 0. EXE i RuntimeHost `17.116.0.0`,
+  HKLM `SpankyhoOptimizer` `17.116.0`; na desktopu je jeden Compact installer.
+- DLL SHA `8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E`,
+  840 704 B; zdrojová i nainstalovaná DLL mají stejný hash.
 
 ### Co dávka 114 změnila
 
@@ -19,24 +22,20 @@
 - Zachováno je maximum 30, sestupné MB, stabilní tie-breaker podle původního
   indexu, ignorování `Id == 0` beze ztráty indexu, signed 64bitové vstupy i původní
   zaokrouhlení `WorkingSetBytes / 1048576`. XAML a `MainWindow*` se neměnily.
-- Probe nad skutečnou službou i FFI: 4 096 scénářů, 513 305 řádků, 0 rozdílů;
-  šest hraničních vstupů, osm raw guardů, dva fallbacky a cache/single-flight smoke.
-- Produkční 30řádkový `Capture`: 89,703 ms managed vs 32,520 ms native (2,76×),
-  alokace 37 600 040 vs 27 840 040 B (26 % méně).
+- Probe nad zdrojovou i nainstalovanou DLL: 4 096 scénářů, 513 305 řádků,
+  0 rozdílů; šest hraničních vstupů, osm raw guardů, dva fallbacky a deterministický
+  cache/single-flight smoke.
+- Produkční 30řádkový `Capture` na zdrojové DLL: 89,703 ms managed vs 32,520 ms
+  native (2,76×), alokace 37 600 040 vs 27 840 040 B (26 % méně).
 - Debug build, `cargo clippy --all-targets -- -D warnings`, CoreTests 116/116,
-  QualityTests 43/43 a formát nového Rust modulu prošly.
-- Zdrojová DLL SHA `8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E`,
-  840 704 B; build-fast potvrdil stejný hash.
+  QualityTests 43/43 a strict release gate prošly.
 
 ### Další kroky
 
-1. Vytvořit scopový content commit dávky 114.
-2. Spustit strict `build-release.ps1` pod `pwsh` 7; rozhoduje `RELEASE_OK` a
-   `.ai-state/LAST_RELEASE_CHECKPOINT.json`, ne exit kód roury.
-3. Nainstalovat SHA-ověřený Compact installer `--silent-install` přes UAC,
-   ověřit EXE/RuntimeHost/DLL/HKLM a live gate, pak vytvořit record commit.
-4. Po uzavření pokračovat inventárou dalšího čistého managed jádra. DNS a
-   bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
+1. Vytvořit record commit dávky 114 a uložit trvalé poučení do project paměti.
+2. Pokračovat inventárou dalšího čistého managed jádra bez I/O a bez nového UI;
+   kandidátem je specializovaný `BoundedLruCache`, ale ještě nebyl zvolen.
+3. DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
 
 ### Neměnit
 

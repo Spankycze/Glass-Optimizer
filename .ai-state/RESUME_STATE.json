@@ -1,25 +1,25 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T17:59:00Z",
-  "sourceVersion": "17.116.0",
-  "installedVersion": "17.115.0.0",
-  "currentTask": "Dávka 114 - strict release 17.116.0",
-  "taskStatus": "release-pending",
-  "summary": "Native top-30 ranking je implementovaný a ověřený; čeká na scopový content commit a strict release.",
-  "nextAction": "Vytvořit content commit a spustit pwsh -NoProfile -File build-release.ps1.",
+  "updatedUtc": "2026-11-24T18:11:00Z",
+  "sourceVersion": "17.117.0",
+  "installedVersion": "17.116.0.0",
+  "currentTask": "Dávka 114 - record commit",
+  "taskStatus": "record-pending",
+  "summary": "Release 17.116.0 je ověřený a nainstalovaný; zbývá record commit a project paměť.",
+  "nextAction": "Vytvořit record commit dávky 114, uložit project auto-memory a pokračovat dalším jádrem.",
   "done": [
-    "ABI 0x000D4A00 a crate 13.34.0 přenesly bounded top-30 ranking do Rustu.",
+    "ABI 0x000D4A00 a crate 13.34.0 přenesly bounded top-30 ranking do Rustu; commit 3f0fd4b.",
     "Native-first produkční cesta nepřidává mezi pole; managed fallback zůstává funkční.",
-    "Probe: 4096 scénářů, 513305 řádků, 0 rozdílů, 6 boundary, 8 raw guards, 2 fallbacky.",
-    "Benchmark produkční 30řádkové cesty: 89.703 ms managed vs 32.520 ms native; alokace 37600040 vs 27840040 B.",
-    "Debug build, Rust Clippy, CoreTests 116/116 a QualityTests 43/43 prošly.",
-    "Dávka 113 uzavřená record commitem 41e4be6."
+    "Probe nad zdrojovou i nainstalovanou DLL: 4096 scénářů, 513305 řádků, 0 rozdílů.",
+    "Benchmark zdrojové cesty: 89.703 ms managed vs 32.520 ms native; alokace 37600040 vs 27840040 B.",
+    "Strict brána RELEASE_OK total=175.52s; CoreTests 116/116 a QualityTests 43/43.",
+    "Silent instalace exit 0; EXE/RuntimeHost 17.116.0.0, HKLM 17.116.0.",
+    "DLL SHA256 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E je shodná ve zdroji a instalaci."
   ],
   "pending": [
-    "Scopový content commit dávky 114.",
-    "Strict release 17.116.0 a ověření RELEASE_OK/checkpointu.",
-    "SHA-ověřená silent instalace přes UAC a kontrola EXE/RuntimeHost/DLL/HKLM.",
-    "Live gate, WORK_PROGRESS heading 17.117.0, record commit a project paměť."
+    "Record commit dávky 114.",
+    "Project auto-memory dávky 114.",
+    "Inventura dalšího čistého managed jádra; BoundedLruCache je teprve kandidát."
   ],
   "filesTouched": [
     "native/Spanky.NativeCore/src/activity_process_ranking.rs",
@@ -32,30 +32,33 @@
     "devtools/probe-activity-process-ranking-native.ps1",
     "CHANGELOG.md",
     "WORK_PROGRESS.md",
+    "NEXT_CHAT_HANDOFF.md",
     "RESUME.md"
   ],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json",
-    "devtools/probe-activity-process-ranking-native.ps1",
+    ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
+    ".ai-state\\release-17.116.0.log",
     "CoreTests 116/116",
     "QualityTests 43/43",
-    "Native DLL SHA256 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E"
+    "Installed EXE/RuntimeHost 17.116.0.0",
+    "HKLM SpankyhoOptimizer 17.116.0",
+    "Installer SHA256 C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1"
   ],
   "latestRelease": {
-    "version": "17.115.0",
+    "version": "17.116.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "2D9884EB57D54EC495D89E5C25C6B6471BCDCD63D15A27A017DE9174C46940C4",
+    "sha256": "C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1",
     "payloadVerified": true,
-    "installedVersion": "17.115.0.0",
+    "installedVersion": "17.116.0.0",
     "validationReport": null,
-    "releaseLog": ".ai-state\\release-17.115.0.log",
-    "source": "verified-live-state-before-17.116.0"
+    "releaseLog": ".ai-state\\release-17.116.0.log",
+    "source": "verified-live-state-after-install"
   },
   "warnings": [
-    "Source 17.116.0 differs from verified/installed 17.115.0; release ještě nebyl ověřen.",
-    "Po automatickém bumpu nastavit první řádek WORK_PROGRESS.md na 17.117.0.",
+    "Source 17.117.0 differs from verified/installed 17.116.0; automatic bump is not a new build.",
+    "CURRENT_STATE.md is a build-time snapshot and may still show the pre-install version.",
     "Ignored historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
   ]
 }
