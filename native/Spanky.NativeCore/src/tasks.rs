@@ -289,6 +289,27 @@ const TASK_CREATE_OR_UPDATE: i32 = 0x0000_0006;
 /// read, because `schtasks` reported both as a non-zero exit.
 pub const SCHED_E_NOT_FOUND: i32 = 0x8007_0490u32 as i32;
 
+/// HRESULT from the scheduler headers for a task that was never registered.
+const SCHED_E_TASK_NOT_FOUND: i32 = 0x8004_1325u32 as i32;
+
+/// Win32 `ERROR_FILE_NOT_FOUND` as an HRESULT. Measured on this machine: this is
+/// what `ITaskFolder::GetTask` and `ITaskFolder::DeleteTask` actually answer for
+/// a name the scheduler never registered, and `ITaskService::GetFolder` answers
+/// it for a folder that does not exist. The task store is a directory of XML
+/// documents, so the missing object surfaces as a missing file rather than as
+/// the header constant, which the shipped library never matched.
+const WIN32_FILE_NOT_FOUND: i32 = 0x8007_0002u32 as i32;
+
+/// Tells "this name is not registered" from "the scheduler refused to answer".
+///
+/// A folder that does not exist can hold no task, so its `GetFolder` failure is
+/// absence as much as a failed `GetTask` is. Access denied, an unreachable
+/// service and every other failure stay outside this set so a caller keeps its
+/// own path instead of concluding that a task it cannot see is missing.
+fn is_absence(code: i32) -> bool {
+    code == WIN32_FILE_NOT_FOUND || code == SCHED_E_NOT_FOUND || code == SCHED_E_TASK_NOT_FOUND
+}
+
 /// Connects to the local Task Scheduler, keeping the COM apartment alive for the
 /// returned service.
 ///
@@ -386,7 +407,9 @@ pub unsafe fn register_from_xml(name: *const u16, xml: *const u16) -> i32 {
 }
 
 /// Removes one task. `0` also covers "already gone", which the callers treat as
-/// success the same way `schtasks /Delete /F` does.
+/// success the same way `schtasks /Delete /F` does: a name the scheduler never
+/// registered and a name under a folder it does not have both answer a not-found
+/// code, and neither leaves anything for the caller to clean up.
 pub unsafe fn delete(name: *const u16) -> i32 {
     let Some(name) = crate::read_bounded_utf16(name, 260) else {
         return 87;
@@ -397,7 +420,7 @@ pub unsafe fn delete(name: *const u16) -> i32 {
     let status = with_folder(folder_path, |folder| unsafe {
         folder.DeleteTask(&BSTR::from(leaf), 0)
     });
-    if status == SCHED_E_NOT_FOUND {
+    if is_absence(status) {
         0
     } else {
         status
@@ -405,16 +428,23 @@ pub unsafe fn delete(name: *const u16) -> i32 {
 }
 
 /// Reads one task as `bit0` registered and `bit1` enabled. The scheduler answers
-/// a name it never registered with `SCHED_E_NOT_FOUND`, which is the absence the
+/// a name it never registered with a not-found code, which is the absence the
 /// caller needs to tell apart from a refused read; `None` is only the latter.
 pub unsafe fn state(name: *const u16) -> Option<i32> {
     let name = crate::read_bounded_utf16(name, 260)?;
     let (folder_path, leaf) = split_name(&name)?;
     let (_apartment, service) = connect()?;
-    let folder = (unsafe { service.GetFolder(&BSTR::from(folder_path)) }).ok()?;
+    let folder = match unsafe { service.GetFolder(&BSTR::from(folder_path)) } {
+        Ok(folder) => folder,
+        // A folder the scheduler does not have cannot hold the task, and
+        // `is_absence` only accepts the not-found codes, so this stays a
+        // verdict about registration rather than a guess about access.
+        Err(error) if is_absence(error.code().0) => return Some(0),
+        Err(_) => return None,
+    };
     match unsafe { folder.GetTask(&BSTR::from(leaf)) } {
         Ok(task) => Some(1 | (i32::from(unsafe { task.Enabled() }.ok()?.0 != 0) << 1)),
-        Err(error) if error.code().0 == SCHED_E_NOT_FOUND => Some(0),
+        Err(error) if is_absence(error.code().0) => Some(0),
         Err(_) => None,
     }
 }

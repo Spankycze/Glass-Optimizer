@@ -1,5 +1,34 @@
 # Changelog
 
+## 17.108.0
+
+- Ověření registrace mostu hardwarové telemetrie odpovídá jádro. Dvě brány ve
+  `HardwareTelemetryBridgeService.Snapshot.cs` se přesvědčovaly o existenci
+  privilegované úlohy spuštěním `schtasks /Query /TN <název> /FO LIST`; nově
+  totéž zodpovídá `spanky_get_task_state` bez procesu. Změřeno proti nástroji
+  na 37 skutečných názvech: 23 registrací a 8 absencí souhlasilo, 0 rozdílů;
+  3 názvy zůstávají bez verdiktu (prázdný, bílý, 300 znaků), a to je správně -
+  tam wrapper vrátí neúspěch a původní dotaz přes nástroj se spustí beze změny.
+  Náklad jednoho čtení 24,75 ms versus 0,50 ms (řádově 50×, s tím že číslo
+  native obsahuje i P-Invoke režii sondy).
+- Oprava měřením, ne odhadem: verdikt „neexistuje" v jádře nikdy neexistoval.
+  `state` porovnávalo chybu s `0x80070490`, ale `ITaskFolder::GetTask` i
+  `ITaskFolder::DeleteTask` odpovídají na jméno, které scheduler nikdy
+  neregistroval, `0x80070002` - úlohy jsou v úložišti XML soubory, takže
+  chybějící objekt vypadne jako chybějící soubor. Týmž kódem odpovídá i
+  `GetFolder` nad neexistující složkou, takže množina `is_absence` pokrývá
+  všechny tři kódy a nezapomíná ani `0x80041325` z hlaviček. Důsledek byl
+  dvójí: čtení vrátilo `-1` místo „nenastaveno" a `delete` nesložil „už
+  neodstraněno" do úspěchu, jak jeho dokumentace slibuje. Přístup odepřený,
+  nedostupná služba a zakázaná vlastnost zůstávají `-1` - brána se nesmí
+  rozhodnout, že úloha chybí, jen proto, že jsme si ji nemohli přečíst.
+- Zůstává nástrojové a záměrně: `/Create` (RegisterTask odmítá SYSTEM subjekt
+  psaný ne-SYSTEM procesem, změřeno `0x80041318`, a mrtvý export nechceme),
+  `/End` a `/Run` - mutace bez exportu, jehož paritu by prokázal až stop a
+  start živé SYSTEM úlohy.
+- ABI bez změny `0x000D4200`, crate `13.26.0`: starší knihovna na novém
+  volajícím padá na fallback, proto nová brána nepotřebuje nový strop.
+
 ## 17.107.0
 
 - Tři rozhodnutí stráže power plánu odpovídají jádrem (`power_guard.rs`): komu

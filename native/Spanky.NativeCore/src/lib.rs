@@ -3306,8 +3306,10 @@ pub unsafe extern "C" fn spanky_delete_task(name: *const u16) -> i32 {
 
 /// Reads one scheduled task as `bit0` registered and `bit1` enabled, so a caller
 /// can compare a requested state before writing and prove the write afterwards.
-/// A negative return means no verdict: the scheduler was unreachable, the folder
-/// could not be read or the property was refused.
+/// A name the scheduler never registered - or lives under a folder it does not
+/// have - returns `0`, which is a verdict of absence. A negative return means no
+/// verdict: the scheduler was unreachable, access was refused or the property
+/// could not be read, and the caller must keep its own path.
 ///
 /// # Safety
 /// `name` must be a null-terminated UTF-16 string readable for the call.
@@ -3320,8 +3322,9 @@ pub unsafe extern "C" fn spanky_get_task_state(name: *const u16) -> i32 {
 /// `schtasks /Change /TN <name> /Enable` or `/Disable`. `enabled` is a plain
 /// flag - zero disables, anything else enables - so the bridge needs no
 /// `VARIANT_BOOL` marshalling. Returns `0` when the task accepted the state,
-/// `87` for unusable arguments and the HRESULT otherwise, including
-/// `SCHED_E_NOT_FOUND` (`0x80070490`) for a name the scheduler never registered -
+/// `87` for unusable arguments and the HRESULT otherwise, including the
+/// not-found code the scheduler answers for a name it never registered -
+/// measured here as `0x80070002`, the same code removal treats as absence -
 /// unlike removal, absence is not success here.
 ///
 /// # Safety
