@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.117.0
+
+- Sedm časových/observation politik a čtyři redukce Overview teplot je nyní
+  v Rust NativeCore (`observation_policies.rs`) za ABI `0x000D4B00`, crate `13.35.0`.
+  Jádro rozhoduje o working-set refresh/freshness, cache stampech, smoothness,
+  teplotním freshness, Themes expiry, Overview kadenci, platnosti teplot,
+  výběru CPU, počtu čidel a průměru aktivních RPM.
+- Zachovány jsou zpětný skok hodin, přesné hranice 8/20/16 s, tolerance
+  `+2 s`/`-2 s`, `DateTimeKind.Utc`, striktní teploty `>5 && <125`, první platná
+  CPU teplota, rozsah RPM `1..6000` a `Math.Round` ties-to-even. Platný native
+  `false`/`null` zůstává verdiktem; `-1` znamená fallback.
+- Differential probe `devtools/probe-observation-policies-native.ps1` porovnala
+  4 096 scénářů a 49 183 výsledků nad skutečnými policy soubory i FFI: 0 rozdílů.
+  Ověřila 31 hraničních vstupů, devět raw guardů a tři fallback cesty.
+- Port je architekturní, ne slib rychlosti. Na 50 000 realistických cyklech naměřila
+  sonda 25,812 ms managed proti 31,252 ms native (1,21× pomalejší); obě cesty
+  alokovaly 40 B. Žádné zrychlení se netvrdí.
+- Se starším ABI, nedostupnou knihovnou nebo chybným stavem zůstává funkční
+  managed fallback. XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily;
+  čtyři AC `Never` ani nastavení Windows nebyly dotčeny.
+
 ## 17.116.0
 
 - Finální stabilní výběr top-30 procesů podle working-set MB je nyní v Rust

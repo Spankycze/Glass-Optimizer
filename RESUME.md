@@ -1,46 +1,39 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T18:11:00Z
+Updated UTC: 2026-11-24T18:28:57Z
 Source: 17.117.0
-Installed: 17.116.0.0
-Task: Dávka 114 - record commit
+Installed: 17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852
+Task: Dávka 115 - observation politiky v Rust NativeCore
 
 ## Where work stopped
-Release 17.116.0 je ověřený a nainstalovaný; zbývá record commit a project paměť.
+Implementation and local validation are complete; strict release and installation are pending.
 
 ## Exact next action
-Vytvořit record commit dávky 114, uložit project auto-memory a pokračovat dalším jádrem.
+Review the scoped diff, commit batch 115, then run build-release.ps1 under pwsh 7.
 
 ## Completed
-- ABI 0x000D4A00, crate 13.34.0, bounded top-30 ranking v Rustu; obsahový commit 3f0fd4b.
-- Native-first produkční cesta bez mezi pole; původní managed fallback zachován.
-- Probe nad zdrojovou i nainstalovanou DLL: 4096 scénářů, 513305 řádků, 0 rozdílů.
-- Benchmark zdrojové cesty: 89.703 -> 32.520 ms (2.76x), alokace
-  37600040 -> 27840040 B (26 % méně).
-- Strict brána RELEASE_OK total=175.52s; CoreTests 116/116 a QualityTests 43/43.
-- Silent instalace přes UAC exit 0; EXE/RuntimeHost 17.116.0.0, HKLM 17.116.0.
-- DLL SHA 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E,
-  840704 B; zdroj a instalace mají stejný hash.
+- ABI 0x000D4B00, crate 13.35.0, 11 observation/Overview exports.
+- Native-first C# policies with functional managed fallbacks.
+- Differential probe: 49,183 comparisons, 0 differences; 31 boundary, 9 raw guards, 3 fallbacks.
+- Debug build, Rust Clippy without warnings, CoreTests 116/116, QualityTests 43/43.
 
 ## Pending
-- Record commit a project auto-memory dávky 114.
-- Inventura dalšího čistého managed jádra; BoundedLruCache je teprve kandidát.
+- Scoped content commit and strict release gate for 17.117.0.
+- SHA-verified Compact silent install, EXE/RuntimeHost/Core/DLL/HKLM verification.
+- Live gate, Source 17.118.0 heading alignment, record commit and project memory.
 
 ## Files
-- native/Spanky.NativeCore/src/activity_process_ranking.rs
-- src/SpankyhoOptimizer/Services/RustNativeCore.ActivityProcessRanking.cs
-- src/SpankyhoOptimizer/Services/ActivityProcessSnapshotService.cs
-- devtools/probe-activity-process-ranking-native.ps1
+- native/Spanky.NativeCore/src/observation_policies.rs
+- src/SpankyhoOptimizer/Services/RustNativeCore.ObservationPolicies.cs
+- devtools/probe-observation-policies-native.ps1
+- CHANGELOG.md, WORK_PROGRESS.md, NEXT_CHAT_HANDOFF.md
 
 ## Evidence
-- .ai-state\LAST_RELEASE_CHECKPOINT.json
-- .ai-state\release-17.116.0.log
-- Checkpoint desktop hash: {"sha256":"C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1"}
-- Verified release: {"version":"17.116.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1","payloadVerified":true,"installedVersion":"17.116.0.0","validationReport":null,"releaseLog":".ai-state\\release-17.116.0.log","source":"verified-live-state-after-install"}
+- .ai-state\BUILD_CHECKPOINT.json
+- Verified release remains 17.116.0; source 17.117.0 is not installation evidence.
 
 ## Freshness warnings
-- Source 17.117.0 differs from verified/installed 17.116.0; automatic bump is not a new build.
-- Installed version always comes from get-live-project-state.ps1 -AsJson.
+- Source version differs from released version; an automatic next-version bump is not a new verified build.
+- Verify active versions with get-live-project-state.ps1 -AsJson before any status claim.
 
 History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.
-Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.

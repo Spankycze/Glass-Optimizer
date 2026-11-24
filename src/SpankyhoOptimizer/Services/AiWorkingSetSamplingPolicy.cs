@@ -13,14 +13,24 @@ internal static class AiWorkingSetSamplingPolicy
     internal static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(20);
 
     internal static bool ShouldRefresh(DateTime lastUtc, DateTime nowUtc) =>
-        lastUtc == default ||
-        nowUtc < lastUtc ||
-        nowUtc - lastUtc >= RefreshInterval;
+        RustNativeCore.TryWorkingSetShouldRefresh(lastUtc, nowUtc, out bool refresh)
+            ? refresh
+            : ManagedShouldRefresh(lastUtc, nowUtc);
 
     internal static bool MayReadUniqueInstance(int instanceCount) =>
         instanceCount == 1;
 
     internal static bool IsFresh(DateTime measuredUtc, DateTime snapshotUtc) =>
+        RustNativeCore.TryWorkingSetSampleFresh(measuredUtc, snapshotUtc, out bool fresh)
+            ? fresh
+            : ManagedIsFresh(measuredUtc, snapshotUtc);
+
+    private static bool ManagedShouldRefresh(DateTime lastUtc, DateTime nowUtc) =>
+        lastUtc == default ||
+        nowUtc < lastUtc ||
+        nowUtc - lastUtc >= RefreshInterval;
+
+    private static bool ManagedIsFresh(DateTime measuredUtc, DateTime snapshotUtc) =>
         measuredUtc != default &&
         measuredUtc <= snapshotUtc &&
         snapshotUtc - measuredUtc <= MaximumAge;

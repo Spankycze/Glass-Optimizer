@@ -43,6 +43,7 @@ mod name_rules;
 mod net_semantics;
 mod net_tables;
 mod ntfs_compression;
+mod observation_policies;
 mod nvml;
 mod power_alias;
 mod power_guard;
@@ -1344,7 +1345,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D4A00
+    0x000D4B00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through

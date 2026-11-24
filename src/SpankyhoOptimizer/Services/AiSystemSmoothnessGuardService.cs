@@ -49,6 +49,11 @@ public static class AiSystemSmoothnessGuardService
     // Reject future-dated snapshots too: sleep, resume or clock correction must
     // never make an old or invalid reading look indefinitely fresh.
     internal static bool IsFresh(DateTime updatedUtc, DateTime nowUtc, TimeSpan limit) =>
+        RustNativeCore.TrySmoothnessFresh(updatedUtc, nowUtc, limit, out bool fresh)
+            ? fresh
+            : ManagedIsFresh(updatedUtc, nowUtc, limit);
+
+    private static bool ManagedIsFresh(DateTime updatedUtc, DateTime nowUtc, TimeSpan limit) =>
         updatedUtc.Kind == DateTimeKind.Utc &&
         nowUtc.Kind == DateTimeKind.Utc &&
         updatedUtc != default && limit >= TimeSpan.Zero &&

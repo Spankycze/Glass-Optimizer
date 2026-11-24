@@ -32,6 +32,12 @@ internal static class MemorySnapshotCachePolicy
 {
     internal static bool IsFresh(DateTime writtenUtc, DateTime nowUtc,
         TimeSpan lifetime) =>
+        RustNativeCore.TryCacheStampFresh(writtenUtc, nowUtc, lifetime, out bool fresh)
+            ? fresh
+            : ManagedIsFresh(writtenUtc, nowUtc, lifetime);
+
+    private static bool ManagedIsFresh(DateTime writtenUtc, DateTime nowUtc,
+        TimeSpan lifetime) =>
         writtenUtc != default && nowUtc >= writtenUtc &&
         nowUtc - writtenUtc < lifetime;
 }

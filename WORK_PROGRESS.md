@@ -1,41 +1,44 @@
-## 17.117.0 - 24. 11. 2026, Dávka 114 (vydáno 17.116.0): top-30 procesů nativně
+## 17.117.0 - 24. 11. 2026, Dávka 115 (připraveno k strict release): observation politiky nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:11:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:28:
   Source `17.117.0`, VerifiedRelease `17.116.0`, Installed `17.116.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Obsahový commit `3f0fd4b`; strict brána `RELEASE_OK total=175,52s`.
-  Instalátor SHA `C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1`.
-- `--silent-install` přes UAC doběhl exit 0. EXE i RuntimeHost `17.116.0.0`,
-  HKLM `SpankyhoOptimizer` `17.116.0`; na desktopu je jeden Compact installer.
-- DLL SHA `8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E`,
-  840 704 B; zdrojová i nainstalovaná DLL mají stejný hash.
+- Poslední vydaná a nainstalovaná verze je `17.116.0`; installer SHA
+  `C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1`.
+- Dávka 115 je implementovaná a ověřená lokálně; strict release, instalace,
+  live gate a record commit ještě nebyly provedeny.
 
-### Co dávka 114 změnila
+### Co dávka 115 změnila
 
-- Nový `native/Spanky.NativeCore/src/activity_process_ranking.rs` provádí čistý
-  bounded top-30 ranking. ABI `0x000D4A00`, crate `13.34.0`, 16bajtový kandidát
-  `Mb`/`Id`; native vrací indexy vstupních položek, nikoli texty.
-- `ActivityProcessSnapshotService` je native-first s původním `TopCollector`
-  jako funkčním fallbackem. Produkční cesta nepřidává mezi pole `ActivityProcessEntry`.
-- Zachováno je maximum 30, sestupné MB, stabilní tie-breaker podle původního
-  indexu, ignorování `Id == 0` beze ztráty indexu, signed 64bitové vstupy i původní
-  zaokrouhlení `WorkingSetBytes / 1048576`. XAML a `MainWindow*` se neměnily.
-- Probe nad zdrojovou i nainstalovanou DLL: 4 096 scénářů, 513 305 řádků,
-  0 rozdílů; šest hraničních vstupů, osm raw guardů, dva fallbacky a deterministický
-  cache/single-flight smoke.
-- Produkční 30řádkový `Capture` na zdrojové DLL: 89,703 ms managed vs 32,520 ms
-  native (2,76×), alokace 37 600 040 vs 27 840 040 B (26 % méně).
-- Debug build, `cargo clippy --all-targets -- -D warnings`, CoreTests 116/116,
-  QualityTests 43/43 a strict release gate prošly.
+- Nový `native/Spanky.NativeCore/src/observation_policies.rs` přebírá sedm
+  časových/politických rozhodnutí a čtyři Overview redukce. ABI `0x000D4B00`,
+  crate `13.35.0`; jde o 11 jmenných scalar/pointer exportů.
+- Native-first wiring je v `AiWorkingSetSamplingPolicy`,
+  `MemorySnapshotCachePolicy`, `ThemesCacheLifetimePolicy`,
+  `AiSystemSmoothnessGuardService` a `OverviewTemperatureReadingPolicy`.
+  Původní managed implementace zůstávají funkčními fallbacky.
+- Zachována je přesná .NET semantika: default/rollback, hranice 8/20/16 s,
+  `DateTimeKind.Utc`, teplotní tolerance `+2 s`/`-2 s`, `NaN`/nekonečno,
+  první platná CPU teplota, RPM `1..6000` a ties-to-even.
+- Probe nad zdrojovou DLL: 4 096 scénářů, 49 183 porovnání, 0 rozdílů;
+  31 boundary, 9 raw guards, 3 fallbacky. FFI hlídá null, alignment, capacity
+  a překrytí bufferů; panic nepřekročí C ABI.
+- Benchmark 50 000 realistických cyklů: 25,812 ms managed vs 31,252 ms native
+  (1,21× pomalejší), obě cesty 40 B. Port je architekturní, ne rychlostní.
+- Debug build, `cargo clippy --lib -- -D warnings`, CoreTests 116/116 a
+  QualityTests 43/43 prošly. XAML a `MainWindow*` se neměnily.
 
 ### Další kroky
 
-1. Vytvořit record commit dávky 114 a uložit trvalé poučení do project paměti.
-2. Pokračovat inventárou dalšího čistého managed jádra bez I/O a bez nového UI;
-   kandidátem je specializovaný `BoundedLruCache`, ale ještě nebyl zvolen.
-3. DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
+1. Zkontrolovat finální diff a vytvořit scopový content commit dávky 115.
+2. Spustit strict `build-release.ps1` pod `pwsh` 7; ověřit `RELEASE_OK`,
+   testy, SHA instalátoru a bump Source `17.117.0 → 17.118.0`.
+3. Nainstalovat SHA-ověřený Compact `--silent-install` přes UAC a ověřit
+   EXE/RuntimeHost/Core/DLL/HKLM; potom live gate, heading a record commit.
+4. Pokračovat další inventárou čistého managed jádra. DNS a bufferbloat zůstávají
+   mimo cyklus; Debloater zůstává poslední.
 
 ### Neměnit
 

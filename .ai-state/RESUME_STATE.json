@@ -1,48 +1,48 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-24T18:11:00Z",
+  "updatedUtc": "2026-11-24T18:28:57Z",
   "sourceVersion": "17.117.0",
-  "installedVersion": "17.116.0.0",
-  "currentTask": "Dávka 114 - record commit",
-  "taskStatus": "record-pending",
-  "summary": "Release 17.116.0 je ověřený a nainstalovaný; zbývá record commit a project paměť.",
-  "nextAction": "Vytvořit record commit dávky 114, uložit project auto-memory a pokračovat dalším jádrem.",
+  "installedVersion": "17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852",
+  "currentTask": "Dávka 115 - observation politiky v Rust NativeCore",
+  "taskStatus": "in-progress",
+  "summary": "ABI 0x000D4B00 a native-first observation politiky jsou implementované; lokální parita, kompilace a testy prošly. Strict release a instalace čekají.",
+  "nextAction": "Zkontrolovat scopový diff, vytvořit content commit a spustit build-release.ps1 pod pwsh 7.",
   "done": [
-    "ABI 0x000D4A00 a crate 13.34.0 přenesly bounded top-30 ranking do Rustu; commit 3f0fd4b.",
-    "Native-first produkční cesta nepřidává mezi pole; managed fallback zůstává funkční.",
-    "Probe nad zdrojovou i nainstalovanou DLL: 4096 scénářů, 513305 řádků, 0 rozdílů.",
-    "Benchmark zdrojové cesty: 89.703 ms managed vs 32.520 ms native; alokace 37600040 vs 27840040 B.",
-    "Strict brána RELEASE_OK total=175.52s; CoreTests 116/116 a QualityTests 43/43.",
-    "Silent instalace exit 0; EXE/RuntimeHost 17.116.0.0, HKLM 17.116.0.",
-    "DLL SHA256 8E1D219644BBD949ACDB96F815CB253E3DAE9ADE0C2AD695D677D99CF93B6E4E je shodná ve zdroji a instalaci."
+    "Rust observation_policies.rs, crate 13.35.0 a ABI 0x000D4B00.",
+    "Native-first C# politiky s funkčním managed fallbackem.",
+    "Probe 49 183 porovnání, 0 rozdílů; 31 boundary, 9 raw guards, 3 fallbacky.",
+    "Debug build, cargo clippy --lib -- -D warnings, CoreTests 116/116 a QualityTests 43/43."
   ],
   "pending": [
-    "Record commit dávky 114.",
-    "Project auto-memory dávky 114.",
-    "Inventura dalšího čistého managed jádra; BoundedLruCache je teprve kandidát."
+    "Scoped content commit dávky 115.",
+    "Strict release gate 17.117.0 a ověření RELEASE_OK.",
+    "SHA-ověřená silent instalace a kontrola EXE/RuntimeHost/Core/DLL/HKLM.",
+    "Live gate, sjednocení heading na Source 17.118.0, record commit a project paměť."
   ],
   "filesTouched": [
-    "native/Spanky.NativeCore/src/activity_process_ranking.rs",
+    "native/Spanky.NativeCore/src/observation_policies.rs",
     "native/Spanky.NativeCore/src/lib.rs",
     "native/Spanky.NativeCore/Cargo.toml",
     "native/Spanky.NativeCore/Cargo.lock",
     "src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll",
-    "src/SpankyhoOptimizer/Services/RustNativeCore.ActivityProcessRanking.cs",
-    "src/SpankyhoOptimizer/Services/ActivityProcessSnapshotService.cs",
-    "devtools/probe-activity-process-ranking-native.ps1",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.ObservationPolicies.cs",
+    "src/SpankyhoOptimizer/Services/AiWorkingSetSamplingPolicy.cs",
+    "src/SpankyhoOptimizer/Services/MemorySnapshotCachePolicy.cs",
+    "src/SpankyhoOptimizer/Services/ThemesCacheLifetimePolicy.cs",
+    "src/SpankyhoOptimizer/Services/AiSystemSmoothnessGuardService.cs",
+    "src/SpankyhoOptimizer/Services/OverviewTemperatureReadingPolicy.cs",
+    "devtools/probe-observation-policies-native.ps1",
     "CHANGELOG.md",
     "WORK_PROGRESS.md",
     "NEXT_CHAT_HANDOFF.md",
     "RESUME.md"
   ],
   "evidence": [
-    ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
-    ".ai-state\\release-17.116.0.log",
+    ".ai-state\\BUILD_CHECKPOINT.json",
+    "devtools/probe-observation-policies-native.ps1",
+    "cargo clippy --lib -- -D warnings",
     "CoreTests 116/116",
-    "QualityTests 43/43",
-    "Installed EXE/RuntimeHost 17.116.0.0",
-    "HKLM SpankyhoOptimizer 17.116.0",
-    "Installer SHA256 C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1"
+    "QualityTests 43/43"
   ],
   "latestRelease": {
     "version": "17.116.0",
@@ -51,14 +51,13 @@
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
     "sha256": "C87A06FCE89AF89D6C26A48E60F7ACDC7943E32B2B16C76265F1B148C2C9B9B1",
     "payloadVerified": true,
-    "installedVersion": "17.116.0.0",
+    "installedVersion": "17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852",
     "validationReport": null,
     "releaseLog": ".ai-state\\release-17.116.0.log",
     "source": "verified-live-state-after-install"
   },
   "warnings": [
-    "Source 17.117.0 differs from verified/installed 17.116.0; automatic bump is not a new build.",
-    "CURRENT_STATE.md is a build-time snapshot and may still show the pre-install version.",
-    "Ignored historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
+    "Source version differs from released version; an automatic next-version bump is not a new verified build.",
+    "Verify active versions with get-live-project-state.ps1 -AsJson before any status claim."
   ]
 }
