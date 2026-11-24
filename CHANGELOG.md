@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.113.0
+
+- Výběr GPU telemetrie z čidel LibreHardwareMonitor je nyní v Rust NativeCore
+  (`gpu_telemetry.rs`) za stateful ABI `0x000D4700`, crate `13.31.0`. Jádro
+  vybírá teplotu GPU a procentuální zátěž; WinUI vzhled, XAML a hardwarové I/O
+  zůstávají beze změny.
+- Zachována je přesná pravidla managed implementace: priorita `GPU Core` →
+  `Hot Spot` → nejteplejší senzor, zátěž `GPU Core`/`Core`/`D3D 3D` → maximum,
+  první vítěz při shodě, fallback jména GPU, hranice rozsahů, embedded NUL,
+  osamocené UTF-16 surrogáty a `Math.Round` s ties-to-even. Snapshot má 56 B.
+- Differential probe `devtools/probe-gpu-telemetry-native.ps1` porovnala
+  4 096 scénářů a 131 072 addů nad skutečným managed reducerem i produkční DLL:
+  0 rozdílů. Benchmark použil reálný pas 24 senzorů NVIDIA RTX 3060 Ti.
+- Port je architekturní, ne slib rychlosti. Sonda naměřila 2,326 ms managed
+  proti 4,972 ms native a 345 664 proti 528 064 alokovaných B; žádné zrychlení
+  se netvrdí. Primárním cílem je přesun rozhodovací logiky do jediného jádra.
+- Při selhání native sample se fail-closed nezveřejní částečný managed/native
+  mix. Se starší nebo chybějící knihovnou zůstává funkční managed fallback.
+  Žádné nové diagnostické UI; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.112.0
 
 - `AiProcessCpuEvidencePolicy` je nyní v Rust NativeCore (`ai_process_cpu.rs`)

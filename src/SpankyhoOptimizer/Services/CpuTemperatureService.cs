@@ -135,14 +135,14 @@ public static class CpuTemperatureService
             try
             {
                 EnsureComputer();
-                var selection = new GpuTelemetrySelectionReducer();
+                using var selection = new GpuTelemetrySelectionReducer();
                 string? firstGpuName = null;
                 foreach (IHardware hardware in _computer!.Hardware)
                 {
                     if (!IsGpuHardware(hardware)) continue;
                     firstGpuName ??= hardware.Name;
                     UpdateTree(hardware);
-                    CollectGpuSensorSelections(hardware, ref selection);
+                    CollectGpuSensorSelections(hardware, selection);
                 }
 
                 return selection.Build(firstGpuName);
@@ -198,7 +198,7 @@ public static class CpuTemperatureService
     // once in the original provider order, retaining only the priority
     // winners; the CPU/fan telemetry collector remains unchanged.
     private static void CollectGpuSensorSelections(
-        IHardware hardware, ref GpuTelemetrySelectionReducer selection)
+        IHardware hardware, GpuTelemetrySelectionReducer selection)
     {
         string hardwareName = hardware.Name;
         foreach (ISensor sensor in hardware.Sensors)
@@ -213,7 +213,7 @@ public static class CpuTemperatureService
                 selection.Add(hardwareName, sensor.Name, kind, value.Value);
         }
         foreach (IHardware sub in hardware.SubHardware)
-            CollectGpuSensorSelections(sub, ref selection);
+            CollectGpuSensorSelections(sub, selection);
     }
 
     private static void CollectCpuSensorSelections(

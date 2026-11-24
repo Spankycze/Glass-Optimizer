@@ -1,48 +1,41 @@
-## 17.113.0 - 24. 11. 2026, Dávka 110 (vydáno 17.112.0): process CPU evidence policy nativně
+## 17.113.0 - 24. 11. 2026, Dávka 111: GPU telemetry reducer nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:04:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 17:34:
   Source `17.113.0`, VerifiedRelease `17.112.0`, Installed `17.112.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 110 je hotová, změřeno, vydaná a nainstalovaná. Obsahový commit
-  `364874e`; strict brána `RELEASE_OK total=136,18s`. Instalátor SHA
-  `0384B9686FD0439F8E5D9E9E312BF3A2F2C26EE9A156C451A04CC40B40B06530`;
-  na desktopu je právě jeden Compact installer.
-- Silent instalace přes UAC skončila exit 0. EXE i RuntimeHost
-  `17.112.0.0`, HKLM `SpankyhoOptimizer` `17.112.0`. DLL
-  `B5072239EB4B92933866016FE50762962D29556BFFF7759B360B6B76C16BA608`,
-  824 832 B; zdrojová i nainstalovaná DLL mají stejný hash.
-- CoreTests 116/116; QualityTests 43/43. Po automatickém bumpu Source je první
-  řádek tohoto souboru nastavený na `17.113.0`; Quality test ho čte, ne CHANGELOG.
+- Dávka 111 je implementovaná a připravená k strict release. Obsahový commit
+  zatím nevznikl; nová zdrojová DLL má SHA
+  `A07C47A2AC98A54660BA1060DE4FEFCA02B460D9B8AAD306C504E3273930F5D4`,
+  829 440 B.
 
-### Co dávka 110 změnila
+### Co dávka 111 změnila
 
-- Nový `native/Spanky.NativeCore/src/ai_process_cpu.rs` obsahuje porovnatelnost
-  CPU counter, reprezentativní pokrytí, pokrytí foregroundu a výpočet procent.
-  ABI `0x000D4600`, crate `13.30.0`.
-- `AiProcessCpuEvidencePolicy` je native-first s funkčním managed fallbackem.
-  Platný native `false`/`null` zůstává verdiktem a nespouští fallback.
-- Zachovány `TimeSpan` ticks, tolerance counteru, instances gate, nullable
-  výsledek, clamp a `.NET Math.Round` ties-to-even.
-- `devtools/probe-ai-process-cpu-evidence-native.ps1` srovnává skutečný
-  managed policy i C# FFI: 5 860 counter, 7 624 coverage a 22 096 percent
-  případů, 0 rozdílů; reálný snapshot 330 procesů, šest percentních callů.
-- Benchmark 46 262 ms managed vs 73 877 ms native; alokace 64 vs 64 B.
+- Nový `native/Spanky.NativeCore/src/gpu_telemetry.rs` vybírá teplotu a zátěž
+  GPU. ABI `0x000D4700`, crate `13.31.0`; snapshot 56 B.
+- Priorita teploty `GPU Core` → `Hot Spot` → maximum; zátěž
+  `GPU Core`/`Core`/`D3D 3D` → maximum. První vítěz, fallback jména GPU,
+  rozsahy, embedded NUL, surrogáty a `Math.Round` ties-to-even zůstaly.
+- `GpuTelemetrySelectionReducer` je native-first s funkčním managed fallbackem.
+  Selhání native sample vyhodí výjimku, aby nevznikl částečný mix.
+- Probe nad skutečným reducerem i FFI: 4 096 scénářů, 131 072 addů, 0 rozdílů;
+  reálný pas 24 senzorů RTX 3060 Ti.
+- Benchmark 2 326 ms managed vs 4 972 ms native; alokace 345 664 vs 528 064 B.
   Port je architekturní, žádné zrychlení se netvrdí.
-- `rustfmt`, `cargo clippy --all-targets -- -D warnings`, release build,
-  CoreTests 116/116, QualityTests 43/43 a strict release gate prošly.
+- `cargo check`, `cargo clippy --all-targets -- -D warnings`, Release build
+  aplikace, CoreTests 116/116 a QualityTests 43/43 prošly. XAML, `MainWindow*`,
+  hardwarové I/O a vzhled se neměnily.
 
 ### Další kroky
 
-1. GPU telemetry reducer zůstává samostatným měřeným kandidátem.
-2. Čtení přes proces bylo uzavřeno dávkou 107; zbývající nástroje jsou
-   fallback, mutace nebo produkt. Debloater zůstává poslední.
+1. Scopový content commit včetně DLL; strict release `17.113.0` pod `pwsh` 7.
+2. SHA-ověřený Compact `--silent-install` přes UAC, kontrola EXE/HOST/DLL/HKLM.
+3. Po bumpu Source na `17.114.0` opravit heading, handoff a RESUME; 116 + 43;
+   record commit. Debloater zůstává poslední.
 
 ### Neměnit
 
-- XAML a veškerý `MainWindow*` code-behind = vzhled; žádné UI redesign ani
-  nové diagnostické bloky.
 - Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
   `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
   popisu i čtyři `call :ensure` guard skriptu. Živý power plán nedlábit.
