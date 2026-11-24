@@ -2,60 +2,62 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.103.0`, VerifiedRelease `17.102.0`, Installed `17.102.0.0` – tři
+- Source `17.104.0`, VerifiedRelease `17.103.0`, Installed `17.103.0.0` – tři
   různé skutečnosti, neodvozuj instalovanou verzi ze zdroje.
-- Dávka 100 vydána jako 17.102.0: obsahový commit `8e1f680`, brána
-  `RELEASE_OK total=134,87s` (`RELEASE_END_TO_END 198,58s`,
-  `VERSION_BUMP_OK 17.102.0 -> 17.103.0`), CoreTests 24 v bráně + 92 cíleně
-  = 116/116, QualityTests 43/43, instalátor SHA
-  `D5C314004E34205B690139CFF02CB4A37F52B291DDEB8D7164A2DC56E3394AA3` /
-  49 275 862 B (souběžně ověřen na Desktopu, DesktopInstallerCount 1).
-  Instalace běžela `--silent-install` přes UAC; pod `-Verb RunAs` není exit kód
-  k dispozici, proto se ověřuje výstupem: EXE `17.102.0.0`, HKLM `17.102.0`,
-  DLL `BAB8719622CC1F0E10D6655E281D67CBFF332B6CD0509E3DC59A3C6E1E84F418` /
-  772 608 B – v adresáři instalace shodná s `NATIVE_BUILD_OK` brány.
-- Crate `13.21.0`, Runtime ABI `0x000D3D00`, `WorkerActionTablesAbi`
-  `0x000D3D00`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 101 vydána jako 17.103.0: obsahový commit `13f2c3a`, brána
+  `RELEASE_OK total=131,83s` (`VERSION_BUMP_OK 17.103.0 -> 17.104.0`),
+  CoreTests 24 v bráně i celých 116/116 cíleně, QualityTests 43/43, instalátor
+  SHA `F8D395B29A15AA311C9FD5514407F5B4C6AF87F84493D786B1363434259B29DD` /
+  46,99 MB (DesktopInstallerCount 1). Instalace `--silent-install` přes UAC,
+  ověřeno výstupem: EXE `17.103.0.0`, HKLM `17.103.0`, DLL
+  `CEFE8019D7A823A6FBCD73A88BA8B898C9AABF6DCC262597866AD3D7CAF87D70` /
+  778 240 B – v adresáři instalace shodná s `NATIVE_BUILD_OK` brány.
+- Crate `13.22.0`, Runtime ABI `0x000D3E00`, `TextGuardRulesAbi` `0x000D3E00`,
+  `RuntimePolicyAbi` `0x000D1900`.
 - Větve `publish/17.2.0-production`, po zápisu dokumentů record commit.
 
-## Co dávka 100 udělala
+## Co dávka 101 udělala
 
-- Tři klasifikační seznamy jsou data v jádře: `PrivilegedActions` (33 akcí jen
-  s právy správce), `HandledActions` (37 akcí, které host dispatchuje) a
-  `CriticalServiceDenylist` + `CriticalServiceFragments` (38 identit + 16
-  podřetězců). Nové `worker_actions.rs` a `critical_service.rs`, každý se čtyřmi
-  testy, a tři exporty; managed pravidla zůstala nedotčená jako fallback za `-1`
-  v `WorkerPrivilegePolicy.RequiresElevation`, `WorkerHostService.IsHandledAction`
-  a `AiSystemResourceManagerService.IsCriticalService`.
-- Parita nad korporusem jmen: 583 verdiktů zodpovězených jádrem
-  (ELEVATION 189 / HANDLED 226 / CRITICAL 168), 0 rozdílů, 6 odmítnutí. Aba se
-  obousměrně porovnala s produkcí (33/37/38/16, 0 rozdílů) a 33/33
-  privilegovaných akcí je zároveň dispatchovaných.
-  Sonda `devtools/probe-worker-actions-native.ps1`.
-- Poučení z měření (koriguje domněnku návrhu): `OrdinalIgnoreCase` nad U+007F
-  neskládá aritmeticky a na tomto runtime **nesloží** `ſ`→`S` ani `ı`→`I`
-  (`ascii_fold_would_mislead=0`). Skutečné rozlišení je ve dvou větvích
-  `IsCriticalService`: větev s `ToLowerInvariant` rozloží U+212A na ASCII `k` a
-  jméno `DIS`+U+212A je pro ni `disk` čili kritické, kdežto ignore-case větev ho
-  jako kritické nevidí (`managed_branches_disagree=1`). Jádro si mezi větvemi
-  nevybírá, proto odpovídá jen čistě ASCII.
-- Další hazardy prokázané: text s vnitřní nulou předměstí zamítne 4/4 a syrový
-  export by u 2 usekl jméno na `sfc` / `service-set` (stráž je účelná); null
-  pointer je `-1` u všech tří dotazů; čtecí strop 1 048 575 platí přesně na
-  hranici a jméno za stropem stále dostane managed verdikt.
-- Není to zrychlení: 382 lookupů managed 0,027 ms proti jádru 2,105 ms
-  (~5,5 µs na dotaz), port rozhodnutí přesunul, nezrychlil.
-- Dávka 99 (17.101.0, `5feb0a7`): rozhodovací tabulka Default Guardu v jádře,
-  4 356 verdiktů, 0 rozdílů.
-- Vzhled ani UI se nezměnily.
+- Šest strážných textových pravidel odpovídá jádro, protože jde o fail-closed
+  hranici před rozbalením, zásahem nebo stažením: členové archivu a typy
+  položek (`ArchiveSafetyService`), jméno služby pro pozastavení
+  (`GTweakPortCatalog`), cesta naplánovaného úkolu (`TaskSchedulerService`),
+  oficiální prefix installeru (`AppUpdateService`), 40místý commit
+  (`WinUtilServicePolicy`). Nové `entry_guard.rs`, `name_rules.rs`,
+  `release_guard.rs` (dohromady 15 testů) a šest exportů; managed pravidla
+  zůstala nedotčená jako fallback za `-1`.
+- Parita 439 verdiktů nad šesti korporusem, 0 rozdílů: jádro zodpovědělo 403,
+  36 odmítnuto, 93 přijato / 346 zamítnuto. Korpus členů archivu obsahuje i
+  řádky produkčního `RunArchiveEntrySmoke`. Sonda
+  `devtools/probe-guards-native.ps1`.
+- Kde zůstává managed a proč: `IsNullOrWhiteSpace`, `IsPathRooted` a
+  `Split('.')[0]` nad cestou jsou gramatika .NET runtime (naměřeno:
+  `C:relative\x` i `C:` kořenové, `a:bat` ne) – její přepis by portoval
+  runtime, ne pravidlo aplikace. Meze 0 a 20 000 řádků a text výjimky
+  pojmenovávající segment zůstaly v managed preludu, proto se zamítnutý člen
+  projde segmenty ještě jednou a přijatý ne.
+- Poučení z měření: `OrdinalIgnoreCase` nesloží žádnou jednotku ≥ U+0080 na
+  ASCII znak – ověřeno sweepem 63 360 jednotek BMP proti 95 ASCII jehlám,
+  `ascii_fold_would_mislead=0`; proto `entry_guard` nad U+0080 mlčí (kromě
+  tří superscriptů, které pravidlo samo jmenuje) a `release_guard` odpoví
+  `false` bez tabulky. Mimo BMP rozhoduje délka. Null pointer `-1`, vnitřní
+  nula facade odmítne 6/6, čtecí strop 1 048 575 platí přesně na hranici.
+- Není to zrychlení: verdikt 0,01–0,30 µs managed proti 0,11–0,47 µs primému
+  exportu, poměr 0,09×–1,60×; produkční cesta sondou nese i reflexní dispatch.
+- Korekce plánování: handoff předchozí relace uváděl cíl „`GTweakLocalScriptService`
+  sken `https?://…` a JSON“ – soubor nic takového neobsahuje; regex žije v
+  `GTweakToolsetService` nad staženým HTML, což je HTTP produktová cesta.
+  Než dávku naskopíš, inventurou ověř, že soubor to pravidlo skutečně má.
+- Dávka 100 (17.102.0, `8e1f680`): klasifikační seznamy v jádře, 583 verdiktů,
+  0 rozdílů. Vzhled ani UI se nezměnily.
 
 ## Další krok
 
-1. Dávka 101: čti text, který ještě v Rustu není – `GTweakLocalScriptService`
-   sken `https?://…` a JSON/admise deníky. Podmínkou je vlastný strict JSON
-   reader (crate `serde_json` nemá), čtenář je znovu použitelný; publikuje se
-   pokrytí, ne čas.
-2. Zákon portu (dávky 92/93/94/98/99/100): textové pravidlo nad stringem, který
+1. Dávka 102: inventura zbylých managed bezpečnostních pravidel nad textem,
+   který už volající drží (`SanitizeFileName`, `LooksLikeDirectDownload`,
+   ověřování argumentů privilegovaného spouštěče) – portuj jen ty, které musí
+   být fail-closed; u každého nejdřív změř, že na to soubor opravdu má.
+2. Zákon portu (dávky 92/93/94/98-101): textové pravidlo nad stringem, který
    už volající drží, se neportuje pro čas – portable je to, co odstraní
    spuštění procesu, nebo to, co musí být na hranici fail-closed.
 3. Na rozhodovací/mutační straně: zbývající nástroje jsou produkt nebo
@@ -63,9 +65,9 @@
    `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
 4. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-5. Pokrytí (dotaz „co není v Rustu“, přeříkáno po davce 100): C# 162 992 ř.,
-   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 257; Rust 29 014 ř. a 362
-   `#[no_mangle]` exportů (359 + 3 nové, žádné duplikované jméno).
+5. Pokrytí (dotaz „co není v Rustu“, přeříkáno po davce 101): C# 163 067 ř.,
+   `MainWindow*.cs` 46 969 = vzhled, `Services/` 108 332; Rust 29 718 ř. a 368
+   `#[no_mangle]` exportů (362 + 6 nových, žádné duplikované jméno).
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →
@@ -91,5 +93,8 @@ Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 - `SourceArchitectureTests` váže řádek 1 WORK_PROGRESS na `SpankyVersion` po
   bumpu, blok CHANGELOG před bránou ( jinak exit 73) a existenci
   `--repair-worker-ipc-smoke`.
+- Sonda pod `Add-Type`: `DllImport` cíl musí být double-quoted C# literál
+  (single quotes = CS1012), escape cesty `\\`; Rust-style zápis `\\u{00B9}` v C#
+  source nefunguje, piš `\\u00B9`.
 - Projektová auto-memory adresář je v této relaci zakázaný – trvalá poučení
   jdi do Obsidian poznámky (nejprve číst, slučit, nepřepisovat cizí řádky).

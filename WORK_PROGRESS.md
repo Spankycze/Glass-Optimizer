@@ -1,42 +1,45 @@
-## 17.103.0 - 24. 11. 2026, Dávka 100 (vydáno jako 17.102.0): Klasifikace akcí a strážných seznamů odpovídá z jádra
+## 17.104.0 - 24. 11. 2026, Dávka 101 (vydáno jako 17.103.0): Šest strážných textových pravidel odpovídá jádro
 
-- Tři seznamy rozhodují o bezpečnosti: `PrivilegedActions` (která akce jen s
-  právy správce), `HandledActions` (kterou host vůbec dispatchuje) a
-  `CriticalServiceDenylist` + `CriticalServiceFragments` (které službě se
-  nesahovat). Nově `worker_actions.rs` (33 + 37) a `critical_service.rs`
-  (38 + 16) se třemi exporty; `-1` nechává odpovědět nedotčená managed pravidla.
-  Crate `13.21.0`, ABI `0x000D3D00`.
-- Parita nad korporusem jmen: 583 verdiktů zodpovězených jádrem
-  (ELEVATION 189, HANDLED 226, CRITICAL 168), 0 rozdílů; kopie tabulek se
-  obousměrně porovnala s produkcí (33/37/38/16, 0 rozdílů) a všech 33
-  privilegovaných akcí je zároveň dispatchovaných. Jádro odpovědělo a 6× odmítlo,
-  fallback je tedy změřený, ne jen zachovaný.
-- Hranice se dokládají: text s vnitřní nulou předměstí odmítne 4/4 a syrový
-  export by u 2 z nich přečetl useknuté jméno (= stráž je účelná), null pointer
-  je `-1`, čtecí strop 1 048 575 platí přesně na hranici a obří jméno za ní
-  stále dostane managed verdikt.
-- ASCII brána je opravená podle měření, ne podle domněnky: `OrdinalIgnoreCase`
-  nesloží `ſ`/`ı` na ASCII (`ascii_fold_would_mislead=0`), ale
-  `IsCriticalService` nad U+007F volí větev s `ToLowerInvariant`, která
-  U+212A rozloží na `k` a řekne „kritická“, kdežto ignore-case větev řekne
-  opak (`managed_branches_disagree=1`). Proto jádro nad U+007F mlčí.
-- Poctivé měření: 382 lookupů managed 0,027 ms proti jádru 2,105 ms
-  (~5,5 µs na dotaz) – tenhle port cestu NEurychluje, přesunul rozhodnutí do
-  jádra. Dopad na produkci ~1 ms na stovky kontrol v pasu řádově stovek ms.
-- Redundance: `!IsNullOrWhiteSpace(action)` v `RequiresElevation` nemůže změnit
-  verdikt (7 formulací shodně nepravda, 5 už zodpovídá jádro, 2 odmítne).
-- Vydáno: commit `8e1f680`, brána `RELEASE_OK total=134,87s`, instalátor SHA
-  `D5C314004E34205B690139CFF02CB4A37F52B291DDEB8D7164A2DC56E3394AA3`,
-  EXE `17.102.0.0` / HKLM `17.102.0`, DLL
-  `BAB8719622CC1F0E10D6655E281D67CBFF332B6CD0509E3DC59A3C6E1E84F418` /
-  772 608 B (v adresáři instalace shodná s `NATIVE_BUILD_OK`), 116+43.
-  `devtools/probe-worker-actions-native.ps1` je sonda na tento stav. Vzhled ani
-  UI se nezměnily.
+- Fail-closed hranice před rozbalením, zásahem nebo stažením: členové archivu
+  a typy položek, jméno služby pro pozastavení, cesta naplánovaného úkolu,
+  oficiální prefix installeru, 40místý commit. `entry_guard.rs`,
+  `name_rules.rs`, `release_guard.rs`, šest exportů, crate `13.22.0`,
+  ABI `0x000D3E00`.
+- Parita 439 verdiktů nad šesti korporusem (ENTRY 339 = matice 52 jmen × 6
+  předpon + řádky produkčního `RunArchiveEntrySmoke`), 0 rozdílů; jádro
+  zodpovědělo 403, 36 odmítnuto, 93 přijato / 346 zamítnuto.
+- Hranice měřeny: null pointer `-1`, vnitřní nula odmítnuta 6/6, čtecí strop
+  1 048 575 odpoví a za ním už ne, BMP sweep 63 360 jednotek × 95 ASCII jehel
+  `ascii_fold_would_mislead=0` (svědčí pro to, že nad U+0080 může jádro
+  odpovědět `false` bez tabulky), astral liší délkou.
+- Kde zůstává managed, má důvod: `IsNullOrWhiteSpace` / `IsPathRooted` /
+  `Split('.')[0]` jsou gramatika .NET runtime (naměřeno: `C:relative\x` i `C:`
+  kořenové, `a:bat` ne) a výjimka archivu pojmenovává segment - odmítnutý člen
+  proto ještě projde segmenty v managed kódu, přijatý ne.
+- Poctivé měření: verdikt 0,01-0,30 µs managed proti 0,11-0,47 µs primému
+  exportu, poměr 0,09x-1,60x => pokrytí, žádná řádová výhra.
+- Oprava plánování: handoff uváděl `GTweakLocalScriptService` se skenem
+  `https?://` - soubor ho neobsahuje (regex je v `GTweakToolsetService` nad
+  staženým HTML, tedy HTTP produktová cesta, ne portní kandidát).
+- Vydáno: commit `13f2c3a`, brána `RELEASE_OK total=131,83s`, instalátor SHA
+  `F8D395B29A15AA311C9FD5514407F5B4C6AF87F84493D786B1363434259B29DD`,
+  EXE `17.103.0.0` / HKLM `17.103.0`, DLL
+  `CEFE8019D7A823A6FBCD73A88BA8B898C9AABF6DCC262597866AD3D7CAF87D70` /
+  778 240 B (v adresáři instalace shodná s `NATIVE_BUILD_OK`), 24+43 v bráně.
+  Sonda `devtools/probe-guards-native.ps1`. Vzhled ani UI se nezměnily.
 
-## Dávky 72-99 (17.76.0-17.101.0) – zkráceně
+
+## Dávky 72-100 (17.76.0-17.102.0) – zkráceně
 
 Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Memory.
 
+- 100 / 17.102.0 (`8e1f680`): klasifikační seznamy jsou data v jádře
+  (`worker_actions.rs` 33 + 37, `critical_service.rs` 38 + 16) – parita 583
+  verdiktů s 0 rozdíly, 6 odmítnutí, tabulky porovnané obousměrně s produkcí.
+  Nástraha: `IsCriticalService` nad U+007F volí větev s `ToLowerInvariant`,
+  která rozloží U+212A jinak než ignore-case větev – proto jádro nad U+007F
+  mlčí. 5,5 µs na dotaz = pokrytí, ne zrychlení. Crate 13.21.0, ABI
+  `0x000D3D00`.
 - 99 / 17.101.0: rozhodovací tabulka Default Guardu je data v jádře
   (`default_guard.rs`, 11 pravidel × 8 skupin, čtyři exporty) – parita nad
   maticí 4 356 verdiktů s 0 rozdíly, 624 verdiktů jádra a 5 odmítnutí.
@@ -83,27 +86,29 @@ Detaily, čítače a nástrahy jsou v CHANGELOGu a ve sdílené poznámce AI Mem
 
 ## Still open
 
-- Co z textu zbývá: `GTweakLocalScriptService` sken `https?://…` a JSON/admise
-  deníky – tam je povinný předpoklad ruční strict JSON reader, crate
-  `serde_json` nemá. Zákon z dávek 93, 98 a 99: portuje se jen launch procesu
-  nahradit, nebo fail-closed hranice; zrychlení textového pravidla není důvod.
 - „Proces na položku" zbývá už jen `defrag /A` (zamítnuto měřením: na 26300
   chybí `defragapi.dll`). Inventura 175 launchů je jinak fallbacky a mutacemi;
   read strana workeru je proměřená a uzavřená.
 - Zbylé nástroje jsou produkt nebo brána: `winget` (struktura jen v COM API),
   `dism`/`sfc`/`takeown`/`icacls`/`fsutil`/`netsh` servicing,
-  `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` guard před extrakcí
-  ovladačů, `whoami /groups` ověření tokenu, `GTweakLocalScriptService`
-  spouští skripty uživatele. U privilegovaných startů i u Default Guardu už
-  rozhoduje jádro, samo spuštění a zápis zůstávají. Registry mutace zůstávají
-  na trvanlivém zápisu.
+  `pnputil`/`bcdedit` privilegovaný zásah, `tar -tf` samo, `whoami /groups`
+  ověření tokenu, `GTweakLocalScriptService` spouští skripty uživatele.
+  U privilegovaných startů, Default Guardu, klasifikačních seznamů i šesti
+  strážných textových pravidel už rozhoduje jádro; samo spuštění a zápis
+  zůstávají. Registry mutace zůstávají na trvanlivém zápisu.
+- Další krok: inventura zbylých managed bezpečnostních pravidel nad textem,
+  který volající už drží (`SanitizeFileName`, `LooksLikeDirectDownload`,
+  ověřování argumentů privilegovaného spouštěče). Zákon z dávek 93, 98-101:
+  portuje se jen launch procesu nahradit nebo fail-closed hranice;
+  `Uri`/path gramatika a HTTP produktová cesta (`GTweakToolsetService` sken
+  staženého HTML) zůstávají managed.
 - IPv4 zápis MTU funguje; skutečná změna hodnoty na živém rozhraní s rollbackem
   spuštěná nebyla (důkaz je idempotentní zápis).
 - Debloater zůstává na deployment API a je poslední; reálný čas otevření
   a vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-- Pokrytí (ne rychlost), přeříkáno po davce 100: C# 162 992 ř. (`src/**/*.cs`
+- Pokrytí (ne rychlost), přeříkáno po davce 101: C# 163 067 ř. (`src/**/*.cs`
   bez `obj`/`bin`), z toho `MainWindow*.cs` 46 969 = vzhled a `Services/`
-  108 257; Rust 29 014 ř. (`native/**/src/*.rs` bez `target`) a 362
-  `#[no_mangle]` exportů (359 z davky 99 + 3 nové, žádné duplikované jméno).
-- Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91×,
+  108 332; Rust 29 718 ř. (`native/**/src/*.rs` bez `target`) a 368
+  `#[no_mangle]` exportů (362 z davky 100 + 6 nových, žádné duplikované jméno).
+- Předexistující, cizí, nezasahoval jsem: „Invalid AI app OWNER journal" 91x,
   `CrashDumpService` bez retenčního okna. Žádná nová diagnostická UI.
