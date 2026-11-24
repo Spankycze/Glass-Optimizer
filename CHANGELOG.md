@@ -1,5 +1,46 @@
 # Changelog
 
+## 17.105.0
+
+- Tři tabulky tierů, nad kterými rozhoduje zásah, odpovídá jádro: předpony cest
+  naplánovaných úloh (`TaskSafetyService`, 7 kritických + 7 podmíněných), jména
+  služeb (`ServiceSafetyService`, 25 kritických + 20 podmíněných) i přípona
+  instance jednoho uživatele (`CDPUserSvc_f4a2`), a sekce, do kterých si
+  automatický ladící engine nesáhne (`AiAutomaticMutationGuard`, 4 sekce + skupina
+  Explorer + předpona `ai.`). Důvod je zákon z dávek 93 a 98-102: omyl ve
+  svolující straně vypne servicing úlohu, zastaví kritickou službu nebo pustí
+  engine do teritoria vyhrazeného člověku, takže hranice musí být fail-closed -
+  ne že by port něco zrychlil. Nově `safety_tiers.rs` se čtyřmi dotazy:
+  `spanky_task_path_safety_level`, `spanky_service_name_safety_level`,
+  `spanky_ai_tweak_section_is_manual`, `spanky_ai_tweak_id_is_owned`. Odpovědí
+  je jedna ze tří úrovní a čísla jsou shodná s `TaskSafetyLevel` i
+  `ServiceSafetyLevel`, volající proto jen přetypuje; `-1` zůstává „žádný
+  verdikt". ABI `0x000D4000`, crate 13.24.0.
+- Jádro tady poprvé nad U+007F neodmítá, ale odpovídá. Stoji to na změření, ne
+  na domněnce: všechny položky tabulek jsou ASCII a `OrdinalIgnoreCase`
+  nesloží žádnou jednotku ≥ U+0080 na ASCII jehlu - sweep 65 408 BMP jednotek
+  proti 26 jehlám vlastních tabulek dal `ascii_fold_would_mislead=0`. Přesně
+  jedna jednotka se invariantním velkým písmenem shoduje s ASCII (`017F->S`,
+  long s), a právě proto okénko, se kterým se porovnává, musí být celé ASCII.
+- Parita 540 verdiktů ve čtyřech korpusích, 0 rozdílů oproti pravidlům přesně tak,
+  jak stála před portem: 159 cest úloh (67 kritických / 65 podmíněných / 27
+  volných), 172 jmen služeb (78 / 69 / 25), 94 dvojic sekce × skupina (62
+  chráněných / 32 volných) a 15 identifikátorů (3 / 12); 498 verdiktů vzalo
+  jádro, 7 padlo na čtecí strop. Diff samotných tabulek: 65 položek přijalo
+  jádro všech 65 a z 3 476 jednonáhradkových mutací nepřijalo ani jednu
+  (`jadro_prijal_mutaci=0`, `rozdilu_core_vs_produkcni_tabulka=0`). Hranice:
+  null pointer `-1`, vnitřní nula odmítnuta 4/4 a produkce zůstala stejná 4/4,
+  na čtecí hranici 1 048 575 odpověď přišla, o znak výš už ne. Sonda
+  `devtools/probe-safety-tiers-native.ps1`.
+- Co zůstává záměrně managed: české důvody přiřazené k tieru, brána
+  `build >= 26100` a samotné rozbalení `TweakDefinition` - to vše není
+  textové pravidlo. Neportují se ani čištění jmen souborů přes
+  `Path.GetInvalidFileNameChars()` a `LooksLikeDirectDownload`, které pracují
+  nad `Uri`; obojí je gramatika runtime, ne tabulka, a port by ji jen napodoboval.
+- Měřeno, aby zůstal popis poctivý, ne jako přínos: jedno zavolání jádrem 1,84 µs
+  proti 0,83 µs managed řetězci, tedy jádro je pomalejší a port nic nezrychluje -
+  přináší pokrytí a jedinou fail-closed hranici místo pěti kopií tabulek.
+
 ## 17.104.0
 
 - Tři tabulky jmen, nad kterými rozhoduje mazání, odpovídá jádro: chráněné

@@ -38,6 +38,7 @@ mod nvml;
 mod power_alias;
 mod privileged_gate;
 mod protected_names;
+mod safety_tiers;
 mod recommended;
 mod reg_values;
 mod release_guard;
@@ -1328,7 +1329,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3F00
+    0x000D4000
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7784,6 +7785,73 @@ pub unsafe extern "C" fn spanky_legacy_root_name_is_recognized(name: *const u16)
         return -1;
     };
     verdict(protected_names::legacy_root_name_is_recognized(&name))
+}
+
+/// Answers `TaskSafetyService.Classify` as the tier the caller casts to its
+/// enum: `2` for a task that must stay enabled, `1` for maintenance the user
+/// may stop only by replacing it, `0` for everything else, `-1` only when the
+/// text could not be read. The reason strings that go with a tier are the
+/// caller's, and a non-ASCII path is answered rather than declined because no
+/// ASCII prefix matches it in either engine.
+///
+/// # Safety
+/// `path` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_task_path_safety_level(path: *const u16) -> i32 {
+    let Some(path) = read_bounded_utf16_units(path, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    safety_tiers::task_path_level(&path)
+}
+
+/// Answers `ServiceSafetyService.Classify`, suffix rule included: `2` for a
+/// service whose stop takes down the session, `1` for one tied to a feature or
+/// to hardware, `0` for a name neither table holds, `-1` only for unreadable
+/// text. A per-user instance name is graded by its base name here exactly as
+/// the managed rule strips it first.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_service_name_safety_level(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    safety_tiers::service_name_level(&name)
+}
+
+/// Answers `AiAutomaticMutationGuard.IsProtectedManualSection`: `1` when the
+/// section is one of the four the user reserved or the group names Explorer,
+/// `0` for any other text, `-1` for text that could not be read. Whether the
+/// tweak is tuner-owned at all is the other half of the caller's rule.
+///
+/// # Safety
+/// `section` and `group` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_ai_tweak_section_is_manual(
+    section: *const u16,
+    group: *const u16,
+) -> i32 {
+    let Some(section) = read_bounded_utf16_units(section, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    let Some(group) = read_bounded_utf16_units(group, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(safety_tiers::section_is_manual_only(&section, &group))
+}
+
+/// Answers `AiAutomaticMutationGuard.IsAiOwnedMutation`: `1` for an id the
+/// automatic tuner owns, `0` for any other id, `-1` for unreadable text.
+///
+/// # Safety
+/// `id` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_ai_tweak_id_is_owned(id: *const u16) -> i32 {
+    let Some(id) = read_bounded_utf16_units(id, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(safety_tiers::id_is_ai_owned(&id))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the

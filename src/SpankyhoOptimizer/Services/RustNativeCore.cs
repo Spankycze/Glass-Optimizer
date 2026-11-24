@@ -607,6 +607,18 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_legacy_root_name_is_recognized(string name);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_task_path_safety_level(string path);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_service_name_safety_level(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_ai_tweak_section_is_manual(string section, string group);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_ai_tweak_id_is_owned(string id);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6680,6 +6692,64 @@ public static partial class RustNativeCore
 
     internal static bool TryReadLegacyRootNameIsRecognized(string? name, out bool recognized)
         => ReadToolVerdict(ProtectedNamesAbi, name, spanky_legacy_root_name_is_recognized, out recognized);
+
+    // Three tier tables stand in front of a switch-off: the task path prefixes
+    // that must stay enabled, the service names that are critical or tied to a
+    // feature, and the sections the automatic tuner may only read. The core
+    // answers these instead of declining non-ASCII text because every entry is
+    // ASCII and no managed ignore-case comparer folds a unit at or above U+0080
+    // onto an ASCII one - so above that limit both engines find no match, and
+    // the probe sweeps the units of these tables to show it. The Czech reason
+    // that goes with a tier stays with the caller.
+    private const uint SafetyTiersAbi = 0x000D4000;
+
+    internal static bool TryReadTaskPathSafetyLevel(string? path, out int level)
+        => ReadToolTier(SafetyTiersAbi, path, spanky_task_path_safety_level, out level);
+
+    internal static bool TryReadServiceNameSafetyLevel(string? name, out int level)
+        => ReadToolTier(SafetyTiersAbi, name, spanky_service_name_safety_level, out level);
+
+    internal static bool TryReadAiTweakSectionIsManual(string? section, string? group, out bool manual)
+    {
+        manual = false;
+        if (!IsAvailable || Version < SafetyTiersAbi
+            || section is null || group is null
+            || section.Contains('\0') || group.Contains('\0'))
+            return false;
+        try
+        {
+            int verdict = spanky_ai_tweak_section_is_manual(section, group);
+            if (verdict < 0) return false;
+            manual = verdict != 0;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryReadAiTweakIdIsOwned(string? id, out bool owned)
+        => ReadToolVerdict(SafetyTiersAbi, id, spanky_ai_tweak_id_is_owned, out owned);
+
+    /// A tier number rather than a yes/no, where `-1` is the absence of a
+    /// verdict and the caller's enum values are the answer.
+    private static bool ReadToolTier(
+        uint requiredVersion, string? text, Func<string, int> ask, out int level)
+    {
+        level = -1;
+        if (!IsAvailable || Version < requiredVersion || text is null || text.Contains('\0'))
+            return false;
+        try
+        {
+            int answer = ask(text);
+            if (answer < 0) return false;
+            level = answer;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
 
     /// One Google Drive file identifier per row, in the order the page links
     /// them - the order the download loop tries them in.

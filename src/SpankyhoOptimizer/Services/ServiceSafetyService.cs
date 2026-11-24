@@ -32,11 +32,25 @@ public static class ServiceSafetyService
 
     public static ServiceSafetyInfo Classify(string name)
     {
+        // The core carries both name tables and the per-user instance suffix
+        // that makes a `CDPUserSvc_f4a2` a known service at all; the sets below
+        // remain the rule for a core that gives no verdict.
+        if (RustNativeCore.TryReadServiceNameSafetyLevel(name, out int level) &&
+            level is >= 0 and <= 2)
+            return Info((ServiceSafetyLevel)level);
+
         string normalized = NormalizeServiceName(name);
         if (Critical.Contains(normalized)) return CriticalInfo;
         if (Conditional.Contains(normalized)) return ConditionalInfo;
         return SafeInfo;
     }
+
+    private static ServiceSafetyInfo Info(ServiceSafetyLevel level) => level switch
+    {
+        ServiceSafetyLevel.Critical => CriticalInfo,
+        ServiceSafetyLevel.Conditional => ConditionalInfo,
+        _ => SafeInfo,
+    };
 
     private static string NormalizeServiceName(string name)
     {
