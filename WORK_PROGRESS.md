@@ -1,13 +1,13 @@
-## 17.123.0 - 24. 11. 2026, Dávka 121: AI maintenance scheduling nativně
+## 17.124.0 - 24. 11. 2026, Dávka 121 uzavřena: AI maintenance scheduling nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:08 +01:
-  Source `17.123.0`, VerifiedRelease `17.122.0`, Installed `17.122.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:17 +01:
+  Source `17.124.0`, VerifiedRelease `17.123.0`, Installed `17.123.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Poslední ověřený desktopový Compact je `17.122.0`, SHA
-  `4D9AACEE900BC7098996F54B4389F3BD5B429C8AAC2CD092AC626A5A5BABB22C`.
-- Zdroj `17.123.0` zatím není vydán ani nasazen.
+- Poslední ověřený Compact na desktopu je `17.123.0`, SHA
+  `29866CA8D49022A34F48D14ABA6CA2BB5BD6461C04310C46155330657D1F145D`.
+- Source `17.124.0` je automatický bump po úspěšném strict release, ne nový build.
 
 ### Co dávka 121 změnila
 
@@ -29,15 +29,21 @@
   40 B vs 40 B. Port je architektonický, žádné zrychlení se netvrdí.
 - `rustfmt`, `cargo check`, Clippy `--lib -- -D warnings`, native build,
   `build-fast.ps1`, CoreTests 116/116 a QualityTests 43/43 prošly.
-- Specializovaní review agenti nebyli dostupní (`sonnet` unavailable);
-  revizi provedl hlavní agent nad skutečným diffem.
+- Content commit `5b747b0`; strict release `17.123.0` má `RELEASE_OK` a
+  checkpoint `outcome=OK`, `builtVersion=17.123.0`, `sourceVersion=17.124.0`.
+- Instalace SHA-ověřeného Compactu vrátila exit `0`; transakce se committed
+  24. 11. 2026 22:14:40 lokálně. EXE/RuntimeHost/Core i HKLM jsou `17.123.0(.0)`.
+- NativeCore má 847 360 B a SHA
+  `B68A838E311FA15A33F79EBA37ABCAECF34125E014C73FF1FE99CDF8F7F0149C`.
+- Aktuální UI state SHA je
+  `3EDE7A5A0AE915E0518CD5B36485754B755873DFF3DD1CBA75F26F27FBECE2FF`,
+  motiv `Dark`; before-hash nebyl zachycen, takže A/B neměnnost se netvrdí.
 
 ### Další kroky
 
-1. Vytvořit scoped content commit.
-2. Před releasem znovu spustit live gate, pak strict release `17.123.0`.
-3. Nainstalovat SHA-ověřený Compact `--silent-install` přes běžné UAC a ověřit
-   EXE/RuntimeHost/Core/NativeCore/HKLM. Potom vytvořit record commit.
+1. Uzavřít release metadata, handoff a record commit; ověřit čistý strom.
+2. Pokračovat dalším čistým managed jádrem bez I/O. Debloater zůstává poslední;
+   DNS a bufferblot zůstávají mimo cyklus.
 
 ### Neměnit
 

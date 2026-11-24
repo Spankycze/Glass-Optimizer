@@ -2,17 +2,17 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:08 +01:
-  Source `17.123.0`, VerifiedRelease `17.122.0`, Installed `17.122.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 22:17 +01:
+  Source `17.124.0`, VerifiedRelease `17.123.0`, Installed `17.123.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Poslední ověřený Compact na desktopu je `17.122.0`, SHA
-  `4D9AACEE900BC7098996F54B4389F3BD5B429C8AAC2CD092AC626A5A5BABB22C`.
-- Zdroj `17.123.0` zatím není vydán ani nasazen.
-- První řádek WORK_PROGRESS je `17.123.0`; Quality test ho čte, ne CHANGELOG.
+- Poslední ověřený Compact na desktopu je `17.123.0`, SHA
+  `29866CA8D49022A34F48D14ABA6CA2BB5BD6461C04310C46155330657D1F145D`.
+- Source `17.124.0` je automatický bump po strict release, ne nový build.
+- První řádek WORK_PROGRESS je `17.124.0`; Quality test ho čte, ne CHANGELOG.
 
-## Co dávka 121 udělala
+## Co dávka 121 uzavřela
 
-- `ai_maintenance_scheduling.rs` přnesla aktivní observaci, kadenci čtení,
+- `ai_maintenance_scheduling.rs` přenesla aktivní observaci, kadenci čtení,
   scope rozhodnutí a rotaci service/task/driver do Rustu. ABI `0x000D5100`,
   crate `13.41.0`, pět exportů.
 - C# zůstává native-first s managed fallbackem. Status texty, `TimeSpan`,
@@ -21,13 +21,15 @@
   Benchmark 3,24× pomalejší; žádné zrychlení se netvrdí.
 - Rust check/Clippy/build, build-fast, CoreTests 116/116 a QualityTests 43/43
   prošly. XAML, `MainWindow*`, I/O, vzhled a nastavení Windows se neměnily.
+- Content commit `5b747b0`; strict release `17.123.0` a instalace jsou hotové.
+  EXE/RuntimeHost/Core/HKLM jsou `17.123.0(.0)`, installer exit `0`.
+- NativeCore SHA je
+  `B68A838E311FA15A33F79EBA37ABCAECF34125E014C73FF1FE99CDF8F7F0149C`.
 
 ## Další krok
 
-1. Vytvořit scoped content commit, znovu spustit live gate a provést strict
-   release `17.123.0`. Následně nainstalovat SHA-ověřený Compact přes UAC,
-   ověřit binárky/HKLM a vytvořit record commit.
-2. Po uzavření pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+1. Dokončit record commit a ověřit čistý working tree.
+2. Pokračovat dalším čistým managed jádrem bez I/O; Debloater zůstává poslední.
    DNS a bufferblot zůstávají mimo cyklus.
 
 ## Neměnit
