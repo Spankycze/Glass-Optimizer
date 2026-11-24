@@ -1,45 +1,41 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T19:00:44.8533417Z
-Source: 17.118.0
-Installed: 17.117.0+c05ff677db78a9165d31f962c08863c5288a418d
+Updated UTC: 2026-11-24T19:07:45.1827743Z
+Source: 17.119.0
+Installed: 17.118.0+b6cad073d55f221c99250b924e9c50a570bebde5
 Task:  | none
 
 ## Where work stopped
-Dávka 116: AiWorkloadStabilizer je native-first za ABI 0x000D4C00; parita 376731 porovnani, 0 rozdilu, CoreTests 116/116 a QualityTests 43/43.
+Davka 116 je vydana a nainstalovana jako 17.118.0; Source je 17.119.0. Content commit b6cad07, RELEASE_OK 132,31s, installer SHA DC26ADCB9481AD500CEC83C6791D47BF48D2F9EED3992BBA0764F0D4BD835F40.
 
 ## Exact next action
-Vytvorit scopovy obsahovy commit, spustit strict build-release.ps1 pod pwsh 7, overit RELEASE_OK, nainstalovat Compact --silent-install pres UAC a vytvorit record commit.
+Pokracovat inventarou dalsiho cisteho managed jadra; release record je soucasti tohoto stavu.
 
 ## Completed
 - Rust jadro a C# FFI most
-- 24bajtovy snapshot a managed fallback
-- 2048 scenaru x 96 kroku, 0 rozdilu
-- cargo check, Clippy, Debug build, 116/116 a 43/43
-- ABI 0x000D4C00 a vsech pet exportu overeno
+- Parita 376731 porovnani, 0 rozdilu
+- CoreTests 116/116 a QualityTests 43/43
+- Strict release RELEASE_OK 132,31s
+- Silent instalace exit 0; EXE/RuntimeHost/Core 17.118.0.0, HKLM 17.118.0
+- NativeCore 844288 B, SHA 05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F
+- Trvale pouceni ulozene do project auto-memory
 
 ## Pending
-- Scopovy obsahovy commit
-- Strict release a instalace
-- Record commit a projektova pamet
+- Dalsi inventura managed jader
 
 ## Files
-- native/Spanky.NativeCore/src/ai_workload_stabilizer.rs
-- native/Spanky.NativeCore/src/lib.rs
-- native/Spanky.NativeCore/Cargo.toml
-- native/Spanky.NativeCore/Cargo.lock
-- src/SpankyhoOptimizer/Services/AiWorkloadStabilizer.cs
-- src/SpankyhoOptimizer/Services/RustNativeCore.AiWorkloadStabilizer.cs
-- src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll
-- devtools/probe-ai-workload-stabilizer-native.ps1
-- CHANGELOG.md
 - WORK_PROGRESS.md
 - NEXT_CHAT_HANDOFF.md
+- CURRENT_STATE.md
+- RESUME.md
+- Directory.Build.props
+- .ai-state/LAST_RELEASE_CHECKPOINT.json
 
 ## Evidence
+- .ai-state/LAST_RELEASE_CHECKPOINT.json
+- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
 - devtools/probe-ai-workload-stabilizer-native.ps1
-- .ai-state/BUILD_CHECKPOINT.json
-- Verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":"17.117.0+c05ff677db78a9165d31f962c08863c5288a418d","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
+- Verified release: {"version":"17.118.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"DC26ADCB9481AD500CEC83C6791D47BF48D2F9EED3992BBA0764F0D4BD835F40","payloadVerified":true,"installedVersion":"17.118.0+b6cad073d55f221c99250b924e9c50a570bebde5","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.

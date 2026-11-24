@@ -2,13 +2,16 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:59:
-  Source `17.118.0`, VerifiedRelease `17.117.0`, Installed `17.117.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:05:
+  Source `17.119.0`, VerifiedRelease `17.118.0`, Installed `17.118.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Dávka 116 je implementovaná a ověřená, ale ještě nevydaná a nenainstalovaná.
-- Zdrojová NativeCore DLL: 844 288 B, SHA
-  `05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F`.
-- První řádek WORK_PROGRESS je `17.118.0`; Quality test ho čte, ne CHANGELOG.
+- Dávka 116 je vydaná a nainstalovaná jako 17.118.0. Content commit `b6cad07`,
+  strict brána `RELEASE_OK total=132,31s`, installer SHA
+  `DC26ADCB9481AD500CEC83C6791D47BF48D2F9EED3992BBA0764F0D4BD835F40`.
+- EXE, RuntimeHost i Core jsou `17.118.0.0`, HKLM `17.118.0`; NativeCore DLL
+  844 288 B, SHA `05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F`.
+  Na desktopu je jeden Compact.
+- První řádek WORK_PROGRESS je `17.119.0`; Quality test ho čte, ne CHANGELOG.
 
 ## Co dávka 116 udělala
 
@@ -22,18 +25,16 @@
   786 508 stavových polí, 0 rozdílů; 16 boundary, 12 raw guards, 3 fallbacky.
 - Release benchmark: 6,393 ms managed vs 11,600 ms native (1,81× pomalejší),
   obě cesty 0 B; žádné zrychlení se netvrdí.
-- Debug build, Clippy bez varování, CoreTests 116/116 a QualityTests 43/43 prošly.
-  XAML, `MainWindow*`, hardwarové I/O a vzhled se neměnily.
+- Debug build, Clippy bez varování, CoreTests 116/116, QualityTests 43/43
+  a strict release gate prošly. XAML, `MainWindow*`, hardwarové I/O a vzhled
+  se neměnily.
 
 ## Další krok
 
-1. Vytvořit scopový obsahový commit dávky 116 po kontrole dirty sady.
-2. Spustit strict `build-release.ps1` pod `pwsh` 7; logovat mimo `artifacts/`
-   a ověřit `RELEASE_OK` i `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
-3. Nainstalovat ověřený Compact `--silent-install` přes běžné UAC, zkontrolovat
-   EXE/RuntimeHost/Core/DLL/HKLM a po automatickém bumpu vytvořit record commit.
-4. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
-   DNS a bufferbloat zůstávají mimo cyklus.
+1. Record commit dávky 116 se vytvoří s tímto záznamem; trvalé poučení je
+   uložené v project auto-memory.
+2. Pokračovat dalším čistým managed jádrem; Debloater zůstává poslední.
+3. DNS a bufferbloat zůstávají mimo cyklus.
 
 ## Neměnit
 
