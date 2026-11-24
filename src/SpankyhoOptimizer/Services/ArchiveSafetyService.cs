@@ -44,6 +44,8 @@ public static class ArchiveSafetyService
         string[] lines = listing.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0 || lines.Length > 20000)
             throw new InvalidDataException("Archiv má neplatný seznam typů položek.");
+        if (RustNativeCore.TryReadArchiveListingIsPlain(listing, out bool plain) && plain)
+            return;
         foreach (string line in lines)
         {
             // bsdtar/Windows tar -tvf begins with the POSIX entry type.
@@ -61,6 +63,9 @@ public static class ArchiveSafetyService
         string entry = raw.Replace('/', Path.DirectorySeparatorChar);
         if (string.IsNullOrWhiteSpace(entry) || Path.IsPathRooted(entry))
             throw new InvalidDataException("Archiv obsahuje neplatnou nebo absolutní cestu.");
+
+        if (RustNativeCore.TryReadArchiveEntryPartsAreSafe(entry, out bool safe) && safe)
+            return;
 
         string[] parts = entry.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)

@@ -131,7 +131,7 @@ public static class AppUpdateService
                 }
             }
             if (string.IsNullOrWhiteSpace(installerUrl) || string.IsNullOrWhiteSpace(sha256) ||
-                !installerUrl.StartsWith("https://github.com/Spankycze/Glass-Optimizer/releases/download/", StringComparison.OrdinalIgnoreCase))
+                !InstallerUrlIsOfficial(installerUrl))
                 throw new InvalidDataException("GitHub release neobsahuje installer s SHA-256 digestem.");
 
             var manifest = new AppUpdateManifest(
@@ -168,6 +168,13 @@ public static class AppUpdateService
     internal static bool IsNewerVersion(string? remoteVersion, string? installedVersion) =>
         Version.TryParse(remoteVersion, out var remote) &&
         Version.TryParse(installedVersion, out var installed) && remote > installed;
+
+    private static bool InstallerUrlIsOfficial(string installerUrl)
+    {
+        if (RustNativeCore.TryReadInstallerUrlIsOfficial(installerUrl, out bool official)) return official;
+        return installerUrl.StartsWith("https://github.com/Spankycze/Glass-Optimizer/releases/download/",
+            StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsLocalBridgeSource(string source)
     {

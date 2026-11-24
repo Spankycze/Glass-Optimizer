@@ -580,6 +580,24 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_ai_service_is_critical(string name);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_archive_entry_parts_are_safe(string entry);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_archive_listing_types_are_plain(string listing);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_service_start_name_is_valid(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_task_path_is_valid(string path);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_release_installer_url_is_official(string url);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_git_commit_is_canonical(string commit);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_read_local_printer_usage(out int localQueues, out int pendingJobs);
 
@@ -6603,6 +6621,36 @@ public static partial class RustNativeCore
 
     internal static bool TryReadAiServiceIsCritical(string? name, out bool critical)
         => ReadToolVerdict(WorkerActionTablesAbi, name, spanky_ai_service_is_critical, out critical);
+
+    // Six guard rules over text the caller already holds: which archive member
+    // may be extracted and which entry type may reach the file system, which
+    // service name may get a receipt, which task folder the scheduler may be
+    // pointed at, and what origin an installer and an upstream snapshot may
+    // come from. Unlike the list membership above, no rule on the path that
+    // accepts reads a case table or a Unicode category, so the core answers the
+    // whole text; only the archive rule compares ignore-case, and it answers
+    // just ASCII plus the three superscript digits the rule itself names. A NUL,
+    // which a C string cannot carry, and text the reader cannot take in whole
+    // stay with the managed rule.
+    private const uint TextGuardRulesAbi = 0x000D3E00;
+
+    internal static bool TryReadArchiveEntryPartsAreSafe(string? entry, out bool safe)
+        => ReadToolVerdict(TextGuardRulesAbi, entry, spanky_archive_entry_parts_are_safe, out safe);
+
+    internal static bool TryReadArchiveListingIsPlain(string? listing, out bool plain)
+        => ReadToolVerdict(TextGuardRulesAbi, listing, spanky_archive_listing_types_are_plain, out plain);
+
+    internal static bool TryReadServiceStartNameIsValid(string? name, out bool valid)
+        => ReadToolVerdict(TextGuardRulesAbi, name, spanky_service_start_name_is_valid, out valid);
+
+    internal static bool TryReadTaskPathIsValid(string? path, out bool valid)
+        => ReadToolVerdict(TextGuardRulesAbi, path, spanky_task_path_is_valid, out valid);
+
+    internal static bool TryReadInstallerUrlIsOfficial(string? url, out bool official)
+        => ReadToolVerdict(TextGuardRulesAbi, url, spanky_release_installer_url_is_official, out official);
+
+    internal static bool TryReadGitCommitIsCanonical(string? commit, out bool canonical)
+        => ReadToolVerdict(TextGuardRulesAbi, commit, spanky_git_commit_is_canonical, out canonical);
 
     /// One Google Drive file identifier per row, in the order the page links
     /// them - the order the download loop tries them in.

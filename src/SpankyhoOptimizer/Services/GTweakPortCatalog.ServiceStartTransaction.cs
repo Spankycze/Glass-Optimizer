@@ -17,6 +17,12 @@ internal static partial class GTweakPortCatalog
 
     private static void ValidateServiceStartName(string service)
     {
+        if (RustNativeCore.TryReadServiceStartNameIsValid(service, out bool nativeValid))
+        {
+            if (!nativeValid)
+                throw new ArgumentException("Neplatné jméno Windows služby.", nameof(service));
+            return;
+        }
         if (string.IsNullOrWhiteSpace(service) || service.Length > 80 ||
             !service.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-'))
             throw new ArgumentException("Neplatné jméno Windows služby.", nameof(service));

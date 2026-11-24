@@ -47,7 +47,10 @@ internal static class WinUtilServicePolicy
         return document;
     }
 
-    private static bool IsCommit(string? commit) => commit is { Length: 40 } && commit.All(Uri.IsHexDigit);
+    private static bool IsCommit(string? commit) =>
+        RustNativeCore.TryReadGitCommitIsCanonical(commit, out bool canonical)
+            ? canonical
+            : commit is { Length: 40 } && commit.All(Uri.IsHexDigit);
 
     private static void Validate(ServiceChangeRequest[]? services)
     {

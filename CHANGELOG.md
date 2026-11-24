@@ -1,5 +1,49 @@
 # Changelog
 
+## 17.103.0
+
+- Šest strážných pravidel, která stojí před rozbalením, zásahem nebo stažením,
+  odpovídá jádro: členové archivu a typy položek (`ArchiveSafetyService`),
+  jméno služby, kterou smí transakce pozastavit (`GTweakPortCatalog`), cesta
+  naplánovaného úkolu (`TaskSchedulerService`), původ installeru
+  (`AppUpdateService`) a tvar commitu upstream zdroje (`WinUtilServicePolicy`).
+  Důvod je zákon z dávek 93, 98 a 99 - fail-closed hranice, ne zrychlení. Nově
+  `entry_guard.rs`, `name_rules.rs` (80znaková abeceda služby, gramatika cest
+  planovače) a `release_guard.rs` (63jednotkový oficiální prefix, 40místý
+  objektový identifikátor) se šesti dotazy:
+  `spanky_archive_entry_parts_are_safe`, `spanky_archive_listing_types_are_plain`,
+  `spanky_service_start_name_is_valid`, `spanky_task_path_is_valid`,
+  `spanky_release_installer_url_is_official`, `spanky_git_commit_is_canonical`.
+  ABI `0x000D3E00`, crate 13.22.0.
+- Parita nad 439 verdiktech šesti korpusů, 0 rozdílů oproti managed pravidlům
+  přesně tak, jak stála před portem; jádro se postaralo o 403, 36 odmítnuto
+  (93 přijato / 346 zamítnuto). Korpus členů archivu obsahuje i řádky produkčního
+  `RunArchiveEntrySmoke`, tedy 3 povolené a 18 zamítnutých jmen, a matici
+  52 jmen × 6 předpon.
+- Hranice se měří, nedělí se z domněnky: null pointer je `-1` (3 syrové
+  exporty), text s vnitřní nulou odmítne facade u všech šesti pravidel, čtecí
+  strop 1 048 575 odpoví a jednota navíc už ne - verdikt je v obou případech
+  týž. Tvrzení obou modulů, že `OrdinalIgnoreCase` nesloží jednotku ≥ U+0080 na
+  ASCII znak, ověřuje sweep přes celých 63 360 jednotek BMP proti 95 ASCII
+  jehlám: `ascii_fold_would_mislead=0`. Mimo BMP rozhoduje délka (surr. pár ≠
+  jedna jednotka), proto i prefix test odpovídá `false` bez tabulky.
+- Kde zůstává managed, je rozhodnutí s důvodem: `IsNullOrWhiteSpace`,
+  `IsPathRooted` a `Split('.')[0]` nad cestou jsou gramatika .NET/Win32, jejíž
+  přepis by portoval runtime místo pravidla aplikace - změřeno, `IsPathRooted`
+  bere na tomto runtime `C:relative\x` i `C:` jako kořenové, ale `a:bat` ne.
+  A výjimka u archivu pojmenovává konkrétní segment, proto jádro odpovídá jen
+  dotaz „je bezpečný“: přijatý člen druhý průchod nepotřebuje a odmítnutý
+  ještě projde segmenty v managed kódu, aby text výjimky zůstal týž.
+- Poctivé měření (200–20 opakování, ne jeden běh): verdikt managed 0,01–0,30 µs
+  proti primému exportu 0,11–0,47 µs, poměr 0,09× až 1,60×. Žádné pravidlo se
+  nezrychlilo řádově - port přesunul rozhodnutí do jádra; produkční cesta
+  naměřená sondou (0,20–8,76 µs) v sobě navíc nese reflexní dispatch, který
+  sonda potřebuje k přístupu k interním metodám.
+- Oprava plánování: handoff uváděl jako cíl `GTweakLocalScriptService` se
+  skenem `https?://…`. Soubor žádný sken ani JSON nemá - regex žije v
+  `GTweakToolsetService` nad staženým HTML, což je produktová HTTP cesta,
+  ne portní kandidát. Reálné zbývající managed brány jsou těch šest výše.
+
 ## 17.102.0
 
 - Tři klasifikační seznamy rozhodující o bezpečnosti jsou data v jádře.

@@ -689,6 +689,12 @@ public sealed class TaskSchedulerService
 
     private static void ValidatePath(string path)
     {
+        if (RustNativeCore.TryReadTaskPathIsValid(path, out bool nativeValid))
+        {
+            if (!nativeValid)
+                throw new ArgumentException("Invalid scheduled task path.", nameof(path));
+            return;
+        }
         if (string.IsNullOrWhiteSpace(path) || !path.StartsWith('\\') ||
             path.EndsWith('\\') || path.Contains("\\\\", StringComparison.Ordinal) ||
             path.IndexOfAny(['\0', '\r', '\n']) >= 0 ||

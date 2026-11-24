@@ -22,6 +22,7 @@ mod critical_service;
 mod default_guard;
 mod dir_walk;
 mod dns_upstream;
+mod entry_guard;
 mod event_log;
 mod grouping;
 
@@ -31,12 +32,14 @@ mod file_meta;
 mod labels;
 mod net_semantics;
 mod net_tables;
+mod name_rules;
 mod ntfs_compression;
 mod nvml;
 mod power_alias;
 mod privileged_gate;
 mod recommended;
 mod reg_values;
+mod release_guard;
 mod shell_text;
 mod startup_command;
 mod tasks;
@@ -1324,7 +1327,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D3D00
+    0x000D3E00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7638,6 +7641,101 @@ pub unsafe extern "C" fn spanky_ai_service_is_critical(name: *const u16) -> i32 
         return -1;
     };
     verdict(critical_service::service_is_critical(&name))
+}
+
+/// Answers whether every segment of an already normalised archive member is a
+/// path Windows may extract under the destination: `1` for safe, `0` for the
+/// rejection the managed rule throws for, `-1` for text the core does not
+/// judge, which includes a name outside ASCII and the three reserved superscript
+/// digits. The managed rule names the offending segment in its exception, so it
+/// still walks the segments to build that message; this answer is what lets a
+/// member through without the walk.
+///
+/// # Safety
+/// `entry` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_archive_entry_parts_are_safe(entry: *const u16) -> i32 {
+    let Some(entry) = read_bounded_utf16_units(entry, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(entry_guard::archive_entry_parts_are_safe(&entry))
+}
+
+/// Answers whether every line of a `tar -tvf` listing names an ordinary file or
+/// a directory: `1` when it does, `0` for a link, device, FIFO or an unlisted
+/// type, and `-1` only for a listing the reader could not take in whole. An
+/// empty listing is vacuously plain; the managed rule throws for it before it
+/// asks.
+///
+/// # Safety
+/// `listing` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_archive_listing_types_are_plain(listing: *const u16) -> i32 {
+    let Some(listing) = read_bounded_utf16_units(listing, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(entry_guard::archive_listing_types_are_plain(&listing)))
+}
+
+/// Answers whether `name` is a Windows service identity the start-type
+/// transaction may write a receipt for: `1` for an allowed name of at most
+/// eighty units, `0` for anything the managed validator rejects, `-1` only for
+/// text that could not be read.
+///
+/// # Safety
+/// `name` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_service_start_name_is_valid(name: *const u16) -> i32 {
+    let Some(name) = read_bounded_utf16_units(name, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(name_rules::service_start_name_is_valid(&name)))
+}
+
+/// Answers whether `path` is a scheduled task folder the scheduler may be
+/// pointed at: `1` for an absolute folder with no doubled separator and no
+/// `.` or `..` segment, `0` for anything the managed validator rejects, `-1`
+/// only for text that could not be read.
+///
+/// # Safety
+/// `path` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_task_path_is_valid(path: *const u16) -> i32 {
+    let Some(path) = read_bounded_utf16_units(path, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(name_rules::task_path_is_valid(&path)))
+}
+
+/// Answers whether `url` is under the project's own GitHub release path, which
+/// is the only origin the updater will download an installer from: `1` for the
+/// official prefix compared ignore-case, `0` otherwise - a unit outside ASCII in
+/// the prefix position is `0`, which is what the managed comparer answers too -
+/// and `-1` only for text that could not be read.
+///
+/// # Safety
+/// `url` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_release_installer_url_is_official(url: *const u16) -> i32 {
+    let Some(url) = read_bounded_utf16_units(url, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(release_guard::installer_url_is_official(&url)))
+}
+
+/// Answers whether `commit` is a canonical forty-digit git object id, which is
+/// the only upstream source the tweak importer accepts: `1` for a full id, `0`
+/// for a shorter, longer or non-hexadecimal text, `-1` only for text that could
+/// not be read.
+///
+/// # Safety
+/// `commit` must point to readable NUL-terminated UTF-16.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_git_commit_is_canonical(commit: *const u16) -> i32 {
+    let Some(commit) = read_bounded_utf16_units(commit, TOOL_OUTPUT_LIMIT) else {
+        return -1;
+    };
+    verdict(Some(release_guard::git_commit_is_canonical(&commit)))
 }
 
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the
