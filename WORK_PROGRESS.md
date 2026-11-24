@@ -1,43 +1,42 @@
-## 17.118.0 - 24. 11. 2026, Dávka 115 (vydáno a nainstalováno 17.117.0): observation politiky nativně
+## 17.118.0 - 24. 11. 2026, Dávka 116 (připraveno k strict release): AiWorkloadStabilizer nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:38:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 19:59:
   Source `17.118.0`, VerifiedRelease `17.117.0`, Installed `17.117.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Obsahový commit `c05ff67`; strict brána `RELEASE_OK total=117,70s`.
-  Instalátor SHA `8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8`.
-- `--silent-install` přes UAC doběhl exit 0. EXE, RuntimeHost i Core jsou
-  `17.117.0.0`, HKLM `SpankyhoOptimizer` `17.117.0`; na desktopu je jeden Compact.
-- Zdrojová i nainstalovaná NativeCore DLL mají SHA
-  `7D04CD4C5F8D9EB0A5904AEE2416ACF9A51B6718CE0A16635F64EB6AED608A9E`,
-  843 264 B.
+- Zdrojová NativeCore DLL má SHA
+  `05BAEC8971D407949C1F51BA7498D65551A614095FE6DBCFF7B6DEA284DA4E9F`,
+  844 288 B. Není to zatím důkaz o nainstalované knihovně.
 
-### Co dávka 115 změnila
+### Co dávka 116 změnila
 
-- Nový `native/Spanky.NativeCore/src/observation_policies.rs` přebírá sedm
-  časových/politických rozhodnutí a čtyři Overview redukce. ABI `0x000D4B00`,
-  crate `13.35.0`; jde o 11 jmenných scalar/pointer exportů.
-- Native-first wiring je v `AiWorkingSetSamplingPolicy`,
-  `MemorySnapshotCachePolicy`, `ThemesCacheLifetimePolicy`,
-  `AiSystemSmoothnessGuardService` a `OverviewTemperatureReadingPolicy`.
-  Původní managed implementace zůstávají funkčními fallbacky.
-- Zachována je přesná .NET semantika: default/rollback, hranice 8/20/16 s,
-  `DateTimeKind.Utc`, teplotní tolerance `+2 s`/`-2 s`, `NaN`/nekonečno,
-  první platná CPU teplota, RPM `1..6000` a ties-to-even.
-- Probe nad zdrojovou DLL: 4 096 scénářů, 49 183 porovnání, 0 rozdílů;
-  31 boundary, 9 raw guards, 3 fallbacky. FFI hlídá null, alignment, capacity
-  a překrytí bufferů; panic nepřekročí C ABI.
-- Benchmark 50 000 realistických cyklů: 25,812 ms managed vs 31,252 ms native
-  (1,21× pomalejší), obě cesty 40 B. Port je architekturní, ne rychlostní.
-- Debug build, `cargo clippy --lib -- -D warnings`, CoreTests 116/116,
-  QualityTests 43/43 a strict release gate prošly. XAML a `MainWindow*` se neměnily.
+- Nový `native/Spanky.NativeCore/src/ai_workload_stabilizer.rs` přebírá
+  rozhodovací jádro `AiWorkloadStabilizer`. ABI `0x000D4C00`, crate `13.36.0`,
+  explicitní handle a 24bajtový snapshot.
+- `AiWorkloadStabilizer.cs` je native-first; původní managed logika zůstává
+  funkčním fallbackem. Po každém úspěšném native kroku se zrcadlí `Stable`,
+  `Candidate`, `Votes` i poslední CPU timestamp, aby fallback pokračoval
+  z posledního známého stavu.
+- Zachována je hysterese: okamžitý `Game`, dva hlasy pro odchod i
+  `Background`/`Interactive`, tři pro `Idle`; duplicitní/starší timestamp
+  nehlasuje a zpětný skok alespoň o minutu evidence resetuje.
+- Probe: 2 048 scénářů × 96 kroků, 376 731 porovnání,
+  786 508 kontrolovaných stavových polí, 0 rozdílů; 16 boundary, 12 raw guards,
+  3 fallbacky. Stejná parita prošla i nad produkční release DLL.
+- Benchmark release DLL: 6,393 ms managed vs 11,600 ms native
+  (1,81× pomalejší), obě cesty 0 B. Port je architekturní, ne rychlostní.
+- `cargo check`, Clippy `--lib -- -D warnings`, native build, Debug build,
+  CoreTests 116/116 a QualityTests 43/43 prošly. XAML a `MainWindow*` se neměnily.
 
 ### Další kroky
 
-1. Vytvořit record commit dávky 115 a uložit trvalé poučení do project paměti.
-2. Pokračovat inventárou dalšího čistého managed jádra bez I/O a bez nového UI.
-3. DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.
+1. Vytvořit scopový obsahový commit dávky 116.
+2. Spustit strict `build-release.ps1` pod `pwsh` 7 a ověřit `RELEASE_OK`
+   i `.ai-state/LAST_RELEASE_CHECKPOINT.json`; logovat mimo `artifacts/`.
+3. Nainstalovat SHA-ověřený Compact `--silent-install` přes běžné UAC,
+   ověřit EXE/RuntimeHost/Core/DLL/HKLM a vytvořit record commit po bumpu.
+4. Pokračovat další inventárou čistého managed jádra bez I/O a bez nového UI.
 
 ### Neměnit
 
@@ -50,3 +49,4 @@
   cíleně), QualityTests 43. Staré 3 372 testů nespouštět ani test bloat přidávat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.
+- DNS a bufferbloat zůstávají mimo cyklus; Debloater zůstává poslední.

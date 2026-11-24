@@ -1,38 +1,44 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-24T18:40:03.4321585Z
+Updated UTC: 2026-11-24T19:00:44.8533417Z
 Source: 17.118.0
 Installed: 17.117.0+c05ff677db78a9165d31f962c08863c5288a418d
 Task:  | none
 
 ## Where work stopped
-Dávka 115 je vydaná a nainstalovaná jako 17.117.0; zdroj je 17.118.0. Zbývá record commit a project paměť.
+Dávka 116: AiWorkloadStabilizer je native-first za ABI 0x000D4C00; parita 376731 porovnani, 0 rozdilu, CoreTests 116/116 a QualityTests 43/43.
 
 ## Exact next action
-Vytvořit record commit dávky 115, uložit project auto-memory a pokračovat inventárou dalšího čistého managed jádra.
+Vytvorit scopovy obsahovy commit, spustit strict build-release.ps1 pod pwsh 7, overit RELEASE_OK, nainstalovat Compact --silent-install pres UAC a vytvorit record commit.
 
 ## Completed
-- ABI 0x000D4B00 a crate 13.35.0 přenesly 11 observation politik do Rustu; content commit c05ff67.
-- Probe: 4096 scénářů, 49183 porovnání, 0 rozdílů, 31 boundary, 9 raw guards, 3 fallbacky.
-- Strict release 17.117.0 prošel za 117,70 s; CoreTests 116/116 a QualityTests 43/43.
-- Compact --silent-install doběhl exit 0; EXE, RuntimeHost i Core jsou 17.117.0.0, HKLM 17.117.0, NativeCore SHA 7D04CD4C5F8D9EB0A5904AEE2416ACF9A51B6718CE0A16635F64EB6AED608A9E.
+- Rust jadro a C# FFI most
+- 24bajtovy snapshot a managed fallback
+- 2048 scenaru x 96 kroku, 0 rozdilu
+- cargo check, Clippy, Debug build, 116/116 a 43/43
+- ABI 0x000D4C00 a vsech pet exportu overeno
 
 ## Pending
-- Record commit dávky 115.
-- Trvalé poučení do project auto-memory.
-- Inventura dalšího čistého managed jádra; Debloater poslední, DNS a bufferbloat mimo cyklus.
+- Scopovy obsahovy commit
+- Strict release a instalace
+- Record commit a projektova pamet
 
 ## Files
+- native/Spanky.NativeCore/src/ai_workload_stabilizer.rs
+- native/Spanky.NativeCore/src/lib.rs
+- native/Spanky.NativeCore/Cargo.toml
+- native/Spanky.NativeCore/Cargo.lock
+- src/SpankyhoOptimizer/Services/AiWorkloadStabilizer.cs
+- src/SpankyhoOptimizer/Services/RustNativeCore.AiWorkloadStabilizer.cs
+- src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll
+- devtools/probe-ai-workload-stabilizer-native.ps1
+- CHANGELOG.md
 - WORK_PROGRESS.md
 - NEXT_CHAT_HANDOFF.md
-- RESUME.md
-- CURRENT_STATE.md
-- .ai-state\RESUME_STATE.json
 
 ## Evidence
-- .ai-state\LAST_RELEASE_CHECKPOINT.json
-- .ai-state\release-17.117.0.log
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
+- devtools/probe-ai-workload-stabilizer-native.ps1
+- .ai-state/BUILD_CHECKPOINT.json
 - Verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":"17.117.0+c05ff677db78a9165d31f962c08863c5288a418d","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings

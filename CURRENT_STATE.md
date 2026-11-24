@@ -1,24 +1,25 @@
 # CURRENT_STATE - BUILD-TIME SNAPSHOT (NOT LIVE INSTALL STATUS)
 
-Updated UTC: 2026-11-24T18:35:53.8438748Z
-Build kind: release
+Updated UTC: 2026-11-24T18:55:38.9610045Z
+Build kind: build
 Build outcome: OK
-Built version: 17.117.0
+Built version: 17.118.0
 Current source version: 17.118.0
-Installed version at build checkpoint (historical): 17.116.0+3f0fd4b620f122b0a109e29ea9cb56ff84758852
-Live installed version verified after deployment: 17.117.0.0
-Task:  | none
+Installed version observed at build checkpoint (may be stale after later installation): 17.117.0+c05ff677db78a9165d31f962c08863c5288a418d
+Task: Dávka 116 | implementation-verified
 
 ## Current work
-Dávka 115 je vydaná a nainstalovaná jako 17.117.0; Source je 17.118.0.
+AiWorkloadStabilizer je native-first za ABI `0x000D4C00`; parita má 0 rozdílů,
+CoreTests 116/116 a QualityTests 43/43. Release 17.118.0 ještě není vydaná.
 
 ## Exact next action
-Vytvořit record commit dávky 115, uložit project auto-memory a pokračovat další čistou managed jádrou.
+Vytvořit scopový obsahový commit, spustit strict `build-release.ps1` pod `pwsh` 7,
+ověřit `RELEASE_OK`, nainstalovat Compact `--silent-install` přes UAC a vytvořit
+record commit po automatickém bumpu.
 
 ## Build evidence
 - BUILD_CHECKPOINT: V:\ChatGPT Projects\Spankyho Optimizer\.ai-state\BUILD_CHECKPOINT.json
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- Latest verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
+- Latest verified release: {"version":"17.117.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"8A49AACE182178190813F7A8380FCCADDCEA5F0808D50434A9EAA240DE9AA4B8","payloadVerified":true,"installedVersion":"17.117.0+c05ff677db78a9165d31f962c08863c5288a418d","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Continuity
 - RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.

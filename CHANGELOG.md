@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.118.0
+
+- Stabilizace AI workload (`Game`/`Idle`/`Background`/`Interactive`) je nyní
+  v Rust NativeCore (`ai_workload_stabilizer.rs`) za stateful ABI `0x000D4C00`,
+  crate `13.36.0`. Explicitní handle drží kandidáta, hlasy a poslední CPU timestamp;
+  24bajtový snapshot zrcadlí celý stav zpět do C#.
+- Zachována je přesná hysterese: `Game` vstupuje okamžitě, odchod vyžaduje dva
+  hlasy, `Idle` tři a `Background`/`Interactive` dva. Duplicitní nebo starší CPU
+  timestamp nehlasuje; zpětný skok hodin alespoň o minutu i `ResetEvidence`
+  zahazují veškerou evidence.
+- Differential probe `devtools/probe-ai-workload-stabilizer-native.ps1` porovnala
+  2 048 scénářů a 96 kroků nad skutečnou C# službou i FFI: 376 731 porovnání,
+  786 508 kontrolovaných stavových polí, 0 rozdílů. Ověřila 16 hraničních vstupů,
+  12 raw guardů a tři fallback cesty.
+- Port je architekturní, ne slib rychlosti. Produkční sonda naměřila 6,393 ms
+  managed proti 11,600 ms native (1,81× pomalejší); obě cesty alokovaly 0 B.
+  Žádné zrychlení se netvrdí.
+- Po každém úspěšném native kroku C# aktualizuje i fallback snapshot, takže
+  runtime selhání nepřijde o kandidáta, hlasy ani timestamp. Staré ABI a chybný
+  stav zůstávají funkční. XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC
+  `Never` a nastavení Windows se neměnily.
+
 ## 17.117.0
 
 - Sedm časových/observation politik a čtyři redukce Overview teplot je nyní
