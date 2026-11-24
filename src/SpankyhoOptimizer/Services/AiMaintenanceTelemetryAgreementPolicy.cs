@@ -14,6 +14,22 @@ internal static class AiMaintenanceTelemetryAgreementPolicy
 
     internal static bool Matches(
         AdaptivePowerRuntimeStatus? power, double cpuPercent,
+        bool realIdle, bool gameActive, DateTime nowUtc)
+    {
+        bool cpuValid = AiCpuLoadSelectionPolicy.IsValid(cpuPercent);
+        bool statusFresh = cpuValid && power is not null &&
+            AdaptivePowerRuntimeService.IsStatusFresh(power, nowUtc);
+        return RustNativeCore.TryAiMaintenanceTelemetryAgreement(
+            power is not null, cpuValid, statusFresh, nowUtc.Kind,
+            power?.GameActive ?? false, power?.RealIdle ?? false,
+            gameActive, realIdle, power?.UpdatedUtc.Kind ?? DateTimeKind.Unspecified,
+            power?.LoadPercent ?? 0, cpuPercent, out bool matches)
+            ? matches
+            : ManagedMatches(power, cpuPercent, realIdle, gameActive, nowUtc);
+    }
+
+    internal static bool ManagedMatches(
+        AdaptivePowerRuntimeStatus? power, double cpuPercent,
         bool realIdle, bool gameActive, DateTime nowUtc) =>
         AiCpuLoadSelectionPolicy.IsValid(cpuPercent) &&
         power is not null &&

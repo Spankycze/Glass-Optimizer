@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.126.0
+
+- Shoda telemetrie mezi FanAgentem a adaptive-power statusem
+  (`AiMaintenanceTelemetryAgreementPolicy`) je nyní v Rust NativeCore
+  (`ai_maintenance_telemetry.rs`) za ABI `0x000D5400`, crate `13.44.0`.
+  Jeden scalar export bez pointerů a bez `unsafe` posuzuje stejný live tick,
+  fresh status, UTC časy, finite zátěž, shodu `RealIdle`/`GameActive` a toleranci
+  zaokrouhlení CPU `0,11` procentního bodu.
+- Rust validuje sedm raw flagů a oba `DateTimeKind`; neplatné raw argumenty
+  vrací `-1` pro managed fallback. `NaN`/infinity a chybějící status zůstávají
+  platným záporným verdiktem `0`. Rozsah samotného status load se nepřidává;
+  zachovává se pouze původní finite difference a CPU validity.
+- Differential probe `devtools/probe-ai-maintenance-telemetry-agreement-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 77 346 porovnání, 0 rozdílů,
+  14 hraničních vstupů, 19 raw guardů a tři fallback cesty. Ověřeno je také
+  zachování původního CPU short-circuitu u `DateTime.MaxValue`.
+- Se starším ABI, nedostupnou knihovnou, chybějícím exportem nebo chybným stavem
+  zůstává funkční managed fallback. Jde o architektonický port, nikoli slib
+  zrychlení. XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never`
+  a nastavení Windows se neměnily.
+
 ## 17.125.0
 
 - Finální read-only brána AI write admission

@@ -16,6 +16,7 @@ mod ai_known_game;
 mod ai_maintenance;
 mod ai_maintenance_boundary;
 mod ai_maintenance_scheduling;
+mod ai_maintenance_telemetry;
 mod ai_performance;
 mod ai_power;
 mod ai_process_cpu;
@@ -1353,7 +1354,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D5300
+    0x000D5400
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
