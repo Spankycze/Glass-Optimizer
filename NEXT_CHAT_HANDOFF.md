@@ -2,46 +2,49 @@
 
 ## Živý stav (ověřeno `get-live-project-state.ps1 -AsJson` po instalaci)
 
-- Source `17.100.0`, VerifiedRelease `17.99.0`, Installed `17.99.0.0` – tři
+- Source `17.101.0`, VerifiedRelease `17.100.0`, Installed `17.100.0.0` – tři
   různé skutečnosti, nenavozuj instalovanou verzi ze zdroje.
-- Dávka 97 vydána jako 17.99.0: obsahový commit `789ffe9` + scopový `6ea8641`
-  (cizí resume soubory), brána `RELEASE_OK total=160,63s` (varování
-  `RELEASE_PERFORMANCE_REGRESSION gui-publish` a `payload-stage-compress`,
-  `RELEASE_PERF_HISTORY_OK` prošla), CoreTests 116/116, QualityTests 43/43,
-  instalátor SHA `D9542AEBCAD7383BD457C5DBF2943E5EAFD2156A9DE528E5B4885C7716E7584B` /
-  46,98 MB, EXE `17.99.0.0`, HKLM `17.99.0`, DesktopInstallerCount 1.
-- DLL `F33D900620A3C478D6E96BF3A4CAB97D5A2F61CD1D3A5B292BF3D177BFC70F0B` /
-  749 056 B (shodné s instalovaným), crate `13.18.0`, Runtime ABI
-  `0x000D3A00`, `RuntimePolicyAbi` `0x000D1900`.
+- Dávka 98 vydána jako 17.100.0: obsahový commit `a2a57f7`, brána
+  `RELEASE_OK total=139,99s` (jediné ne-fat varování
+  `smoke-software-updater 11 759 ms / limit 9 416 ms`), CoreTests 116/116,
+  QualityTests 43/43, instalátor SHA
+  `943A745C7DD4290F9AC479B433014C51F09FA763018752B20EABABC44D7DB804` /
+  49 259 478 B, `INSTALLER_EXIT 0`, EXE `17.100.0.0`
+  (product `17.100.0+a2a57f7`), HKLM `17.100.0`, DesktopInstallerCount 1.
+  V install adresáři nejsou `RuntimeHosts` (adresáře jen `Assets`, `cs-CZ`,
+  `en-us`, `Microsoft.UI.Xaml`, `Resources`), verze se proto ověřuje z EXE.
+- DLL `FFF8D7FF1ADABF4A26DDD5E77FB3510ECB0551CD0B1C6FBC3329E47E14E8F7AA` /
+  760 320 B (shodné s instalovaným), crate `13.19.0`, Runtime ABI
+  `0x000D3B00`, `RuntimePolicyAbi` `0x000D1900`.
 - Větve `publish/17.2.0-production`, po zapisování dokumentů doplní se
   record commit.
 
-## Co dávka 97 udělala
+## Co dávka 98 udělala
 
-- Čtyři searche nad upstream dokumentem (`CreateUdpTcp`/`CreateDoh`/`CreateDot`/
-  `CreateDoq`), výchozí porty, HTTPS brána a slučování klíčů jsou
-  `dns_upstream.rs` + export `spanky_parse_dns_upstream_utf8`;
-  `ParseUpstreamSource` volá nejdřív jádro a jen bez verdiktu staví tabulku sám.
-- Měřeno na živém dokumentu (62 188 B, 340 volacích míst): sken 0,344 ms proti
-  0,520 ms přes `Regex` = 1,51×, celek přes FFI 0,752 ms ⇒ vydáváme pokrytí,
-  ne zrychlení. Proces se tam nikdy nespouštěl.
-- Parita 0 rozdílů (oracle = předchozí managed builder, kandidát = produkční
-  cesta, třetí sonda tvrdí, že odpovědělo jádro: 213 odpovědí / 4 fallbacky).
-  Tři vstupy bez verdiktu záměrně: tab/newline uvnitř uvozovek, prázdný dokument.
-- Zjištěno měřením: `Uri.TryCreate` ořízne okraje, bere `\\` jako `/` a prázdný
-  port za dvojtečkou = výchozí port schématu; selhání `int.TryParse` nechává
-  výchozí port; `OrdinalIgnoreCase` skládá 1:1, Rust `to_lowercase()` může
-  prodloužit ⇒ klíč se składa po znacích.
-- Disková cesta (`dns-resolvers.json`) zůstává managed: `IsValid`/`Key` sdílí
-  JSON čtení a crate `serde_json` nemá. Vzhled ani UI se nezměnily.
-- Sonda: `devtools/probe-dns-upstream-native.ps1` (parita + časy, `PARITY_OK`).
+- `PrivilegedProcessRunner` (brána toho, co smí aplikace spustit zvýšenými
+  právy) se rozhoduje v jádře: `privileged_gate.rs` (731 ř., 10 testů) a
+  exporty `spanky_privileged_executable_allowed`,
+  `spanky_privileged_arguments_allowed`. Managed pravidla zůstala beze změny
+  jako fallback za `-1`.
+- Parita 86/86, 0 rozdílů (43 povoleno / 43 zamítnuto) nad vstupy ze 23 reálných
+  volacích míst; sonda počítá i vlastní FFI dotazy (85 odpovědí / 1 odmítnutí),
+  takže nemohla projít na fallbacku. `devtools/probe-privileged-gate-native.ps1`.
+- Není to zrychlení: 0,110 ms proti 0,071 ms na řádek = 0,64×, ~0,5 µs navíc
+  před launchem procesu. Portujeme pro fail-closed hranici, tvrdíme pokrytí.
+- Z kontroly chování (ne odhad): `switch` po `Path.GetFileName().ToLowerInvariant()`
+  srovnává ordinálně ⇒ jádro nesmí skládat podruhé; `int.TryParse` na U+00A0 a
+  číslici selhává; regex `$` dovoluje koncový LF; `Trim()` ořízně přesně tabulku
+  25 WHITESPACE jednotek.
+- Nález mimo port: argument resetu DHCP (`netsh dnsclient set dnsserver … index=`)
+  stávající schválená smlouva zamítá – chování se neměnilo, čeká na rozhodnutí.
+- Vzhled ani UI se nezměnily.
 
 ## Další krok
 
-1. Dávka 97 S3 / další dávka: tabulka `WindowsDefaultGuardService`
+1. Dávka 99: tabulka `WindowsDefaultGuardService`
    (8 skupin, 11 pravidel, odvozené `NeedsAdministrator`) – data, ne text.
-2. Zákon portu (dávky 92/93/94): textové pravidlo nad stringem, který už
-   volající drží, se neportuje – portable je jen to, co odstraní spuštění
+2. Zákon portu (dávky 92/93/94/98): textové pravidlo nad stringem, který už
+   volající drží, se neportuje pro čas – portable je to, co odstraní spuštění
    procesu, nebo to, co musí být na hranici fail-closed.
 3. Co zbývá z textu: `GTweakLocalScriptService` sken `https?://…` a JSON/admise
    deníky – tam je nutná ruka strict JSON reader, crate `serde_json` nemá.
@@ -50,8 +53,8 @@
    `whoami /groups`); registry mutace zůstávají na trvanlivém zápisu.
 5. Debloater je poslední podle priority uživatele; reálný čas otevření a
    vizuální potvrzení bliknutí z 17.77.0/17.78.0 dluží uživatel.
-6. Pokrytí (dotaz „co není v Rustu“): C# 162 790 ř., `MainWindow*.cs` 46 969 =
-   vzhled, `Services/` 108 055; Rust 27 237 ř. / 334 unikátních exportů.
+6. Pokrytí (dotaz „co není v Rustu“): C# 162 838 ř., `MainWindow*.cs` 46 969 =
+   vzhled, `Services/` 108 103; Rust 28 003 ř. / 355 unikátních exportů.
 
 Cyklus: změna → cílená sonda na `src/.../Native/Spanky.NativeCore.dll` pod
 `pwsh` 7 → blok CHANGELOG **před** bránou → scopový commit →
