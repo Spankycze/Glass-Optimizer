@@ -1,14 +1,16 @@
-## 17.119.0 - 24. 11. 2026, Dávka 117 (připraveno; strict release čeká): AiDriverAutomationPolicy nativně
+## 17.120.0 - 24. 11. 2026, Dávka 117 (vydáno a nainstalováno): AiDriverAutomationPolicy nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:24:
-  Source `17.119.0`, VerifiedRelease `17.118.0`, Installed `17.118.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 24. 11. 2026 20:36:
+  Source `17.120.0`, VerifiedRelease `17.119.0`, Installed `17.119.0.0`.
   Source se nepoužívá jako důkaz instalace.
-- Dávka 116 je vydaná a nainstalovaná jako 17.118.0; content commit `b6cad07`,
-  record commit `2a9eea6`. Na desktopu je jeden Compact installer.
-- Poslední checkpoint je `kind=build`, built/source `17.119.0`.
-  Zdrojová NativeCore DLL má 845 312 B a SHA
+- Dávka 117 je vydaná a nainstalovaná jako 17.119.0; content commit `9be39cc`,
+  record commit je tento záznam. Na desktopu je jeden Compact installer.
+- Strict gate `RELEASE_OK` za 127,88 s; installer SHA
+  `6D0EF89549A02DA8729BE6753854401E85061DB82C07909A2F0EB5298A2991F0`.
+- Poslední checkpoint je `kind=release`, built `17.119.0`, source `17.120.0`.
+  Nainstalovaná NativeCore DLL má 845 312 B a SHA
   `54E733BCC5F985AB415DF6071D89D1671D20768CCC3C4E747A7C6D7A2171919F`.
 
 ### Co dávka 117 změnila
@@ -35,15 +37,15 @@
 - `cargo check`, Clippy `--lib -- -D warnings`, native build, `build-fast.ps1`,
   CoreTests 116/116, QualityTests 43/43 a Release build Core/WinUI/RuntimeHost/
   installeru prošly. XAML a `MainWindow*` se neměnily.
+- Strict `build-release.ps1` včetně 24 readonly Core a 43 Quality testů vrátil
+  `RELEASE_OK`. Compact `--silent-install` skončil `EXIT=0`; EXE, RuntimeHost
+  a Core jsou `17.119.0.0`, HKLM `17.119.0`, NativeCore SHA sedí s artefaktem.
 
 ### Další kroky
 
-1. Vytvořit scopovaný content commit dávky 117.
-2. Spustit `build-release.ps1`; ověřit `RELEASE_OK` a release checkpoint.
-3. Nainstalovat SHA-ověřený Compact přes UAC a zkontrolovat EXE/Host/Core/DLL/HKLM.
-4. Vytvořit record commit; po bumpu Source na `17.120.0` přepsat řádek 1
-   WORK_PROGRESS na `17.120.0` a obnovit handoff.
-5. Pokračovat další čistou inventárou; Debloater poslední, DNS/bufferbloat mimo cyklus.
+1. Vytvořit record commit s tímto stavem a aktualizovaným handoffem.
+2. Pokračovat další čistou inventárou managed jádra bez I/O; Debloater poslední,
+   DNS a bufferbloat mimo cyklus.
 
 ### Neměnit
 
