@@ -20,11 +20,17 @@ internal static class AiMaintenanceCpuAdmissionPolicy
     // but that activity MUST interrupt service/task A/B/A quiet-epoch credit.
     internal static bool MayAccrueQuietEvidence(
         bool comparable, bool realIdle, bool recoveryPending) =>
-        comparable && realIdle && !recoveryPending;
+        RustNativeCore.TryAiMaintenanceMayAccrueQuietEvidence(
+            comparable, realIdle, recoveryPending, out bool allowed)
+            ? allowed
+            : comparable && realIdle && !recoveryPending;
 
     // Disabling AI must still reach the previously owned tweak rollback path.
     internal static bool MayQueueTweaks(bool cpuEvidenceAvailable, bool aiEnabled) =>
-        cpuEvidenceAvailable || !aiEnabled;
+        RustNativeCore.TryAiMaintenanceMayQueueTweaks(
+            cpuEvidenceAvailable, aiEnabled, out bool allowed)
+            ? allowed
+            : cpuEvidenceAvailable || !aiEnabled;
 
     internal static bool MustRestoreTrial(
         bool cpuEvidenceAvailable, AiWorkloadClass workload, bool gameActive) =>
@@ -35,9 +41,18 @@ internal static class AiMaintenanceCpuAdmissionPolicy
     // just because the overall CPU counter is readable. Missing/expired
     // smoothness or a non-Normal state means we cannot verify its safety.
     internal static bool HasTrustedTrialSafetyEvidence(
-        bool cpuEvidenceAvailable, AiSystemSmoothnessHealth? smooth, DateTime nowUtc) =>
-        cpuEvidenceAvailable && smooth is { State: "Normal", GameActive: false } &&
-        !AiSystemSmoothnessGuardService.DangerousAfterApplying(smooth, nowUtc);
+        bool cpuEvidenceAvailable, AiSystemSmoothnessHealth? smooth, DateTime nowUtc)
+    {
+        bool shapeMatches = smooth is { State: "Normal", GameActive: false };
+        bool evaluateDanger = cpuEvidenceAvailable && shapeMatches;
+        bool dangerous = evaluateDanger &&
+            AiSystemSmoothnessGuardService.DangerousAfterApplying(smooth, nowUtc);
+        return RustNativeCore.TryAiMaintenanceTrialSafetyTrusted(
+                cpuEvidenceAvailable, smooth is not null, shapeMatches,
+                smooth?.GameActive ?? false, dangerous, out bool trusted)
+            ? trusted
+            : cpuEvidenceAvailable && shapeMatches && !dangerous;
+    }
 
     internal static bool MustRestoreTrial(
         bool cpuEvidenceAvailable, AiWorkloadClass workload, bool gameActive,
@@ -49,8 +64,17 @@ internal static class AiMaintenanceCpuAdmissionPolicy
     // Do not leave an owned service/task experiment running in that case.
     internal static bool MustRestoreTrial(
         bool cpuEvidenceAvailable, AiWorkloadClass workload, bool gameActive,
-        AiSystemSmoothnessHealth? smooth, DateTime nowUtc, bool realIdle) =>
-        !realIdle || MustRestoreTrial(cpuEvidenceAvailable, workload, gameActive, smooth, nowUtc);
+        AiSystemSmoothnessHealth? smooth, DateTime nowUtc, bool realIdle)
+    {
+        if (!realIdle || MustRestoreTrial(cpuEvidenceAvailable, workload, gameActive))
+            return true;
+        bool trustedSafety = HasTrustedTrialSafetyEvidence(cpuEvidenceAvailable, smooth, nowUtc);
+        return RustNativeCore.TryAiMaintenanceMustRestoreTrial(
+                cpuEvidenceAvailable, workload, gameActive, trustedSafety, true,
+                out bool restore)
+            ? restore
+            : !trustedSafety;
+    }
 
     // A recovery-only tick should restore owned service/task trials without
     // re-enumerating every unrelated service, task and optional driver.
@@ -58,19 +82,29 @@ internal static class AiMaintenanceCpuAdmissionPolicy
     internal static bool RecoveryOnlyWithoutDiscovery(
         bool cpuEvidenceAvailable, bool hadPendingTrial,
         bool servicesEnabled, bool tasksEnabled, bool devicesEnabled) =>
-        !cpuEvidenceAvailable && hadPendingTrial &&
-        servicesEnabled && tasksEnabled && devicesEnabled;
+        RustNativeCore.TryAiMaintenanceRecoveryOnlyWithoutDiscovery(
+            cpuEvidenceAvailable, hadPendingTrial, servicesEnabled, tasksEnabled,
+            devicesEnabled, out bool recoveryOnly)
+            ? recoveryOnly
+            : !cpuEvidenceAvailable && hadPendingTrial &&
+              servicesEnabled && tasksEnabled && devicesEnabled;
 
     // A crash-recovery journal is more important than NEW autonomous work.
     // Optional baseline/probe/tweak scheduling waits for durable restoration;
     // turning AI OFF must still be allowed to queue owned tweak rollback.
     internal static bool MayStartOptionalWork(bool aiEnabled, bool recoveryPending) =>
-        aiEnabled && !recoveryPending;
+        RustNativeCore.TryAiMaintenanceMayStartOptionalWork(
+            aiEnabled, recoveryPending, out bool allowed)
+            ? allowed
+            : aiEnabled && !recoveryPending;
 
     internal static bool MayQueueTweaksDuringRecovery(
         bool cpuEvidenceAvailable, bool aiEnabled, bool recoveryPending) =>
-        (!recoveryPending || !aiEnabled) &&
-        MayQueueTweaks(cpuEvidenceAvailable, aiEnabled);
+        RustNativeCore.TryAiMaintenanceMayQueueTweaksDuringRecovery(
+            cpuEvidenceAvailable, aiEnabled, recoveryPending, out bool allowed)
+            ? allowed
+            : (!recoveryPending || !aiEnabled) &&
+              MayQueueTweaks(cpuEvidenceAvailable, aiEnabled);
 
     // Safety recovery outranks adaptive maintenance throttling. If a
     // write-ahead checkpoint/readback failed after a restart, retry via the
@@ -80,8 +114,12 @@ internal static class AiMaintenanceCpuAdmissionPolicy
         int ordinarySeconds, bool cpuEvidenceAvailable, bool pendingTrial,
         bool interruptedRecoveryPending = false)
     {
-        int seconds = Math.Clamp(ordinarySeconds, 5, 240);
+        if (RustNativeCore.TryAiMaintenanceTickIntervalSeconds(
+                ordinarySeconds, cpuEvidenceAvailable, pendingTrial,
+                interruptedRecoveryPending, out int seconds))
+            return TimeSpan.FromSeconds(seconds);
+        int clamped = Math.Clamp(ordinarySeconds, 5, 240);
         return TimeSpan.FromSeconds(interruptedRecoveryPending ||
-            (!cpuEvidenceAvailable && pendingTrial) ? 5 : seconds);
+            (!cpuEvidenceAvailable && pendingTrial) ? 5 : clamped);
     }
 }

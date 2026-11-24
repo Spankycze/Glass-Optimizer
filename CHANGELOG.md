@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.127.0
+
+- Osm čistých AI admission pravidel (`AiMaintenanceCpuAdmissionPolicy`) je nyní
+  v Rust NativeCore (`ai_maintenance_cpu_admission.rs`) za ABI `0x000D5500`,
+  crate `13.45.0`. Jeden scalar dispatcher bez pointerů a bez `unsafe` rozhoduje
+  o klidové evidence, queue tweaků, bezpečnosti trialu, obnovení trialu,
+  recovery-only režimu, volitelné práci a tick intervalu.
+- Rust validuje flagy `0/1`, platný workload i nepoužité argumenty; neplatné raw
+  vstupy vrací `-1` pro managed fallback. Tick se clampuje do 5–240 sekund a
+  recovery/CPU outage zachovává rychlý 5s tick. FFI hranice má `catch_unwind`.
+- Differential probe `devtools/probe-ai-maintenance-cpu-admission-native.ps1`
+  porovnala skutečnou C# politiku i FFI: 706 porovnání, 0 rozdílů, 260 wrapper
+  scénářů, 398 policy scénářů, 10 hraničních vstupů, 69 raw guardů, tři fallback
+  cesty a 14 ověření short-circuit chování smoothness guardu.
+- Port je architektonický, ne slib zrychlení. Se starším ABI, nedostupnou
+  knihovnou, chybějícím exportem nebo chybným stavem zůstává funkční managed
+  fallback. XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never`
+  a nastavení Windows se neměnily.
+
 ## 17.126.0
 
 - Shoda telemetrie mezi FanAgentem a adaptive-power statusem
