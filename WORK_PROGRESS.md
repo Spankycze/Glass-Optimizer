@@ -1,52 +1,47 @@
-## 17.139.0 - 25. 11. 2026, Dávka 136 vydána a nasazena: adaptive process load reducer v NativeCore
+## 17.140.0 - 25. 11. 2026, cílené SCM čtení vydáno a nasazeno
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 06:08 +01:
-  Source `17.139.0`, VerifiedRelease `17.138.0`, Installed `17.138.0.0`.
-- Content commit dávky je `46df1a1`; strict release má checkpoint
-  `outcome=OK`, `builtVersion=17.138.0`, `sourceVersion=17.139.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 07:22 +01:
+  Source `17.140.0`, VerifiedRelease `17.139.0`, Installed `17.139.0.0`.
+- Content commit je `d2c9c23`; strict checkpoint má `outcome=OK`,
+  `builtVersion=17.139.0`, `sourceVersion=17.140.0`.
 - Ověřený Compact má SHA
-  `A08A97A439ED8EE6DDE4D95437A84C4BEB08AA9DC054233DC4C3421DBC3012FD`.
+  `67B5B4EE26BBF12640EF6CC3007E8400C017545C700142674762AFD159C66829`.
 
 ### Co bylo dokončeno
 
-- Raw adaptive mode-8 process snapshot redukuje Rust NativeCore za ABI
-  `0x000D6000`, crate `13.56.0`. C# drží raw payload v unmanaged bufferu a do
-  managed paměti kopíruje jen kompaktní `APLS1` summary a retained masku.
-- Reducer zachovává CPU pořadí součtu, `.NET` whitespace/OrdinalIgnoreCase,
-  unknown nečitelná CPU, counter reset, duplicate PID, duplicate instance a
-  EpicGamesLauncher working-set side effect. Starší ABI má managed fallback.
-- Cancellation se kontroluje před working-set čtením i bezprostředně před
-  commitem historie; částečná historie se nesdílí.
-- Probe: 4 152 process-load vstupů, 329 živých procesů a 5 860 counter scénářů,
-  0 rozdílů. A/B nad 384 řádky a 3 000 kolech: 831,925 → 391,053 ms (2,13×),
-  309 528 064 → 14 568 064 B (přibližně 95,3 % méně alokací).
-- `rustfmt`, check/Clippy, 3 cílené Rust testy, native build, .NET buildy,
-  CoreTests 116/116 a QualityTests 43/43 prošly. UI a XAML se neměnily.
+- Panel čtyř doporučených služeb už neenumeruje celé SCM. Nový Rust export
+  `spanky_query_service_config` za ABI `0x000D6100`, crate `13.57.0`, čte
+  přímo konfiguraci `CscService`, `DiagTrack`, `MapsBroker` a `StorSvc`.
+- Chybějící služba `1060` se přeskočí; jiná chyba zůstává fail-closed. Starý
+  full snapshot a jeho C# plumbing byly odstraněny. UI/XAML a power plán se
+  neměnily; žádná služba se nemění.
+- Čtyři A/B smokes potvrdily shodu s plným katalogem. Cílené čtení kleslo
+  z 64,8–97,4 ms na 0,95–1,30 ms a current-thread alokace z 736 328 B na
+  18 400 B.
+- `cargo check`, 9 cílených Rust testů, Clippy, native build, .NET build,
+  CoreTests 116/116, QualityTests 43/43 a service-targets-read-smoke prošly.
 
 ### Nasazení
 
-- Program Files transakce je commitnutá, EXE/RuntimeHost/Core mají FileVersion
-  `17.138.0.0`, HKLM hlásí `17.138.0`, NativeCore SHA sedí se strict buildem.
-- EXE SHA `E57DE35EC696DA1D3DB0ADF5611189D834716A8229EE3D6274123C1663D845BE`.
-- RuntimeHost SHA `DE41056E20DED326ECBC43C26582BFB5F15A362C1075E03636F5A6691D19EB90`.
-- Core SHA `F80F963F4F289692C66CCDEFC9D6E8F0BCAD57439A8C05BCB22DFDC7FD1FD34D`.
-- NativeCore má 888 832 B, SHA
-  `8236F87CEDECFCC3E82C65706C6A3C63A1A790C73256CE69750E1B84C5614A96`.
-- Explicitní exit kód instalátoru a finální `INSTALL OK` chybě; wrapper hlásil
-  `wrapperExit=1`. Instalátor už neběží. Verze je nasazená a ověřená binárkami,
-  ale plný `INSTALL_EXIT=0` se nesmí tvrdit ani instalace bez nové příčiny opakovat.
+- Instalátor skutečně skončil `installerExit=0`. Není Authenticode podepsaný;
+  přijetí stálo na SHA ze strict checkpointu. Dočasný wrapper byl odstraněn.
+- EXE/RuntimeHost/Core mají FileVersion `17.139.0.0`; HKLM hlásí `17.139.0`.
+- EXE SHA `32305CDA99906DAAFEFB07523F06F69EC8D38F5F5DB50A1807B878F83E311423`.
+- RuntimeHost SHA `F18D1B3939F5912C484818D53E309B7E5781583BA67731E677C723537CA37FDD`.
+- Core SHA `95B127029014E56D38AEC41DAD53C2E187630B59A9FD29A6F72D67617243DA95`.
+- NativeCore má 886 272 B, SHA
+  `2019898979ED37C34B8B96293A3CBA2BB88E14C9B78A1E79E9DA7FA7301A27CC`.
 
 ### Další krok
 
-- Auditovat další čistý numerický/state-machine řez AI Performance Engine;
-  ověřit callers, vstupy/výstupy, duplicitu v NativeCore a měřitelný přínos.
-  Textová pravidla nad drženým stringem neportovat jen pro čas.
-- Implementovat nejmenší kompletní native-first řez s managed fallbackem a
-  differential probe; žádné nové testovací soubory ani rozšiřování 116 testů.
-- Po ověření vytvořit scoped commit, strict release, SHA-ověřenou instalaci
-  a record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
+- Pokračovat v kompletní optimalizaci dalším měřeným hot path; nejprve
+  ověřit callers, vstupy/výstupy, duplicitu v NativeCore a reálný přínos.
+  Odmítnutý kandidát musí mít naměřené obě implementace.
+- Implementovat nejmenší bezpečnou úplnou opravu, ověřit parity a stávající
+  cílené testy, pak scoped commit, strict release, instalace a record commit.
+  Debloater až nakonec; DNS a bufferblot mimo cyklus.
 
 ### Neměnit
 
