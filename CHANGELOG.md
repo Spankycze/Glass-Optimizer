@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.146.0
+
+- Adaptive process load summary se teď vytváří jediným native průchodem.
+  NativeCore crate `13.62.0`, ABI `0x000D6600`: společná mode-8 enumerace
+  posílá řádky přímo do sdíleného accumulatoru a ten zapisuje `APL2`.
+  Produkce už nevytváří textový snapshot ani jej znovu neparsuje; raw snapshot
+  a starý reducer zůstávají pro managed fallback, probe a differential kontrolu.
+- Stejný accumulator slouží textové i přímé cestě. Sdílené jsou pořadí řádků,
+  effective names, counters, targety, retained maska i prepare/commit lifecycle.
+  Direct export má `catch_unwind`, strict argumentové kontroly a stávající
+  sizing/copy buffer contract; C# dekodér `APL2` zůstává beze změny.
+- Probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent a
+  4 152 load summary, `diffs=0`. Buffer boundaries, stale-generation guard
+  a managed fallback prošly. V 96průchodovém živém A/B byl medián legacy
+  `1 141,90 ms` versus direct `939,16 ms`; odstraněný textový snapshot představoval
+  `1 155 240 B`. Jde o měření této cesty, ne tvrzení o zrychlení celé aplikace.
+- Rust `3/3`, cílené rustfmt/Clippy, forced build se startup/section smokes,
+  exportní inventura `468/468`, CoreTests `116/116` a QualityTests `43/43` prošly.
+- UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.145.0
 
 - Adaptive process load summary se přesunula z textového `APLS1` na binární

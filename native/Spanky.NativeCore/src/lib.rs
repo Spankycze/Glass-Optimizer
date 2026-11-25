@@ -1400,7 +1400,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6500
+    0x000D6600
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5461,7 +5461,7 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     capacity: usize,
     include_counters: i32,
 ) -> isize {
-    unsafe { write_process_snapshot(buffer, capacity, include_counters, None, None) }
+    unsafe { write_process_snapshot(buffer, capacity, include_counters, None, None, None) }
 }
 
 #[derive(Clone, Copy)]
@@ -5477,9 +5477,13 @@ pub(crate) unsafe fn write_process_snapshot(
     include_counters: i32,
     mut history: Option<&mut crate::process_cpu_history::ProcessCpuHistory>,
     adaptive: Option<AdaptiveProcessSnapshotPolicy>,
+    mut load_summary: Option<&mut crate::adaptive_process_load::AdaptiveProcessLoadAccumulator>,
 ) -> isize {
     use std::fmt::Write;
     if buffer.is_null() && capacity != 0 {
+        return -1;
+    }
+    if load_summary.is_some() && include_counters != 8 {
         return -1;
     }
     if include_counters == 8 {
@@ -5708,17 +5712,43 @@ pub(crate) unsafe fn write_process_snapshot(
                         .expect("mode 8 requires a history handle")
                         .adaptive_name(name_source, name);
                     let status = status | (u32::from(name_reused) << 2);
-                    let _ = writeln!(
-                        output,
-                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                        effective_name,
-                        pid,
-                        working_set,
-                        cpu_ticks,
-                        thread_count,
-                        status,
-                        previous_ticks
-                    );
+                    if let Some(accumulator) = load_summary.as_deref_mut() {
+                        let (Ok(pid), Ok(working_set), Ok(thread_count)) = (
+                            i32::try_from(pid),
+                            i64::try_from(working_set),
+                            i32::try_from(thread_count),
+                        ) else {
+                            let _ = CloseHandle(snapshot);
+                            return -1;
+                        };
+                        if accumulator
+                            .push(crate::adaptive_process_load::AdaptiveProcessLoadRow {
+                                name: effective_name,
+                                pid,
+                                working_set,
+                                cpu_ticks,
+                                thread_count,
+                                status,
+                                previous_ticks,
+                            })
+                            .is_err()
+                        {
+                            let _ = CloseHandle(snapshot);
+                            return -1;
+                        }
+                    } else {
+                        let _ = writeln!(
+                            output,
+                            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                            effective_name,
+                            pid,
+                            working_set,
+                            cpu_ticks,
+                            thread_count,
+                            status,
+                            previous_ticks
+                        );
+                    }
                     if let Some(history) = history.as_deref_mut() {
                         if cpu_known {
                             history.stage_adaptive_source(pid, name, name_source, cpu_ticks);
@@ -5781,7 +5811,19 @@ pub(crate) unsafe fn write_process_snapshot(
             }
         }
     }
-    let bytes = output.as_bytes();
+    let summary;
+    let bytes = if let Some(accumulator) = load_summary {
+        if accumulator.is_empty() {
+            return -1;
+        }
+        summary = match accumulator.write_summary() {
+            Ok(bytes) => bytes,
+            Err(()) => return -1,
+        };
+        summary.as_slice()
+    } else {
+        output.as_bytes()
+    };
     if bytes.len() > isize::MAX as usize {
         return -1;
     }

@@ -131,7 +131,7 @@ public static partial class RustNativeCore
     private static int _adaptiveProcessCpuHistoryAbi = -1;
     private static int _adaptiveProcessCpuSnapshotHint = 128 * 1024;
 
-    internal const int AdaptiveProcessLoadAbi = 0x000D6500;
+    internal const int AdaptiveProcessLoadAbi = 0x000D6600;
     private static int _adaptiveProcessLoadAbi = -1;
     private static int _adaptiveProcessLoadSummaryHint = 16 * 1024;
 
@@ -197,6 +197,12 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_adaptive_process_cpu_snapshot_utf8(
         ProcessCpuHistoryHandle handle, nint buffer, nuint capacity, byte comparableWindow,
         byte refreshNames, int foregroundPid, out ulong preparationId);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_adaptive_process_load_summary_binary(
+        ProcessCpuHistoryHandle handle, nint buffer, nuint capacity, byte comparableWindow,
+        byte refreshNames, int foregroundPid, double elapsedSeconds, int logicalProcessors,
+        out ulong preparationId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_reduce_adaptive_process_load_binary(
@@ -355,47 +361,15 @@ public static partial class RustNativeCore
         summary = default!;
         preparationId = 0;
         if (!AdaptiveProcessLoadAvailable || handle.IsInvalid || handle.IsClosed ||
-            !double.IsFinite(elapsedSeconds) || elapsedSeconds <= 0 || logicalProcessors <= 0)
+            foregroundPid < 0 || !double.IsFinite(elapsedSeconds) || elapsedSeconds <= 0 ||
+            logicalProcessors <= 0)
             return false;
 
-        const int maxSnapshotBytes = 16 * 1024 * 1024;
         const int maxSummaryBytes = 1024 * 1024;
-        nint snapshotBuffer = IntPtr.Zero;
         nint summaryBuffer = IntPtr.Zero;
         try
         {
             ulong nativePreparationId = 0;
-            int snapshotLength = 0;
-            int snapshotCapacity = _adaptiveProcessCpuSnapshotHint;
-            for (int attempt = 0; attempt < 2; attempt++)
-            {
-                if (snapshotCapacity <= 0 || snapshotCapacity > maxSnapshotBytes)
-                    return false;
-                snapshotBuffer = Marshal.AllocHGlobal(snapshotCapacity);
-                nint written = spanky_get_adaptive_process_cpu_snapshot_utf8(
-                    handle, snapshotBuffer, (nuint)snapshotCapacity,
-                    (byte)(comparableWindow ? 1 : 0), (byte)(refreshNames ? 1 : 0),
-                    foregroundPid, out nativePreparationId);
-                if (written < -1)
-                {
-                    long needed = -written;
-                    if (needed > maxSnapshotBytes)
-                        return false;
-                    Marshal.FreeHGlobal(snapshotBuffer);
-                    snapshotBuffer = IntPtr.Zero;
-                    if (needed > _adaptiveProcessCpuSnapshotHint)
-                        _adaptiveProcessCpuSnapshotHint = (int)needed;
-                    snapshotCapacity = (int)needed;
-                    continue;
-                }
-                if (written < 0 || written > snapshotCapacity)
-                    return false;
-                snapshotLength = (int)written;
-                break;
-            }
-            if (snapshotBuffer == IntPtr.Zero || snapshotLength <= 0 || nativePreparationId == 0)
-                return false;
-
             int summaryLength = 0;
             int summaryCapacity = _adaptiveProcessLoadSummaryHint;
             for (int attempt = 0; attempt < 2; attempt++)
@@ -403,9 +377,10 @@ public static partial class RustNativeCore
                 if (summaryCapacity <= 0 || summaryCapacity > maxSummaryBytes)
                     return false;
                 summaryBuffer = Marshal.AllocHGlobal(summaryCapacity);
-                nint written = ReduceAdaptiveProcessLoadRaw(
-                    snapshotBuffer, (nuint)snapshotLength, elapsedSeconds, logicalProcessors,
-                    foregroundPid, summaryBuffer, (nuint)summaryCapacity);
+                nint written = spanky_get_adaptive_process_load_summary_binary(
+                    handle, summaryBuffer, (nuint)summaryCapacity,
+                    (byte)(comparableWindow ? 1 : 0), (byte)(refreshNames ? 1 : 0),
+                    foregroundPid, elapsedSeconds, logicalProcessors, out nativePreparationId);
                 if (written < -1)
                 {
                     long needed = -written;
@@ -418,12 +393,12 @@ public static partial class RustNativeCore
                     summaryCapacity = (int)needed;
                     continue;
                 }
-                if (written < 0 || written > summaryCapacity)
+                if (written <= 0 || written > summaryCapacity)
                     return false;
                 summaryLength = (int)written;
                 break;
             }
-            if (summaryBuffer == IntPtr.Zero || summaryLength <= 0)
+            if (summaryBuffer == IntPtr.Zero || summaryLength <= 0 || nativePreparationId == 0)
                 return false;
 
             byte[] bytes = new byte[summaryLength];
@@ -441,8 +416,6 @@ public static partial class RustNativeCore
         catch (OverflowException) { return false; }
         finally
         {
-            if (snapshotBuffer != IntPtr.Zero)
-                Marshal.FreeHGlobal(snapshotBuffer);
             if (summaryBuffer != IntPtr.Zero)
                 Marshal.FreeHGlobal(summaryBuffer);
         }

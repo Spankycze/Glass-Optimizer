@@ -45,78 +45,66 @@ struct Reduction {
     targets: [Target; 7],
 }
 
-struct Row<'a> {
-    name: &'a str,
-    pid: i32,
-    working_set: i64,
-    cpu_ticks: u64,
-    thread_count: i32,
-    status: u32,
-    previous_ticks: i64,
+pub(crate) struct AdaptiveProcessLoadRow<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) pid: i32,
+    pub(crate) working_set: i64,
+    pub(crate) cpu_ticks: u64,
+    pub(crate) thread_count: i32,
+    pub(crate) status: u32,
+    pub(crate) previous_ticks: i64,
 }
 
-fn target_index(name: &str) -> Option<usize> {
-    TARGET_NAMES
-        .iter()
-        .position(|expected| ordinal_eq(name, expected))
-}
-
-fn parse_row(line: &str) -> Option<Row<'_>> {
-    let mut fields = line.split('\t');
-    let name = fields.next()?;
-    let pid = fields.next()?.parse::<i32>().ok()?;
-    let working_set = fields.next()?.parse::<i64>().ok()?;
-    let cpu_ticks = fields.next()?.parse::<u64>().ok()?;
-    let thread_count = fields.next()?.parse::<i32>().ok()?;
-    let status = fields.next()?.parse::<u32>().ok()?;
-    let previous_ticks = fields.next()?.parse::<i64>().ok()?;
-    if fields.next().is_some()
-        || is_cs_whitespace_str(name)
-        || name.contains('\r')
-        || name.contains('\n')
-        || pid <= 0
-        || working_set < 0
-        || thread_count < 0
-        || status & !7 != 0
-        || previous_ticks < -1
-        || status & 4 != 0 && previous_ticks < 0
-    {
-        return None;
-    }
-    Some(Row {
-        name,
-        pid,
-        working_set,
-        cpu_ticks,
-        thread_count,
-        status,
-        previous_ticks,
-    })
-}
-
-fn reduce(
-    snapshot: &str,
+pub(crate) struct AdaptiveProcessLoadAccumulator {
+    result: Reduction,
+    known_game_name: Vec<u16>,
     elapsed_seconds: f64,
     logical_processors: i32,
     foreground_pid: i32,
-) -> Result<Reduction, ()> {
-    if snapshot.is_empty()
-        || !elapsed_seconds.is_finite()
-        || elapsed_seconds <= 0.0
-        || logical_processors <= 0
-        || foreground_pid < 0
-    {
-        return Err(());
+}
+
+impl AdaptiveProcessLoadAccumulator {
+    pub(crate) fn new(
+        elapsed_seconds: f64,
+        logical_processors: i32,
+        foreground_pid: i32,
+    ) -> Result<Self, ()> {
+        if !elapsed_seconds.is_finite()
+            || elapsed_seconds <= 0.0
+            || logical_processors <= 0
+            || foreground_pid < 0
+        {
+            return Err(());
+        }
+        Ok(Self {
+            result: Reduction::default(),
+            known_game_name: Vec::new(),
+            elapsed_seconds,
+            logical_processors,
+            foreground_pid,
+        })
     }
 
-    let mut result = Reduction::default();
-    let mut known_game_name = Vec::new();
-    for raw_line in snapshot.split('\n') {
-        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        if line.is_empty() {
-            continue;
+    pub(crate) fn is_empty(&self) -> bool {
+        self.result.process_count == 0
+    }
+
+    pub(crate) fn push(&mut self, row: AdaptiveProcessLoadRow<'_>) -> Result<(), ()> {
+        if is_cs_whitespace_str(row.name)
+            || row.name.contains('\r')
+            || row.name.contains('\n')
+            || row.name.contains('\t')
+            || row.pid <= 0
+            || row.working_set < 0
+            || row.thread_count < 0
+            || row.status & !7 != 0
+            || row.previous_ticks < -1
+            || row.status & 4 != 0 && row.previous_ticks < 0
+        {
+            return Err(());
         }
-        let row = parse_row(line).ok_or(())?;
+
+        let result = &mut self.result;
         let row_index = result.process_count;
         result.process_count += 1;
         result.thread_count = result.thread_count.saturating_add(row.thread_count);
@@ -129,8 +117,8 @@ fn reduce(
             previously_seen,
             row.previous_ticks,
             current_ticks,
-            elapsed_seconds,
-            logical_processors,
+            self.elapsed_seconds,
+            self.logical_processors,
         );
         if comparable {
             result.comparable_count += 1;
@@ -144,23 +132,23 @@ fn reduce(
         } else {
             result.native_names += 1;
         }
-        if row_index % 8 == 0 {
+        if row_index.is_multiple_of(8) {
             result.retained.push(0);
         }
         if cpu_known {
             result.retained[row_index / 8] |= 1 << (row_index % 8);
         }
 
-        if foreground_pid != 0 && row.pid == foreground_pid {
+        if self.foreground_pid != 0 && row.pid == self.foreground_pid {
             result.foreground_found = true;
             result.foreground_comparable = comparable;
             result.foreground_process.clear();
             result.foreground_process.push_str(row.name);
         }
 
-        known_game_name.clear();
-        known_game_name.extend(row.name.encode_utf16());
-        if known_game_units(&known_game_name) {
+        self.known_game_name.clear();
+        self.known_game_name.extend(row.name.encode_utf16());
+        if known_game_units(&self.known_game_name) {
             result.game_active = true;
         }
 
@@ -195,20 +183,83 @@ fn reduce(
                 }
             }
         }
+        Ok(())
     }
 
-    result.duplicate_working_set_candidates = result
-        .targets
+    fn finalize(&mut self) {
+        self.result.duplicate_working_set_candidates = self
+            .result
+            .targets
+            .iter()
+            .filter(|target| target.instances > 1)
+            .map(|target| target.instances)
+            .sum();
+        self.result.representative_coverage = representative_foreground_coverage(
+            self.result.comparable_count,
+            self.result.process_count,
+            self.result.foreground_comparable,
+        );
+    }
+
+    fn into_reduction(mut self) -> Reduction {
+        self.finalize();
+        self.result
+    }
+
+    pub(crate) fn write_summary(&mut self) -> Result<Vec<u8>, ()> {
+        self.finalize();
+        write_summary(&self.result, self.elapsed_seconds, self.logical_processors)
+    }
+}
+
+fn target_index(name: &str) -> Option<usize> {
+    TARGET_NAMES
         .iter()
-        .filter(|target| target.instances > 1)
-        .map(|target| target.instances)
-        .sum();
-    result.representative_coverage = representative_foreground_coverage(
-        result.comparable_count,
-        result.process_count,
-        result.foreground_comparable,
-    );
-    Ok(result)
+        .position(|expected| ordinal_eq(name, expected))
+}
+
+fn parse_row(line: &str) -> Option<AdaptiveProcessLoadRow<'_>> {
+    let mut fields = line.split('\t');
+    let name = fields.next()?;
+    let pid = fields.next()?.parse::<i32>().ok()?;
+    let working_set = fields.next()?.parse::<i64>().ok()?;
+    let cpu_ticks = fields.next()?.parse::<u64>().ok()?;
+    let thread_count = fields.next()?.parse::<i32>().ok()?;
+    let status = fields.next()?.parse::<u32>().ok()?;
+    let previous_ticks = fields.next()?.parse::<i64>().ok()?;
+    if fields.next().is_some() {
+        return None;
+    }
+    Some(AdaptiveProcessLoadRow {
+        name,
+        pid,
+        working_set,
+        cpu_ticks,
+        thread_count,
+        status,
+        previous_ticks,
+    })
+}
+
+fn reduce(
+    snapshot: &str,
+    elapsed_seconds: f64,
+    logical_processors: i32,
+    foreground_pid: i32,
+) -> Result<Reduction, ()> {
+    if snapshot.is_empty() {
+        return Err(());
+    }
+    let mut accumulator =
+        AdaptiveProcessLoadAccumulator::new(elapsed_seconds, logical_processors, foreground_pid)?;
+    for raw_line in snapshot.split('\n') {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        if line.is_empty() {
+            continue;
+        }
+        accumulator.push(parse_row(line).ok_or(())?)?;
+    }
+    Ok(accumulator.into_reduction())
 }
 
 const SUMMARY_MAGIC: [u8; 4] = *b"APL2";
@@ -405,6 +456,11 @@ mod tests {
         let summary = write_summary(&result, 2.0, 4).unwrap();
         assert!(summary.starts_with(b"APL2"));
         assert!(summary.len() < 512);
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(2.0, 4, 20).unwrap();
+        for raw_line in snapshot.lines() {
+            accumulator.push(parse_row(raw_line).unwrap()).unwrap();
+        }
+        assert_eq!(summary, accumulator.write_summary().unwrap());
     }
 
     #[test]
@@ -419,6 +475,18 @@ mod tests {
         assert!(reduce("Good\t1\t0\t0\t0\t3\t-1\n", 0.0, 1, 0).is_err());
         assert!(reduce("Good\t1\t0\t0\t0\t3\t-1\n", 1.0, 0, 0).is_err());
         assert!(reduce(" \t1\t0\t0\t0\t3\t-1\n", 1.0, 1, 0).is_err());
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(1.0, 1, 0).unwrap();
+        assert!(accumulator
+            .push(AdaptiveProcessLoadRow {
+                name: "Bad\tName",
+                pid: 1,
+                working_set: 0,
+                cpu_ticks: 0,
+                thread_count: 0,
+                status: 3,
+                previous_ticks: -1,
+            })
+            .is_err());
     }
 
     #[test]

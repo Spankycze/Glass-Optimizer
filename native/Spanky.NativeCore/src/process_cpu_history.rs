@@ -296,7 +296,7 @@ pub unsafe extern "C" fn spanky_get_process_cpu_history_snapshot_utf8(
         // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
         let state = unsafe { &mut *history.0 };
         let written =
-            unsafe { super::write_process_snapshot(buffer, capacity, 7, Some(state), None) };
+            unsafe { super::write_process_snapshot(buffer, capacity, 7, Some(state), None, None) };
         // SAFETY: The caller supplied a writable, aligned `u64` slot.
         unsafe {
             *preparation_id = state.prepared_id().unwrap_or(0);
@@ -364,7 +364,71 @@ pub unsafe extern "C" fn spanky_get_adaptive_process_cpu_snapshot_utf8(
             foreground_pid,
         };
         let written = unsafe {
-            super::write_process_snapshot(buffer, capacity, 8, Some(state), Some(policy))
+            super::write_process_snapshot(buffer, capacity, 8, Some(state), Some(policy), None)
+        };
+        // SAFETY: The caller supplied a writable, aligned `u64` slot.
+        unsafe {
+            *preparation_id = state.prepared_id().unwrap_or(0);
+        }
+        written
+    }));
+    result.unwrap_or(-1)
+}
+
+/// # Safety
+/// `handle` must come from `spanky_process_cpu_history_create`; `buffer` is null for a size query
+/// or points to `capacity` writable bytes; `preparation_id` points to one writable `u64`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_adaptive_process_load_summary_binary(
+    handle: *mut ProcessCpuHistoryHandle,
+    buffer: *mut u8,
+    capacity: usize,
+    comparable_window: u8,
+    refresh_names: u8,
+    foreground_pid: i32,
+    elapsed_seconds: f64,
+    logical_processors: i32,
+    preparation_id: *mut u64,
+) -> isize {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if (buffer.is_null() && capacity != 0)
+            || handle.is_null()
+            || comparable_window > 1
+            || refresh_names > 1
+            || foreground_pid < 0
+            || preparation_id.is_null()
+            || !(handle as usize).is_multiple_of(std::mem::align_of::<ProcessCpuHistoryHandle>())
+            || !(preparation_id as usize).is_multiple_of(std::mem::align_of::<u64>())
+        {
+            return -1;
+        }
+        // SAFETY: The non-null aligned handle exclusively owns its live state.
+        let history = unsafe { &mut *handle };
+        // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
+        let state = unsafe { &mut *history.0 };
+        let mut accumulator =
+            match crate::adaptive_process_load::AdaptiveProcessLoadAccumulator::new(
+                elapsed_seconds,
+                logical_processors,
+                foreground_pid,
+            ) {
+                Ok(accumulator) => accumulator,
+                Err(()) => return -1,
+            };
+        let policy = super::AdaptiveProcessSnapshotPolicy {
+            comparable_window: comparable_window != 0,
+            refresh_names: refresh_names != 0,
+            foreground_pid: foreground_pid as u32,
+        };
+        let written = unsafe {
+            super::write_process_snapshot(
+                buffer,
+                capacity,
+                8,
+                Some(state),
+                Some(policy),
+                Some(&mut accumulator),
+            )
         };
         // SAFETY: The caller supplied a writable, aligned `u64` slot.
         unsafe {

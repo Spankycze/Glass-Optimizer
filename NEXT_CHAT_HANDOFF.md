@@ -2,43 +2,42 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:10 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:39 +01:
   Source `17.146.0`, VerifiedRelease `17.145.0`, Installed `17.145.0.0`.
-- APL2 content commit je `aae97b9`. Strict gate skončil `RELEASE_OK`
-  (`121,73 s`, end-to-end `150,69 s`). Compact installer SHA:
-  `8523E801CD1CAD828A45CBF98BCE27A9E932747FCF0622A818E196E1F1417949`.
-- Nainstalované EXE/Core/RuntimeHost jsou `17.145.0.0`, HKLM `17.145.0`.
-  NativeCore SHA `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`,
-  runtime ABI `0x000D6500`.
+- Poslední vydání je `17.145.0` (`aae97b9`, record `9da78ab`), runtime ABI
+  `0x000D6500`. Nová dávka `17.146.0` ještě není vydaná ani nainstalovaná.
 
 ## Co je hotovo
 
-- `APLS1` text summary je nahrazené binárním `APL2` v NativeCore crate `13.61.0`.
-  Rust zapisuje little-endian data; C# používá strict decoder s kontrolou
-  magic, flagů, délek, sedmi targetů, PID/instance, UTF-8 a trailing dat.
-- Raw mode-8 snapshot zůstává v unmanaged bufferu. Sizing, ochrana bufferu,
-  managed fallback, `catch_unwind` a redukční algoritmus zůstávají beze změny.
+- NativeCore crate `13.62.0`, ABI `0x000D6600`:
+  `spanky_get_adaptive_process_load_summary_binary` během stejné mode-8
+  enumerace posílá řádky přímo do `AdaptiveProcessLoadAccumulator`.
+- Produkce nevytváří textový snapshot ani jej znovu neparsuje. Raw snapshot
+  a starý reducer zůstávají pro managed fallback a probe; sdílené jsou pořadí,
+  effective names, counters, targety, retained maska a prepare/commit lifecycle.
+- C# používá direct export se dvěma sizing attempts, grow-only hintem a strict
+  `APL2` dekodérem. Managed fallback, buffer bounds a `catch_unwind` zůstávají.
 - Probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent a
-  4 152 load summary, `diffs=0`. Fixní 384řádkové A/B: summary `361 → 333 B`,
-  celé managed/native alokace `309 528 064 → 2 664 064 B` za 3 000 kol.
-  Čas není v rozptylu prokázaný jako zlepšení.
-- Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `467/467`,
-  CoreTests `116/116` a QualityTests `43/43` prošly. Release je nainstalovaný
-  a read-back EXE/Core/RuntimeHost/HKLM/hash/ABI je ověřený.
+  4 152 load summary, `diffs=0`; boundaries, stale guard i fallback prošly.
+- Živé 96průchodové A/B: legacy `1 141,90 ms`, direct `939,16 ms`; odstraněný
+  textový payload `1 155 240 B`. Nejde o tvrzení o zrychlení celé aplikace.
+- Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `468/468`,
+  CoreTests `116/116` a QualityTests `43/43` prošly.
 
 ## Další krok
 
-1. Vybrat další měřitelnou NativeCore dávku; nejbližší kandidát je přímá
-   native APLS enumerace/redukce, která odstraní i raw snapshot UTF-8 round-trip.
-2. Před změnou zachovat managed fallback a parity contract; změnu doložit
-   existujícím probe, cílenými testy, scopovaným commitem a strict gate.
+1. Zkontrolovat dokumentační diff, EOL a aktuální dirty sadu; vytvořit scopovaný
+   content commit pro `17.146.0`.
+2. Spustit strict gate, zkontrolovat SHA Compact installeru, provést autorizovanou
+   instalaci a read-back EXE/Core/RuntimeHost/HKLM/NativeCore SHA/ABI `0x000D6600`.
+3. Po automatickém bumpu Source na `17.147.0` vytvořit release record a změnit
+   řádek 1 `WORK_PROGRESS.md` na `17.147.0`.
 
 ## Známé neblokující odchylky
 
 - API compatibility gate hlásí předchozí baseline drift `54`; baseline ani
-  strict gate nebyly měněny.
-- Globální `cargo fmt --check` hlásí nezměněné soubory; změněný reducer
-  prošel cíleným `rustfmt --check`.
+  strict gate nebyly měněny. Globální formatter hlásí nezměněné soubory;
+  cílené formátování změněných Rust souborů prošlo.
 
 ## Neměnit
 

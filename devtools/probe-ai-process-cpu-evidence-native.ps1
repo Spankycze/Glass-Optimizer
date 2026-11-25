@@ -152,6 +152,94 @@ namespace SpankyhoOptimizer.Services
             }
         }
 
+        internal static nint ReadAdaptiveProcessCpuSnapshotRaw(
+            ProcessCpuHistoryHandle handle, nint buffer, nuint capacity, bool comparable,
+            bool refresh, int foregroundPid, out ulong preparationId) =>
+            spanky_get_adaptive_process_cpu_snapshot_utf8(
+                handle, buffer, capacity, (byte)(comparable ? 1 : 0),
+                (byte)(refresh ? 1 : 0), foregroundPid, out preparationId);
+
+        internal static nint ReadAdaptiveProcessLoadSummaryRaw(
+            ProcessCpuHistoryHandle handle, nint buffer, nuint capacity, bool comparable,
+            bool refresh, int foregroundPid, double elapsedSeconds, int logicalProcessors,
+            out ulong preparationId) =>
+            spanky_get_adaptive_process_load_summary_binary(
+                handle, buffer, capacity, (byte)(comparable ? 1 : 0),
+                (byte)(refresh ? 1 : 0), foregroundPid, elapsedSeconds, logicalProcessors,
+                out preparationId);
+
+        internal static bool ReadAdaptiveProcessLoadSummaryLegacy(
+            ProcessCpuHistoryHandle handle, bool comparable, bool refresh, int foregroundPid,
+            double elapsedSeconds, int logicalProcessors,
+            out RustNativeCore.AdaptiveProcessLoadSummary summary, out ulong preparationId,
+            out int snapshotLength)
+        {
+            summary = default!;
+            preparationId = 0;
+            snapshotLength = 0;
+            const int maxSnapshotBytes = 16 * 1024 * 1024;
+            const int maxSummaryBytes = 1024 * 1024;
+            nint snapshot = IntPtr.Zero;
+            nint output = IntPtr.Zero;
+            try
+            {
+                int snapshotCapacity = 128 * 1024;
+                ulong nativePreparationId = 0;
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    snapshot = Marshal.AllocHGlobal(snapshotCapacity);
+                    nint written = ReadAdaptiveProcessCpuSnapshotRaw(
+                        handle, snapshot, (nuint)snapshotCapacity, comparable, refresh,
+                        foregroundPid, out nativePreparationId);
+                    if (written < -1)
+                    {
+                        long needed = -written;
+                        if (needed > maxSnapshotBytes) return false;
+                        Marshal.FreeHGlobal(snapshot);
+                        snapshot = IntPtr.Zero;
+                        snapshotCapacity = (int)needed;
+                        continue;
+                    }
+                    if (written <= 0 || written > snapshotCapacity || nativePreparationId == 0)
+                        return false;
+                    snapshotLength = (int)written;
+                    break;
+                }
+                if (snapshot == IntPtr.Zero || snapshotLength <= 0) return false;
+
+                int summaryCapacity = 16 * 1024;
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    output = Marshal.AllocHGlobal(summaryCapacity);
+                    nint written = ReduceAdaptiveProcessLoadRaw(
+                        snapshot, (nuint)snapshotLength, elapsedSeconds, logicalProcessors,
+                        foregroundPid, output, (nuint)summaryCapacity);
+                    if (written < -1)
+                    {
+                        long needed = -written;
+                        if (needed > maxSummaryBytes) return false;
+                        Marshal.FreeHGlobal(output);
+                        output = IntPtr.Zero;
+                        summaryCapacity = (int)needed;
+                        continue;
+                    }
+                    if (written <= 0 || written > summaryCapacity) return false;
+                    byte[] bytes = new byte[(int)written];
+                    Marshal.Copy(output, bytes, 0, bytes.Length);
+                    if (!TryParseAdaptiveProcessLoadSummary(bytes, out var parsed)) return false;
+                    summary = parsed;
+                    preparationId = nativePreparationId;
+                    return true;
+                }
+                return false;
+            }
+            finally
+            {
+                if (snapshot != IntPtr.Zero) Marshal.FreeHGlobal(snapshot);
+                if (output != IntPtr.Zero) Marshal.FreeHGlobal(output);
+            }
+        }
+
         internal static int CommitProcessCpuHistoryRaw(
             ProcessCpuHistoryHandle handle, ulong preparationId, byte[] retained,
             int retainedLength, int rowCount) =>
@@ -223,8 +311,8 @@ namespace SpankyhoOptimizer.Services
         public static uint Abi()
         {
             uint abi = RustNativeCore.Version;
-            if (abi < 0x000D6000)
-                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D6000.");
+            if (abi < 0x000D6600)
+                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D6600.");
             RustNativeCore.ForceManaged = false;
             using var history = RustNativeCore.CreateProcessCpuHistory() ??
                 throw new InvalidOperationException("Native process CPU history handle is unavailable.");
@@ -326,7 +414,8 @@ namespace SpankyhoOptimizer.Services
             var adaptivePerf = MeasureAdaptiveHistoryPair(adaptiveHistoryRounds);
             (long loadCompared, int loadProcesses) = VerifyProcessLoad(random, scenarios);
             var loadPerf = MeasureProcessLoadPair(rounds);
-            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes} loadCompared={loadCompared} loadProcesses={loadProcesses} loadRounds={rounds} loadManagedMs={loadPerf.ManagedMs:F3} loadNativeMs={loadPerf.NativeMs:F3} loadManagedBytes={loadPerf.ManagedBytes} loadNativeBytes={loadPerf.NativeBytes} loadBenchmarkProcesses={loadPerf.Processes}";
+            var loadSummaryPerf = MeasureLiveProcessLoadPair(adaptiveHistoryRounds);
+            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes} loadCompared={loadCompared} loadProcesses={loadProcesses} loadRounds={rounds} loadManagedMs={loadPerf.ManagedMs:F3} loadNativeMs={loadPerf.NativeMs:F3} loadManagedBytes={loadPerf.ManagedBytes} loadNativeBytes={loadPerf.NativeBytes} loadBenchmarkProcesses={loadPerf.Processes} loadSummaryRounds={loadSummaryPerf.Rounds} loadSummaryLegacyMs={loadSummaryPerf.LegacyMs:F3} loadSummaryDirectMs={loadSummaryPerf.DirectMs:F3} loadSummaryLegacyBytes={loadSummaryPerf.LegacyBytes} loadSummaryDirectBytes={loadSummaryPerf.DirectBytes} loadSummaryLegacySnapshotBytes={loadSummaryPerf.LegacySnapshotBytes} loadSummaryLegacyProcesses={loadSummaryPerf.LegacyProcesses} loadSummaryDirectProcesses={loadSummaryPerf.DirectProcesses}";
         }
 
         private static (long Compared, int Processes) VerifyHistory()
@@ -639,8 +728,55 @@ namespace SpankyhoOptimizer.Services
                     throw new InvalidOperationException("Process load reducer fallback commit failed.");
             }
             RustNativeCore.SetProcessLoadManagedForProbe(false);
+            VerifyDirectSummaryBoundaries();
             VerifyReducerBoundaries();
             return (compared, processes);
+        }
+
+        private static void VerifyDirectSummaryBoundaries()
+        {
+            using var handle = RustNativeCore.CreateAdaptiveProcessCpuHistory() ??
+                throw new InvalidOperationException("Direct process load summary handle is unavailable.");
+            if (RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                    handle, IntPtr.Zero, 1, false, false, 0, 1.0, 1, out _) != -1 ||
+                RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                    handle, IntPtr.Zero, 0, false, false, 0, 0.0, 1, out _) != -1 ||
+                RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                    handle, IntPtr.Zero, 0, false, false, -1, 1.0, 1, out _) != -1)
+                throw new InvalidOperationException("Direct process load summary accepted invalid input.");
+            nint sized = RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                handle, IntPtr.Zero, 0, false, false, 0, 1.0, 1, out ulong sizedId);
+            if (sized >= -1 || sizedId == 0)
+                throw new InvalidOperationException("Direct process load summary sizing failed.");
+
+            const int capacity = 1024 * 1024;
+            nint tiny = Marshal.AllocHGlobal(1);
+            nint output = Marshal.AllocHGlobal(capacity);
+            try
+            {
+                nint tinyWritten = RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                    handle, tiny, 1, false, false, 0, 1.0, 1, out ulong tinyId);
+                nint written = RustNativeCore.ReadAdaptiveProcessLoadSummaryRaw(
+                    handle, output, (nuint)capacity, false, false, 0, 1.0, 1, out ulong preparationId);
+                if (tinyWritten >= -1 || tinyId == 0 || written <= 0 ||
+                    written > capacity || preparationId == 0)
+                    throw new InvalidOperationException("Direct process load summary buffer contract failed.");
+                byte[] bytes = new byte[(int)written];
+                Marshal.Copy(output, bytes, 0, bytes.Length);
+                if (!RustNativeCore.TryParseAdaptiveProcessLoadSummary(bytes, out var summary) ||
+                    !RustNativeCore.TryCommitProcessCpuHistory(
+                        handle, preparationId, summary.RetainedMask, summary.ProcessCount))
+                    throw new InvalidOperationException("Direct process load summary parse/commit failed.");
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(tiny);
+                Marshal.FreeHGlobal(output);
+            }
+
+            using var rejected = new AdaptiveProcessCpuHistory();
+            if (rejected.TryBeginLoadSummary(false, false, -1, 1.0, 1, out _))
+                throw new InvalidOperationException("Direct process load summary accepted a negative foreground PID.");
         }
 
         private static void VerifyReducerBoundaries()
@@ -978,6 +1114,122 @@ namespace SpankyhoOptimizer.Services
                 checksum = unchecked(checksum * 31 + (target.WorkingSetReadable ? 1 : 0));
             }
             return checksum;
+        }
+
+        private static (int Rounds, double LegacyMs, long LegacyBytes, int LegacyProcesses,
+            long LegacySnapshotBytes, double DirectMs, long DirectBytes, int DirectProcesses)
+            MeasureLiveProcessLoadPair(int rounds)
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            RustNativeCore.SetProcessLoadManagedForProbe(false);
+            using var legacyHandle = RustNativeCore.CreateAdaptiveProcessCpuHistory() ??
+                throw new InvalidOperationException("Legacy process load summary handle is unavailable.");
+            using var directHistory = new AdaptiveProcessCpuHistory();
+            int logical = Math.Max(1, Environment.ProcessorCount);
+            for (int warmup = 0; warmup < 3; warmup++)
+            {
+                if (!RustNativeCore.ReadAdaptiveProcessLoadSummaryLegacy(
+                        legacyHandle, false, false, 0, 1.0, logical, out var legacySummary,
+                        out ulong legacyId, out _) ||
+                    !RustNativeCore.TryCommitProcessCpuHistory(
+                        legacyHandle, legacyId, legacySummary.RetainedMask, legacySummary.ProcessCount) ||
+                    !directHistory.TryBeginLoadSummary(false, false, 0, 1.0, logical, out _) ||
+                    !directHistory.Commit())
+                    throw new InvalidOperationException("Live process load summary warmup failed.");
+            }
+
+            var legacySamples = new List<double>();
+            var directSamples = new List<double>();
+            long legacyBytes = 0, directBytes = 0, legacySnapshotBytes = 0;
+            int legacyProcesses = 0, directProcesses = 0;
+            for (int repeat = 0; repeat < 5; repeat++)
+            {
+                double legacyMs, directMs;
+                long legacyAllocated, directAllocated, snapshotBytes;
+                int legacyObserved, directObserved;
+                if (repeat % 2 == 0)
+                {
+                    (legacyMs, legacyAllocated, legacyObserved, snapshotBytes) =
+                        MeasureLiveProcessLoadLegacyOne(legacyHandle, logical, rounds);
+                    (directMs, directAllocated, directObserved) =
+                        MeasureLiveProcessLoadDirectOne(directHistory, logical, rounds);
+                }
+                else
+                {
+                    (directMs, directAllocated, directObserved) =
+                        MeasureLiveProcessLoadDirectOne(directHistory, logical, rounds);
+                    (legacyMs, legacyAllocated, legacyObserved, snapshotBytes) =
+                        MeasureLiveProcessLoadLegacyOne(legacyHandle, logical, rounds);
+                }
+                legacySamples.Add(legacyMs);
+                directSamples.Add(directMs);
+                legacyBytes = legacyAllocated;
+                directBytes = directAllocated;
+                legacySnapshotBytes = snapshotBytes;
+                legacyProcesses = legacyObserved;
+                directProcesses = directObserved;
+            }
+            legacySamples.Sort();
+            directSamples.Sort();
+            return (rounds, legacySamples[2], legacyBytes, legacyProcesses, legacySnapshotBytes,
+                directSamples[2], directBytes, directProcesses);
+        }
+
+        private static (double Ms, long Bytes, int Processes, long SnapshotBytes)
+            MeasureLiveProcessLoadLegacyOne(RustNativeCore.ProcessCpuHistoryHandle handle, int logical, int rounds)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = Stopwatch.StartNew();
+            long checksum = 0, snapshotBytes = 0;
+            int processes = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                bool refresh = round % 7 == 0;
+                int foreground = round % 11 == 0 ? Environment.ProcessId : 0;
+                if (!RustNativeCore.ReadAdaptiveProcessLoadSummaryLegacy(
+                        handle, true, refresh, foreground, 1.0, logical, out var summary,
+                        out ulong preparationId, out int snapshotLength) ||
+                    !RustNativeCore.TryCommitProcessCpuHistory(
+                        handle, preparationId, summary.RetainedMask, summary.ProcessCount))
+                    throw new InvalidOperationException("Live legacy process load summary measurement failed.");
+                processes = Math.Max(processes, summary.ProcessCount);
+                snapshotBytes += snapshotLength;
+                checksum += LoadChecksum(summary);
+            }
+            stopwatch.Stop();
+            GC.KeepAlive(checksum);
+            return (stopwatch.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before, processes, snapshotBytes);
+        }
+
+        private static (double Ms, long Bytes, int Processes)
+            MeasureLiveProcessLoadDirectOne(AdaptiveProcessCpuHistory history, int logical, int rounds)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = Stopwatch.StartNew();
+            long checksum = 0;
+            int processes = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                bool refresh = round % 7 == 0;
+                int foreground = round % 11 == 0 ? Environment.ProcessId : 0;
+                if (!history.TryBeginLoadSummary(true, refresh, foreground, 1.0, logical,
+                        out var summary) || !history.IsNative || !history.Commit())
+                    throw new InvalidOperationException("Live direct process load summary measurement failed.");
+                processes = Math.Max(processes, summary.ProcessCount);
+                checksum += LoadChecksum(summary);
+            }
+            stopwatch.Stop();
+            GC.KeepAlive(checksum);
+            return (stopwatch.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before, processes);
         }
 
         private static (double ManagedMs, long ManagedBytes, double NativeMs,
