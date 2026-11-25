@@ -75,7 +75,6 @@ public sealed partial class AdaptivePowerRuntimeService
         double elapsed = AiAdaptiveProcessScanPolicy.CpuWindowSeconds(
             _previousProcessSampleTimestamp, sampleStart, Stopwatch.Frequency);
         int logical = Math.Max(1, Environment.ProcessorCount);
-        _processCpuHistory.BeginCycle();
         _cpuDeniedCache.BeginCycle(now);
         int nativeCpuReadAttempts = 0;
         int comparableCpuCounters = 0;
@@ -136,17 +135,13 @@ public sealed partial class AdaptivePowerRuntimeService
         // One NativeCore batch supplies names, CPU counters and working sets.
         // Missing or malformed ABI data fails closed; never substitute a
         // partial managed process enumeration for workload evidence.
-        IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
-            int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? nativeSnapshot =
-            RustNativeCore.TryGetProcessCpuSnapshot();
+        IReadOnlyList<RustNativeCore.AdaptiveProcessCpuSnapshotRow>? nativeSnapshot =
+            _processCpuHistory.BeginSnapshot(comparableCpuWindow, refreshProcessNames, foregroundPid);
         if (nativeSnapshot is null)
         {
-            // Invalidate all CPU evidence and close the history cycle. Returning
-            // an explicitly uncovered sample lets TickAsync reset its workload
-            // votes instead of escaping with stale cached evidence.
-            _processCpuHistory.EndCycle();
-            _processCpuHistory.BeginCycle();
-            _processCpuHistory.EndCycle();
+            // Invalidate all CPU evidence and the pending native generation.
+            // An uncovered sample makes TickAsync reset its workload votes.
+            _processCpuHistory.Reset();
             _workingSetByPid.Clear();
             _lastWorkingSetReadUtc = DateTime.MinValue;
             _previousProcessSampleTimestamp = sampleStart;
@@ -154,8 +149,7 @@ public sealed partial class AdaptivePowerRuntimeService
             _cachedProcessSample = new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
             return new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
         }
-        IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
-            int ThreadCount, bool WorkingSetReadable, bool CpuReadable)> processes = nativeSnapshot;
+        IReadOnlyList<RustNativeCore.AdaptiveProcessCpuSnapshotRow> processes = nativeSnapshot;
         nativeCpuReadAttempts = processes.Count;
         foreach (var nativeProcess in processes)
         {
@@ -169,21 +163,14 @@ public sealed partial class AdaptivePowerRuntimeService
                 int processId = snapshotProcess.Id;
                 processThreadCount = (int)Math.Min(int.MaxValue,
                     (long)processThreadCount + snapshotProcess.ThreadCount);
-                // A long sleep or invalid monotonic window needs a fresh
-                // baseline, not a fabricated process CPU delta. Avoid even
-                // looking up old PID/name state on this recovery scan.
-                AdaptiveProcessCpuSample previous = default;
-                bool previouslySeen = comparableCpuWindow &&
-                    _processCpuHistory.TryGetPrevious(processId, out previous);
-                // Native CPU access is denied for many protected Windows
-                // processes. Resolve names FIRST so denied processes can
-                // still be classified as games and foreground immediately.
-                // For previously measured PIDs, reuse the name except
-                // on foreground/periodic refresh. CPU resets below force
-                // an immediate fresh name resolution (PID recycle).
-                bool reuseName = processId != foregroundPid && previouslySeen &&
-                    !refreshProcessNames && !string.IsNullOrEmpty(previous.Name);
-                string name = reuseName ? previous.Name : snapshotProcess.Name;
+                // NativeCore resolves previous CPU and safe name reuse during
+                // the same enumeration pass, without a second managed map.
+                bool previouslySeen = nativeProcess.PreviousCpuTicks >= 0;
+                TimeSpan previousCpu = previouslySeen
+                    ? TimeSpan.FromTicks(nativeProcess.PreviousCpuTicks)
+                    : default;
+                bool reuseName = nativeProcess.NameReused;
+                string name = nativeProcess.Name;
                 TimeSpan cpu = default;
                 // NativeCore already performed protected-process access in
                 // the batch. An unreadable counter remains UNKNOWN.
@@ -196,22 +183,8 @@ public sealed partial class AdaptivePowerRuntimeService
                         : default;
                     cpuKnown = ticks <= (ulong)long.MaxValue;
                 }
-                // Preserve strict PID/name identity even when the native
-                // CPU read fails. An unreadable counter remains UNKNOWN.
-                if (!cpuKnown && reuseName)
-                {
-                    name = snapshotProcess.Name;
-                    reuseName = false;
-                }
-                // Preserve the old strict PID/CPU-counter identity logic:
-                // a decreasing CPU counter makes cached name unsafe.
-                if (cpuKnown && reuseName && cpu < previous.Cpu)
-                {
-                    name = snapshotProcess.Name;
-                    reuseName = false;
-                }
                 bool canReuseMemory = AiProcessCpuEvidencePolicy.HasComparableCounter(
-                    cpuKnown, previouslySeen, previous.Cpu, cpu, elapsed, logical);
+                    cpuKnown, previouslySeen, previousCpu, cpu, elapsed, logical);
                 if (canReuseMemory)
                     comparableCpuCounters++;
                 else if (cpuKnown && previouslySeen)
@@ -227,7 +200,7 @@ public sealed partial class AdaptivePowerRuntimeService
                 if (AiKnownGameProcessPolicy.IsKnownGame(name))
                     gameActive = true;
                 if (cpuKnown)
-                    _processCpuHistory.Remember(processId, cpu, name);
+                    _processCpuHistory.Record(nativeProcess);
                 if (name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase))
                 {
                     oneDriveInstanceCount++;
@@ -287,7 +260,7 @@ public sealed partial class AdaptivePowerRuntimeService
 
                 if (canReuseMemory)
                 {
-                    double delta = (cpu - previous.Cpu).TotalSeconds;
+                    double delta = (cpu - previousCpu).TotalSeconds;
                     if (delta > 0)
                     {
                         totalCpuSeconds += delta;
@@ -365,7 +338,16 @@ public sealed partial class AdaptivePowerRuntimeService
                 refreshWorkingSet, searchFilterMemoryReusable,
                 ref nativeWorkingSetReads, ref cachedWorkingSetReads);
 
-        _processCpuHistory.EndCycle();
+        if (!_processCpuHistory.Commit())
+        {
+            _processCpuHistory.Reset();
+            _workingSetByPid.Clear();
+            _lastWorkingSetReadUtc = DateTime.MinValue;
+            _previousProcessSampleTimestamp = sampleStart;
+            _lastProcessSampleUtc = default;
+            _cachedProcessSample = new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
+            return new ProcessLoadSample(0, string.Empty, 0, string.Empty, false);
+        }
         if (refreshWorkingSet)
             _lastWorkingSetReadUtc = now;
         _previousProcessSampleTimestamp = sampleStart;

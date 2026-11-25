@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.137.0
+
+- Adaptive historie CPU procesů je nyní sloučena s native process snapshotem
+  za ABI `0x000D5F00`, crate `13.55.0`. Jeden enumeration pass resolvuje jméno,
+  předchozí CPU ticks a bezpečné reuse jména; C# už nevede druhou slovníkovou
+  historii ani její lookup/swap. Starší ABI ponechává původní managed fallback.
+- Režim `8` zachovává i system-wide thread enumeration režimu `3`, proto není
+  jen rychlejším vynecháním práce. Reuse se ruší při neporovnatelném okně,
+  periodickém refresh, foreground PID, nečitelném nebo klesajícím CPU counteru.
+- Explicitní reset invaliduje připravenou generaci; snapshot i commit selhají
+  fail-closed. Retained maska má přesnou délku `ceil(rowCount / 8)` i při
+  zmenšeném snapshotu, takže skipped/cancelled řádky a duplicate PID zůstávají
+  věrné původnímu dvoufázovému commitu.
+- Rozšířená differential probe porovnala 35 580 scalar scénářů a 5 176 řádků
+  živých native/fallback historie bez rozdílů, včetně opuštěného prepare, resetu,
+  foreground/refresh větví, fallbacku a thread count parity. Při 48 průchodech
+  nad 334 procesy klesly adaptive alokace z 9 681 880 B na 2 097 064 B
+  (přibližně 78 %); čas 2 099,557 ms proti 2 089,759 ms je v rozsahu šumu,
+  takže se netvrdí zrychlení.
+- UI, XAML, vzhled, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.136.0
 
 - Historie CPU procesů se nyní připravuje během stejného průchodu native

@@ -3,6 +3,7 @@ param(
     [int]$Scenarios = 4096,
     [int]$Rounds = 3000,
     [int]$HistoryRounds = 40,
+    [int]$AdaptiveHistoryRounds = 24,
     [switch]$Quiet
 )
 $ErrorActionPreference = 'Stop'
@@ -11,6 +12,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $policyPath = Join-Path $root 'src\SpankyhoOptimizer\Services\AiProcessCpuEvidencePolicy.cs'
 $nativeFacadePath = Join-Path $root 'src\SpankyhoOptimizer\Services\RustNativeCore.AiProcessCpuEvidence.cs'
 $historyPath = Join-Path $root 'src\SpankyhoOptimizer\Services\ProcessSamplingHistory.cs'
+$adaptiveHistoryPath = Join-Path $root 'src\SpankyhoOptimizer\Services\AdaptiveProcessCpuHistory.cs'
 $source = @'
 #nullable enable
 using System;
@@ -110,8 +112,16 @@ namespace SpankyhoOptimizer.Services
 
         internal static void SetProcessHistoryManagedForProbe(bool managed)
         {
-            if (managed) _processCpuHistoryAbi = 0;
-            else if (_processCpuHistoryAbi == 0) _processCpuHistoryAbi = 1;
+            if (managed)
+            {
+                _processCpuHistoryAbi = 0;
+                _adaptiveProcessCpuHistoryAbi = 0;
+            }
+            else
+            {
+                if (_processCpuHistoryAbi == 0) _processCpuHistoryAbi = 1;
+                if (_adaptiveProcessCpuHistoryAbi == 0) _adaptiveProcessCpuHistoryAbi = 1;
+            }
         }
 
         internal static int CommitProcessCpuHistoryRaw(
@@ -124,7 +134,7 @@ namespace SpankyhoOptimizer.Services
 '@
 
 $source = $source.Replace('__NATIVE_PATH__', $NativePath.Replace('"', '""'))
-foreach ($path in @($nativeFacadePath, $policyPath, $historyPath))
+foreach ($path in @($nativeFacadePath, $policyPath, $historyPath, $adaptiveHistoryPath))
 {
     $body = Get-Content -LiteralPath $path -Raw
     $body = [regex]::Replace($body, '(?m)^using [^\r\n]+;\r?\n', '')
@@ -181,11 +191,17 @@ namespace SpankyhoOptimizer.Services
         public static uint Abi()
         {
             uint abi = RustNativeCore.Version;
-            if (abi < 0x000D5E00)
-                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D5E00.");
+            if (abi < 0x000D5F00)
+                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D5F00.");
             RustNativeCore.ForceManaged = false;
             using var history = RustNativeCore.CreateProcessCpuHistory() ??
                 throw new InvalidOperationException("Native process CPU history handle is unavailable.");
+            using var adaptiveHistory = RustNativeCore.CreateAdaptiveProcessCpuHistory() ??
+                throw new InvalidOperationException("Native adaptive process CPU history handle is unavailable.");
+            if (!RustNativeCore.TryReadAdaptiveProcessCpuSnapshot(
+                    adaptiveHistory, false, false, 0, out var adaptiveRows, out _) ||
+                adaptiveRows is null)
+                throw new InvalidOperationException("Native adaptive process CPU snapshot is unavailable.");
             if (!RustNativeCore.TryAiProcessCpuHasComparableCounter(
                     true, true, TimeSpan.Zero, TimeSpan.Zero, 1.0, 1, out _) ||
                 !RustNativeCore.TryAiProcessCpuHasRepresentativeCoverage(8, 8, out _) ||
@@ -196,9 +212,10 @@ namespace SpankyhoOptimizer.Services
             return abi;
         }
 
-        public static string Verify(int scenarios, int rounds, int historyRounds)
+        public static string Verify(int scenarios, int rounds, int historyRounds,
+            int adaptiveHistoryRounds)
         {
-            if (scenarios < 1 || rounds < 1 || historyRounds < 1)
+            if (scenarios < 1 || rounds < 1 || historyRounds < 1 || adaptiveHistoryRounds < 1)
                 throw new ArgumentOutOfRangeException(nameof(scenarios));
             int diffs = 0;
             long countersCompared = 0;
@@ -267,7 +284,9 @@ namespace SpankyhoOptimizer.Services
             nativeTimes.Sort();
             (long historyCompared, int historyProcesses) = VerifyHistory();
             var historyPerf = MeasureHistoryPair(historyRounds);
-            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes}";
+            (long adaptiveCompared, int adaptiveProcesses) = VerifyAdaptiveHistory();
+            var adaptivePerf = MeasureAdaptiveHistoryPair(adaptiveHistoryRounds);
+            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes}";
         }
 
         private static (long Compared, int Processes) VerifyHistory()
@@ -359,6 +378,279 @@ namespace SpankyhoOptimizer.Services
                 throw new InvalidOperationException("Managed process CPU history fallback retained no stable process.");
             RustNativeCore.SetProcessHistoryManagedForProbe(false);
             return (compared, processes);
+        }
+
+        private static (long Compared, int Processes) VerifyAdaptiveHistory()
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            using var history = new AdaptiveProcessCpuHistory();
+            var oracle = new Dictionary<int, (string Name, long Ticks)>();
+            long compared = 0;
+            int processes = 0;
+            for (int pass = 0; pass < 9; pass++)
+            {
+                bool comparable = pass != 0;
+                bool refresh = pass == 2 || pass == 7;
+                int foregroundPid = pass == 3 ? Environment.ProcessId : 0;
+                var rows = history.BeginSnapshot(comparable, refresh, foregroundPid) ??
+                    throw new InvalidOperationException("Native adaptive process CPU snapshot is unavailable.");
+                if (rows.Count == 0)
+                    throw new InvalidOperationException("Native adaptive process CPU snapshot is empty.");
+                if (!history.IsNative)
+                    throw new InvalidOperationException("Adaptive process CPU history stayed managed.");
+                processes = Math.Max(processes, rows.Count);
+                if (pass == 5)
+                {
+                    history.Reset();
+                    oracle.Clear();
+                    continue;
+                }
+                bool abandonPrepare = pass == 4;
+                var updates = new Dictionary<int, (string Name, long Ticks)>();
+                foreach (var row in rows)
+                {
+                    (string Name, long Ticks) previous = default;
+                    bool previouslySeen = comparable && oracle.TryGetValue(row.Id, out previous);
+                    long expectedPrevious = previouslySeen ? previous.Ticks : -1;
+                    bool cpuKnown = row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue;
+                    bool expectedReuse = cpuKnown && !refresh && row.Id != foregroundPid &&
+                        previouslySeen && !string.IsNullOrEmpty(previous.Name) &&
+                        row.CpuTicks >= (ulong)previous.Ticks;
+                    if (row.PreviousCpuTicks != expectedPrevious ||
+                        row.NameReused != expectedReuse ||
+                        (expectedReuse && row.Name != previous.Name))
+                        throw new InvalidOperationException(
+                            $"ADAPTIVE_PROCESS_CPU_HISTORY_DIFF pass={pass} index={row.Index} pid={row.Id} expectedPrevious={expectedPrevious} nativePrevious={row.PreviousCpuTicks} expectedReuse={expectedReuse} nativeReuse={row.NameReused}");
+                    if (row.Id == Environment.ProcessId && row.ThreadCount <= 0)
+                        throw new InvalidOperationException("Adaptive process CPU snapshot omitted thread counts.");
+                    compared++;
+                    if (!cpuKnown || row.Index % 3 == 0)
+                        continue;
+                    history.Record(row);
+                    if (!abandonPrepare)
+                        updates[row.Id] = (row.Name, checked((long)row.CpuTicks));
+                }
+                if (abandonPrepare)
+                    continue;
+                oracle = updates;
+                if (!history.Commit())
+                    throw new InvalidOperationException("Native adaptive process CPU history commit failed.");
+            }
+
+            RustNativeCore.SetProcessHistoryManagedForProbe(true);
+            using var fallback = new AdaptiveProcessCpuHistory();
+            if (fallback.IsNative)
+                throw new InvalidOperationException("Old-ABI adaptive process CPU history stayed native.");
+            var first = fallback.BeginSnapshot(false, false, 0) ??
+                throw new InvalidOperationException("Managed adaptive process CPU history snapshot is unavailable.");
+            foreach (var row in first)
+            {
+                if (row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue)
+                    fallback.Record(row);
+            }
+            if (!fallback.Commit())
+                throw new InvalidOperationException("Managed adaptive process CPU history commit failed.");
+            var second = fallback.BeginSnapshot(true, false, 0) ??
+                throw new InvalidOperationException("Managed adaptive process CPU history second snapshot is unavailable.");
+            int fallbackPrevious = 0;
+            foreach (var row in second)
+            {
+                if (row.PreviousCpuTicks >= 0)
+                    fallbackPrevious++;
+            }
+            if (fallbackPrevious == 0)
+                throw new InvalidOperationException("Managed adaptive process CPU history retained no stable process.");
+            fallback.Reset();
+            var afterReset = fallback.BeginSnapshot(true, false, 0) ??
+                throw new InvalidOperationException("Managed adaptive process CPU history reset snapshot is unavailable.");
+            foreach (var row in afterReset)
+            {
+                if (row.PreviousCpuTicks != -1 || row.NameReused)
+                    throw new InvalidOperationException("Managed adaptive process CPU history reset retained stale state.");
+            }
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            return (compared, processes);
+        }
+
+        private sealed class LegacyAdaptiveProcessCpuHistory
+        {
+            private readonly record struct NamedCpuTime(TimeSpan Cpu, string ProcessName);
+            private Dictionary<int, NamedCpuTime> _previous = new(384);
+            private Dictionary<int, NamedCpuTime> _next = new(384);
+
+            internal void BeginCycle() => _next.Clear();
+
+            internal bool TryGetPrevious(int pid, out AdaptiveProcessCpuSample previous)
+            {
+                bool found = _previous.TryGetValue(pid, out var sample);
+                previous = found ? new AdaptiveProcessCpuSample(sample.Cpu, sample.ProcessName) : default;
+                return found;
+            }
+
+            internal void Remember(int pid, TimeSpan cpu, string name) =>
+                _next[pid] = new NamedCpuTime(cpu, name);
+
+            internal void EndCycle() => (_previous, _next) = (_next, _previous);
+        }
+
+        private static (double ManagedMs, long ManagedBytes, double NativeMs,
+            long NativeBytes, int Processes) MeasureAdaptiveHistoryPair(int rounds)
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            using var nativeHistory = new AdaptiveProcessCpuHistory();
+            var legacyHistory = new LegacyAdaptiveProcessCpuHistory();
+            for (int i = 0; i < 3; i++)
+            {
+                RunNativeAdaptiveCycle(nativeHistory, i != 0, false, 0);
+                RunLegacyAdaptiveCycle(legacyHistory, i != 0, false, 0);
+            }
+            if (!nativeHistory.IsNative)
+                throw new InvalidOperationException("Adaptive benchmark selected the managed native wrapper.");
+            var managedSamples = new List<double>();
+            var nativeSamples = new List<double>();
+            long managedBytes = 0;
+            long nativeBytes = 0;
+            int processes = 0;
+            for (int repeat = 0; repeat < 5; repeat++)
+            {
+                if ((repeat & 1) == 0)
+                {
+                    var managed = MeasureLegacyAdaptiveOne(legacyHistory, rounds);
+                    managedSamples.Add(managed.Ms);
+                    managedBytes = managed.Bytes;
+                    processes = Math.Max(processes, managed.Processes);
+                    var native = MeasureNativeAdaptiveOne(nativeHistory, rounds);
+                    nativeSamples.Add(native.Ms);
+                    nativeBytes = native.Bytes;
+                    processes = Math.Max(processes, native.Processes);
+                }
+                else
+                {
+                    var native = MeasureNativeAdaptiveOne(nativeHistory, rounds);
+                    nativeSamples.Add(native.Ms);
+                    nativeBytes = native.Bytes;
+                    processes = Math.Max(processes, native.Processes);
+                    var managed = MeasureLegacyAdaptiveOne(legacyHistory, rounds);
+                    managedSamples.Add(managed.Ms);
+                    managedBytes = managed.Bytes;
+                    processes = Math.Max(processes, managed.Processes);
+                }
+            }
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            managedSamples.Sort();
+            nativeSamples.Sort();
+            return (managedSamples[2], managedBytes, nativeSamples[2], nativeBytes, processes);
+        }
+
+        private static (double Ms, long Bytes, int Processes) MeasureNativeAdaptiveOne(
+            AdaptiveProcessCpuHistory history, int rounds)
+        {
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Stopwatch sw = Stopwatch.StartNew();
+            long checksum = 0;
+            int processes = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                (long cycleChecksum, int cycleProcesses) = RunNativeAdaptiveCycle(
+                    history, true, (round & 3) == 0, 0);
+                checksum += cycleChecksum;
+                processes = Math.Max(processes, cycleProcesses);
+            }
+            sw.Stop();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            GC.KeepAlive(checksum);
+            return (sw.Elapsed.TotalMilliseconds, allocated, processes);
+        }
+
+        private static (double Ms, long Bytes, int Processes) MeasureLegacyAdaptiveOne(
+            LegacyAdaptiveProcessCpuHistory history, int rounds)
+        {
+            RustNativeCore.SetProcessHistoryManagedForProbe(true);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Stopwatch sw = Stopwatch.StartNew();
+            long checksum = 0;
+            int processes = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                (long cycleChecksum, int cycleProcesses) = RunLegacyAdaptiveCycle(
+                    history, true, (round & 3) == 0, 0);
+                checksum += cycleChecksum;
+                processes = Math.Max(processes, cycleProcesses);
+            }
+            sw.Stop();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            GC.KeepAlive(checksum);
+            return (sw.Elapsed.TotalMilliseconds, allocated, processes);
+        }
+
+        private static (long Checksum, int Processes) RunNativeAdaptiveCycle(
+            AdaptiveProcessCpuHistory history, bool comparable, bool refresh, int foregroundPid)
+        {
+            var rows = history.BeginSnapshot(comparable, refresh, foregroundPid) ??
+                throw new InvalidOperationException("Adaptive native benchmark snapshot is unavailable.");
+            long checksum = 0;
+            foreach (var row in rows)
+            {
+                if (row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue)
+                    history.Record(row);
+                checksum = unchecked(checksum * 31 + row.Id);
+                checksum = unchecked(checksum * 31 + row.PreviousCpuTicks);
+                checksum = unchecked(checksum * 31 + row.Name.GetHashCode(StringComparison.Ordinal));
+                checksum = unchecked(checksum * 31 + (row.NameReused ? 1 : 0));
+                checksum = unchecked(checksum * 31 + row.WorkingSetBytes);
+                checksum = unchecked(checksum * 31 + row.ThreadCount);
+            }
+            if (!history.Commit())
+                throw new InvalidOperationException("Adaptive native benchmark commit failed.");
+            return (checksum, rows.Count);
+        }
+
+        private static (long Checksum, int Processes) RunLegacyAdaptiveCycle(
+            LegacyAdaptiveProcessCpuHistory history, bool comparable, bool refresh, int foregroundPid)
+        {
+            var snapshot = RustNativeCore.TryGetProcessCpuSnapshot() ??
+                throw new InvalidOperationException("Adaptive legacy benchmark snapshot is unavailable.");
+            history.BeginCycle();
+            long checksum = 0;
+            foreach (var process in snapshot)
+            {
+                AdaptiveProcessCpuSample previous = default;
+                bool previouslySeen = comparable && history.TryGetPrevious(process.Id, out previous);
+                bool reuseName = process.Id != foregroundPid && previouslySeen &&
+                    !refresh && !string.IsNullOrEmpty(previous.Name);
+                string name = reuseName ? previous.Name : process.Name;
+                bool cpuKnown = process.CpuReadable && process.CpuTicks <= (ulong)long.MaxValue;
+                TimeSpan cpu = cpuKnown ? TimeSpan.FromTicks((long)process.CpuTicks) : default;
+                if (!cpuKnown && reuseName)
+                {
+                    name = process.Name;
+                    reuseName = false;
+                }
+                if (cpuKnown && reuseName && cpu < previous.Cpu)
+                {
+                    name = process.Name;
+                    reuseName = false;
+                }
+                if (cpuKnown)
+                    history.Remember(process.Id, cpu, name);
+                checksum = unchecked(checksum * 31 + process.Id);
+                checksum = unchecked(checksum * 31 + (previouslySeen ? previous.Cpu.Ticks : -1));
+                checksum = unchecked(checksum * 31 + name.GetHashCode(StringComparison.Ordinal));
+                checksum = unchecked(checksum * 31 + (reuseName ? 1 : 0));
+                checksum = unchecked(checksum * 31 + process.WorkingSetBytes);
+                checksum = unchecked(checksum * 31 + process.ThreadCount);
+            }
+            history.EndCycle();
+            return (checksum, snapshot.Count);
         }
 
         private static (double ManagedMs, long ManagedBytes, double NativeMs,
@@ -686,7 +978,7 @@ if (-not $dllLiteral.Success -or $dllLiteral.Groups[1].Value -ne $NativePath) {
 }
 Add-Type -Language CSharp -TypeDefinition $source
 $abi = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Abi()
-$result = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Verify($Scenarios, $Rounds, $HistoryRounds)
+$result = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Verify($Scenarios, $Rounds, $HistoryRounds, $AdaptiveHistoryRounds)
 if ($result -match 'diffs=[1-9]') { throw $result }
 if (-not $Quiet) { "Abi=0x$('{0:X8}' -f $abi)" }
 "AI_PROCESS_CPU_EVIDENCE_NATIVE_OK $result"

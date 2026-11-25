@@ -1363,7 +1363,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D5E00
+    0x000D5F00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5511,7 +5511,9 @@ pub unsafe extern "C" fn spanky_try_set_interface_mtu(
 /// fields remain present and are zero when it is false. Mode 5 additionally
 /// emits private bytes and omits entries whose CPU or private counter is unreadable.
 /// Mode 6 has mode 3's record shape but skips the system-wide thread enumeration,
-/// so its thread-count field is always zero.
+/// so its thread-count field is always zero. Mode 7 adds previous CPU ticks through
+/// an explicit history handle. Mode 8 additionally resolves adaptive name reuse in
+/// the same pass and marks it in status bit 2.
 ///
 /// # Safety
 /// `buffer` must be null for a size query, or point to `capacity` writable bytes.
@@ -5521,7 +5523,14 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     capacity: usize,
     include_counters: i32,
 ) -> isize {
-    unsafe { write_process_snapshot(buffer, capacity, include_counters, None) }
+    unsafe { write_process_snapshot(buffer, capacity, include_counters, None, None) }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AdaptiveProcessSnapshotPolicy {
+    pub(crate) comparable_window: bool,
+    pub(crate) refresh_names: bool,
+    pub(crate) foreground_pid: u32,
 }
 
 pub(crate) unsafe fn write_process_snapshot(
@@ -5529,12 +5538,21 @@ pub(crate) unsafe fn write_process_snapshot(
     capacity: usize,
     include_counters: i32,
     mut history: Option<&mut crate::process_cpu_history::ProcessCpuHistory>,
+    adaptive: Option<AdaptiveProcessSnapshotPolicy>,
 ) -> isize {
     use std::fmt::Write;
     if buffer.is_null() && capacity != 0 {
         return -1;
     }
-    if include_counters == 7 {
+    if include_counters == 8 {
+        let Some(history) = history.as_deref_mut() else {
+            return -1;
+        };
+        if adaptive.is_none() {
+            return -1;
+        }
+        history.begin_prepare();
+    } else if include_counters == 7 {
         let Some(history) = history.as_deref_mut() else {
             return -1;
         };
@@ -5548,6 +5566,7 @@ pub(crate) unsafe fn write_process_snapshot(
         || include_counters == 4
         || include_counters == 6
         || include_counters == 7
+        || include_counters == 8
     {
         query_system_working_sets()
     } else {
@@ -5557,13 +5576,14 @@ pub(crate) unsafe fn write_process_snapshot(
         || include_counters == 3
         || include_counters == 4
         || include_counters == 6
-        || include_counters == 7)
+        || include_counters == 7
+        || include_counters == 8)
         && system_working_sets.is_none()
     {
         let _ = CloseHandle(snapshot);
         return -1;
     }
-    let thread_counts = if include_counters == 3 {
+    let thread_counts = if include_counters == 3 || include_counters == 8 {
         let thread_snapshot = match CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) {
             Ok(snapshot) => snapshot,
             Err(_) => {
@@ -5721,14 +5741,55 @@ pub(crate) unsafe fn write_process_snapshot(
             }
             if include_counters == 4 {
                 top_entries.push((name.to_string(), pid, working_set, top_entries.len()));
-            } else if include_counters == 3 || include_counters == 6 || include_counters == 7 {
+            } else if matches!(include_counters, 3 | 6 | 7 | 8) {
                 let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
                 let thread_count = thread_counts
                     .as_ref()
                     .and_then(|counts| counts.get(&pid))
                     .copied()
                     .unwrap_or(0);
-                if include_counters == 7 {
+                if include_counters == 8 {
+                    let policy = adaptive.expect("mode 8 requires an adaptive policy");
+                    let cpu_known = cpu_read && cpu_ticks <= i64::MAX as u64;
+                    let (name_source, previous_ticks) = history
+                        .as_deref()
+                        .expect("mode 8 requires a history handle")
+                        .adaptive_source(
+                            pid,
+                            policy.comparable_window,
+                            policy.refresh_names,
+                            policy.foreground_pid,
+                            cpu_known,
+                            cpu_ticks,
+                        );
+                    let name_reused = matches!(
+                        name_source,
+                        crate::process_cpu_history::AdaptiveNameSource::Previous(_)
+                    );
+                    let effective_name = history
+                        .as_deref()
+                        .expect("mode 8 requires a history handle")
+                        .adaptive_name(name_source, name);
+                    let status = status | (u32::from(name_reused) << 2);
+                    let _ = writeln!(
+                        output,
+                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                        effective_name,
+                        pid,
+                        working_set,
+                        cpu_ticks,
+                        thread_count,
+                        status,
+                        previous_ticks
+                    );
+                    if let Some(history) = history.as_deref_mut() {
+                        if cpu_known {
+                            history.stage_adaptive_source(pid, name, name_source, cpu_ticks);
+                        } else {
+                            history.stage_unreadable();
+                        }
+                    }
+                } else if include_counters == 7 {
                     let previous_ticks = if cpu_read {
                         history
                             .as_deref()
@@ -5776,7 +5837,7 @@ pub(crate) unsafe fn write_process_snapshot(
         }
     }
     let _ = CloseHandle(snapshot);
-    if include_counters == 7 {
+    if matches!(include_counters, 7 | 8) {
         if let Some(history) = history {
             if !history.finish_prepare() {
                 return -1;

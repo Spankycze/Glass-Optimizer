@@ -35,7 +35,7 @@ internal sealed class ProcessSamplingHistory : IDisposable
                 return null;
             _preparedRowCount = rows.Count;
             int retainedLength = _preparedRowCount / 8 + (_preparedRowCount % 8 == 0 ? 0 : 1);
-            if (_retained.Length < retainedLength)
+            if (_retained.Length != retainedLength)
                 _retained = new byte[retainedLength];
             else if (retainedLength != 0)
                 Array.Clear(_retained, 0, retainedLength);

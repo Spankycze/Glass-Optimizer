@@ -6,7 +6,7 @@ use crate::net_semantics::ordinal_eq;
 const CPU_TICKS_MAX: i64 = i64::MAX;
 
 #[derive(Clone, Copy)]
-struct StoredCpuTime {
+pub(crate) struct StoredCpuTime {
     ticks: i64,
     name_start: u32,
     name_len: u32,
@@ -21,6 +21,12 @@ struct CpuTimeMap {
 struct PreparedCpuTime {
     pid: i32,
     sample: StoredCpuTime,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum AdaptiveNameSource {
+    Current,
+    Previous(StoredCpuTime),
 }
 
 pub(crate) struct ProcessCpuHistory {
@@ -58,24 +64,27 @@ impl ProcessCpuHistory {
         }
     }
 
-    pub(crate) fn stage(&mut self, pid: u32, name: &str, cpu_ticks: u64) {
-        if !self.preparing {
-            return;
-        }
+    fn stage_into(
+        next: &mut CpuTimeMap,
+        prepared: &mut Vec<Option<PreparedCpuTime>>,
+        pid: u32,
+        name: &str,
+        cpu_ticks: u64,
+    ) {
         let Some(pid) = i32::try_from(pid).ok() else {
-            self.prepared.push(None);
+            prepared.push(None);
             return;
         };
         let Ok(name_len) = u32::try_from(name.len()) else {
-            self.prepared.push(None);
+            prepared.push(None);
             return;
         };
-        let Ok(name_start) = u32::try_from(self.next.names.len()) else {
-            self.prepared.push(None);
+        let Ok(name_start) = u32::try_from(next.names.len()) else {
+            prepared.push(None);
             return;
         };
-        self.next.names.push_str(name);
-        self.prepared.push(Some(PreparedCpuTime {
+        next.names.push_str(name);
+        prepared.push(Some(PreparedCpuTime {
             pid,
             sample: StoredCpuTime {
                 ticks: cpu_ticks.min(CPU_TICKS_MAX as u64) as i64,
@@ -83,6 +92,35 @@ impl ProcessCpuHistory {
                 name_len,
             },
         }));
+    }
+
+    pub(crate) fn stage(&mut self, pid: u32, name: &str, cpu_ticks: u64) {
+        if self.preparing {
+            Self::stage_into(&mut self.next, &mut self.prepared, pid, name, cpu_ticks);
+        }
+    }
+
+    pub(crate) fn stage_adaptive_source(
+        &mut self,
+        pid: u32,
+        current_name: &str,
+        source: AdaptiveNameSource,
+        cpu_ticks: u64,
+    ) {
+        if !self.preparing {
+            return;
+        }
+        let name = match source {
+            AdaptiveNameSource::Current => current_name,
+            AdaptiveNameSource::Previous(sample) => {
+                let Some(name) = Self::stored_name(&self.previous.names, sample) else {
+                    self.prepared.push(None);
+                    return;
+                };
+                name
+            }
+        };
+        Self::stage_into(&mut self.next, &mut self.prepared, pid, name, cpu_ticks);
     }
 
     pub(crate) fn finish_prepare(&mut self) -> bool {
@@ -100,13 +138,80 @@ impl ProcessCpuHistory {
         self.prepared_valid.then_some(self.preparation_id)
     }
 
-    pub(crate) fn previous_cpu_ticks(&self, pid: u32, name: &str) -> Option<i64> {
+    fn previous_sample(&self, pid: u32) -> Option<StoredCpuTime> {
         let pid = i32::try_from(pid).ok()?;
-        let sample = self.previous.values.get(&pid)?;
+        self.previous.values.get(&pid).copied()
+    }
+
+    fn stored_name(names: &str, sample: StoredCpuTime) -> Option<&str> {
         let start = sample.name_start as usize;
         let end = start.checked_add(sample.name_len as usize)?;
-        let stored_name = self.previous.names.get(start..end)?;
+        names.get(start..end)
+    }
+
+    fn previous_name(&self, sample: StoredCpuTime) -> Option<&str> {
+        Self::stored_name(&self.previous.names, sample)
+    }
+
+    pub(crate) fn previous_cpu_ticks(&self, pid: u32, name: &str) -> Option<i64> {
+        let sample = self.previous_sample(pid)?;
+        let stored_name = self.previous_name(sample)?;
         ordinal_eq(stored_name, name).then_some(sample.ticks)
+    }
+
+    pub(crate) fn adaptive_source(
+        &self,
+        pid: u32,
+        comparable_window: bool,
+        refresh_names: bool,
+        foreground_pid: u32,
+        cpu_known: bool,
+        cpu_ticks: u64,
+    ) -> (AdaptiveNameSource, i64) {
+        let previous = if comparable_window {
+            self.previous_sample(pid)
+        } else {
+            None
+        };
+        let previous_ticks = previous.map_or(-1, |sample| sample.ticks);
+        let reused = cpu_known
+            && !refresh_names
+            && pid != foreground_pid
+            && previous.is_some_and(|sample| {
+                cpu_ticks >= sample.ticks as u64
+                    && self
+                        .previous_name(sample)
+                        .is_some_and(|name| !name.is_empty())
+            });
+        let source = if reused {
+            previous.map_or(AdaptiveNameSource::Current, AdaptiveNameSource::Previous)
+        } else {
+            AdaptiveNameSource::Current
+        };
+        (source, previous_ticks)
+    }
+
+    pub(crate) fn adaptive_name<'a>(
+        &'a self,
+        source: AdaptiveNameSource,
+        current_name: &'a str,
+    ) -> &'a str {
+        match source {
+            AdaptiveNameSource::Current => current_name,
+            AdaptiveNameSource::Previous(sample) => {
+                self.previous_name(sample).unwrap_or(current_name)
+            }
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.previous.values.clear();
+        self.previous.names.clear();
+        self.next.values.clear();
+        self.next.names.clear();
+        self.prepared.clear();
+        self.preparing = false;
+        self.prepared_valid = false;
     }
 
     fn commit(&mut self, preparation_id: u64, retained: &[u8], row_count: usize) -> bool {
@@ -190,7 +295,77 @@ pub unsafe extern "C" fn spanky_get_process_cpu_history_snapshot_utf8(
         let history = unsafe { &mut *handle };
         // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
         let state = unsafe { &mut *history.0 };
-        let written = unsafe { super::write_process_snapshot(buffer, capacity, 7, Some(state)) };
+        let written =
+            unsafe { super::write_process_snapshot(buffer, capacity, 7, Some(state), None) };
+        // SAFETY: The caller supplied a writable, aligned `u64` slot.
+        unsafe {
+            *preparation_id = state.prepared_id().unwrap_or(0);
+        }
+        written
+    }));
+    result.unwrap_or(-1)
+}
+
+/// Clears both generations and invalidates any prepared snapshot.
+///
+/// # Safety
+/// `handle` must be null or come from `spanky_process_cpu_history_create` and be destroyed once.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_process_cpu_history_reset(
+    handle: *mut ProcessCpuHistoryHandle,
+) -> i32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if handle.is_null()
+            || !(handle as usize).is_multiple_of(std::mem::align_of::<ProcessCpuHistoryHandle>())
+        {
+            return 0;
+        }
+        // SAFETY: The non-null aligned handle owns a live state allocation.
+        let history = unsafe { &mut *handle };
+        // SAFETY: The handle exclusively owns the state until it is destroyed.
+        let state = unsafe { &mut *history.0 };
+        state.reset();
+        1
+    }));
+    result.unwrap_or(0)
+}
+
+/// # Safety
+/// `handle` must come from `spanky_process_cpu_history_create`; `buffer` is null for a size query
+/// or points to `capacity` writable bytes; `preparation_id` points to one writable `u64`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_adaptive_process_cpu_snapshot_utf8(
+    handle: *mut ProcessCpuHistoryHandle,
+    buffer: *mut u8,
+    capacity: usize,
+    comparable_window: u8,
+    refresh_names: u8,
+    foreground_pid: u32,
+    preparation_id: *mut u64,
+) -> isize {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if (buffer.is_null() && capacity != 0)
+            || handle.is_null()
+            || comparable_window > 1
+            || refresh_names > 1
+            || preparation_id.is_null()
+            || !(handle as usize).is_multiple_of(std::mem::align_of::<ProcessCpuHistoryHandle>())
+            || !(preparation_id as usize).is_multiple_of(std::mem::align_of::<u64>())
+        {
+            return -1;
+        }
+        // SAFETY: The non-null aligned handle and output slot remain valid for this call.
+        let history = unsafe { &mut *handle };
+        // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
+        let state = unsafe { &mut *history.0 };
+        let policy = super::AdaptiveProcessSnapshotPolicy {
+            comparable_window: comparable_window != 0,
+            refresh_names: refresh_names != 0,
+            foreground_pid,
+        };
+        let written = unsafe {
+            super::write_process_snapshot(buffer, capacity, 8, Some(state), Some(policy))
+        };
         // SAFETY: The caller supplied a writable, aligned `u64` slot.
         unsafe {
             *preparation_id = state.prepared_id().unwrap_or(0);
@@ -314,6 +489,53 @@ mod tests {
         assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(10));
         assert!(history.commit(current, &mask(1, &[0]), 1));
         assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(40));
+    }
+
+    #[test]
+    fn adaptive_name_preserves_reuse_refresh_foreground_and_counter_reset() {
+        let mut history = ProcessCpuHistory::new();
+        let id = prepare(&mut history, &[(7, "cached", 100)]);
+        assert!(history.commit(id, &mask(1, &[0]), 1));
+
+        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 100);
+        assert_eq!(history.adaptive_name(source, "fresh"), "cached");
+        assert_eq!(previous, 100);
+        assert!(matches!(source, AdaptiveNameSource::Previous(_)));
+
+        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 99);
+        assert_eq!(history.adaptive_name(source, "fresh"), "fresh");
+        assert_eq!(previous, 100);
+        assert!(matches!(source, AdaptiveNameSource::Current));
+
+        for (comparable, refresh, foreground, known) in [
+            (false, false, 0, true),
+            (true, true, 0, true),
+            (true, false, 7, true),
+            (true, false, 0, false),
+        ] {
+            let (source, previous) =
+                history.adaptive_source(7, comparable, refresh, foreground, known, 100);
+            assert_eq!(history.adaptive_name(source, "fresh"), "fresh");
+            assert_eq!(previous, if comparable { 100 } else { -1 });
+            assert!(matches!(source, AdaptiveNameSource::Current));
+        }
+
+        let (source, previous) = history.adaptive_source(8, true, false, 0, true, 100);
+        assert_eq!(history.adaptive_name(source, "new"), "new");
+        assert_eq!(previous, -1);
+        assert!(matches!(source, AdaptiveNameSource::Current));
+    }
+
+    #[test]
+    fn reset_clears_previous_and_invalidates_prepare() {
+        let mut history = ProcessCpuHistory::new();
+        let id = prepare(&mut history, &[(1, "stable", 10)]);
+        assert!(history.commit(id, &mask(1, &[0]), 1));
+        let stale = prepare(&mut history, &[(2, "pending", 20)]);
+        history.reset();
+        assert!(!history.commit(stale, &mask(1, &[0]), 1));
+        assert_eq!(history.previous_cpu_ticks(1, "stable"), None);
+        assert_eq!(history.previous_cpu_ticks(2, "pending"), None);
     }
 
     #[test]
