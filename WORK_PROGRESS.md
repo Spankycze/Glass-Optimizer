@@ -1,49 +1,48 @@
-## 17.135.0 - 25. 11. 2026, Dávka 132 uzavřená: AI smoothness klasifikace nativně
+## 17.136.0 - 25. 11. 2026, Dávka 133 uzavřená: AI smoothness recovery nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 02:04 +01:
-  Source `17.135.0`, VerifiedRelease `17.134.0`, Installed `17.134.0.0`.
-- Content commit dávky je `900665e`; strict release má checkpoint
-  `outcome=OK`, `builtVersion=17.134.0`, `sourceVersion=17.135.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 02:22 +01:
+  Source `17.136.0`, VerifiedRelease `17.135.0`, Installed `17.135.0.0`.
+- Content commit dávky je `6d15acc`; strict release má checkpoint
+  `outcome=OK`, `builtVersion=17.135.0`, `sourceVersion=17.136.0`.
 - Ověřený Compact má SHA
-  `E85A622458EDC998F62BC7CC02421E51F6E855571CFE70B1D86E72141770CDA9`.
+  `6DAA252C69487C193BCE18C7432917B4CFB1E0BC0BBA3932925FCF285C559B8C`.
 
 ### Co bylo dokončeno
 
-- `AiSystemSmoothnessGuardService.Evaluate` a `ValidDiskLatencyPressure`
-  delegují do společné native-first politiky. Rust modul `ai_smoothness.rs`
-  používá ABI `0x000D5C00`, crate `13.52.0`, dva scalar exporty bez pointerů
-  a `unsafe`; každý FFI vstup je chráněn `catch_unwind`.
-- Zachována přesná precedence stavů, nullable absence, `NaN`/infinity,
-  signed zero, hranice a požadavek tří konzistentních vzorků. Neplatné raw
-  flagy vrací `-1`; C# v takovém případě přepne na managed fallback.
-- Starší ABI, chybějící export a nedostupná knihovna ponechávají původní
-  managed rozhodnutí. Telemetrie, recovery, JSON, české texty, XAML a vzhled
+- `IsSampleGapResetRequired`, `RecoveryAllowsExperiment` a
+  `RecoveryRemainingSeconds` delegují do `AiSmoothnessRecoveryPolicy`.
+  Rust modul `ai_smoothness.rs` používá ABI `0x000D5D00`, crate `13.53.0`,
+  tři scalar exporty bez pointerů a `unsafe`; FFI je chráněn `catch_unwind`.
+- Zachována přesná ticks aritmetika, tři poklidové vzorky, `DateTime.MinValue`
+  sentinel, budoucnost, `TimeSpan` hranice, `Math.Ceiling` a saturace kladného
+  konečného přetečení `double -> int` na `int.MaxValue`. Neplatné raw výpočty
+  vrací `-1`; C# přepne na původní managed rozhodnutí.
+- Sampling, PDH, recovery state transitions, JSON, české texty, XAML a vzhled
   zůstávají beze změny.
-- Differential probe: 77 138 scénářů, 462 834 porovnání, 0 rozdílů,
-  27 138 hraničních vstupů, 10 raw guardů a tři fallback cesty.
+- Differential probe: 77 138 pressure scénářů / 462 834 porovnání a 21 772
+  recovery scénářů / 174 150 porovnání, celkem 636 984 bez rozdílů.
 - `rustfmt`, `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings`,
   native build, Debug build, CoreTests 116/116 a QualityTests 43/43 prošly.
 
 ### Nasazení
 
-- Strict release `17.134.0` prošel za `118,94 s`; Compact nainstalován
+- Strict release `17.135.0` prošel za `118,21 s`; Compact nainstalován
   `--silent-install` přes UAC, exit `0`.
-- EXE, RuntimeHost i Core mají FileVersion `17.134.0.0`; HKLM hlásí `17.134.0`.
-- EXE SHA `192D715124E5996AFAC7E38B90F5F21D8B5F197C71502308A60F6D86EEB67EA7`.
-- RuntimeHost SHA `A318A72507EC65471C46B9F0476BB4537266C311B078950C0C67ADDD160DF2F0`.
-- Core SHA `2C2BC595B65C5A195CF1DCF04FAF5DA441326DD5673883C30397FA84A35298A1`.
+- EXE, RuntimeHost i Core mají FileVersion `17.135.0.0`; HKLM hlásí `17.135.0`.
+- EXE SHA `CB7D5C92D99ACAE0CC715961CD964671F09CE017DBC2F428D0F8263A0EDAB678`.
+- RuntimeHost SHA `9709D513C2DF926037ADE76F8BFF383DEFBEE968845D3D30864A4B69DB047FDA`.
+- Core SHA `E39D3BF11412A5ED36AD5BEDA1AF68FD775138B3702853C4B2F2EEA6874CCECF`.
 - NativeCore má 854 528 B, SHA
-  `13D9C5814D4533BDA0BC1E22C20B1AF9380B0A21C8646456937ED0685B476F21`.
-- Nainstalovaná probe potvrdila ABI `0x000D5C00`, 77 138 scénářů,
-  462 834 porovnání a 0 rozdílů.
+  `165FC9FE0C4BD75E6E6E537EEDCF535A556ABF0E910D124B6721C8C881B1F576`.
+- Nainstalovaná probe potvrdila ABI `0x000D5D00`, 636 984 porovnání a 0 rozdílů.
 
 ### Další krok
 
-- Auditovat `IsSampleGapResetRequired`, `RecoveryAllowsExperiment` a
-  `RecoveryRemainingSeconds`; ověřit callers, DateTime/tick kontrakt,
-  absenci duplikátu a skutečný přínos převodu do NativeCore.
+- Auditovat další čistý numerický/state-machine řez v AI Performance Engine;
+  ověřit callers, vstupy/výstupy, duplicitu v NativeCore a měřitelný přínos.
+  Textová pravidla nad drženým stringem neportovat jen pro čas.
 - Implementovat nejmenší kompletní native-first řez s managed fallbackem a
   differential probe; žádné nové testovací soubory ani rozšiřování 116 testů.
 - Po ověření vytvořit scoped commit, strict release, SHA-ověřenou instalaci
