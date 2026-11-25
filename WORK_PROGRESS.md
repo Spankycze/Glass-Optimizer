@@ -1,12 +1,15 @@
-## 17.145.0 - 25. 11. 2026, APL2 před strict gate
+## 17.146.0 - 25. 11. 2026, po vydání APL2 17.145.0
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:04 +01:
-  Source `17.145.0`, VerifiedRelease `17.144.0`, Installed `17.144.0.0`.
-- Předchozí release record je `f0cf457`; nasazená 17.144.0 má installer SHA
-  `BB56E3172CC0C6E3E39F40619736C73F2E71CA97CD48121CE0BED0D6DB87C093`.
-- Nový crate `13.61.0` a ABI `0x000D6500` zatím nejsou nasazené.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:10 +01:
+  Source `17.146.0`, VerifiedRelease `17.145.0`, Installed `17.145.0.0`.
+- APL2 content commit je `aae97b9`. Strict gate `RELEASE_OK` trval `121,73 s`,
+  end-to-end `150,69 s`; installer SHA
+  `8523E801CD1CAD828A45CBF98BCE27A9E932747FCF0622A818E196E1F1417949`.
+- Read-back: EXE/Core/RuntimeHost `17.145.0.0`, HKLM `17.145.0`, NativeCore SHA
+  `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`,
+  runtime ABI `0x000D6500`.
 
 ### Co bylo dokončeno
 
@@ -22,22 +25,22 @@
   managed/native cesty `309 528 064 → 2 664 064 B`; summary `361 → 333 B`.
   Žádné tvrzení o zrychlení, čas je v rozptylu.
 
-### Validace
+### Validace a nasazení
 
 - Rust `3/3`, cílené rustfmt, `cargo clippy --lib -- -D warnings`.
-- `build-test.ps1 -Force` včetně startup/section smokes prošel; NativeCore SHA
-  po tomto buildu `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`.
-- Exportní inventura `467/467`, žádné mrtvé exporty; CoreTests `116/116`,
-  QualityTests `43/43`. `git diff --check` s `cr-at-eol` prošel.
+- `build-test.ps1 -Force` včetně startup/section smokes prošel; exportní
+  inventura `467/467`, CoreTests `116/116`, QualityTests `43/43`.
+- Strict release gate a SHA-ověřená Compact instalace skončily úspěšně;
+  runtime read-back potvrdil verze, HKLM, hash DLL i ABI `0x000D6500`.
 - Globální `cargo fmt --check` hlásí pouze nezměněné soubory; ty nebyly přepsány.
 - API compatibility baseline drift `54` zůstává nezměný a není součástí gate.
 
 ### Další krok
 
-1. Zkontrolovat finální diff a vytvořit scoped content commit APL2.
-2. Spustit strict release gate `17.145.0`, nainstalovat SHA-ověřený Compact
-   installer a ověřit EXE/Core/RuntimeHost/HKLM, hash DLL a runtime ABI.
-3. Po live gate aktualizovat changelog/handoff a vytvořit release record commit.
+1. Vybrat další měřitelnou NativeCore dávku; nejbližší kandidát je přímá
+   native APLS enumerace/redukce bez raw snapshot UTF-8 round-trip.
+2. Zachovat managed fallback a parity contract, ověřit existujícím probe
+   a cílenými testy, pak scopovaný commit a strict release.
 
 ### Neměnit
 

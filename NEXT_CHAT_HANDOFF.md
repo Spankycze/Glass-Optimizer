@@ -2,10 +2,14 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:04 +01:
-  Source `17.145.0`, VerifiedRelease `17.144.0`, Installed `17.144.0.0`.
-- Předchozí release record je `f0cf457`; nové APL2 ABI `0x000D6500` zatím
-  nejsou nasazené.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:10 +01:
+  Source `17.146.0`, VerifiedRelease `17.145.0`, Installed `17.145.0.0`.
+- APL2 content commit je `aae97b9`. Strict gate skončil `RELEASE_OK`
+  (`121,73 s`, end-to-end `150,69 s`). Compact installer SHA:
+  `8523E801CD1CAD828A45CBF98BCE27A9E932747FCF0622A818E196E1F1417949`.
+- Nainstalované EXE/Core/RuntimeHost jsou `17.145.0.0`, HKLM `17.145.0`.
+  NativeCore SHA `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`,
+  runtime ABI `0x000D6500`.
 
 ## Co je hotovo
 
@@ -19,14 +23,15 @@
   celé managed/native alokace `309 528 064 → 2 664 064 B` za 3 000 kol.
   Čas není v rozptylu prokázaný jako zlepšení.
 - Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `467/467`,
-  CoreTests `116/116` a QualityTests `43/43` prošly.
+  CoreTests `116/116` a QualityTests `43/43` prošly. Release je nainstalovaný
+  a read-back EXE/Core/RuntimeHost/HKLM/hash/ABI je ověřený.
 
 ## Další krok
 
-1. Po kontrole diffu vytvořit scoped content commit APL2.
-2. Spustit strict gate `17.145.0`, SHA-ověřená Compact instalace a read-back
-   EXE/Core/RuntimeHost/HKLM, NativeCore hash a runtime ABI `0x000D6500`.
-3. Aktualizovat changelog/handoff podle live gate a vytvořit release record commit.
+1. Vybrat další měřitelnou NativeCore dávku; nejbližší kandidát je přímá
+   native APLS enumerace/redukce, která odstraní i raw snapshot UTF-8 round-trip.
+2. Před změnou zachovat managed fallback a parity contract; změnu doložit
+   existujícím probe, cílenými testy, scopovaným commitem a strict gate.
 
 ## Známé neblokující odchylky
 

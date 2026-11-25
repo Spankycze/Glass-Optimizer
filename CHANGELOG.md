@@ -16,6 +16,11 @@
   Časový rozdíl je v rozptylu, proto se nevydává za zrychlení.
 - Rust testy `3/3`, cílené rustfmt/Clippy, forced build se startup/section smokes,
   exportní inventura `467/467`, CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict release gate skončil `RELEASE_OK` (`121,73 s`, end-to-end `150,69 s`).
+  SHA-ověřená Compact instalace skončila kódem `0`; EXE, Core a RuntimeHost mají
+  verzi `17.145.0.0`, HKLM `17.145.0`. NativeCore má shodný hash
+  `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`
+  a runtime ABI `0x000D6500`. Zdroj po bráně postupuje na `17.146.0`.
 - UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
 
 ## 17.144.0
