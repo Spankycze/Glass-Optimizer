@@ -2,30 +2,31 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:37 +01:
-  Source `17.151.0`, VerifiedRelease `17.150.0`, Installed `17.150.0.0`.
-- Content commit `dba99b4`; `17.150.0` je vydané a nainstalované. Source má
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:55 +01:
+  Source `17.152.0`, VerifiedRelease `17.151.0`, Installed `17.151.0.0`.
+- Content commit `7edbc69`; `17.151.0` je vydané a nainstalované. Source má
   pouze automatický bump po strict gate.
 
 ## Co je hotovo
 
-- NativeCore crate `13.66.0`, ABI `0x000D6A00`:
-  `spanky_get_shell_handler_rows_utf8` čte čtyři shell-handler roots jedním průchodem.
-- Řádky `clsid\tpath\n`, absence InprocServer32 `-`; neúplný verdikt `-1`/`null`
-  zachovává oba managed fallbacky. Duplicity a filesystemová kontrola zůstávají v C#.
-- Adaptivní scan teď obě počítadla získává společně. UI/XAML/vzhled/hlas a power plán beze změny.
-- Parita `19/19`, stale `1`, duplicates `5`. A/B 200 párů: medián `4,68 → 2,83 ms`,
-  alokace `43 232 → 17 712 B`; nikoli tvrzení o celkové rychlosti aplikace.
-- Sizing `1 431 B`, payload `1 430 B`. Rust `186/186`, check/Clippy/rustfmt, build,
-  CoreTests `116/116`, QualityTests `43/43`, full i release-service smoke prošly.
-- Strict `RELEASE_OK` za `133,40 s`; installer SHA `65DC06A72C101D9EA551EC05EFE277AAC2DD1F540E7C8CC8B352C554C467E206`.
-- Instalace exit `0`; EXE/Core/RuntimeHost `17.150.0.0`, HKLM `17.150.0`,
-  NativeCore SHA `51D18D210958DA5925F11D6DA4D7E957847A6472857194163F02894760AD5BDC`,
-  ABI `0x000D6A00`, nainstalé rows `19` / stale `1` / duplicates `5`.
+- NativeCore crate `13.67.0`, ABI `0x000D6B00`:
+  `spanky_get_auto_service_rows_utf8` čte všechny Auto služby jedním průchodem.
+- Řádky `name\timagePath\n`, syrový `ImagePath`; neúplný verdikt `-1`/`null`
+  zachovává managed fallback. Filtry a expandování zůstávají v C#.
+- Parita `85/85` syrových i `25/25` finálních řádků. A/B 300 párů: medián
+  `9,79 → 9,30 ms`, alokace `267 616 → 43 568 B`; nikoli tvrzení o celkové rychlosti.
+- Sizing `5 738 B`. Rust `186/186`, check/Clippy/rustfmt, build, CoreTests
+  `116/116`, QualityTests `43/43`, full i release-service smoke prošly.
+- Strict `RELEASE_OK` za `122,14 s`; installer SHA
+  `E0404D4BDA447F62E9D4CE15E9531045B87BE6713646F9C55B7CF476BD382F06`.
+- Instalace exit `0`; EXE/Core/RuntimeHost `17.151.0.0`, HKLM `17.151.0`,
+  NativeCore SHA `D4193A56C61780FE01322CBD133FB1869F420090334207F54B6AAA271E90BB71`,
+  ABI `0x000D6B00`, nainstalá parita `85/85` / `25/25`.
 
 ## Další krok
 
-1. Změřit další kandidáta z aktuálních produkčních hot path; bez implementace bez baseline.
+1. Změřit další kandidáta z aktuálních produkčních hot path; `TaskExecutableMissing`
+   zůstává neměřený. Bez implementace bez baseline.
 2. Zachovat managed fallback a parity; používat stávající cílené testy/probe.
 3. Po ověření scopovaný commit, strict release, SHA instalace, read-back a release record.
 

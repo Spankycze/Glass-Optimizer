@@ -17,6 +17,13 @@
   `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
 - Audit `DirectorySizeSafe` na skutečném `CrashDumps` našel 10 souborů, 56 MB
   a medián `0,355 ms`; pro zlomek milisekundy se nové ABI nevytváří.
+- Strict release `RELEASE_OK` za `122,14 s`, end-to-end `151,27 s`; readonly Core
+  `24/24`, Quality `43/43`, full smoke a release service/UI smokes prošly.
+  Compact installer SHA `E0404D4BDA447F62E9D4CE15E9531045B87BE6713646F9C55B7CF476BD382F06`.
+- Read-back EXE/Core/RuntimeHost `17.151.0.0`, HKLM `17.151.0`, NativeCore SHA
+  `D4193A56C61780FE01322CBD133FB1869F420090334207F54B6AAA271E90BB71`
+  (`869 376 B`), runtime ABI `0x000D6B00`; instalace exit `0`, nainstalá parita
+  `85/85` syrových i `25/25` finálních řádků. Zdroj po bráně postupuje na `17.152.0`.
 - Žádné live zápisy registry, UI, XAML, vzhled, hlas, power plán ani nastavení Windows se neměnily.
 
 ## 17.150.0
