@@ -2,36 +2,44 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 04:43 +01:
-  Source `17.138.0`, VerifiedRelease `17.137.0`, Installed `17.137.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 06:08 +01:
+  Source `17.139.0`, VerifiedRelease `17.138.0`, Installed `17.138.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `2E401960A2F9F6C46AD8FBA4885771AD9E444BAE6D9B54A288D8A79174094F55`.
-- Dávka 135 je uzavřená content commity `93c3b4a` a `58bce47`, strict release
-  `outcome=OK` pro `17.137.0` a instalací `--silent-install` přes UAC, exit `0`.
+  `A08A97A439ED8EE6DDE4D95437A84C4BEB08AA9DC054233DC4C3421DBC3012FD`.
+- Dávka 136 je uzavřená content commitem `46df1a1` a strict release checkpointem
+  `outcome=OK`, `builtVersion=17.138.0`, `sourceVersion=17.139.0`.
+- Instalace provedla commit transakce do Program Files a smazala její backup.
+  EXE/RuntimeHost/Core i HKLM potvrzují `17.138.0`; NativeCore hash sedí.
+  Explicitní exit kód instalátoru ani finální `INSTALL OK` však nejsou dostupné
+  (`wrapperExit=1`). Instalátor už neběží a post-install RuntimeHosts odpovídají.
+  Nehlásit `INSTALL_EXIT=0`; stejný instalátor bez nové příčiny znovu nespouštět.
 
 ## Co je hotovo
 
-- Adaptive historie CPU procesů je sloučena s native process snapshotem za ABI
-  `0x000D5F00`, crate `13.55.0`. Jeden enumeration pass resolvuje jméno,
-  předchozí CPU ticks a bezpečné reuse jména; C# už nevede druhou slovníkovou
-  historii ani její lookup/swap. Starší ABI používá původní managed fallback.
-- Režim `8` zachovává system-wide thread enumeration režimu `3`. Reuse se ruší
-  při neporovnatelném okně, periodickém refresh, foreground PID, nečitelném nebo
-  klesajícím CPU counteru. Explicitní reset a fail-closed snapshot/commit čistí
-  historii; retained maska má přesnou délku i při zmenšeném snapshotu.
-- Differential probe porovnala 35 580 scalar scénářů a 5 176 řádků živé historie
-  bez rozdílů. Při 48 průchodech nad 334 procesy klesly adaptive alokace
-  z 9 681 880 B na 2 097 064 B (přibližně 78 %); čas 2 099,557 ms proti
-  2 089,759 ms je v rozsahu šumu, takže se netvrdí zrychlení.
-- `rustfmt`, check/Clippy, 6 cílených Rust testů, native build, .NET buildy,
-  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release trval 131,34 s.
-- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.137.0.0`, HKLM `17.137.0`.
-  EXE SHA `528E31688BDD25672F55928BCB123F23BA10E6BB8F18F631749351AC2470FFCB`;
-  RuntimeHost `0C4EDB000325235C0E7C04709BE0C94D051D91B0A0D3FEAE9286E8C6C3BD7262`;
-  Core `F00139630D8662521CCB703ADE94562D106A29B971635F9D443B887EDC6CA932`.
-  NativeCore má 855 552 B, SHA
-  `A5E30C2C2D99BAADDA02737504051345FA218DEB04352A67241C1EDA77F45ACE`.
+- Redukce adaptive process load je v Rust NativeCore
+  (`adaptive_process_load.rs`) za ABI `0x000D6000`, crate `13.56.0`.
+  Raw mode-8 snapshot zůstává v unmanaged bufferu; do managed paměti se kopíruje
+  jen kompaktní `APLS1` summary se sedmi allowlist targety a retained maskou.
+- Rust zachovává pořadí CPU součtu, `.NET` whitespace a `OrdinalIgnoreCase`,
+  nečitelná/overflow CPU jako unknown, counter reset, duplicate PID i duplicate
+  instance chování včetně EpicGamesLauncher side effectu. Thread total se
+  saturuje, nullable CPU percent zůstává nullable a working-set target se při
+  více instancích neručí. Starší ABI ponechává managed fallback.
+- Differential probe porovnala 4 152 process-load vstupů, 329 živých procesů
+  a 5 860 scalar counter scénářů bez rozdílů. Při 3 000 kolech nad 384 řádky
+  klesl raw-boundary čas z 831,925 ms na 391,053 ms (2,13×) a alokace
+  z 309 528 064 B na 14 568 064 B (přibližně 95,3 %).
+- Explicitní cancellation kontrola je před working-set čtením i těsně před
+  commitem historie. `rustfmt`, check/Clippy, 3 cílené Rust testy, native build,
+  .NET buildy, CoreTests 116/116 a QualityTests 43/43 prošly.
+- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.138.0.0` a ProductVersion
+  s commitem `46df1a1`. EXE SHA
+  `E57DE35EC696DA1D3DB0ADF5611189D834716A8229EE3D6274123C1663D845BE`;
+  RuntimeHost `DE41056E20DED326ECBC43C26582BFB5F15A362C1075E03636F5A6691D19EB90`;
+  Core `F80F963F4F289692C66CCDEFC9D6E8F0BCAD57439A8C05BCB22DFDC7FD1FD34D`.
+  NativeCore má 888 832 B, SHA
+  `8236F87CEDECFCC3E82C65706C6A3C63A1A790C73256CE69750E1B84C5614A96`.
 
 ## Další krok
 
