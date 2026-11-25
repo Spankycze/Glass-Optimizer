@@ -17,6 +17,13 @@
 - Sizing vrátil `1 431 B` včetně terminátoru, zápis `1 430 B`/`19` řádků. Rust
   `186/186`, cargo check/Clippy, cílený rustfmt, build, CoreTests `116/116`,
   QualityTests `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
+- Strict release `RELEASE_OK` za `133,40 s`, end-to-end `164,69 s`; readonly Core
+  `24/24`, Quality `43/43`, full smoke i release service/UI smokes prošly.
+  Compact installer SHA `65DC06A72C101D9EA551EC05EFE277AAC2DD1F540E7C8CC8B352C554C467E206`.
+- Read-back EXE/Core/RuntimeHost `17.150.0.0`, HKLM `17.150.0`, NativeCore SHA
+  `51D18D210958DA5925F11D6DA4D7E957847A6472857194163F02894760AD5BDC`,
+  runtime ABI `0x000D6A00`; instalace exit `0`, native rows `19`, stale `1`, duplicates `5`.
+  Zdroj po bráně postupuje na `17.151.0`.
 - Žádné live zápisy registry, UI, XAML, vzhled, hlas, power plán ani nastavení Windows se neměnily.
 
 ## 17.149.0
