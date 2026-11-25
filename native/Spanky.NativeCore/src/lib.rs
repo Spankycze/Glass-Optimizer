@@ -72,6 +72,7 @@ mod recommended;
 mod reg_values;
 mod release_guard;
 mod safety_tiers;
+mod service_catalog;
 mod shell_text;
 mod startup_command;
 mod tasks;
@@ -1400,7 +1401,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6600
+    0x000D6700
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6762,6 +6763,41 @@ pub unsafe extern "C" fn spanky_read_service_registry_utf8(
     }
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Returns service rows; null/zero capacity sizes and `-1` means inconclusive.
+///
+/// # Safety
+/// A non-null, nonzero-capacity buffer must be writable for its stated length.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_service_catalog_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let text = match std::panic::catch_unwind(service_catalog::read_catalog) {
+        Ok(Some(text)) => text,
+        _ => return -1,
+    };
+    let bytes = text.as_bytes();
+    let Some(required) = bytes.len().checked_add(1) else {
+        return -1;
+    };
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    // SAFETY: the caller guarantees `capacity` writable bytes at `buffer`, and
+    // the branch above proves that `required`, including the terminator, fits.
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+        *buffer.add(bytes.len()) = 0;
+    }
     bytes.len() as isize
 }
 

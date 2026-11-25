@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Buffers;
+using System.Buffers.Text;
 using System.ServiceProcess;
 using System.Threading;
 using Microsoft.Win32;
@@ -16,6 +17,7 @@ namespace SpankyhoOptimizer.Services;
 public static partial class RustNativeCore
 {
     private const uint RuntimePolicyAbi = 0x000D1900;
+    private const uint ServiceCatalogAbi = 0x000D6700;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
     private static readonly SearchValues<char> SystemIdentitySeparators = SearchValues.Create("\0\r\n\t");
@@ -394,6 +396,9 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_service_registry_utf8(string service, uint fields, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_service_catalog_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_registry_key_values_utf8(
@@ -3917,6 +3922,7 @@ public static partial class RustNativeCore
     private static int _driverInventoryHint = 128 * 1024;
     private static int _deviceInventoryHint = 8 * 1024;
     private static int _serviceRegistryHint = 4 * 1024;
+    private static int _serviceCatalogHint = 64 * 1024;
     private static int _directoryUsageHint = 4 * 1024;
     private const int NtfsCompressionRowBytes = 256;
     private static int _taskInventoryHint = 128 * 1024;
@@ -5599,6 +5605,65 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
+    }
+
+    internal static bool TryReadServiceCatalog(out ServiceInfo[] services)
+    {
+        services = Array.Empty<ServiceInfo>();
+        if (!IsAvailable || Version < ServiceCatalogAbi) return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_get_service_catalog_utf8(buffer, capacity),
+                    ref _serviceCatalogHint, 4 * 1024 * 1024, out byte[] bytes))
+                return false;
+            if (bytes.Length == 0) return true;
+            if (bytes[^1] != (byte)'\n') return false;
+            var list = new List<ServiceInfo>(512);
+            int lineStart = 0;
+            while (lineStart < bytes.Length)
+            {
+                int newline = bytes.AsSpan(lineStart).IndexOf((byte)'\n');
+                if (newline < 0) return false;
+                ReadOnlySpan<byte> line = bytes.AsSpan(lineStart, newline);
+                int first = line.IndexOf((byte)'\t');
+                if (first <= 0) return false;
+                int second = line[(first + 1)..].IndexOf((byte)'\t');
+                if (second < 0) return false;
+                second += first + 1;
+                if (second == first + 1) return false;
+                int third = line[(second + 1)..].IndexOf((byte)'\t');
+                if (third < 0) return false;
+                third += second + 1;
+                if (third == second + 1 || line[(third + 1)..].IndexOf((byte)'\t') >= 0)
+                    return false;
+                if (!TryDecodeCatalogCell(line[..first], out string? name) ||
+                    !TryDecodeCatalogCell(line[(second + 1)..third], out string? displayName) ||
+                    !TryDecodeCatalogCell(line[(third + 1)..], out string? imagePath) ||
+                    name == null || name.Length == 0 || displayName == null || imagePath == null ||
+                    !Utf8Parser.TryParse(line[(first + 1)..second], out int startType, out int consumed) ||
+                    consumed != second - first - 1)
+                    return false;
+                list.Add(new ServiceInfo(name, displayName, startType, imagePath));
+                lineStart += newline + 1;
+            }
+            services = list.ToArray();
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (OverflowException) { return false; }
+    }
+
+    private static bool TryDecodeCatalogCell(ReadOnlySpan<byte> cell, out string? value)
+    {
+        value = null;
+        if (cell.SequenceEqual("-"u8)) return false;
+        if (cell.SequenceEqual("~"u8)) { value = string.Empty; return true; }
+        value = Encoding.UTF8.GetString(cell);
+        if (value.IndexOf('^') >= 0) value = DecodeCell(value);
+        return value != null;
     }
 
     // `-` absent, `~` present but empty, `^` escapes a literal leading sigil.

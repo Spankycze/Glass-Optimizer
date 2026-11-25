@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.147.0
+
+- Celý `ServiceCatalogService` se čte native-first jediným průchodem přes
+  `HKLM\SYSTEM\CurrentControlSet\Services`. NativeCore crate `13.63.0`,
+  ABI `0x000D6700`, export `spanky_get_service_catalog_utf8` používá relativní
+  registry handly, striktní `REG_DWORD`/`REG_SZ`/`REG_EXPAND_SZ`, rozbalení
+  environment proměnných a stávající escapované buňky.
+- C# parsuje UTF-8 snapshot přes `ReadOnlySpan<byte>` a `Utf8Parser`, takže
+  nevytváří celý text ani pole řádků a buněk. Při chybě, starším ABI nebo
+  nepodporované hodnotě zůstává managed fallback; cache, single-flight,
+  generace a `CurrentCultureIgnoreCase` řazení jsou stejné.
+- Differential kontrola odpovídá všech `294` služeb včetně pořadí a čtyř
+  doporučených cílových služeb. V pěti čerstvých procesech byl medián pěti běhů
+  `11,99 ms` managed versus `9,37 ms` native; součet alokací aktuálního vlákna
+  v pětiběžovém smoke klesl `2 418 760 B → 1 092 120 B`. Jde o tuto cestu,
+  ne o tvrzení o zrychlení celé aplikace.
+- Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
+  service catalog smoke, buffer boundaries, fallback se starším ABI,
+  CoreTests `116/116` a QualityTests `43/43` prošly.
+- UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.146.0
 
 - Adaptive process load summary se teď vytváří jediným native průchodem.

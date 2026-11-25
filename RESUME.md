@@ -1,33 +1,25 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-25T19:54:58.3168307Z
+Updated UTC: 2026-11-25T21:02:25.5789778Z
 Source: 17.147.0
 Installed: 17.146.0+d72190a7ae3219f746fb87018e44cdbd41fe1b91
 Task:  | none
 
 ## Where work stopped
-17.146.0 vydáno a nainstalováno: přímá native APL2 enumerace, strict gate i read-back jsou ověřené.
+Latest successful test-quick checkpoint for v17.147.0.
 
 ## Exact next action
-Pokračovat v NativeCore migraci ze Source 17.147.0; nejprve vybrat další měřitelný kandidáta.
+Continue from current source v17.147.0 and the latest user request.
 
 ## Completed
-- Direct APL2 export a sdílený accumulator jsou hotové.
-- Strict release 17.146.0 prošel RELEASE_OK.
-- Compact instalace i runtime ABI 0x000D6600 jsou ověřené.
+- Build checkpoint updated automatically.
 
 ## Pending
-- Vybrat a změřit další NativeCore kandidáta.
 
 ## Files
-- native/Spanky.NativeCore/src/adaptive_process_load.rs
-- native/Spanky.NativeCore/src/lib.rs
-- src/SpankyhoOptimizer/Services/RustNativeCore.AiProcessCpuEvidence.cs
 
 ## Evidence
-- .ai-state\LAST_RELEASE_CHECKPOINT.json
-- C:\Users\spnka\AppData\Local\Temp\spanky-release-17.146.0-20261125.log
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
+- .ai-state\BUILD_CHECKPOINT.json
 - Verified release: {"version":"17.146.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"C2820E9CE2DDCC024F17CF96845823E37A1560F25D79005F6F09C44756A157A0","payloadVerified":true,"installedVersion":"17.146.0+d72190a7ae3219f746fb87018e44cdbd41fe1b91","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings

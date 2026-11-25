@@ -20,9 +20,7 @@ public sealed class ServiceCatalogService
     private static readonly string[] RecommendedTargetNames =
         ["CscService", "DiagTrack", "MapsBroker", "StorSvc"];
 
-    // The Recommended service page only displays these four start modes.
-    // Enumerating and materializing hundreds of Windows services to show four
-    // labels wastes registry handles/CPU, even when the full catalog is cached.
+    // Four displayed labels do not justify materializing the full service catalog.
     internal static Dictionary<string, int> ReadRecommendedStartTypes()
     {
         var found = new Dictionary<string, int>(RecommendedTargetNames.Length, StringComparer.OrdinalIgnoreCase);
@@ -39,26 +37,65 @@ public sealed class ServiceCatalogService
         return found;
     }
 
-    // Same-process A/B against the full registry catalog. Both paths only read
-    // live service configuration; neither changes a service or writes settings.
-    internal static async Task RunRecommendedStartModesSmokeAsync()
+    // Same-process read-only A/B against the full registry catalog.
+    internal static Task RunRecommendedStartModesSmokeAsync()
     {
         const int runs = 5;
-        var fullMs = new double[runs];
+        _ = ScanManaged(CancellationToken.None);
+        if (ReadNativeCatalog() == null)
+            throw new InvalidOperationException("Native service catalog is unavailable.");
+
+        (ServiceInfo[] Rows, double Ms, long Bytes) MeasureManaged()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var rows = ScanManaged(CancellationToken.None) ??
+                throw new InvalidOperationException("Managed service catalog root is unavailable.");
+            watch.Stop();
+            return (rows, watch.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        (ServiceInfo[] Rows, double Ms, long Bytes) MeasureNative()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var rows = ReadNativeCatalog() ??
+                throw new InvalidOperationException("Native service catalog returned no verdict.");
+            watch.Stop();
+            return (rows, watch.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        var managedMs = new double[runs];
+        var nativeMs = new double[runs];
         var targetMs = new double[runs];
-        long fullBytes = 0, targetBytes = 0;
+        long managedBytes = 0, nativeBytes = 0, targetBytes = 0;
+        int rowCount = 0;
         for (int i = 0; i < runs; i++)
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            long before = GC.GetTotalAllocatedBytes(precise: false);
-            var all = await new ServiceCatalogService().GetAsync(forceRefresh: true)
-                .ConfigureAwait(false);
-            watch.Stop();
-            fullMs[i] = watch.Elapsed.TotalMilliseconds;
-            fullBytes += GC.GetTotalAllocatedBytes(precise: false) - before;
+            (ServiceInfo[] Rows, double Ms, long Bytes) managed;
+            (ServiceInfo[] Rows, double Ms, long Bytes) native;
+            if ((i & 1) == 0)
+            {
+                managed = MeasureManaged();
+                native = MeasureNative();
+            }
+            else
+            {
+                native = MeasureNative();
+                managed = MeasureManaged();
+            }
+            managedMs[i] = managed.Ms;
+            nativeMs[i] = native.Ms;
+            managedBytes += managed.Bytes;
+            nativeBytes += native.Bytes;
+            if (!managed.Rows.SequenceEqual(native.Rows))
+                throw new InvalidOperationException("Native service catalog differs from managed scan.");
+            rowCount = managed.Rows.Length;
 
-            before = GC.GetAllocatedBytesForCurrentThread();
-            watch.Restart();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var targets = ReadRecommendedStartTypes();
             watch.Stop();
             targetMs[i] = watch.Elapsed.TotalMilliseconds;
@@ -66,7 +103,7 @@ public sealed class ServiceCatalogService
 
             foreach (string name in RecommendedTargetNames)
             {
-                var fromCatalog = all.FirstOrDefault(x =>
+                var fromCatalog = managed.Rows.FirstOrDefault(x =>
                     string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
                 bool found = targets.TryGetValue(name, out int actual);
                 if ((fromCatalog != null) != found ||
@@ -75,13 +112,16 @@ public sealed class ServiceCatalogService
                         $"Recommended service {name} does not match full registry scan.");
             }
         }
-        Array.Sort(fullMs);
+        Array.Sort(managedMs);
+        Array.Sort(nativeMs);
         Array.Sort(targetMs);
         LogService.Info("performance",
-            $"SERVICE_RECOMMENDED_FAST_READ_SMOKE_OK targets={RecommendedTargetNames.Length} " +
-            $"runs={runs} fullCatalogMedianMs={fullMs[2]:F2} targetedMedianMs={targetMs[2]:F2} " +
-            $"fullAllocatedBytesAllThreads={fullBytes} targetAllocatedBytesCurrentThread={targetBytes} " +
-            $"matching=true readOnly=true");
+            $"SERVICE_CATALOG_NATIVE_SMOKE_OK rows={rowCount} targets={RecommendedTargetNames.Length} " +
+            $"runs={runs} managedMedianMs={managedMs[2]:F2} nativeMedianMs={nativeMs[2]:F2} " +
+            $"targetedMedianMs={targetMs[2]:F2} managedAllocatedBytesCurrentThread={managedBytes} " +
+            $"nativeAllocatedBytesCurrentThread={nativeBytes} " +
+            $"targetAllocatedBytesCurrentThread={targetBytes} matching=true readOnly=true");
+        return Task.CompletedTask;
     }
 
     public static IReadOnlyList<ServiceInfo>? TryGetFreshSnapshot()
@@ -132,9 +172,32 @@ public sealed class ServiceCatalogService
     private static IReadOnlyList<ServiceInfo> Scan(CancellationToken token, int generation)
     {
         token.ThrowIfCancellationRequested();
+        if (ReadNativeCatalog() is { } native)
+        {
+            PublishCache(native, generation);
+            return native;
+        }
+
+        ServiceInfo[]? result = ScanManaged(token);
+        if (result == null) return Array.Empty<ServiceInfo>();
+        PublishCache(result, generation);
+        return result;
+    }
+
+    private static ServiceInfo[]? ReadNativeCatalog()
+    {
+        if (!RustNativeCore.TryReadServiceCatalog(out ServiceInfo[] rows)) return null;
+        Array.Sort(rows, static (a, b) =>
+            StringComparer.CurrentCultureIgnoreCase.Compare(a.DisplayName, b.DisplayName));
+        return rows;
+    }
+
+    private static ServiceInfo[]? ScanManaged(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         var list = new List<ServiceInfo>(512);
         using RegistryKey? root = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services");
-        if (root == null) return list;
+        if (root == null) return null;
         foreach (string name in root.GetSubKeyNames())
         {
             token.ThrowIfCancellationRequested();
@@ -148,7 +211,11 @@ public sealed class ServiceCatalogService
             list.Add(new ServiceInfo(name, displayName, startType, imagePath));
         }
         list.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.DisplayName, b.DisplayName));
-        IReadOnlyList<ServiceInfo> result = list.ToArray();
+        return list.ToArray();
+    }
+
+    private static void PublishCache(IReadOnlyList<ServiceInfo> result, int generation)
+    {
         lock (CacheLock)
         {
             if (generation == _generation)
@@ -157,7 +224,6 @@ public sealed class ServiceCatalogService
                 _cacheAt = DateTime.UtcNow;
             }
         }
-        return result;
     }
 
     public static void InvalidateCache()

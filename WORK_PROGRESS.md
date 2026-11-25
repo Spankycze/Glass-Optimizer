@@ -1,50 +1,42 @@
-## 17.147.0 - 25. 11. 2026, po vydání přímé APL2 enumerace
+## 17.147.0 - 25. 11. 2026, native-first katalog služeb
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:53 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 21:56 +01:
   Source `17.147.0`, VerifiedRelease `17.146.0`, Installed `17.146.0.0`.
-- Content commit `d72190a`; release `17.146.0` je vydaný a nainstalovaný.
-  Source obsahuje jen automatický bump po strict gate, ne novou funkční dávku.
+- Zdroj obsahuje novou funkční dávku; strict release a instalace ještě neproběhly.
 
 ### Co bylo dokončeno
 
-- NativeCore crate `13.62.0`, ABI `0x000D6600`:
-  `spanky_get_adaptive_process_load_summary_binary` posílá řádky stejné mode-8
-  enumerace přímo do `AdaptiveProcessLoadAccumulator` a ten zapisuje `APL2`.
-- Produkce odstranila textový snapshot → parser → reducer. Raw snapshot a starý
-  reducer zůstávají pro managed fallback/probe; pořadí, effective names, counters,
-  targety, retained maska a prepare/commit lifecycle jsou sdílené.
-- C# používá direct export se dvěma sizing attempts, grow-only hintem a strict
-  `APL2` dekodérem. Managed fallback, buffer bounds a `catch_unwind` zůstávají.
+- NativeCore crate `13.63.0`, ABI `0x000D6700`:
+  `spanky_get_service_catalog_utf8` čte celý service katalog jediným průchodem
+  přes `SYSTEM\CurrentControlSet\Services` a vyrábí čtyři buňky na řádek.
+- Rust používá relativní registry handly, společný scratch buffer, striktní typy
+  hodnot a `ExpandEnvironmentStringsW` pouze pro `REG_EXPAND_SZ` s `%`.
+  Nepodporovaná hodnota vrací no verdict, nikoli zkrácený katalog.
+- C# parsuje snapshot přes `ReadOnlySpan<byte>` a `Utf8Parser`. Produkce je
+  native-first, managed fallback zůstává; cache, single-flight, generation guard
+  a `CurrentCultureIgnoreCase` řazení se neměnily.
 
-### Ověření a nasazení
+### Ověření
 
-- Probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent a
-  4 152 load summary, `diffs=0`; boundaries, stale guard i fallback prošly.
-- Živé 96průchodové A/B: legacy `1 141,90 ms`, direct `939,16 ms`; odstraněný
-  textový payload `1 155 240 B`. Nejde o tvrzení o zrychlení celé aplikace.
-- Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `468/468`,
+- Differential smoke: `294/294` řádků včetně pořadí, čtyři doporučené služby
+  odpovídají targeted point-read, `matching=true readOnly=true`.
+- Pět čerstvých procesů × pět běhů: medián mediánů `11,99 ms` managed versus
+  `9,37 ms` native. Součet alokací aktuálního vlákna v pětiběžovém smoke:
+  `2 418 760 B → 1 092 120 B`. Nejde o zrychlení celé aplikace.
+- Finální smoke: `rows=294`, managed `10,59 ms`, native `8,85 ms`,
+  targeted `0,95 ms`; buffer boundaries a fallback se starým ABI prošly.
+- Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
   CoreTests `116/116` a QualityTests `43/43` prošly.
-- Strict gate `RELEASE_OK` za `129,96 s`, end-to-end `160,55 s`; 24/24 readonly
-  Core a 43/43 Quality v bráně, full/UI/service smokes prošly.
-- Compact installer SHA
-  `C2820E9CE2DDCC024F17CF96845823E37A1560F25D79005F6F09C44756A157A0`.
-- Read-back: EXE/Core/RuntimeHost `17.146.0.0`, HKLM `17.146.0`, NativeCore SHA
-  `CB96E1D81599EE2F9AB40726FDFF8E95BA33F32A70CD18C511974CA21EA5E619`,
-  runtime ABI `0x000D6600`.
 
 ### Další krok
 
-1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
-2. Zachovat managed fallback a parity contract; ověřit stávajícím probe a cílenými
-   testy, pak scopovaný commit, strict release, instalace a read-back.
-
-### Známé neblokující odchylky
-
-- API compatibility gate hlásí předchozí baseline drift `54`; baseline neměněn.
-- Strict gate zaznamenal jedno varování smoke timingu `software-updater`
-  (`11 173 ms` proti limitu `9 210 ms`), ale `RELEASE_OK` i perf history prošly.
+1. Scopovaný content commit této dávky.
+2. `CHANGELOG.md` blok `17.147.0`, strict `build-release.ps1`, kontrola
+   `RELEASE_OK` a `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
+3. SHA-ověřená Compact instalace, read-back EXE/Core/RuntimeHost, HKLM a DLL/ABI,
+   pak release record commit a aktualizace handoffu.
 
 ### Neměnit
 
