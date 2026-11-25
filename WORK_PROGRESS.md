@@ -1,66 +1,65 @@
-## 17.141.0 - 25. 11. 2026, opakované čtení neplatného AI journalu vydáno a nasazeno
+## 17.142.0 - 25. 11. 2026, jeden native snapshot pro working set i vlákna vydáno a nasazeno
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 08:04 +01:
-  Source `17.141.0`, VerifiedRelease `17.140.0`, Installed `17.140.0.0`.
-- Content commit je `4d37607`; strict checkpoint má `outcome=OK`,
-  `builtVersion=17.140.0`, `sourceVersion=17.141.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 09:21 +01:
+  Source `17.142.0`, VerifiedRelease `17.141.0`, Installed `17.141.0.0`.
+- Content commit je `aa1f2c4`; strict checkpoint má `outcome=OK`,
+  `builtVersion=17.141.0`, `sourceVersion=17.142.0`. Gate trval 123,46 s.
 - Ověřený Compact má SHA
-  `02FBFECA20494CCEECBBCCC77F57506277836A29E869FC91630CAA591908A268`.
+  `92F08DCD0169C9A32AC4C50E2503B895E64EE4760AAF1D5749E34E52C60436B9`
+  a instalace skončila `installerExit=0` běžnou UAC cestou.
 
 ### Co bylo dokončeno
 
-- Legacy owner `epic` v journalu není v aktuálním allowlistu, takže journal
-  zůstává fail-closed odmítnutý. Dosud se stejný neplatný obsah minutu po minutě
-  znovu četl pod lease, parsoval a zapisoval stack trace do logu.
-- RuntimeHost teď drží samostatný metadata stamp deterministicky odmítnutého
-  journalu. Při minutovém retry změní existenci, délku nebo `LastWriteTimeUtc`;
-  jen pak proběhne původní leased validace. Stamp platného journalu, ownership
-  a write-conflict guard zůstávají oddělené.
-- Cache se týká jen `InvalidDataException`, `JsonException` a
-  `DecoderFallbackException`. Přechodné I/O chyby a chyby zápisu ponechávají
-  dosavadní minutový retry. Explicitní uživatelská obnova journal vždy načte
-  znovu. Allowlist, journal, UI, XAML, power plán a Windows se neměnily.
-- Před opravou produkční logy měly 72 stejných chyb za 71 minut;
-  `journalMaxMs` dosahoval 31,956 ms a tvořil 83–99 % nejhoršího ticku.
-- Debug build, full smoke, CoreTests 116/116 a QualityTests 43/43 prošly.
-  Strict release gate v17.140.0 skončil `outcome=OK`.
+- Režimy `3` a `8` native process snapshotu používaly working set z
+  `NtQuerySystemInformation(SystemProcessInformation)`, ale počty vláken získaly
+  druhým průchodem `CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD)`.
+- `SYSTEM_PROCESS_INFORMATION` už obsahuje `NumberOfThreads`; normální cesta teď
+  čte working set i počet vláken z jediného systémového snapshotu. Původní
+  per-process a Toolhelp fallback zůstávají jako záložní cesta při selhání
+  systémového snapshotu. ABI `0x000D6100` ani formát řádků se neměnily.
+- Finální A/B nad přesně načtenými DLL a 40 průchodech: mode `3`
+  `38,113 → 11,164 ms` (`3,41×`), mode `8` `38,181 → 10,232 ms` (`3,73×`).
+  Režimy `6/7` nadále vracejí nulový thread count. Dřívější parity probe měla
+  9 330/9 330 shodných mode-`3` řádků; přechodné rozdíly mode `8` se při
+  opakovaném čtení stejného PID vyrovnaly.
 
-### Nasazení a produkční ověření
+### Validace a nasazení
 
-- SHA-ověřený instalátor skutečně skončil `installerExit=0` běžnou UAC cestou.
-  Není Authenticode podepsaný; přijetí stálo na SHA ze strict checkpointu.
-- EXE/RuntimeHost/Core mají FileVersion `17.140.0.0`; HKLM hlásí `17.140.0`.
-- EXE SHA `4876D49C4199243C9884507101BFED89E18BF444A7B9140D8FC2F363736CDE53`.
-- RuntimeHost SHA `6A2A263384BD25B8B087D51AFECDFE67354D270001F0486E49ED31E4FB4F823E`.
-- Core SHA `D265F4F8D57172D16F659898A6920FF3AC72B7F4FF033207329CD1198190BF9F`.
-- NativeCore má 886 272 B, SHA
-  `2019898979ED37C34B8B96293A3CBA2BB88E14C9B78A1E79E9DA7FA7301A27CC`.
-- Po startu nového hosta byla jediná inicializační chyba v `08:03:41.536`.
-  Během dalších 150s při neměnném journalu nepřibyl žádný výskyt; celkový
-  počet zůstal 1513. Tím je opakované I/O/JSON/logování v produkci potlačeno.
+- `cargo check`, `cargo clippy -D warnings`, cílený `rustfmt --check` a cílené
+  Rust testy 9/9 prošly. Full smoke, CoreTests 116/116 a QualityTests 43/43
+  prošly na finálním forced rebuildu.
+- EXE/RuntimeHost/Core mají FileVersion `17.141.0.0`; HKLM hlásí `17.141.0`.
+- EXE SHA `6E6605F5FF71C5BF42B09829DC8A0606AD36634749C986A3B96294C3BC02517A`.
+- RuntimeHost SHA
+  `DE5020D173A7BC5F6C556B3D79E8BC5D2D3860CBA52432D49DBB87163386D8F4`.
+- Core SHA
+  `758797C4C160F84C63DB2B31F9969B2D6A460769FA88C677BCAD4B1BFC2BED2F`.
+- NativeCore má 886 784 B a SHA
+  `49F4FF624AC32C4C0D8831D33EC7FB1758052D522D4E0C6371ACB154AF88E24E`;
+  nainstalovaná kopie je shodná s `src/SpankyhoOptimizer/Native`.
 
 ### Další krok
 
-- Pokračovat v kompletní optimalizaci dalším měřeným hot path; nejprve
-  ověřit callers, vstupy/výstupy, duplicitu v NativeCore a reálný přínos.
-  Odmítnutý kandidát musí mít naměřené obě implementace.
-- Periodické Task Scheduler skeny jsou už cacheované a single-flight; při
-  ~30minutním rytmu představují pouze několik sekund CPU za den, takže bez
-  měření není důvod zhoršovat freshness.
+- Pokračovat dalším měřeným hot pathem; nejprve ověřit callers, vstupy/výstupy,
+  duplicitu v NativeCore a skutečný přínos. Odmítnutí musí stát na měření obou
+  implementací; textová pravidla nad drženým stringem neportovat jen pro čas.
+- Po změně Rust zdroje používat u `build-test.ps1` existující `-Force`; běžný
+  test cache v tomto cyklu nepoznal změnu native source a vrátil cache hit.
 - Implementovat nejmenší bezpečnou úplnou opravu, ověřit parity a stávající
-  cílené testy, pak scoped commit, strict release, instalace a record commit.
-  Debloater až nakonec; DNS a bufferblot mimo cyklus.
+  cílené testy, pak scoped commit, strict release, SHA-ověřená instalace a
+  record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
 
 ### Neměnit
 
 - Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
   `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
   popisu i čtyři `call :ensure` v guard skriptu. Živý power plán nedlábit.
-- Žádné živé změny NIC, DNS, registry, driverů, služeb ani browser profilů;
-  žádný RAM cleanup. Nainstalovanou aplikaci nerestartovat ručně.
-- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
-  Staré 3 372 testů nespouštět ani test bloat přidávat.
+- UI, XAML a vzhled neměnit. Žádné diagnostické panely, nové metriky ani
+  duplicate controls. Žádné živé změny NIC, DNS, registry, driverů, služeb či
+  browser profilů; žádný RAM cleanup.
+- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43. Staré 3 372
+  testů nespouštět ani test bloat přidávat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

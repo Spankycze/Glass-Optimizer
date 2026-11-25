@@ -946,3 +946,8 @@
 {"schema":1,"updatedUtc":"2026-11-25T06:54:56.7561540Z","kind":"build","outcome":"OK","builtVersion":"17.140.0","sourceVersion":"17.140.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
 {"schema":1,"updatedUtc":"2026-11-25T06:56:52.2241759Z","kind":"test-full","outcome":"OK","builtVersion":"17.140.0","sourceVersion":"17.140.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
 {"schema":1,"updatedUtc":"2026-11-25T07:02:20.7646628Z","kind":"release","outcome":"OK","builtVersion":"17.140.0","sourceVersion":"17.141.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"}
+{"schema":1,"updatedUtc":"2026-11-25T08:00:17.6818434Z","kind":"build","outcome":"OK","builtVersion":"17.141.0","sourceVersion":"17.141.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
+{"schema":1,"updatedUtc":"2026-11-25T08:07:16.4711574Z","kind":"test-full","outcome":"OK","builtVersion":"17.141.0","sourceVersion":"17.141.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
+{"schema":1,"updatedUtc":"2026-11-25T08:10:48.4045746Z","kind":"build","outcome":"OK","builtVersion":"17.141.0","sourceVersion":"17.141.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
+{"schema":1,"updatedUtc":"2026-11-25T08:12:21.5487583Z","kind":"test-full","outcome":"OK","builtVersion":"17.141.0","sourceVersion":"17.141.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
+{"schema":1,"updatedUtc":"2026-11-25T08:19:02.9371293Z","kind":"release","outcome":"OK","builtVersion":"17.141.0","sourceVersion":"17.142.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"}
