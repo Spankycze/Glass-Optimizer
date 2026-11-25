@@ -2,10 +2,10 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:12 +01:
-  Source `17.149.0`, VerifiedRelease `17.148.0`, Installed `17.148.0.0`.
-- `17.148.0` je vydané a nainstalované. Source `17.149.0` obsahuje hotovou,
-  ověřenou SCM dávku čekající na content commit a strict release.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:17 +01:
+  Source `17.150.0`, VerifiedRelease `17.149.0`, Installed `17.149.0.0`.
+- Content commit `b60c37f`; `17.149.0` je vydané a nainstalované. Source má
+  pouze automatický bump po strict gate.
 
 ## Co je hotovo
 
@@ -22,14 +22,15 @@
   QualityTests `43/43`, `--full-smoke` a `--release-service-smoke` prošly.
 - Plnící `build-test -Full` zablokoval stávající PowerShell profile limit
   `506,7 ms > 300 ms`; samostatný full smoke měl exit `0`.
+- Strict `RELEASE_OK` za `127,59 s`; installer SHA `3AC4C427…AD5158`.
+- Read-back EXE/Core/RuntimeHost `17.149.0.0`, HKLM `17.149.0`, NativeCore SHA
+  `7B72355A…A8DC6AD87`, runtime ABI `0x000D6900`; instalace exit `0`.
 
 ## Další krok
 
-1. Zkontrolovat whitespace a vytvořit scopovaný content commit.
-2. Spustit strict `build-release.ps1` pro `17.149.0`; rozhoduje `RELEASE_OK`
-   a checkpoint, ne pouze exit kód.
-3. Nainstalovat SHA-ověřený Compact installer, ověřit EXE/Core/Host/Native DLL,
-   HKLM a runtime ABI `0x000D6900`, pak vytvořit release record commit.
+1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
+2. Zachovat managed fallback a parity contract; ověřit stávajícím probe a cílenými
+   testy, pak scopovaný commit, strict release, instalace a read-back.
 
 ## Neměnit
 
