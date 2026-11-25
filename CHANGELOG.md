@@ -14,9 +14,9 @@
   na `1 600 B` na volání; celý snapshot klesl z `27,92 ms` na `4,35–4,63 ms`
   (`6,0–6,4×`) a z `184 413 B` na `28 784–28 891 B`.
 - Všech 13 polí snapshotu i vynucený managed fallback se shodují. Forced build
-  a startup/section smokes prošly; CoreTests 116/116 a QualityTests 43/43 bude
-  ověřovat strict gate. UI, XAML, vzhled, čtyři AC `Never`, power plán a
-  nastavení Windows se neměnily.
+  a startup/section smokes prošly. CoreTests 116/116 (24 readonly v gate + 92 cíleně)
+  a QualityTests 43/43 prošly; strict release gate byl `RELEASE_OK`. UI, XAML, vzhled,
+  čtyři AC `Never`, power plán a nastavení Windows se neměnily.
 
 ## 17.141.0
 

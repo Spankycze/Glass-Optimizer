@@ -2,33 +2,35 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 09:21 +01:
-  Source `17.142.0`, VerifiedRelease `17.141.0`, Installed `17.141.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:17 +01:
+  Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Content commit `aa1f2c4`; strict checkpoint má `outcome=OK`,
-  `builtVersion=17.141.0`, `sourceVersion=17.142.0`. Gate trval 123,46 s.
+- Content commit `cce992c`; strict checkpoint má `outcome=OK`,
+  `builtVersion=17.142.0`, `sourceVersion=17.143.0`. Gate trval 131,54 s.
 - Ověřený Compact má SHA
-  `92F08DCD0169C9A32AC4C50E2503B895E64EE4760AAF1D5749E34E52C60436B9`.
+  `315E5916F553B993C4215963EEFC2316FC4B35BF3D97B493E575A8033B1CE353`.
 - Instalace proběhla běžnou UAC cestou a skončila `installerExit=0`.
-  EXE/RuntimeHost/Core mají FileVersion `17.141.0.0`, HKLM hlásí `17.141.0`.
+  EXE/RuntimeHost/Core mají FileVersion `17.142.0.0`, HKLM hlásí `17.142.0`.
   Installer nemá Authenticode podpis; ověřen byl SHA ze strict checkpointu.
 
 ## Co je hotovo
 
-- Native process snapshot režimů `3` a `8` už nepotřebuje druhý Toolhelp
-  průchod pro počty vláken. `SYSTEM_PROCESS_INFORMATION` dodává
-  `NumberOfThreads` spolu s working setem v jediném
-  `NtQuerySystemInformation` snapshotu. Původní per-process a Toolhelp fallback
-  zůstávají jako záložní cesta při selhání systémového snapshotu.
-- Finální A/B, 40 průchodů: mode `3` `38,113 → 11,164 ms` (`3,41×`), mode `8`
-  `38,181 → 10,232 ms` (`3,73×`). Režimy `6/7` vracejí nulový thread count.
-  Mode-`3` parity probe měla 9 330/9 330 shodných řádků; přechodné rozdíly
-  mode `8` se při opakovaném čtení stejného PID vyrovnaly.
-- ABI `0x000D6100`, C# wrappery, UI, XAML, vzhled, power plán a Windows se
-  neměnily. `cargo check`, clippy, cílené Rust testy 9/9, full smoke,
-  CoreTests 116/116 a QualityTests 43/43 prošly.
-- Nainstalovaná NativeCore DLL má 886 784 B a SHA
-  `49F4FF624AC32C4C0D8831D33EC7FB1758052D522D4E0C6371ACB154AF88E24E`;
+- `WindowsModernizerService.ReadSnapshot` už dvakrát neenumeruje adaptéry ani
+  vendor služby. Native adapter snapshot a nový cílený service export za ABI
+  `0x000D6200`, crate `13.58.0`, dodají jednu sadu verdictů; managed fallback
+  zůstává při starším ABI, nejednoznačných datech nebo chybě.
+- Nový `modernizer_services.rs` provádí jeden průchod
+  `HKLM\SYSTEM\CurrentControlSet\Services` a otevírá jen relevantní klíče.
+  Ne-ASCII jména a nepodporovaný `Start` způsobují celkový fallback.
+- Celý snapshot klesl z `27,92 ms` na `4,35–4,63 ms` (`6,0–6,4×`) a z
+  `184 413 B` na `28 784–28 891 B`. Služební střídané A/B bylo `1,14–1,29×`.
+  Všech 13 polí i vynucený managed fallback: `ServicesEqual=true`,
+  `SnapshotEqual=true`.
+- Strict gate, full smoke, readonly CoreTests 24/24, pevný CoreTests 116/116
+  (24 + 92) a QualityTests 43/43 prošly. UI, XAML, vzhled, power plán a Windows
+  se neměnily.
+- Nainstalovaná NativeCore DLL má 891 392 B a SHA
+  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`;
   shoduje se s `src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll`.
 
 ## Další krok

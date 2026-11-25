@@ -1,11 +1,15 @@
-## 17.142.0 - 25. 11. 2026, modernizer snapshot bez duplicitních enumerací
+## 17.143.0 - 25. 11. 2026, vydáno a nasazeno 17.142.0
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:07 +01:
-  Source `17.142.0`, VerifiedRelease `17.141.0`, Installed `17.141.0.0`.
-- Content commit zatím nevznikl; strict release a instalace čekají na scoped
-  commit po finální kontrole dokumentace.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:17 +01:
+  Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
+- Content commit `cce992c`; strict gate `RELEASE_OK` za `131,54 s`, checkpoint
+  `builtVersion=17.142.0`, `sourceVersion=17.143.0`.
+- Compact SHA `315E5916F553B993C4215963EEFC2316FC4B35BF3D97B493E575A8033B1CE353`;
+  instalace `--silent-install` skončila `exit=0`. EXE/RuntimeHost/Core mají
+  `17.142.0.0`, HKLM `17.142.0`; NativeCore je `891 392 B` a SHA
+  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`.
 
 ### Co bylo dokončeno
 
@@ -37,18 +41,17 @@
 - Forced `build-test.ps1 -Force` prošel: NativeCore 891 392 B, SHA
   `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`,
   startup smoke, section smoke a quick testy. Pět `NU1510` jsou preexistující.
-- CoreTests 116/116 a QualityTests 43/43 ještě budou ověřeny strict gate.
+- Strict gate potvrdil readonly CoreTests 24/24 a QualityTests 43/43; pevný
+  CoreTests allowlist byl separátně ověřen 116/116 (24 + 92), staré 3 372 testy neběžely.
 
 ### Další krok
 
-1. Zkontrolovat scoped diff a vytvořit content commit bez build-generated
-   `.ai-state`, `CURRENT_STATE.md` a `RESUME.md`.
-2. Projít strict release gate pro `17.142.0`; úspěch určit z `RELEASE_OK` a
-   `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
-3. Nainstalovat SHA-ověřený Compact `--silent-install` běžnou UAC cestou,
-   ověřit EXE/RuntimeHost/Core, HKLM a live gate.
-4. Po bumpu Source na `17.143.0` opravit první řádek tohoto dokumentu,
-   aktualizovat handoff a vytvořit record commit. Debloater až nakonec.
+1. Pokračovat další měřenou dávkou kompletní optimalizace: auditovat skutečné
+   produkční hot pathy, duplicity a NativeCore kandidáty; odmítnutí podložit
+   měřením obou implementací.
+2. Implementovat nejmenší bezpečnou úplnou opravu s parity a managed fallbackem,
+   scoped commit, strict release, SHA-ověřená instalace a record commit.
+3. Debloater až nakonec; DNS a bufferblot zůstávají mimo cyklus.
 
 ### Neměnit
 
