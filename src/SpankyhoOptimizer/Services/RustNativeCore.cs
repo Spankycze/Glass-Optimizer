@@ -19,6 +19,7 @@ public static partial class RustNativeCore
     private const uint RuntimePolicyAbi = 0x000D1900;
     private const uint FirewallAbi = 0x000D6800;
     private const uint ServiceStatusBatchAbi = 0x000D6900;
+    private const uint ShellHandlerRowsAbi = 0x000D6A00;
     private const uint ServiceCatalogAbi = 0x000D6700;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
@@ -485,6 +486,8 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_query_service_statuses_utf8(
         nint list, int units, int count, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_shell_handler_rows_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_service_dependents_status_utf8(
         [MarshalAs(UnmanagedType.LPWStr)] string serviceName, nint buffer, nuint capacity);
@@ -3945,6 +3948,7 @@ public static partial class RustNativeCore
     private static int _powerSchemeSnapshotHint = 4 * 1024;
     private static int _serviceStatusSnapshotHint = 64 * 1024;
     private static int _serviceStatusQueryHint = 1024;
+    private static int _shellHandlerRowsHint = 4 * 1024;
     private static int _driverStatusSnapshotHint = 32 * 1024;
     private static int _fixedVolumeSnapshotHint = 4 * 1024;
     private static int _fixedVolumeMetadataHint = 4 * 1024;
@@ -4391,6 +4395,46 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return null; }
         catch (Exception) { return null; }
         finally { listHandle.Free(); }
+    }
+
+    internal readonly record struct ShellHandlerRow(string Clsid, string? Path);
+
+    internal static IReadOnlyList<ShellHandlerRow>? TryGetShellHandlerRows()
+    {
+        if (!IsAvailable || Version < ShellHandlerRowsAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    spanky_get_shell_handler_rows_utf8,
+                    ref _shellHandlerRowsHint, 2 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (text.Length != 0 && !text.EndsWith('\n')) return null;
+            string[] lines = text.Split('\n');
+            var rows = new List<ShellHandlerRow>(lines.Length);
+            for (int index = 0; index < lines.Length; index++)
+            {
+                string line = lines[index];
+                if (line.Length == 0)
+                {
+                    if (index != lines.Length - 1) return null;
+                    continue;
+                }
+                string[] cells = line.Split('\t');
+                if (cells.Length != 2) return null;
+                string? clsid = DecodeCell(cells[0]);
+                string? path = DecodeCell(cells[1]);
+                if (string.IsNullOrWhiteSpace(clsid)) return null;
+                rows.Add(new ShellHandlerRow(clsid, path));
+                if (rows.Count > 4096) return null;
+            }
+            return rows;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (Exception) { return null; }
     }
 
     internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetServiceStatusSnapshot()

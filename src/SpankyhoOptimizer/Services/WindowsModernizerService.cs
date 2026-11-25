@@ -82,12 +82,13 @@ public static partial class WindowsModernizerService
                     kv.Value ? AdaptiveTweakState.AlreadyOptimal : AdaptiveTweakState.Needed, true);
             }
 
-            int staleShell = CountStaleShellHandlers();
+            var shellCounts = ReadShellHandlerCounts();
+            int staleShell = shellCounts.Stale;
             Add("shell.stale", "Shell", "Stale shell extensions",
                 staleShell == 0 ? "Žádný context-menu handler neodkazuje na chybějící DLL." : $"{staleShell} handlerů odkazuje na chybějící DLL.",
                 staleShell == 0 ? AdaptiveTweakState.AlreadyOptimal : AdaptiveTweakState.ManualReview,
                 false, staleShell == 0 ? AdaptiveImpact.Low : AdaptiveImpact.High);
-            int duplicateShell = CountDuplicateShellHandlerRegistrations();
+            int duplicateShell = shellCounts.Duplicates;
             Add("shell.duplicates", "Shell", "Duplicitní shell handlery",
                 duplicateShell == 0 ? "Žádné duplicitní CLSID registrace v context-menu roots." : $"{duplicateShell} handler CLSID je registrováno ve více shell roots.",
                 duplicateShell == 0 ? AdaptiveTweakState.AlreadyOptimal : AdaptiveTweakState.ManualReview,

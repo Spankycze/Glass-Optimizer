@@ -74,6 +74,7 @@ mod reg_values;
 mod release_guard;
 mod safety_tiers;
 mod service_catalog;
+mod shell_handlers;
 mod shell_text;
 mod startup_command;
 mod tasks;
@@ -1402,7 +1403,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6900
+    0x000D6A00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3803,6 +3804,29 @@ pub unsafe extern "C" fn spanky_query_service_statuses_utf8(
     std::panic::catch_unwind(|| {
         // SAFETY: the caller satisfies the pointer and buffer contract above.
         unsafe { query_scm_statuses_utf8(list, units, count, buffer, capacity) }
+    })
+    .unwrap_or(-1)
+}
+
+/// Reads every non-empty context-menu handler registration in one native pass.
+///
+/// Each UTF-8 row is `clsid\tpath\n`; `-` means the InprocServer32 value is absent.
+/// `-1` means no complete verdict and another negative value is the required
+/// buffer size including its terminator.
+///
+/// # Safety
+/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_shell_handler_rows_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        // SAFETY: the caller satisfies the pointer and buffer contract above.
+        let Some(text) = shell_handlers::read_rows() else {
+            return -1;
+        };
+        unsafe { write_text(&text, buffer, capacity) }
     })
     .unwrap_or(-1)
 }

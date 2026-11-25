@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.150.0
+
+- Adaptivní kontrola shell handlerů používá nový native export
+  `spanky_get_shell_handler_rows_utf8`. NativeCore crate `13.66.0`, ABI
+  `0x000D6A00`: jeden průchod čtyřmi `ContextMenuHandlers` roots, relativní
+  registry handly, striktní textové hodnoty, rozbalení `REG_EXPAND_SZ` a limity.
+- Výstup nese `clsid\tpath\n` pro každou neprázdnou registraci. Chybějící
+  `InprocServer32` je `-`; neúplná odpověď vrací `-1`/`null`, takže oba původní
+  managed skeny zůstávají fallbackem. Duplicity i `Path.IsPathRooted`/`File.Exists`
+  zůstávají ve stávající C# rozhodovací logice.
+- Probe našla `19/19` stejných řádků a stejné výsledky `1` stale / `5` duplicit.
+  Ve 200 střídavých párech byl medián `4,68 ms → 2,83 ms`, p90 `5,58 ms → 3,49 ms`
+  a alokace `43 232 B → 17 712 B`; jde o tuto cestu včetně reflection overhead,
+  ne o celkovou rychlost aplikace.
+- Sizing vrátil `1 431 B` včetně terminátoru, zápis `1 430 B`/`19` řádků. Rust
+  `186/186`, cargo check/Clippy, cílený rustfmt, build, CoreTests `116/116`,
+  QualityTests `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
+- Žádné live zápisy registry, UI, XAML, vzhled, hlas, power plán ani nastavení Windows se neměnily.
+
 ## 17.149.0
 
 - Cílené čtení několika stavů Windows služeb používá nový native export

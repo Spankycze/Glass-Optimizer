@@ -164,6 +164,25 @@ public static partial class WindowsModernizerService
         InvalidateAdaptiveScanCache();
     }
 
+    public static (int Stale, int Duplicates) ReadShellHandlerCounts()
+    {
+        var rows = RustNativeCore.TryGetShellHandlerRows();
+        if (rows is null)
+            return (CountStaleShellHandlers(), CountDuplicateShellHandlerRegistrations());
+
+        int stale = 0;
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            counts.TryGetValue(row.Clsid, out int count);
+            counts[row.Clsid] = count + 1;
+            string path = Environment.ExpandEnvironmentVariables(row.Path ?? "");
+            if (!string.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path) && !File.Exists(path))
+                stale++;
+        }
+        return (stale, counts.Count(x => x.Value > 1));
+    }
+
     public static int CountStaleShellHandlers()
     {
         int count = 0;
