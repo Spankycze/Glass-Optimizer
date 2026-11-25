@@ -1,42 +1,40 @@
-## 17.137.0 - 25. 11. 2026, Dávka 134 vydána a nasazena: historie CPU procesů nativně
+## 17.138.0 - 25. 11. 2026, Dávka 135 vydána a nasazena: adaptive historie CPU procesů sloučena s native snapshotem
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 03:41 +01:
-  Source `17.137.0`, VerifiedRelease `17.136.0`, Installed `17.136.0.0`.
-- Content commit dávky je `19d1d92`; strict release má checkpoint
-  `outcome=OK`, `builtVersion=17.136.0`, `sourceVersion=17.137.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 04:43 +01:
+  Source `17.138.0`, VerifiedRelease `17.137.0`, Installed `17.137.0.0`.
+- Content commity dávky jsou `93c3b4a` a `58bce47`; strict release má checkpoint
+  `outcome=OK`, `builtVersion=17.137.0`, `sourceVersion=17.138.0`.
 - Ověřený Compact má SHA
-  `6D851F1A517F87622C764B6A40D99D873F889B9FD06546D79A274F411EF5CBD9`.
+  `2E401960A2F9F6C46AD8FBA4885771AD9E444BAE6D9B54A288D8A79174094F55`.
 
 ### Co bylo dokončeno
 
-- Historie CPU procesů se připravuje během stejného native process snapshot
-  průchodu za ABI `0x000D5E00`, crate `13.54.0`. Explicitní opaque handle,
-  dvoufázový prepare/commit a retained maska zachovávají jen řádky, které
-  aplikace skutečně zpracovala; starší ABI používá původní managed slovník.
-- Rust zachovává PID reuse ochranu přes jméno s `.NET OrdinalIgnoreCase`,
-  pořadí duplicate PID, nečitelné CPU řádky, clamp na `long.MaxValue` i
-  fail-closed chování při zrušení, stale generation nebo chybné délce masky.
-  FFI má null/alignment guardy a `catch_unwind`; UI, XAML a vzhled se neměnily.
-- Původní probe: 26 364 scalar scenarios a 2 592 řádků živých snapshotů bez
-  rozdílů. Nasazená probe potvrdila ABI `0x000D5E00`, `diffs=0` a 2 620
-  porovnáních historie. Při 100 průchodech nad 340 procesy klesly alokace
-  z 21 512 840 B na 4 342 440 B (přibližně 80 %); čas 1 577,946 ms proti
-  1 568,243 ms je v rozsahu šumu, takže se netvrdí zrychlení.
-- `rustfmt`, check/Clippy, 4 cílené Rust testy, native build, Debug build,
-  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release má ověřený
-  `outcome=OK`; finální exit instalace je `0`.
+- Adaptive historie CPU procesů je sloučena s native process snapshotem za ABI
+  `0x000D5F00`, crate `13.55.0`. Jeden enumeration pass resolvuje jméno,
+  předchozí CPU ticks a bezpečné reuse jména; C# už nevede druhou slovníkovou
+  historii ani její lookup/swap. Starší ABI používá původní managed fallback.
+- Režim `8` zachovává system-wide thread enumeration režimu `3`. Reuse se ruší
+  při neporovnatelném okně, periodickém refresh, foreground PID, nečitelném nebo
+  klesajícím CPU counteru. Explicitní reset a fail-closed snapshot/commit čistí
+  historii; retained maska má přesnou délku i při zmenšeném snapshotu.
+- Differential probe porovnala 35 580 scalar scénářů a 5 176 řádků živé historie
+  bez rozdílů. Při 48 průchodech nad 334 procesy klesly adaptive alokace
+  z 9 681 880 B na 2 097 064 B (přibližně 78 %); čas 2 099,557 ms proti
+  2 089,759 ms je v rozsahu šumu, takže se netvrdí zrychlení.
+- `rustfmt`, check/Clippy, 6 cílených Rust testů, native build, .NET buildy,
+  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release trval 131,34 s.
 
 ### Nasazení
 
-- Compact `17.136.0` nainstalován `--silent-install` přes běžné UAC, exit `0`.
-- EXE, RuntimeHost i Core mají FileVersion `17.136.0.0`; HKLM hlásí `17.136.0`.
-- EXE SHA `79B514B75415EB1ECCDE4353027661030943F43E289026AAEC4F55F59027853C`.
-- RuntimeHost SHA `026487E1397F24175F0FD977B751CAD2E2F826E8682667D2A4E81412DE55DEC2`.
-- Core SHA `5499F409262C15178602B9050A05438A336DF1365F370648A90A0E1204AF891A`.
-- NativeCore má 854 528 B, SHA
-  `31B8C0B5A573E76D8F1BE1EE7C97BCDB8F99F601BFEEB5249391752FE4DF2BA7`.
+- Compact `17.137.0` nainstalován `--silent-install` přes běžné UAC, exit `0`.
+- EXE, RuntimeHost i Core mají FileVersion `17.137.0.0`; HKLM hlásí `17.137.0`.
+- EXE SHA `528E31688BDD25672F55928BCB123F23BA10E6BB8F18F631749351AC2470FFCB`.
+- RuntimeHost SHA `0C4EDB000325235C0E7C04709BE0C94D051D91B0A0D3FEAE9286E8C6C3BD7262`.
+- Core SHA `F00139630D8662521CCB703ADE94562D106A29B971635F9D443B887EDC6CA932`.
+- NativeCore má 855 552 B, SHA
+  `A5E30C2C2D99BAADDA02737504051345FA218DEB04352A67241C1EDA77F45ACE`.
 
 ### Další krok
 

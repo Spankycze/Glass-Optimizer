@@ -2,35 +2,36 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 03:41 +01:
-  Source `17.137.0`, VerifiedRelease `17.136.0`, Installed `17.136.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 04:43 +01:
+  Source `17.138.0`, VerifiedRelease `17.137.0`, Installed `17.137.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `6D851F1A517F87622C764B6A40D99D873F889B9FD06546D79A274F411EF5CBD9`.
-- Dávka 134 je uzavřená content commitem `19d1d92`, strict release
-  `outcome=OK` pro `17.136.0` a instalací `--silent-install` přes UAC, exit `0`.
+  `2E401960A2F9F6C46AD8FBA4885771AD9E444BAE6D9B54A288D8A79174094F55`.
+- Dávka 135 je uzavřená content commity `93c3b4a` a `58bce47`, strict release
+  `outcome=OK` pro `17.137.0` a instalací `--silent-install` přes UAC, exit `0`.
 
 ## Co je hotovo
 
-- Historie CPU procesů je v `process_cpu_history.rs` za ABI `0x000D5E00`,
-  crate `13.54.0`. Native snapshot ji připravuje během stejného enumeration
-  průchodu; explicitní handle, dvoufázový prepare/commit a retained maska
-  zachovávají jen skutečně zpracované řádky. Starší ABI používá managed slovník.
-- Rust drží `.NET OrdinalIgnoreCase` jména, duplicate PID, nečitelné CPU,
-  clamp na `long.MaxValue`, null/alignment guardy a `catch_unwind`. Při zrušení,
-  stale generation nebo chybné délce masky se historie fail-closed nemění.
-- Původní probe porovnala 26 364 scalar scénářů a 2 592 řádků živých snapshotů
-  bez rozdílů. Nasazená probe potvrdila ABI `0x000D5E00`, `diffs=0` a 2 620
-  porovnání historie. Alokace klesly přibližně o 80 %; čas je v rozsahu šumu,
-  takže se netvrdí zrychlení.
-- `rustfmt`, check/Clippy, 4 cílené Rust testy, native build, Debug build,
-  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release má `outcome=OK`.
-- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.136.0.0`, HKLM `17.136.0`.
-  EXE SHA `79B514B75415EB1ECCDE4353027661030943F43E289026AAEC4F55F59027853C`;
-  RuntimeHost `026487E1397F24175F0FD977B751CAD2E2F826E8682667D2A4E81412DE55DEC2`;
-  Core `5499F409262C15178602B9050A05438A336DF1365F370648A90A0E1204AF891A`.
-  NativeCore má 854 528 B, SHA
-  `31B8C0B5A573E76D8F1BE1EE7C97BCDB8F99F601BFEEB5249391752FE4DF2BA7`.
+- Adaptive historie CPU procesů je sloučena s native process snapshotem za ABI
+  `0x000D5F00`, crate `13.55.0`. Jeden enumeration pass resolvuje jméno,
+  předchozí CPU ticks a bezpečné reuse jména; C# už nevede druhou slovníkovou
+  historii ani její lookup/swap. Starší ABI používá původní managed fallback.
+- Režim `8` zachovává system-wide thread enumeration režimu `3`. Reuse se ruší
+  při neporovnatelném okně, periodickém refresh, foreground PID, nečitelném nebo
+  klesajícím CPU counteru. Explicitní reset a fail-closed snapshot/commit čistí
+  historii; retained maska má přesnou délku i při zmenšeném snapshotu.
+- Differential probe porovnala 35 580 scalar scénářů a 5 176 řádků živé historie
+  bez rozdílů. Při 48 průchodech nad 334 procesy klesly adaptive alokace
+  z 9 681 880 B na 2 097 064 B (přibližně 78 %); čas 2 099,557 ms proti
+  2 089,759 ms je v rozsahu šumu, takže se netvrdí zrychlení.
+- `rustfmt`, check/Clippy, 6 cílených Rust testů, native build, .NET buildy,
+  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release trval 131,34 s.
+- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.137.0.0`, HKLM `17.137.0`.
+  EXE SHA `528E31688BDD25672F55928BCB123F23BA10E6BB8F18F631749351AC2470FFCB`;
+  RuntimeHost `0C4EDB000325235C0E7C04709BE0C94D051D91B0A0D3FEAE9286E8C6C3BD7262`;
+  Core `F00139630D8662521CCB703ADE94562D106A29B971635F9D443B887EDC6CA932`.
+  NativeCore má 855 552 B, SHA
+  `A5E30C2C2D99BAADDA02737504051345FA218DEB04352A67241C1EDA77F45ACE`.
 
 ## Další krok
 
