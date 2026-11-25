@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.132.0
+
+- Redukce výsledků síťového ping měření je nyní v Rust NativeCore
+  (`network_latency.rs`) za ABI `0x000D5A00`, crate `13.50.0`. Jeden export
+  přebírá už měřená RTT, jejich počet a počet odeslaných paketů a vrací
+  min/average/max/jitter/loss; samotné pingy, cache, semafory a časování zůstávají managed.
+- Rust zachovává původní .NET semantiku včetně prázdného výsledku, nulového jitteru
+  u jednoho vzorku, chování `NaN` u min/max, znaménka nuly a sčítání v původním pořadí.
+  Pointer export má null/alignment/size guards, 40bajtový `repr(C)` výstup a `catch_unwind`.
+- Differential probe `devtools/probe-network-latency-native.ps1` porovnala
+  skutečnou C# politiku i FFI: 50 019 scénářů, 750 305 porovnání, 0 rozdílů,
+  19 hraničních vstupů, 12 raw guardů, sedm wrapper guardů a tři fallback cesty.
+- Starší ABI, chybějící export nebo nedostupný NativeCore ponechávají původní
+  managed redukci. XAML, `MainWindow*`, hardwarové I/O, vzhled, čtyři AC `Never`
+  a nastavení Windows se neměnily.
+
 ## 17.131.0
 
 - Fan queued-observation evidence gate je nyní v Rust NativeCore

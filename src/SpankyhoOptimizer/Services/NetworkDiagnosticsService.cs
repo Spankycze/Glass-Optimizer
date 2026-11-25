@@ -115,7 +115,8 @@ public static class NetworkDiagnosticsService
                 }
                 int generation;
                 lock (CacheLock) generation = _generation;
-                var values = new List<double>(samples);
+                var values = new double[samples];
+                int received = 0;
                 int sent = 0;
                 using var ping = new Ping();
                 for (int i = 0; i < samples; i++)
@@ -125,7 +126,7 @@ public static class NetworkDiagnosticsService
                     try
                     {
                         var reply = await ping.SendPingAsync(target, 500).WaitAsync(token).ConfigureAwait(false);
-                        if (reply.Status == IPStatus.Success) values.Add(reply.RoundtripTime);
+                        if (reply.Status == IPStatus.Success) values[received++] = reply.RoundtripTime;
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (PingException ex) { LogService.Info("network", $"Ping sample failed target={target}: {ex.Message}"); }
@@ -135,20 +136,14 @@ public static class NetworkDiagnosticsService
                 }
 
                 NetworkLatencyReport result;
-                if (values.Count == 0)
+                if (received == 0)
                     result = new NetworkLatencyReport(target, sent, 0, 0, 0, 0, 0, 100);
                 else
                 {
-                    double jitter = 0;
-                    if (values.Count > 1)
-                    {
-                        double sum = 0;
-                        for (int i = 1; i < values.Count; i++) sum += Math.Abs(values[i] - values[i - 1]);
-                        jitter = sum / (values.Count - 1);
-                    }
-                    result = new NetworkLatencyReport(target, sent, values.Count,
-                        values.Min(), values.Average(), values.Max(), jitter,
-                        100.0 * (sent - values.Count) / sent);
+                    var summary = NetworkLatencySummaryPolicy.Summarize(values, received, sent);
+                    result = new NetworkLatencyReport(target, sent, received,
+                        summary.MinMs, summary.AvgMs, summary.MaxMs, summary.JitterMs,
+                        summary.LossPercent);
                 }
                 lock (CacheLock)
                 {
