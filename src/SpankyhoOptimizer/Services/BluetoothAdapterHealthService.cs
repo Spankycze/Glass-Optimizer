@@ -15,7 +15,7 @@ internal static class BluetoothAdapterHealthService
         try
         {
             var list = new List<Adapter>();
-            var devices = RustNativeCore.TryGetPresentDevices();
+            var devices = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth");
             if (devices is null) return new Snapshot(false, []);
             foreach (var item in devices)
             {

@@ -1,57 +1,51 @@
-## 17.143.0 - 25. 11. 2026, vydáno a nasazeno 17.142.0
+## 17.143.0 - 25. 11. 2026, připraveno k vydání 17.143.0
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:17 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:53 +01:
   Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
-- Content commit `cce992c`; strict gate `RELEASE_OK` za `131,54 s`, checkpoint
-  `builtVersion=17.142.0`, `sourceVersion=17.143.0`.
-- Compact SHA `315E5916F553B993C4215963EEFC2316FC4B35BF3D97B493E575A8033B1CE353`;
-  instalace `--silent-install` skončila `exit=0`. EXE/RuntimeHost/Core mají
-  `17.142.0.0`, HKLM `17.142.0`; NativeCore je `891 392 B` a SHA
-  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`.
+- Content commit, strict gate, instalace a record commit pro tuto dávku ještě nejsou hotové.
 
 ### Co bylo dokončeno
 
-- `WindowsModernizerService.ReadSnapshot` používá jeden adapter read i jeden
-  service state. Native adapter snapshot je native-first; prázdný výsledek,
-  shodné maximální rychlosti, starší ABI nebo chyba zachovávají managed fallback.
-- Nový `modernizer_services.rs` za ABI `0x000D6200`, crate `13.58.0`, provádí
-  jeden `RegEnumKeyExW` průchod a otevírá pouze relevantní service keys.
-  Výstup má pět verdictů; ne-ASCII jména a nepodporovaný `Start` způsobují
-  celkový fallback. Root handle se zavírá i při časném fallbacku.
-- Odstraněny mrtvé `CountVendorServicesPresent/Tuned` a no-arg
-  `HasRssOverrides`; `ReadSnapshot` už nevolá stejné enumerace dvakrát.
+- Bluetooth call sites používají stávající class-filtered NativeCore inventory
+  místo úplného SetupAPI průchodu. Starší ABI, neznámá třída, chyba i prázdná
+  neplatná odpověď zachovávají původní fail-closed chování.
+- Nový USB/HID candidate export za ABI `0x000D6300`, crate `13.59.0`, čte jen
+  relevantní kandidáty. Finální `IsUsbHid` filtr zůstává v C#. Native enumerace
+  rozlišuje selhání `SetupDiGetClassDevsW` (`-1`) od platného prázdného výsledku.
+- Opraveno mapování `DeviceInfo` z driver rows: `InstanceId`, `Class`,
+  `FriendlyName`, `Present`, `Manufacturer`, `ProblemCode`.
+- Cache pro `GpuDriverInfo` a `DeviceInfo[]` používá source-generated metadata;
+  starší generic JSON soubory zůstávají čitelné.
 
 ### Měření a parita
 
-- Původní `ReadSnapshot`: median `27,9179 ms`, `184 413,4 B`/volání.
-- Finální samostatné běhy: `4,6348 ms` / `28 891,4 B` a `4,3487 ms` /
-  `28 784,3 B`, tedy `6,02–6,42×` a přibližně o `84,4 %` méně alokací.
-- Služební střídané A/B po posledních opravách: `1,14–1,29×`; alokace
-  přibližně `48 184 B → 1 600 B` na volání.
-- Všech 13 polí snapshotu i vynucený managed fallback: `ServicesEqual=true`,
-  `SnapshotEqual=true`.
+- Bluetooth A/B: median `233,37 → 5,23 ms` (`44,58×`), parity `1/1`.
+- USB/HID A/B: median `233,13 → 157,49 ms` (`1,48×`),
+  `fullMatches=candidates=filteredMatches=61`, `equal=True`.
+- Studená JSON inicializace: GPU `56,64 → 6,53 ms`, devices `6,24 → 4,29 ms`.
+  Teplé čtení je přibližně stejné; není tvrzeno zrychlení každého cache hitu.
+- Wrapper parity: Bluetooth `equal=True`, USB/HID `equal=True`, prázdná třída
+  `null=False count=0`; cache načte `GpuDriverInfo` a 201 `DeviceInfo` záznamů.
+- Runtime ABI `000D6300`, nový export i class inventory export jsou přítomné.
+  NativeCore DLL má 893 440 B a SHA
+  `CA3A7AB1FF9945798F99AE8E2DB6C89561CC8862708DD65F3A3AC021FB64C066`.
 
 ### Validace
 
-- `cargo check` i `cargo clippy --lib -- -D warnings` prošly bez výstupu;
-  `rustfmt` byl aplikován. Filtrovaný Rust test neměl matching cases
-  (`0 passed`, `186 filtered out`); runtime parity probe pokrýla skutečný export.
-- Forced `build-test.ps1 -Force` prošel: NativeCore 891 392 B, SHA
-  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`,
-  startup smoke, section smoke a quick testy. Pět `NU1510` jsou preexistující.
-- Strict gate potvrdil readonly CoreTests 24/24 a QualityTests 43/43; pevný
-  CoreTests allowlist byl separátně ověřen 116/116 (24 + 92), staré 3 372 testy neběžely.
+- `cargo check --locked` a `cargo clippy --locked --lib -- -D warnings` prošly.
+- Vynucený `build-test.ps1 -Force`, startup smoke a section smoke prošly.
+- CoreTests `116/116` (24 readonly + 92 cíleně), QualityTests `43/43`.
+- `git -c core.whitespace=cr-at-eol diff --check` prošel. Staré 3 372 testů
+  neběžely, allowlist ani testovací soubory se neměnily.
 
 ### Další krok
 
-1. Pokračovat další měřenou dávkou kompletní optimalizace: auditovat skutečné
-   produkční hot pathy, duplicity a NativeCore kandidáty; odmítnutí podložit
-   měřením obou implementací.
-2. Implementovat nejmenší bezpečnou úplnou opravu s parity a managed fallbackem,
-   scoped commit, strict release, SHA-ověřená instalace a record commit.
-3. Debloater až nakonec; DNS a bufferblot zůstávají mimo cyklus.
+1. Scoped content commit bez build metadata a cizí práce.
+2. Strict release gate, ověření `RELEASE_OK` a checkpointu.
+3. SHA-ověřená instalace Compact installer běžnou UAC cestou.
+4. Read-back EXE/RuntimeHost/Core/HKLM/NativeCore, živý stav a record commit.
 
 ### Neměnit
 
@@ -61,7 +55,6 @@
 - UI, XAML a vzhled neměnit. Žádné diagnostické panely, nové metriky ani
   duplicate controls. Žádné živé změny NIC, DNS, registry, driverů, služeb či
   browser profilů; žádný RAM cleanup.
-- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43. Staré 3 372
-  testů nespouštět ani test bloat přidávat.
+- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

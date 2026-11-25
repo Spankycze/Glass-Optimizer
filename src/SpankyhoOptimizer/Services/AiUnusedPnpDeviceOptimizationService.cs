@@ -187,7 +187,7 @@ internal sealed class AiUnusedPnpDeviceOptimizationService
 
     private static Device? FindEligibleBluetoothAdapter()
     {
-        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth");
         if (devices == null)
             throw new IOException("NativeCore PnP inventory unavailable; Bluetooth mutation blocked");
         DeviceInfo[] eligible = devices.Where(item =>
@@ -202,7 +202,7 @@ internal sealed class AiUnusedPnpDeviceOptimizationService
     private static Device? ReadOne(string instanceId)
     {
         if (!IsAllowedInstanceId(instanceId)) return null;
-        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth");
         if (devices == null)
             throw new IOException("NativeCore PnP read-back unavailable; mutation blocked");
         DeviceInfo? device = devices.FirstOrDefault(item =>
@@ -214,7 +214,7 @@ internal sealed class AiUnusedPnpDeviceOptimizationService
 
     private static bool HasAnyActiveBluetoothChild()
     {
-        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevices();
+        IReadOnlyList<DeviceInfo>? devices = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth");
         if (devices == null)
             throw new IOException("NativeCore Bluetooth child inventory unavailable; mutation blocked");
         return devices.Any(device => device.ProblemCode == 0 &&

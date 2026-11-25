@@ -242,7 +242,7 @@ internal sealed class AiUnusedBluetoothOptimizationService
     // Intel radio itself or old disconnected pairings. Failure fails closed.
     private static bool HasActiveBluetoothPeripherals()
     {
-        var devices = RustNativeCore.TryGetPresentDevices();
+        var devices = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth");
         if (devices is null)
             throw new InvalidOperationException("NativeCore Bluetooth device inventory is unavailable.");
 

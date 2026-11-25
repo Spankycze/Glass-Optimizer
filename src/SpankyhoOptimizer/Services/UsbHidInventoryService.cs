@@ -65,7 +65,7 @@ public static class UsbHidInventoryService
                 // NativeCore is authoritative for this read-only inventory.
                 // A missing snapshot is not an empty device list and must not
                 // trigger a managed/WMI fallback.
-                var native = RustNativeCore.TryGetPresentDevices();
+                var native = RustNativeCore.TryGetUsbHidDeviceCandidates();
                 if (native is null)
                 {
                     LogService.Info("usb", "USB_HID_PROVIDER provider=NativeCore unavailable");

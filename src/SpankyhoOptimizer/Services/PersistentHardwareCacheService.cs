@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using Microsoft.Win32;
+using SpankyhoOptimizer.Models;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -36,6 +37,8 @@ public static class PersistentHardwareCacheService
             {
                 _ = HardwareCacheJsonContext.Default.CacheEnvelopeHardwareIdentity;
                 _ = HardwareCacheJsonContext.Default.GetTypeInfo(typeof(CacheEnvelope<string>));
+                _ = HardwareCacheJsonContext.Default.GetTypeInfo(typeof(CacheEnvelope<GpuDriverInfo>));
+                _ = HardwareCacheJsonContext.Default.GetTypeInfo(typeof(CacheEnvelope<DeviceInfo[]>));
             }
             catch (Exception ex)
             {
@@ -145,24 +148,9 @@ public static class PersistentHardwareCacheService
             string json = File.ReadAllText(path);
             long readMs = sw.ElapsedMilliseconds;
 
-            if (typeof(T) == typeof(SystemInfoService.HardwareIdentity))
-            {
-                var typed = (CacheEnvelope<SystemInfoService.HardwareIdentity>?)JsonSerializer.Deserialize(
-                    json,
-                    typeof(CacheEnvelope<SystemInfoService.HardwareIdentity>),
-                    HardwareCacheJsonContext.Default);
-                if (typed == null) return false;
-                age = DateTime.UtcNow - typed.SavedUtc;
-                if (!IsValidCacheAge(age, maxAge)) return false;
-
-                string fingerprint = MachineStableFingerprint.Value;
-                if (!string.Equals(typed.Fingerprint, fingerprint, StringComparison.Ordinal)) return false;
-
-                value = (T)(object)typed.Value;
-                lock (Gate)
-                    MachineStableMemory[key] = new MachineStableMemoryEntry(typed.SavedUtc, typed.Fingerprint, typed.Value, typeof(T));
-                return value != null;
-            }
+            if (typeof(T) == typeof(SystemInfoService.HardwareIdentity) ||
+                typeof(T) == typeof(GpuDriverInfo) || typeof(T) == typeof(DeviceInfo[]))
+                return TryReadSourceGeneratedEnvelope<T>(key, json, maxAge, out value, out age);
 
             if (typeof(T) == typeof(string))
             {
@@ -212,6 +200,28 @@ public static class PersistentHardwareCacheService
         catch { return false; }
     }
 
+    private static bool TryReadSourceGeneratedEnvelope<T>(string key, string json,
+        TimeSpan maxAge, out T? value, out TimeSpan age)
+    {
+        value = default;
+        age = TimeSpan.MaxValue;
+        var envelope = (CacheEnvelope<T>?)JsonSerializer.Deserialize(
+            json, typeof(CacheEnvelope<T>), HardwareCacheJsonContext.Default);
+        if (envelope == null) return false;
+        age = DateTime.UtcNow - envelope.SavedUtc;
+        if (!IsValidCacheAge(age, maxAge)) return false;
+
+        string fingerprint = MachineStableFingerprint.Value;
+        if (!string.Equals(envelope.Fingerprint, fingerprint, StringComparison.Ordinal)) return false;
+
+        value = envelope.Value;
+        if (value == null) return false;
+        lock (Gate)
+            MachineStableMemory[key] = new MachineStableMemoryEntry(
+                envelope.SavedUtc, envelope.Fingerprint, value, typeof(T));
+        return true;
+    }
+
     internal static void WriteMachineStable<T>(string key, T value)
     {
         try
@@ -224,11 +234,13 @@ public static class PersistentHardwareCacheService
                 string temp = NewTempPath(path);
                 DateTime savedUtc = DateTime.UtcNow;
                 string fingerprint = MachineStableFingerprint.Value;
-                string json = typeof(T) == typeof(string)
+                Type cacheType = typeof(T);
+                string json = cacheType == typeof(string) ||
+                    cacheType == typeof(SystemInfoService.HardwareIdentity) ||
+                    cacheType == typeof(GpuDriverInfo) || cacheType == typeof(DeviceInfo[])
                     ? JsonSerializer.Serialize(
-                        new CacheEnvelope<string>(savedUtc, fingerprint, (string)(object)value!),
-                        typeof(CacheEnvelope<string>),
-                        HardwareCacheJsonContext.Default)
+                        (object)new CacheEnvelope<T>(savedUtc, fingerprint, value),
+                        typeof(CacheEnvelope<T>), HardwareCacheJsonContext.Default)
                     : JsonSerializer.Serialize(new CacheEnvelope<T>(savedUtc, fingerprint, value), JsonOptions);
                 try
                 {
@@ -426,6 +438,8 @@ public static class PersistentHardwareCacheService
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PersistentHardwareCacheService.CacheEnvelope<SystemInfoService.HardwareIdentity>))]
 [JsonSerializable(typeof(PersistentHardwareCacheService.CacheEnvelope<string>))]
+[JsonSerializable(typeof(PersistentHardwareCacheService.CacheEnvelope<GpuDriverInfo>))]
+[JsonSerializable(typeof(PersistentHardwareCacheService.CacheEnvelope<DeviceInfo[]>))]
 internal partial class HardwareCacheJsonContext : JsonSerializerContext
 {
 }

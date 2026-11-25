@@ -369,6 +369,9 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_present_devices_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_usb_hid_device_candidates_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_disconnected_usb_hid_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -4082,8 +4085,8 @@ public static partial class RustNativeCore
                 // A negative answer is always the exact size required, never a
                 // partial copy, so a too-small guess can be retried once.
                 nint written = read(buffer, (nuint)capacity);
-                // `-1` is the exports' own "no verdict" code; every real payload
-                // needs at least two bytes, so it must not look like a length.
+                // `-1` is the exports' own "no verdict" code; `0` is a valid
+                // empty payload and must not be mistaken for a failed read.
                 if (written < -1)
                 {
                     long needed = -written;
@@ -4118,6 +4121,7 @@ public static partial class RustNativeCore
     private static int _optionalFeatureStatesHint = 32 * 1024;
     private static int _mtuAdapterSnapshotHint = 16 * 1024;
     private static int _presentDevicesHint = 64 * 1024;
+    private static int _usbHidDeviceCandidatesHint = 16 * 1024;
     private static int _disconnectedUsbHidHint = 8 * 1024;
     private static int _eventLogChannelsHint = 64 * 1024;
     private static int _powerAliasRowsHint = 4 * 1024;
@@ -5497,23 +5501,36 @@ public static partial class RustNativeCore
     public static IReadOnlyList<DeviceInfo>? TryGetPresentDevices()
     {
         if (!IsAvailable) return null;
+        return ReadPresentDevices(
+            (buffer, capacity) => spanky_get_present_devices_utf8(buffer, capacity),
+            ref _presentDevicesHint, allowEmpty: false);
+    }
+
+    internal static IReadOnlyList<DeviceInfo>? TryGetUsbHidDeviceCandidates()
+    {
+        if (!IsAvailable || Version < PresentDeviceCandidateAbi) return null;
+        return ReadPresentDevices(
+            (buffer, capacity) => spanky_get_usb_hid_device_candidates_utf8(buffer, capacity),
+            ref _usbHidDeviceCandidatesHint, allowEmpty: true);
+    }
+
+    private static IReadOnlyList<DeviceInfo>? ReadPresentDevices(
+        Func<nint, nuint, nint> read, ref int hintBytes, bool allowEmpty)
+    {
         try
         {
-            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_present_devices_utf8(buffer, capacity),
-                    ref _presentDevicesHint, 8 * 1024 * 1024, out byte[] bytes))
+            if (!TryReadUtf8Snapshot(read, ref hintBytes, 8 * 1024 * 1024, out byte[] bytes))
                 return null;
+            string text = Encoding.UTF8.GetString(bytes);
+            var list = new List<DeviceInfo>(256);
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                string text = Encoding.UTF8.GetString(bytes);
-                var list = new List<DeviceInfo>(256);
-                foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    string[] p = line.Split('\t');
-                    if (p.Length != 5 || !int.TryParse(p[4], out int problemCode)) return null;
-                    list.Add(new DeviceInfo(p[0], p[1], p[2], Present: true,
-                        string.IsNullOrWhiteSpace(p[3]) ? "Unknown" : p[3], problemCode));
-                }
-                return list.Count == 0 ? null : list;
+                string[] p = line.Split('\t');
+                if (p.Length != 5 || !int.TryParse(p[4], out int problemCode)) return null;
+                list.Add(new DeviceInfo(p[0], p[1], p[2], Present: true,
+                    string.IsNullOrWhiteSpace(p[3]) ? "Unknown" : p[3], problemCode));
             }
+            return list.Count == 0 && !allowEmpty ? null : list;
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
@@ -5693,6 +5710,26 @@ public static partial class RustNativeCore
             return ParseDriverInventoryRows(
                 (buffer, capacity) => spanky_get_device_inventory_utf8(deviceClass, buffer, capacity),
                 ref _deviceInventoryHint, token);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal static IReadOnlyList<DeviceInfo>? TryGetPresentDevicesByClass(
+        string deviceClass, CancellationToken token = default)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass) ||
+            Version < DriverCategoryAbi) return null;
+        try
+        {
+            var rows = ParseDriverInventoryRows(
+                (buffer, capacity) => spanky_get_device_inventory_utf8(deviceClass, buffer, capacity),
+                ref _deviceInventoryHint, token, useInstanceIdForMissingName: false);
+            if (rows is null) return null;
+            return rows.Select(row => new DeviceInfo(row.Item1, row.Item3, row.Item2,
+                Present: true, row.Item4, row.Item10)).ToArray();
         }
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
@@ -6311,6 +6348,7 @@ public static partial class RustNativeCore
     // and description for, so the row width is part of the contract: a kernel
     // that predates the column yields no inventory rather than an ungrouped one.
     private const uint DriverCategoryAbi = 0x000D3400;
+    private const uint PresentDeviceCandidateAbi = 0x000D6300;
 
     // The full walk now takes the cancel flag as its first argument. A kernel
     // that predates it must answer no verdict rather than be called with an
@@ -6319,7 +6357,7 @@ public static partial class RustNativeCore
 
     private static IReadOnlyList<(string, string, string, string, string, string, long, string, bool, int, string)>
         ParseDriverInventoryRows(Func<nint, nuint, nint> read, ref int hintBytes,
-            CancellationToken token)    {
+            CancellationToken token, bool useInstanceIdForMissingName = true)    {
         if (!TryReadUtf8Snapshot(read, ref hintBytes, 32 * 1024 * 1024, out byte[] bytes))
             return null;
         var result = new List<(string, string, string, string, string, string, long, string, bool, int, string)>();
@@ -6333,7 +6371,8 @@ public static partial class RustNativeCore
                 (fields[8] != "0" && fields[8] != "1") ||
                 !int.TryParse(fields[9], out int errorCode) || fields[10].Length == 0)
                 return null;
-            result.Add((fields[0], fields[2].Length == 0 ? fields[0] : fields[2],
+            result.Add((fields[0],
+                fields[2].Length == 0 && useInstanceIdForMissingName ? fields[0] : fields[2],
                 fields[1], string.IsNullOrWhiteSpace(fields[3]) ? "Unknown" : fields[3],
                 fields[4], fields[5], dateFileTime, fields[7], fields[8] == "1", errorCode,
                 fields[10]));

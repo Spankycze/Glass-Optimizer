@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.143.0
+
+- Bluetooth čtení už neprochází celou PnP inventuru. Stávající class-filtered
+  NativeCore export `spanky_get_device_inventory_utf8` nyní obsluhuje adapter,
+  peripherals, read-back i health snapshot; při chybě nebo starším ABI zůstává
+  fail-closed managed fallback. Finální A/B: `233,37 → 5,23 ms` (`44,58×`),
+  parity `1/1` včetně `Class`, `FriendlyName`, `Manufacturer` a `ProblemCode`.
+- Nový USB/HID candidate export za ABI `0x000D6300`, crate `13.59.0`, přeskočí
+  ne relevantní zařízení před nákladným čtením manufacturer a devnode statusu.
+  Kompletní `IsUsbHid` pravidlo zůstává v C#. Parity je `61/61`; A/B
+  `233,13 → 157,49 ms` (`1,48×`). Selhání `SetupDiGetClassDevsW` vrací `-1`,
+  zatímco úspěšně prázdný výsledek zůstává platnou prázdnou inventurou.
+- Persistentní hardware cache používá source-generated JSON metadata pro
+  `GpuDriverInfo` a `DeviceInfo[]`. Studená inicializace GPU kodeku klesla
+  `56,64 → 6,53 ms`, devices `6,24 → 4,29 ms`; teplé čtení zůstává přibližně
+  stejné. Staré generic JSON soubory jsou čitelné, serializace je shodná.
+- `cargo check`, Clippy, forced build, startup/section smokes, runtime ABI/export
+  audit, wrapper parity, CoreTests `116/116` a QualityTests `43/43` prošly.
+  UI, XAML, vzhled, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.142.0
 
 - `WindowsModernizerService.ReadSnapshot` už dvakrát neenumeruje aktivní

@@ -528,12 +528,41 @@ unsafe fn property_into(
     clean_field(String::from_utf16_lossy(&slice[..end]))
 }
 
-unsafe fn enumerate_devices() -> String {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PresentDeviceFilter {
+    All,
+    UsbHidCandidates,
+}
+
+// .NET OrdinalIgnoreCase has no non-ASCII-to-ASCII folds for these letters.
+fn ascii_prefix_may_match(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len())
+        .is_some_and(|value| value.eq_ignore_ascii_case(prefix))
+}
+
+fn ascii_contains_may_match(text: &str, needle: &str) -> bool {
+    text.as_bytes()
+        .windows(needle.len())
+        .any(|value| value.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+fn is_usb_hid_candidate(instance: &str, class: &str, name: &str) -> bool {
+    ascii_prefix_may_match(instance, "USB\\")
+        || ascii_prefix_may_match(instance, "HID\\")
+        || class.eq_ignore_ascii_case("USB")
+        || class.eq_ignore_ascii_case("HIDClass")
+        || class.eq_ignore_ascii_case("Keyboard")
+        || class.eq_ignore_ascii_case("Mouse")
+        || ascii_contains_may_match(name, "USB")
+        || ascii_contains_may_match(name, "HID")
+}
+
+unsafe fn enumerate_devices(filter: PresentDeviceFilter) -> Option<String> {
     use std::fmt::Write;
     let Ok(set) =
         SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES)
     else {
-        return String::new();
+        return None;
     };
     let mut output = String::with_capacity(32 * 1024);
     let mut id = vec![0u16; 1024];
@@ -554,6 +583,12 @@ unsafe fn enumerate_devices() -> String {
             let mut friendly = property_into(set, &data, SPDRP_FRIENDLYNAME, &mut scratch);
             if friendly.is_empty() {
                 friendly = property_into(set, &data, SPDRP_DEVICEDESC, &mut scratch);
+            }
+            if filter == PresentDeviceFilter::UsbHidCandidates
+                && !is_usb_hid_candidate(&instance, &class_name, &friendly)
+            {
+                index += 1;
+                continue;
             }
             let manufacturer = property_into(set, &data, SPDRP_MFG, &mut scratch);
             let mut native_status = CM_DEVNODE_STATUS_FLAGS(0);
@@ -583,7 +618,7 @@ unsafe fn enumerate_devices() -> String {
         index += 1;
     }
     let _ = SetupDiDestroyDeviceInfoList(set);
-    output
+    Some(output)
 }
 
 /// Reads one driver-key string. The values are short, so one call with the
@@ -1365,7 +1400,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6200
+    0x000D6300
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6333,9 +6368,42 @@ pub unsafe extern "C" fn spanky_get_present_devices_utf8(
     buffer: *mut u8,
     capacity: usize,
 ) -> isize {
-    let text = enumerate_devices();
+    let Some(text) = enumerate_devices(PresentDeviceFilter::All) else {
+        return -1;
+    };
     let bytes = text.as_bytes();
     let required = bytes.len() + 1;
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Writes a conservative USB/HID candidate superset as NUL-terminated UTF-8.
+/// The managed caller still applies the complete OrdinalIgnoreCase rule.
+///
+/// # Safety
+/// When `buffer` is non-null and `capacity` is nonzero, it must point to
+/// at least `capacity` writable bytes. The memory must remain valid for the
+/// duration of the call. Null or zero capacity is treated as a size query.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_usb_hid_device_candidates_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(text) = enumerate_devices(PresentDeviceFilter::UsbHidCandidates) else {
+        return -1;
+    };
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
     if buffer.is_null() || capacity == 0 {
         return required as isize;
     }
@@ -6562,7 +6630,10 @@ pub unsafe extern "C" fn spanky_get_device_inventory_utf8(
     if bytes.len() > isize::MAX as usize {
         return -1;
     }
-    if buffer.is_null() || capacity < required {
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
         return -(required as isize);
     }
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());

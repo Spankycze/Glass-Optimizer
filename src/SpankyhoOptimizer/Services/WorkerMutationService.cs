@@ -38,7 +38,7 @@ internal static class WorkerMutationService
             !id.AsSpan(prefix.Length, 4).ToString().All(Uri.IsHexDigit))
             throw new InvalidOperationException("Intel Bluetooth PnP target is not allowlisted");
 
-        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? snapshot = RustNativeCore.TryGetPresentDevices();
+        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? snapshot = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth", CancellationToken.None);
         SpankyhoOptimizer.Models.DeviceInfo? device = snapshot?.FirstOrDefault(item =>
             item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
             item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase) &&
@@ -52,7 +52,7 @@ internal static class WorkerMutationService
             throw new System.ComponentModel.Win32Exception(error,
                 $"NativeCore Intel Bluetooth PnP mutation failed (CM={error})");
 
-        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? readback = RustNativeCore.TryGetPresentDevices();
+        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? readback = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth", CancellationToken.None);
         SpankyhoOptimizer.Models.DeviceInfo? actual = readback?.FirstOrDefault(item =>
             item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
             item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase) &&

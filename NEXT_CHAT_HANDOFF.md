@@ -2,49 +2,36 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:17 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:53 +01:
   Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
-  Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
-- Content commit `cce992c`; strict checkpoint má `outcome=OK`,
-  `builtVersion=17.142.0`, `sourceVersion=17.143.0`. Gate trval 131,54 s.
-- Ověřený Compact má SHA
-  `315E5916F553B993C4215963EEFC2316FC4B35BF3D97B493E575A8033B1CE353`.
-- Instalace proběhla běžnou UAC cestou a skončila `installerExit=0`.
-  EXE/RuntimeHost/Core mají FileVersion `17.142.0.0`, HKLM hlásí `17.142.0`.
-  Installer nemá Authenticode podpis; ověřen byl SHA ze strict checkpointu.
+- Dávka 17.143.0 je připravená k content commitu, strict gate a instalaci.
+  Ještě nemá nový ověřený release ani nasazenou verzi.
 
 ## Co je hotovo
 
-- `WindowsModernizerService.ReadSnapshot` už dvakrát neenumeruje adaptéry ani
-  vendor služby. Native adapter snapshot a nový cílený service export za ABI
-  `0x000D6200`, crate `13.58.0`, dodají jednu sadu verdictů; managed fallback
-  zůstává při starším ABI, nejednoznačných datech nebo chybě.
-- Nový `modernizer_services.rs` provádí jeden průchod
-  `HKLM\SYSTEM\CurrentControlSet\Services` a otevírá jen relevantní klíče.
-  Ne-ASCII jména a nepodporovaný `Start` způsobují celkový fallback.
-- Celý snapshot klesl z `27,92 ms` na `4,35–4,63 ms` (`6,0–6,4×`) a z
-  `184 413 B` na `28 784–28 891 B`. Služební střídané A/B bylo `1,14–1,29×`.
-  Všech 13 polí i vynucený managed fallback: `ServicesEqual=true`,
-  `SnapshotEqual=true`.
-- Strict gate, full smoke, readonly CoreTests 24/24, pevný CoreTests 116/116
-  (24 + 92) a QualityTests 43/43 prošly. UI, XAML, vzhled, power plán a Windows
-  se neměnily.
-- Nainstalovaná NativeCore DLL má 891 392 B a SHA
-  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`;
-  shoduje se s `src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll`.
+- Bluetooth čte přes stávající class-filtered NativeCore export, ne přes celou
+  PnP inventuru. Parity `1/1`; A/B `233,37 → 5,23 ms` (`44,58×`).
+- Nový USB/HID candidate export za ABI `0x000D6300`, crate `13.59.0`, má parity
+  `61/61` a A/B `233,13 → 157,49 ms` (`1,48×`). Finální managed filtr zůstává;
+  selhání enumerace je `-1`, platný prázdný výsledek je prázdný snapshot.
+- Source-generated cache kodek čte i staré JSON. Studená GPU inicializace
+  `56,64 → 6,53 ms`, devices `6,24 → 4,29 ms`; teplé čtení není tvrzeno rychlejší.
+- Forced build, startup/section smokes, runtime ABI/export audit, wrapper parity,
+  CoreTests `116/116` a QualityTests `43/43` prošly. UI a Windows se neměnily.
+- NativeCore DLL: 893 440 B, SHA
+  `CA3A7AB1FF9945798F99AE8E2DB6C89561CC8862708DD65F3A3AC021FB64C066`.
 
 ## Další krok
 
-1. Auditovat další měřený hot path kompletní optimalizace; ověřit callers,
-   vstupy/výstupy, duplicitu v NativeCore a skutečný přínos. Odmítnutí musí
-   stát na měření obou implementací; textová pravidla nad drženým stringem
-   neportovat jen pro čas.
-2. Po změně Rust zdroje používat u `build-test.ps1` existující `-Force`; běžný
-   cache v tomto cyklu nepoznal změnu native source a vrátil `CACHE_HIT`.
-3. Implementovat nejmenší bezpečnou úplnou opravu s parity a managed fallbackem.
-   Žádné nové testovací soubory ani rozšiřování fixního 116testového allowlistu.
-4. Scoped commit, strict release, SHA-ověřená instalace a record commit.
-   Debloater až nakonec; DNS a bufferblot mimo cyklus.
+1. Zkontrolovat dirty sadu a `git diff --numstat`; udělat scoped content commit
+   pouze Relevantních zdrojů, DLL a dokumentů, bez `.ai-state`, `CURRENT_STATE.md`
+   a `RESUME.md`.
+2. Po změně Rust zdroje používat u `build-test.ps1` existující `-Force`.
+3. Spustit strict release gate a ověřit `RELEASE_OK` plus
+   `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
+4. Nainstalovat SHA-ověřený Compact `--silent-install` běžnou UAC cestou.
+5. Ověřit EXE/RuntimeHost/Core/HKLM/NativeCore a živý stav, aktualizovat handoff
+   a progress, vytvořit record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
 
 ## Neměnit
 
