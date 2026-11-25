@@ -2,9 +2,9 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 26. 11. 2026 00:42 +01:
-  Source `17.153.0`, VerifiedRelease `17.152.0`, Installed `17.152.0.0`.
-- Content commit `b23ecf4`; `17.153.0` ještě není vydané ani nainstalované.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 26. 11. 2026 00:51 +01:
+  Source `17.154.0`, VerifiedRelease `17.153.0`, Installed `17.153.0.0`.
+- Content commit `b23ecf4`, docs commit `6e239ac`; `17.153.0` je vydané a nainstalované.
 
 ## Co je hotovo
 
@@ -12,15 +12,18 @@
   instalaci PowerShell 7; procesní `pwsh` fallback zůstává pro ostatní prostředí.
 - A/B parita `0` rozdílů; medián `3,11 ms` versus `518,19 ms`, p90 `12,00 ms`
   versus `526,04 ms`, alokace `58 384 → 43 736 B`.
-- CoreTests `116/116`, QualityTests `43/43` a hlavní build prošly.
-- První strict pokus selhal na zastaralém prvním bloku CHANGELOGu; ten je opravený.
+- CoreTests `116/116`, QualityTests `43/43`, strict `RELEASE_OK` za `127,38 s`.
+- Installer SHA `66D9946FD5E285CD4738CB0891DB42285B182B77ECF7D1B11AC7B76F43D02F09`;
+  instalace exit `0`, EXE/Core/RuntimeHost `17.153.0.0`, HKLM `17.153.0`.
+- NativeCore SHA `A520AEF410CE59B104EFF400715CEB37B5924BEDE40AC7F04DB8B769F84E175C`
+  (`880 640 B`) sedí se zdrojem; nainstalovaný cache smoke exit `0`.
 
 ## Další krok
 
-1. Zopakovat celý strict release pro `17.153.0`; nespouštět instalaci bez
-   `RELEASE_OK`, ověřeného checkpointu a SHA.
-2. Provést SHA-ověřenou instalaci, read-back EXE/HOST/HKLM a release record.
-3. Aktualizovat finální verze, SHA a měření v tomto handoffu, WORK_PROGRESS a CHANGELOGu.
+1. Navázat další měřitelnou dávkou z aktuálních produkčních hot path; bez baseline
+   nic nepřebírat a textová pravidla nad drženými stringy neportovat jen pro čas.
+2. Zachovat managed fallback, parity a stávající test/release brány.
+3. Po ověření scopovaný commit, strict release, SHA instalace a read-back.
 
 ## Neměnit
 

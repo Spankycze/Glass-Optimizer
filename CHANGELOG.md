@@ -14,6 +14,14 @@
   ne o celkovou rychlost aplikace.
 - Build, CoreTests `116/116` a QualityTests `43/43` prošly. Žádné Rust zdrojové
   soubory, ABI, UI, XAML, vzhled, hlas, čtyři AC `Never` ani nastavení Windows se neměnily.
+- Strict release `RELEASE_OK` za `127,38 s` (end-to-end `154,17 s`); readonly Core
+  `24/24`, Quality `43/43` a release UI/service/full smokes prošly. Compact installer
+  SHA `66D9946FD5E285CD4738CB0891DB42285B182B77ECF7D1B11AC7B76F43D02F09`.
+- Instalace exit `0`; EXE/Core/RuntimeHost `17.153.0.0`, HKLM `17.153.0`.
+  NativeCore SHA `A520AEF410CE59B104EFF400715CEB37B5924BEDE40AC7F04DB8B769F84E175C`
+  (`880 640 B`) sedí se zdrojem; ABI `0x000D6C00` zůstalo beze změny.
+- Nainstalovaný `--powershell-status-cache-smoke` skončil exit `0`; source po bráně
+  postupuje na `17.154.0`.
 
 ## 17.152.0
 
