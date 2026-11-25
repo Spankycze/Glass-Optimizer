@@ -121,7 +121,7 @@ public static class AiSystemSmoothnessGuardService
     // Samples are nominally 30 seconds apart. Do not accumulate three "stable"
     // samples across long scheduler pauses or clock discontinuities.
     internal static bool IsSampleGapResetRequired(TimeSpan gap) =>
-        gap < TimeSpan.Zero || gap > TimeSpan.FromSeconds(75);
+        AiSmoothnessRecoveryPolicy.IsSampleGapResetRequired(gap);
 
     // Release the PDH query and native buffer when the Agent exits cleanly.
     public static void StopSampling() => AiLogicalCorePdhSampler.Dispose();
@@ -278,12 +278,9 @@ public static class AiSystemSmoothnessGuardService
     internal static bool ValidDiskLatencyPressure(double? busy, double? latencyMs, bool game) =>
         AiSmoothnessPressurePolicy.ValidDiskLatencyPressure(busy, latencyMs, game);
 
-    private static int RecoveryRemainingSeconds(DateTime now)
-    {
-        if (_stableNormalSamples < 3) return 90;
-        if (_lastPressureUtc == DateTime.MinValue) return 0;
-        return Math.Max(0, (int)Math.Ceiling((RecoveryCooldown - (now - _lastPressureUtc)).TotalSeconds));
-    }
+    private static int RecoveryRemainingSeconds(DateTime now) =>
+        AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            _stableNormalSamples, _lastPressureUtc, now, RecoveryCooldown);
 
     private static void UpdateRecoveryState(string state, DateTime utc)
     {
@@ -300,9 +297,8 @@ public static class AiSystemSmoothnessGuardService
 
     internal static bool RecoveryAllowsExperiment(int quietSamples, DateTime lastPressure,
         DateTime now) =>
-        quietSamples >= 3 && now >= lastPressure &&
-        (lastPressure == DateTime.MinValue ||
-         now - lastPressure >= RecoveryCooldown);
+        AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            quietSamples, lastPressure, now, RecoveryCooldown);
 
     // Deliberate thresholds: low free RAM OR very high occupancy prevents experiment,
     // independently from CPU load. A game is not an acceptable A/B/A test environment.

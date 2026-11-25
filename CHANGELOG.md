@@ -1,5 +1,22 @@
 # Changelog
 
+## 17.135.0
+
+- Časové predikáty AI smoothness guardu jsou nyní v Rust NativeCore
+  (`ai_smoothness.rs`) za ABI `0x000D5D00`, crate `13.53.0`: reset po pauze
+  delší než 75 s, cooldown poklidového okna a zbývající recovery sekundy.
+- Rust zachovává původní pořadí tří poklidových vzorků, `DateTime.MinValue`
+  sentinel, budoucí/opatrné časové značky, `TimeSpan` hranice i `Math.Ceiling`.
+  Kladné konečné přetečení `double -> int` se saturuje na `int.MaxValue`, jak
+  vyžaduje aktuální .NET; neplatné raw výpočty vrací `-1` do managed fallbacku.
+- Rozšířená differential probe `devtools/probe-ai-smoothness-native.ps1`
+  porovnala skutečné C# politiky i FFI: 77 138 pressure scénářů / 462 834
+  porovnání a 21 772 recovery scénářů / 174 150 porovnání, všechny bez rozdílů.
+  Zahrnuto je 27 138 hraničních pressure vstupů, 10 raw guardů a tři fallback cesty.
+- Starší ABI, chybějící export nebo nedostupný NativeCore ponechávají původní
+  managed rozhodnutí. Sampling, PDH, JSON, české texty, XAML a vzhled zůstávají
+  managed; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.134.0
 
 - Klasifikace tlaku AI smoothness guardu a predikát udržitelné disk latence jsou

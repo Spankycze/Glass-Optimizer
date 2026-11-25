@@ -8,6 +8,10 @@ const STATE_GAMING: i32 = 4;
 const STATE_DISK_PRESSURE: i32 = 5;
 const STATE_DISK_LATENCY: i32 = 6;
 const STATE_NORMAL: i32 = 7;
+const SECOND_TICKS: i64 = 10_000_000;
+const SAMPLE_GAP_LIMIT_TICKS: i64 = 75 * SECOND_TICKS;
+const QUIET_SAMPLES_REQUIRED: i32 = 3;
+const INSUFFICIENT_QUIET_SECONDS: i32 = 90;
 
 fn flag(value: u8) -> Option<bool> {
     match value {
@@ -95,6 +99,50 @@ fn evaluate(input: SmoothnessInput) -> Option<i32> {
     Some(STATE_NORMAL)
 }
 
+fn sample_gap_reset_required(gap_ticks: i64) -> bool {
+    !(0..=SAMPLE_GAP_LIMIT_TICKS).contains(&gap_ticks)
+}
+
+fn recovery_allows_experiment(
+    quiet_samples: i32,
+    last_pressure_ticks: i64,
+    now_ticks: i64,
+    cooldown_ticks: i64,
+) -> Option<bool> {
+    if quiet_samples < QUIET_SAMPLES_REQUIRED || now_ticks < last_pressure_ticks {
+        return Some(false);
+    }
+    if last_pressure_ticks == 0 {
+        return Some(true);
+    }
+    let elapsed_ticks = now_ticks.checked_sub(last_pressure_ticks)?;
+    Some(elapsed_ticks >= cooldown_ticks)
+}
+
+fn recovery_remaining_seconds(
+    quiet_samples: i32,
+    last_pressure_ticks: i64,
+    now_ticks: i64,
+    cooldown_ticks: i64,
+) -> Option<i32> {
+    if quiet_samples < QUIET_SAMPLES_REQUIRED {
+        return Some(INSUFFICIENT_QUIET_SECONDS);
+    }
+    if last_pressure_ticks == 0 {
+        return Some(0);
+    }
+    let elapsed_ticks = now_ticks.checked_sub(last_pressure_ticks)?;
+    let remaining_ticks = cooldown_ticks.checked_sub(elapsed_ticks)?;
+    let seconds = (remaining_ticks as f64 / SECOND_TICKS as f64).ceil();
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return Some(0);
+    }
+    if seconds >= i32::MAX as f64 {
+        return Some(i32::MAX);
+    }
+    Some(seconds as i32)
+}
+
 #[no_mangle]
 pub extern "C" fn spanky_ai_smoothness_evaluate(
     used_ram_percent: f64,
@@ -149,5 +197,48 @@ pub extern "C" fn spanky_ai_smoothness_disk_latency_pressure(
         )))
     })
     .unwrap_or(None)
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn spanky_ai_smoothness_sample_gap_reset_required(gap_ticks: i64) -> i32 {
+    catch_unwind(|| i32::from(sample_gap_reset_required(gap_ticks))).unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn spanky_ai_smoothness_recovery_allows_experiment(
+    quiet_samples: i32,
+    last_pressure_ticks: i64,
+    now_ticks: i64,
+    cooldown_ticks: i64,
+) -> i32 {
+    catch_unwind(|| {
+        recovery_allows_experiment(
+            quiet_samples,
+            last_pressure_ticks,
+            now_ticks,
+            cooldown_ticks,
+        )
+        .map_or(-1, i32::from)
+    })
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn spanky_ai_smoothness_recovery_remaining_seconds(
+    quiet_samples: i32,
+    last_pressure_ticks: i64,
+    now_ticks: i64,
+    cooldown_ticks: i64,
+) -> i32 {
+    catch_unwind(|| {
+        recovery_remaining_seconds(
+            quiet_samples,
+            last_pressure_ticks,
+            now_ticks,
+            cooldown_ticks,
+        )
+        .unwrap_or(-1)
+    })
     .unwrap_or(-1)
 }

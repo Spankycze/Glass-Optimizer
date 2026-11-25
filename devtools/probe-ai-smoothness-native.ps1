@@ -18,7 +18,7 @@ namespace SpankyhoOptimizer.Services
         internal const string DllName = @"__NATIVE_PATH__";
         internal const int Batch3Abi = 0x000D0B00;
         internal static bool ProbeAvailable = true;
-        internal static int ProbeVersion = 0x000D5C00;
+        internal static int ProbeVersion = 0x000D5D00;
         private static bool? _available = true;
         internal static bool IsAvailable => ProbeAvailable && _available == true;
         internal static int Version => ProbeVersion;
@@ -60,7 +60,8 @@ $stub = $stub.Replace('__NATIVE_PATH__', $nativePath.Replace('"', '""'))
 $sources = (@(
     'src\SpankyhoOptimizer\Services\RustNativeCore.AiSmoothness.cs',
     'src\SpankyhoOptimizer\Services\AiLogicalCorePressurePolicy.cs',
-    'src\SpankyhoOptimizer\Services\AiSmoothnessPressurePolicy.cs'
+    'src\SpankyhoOptimizer\Services\AiSmoothnessPressurePolicy.cs',
+    'src\SpankyhoOptimizer\Services\AiSmoothnessRecoveryPolicy.cs'
 ) | ForEach-Object {
     $text = Get-Content -LiteralPath (Join-Path $root $_) -Raw
     $text = $text -replace '(?m)^using [^\r\n]+;\r?\n', ''
@@ -79,6 +80,8 @@ public static class AiSmoothnessProbe
     private static int _comparisons;
     private static int _scenarios;
     private static int _boundaries;
+    private static int _recoveryComparisons;
+    private static int _recoveryScenarios;
 
     [DllImport(RustNativeCore.DllName, EntryPoint = "spanky_native_version", CallingConvention = CallingConvention.Cdecl)]
     private static extern int probe_native_version();
@@ -94,6 +97,17 @@ public static class AiSmoothnessProbe
     private static extern int raw_disk_latency_pressure(
         byte game, byte busyPresent, double busy, byte latencyPresent, double latencyMs);
 
+    [DllImport(RustNativeCore.DllName, EntryPoint = "spanky_ai_smoothness_sample_gap_reset_required", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int raw_sample_gap_reset_required(long gapTicks);
+
+    [DllImport(RustNativeCore.DllName, EntryPoint = "spanky_ai_smoothness_recovery_allows_experiment", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int raw_recovery_allows_experiment(
+        int quietSamples, long lastPressureTicks, long nowTicks, long cooldownTicks);
+
+    [DllImport(RustNativeCore.DllName, EntryPoint = "spanky_ai_smoothness_recovery_remaining_seconds", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int raw_recovery_remaining_seconds(
+        int quietSamples, long lastPressureTicks, long nowTicks, long cooldownTicks);
+
     public static string Run(int randomScenarios)
     {
         int abi = probe_native_version();
@@ -103,6 +117,7 @@ public static class AiSmoothnessProbe
         SetCache(-1);
 
         Boundaries();
+        RecoveryScenarios();
         var random = new Random(0x534D4F54);
         double[] pool = Pool();
         for (int scenario = 0; scenario < randomScenarios; scenario++)
@@ -142,7 +157,118 @@ public static class AiSmoothnessProbe
         SetCache(-1);
         RustNativeCore.ProbeVersion = abi;
         RustNativeCore.ProbeAvailable = true;
-        return FormattableString.Invariant($"AI_SMOOTHNESS_NATIVE_OK abi=0x{abi:X8} scenarios={_scenarios} comparisons={_comparisons} diffs=0 boundaries={_boundaries} rawGuards={rawGuards} fallbacks={fallbacks}");
+        return FormattableString.Invariant($"AI_SMOOTHNESS_NATIVE_OK abi=0x{abi:X8} scenarios={_scenarios} comparisons={_comparisons} diffs=0 boundaries={_boundaries} rawGuards={rawGuards} fallbacks={fallbacks} recoveryScenarios={_recoveryScenarios} recoveryComparisons={_recoveryComparisons}");
+    }
+
+    private static void RecoveryScenarios()
+    {
+        TimeSpan[] gaps =
+        {
+            TimeSpan.MinValue, TimeSpan.FromTicks(-1), TimeSpan.Zero, TimeSpan.FromTicks(1),
+            TimeSpan.FromSeconds(75) - TimeSpan.FromTicks(1), TimeSpan.FromSeconds(75),
+            TimeSpan.FromSeconds(75) + TimeSpan.FromTicks(1), TimeSpan.MaxValue
+        };
+        foreach (TimeSpan gap in gaps)
+            CheckGap(gap);
+
+        int[] quietSamples = { int.MinValue, -1, 0, 2, 3, 4, int.MaxValue };
+        DateTime anchor = new(2026, 11, 25, 2, 0, 0, DateTimeKind.Utc);
+        DateTime[] dates =
+        {
+            DateTime.MinValue, anchor, anchor.AddTicks(1), anchor.AddMinutes(2),
+            anchor.AddMinutes(3), DateTime.MaxValue
+        };
+        TimeSpan[] cooldowns =
+        {
+            TimeSpan.FromSeconds(int.MinValue), TimeSpan.FromTicks(-1), TimeSpan.Zero,
+            TimeSpan.FromTicks(1), TimeSpan.FromSeconds(120), TimeSpan.FromDays(1),
+            TimeSpan.FromSeconds(int.MaxValue)
+        };
+        foreach (int quiet in quietSamples)
+        foreach (DateTime last in dates)
+        foreach (DateTime now in dates)
+        foreach (TimeSpan cooldown in cooldowns)
+            CheckRecovery(quiet, last, now, cooldown);
+
+        var random = new Random(0x5245434F);
+        for (int scenario = 0; scenario < 20000; scenario++)
+        {
+            int quiet = (int)random.NextInt64(int.MinValue, (long)int.MaxValue + 1);
+            DateTime last = new(random.NextInt64(0, DateTime.MaxValue.Ticks + 1), DateTimeKind.Utc);
+            DateTime now = new(random.NextInt64(0, DateTime.MaxValue.Ticks + 1), DateTimeKind.Utc);
+            TimeSpan cooldown = TimeSpan.FromTicks(random.NextInt64(-3_000_000_000_000_000L, 3_000_000_000_000_001L));
+            CheckRecovery(quiet, last, now, cooldown);
+        }
+
+        Require(raw_recovery_allows_experiment(3, long.MinValue, long.MaxValue, 0) == -1,
+            "raw recovery overflow must fall back");
+        Require(raw_recovery_remaining_seconds(3, long.MinValue, long.MaxValue, 0) == -1,
+            "raw remaining overflow must fall back");
+    }
+
+    private static void CheckGap(TimeSpan gap)
+    {
+        _recoveryScenarios++;
+        bool expected = gap < TimeSpan.Zero || gap > TimeSpan.FromSeconds(75);
+        int raw = raw_sample_gap_reset_required(gap.Ticks);
+        Require(raw is 0 or 1, "raw sample gap verdict");
+        CompareRecovery(expected, raw == 1, "raw sample gap");
+        Require(RustNativeCore.TryAiSmoothnessSampleGapResetRequired(gap, out bool wrapped),
+            "sample gap wrapper fell back");
+        CompareRecovery(expected, wrapped, "sample gap wrapper");
+        CompareRecovery(expected, AiSmoothnessRecoveryPolicy.IsSampleGapResetRequired(gap),
+            "sample gap policy");
+        SetCache(0);
+        CompareRecovery(expected, AiSmoothnessRecoveryPolicy.IsSampleGapResetRequired(gap),
+            "sample gap fallback");
+        SetCache(-1);
+    }
+
+    private static void CheckRecovery(
+        int quietSamples, DateTime lastPressure, DateTime now, TimeSpan cooldown)
+    {
+        _recoveryScenarios++;
+        bool expectedAllowed = OriginalAllowsExperiment(quietSamples, lastPressure, now, cooldown);
+        int expectedRemaining = OriginalRemainingSeconds(quietSamples, lastPressure, now, cooldown);
+        int rawAllowed = raw_recovery_allows_experiment(
+            quietSamples, lastPressure.Ticks, now.Ticks, cooldown.Ticks);
+        int rawRemaining = raw_recovery_remaining_seconds(
+            quietSamples, lastPressure.Ticks, now.Ticks, cooldown.Ticks);
+        Require(rawAllowed is 0 or 1, "raw recovery verdict");
+        Require(rawRemaining >= 0, "raw recovery remaining");
+        CompareRecovery(expectedAllowed, rawAllowed == 1, "raw recovery verdict");
+        CompareRecovery(expectedRemaining, rawRemaining, "raw recovery remaining");
+        Require(RustNativeCore.TryAiSmoothnessRecoveryAllowsExperiment(
+                quietSamples, lastPressure, now, cooldown, out bool wrappedAllowed),
+            "recovery wrapper fell back");
+        Require(RustNativeCore.TryAiSmoothnessRecoveryRemainingSeconds(
+                quietSamples, lastPressure, now, cooldown, out int wrappedRemaining),
+            "recovery remaining wrapper fell back");
+        CompareRecovery(expectedAllowed, wrappedAllowed, "recovery wrapper verdict");
+        CompareRecovery(expectedRemaining, wrappedRemaining, "recovery wrapper remaining");
+        CompareRecovery(expectedAllowed, AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            quietSamples, lastPressure, now, cooldown), "recovery policy verdict");
+        CompareRecovery(expectedRemaining, AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            quietSamples, lastPressure, now, cooldown), "recovery policy remaining");
+        SetCache(0);
+        CompareRecovery(expectedAllowed, AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            quietSamples, lastPressure, now, cooldown), "recovery fallback verdict");
+        CompareRecovery(expectedRemaining, AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            quietSamples, lastPressure, now, cooldown), "recovery fallback remaining");
+        SetCache(-1);
+    }
+
+    private static bool OriginalAllowsExperiment(
+        int quietSamples, DateTime lastPressure, DateTime now, TimeSpan cooldown) =>
+        quietSamples >= 3 && now >= lastPressure &&
+        (lastPressure == DateTime.MinValue || now - lastPressure >= cooldown);
+
+    private static int OriginalRemainingSeconds(
+        int quietSamples, DateTime lastPressure, DateTime now, TimeSpan cooldown)
+    {
+        if (quietSamples < 3) return 90;
+        if (lastPressure == DateTime.MinValue) return 0;
+        return Math.Max(0, (int)Math.Ceiling((cooldown - (now - lastPressure)).TotalSeconds));
     }
 
     private static void Boundaries()
@@ -266,6 +392,11 @@ public static class AiSmoothnessProbe
         var input = new Input(40.0, 10.0, 15.0, false, 95.0, 3, 85.0, 3, 3);
         int expected = Original(input, true);
         bool expectedDisk = OriginalDiskLatency(input);
+        DateTime recoveryLast = new(2026, 11, 25, 1, 0, 0, DateTimeKind.Utc);
+        DateTime recoveryNow = recoveryLast.AddMinutes(3);
+        TimeSpan recoveryCooldown = TimeSpan.FromMinutes(2);
+        bool expectedRecoveryAllowed = OriginalAllowsExperiment(3, recoveryLast, recoveryNow, recoveryCooldown);
+        int expectedRecoveryRemaining = OriginalRemainingSeconds(3, recoveryLast, recoveryNow, recoveryCooldown);
         int fallbacks = 0;
 
         RustNativeCore.ProbeVersion = abi - 1;
@@ -280,6 +411,16 @@ public static class AiSmoothnessProbe
             input.Latency, input.LatencySamples, input.CoreSamples), "old ABI policy");
         CompareDisk(expectedDisk, AiSmoothnessPressurePolicy.ValidDiskLatencyPressure(
             input.Busy, input.Latency, input.Game), "old ABI disk policy");
+        Require(!RustNativeCore.TryAiSmoothnessSampleGapResetRequired(
+            TimeSpan.FromSeconds(76), out _), "old ABI gap wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "old ABI recovery wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "old ABI remaining wrapper must fall back");
+        CompareRecovery(expectedRecoveryAllowed, AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "old ABI recovery policy");
+        CompareRecovery(expectedRecoveryRemaining, AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "old ABI remaining policy");
         fallbacks++;
 
         RustNativeCore.ProbeVersion = abi;
@@ -295,6 +436,16 @@ public static class AiSmoothnessProbe
             input.Latency, input.LatencySamples, input.CoreSamples), "unavailable core policy");
         CompareDisk(expectedDisk, AiSmoothnessPressurePolicy.ValidDiskLatencyPressure(
             input.Busy, input.Latency, input.Game), "unavailable core disk policy");
+        Require(!RustNativeCore.TryAiSmoothnessSampleGapResetRequired(
+            TimeSpan.FromSeconds(76), out _), "unavailable core gap wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "unavailable core recovery wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "unavailable core remaining wrapper must fall back");
+        CompareRecovery(expectedRecoveryAllowed, AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "unavailable core recovery policy");
+        CompareRecovery(expectedRecoveryRemaining, AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "unavailable core remaining policy");
         fallbacks++;
 
         RustNativeCore.ProbeAvailable = true;
@@ -309,6 +460,16 @@ public static class AiSmoothnessProbe
             input.Latency, input.LatencySamples, input.CoreSamples), "disabled cache policy");
         CompareDisk(expectedDisk, AiSmoothnessPressurePolicy.ValidDiskLatencyPressure(
             input.Busy, input.Latency, input.Game), "disabled cache disk policy");
+        Require(!RustNativeCore.TryAiSmoothnessSampleGapResetRequired(
+            TimeSpan.FromSeconds(76), out _), "disabled cache gap wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "disabled cache recovery wrapper must fall back");
+        Require(!RustNativeCore.TryAiSmoothnessRecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown, out _), "disabled cache remaining wrapper must fall back");
+        CompareRecovery(expectedRecoveryAllowed, AiSmoothnessRecoveryPolicy.RecoveryAllowsExperiment(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "disabled cache recovery policy");
+        CompareRecovery(expectedRecoveryRemaining, AiSmoothnessRecoveryPolicy.RecoveryRemainingSeconds(
+            3, recoveryLast, recoveryNow, recoveryCooldown), "disabled cache remaining policy");
         fallbacks++;
 
         RustNativeCore.ProbeVersion = abi;
@@ -334,6 +495,20 @@ public static class AiSmoothnessProbe
         "_aiSmoothnessAbi", BindingFlags.Static | BindingFlags.NonPublic)!;
 
     private static void SetCache(int value) => CacheField().SetValue(null, value);
+
+    private static void CompareRecovery(bool expected, bool actual, string label)
+    {
+        _recoveryComparisons++;
+        if (expected != actual)
+            throw new InvalidOperationException($"AI recovery mismatch at comparison {_recoveryComparisons} ({label}): managed={expected}, native={actual}.");
+    }
+
+    private static void CompareRecovery(int expected, int actual, string label)
+    {
+        _recoveryComparisons++;
+        if (expected != actual)
+            throw new InvalidOperationException($"AI recovery mismatch at comparison {_recoveryComparisons} ({label}): managed={expected}, native={actual}.");
+    }
 
     private static void CompareCode(int expected, int actual, string label)
     {

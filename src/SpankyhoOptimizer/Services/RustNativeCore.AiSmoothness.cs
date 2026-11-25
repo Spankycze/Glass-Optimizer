@@ -5,7 +5,7 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class RustNativeCore
 {
-    internal const int AiSmoothnessAbi = 0x000D5C00;
+    internal const int AiSmoothnessAbi = 0x000D5D00;
     private static int _aiSmoothnessAbi = -1;
 
     private static bool AiSmoothnessAvailable
@@ -31,6 +31,17 @@ public static partial class RustNativeCore
     private static extern int spanky_ai_smoothness_disk_latency_pressure(
         byte game, byte busyPresent, double busy,
         byte latencyPresent, double latencyMs);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_smoothness_sample_gap_reset_required(long gapTicks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_smoothness_recovery_allows_experiment(
+        int quietSamples, long lastPressureTicks, long nowTicks, long cooldownTicks);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_smoothness_recovery_remaining_seconds(
+        int quietSamples, long lastPressureTicks, long nowTicks, long cooldownTicks);
 
     internal static bool TryAiSmoothnessEvaluate(
         double usedRamPercent, double freeGib, double cpu, bool game,
@@ -78,6 +89,88 @@ public static partial class RustNativeCore
             if (result is < 0 or > 1)
                 return false;
             pressure = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _aiSmoothnessAbi = 0;
+            return false;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+        {
+            _available = false;
+            return false;
+        }
+    }
+
+    internal static bool TryAiSmoothnessSampleGapResetRequired(
+        TimeSpan gap, out bool resetRequired)
+    {
+        resetRequired = false;
+        if (!AiSmoothnessAvailable)
+            return false;
+        try
+        {
+            int result = spanky_ai_smoothness_sample_gap_reset_required(gap.Ticks);
+            if (result is < 0 or > 1)
+                return false;
+            resetRequired = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _aiSmoothnessAbi = 0;
+            return false;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+        {
+            _available = false;
+            return false;
+        }
+    }
+
+    internal static bool TryAiSmoothnessRecoveryAllowsExperiment(
+        int quietSamples, DateTime lastPressure, DateTime now, TimeSpan cooldown,
+        out bool allowed)
+    {
+        allowed = false;
+        if (!AiSmoothnessAvailable)
+            return false;
+        try
+        {
+            int result = spanky_ai_smoothness_recovery_allows_experiment(
+                quietSamples, lastPressure.Ticks, now.Ticks, cooldown.Ticks);
+            if (result is < 0 or > 1)
+                return false;
+            allowed = result == 1;
+            return true;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _aiSmoothnessAbi = 0;
+            return false;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+        {
+            _available = false;
+            return false;
+        }
+    }
+
+    internal static bool TryAiSmoothnessRecoveryRemainingSeconds(
+        int quietSamples, DateTime lastPressure, DateTime now, TimeSpan cooldown,
+        out int seconds)
+    {
+        seconds = 0;
+        if (!AiSmoothnessAvailable)
+            return false;
+        try
+        {
+            int result = spanky_ai_smoothness_recovery_remaining_seconds(
+                quietSamples, lastPressure.Ticks, now.Ticks, cooldown.Ticks);
+            if (result < 0)
+                return false;
+            seconds = result;
             return true;
         }
         catch (EntryPointNotFoundException)
