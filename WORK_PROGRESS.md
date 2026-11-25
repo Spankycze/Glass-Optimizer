@@ -1,10 +1,12 @@
-## 17.144.0 - 25. 11. 2026, cleanup před strict gate
+## 17.145.0 - 25. 11. 2026, po vydání a nasazení 17.144.0
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 19:26 +01:
-  Source `17.144.0`, VerifiedRelease `17.143.0`, Installed `17.143.0.0`.
-- Record commit vydané 17.143.0 je `9a194fe`; handoff už neuvádí budoucí krok.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 19:35 +01:
+  Source `17.145.0`, VerifiedRelease `17.144.0`, Installed `17.144.0.0`.
+- Na ploše je jeden Compact installer; SHA
+  `BB56E3172CC0C6E3E39F40619736C73F2E71CA97CD48121CE0BED0D6DB87C093`.
+- Content commit cleanupu je `1004c7a`; tento zápis uzavírá release record.
 
 ### Co bylo dokončeno
 
@@ -19,6 +21,11 @@
   exportů a C# wrapperů. Inventura `467/467`, žádné nevolané P/Invoke ani wrappery.
 - Opraveny relativní roots launcherů, .NET 11 release RID a explicitní opt-in
   mazání nečekaných GitHub release assets. Indexy byly přegenerovány.
+- Strict gate `17.144.0` skončil `RELEASE_OK` za `146,33 s`. SHA-ověřená Compact
+  instalace skončila kódem `0`; EXE/Core/RuntimeHost mají `17.144.0.0`, HKLM
+  `17.144.0`. NativeCore SHA
+  `A84CAA0129758582DCB307F323F3683A1FAA05411D2BF02FB36C468261A0F225`
+  sedí se zdrojem a runtime ABI je `0x000D6400`.
 
 ### Validace
 
@@ -31,11 +38,9 @@
 
 ### Další krok
 
-1. Vytvořit scoped content commit bez build metadata po kontrole dirty sady.
-2. Projít strict release gate Source `17.144.0` a vyžádat `RELEASE_OK`.
-3. Nainstalovat SHA-ověřený Compact installer běžnou UAC cestou.
-4. Ověřit EXE/Core/RuntimeHost/HKLM/NativeCore, živý stav a Source `17.145.0`;
-   aktualizovat dokumentaci a vytvořit record commit.
+1. Po kontrole diffu a indexů vytvořit scoped record commit pro nasazenou 17.144.0.
+2. Navázat další měřenou dávkou ze Source `17.145.0`; před jakýmkoli dalším
+   statusem nebo release znovu použít live gate a nejčerstvější handoff.
 
 ### Neměnit
 

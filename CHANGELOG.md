@@ -17,8 +17,13 @@
 - Opraveny relativní roots vývojářských launcherů, aktuální .NET 11 release RID
   a explicitní opt-in mazání nečekaných GitHub release assets.
 - Vynucený build, startup/section smokes, Rust check/Clippy/rustfmt,
-  CoreTests `116/116` a QualityTests `43/43` prošly. UI, XAML, vzhled,
-  čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+  CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict release gate skončil `RELEASE_OK`; end-to-end doba byla `146,33 s`.
+  SHA-ověřená Compact instalace skončila kódem `0`; EXE, Core a RuntimeHost
+  mají verzi `17.144.0.0`, HKLM `17.144.0`. NativeCore má shodný hash
+  `A84CAA0129758582DCB307F323F3683A1FAA05411D2BF02FB36C468261A0F225`
+  a runtime ABI `0x000D6400`. UI, XAML, vzhled, čtyři AC `Never`, power plán
+  a nastavení Windows se neměnily.
 
 ## 17.143.0
 
