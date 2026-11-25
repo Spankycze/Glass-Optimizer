@@ -47,6 +47,7 @@ mod fan_curve;
 mod fan_watchdog_service_start;
 mod gpu_telemetry;
 mod grouping;
+mod process_cpu_history;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
 const SEPARATOR: char = 0x5C as char;
@@ -1362,7 +1363,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D5D00
+    0x000D5E00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -5520,9 +5521,24 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     capacity: usize,
     include_counters: i32,
 ) -> isize {
+    unsafe { write_process_snapshot(buffer, capacity, include_counters, None) }
+}
+
+pub(crate) unsafe fn write_process_snapshot(
+    buffer: *mut u8,
+    capacity: usize,
+    include_counters: i32,
+    mut history: Option<&mut crate::process_cpu_history::ProcessCpuHistory>,
+) -> isize {
     use std::fmt::Write;
     if buffer.is_null() && capacity != 0 {
         return -1;
+    }
+    if include_counters == 7 {
+        let Some(history) = history.as_deref_mut() else {
+            return -1;
+        };
+        history.begin_prepare();
     }
     let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
         return -1;
@@ -5531,6 +5547,7 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
         || include_counters == 3
         || include_counters == 4
         || include_counters == 6
+        || include_counters == 7
     {
         query_system_working_sets()
     } else {
@@ -5539,7 +5556,8 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     if (include_counters == 2
         || include_counters == 3
         || include_counters == 4
-        || include_counters == 6)
+        || include_counters == 6
+        || include_counters == 7)
         && system_working_sets.is_none()
     {
         let _ = CloseHandle(snapshot);
@@ -5703,18 +5721,41 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
             }
             if include_counters == 4 {
                 top_entries.push((name.to_string(), pid, working_set, top_entries.len()));
-            } else if include_counters == 3 || include_counters == 6 {
+            } else if include_counters == 3 || include_counters == 6 || include_counters == 7 {
                 let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
                 let thread_count = thread_counts
                     .as_ref()
                     .and_then(|counts| counts.get(&pid))
                     .copied()
                     .unwrap_or(0);
-                let _ = writeln!(
-                    output,
-                    "{}\t{}\t{}\t{}\t{}\t{}",
-                    name, pid, working_set, cpu_ticks, thread_count, status
-                );
+                if include_counters == 7 {
+                    let previous_ticks = if cpu_read {
+                        history
+                            .as_deref()
+                            .and_then(|history| history.previous_cpu_ticks(pid, name))
+                            .unwrap_or(-1)
+                    } else {
+                        -1
+                    };
+                    let _ = writeln!(
+                        output,
+                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                        name, pid, working_set, cpu_ticks, thread_count, status, previous_ticks
+                    );
+                    if let Some(history) = history.as_deref_mut() {
+                        if cpu_read {
+                            history.stage(pid, name, cpu_ticks);
+                        } else {
+                            history.stage_unreadable();
+                        }
+                    }
+                } else {
+                    let _ = writeln!(
+                        output,
+                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        name, pid, working_set, cpu_ticks, thread_count, status
+                    );
+                }
             } else if include_counters == 5 {
                 let _ = writeln!(
                     output,
@@ -5735,6 +5776,13 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
         }
     }
     let _ = CloseHandle(snapshot);
+    if include_counters == 7 {
+        if let Some(history) = history {
+            if !history.finish_prepare() {
+                return -1;
+            }
+        }
+    }
     let bytes = output.as_bytes();
     if bytes.len() > isize::MAX as usize {
         return -1;

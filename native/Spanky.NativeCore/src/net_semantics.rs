@@ -3,8 +3,8 @@
 //! OrdinalIgnoreCase in .NET compares char.ToUpperInvariant per UTF-16 unit;
 //! the fold and letter/digit tables are generated from the live .NET runtime
 //! (see net_tables.rs) so comparisons match by construction, including the
-//! empirically verified quirks (U+212F does not fold to 'e', U+0131 folds to
-//! 'I', U+017F folds to 'S').
+//! empirically verified quirks (U+0131 remains distinct from 'I', U+017F folds
+//! to 'S', and U+212F remains distinct from 'K').
 
 use crate::net_tables::{FOLD, LETTER_DIGIT};
 
@@ -17,6 +17,9 @@ pub fn is_cs_whitespace(c: char) -> bool {
 }
 
 pub fn fold_unit(u: u16) -> u16 {
+    if u <= 0x7F {
+        return (u as u8).to_ascii_uppercase() as u16;
+    }
     match FOLD.binary_search_by_key(&u, |&(k, _)| k) {
         Ok(i) => FOLD[i].1,
         Err(_) => u,
@@ -70,6 +73,9 @@ pub fn units_are_blank(units: &[u16]) -> bool {
 
 /// string.Equals(a, b, StringComparison.OrdinalIgnoreCase).
 pub fn ordinal_eq(a: &str, b: &str) -> bool {
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(b);
+    }
     let mut ia = units(a);
     let mut ib = units(b);
     loop {

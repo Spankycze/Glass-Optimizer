@@ -2,6 +2,7 @@ param(
     [string]$NativePath = 'V:\ChatGPT Projects\Spankyho Optimizer\src\SpankyhoOptimizer\Native\Spanky.NativeCore.dll',
     [int]$Scenarios = 4096,
     [int]$Rounds = 3000,
+    [int]$HistoryRounds = 40,
     [switch]$Quiet
 )
 $ErrorActionPreference = 'Stop'
@@ -9,14 +10,18 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $policyPath = Join-Path $root 'src\SpankyhoOptimizer\Services\AiProcessCpuEvidencePolicy.cs'
 $nativeFacadePath = Join-Path $root 'src\SpankyhoOptimizer\Services\RustNativeCore.AiProcessCpuEvidence.cs'
+$historyPath = Join-Path $root 'src\SpankyhoOptimizer\Services\ProcessSamplingHistory.cs'
 $source = @'
 #nullable enable
 using System;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 
 namespace SpankyhoOptimizer.Services
 {
@@ -34,12 +39,92 @@ namespace SpankyhoOptimizer.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         internal static extern nint spanky_get_process_snapshot_utf8(
             IntPtr buffer, nuint capacity, int includeCounters);
+
+        private static int _processCpuSnapshotHint = 128 * 1024;
+
+        private static bool TryReadUtf8Snapshot(
+            Func<nint, nuint, nint> read, ref int hintBytes, int maxBytes, out byte[] payload)
+        {
+            payload = Array.Empty<byte>();
+            nint capacity = hintBytes;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (capacity <= 0 || capacity > maxBytes) return false;
+                nint buffer = Marshal.AllocHGlobal((int)capacity);
+                try
+                {
+                    nint written = read(buffer, (nuint)capacity);
+                    if (written < -1)
+                    {
+                        long needed = -written;
+                        if (needed > maxBytes) return false;
+                        if (needed > hintBytes) hintBytes = (int)needed;
+                        capacity = (nint)needed;
+                        continue;
+                    }
+                    if (written < 0) return false;
+                    payload = new byte[(int)written];
+                    if (payload.Length != 0) Marshal.Copy(buffer, payload, 0, payload.Length);
+                    return true;
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            return false;
+        }
+
+        internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes,
+            ulong CpuTicks, int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>?
+            TryGetProcessCpuSnapshot(bool includeThreadCounts = true)
+        {
+            if (!IsAvailable) return null;
+            try
+            {
+                int mode = includeThreadCounts ? 3 : 6;
+                if (!TryReadUtf8Snapshot((buffer, capacity) =>
+                        spanky_get_process_snapshot_utf8(buffer, capacity, mode),
+                        ref _processCpuSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
+                    return null;
+                var result = new List<(string, int, long, ulong, int, bool, bool)>();
+                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n',
+                    StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] fields = line.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
+                        fields[0].Contains('\r') || fields[0].Contains('\n') ||
+                        !int.TryParse(fields[1], out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], out ulong cpuTicks) ||
+                        !int.TryParse(fields[4], out int threadCount) || threadCount < 0 ||
+                        !uint.TryParse(fields[5], out uint status) || (status & ~3u) != 0)
+                        return null;
+                    result.Add((fields[0], id, workingSet, cpuTicks, threadCount,
+                        (status & 1) != 0, (status & 2) != 0));
+                }
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return null; }
+            catch (DllNotFoundException) { _available = false; return null; }
+            catch (BadImageFormatException) { _available = false; return null; }
+            catch (OverflowException) { return null; }
+        }
+
+        internal static void SetProcessHistoryManagedForProbe(bool managed)
+        {
+            if (managed) _processCpuHistoryAbi = 0;
+            else if (_processCpuHistoryAbi == 0) _processCpuHistoryAbi = 1;
+        }
+
+        internal static int CommitProcessCpuHistoryRaw(
+            ProcessCpuHistoryHandle handle, ulong preparationId, byte[] retained,
+            int retainedLength, int rowCount) =>
+            spanky_process_cpu_history_commit(
+                handle, preparationId, retained, retainedLength, rowCount);
     }
 }
 '@
 
 $source = $source.Replace('__NATIVE_PATH__', $NativePath.Replace('"', '""'))
-foreach ($path in @($nativeFacadePath, $policyPath))
+foreach ($path in @($nativeFacadePath, $policyPath, $historyPath))
 {
     $body = Get-Content -LiteralPath $path -Raw
     $body = [regex]::Replace($body, '(?m)^using [^\r\n]+;\r?\n', '')
@@ -96,9 +181,11 @@ namespace SpankyhoOptimizer.Services
         public static uint Abi()
         {
             uint abi = RustNativeCore.Version;
-            if (abi < 0x000D4600)
-                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D4600.");
+            if (abi < 0x000D5E00)
+                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D5E00.");
             RustNativeCore.ForceManaged = false;
+            using var history = RustNativeCore.CreateProcessCpuHistory() ??
+                throw new InvalidOperationException("Native process CPU history handle is unavailable.");
             if (!RustNativeCore.TryAiProcessCpuHasComparableCounter(
                     true, true, TimeSpan.Zero, TimeSpan.Zero, 1.0, 1, out _) ||
                 !RustNativeCore.TryAiProcessCpuHasRepresentativeCoverage(8, 8, out _) ||
@@ -109,9 +196,9 @@ namespace SpankyhoOptimizer.Services
             return abi;
         }
 
-        public static string Verify(int scenarios, int rounds)
+        public static string Verify(int scenarios, int rounds, int historyRounds)
         {
-            if (scenarios < 1 || rounds < 1)
+            if (scenarios < 1 || rounds < 1 || historyRounds < 1)
                 throw new ArgumentOutOfRangeException(nameof(scenarios));
             int diffs = 0;
             long countersCompared = 0;
@@ -178,7 +265,196 @@ namespace SpankyhoOptimizer.Services
             }
             managedTimes.Sort();
             nativeTimes.Sort();
-            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum}";
+            (long historyCompared, int historyProcesses) = VerifyHistory();
+            var historyPerf = MeasureHistoryPair(historyRounds);
+            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes}";
+        }
+
+        private static (long Compared, int Processes) VerifyHistory()
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            using var history = new ProcessSamplingHistory();
+            var oracle = new Dictionary<int, (string Name, long Ticks)>();
+            long compared = 0;
+            int processes = 0;
+            for (int pass = 0; pass < 8; pass++)
+            {
+                var rows = history.BeginSnapshot() ??
+                    throw new InvalidOperationException("Native process CPU history snapshot is unavailable.");
+                if (rows.Count == 0)
+                    throw new InvalidOperationException("Native process CPU history snapshot is empty.");
+                processes = Math.Max(processes, rows.Count);
+                bool abandonPrepare = pass == 3;
+                var updates = new Dictionary<int, (string Name, long Ticks)>();
+                foreach (var row in rows)
+                {
+                    long expected = -1;
+                    if (row.CpuReadable && oracle.TryGetValue(row.Id, out var previous) &&
+                        string.Equals(previous.Name, row.Name, StringComparison.OrdinalIgnoreCase))
+                        expected = previous.Ticks;
+                    if (row.PreviousCpuTicks != expected)
+                        throw new InvalidOperationException(
+                            $"PROCESS_CPU_HISTORY_DIFF pass={pass} index={row.Index} pid={row.Id} name={row.Name} expected={expected} native={row.PreviousCpuTicks}");
+                    compared++;
+                    if (!row.CpuReadable || row.Index % 3 == 0)
+                        continue;
+                    history.Record(row);
+                    if (!abandonPrepare)
+                    {
+                        long ticks = checked((long)Math.Min(row.CpuTicks, (ulong)long.MaxValue));
+                        updates[row.Id] = (row.Name, ticks);
+                    }
+                }
+                if (abandonPrepare)
+                    continue;
+                foreach (var update in updates)
+                    oracle[update.Key] = update.Value;
+                if (!history.Commit())
+                    throw new InvalidOperationException("Native process CPU history commit failed.");
+            }
+
+            using var guard = RustNativeCore.CreateProcessCpuHistory() ??
+                throw new InvalidOperationException("Native process CPU history guard handle is unavailable.");
+            if (!RustNativeCore.TryReadProcessCpuHistorySnapshot(guard, out var guardRows, out ulong guardId) || guardRows is null)
+                throw new InvalidOperationException("Native process CPU history guard prepare failed.");
+            byte[] guardMask = new byte[(guardRows.Count + 7) / 8];
+            if (RustNativeCore.CommitProcessCpuHistoryRaw(guard, guardId - 1, guardMask, guardMask.Length, guardRows.Count) != 0 ||
+                RustNativeCore.CommitProcessCpuHistoryRaw(guard, guardId, new byte[guardMask.Length + 1], guardMask.Length + 1, guardRows.Count) != 0 ||
+                RustNativeCore.TryCommitProcessCpuHistory(guard, guardId, new byte[guardMask.Length + 1], guardRows.Count))
+                throw new InvalidOperationException("Native process CPU history accepted a stale generation or invalid mask.");
+            if (!RustNativeCore.TryReadProcessCpuHistorySnapshot(guard, out var afterRejected, out ulong afterRejectedId) || afterRejected is null)
+                throw new InvalidOperationException("Native process CPU history retry prepare failed.");
+            foreach (var row in afterRejected)
+            {
+                if (row.CpuReadable && row.PreviousCpuTicks != -1)
+                    throw new InvalidOperationException("Rejected process CPU history commit changed previous samples.");
+            }
+            byte[] emptyMask = new byte[(afterRejected.Count + 7) / 8];
+            if (RustNativeCore.CommitProcessCpuHistoryRaw(guard, afterRejectedId, emptyMask, emptyMask.Length, afterRejected.Count) != 1)
+                throw new InvalidOperationException("Native process CPU history empty-mask commit failed.");
+
+            RustNativeCore.SetProcessHistoryManagedForProbe(true);
+            using var fallback = new ProcessSamplingHistory();
+            if (fallback.IsNative)
+                throw new InvalidOperationException("Old-ABI process CPU history fallback stayed native.");
+            var first = fallback.BeginSnapshot() ??
+                throw new InvalidOperationException("Managed process CPU history fallback snapshot is unavailable.");
+            foreach (var row in first)
+            {
+                if (row.CpuReadable)
+                    fallback.Record(row);
+            }
+            if (!fallback.Commit())
+                throw new InvalidOperationException("Managed process CPU history fallback commit failed.");
+            var second = fallback.BeginSnapshot() ??
+                throw new InvalidOperationException("Managed process CPU history fallback second snapshot is unavailable.");
+            int fallbackPrevious = 0;
+            foreach (var row in second)
+            {
+                if (row.CpuReadable && fallback.TryGetPrevious(row, out _))
+                    fallbackPrevious++;
+            }
+            if (fallbackPrevious == 0)
+                throw new InvalidOperationException("Managed process CPU history fallback retained no stable process.");
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            return (compared, processes);
+        }
+
+        private static (double ManagedMs, long ManagedBytes, double NativeMs,
+            long NativeBytes, int Processes) MeasureHistoryPair(int rounds)
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            using var nativeHistory = new ProcessSamplingHistory();
+            PrimeHistory(nativeHistory, true);
+            RustNativeCore.SetProcessHistoryManagedForProbe(true);
+            using var managedHistory = new ProcessSamplingHistory();
+            PrimeHistory(managedHistory, false);
+            var managedSamples = new List<double>();
+            var nativeSamples = new List<double>();
+            long managedBytes = 0;
+            long nativeBytes = 0;
+            int processes = 0;
+            for (int repeat = 0; repeat < 5; repeat++)
+            {
+                if ((repeat & 1) == 0)
+                {
+                    var managed = MeasureHistoryOne(managedHistory, false, rounds);
+                    managedSamples.Add(managed.Ms);
+                    managedBytes = managed.Bytes;
+                    processes = Math.Max(processes, managed.Processes);
+                    var native = MeasureHistoryOne(nativeHistory, true, rounds);
+                    nativeSamples.Add(native.Ms);
+                    nativeBytes = native.Bytes;
+                    processes = Math.Max(processes, native.Processes);
+                }
+                else
+                {
+                    var native = MeasureHistoryOne(nativeHistory, true, rounds);
+                    nativeSamples.Add(native.Ms);
+                    nativeBytes = native.Bytes;
+                    processes = Math.Max(processes, native.Processes);
+                    var managed = MeasureHistoryOne(managedHistory, false, rounds);
+                    managedSamples.Add(managed.Ms);
+                    managedBytes = managed.Bytes;
+                    processes = Math.Max(processes, managed.Processes);
+                }
+            }
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            managedSamples.Sort();
+            nativeSamples.Sort();
+            return (managedSamples[2], managedBytes, nativeSamples[2], nativeBytes, processes);
+        }
+
+        private static (double Ms, long Bytes, int Processes) MeasureHistoryOne(
+            ProcessSamplingHistory history, bool native, int rounds)
+        {
+            RustNativeCore.SetProcessHistoryManagedForProbe(!native);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Stopwatch sw = Stopwatch.StartNew();
+            long checksum = 0;
+            int processes = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                var rows = history.BeginSnapshot() ??
+                    throw new InvalidOperationException("Process CPU history benchmark snapshot is unavailable.");
+                processes = Math.Max(processes, rows.Count);
+                foreach (var row in rows)
+                {
+                    history.TryGetPrevious(row, out _);
+                    if (row.CpuReadable)
+                        history.Record(row);
+                }
+                if (!history.Commit())
+                    throw new InvalidOperationException("Process CPU history benchmark commit failed.");
+                checksum = unchecked(checksum * 31 + rows.Count);
+            }
+            sw.Stop();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            GC.KeepAlive(checksum);
+            return (sw.Elapsed.TotalMilliseconds, allocated, processes);
+        }
+
+        private static void PrimeHistory(ProcessSamplingHistory history, bool native)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var rows = history.BeginSnapshot() ??
+                    throw new InvalidOperationException("Process CPU history warm-up snapshot is unavailable.");
+                foreach (var row in rows)
+                {
+                    if (row.CpuReadable)
+                        history.Record(row);
+                }
+                if (!history.Commit())
+                    throw new InvalidOperationException("Process CPU history warm-up commit failed.");
+            }
+            if (history.IsNative != native)
+                throw new InvalidOperationException("Process CPU history benchmark selected the wrong implementation.");
         }
 
         private static IEnumerable<CounterCase> CounterCases(Random random, int scenarios)
@@ -410,7 +686,7 @@ if (-not $dllLiteral.Success -or $dllLiteral.Groups[1].Value -ne $NativePath) {
 }
 Add-Type -Language CSharp -TypeDefinition $source
 $abi = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Abi()
-$result = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Verify($Scenarios, $Rounds)
+$result = [SpankyhoOptimizer.Services.AiProcessCpuEvidenceProbe]::Verify($Scenarios, $Rounds, $HistoryRounds)
 if ($result -match 'diffs=[1-9]') { throw $result }
 if (-not $Quiet) { "Abi=0x$('{0:X8}' -f $abi)" }
 "AI_PROCESS_CPU_EVIDENCE_NATIVE_OK $result"

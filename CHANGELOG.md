@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.136.0
+
+- Historie CPU procesů se nyní připravuje během stejného průchodu native
+  process snapshotu za ABI `0x000D5E00`, crate `13.54.0`. Explicitní handle,
+  dvoufázový prepare/commit a retained maska zachovávají pouze řádky, které
+  aplikace skutečně zpracovala; starší ABI používá původní managed slovník.
+- Rust zachovává PID reuse ochranu přes jméno s `.NET OrdinalIgnoreCase`,
+  pořadí duplicate PID, nečitelné CPU řádky, clamp na `long.MaxValue` i
+  fail-closed chování při zrušení, stale generation nebo chybné délce masky.
+  FFI má null/alignment guardy a `catch_unwind`; UI, XAML a vzhled se neměnily.
+- Rozšířená differential probe porovnala 26 364 scalar scénářů a 2 592 řádků
+  živých snapshotů bez rozdílů, včetně opuštěného prepare, chybných mask,
+  fallbacku a osm průchodů historie. Při 100 průchodech nad 340 procesy klesly
+  alokace z 21 512 840 B na 4 342 440 B (přibližně 80 %); čas 1 577,946 ms
+  proti 1 568,243 ms je v rozsahu šumu, takže se netvrdí zrychlení.
+- Čtyři AC `Never`, power plán, nastavení Windows, DNS, NIC, registry, služby,
+  browsery a RAM cleanup zůstávají beze změny.
+
 ## 17.135.0
 
 - Časové predikáty AI smoothness guardu jsou nyní v Rust NativeCore

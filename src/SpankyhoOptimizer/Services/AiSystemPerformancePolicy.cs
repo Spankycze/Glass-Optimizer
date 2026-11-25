@@ -157,7 +157,7 @@ public sealed class AiSystemPerformanceProbe
         string foregroundName = string.Empty;
         double foregroundAppCpu = 0;
         int processorCount = Environment.ProcessorCount;
-        var nativeSnapshot = RustNativeCore.TryGetProcessCpuSnapshot(includeThreadCounts: false);
+        var nativeSnapshot = _cpuHistory.BeginSnapshot();
         if (nativeSnapshot is null)
         {
             return new(now, cpu, usedMb, double.NaN, double.NaN, string.Empty,
@@ -165,21 +165,21 @@ public sealed class AiSystemPerformanceProbe
                 string.Empty, double.NaN);
         }
         _processAccumulator.Reset();
-        _cpuHistory.Begin();
         _deniedCpuReads.BeginCycle(now);
-        void ConsumeProcess(int pid, string name, TimeSpan t, bool cpuKnown)
+        void ConsumeProcess(RustNativeCore.ProcessCpuSnapshotRow process)
         {
-            if (_deniedCpuReads.ShouldSkip(pid, name, foregroundBefore.ProcessId))
+            if (_deniedCpuReads.ShouldSkip(process.Id, process.Name, foregroundBefore.ProcessId))
                 return;
-            if (!cpuKnown)
+            if (!process.CpuReadable)
                 return; // Unreadable evidence must remain UNKNOWN, not zero.
-            _cpuHistory.Record(pid, name, t);
-            if (_cpuHistory.TryGet(pid, name, out var before) && t > before)
+            var current = TimeSpan.FromTicks((long)Math.Min(process.CpuTicks, (ulong)long.MaxValue));
+            _cpuHistory.Record(process);
+            if (_cpuHistory.TryGetPrevious(process, out var before) && current > before)
             {
-                double processCpu = RustNativeCore.ProcessCpu((t - before).Ticks, elapsedTicks, processorCount);
-                _processAccumulator.Add(pid, name, processCpu, IsObservedComponent(name));
+                double processCpu = RustNativeCore.ProcessCpu((current - before).Ticks, elapsedTicks, processorCount);
+                _processAccumulator.Add(process.Id, process.Name, processCpu, IsObservedComponent(process.Name));
                 if (foregroundFound &&
-                    string.Equals(name, foregroundName, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(process.Name, foregroundName, StringComparison.OrdinalIgnoreCase))
                     foregroundAppCpu += processCpu;
             }
         }
@@ -196,16 +196,19 @@ public sealed class AiSystemPerformanceProbe
         foreach (var process in nativeSnapshot)
         {
             token.ThrowIfCancellationRequested();
-            ConsumeProcess(process.Id, process.Name,
-                TimeSpan.FromTicks((long)Math.Min(process.CpuTicks, (ulong)long.MaxValue)),
-                process.CpuReadable);
+            ConsumeProcess(process);
             if (process.Id == foregroundBefore.ProcessId)
             {
                 foregroundName = process.Name;
                 foregroundFound = !string.IsNullOrWhiteSpace(foregroundName);
             }
         }
-        _cpuHistory.Commit();
+        if (!_cpuHistory.Commit())
+        {
+            return new(now, cpu, usedMb, double.NaN, double.NaN, string.Empty,
+                null, false, "NativeCore process CPU history commit unavailable",
+                _processAccumulator.GetObservedComponents(), double.NaN);
+        }
         var foregroundAfterEnumeration = ForegroundProcessProbe.GetWindowIdentity();
         string observedComponents = _processAccumulator.GetObservedComponents();
         int coverage = RustNativeCore.SampleCoverage(warmed, nativeCpuReadable, nativeMemoryReadable,

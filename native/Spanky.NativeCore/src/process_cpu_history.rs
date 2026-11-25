@@ -1,0 +1,328 @@
+use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+use crate::net_semantics::ordinal_eq;
+
+const CPU_TICKS_MAX: i64 = i64::MAX;
+
+#[derive(Clone, Copy)]
+struct StoredCpuTime {
+    ticks: i64,
+    name_start: u32,
+    name_len: u32,
+}
+
+#[derive(Default)]
+struct CpuTimeMap {
+    values: HashMap<i32, StoredCpuTime>,
+    names: String,
+}
+
+struct PreparedCpuTime {
+    pid: i32,
+    sample: StoredCpuTime,
+}
+
+pub(crate) struct ProcessCpuHistory {
+    previous: CpuTimeMap,
+    next: CpuTimeMap,
+    prepared: Vec<Option<PreparedCpuTime>>,
+    preparation_id: u64,
+    preparing: bool,
+    prepared_valid: bool,
+}
+
+impl ProcessCpuHistory {
+    fn new() -> Self {
+        Self {
+            previous: CpuTimeMap::default(),
+            next: CpuTimeMap::default(),
+            prepared: Vec::new(),
+            preparation_id: 0,
+            preparing: false,
+            prepared_valid: false,
+        }
+    }
+
+    pub(crate) fn begin_prepare(&mut self) {
+        self.next.values.clear();
+        self.next.names.clear();
+        self.prepared.clear();
+        self.preparing = true;
+        self.prepared_valid = false;
+    }
+
+    pub(crate) fn stage_unreadable(&mut self) {
+        if self.preparing {
+            self.prepared.push(None);
+        }
+    }
+
+    pub(crate) fn stage(&mut self, pid: u32, name: &str, cpu_ticks: u64) {
+        if !self.preparing {
+            return;
+        }
+        let Some(pid) = i32::try_from(pid).ok() else {
+            self.prepared.push(None);
+            return;
+        };
+        let Ok(name_len) = u32::try_from(name.len()) else {
+            self.prepared.push(None);
+            return;
+        };
+        let Ok(name_start) = u32::try_from(self.next.names.len()) else {
+            self.prepared.push(None);
+            return;
+        };
+        self.next.names.push_str(name);
+        self.prepared.push(Some(PreparedCpuTime {
+            pid,
+            sample: StoredCpuTime {
+                ticks: cpu_ticks.min(CPU_TICKS_MAX as u64) as i64,
+                name_start,
+                name_len,
+            },
+        }));
+    }
+
+    pub(crate) fn finish_prepare(&mut self) -> bool {
+        self.preparing = false;
+        let Some(next_id) = self.preparation_id.checked_add(1) else {
+            self.prepared_valid = false;
+            return false;
+        };
+        self.preparation_id = next_id;
+        self.prepared_valid = true;
+        true
+    }
+
+    fn prepared_id(&self) -> Option<u64> {
+        self.prepared_valid.then_some(self.preparation_id)
+    }
+
+    pub(crate) fn previous_cpu_ticks(&self, pid: u32, name: &str) -> Option<i64> {
+        let pid = i32::try_from(pid).ok()?;
+        let sample = self.previous.values.get(&pid)?;
+        let start = sample.name_start as usize;
+        let end = start.checked_add(sample.name_len as usize)?;
+        let stored_name = self.previous.names.get(start..end)?;
+        ordinal_eq(stored_name, name).then_some(sample.ticks)
+    }
+
+    fn commit(&mut self, preparation_id: u64, retained: &[u8], row_count: usize) -> bool {
+        if !self.prepared_valid
+            || preparation_id != self.preparation_id
+            || row_count != self.prepared.len()
+            || retained.len() != row_count.div_ceil(8)
+        {
+            return false;
+        }
+        let prepared = std::mem::take(&mut self.prepared);
+        for (index, sample) in prepared.into_iter().enumerate() {
+            if retained[index / 8] & (1u8 << (index % 8)) == 0 {
+                continue;
+            }
+            if let Some(sample) = sample {
+                self.next.values.insert(sample.pid, sample.sample);
+            }
+        }
+        std::mem::swap(&mut self.previous, &mut self.next);
+        self.prepared_valid = false;
+        true
+    }
+}
+
+#[repr(transparent)]
+pub(crate) struct ProcessCpuHistoryHandle(pub(crate) *mut ProcessCpuHistory);
+
+impl Drop for ProcessCpuHistoryHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: This handle exclusively owns the state pointer until it is dropped.
+            unsafe { drop(Box::from_raw(self.0)) };
+        }
+    }
+}
+
+/// # Safety
+/// `handle` must be null or come from `spanky_process_cpu_history_create` and be destroyed once.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_process_cpu_history_destroy(handle: *mut ProcessCpuHistoryHandle) {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return;
+        }
+        // SAFETY: The FFI contract transfers ownership of this exact handle to destroy.
+        drop(unsafe { Box::from_raw(handle) });
+    }));
+    let _ = result;
+}
+
+#[no_mangle]
+pub extern "C" fn spanky_process_cpu_history_create() -> *mut ProcessCpuHistoryHandle {
+    catch_unwind(|| {
+        let state = Box::into_raw(Box::new(ProcessCpuHistory::new()));
+        Box::into_raw(Box::new(ProcessCpuHistoryHandle(state)))
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// `handle` must come from `spanky_process_cpu_history_create`; `buffer` is null for a size query
+/// or points to `capacity` writable bytes; `preparation_id` points to one writable `u64`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_process_cpu_history_snapshot_utf8(
+    handle: *mut ProcessCpuHistoryHandle,
+    buffer: *mut u8,
+    capacity: usize,
+    preparation_id: *mut u64,
+) -> isize {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if (buffer.is_null() && capacity != 0)
+            || handle.is_null()
+            || preparation_id.is_null()
+            || !(handle as usize).is_multiple_of(std::mem::align_of::<ProcessCpuHistoryHandle>())
+            || !(preparation_id as usize).is_multiple_of(std::mem::align_of::<u64>())
+        {
+            return -1;
+        }
+        // SAFETY: The non-null aligned handle and output slot remain valid for this call.
+        let history = unsafe { &mut *handle };
+        // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
+        let state = unsafe { &mut *history.0 };
+        let written = unsafe { super::write_process_snapshot(buffer, capacity, 7, Some(state)) };
+        // SAFETY: The caller supplied a writable, aligned `u64` slot.
+        unsafe {
+            *preparation_id = state.prepared_id().unwrap_or(0);
+        }
+        written
+    }));
+    result.unwrap_or(-1)
+}
+
+/// # Safety
+/// `handle` must come from `spanky_process_cpu_history_create`; `retained` points to
+/// `retained_len` readable bytes, or is null only when both lengths are zero.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_process_cpu_history_commit(
+    handle: *mut ProcessCpuHistoryHandle,
+    preparation_id: u64,
+    retained: *const u8,
+    retained_len: u32,
+    row_count: u32,
+) -> i32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if handle.is_null()
+            || !(handle as usize).is_multiple_of(std::mem::align_of::<ProcessCpuHistoryHandle>())
+            || (retained.is_null() && retained_len != 0)
+            || retained_len as usize != (row_count as usize).div_ceil(8)
+        {
+            return 0;
+        }
+        // SAFETY: The handle is valid and the caller supplies the exact retained-mask length.
+        let history = unsafe { &mut *handle };
+        // SAFETY: The handle exclusively owns a live state allocation for its entire lifetime.
+        let state = unsafe { &mut *history.0 };
+        let retained = if retained_len == 0 {
+            &[]
+        } else {
+            // SAFETY: A non-zero length guarantees a non-null pointer to that many readable bytes.
+            unsafe { std::slice::from_raw_parts(retained, retained_len as usize) }
+        };
+        i32::from(state.commit(preparation_id, retained, row_count as usize))
+    }));
+    result.unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prepare(history: &mut ProcessCpuHistory, rows: &[(u32, &str, u64)]) -> u64 {
+        history.begin_prepare();
+        for &(pid, name, ticks) in rows {
+            history.stage(pid, name, ticks);
+        }
+        assert!(history.finish_prepare());
+        history.preparation_id
+    }
+
+    fn mask(rows: usize, retained: &[usize]) -> Vec<u8> {
+        let mut value = vec![0u8; rows.div_ceil(8)];
+        for &index in retained {
+            value[index / 8] |= 1u8 << (index % 8);
+        }
+        value
+    }
+
+    #[test]
+    fn matches_pid_and_dotnet_ordinal_ignore_case_name() {
+        let mut history = ProcessCpuHistory::new();
+        let id = prepare(
+            &mut history,
+            &[(42, "I", 10), (43, "ſ", 20), (44, "K", 30), (45, "ı", 40)],
+        );
+        assert!(history.commit(id, &mask(4, &[0, 1, 2, 3]), 4));
+        assert_eq!(history.previous_cpu_ticks(42, "i"), Some(10));
+        assert_eq!(history.previous_cpu_ticks(42, "ı"), None);
+        assert_eq!(history.previous_cpu_ticks(43, "S"), Some(20));
+        assert_eq!(history.previous_cpu_ticks(44, "k"), None);
+        assert_eq!(history.previous_cpu_ticks(44, "K"), Some(30));
+        assert_eq!(history.previous_cpu_ticks(45, "I"), None);
+        assert_eq!(history.previous_cpu_ticks(45, "ı"), Some(40));
+        assert_eq!(history.previous_cpu_ticks(42, "other"), None);
+        assert_eq!(history.previous_cpu_ticks(46, "I"), None);
+    }
+
+    #[test]
+    fn retained_mask_duplicates_and_clamping_match_managed_history() {
+        let mut history = ProcessCpuHistory::new();
+        let id = prepare(
+            &mut history,
+            &[
+                (7, "first", 1),
+                (7, "second", 2),
+                (8, "skipped", 3),
+                (9, "max", u64::MAX),
+            ],
+        );
+        assert!(history.commit(id, &mask(4, &[0, 1, 3]), 4));
+        assert_eq!(history.previous_cpu_ticks(7, "first"), None);
+        assert_eq!(history.previous_cpu_ticks(7, "second"), Some(2));
+        assert_eq!(history.previous_cpu_ticks(8, "skipped"), None);
+        assert_eq!(history.previous_cpu_ticks(9, "max"), Some(i64::MAX));
+
+        history.begin_prepare();
+        history.stage(10, "readable", 5);
+        history.stage_unreadable();
+        assert!(history.finish_prepare());
+        assert!(history.commit(history.preparation_id, &mask(2, &[0]), 2));
+        assert_eq!(history.previous_cpu_ticks(10, "readable"), Some(5));
+    }
+
+    #[test]
+    fn failed_or_uncommitted_prepare_preserves_previous() {
+        let mut history = ProcessCpuHistory::new();
+        let id = prepare(&mut history, &[(1, "stable", 10)]);
+        assert!(history.commit(id, &mask(1, &[0]), 1));
+        let stale = prepare(&mut history, &[(1, "stable", 20), (2, "new", 30)]);
+        assert!(!history.commit(stale, &mask(2, &[0, 1]), 1));
+        assert!(!history.commit(stale, &[0xff, 0xff], 2));
+        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(10));
+        assert_eq!(history.previous_cpu_ticks(2, "new"), None);
+        let current = prepare(&mut history, &[(1, "stable", 40)]);
+        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(10));
+        assert!(history.commit(current, &mask(1, &[0]), 1));
+        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(40));
+    }
+
+    #[test]
+    fn empty_snapshot_commit_clears_history() {
+        let mut history = ProcessCpuHistory::new();
+        let first = prepare(&mut history, &[(1, "gone", 10)]);
+        assert!(history.commit(first, &mask(1, &[0]), 1));
+        let empty = prepare(&mut history, &[]);
+        assert!(history.commit(empty, &[], 0));
+        assert_eq!(history.previous_cpu_ticks(1, "gone"), None);
+    }
+}
