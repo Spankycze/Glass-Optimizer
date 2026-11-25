@@ -49,7 +49,9 @@ public static partial class PowerShellCenterService
     private static DateTime _modulesCacheAtUtc;
     private static int _cacheGeneration;
     private static int _modulesProcessLoads;
+    private static int _modulesNativeLoads;
     internal static int ModulesProcessLoadsForDiagnostics => Volatile.Read(ref _modulesProcessLoads);
+    internal static int ModulesNativeLoadsForDiagnostics => Volatile.Read(ref _modulesNativeLoads);
     internal static int StatusProcessLoadsForDiagnostics => Volatile.Read(ref _statusProcessLoads);
 
     internal static void InvalidateStatusCache()
@@ -197,33 +199,9 @@ public static partial class PowerShellCenterService
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         for (int i = 0; i < names.Length; i++)
         {
-            Version? best = null;
-            foreach (string root in paths)
-            {
-                token.ThrowIfCancellationRequested();
-                string directory = Path.Combine(root, names[i]);
-                if (!Directory.Exists(directory)) continue;
-                foreach (string child in Directory.EnumerateDirectories(directory))
-                {
-                    if (Version.TryParse(Path.GetFileName(child), out var version) &&
-                        File.Exists(Path.Combine(child, names[i] + ".psd1")) &&
-                        (best == null || version > best))
-                        best = version;
-                }
-                // An unversioned module may contain an arbitrary version, so use
-                // the existing PowerShell discovery fallback rather than guess.
-                string manifest = Path.Combine(directory, names[i] + ".psd1");
-                if (File.Exists(manifest))
-                {
-                    string data = await File.ReadAllTextAsync(manifest, token).ConfigureAwait(false);
-                    var match = System.Text.RegularExpressions.Regex.Match(data,
-                        @"(?im)^\s*ModuleVersion\s*=\s*'(?<version>\d+(?:\.\d+){1,3})'");
-                    if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var declaredVersion))
-                        return null;
-                    if (best == null || declaredVersion > best) best = declaredVersion;
-                }
-            }
-            versions[i] = best?.ToString() ?? "Missing";
+            (bool resolved, string version) = await TryReadModuleVersionAsync(names[i], paths, token).ConfigureAwait(false);
+            if (!resolved) return null;
+            versions[i] = version;
         }
         // Oh My Posh version may differ from file product version or PATH shim.
         // Keep the external discovery path when that executable is present.
@@ -247,6 +225,38 @@ public static partial class PowerShellCenterService
         if (string.IsNullOrWhiteSpace(versionString)) return null;
         return new PowerShellCenterStatus(versionString, versions[0], versions[1], versions[2],
             versions[3], versions[4], ompVersion);
+    }
+
+    private static async Task<(bool Resolved, string Version)> TryReadModuleVersionAsync(
+        string name, string[] paths, CancellationToken token)
+    {
+        Version? best = null;
+        foreach (string root in paths)
+        {
+            token.ThrowIfCancellationRequested();
+            string directory = Path.Combine(root, name);
+            if (!Directory.Exists(directory)) continue;
+            foreach (string child in Directory.EnumerateDirectories(directory))
+            {
+                if (Version.TryParse(Path.GetFileName(child), out var version) &&
+                    File.Exists(Path.Combine(child, name + ".psd1")) &&
+                    (best == null || version > best))
+                    best = version;
+            }
+            // An unversioned module may contain an arbitrary version, so use
+            // the existing PowerShell discovery fallback rather than guess.
+            string manifest = Path.Combine(directory, name + ".psd1");
+            if (File.Exists(manifest))
+            {
+                string data = await File.ReadAllTextAsync(manifest, token).ConfigureAwait(false);
+                var match = System.Text.RegularExpressions.Regex.Match(data,
+                    @"(?im)^\s*ModuleVersion\s*=\s*'(?<version>\d+(?:\.\d+){1,3})'");
+                if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var declaredVersion))
+                    return (false, string.Empty);
+                if (best == null || declaredVersion > best) best = declaredVersion;
+            }
+        }
+        return (true, best?.ToString() ?? "Missing");
     }
 
     private static async Task<PowerShellCenterStatus> LoadStatusFreshAsync(CancellationToken token)

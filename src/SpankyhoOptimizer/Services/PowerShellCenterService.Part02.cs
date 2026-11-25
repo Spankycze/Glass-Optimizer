@@ -118,6 +118,41 @@ $out -join [Environment]::NewLine
 
     private static async Task<IReadOnlyList<PowerShellModuleStatus>> LoadManagedModulesFreshAsync(CancellationToken token)
     {
+        var native = await Task.Run(() => TryGetNativeManagedModulesAsync(token), token).ConfigureAwait(false);
+        if (native != null)
+        {
+            Interlocked.Increment(ref _modulesNativeLoads);
+            return native;
+        }
+        return await LoadManagedModulesWithPwshAsync(token).ConfigureAwait(false);
+    }
+
+    private static async Task<IReadOnlyList<PowerShellModuleStatus>?> TryGetNativeManagedModulesAsync(CancellationToken token)
+    {
+        string exe = @"C:\Program Files\PowerShell\7\pwsh.exe";
+        if (!File.Exists(exe)) return null;
+        string? rawPaths = Environment.GetEnvironmentVariable("PSModulePath");
+        if (string.IsNullOrWhiteSpace(rawPaths)) return null;
+        string[] paths = rawPaths.Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(Environment.ExpandEnvironmentVariables)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (paths.Length == 0) return null;
+
+        string[] names = ["PSReadLine", "Microsoft.PowerShell.PSResourceGet", "PSScriptAnalyzer",
+            "Microsoft.WinGet.Client", "Terminal-Icons", "PSFzf", "posh-git"];
+        var list = new List<PowerShellModuleStatus>(names.Length);
+        foreach (string name in names)
+        {
+            (bool resolved, string version) = await TryReadModuleVersionAsync(name, paths, token).ConfigureAwait(false);
+            if (!resolved) return null;
+            bool installed = version != "Missing";
+            list.Add(new PowerShellModuleStatus(name, installed ? version : string.Empty, installed));
+        }
+        return list;
+    }
+
+    private static async Task<IReadOnlyList<PowerShellModuleStatus>> LoadManagedModulesWithPwshAsync(CancellationToken token)
+    {
         Interlocked.Increment(ref _modulesProcessLoads);
         const string script = """
 $names=@('PSReadLine','Microsoft.PowerShell.PSResourceGet','PSScriptAnalyzer','Microsoft.WinGet.Client','Terminal-Icons','PSFzf','posh-git')

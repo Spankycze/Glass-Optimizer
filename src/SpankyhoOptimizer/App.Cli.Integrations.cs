@@ -46,14 +46,17 @@ public sealed partial class App : Application
                     throw new InvalidOperationException("PowerShell status TTL cache missed.");
 
                 int modulesBefore = PowerShellCenterService.ModulesProcessLoadsForDiagnostics;
+                int modulesNativeBefore = PowerShellCenterService.ModulesNativeLoadsForDiagnostics;
                 var moduleCalls = Enumerable.Range(0, 4)
                     .Select(_ => PowerShellCenterService.GetManagedModulesAsync(cts.Token)).ToArray();
                 var moduleResults = await Task.WhenAll(moduleCalls);
-                if (PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore != 1 ||
+                if ((PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore) +
+                    (PowerShellCenterService.ModulesNativeLoadsForDiagnostics - modulesNativeBefore) != 1 ||
                     moduleResults.Any(x => x.Count < 5))
                     throw new InvalidOperationException("PowerShell module inventory single-flight smoke failed.");
                 _ = await PowerShellCenterService.GetManagedModulesAsync(cts.Token);
-                if (PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore != 1)
+                if (PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore +
+                    PowerShellCenterService.ModulesNativeLoadsForDiagnostics - modulesNativeBefore != 1)
                     throw new InvalidOperationException("PowerShell modules TTL cache missed.");
 
                 string temp = Path.Combine(Path.GetTempPath(), "SpankyHistory-" + Guid.NewGuid().ToString("N"));
