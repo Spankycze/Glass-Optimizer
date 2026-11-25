@@ -16,6 +16,9 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class NativeSystemProbeService
 {
+    private static readonly string[] WindowsUpdateServiceNames =
+        ["wuauserv", "bits", "cryptsvc", "usosvc"];
+
     private static Dictionary<uint, double?> ReadStorageTemperaturesFresh(int generation)
     {
         Interlocked.Increment(ref _storageTemperatureFreshLoadCount);
@@ -209,7 +212,7 @@ public static partial class NativeSystemProbeService
         long rebootMs = sw.ElapsedMilliseconds - pauseMs;
 
         IReadOnlyDictionary<string, string> serviceStates = ReadWindowsUpdateServiceStates();
-        string services = string.Join("; ", new[] { "wuauserv", "bits", "cryptsvc", "usosvc" }
+        string services = string.Join("; ", WindowsUpdateServiceNames
             .Select(name => ServiceState(name, serviceStates)));
         long servicesMs = sw.ElapsedMilliseconds - pauseMs - rebootMs;
 
@@ -240,6 +243,7 @@ public static partial class NativeSystemProbeService
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         IReadOnlyDictionary<string, ServiceControllerStatus>? snapshot =
+            RustNativeCore.TryGetServiceStatuses(WindowsUpdateServiceNames) ??
             RustNativeCore.TryGetServiceStatusSnapshot();
         if (snapshot is null)
             return result;

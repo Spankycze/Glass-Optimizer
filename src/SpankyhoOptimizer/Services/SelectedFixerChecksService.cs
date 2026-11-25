@@ -50,12 +50,15 @@ internal static class SelectedFixerChecksService
     private const string Bluetooth = "bluetooth";
     private const string Nvidia = "nvidia-control-panel";
     private const string Search = "windows-search";
+    private static readonly string[] ServiceNames =
+        ["GamingServices", "GamingServicesNet", "bthserv", "NVDisplay.ContainerLocalSystem", "WSearch"];
 
     internal static Task<IReadOnlyList<Result>> ScanAsync(CancellationToken token) =>
         Task.Run<IReadOnlyList<Result>>(() =>
         {
             token.ThrowIfCancellationRequested();
-            var serviceStatuses = RustNativeCore.TryGetServiceStatusSnapshot();
+            var serviceStatuses = RustNativeCore.TryGetServiceStatuses(ServiceNames) ??
+                RustNativeCore.TryGetServiceStatusSnapshot();
             var result = new List<Result>(4)
             {
                 CheckXbox(serviceStatuses),

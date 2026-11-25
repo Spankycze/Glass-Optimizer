@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.149.0
+
+- Cílené čtení několika stavů Windows služeb používá nový native export
+  `spanky_query_service_statuses_utf8`. NativeCore crate `13.65.0`, ABI
+  `0x000D6900`: jeden cached SCM manager, `OpenServiceW` + `QueryServiceStatus`,
+  přímé mapování stavů `1..7` a absent `0` pro chyby `1060` i `203`.
+- C# wrapper deduplikuje jména, striktně ověřuje UTF-8, počet a unikátnost řádků
+  a používá grow-only buffer hint. Jakýkoli neúplný verdikt vrací `-1`/`null`
+  a volající zachovává původní fallback na kompletní service snapshot.
+- Native-first cesty dostaly Update Center, AI fast-demand, Fan Platform Health,
+  Selected Fixer Checks, Self Diagnostics a System Repair Diagnostics. Kompletní
+  inventář AI Discovery zůstává na plném snapshotu; absence služby se už u cíleného
+  dotazu nezaměňuje s nečitelným stavem.
+- Probe nad `272` řádky měla `0` rozdílů. Ve 120 střídavých měřeních produkčního
+  wrapperu byl medián plného snapshotu `1,63 ms`, čtyř služeb `0,62 ms` a deseti
+  služeb `1,22 ms`; alokace `89 208 B`, `32 176 B` a `34 424 B`. Jde o tuto cestu
+  včetně reflection overhead, ne o celkovou rychlost aplikace.
+- Edge cases duplicate/empty/invalid/missing, AI parity (`6` řádků, `0` unreadable)
+  i Update Center parity prošly. Rust `186/186`, cargo check/Clippy, cílený rustfmt,
+  C# build, CoreTests `116/116`, QualityTests `43/43`, `--full-smoke` i
+  `--release-service-smoke` skončily úspěšně.
+- Plnící `build-test.ps1 -Full` se zastavil před testy na stávajícím environmentálním
+  limitu PowerShell profilu `506,7 ms > 300 ms`; samostatný `--full-smoke` měl exit `0`.
+- Žádné live zápisy služeb, UI, XAML, vzhled, hlas, power plán ani nastavení Windows se neměnily.
+
 ## 17.148.0
 
 - Windows Firewall se čte native-first přes typované `INetFwPolicy2` COM.

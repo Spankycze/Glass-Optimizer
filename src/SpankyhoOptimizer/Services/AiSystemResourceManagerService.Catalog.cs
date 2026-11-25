@@ -18,6 +18,15 @@ public sealed partial class AiSystemResourceManagerService
         GetFastServiceStatusSnapshot(IReadOnlyList<string>? managedServices,
             ISet<string>? unreadableNames = null)
     {
+        var requested = new List<string>(FastDemandServiceNames.Length + (managedServices?.Count ?? 0));
+        requested.AddRange(FastDemandServiceNames);
+        if (managedServices != null)
+            requested.AddRange(managedServices);
+        IReadOnlyDictionary<string, ServiceControllerStatus>? targeted =
+            RustNativeCore.TryGetServiceStatuses(requested);
+        if (targeted != null)
+            return targeted;
+
         var states = new Dictionary<string, ServiceControllerStatus>(
             StringComparer.OrdinalIgnoreCase);
         var nativeSnapshot = RustNativeCore.TryGetServiceStatusSnapshot();

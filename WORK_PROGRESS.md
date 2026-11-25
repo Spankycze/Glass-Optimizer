@@ -1,45 +1,48 @@
-## 17.149.0 - 25. 11. 2026, po vydání native-first Windows Firewall
+## 17.149.0 - 25. 11. 2026, cílené native čtení stavů služeb
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:45 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:12 +01:
   Source `17.149.0`, VerifiedRelease `17.148.0`, Installed `17.148.0.0`.
-- Content commit `a3db701`; release `17.148.0` je vydaná a nainstalovaná.
-  Source obsahuje jen automatický bump po strict gate, ne novou funkční dávku.
+- Předchozí release `17.148.0` je vydaná a nainstalovaná. Aktuální Source obsahuje
+  rozpracovanou SCM dávku a dosud není nové ověřené vydání.
 
-### Co bylo dokončeno
+### Hotová implementace
 
-- NativeCore crate `13.64.0`, ABI `0x000D6800`, nový modul `firewall.rs`:
-  typované `INetFwPolicy2` COM čte aktivní masku a všechny tři enabled stavy.
-- Firewall write zapisuje Domain/Private/Public native-first, ověřuje read-back
-  všech tří a při chybě ponechá `netsh`. Dynamické COM zůstává read fallback.
-- Cache TTL, persistent cache, UI a označení vysokého rizika jsou beze změny.
+- NativeCore crate `13.65.0`, ABI `0x000D6900`, export
+  `spanky_query_service_statuses_utf8`: packed UTF-16 jména, cached SCM manager,
+  `OpenServiceW` + `QueryServiceStatus`, stavy `1..7`, absent `0` pro `1060` i `203`.
+- C# wrapper deduplikuje názvy, striktně dekóduje a ověřuje kompletní odpověď;
+  grow-only buffer hint. `-1`/`null` znamená fallback na kompletní snapshot.
+- Native-first jsou Update Center, AI fast-demand, Fan Platform Health,
+  Selected Fixer Checks, Self Diagnostics a System Repair Diagnostics.
+  Kompletní AI Discovery inventory zůstává na plném snapshotu.
+- UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows beze změny.
 
-### Ověření a nasazení
+### Ověření
 
-- Release-service smoke: `0` rozdílů native/managed; `netsh` read-only potvrdil
-  všechny profily OFF. A/B 60 párů: medián `2,13 vs 2,17 ms`, alokace
-  `0 vs 776 B`; teplé čtení se nehlásí jako zrychlené.
-- Žádný live firewall write neproběhl. Rust `186/186`, C# build, smokes,
-  CoreTests `116/116` a QualityTests `43/43` prošly.
-- Strict gate `RELEASE_OK` za `134,70 s`, end-to-end `162,29 s`; readonly Core
-  `24/24`, Quality `43/43` a release smokes prošly. Installer SHA
-  `DDD7138FE4AE52ED608F8BCC4A02ECC368795F69EB30EBFA9F32C8B07422C6FC`.
-- Read-back: EXE/Core/RuntimeHost `17.148.0.0`, HKLM `17.148.0`, NativeCore SHA
-  `1AF481111EB9542D3F95F1C9CB88630C6500CD5C66DB04F630F92E11E5589DAE`,
-  runtime ABI `0x000D6800`; read `active=4 enabledMask=0`.
+- Debug ABI `0x000D6900`, parity nad `272` řádky, duplicate/empty/invalid/missing,
+  AI parity `6` řádků/`0` unreadable a Update Center parity prošly.
+- A/B wrapperu, 120 střídavých měření: full `1,63 ms`/`89 208 B`, čtyři služby
+  `0,62 ms`/`32 176 B`, deset služeb `1,22 ms`/`34 424 B`; jde o cestu včetně
+  reflection overhead, ne o celkovou rychlost aplikace.
+- Rust `186/186`, cargo check/Clippy, cílený rustfmt, C# build, CoreTests `116/116`,
+  QualityTests `43/43`, `--full-smoke` a `--release-service-smoke` prošly.
+- Plnící `build-test.ps1 -NoBuild -Full -ForceTests` se zastavil před testy na
+  PowerShell profilu `506,7 ms > 300 ms`; samostatný `--full-smoke` měl exit `0`.
+- Debug NativeCore SHA `7B72355A4B3A015C8A6C63E0D34B6EFD4AE7A087AF7E12DB0F4BD14A8DC6AD87`.
 
 ### Další krok
 
-1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
-2. Zachovat managed fallback a parity contract; ověřit stávajícím probe a cílenými
-   testy, pak scopovaný commit, strict release, instalace a read-back.
+1. Zkontrolovat whitespace a vytvořit scopovaný content commit.
+2. Spustit strict `build-release.ps1` pro `17.149.0`, ověřit `RELEASE_OK` a checkpoint.
+3. Nainstalovat SHA-ověřený oficiální Compact installer, provést read-back,
+   aktualizovat release záznam a zkontrolovat čistý pracovní strom.
 
 ### Neměnit
 
-- Čtyři AC `Never` v apply/read-back/UI i guard skriptu; živý power plán nedlábit.
-- Žádné živé změny firewallu, NIC, DNS, MTU, RSS, TCP, registry, driverů,
-  služeb ani browser profilů. Žádný RAM cleanup a žádné diagnostické UI.
-- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
+- Žádné živé změny služeb, firewallu, NIC, DNS, MTU, RSS, TCP, registry, driverů,
+  power plánu ani browser profilů; žádný RAM cleanup a žádné diagnostické UI.
+- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43; žádný test bloat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
   commitem. Před stage znovu zkontrolovat dirty sadu a `git diff --numstat`.

@@ -243,7 +243,8 @@ public static class SystemRepairDiagnosticsService
 
     private static RepairDiagnostic CheckServicePair(string area, string a, string b)
     {
-        var statuses = RustNativeCore.TryGetServiceStatusSnapshot();
+        var statuses = RustNativeCore.TryGetServiceStatuses(new[] { a, b }) ??
+            RustNativeCore.TryGetServiceStatusSnapshot();
         if (statuses is null || !statuses.TryGetValue(a, out ServiceControllerStatus statusA) ||
             !statuses.TryGetValue(b, out ServiceControllerStatus statusB))
             return new(area, "Unknown", false, "Stav služeb nelze ověřit přes NativeCore.");
@@ -561,7 +562,8 @@ public static class SystemRepairDiagnosticsService
     {
         // No write operations: validate the same registry/status providers as the
         // real repair action, on the existing MMCSS Windows service.
-        var statuses = RustNativeCore.TryGetServiceStatusSnapshot();
+        var statuses = RustNativeCore.TryGetServiceStatuses(new[] { "MMCSS" }) ??
+            RustNativeCore.TryGetServiceStatusSnapshot();
         if (statuses is null || !statuses.TryGetValue("MMCSS", out ServiceControllerStatus status))
             throw new InvalidOperationException("Native service status snapshot unavailable for MMCSS.");
         if (!RustNativeCore.TryQueryServiceStartType("MMCSS", out uint startType, out int error))

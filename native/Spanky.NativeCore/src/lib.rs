@@ -1402,7 +1402,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6800
+    0x000D6900
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3702,6 +3702,109 @@ unsafe fn scm_open_service(
         scm_connect_forget(manager);
     }
     Err(SCM_HANDLE_REJECTED)
+}
+
+unsafe fn query_scm_statuses_utf8(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, QueryServiceStatus, SERVICE_QUERY_STATUS, SERVICE_STATUS,
+    };
+
+    const SERVICE_ABSENT: i32 = 1060;
+    const SERVICE_NOT_FOUND: i32 = 203;
+    const MAX_SERVICES: i32 = 256;
+    const MAX_NAME_UNITS: usize = 256;
+    const MAX_LIST_UNITS: usize = 1024 * 1024;
+
+    if list.is_null() || units < 0 || !(0..=MAX_SERVICES).contains(&count) {
+        return -1;
+    }
+    let units = units as usize;
+    if units > MAX_LIST_UNITS {
+        return -1;
+    }
+    // SAFETY: the caller exposes `units` readable UTF-16 units for this call.
+    let wide = unsafe { std::slice::from_raw_parts(list, units) };
+    let mut offset = 0usize;
+    let mut text = String::with_capacity(units.saturating_mul(2));
+    for _ in 0..count {
+        let Some(name_units) = wide
+            .get(offset..)
+            .and_then(|remaining| remaining.iter().position(|unit| *unit == 0))
+        else {
+            return -1;
+        };
+        if name_units == 0 || name_units > MAX_NAME_UNITS {
+            return -1;
+        }
+        let name_ptr = wide[offset..].as_ptr();
+        let name = match String::from_utf16(&wide[offset..offset + name_units]) {
+            Ok(name) => name,
+            Err(_) => return -1,
+        };
+        offset += name_units + 1;
+
+        // SAFETY: `name_ptr` is NUL-terminated UTF-16 and `scm_open_service`
+        // returns an owned handle which is closed after the status query.
+        let state = match unsafe { scm_open_service(name_ptr, SERVICE_QUERY_STATUS) } {
+            Ok(service) => {
+                let mut status = SERVICE_STATUS::default();
+                // SAFETY: `service` is live and `status` is writable for this call.
+                let result = unsafe { QueryServiceStatus(service, &mut status) };
+                // SAFETY: `service` is the owned handle returned above.
+                let _ = unsafe { CloseServiceHandle(service) };
+                let Ok(()) = result else {
+                    return -1;
+                };
+                status.dwCurrentState.0
+            }
+            Err(code) if code == SERVICE_ABSENT || code == SERVICE_NOT_FOUND => 0,
+            Err(_) => return -1,
+        };
+        if state > 7 {
+            return -1;
+        }
+        text.push_str(&name);
+        text.push('\t');
+        text.push_str(&state.to_string());
+        text.push('\n');
+    }
+    if offset != units {
+        return -1;
+    }
+    write_text(&text, buffer, capacity)
+}
+
+/// Queries only the named services through one cached SCM connection.
+///
+/// `list` holds `count` NUL-terminated UTF-16 names packed into `units` units.
+/// The UTF-8 payload contains one `name\tstate\n` row per requested service;
+/// state `0` means the service is absent and `1..7` match
+/// `ServiceControllerStatus`. `-1` means no complete verdict, while another
+/// negative value is the exact required buffer size including its terminator.
+///
+/// # Safety
+/// `list` must expose `units` readable UTF-16 units forming `count`
+/// NUL-terminated names. `buffer` must be null for a size query or point to
+/// `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_query_service_statuses_utf8(
+    list: *const u16,
+    units: i32,
+    count: i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        // SAFETY: the caller satisfies the pointer and buffer contract above.
+        unsafe { query_scm_statuses_utf8(list, units, count, buffer, capacity) }
+    })
+    .unwrap_or(-1)
 }
 
 unsafe fn scm_query_service_config(name: *const u16) -> Result<(u32, u32), i32> {

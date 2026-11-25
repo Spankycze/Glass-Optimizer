@@ -17,6 +17,7 @@ public static class FanPlatformHealthService
     public static FanPlatformHealth Read()
     {
         IReadOnlyDictionary<string, ServiceControllerStatus>? services =
+            RustNativeCore.TryGetServiceStatuses(new[] { "LConnectService", "LConnectServiceWatcher" }) ??
             RustNativeCore.TryGetServiceStatusSnapshot();
         IReadOnlyDictionary<string, ServiceControllerStatus>? drivers =
             RustNativeCore.TryGetDriverStatusSnapshot();

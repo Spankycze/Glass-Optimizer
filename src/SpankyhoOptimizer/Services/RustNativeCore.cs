@@ -18,6 +18,7 @@ public static partial class RustNativeCore
 {
     private const uint RuntimePolicyAbi = 0x000D1900;
     private const uint FirewallAbi = 0x000D6800;
+    private const uint ServiceStatusBatchAbi = 0x000D6900;
     private const uint ServiceCatalogAbi = 0x000D6700;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
@@ -481,6 +482,9 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_pnp_coverage_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_service_status_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_query_service_statuses_utf8(
+        nint list, int units, int count, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_service_dependents_status_utf8(
         [MarshalAs(UnmanagedType.LPWStr)] string serviceName, nint buffer, nuint capacity);
@@ -3940,6 +3944,7 @@ public static partial class RustNativeCore
     // its guess remembers the exact size instead of probing for it.
     private static int _powerSchemeSnapshotHint = 4 * 1024;
     private static int _serviceStatusSnapshotHint = 64 * 1024;
+    private static int _serviceStatusQueryHint = 1024;
     private static int _driverStatusSnapshotHint = 32 * 1024;
     private static int _fixedVolumeSnapshotHint = 4 * 1024;
     private static int _fixedVolumeMetadataHint = 4 * 1024;
@@ -4318,6 +4323,74 @@ public static partial class RustNativeCore
         for (int i = pidStart; i < pidStart + 4; i++)
             if (!Uri.IsHexDigit(instanceId[i])) return false;
         return true;
+    }
+
+    internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetServiceStatuses(
+        IReadOnlyList<string> names)
+    {
+        if (!IsAvailable || Version < ServiceStatusBatchAbi || names == null) return null;
+        string[] requested = names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (requested.Length == 0)
+            return new Dictionary<string, ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase);
+        if (requested.Length > 256) return null;
+
+        int units = 0;
+        foreach (string name in requested)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 256 ||
+                name.IndexOfAny(['\0', '\r', '\n', '\t']) >= 0)
+                return null;
+            units += name.Length + 1;
+        }
+        if (units > 1024 * 1024) return null;
+
+        var packed = new char[units];
+        int offset = 0;
+        foreach (string name in requested)
+        {
+            name.CopyTo(0, packed, offset, name.Length);
+            offset += name.Length + 1;
+        }
+
+        GCHandle listHandle = GCHandle.Alloc(packed, GCHandleType.Pinned);
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_query_service_statuses_utf8(
+                        listHandle.AddrOfPinnedObject(), units, requested.Length, buffer, capacity),
+                    ref _serviceStatusQueryHint, 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (text.Length == 0 || !text.EndsWith('\n')) return null;
+            var remaining = new HashSet<string>(requested, StringComparer.OrdinalIgnoreCase);
+            var result = new Dictionary<string, ServiceControllerStatus>(
+                requested.Length, StringComparer.OrdinalIgnoreCase);
+            string[] lines = text.Split('\n');
+            for (int index = 0; index < lines.Length; index++)
+            {
+                string line = lines[index];
+                if (line.Length == 0)
+                {
+                    if (index != lines.Length - 1) return null;
+                    continue;
+                }
+                int separator = line.LastIndexOf('\t');
+                if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) ||
+                    state > 7 || line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0)
+                    return null;
+                string name = line[..separator];
+                if (!remaining.Remove(name)) return null;
+                if (state != 0)
+                    result.Add(name, (ServiceControllerStatus)state);
+            }
+            return remaining.Count == 0 ? result : null;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (Exception) { return null; }
+        finally { listHandle.Free(); }
     }
 
     internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetServiceStatusSnapshot()

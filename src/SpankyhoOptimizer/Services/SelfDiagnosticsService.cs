@@ -25,11 +25,13 @@ public static class SelfDiagnosticsService
         items.Add(new("Windows App Runtime", File.Exists(winAppRuntime), File.Exists(winAppRuntime) ? "Runtime inicializován" : "Microsoft.WindowsAppRuntime.dll chybí"));
 
         token.ThrowIfCancellationRequested();
+        string[] serviceNames = ["Schedule", "Winmgmt", "RpcSs"];
         IReadOnlyDictionary<string, ServiceControllerStatus>? services =
+            RustNativeCore.TryGetServiceStatuses(serviceNames) ??
             RustNativeCore.TryGetServiceStatusSnapshot();
-        items.Add(CheckService(services, "Schedule", "Task Scheduler"));
-        items.Add(CheckService(services, "Winmgmt", "WMI"));
-        items.Add(CheckService(services, "RpcSs", "RPC"));
+        items.Add(CheckService(services, serviceNames[0], "Task Scheduler"));
+        items.Add(CheckService(services, serviceNames[1], "WMI"));
+        items.Add(CheckService(services, serviceNames[2], "RPC"));
         // Core diagnostics use native Windows and .NET providers. PowerShell is
         // optional and is checked by the PowerShell Center when explicitly used.
         bool nvidia = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "nvapi64.dll"));
