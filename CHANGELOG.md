@@ -1,5 +1,20 @@
 # Changelog
 
+## 17.153.0
+
+- Inventář sedmi PowerShell modulů už při standardní instalaci PowerShell 7
+  nezpouští `pwsh.exe`. Stejná ověřená filesystemová logika jako u statusu čte
+  `PSModulePath`, versionované adresáře a neversionované `.psd1` manifesty.
+- Při chybějícím standardním PowerShellu, neznámé podobě manifestu nebo
+  nestandardním prostředí zůstává původní procesní fallback. Single-flight,
+  45s TTL cache, pořadí modulů a prázdné verze u nenainstalovaných modulů se nemění.
+- A/B probe měla `0` rozdílů u všech sedmi modulů. V tomto prostředí byl medián
+  `3,11 ms` oproti `518,19 ms` u `pwsh` fallbacku a p90 `12,00 ms` oproti
+  `526,04 ms`; alokace klesly `58 384 → 43 736 B`. Jde o měření této cesty,
+  ne o celkovou rychlost aplikace.
+- Build, CoreTests `116/116` a QualityTests `43/43` prošly. Žádné Rust zdrojové
+  soubory, ABI, UI, XAML, vzhled, hlas, čtyři AC `Never` ani nastavení Windows se neměnily.
+
 ## 17.152.0
 
 - `TaskExecutableMissing` čte první `<Command>` z task XML novým native exportem
