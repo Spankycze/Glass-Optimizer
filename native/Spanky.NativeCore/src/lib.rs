@@ -1364,7 +1364,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6000
+    0x000D6100
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3627,6 +3627,44 @@ unsafe fn scm_open_service(
     Err(SCM_HANDLE_REJECTED)
 }
 
+unsafe fn scm_query_service_config(name: *const u16) -> Result<(u32, u32), i32> {
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, QueryServiceConfigW, SERVICE_QUERY_CONFIG,
+    };
+
+    let service = scm_open_service(name, SERVICE_QUERY_CONFIG)?;
+    let mut needed = 0u32;
+    let first = QueryServiceConfigW(service, None, 0, &mut needed);
+    let min_size = std::mem::size_of::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>();
+    let capacity = (needed as usize).max(min_size);
+    let mut storage = vec![0usize; capacity.div_ceil(std::mem::size_of::<usize>())];
+    let bytes = storage.len() * std::mem::size_of::<usize>();
+    let result = if bytes <= u32::MAX as usize && (first.is_err() || needed as usize >= min_size) {
+        QueryServiceConfigW(
+            service,
+            Some(
+                storage
+                    .as_mut_ptr()
+                    .cast::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>(),
+            ),
+            bytes as u32,
+            &mut needed,
+        )
+    } else {
+        Err(windows::core::Error::from_thread())
+    };
+    let config = result
+        .map(|_| unsafe {
+            let config = &*(storage
+                .as_ptr()
+                .cast::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>());
+            (config.dwServiceType.0, config.dwStartType.0)
+        })
+        .map_err(service_error_code);
+    let _ = CloseServiceHandle(service);
+    config
+}
+
 /// Queries the Windows Service Control Manager for a service start type.
 ///
 /// # Safety
@@ -3646,61 +3684,57 @@ pub unsafe extern "C" fn spanky_query_service_start_type(
         }
         return 0;
     }
-    let service =
-        match scm_open_service(name, windows::Win32::System::Services::SERVICE_QUERY_CONFIG) {
-            Ok(handle) => handle,
-            Err(e) => {
-                if !error.is_null() {
-                    *error = e;
-                }
-                return 0;
+    match scm_query_service_config(name) {
+        Ok((_, value)) => {
+            *start_type = value;
+            if !error.is_null() {
+                *error = 0;
             }
-        };
-    let mut needed = 0u32;
-    let first =
-        windows::Win32::System::Services::QueryServiceConfigW(service, None, 0, &mut needed);
-    let min_size = std::mem::size_of::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>();
-    let capacity = (needed as usize).max(min_size);
-    let mut storage = vec![0usize; capacity.div_ceil(std::mem::size_of::<usize>())];
-    let bytes = storage.len() * std::mem::size_of::<usize>();
-    let result = if bytes <= u32::MAX as usize && (first.is_err() || needed as usize >= min_size) {
-        windows::Win32::System::Services::QueryServiceConfigW(
-            service,
-            Some(
-                storage
-                    .as_mut_ptr()
-                    .cast::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>(),
-            ),
-            bytes as u32,
-            &mut needed,
-        )
-    } else {
-        Err(windows::core::Error::from_thread())
-    };
-    let service_start_type = if result.is_ok() {
-        Some(unsafe {
-            (*(storage
-                .as_ptr()
-                .cast::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>()))
-            .dwStartType
-            .0
-        })
-    } else {
-        None
-    };
-    let query_error = result.err().map(service_error_code).unwrap_or(13);
-    let _ = windows::Win32::System::Services::CloseServiceHandle(service);
-    if let Some(value) = service_start_type {
-        *start_type = value;
-        if !error.is_null() {
-            *error = 0;
+            1
         }
-        1
-    } else {
-        if !error.is_null() {
-            *error = query_error;
+        Err(code) => {
+            if !error.is_null() {
+                *error = code;
+            }
+            0
         }
-        0
+    }
+}
+
+/// Queries one live service or driver configuration without enumerating SCM.
+///
+/// # Safety
+/// `name` must be a valid NUL-terminated UTF-16 service name. `service_type`
+/// and `start_type` must point to writable aligned `u32` storage. If non-null,
+/// `error` must point to writable aligned `i32` storage.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_query_service_config(
+    name: *const u16,
+    service_type: *mut u32,
+    start_type: *mut u32,
+    error: *mut i32,
+) -> i32 {
+    if name.is_null() || service_type.is_null() || start_type.is_null() {
+        if !error.is_null() {
+            *error = 87;
+        }
+        return 0;
+    }
+    match scm_query_service_config(name) {
+        Ok((kind, start)) => {
+            *service_type = kind;
+            *start_type = start;
+            if !error.is_null() {
+                *error = 0;
+            }
+            1
+        }
+        Err(code) => {
+            if !error.is_null() {
+                *error = code;
+            }
+            0
+        }
     }
 }
 
@@ -4169,143 +4203,6 @@ unsafe fn read_scm_status_snapshot_utf8(
     output.len() as isize
 }
 
-unsafe fn read_scm_config_snapshot_utf8(buffer: *mut u8, capacity: usize) -> isize {
-    use windows::core::PCWSTR;
-    use windows::Win32::System::Services::{
-        CloseServiceHandle, EnumServicesStatusExW, OpenSCManagerW, OpenServiceW,
-        QueryServiceConfigW, ENUM_SERVICE_STATUS_PROCESSW, ENUM_SERVICE_TYPE, SC_ENUM_PROCESS_INFO,
-        SC_MANAGER_CONNECT, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_QUERY_CONFIG, SERVICE_STATE_ALL,
-    };
-
-    let manager = match OpenSCManagerW(
-        None,
-        None,
-        SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE,
-    ) {
-        Ok(handle) => handle,
-        Err(_) => return -1,
-    };
-    let result = (|| {
-        let mut needed = 0u32;
-        let mut returned = 0u32;
-        let probe = EnumServicesStatusExW(
-            manager,
-            SC_ENUM_PROCESS_INFO,
-            ENUM_SERVICE_TYPE(0x30),
-            SERVICE_STATE_ALL,
-            None,
-            &mut needed,
-            &mut returned,
-            None,
-            PCWSTR::null(),
-        );
-        if probe.is_ok() || needed == 0 || needed > 16 * 1024 * 1024 {
-            return None;
-        }
-        let mut bytes = vec![0u8; needed as usize];
-        let mut actual = 0u32;
-        if EnumServicesStatusExW(
-            manager,
-            SC_ENUM_PROCESS_INFO,
-            ENUM_SERVICE_TYPE(0x30),
-            SERVICE_STATE_ALL,
-            Some(&mut bytes),
-            &mut actual,
-            &mut returned,
-            None,
-            PCWSTR::null(),
-        )
-        .is_err()
-        {
-            return None;
-        }
-        let item_size = std::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>();
-        let array_bytes = (returned as usize).checked_mul(item_size)?;
-        if array_bytes > bytes.len() || (actual != 0 && actual as usize > bytes.len()) {
-            return None;
-        }
-        let base = bytes.as_ptr() as usize;
-        let end = base.checked_add(bytes.len())?;
-        let mut output = String::with_capacity(returned as usize * 48);
-        for index in 0..returned as usize {
-            let item = std::ptr::read_unaligned(
-                bytes
-                    .as_ptr()
-                    .add(index * item_size)
-                    .cast::<ENUM_SERVICE_STATUS_PROCESSW>(),
-            );
-            let name_ptr = item.lpServiceName.0 as usize;
-            if name_ptr < base || name_ptr >= end || !(name_ptr - base).is_multiple_of(2) {
-                return None;
-            }
-            let max_units = ((end - name_ptr) / 2).min(256);
-            let mut len = 0usize;
-            while len < max_units && *item.lpServiceName.0.add(len) != 0 {
-                len += 1;
-            }
-            if len == 0 || len == max_units {
-                return None;
-            }
-            let name =
-                String::from_utf16_lossy(std::slice::from_raw_parts(item.lpServiceName.0, len));
-            if name.contains(['\t', '\r', '\n']) {
-                return None;
-            }
-            let service =
-                match OpenServiceW(manager, PCWSTR(item.lpServiceName.0), SERVICE_QUERY_CONFIG) {
-                    Ok(handle) => handle,
-                    Err(_) => return None,
-                };
-            let mut config_needed = 0u32;
-            let _ = QueryServiceConfigW(service, None, 0, &mut config_needed);
-            let min_size =
-                std::mem::size_of::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>();
-            let word_capacity = (config_needed as usize)
-                .max(min_size)
-                .div_ceil(std::mem::size_of::<usize>());
-            let mut config_storage = vec![0usize; word_capacity];
-            let config_bytes = config_storage.len() * std::mem::size_of::<usize>();
-            let config_result = QueryServiceConfigW(
-                service,
-                Some(config_storage.as_mut_ptr().cast()),
-                config_bytes as u32,
-                &mut config_needed,
-            );
-            let start_type = if config_result.is_ok() {
-                (*config_storage
-                    .as_ptr()
-                    .cast::<windows::Win32::System::Services::QUERY_SERVICE_CONFIGW>())
-                .dwStartType
-                .0
-            } else {
-                let _ = CloseServiceHandle(service);
-                return None;
-            };
-            let _ = CloseServiceHandle(service);
-            output.push_str(&name);
-            output.push('\t');
-            output.push_str(&item.ServiceStatusProcess.dwServiceType.0.to_string());
-            output.push('\t');
-            output.push_str(&start_type.to_string());
-            output.push('\t');
-            output.push_str(&item.ServiceStatusProcess.dwCurrentState.0.to_string());
-            output.push('\n');
-        }
-        Some(output)
-    })();
-    let _ = CloseServiceHandle(manager);
-    let Some(output) = result else {
-        return -1;
-    };
-    let required = output.len().saturating_add(1);
-    if buffer.is_null() || capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(output.as_ptr(), buffer, output.len());
-    *buffer.add(output.len()) = 0;
-    output.len() as isize
-}
-
 unsafe fn read_service_dependents_status_utf8(
     service_name: *const u16,
     buffer: *mut u8,
@@ -4447,20 +4344,6 @@ unsafe fn read_service_dependents_status_utf8(
     std::ptr::copy_nonoverlapping(output.as_ptr(), buffer, output.len());
     *buffer.add(output.len()) = 0;
     output.len() as isize
-}
-
-#[no_mangle]
-/// Returns `name\tservice_type\tstart_type\tcurrent_state\n` records for Win32 services.
-/// A null buffer with zero capacity returns the required positive size as a negative value.
-/// Invalid arguments or an unavailable snapshot return `-1`.
-///
-/// # Safety
-/// If `buffer` is non-null, it must point to writable storage of at least `capacity` bytes.
-pub unsafe extern "C" fn spanky_get_service_config_snapshot_utf8(
-    buffer: *mut u8,
-    capacity: usize,
-) -> isize {
-    read_scm_config_snapshot_utf8(buffer, capacity)
 }
 
 #[no_mangle]

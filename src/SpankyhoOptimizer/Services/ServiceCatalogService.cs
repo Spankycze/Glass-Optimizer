@@ -26,19 +26,21 @@ public sealed class ServiceCatalogService
     internal static Dictionary<string, int> ReadRecommendedStartTypes()
     {
         var found = new Dictionary<string, int>(RecommendedTargetNames.Length, StringComparer.OrdinalIgnoreCase);
-        var snapshot = RustNativeCore.TryGetServiceConfigSnapshot();
-        if (snapshot == null) return found;
         foreach (string name in RecommendedTargetNames)
         {
-            if (snapshot.TryGetValue(name, out var service) &&
-                ((service.Type & 0x10) != 0 || (service.Type & 0x20) != 0))
-                found[name] = checked((int)service.StartType);
+            if (!RustNativeCore.TryQueryServiceConfig(name, out uint type, out uint startType, out int error))
+            {
+                if (error == 1060) continue;
+                return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            }
+            if ((type & 0x10) != 0 || (type & 0x20) != 0)
+                found[name] = checked((int)startType);
         }
         return found;
     }
 
-    // Same-process A/B against the still-supported full catalog provider.
-    // Both paths only READ the Windows Services registry tree.
+    // Same-process A/B against the full registry catalog. Both paths only read
+    // live service configuration; neither changes a service or writes settings.
     internal static async Task RunRecommendedStartModesSmokeAsync()
     {
         const int runs = 5;

@@ -358,6 +358,10 @@ public static partial class RustNativeCore
     private static extern int spanky_query_service_start_type(string name, out uint startType, out int error);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_query_service_config(
+        string name, out uint serviceType, out uint startType, out int error);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_set_intel_bluetooth_device_state(string instanceId, uint enable);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -476,8 +480,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_service_dependents_status_utf8(
         [MarshalAs(UnmanagedType.LPWStr)] string serviceName, nint buffer, nuint capacity);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_get_service_config_snapshot_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_driver_status_snapshot_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -4103,7 +4105,6 @@ public static partial class RustNativeCore
     // its guess remembers the exact size instead of probing for it.
     private static int _powerSchemeSnapshotHint = 4 * 1024;
     private static int _serviceStatusSnapshotHint = 64 * 1024;
-    private static int _serviceConfigSnapshotHint = 64 * 1024;
     private static int _driverStatusSnapshotHint = 32 * 1024;
     private static int _fixedVolumeSnapshotHint = 4 * 1024;
     private static int _fixedVolumeMetadataHint = 4 * 1024;
@@ -4443,6 +4444,16 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
+    internal static bool TryQueryServiceConfig(string name, out uint serviceType, out uint startType, out int error)
+    {
+        serviceType = 0; startType = 0; error = 0;
+        if (!IsAvailable) return false;
+        try { return spanky_query_service_config(name, out serviceType, out startType, out error) != 0; }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
     internal static bool TrySetIntelBluetoothDeviceState(string instanceId, bool enable, out int error)
     {
         error = 0;
@@ -4538,36 +4549,6 @@ public static partial class RustNativeCore
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
         catch (DecoderFallbackException) { return null; }
-        catch (OverflowException) { return null; }
-    }
-
-    internal static IReadOnlyDictionary<string, (uint Type, uint StartType)>? TryGetServiceConfigSnapshot()
-    {
-        if (!IsAvailable) return null;
-        try
-        {
-            if (!TryReadUtf8Snapshot(spanky_get_service_config_snapshot_utf8,
-                    ref _serviceConfigSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
-                return null;
-            {
-                var result = new Dictionary<string, (uint Type, uint StartType)>(StringComparer.OrdinalIgnoreCase);
-                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    string[] fields = line.Split('\t');
-                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        fields.Any(static field => field.IndexOfAny(['\r', '\n']) >= 0) ||
-                        !uint.TryParse(fields[1], out uint type) ||
-                        !uint.TryParse(fields[2], out uint startType) ||
-                        !uint.TryParse(fields[3], out uint state) || state is < 1 or > 7 ||
-                        !result.TryAdd(fields[0], (type, startType)))
-                        return null;
-                }
-                return result.Count == 0 ? null : result;
-            }
-        }
-        catch (EntryPointNotFoundException) { return null; }
-        catch (DllNotFoundException) { _available = false; return null; }
-        catch (BadImageFormatException) { _available = false; return null; }
         catch (OverflowException) { return null; }
     }
 

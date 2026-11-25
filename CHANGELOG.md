@@ -1,5 +1,18 @@
 # Changelog
 
+## 17.139.0
+
+- Panel stavu čtyř doporučených služeb čte nyní jejich konfiguraci přímo z
+  Windows SCM v Rust NativeCore za ABI `0x000D6100`, crate `13.57.0`. Dosavadní
+  „cílené“ čtení ve skutečnosti enumerovalo všechny služby i ovladače a pro každý
+  provedlo dva config dotazy; tento nepotřebný full snapshot byl odstraněn.
+- Stejné živé dotazy zachovávají service type, start type i fail-closed chování
+  při nedostupné konfiguraci. UI, XAML, vzhled, power plán a nastavení Windows se
+  neměnily; žádné služby se nezapínají, nevypínají ani jinak nemění.
+- Čtyři samostatné A/B smokes potvrdily shodu s plným katalogem. Cílené čtení
+  kleslo z předchozích 64,8–97,4 ms na 0,95–1,30 ms a alokace z 736 328 B na
+  18 400 B. Pevné CoreTests 116/116, QualityTests 43/43 a cílené Rust testy prošly.
+
 ## 17.138.0
 
 - Redukce adaptive process load je nyní v Rust NativeCore
