@@ -2,36 +2,35 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 02:22 +01:
-  Source `17.136.0`, VerifiedRelease `17.135.0`, Installed `17.135.0.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 03:41 +01:
+  Source `17.137.0`, VerifiedRelease `17.136.0`, Installed `17.136.0.0`.
   Jsou to tři různé skutečnosti; instalovanou verzi nikdy neodvozovat ze zdroje.
 - Ověřený Compact na desktopu má SHA
-  `6DAA252C69487C193BCE18C7432917B4CFB1E0BC0BBA3932925FCF285C559B8C`.
-- Dávka 133 je uzavřená content commitem `6d15acc`, strict release
-  `outcome=OK` pro `17.135.0` a instalací `--silent-install` přes UAC, exit `0`.
+  `6D851F1A517F87622C764B6A40D99D873F889B9FD06546D79A274F411EF5CBD9`.
+- Dávka 134 je uzavřená content commitem `19d1d92`, strict release
+  `outcome=OK` pro `17.136.0` a instalací `--silent-install` přes UAC, exit `0`.
 
 ## Co je hotovo
 
-- `IsSampleGapResetRequired`, `RecoveryAllowsExperiment` a
-  `RecoveryRemainingSeconds` jsou v `ai_smoothness.rs` za ABI `0x000D5D00`,
-  crate `13.53.0`. Tři scalar exporty nemají pointery ani `unsafe`; FFI používá
-  `catch_unwind` a neplatný raw výsledek vrací `-1` do managed fallbacku.
-- Rust zachovává tři poklidové vzorky, `DateTime.MinValue` sentinel, budoucnost,
-  `TimeSpan` hranice, `Math.Ceiling` i saturaci kladného konečného přetečení
-  `double -> int` na `int.MaxValue`. Sampling, PDH, JSON, texty, XAML a vzhled
-  zůstávají beze změny.
-- Probe: 77 138 pressure scénářů / 462 834 porovnání a 21 772 recovery
-  scénářů / 174 150 porovnání, celkem 636 984 bez rozdílů. Zahrnuto je
-  27 138 hraničních vstupů, 10 raw guardů a tři fallback cesty; stejný výsledek
-  potvrdila i nainstalovaná DLL.
-- `rustfmt`, check/Clippy/native build, Debug build, CoreTests 116/116 a
-  QualityTests 43/43 prošly. Strict release trval `118,21 s`.
-- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.135.0.0`, HKLM `17.135.0`.
-  EXE SHA `CB7D5C92D99ACAE0CC715961CD964671F09CE017DBC2F428D0F8263A0EDAB678`;
-  RuntimeHost `9709D513C2DF926037ADE76F8BFF383DEFBEE968845D3D30864A4B69DB047FDA`;
-  Core `E39D3BF11412A5ED36AD5BEDA1AF68FD775138B3702853C4B2F2EEA6874CCECF`.
+- Historie CPU procesů je v `process_cpu_history.rs` za ABI `0x000D5E00`,
+  crate `13.54.0`. Native snapshot ji připravuje během stejného enumeration
+  průchodu; explicitní handle, dvoufázový prepare/commit a retained maska
+  zachovávají jen skutečně zpracované řádky. Starší ABI používá managed slovník.
+- Rust drží `.NET OrdinalIgnoreCase` jména, duplicate PID, nečitelné CPU,
+  clamp na `long.MaxValue`, null/alignment guardy a `catch_unwind`. Při zrušení,
+  stale generation nebo chybné délce masky se historie fail-closed nemění.
+- Původní probe porovnala 26 364 scalar scénářů a 2 592 řádků živých snapshotů
+  bez rozdílů. Nasazená probe potvrdila ABI `0x000D5E00`, `diffs=0` a 2 620
+  porovnání historie. Alokace klesly přibližně o 80 %; čas je v rozsahu šumu,
+  takže se netvrdí zrychlení.
+- `rustfmt`, check/Clippy, 4 cílené Rust testy, native build, Debug build,
+  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release má `outcome=OK`.
+- Nasazené EXE/RuntimeHost/Core mají FileVersion `17.136.0.0`, HKLM `17.136.0`.
+  EXE SHA `79B514B75415EB1ECCDE4353027661030943F43E289026AAEC4F55F59027853C`;
+  RuntimeHost `026487E1397F24175F0FD977B751CAD2E2F826E8682667D2A4E81412DE55DEC2`;
+  Core `5499F409262C15178602B9050A05438A336DF1365F370648A90A0E1204AF891A`.
   NativeCore má 854 528 B, SHA
-  `165FC9FE0C4BD75E6E6E537EEDCF535A556ABF0E910D124B6721C8C881B1F576`.
+  `31B8C0B5A573E76D8F1BE1EE7C97BCDB8F99F601BFEEB5249391752FE4DF2BA7`.
 
 ## Další krok
 

@@ -1,42 +1,42 @@
-## 17.136.0 - 25. 11. 2026, Dávka 133 uzavřená: AI smoothness recovery nativně
+## 17.137.0 - 25. 11. 2026, Dávka 134 vydána a nasazena: historie CPU procesů nativně
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 02:22 +01:
-  Source `17.136.0`, VerifiedRelease `17.135.0`, Installed `17.135.0.0`.
-- Content commit dávky je `6d15acc`; strict release má checkpoint
-  `outcome=OK`, `builtVersion=17.135.0`, `sourceVersion=17.136.0`.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 03:41 +01:
+  Source `17.137.0`, VerifiedRelease `17.136.0`, Installed `17.136.0.0`.
+- Content commit dávky je `19d1d92`; strict release má checkpoint
+  `outcome=OK`, `builtVersion=17.136.0`, `sourceVersion=17.137.0`.
 - Ověřený Compact má SHA
-  `6DAA252C69487C193BCE18C7432917B4CFB1E0BC0BBA3932925FCF285C559B8C`.
+  `6D851F1A517F87622C764B6A40D99D873F889B9FD06546D79A274F411EF5CBD9`.
 
 ### Co bylo dokončeno
 
-- `IsSampleGapResetRequired`, `RecoveryAllowsExperiment` a
-  `RecoveryRemainingSeconds` delegují do `AiSmoothnessRecoveryPolicy`.
-  Rust modul `ai_smoothness.rs` používá ABI `0x000D5D00`, crate `13.53.0`,
-  tři scalar exporty bez pointerů a `unsafe`; FFI je chráněn `catch_unwind`.
-- Zachována přesná ticks aritmetika, tři poklidové vzorky, `DateTime.MinValue`
-  sentinel, budoucnost, `TimeSpan` hranice, `Math.Ceiling` a saturace kladného
-  konečného přetečení `double -> int` na `int.MaxValue`. Neplatné raw výpočty
-  vrací `-1`; C# přepne na původní managed rozhodnutí.
-- Sampling, PDH, recovery state transitions, JSON, české texty, XAML a vzhled
-  zůstávají beze změny.
-- Differential probe: 77 138 pressure scénářů / 462 834 porovnání a 21 772
-  recovery scénářů / 174 150 porovnání, celkem 636 984 bez rozdílů.
-- `rustfmt`, `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings`,
-  native build, Debug build, CoreTests 116/116 a QualityTests 43/43 prošly.
+- Historie CPU procesů se připravuje během stejného native process snapshot
+  průchodu za ABI `0x000D5E00`, crate `13.54.0`. Explicitní opaque handle,
+  dvoufázový prepare/commit a retained maska zachovávají jen řádky, které
+  aplikace skutečně zpracovala; starší ABI používá původní managed slovník.
+- Rust zachovává PID reuse ochranu přes jméno s `.NET OrdinalIgnoreCase`,
+  pořadí duplicate PID, nečitelné CPU řádky, clamp na `long.MaxValue` i
+  fail-closed chování při zrušení, stale generation nebo chybné délce masky.
+  FFI má null/alignment guardy a `catch_unwind`; UI, XAML a vzhled se neměnily.
+- Původní probe: 26 364 scalar scenarios a 2 592 řádků živých snapshotů bez
+  rozdílů. Nasazená probe potvrdila ABI `0x000D5E00`, `diffs=0` a 2 620
+  porovnáních historie. Při 100 průchodech nad 340 procesy klesly alokace
+  z 21 512 840 B na 4 342 440 B (přibližně 80 %); čas 1 577,946 ms proti
+  1 568,243 ms je v rozsahu šumu, takže se netvrdí zrychlení.
+- `rustfmt`, check/Clippy, 4 cílené Rust testy, native build, Debug build,
+  CoreTests 116/116 a QualityTests 43/43 prošly. Strict release má ověřený
+  `outcome=OK`; finální exit instalace je `0`.
 
 ### Nasazení
 
-- Strict release `17.135.0` prošel za `118,21 s`; Compact nainstalován
-  `--silent-install` přes UAC, exit `0`.
-- EXE, RuntimeHost i Core mají FileVersion `17.135.0.0`; HKLM hlásí `17.135.0`.
-- EXE SHA `CB7D5C92D99ACAE0CC715961CD964671F09CE017DBC2F428D0F8263A0EDAB678`.
-- RuntimeHost SHA `9709D513C2DF926037ADE76F8BFF383DEFBEE968845D3D30864A4B69DB047FDA`.
-- Core SHA `E39D3BF11412A5ED36AD5BEDA1AF68FD775138B3702853C4B2F2EEA6874CCECF`.
+- Compact `17.136.0` nainstalován `--silent-install` přes běžné UAC, exit `0`.
+- EXE, RuntimeHost i Core mají FileVersion `17.136.0.0`; HKLM hlásí `17.136.0`.
+- EXE SHA `79B514B75415EB1ECCDE4353027661030943F43E289026AAEC4F55F59027853C`.
+- RuntimeHost SHA `026487E1397F24175F0FD977B751CAD2E2F826E8682667D2A4E81412DE55DEC2`.
+- Core SHA `5499F409262C15178602B9050A05438A336DF1365F370648A90A0E1204AF891A`.
 - NativeCore má 854 528 B, SHA
-  `165FC9FE0C4BD75E6E6E537EEDCF535A556ABF0E910D124B6721C8C881B1F576`.
-- Nainstalovaná probe potvrdila ABI `0x000D5D00`, 636 984 porovnání a 0 rozdílů.
+  `31B8C0B5A573E76D8F1BE1EE7C97BCDB8F99F601BFEEB5249391752FE4DF2BA7`.
 
 ### Další krok
 
