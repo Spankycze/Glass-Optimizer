@@ -17,6 +17,13 @@
   (`86,7 %` méně). Jde o měření této cesty, ne o celkovou rychlost aplikace.
 - Rust `186/186`, cargo check/Clippy, cílený rustfmt, build, CoreTests `116/116`,
   QualityTests `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
+- Strict release `RELEASE_OK` za `133,44 s`; readonly Core `24/24`, Quality `43/43`
+  i release UI/service/full smokes prošly. Compact installer SHA
+  `DF9AD5027FA40221DB18AD6A26E8EE9D86B72E42DAC5E239C977FAC7DBDB5B16`.
+- Read-back EXE/Core/RuntimeHost `17.152.0.0`, HKLM `17.152.0`, NativeCore SHA
+  `A520AEF410CE59B104EFF400715CEB37B5924BEDE40AC7F04DB8B769F84E175C`
+  (`880 640 B`), runtime ABI `0x000D6C00`; instalace exit `0`, nainstalá parita
+  `10/10` syrových i finálních řádků. Zdroj po bráně postupuje na `17.153.0`.
 - UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
 
 ## 17.151.0

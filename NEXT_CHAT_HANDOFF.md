@@ -2,31 +2,32 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 23:55 +01:
-  Source `17.152.0`, VerifiedRelease `17.151.0`, Installed `17.151.0.0`.
-- Content commit `7edbc69`; `17.151.0` je vydané a nainstalované. Source má
+- Ověřeno `get-live-project-state.ps1 -AsJson` 26. 11. 2026 00:17 +01:
+  Source `17.153.0`, VerifiedRelease `17.152.0`, Installed `17.152.0.0`.
+- Content commit `382b326`; `17.152.0` je vydané a nainstalované. Source má
   pouze automatický bump po strict gate.
 
 ## Co je hotovo
 
-- NativeCore crate `13.67.0`, ABI `0x000D6B00`:
-  `spanky_get_auto_service_rows_utf8` čte všechny Auto služby jedním průchodem.
-- Řádky `name\timagePath\n`, syrový `ImagePath`; neúplný verdikt `-1`/`null`
-  zachovává managed fallback. Filtry a expandování zůstávají v C#.
-- Parita `85/85` syrových i `25/25` finálních řádků. A/B 300 párů: medián
-  `9,79 → 9,30 ms`, alokace `267 616 → 43 568 B`; nikoli tvrzení o celkové rychlosti.
-- Sizing `5 738 B`. Rust `186/186`, check/Clippy/rustfmt, build, CoreTests
-  `116/116`, QualityTests `43/43`, full i release-service smoke prošly.
-- Strict `RELEASE_OK` za `122,14 s`; installer SHA
-  `E0404D4BDA447F62E9D4CE15E9531045B87BE6713646F9C55B7CF476BD382F06`.
-- Instalace exit `0`; EXE/Core/RuntimeHost `17.151.0.0`, HKLM `17.151.0`,
-  NativeCore SHA `D4193A56C61780FE01322CBD133FB1869F420090334207F54B6AAA271E90BB71`,
-  ABI `0x000D6B00`, nainstalá parita `85/85` / `25/25`.
+- NativeCore crate `13.68.0`, ABI `0x000D6C00`:
+  `spanky_read_task_command_utf8` čte a dekóduje první `<Command>` z task XML.
+- Native-first cesta zachovává managed fallback; expandování proměnných,
+  `Path.IsPathRooted` a finální `File.Exists` zůstávají v C#.
+- Parita `10/10` syrových i `10/10` finálních výsledků, `7/7` syntetických shod,
+  nevalidní UTF-8 používá fallback. Sizing `79 B`.
+- Tři A/B běhy po 300 párech: medián native přibližně `1–2 %` pomalejší,
+  p90 `2–3 %` rychlejší, alokace `179 752 → 23 960 B`.
+- Rust `186/186`, CoreTests `116/116`, QualityTests `43/43`, full i release-service
+  smoke prošly. Strict `RELEASE_OK` za `133,44 s`.
+- Installer SHA `DF9AD5027FA40221DB18AD6A26E8EE9D86B72E42DAC5E239C977FAC7DBDB5B16`.
+- Instalace exit `0`; EXE/Core/RuntimeHost `17.152.0.0`, HKLM `17.152.0`,
+  NativeCore SHA `A520AEF410CE59B104EFF400715CEB37B5924BEDE40AC7F04DB8B769F84E175C`,
+  ABI `0x000D6C00`, nainstalá parita `10/10` / `10/10`.
 
 ## Další krok
 
-1. Změřit další kandidáta z aktuálních produkčních hot path; `TaskExecutableMissing`
-   zůstává neměřený. Bez implementace bez baseline.
+1. Změřit další kandidáta z aktuálních produkčních hot path; bez implementace
+   bez baseline a bez jasně prokázaného přínosu.
 2. Zachovat managed fallback a parity; používat stávající cílené testy/probe.
 3. Po ověření scopovaný commit, strict release, SHA instalace, read-back a release record.
 

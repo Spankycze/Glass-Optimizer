@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-25T22:53:16.3941995Z",
-  "sourceVersion": "17.152.0",
-  "installedVersion": "17.150.0+dba99b48b1e73e1a4e985b994283391db0b530a4",
+  "updatedUtc": "2026-11-25T23:16:37.0589725Z",
+  "sourceVersion": "17.153.0",
+  "installedVersion": "17.152.0+382b3265ab3bf0dca2c4aa39dbcef8063376106a",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Latest successful release checkpoint for v17.151.0.",
-  "nextAction": "Continue from current source v17.152.0 and the latest user request.",
+  "summary": "Latest successful release checkpoint for v17.152.0.",
+  "nextAction": "Continue from current source v17.153.0 and the latest user request.",
   "done": [
     "Build checkpoint updated automatically."
   ],
@@ -17,19 +17,18 @@
     "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
   ],
   "latestRelease": {
-    "version": "17.151.0",
+    "version": "17.152.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "E0404D4BDA447F62E9D4CE15E9531045B87BE6713646F9C55B7CF476BD382F06",
+    "sha256": "DF9AD5027FA40221DB18AD6A26E8EE9D86B72E42DAC5E239C977FAC7DBDB5B16",
     "payloadVerified": true,
-    "installedVersion": null,
+    "installedVersion": "17.152.0",
     "validationReport": null,
     "releaseLog": null,
     "source": "successful-build-checkpoint-history"
   },
   "warnings": [
-    "Latest verified release 17.151.0 differs from installed 17.150.0; do not claim it is installed.",
     "Source version differs from released version; an automatic next-version bump is not a new verified build.",
     "Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson."
   ]
