@@ -2,10 +2,10 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:39 +01:
-  Source `17.146.0`, VerifiedRelease `17.145.0`, Installed `17.145.0.0`.
-- Poslední vydání je `17.145.0` (`aae97b9`, record `9da78ab`), runtime ABI
-  `0x000D6500`. Nová dávka `17.146.0` ještě není vydaná ani nainstalovaná.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:53 +01:
+  Source `17.147.0`, VerifiedRelease `17.146.0`, Installed `17.146.0.0`.
+- Content commit `d72190a`; `17.146.0` je vydáno a nainstalováno. Source má
+  jen automatický bump po strict gate.
 
 ## Co je hotovo
 
@@ -17,27 +17,31 @@
   effective names, counters, targety, retained maska a prepare/commit lifecycle.
 - C# používá direct export se dvěma sizing attempts, grow-only hintem a strict
   `APL2` dekodérem. Managed fallback, buffer bounds a `catch_unwind` zůstávají.
-- Probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent a
-  4 152 load summary, `diffs=0`; boundaries, stale guard i fallback prošly.
-- Živé 96průchodové A/B: legacy `1 141,90 ms`, direct `939,16 ms`; odstraněný
-  textový payload `1 155 240 B`. Nejde o tvrzení o zrychlení celé aplikace.
-- Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `468/468`,
-  CoreTests `116/116` a QualityTests `43/43` prošly.
+- Probe: 4 096 scénářů, `diffs=0`; boundaries, stale guard i fallback prošly.
+  Živé 96průchodové A/B: legacy `1 141,90 ms`, direct `939,16 ms`; odstraněný
+  textový payload `1 155 240 B`. Nejde o zrychlení celé aplikace.
+- Rust `3/3`, forced build se smokes, exporty `468/468`, CoreTests `116/116`,
+  QualityTests `43/43`. Strict gate `RELEASE_OK` za `129,96 s`, end-to-end
+  `160,55 s`; readonly Core `24/24`, Quality `43/43` i release smokes prošly.
+- Compact installer SHA
+  `C2820E9CE2DDCC024F17CF96845823E37A1560F25D79005F6F09C44756A157A0`.
+- Read-back: EXE/Core/RuntimeHost `17.146.0.0`, HKLM `17.146.0`, NativeCore SHA
+  `CB96E1D81599EE2F9AB40726FDFF8E95BA33F32A70CD18C511974CA21EA5E619`,
+  runtime ABI `0x000D6600`.
 
 ## Další krok
 
-1. Zkontrolovat dokumentační diff, EOL a aktuální dirty sadu; vytvořit scopovaný
-   content commit pro `17.146.0`.
-2. Spustit strict gate, zkontrolovat SHA Compact installeru, provést autorizovanou
-   instalaci a read-back EXE/Core/RuntimeHost/HKLM/NativeCore SHA/ABI `0x000D6600`.
-3. Po automatickém bumpu Source na `17.147.0` vytvořit release record a změnit
-   řádek 1 `WORK_PROGRESS.md` na `17.147.0`.
+1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
+2. Zachovat managed fallback a parity contract; změnu doložit stávajícím probe,
+   cílenými testy, scopovaným commitem a strict release.
 
 ## Známé neblokující odchylky
 
 - API compatibility gate hlásí předchozí baseline drift `54`; baseline ani
   strict gate nebyly měněny. Globální formatter hlásí nezměněné soubory;
   cílené formátování změněných Rust souborů prošlo.
+- Strict gate zaznamenal varování smoke timingu `software-updater`
+  (`11 173 ms` proti limitu `9 210 ms`); `RELEASE_OK` i perf history prošly.
 
 ## Neměnit
 

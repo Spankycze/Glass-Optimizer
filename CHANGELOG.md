@@ -18,6 +18,11 @@
   `1 155 240 B`. Jde o měření této cesty, ne tvrzení o zrychlení celé aplikace.
 - Rust `3/3`, cílené rustfmt/Clippy, forced build se startup/section smokes,
   exportní inventura `468/468`, CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict release `RELEASE_OK` za `129,96 s`, end-to-end `160,55 s`. Compact
+  installer SHA `C2820E9CE2DDCC024F17CF96845823E37A1560F25D79005F6F09C44756A157A0`;
+  read-back EXE/Core/RuntimeHost `17.146.0.0`, HKLM `17.146.0`, NativeCore SHA
+  `CB96E1D81599EE2F9AB40726FDFF8E95BA33F32A70CD18C511974CA21EA5E619`,
+  runtime ABI `0x000D6600`.
 - UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
 
 ## 17.145.0
