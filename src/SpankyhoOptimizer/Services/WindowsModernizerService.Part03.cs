@@ -220,6 +220,19 @@ public static partial class WindowsModernizerService
         name.StartsWith("GoogleUpdaterService", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("GoogleUpdaterInternalService", StringComparison.OrdinalIgnoreCase);
 
+    private static RustNativeCore.ModernizerServiceState ReadModernizerServices()
+    {
+        var native = RustNativeCore.TryGetModernizerServiceState();
+        if (native.HasValue) return native.Value;
+        string[] names = GetVendorServiceNames();
+        return new RustNativeCore.ModernizerServiceState(
+            QueryServiceStartMode("lltdio").Equals("DEMAND_START", StringComparison.OrdinalIgnoreCase),
+            ServiceExists("ArmouryCrateDownloadTool"),
+            QueryServiceStartMode("ArmouryCrateDownloadTool").Equals("DISABLED", StringComparison.OrdinalIgnoreCase),
+            names.Length,
+            names.Count(s => QueryServiceStartMode(s) == "DEMAND_START"));
+    }
+
     private static string[] GetVendorServiceNames()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -256,16 +269,60 @@ public static partial class WindowsModernizerService
         catch { return false; }
     }
 
-    private static int CountVendorServicesPresent() => GetVendorServiceNames().Length;
-    private static int CountVendorServicesTuned() => GetVendorServiceNames().Count(s => QueryServiceStartMode(s) == "DEMAND_START");
     private static bool ServiceExists(string name)
     {
         try { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name); return key != null; }
         catch { return false; }
     }
 
-    private static bool HasRssOverrides(){ var nic=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up && n.NetworkInterfaceType!=NetworkInterfaceType.Loopback).OrderByDescending(n=>n.Speed).FirstOrDefault(); if(nic==null)return false; var p=FindNicClassPath(nic.Id.Trim('{','}').ToLowerInvariant()); if(p==null)return false; using var k=Registry.LocalMachine.OpenSubKey(p); return RssOverrideNames.Any(n=>k?.GetValue(n)!=null);}
-    private static int? ReadActiveMtu(){try{var nic=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up && n.NetworkInterfaceType!=NetworkInterfaceType.Loopback).OrderByDescending(n=>n.Speed).FirstOrDefault();return nic?.GetIPProperties().GetIPv4Properties()?.Mtu;}catch{return null;}}
+    private readonly record struct ActiveNetworkAdapter(string Id, int? Mtu);
+
+    private static ActiveNetworkAdapter? ReadActiveNetworkAdapter()
+    {
+        var native = RustNativeCore.TryGetNetworkAdapterSnapshot();
+        if (native != null)
+        {
+            var candidates = native
+                .Where(x => x.Status == 1 && x.Type != 24)
+                .Select(x => (Row: x, Speed: x.Speed > long.MaxValue ? -1L : (long)x.Speed))
+                .ToArray();
+            if (candidates.Length > 0)
+            {
+                var fastest = candidates.MaxBy(x => x.Speed);
+                if (candidates.Count(x => x.Speed == fastest.Speed) == 1)
+                {
+                    uint nativeMtu = fastest.Row.Mtu;
+                    return new ActiveNetworkAdapter(fastest.Row.Id,
+                        fastest.Row.Ipv4Index == 0 || nativeMtu > int.MaxValue ? null : (int)nativeMtu);
+                }
+            }
+        }
+
+        var nic = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .OrderByDescending(n => n.Speed)
+            .FirstOrDefault();
+        if (nic == null) return null;
+        int? mtu;
+        try { mtu = nic.GetIPProperties().GetIPv4Properties()?.Mtu; }
+        catch { mtu = null; }
+        return new ActiveNetworkAdapter(nic.Id, mtu);
+    }
+
+    private static bool HasRssOverrides(ActiveNetworkAdapter? activeAdapter)
+    {
+        if (activeAdapter == null) return false;
+        var p = FindNicClassPath(activeAdapter.Value.Id.Trim('{','}').ToLowerInvariant());
+        if (p == null) return false;
+        using var k = Registry.LocalMachine.OpenSubKey(p);
+        return RssOverrideNames.Any(n => k?.GetValue(n) != null);
+    }
+
+    private static int? ReadActiveMtu()
+    {
+        try { return ReadActiveNetworkAdapter()?.Mtu; }
+        catch { return null; }
+    }
     private static string? FindNicClassPath(string guid){const string root=@"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";using var k=Registry.LocalMachine.OpenSubKey(root);if(k==null)return null;foreach(var n in k.GetSubKeyNames()){using var s=k.OpenSubKey(n);if(string.Equals((s?.GetValue("NetCfgInstanceId")?.ToString()??"").Trim('{','}'),guid,StringComparison.OrdinalIgnoreCase))return root+"\\"+n;}return null;}
     private static async Task<bool> PingDfAsync(string host,int mtu,CancellationToken token){var r=await RunAsync("ping.exe",$"-n 2 -w 1200 -f -l {mtu-28} {host}",token,true);return r.ExitCode==0 && r.Output.Contains("TTL=",StringComparison.OrdinalIgnoreCase);}
     private static async Task RestartExplorerAsync(CancellationToken token){await RunAsync("taskkill.exe","/F /IM explorer.exe",token,true);await Task.Delay(250,token);Process.Start(new ProcessStartInfo("explorer.exe"){UseShellExecute=true});}

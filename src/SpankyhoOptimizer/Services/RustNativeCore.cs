@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -537,6 +538,8 @@ public static partial class RustNativeCore
         out ulong identity, out uint status);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_mtu_adapter_snapshot_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_modernizer_service_state_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_get_interface_mtus(uint interfaceIndex, ushort family, out uint mtu);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -5214,6 +5217,41 @@ public static partial class RustNativeCore
             result.Add((fields[0], fields[1]));
         }
         return result;
+    }
+
+    private const uint ModernizerServiceStateAbi = 0x000D6200;
+    private static int _modernizerServiceStateHint = 64;
+
+    internal readonly record struct ModernizerServiceState(
+        bool LltdioManual, bool ArmouryPresent, bool ArmouryDisabled,
+        int VendorPresent, int VendorTuned);
+
+    internal static ModernizerServiceState? TryGetModernizerServiceState()
+    {
+        if (!IsAvailable || Version < ModernizerServiceStateAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_modernizer_service_state_utf8,
+                    ref _modernizerServiceStateHint, 256, out byte[] bytes))
+                return null;
+            string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
+            if (lines.Length != 2 || lines[1].Length != 0) return null;
+            string[] fields = lines[0].Split('\t');
+            if (fields.Length != 5 ||
+                (fields[0] != "0" && fields[0] != "1") ||
+                (fields[1] != "0" && fields[1] != "1") ||
+                (fields[2] != "0" && fields[2] != "1") ||
+                !int.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out int vendorPresent) ||
+                !int.TryParse(fields[4], NumberStyles.None, CultureInfo.InvariantCulture, out int vendorTuned) ||
+                vendorTuned > vendorPresent || (fields[2] == "1" && fields[1] != "1"))
+                return null;
+            return new ModernizerServiceState(fields[0] == "1", fields[1] == "1",
+                fields[2] == "1", vendorPresent, vendorTuned);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
     }
 
     // The adapter snapshot gained the IPv4 unicast column and started asking the

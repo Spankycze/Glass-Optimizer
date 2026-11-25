@@ -1,55 +1,54 @@
-## 17.142.0 - 25. 11. 2026, jeden native snapshot pro working set i vlákna vydáno a nasazeno
+## 17.142.0 - 25. 11. 2026, modernizer snapshot bez duplicitních enumerací
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 09:21 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:07 +01:
   Source `17.142.0`, VerifiedRelease `17.141.0`, Installed `17.141.0.0`.
-- Content commit je `aa1f2c4`; strict checkpoint má `outcome=OK`,
-  `builtVersion=17.141.0`, `sourceVersion=17.142.0`. Gate trval 123,46 s.
-- Ověřený Compact má SHA
-  `92F08DCD0169C9A32AC4C50E2503B895E64EE4760AAF1D5749E34E52C60436B9`
-  a instalace skončila `installerExit=0` běžnou UAC cestou.
+- Content commit zatím nevznikl; strict release a instalace čekají na scoped
+  commit po finální kontrole dokumentace.
 
 ### Co bylo dokončeno
 
-- Režimy `3` a `8` native process snapshotu používaly working set z
-  `NtQuerySystemInformation(SystemProcessInformation)`, ale počty vláken získaly
-  druhým průchodem `CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD)`.
-- `SYSTEM_PROCESS_INFORMATION` už obsahuje `NumberOfThreads`; normální cesta teď
-  čte working set i počet vláken z jediného systémového snapshotu. Původní
-  per-process a Toolhelp fallback zůstávají jako záložní cesta při selhání
-  systémového snapshotu. ABI `0x000D6100` ani formát řádků se neměnily.
-- Finální A/B nad přesně načtenými DLL a 40 průchodech: mode `3`
-  `38,113 → 11,164 ms` (`3,41×`), mode `8` `38,181 → 10,232 ms` (`3,73×`).
-  Režimy `6/7` nadále vracejí nulový thread count. Dřívější parity probe měla
-  9 330/9 330 shodných mode-`3` řádků; přechodné rozdíly mode `8` se při
-  opakovaném čtení stejného PID vyrovnaly.
+- `WindowsModernizerService.ReadSnapshot` používá jeden adapter read i jeden
+  service state. Native adapter snapshot je native-first; prázdný výsledek,
+  shodné maximální rychlosti, starší ABI nebo chyba zachovávají managed fallback.
+- Nový `modernizer_services.rs` za ABI `0x000D6200`, crate `13.58.0`, provádí
+  jeden `RegEnumKeyExW` průchod a otevírá pouze relevantní service keys.
+  Výstup má pět verdictů; ne-ASCII jména a nepodporovaný `Start` způsobují
+  celkový fallback. Root handle se zavírá i při časném fallbacku.
+- Odstraněny mrtvé `CountVendorServicesPresent/Tuned` a no-arg
+  `HasRssOverrides`; `ReadSnapshot` už nevolá stejné enumerace dvakrát.
 
-### Validace a nasazení
+### Měření a parita
 
-- `cargo check`, `cargo clippy -D warnings`, cílený `rustfmt --check` a cílené
-  Rust testy 9/9 prošly. Full smoke, CoreTests 116/116 a QualityTests 43/43
-  prošly na finálním forced rebuildu.
-- EXE/RuntimeHost/Core mají FileVersion `17.141.0.0`; HKLM hlásí `17.141.0`.
-- EXE SHA `6E6605F5FF71C5BF42B09829DC8A0606AD36634749C986A3B96294C3BC02517A`.
-- RuntimeHost SHA
-  `DE5020D173A7BC5F6C556B3D79E8BC5D2D3860CBA52432D49DBB87163386D8F4`.
-- Core SHA
-  `758797C4C160F84C63DB2B31F9969B2D6A460769FA88C677BCAD4B1BFC2BED2F`.
-- NativeCore má 886 784 B a SHA
-  `49F4FF624AC32C4C0D8831D33EC7FB1758052D522D4E0C6371ACB154AF88E24E`;
-  nainstalovaná kopie je shodná s `src/SpankyhoOptimizer/Native`.
+- Původní `ReadSnapshot`: median `27,9179 ms`, `184 413,4 B`/volání.
+- Finální samostatné běhy: `4,6348 ms` / `28 891,4 B` a `4,3487 ms` /
+  `28 784,3 B`, tedy `6,02–6,42×` a přibližně o `84,4 %` méně alokací.
+- Služební střídané A/B po posledních opravách: `1,14–1,29×`; alokace
+  přibližně `48 184 B → 1 600 B` na volání.
+- Všech 13 polí snapshotu i vynucený managed fallback: `ServicesEqual=true`,
+  `SnapshotEqual=true`.
+
+### Validace
+
+- `cargo check` i `cargo clippy --lib -- -D warnings` prošly bez výstupu;
+  `rustfmt` byl aplikován. Filtrovaný Rust test neměl matching cases
+  (`0 passed`, `186 filtered out`); runtime parity probe pokrýla skutečný export.
+- Forced `build-test.ps1 -Force` prošel: NativeCore 891 392 B, SHA
+  `BA33F3A12C191A818CD09682AEF28878703D7B1A7B48008C6B7701064E6141C9`,
+  startup smoke, section smoke a quick testy. Pět `NU1510` jsou preexistující.
+- CoreTests 116/116 a QualityTests 43/43 ještě budou ověřeny strict gate.
 
 ### Další krok
 
-- Pokračovat dalším měřeným hot pathem; nejprve ověřit callers, vstupy/výstupy,
-  duplicitu v NativeCore a skutečný přínos. Odmítnutí musí stát na měření obou
-  implementací; textová pravidla nad drženým stringem neportovat jen pro čas.
-- Po změně Rust zdroje používat u `build-test.ps1` existující `-Force`; běžný
-  test cache v tomto cyklu nepoznal změnu native source a vrátil cache hit.
-- Implementovat nejmenší bezpečnou úplnou opravu, ověřit parity a stávající
-  cílené testy, pak scoped commit, strict release, SHA-ověřená instalace a
-  record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
+1. Zkontrolovat scoped diff a vytvořit content commit bez build-generated
+   `.ai-state`, `CURRENT_STATE.md` a `RESUME.md`.
+2. Projít strict release gate pro `17.142.0`; úspěch určit z `RELEASE_OK` a
+   `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
+3. Nainstalovat SHA-ověřený Compact `--silent-install` běžnou UAC cestou,
+   ověřit EXE/RuntimeHost/Core, HKLM a live gate.
+4. Po bumpu Source na `17.143.0` opravit první řádek tohoto dokumentu,
+   aktualizovat handoff a vytvořit record commit. Debloater až nakonec.
 
 ### Neměnit
 

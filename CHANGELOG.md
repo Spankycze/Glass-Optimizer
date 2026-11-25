@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.142.0
+
+- `WindowsModernizerService.ReadSnapshot` už dvakrát neenumeruje aktivní
+  adaptéry ani vendor služby. Native adapter snapshot a nový cílený service
+  export za ABI `0x000D6200`, crate `13.58.0`, dodají jednu sadu verdictů;
+  původní managed cesta zůstává jako fallback při starším ABI, nejednoznačných
+  datech nebo chybě. Prázdný native adapter výsledek a shodné maximální rychlosti
+  zachovávají původní managed volbu.
+- Nový service export provádí jeden průchod `HKLM\SYSTEM\CurrentControlSet\Services`
+  a otevírá jen relevantní klíče. Stack buffery a porovnávání UTF-16 bez string
+  alokací snižují služební A/B na `1,14–1,29×` a alokace z přibližně `48 184 B`
+  na `1 600 B` na volání; celý snapshot klesl z `27,92 ms` na `4,35–4,63 ms`
+  (`6,0–6,4×`) a z `184 413 B` na `28 784–28 891 B`.
+- Všech 13 polí snapshotu i vynucený managed fallback se shodují. Forced build
+  a startup/section smokes prošly; CoreTests 116/116 a QualityTests 43/43 bude
+  ověřovat strict gate. UI, XAML, vzhled, čtyři AC `Never`, power plán a
+  nastavení Windows se neměnily.
+
 ## 17.141.0
 
 - Native process snapshot už pro režimy `3` a `8` nevyjmenovává vlákna druhým

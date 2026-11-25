@@ -26,6 +26,8 @@ public static partial class WindowsModernizerService
 
     public static WindowsModernizerSnapshot ReadSnapshot()
     {
+        var services = ReadModernizerServices();
+        ActiveNetworkAdapter? activeAdapter = ReadActiveNetworkAdapter();
         return new WindowsModernizerSnapshot(
             UiBaselineMatches(),
             SearchCleanupMatches(),
@@ -33,13 +35,13 @@ public static partial class WindowsModernizerService
             ReadDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec") == 0,
             false,
             ReadDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled") != 1,
-            QueryServiceStartMode("lltdio").Equals("DEMAND_START", StringComparison.OrdinalIgnoreCase),
-            CountVendorServicesPresent(),
-            CountVendorServicesTuned(),
-            ServiceExists("ArmouryCrateDownloadTool"),
-            QueryServiceStartMode("ArmouryCrateDownloadTool").Equals("DISABLED", StringComparison.OrdinalIgnoreCase),
-            ReadActiveMtu(),
-            HasRssOverrides());
+            services.LltdioManual,
+            services.VendorPresent,
+            services.VendorTuned,
+            services.ArmouryPresent,
+            services.ArmouryDisabled,
+            activeAdapter?.Mtu,
+            HasRssOverrides(activeAdapter));
     }
 
 
