@@ -145,8 +145,7 @@ fn reset_anomaly(s: &mut State) {
 }
 
 // None=0, Loading/Heavy=1, Gameplay=2, Menu/AFK=3, Light=4, Detected=5.
-#[no_mangle]
-pub extern "C" fn spanky_ai_smart_game_phase(game: i32, load: f64, power: f64, clock: f64) -> i32 {
+fn game_phase(game: i32, load: f64, power: f64, clock: f64) -> i32 {
     if game == 0 {
         0
     } else if load >= 55.0 || power >= 82.0 {
@@ -221,17 +220,6 @@ fn confidence(b: &Baseline, now: i64, hid: i32, temp: bool, power: bool) -> f64 
     spanky_ai_smart_confidence_telemetry(sample, hid, temp as i32, power as i32, fresh as i32)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn spanky_ai_smart_confidence(
-    b: *const Baseline,
-    now: i64,
-    hid: i32,
-    temp: i32,
-    power: i32,
-) -> f64 {
-    confidence(&*b, now, hid, temp != 0, power != 0)
-}
-
 fn predict(temp: f64, power: f64, load: f64, trend: f64, b: &Baseline) -> f64 {
     let mut push = 0.0;
     if b.samples >= 20 {
@@ -240,17 +228,6 @@ fn predict(temp: f64, power: f64, load: f64, trend: f64, b: &Baseline) -> f64 {
     }
     let projection = clamp(trend * 4.0, -2.5, 5.0);
     clamp(temp + projection + push, temp - 3.0, temp + 8.0)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn spanky_ai_smart_predict(
-    temp: f64,
-    power: f64,
-    load: f64,
-    trend: f64,
-    b: *const Baseline,
-) -> f64 {
-    predict(temp, power, load, trend, &*b)
 }
 
 // char.IsDigit(char), not char.IsNumber: all BMP Nd ranges. Surrogates do
@@ -364,18 +341,6 @@ fn anomaly(i: &Input, temp: bool, power: bool, load: bool, blocker: &[u16]) -> f
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn spanky_ai_smart_anomaly(
-    i: *const Input,
-    temp: i32,
-    power: i32,
-    load: i32,
-    blocker: *const u16,
-    length: i32,
-) -> f64 {
-    anomaly(&*i, temp != 0, power != 0, load != 0, text(blocker, length))
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn spanky_ai_smart_tick(
     state: *mut State,
     input: *const Input,
@@ -449,7 +414,7 @@ pub unsafe extern "C" fn spanky_ai_smart_tick(
     } else {
         reset_trend(s);
     }
-    o.phase = spanky_ai_smart_game_phase(
+    o.phase = game_phase(
         i.game,
         if load_ok { i.load } else { 0.0 },
         if power_ok { i.power } else { 0.0 },
@@ -808,11 +773,6 @@ pub unsafe extern "C" fn spanky_ai_smart_model_update(
         s.clock = (*global).clock;
     }
     *workload = learn(*workload, workload_present != 0, s, false);
-}
-
-#[no_mangle]
-pub extern "C" fn spanky_ai_smart_ewma(current: f64, next: f64, alpha: f64) -> f64 {
-    ewma(current, next, alpha)
 }
 
 fn safe(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {

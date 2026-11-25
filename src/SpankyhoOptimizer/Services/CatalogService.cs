@@ -61,22 +61,26 @@ public static partial class CatalogService
     private static readonly TweakDefinition GlassPrivacyActivity =
         TweakFactory.Dword("privacy.activity", "privacy", "Privacy", "Activity History upload vypnutý", "Omezení cloud activity history.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "UploadUserActivities", 0, null, deleteOnDisable: true, recommended: true);
 
-    // Windows 26H2 / modern Windows switches surfaced directly in System Tweaks.
-    // They intentionally mirror the UI/Privacy catalog IDs so state/read-back remains consistent.
-    private static readonly TweakDefinition Glass26H2EndTask =
-        TweakFactory.Dword("ui.endtask", "ui", "Windows 26H2", "End Task v pravém kliku", "Přidá možnost ukončit aplikaci přímo z kontextové nabídky taskbaru.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", 1, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22631, "Any", false);
-    private static readonly TweakDefinition Glass26H2CopyDetails =
-        TweakFactory.Dword("ui.copydetails", "ui", "Windows 26H2", "Detailní dialog kopírování", "File transfer dialog se standardně otevře v detailním režimu.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\OperationStatusManager", "EnthusiastMode", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false);
-    private static readonly TweakDefinition Glass26H2MergeConflicts =
-        TweakFactory.Dword("ui.mergeconflicts", "ui", "Windows 26H2", "Zobrazovat konflikty slučování složek", "Explorer upozorní při slučování složek se stejným názvem.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideMergeConflicts", 0, 1, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false);
-    private static readonly TweakDefinition Glass26H2PersistFolders =
-        TweakFactory.Dword("ui.persistfolders", "ui", "Windows 26H2", "Obnovit Explorer okna po přihlášení", "Znovu otevře předchozí okna Průzkumníka po přihlášení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "PersistBrowsers", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false);
-    private static readonly TweakDefinition Glass26H2MostUsed =
-        TweakFactory.Dword("ui.mostused", "ui", "Windows 26H2", "Skrýt nejpoužívanější aplikace", "Skryje seznam nejpoužívanějších aplikací ve Start.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowFrequentList", 0, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false);
-    private static readonly TweakDefinition Glass26H2LanguageWeb =
-        TweakFactory.Dword("privacy.languageweb", "privacy", "Windows 26H2", "Weby bez přístupu k seznamu jazyků", "Omezí používání seznamu jazyků pro lokálně relevantní webový obsah.", RegistryHive.CurrentUser, "Control Panel\\International\\User Profile", "HttpAcceptLanguageOptOut", 1, null, true, true);
-    private static readonly TweakDefinition Glass26H2Scoobe =
-        TweakFactory.Dword("privacy.scoobe", "privacy", "Windows 26H2", "Vypnout Finish setting up Windows", "Zakáže SCOOBE návrhy na dokončení nastavení zařízení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, 1, false, true);
+    // The same registry switches appear in System and in their original UI/Privacy groups.
+    private static TweakDefinition Glass26H2Tweak(string id, string group) => id switch
+    {
+        "ui.endtask" => TweakFactory.Dword("ui.endtask", "ui", group, "End Task v pravém kliku", "Přidá možnost ukončit aplikaci přímo z kontextové nabídky taskbaru.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", 1, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22631, "Any", false),
+        "ui.copydetails" => TweakFactory.Dword("ui.copydetails", "ui", group, "Detailní dialog kopírování", "File transfer dialog se standardně otevře v detailním režimu.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\OperationStatusManager", "EnthusiastMode", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
+        "ui.mergeconflicts" => TweakFactory.Dword("ui.mergeconflicts", "ui", group, "Zobrazovat konflikty slučování složek", "Explorer upozorní při slučování složek se stejným názvem.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideMergeConflicts", 0, 1, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
+        "ui.persistfolders" => TweakFactory.Dword("ui.persistfolders", "ui", group, "Obnovit Explorer okna po přihlášení", "Znovu otevře předchozí okna Průzkumníka po přihlášení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "PersistBrowsers", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
+        "ui.mostused" => TweakFactory.Dword("ui.mostused", "ui", group, "Skrýt nejpoužívanější aplikace", "Skryje seznam nejpoužívanějších aplikací ve Start.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowFrequentList", 0, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
+        "privacy.languageweb" => TweakFactory.Dword("privacy.languageweb", "privacy", group, "Weby bez přístupu k seznamu jazyků", "Omezí používání seznamu jazyků pro lokálně relevantní webový obsah.", RegistryHive.CurrentUser, "Control Panel\\International\\User Profile", "HttpAcceptLanguageOptOut", 1, null, true, true),
+        "privacy.scoobe" => TweakFactory.Dword("privacy.scoobe", "privacy", group, "Vypnout Finish setting up Windows", "Zakáže SCOOBE návrhy na dokončení nastavení zařízení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, 1, false, true),
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, null)
+    };
+
+    private static readonly TweakDefinition Glass26H2EndTask = Glass26H2Tweak("ui.endtask", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2CopyDetails = Glass26H2Tweak("ui.copydetails", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2MergeConflicts = Glass26H2Tweak("ui.mergeconflicts", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2PersistFolders = Glass26H2Tweak("ui.persistfolders", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2MostUsed = Glass26H2Tweak("ui.mostused", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2LanguageWeb = Glass26H2Tweak("privacy.languageweb", "Windows 26H2");
+    private static readonly TweakDefinition Glass26H2Scoobe = Glass26H2Tweak("privacy.scoobe", "Windows 26H2");
 
     private static readonly IReadOnlyList<TweakDefinition> GlassSystemSupplementTweaks = new[]
     {

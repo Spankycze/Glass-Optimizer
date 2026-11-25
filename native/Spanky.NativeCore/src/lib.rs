@@ -2,6 +2,7 @@
 
 mod activity_process_ranking;
 mod adaptive_process_load;
+mod adaptive_process_sample_metric_window;
 mod ai_adaptive_process_scan;
 mod ai_automatic_workload_safety;
 mod ai_candidates;
@@ -23,14 +24,13 @@ mod ai_maintenance_telemetry;
 mod ai_performance;
 mod ai_power;
 mod ai_process_cpu;
-mod adaptive_process_sample_metric_window;
 mod ai_reason_text;
 mod ai_scheduler_evidence;
 mod ai_smart_runtime;
 mod ai_smoothness;
-mod audio_enhancements_ownership;
 mod ai_workload_forecast;
 mod ai_workload_stabilizer;
+mod audio_enhancements_ownership;
 mod authenticode;
 mod bcd_store;
 mod changelog;
@@ -62,8 +62,8 @@ mod net_tables;
 mod network_latency;
 mod nic_ab;
 mod ntfs_compression;
-mod observation_policies;
 mod nvml;
+mod observation_policies;
 mod power_alias;
 mod power_guard;
 mod privileged_gate;
@@ -1400,7 +1400,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6300
+    0x000D6400
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6159,201 +6159,6 @@ pub unsafe extern "C" fn spanky_try_read_local_printer_usage(
     }
     *local_queues = returned as i32;
     *pending_jobs = jobs as i32;
-    1
-}
-
-#[no_mangle]
-unsafe extern "C" fn spanky_ai_window_median_mad(
-    fixed_work: *const f64,
-    foreground_cpu: *const f64,
-    count: u32,
-    output: *mut f64,
-) -> i32 {
-    if fixed_work.is_null()
-        || foreground_cpu.is_null()
-        || output.is_null()
-        || !(1..=32).contains(&count)
-    {
-        return 0;
-    }
-    let len = count as usize;
-    let mut fixed = std::slice::from_raw_parts(fixed_work, len).to_vec();
-    let mut foreground = std::slice::from_raw_parts(foreground_cpu, len).to_vec();
-    if fixed
-        .iter()
-        .chain(foreground.iter())
-        .any(|value| !value.is_finite())
-    {
-        return 0;
-    }
-    fn median_mad(values: &mut [f64]) -> (f64, f64) {
-        values.sort_by(f64::total_cmp);
-        let middle = values.len() / 2;
-        let median = if values.len().is_multiple_of(2) {
-            (values[middle - 1] + values[middle]) / 2.0
-        } else {
-            values[middle]
-        };
-        for value in values.iter_mut() {
-            *value = (*value - median).abs();
-        }
-        values.sort_by(f64::total_cmp);
-        let mad = if values.len().is_multiple_of(2) {
-            (values[middle - 1] + values[middle]) / 2.0
-        } else {
-            values[middle]
-        };
-        (median, mad)
-    }
-    let (fixed_median, fixed_mad) = median_mad(&mut fixed);
-    let (cpu_median, cpu_mad) = median_mad(&mut foreground);
-    std::ptr::copy_nonoverlapping(
-        [fixed_median, fixed_mad, cpu_median, cpu_mad].as_ptr(),
-        output,
-        4,
-    );
-    1
-}
-
-#[no_mangle]
-unsafe extern "C" fn spanky_ai_aba_decision(
-    input: *const f64,
-    input_len: usize,
-    count_a: u32,
-    count_b: u32,
-    count_r: u32,
-    improvement: *mut f64,
-) -> i32 {
-    let counts = [count_a, count_b, count_r];
-    if input.is_null()
-        || improvement.is_null()
-        || !input.is_aligned()
-        || !improvement.is_aligned()
-        || counts.iter().any(|&n| !(1..=32).contains(&n))
-        || input_len != counts.iter().map(|&n| n as usize).sum::<usize>() * 6
-    {
-        return 0;
-    }
-    *improvement = 0.0;
-    let values = std::slice::from_raw_parts(input, input_len);
-    if values.iter().any(|v| !v.is_finite() || v.abs() > 1.0e100) {
-        return 0;
-    }
-    let mut stats = [0.0; 36];
-    if spanky_ai_aba_statistics(input, count_a, count_b, count_r, stats.as_mut_ptr()) == 0 {
-        return 0;
-    }
-    let med = |w: usize, m: usize| stats[(w * 6 + m) * 2];
-    let mad = |w: usize, m: usize| stats[(w * 6 + m) * 2 + 1];
-    for w in 0..3 {
-        if mad(w, 0) > med(w, 0) * 0.08 || mad(w, 3) > 0.5_f64.max(med(w, 3) * 0.15) {
-            return 1;
-        }
-    }
-    let (a, b, r) = (med(0, 0), med(1, 0), med(2, 0));
-    if a <= 0.0 || r <= 0.0 {
-        return 0;
-    }
-    let (ca, cb, cr) = (med(0, 1), med(1, 1), med(2, 1));
-    let (ma, mb, mr) = (med(0, 2), med(1, 2), med(2, 2));
-    let (fa, fb, fr) = (med(0, 3), med(1, 3), med(2, 3));
-    let (ta, tb, tr) = (med(0, 4), med(1, 4), med(2, 4));
-    let (da, db, dr) = (med(0, 5), med(1, 5), med(2, 5));
-    if (fb - fa).abs() > 1.0_f64.max(fa * 0.2) || (fr - fa).abs() > 1.0_f64.max(fa * 0.2) {
-        return 2;
-    }
-    if cb > ca + 2.0_f64.max(ca * 0.15) {
-        return 3;
-    }
-    if (cr - ca).abs() > 2.0_f64.max(ca * 0.2) {
-        return 4;
-    }
-    if mb > ma + 128.0_f64.max(ma * 0.03) {
-        return 5;
-    }
-    if (mr - ma).abs() > 128.0_f64.max(ma * 0.03) {
-        return 6;
-    }
-    if (r - a).abs() > a * 0.07 {
-        return 7;
-    }
-    if (tr - ta).abs() > 3.0 || (tb - ta).abs() > 5.0 {
-        return 8;
-    }
-    if db > da + 1.0_f64.max(da * 0.15) {
-        return 9;
-    }
-    if (dr - da).abs() > 1.0_f64.max(da * 0.2) {
-        return 10;
-    }
-    let noise = mad(0, 0).max(mad(1, 0)).max(mad(2, 0));
-    let gain = (a.min(r) - b) / a.min(r) * 100.0;
-    if !gain.is_finite() {
-        return 0;
-    }
-    if gain < 10.0 || a.min(r) - b < 0.25_f64.max(noise * 4.0) {
-        return 11;
-    }
-    *improvement = gain;
-    12
-}
-
-// Input is window-major, then metric-major; each metric has its window's sample count.
-#[no_mangle]
-unsafe extern "C" fn spanky_ai_aba_statistics(
-    input: *const f64,
-    count_a: u32,
-    count_b: u32,
-    count_r: u32,
-    output: *mut f64,
-) -> i32 {
-    let counts = [count_a, count_b, count_r];
-    if input.is_null()
-        || output.is_null()
-        || !input.is_aligned()
-        || !output.is_aligned()
-        || counts.iter().any(|&count| !(1..=32).contains(&count))
-    {
-        return 0;
-    }
-    let len = counts.iter().map(|&count| count as usize).sum::<usize>() * 6;
-    let input = std::slice::from_raw_parts(input, len);
-    let mut results = [0.0_f64; 36];
-    let mut offset = 0;
-    for (window, count) in counts.into_iter().enumerate() {
-        let count = count as usize;
-        for metric in 0..6 {
-            let mut scratch = [0.0_f64; 32];
-            let values = &mut scratch[..count];
-            values.copy_from_slice(&input[offset..offset + count]);
-            offset += count;
-            if values.iter().any(|value| !value.is_finite()) {
-                return 0;
-            }
-            values.sort_by(f64::total_cmp);
-            let mid = count / 2;
-            let median = if count.is_multiple_of(2) {
-                (values[mid - 1] + values[mid]) / 2.0
-            } else {
-                values[mid]
-            };
-            for value in values.iter_mut() {
-                *value = (*value - median).abs();
-            }
-            values.sort_by(f64::total_cmp);
-            let mad = if count.is_multiple_of(2) {
-                (values[mid - 1] + values[mid]) / 2.0
-            } else {
-                values[mid]
-            };
-            if !median.is_finite() || !mad.is_finite() {
-                return 0;
-            }
-            results[(window * 6 + metric) * 2] = median;
-            results[(window * 6 + metric) * 2 + 1] = mad;
-        }
-    }
-    std::ptr::copy_nonoverlapping(results.as_ptr(), output, results.len());
     1
 }
 

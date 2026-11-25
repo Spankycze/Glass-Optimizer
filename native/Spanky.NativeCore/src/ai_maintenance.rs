@@ -35,7 +35,6 @@ const OBS_MAX_GAP: i64 = 30 * 60 * TPS;
 const OBS_LONG_WINDOW: i64 = 6 * 3600 * TPS;
 const PROBE_MIN_INTERVAL: i64 = 2 * 60 * TPS;
 
-const USAGE_UNKNOWN: i32 = 0;
 const USAGE_IN_USE: i32 = 1;
 const USAGE_CANDIDATE: i32 = 2;
 
@@ -1239,23 +1238,6 @@ pub unsafe extern "C" fn spanky_ai_effective_usage(
     }
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_feature_usage_classify(
-    installed: u8,
-    usage_signal_known: u8,
-    currently_in_use: u8,
-    has_pending_work: u8,
-    background_dependency_present: u8,
-) -> i32 {
-    if installed == 0 || usage_signal_known == 0 {
-        return USAGE_UNKNOWN;
-    }
-    if currently_in_use != 0 || has_pending_work != 0 || background_dependency_present != 0 {
-        return USAGE_IN_USE;
-    }
-    USAGE_CANDIDATE
-}
-
 #[allow(clippy::too_many_arguments)]
 fn observation_activated(
     prev_present: u8,
@@ -1815,77 +1797,6 @@ pub unsafe extern "C" fn spanky_ai_dangerous_after_applying(
         now_ticks,
         now_kind,
     ))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn spanky_ai_new_trial_pressure_reason(
-    present: u8,
-    updated_ticks: i64,
-    updated_kind: u8,
-    cpu: f64,
-    used_ram: f64,
-    free_ram: f64,
-    state: *const u16,
-    state_len: u32,
-    disk_busy_present: u8,
-    disk_busy: f64,
-    disk_latency_present: u8,
-    disk_latency: f64,
-    core_samples: i32,
-    peak_present: u8,
-    peak: f64,
-    now_ticks: i64,
-    now_kind: u8,
-) -> i32 {
-    if state_len as usize > MAX_TEXT_UNITS
-        || (state_len != 0 && (state.is_null() || !state.is_aligned()))
-    {
-        return -1;
-    }
-    let s = if state_len == 0 {
-        &[][..]
-    } else {
-        std::slice::from_raw_parts(state, state_len as usize)
-    };
-    if present == 0
-        || !smoothness_fresh(updated_ticks, updated_kind, now_ticks, now_kind, 90 * TPS)
-        || s.iter().copied().eq("Unknown".encode_utf16())
-    {
-        return 0;
-    }
-    if !free_ram.is_finite()
-        || !used_ram.is_finite()
-        || free_ram < 1.5
-        || (used_ram >= 92.0 && free_ram < 4.0)
-    {
-        return 1;
-    }
-    if !cpu.is_finite() || cpu < 0.0 || cpu >= 75.0 {
-        return 2;
-    }
-    if s.iter().copied().eq("Single-core pressure".encode_utf16()) {
-        return 3;
-    }
-    if invalid_disk_evidence(
-        disk_busy_present,
-        disk_busy,
-        disk_latency_present,
-        disk_latency,
-    ) || invalid_core_evidence(core_samples, peak_present, peak)
-    {
-        return 0;
-    }
-    if core_samples >= 3 {
-        return 3;
-    }
-    if disk_busy_present != 0
-        && (95.0..=100.0).contains(&disk_busy)
-        && disk_latency_present != 0
-        && disk_latency >= 50.0
-    {
-        return 4;
-    }
-    5
 }
 
 /// 0 = null, 1 = available MiB written, -1 invalid arguments.

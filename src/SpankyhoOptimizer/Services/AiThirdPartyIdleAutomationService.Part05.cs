@@ -336,18 +336,13 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             return await HasFreshEnabledOwnedStartupAsync(
                 owner, StartupManagerService.GetAiUserRunAsync, token)
                 .ConfigureAwait(false);
-        try
+        if (owner.Kind == "service")
         {
-            if (owner.Kind == "service")
-            {
-                using var service = new ServiceController(owner.Id);
-                return service.Status == ServiceControllerStatus.Running;
-            }
-            if (owner.Kind == "task")
-                return TaskSchedulerComService.GetRuntimeState(owner.Id, token).Enabled;
+            using var service = new ServiceController(owner.Id);
+            return service.Status == ServiceControllerStatus.Running;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch { }
+        if (owner.Kind == "task")
+            return TaskSchedulerComService.GetRuntimeState(owner.Id, token).Enabled;
         return false;
     }
 }

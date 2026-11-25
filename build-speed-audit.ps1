@@ -9,7 +9,7 @@ $root=$PSScriptRoot
 . (Join-Path $root 'build-state.ps1')
 $buildFast=Join-Path $root 'build-fast.ps1'
 $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
-$probe=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.WindowsModernizer.cs'
+$probe=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ExtraSections.cs'
 $outDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 $hook=Join-Path $root 'build-fast-xaml-reuse.targets'
 

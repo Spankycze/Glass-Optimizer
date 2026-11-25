@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$project = 'C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer'
+$project = $PSScriptRoot
 Push-Location $project
 try {
     & context-compress wrap --mode balanced $Command

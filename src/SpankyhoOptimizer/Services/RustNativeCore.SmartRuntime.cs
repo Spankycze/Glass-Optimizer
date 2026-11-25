@@ -53,20 +53,11 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_smart_adjust_target(int baseRpm, int enabled, int bias, double anomaly, int maximum);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_smart_game_phase(int game, double load, double power, double clock);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern double spanky_ai_smart_anomaly(ref SmartInput input, int temp, int power, int load,
-        [MarshalAs(UnmanagedType.LPWStr)] string? blocker, int blockerLength);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern double spanky_ai_smart_confidence(ref SmartBaseline baseline, long now, int hid, int temp, int power);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_smart_confidence_telemetry(double sample, int hid, int temp, int power, int fresh);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_smart_confidence_stability(double value, int workload, int samples);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_smart_trend(double delta, double seconds);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern double spanky_ai_smart_predict(double temp, double power, double load, double trend, ref SmartBaseline baseline);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_smart_direction(double trend);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -90,8 +81,6 @@ public static partial class RustNativeCore
     private static extern int spanky_ai_smart_workload_key([MarshalAs(UnmanagedType.LPWStr)] string? key, int length);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_smart_average_rpm([In] int[]? values, int length);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern double spanky_ai_smart_ewma(double current, double next, double alpha);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_smart_blocker([MarshalAs(UnmanagedType.LPWStr)] string? blocker,
         int length, out double value);
@@ -153,28 +142,6 @@ public static partial class RustNativeCore
         5 => "BackgroundEfficient", 6 => "Adaptive", _ => throw new InvalidOperationException("Invalid NativeCore Smart mode.")
     };
 
-    internal static string SmartGamePhase(bool game, double load, double power, double clock)
-    {
-        RequireRuntimePolicy();
-        return SmartPhaseText(spanky_ai_smart_game_phase(game ? 1 : 0, load, power, clock));
-    }
-
-    internal static double SmartAnomaly(double temp, double power, double load, double rpm, int target, bool hid,
-        string? blocker, AiSmartWorkloadBaseline baseline, bool temperatureAvailable, bool powerAvailable, bool loadAvailable)
-    {
-        RequireRuntimePolicy();
-        var input = new SmartInput { Baseline = SmartBaselineOf(baseline), Temp = temp, Power = power,
-            Load = load, Rpm = rpm, Target = target, Hid = hid ? 1 : 0 };
-        return spanky_ai_smart_anomaly(ref input, temperatureAvailable ? 1 : 0, powerAvailable ? 1 : 0,
-            loadAvailable ? 1 : 0, blocker, blocker?.Length ?? 0);
-    }
-
-    internal static double SmartConfidence(bool hid, bool temp, bool power, AiSmartWorkloadBaseline baseline, DateTime now)
-    {
-        RequireRuntimePolicy();
-        var value = SmartBaselineOf(baseline);
-        return spanky_ai_smart_confidence(ref value, now.Ticks, hid ? 1 : 0, temp ? 1 : 0, power ? 1 : 0);
-    }
     internal static double SmartConfidenceTelemetry(double sample, bool hid, bool temp, bool power, bool fresh)
     {
         RequireRuntimePolicy();
@@ -189,12 +156,6 @@ public static partial class RustNativeCore
     {
         RequireRuntimePolicy();
         return spanky_ai_smart_trend(delta, seconds);
-    }
-    internal static double SmartPredict(double temp, double power, double load, double trend, AiSmartWorkloadBaseline baseline)
-    {
-        RequireRuntimePolicy();
-        var value = SmartBaselineOf(baseline);
-        return spanky_ai_smart_predict(temp, power, load, trend, ref value);
     }
     internal static string SmartDirection(double trend)
     {
@@ -271,11 +232,6 @@ public static partial class RustNativeCore
     {
         RequireRuntimePolicy();
         return spanky_ai_smart_average_rpm(values, values?.Length ?? 0);
-    }
-    internal static double SmartEwma(double current, double next, double alpha)
-    {
-        RequireRuntimePolicy();
-        return spanky_ai_smart_ewma(current, next, alpha);
     }
     internal static bool SmartBlocker(string? blocker, out double value)
     {

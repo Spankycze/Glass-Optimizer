@@ -36,12 +36,6 @@ public static class MtuOptimizerService
     private const ushort AfInet = 2;
     private const ushort AfInet6 = 23;
 
-    private static int TryGetNativeNlMtu(int interfaceIndex, ushort family)
-    {
-        if (interfaceIndex <= 0 || !RustNativeCore.TryGetInterfaceMtu((uint)interfaceIndex, family, out uint mtu)) return 0;
-        return mtu is >= 576 and <= 9000 ? (int)mtu : 0;
-    }
-
     private static readonly string RollbackPath = Path.Combine(LogService.Root, "mtu-rollback.json");
     private static readonly object RecommendationCacheLock = new();
     private static string _recommendationCacheKey = string.Empty;

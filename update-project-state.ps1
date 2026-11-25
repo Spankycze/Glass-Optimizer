@@ -1,7 +1,7 @@
 param([string]$Reason='scheduled',[switch]$Light)
 
 $ErrorActionPreference='SilentlyContinue'
-$root='C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer'
+$root=$PSScriptRoot
 $out=Join-Path $root 'PROJECT_STATE.md'
 $props=Join-Path $root 'Directory.Build.props'
 $work=Join-Path $root 'WORK_PROGRESS.md'

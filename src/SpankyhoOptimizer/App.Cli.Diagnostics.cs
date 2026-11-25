@@ -485,20 +485,6 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (HasArg(cli, "--app-uninstall-identity-smoke"))
-        {
-            try
-            {
-                Environment.Exit(0);
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("regression", "APP_UNINSTALL_IDENTITY_SMOKE_FAIL", ex);
-                Environment.Exit(118);
-            }
-            return true;
-        }
-
         if (HasArg(cli, "--upstream-snapshot-recovery-smoke"))
         {
             try

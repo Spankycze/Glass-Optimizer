@@ -325,15 +325,6 @@ public sealed partial class MainWindow
         }
         await ShowSectionAsync("usb");
     }
-    private async Task ShowLauncherStartupDialogAsync()
-    {
-        var checks = new List<CheckBox>(); var stack = new StackPanel { Spacing = 5 };
-        foreach (var name in LauncherCacheService.Catalog.Keys) { var c = new CheckBox { Content = name, IsChecked = true, Tag = name }; checks.Add(c); stack.Children.Add(c); }
-        var result = await ShowStyledChoiceAsync("Autostart launcherů", "Vybrané launchery lze vypnout nebo obnovit.", "Vypnout vybrané", "Obnovit vybrané"); if (result == 0) return;
-        var selected = checks.Where(x => x.IsChecked == true).Select(x => (string)x.Tag).ToArray();
-        await ShowMessageAsync("Autostart launcherů", await LauncherGamingModeService.SetStartupAsync(selected, result == 2));
-    }
-
     private StackPanel? _networkToolsRow;
     private Border? _networkToolsCard;
     private bool _networkToolsQueued;

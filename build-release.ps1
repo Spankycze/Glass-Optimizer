@@ -1325,7 +1325,7 @@ $manifest=[ordered]@{
   version=$releaseVersion
   createdUtc=[DateTime]::UtcNow.ToString('o')
   windowsBuild=[Environment]::OSVersion.Version.Build
-  installer=[ordered]@{ file=[IO.Path]::GetFileName($compactFinal); sizeMb=$compactSizeMb; sha256=$compactHash; mode='framework-dependent-net10' }
+  installer=[ordered]@{ file=[IO.Path]::GetFileName($compactFinal); sizeMb=$compactSizeMb; sha256=$compactHash; mode='framework-dependent-net11.0-windows10.0.26100.0-win-x64' }
   payloadSha256=$payloadHash
   gates=[ordered]@{
     utf8=$true; aiRuntimeCleanup=$true; installerSmoke=$true; transactional=$true; settingsPreservation=(-not $SkipRuntimeTest)

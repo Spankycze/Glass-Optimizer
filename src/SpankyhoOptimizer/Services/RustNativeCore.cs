@@ -218,18 +218,6 @@ public static partial class RustNativeCore
     private static extern uint spanky_native_version();
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_window_median_mad(
-        [In] double[] fixedWork, [In] double[] foregroundCpu, uint count, [Out] double[] output);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_aba_decision(
-        [In] double[] input, nuint inputLength, uint countA, uint countB, uint countR, out double improvement);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_aba_statistics(
-        [In] double[] input, uint countA, uint countB, uint countR, [Out] double[] output);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_classify_workload(
         byte gameActive, byte realIdle,
         [MarshalAs(UnmanagedType.LPWStr)] string? foreground,
@@ -1337,67 +1325,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiWindowMedianMad(
-        double[] fixedWork, double[] foregroundCpu, out double[] statistics)
-    {
-        statistics = Array.Empty<double>();
-        if (!IsAvailable || fixedWork.Length is < 1 or > 32 || foregroundCpu.Length != fixedWork.Length)
-            return false;
-        try
-        {
-            var result = new double[4];
-            if (spanky_ai_window_median_mad(fixedWork, foregroundCpu, (uint)fixedWork.Length, result) == 0)
-                return false;
-            foreach (double value in result)
-                if (!double.IsFinite(value)) return false;
-            statistics = result;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryAiAbaDecision(double[] input, int countA, int countB, int countR,
-        out int reason, out double improvement)
-    {
-        reason = 0; improvement = 0;
-        if (countA is < 1 or > 32 || countB is < 1 or > 32 || countR is < 1 or > 32 ||
-            input.Length != (countA + countB + countR) * 6 || !IsAvailable) return false;
-        try
-        {
-            int code = spanky_ai_aba_decision(input, (nuint)input.Length, (uint)countA, (uint)countB, (uint)countR, out double gain);
-            if (code is < 1 or > 12 || !double.IsFinite(gain) ||
-                (code == 12 ? gain is < 10 or > 100 : gain != 0)) return false;
-            reason = code; improvement = gain; return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryAiAbaStatistics(double[] input, int countA, int countB, int countR,
-        out double[] statistics)
-    {
-        statistics = Array.Empty<double>();
-        if (countA is < 1 or > 32 || countB is < 1 or > 32 || countR is < 1 or > 32 ||
-            input.Length != (countA + countB + countR) * 6 || !IsAvailable)
-            return false;
-        try
-        {
-            var result = new double[36];
-            if (spanky_ai_aba_statistics(input, (uint)countA, (uint)countB, (uint)countR, result) == 0)
-                return false;
-            foreach (double value in result)
-                if (!double.IsFinite(value)) return false;
-            statistics = result;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
     // Batch 1 AI decision core (ABI 0x000D0900). NativeCore-only: every wrapper
     // fails closed so facades never fall back to managed decision logic.
     private const uint AiDecisionAbi = 0x000D0900;
@@ -1887,10 +1814,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_adaptive_idle_is_real(double cpuPercent, byte userInputIdle);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_power_idle_allows_suggested(
-        byte preferIdle, int workload, double confidence, double anomalyScore,
-        double loadPercent, byte packagePowerPresent, double packagePowerW);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_power_has_performance_demand(
         byte gameActive, double loadPercent, double packagePowerW, double clockMhz,
         double anomalyScore, int workload, double confidence);
@@ -1902,18 +1825,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_power_performance_vote_gain(
         byte performanceSignal, int workload, double confidence, double loadPercent, double packagePowerW);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_power_hysteresis_allow_idle_entry(
-        byte realIdle, byte aiSuggestedIdle, byte userInputIdle,
-        long lastIdleExitTicks, byte lastIdleExitKind, long nowTicks, byte nowKind);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_power_hysteresis_hold_performance(
-        long lastChangeTicks, byte lastChangeKind, long nowTicks, byte nowKind,
-        double cpuPercent, byte realIdle);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_power_hysteresis_hold_balanced(
-        long lastChangeTicks, byte lastChangeKind, long nowTicks, byte nowKind,
-        double cpuPercent, double rawCpuPercent, byte gameActive, byte urgentPerformance);
 
     internal static bool TryAiPowerUsablePower(double? watts, out bool usable)
     {
@@ -1989,24 +1900,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiPowerIdleAllowsSuggested(
-        bool preferIdle, AiWorkloadClass workload, double confidence, double anomalyScore,
-        double loadPercent, double? packagePowerW, out bool allowed)
-    {
-        allowed = false;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            allowed = spanky_ai_power_idle_allows_suggested(
-                (byte)(preferIdle ? 1 : 0), (int)workload, confidence, anomalyScore,
-                loadPercent, (byte)(packagePowerW.HasValue ? 1 : 0), packagePowerW ?? 0) == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
     internal static bool TryAiPowerHasPerformanceDemand(
         bool gameActive, double loadPercent, double? packagePowerW, double? clockMHz,
         double anomalyScore, AiWorkloadClass workload, double confidence, out bool demand)
@@ -2067,59 +1960,6 @@ public static partial class RustNativeCore
             gain = spanky_ai_power_performance_vote_gain(
                 (byte)(performanceSignal ? 1 : 0), (int)workload, confidence,
                 loadPercent, packagePowerW ?? double.NaN);
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryAiPowerHysteresisAllowIdleEntry(
-        bool realIdle, bool aiSuggestedIdle, bool userInputIdle,
-        DateTime lastIdleExitUtc, DateTime nowUtc, out bool allow)
-    {
-        allow = false;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            allow = spanky_ai_power_hysteresis_allow_idle_entry(
-                (byte)(realIdle ? 1 : 0), (byte)(aiSuggestedIdle ? 1 : 0), (byte)(userInputIdle ? 1 : 0),
-                lastIdleExitUtc.Ticks, (byte)lastIdleExitUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind) == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryAiPowerHysteresisHoldPerformance(
-        DateTime lastChangeUtc, DateTime nowUtc, double cpuPercent, bool realIdle, out bool hold)
-    {
-        hold = false;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            hold = spanky_ai_power_hysteresis_hold_performance(
-                lastChangeUtc.Ticks, (byte)lastChangeUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind,
-                cpuPercent, (byte)(realIdle ? 1 : 0)) == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static bool TryAiPowerHysteresisHoldBalanced(
-        DateTime lastChangeUtc, DateTime nowUtc, double cpuPercent, double rawCpuPercent,
-        bool gameActive, bool urgentPerformance, out bool hold)
-    {
-        hold = false;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            hold = spanky_ai_power_hysteresis_hold_balanced(
-                lastChangeUtc.Ticks, (byte)lastChangeUtc.Kind, nowUtc.Ticks, (byte)nowUtc.Kind,
-                cpuPercent, rawCpuPercent, (byte)(gameActive ? 1 : 0), (byte)(urgentPerformance ? 1 : 0)) == 1;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }
@@ -2497,11 +2337,6 @@ public static partial class RustNativeCore
         long nowTicks, byte nowKind);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_feature_usage_classify(
-        byte installed, byte usageSignalKnown, byte currentlyInUse,
-        byte hasPendingWork, byte backgroundDependencyPresent);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_observation_was_recently_activated(
         byte prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
         int samples, byte wasRunning, byte running, long nowTicks, byte nowKind);
@@ -2567,14 +2402,6 @@ public static partial class RustNativeCore
         byte present, long updatedTicks, byte updatedKind,
         double cpu, double usedRam, double freeRam,
         [MarshalAs(UnmanagedType.LPWStr)] string? state,
-        byte diskBusyPresent, double diskBusy, byte diskLatencyPresent, double diskLatency,
-        int coreSamples, byte peakPresent, double peak, long nowTicks, byte nowKind);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_new_trial_pressure_reason(
-        byte present, long updatedTicks, byte updatedKind,
-        double cpu, double usedRam, double freeRam,
-        [MarshalAs(UnmanagedType.LPWStr)] string? state, uint stateLength,
         byte diskBusyPresent, double diskBusy, byte diskLatencyPresent, double diskLatency,
         int coreSamples, byte peakPresent, double peak, long nowTicks, byte nowKind);
 
@@ -3083,27 +2910,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiFeatureUsageClassify(
-        bool installed, bool usageSignalKnown, bool currentlyInUse,
-        bool hasPendingWork, bool backgroundDependencyPresent, out int usage)
-    {
-        usage = 0;
-        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
-        try
-        {
-            int result = spanky_ai_feature_usage_classify(
-                (byte)(installed ? 1 : 0), (byte)(usageSignalKnown ? 1 : 0),
-                (byte)(currentlyInUse ? 1 : 0), (byte)(hasPendingWork ? 1 : 0),
-                (byte)(backgroundDependencyPresent ? 1 : 0));
-            if (result is < 0 or > 2) return false;
-            usage = result;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
     internal static bool TryAiObservationWasRecentlyActivated(
         bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
         int samples, bool wasRunning, bool running, long nowTicks, byte nowKind, out bool activated)
@@ -3368,27 +3174,6 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    internal static int AiNewTrialPressureReason(
-        bool present, long updatedTicks, byte updatedKind,
-        double cpu, double usedRam, double freeRam, string? state,
-        bool diskBusyPresent, double diskBusy, bool diskLatencyPresent, double diskLatency,
-        int coreSamples, bool peakPresent, double peak, long nowTicks, byte nowKind)
-    {
-        if (!IsAvailable || Version < AiMaintenanceAbi) return 5;
-        try
-        {
-            int code = spanky_ai_new_trial_pressure_reason(
-                (byte)(present ? 1 : 0), updatedTicks, updatedKind, cpu, usedRam, freeRam, state, (uint)(state?.Length ?? 0),
-                (byte)(diskBusyPresent ? 1 : 0), diskBusy,
-                (byte)(diskLatencyPresent ? 1 : 0), diskLatency,
-                coreSamples, (byte)(peakPresent ? 1 : 0), peak, nowTicks, nowKind);
-            return code is >= 0 and <= 5 ? code : 5;
-        }
-        catch (EntryPointNotFoundException) { return 5; }
-        catch (DllNotFoundException) { _available = false; return 5; }
-        catch (BadImageFormatException) { _available = false; return 5; }
     }
 
     internal static bool TryAiFreshAvailableMiB(

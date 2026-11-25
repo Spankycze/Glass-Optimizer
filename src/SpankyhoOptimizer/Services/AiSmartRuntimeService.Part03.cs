@@ -260,9 +260,6 @@ public sealed partial class AiSmartRuntimeService
             "parityCases=577 identical=true writes=0";
     }
 
-    private static double Ewma(double current, double next, double alpha) =>
-        RustNativeCore.SmartEwma(current, next, alpha);
-
     internal static bool TryParseBlockerPercent(string blocker, out double percent) =>
         RustNativeCore.SmartBlocker(blocker, out percent);
 }

@@ -13,7 +13,7 @@ function Write-FixtureManifest {
       file=[IO.Path]::GetFileName($installer)
       sizeMb=[math]::Round(([IO.FileInfo]$installer).Length/1MB,2)
       sha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
-      mode='framework-dependent-net10'
+      mode='framework-dependent-net11.0-windows10.0.26100.0-win-x64'
     }
     payloadSha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
     gates=[ordered]@{manifestIntegrity=$true}

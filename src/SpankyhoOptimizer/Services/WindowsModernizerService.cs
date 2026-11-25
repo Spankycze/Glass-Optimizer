@@ -126,8 +126,7 @@ public static partial class WindowsModernizerService
             // Adaptive scan only needs task identity/enabled state here. Avoid the expensive
             // full COM inventory (XML/startup-trigger parsing); dead-target verification below
             // already reads the task file only for non-Microsoft enabled tasks.
-            try { tasks = await new TaskSchedulerService().GetBasicAsync(false, token).ConfigureAwait(false); }
-            catch { tasks = Array.Empty<TaskInfo>(); }
+            tasks = await new TaskSchedulerService().GetBasicAsync(false, token).ConfigureAwait(false);
             foreach (TaskInfo task in tasks.Where(t => t.Enabled))
             {
                 token.ThrowIfCancellationRequested();

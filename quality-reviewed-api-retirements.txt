@@ -59,4 +59,111 @@ T|SpankyhoOptimizer.Services.CrashReportService|base=System.Object|if=
 M|SpankyhoOptimizer.Services.SelfDiagnosticsService|get_LastReport|SpankyhoOptimizer.Services.SelfDiagnosticReport||Public, Static, HideBySig, SpecialName
 M|SpankyhoOptimizer.Services.SelfDiagnosticsService|RunAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.SelfDiagnosticReport>|System.Threading.CancellationToken|Public, Static, HideBySig
 P|SpankyhoOptimizer.Services.SelfDiagnosticsService|LastReport|SpankyhoOptimizer.Services.SelfDiagnosticReport|
+# Dead memory-window types, app detection and app-uninstall UI service retired
+# 2026-11-25 after repository-wide reference checks found no production callers.
+# The removed app-uninstall smoke argument was already an empty success branch.
+C|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|.ctor|void|System.String,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.AiMemoryWindow|.ctor|void|System.Int32,System.Double,System.Double,System.Double,System.Double,System.DateTime,System.DateTime|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.AppUninstallResult|.ctor|void|System.Boolean,System.String,System.Collections.Generic.IReadOnlyList<System.String>|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.DetectedDesktopApp|.ctor|void|System.String,System.String,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|<Clone>$|SpankyhoOptimizer.Services.AiMemoryTrialEvidence||Public, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Deconstruct|System.Void|out:System.String&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Equals|System.Boolean|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_AvailableDeltaMiB|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_BaselineAvailableMiB|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_CandidateAvailableMiB|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_Outcome|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_Reason|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|get_ReferenceAvailableMiB|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|op_Equality|System.Boolean|SpankyhoOptimizer.Services.AiMemoryTrialEvidence,SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.AiMemoryTrialEvidence,SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_AvailableDeltaMiB|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_BaselineAvailableMiB|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_CandidateAvailableMiB|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_Outcome|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_Reason|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|set_ReferenceAvailableMiB|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryWindow|Deconstruct|System.Void|out:System.Int32&,out:System.Double&,out:System.Double&,out:System.Double&,out:System.Double&,out:System.DateTime&,out:System.DateTime&|Public, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryWindow|Equals|System.Boolean|SpankyhoOptimizer.Services.AiMemoryWindow|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.AiMemoryWindow|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_AvailableTotalMiB|System.Double||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_Count|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_FirstUtc|System.DateTime||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_LastUtc|System.DateTime||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_MaxAvailableMiB|System.Double||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_MinAvailableMiB|System.Double||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|get_TotalPhysicalMiB|System.Double||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AiMemoryWindow|op_Equality|System.Boolean|SpankyhoOptimizer.Services.AiMemoryWindow,SpankyhoOptimizer.Services.AiMemoryWindow|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.AiMemoryWindow,SpankyhoOptimizer.Services.AiMemoryWindow|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_AvailableTotalMiB|System.Void|System.Double|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_Count|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_FirstUtc|System.Void|System.DateTime|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_LastUtc|System.Void|System.DateTime|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_MaxAvailableMiB|System.Void|System.Double|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_MinAvailableMiB|System.Void|System.Double|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|set_TotalPhysicalMiB|System.Void|System.Double|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiMemoryWindow|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AppDetectionService|DetectAsync|System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.DetectedDesktopApp>>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AppDetectionService|Invalidate|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallResult|<Clone>$|SpankyhoOptimizer.Services.AppUninstallResult||Public, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallResult|Deconstruct|System.Void|out:System.Boolean&,out:System.String&,out:System.Collections.Generic.IReadOnlyList<System.String>&|Public, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallResult|Equals|System.Boolean|SpankyhoOptimizer.Services.AppUninstallResult|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.AppUninstallResult|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallResult|get_Message|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|get_RemovedPaths|System.Collections.Generic.IReadOnlyList<System.String>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|get_Success|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallResult|op_Equality|System.Boolean|SpankyhoOptimizer.Services.AppUninstallResult,SpankyhoOptimizer.Services.AppUninstallResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.AppUninstallResult,SpankyhoOptimizer.Services.AppUninstallResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|set_Message|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|set_RemovedPaths|System.Void|System.Collections.Generic.IReadOnlyList<System.String>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|set_Success|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUninstallResult|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.AppUninstallService|UninstallWithCleanupAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.AppUninstallResult>|SpankyhoOptimizer.Services.DetectedDesktopApp,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|<Clone>$|SpankyhoOptimizer.Services.DetectedDesktopApp||Public, HideBySig
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|Equals|System.Boolean|SpankyhoOptimizer.Services.DetectedDesktopApp|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|get_Category|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|get_ExePath|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|get_Source|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|op_Equality|System.Boolean|SpankyhoOptimizer.Services.DetectedDesktopApp,SpankyhoOptimizer.Services.DetectedDesktopApp|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.DetectedDesktopApp,SpankyhoOptimizer.Services.DetectedDesktopApp|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|set_Category|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|set_ExePath|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|set_Source|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.DetectedDesktopApp|ToString|System.String||Public, Virtual, HideBySig
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|AvailableDeltaMiB|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|BaselineAvailableMiB|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|CandidateAvailableMiB|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Outcome|System.String|
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|Reason|System.String|
+P|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|ReferenceAvailableMiB|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|AvailableTotalMiB|System.Double|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|Count|System.Int32|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|FirstUtc|System.DateTime|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|LastUtc|System.DateTime|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|MaxAvailableMiB|System.Double|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|MinAvailableMiB|System.Double|
+P|SpankyhoOptimizer.Services.AiMemoryWindow|TotalPhysicalMiB|System.Double|
+P|SpankyhoOptimizer.Services.AppUninstallResult|Message|System.String|
+P|SpankyhoOptimizer.Services.AppUninstallResult|RemovedPaths|System.Collections.Generic.IReadOnlyList<System.String>|
+P|SpankyhoOptimizer.Services.AppUninstallResult|Success|System.Boolean|
+P|SpankyhoOptimizer.Services.DetectedDesktopApp|Category|System.String|
+P|SpankyhoOptimizer.Services.DetectedDesktopApp|ExePath|System.String|
+P|SpankyhoOptimizer.Services.DetectedDesktopApp|Name|System.String|
+P|SpankyhoOptimizer.Services.DetectedDesktopApp|Source|System.String|
+T|SpankyhoOptimizer.Services.AiMemoryTrialEvidence|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.AiMemoryTrialEvidence>
+T|SpankyhoOptimizer.Services.AiMemoryWindow|base=System.ValueType|if=System.IEquatable<SpankyhoOptimizer.Services.AiMemoryWindow>
+T|SpankyhoOptimizer.Services.AppDetectionService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.AppUninstallResult|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.AppUninstallResult>
+T|SpankyhoOptimizer.Services.AppUninstallService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.DetectedDesktopApp|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.DetectedDesktopApp>
 # This is NOT the public API baseline. Future unrelated removals still fail the gate.

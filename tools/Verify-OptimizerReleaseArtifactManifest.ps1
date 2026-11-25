@@ -24,7 +24,7 @@ if([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
 }
 $installerName=[IO.Path]::GetFileName($InstallerPath)
 if(-not [string]::Equals([string]$manifest.installer.file,$installerName,[StringComparison]::Ordinal) -or
-   -not [string]::Equals([string]$manifest.installer.mode,'framework-dependent-net10',[StringComparison]::Ordinal)){
+   -not [string]::Equals([string]$manifest.installer.mode,'framework-dependent-net11.0-windows10.0.26100.0-win-x64',[StringComparison]::Ordinal)){
   throw 'RELEASE_MANIFEST_INSTALLER_IDENTITY_MISMATCH'
 }
 if($manifest.gates.manifestIntegrity -ne $true){

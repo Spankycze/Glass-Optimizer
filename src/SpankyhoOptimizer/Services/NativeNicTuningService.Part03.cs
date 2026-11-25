@@ -15,8 +15,6 @@ internal static partial class NativeNicTuningService
 {
     private static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
 
-    private static string RunNicCommand(string script, int timeoutMs, CancellationToken token = default) => RunNicCommandCore(script, timeoutMs, token, false);
-
     private static string RunNicMutationCommand(string script, int timeoutMs, CancellationToken token = default) => RunNicCommandCore(script, timeoutMs, token, true);
 
     private static string RunNicCommandCore(string script, int timeoutMs, CancellationToken token, bool waitForMutationSettlement)
@@ -98,8 +96,6 @@ internal static partial class NativeNicTuningService
         RunNicMutationCommand(script, 15000, token);
     }
 
-
-    private static void RestartAdapter(string name) => RestartAdapterWithCmdlet(name);
 
     private static void WaitForLink(string name, CancellationToken token)
     {
@@ -303,28 +299,6 @@ internal static partial class NativeNicTuningService
             !rscError.StartsWith("Detection error:", StringComparison.Ordinal) ||
             !selectiveError.StartsWith("Detection error:", StringComparison.Ordinal))
             throw new InvalidOperationException("NIC provider classification smoke: provider errors are being mislabeled as Unsupported.");
-    }
-
-    private static string[] ToStrings(object? value)
-    {
-        if (value is Array a)
-        {
-            int length = a.Length;
-            if (length == 0) return Array.Empty<string>();
-            var result = new string[length];
-            for (int i = 0; i < length; i++)
-                result[i] = Convert.ToString(a.GetValue(i)) ?? string.Empty;
-            return result;
-        }
-
-        string s = Convert.ToString(value) ?? string.Empty;
-        return s.Length == 0 ? Array.Empty<string>() : new[] { s };
-    }
-
-    private static long ToLong(object? value)
-    {
-        try { return Convert.ToInt64(value ?? 0); }
-        catch { return 0; }
     }
 
     private static string FormatLink(long bitsPerSecond) => bitsPerSecond >= 1_000_000_000

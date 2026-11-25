@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$project = 'C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer'
+$project = $PSScriptRoot
 $logDir = Join-Path $project '.dc-logs'
 $aiDir = Join-Path $project '.ai-state'
 $statusPath = Join-Path $aiDir 'status.json'

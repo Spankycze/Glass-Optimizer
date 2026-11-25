@@ -1,7 +1,11 @@
 from pathlib import Path
 import re, collections
-root=Path(r'C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer\src\SpankyhoOptimizer')
+root=Path(__file__).resolve().parent / 'src' / 'SpankyhoOptimizer'
+if not root.is_dir():
+    raise SystemExit(f'TWEAK_DUPLICATE_AUDIT_INPUT_MISSING {root}')
 files=list(root.rglob('*.cs'))
+if not files:
+    raise SystemExit(f'TWEAK_DUPLICATE_AUDIT_NO_SOURCES {root}')
 texts={p:p.read_text(encoding='utf-8',errors='replace') for p in files}
 pat_id=re.compile(r'TweakFactory\.(?:Dword|Command)\(\s*"([^"]+)"')
 ids=[]

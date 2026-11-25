@@ -209,11 +209,11 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
             TweakFactory.Dword("ui.trackdocs", "ui", "Start", "Vypnout sledování dokumentů", "Omezí historii naposledy otevřených dokumentů.", RegistryHive.CurrentUser, adv, "Start_TrackDocs", 0, 1, false, false, TweakRisk.Optional),
             TweakFactory.Dword("ui.startrecommend", "ui", "Start", "Omezit doporučení ve Start", "Vypne hlavní přepínač doporučeného obsahu na podporovaných buildech Windows 11.", RegistryHive.CurrentUser, adv, "Start_IrisRecommendations", 0, 1, false, true),
             TweakFactory.Dword("ui.startaccount", "ui", "Start", "Skrýt upozornění účtu ve Start", "Omezí account notification badges ve Start menu.", RegistryHive.CurrentUser, adv, "Start_AccountNotifications", 0, 1, false, true),
-            TweakFactory.Dword("ui.endtask", "ui", "Taskbar", "End Task v pravém kliku", "Přidá možnost ukončit aplikaci přímo z kontextové nabídky taskbaru.", RegistryHive.CurrentUser, adv + "\\TaskbarDeveloperSettings", "TaskbarEndTask", 1, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22631, "Any", false),
-            TweakFactory.Dword("ui.copydetails", "ui", "Explorer", "Detailní dialog kopírování", "File transfer dialog se standardně otevře v detailním režimu.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\OperationStatusManager", "EnthusiastMode", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
-            TweakFactory.Dword("ui.mergeconflicts", "ui", "Explorer", "Zobrazovat konflikty slučování složek", "Explorer upozorní při slučování složek se stejným názvem.", RegistryHive.CurrentUser, adv, "HideMergeConflicts", 0, 1, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
-            TweakFactory.Dword("ui.persistfolders", "ui", "Explorer", "Obnovit Explorer okna po přihlášení", "Znovu otevře předchozí okna Průzkumníka po přihlášení.", RegistryHive.CurrentUser, adv, "PersistBrowsers", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
-            TweakFactory.Dword("ui.mostused", "ui", "Start", "Skrýt nejpoužívanější aplikace", "Skryje seznam nejpoužívanějších aplikací ve Start.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowFrequentList", 0, null, true, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
+            Glass26H2Tweak("ui.endtask", "Taskbar"),
+            Glass26H2Tweak("ui.copydetails", "Explorer"),
+            Glass26H2Tweak("ui.mergeconflicts", "Explorer"),
+            Glass26H2Tweak("ui.persistfolders", "Explorer"),
+            Glass26H2Tweak("ui.mostused", "Start"),
             TweakFactory.Dword("ui.autoplay", "ui", "Explorer", "AutoPlay vypnutý", "Zakáže automatické nabídky po připojení médií a zařízení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", "DisableAutoplay", 1, 0, false, false, TweakRisk.Optional, false, "Nízký", null, 22000, "Any", false),
             TweakFactory.Dword("ui.lockscreen", "ui", "Přihlášení", "Přeskočit Lock Screen", "Přejde rovnou na přihlašovací obrazovku.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization", "NoLockScreen", 1, null, true, false, TweakRisk.Optional, false),
             StringValueTweak("ui.stickyshift", "ui", "Input", "Vypnout Sticky Keys zkratku", "Zakáže aktivaci Sticky Keys pěti stisky Shift.", RegistryHive.CurrentUser, "Control Panel\\Accessibility\\StickyKeys", "Flags", "506", "510"),
@@ -380,8 +380,8 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
         });
         list.AddRange(new[]
         {
-            TweakFactory.Dword("privacy.languageweb", "privacy", "Privacy", "Weby bez přístupu k seznamu jazyků", "Omezí používání seznamu jazyků pro lokálně relevantní webový obsah.", RegistryHive.CurrentUser, "Control Panel\\International\\User Profile", "HttpAcceptLanguageOptOut", 1, null, true, true),
-            TweakFactory.Dword("privacy.scoobe", "privacy", "Doporučený obsah", "Vypnout Finish setting up Windows", "Zakáže SCOOBE návrhy na dokončení nastavení zařízení.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, 1, false, true),
+            Glass26H2Tweak("privacy.languageweb", "Privacy"),
+            Glass26H2Tweak("privacy.scoobe", "Doporučený obsah"),
             SettingsSuggestedContentTweak(),
             TweakFactory.Dword("privacy.spotlightall", "privacy", "Windows Spotlight", "Windows Spotlight vypnutý", "Zakáže většinu Spotlight obsahu přes systémovou policy.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableWindowsSpotlightFeatures", 1, null, true, true),
             TweakFactory.Dword("privacy.thirdparty", "privacy", "Windows Spotlight", "Third-party suggestions vypnuté", "Zakáže návrhy aplikací třetích stran.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "DisableThirdPartySuggestions", 1, null, true, true),

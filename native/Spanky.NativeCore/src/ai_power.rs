@@ -94,8 +94,7 @@ pub extern "C" fn spanky_ai_adaptive_idle_is_real(cpu_percent: f64, user_input_i
     )
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_power_idle_allows_suggested(
+fn idle_allows_suggested(
     prefer_idle: u8,
     workload: i32,
     confidence: f64,
@@ -103,7 +102,7 @@ pub extern "C" fn spanky_ai_power_idle_allows_suggested(
     load_percent: f64,
     package_power_present: u8,
     package_power_w: f64,
-) -> i32 {
+) -> bool {
     if prefer_idle == 0
         || (workload != WL_IDLE && workload != WL_BACKGROUND)
         || !confidence.is_finite()
@@ -116,7 +115,7 @@ pub extern "C" fn spanky_ai_power_idle_allows_suggested(
         || load_percent < 0.0
         || load_percent > 15.0
     {
-        return 0;
+        return false;
     }
     // An absent package sensor (present=0) is normal on many platforms. A
     // present-but-corrupt (NaN/Infinity) or measured high package power is not
@@ -125,9 +124,9 @@ pub extern "C" fn spanky_ai_power_idle_allows_suggested(
     if package_power_present != 0
         && (!package_power_w.is_finite() || package_power_w < 0.0 || package_power_w > 55.0)
     {
-        return 0;
+        return false;
     }
-    1
+    true
 }
 
 #[no_mangle]
@@ -263,8 +262,7 @@ pub extern "C" fn spanky_ai_power_performance_vote_gain(
     }
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_power_hysteresis_allow_idle_entry(
+fn hysteresis_allow_idle_entry(
     real_idle: u8,
     ai_suggested_idle: u8,
     user_input_idle: u8,
@@ -272,7 +270,7 @@ pub extern "C" fn spanky_ai_power_hysteresis_allow_idle_entry(
     last_idle_exit_kind: u8,
     now_ticks: i64,
     now_kind: u8,
-) -> i32 {
+) -> bool {
     let admitted = real_idle != 0 || (ai_suggested_idle != 0 && user_input_idle != 0);
     let held = during(
         last_idle_exit_ticks,
@@ -281,58 +279,56 @@ pub extern "C" fn spanky_ai_power_hysteresis_allow_idle_entry(
         now_kind,
         IDLE_REENTRY_DWELL_TICKS,
     );
-    i32::from(admitted && !held)
+    admitted && !held
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_power_hysteresis_hold_performance(
+fn hysteresis_hold_performance(
     last_change_ticks: i64,
     last_change_kind: u8,
     now_ticks: i64,
     now_kind: u8,
     cpu_percent: f64,
     real_idle: u8,
-) -> i32 {
-    i32::from(
-        real_idle == 0
-            && cpu_percent.is_finite()
-            && (20.0..=100.0).contains(&cpu_percent)
-            && during(
-                last_change_ticks,
-                last_change_kind,
-                now_ticks,
-                now_kind,
-                MINIMUM_PERFORMANCE_DWELL_TICKS,
-            ),
-    )
+) -> bool {
+    real_idle == 0
+        && cpu_percent.is_finite()
+        && (20.0..=100.0).contains(&cpu_percent)
+        && during(
+            last_change_ticks,
+            last_change_kind,
+            now_ticks,
+            now_kind,
+            MINIMUM_PERFORMANCE_DWELL_TICKS,
+        )
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_power_hysteresis_hold_balanced(
-    last_change_ticks: i64,
-    last_change_kind: u8,
+struct TransitionWindow {
+    last_ticks: i64,
+    last_kind: u8,
     now_ticks: i64,
     now_kind: u8,
+}
+
+fn hysteresis_hold_balanced(
+    window: TransitionWindow,
     cpu_percent: f64,
     raw_cpu_percent: f64,
     game_active: u8,
     urgent_performance: u8,
-) -> i32 {
-    i32::from(
-        game_active == 0
-            && urgent_performance == 0
-            && cpu_percent.is_finite()
-            && (0.0..60.0).contains(&cpu_percent)
-            && raw_cpu_percent.is_finite()
-            && (0.0..60.0).contains(&raw_cpu_percent)
-            && during(
-                last_change_ticks,
-                last_change_kind,
-                now_ticks,
-                now_kind,
-                BALANCED_RECOVERY_DWELL_TICKS,
-            ),
-    )
+) -> bool {
+    game_active == 0
+        && urgent_performance == 0
+        && cpu_percent.is_finite()
+        && (0.0..60.0).contains(&cpu_percent)
+        && raw_cpu_percent.is_finite()
+        && (0.0..60.0).contains(&raw_cpu_percent)
+        && during(
+            window.last_ticks,
+            window.last_kind,
+            window.now_ticks,
+            window.now_kind,
+            BALANCED_RECOVERY_DWELL_TICKS,
+        )
 }
 
 #[no_mangle]
@@ -453,7 +449,7 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
         ) != 0
         && !thermal_guard;
     let idle_signal = input.smart_enabled != 0
-        && spanky_ai_power_idle_allows_suggested(
+        && idle_allows_suggested(
             input.prefer_idle,
             input.workload,
             input.confidence,
@@ -461,7 +457,7 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
             demand_load,
             input.package_power_present,
             input.package_power,
-        ) != 0;
+        );
     let workload_flags = crate::ai_decision::spanky_ai_workload_flags(input.workload);
     let conservative = workload_flags < 0 || workload_flags & 1 != 0;
     if performance_signal {
@@ -479,7 +475,7 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
     } else {
         state.performance_votes = 0;
     }
-    if spanky_ai_power_hysteresis_allow_idle_entry(
+    if hysteresis_allow_idle_entry(
         input.real_idle,
         u8::from(idle_signal),
         input.user_input_idle,
@@ -487,8 +483,7 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
         input.last_idle_exit_kind,
         input.now_ticks,
         input.now_kind,
-    ) != 0
-        && raw_load < 35.0
+    ) && raw_load < 35.0
         && !thermal_guard
         && !performance_signal
         && state.performance_votes == 0
@@ -510,15 +505,14 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
         if state.exit_votes < 4 {
             return PERFORMANCE;
         }
-        if spanky_ai_power_hysteresis_hold_performance(
+        if hysteresis_hold_performance(
             input.last_transition_ticks,
             input.last_transition_kind,
             input.now_ticks,
             input.now_kind,
             load,
             input.real_idle,
-        ) != 0
-        {
+        ) {
             state.deferred_transitions = state.deferred_transitions.wrapping_add(1);
             return PERFORMANCE;
         }
@@ -537,16 +531,18 @@ fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
                     package_power,
                 ) >= 3);
         if input.mode == BALANCED
-            && spanky_ai_power_hysteresis_hold_balanced(
-                input.last_transition_ticks,
-                input.last_transition_kind,
-                input.now_ticks,
-                input.now_kind,
+            && hysteresis_hold_balanced(
+                TransitionWindow {
+                    last_ticks: input.last_transition_ticks,
+                    last_kind: input.last_transition_kind,
+                    now_ticks: input.now_ticks,
+                    now_kind: input.now_kind,
+                },
                 load,
                 raw_load,
                 input.game_active,
                 u8::from(urgent),
-            ) != 0
+            )
         {
             state.deferred_transitions = state.deferred_transitions.wrapping_add(1);
             return BALANCED;

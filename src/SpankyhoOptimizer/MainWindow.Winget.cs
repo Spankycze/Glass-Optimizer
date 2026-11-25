@@ -15,19 +15,6 @@ public sealed partial class MainWindow
     private int _softwareUpdaterSessionId;
     private readonly SemaphoreSlim _softwareUpdaterMutationGate = new(1, 1);
 
-    private async Task ShowSoftwareManagerAsync(CancellationToken token)
-    {
-        int sessionId = Interlocked.Increment(ref _softwareUpdaterSessionId);
-        string returnSection = _section;
-        try { await ShowSoftwareManagerCoreAsync(token, smokeOnly: false, sessionId, returnSection); }
-        catch (OperationCanceledException) { LogService.Info("winget", "Software Updater cancelled."); }
-        catch (Exception ex)
-        {
-            LogService.Error("winget", "Software Updater failed", ex);
-            await ShowMessageAsync("Software Updater", "Updater se nepodařilo otevřít: " + ex.Message);
-        }
-    }
-
     private async Task ShowSoftwareManagerCoreAsync(CancellationToken token, bool smokeOnly, int sessionId = 0, string returnSection = "apps")
     {
         // Build only the interface users actually see. The previous block

@@ -2,34 +2,38 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 18:00 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 19:26 +01:
   Source `17.144.0`, VerifiedRelease `17.143.0`, Installed `17.143.0.0`.
-- Dávka 17.143.0 je vydaná a nasazená; content commit `9689b0d`, strict gate
-  i SHA-ověřená instalace s read-back EXE/RuntimeHost/Core/HKLM/NativeCore prošly.
+- Vydaná a nasazená 17.143.0 má record commit `9a194fe`.
 
 ## Co je hotovo
 
-- Bluetooth čte přes stávající class-filtered NativeCore export, ne přes celou
-  PnP inventuru. Parity `1/1`; A/B `233,37 → 5,23 ms` (`44,58×`).
-- Nový USB/HID candidate export za ABI `0x000D6300`, crate `13.59.0`, má parity
-  `61/61` a A/B `233,13 → 157,49 ms` (`1,48×`). Finální managed filtr zůstává;
-  selhání enumerace je `-1`, platný prázdný výsledek je prázdný snapshot.
-- Source-generated cache kodek čte i staré JSON. Studená GPU inicializace
-  `56,64 → 6,53 ms`, devices `6,24 → 4,29 ms`; teplé čtení není tvrzeno rychlejší.
-- Forced build, startup/section smokes, runtime ABI/export audit, wrapper parity,
-  CoreTests `116/116` a QualityTests `43/43` prošly. UI a Windows se neměnily.
-- NativeCore DLL: 893 440 B, SHA
-  `CA3A7AB1FF9945798F99AE8E2DB6C89561CC8862708DD65F3A3AC021FB64C066`.
+- Rozsáhlý cleanup odstranil mrtvé Apps/Winhance UI, wrappery, helper typy,
+  prázdné CLI smokes a izolovaný NativeBootstrap prototype. Živé funkce,
+  fallbacky, bin/obj, UI a cizí práce zůstaly zachované.
+- Duplicitní katalogové definice jsou konsolidované bez změny UI skupin;
+  audit má `241` literálů a `169` registry targets bez duplikátů.
+- Tři fail-closed opravy pokrývají externí obnovu, persistence recovery stavu
+  a chybu task inventáře.
+- NativeCore crate `13.60.0`, ABI `0x000D6400`; `14` mrtvých exportů pryč.
+  Inventura `467/467`, žádné nevolané P/Invoke ani bridge wrappery.
+- Forced build, startup/section smokes, Rust check/Clippy/rustfmt,
+  CoreTests `116/116` a QualityTests `43/43` prošly.
 
 ## Další krok
 
-1. Dokončit record commit pro vydanou a nasazenou 17.143.0; build metadata
-   nezačlenit do content commitu.
-2. Podle nového zadání auditovat mrtvý, duplikovaný a zastaralý kód read-only.
-   Cizí nebo nedokončenou práci nemazat; odstranění musí mít důkaz nepoužití.
-3. Skutečné vady opravovat nejmenšími kompletními změnami. Po změně Rust zdrojů
-   používat `build-test.ps1 -Force`; před vydáním znovu strict release gate.
-   Debloater až nakonec; DNS a bufferblot mimo cyklus.
+1. Scoped content commit bez build metadata; před stage znovu zkontrolovat
+   aktuální dirty sadu a `git diff --numstat`.
+2. Strict release gate Source `17.144.0`; rozhoduje `RELEASE_OK` a checkpoint.
+3. SHA-ověřená Compact instalace běžnou UAC cestou, read-back
+   EXE/Core/RuntimeHost/HKLM/NativeCore a živý stav.
+4. Po bumpu Source `17.145.0` aktualizovat dokumentaci a vytvořit record commit.
+
+## Známé neblokující odchylky
+
+- API compatibility gate hlásí `54` předchozí unreviewed removals od baseline
+  `1a6dd2a`. V práci proti HEAD se nemění žádné veřejné deklarace těchto typů;
+  baseline ani gate nebyly přepisovány. Tato kontrola není součástí strict gate.
 
 ## Neměnit
 
@@ -43,5 +47,5 @@
   žádný RAM cleanup. Instalovanou aplikaci nerestartovat ručně.
 - CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
   Staré 3 372 testů nespouštět ani test bloat přidávat.
-- Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovým
+- Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

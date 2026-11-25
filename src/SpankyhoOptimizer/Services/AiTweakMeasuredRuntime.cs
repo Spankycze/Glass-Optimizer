@@ -304,7 +304,12 @@ public sealed partial class AiTweakRuntimeService
                 _lastError += "; recovery pending: " + rollback.GetBaseException().Message;
                 if (_performance.Trial != null) _performance.Trial.Phase = "Recovery";
                 _performance.LastEvidence = _lastError;
-                try { await SavePerformanceAsync(recovery.Token).ConfigureAwait(false); } catch { }
+                try { await SavePerformanceAsync(recovery.Token).ConfigureAwait(false); }
+                catch (Exception persistence)
+                {
+                    _lastError += "; recovery state persistence failed: " + persistence.GetBaseException().Message;
+                    LogService.Error("ai-system", "AI measured recovery state persistence failed", persistence);
+                }
             }
             finally { if (_performance.Trial?.Phase == "Recovery" || _performance.Trial == null) AiPerformanceExperimentCoordinator.Release("system-tweaks"); }
             if (ex is OperationCanceledException) throw;

@@ -90,9 +90,6 @@ public static partial class StartupManagerService
             "duplicates=true pathCase=true manualRefreshFlag=true persistentWrites=0";
     }
 
-    private static void WritePersistentSnapshot(IReadOnlyList<StartupEntry> items) =>
-        UserScopedCacheService.Write(PersistentSnapshotKey, items as StartupEntry[] ?? items.ToArray());
-
     // The AI presence/restore path has no reason to open every EXE to read
     // version metadata: executable identity comes from the registry command.
     internal static bool NeedsPublisherMetadata(bool aiInventory) => !aiInventory;

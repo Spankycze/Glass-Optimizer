@@ -1,6 +1,6 @@
 param([string]$Note='')
 $ErrorActionPreference='SilentlyContinue'
-$root='C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer'
+$root=$PSScriptRoot
 & (Join-Path $root 'update-project-state.ps1') -Reason 'handoff' | Out-Null
 $state=Join-Path $root 'PROJECT_STATE.md'
 $work=Join-Path $root 'WORK_PROGRESS.md'

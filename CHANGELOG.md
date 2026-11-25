@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.144.0
+
+- Odstraněny mrtvé Apps/Winhance UI části, nepoužívané wrappery, helper typy,
+  prázdné CLI smoke větve a izolovaný NativeBootstrap prototype. Živé panely,
+  Software Updater core, fallbacky, buildové výstupy ani cizí práce zůstaly zachované.
+- Sedm duplicitních katalogových ID a čtyři duplicitní registry targets jsou
+  konsolidované přes sdílenou továrnu; UI skupiny a samostatné mutable instance
+  zůstávají nezměněné. Duplicate audit: `241` literálů, `169` targets, bez duplikátů.
+- Tři fail-closed opravy: chyba čtení externí obnovy už nevrací falešné „neobnoveno“,
+  chyba persistence recovery stavu se neztrácí a chyba task inventáře nevytváří
+  falešně prázdný modernizační audit.
+- NativeCore crate `13.60.0`, ABI `0x000D6400`: odstraněno `14` nepoužívaných
+  FFI exportů a odpovídajících C# wrapperů. Finální inventura je `467/467`
+  exportů s nulovými chybějícími, nevolanými P/Invoke a nevolanými wrappery.
+- Opraveny relativní roots vývojářských launcherů, aktuální .NET 11 release RID
+  a explicitní opt-in mazání nečekaných GitHub release assets.
+- Vynucený build, startup/section smokes, Rust check/Clippy/rustfmt,
+  CoreTests `116/116` a QualityTests `43/43` prošly. UI, XAML, vzhled,
+  čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.143.0
 
 - Bluetooth čtení už neprochází celou PnP inventuru. Stávající class-filtered

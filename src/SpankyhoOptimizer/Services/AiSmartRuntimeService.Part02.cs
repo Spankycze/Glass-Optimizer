@@ -7,32 +7,6 @@ public sealed partial class AiSmartRuntimeService
     public int AdjustAuto65Target(int baseTargetRpm, AiSmartRuntimeDecision decision) =>
         RustNativeCore.SmartAdjustTarget(baseTargetRpm, decision, LianLiSlInfinityService.MaximumRpm);
 
-    private static string DetectGamePhase(bool gameActive, double load, double power, double clock) =>
-        RustNativeCore.SmartGamePhase(gameActive, load, power, clock);
-
-    private double CalculateAnomaly(
-        double temp,
-        double power,
-        double load,
-        double avgRpm,
-        int targetRpm,
-        bool hidOk,
-        string blocker,
-        AiSmartWorkloadBaseline baseline,
-        bool temperatureAvailable,
-        bool powerAvailable,
-        bool loadAvailable) =>
-        RustNativeCore.SmartAnomaly(temp, power, load, avgRpm, targetRpm, hidOk,
-            blocker, baseline, temperatureAvailable, powerAvailable, loadAvailable);
-
-    private double CalculateConfidence(
-        bool hidOk,
-        bool temperatureAvailable,
-        bool powerAvailable,
-        AiSmartWorkloadBaseline baseline,
-        DateTime nowUtc) =>
-        RustNativeCore.SmartConfidence(hidOk, temperatureAvailable, powerAvailable, baseline, nowUtc);
-
     internal static double AdjustConfidenceForTelemetry(
         double sampleConfidence,
         bool hidOk,
@@ -49,14 +23,6 @@ public sealed partial class AiSmartRuntimeService
 
     internal static double NormalizeTemperatureTrend(double deltaCelsius, double elapsedSeconds) =>
         RustNativeCore.SmartTrend(deltaCelsius, elapsedSeconds);
-
-    private double PredictTemperature10s(
-        double temp,
-        double power,
-        double load,
-        double trend,
-        AiSmartWorkloadBaseline baseline) =>
-        RustNativeCore.SmartPredict(temp, power, load, trend, baseline);
 
     private static string BuildPrediction(
         double temp,

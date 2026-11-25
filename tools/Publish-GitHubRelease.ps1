@@ -1,10 +1,11 @@
-# Publishes exactly the Compact installer, README.md and CHANGELOG.md to a GitHub release.
+# Publishes the Compact installer, README.md and CHANGELOG.md; extra assets require explicit pruning.
 param(
     [Parameter(Mandatory = $true)][string]$Tag,
     [string]$Repository = 'Spankycze/Glass-Optimizer',
     [string]$InstallerPath = '',
     [string]$ChangelogPath = '',
-    [string]$ReadmePath = ''
+    [string]$ReadmePath = '',
+    [switch]$PruneUnexpectedAssets
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,10 +71,12 @@ foreach ($name in $expected) {
         throw "RELEASE_REQUIRED_ASSET_MISSING: $name"
     }
 }
-foreach ($asset in @($uploaded.assets | Where-Object { $_.name -notin $expected })) {
-    & gh release delete-asset $Tag $asset.name --repo $Repository --yes
-    if ($LASTEXITCODE -ne 0) {
-        throw "RELEASE_ASSET_DELETE_FAILED: $($asset.name)"
+if ($PruneUnexpectedAssets) {
+    foreach ($asset in @($uploaded.assets | Where-Object { $_.name -notin $expected })) {
+        & gh release delete-asset $Tag $asset.name --repo $Repository --yes
+        if ($LASTEXITCODE -ne 0) {
+            throw "RELEASE_ASSET_DELETE_FAILED: $($asset.name)"
+        }
     }
 }
 $verifyJson = (& gh release view $Tag --repo $Repository --json assets 2>&1)
@@ -81,7 +84,11 @@ if ($LASTEXITCODE -ne 0) {
     throw 'RELEASE_VERIFY_FAILED'
 }
 $actual = @((($verifyJson | ConvertFrom-Json).assets | ForEach-Object name) | Sort-Object)
-if (($actual -join '|') -ne (($expected | Sort-Object) -join '|')) {
+$missing = @($expected | Where-Object { $_ -notin $actual })
+if ($missing.Count -gt 0) {
+    throw "RELEASE_REQUIRED_ASSET_MISSING: $($missing -join ', ')"
+}
+if ($PruneUnexpectedAssets -and ($actual -join '|') -ne (($expected | Sort-Object) -join '|')) {
     throw "RELEASE_ASSET_SET_INVALID: $($actual -join ', ')"
 }
 

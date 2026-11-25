@@ -1,5 +1,5 @@
 from pathlib import Path
-root=Path(r"C:\Users\spnka\Desktop\ChatGPT Projects\Spankyho Optimizer\src\SpankyhoOptimizer\Assets")
+root=Path(__file__).resolve().parents[1] / 'src' / 'SpankyhoOptimizer' / 'Assets'
 dirs=[root/"SidebarIcons",root/"Icons"]
 def svg(name,body,c1="#55d8ff",c2="#315cff"):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
