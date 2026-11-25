@@ -455,12 +455,24 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
         span[10] = TweakFactory.Dword("def.smartscreen", "defender", "SmartScreen", "SmartScreen vypnutý", "Advanced — snižuje ochranu stažených souborů.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "EnableSmartScreen", 0, null, deleteOnDisable: true, recommended: false, TweakRisk.Advanced, restart: false, "Střední", "Snižuje reputační ochranu.");
         span[11] = TweakFactory.Command("def.firewall", "defender", "Firewall", "Defender Firewall vypnutý", "Samostatný přepínač; není součástí kompletního vypnutí Defender AV.", async (CancellationToken ct) => await Task.Run(FirewallStateService.AreAllActiveProfilesDisabledForUi, ct).ConfigureAwait(false), async delegate (bool on, CancellationToken ct)
         {
-            ProcessResult processResult = await ProcessRunner.RunAsync("netsh.exe", "advfirewall set allprofiles state " + (on ? "off" : "on"), TimeSpan.FromSeconds(20L), ct).ConfigureAwait(false);
-            if (!processResult.Success)
+            bool enabled = !on;
+            try
             {
-                throw new InvalidOperationException(processResult.StdErr);
+                if (!RustNativeCore.TrySetFirewallAllProfiles(enabled, out _))
+                {
+                    ProcessResult processResult = await ProcessRunner.RunAsync("netsh.exe", "advfirewall set allprofiles state " + (enabled ? "on" : "off"), TimeSpan.FromSeconds(20L), ct).ConfigureAwait(false);
+                    if (!processResult.Success)
+                    {
+                        throw new InvalidOperationException(processResult.StdErr);
+                    }
+                }
+                if (!FirewallStateService.VerifyAllProfiles(enabled))
+                    throw new InvalidOperationException("Windows Firewall nepotvrdil požadovaný stav všech profilů.");
             }
-            FirewallStateService.Invalidate();
+            finally
+            {
+                FirewallStateService.Invalidate();
+            }
         }, recommended: false, TweakRisk.Advanced, restart: false, "Vysoký", "Vypnutí firewallu výrazně snižuje síťovou ochranu.");
         return list;
     }

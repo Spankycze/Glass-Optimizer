@@ -2,60 +2,35 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:07 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:35 +01:
   Source `17.148.0`, VerifiedRelease `17.147.0`, Installed `17.147.0.0`.
-- Content commit `cd7ddac`; `17.147.0` je vydáno a nainstalováno. Source má
-  jen automatický bump po strict gate.
+- `17.147.0` je vydáno a nainstalováno; `17.148.0` je rozpracovaná dávka.
 
 ## Co je hotovo
 
-- NativeCore crate `13.63.0`, ABI `0x000D6700`:
-  `spanky_get_service_catalog_utf8` čte celý service katalog jediním průchodem
-  přes `SYSTEM\CurrentControlSet\Services` a vrací `name/start/display/image`.
-- Rust používá relativní registry handly, striktní `REG_DWORD`, `REG_SZ` a
-  `REG_EXPAND_SZ`, rozbalí environment proměnné pouze při `%` a při jakékoli
-  nepodporované hodnotě vrací no verdict. C# parsuje UTF-8 bez celého textu
-  a polí řádků/buněk; managed fallback zůstává.
-- Cache, single-flight, generation guard a `CurrentCultureIgnoreCase` řazení
-  zůstaly beze změny.
-- Differential smoke: `294/294` řádků včetně pořadí, čtyři doporučené služby
-  odpovídají targeted point-read. Pět čerstvých procesů × pět běhů měřilo
-  medián `11,99 → 9,37 ms`; součet alokací aktuálního vlákna v pětiběžovém
-  smoke klesl `2 418 760 B → 1 092 120 B`. Nejde o zrychlení celé aplikace.
-- Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
-  service catalog smoke, buffer boundaries, fallback se starým ABI,
+- NativeCore crate `13.64.0`, ABI `0x000D6800`: typované `INetFwPolicy2` COM
+  čte aktivní profil a Domain/Private/Public enabled masku.
+- Firewall write zapisuje všechny tři profily native-first, ověřuje read-back
+  všech tří a při chybě ponechá `netsh`. Dynamické COM zůstává read fallback.
+- Cache TTL, persistent cache, UI a označení vysokého rizika jsou beze změny.
+- Release-service smoke: `0` rozdílů native/managed; `netsh` read-only potvrdil
+  všechny profily OFF. A/B 60 párů: medián `2,13 vs 2,17 ms`, alokace
+  `0 vs 776 B`; teplé čtení se nehlásí jako zrychlené.
+- Žádný live firewall write neproběhl. Rust `186/186`, C# build, smokes,
   CoreTests `116/116` a QualityTests `43/43` prošly.
-- Strict gate `RELEASE_OK` za `131,74 s`, end-to-end `162,27 s`; readonly Core
-  `24/24`, Quality `43/43` a release smokes prošly. Compact installer SHA
-  `B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943`.
-- Read-back: EXE/Core/RuntimeHost `17.147.0.0`, HKLM `17.147.0`, NativeCore SHA
-  `7C0EAFB7F9E95BCC072C6010DDBDB9E88EC8E4E0E62B121EE2BAA19809CE0AC7`,
-  runtime ABI `0x000D6700`.
 
 ## Další krok
 
-1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
-2. Zachovat managed fallback a parity contract; změnu doložit stávajícím probe,
-   cílenými testy, scopovaným commitem a strict release.
-
-## Známé neblokující odchylky
-
-- Strict gate zaznamenal varování smoke timingu `software-updater`
-  (`11 695 ms` proti limitu `10 268 ms`); `RELEASE_OK` i perf history prošly.
-- Globální rustfmt hlásí stávající odchylky v nedotčených modulech; cílená
-  kontrola změněných Rust souborů s `skip_children=true` prošla.
+1. Scopovaný content commit po kontrole diff a dirty sady.
+2. Strict build-release pro `17.148.0`, kontrola `RELEASE_OK` a checkpointu.
+3. SHA-ověřená Compact instalace, read-back EXE/Core/Host/HKLM/DLL a release record.
 
 ## Neměnit
 
-- Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
-  `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
-  popisu i čtyři `call :ensure` v `PowerPlanGuardService.BuildGuardScript`.
-  Živý power plán bez přímého pokynu nedlábit.
-- XAML, vzhled ani hlas neměnit. Žádné diagnostické panely, nové metriky
-  ani duplicate controls.
-- Žádné živé změny NIC, DNS, registry, driverů, služeb či browser profilů;
-  žádný RAM cleanup. Instalovanou aplikaci nerestartovat ručně.
-- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
-  Staré 3 372 testů nespouštět ani test bloat přidávat.
+- Čtyři AC `Never` v apply/read-back/UI i čtyři `call :ensure` guard skriptu.
+- Žádné live změny firewallu, NIC, DNS, MTU, RSS, TCP, registry, driverů,
+  služeb, power plánu ani browser profilů; žádný RAM cleanup.
+- UI/XAML/vzhled/hlas beze změny; žádné diagnostické panely či nové metriky.
+- CoreTests 9 zdrojů/116 testů a QualityTests 43; žádný test bloat.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

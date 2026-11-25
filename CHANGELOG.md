@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.148.0
+
+- Windows Firewall se čte native-first přes typované `INetFwPolicy2` COM.
+  NativeCore crate `13.64.0`, ABI `0x000D6800`, export
+  `spanky_get_firewall_state` vrací masku aktivních profilů i stav
+  Domain/Private/Public; dynamické COM zůstává jako fallback.
+- Přepínač firewallu zapisuje všechny tři profily přes
+  `spanky_set_firewall_all_profiles`, v jádře i v C# ověřuje read-back všech
+  profilů a při chybě zachovává stávající `netsh` fallback. Cache se invaliduje
+  i při neúplném zápisu; UI, rizikové označení a chování přepínače se nemění.
+- Šedesát střídavých párů v jednom procesu mělo `0` rozdílů mezi native a
+  dynamickým COM. Teplý medián byl `2,13 ms` versus `2,17 ms`, alokace
+  `0 B` versus `776 B`; nejde o prokazatelné zrychlení teplého čtení.
+  Pouze čtení `netsh show allprofiles state` mělo medián `42,15 ms` a potvrdilo
+  všechny tři profily OFF. Žádný live zápis firewallu se neprováděl.
+- Rust `186/186`, cílené rustfmt/Clippy, build, release-service smoke,
+  CoreTests `116/116` a QualityTests `43/43` prošly.
+
 ## 17.147.0
 
 - Celý `ServiceCatalogService` se čte native-first jediným průchodem přes

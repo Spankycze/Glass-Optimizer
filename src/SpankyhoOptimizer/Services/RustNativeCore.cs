@@ -17,6 +17,7 @@ namespace SpankyhoOptimizer.Services;
 public static partial class RustNativeCore
 {
     private const uint RuntimePolicyAbi = 0x000D1900;
+    private const uint FirewallAbi = 0x000D6800;
     private const uint ServiceCatalogAbi = 0x000D6700;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
@@ -316,6 +317,12 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_flush_dns_cache();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_firewall_state(out int activeProfiles, out uint enabledMask);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_set_firewall_all_profiles(int enabled);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_register_task_from_xml(string name, string xml);
@@ -3475,6 +3482,38 @@ public static partial class RustNativeCore
         {
             code = spanky_flush_dns_cache();
             return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    public static bool TryGetFirewallState(out int activeProfiles, out int enabledMask)
+    {
+        activeProfiles = 0;
+        enabledMask = 0;
+        if (!IsAvailable || Version < FirewallAbi) return false;
+        try
+        {
+            uint nativeMask;
+            int result = spanky_get_firewall_state(out activeProfiles, out nativeMask);
+            if (result != 0 || (activeProfiles & ~7) != 0 || nativeMask > 7) return false;
+            enabledMask = (int)nativeMask;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    public static bool TrySetFirewallAllProfiles(bool enabled, out int code)
+    {
+        code = 0;
+        if (!IsAvailable || Version < FirewallAbi) return false;
+        try
+        {
+            code = spanky_set_firewall_all_profiles(enabled ? 1 : 0);
+            return code == 0;
         }
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }

@@ -46,6 +46,7 @@ mod event_log;
 mod fan_ai_tick_evidence;
 mod fan_curve;
 mod fan_watchdog_service_start;
+mod firewall;
 mod gpu_telemetry;
 mod grouping;
 mod process_cpu_history;
@@ -1401,7 +1402,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6700
+    0x000D6800
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -3334,6 +3335,45 @@ pub unsafe extern "C" fn spanky_parse_dns_upstream_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+/// Reads the active profile mask and the Domain/Private/Public enabled mask.
+/// Returns `-1` when COM cannot supply a complete snapshot.
+///
+/// # Safety
+/// Both out pointers must be writable for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_firewall_state(active: *mut i32, enabled: *mut u32) -> i32 {
+    if active.is_null() || enabled.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller guarantees writable, aligned storage for both outputs.
+    unsafe {
+        active.write(-1);
+        enabled.write(0);
+    }
+    match std::panic::catch_unwind(firewall::snapshot) {
+        Ok(Some((active_profiles, enabled_mask))) => {
+            // SAFETY: the pointers passed the null check above and remain valid
+            // for this call, so these writes satisfy the FFI contract.
+            unsafe {
+                active.write(active_profiles);
+                enabled.write(enabled_mask);
+            }
+            0
+        }
+        _ => -1,
+    }
+}
+
+/// Enables or disables all three firewall profiles and reads every profile back.
+/// Returns `0` only for a verified match, `-1` when COM is unavailable.
+///
+/// # Safety
+/// This function has no pointer parameters.
+#[no_mangle]
+pub extern "C" fn spanky_set_firewall_all_profiles(enabled: i32) -> i32 {
+    std::panic::catch_unwind(|| firewall::set_all(enabled != 0)).unwrap_or(-1)
 }
 
 /// Flushes the DNS resolver cache, which is the only thing `ipconfig /flushdns`

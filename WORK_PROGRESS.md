@@ -1,63 +1,45 @@
-## 17.148.0 - 25. 11. 2026, po vydání native-first katalogu služeb
+## 17.148.0 - 25. 11. 2026, native-first Windows Firewall
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:07 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:35 +01:
   Source `17.148.0`, VerifiedRelease `17.147.0`, Installed `17.147.0.0`.
-- Content commit `cd7ddac`; release `17.147.0` je vydaný a nainstalovaný.
-  Source obsahuje jen automatický bump po strict gate, ne novou funkční dávku.
+- Předchozí release `17.147.0` je vydaná a nainstalovaná. Aktuální dávka je
+  rozpracovaná; Source `17.148.0` zatím není nové ověřené vydání.
 
-### Co bylo dokončeno
+### Hotová implementace
 
-- NativeCore crate `13.63.0`, ABI `0x000D6700`:
-  `spanky_get_service_catalog_utf8` čte celý service katalog jediným průchodem
-  přes `SYSTEM\CurrentControlSet\Services` a vyrábí čtyři buňky na řádek.
-- Rust používá relativní registry handly, společný scratch buffer, striktní typy
-  hodnot a `ExpandEnvironmentStringsW` pouze pro `REG_EXPAND_SZ` s `%`.
-  Nepodporovaná hodnota vrací no verdict, nikoli zkrácený katalog.
-- C# parsuje snapshot přes `ReadOnlySpan<byte>` a `Utf8Parser`. Produkce je
-  native-first, managed fallback zůstává; cache, single-flight, generation guard
-  a `CurrentCultureIgnoreCase` řazení se neměnily.
+- NativeCore crate `13.64.0`, ABI `0x000D6800`, nový modul `firewall.rs`:
+  typované `INetFwPolicy2` COM čte aktivní masku a všechny tři enabled stavy.
+- Export `spanky_set_firewall_all_profiles` zapisuje Domain/Private/Public
+  a čte všechny tři zpět. C# používá native-first, zachovává `netsh` fallback
+  a invaliduje cache i při neúplném zápisu.
+- `FirewallStateService` zachovává TTL, persistent cache a UI chování.
+  Stávající release-service smoke nyní porovnává native a dynamické COM.
+- UI, XAML, vzhled, hlas, power plán a nastavení Windows se neměnily.
 
-### Ověření a nasazení
+### Ověření
 
-- Differential smoke: `294/294` řádků včetně pořadí, čtyři doporučené služby
-  odpovídají targeted point-read, `matching=true readOnly=true`.
-- Pět čerstvých procesů × pět běhů: medián mediánů `11,99 ms` managed versus
-  `9,37 ms` native. Součet alokací aktuálního vlákna v pětiběžovém smoke:
-  `2 418 760 B → 1 092 120 B`. Nejde o zrychlení celé aplikace.
-- Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
-  service catalog smoke, buffer boundaries, fallback se starým ABI,
-  CoreTests `116/116` a QualityTests `43/43` prošly.
-- Strict gate `RELEASE_OK` za `131,74 s`, end-to-end `162,27 s`; readonly Core
-  `24/24`, Quality `43/43` a release smokes prošly.
-- Compact installer SHA
-  `B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943`.
-- Read-back: EXE/Core/RuntimeHost `17.147.0.0`, HKLM `17.147.0`, NativeCore SHA
-  `7C0EAFB7F9E95BCC072C6010DDBDB9E88EC8E4E0E62B121EE2BAA19809CE0AC7`,
-  runtime ABI `0x000D6700`.
+- Release-service smoke: exit `0`; `active=4`, `enabledMask=0`, parita
+  native/managed. Pouze čtení `netsh` potvrdilo Domain/Private/Public OFF.
+- A/B čtení: 60 střídavých párů, `0` rozdílů; teplý medián `2,13 ms` native
+  versus `2,17 ms` dynamic COM, alokace `0 B` versus `776 B`. Žádné tvrzení
+  o zrychlení teplého čtení. `netsh show` medián `42,15 ms` je jen čtení.
+- Žádný live zápis firewallu neproběhl. Rust `186/186`, cargo check/Clippy,
+  cílený rustfmt, C# build, CoreTests `116/116` a QualityTests `43/43` prošly.
+- Debug DLL SHA `1AF481111EB9542D3F95F1C9CB88630C6500CD5C66DB04F630F92E11E5589DAE`.
 
 ### Další krok
 
-1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
-2. Zachovat managed fallback a parity contract; ověřit stávajícím probe a cílenými
-   testy, pak scopovaný commit, strict release, instalace a read-back.
-
-### Známé neblokující odchylky
-
-- Strict gate zaznamenal varování smoke timingu `software-updater`
-  (`11 695 ms` proti limitu `10 268 ms`), ale `RELEASE_OK` i perf history prošly.
-- Globální rustfmt hlásí stávající odchylky v nedotčených modulech; cílená
-  kontrola `service_catalog.rs` a `lib.rs` s `skip_children=true` prošla.
+1. Zkontrolovat diff a vytvořit scopovaný content commit.
+2. Spustit strict build-release, ověřit `RELEASE_OK` a checkpoint.
+3. Nainstalovat SHA-ověřený Compact installer, provést read-back a release record.
 
 ### Neměnit
 
-- Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
-  `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
-  popisu i čtyři `call :ensure` v guard skriptu. Živý power plán nedlábit.
-- UI, XAML, vzhled ani hlas neměnit. Žádné diagnostické panely, nové metriky
-  ani duplicate controls. Žádné živé změny NIC, DNS, registry, driverů, služeb
-  či browser profilů; žádný RAM cleanup.
+- Čtyři AC `Never` v apply/read-back/UI i guard skriptu; živý power plán nedlábit.
+- Žádné živé změny firewallu, NIC, DNS, MTU, RSS, TCP, registry, driverů,
+  služeb ani browser profilů. Žádný RAM cleanup a žádné diagnostické UI.
 - CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
-  commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.
+  commitem. Před stage znovu zkontrolovat dirty sadu a `git diff --numstat`.

@@ -7,6 +7,18 @@ namespace SpankyhoOptimizer.Services;
 
 internal sealed record FirewallPersistentState(bool AllActiveProfilesDisabled);
 
+internal sealed record FirewallProfileState(int ActiveProfiles, int EnabledMask)
+{
+    internal bool AllActiveProfilesDisabled => ActiveProfiles != 0 && (ActiveProfiles & EnabledMask) == 0;
+
+    internal bool MatchesAllProfiles(bool enabled) =>
+        EnabledMask == (enabled ? 0 : DomainProfile | PrivateProfile | PublicProfile);
+
+    private const int DomainProfile = 1;
+    private const int PrivateProfile = 2;
+    private const int PublicProfile = 4;
+}
+
 internal static class FirewallStateService
 {
     private const int DomainProfile = 1;
@@ -131,6 +143,18 @@ internal static class FirewallStateService
     {
         Invalidate();
 
+        var nativeSw = Stopwatch.StartNew();
+        if (!RustNativeCore.TryGetFirewallState(out int active, out int mask))
+            throw new InvalidOperationException("Native firewall snapshot není dostupný.");
+        var native = new FirewallProfileState(active, mask);
+        nativeSw.Stop();
+
+        var managedSw = Stopwatch.StartNew();
+        var managed = ReadManagedState();
+        managedSw.Stop();
+        if (native != managed)
+            throw new InvalidOperationException($"Firewall native/managed mismatch native={native} managed={managed}.");
+
         var freshSw = Stopwatch.StartNew();
         bool fresh = AreAllActiveProfilesDisabled();
         freshSw.Stop();
@@ -144,10 +168,21 @@ internal static class FirewallStateService
         if (persistentSw.ElapsedMilliseconds > 150)
             throw new InvalidOperationException($"Firewall persistent cache is too slow: {persistentSw.ElapsedMilliseconds} ms.");
 
-        LogService.Info($"FIREWALL_STATE_CACHE_SMOKE_OK freshMs={freshSw.ElapsedMilliseconds} persistentMs={persistentSw.ElapsedMilliseconds} disabled={persisted}");
+        LogService.Info($"FIREWALL_STATE_CACHE_SMOKE_OK nativeMs={nativeSw.ElapsedMilliseconds} managedMs={managedSw.ElapsedMilliseconds} freshMs={freshSw.ElapsedMilliseconds} persistentMs={persistentSw.ElapsedMilliseconds} active={active} enabledMask={mask} disabled={persisted}");
     }
 
-    private static bool ReadFresh()
+    internal static FirewallProfileState ReadFreshState()
+    {
+        if (RustNativeCore.TryGetFirewallState(out int active, out int mask))
+            return new FirewallProfileState(active, mask);
+        return ReadManagedState();
+    }
+
+    internal static bool VerifyAllProfiles(bool enabled) => ReadFreshState().MatchesAllProfiles(enabled);
+
+    private static bool ReadFresh() => ReadFreshState().AllActiveProfilesDisabled;
+
+    private static FirewallProfileState ReadManagedState()
     {
         Type? type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
         if (type == null) throw new PlatformNotSupportedException("Windows Firewall COM API není dostupné.");
@@ -159,16 +194,14 @@ internal static class FirewallStateService
             if (raw == null) throw new InvalidOperationException("Windows Firewall policy se nepodařilo vytvořit.");
             dynamic policy = raw;
             int active = Convert.ToInt32(policy.CurrentProfileTypes);
-            if (active == 0) return false;
-
+            int enabledMask = 0;
             foreach (int profile in new[] { DomainProfile, PrivateProfile, PublicProfile })
             {
-                if ((active & profile) == 0) continue;
                 if (Convert.ToBoolean(policy.FirewallEnabled[profile]))
-                    return false;
+                    enabledMask |= profile;
             }
 
-            return true;
+            return new FirewallProfileState(active, enabledMask);
         }
         finally
         {
