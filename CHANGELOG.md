@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.140.0
+
+- AI RuntimeHost už nečte, neparsuje a nezaloguje stejný deterministicky
+  neplatný owner journal minutu po minutě. Po prvním odmítnutí si drží samostatný
+  metadata stamp a při dalším retry kontroluje jen existenci, délku a čas zápisu;
+  změna souboru znovu projde původní leased validací.
+- Cache se týká jen chyb obsahu (`InvalidDataException`, `JsonException`,
+  `DecoderFallbackException`). Přechodné I/O chyby i chyby zápisu zachovávají
+  dosavadní minutový retry. Explicitní uživatelská obnova journal vždy načítá
+  znovu, validovaný journal používá dál vlastní stamp a fail-closed ownership
+  zůstává beze změny.
+- Před opravou produkční logy registrovaly 72 stejných chyb za 71 minut;
+  `journalMaxMs` dosahoval 31,956 ms a tvořil 83–99 % nejhoršího ticku.
+  Full smoke, CoreTests 116/116 a QualityTests 43/43 prošly. UI, XAML, vzhled,
+  power plán a nastavení Windows se neměnily.
+
 ## 17.139.0
 
 - Panel stavu čtyř doporučených služeb čte nyní jejich konfiguraci přímo z

@@ -280,6 +280,40 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         stampKnown && !HasJournalStampChanged(
             oldExists, oldLength, oldUtc, diskExists, diskLength, diskUtc);
 
+    private void CaptureJournalRejectionStamp()
+    {
+        try
+        {
+            var file = new FileInfo(JournalPath);
+            file.Refresh();
+            _journalRejectionStamp = file.Exists
+                ? (true, file.Length, file.LastWriteTimeUtc)
+                : (false, 0L, default);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _journalRejectionStamp = null;
+        }
+    }
+
+    private bool RejectedJournalUnchanged()
+    {
+        if (_journalRejectionStamp is not { } stamp) return false;
+        try
+        {
+            var file = new FileInfo(JournalPath);
+            file.Refresh();
+            return !HasJournalStampChanged(
+                stamp.Exists, stamp.Length, stamp.WriteUtc,
+                file.Exists, file.Exists ? file.Length : 0,
+                file.Exists ? file.LastWriteTimeUtc : default);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static bool MatchesJournalDigest(byte[]? expected, byte[]? actual) =>
         expected is { Length: 32 } && actual is { Length: 32 } &&
         CryptographicOperations.FixedTimeEquals(expected, actual);
@@ -316,6 +350,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
 
     private void ReloadJournalUnderLease()
     {
+        _journalRejectionStamp = null;
         try
         {
             if (!File.Exists(JournalPath))
@@ -363,6 +398,10 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         {
             _journalHealthy = false;
             _lastJournalErrorUtc = DateTime.UtcNow;
+            // Cache deterministic content failures only; transient I/O must
+            // keep the existing one-minute retry even when metadata is stable.
+            if (ex is InvalidDataException or JsonException or DecoderFallbackException)
+                CaptureJournalRejectionStamp();
             LogService.Error("ai-system", "Third party AI owner journal unreadable", ex);
         }
     }
@@ -401,6 +440,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     private void InvalidateJournalAfterFailedWrite(DateTime atUtc)
     {
         _journalHealthy = false;
+        _journalRejectionStamp = null;
         _lastJournalErrorUtc = atUtc;
         _lastScanUtc = DateTime.MinValue;
         _lastFailedOffRestoreUtc = default;

@@ -76,6 +76,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // Digest is only evaluated during a validated load or a real journal
     // commit, never during the periodic 10-second metadata-only probe.
     private byte[]? _journalDigest;
+    private (bool Exists, long Length, DateTime WriteUtc)? _journalRejectionStamp;
     private DateTime _lastJournalMetadataProbeUtc;
     private DateTime _lastUrgentProbeUtc;
     private DateTime _lastObservationUtc;

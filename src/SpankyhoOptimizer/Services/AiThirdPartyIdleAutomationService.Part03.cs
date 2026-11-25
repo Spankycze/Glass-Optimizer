@@ -37,9 +37,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             // check when nothing is being observed or recovered.
             ObserveFeatureProfile(UserFeatureProfileService.Load());
         }
-        if (!_journalHealthy &&
-            !AiThirdPartyIdlePolicy.MayRetryJournalRead(_lastJournalErrorUtc, now))
-            return;
+        if (!_journalHealthy)
+        {
+            if (!AiThirdPartyIdlePolicy.MayRetryJournalRead(_lastJournalErrorUtc, now))
+                return;
+            if (RejectedJournalUnchanged()) return;
+        }
         // Changes to global AI/service/task switches must not be delayed
         // by the normal 3-minute idle inventory throttle.
         bool configurationChanged =
