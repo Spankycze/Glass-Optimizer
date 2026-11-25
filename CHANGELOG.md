@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.141.0
+
+- Native process snapshot už pro režimy `3` a `8` nevyjmenovává vlákna druhým
+  průchodem `CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD)`. Working set i počet
+  vláken bere z jediného `NtQuerySystemInformation(SystemProcessInformation)`;
+  ABI `0x000D6100` a formát řádků zůstávají stejné. Původní per-process a
+  Toolhelp fallback zůstávají jako záložní cesta při selhání systémového snapshotu.
+- A/B nad přesně načtenými DLL a 40 průchody: mode `3` `38,113 → 11,164 ms`
+  (`3,41×`), mode `8` `38,181 → 10,232 ms` (`3,73×`). Režimy `6/7` nadále
+  vracejí nulový thread count. Dřívější parity probe měla 9 330/9 330 shodných
+  mode-`3` řádků; přechodné rozdíly mode `8` se při opakovaném čtení stejného
+  PID vyrovnaly.
+- Cílené Rust testy 9/9, full smoke, CoreTests 116/116 a QualityTests 43/43
+  prošly. UI, XAML, vzhled, čtyři AC `Never`, power plán a nastavení Windows se
+  neměnily.
+
 ## 17.140.0
 
 - AI RuntimeHost už nečte, neparsuje a nezaloguje stejný deterministicky

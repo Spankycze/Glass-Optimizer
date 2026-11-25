@@ -5445,29 +5445,18 @@ pub(crate) unsafe fn write_process_snapshot(
     let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
         return -1;
     };
-    let system_working_sets = if include_counters == 2
+    let system_counters = if include_counters == 2
         || include_counters == 3
         || include_counters == 4
         || include_counters == 6
         || include_counters == 7
         || include_counters == 8
     {
-        query_system_working_sets()
+        query_system_process_counters()
     } else {
         None
     };
-    if (include_counters == 2
-        || include_counters == 3
-        || include_counters == 4
-        || include_counters == 6
-        || include_counters == 7
-        || include_counters == 8)
-        && system_working_sets.is_none()
-    {
-        let _ = CloseHandle(snapshot);
-        return -1;
-    }
-    let thread_counts = if include_counters == 3 || include_counters == 8 {
+    let thread_counts = if matches!(include_counters, 3 | 8) && system_counters.is_none() {
         let thread_snapshot = match CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) {
             Ok(snapshot) => snapshot,
             Err(_) => {
@@ -5515,9 +5504,9 @@ pub(crate) unsafe fn write_process_snapshot(
             let (mut working_set, mut cpu_ticks, mut private_bytes) = (0u64, 0u64, 0u64);
             let (mut memory_read, mut cpu_read, mut private_read) = (false, false, false);
             if include_counters != 0 {
-                memory_read = if let Some(sets) = system_working_sets.as_ref() {
-                    if let Some(value) = sets.get(&pid) {
-                        working_set = *value;
+                memory_read = if let Some(counters) = system_counters.as_ref() {
+                    if let Some(value) = counters.get(&pid) {
+                        working_set = value.working_set;
                         true
                     } else {
                         false
@@ -5530,7 +5519,7 @@ pub(crate) unsafe fn write_process_snapshot(
                 // process handle solely to collect unused CPU ticks.
                 if (include_counters != 2 && include_counters != 4) || !memory_read {
                     if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
-                        if !memory_read && system_working_sets.is_none() {
+                        if !memory_read && system_counters.is_none() {
                             let mut counters = PROCESS_MEMORY_COUNTERS {
                                 cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
                                 ..Default::default()
@@ -5627,11 +5616,21 @@ pub(crate) unsafe fn write_process_snapshot(
                 top_entries.push((name.to_string(), pid, working_set, top_entries.len()));
             } else if matches!(include_counters, 3 | 6 | 7 | 8) {
                 let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
-                let thread_count = thread_counts
-                    .as_ref()
-                    .and_then(|counts| counts.get(&pid))
-                    .copied()
-                    .unwrap_or(0);
+                let thread_count = if matches!(include_counters, 3 | 8) {
+                    system_counters
+                        .as_ref()
+                        .and_then(|counters| counters.get(&pid))
+                        .map(|value| value.thread_count)
+                        .or_else(|| {
+                            thread_counts
+                                .as_ref()
+                                .and_then(|counts| counts.get(&pid))
+                                .copied()
+                        })
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
                 if include_counters == 8 {
                     let policy = adaptive.expect("mode 8 requires an adaptive policy");
                     let cpu_known = cpu_read && cpu_ticks <= i64::MAX as u64;
@@ -5962,9 +5961,16 @@ fn render_process_snapshot(mode: i32) -> Option<Vec<u8>> {
     None
 }
 
-// SystemProcessInformation exposes resident working-set counters in one
-// read-only kernel snapshot, avoiding per-process access restrictions.
-fn query_system_working_sets() -> Option<std::collections::HashMap<u32, u64>> {
+#[derive(Clone, Copy)]
+struct SystemProcessCounters {
+    working_set: u64,
+    thread_count: u32,
+}
+
+// SystemProcessInformation exposes resident working-set and thread counters in
+// one read-only kernel snapshot, avoiding per-process access restrictions.
+fn query_system_process_counters() -> Option<std::collections::HashMap<u32, SystemProcessCounters>>
+{
     use windows::Wdk::System::SystemInformation::{
         NtQuerySystemInformation, SystemProcessInformation,
     };
@@ -6005,7 +6011,13 @@ fn query_system_working_sets() -> Option<std::collections::HashMap<u32, u64>> {
             let entry = unsafe { &*base.add(offset).cast::<SYSTEM_PROCESS_INFORMATION>() };
             let pid = entry.UniqueProcessId.0 as usize;
             if pid > 0 && pid <= u32::MAX as usize {
-                result.insert(pid as u32, entry.WorkingSetSize as u64);
+                result.insert(
+                    pid as u32,
+                    SystemProcessCounters {
+                        working_set: entry.WorkingSetSize as u64,
+                        thread_count: entry.NumberOfThreads,
+                    },
+                );
             }
             let next = entry.NextEntryOffset as usize;
             if next == 0 {
