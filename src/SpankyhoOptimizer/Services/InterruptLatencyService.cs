@@ -85,12 +85,10 @@ public static class InterruptLatencyService
             if (trial.Received == 0)
                 throw new InvalidOperationException("Po změně affinity NIC nemá ICMP odpovědi.");
 
-            double baselineScore = Score(baseline);
-            double trialScore = Score(trial);
-            double requiredGain = Math.Max(0.5, baselineScore * 0.03);
-            bool improved =
-                trial.LossPercent <= baseline.LossPercent &&
-                trialScore + requiredGain < baselineScore;
+            var evaluation = NicAbEvaluationPolicy.Evaluate(baseline, trial);
+            double baselineScore = evaluation.BaselineScore;
+            double trialScore = evaluation.TrialScore;
+            bool improved = evaluation.Improved;
 
             if (!improved)
             {
@@ -217,9 +215,6 @@ public static class InterruptLatencyService
         if (!result.Success)
             throw new InvalidOperationException("pnputil /restart-device selhal: " + (result.StdErr + " " + result.StdOut).Trim());
     }
-
-    private static double Score(NetworkLatencyReport report) =>
-        report.AvgMs + (report.JitterMs * 1.5) + (report.LossPercent * 10.0);
 
     private static string AffinityRegistryPath(string instanceId) =>
         @"SYSTEM\CurrentControlSet\Enum\" + instanceId +

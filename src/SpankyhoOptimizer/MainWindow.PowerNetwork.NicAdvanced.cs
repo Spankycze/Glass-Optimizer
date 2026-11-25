@@ -205,12 +205,10 @@ public sealed partial class MainWindow
                     if (trial.Received == 0)
                         throw new InvalidOperationException("Testovací varianta nemá ICMP odpovědi.");
 
-                    double baselineScore = NicAbScore(baseline);
-                    double trialScore = NicAbScore(trial);
-                    double requiredGain = Math.Max(0.5, baselineScore * 0.03);
-                    bool improved =
-                        trial.LossPercent <= baseline.LossPercent &&
-                        trialScore + requiredGain < baselineScore;
+                    var evaluation = NicAbEvaluationPolicy.Evaluate(baseline, trial);
+                    double baselineScore = evaluation.BaselineScore;
+                    double trialScore = evaluation.TrialScore;
+                    bool improved = evaluation.Improved;
 
                     if (!improved)
                     {
@@ -405,8 +403,6 @@ public sealed partial class MainWindow
             "NIC_AB_SAFETY_SMOKE_OK partialWriteRollback=true rollbackRetry=true readbackRequired=true nicWrites=0");
     }
 
-    private static double NicAbScore(NetworkLatencyReport report) =>
-        report.AvgMs + (report.JitterMs * 1.5) + (report.LossPercent * 10.0);
     private async Task LoadNetworkLiveStatusAsync(StackPanel live, CancellationToken token)
     {
         int generation = _navigationGeneration;

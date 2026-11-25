@@ -1,5 +1,20 @@
 # Changelog
 
+## 17.133.0
+
+- Společné NIC A/B score a verdict pro advanced NIC toggles i interrupt affinity
+  jsou nyní v Rust NativeCore (`nic_ab.rs`) za ABI `0x000D5B00`, crate `13.51.0`.
+  Jeden export nahrazuje dvě stejné C# implementace a zachovává váhu latency,
+  jitteru a loss, minimální zisk 3 % s dolní hranicí 0,5 a loss veto.
+- Rust zachovává původní pořadí .NET aritmetiky, `Math.Max` při `NaN`, znaménko
+  nuly a striktní porovnání verdiktu. FFI má null/alignment guard, 32bajtový
+  `repr(C)` výstup a `catch_unwind`; neplatný výsledek vede do managed fallbacku.
+- Differential probe `devtools/probe-nic-ab-native.ps1` porovnala skutečnou
+  C# politiku i FFI: 50 021 scénářů, 600 268 porovnání, 0 rozdílů,
+  21 hraničních vstupů, tři raw guardy a tři fallback cesty.
+- Síťová měření, mutace adaptérů, affinity změny, rollback, read-back, XAML
+  a vzhled zůstávají managed. Čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.132.0
 
 - Redukce výsledků síťového ping měření je nyní v Rust NativeCore
