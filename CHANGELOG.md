@@ -17,6 +17,12 @@
   všechny tři profily OFF. Žádný live zápis firewallu se neprováděl.
 - Rust `186/186`, cílené rustfmt/Clippy, build, release-service smoke,
   CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict release `RELEASE_OK` za `134,70 s`, end-to-end `162,29 s`; readonly Core
+  `24/24`, Quality `43/43` a release smokes prošly. Compact installer SHA
+  `DDD7138FE4AE52ED608F8BCC4A02ECC368795F69EB30EBFA9F32C8B07422C6FC`.
+- Read-back EXE/Core/RuntimeHost `17.148.0.0`, HKLM `17.148.0`, NativeCore SHA
+  `1AF481111EB9542D3F95F1C9CB88630C6500CD5C66DB04F630F92E11E5589DAE`,
+  runtime ABI `0x000D6800`. Zdroj po bráně postupuje na `17.149.0`.
 
 ## 17.147.0
 

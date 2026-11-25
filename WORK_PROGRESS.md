@@ -1,39 +1,39 @@
-## 17.148.0 - 25. 11. 2026, native-first Windows Firewall
+## 17.149.0 - 25. 11. 2026, po vydání native-first Windows Firewall
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:35 +01:
-  Source `17.148.0`, VerifiedRelease `17.147.0`, Installed `17.147.0.0`.
-- Předchozí release `17.147.0` je vydaná a nainstalovaná. Aktuální dávka je
-  rozpracovaná; Source `17.148.0` zatím není nové ověřené vydání.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:45 +01:
+  Source `17.149.0`, VerifiedRelease `17.148.0`, Installed `17.148.0.0`.
+- Content commit `a3db701`; release `17.148.0` je vydaná a nainstalovaná.
+  Source obsahuje jen automatický bump po strict gate, ne novou funkční dávku.
 
-### Hotová implementace
+### Co bylo dokončeno
 
 - NativeCore crate `13.64.0`, ABI `0x000D6800`, nový modul `firewall.rs`:
   typované `INetFwPolicy2` COM čte aktivní masku a všechny tři enabled stavy.
-- Export `spanky_set_firewall_all_profiles` zapisuje Domain/Private/Public
-  a čte všechny tři zpět. C# používá native-first, zachovává `netsh` fallback
-  a invaliduje cache i při neúplném zápisu.
-- `FirewallStateService` zachovává TTL, persistent cache a UI chování.
-  Stávající release-service smoke nyní porovnává native a dynamické COM.
-- UI, XAML, vzhled, hlas, power plán a nastavení Windows se neměnily.
+- Firewall write zapisuje Domain/Private/Public native-first, ověřuje read-back
+  všech tří a při chybě ponechá `netsh`. Dynamické COM zůstává read fallback.
+- Cache TTL, persistent cache, UI a označení vysokého rizika jsou beze změny.
 
-### Ověření
+### Ověření a nasazení
 
-- Release-service smoke: exit `0`; `active=4`, `enabledMask=0`, parita
-  native/managed. Pouze čtení `netsh` potvrdilo Domain/Private/Public OFF.
-- A/B čtení: 60 střídavých párů, `0` rozdílů; teplý medián `2,13 ms` native
-  versus `2,17 ms` dynamic COM, alokace `0 B` versus `776 B`. Žádné tvrzení
-  o zrychlení teplého čtení. `netsh show` medián `42,15 ms` je jen čtení.
-- Žádný live zápis firewallu neproběhl. Rust `186/186`, cargo check/Clippy,
-  cílený rustfmt, C# build, CoreTests `116/116` a QualityTests `43/43` prošly.
-- Debug DLL SHA `1AF481111EB9542D3F95F1C9CB88630C6500CD5C66DB04F630F92E11E5589DAE`.
+- Release-service smoke: `0` rozdílů native/managed; `netsh` read-only potvrdil
+  všechny profily OFF. A/B 60 párů: medián `2,13 vs 2,17 ms`, alokace
+  `0 vs 776 B`; teplé čtení se nehlásí jako zrychlené.
+- Žádný live firewall write neproběhl. Rust `186/186`, C# build, smokes,
+  CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict gate `RELEASE_OK` za `134,70 s`, end-to-end `162,29 s`; readonly Core
+  `24/24`, Quality `43/43` a release smokes prošly. Installer SHA
+  `DDD7138FE4AE52ED608F8BCC4A02ECC368795F69EB30EBFA9F32C8B07422C6FC`.
+- Read-back: EXE/Core/RuntimeHost `17.148.0.0`, HKLM `17.148.0`, NativeCore SHA
+  `1AF481111EB9542D3F95F1C9CB88630C6500CD5C66DB04F630F92E11E5589DAE`,
+  runtime ABI `0x000D6800`; read `active=4 enabledMask=0`.
 
 ### Další krok
 
-1. Zkontrolovat diff a vytvořit scopovaný content commit.
-2. Spustit strict build-release, ověřit `RELEASE_OK` a checkpoint.
-3. Nainstalovat SHA-ověřený Compact installer, provést read-back a release record.
+1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
+2. Zachovat managed fallback a parity contract; ověřit stávajícím probe a cílenými
+   testy, pak scopovaný commit, strict release, instalace a read-back.
 
 ### Neměnit
 

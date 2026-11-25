@@ -1,34 +1,34 @@
 # RESUME - current work only
 
-Updated UTC: 2026-11-25T21:07:00Z
-Source: 17.148.0
-Installed: 17.147.0+cd7ddac665b449c8e1603b4f43ae195a7e745064
+Updated UTC: 2026-11-25T21:45:17Z
+Source: 17.149.0
+Installed: 17.148.0+a3db70120bcfc0f1be7b648f192cb0132e41382a
 Task:  | none
 
 ## Where work stopped
-17.147.0 vydáno a nainstalováno: native-first service katalog, strict gate i read-back jsou ověřené.
+17.148.0 vydáno a nainstalováno: native-first Windows Firewall, strict gate i read-back jsou ověřené.
 
 ## Exact next action
-Pokračovat v NativeCore migraci ze Source 17.148.0; nejprve vybrat další měřitelný kandidáta.
+Pokračovat v NativeCore migraci ze Source 17.149.0; nejprve vybrat další měřitelný kandidáta.
 
 ## Completed
-- Native-first service katalog s ABI 0x000D6700 a managed fallback je hotový.
-- Strict release 17.147.0 prošel RELEASE_OK.
+- Native-first firewall read/write s ABI 0x000D6800 a managed/netsh fallback je hotový.
+- Strict release 17.148.0 prošel RELEASE_OK.
 - Compact instalace, verze EXE/Core/RuntimeHost, HKLM i runtime ABI jsou ověřené.
 
 ## Pending
 
 ## Files
-- native/Spanky.NativeCore/src/service_catalog.rs
+- native/Spanky.NativeCore/src/firewall.rs
 - native/Spanky.NativeCore/src/lib.rs
 - src/SpankyhoOptimizer/Services/RustNativeCore.cs
-- src/SpankyhoOptimizer/Services/ServiceCatalogService.cs
+- src/SpankyhoOptimizer/Services/FirewallStateService.cs
+- src/SpankyhoOptimizer/Services/CatalogService.Part02.cs
 
 ## Evidence
 - .ai-state\LAST_RELEASE_CHECKPOINT.json
 - C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- C:\Users\spnka\AppData\Local\Temp\spanky-release-17.147.0-20261125.log
-- Verified release: {"version":"17.147.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943","payloadVerified":true,"installedVersion":"17.147.0+cd7ddac665b449c8e1603b4f43ae195a7e745064","validationReport":null,"releaseLog":"C:\\Users\\spnka\\AppData\\Local\\Temp\\spanky-release-17.147.0-20261125.log","source":"successful-build-checkpoint-history"}
+- Verified release: {"version":"17.148.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"DDD7138FE4AE52ED608F8BCC4A02ECC368795F69EB30EBFA9F32C8B07422C6FC","payloadVerified":true,"installedVersion":"17.148.0+a3db70120bcfc0f1be7b648f192cb0132e41382a","validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
 
 ## Freshness warnings
 - Source version differs from released version; an automatic next-version bump is not a new verified build.
