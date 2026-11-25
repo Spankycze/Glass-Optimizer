@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.152.0
+
+- `TaskExecutableMissing` čte první `<Command>` z task XML novým native exportem
+  `spanky_read_task_command_utf8`. NativeCore crate `13.68.0`, ABI `0x000D6C00`;
+  jednou se otevře soubor do limitu `1 MiB`, podporují se UTF-8 i UTF-16 LE/BE
+  s BOM, case-insensitive tagy, stávající HTML dekodér, trim whitespace a uvozovek.
+- Neplatné kódování, chybějící tag, příliš velký soubor nebo starší ABI vrací
+  `-1` a zachovává původní managed čtení. `Environment.ExpandEnvironmentVariables`,
+  `Path.IsPathRooted` a finální `File.Exists` zůstávají beze změny v C#.
+- Probe měla `10/10` syrových i finálních shod na skutečných task XML, `7/7`
+  syntetických shod a správný fallback pro nevalidní UTF-8. Sizing i krátký buffer
+  vracely `79 B` včetně terminátoru; detekce chybějícího executable zůstala `1`.
+- Ve třech opakovaných bězích po 300 střídavých párech byl native medián přibližně
+  `1–2 %` pomalejší a p90 `2–3 %` rychlejší; alokace klesly `179 752 → 23 960 B`
+  (`86,7 %` méně). Jde o měření této cesty, ne o celkovou rychlost aplikace.
+- Rust `186/186`, cargo check/Clippy, cílený rustfmt, build, CoreTests `116/116`,
+  QualityTests `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
+- UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.151.0
 
 - Adaptivní výčet třetích Auto služeb používá nový native export

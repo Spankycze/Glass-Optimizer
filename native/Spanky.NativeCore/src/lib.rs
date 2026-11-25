@@ -77,6 +77,7 @@ mod service_catalog;
 mod shell_handlers;
 mod shell_text;
 mod startup_command;
+mod task_command;
 mod tasks;
 mod tool_output;
 mod tweak_dependency_rules;
@@ -1403,7 +1404,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6B00
+    0x000D6C00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -7802,6 +7803,30 @@ pub unsafe extern "C" fn spanky_read_startup_executable_utf8(
         Some(None) => write_text("", buffer, capacity),
         None => -1,
     }
+}
+
+/// Reads the first Task Scheduler `Command` element as managed-compatible UTF-8.
+/// `-1` means no verdict, so the caller keeps its managed file read.
+///
+/// # Safety
+/// `path` must point to readable NUL-terminated UTF-16, and `buffer` must be null
+/// for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_task_command_utf8(
+    path: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        let Some(units) = read_bounded_utf16_units(path, 32_767) else {
+            return -1;
+        };
+        let Some(command) = task_command::read_command(&units) else {
+            return -1;
+        };
+        unsafe { write_text(&command, buffer, capacity) }
+    })
+    .unwrap_or(-1)
 }
 
 /// Reads what one text rule captured out of tool or application output, as

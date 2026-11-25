@@ -473,6 +473,10 @@ public static partial class RustNativeCore
         string command, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_task_command_utf8(
+        string path, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_tool_text_capture_utf8(
         string text, uint rule, nint buffer, nuint capacity);
 
@@ -7198,6 +7202,13 @@ public static partial class RustNativeCore
     internal static bool TryReadStartupExecutable(string? command, out string executable)
         => ReadNativeCodec(command, spanky_read_startup_executable_utf8,
             ref _startupExecutableHint, MessageCodecAbi, out executable);
+
+    private const uint TaskCommandAbi = 0x000D6C00;
+    private static int _taskCommandHint = 512;
+
+    internal static bool TryReadTaskCommand(string? file, out string command)
+        => ReadNativeCodec(file, spanky_read_task_command_utf8,
+            ref _taskCommandHint, TaskCommandAbi, out command);
 
     // Captures over tool output and over the argument strings this application
     // wrote itself. Each answers with the text the managed capture group would

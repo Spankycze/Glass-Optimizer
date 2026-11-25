@@ -410,7 +410,7 @@ fn error_output_streams(units: &[u16]) -> Vec<Vec<u16>> {
 }
 
 /// `WebUtility.HtmlDecode` over the units of one record.
-fn html_decode(units: &[u16]) -> Option<Vec<u16>> {
+pub(crate) fn html_decode(units: &[u16]) -> Option<Vec<u16>> {
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     let mut index = 0usize;
     while index < units.len() {

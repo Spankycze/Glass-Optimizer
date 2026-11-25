@@ -69,11 +69,15 @@ public static partial class WindowsModernizerService
             string rel = taskPath.TrimStart('\\');
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "Tasks", rel);
             if (!File.Exists(file)) return false;
-            string xml = File.ReadAllText(file);
-            int a = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase);
-            int b = xml.IndexOf("</Command>", StringComparison.OrdinalIgnoreCase);
-            if (a < 0 || b <= a) return false;
-            string cmd = System.Net.WebUtility.HtmlDecode(xml[(a + 9)..b]).Trim().Trim('"');
+            string cmd;
+            if (!RustNativeCore.TryReadTaskCommand(file, out cmd))
+            {
+                string xml = File.ReadAllText(file);
+                int a = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase);
+                int b = xml.IndexOf("</Command>", StringComparison.OrdinalIgnoreCase);
+                if (a < 0 || b <= a) return false;
+                cmd = System.Net.WebUtility.HtmlDecode(xml[(a + 9)..b]).Trim().Trim('"');
+            }
             cmd = Environment.ExpandEnvironmentVariables(cmd);
             return Path.IsPathRooted(cmd) && !File.Exists(cmd);
         }
