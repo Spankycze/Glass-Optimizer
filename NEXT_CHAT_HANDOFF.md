@@ -2,10 +2,10 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:53 +01:
-  Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
-- Dávka 17.143.0 je připravená k content commitu, strict gate a instalaci.
-  Ještě nemá nový ověřený release ani nasazenou verzi.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 18:00 +01:
+  Source `17.144.0`, VerifiedRelease `17.143.0`, Installed `17.143.0.0`.
+- Dávka 17.143.0 je vydaná a nasazená; content commit `9689b0d`, strict gate
+  i SHA-ověřená instalace s read-back EXE/RuntimeHost/Core/HKLM/NativeCore prošly.
 
 ## Co je hotovo
 
@@ -23,15 +23,13 @@
 
 ## Další krok
 
-1. Zkontrolovat dirty sadu a `git diff --numstat`; udělat scoped content commit
-   pouze Relevantních zdrojů, DLL a dokumentů, bez `.ai-state`, `CURRENT_STATE.md`
-   a `RESUME.md`.
-2. Po změně Rust zdroje používat u `build-test.ps1` existující `-Force`.
-3. Spustit strict release gate a ověřit `RELEASE_OK` plus
-   `.ai-state/LAST_RELEASE_CHECKPOINT.json`.
-4. Nainstalovat SHA-ověřený Compact `--silent-install` běžnou UAC cestou.
-5. Ověřit EXE/RuntimeHost/Core/HKLM/NativeCore a živý stav, aktualizovat handoff
-   a progress, vytvořit record commit. Debloater až nakonec; DNS a bufferblot mimo cyklus.
+1. Dokončit record commit pro vydanou a nasazenou 17.143.0; build metadata
+   nezačlenit do content commitu.
+2. Podle nového zadání auditovat mrtvý, duplikovaný a zastaralý kód read-only.
+   Cizí nebo nedokončenou práci nemazat; odstranění musí mít důkaz nepoužití.
+3. Skutečné vady opravovat nejmenšími kompletními změnami. Po změně Rust zdrojů
+   používat `build-test.ps1 -Force`; před vydáním znovu strict release gate.
+   Debloater až nakonec; DNS a bufferblot mimo cyklus.
 
 ## Neměnit
 

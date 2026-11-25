@@ -1,10 +1,10 @@
-## 17.143.0 - 25. 11. 2026, připraveno k vydání 17.143.0
+## 17.144.0 - 25. 11. 2026, vydáno a nasazeno 17.143.0
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 17:53 +01:
-  Source `17.143.0`, VerifiedRelease `17.142.0`, Installed `17.142.0.0`.
-- Content commit, strict gate, instalace a record commit pro tuto dávku ještě nejsou hotové.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 18:00 +01:
+  Source `17.144.0`, VerifiedRelease `17.143.0`, Installed `17.143.0.0`.
+- Content commit `9689b0d`, strict gate, SHA-ověřená instalace a read-back prošly.
 
 ### Co bylo dokončeno
 
@@ -42,10 +42,11 @@
 
 ### Další krok
 
-1. Scoped content commit bez build metadata a cizí práce.
-2. Strict release gate, ověření `RELEASE_OK` a checkpointu.
-3. SHA-ověřená instalace Compact installer běžnou UAC cestou.
-4. Read-back EXE/RuntimeHost/Core/HKLM/NativeCore, živý stav a record commit.
+1. Dokončit record commit vydané a nasazené 17.143.0 bez build metadata.
+2. Podle nového zadání provést rozsáhlý read-only audit mrtvého, duplikovaného
+   a zastaralého kódu; cizí ani nedokončenou práci nemazat.
+3. Opravovat jen ověřené skutečné vady nejmenšími kompletními změnami a zachovat
+   stávající UI, fallbacky, testovací allowlist i přísné release brány.
 
 ### Neměnit
 

@@ -18,7 +18,10 @@
   stejné. Staré generic JSON soubory jsou čitelné, serializace je shodná.
 - `cargo check`, Clippy, forced build, startup/section smokes, runtime ABI/export
   audit, wrapper parity, CoreTests `116/116` a QualityTests `43/43` prošly.
-  UI, XAML, vzhled, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+  Strict release gate skončil `RELEASE_OK` za `141,13 s`; SHA-ověřená Compact
+  instalace skončila kódem `0`. EXE, RuntimeHost a Core mají verzi `17.143.0.0`,
+  HKLM `17.143.0`; NativeCore má shodný hash. UI, XAML, vzhled, čtyři AC `Never`,
+  power plán a nastavení Windows se neměnily.
 
 ## 17.142.0
 
