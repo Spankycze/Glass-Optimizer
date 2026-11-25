@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.138.0
+
+- Redukce adaptive process load je nyní v Rust NativeCore
+  (`adaptive_process_load.rs`) za ABI `0x000D6000`, crate `13.56.0`. Raw mode-8
+  snapshot zůstává v unmanaged bufferu; do managed paměti se kopíruje jen
+  kompaktní `APLS1` summary se sedmi allowlist targety a retained maskou.
+- Rust zachovává pořadí sčítání CPU, `.NET` whitespace a `OrdinalIgnoreCase`,
+  nečitelná/overflow CPU jako unknown, counter reset, duplicate PID i duplicate
+  instance chování včetně EpicGamesLauncher side effectu. Thread total se
+  saturuje, nullable CPU percent zůstává nullable a working-set target se při
+  více instancích neručí. Explicitní cancellation před commitem nesdílí
+  částečně zpracovanou historii; starší ABI ponechává managed fallback.
+- Rozšířená differential probe porovnala 4 152 process-load vstupů, 329 live
+  procesů a 5 860 scalar counter scénářů bez rozdílů, včetně boundary guardů,
+  fallbacku a stale-generation invalidace. Při 3 000 kolech nad 384 řádky
+  klesl čas raw-boundary redukce z 831,925 ms na 391,053 ms (2,13×) a alokace
+  z 309 528 064 B na 14 568 064 B (přibližně 95,3 %).
+- Pevné testy prošly 116/116 a 43/43. UI, XAML, vzhled, čtyři AC `Never`,
+  power plán a nastavení Windows se neměnily.
+
 ## 17.137.0
 
 - Adaptive historie CPU procesů je nyní sloučena s native process snapshotem

@@ -19,6 +19,7 @@ using System;
 using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -41,6 +42,32 @@ namespace SpankyhoOptimizer.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         internal static extern nint spanky_get_process_snapshot_utf8(
             IntPtr buffer, nuint capacity, int includeCounters);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int spanky_ai_known_game(
+            [MarshalAs(UnmanagedType.LPWStr)] string? name, uint nameLength);
+
+        internal static bool IsKnownGameProcess(string? name)
+        {
+            if (name is null || name.Length > 32_768 || !IsAvailable || Version < 0x000D1900)
+                return false;
+            try { return spanky_ai_known_game(name, (uint)name.Length) == 1; }
+            catch (EntryPointNotFoundException) { _available = false; return false; }
+            catch (DllNotFoundException) { _available = false; return false; }
+            catch (BadImageFormatException) { _available = false; return false; }
+        }
+
+        internal static bool IsKnownGameProcessNativeForProbe(string? name)
+        {
+            if (name is null || name.Length > 32_768) return false;
+            try { return spanky_ai_known_game(name, (uint)name.Length) == 1; }
+            catch (EntryPointNotFoundException) { _available = false; return false; }
+            catch (DllNotFoundException) { _available = false; return false; }
+            catch (BadImageFormatException) { _available = false; return false; }
+        }
+
+        internal static void SetProcessLoadManagedForProbe(bool managed) =>
+            _adaptiveProcessLoadAbi = managed ? 0 : 1;
 
         private static int _processCpuSnapshotHint = 128 * 1024;
 
@@ -160,6 +187,10 @@ namespace SpankyhoOptimizer.Services
     internal readonly record struct Verdict(
         bool Counter, bool Coverage, bool ForegroundCoverage, double? Percent);
 
+    internal readonly record struct LoadInput(
+        RustNativeCore.AdaptiveProcessCpuSnapshotRow[] Rows,
+        double ElapsedSeconds, int LogicalProcessors, int ForegroundPid);
+
     internal sealed record SnapshotProcess(int Id, string Name, ulong CpuTicks, bool CpuReadable);
 
     internal sealed record ScanInput(
@@ -191,8 +222,8 @@ namespace SpankyhoOptimizer.Services
         public static uint Abi()
         {
             uint abi = RustNativeCore.Version;
-            if (abi < 0x000D5F00)
-                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D5F00.");
+            if (abi < 0x000D6000)
+                throw new InvalidOperationException($"Native ABI 0x{abi:X8} is below 0x000D6000.");
             RustNativeCore.ForceManaged = false;
             using var history = RustNativeCore.CreateProcessCpuHistory() ??
                 throw new InvalidOperationException("Native process CPU history handle is unavailable.");
@@ -209,6 +240,12 @@ namespace SpankyhoOptimizer.Services
                 !RustNativeCore.TryAiProcessCpuPercent(1, true, 0.0, 1.0, 1, out double? percent) ||
                 percent != 0.0)
                 throw new InvalidOperationException("Native process CPU evidence exports are not wired.");
+            if (!RustNativeCore.TryReadAdaptiveProcessLoadSummary(
+                    adaptiveHistory, false, false, 0, 1.0, 1,
+                    out var loadSummary, out ulong preparationId) ||
+                preparationId == 0 ||
+                loadSummary.RetainedMask.Length != (loadSummary.ProcessCount + 7) / 8)
+                throw new InvalidOperationException("Native adaptive process load reducer is not wired.");
             return abi;
         }
 
@@ -286,7 +323,9 @@ namespace SpankyhoOptimizer.Services
             var historyPerf = MeasureHistoryPair(historyRounds);
             (long adaptiveCompared, int adaptiveProcesses) = VerifyAdaptiveHistory();
             var adaptivePerf = MeasureAdaptiveHistoryPair(adaptiveHistoryRounds);
-            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes}";
+            (long loadCompared, int loadProcesses) = VerifyProcessLoad(random, scenarios);
+            var loadPerf = MeasureProcessLoadPair(rounds);
+            return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes} loadCompared={loadCompared} loadProcesses={loadProcesses} loadRounds={rounds} loadManagedMs={loadPerf.ManagedMs:F3} loadNativeMs={loadPerf.NativeMs:F3} loadManagedBytes={loadPerf.ManagedBytes} loadNativeBytes={loadPerf.NativeBytes} loadBenchmarkProcesses={loadPerf.Processes}";
         }
 
         private static (long Compared, int Processes) VerifyHistory()
@@ -471,6 +510,635 @@ namespace SpankyhoOptimizer.Services
             }
             RustNativeCore.SetProcessHistoryManagedForProbe(false);
             return (compared, processes);
+        }
+
+        private static readonly string[] LoadTargetNames =
+        {
+            "OneDrive", "Dropbox", "EpicGamesLauncher", "qbittorrent",
+            "SearchIndexer", "SearchProtocolHost", "SearchFilterHost"
+        };
+
+        private sealed class MutableLoadTarget
+        {
+            internal int Instances;
+            internal int Pid;
+            internal bool Comparable;
+            internal double CpuSeconds;
+            internal long WorkingSet;
+            internal bool WorkingSetReadable;
+        }
+
+        private static (long Compared, int Processes) VerifyProcessLoad(Random random, int scenarios)
+        {
+            long compared = 0;
+            int processes = 0;
+            int diffs = 0;
+            foreach (LoadInput input in SyntheticLoadInputs())
+            {
+                VerifyLoadInput(input, compared++, ref processes, ref diffs);
+            }
+            for (int scenario = 0; scenario < scenarios; scenario++)
+            {
+                VerifyLoadInput(RandomLoadInput(random), compared++, ref processes, ref diffs);
+            }
+            (long liveCompared, int liveProcesses) = VerifyLiveProcessLoad();
+            if (diffs != 0)
+                throw new InvalidOperationException($"PROCESS_LOAD_REDUCER_DIFFS {diffs}");
+            return (compared + liveCompared, Math.Max(processes, liveProcesses));
+        }
+
+        private static void VerifyLoadInput(LoadInput input, long scenario,
+            ref int processes, ref int diffs)
+        {
+            byte[] raw = SerializeLoadInput(input);
+            var expected = ManagedLoadReduce(input, true);
+            if (!ReduceNativeRaw(raw, input.ElapsedSeconds, input.LogicalProcessors,
+                    input.ForegroundPid, out var actual))
+                throw new InvalidOperationException($"PROCESS_LOAD_NATIVE_REJECTED scenario={scenario}");
+            processes = Math.Max(processes, input.Rows.Length);
+            if (!SameLoadSummary(expected, actual) && diffs++ < 8)
+                Console.WriteLine($"PROCESS_LOAD_DIFF scenario={scenario} rows={input.Rows.Length} elapsed={input.ElapsedSeconds:R} logical={input.LogicalProcessors} foreground={input.ForegroundPid} managed={DescribeLoad(expected)} native={DescribeLoad(actual)}");
+        }
+
+        private static (long Compared, int Processes) VerifyLiveProcessLoad()
+        {
+            RustNativeCore.ForceManaged = false;
+            RustNativeCore.SetProcessHistoryManagedForProbe(false);
+            RustNativeCore.SetProcessLoadManagedForProbe(false);
+            using var history = new AdaptiveProcessCpuHistory();
+            using var summaryHistory = new AdaptiveProcessCpuHistory();
+            long compared = 0;
+            int processes = 0;
+            for (int pass = 0; pass < 9; pass++)
+            {
+                bool comparable = pass != 0;
+                bool refresh = pass == 2 || pass == 7;
+                int foregroundPid = pass == 3 ? Environment.ProcessId : 0;
+                var rows = history.BeginSnapshot(comparable, refresh, foregroundPid) ??
+                    throw new InvalidOperationException("Live process load snapshot is unavailable.");
+                if (rows.Count == 0)
+                    throw new InvalidOperationException("Live process load snapshot is empty.");
+                var input = new LoadInput(rows.ToArray(), 1.0,
+                    Math.Max(1, Environment.ProcessorCount), foregroundPid);
+                int liveDiffs = 0;
+                VerifyLoadInput(input, compared++, ref processes, ref liveDiffs);
+                if (liveDiffs != 0)
+                    throw new InvalidOperationException($"PROCESS_LOAD_LIVE_DIFFS {liveDiffs}");
+                foreach (var row in rows)
+                {
+                    if (row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue)
+                        history.Record(row);
+                }
+                if (!history.Commit())
+                    throw new InvalidOperationException("Live process load history commit failed.");
+
+                if (!summaryHistory.TryBeginLoadSummary(comparable, refresh, foregroundPid,
+                        input.ElapsedSeconds, input.LogicalProcessors, out var summary) ||
+                    !summaryHistory.IsNative ||
+                    summary.RetainedMask.Length != (summary.ProcessCount + 7) / 8 ||
+                    !summaryHistory.Commit())
+                    throw new InvalidOperationException("Native process load summary prepare/commit failed.");
+            }
+
+            using (var handle = RustNativeCore.CreateAdaptiveProcessCpuHistory() ??
+                throw new InvalidOperationException("Process load stale-generation guard handle is unavailable."))
+            {
+                if (!RustNativeCore.TryReadAdaptiveProcessLoadSummary(
+                        handle, false, false, 0, 1.0, 1, out var first, out ulong firstId) ||
+                    !RustNativeCore.TryReadAdaptiveProcessCpuSnapshot(
+                        handle, false, false, 0, out var rows, out ulong secondId) || rows is null)
+                    throw new InvalidOperationException("Process load stale-generation prepare failed.");
+                byte[] mask = new byte[(rows.Count + 7) / 8];
+                for (int index = 0; index < rows.Count; index++)
+                {
+                    var row = rows[index];
+                    if (row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue)
+                        mask[index / 8] |= (byte)(1u << (index % 8));
+                }
+                if (RustNativeCore.TryCommitProcessCpuHistory(
+                        handle, firstId, first.RetainedMask, first.ProcessCount) ||
+                    !RustNativeCore.TryCommitProcessCpuHistory(handle, secondId, mask, rows.Count))
+                    throw new InvalidOperationException("Process load stale generation was not invalidated.");
+            }
+
+            RustNativeCore.SetProcessLoadManagedForProbe(true);
+            using (var fallback = new AdaptiveProcessCpuHistory())
+            {
+                if (fallback.TryBeginLoadSummary(true, false, 0, 1.0, 1, out _) ||
+                    !fallback.IsNative)
+                    throw new InvalidOperationException("Process load reducer fallback disabled native history.");
+                var rows = fallback.BeginSnapshot(true, false, 0) ??
+                    throw new InvalidOperationException("Process load reducer fallback snapshot is unavailable.");
+                foreach (var row in rows)
+                {
+                    if (row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue)
+                        fallback.Record(row);
+                }
+                if (!fallback.Commit())
+                    throw new InvalidOperationException("Process load reducer fallback commit failed.");
+            }
+            RustNativeCore.SetProcessLoadManagedForProbe(false);
+            VerifyReducerBoundaries();
+            return (compared, processes);
+        }
+
+        private static void VerifyReducerBoundaries()
+        {
+            byte[] valid = SerializeLoadInput(SyntheticLoadInputs().First());
+            if (RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    IntPtr.Zero, 0, 1.0, 1, 0, IntPtr.Zero, 0) != -1 ||
+                RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    IntPtr.Zero, 0, 1.0, 1, 0, IntPtr.Zero, 1) != -1 ||
+                ReduceNativeRaw(Array.Empty<byte>(), 1.0, 1, 0, out _) ||
+                ReduceNativeRaw(new byte[] { 0xFF }, 1.0, 1, 0, out _) ||
+                ReduceNativeRaw(Encoding.UTF8.GetBytes(" \t1\t0\t0\t0\t3\t-1\n"),
+                    1.0, 1, 0, out _) ||
+                ReduceNativeRaw(Encoding.UTF8.GetBytes("Good\t1\t0\t0\t0\t8\t-1\n"),
+                    1.0, 1, 0, out _) ||
+                ReduceNativeRaw(Encoding.UTF8.GetBytes("Good\t1\t0\t0\t0\t4\t-1\n"),
+                    1.0, 1, 0, out _) ||
+                ReduceNativeRaw(valid, 0.0, 1, 0, out _) ||
+                ReduceNativeRaw(valid, 1.0, 0, 0, out _) ||
+                ReduceNativeRaw(valid, 1.0, 1, -1, out _))
+                throw new InvalidOperationException("Native process load reducer accepted invalid input.");
+
+            nint snapshot = Marshal.AllocHGlobal(valid.Length);
+            nint tiny = Marshal.AllocHGlobal(1);
+            try
+            {
+                Marshal.Copy(valid, 0, snapshot, valid.Length);
+                nint needed = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    snapshot, (nuint)valid.Length, 1.0, 1, 0, IntPtr.Zero, 0);
+                nint written = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    snapshot, (nuint)valid.Length, 1.0, 1, 0, tiny, 1);
+                if (needed >= -1 || written != needed)
+                    throw new InvalidOperationException("Native process load reducer sizing contract failed.");
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(snapshot);
+                Marshal.FreeHGlobal(tiny);
+            }
+        }
+
+        private static IEnumerable<LoadInput> SyntheticLoadInputs()
+        {
+            var rows = new[]
+            {
+                LoadRow("OneDrive", 10, 1024, 20_000_000, 2, 3, 10_000_000),
+                LoadRow("cs2.exe", 20, 2048, 30_000_000, 4, 3, 10_000_000),
+                LoadRow("onedrive", 30, 4096, 5_000_000, 1, 2, 40_000_000),
+                LoadRow("DROPBOX", 40, 8192, 50_000_000, 3, 3, 40_000_000),
+                LoadRow("EpicGamesLauncher", 50, 16384, 60_000_000, 5, 3, 50_000_000),
+                LoadRow("EpicGamesLauncher", 60, 32768, 70_000_000, 6, 3, 60_000_000),
+                LoadRow("qbittorrent", 70, 65536, 80_000_000, 7, 3, 70_000_000),
+                LoadRow("SearchIndexer", 80, 131072, 90_000_000, 8, 3, 80_000_000),
+                LoadRow("SearchProtocolHost", 90, 262144, 100_000_000, 9, 3, 90_000_000),
+                LoadRow("SearchFilterHost", 100, 524288, 110_000_000, 10, 3, 100_000_000),
+                LoadRow("Unknown", 110, 0, ulong.MaxValue, 11, 2, -1),
+                LoadRow("Unreadable", 120, 0, 0, 12, 1, 10_000_000),
+                LoadRow("Reused", 130, 0, 21_000_000, 13, 7, 20_000_000),
+                LoadRow("FirstForeground", 20, 0, 40_000_000, 14, 2, -1),
+                LoadRow("LastForeground", 20, 0, 41_000_000, 15, 2, -1)
+            };
+            foreach (double elapsed in new[] { 0.25, 4.0, 60.0, 1e-300, double.MaxValue })
+            foreach (int logical in new[] { 1, 16, int.MaxValue })
+            foreach (int foreground in new[] { 0, 20, 999 })
+                yield return NewLoadInput(elapsed, logical, foreground, rows);
+
+            yield return NewLoadInput(1.0, 1, 0,
+                LoadRow("A", 1, 0, 0, int.MaxValue, 3, -1),
+                LoadRow("B", 2, 0, 0, int.MaxValue, 3, -1),
+                LoadRow("C", 3, 0, 0, 1, 3, -1));
+            yield return NewLoadInput(1.0, 1, 0,
+                LoadRow("TieFirst", 1, 0, 10_000_000, 1, 3, 0),
+                LoadRow("TieSecond", 2, 0, 20_000_000, 1, 3, 10_000_000));
+        }
+
+        private static LoadInput RandomLoadInput(Random random)
+        {
+            string[] names =
+            {
+                "OneDrive", "onedrive", "Dropbox", "DROPBOX", "EpicGamesLauncher",
+                "qbittorrent", "SearchIndexer", "SearchProtocolHost", "SearchFilterHost",
+                "cs2.exe", "CS2.EXE", "Unknown", "Proces-český"
+            };
+            ulong[] ticks =
+            {
+                0, 1, 10_000_000, (ulong)long.MaxValue, (ulong)long.MaxValue + 1, ulong.MaxValue
+            };
+            int count = random.Next(1, 49);
+            var rows = new RustNativeCore.AdaptiveProcessCpuSnapshotRow[count];
+            for (int index = 0; index < count; index++)
+            {
+                ulong current = random.Next(4) == 0
+                    ? ticks[random.Next(ticks.Length)]
+                    : (ulong)random.NextInt64(0, 8_000_000_000L);
+                long previous = random.Next(4) == 0 ? -1 : random.NextInt64(0, 8_000_000_000L);
+                uint status = (uint)random.Next(8);
+                if ((status & 4u) != 0 && previous < 0) previous = 0;
+                rows[index] = LoadRow(names[random.Next(names.Length)], random.Next(1, 1001),
+                    random.NextInt64(0, 1L << 40), current,
+                    random.Next(20) == 0 ? int.MaxValue : random.Next(0, 65), status, previous);
+            }
+            int foreground = random.Next(3) == 0 ? 0 : rows[random.Next(rows.Length)].Id;
+            double[] windows = { 0.25, 4.0, 15.0, 60.0, 1e-300, double.MaxValue };
+            int[] logicalCounts = { 1, 2, 16, int.MaxValue };
+            return NewLoadInput(windows[random.Next(windows.Length)],
+                logicalCounts[random.Next(logicalCounts.Length)], foreground, rows);
+        }
+
+        private static RustNativeCore.AdaptiveProcessCpuSnapshotRow LoadRow(
+            string name, int id, long workingSet, ulong ticks, int threads,
+            uint status, long previous) =>
+            new(0, name, id, workingSet, ticks, threads, (status & 1u) != 0,
+                (status & 2u) != 0, previous, (status & 4u) != 0);
+
+        private static LoadInput NewLoadInput(double elapsed, int logical, int foreground,
+            params RustNativeCore.AdaptiveProcessCpuSnapshotRow[] rows)
+        {
+            var indexed = new RustNativeCore.AdaptiveProcessCpuSnapshotRow[rows.Length];
+            for (int index = 0; index < rows.Length; index++)
+                indexed[index] = rows[index] with { Index = index };
+            return new(indexed, elapsed, logical, foreground);
+        }
+
+        private static byte[] SerializeLoadInput(LoadInput input)
+        {
+            var text = new StringBuilder(input.Rows.Length * 96);
+            foreach (var row in input.Rows)
+            {
+                uint status = (row.WorkingSetReadable ? 1u : 0u) |
+                    (row.CpuReadable ? 2u : 0u) | (row.NameReused ? 4u : 0u);
+                text.Append(row.Name).Append('\t')
+                    .Append(row.Id.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(row.WorkingSetBytes.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(row.CpuTicks.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(row.ThreadCount.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(status.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(row.PreviousCpuTicks.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+            return Encoding.UTF8.GetBytes(text.ToString());
+        }
+
+        private static RustNativeCore.AdaptiveProcessLoadSummary ManagedLoadReduce(
+            LoadInput input, bool forceManagedPolicy)
+        {
+            RustNativeCore.ForceManaged = forceManagedPolicy;
+            var targets = new MutableLoadTarget[LoadTargetNames.Length];
+            for (int index = 0; index < targets.Length; index++)
+                targets[index] = new MutableLoadTarget();
+            int comparableCount = 0, invalidDeltas = 0, reusedNames = 0, nativeNames = 0;
+            int threadCount = 0;
+            bool foregroundFound = false, foregroundComparable = false, gameActive = false;
+            string foregroundProcess = string.Empty, topProcess = string.Empty;
+            double totalCpuSeconds = 0, topCpuSeconds = 0;
+            byte[] retained = new byte[(input.Rows.Length + 7) / 8];
+            for (int index = 0; index < input.Rows.Length; index++)
+            {
+                var row = input.Rows[index];
+                threadCount = (int)Math.Min(int.MaxValue, (long)threadCount + row.ThreadCount);
+                bool previouslySeen = row.PreviousCpuTicks >= 0;
+                bool cpuKnown = row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue;
+                TimeSpan previousCpu = previouslySeen ? TimeSpan.FromTicks(row.PreviousCpuTicks) : default;
+                TimeSpan cpu = cpuKnown ? TimeSpan.FromTicks((long)row.CpuTicks) : default;
+                bool comparable = AiProcessCpuEvidencePolicy.HasComparableCounter(
+                    cpuKnown, previouslySeen, previousCpu, cpu,
+                    input.ElapsedSeconds, input.LogicalProcessors);
+                if (comparable) comparableCount++;
+                else if (cpuKnown && previouslySeen) invalidDeltas++;
+                if (row.NameReused) reusedNames++;
+                else nativeNames++;
+                if (cpuKnown) retained[index / 8] |= (byte)(1u << (index % 8));
+                if (input.ForegroundPid != 0 && row.Id == input.ForegroundPid)
+                {
+                    foregroundFound = true;
+                    foregroundComparable = comparable;
+                    foregroundProcess = row.Name;
+                }
+                if (RustNativeCore.IsKnownGameProcessNativeForProbe(row.Name))
+                    gameActive = true;
+                int targetIndex = Array.FindIndex(LoadTargetNames,
+                    name => string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase));
+                if (targetIndex >= 0)
+                {
+                    var target = targets[targetIndex];
+                    target.Instances++;
+                    target.Pid = row.Id;
+                    target.Comparable = comparable;
+                    if (target.Instances == 1)
+                    {
+                        target.WorkingSet = row.WorkingSetBytes;
+                        target.WorkingSetReadable = row.WorkingSetReadable;
+                    }
+                    else
+                    {
+                        target.WorkingSet = 0;
+                        target.WorkingSetReadable = false;
+                    }
+                }
+                if (comparable)
+                {
+                    double delta = (cpu - previousCpu).TotalSeconds;
+                    if (delta > 0)
+                    {
+                        totalCpuSeconds += delta;
+                        if (targetIndex >= 0) targets[targetIndex].CpuSeconds += delta;
+                        if (delta > topCpuSeconds)
+                        {
+                            topCpuSeconds = delta;
+                            topProcess = row.Name;
+                        }
+                    }
+                }
+            }
+            int duplicates = 0;
+            var result = new RustNativeCore.AdaptiveProcessLoadTarget[targets.Length];
+            for (int index = 0; index < targets.Length; index++)
+            {
+                var target = targets[index];
+                if (target.Instances > 1) duplicates += target.Instances;
+                result[index] = new(target.Instances, target.Instances == 1 ? target.Pid : 0,
+                    target.Comparable,
+                    target.Instances == 1 && target.Comparable
+                        ? AiProcessCpuEvidencePolicy.Percent(1, true, target.CpuSeconds,
+                            input.ElapsedSeconds, input.LogicalProcessors)
+                        : null,
+                    target.WorkingSet, target.WorkingSetReadable);
+            }
+            bool representative = AiProcessCpuEvidencePolicy.HasRepresentativeForegroundCoverage(
+                comparableCount, input.Rows.Length, foregroundComparable);
+            RustNativeCore.ForceManaged = false;
+            return new(input.Rows.Length, threadCount, comparableCount, invalidDeltas,
+                reusedNames, nativeNames, foregroundFound, foregroundComparable,
+                foregroundProcess, gameActive,
+                Math.Clamp(totalCpuSeconds / input.ElapsedSeconds * 100d / input.LogicalProcessors,
+                    0d, 100d), topProcess,
+                Math.Clamp(topCpuSeconds / input.ElapsedSeconds * 100d / input.LogicalProcessors,
+                    0d, 100d), duplicates, representative, retained, result);
+        }
+
+        private static RustNativeCore.AdaptiveProcessLoadSummary ManagedLoadReduceRaw(
+            byte[] raw, double elapsed, int logical, int foreground)
+        {
+            if (!RustNativeCore.TryParseAdaptiveProcessCpuRows(raw, out var rows))
+                throw new InvalidOperationException("Managed process load A/B row parsing failed.");
+            return ManagedLoadReduce(new LoadInput(rows.ToArray(), elapsed, logical, foreground), false);
+        }
+
+        private static bool ReduceNativeRaw(byte[] raw, double elapsed, int logical,
+            int foreground, out RustNativeCore.AdaptiveProcessLoadSummary summary)
+        {
+            summary = default!;
+            if (raw.Length == 0) return false;
+            nint snapshot = Marshal.AllocHGlobal(raw.Length);
+            nint output = IntPtr.Zero;
+            try
+            {
+                Marshal.Copy(raw, 0, snapshot, raw.Length);
+                nint sized = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    snapshot, (nuint)raw.Length, elapsed, logical, foreground, IntPtr.Zero, 0);
+                if (sized >= -1) return false;
+                int needed = checked((int)-sized);
+                output = Marshal.AllocHGlobal(needed);
+                nint written = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    snapshot, (nuint)raw.Length, elapsed, logical, foreground,
+                    output, (nuint)needed);
+                if (written != needed) return false;
+                byte[] bytes = new byte[(int)written];
+                Marshal.Copy(output, bytes, 0, bytes.Length);
+                return RustNativeCore.TryParseAdaptiveProcessLoadSummary(bytes, out summary);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(snapshot);
+                Marshal.FreeHGlobal(output);
+            }
+        }
+
+        private static bool SameLoadSummary(RustNativeCore.AdaptiveProcessLoadSummary left,
+            RustNativeCore.AdaptiveProcessLoadSummary right) =>
+            left.ProcessCount == right.ProcessCount &&
+            left.ProcessThreadCount == right.ProcessThreadCount &&
+            left.ComparableCpuCounters == right.ComparableCpuCounters &&
+            left.InvalidCpuCounterDeltas == right.InvalidCpuCounterDeltas &&
+            left.ReusedProcessNames == right.ReusedProcessNames &&
+            left.NativeProcessNames == right.NativeProcessNames &&
+            left.ForegroundFound == right.ForegroundFound &&
+            left.ForegroundCpuComparable == right.ForegroundCpuComparable &&
+            string.Equals(left.ForegroundProcess, right.ForegroundProcess, StringComparison.Ordinal) &&
+            left.GameActive == right.GameActive &&
+            BitConverter.DoubleToInt64Bits(left.TotalPercent) == BitConverter.DoubleToInt64Bits(right.TotalPercent) &&
+            string.Equals(left.TopProcess, right.TopProcess, StringComparison.Ordinal) &&
+            BitConverter.DoubleToInt64Bits(left.TopPercent) == BitConverter.DoubleToInt64Bits(right.TopPercent) &&
+            left.DuplicateWorkingSetCandidates == right.DuplicateWorkingSetCandidates &&
+            left.HasRepresentativeCpuCoverage == right.HasRepresentativeCpuCoverage &&
+            left.RetainedMask.AsSpan().SequenceEqual(right.RetainedMask) &&
+            left.Targets.Length == right.Targets.Length &&
+            left.Targets.Zip(right.Targets).All(pair =>
+                pair.First.Instances == pair.Second.Instances &&
+                pair.First.ProcessId == pair.Second.ProcessId &&
+                pair.First.CpuComparable == pair.Second.CpuComparable &&
+                Same(pair.First.CpuPercent, pair.Second.CpuPercent) &&
+                pair.First.WorkingSetBytes == pair.Second.WorkingSetBytes &&
+                pair.First.WorkingSetReadable == pair.Second.WorkingSetReadable);
+
+        private static string DescribeLoad(RustNativeCore.AdaptiveProcessLoadSummary value) =>
+            $"p={value.ProcessCount} t={value.ProcessThreadCount} c={value.ComparableCpuCounters} i={value.InvalidCpuCounterDeltas} r={value.ReusedProcessNames} n={value.NativeProcessNames} fg={value.ForegroundFound}/{value.ForegroundCpuComparable}/{value.ForegroundProcess} game={value.GameActive} total={value.TotalPercent:R} top={value.TopProcess}/{value.TopPercent:R} dup={value.DuplicateWorkingSetCandidates} cov={value.HasRepresentativeCpuCoverage} mask={Convert.ToHexString(value.RetainedMask)} targets={string.Join(';', value.Targets.Select(x => $"{x.Instances}/{x.ProcessId}/{x.CpuComparable}/{Format(x.CpuPercent)}/{x.WorkingSetBytes}/{x.WorkingSetReadable}"))}";
+
+        private static long LoadChecksum(RustNativeCore.AdaptiveProcessLoadSummary value)
+        {
+            long checksum = 0;
+            checksum = unchecked(checksum * 31 + value.ProcessCount);
+            checksum = unchecked(checksum * 31 + value.ProcessThreadCount);
+            checksum = unchecked(checksum * 31 + value.ComparableCpuCounters);
+            checksum = unchecked(checksum * 31 + value.InvalidCpuCounterDeltas);
+            checksum = unchecked(checksum * 31 + value.ReusedProcessNames);
+            checksum = unchecked(checksum * 31 + value.NativeProcessNames);
+            checksum = unchecked(checksum * 31 + (value.ForegroundFound ? 1 : 0));
+            checksum = unchecked(checksum * 31 + (value.ForegroundCpuComparable ? 1 : 0));
+            checksum = unchecked(checksum * 31 + value.ForegroundProcess.GetHashCode(StringComparison.Ordinal));
+            checksum = unchecked(checksum * 31 + (value.GameActive ? 1 : 0));
+            checksum = unchecked(checksum * 31 + BitConverter.DoubleToInt64Bits(value.TotalPercent));
+            checksum = unchecked(checksum * 31 + value.TopProcess.GetHashCode(StringComparison.Ordinal));
+            checksum = unchecked(checksum * 31 + BitConverter.DoubleToInt64Bits(value.TopPercent));
+            checksum = unchecked(checksum * 31 + value.DuplicateWorkingSetCandidates);
+            checksum = unchecked(checksum * 31 + (value.HasRepresentativeCpuCoverage ? 1 : 0));
+            foreach (byte bit in value.RetainedMask) checksum = unchecked(checksum * 31 + bit);
+            foreach (var target in value.Targets)
+            {
+                checksum = unchecked(checksum * 31 + target.Instances);
+                checksum = unchecked(checksum * 31 + target.ProcessId);
+                checksum = unchecked(checksum * 31 + (target.CpuComparable ? 1 : 0));
+                checksum = unchecked(checksum * 31 + (target.CpuPercent.HasValue
+                    ? BitConverter.DoubleToInt64Bits(target.CpuPercent.GetValueOrDefault())
+                    : long.MinValue));
+                checksum = unchecked(checksum * 31 + target.WorkingSetBytes);
+                checksum = unchecked(checksum * 31 + (target.WorkingSetReadable ? 1 : 0));
+            }
+            return checksum;
+        }
+
+        private static (double ManagedMs, long ManagedBytes, double NativeMs,
+            long NativeBytes, int Processes) MeasureProcessLoadPair(int rounds)
+        {
+            var rows = new RustNativeCore.AdaptiveProcessCpuSnapshotRow[384];
+            for (int index = 0; index < rows.Length; index++)
+            {
+                uint status = (uint)(index % 8);
+                long previous = index % 5 == 0 ? -1 : (long)(index % 17) * 10_000_000L;
+                if ((status & 4u) != 0 && previous < 0) previous = 0;
+                rows[index] = LoadRow(LoadTargetNames[index % LoadTargetNames.Length],
+                    1000 + index, (long)(index % 23) * 1_048_576L,
+                    (ulong)(index % 29) * 10_000_000L, index % 19, status, previous);
+            }
+            var input = NewLoadInput(4.0, 16, 1000, rows);
+            byte[] raw = SerializeLoadInput(input);
+            using var reducer = new NativeLoadReducer(raw);
+            for (int warmup = 0; warmup < 3; warmup++)
+            {
+                ManagedLoadReduceRaw(raw, input.ElapsedSeconds, input.LogicalProcessors,
+                    input.ForegroundPid);
+                reducer.Reduce(input.ElapsedSeconds, input.LogicalProcessors, input.ForegroundPid, out _);
+            }
+            var managedSamples = new List<double>();
+            var nativeSamples = new List<double>();
+            long managedBytes = 0, nativeBytes = 0;
+            for (int repeat = 0; repeat < 5; repeat++)
+            {
+                double managedMs, nativeMs;
+                long managedAllocated, nativeAllocated, managedChecksum, nativeChecksum;
+                if (repeat % 2 == 0)
+                {
+                    (managedMs, managedAllocated, managedChecksum) = MeasureManagedLoadOne(
+                        raw, input.ElapsedSeconds, input.LogicalProcessors, input.ForegroundPid, rounds);
+                    (nativeMs, nativeAllocated, nativeChecksum) = MeasureNativeLoadOne(
+                        reducer, input, rounds);
+                }
+                else
+                {
+                    (nativeMs, nativeAllocated, nativeChecksum) = MeasureNativeLoadOne(
+                        reducer, input, rounds);
+                    (managedMs, managedAllocated, managedChecksum) = MeasureManagedLoadOne(
+                        raw, input.ElapsedSeconds, input.LogicalProcessors, input.ForegroundPid, rounds);
+                }
+                if (managedChecksum != nativeChecksum)
+                    throw new InvalidOperationException("Process load A/B checksum differs.");
+                managedSamples.Add(managedMs);
+                nativeSamples.Add(nativeMs);
+                managedBytes = managedAllocated;
+                nativeBytes = nativeAllocated;
+            }
+            RustNativeCore.ForceManaged = false;
+            managedSamples.Sort();
+            nativeSamples.Sort();
+            return (managedSamples[2], managedBytes, nativeSamples[2], nativeBytes, rows.Length);
+        }
+
+        private static (double Ms, long Bytes, long Checksum) MeasureManagedLoadOne(
+            byte[] raw, double elapsed, int logical, int foreground, int rounds)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Stopwatch sw = Stopwatch.StartNew();
+            long checksum = 0;
+            for (int round = 0; round < rounds; round++)
+                checksum += LoadChecksum(ManagedLoadReduceRaw(raw, elapsed, logical, foreground));
+            sw.Stop();
+            RustNativeCore.ForceManaged = false;
+            GC.KeepAlive(checksum);
+            return (sw.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before, checksum);
+        }
+
+        private static (double Ms, long Bytes, long Checksum) MeasureNativeLoadOne(
+            NativeLoadReducer reducer, LoadInput input, int rounds)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Stopwatch sw = Stopwatch.StartNew();
+            long checksum = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                if (!reducer.Reduce(input.ElapsedSeconds, input.LogicalProcessors,
+                        input.ForegroundPid, out var summary))
+                    throw new InvalidOperationException("Native process load A/B reduction failed.");
+                checksum += LoadChecksum(summary);
+            }
+            sw.Stop();
+            GC.KeepAlive(checksum);
+            return (sw.Elapsed.TotalMilliseconds,
+                GC.GetAllocatedBytesForCurrentThread() - before, checksum);
+        }
+
+        private sealed class NativeLoadReducer : IDisposable
+        {
+            private nint _snapshot;
+            private nint _output;
+            private int _snapshotLength;
+            private int _outputCapacity;
+
+            internal NativeLoadReducer(byte[] snapshot)
+            {
+                _snapshotLength = snapshot.Length;
+                _snapshot = Marshal.AllocHGlobal(_snapshotLength);
+                Marshal.Copy(snapshot, 0, _snapshot, _snapshotLength);
+            }
+
+            internal bool Reduce(double elapsed, int logical, int foreground,
+                out RustNativeCore.AdaptiveProcessLoadSummary summary)
+            {
+                if (_output == IntPtr.Zero)
+                {
+                    nint sized = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                        _snapshot, (nuint)_snapshotLength, elapsed, logical, foreground,
+                        IntPtr.Zero, 0);
+                    if (sized >= -1)
+                    {
+                        summary = default!;
+                        return false;
+                    }
+                    _outputCapacity = checked((int)-sized);
+                    _output = Marshal.AllocHGlobal(_outputCapacity);
+                }
+                nint written = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                    _snapshot, (nuint)_snapshotLength, elapsed, logical, foreground,
+                    _output, (nuint)_outputCapacity);
+                if (written <= 0)
+                {
+                    if (written >= -1)
+                    {
+                        summary = default!;
+                        return false;
+                    }
+                    long needed = -written;
+                    if (_output != IntPtr.Zero) Marshal.FreeHGlobal(_output);
+                    _outputCapacity = checked((int)needed);
+                    _output = Marshal.AllocHGlobal(_outputCapacity);
+                    written = RustNativeCore.ReduceAdaptiveProcessLoadRaw(
+                        _snapshot, (nuint)_snapshotLength, elapsed, logical, foreground,
+                        _output, (nuint)_outputCapacity);
+                }
+                if (written <= 0 || written > _outputCapacity)
+                {
+                    summary = default!;
+                    return false;
+                }
+                byte[] bytes = new byte[(int)written];
+                Marshal.Copy(_output, bytes, 0, bytes.Length);
+                return RustNativeCore.TryParseAdaptiveProcessLoadSummary(bytes, out summary);
+            }
+
+            public void Dispose()
+            {
+                if (_snapshot != IntPtr.Zero) Marshal.FreeHGlobal(_snapshot);
+                if (_output != IntPtr.Zero) Marshal.FreeHGlobal(_output);
+                _snapshot = _output = IntPtr.Zero;
+            }
         }
 
         private sealed class LegacyAdaptiveProcessCpuHistory

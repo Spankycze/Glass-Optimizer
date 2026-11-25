@@ -65,7 +65,7 @@ fn is_blank(name: &[u16]) -> bool {
 
 /// Process names only, never paths or command lines, with an optional
 /// case-insensitive `.exe` suffix.
-fn known_game(name: &[u16]) -> bool {
+pub(crate) fn known_game_units(name: &[u16]) -> bool {
     if is_blank(name) {
         return false;
     }
@@ -88,11 +88,11 @@ fn known_game(name: &[u16]) -> bool {
 #[no_mangle]
 pub extern "C" fn spanky_ai_known_game(name: *const u16, length: u32) -> i32 {
     if length == 0 {
-        return i32::from(known_game(&[]));
+        return i32::from(known_game_units(&[]));
     }
     if length as usize > MAX_NAME || name.is_null() || !name.is_aligned() {
         return -1;
     }
     let name = unsafe { std::slice::from_raw_parts(name, length as usize) };
-    i32::from(known_game(name))
+    i32::from(known_game_units(name))
 }

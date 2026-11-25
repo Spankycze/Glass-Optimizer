@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Text;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -130,6 +131,10 @@ public static partial class RustNativeCore
     private static int _adaptiveProcessCpuHistoryAbi = -1;
     private static int _adaptiveProcessCpuSnapshotHint = 128 * 1024;
 
+    internal const int AdaptiveProcessLoadAbi = 0x000D6000;
+    private static int _adaptiveProcessLoadAbi = -1;
+    private static int _adaptiveProcessLoadSummaryHint = 16 * 1024;
+
     internal readonly record struct ProcessCpuSnapshotRow(
         int Index, string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
         int ThreadCount, bool WorkingSetReadable, bool CpuReadable, long PreviousCpuTicks);
@@ -138,6 +143,27 @@ public static partial class RustNativeCore
         int Index, string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
         int ThreadCount, bool WorkingSetReadable, bool CpuReadable, long PreviousCpuTicks,
         bool NameReused);
+
+    internal readonly record struct AdaptiveProcessLoadTarget(
+        int Instances, int ProcessId, bool CpuComparable, double? CpuPercent,
+        long WorkingSetBytes, bool WorkingSetReadable);
+
+    internal readonly record struct AdaptiveProcessLoadSummary(
+        int ProcessCount, int ProcessThreadCount, int ComparableCpuCounters,
+        int InvalidCpuCounterDeltas, int ReusedProcessNames, int NativeProcessNames,
+        bool ForegroundFound, bool ForegroundCpuComparable, string ForegroundProcess,
+        bool GameActive, double TotalPercent, string TopProcess, double TopPercent,
+        int DuplicateWorkingSetCandidates, bool HasRepresentativeCpuCoverage,
+        byte[] RetainedMask, AdaptiveProcessLoadTarget[] Targets)
+    {
+        internal AdaptiveProcessLoadTarget OneDrive => Targets[0];
+        internal AdaptiveProcessLoadTarget Dropbox => Targets[1];
+        internal AdaptiveProcessLoadTarget EpicGamesLauncher => Targets[2];
+        internal AdaptiveProcessLoadTarget QBittorrent => Targets[3];
+        internal AdaptiveProcessLoadTarget SearchIndexer => Targets[4];
+        internal AdaptiveProcessLoadTarget SearchProtocolHost => Targets[5];
+        internal AdaptiveProcessLoadTarget SearchFilterHost => Targets[6];
+    }
 
     internal sealed class ProcessCpuHistoryHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
@@ -173,6 +199,18 @@ public static partial class RustNativeCore
         byte refreshNames, int foregroundPid, out ulong preparationId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_reduce_adaptive_process_load_utf8(
+        nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
+        int foregroundPid, nint buffer, nuint capacity);
+
+    internal static nint ReduceAdaptiveProcessLoadRaw(
+        nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
+        int foregroundPid, nint buffer, nuint capacity) =>
+        spanky_reduce_adaptive_process_load_utf8(
+            snapshot, snapshotLength, elapsedSeconds, logicalProcessors,
+            foregroundPid, buffer, capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_process_cpu_history_reset(ProcessCpuHistoryHandle handle);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -206,6 +244,20 @@ public static partial class RustNativeCore
                 available = Version >= AdaptiveProcessCpuHistoryAbi ? 1 : 0;
                 _adaptiveProcessCpuHistoryAbi = available;
             }
+            return available == 1;
+        }
+    }
+
+    private static bool AdaptiveProcessLoadAvailable
+    {
+        get
+        {
+            if (!IsAvailable)
+                return false;
+            int available = _adaptiveProcessLoadAbi;
+            if (available < 0)
+                available = Version >= AdaptiveProcessLoadAbi ? 1 : 0;
+            _adaptiveProcessLoadAbi = available;
             return available == 1;
         }
     }
@@ -295,6 +347,207 @@ public static partial class RustNativeCore
         catch (OverflowException) { return false; }
     }
 
+    internal static bool TryReadAdaptiveProcessLoadSummary(
+        ProcessCpuHistoryHandle handle, bool comparableWindow, bool refreshNames,
+        int foregroundPid, double elapsedSeconds, int logicalProcessors,
+        out AdaptiveProcessLoadSummary summary, out ulong preparationId)
+    {
+        summary = default!;
+        preparationId = 0;
+        if (!AdaptiveProcessLoadAvailable || handle.IsInvalid || handle.IsClosed ||
+            !double.IsFinite(elapsedSeconds) || elapsedSeconds <= 0 || logicalProcessors <= 0)
+            return false;
+
+        const int maxSnapshotBytes = 16 * 1024 * 1024;
+        const int maxSummaryBytes = 1024 * 1024;
+        nint snapshotBuffer = IntPtr.Zero;
+        nint summaryBuffer = IntPtr.Zero;
+        try
+        {
+            ulong nativePreparationId = 0;
+            int snapshotLength = 0;
+            int snapshotCapacity = _adaptiveProcessCpuSnapshotHint;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (snapshotCapacity <= 0 || snapshotCapacity > maxSnapshotBytes)
+                    return false;
+                snapshotBuffer = Marshal.AllocHGlobal(snapshotCapacity);
+                nint written = spanky_get_adaptive_process_cpu_snapshot_utf8(
+                    handle, snapshotBuffer, (nuint)snapshotCapacity,
+                    (byte)(comparableWindow ? 1 : 0), (byte)(refreshNames ? 1 : 0),
+                    foregroundPid, out nativePreparationId);
+                if (written < -1)
+                {
+                    long needed = -written;
+                    if (needed > maxSnapshotBytes)
+                        return false;
+                    Marshal.FreeHGlobal(snapshotBuffer);
+                    snapshotBuffer = IntPtr.Zero;
+                    if (needed > _adaptiveProcessCpuSnapshotHint)
+                        _adaptiveProcessCpuSnapshotHint = (int)needed;
+                    snapshotCapacity = (int)needed;
+                    continue;
+                }
+                if (written < 0 || written > snapshotCapacity)
+                    return false;
+                snapshotLength = (int)written;
+                break;
+            }
+            if (snapshotBuffer == IntPtr.Zero || snapshotLength <= 0 || nativePreparationId == 0)
+                return false;
+
+            int summaryLength = 0;
+            int summaryCapacity = _adaptiveProcessLoadSummaryHint;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (summaryCapacity <= 0 || summaryCapacity > maxSummaryBytes)
+                    return false;
+                summaryBuffer = Marshal.AllocHGlobal(summaryCapacity);
+                nint written = ReduceAdaptiveProcessLoadRaw(
+                    snapshotBuffer, (nuint)snapshotLength, elapsedSeconds, logicalProcessors,
+                    foregroundPid, summaryBuffer, (nuint)summaryCapacity);
+                if (written < -1)
+                {
+                    long needed = -written;
+                    if (needed > maxSummaryBytes)
+                        return false;
+                    Marshal.FreeHGlobal(summaryBuffer);
+                    summaryBuffer = IntPtr.Zero;
+                    if (needed > _adaptiveProcessLoadSummaryHint)
+                        _adaptiveProcessLoadSummaryHint = (int)needed;
+                    summaryCapacity = (int)needed;
+                    continue;
+                }
+                if (written < 0 || written > summaryCapacity)
+                    return false;
+                summaryLength = (int)written;
+                break;
+            }
+            if (summaryBuffer == IntPtr.Zero || summaryLength <= 0)
+                return false;
+
+            byte[] bytes = new byte[summaryLength];
+            Marshal.Copy(summaryBuffer, bytes, 0, bytes.Length);
+            if (!TryParseAdaptiveProcessLoadSummary(bytes, out var parsed))
+                return false;
+            summary = parsed;
+            preparationId = nativePreparationId;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { _adaptiveProcessLoadAbi = 0; return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (ObjectDisposedException) { return false; }
+        catch (OverflowException) { return false; }
+        finally
+        {
+            if (snapshotBuffer != IntPtr.Zero)
+                Marshal.FreeHGlobal(snapshotBuffer);
+            if (summaryBuffer != IntPtr.Zero)
+                Marshal.FreeHGlobal(summaryBuffer);
+        }
+    }
+
+    private static readonly string[] AdaptiveProcessLoadTargetNames =
+        ["OneDrive", "Dropbox", "EpicGamesLauncher", "qbittorrent",
+         "SearchIndexer", "SearchProtocolHost", "SearchFilterHost"];
+
+    internal static bool TryParseAdaptiveProcessLoadSummary(
+        byte[] bytes, out AdaptiveProcessLoadSummary summary)
+    {
+        summary = default!;
+        string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
+        if (lines.Length != 25 || lines[^1].Length != 0 || lines[0] != "APLS1" ||
+            !int.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out int processCount) ||
+            !int.TryParse(lines[2], NumberStyles.None, CultureInfo.InvariantCulture, out int threadCount) ||
+            !int.TryParse(lines[3], NumberStyles.None, CultureInfo.InvariantCulture, out int comparableCount) ||
+            !int.TryParse(lines[4], NumberStyles.None, CultureInfo.InvariantCulture, out int invalidDeltas) ||
+            !int.TryParse(lines[5], NumberStyles.None, CultureInfo.InvariantCulture, out int reusedNames) ||
+            !int.TryParse(lines[6], NumberStyles.None, CultureInfo.InvariantCulture, out int nativeNames) ||
+            !TryParseSummaryBool(lines[7], out bool foregroundFound) ||
+            !TryParseSummaryBool(lines[8], out bool foregroundComparable) ||
+            !TryParseSummaryBool(lines[9], out bool gameActive) ||
+            !double.TryParse(lines[10], NumberStyles.Float, CultureInfo.InvariantCulture, out double totalPercent) ||
+            !double.TryParse(lines[13], NumberStyles.Float, CultureInfo.InvariantCulture, out double topPercent) ||
+            !int.TryParse(lines[14], NumberStyles.None, CultureInfo.InvariantCulture, out int duplicateCandidates) ||
+            !TryParseSummaryBool(lines[15], out bool representativeCoverage) ||
+            processCount is < 0 or > 16 * 1024 * 1024 || threadCount < 0 ||
+            comparableCount < 0 || invalidDeltas < 0 || reusedNames < 0 || nativeNames < 0 ||
+            duplicateCandidates < 0 || comparableCount > processCount || invalidDeltas > processCount ||
+            reusedNames > processCount || nativeNames != processCount - reusedNames ||
+            !double.IsFinite(totalPercent) || totalPercent is < 0 or > 100 ||
+            !double.IsFinite(topPercent) || topPercent is < 0 or > 100 ||
+            lines[11].ContainsAny('\r', '\n', '\t') || lines[12].ContainsAny('\r', '\n', '\t'))
+            return false;
+
+        byte[] retained;
+        try
+        {
+            retained = Convert.FromHexString(lines[16]);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        if (retained.Length != (processCount + 7) / 8)
+            return false;
+
+        var targets = new AdaptiveProcessLoadTarget[AdaptiveProcessLoadTargetNames.Length];
+        for (int index = 0; index < targets.Length; index++)
+        {
+            string[] fields = lines[17 + index].Split('\t');
+            if (fields.Length != 7 || fields[0] != AdaptiveProcessLoadTargetNames[index] ||
+                !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out int instances) ||
+                !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int pid) ||
+                !TryParseSummaryBool(fields[3], out bool comparable) ||
+                !long.TryParse(fields[5], NumberStyles.None, CultureInfo.InvariantCulture, out long workingSet) ||
+                !TryParseSummaryBool(fields[6], out bool workingSetReadable) ||
+                instances < 0 || instances > processCount || pid < 0 || workingSet < 0 ||
+                instances != 1 && pid != 0)
+                return false;
+            if (instances == 1 && pid <= 0)
+                return false;
+
+            double? cpuPercent = null;
+            if (fields[4].Length != 0)
+            {
+                if (instances != 1 || !comparable ||
+                    !double.TryParse(fields[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
+                    !double.IsFinite(value) || value is < 0 or > 100)
+                    return false;
+                cpuPercent = value;
+            }
+            else if (instances == 1 && comparable)
+            {
+                return false;
+            }
+            targets[index] = new(instances, instances == 1 ? pid : 0,
+                comparable, cpuPercent, workingSet, workingSetReadable);
+        }
+
+        summary = new(processCount, threadCount, comparableCount, invalidDeltas,
+            reusedNames, nativeNames, foregroundFound, foregroundComparable, lines[11],
+            gameActive, totalPercent, lines[12], topPercent, duplicateCandidates,
+            representativeCoverage, retained, targets);
+        return true;
+    }
+
+    private static bool TryParseSummaryBool(string text, out bool value)
+    {
+        if (text == "1")
+        {
+            value = true;
+            return true;
+        }
+        if (text == "0")
+        {
+            value = false;
+            return true;
+        }
+        value = false;
+        return false;
+    }
+
     internal static bool TryResetProcessCpuHistory(ProcessCpuHistoryHandle handle)
     {
         if (!AdaptiveProcessCpuHistoryAvailable || handle.IsInvalid || handle.IsClosed)
@@ -309,7 +562,7 @@ public static partial class RustNativeCore
         catch (ObjectDisposedException) { return false; }
     }
 
-    private static bool TryParseAdaptiveProcessCpuRows(
+    internal static bool TryParseAdaptiveProcessCpuRows(
         byte[] bytes, out List<AdaptiveProcessCpuSnapshotRow> rows)
     {
         int lineCount = 0;

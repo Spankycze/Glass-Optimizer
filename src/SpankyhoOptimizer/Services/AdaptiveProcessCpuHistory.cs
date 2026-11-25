@@ -18,6 +18,29 @@ internal sealed class AdaptiveProcessCpuHistory : IDisposable
 
     internal bool IsNative => _native is not null;
 
+    internal bool TryBeginLoadSummary(
+        bool comparableCpuWindow, bool refreshProcessNames, int foregroundPid,
+        double elapsedSeconds, int logicalProcessors,
+        out RustNativeCore.AdaptiveProcessLoadSummary summary)
+    {
+        summary = default!;
+        if (_native is null && !_nativeDisabled)
+        {
+            _native = RustNativeCore.CreateAdaptiveProcessCpuHistory();
+            if (_native is null)
+                _nativeDisabled = true;
+        }
+        if (_native is null)
+            return false;
+        if (!RustNativeCore.TryReadAdaptiveProcessLoadSummary(
+                _native, comparableCpuWindow, refreshProcessNames, foregroundPid,
+                elapsedSeconds, logicalProcessors, out summary, out _preparationId))
+            return false;
+        _preparedRowCount = summary.ProcessCount;
+        _retained = summary.RetainedMask;
+        return true;
+    }
+
     internal IReadOnlyList<RustNativeCore.AdaptiveProcessCpuSnapshotRow>? BeginSnapshot(
         bool comparableCpuWindow, bool refreshProcessNames, int foregroundPid)
     {
