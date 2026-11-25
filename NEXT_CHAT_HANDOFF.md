@@ -2,42 +2,38 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 19:35 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:04 +01:
   Source `17.145.0`, VerifiedRelease `17.144.0`, Installed `17.144.0.0`.
-- Na ploše je jeden Compact installer; SHA
-  `BB56E3172CC0C6E3E39F40619736C73F2E71CA97CD48121CE0BED0D6DB87C093`.
-- Content commit cleanupu je `1004c7a`; aktuální aktualizace uzavírá release record.
+- Předchozí release record je `f0cf457`; nové APL2 ABI `0x000D6500` zatím
+  nejsou nasazené.
 
 ## Co je hotovo
 
-- Rozsáhlý cleanup odstranil mrtvé Apps/Winhance UI, wrappery, helper typy,
-  prázdné CLI smokes a izolovaný NativeBootstrap prototype. Živé funkce,
-  fallbacky, bin/obj, UI a cizí práce zůstaly zachované.
-- Duplicitní katalogové definice jsou konsolidované bez změny UI skupin;
-  audit má `241` literálů a `169` registry targets bez duplikátů.
-- Tři fail-closed opravy pokrývají externí obnovu, persistence recovery stavu
-  a chybu task inventáře.
-- NativeCore crate `13.60.0`, ABI `0x000D6400`; `14` mrtvých exportů pryč.
-  Inventura `467/467`, žádné nevolané P/Invoke ani bridge wrappery.
-- Strict gate `17.144.0` skončil `RELEASE_OK` za `146,33 s`. SHA-ověřená Compact
-  instalace skončila kódem `0`; EXE/Core/RuntimeHost mají `17.144.0.0`, HKLM
-  `17.144.0`. NativeCore SHA
-  `A84CAA0129758582DCB307F323F3683A1FAA05411D2BF02FB36C468261A0F225`
-  sedí se zdrojem a runtime ABI je `0x000D6400`.
-- Forced build, startup/section smokes, Rust check/Clippy/rustfmt,
+- `APLS1` text summary je nahrazené binárním `APL2` v NativeCore crate `13.61.0`.
+  Rust zapisuje little-endian data; C# používá strict decoder s kontrolou
+  magic, flagů, délek, sedmi targetů, PID/instance, UTF-8 a trailing dat.
+- Raw mode-8 snapshot zůstává v unmanaged bufferu. Sizing, ochrana bufferu,
+  managed fallback, `catch_unwind` a redukční algoritmus zůstávají beze změny.
+- Probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent a
+  4 152 load summary, `diffs=0`. Fixní 384řádkové A/B: summary `361 → 333 B`,
+  celé managed/native alokace `309 528 064 → 2 664 064 B` za 3 000 kol.
+  Čas není v rozptylu prokázaný jako zlepšení.
+- Rust `3/3`, cílené rustfmt/Clippy, forced build se smokes, exporty `467/467`,
   CoreTests `116/116` a QualityTests `43/43` prošly.
 
 ## Další krok
 
-1. Po kontrole diffu a indexů vytvořit scoped record commit pro nasazenou 17.144.0.
-2. Navázat další měřenou dávkou ze Source `17.145.0`; před jakýmkoli dalším
-   statusem nebo release znovu použít live gate a nejčerstvější handoff.
+1. Po kontrole diffu vytvořit scoped content commit APL2.
+2. Spustit strict gate `17.145.0`, SHA-ověřená Compact instalace a read-back
+   EXE/Core/RuntimeHost/HKLM, NativeCore hash a runtime ABI `0x000D6500`.
+3. Aktualizovat changelog/handoff podle live gate a vytvořit release record commit.
 
 ## Známé neblokující odchylky
 
-- API compatibility gate hlásí `54` předchozí unreviewed removals od baseline
-  `1a6dd2a`. V práci proti HEAD se nemění žádné veřejné deklarace těchto typů;
-  baseline ani gate nebyly přepisovány. Tato kontrola není součástí strict gate.
+- API compatibility gate hlásí předchozí baseline drift `54`; baseline ani
+  strict gate nebyly měněny.
+- Globální `cargo fmt --check` hlásí nezměněné soubory; změněný reducer
+  prošel cíleným `rustfmt --check`.
 
 ## Neměnit
 
@@ -45,8 +41,8 @@
   `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
   popisu i čtyři `call :ensure` v `PowerPlanGuardService.BuildGuardScript`.
   Živý power plán bez přímého pokynu nedlábit.
-- XAML a vzhled neměnit. Žádné diagnostické panely, nové metriky ani
-  duplicate controls.
+- XAML, vzhled ani hlas neměnit. Žádné diagnostické panely, nové metriky
+  ani duplicate controls.
 - Žádné živé změny NIC, DNS, registry, driverů, služeb či browser profilů;
   žádný RAM cleanup. Instalovanou aplikaci nerestartovat ručně.
 - CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.

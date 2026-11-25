@@ -1,55 +1,52 @@
-## 17.145.0 - 25. 11. 2026, po vydání a nasazení 17.144.0
+## 17.145.0 - 25. 11. 2026, APL2 před strict gate
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 19:35 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 20:04 +01:
   Source `17.145.0`, VerifiedRelease `17.144.0`, Installed `17.144.0.0`.
-- Na ploše je jeden Compact installer; SHA
+- Předchozí release record je `f0cf457`; nasazená 17.144.0 má installer SHA
   `BB56E3172CC0C6E3E39F40619736C73F2E71CA97CD48121CE0BED0D6DB87C093`.
-- Content commit cleanupu je `1004c7a`; tento zápis uzavírá release record.
+- Nový crate `13.61.0` a ABI `0x000D6500` zatím nejsou nasazené.
 
 ### Co bylo dokončeno
 
-- Odstraněny mrtvé Apps/Winhance UI části, wrappery, helper typy, prázdné CLI
-  smoke větve a 18 sledovaných zdrojů izolovaného NativeBootstrap prototype.
-  Živé panely, Software Updater core, bin/obj a cizí práce zůstaly zachované.
-- Sedm duplikátních katalogových ID a čtyři registry targets konsolidované
-  sdílenou továrnou; UI skupiny a samostatné instance zůstaly nezměněné.
-- Opraveny tři fail-closed chyby: externí obnova, persistence recovery stavu
-  a chyba task inventáře už nemohou vytvořit falešný bezpečný verdikt.
-- NativeCore crate `13.60.0`, ABI `0x000D6400`; odstraněno `14` mrtvých FFI
-  exportů a C# wrapperů. Inventura `467/467`, žádné nevolané P/Invoke ani wrappery.
-- Opraveny relativní roots launcherů, .NET 11 release RID a explicitní opt-in
-  mazání nečekaných GitHub release assets. Indexy byly přegenerovány.
-- Strict gate `17.144.0` skončil `RELEASE_OK` za `146,33 s`. SHA-ověřená Compact
-  instalace skončila kódem `0`; EXE/Core/RuntimeHost mají `17.144.0.0`, HKLM
-  `17.144.0`. NativeCore SHA
-  `A84CAA0129758582DCB307F323F3683A1FAA05411D2BF02FB36C468261A0F225`
-  sedí se zdrojem a runtime ABI je `0x000D6400`.
+- Textové `APLS1` summary je nahrazené binárním `APL2`; Rust zapisuje
+  little-endian layout a C# používá strict binary decoder. Raw mode-8 snapshot
+  zůstává v unmanaged bufferu, managed fallback a sizing chování zůstávají.
+- Dekodér ověřuje magic, flag masky, počty, procenta, retained masku, sedm
+  targetů, PID/instance a CPU-present konzistenci, strict UTF-8 i trailing data.
+- NativeCore crate `13.61.0`, ABI `0x000D6500`; export
+  `spanky_reduce_adaptive_process_load_binary` je zapojený, starší textový export pryč.
+- Differential probe: 4 096 scénářů, 5 860 counter, 7 624 coverage, 22 096 percent
+  a 4 152 load summary, `diffs=0`. Pevných 384 řádků / 3 000 kol: alokace celé
+  managed/native cesty `309 528 064 → 2 664 064 B`; summary `361 → 333 B`.
+  Žádné tvrzení o zrychlení, čas je v rozptylu.
 
 ### Validace
 
-- `build-test.ps1 -Force`, startup/section smokes, Rust check/Clippy/rustfmt prošly.
-- CoreTests `116/116` (24 readonly + 92 cíleně), QualityTests `43/43`.
-- Duplicate audit `241/169`, whitespace diff a PowerShell parse prošly.
-- API compatibility gate hlásí `54` unreviewed removals. Všech 52 relevantních
-  zdrojů má proti HEAD nula změn veřejných deklarací; jde o předchozí baseline
-  drift od `1a6dd2a`, nikoli o tuto dávku. Baseline ani bránu jsem neoslabil.
+- Rust `3/3`, cílené rustfmt, `cargo clippy --lib -- -D warnings`.
+- `build-test.ps1 -Force` včetně startup/section smokes prošel; NativeCore SHA
+  po tomto buildu `70E27A300B348A9946F8751725D85E8F4DC46AF71010FAA7A2BC972AEC23C7AA`.
+- Exportní inventura `467/467`, žádné mrtvé exporty; CoreTests `116/116`,
+  QualityTests `43/43`. `git diff --check` s `cr-at-eol` prošel.
+- Globální `cargo fmt --check` hlásí pouze nezměněné soubory; ty nebyly přepsány.
+- API compatibility baseline drift `54` zůstává nezměný a není součástí gate.
 
 ### Další krok
 
-1. Po kontrole diffu a indexů vytvořit scoped record commit pro nasazenou 17.144.0.
-2. Navázat další měřenou dávkou ze Source `17.145.0`; před jakýmkoli dalším
-   statusem nebo release znovu použít live gate a nejčerstvější handoff.
+1. Zkontrolovat finální diff a vytvořit scoped content commit APL2.
+2. Spustit strict release gate `17.145.0`, nainstalovat SHA-ověřený Compact
+   installer a ověřit EXE/Core/RuntimeHost/HKLM, hash DLL a runtime ABI.
+3. Po live gate aktualizovat changelog/handoff a vytvořit release record commit.
 
 ### Neměnit
 
 - Čtyři AC `Never`: `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`,
   `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v apply/read-back/UI
   popisu i čtyři `call :ensure` v guard skriptu. Živý power plán nedlábit.
-- UI, XAML a vzhled neměnit. Žádné diagnostické panely, nové metriky ani
-  duplicate controls. Žádné živé změny NIC, DNS, registry, driverů, služeb či
-  browser profilů; žádný RAM cleanup.
+- UI, XAML, vzhled ani hlas neměnit. Žádné diagnostické panely, nové metriky
+  ani duplicate controls. Žádné živé změny NIC, DNS, registry, driverů, služeb
+  či browser profilů; žádný RAM cleanup.
 - CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43.
 - Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
   commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.

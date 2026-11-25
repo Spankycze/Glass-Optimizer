@@ -1,7 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -131,7 +131,7 @@ public static partial class RustNativeCore
     private static int _adaptiveProcessCpuHistoryAbi = -1;
     private static int _adaptiveProcessCpuSnapshotHint = 128 * 1024;
 
-    internal const int AdaptiveProcessLoadAbi = 0x000D6000;
+    internal const int AdaptiveProcessLoadAbi = 0x000D6500;
     private static int _adaptiveProcessLoadAbi = -1;
     private static int _adaptiveProcessLoadSummaryHint = 16 * 1024;
 
@@ -199,14 +199,14 @@ public static partial class RustNativeCore
         byte refreshNames, int foregroundPid, out ulong preparationId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_reduce_adaptive_process_load_utf8(
+    private static extern nint spanky_reduce_adaptive_process_load_binary(
         nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
         int foregroundPid, nint buffer, nuint capacity);
 
     internal static nint ReduceAdaptiveProcessLoadRaw(
         nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
         int foregroundPid, nint buffer, nuint capacity) =>
-        spanky_reduce_adaptive_process_load_utf8(
+        spanky_reduce_adaptive_process_load_binary(
             snapshot, snapshotLength, elapsedSeconds, logicalProcessors,
             foregroundPid, buffer, capacity);
 
@@ -448,74 +448,64 @@ public static partial class RustNativeCore
         }
     }
 
-    private static readonly string[] AdaptiveProcessLoadTargetNames =
-        ["OneDrive", "Dropbox", "EpicGamesLauncher", "qbittorrent",
-         "SearchIndexer", "SearchProtocolHost", "SearchFilterHost"];
+    private const uint AdaptiveProcessLoadMagic = 0x324C5041;
+    private static readonly UTF8Encoding StrictSummaryUtf8 = new(false, true);
 
     internal static bool TryParseAdaptiveProcessLoadSummary(
-        byte[] bytes, out AdaptiveProcessLoadSummary summary)
+        ReadOnlySpan<byte> bytes, out AdaptiveProcessLoadSummary summary)
     {
         summary = default!;
-        string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
-        if (lines.Length != 25 || lines[^1].Length != 0 || lines[0] != "APLS1" ||
-            !int.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out int processCount) ||
-            !int.TryParse(lines[2], NumberStyles.None, CultureInfo.InvariantCulture, out int threadCount) ||
-            !int.TryParse(lines[3], NumberStyles.None, CultureInfo.InvariantCulture, out int comparableCount) ||
-            !int.TryParse(lines[4], NumberStyles.None, CultureInfo.InvariantCulture, out int invalidDeltas) ||
-            !int.TryParse(lines[5], NumberStyles.None, CultureInfo.InvariantCulture, out int reusedNames) ||
-            !int.TryParse(lines[6], NumberStyles.None, CultureInfo.InvariantCulture, out int nativeNames) ||
-            !TryParseSummaryBool(lines[7], out bool foregroundFound) ||
-            !TryParseSummaryBool(lines[8], out bool foregroundComparable) ||
-            !TryParseSummaryBool(lines[9], out bool gameActive) ||
-            !double.TryParse(lines[10], NumberStyles.Float, CultureInfo.InvariantCulture, out double totalPercent) ||
-            !double.TryParse(lines[13], NumberStyles.Float, CultureInfo.InvariantCulture, out double topPercent) ||
-            !int.TryParse(lines[14], NumberStyles.None, CultureInfo.InvariantCulture, out int duplicateCandidates) ||
-            !TryParseSummaryBool(lines[15], out bool representativeCoverage) ||
+        if (!TryReadSummaryU32(ref bytes, out uint magic) || magic != AdaptiveProcessLoadMagic ||
+            !TryReadSummaryU32(ref bytes, out uint flags) || (flags & ~0xFu) != 0 ||
+            !TryReadSummaryI32(ref bytes, out int processCount) ||
+            !TryReadSummaryI32(ref bytes, out int threadCount) ||
+            !TryReadSummaryI32(ref bytes, out int comparableCount) ||
+            !TryReadSummaryI32(ref bytes, out int invalidDeltas) ||
+            !TryReadSummaryI32(ref bytes, out int reusedNames) ||
+            !TryReadSummaryI32(ref bytes, out int nativeNames) ||
+            !TryReadSummaryF64(ref bytes, out double totalPercent) ||
+            !TryReadSummaryString(ref bytes, out string foregroundProcess) ||
+            !TryReadSummaryString(ref bytes, out string topProcess) ||
+            !TryReadSummaryF64(ref bytes, out double topPercent) ||
+            !TryReadSummaryI32(ref bytes, out int duplicateCandidates) ||
             processCount is < 0 or > 16 * 1024 * 1024 || threadCount < 0 ||
             comparableCount < 0 || invalidDeltas < 0 || reusedNames < 0 || nativeNames < 0 ||
             duplicateCandidates < 0 || comparableCount > processCount || invalidDeltas > processCount ||
             reusedNames > processCount || nativeNames != processCount - reusedNames ||
             !double.IsFinite(totalPercent) || totalPercent is < 0 or > 100 ||
-            !double.IsFinite(topPercent) || topPercent is < 0 or > 100 ||
-            lines[11].ContainsAny('\r', '\n', '\t') || lines[12].ContainsAny('\r', '\n', '\t'))
+            !double.IsFinite(topPercent) || topPercent is < 0 or > 100)
             return false;
 
-        byte[] retained;
-        try
-        {
-            retained = Convert.FromHexString(lines[16]);
-        }
-        catch (FormatException)
-        {
+        int retainedLength = processCount / 8 + (processCount % 8 == 0 ? 0 : 1);
+        if (!TryReadSummaryU32(ref bytes, out uint encodedRetainedLength) ||
+            encodedRetainedLength != (uint)retainedLength || bytes.Length < retainedLength)
             return false;
-        }
-        if (retained.Length != (processCount + 7) / 8)
-            return false;
+        byte[] retained = bytes[..retainedLength].ToArray();
+        bytes = bytes[retainedLength..];
 
-        var targets = new AdaptiveProcessLoadTarget[AdaptiveProcessLoadTargetNames.Length];
+        var targets = new AdaptiveProcessLoadTarget[7];
         for (int index = 0; index < targets.Length; index++)
         {
-            string[] fields = lines[17 + index].Split('\t');
-            if (fields.Length != 7 || fields[0] != AdaptiveProcessLoadTargetNames[index] ||
-                !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out int instances) ||
-                !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int pid) ||
-                !TryParseSummaryBool(fields[3], out bool comparable) ||
-                !long.TryParse(fields[5], NumberStyles.None, CultureInfo.InvariantCulture, out long workingSet) ||
-                !TryParseSummaryBool(fields[6], out bool workingSetReadable) ||
-                instances < 0 || instances > processCount || pid < 0 || workingSet < 0 ||
-                instances != 1 && pid != 0)
-                return false;
-            if (instances == 1 && pid <= 0)
+            if (!TryReadSummaryI32(ref bytes, out int instances) ||
+                !TryReadSummaryI32(ref bytes, out int pid) ||
+                !TryReadSummaryU32(ref bytes, out uint targetFlags) ||
+                (targetFlags & ~0x7u) != 0 ||
+                !TryReadSummaryI64(ref bytes, out long workingSet) ||
+                !TryReadSummaryF64(ref bytes, out double cpuPercentValue) ||
+                instances < 0 || instances > processCount || workingSet < 0 ||
+                instances == 1 && pid <= 0 || instances != 1 && pid != 0)
                 return false;
 
+            bool comparable = (targetFlags & 0x1u) != 0;
+            bool workingSetReadable = (targetFlags & 0x2u) != 0;
+            bool cpuPresent = (targetFlags & 0x4u) != 0;
             double? cpuPercent = null;
-            if (fields[4].Length != 0)
+            if (cpuPresent)
             {
-                if (instances != 1 || !comparable ||
-                    !double.TryParse(fields[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
-                    !double.IsFinite(value) || value is < 0 or > 100)
+                if (instances != 1 || !comparable || !double.IsFinite(cpuPercentValue) ||
+                    cpuPercentValue is < 0 or > 100)
                     return false;
-                cpuPercent = value;
+                cpuPercent = cpuPercentValue;
             }
             else if (instances == 1 && comparable)
             {
@@ -525,27 +515,79 @@ public static partial class RustNativeCore
                 comparable, cpuPercent, workingSet, workingSetReadable);
         }
 
+        if (!bytes.IsEmpty)
+            return false;
         summary = new(processCount, threadCount, comparableCount, invalidDeltas,
-            reusedNames, nativeNames, foregroundFound, foregroundComparable, lines[11],
-            gameActive, totalPercent, lines[12], topPercent, duplicateCandidates,
-            representativeCoverage, retained, targets);
+            reusedNames, nativeNames, (flags & 0x1u) != 0, (flags & 0x2u) != 0,
+            foregroundProcess, (flags & 0x4u) != 0, totalPercent, topProcess,
+            topPercent, duplicateCandidates, (flags & 0x8u) != 0, retained, targets);
         return true;
     }
 
-    private static bool TryParseSummaryBool(string text, out bool value)
+    private static bool TryReadSummaryU32(ref ReadOnlySpan<byte> source, out uint value)
     {
-        if (text == "1")
+        if (source.Length < 4)
         {
-            value = true;
-            return true;
+            value = 0;
+            return false;
         }
-        if (text == "0")
+        value = BinaryPrimitives.ReadUInt32LittleEndian(source);
+        source = source[4..];
+        return true;
+    }
+
+    private static bool TryReadSummaryI32(ref ReadOnlySpan<byte> source, out int value)
+    {
+        if (source.Length < 4)
         {
-            value = false;
-            return true;
+            value = 0;
+            return false;
         }
-        value = false;
-        return false;
+        value = BinaryPrimitives.ReadInt32LittleEndian(source);
+        source = source[4..];
+        return true;
+    }
+
+    private static bool TryReadSummaryI64(ref ReadOnlySpan<byte> source, out long value)
+    {
+        if (source.Length < 8)
+        {
+            value = 0;
+            return false;
+        }
+        value = BinaryPrimitives.ReadInt64LittleEndian(source);
+        source = source[8..];
+        return true;
+    }
+
+    private static bool TryReadSummaryF64(ref ReadOnlySpan<byte> source, out double value)
+    {
+        if (source.Length < 8)
+        {
+            value = 0;
+            return false;
+        }
+        value = BinaryPrimitives.ReadDoubleLittleEndian(source);
+        source = source[8..];
+        return true;
+    }
+
+    private static bool TryReadSummaryString(ref ReadOnlySpan<byte> source, out string value)
+    {
+        value = string.Empty;
+        if (!TryReadSummaryU32(ref source, out uint length) || length > source.Length)
+            return false;
+        ReadOnlySpan<byte> encoded = source[..(int)length];
+        source = source[(int)length..];
+        try
+        {
+            value = StrictSummaryUtf8.GetString(encoded);
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+        return !value.Contains('\r') && !value.Contains('\n') && !value.Contains('\t');
     }
 
     internal static bool TryResetProcessCpuHistory(ProcessCpuHistoryHandle handle)

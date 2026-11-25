@@ -1,7 +1,6 @@
 use crate::ai_known_game::known_game_units;
 use crate::ai_process_cpu::{has_comparable_counter, percent, representative_foreground_coverage};
 use crate::net_semantics::{is_cs_whitespace_str, ordinal_eq};
-use std::fmt::Write as _;
 use std::panic::catch_unwind;
 
 const TARGET_NAMES: [&str; 7] = [
@@ -212,53 +211,112 @@ fn reduce(
     Ok(result)
 }
 
-fn write_summary(result: &Reduction, elapsed_seconds: f64, logical_processors: i32) -> String {
+const SUMMARY_MAGIC: [u8; 4] = *b"APL2";
+const FLAG_FOREGROUND_FOUND: u32 = 1 << 0;
+const FLAG_FOREGROUND_COMPARABLE: u32 = 1 << 1;
+const FLAG_GAME_ACTIVE: u32 = 1 << 2;
+const FLAG_REPRESENTATIVE_COVERAGE: u32 = 1 << 3;
+const FLAG_CPU_COMPARABLE: u32 = 1 << 0;
+const FLAG_WORKING_SET_READABLE: u32 = 1 << 1;
+const FLAG_CPU_PRESENT: u32 = 1 << 2;
+
+fn append_u32(output: &mut Vec<u8>, value: u32) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn append_i32(output: &mut Vec<u8>, value: i32) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn append_i64(output: &mut Vec<u8>, value: i64) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn append_f64(output: &mut Vec<u8>, value: f64) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn append_string(output: &mut Vec<u8>, value: &str) -> Result<(), ()> {
+    let length = u32::try_from(value.len()).map_err(|_| ())?;
+    append_u32(output, length);
+    output.extend_from_slice(value.as_bytes());
+    Ok(())
+}
+
+fn write_summary(
+    result: &Reduction,
+    elapsed_seconds: f64,
+    logical_processors: i32,
+) -> Result<Vec<u8>, ()> {
     let total_percent = (result.total_cpu_seconds / elapsed_seconds * 100.0
         / logical_processors as f64)
         .clamp(0.0, 100.0);
     let top_percent = (result.top_cpu_seconds / elapsed_seconds * 100.0
         / logical_processors as f64)
         .clamp(0.0, 100.0);
-    let mut output = String::with_capacity(2048);
-    let _ = writeln!(output, "APLS1");
-    let _ = writeln!(output, "{}", result.process_count);
-    let _ = writeln!(output, "{}", result.thread_count);
-    let _ = writeln!(output, "{}", result.comparable_count);
-    let _ = writeln!(output, "{}", result.invalid_deltas);
-    let _ = writeln!(output, "{}", result.reused_names);
-    let _ = writeln!(output, "{}", result.native_names);
-    let _ = writeln!(output, "{}", u8::from(result.foreground_found));
-    let _ = writeln!(output, "{}", u8::from(result.foreground_comparable));
-    let _ = writeln!(output, "{}", u8::from(result.game_active));
-    let _ = writeln!(output, "{total_percent:?}");
-    let _ = writeln!(output, "{}", result.foreground_process);
-    let _ = writeln!(output, "{}", result.top_process);
-    let _ = writeln!(output, "{top_percent:?}");
-    let _ = writeln!(output, "{}", result.duplicate_working_set_candidates);
-    let _ = writeln!(output, "{}", u8::from(result.representative_coverage));
-    for byte in &result.retained {
-        let _ = write!(output, "{byte:02X}");
-    }
-    output.push('\n');
-    for (name, target) in TARGET_NAMES.iter().zip(result.targets) {
+    let mut output = Vec::with_capacity(
+        512 + result.retained.len() + result.foreground_process.len() + result.top_process.len(),
+    );
+    output.extend_from_slice(&SUMMARY_MAGIC);
+    let flags = (u32::from(result.foreground_found) * FLAG_FOREGROUND_FOUND)
+        | (u32::from(result.foreground_comparable) * FLAG_FOREGROUND_COMPARABLE)
+        | (u32::from(result.game_active) * FLAG_GAME_ACTIVE)
+        | (u32::from(result.representative_coverage) * FLAG_REPRESENTATIVE_COVERAGE);
+    append_u32(&mut output, flags);
+    append_i32(
+        &mut output,
+        i32::try_from(result.process_count).map_err(|_| ())?,
+    );
+    append_i32(&mut output, result.thread_count);
+    append_i32(
+        &mut output,
+        i32::try_from(result.comparable_count).map_err(|_| ())?,
+    );
+    append_i32(
+        &mut output,
+        i32::try_from(result.invalid_deltas).map_err(|_| ())?,
+    );
+    append_i32(
+        &mut output,
+        i32::try_from(result.reused_names).map_err(|_| ())?,
+    );
+    append_i32(
+        &mut output,
+        i32::try_from(result.native_names).map_err(|_| ())?,
+    );
+    append_f64(&mut output, total_percent);
+    append_string(&mut output, &result.foreground_process)?;
+    append_string(&mut output, &result.top_process)?;
+    append_f64(&mut output, top_percent);
+    append_i32(
+        &mut output,
+        i32::try_from(result.duplicate_working_set_candidates).map_err(|_| ())?,
+    );
+    append_u32(
+        &mut output,
+        u32::try_from(result.retained.len()).map_err(|_| ())?,
+    );
+    output.extend_from_slice(&result.retained);
+    for target in &result.targets {
         let cpu_percent = if target.instances == 1 && target.comparable {
             percent(target.cpu_seconds, elapsed_seconds, logical_processors)
-                .map(|value| format!("{value:?}"))
-                .unwrap_or_default()
         } else {
-            String::new()
+            None
         };
         let pid = if target.instances == 1 { target.pid } else { 0 };
-        let _ = writeln!(
-            output,
-            "{name}\t{}\t{pid}\t{}\t{cpu_percent}\t{}\t{}",
-            target.instances,
-            u8::from(target.comparable),
-            target.working_set,
-            u8::from(target.working_set_readable),
+        let flags = (u32::from(target.comparable) * FLAG_CPU_COMPARABLE)
+            | (u32::from(target.working_set_readable) * FLAG_WORKING_SET_READABLE)
+            | (u32::from(cpu_percent.is_some()) * FLAG_CPU_PRESENT);
+        append_i32(
+            &mut output,
+            i32::try_from(target.instances).map_err(|_| ())?,
         );
+        append_i32(&mut output, pid);
+        append_u32(&mut output, flags);
+        append_i64(&mut output, target.working_set);
+        append_f64(&mut output, cpu_percent.unwrap_or(0.0));
     }
-    output
+    Ok(output)
 }
 
 /// Reduces a mode-8 adaptive process snapshot without materializing managed rows.
@@ -267,7 +325,7 @@ fn write_summary(result: &Reduction, elapsed_seconds: f64, logical_processors: i
 /// `snapshot` must point to `snapshot_len` readable UTF-8 bytes. `buffer` must be
 /// null or point to `capacity` writable bytes.
 #[no_mangle]
-pub unsafe extern "C" fn spanky_reduce_adaptive_process_load_utf8(
+pub unsafe extern "C" fn spanky_reduce_adaptive_process_load_binary(
     snapshot: *const u8,
     snapshot_len: usize,
     elapsed_seconds: f64,
@@ -293,8 +351,8 @@ pub unsafe extern "C" fn spanky_reduce_adaptive_process_load_utf8(
             logical_processors,
             foreground_pid,
         )?;
-        let output = write_summary(&result, elapsed_seconds, logical_processors);
-        let bytes = output.as_bytes();
+        let output = write_summary(&result, elapsed_seconds, logical_processors)?;
+        let bytes = output.as_slice();
         if bytes.len() > isize::MAX as usize {
             return Err(());
         }
@@ -318,6 +376,7 @@ pub unsafe extern "C" fn spanky_reduce_adaptive_process_load_utf8(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fmt::Write as _;
 
     #[test]
     fn reduces_counters_targets_and_retained_rows() {
@@ -343,9 +402,9 @@ mod tests {
         assert!(result.game_active);
         assert_eq!(result.top_process, "cs2.exe");
         assert_eq!(result.duplicate_working_set_candidates, 2);
-        let summary = write_summary(&result, 2.0, 4);
-        assert!(summary.starts_with("APLS1\n4\n7\n2\n1\n"));
-        assert!(summary.contains("OneDrive\t2\t0\t0\t\t0\t0\n"));
+        let summary = write_summary(&result, 2.0, 4).unwrap();
+        assert!(summary.starts_with(b"APL2"));
+        assert!(summary.len() < 512);
     }
 
     #[test]

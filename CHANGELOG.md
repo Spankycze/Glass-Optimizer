@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.145.0
+
+- Adaptive process load summary se přesunula z textového `APLS1` na binární
+  `APL2`. NativeCore crate `13.61.0`, ABI `0x000D6500`: Rust zapisuje pevně
+  little-endian layout, C# ho parsuje bez řetězcové mezikopíře a starší ABI
+  ponechává managed fallback. Raw mode-8 snapshot zůstává v unmanaged bufferu.
+- Dekodér ověřuje magic, příznaky, počty, procenta, přesnou délku retained masky,
+  sedm target záznamů, PID/instance konzistenci, strict UTF-8 a absenci trailing
+  dat. Sizing dotazy, ochrana před přepsáním bufferu a `catch_unwind` zůstávají.
+- Differential probe porovnala 4 096 scénářů, 5 860 counter verdictů,
+  7 624 coverage verdiktů, 22 096 percent a 4 152 process-load summary bez rozdílů.
+  V pevném 384řádkovém A/B za 3 000 kol celé managed/native cesty klesly alokace
+  `309 528 064 B → 2 664 064 B`; samotný summary se zmenšil `361 → 333 B`.
+  Časový rozdíl je v rozptylu, proto se nevydává za zrychlení.
+- Rust testy `3/3`, cílené rustfmt/Clippy, forced build se startup/section smokes,
+  exportní inventura `467/467`, CoreTests `116/116` a QualityTests `43/43` prošly.
+- UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
+
 ## 17.144.0
 
 - Odstraněny mrtvé Apps/Winhance UI části, nepoužívané wrappery, helper typy,

@@ -16,6 +16,7 @@ $adaptiveHistoryPath = Join-Path $root 'src\SpankyhoOptimizer\Services\AdaptiveP
 $source = @'
 #nullable enable
 using System;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
