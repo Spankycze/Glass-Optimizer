@@ -18,6 +18,16 @@ public static partial class WindowsModernizerService
     private static (string Name, string ImagePath)[] EnumerateThirdPartyAutoServices()
     {
         var list = new List<(string,string)>();
+        if (RustNativeCore.TryGetAutoServiceRows() is { } nativeRows)
+        {
+            foreach (var row in nativeRows)
+            {
+                string lower = row.ImagePath.ToLowerInvariant();
+                if (lower.Contains(@"\windows\system32") || lower.Contains("%systemroot%") || lower.Contains("svchost.exe")) continue;
+                if (!string.IsNullOrWhiteSpace(row.ImagePath)) list.Add((row.Name, row.ImagePath));
+            }
+            return list.ToArray();
+        }
         try
         {
             using var root = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");

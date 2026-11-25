@@ -82,7 +82,12 @@ fn read_dword(key: &Key, name: PCWSTR) -> Result<Option<u32>, ()> {
     }
 }
 
-fn read_text(key: &Key, name: PCWSTR, scratch: &mut Vec<u8>) -> Result<Option<String>, ()> {
+fn read_text(
+    key: &Key,
+    name: PCWSTR,
+    scratch: &mut Vec<u8>,
+    expand: bool,
+) -> Result<Option<String>, ()> {
     if scratch.is_empty() {
         scratch.resize(INITIAL_VALUE_BYTES, 0);
     }
@@ -130,7 +135,7 @@ fn read_text(key: &Key, name: PCWSTR, scratch: &mut Vec<u8>) -> Result<Option<St
             if units.contains(&0) {
                 return Err(());
             }
-            if kind.0 == REG_EXPAND_SZ.0 && units.contains(&(b'%' as u16)) {
+            if expand && kind.0 == REG_EXPAND_SZ.0 && units.contains(&(b'%' as u16)) {
                 expand_units(units).map(Some)
             } else {
                 String::from_utf16(&units).map(Some).map_err(|_| ())
@@ -230,11 +235,11 @@ pub fn read_catalog() -> Option<String> {
         }
         let start = i32::try_from(read_dword(&key, START).ok()?.unwrap_or(3)).ok()?;
         let service_name = String::from_utf16(name).ok()?;
-        let display = match read_text(&key, DISPLAY_NAME, &mut scratch).ok()? {
+        let display = match read_text(&key, DISPLAY_NAME, &mut scratch, true).ok()? {
             Some(value) => value,
             None => service_name.clone(),
         };
-        let image = read_text(&key, IMAGE_PATH, &mut scratch)
+        let image = read_text(&key, IMAGE_PATH, &mut scratch, true)
             .ok()?
             .unwrap_or_default();
         services += 1;
@@ -247,6 +252,82 @@ pub fn read_catalog() -> Option<String> {
             cell(Some(service_name)),
             start,
             cell(Some(display)),
+            cell(Some(image))
+        );
+        if output.len() > MAX_OUTPUT_BYTES {
+            return None;
+        }
+        index += 1;
+    }
+    Some(output)
+}
+
+pub fn read_auto_services() -> Option<String> {
+    let path: Vec<u16> = SERVICES.encode_utf16().chain(std::iter::once(0)).collect();
+    let root = open_key(HKEY_LOCAL_MACHINE, PCWSTR(path.as_ptr())).ok()?;
+    let mut name_buffer = vec![0u16; INITIAL_NAME_UNITS];
+    let mut scratch = Vec::new();
+    let mut output = String::with_capacity(4 * 1024);
+    let mut index = 0u32;
+    let mut keys = 0usize;
+    let mut services = 0usize;
+    loop {
+        let mut units = name_buffer.len() as u32;
+        // SAFETY: the root is live and `name_buffer` has `units` writable units.
+        let status = unsafe {
+            RegEnumKeyExW(
+                root.0,
+                index,
+                Some(PWSTR(name_buffer.as_mut_ptr())),
+                &mut units,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        match status {
+            ERROR_NO_MORE_ITEMS => break,
+            ERROR_MORE_DATA => {
+                let needed = units as usize + 1;
+                if needed <= name_buffer.len() || needed > MAX_NAME_UNITS {
+                    return None;
+                }
+                name_buffer.resize(needed, 0);
+                continue;
+            }
+            ERROR_SUCCESS => {}
+            _ => return None,
+        }
+        let written = units as usize;
+        if written == 0 || written >= name_buffer.len() || name_buffer[written] != 0 {
+            return None;
+        }
+        keys += 1;
+        if keys > MAX_KEYS {
+            return None;
+        }
+        let name = &name_buffer[..written];
+        let Some(key) = open_service(&root, name).ok()? else {
+            index += 1;
+            continue;
+        };
+        if read_dword(&key, START).ok()? != Some(2) {
+            index += 1;
+            continue;
+        }
+        let image = read_text(&key, IMAGE_PATH, &mut scratch, false)
+            .ok()?
+            .unwrap_or_default();
+        let service_name = String::from_utf16(name).ok()?;
+        services += 1;
+        if services > MAX_SERVICES {
+            return None;
+        }
+        let _ = writeln!(
+            output,
+            "{}\t{}",
+            cell(Some(service_name)),
             cell(Some(image))
         );
         if output.len() > MAX_OUTPUT_BYTES {

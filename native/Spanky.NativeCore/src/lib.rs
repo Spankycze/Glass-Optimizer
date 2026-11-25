@@ -1403,7 +1403,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6A00
+    0x000D6B00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -6966,6 +6966,29 @@ pub unsafe extern "C" fn spanky_get_service_catalog_utf8(
         *buffer.add(bytes.len()) = 0;
     }
     bytes.len() as isize
+}
+
+/// Returns raw `name\timagePath\n` rows for services whose registry `Start` is 2.
+///
+/// `-1` means no complete verdict; another negative value is the exact required
+/// buffer size including its terminator. Image paths stay unexpanded so the
+/// managed caller can apply the same filters and expansion as before.
+///
+/// # Safety
+/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_auto_service_rows_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        // SAFETY: the caller satisfies the pointer and buffer contract above.
+        let Some(text) = service_catalog::read_auto_services() else {
+            return -1;
+        };
+        unsafe { write_text(&text, buffer, capacity) }
+    })
+    .unwrap_or(-1)
 }
 
 /// Writes a UTF-8 PnP coverage list: instance-id, present flag and problem

@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.151.0
+
+- Adaptivní výčet třetích Auto služeb používá nový native export
+  `spanky_get_auto_service_rows_utf8`. NativeCore crate `13.67.0`, ABI
+  `0x000D6B00`: jeden průchod `HKLM\SYSTEM\CurrentControlSet\Services`, relativní
+  registry handly a výstup `name\timagePath\n` pro všechny služby s `Start=2`.
+- `ImagePath` zůstává syrový včetně `REG_EXPAND_SZ`; stávající C# filtry,
+  `ToLowerInvariant`, expandování a whitelist zůstávají beze změny. Při chybě,
+  nepodporovaném druhu hodnoty nebo starším ABI se použije původní managed enumerace.
+- Parita je `85/85` syrových Auto záznamů i `25/25` finálních řádků. Ve 300
+  střídavých párech klesly alokace `267 616 B → 43 568 B`; medián `9,79 ms → 9,30 ms`
+  je jen mírný rozdíl, proto se nejedná o tvrzení o výrazném zrychlení aplikace.
+- Sizing i krátký buffer vracely `5 738 B` včetně terminátoru. Rust `186/186`,
+  cargo check/Clippy, cílený rustfmt, build, CoreTests `116/116`, QualityTests
+  `43/43`, `--full-smoke` i `--release-service-smoke` prošly.
+- Audit `DirectorySizeSafe` na skutečném `CrashDumps` našel 10 souborů, 56 MB
+  a medián `0,355 ms`; pro zlomek milisekundy se nové ABI nevytváří.
+- Žádné live zápisy registry, UI, XAML, vzhled, hlas, power plán ani nastavení Windows se neměnily.
+
 ## 17.150.0
 
 - Adaptivní kontrola shell handlerů používá nový native export
