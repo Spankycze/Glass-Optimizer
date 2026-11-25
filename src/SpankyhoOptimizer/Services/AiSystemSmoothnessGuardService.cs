@@ -276,9 +276,7 @@ public static class AiSystemSmoothnessGuardService
     }
 
     internal static bool ValidDiskLatencyPressure(double? busy, double? latencyMs, bool game) =>
-        !game && busy is >= 5 and <= 100 &&
-        latencyMs is >= 50 and <= 5000 &&
-        double.IsFinite(busy.Value) && double.IsFinite(latencyMs.Value);
+        AiSmoothnessPressurePolicy.ValidDiskLatencyPressure(busy, latencyMs, game);
 
     private static int RecoveryRemainingSeconds(DateTime now)
     {
@@ -311,29 +309,10 @@ public static class AiSystemSmoothnessGuardService
     internal static string Evaluate(double usedRamPercent, double freeGiB, double cpu,
         bool game, double? diskBusy = null, int sustainedDiskBusySamples = 0,
         double? diskLatencyMs = null, int sustainedDiskLatencySamples = 0,
-        int sustainedLogicalCoreSamples = 0)
-    {
-        // GameActive is independent telemetry, not permission to conceal
-        // real memory/CPU pressure. Previously "Gaming" masked even 96.4%
-        // RAM / 0.57 GiB free and reset no safety/recovery streak. Preserve
-        // Gaming for a healthy game; disk heuristics still avoid game spikes.
-        if (!double.IsFinite(usedRamPercent) || !double.IsFinite(freeGiB) ||
-            !double.IsFinite(cpu) || usedRamPercent < 0 || usedRamPercent > 100 ||
-            freeGiB < 0 || cpu < 0 || cpu > 100)
-            return "Unknown";
-        if (freeGiB < 1.5 || (usedRamPercent >= 92 && freeGiB < 4))
-            return "Memory pressure";
-        if (cpu >= 75) return "CPU pressure";
-        if (AiLogicalCorePressurePolicy.IsSustained(sustainedLogicalCoreSamples))
-            return "Single-core pressure";
-        if (game) return "Gaming";
-        if (diskBusy is >= 80 and <= 100 && sustainedDiskBusySamples >= 3)
-            return "Disk pressure";
-        if (ValidDiskLatencyPressure(diskBusy, diskLatencyMs, game) &&
-            sustainedDiskLatencySamples >= 3)
-            return "Disk latency";
-        return "Normal";
-    }
+        int sustainedLogicalCoreSamples = 0) =>
+        AiSmoothnessPressurePolicy.Evaluate(usedRamPercent, freeGiB, cpu, game,
+            diskBusy, sustainedDiskBusySamples, diskLatencyMs,
+            sustainedDiskLatencySamples, sustainedLogicalCoreSamples);
 
     internal static string RunOfflineSmoke()
     {

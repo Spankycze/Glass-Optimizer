@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.134.0
+
+- Klasifikace tlaku AI smoothness guardu a predikát udržitelné disk latence jsou
+  nyní v Rust NativeCore (`ai_smoothness.rs`) za ABI `0x000D5C00`, crate `13.52.0`.
+  Jeden scalar export zachovává pořadí Unknown, memory, CPU, single-core, gaming,
+  disk pressure a disk latency; druhý export obsluhuje stejný disk-latency predikát.
+- Rust zachovává původní hranice, nullable presence flagy, `NaN`/infinity pravidla,
+  požadavek tří konzistentních vzorků i to, že hra nezakrývá skutečný CPU/RAM tlak.
+  Neplatné raw flagy vrací `-1`; FFI hranice má `catch_unwind`, bez pointerů a `unsafe`.
+- Differential probe `devtools/probe-ai-smoothness-native.ps1` porovnala skutečnou
+  C# politiku i FFI: 77 138 scénářů, 462 834 porovnání, 0 rozdílů,
+  27 138 hraničních vstupů, 10 raw guardů a tři fallback cesty.
+- Starší ABI, chybějící export nebo nedostupný NativeCore ponechávají původní
+  managed rozhodnutí. České texty, telemetrie, recovery časování, JSON, XAML a vzhled
+  zůstávají managed; čtyři AC `Never` a nastavení Windows se neměnily.
+
 ## 17.133.0
 
 - Společné NIC A/B score a verdict pro advanced NIC toggles i interrupt affinity
