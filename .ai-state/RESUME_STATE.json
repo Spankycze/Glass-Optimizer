@@ -1,30 +1,39 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-25T21:02:25.5789778Z",
-  "sourceVersion": "17.147.0",
-  "installedVersion": "17.146.0+d72190a7ae3219f746fb87018e44cdbd41fe1b91",
+  "updatedUtc": "2026-11-25T21:07:00.0000000Z",
+  "sourceVersion": "17.148.0",
+  "installedVersion": "17.147.0+cd7ddac665b449c8e1603b4f43ae195a7e745064",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Latest successful test-quick checkpoint for v17.147.0.",
-  "nextAction": "Continue from current source v17.147.0 and the latest user request.",
+  "summary": "17.147.0 vydáno a nainstalováno: native-first service katalog, strict gate i read-back jsou ověřené.",
+  "nextAction": "Pokračovat v NativeCore migraci ze Source 17.148.0; nejprve vybrat další měřitelný kandidáta.",
   "done": [
-    "Build checkpoint updated automatically."
+    "Native-first service katalog s ABI 0x000D6700 a managed fallback je hotový.",
+    "Strict release 17.147.0 prošel RELEASE_OK.",
+    "Compact instalace, verze EXE/Core/RuntimeHost, HKLM i runtime ABI jsou ověřené."
   ],
   "pending": [],
-  "filesTouched": [],
+  "filesTouched": [
+    "native/Spanky.NativeCore/src/service_catalog.rs",
+    "native/Spanky.NativeCore/src/lib.rs",
+    "src/SpankyhoOptimizer/Services/RustNativeCore.cs",
+    "src/SpankyhoOptimizer/Services/ServiceCatalogService.cs"
+  ],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json"
+    ".ai-state\\LAST_RELEASE_CHECKPOINT.json",
+    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
+    "C:\\Users\\spnka\\AppData\\Local\\Temp\\spanky-release-17.147.0-20261125.log"
   ],
   "latestRelease": {
-    "version": "17.146.0",
+    "version": "17.147.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "C2820E9CE2DDCC024F17CF96845823E37A1560F25D79005F6F09C44756A157A0",
+    "sha256": "B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943",
     "payloadVerified": true,
-    "installedVersion": "17.146.0+d72190a7ae3219f746fb87018e44cdbd41fe1b91",
+    "installedVersion": "17.147.0+cd7ddac665b449c8e1603b4f43ae195a7e745064",
     "validationReport": null,
-    "releaseLog": null,
+    "releaseLog": "C:\\Users\\spnka\\AppData\\Local\\Temp\\spanky-release-17.147.0-20261125.log",
     "source": "successful-build-checkpoint-history"
   },
   "warnings": [

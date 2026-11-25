@@ -19,6 +19,12 @@
 - Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
   service catalog smoke, buffer boundaries, fallback se starším ABI,
   CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict release `RELEASE_OK` za `131,74 s`, end-to-end `162,27 s`; readonly Core
+  `24/24`, Quality `43/43` a release smokes prošly. Compact installer SHA
+  `B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943`.
+- Read-back EXE/Core/RuntimeHost `17.147.0.0`, HKLM `17.147.0`, NativeCore SHA
+  `7C0EAFB7F9E95BCC072C6010DDBDB9E88EC8E4E0E62B121EE2BAA19809CE0AC7`,
+  runtime ABI `0x000D6700`. Zdroj po bráně postupuje na `17.148.0`.
 - UI, XAML, vzhled, hlas, čtyři AC `Never`, power plán a nastavení Windows se neměnily.
 
 ## 17.146.0

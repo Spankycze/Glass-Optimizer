@@ -992,3 +992,4 @@
 {"schema":1,"updatedUtc":"2026-11-25T20:53:29.5536400Z","kind":"test-quick","outcome":"OK","builtVersion":"17.147.0","sourceVersion":"17.147.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
 {"schema":1,"updatedUtc":"2026-11-25T21:02:17.1274609Z","kind":"build","outcome":"OK","builtVersion":"17.147.0","sourceVersion":"17.147.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
 {"schema":1,"updatedUtc":"2026-11-25T21:02:25.4919313Z","kind":"test-quick","outcome":"OK","builtVersion":"17.147.0","sourceVersion":"17.147.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":""}
+{"schema":1,"updatedUtc":"2026-11-25T21:05:58.4973372Z","kind":"release","outcome":"OK","builtVersion":"17.147.0","sourceVersion":"17.148.0","taskId":null,"taskStatus":"none","taskTitle":"","evidence":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"}

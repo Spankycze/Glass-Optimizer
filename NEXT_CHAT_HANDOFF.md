@@ -2,10 +2,10 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 21:56 +01:
-  Source `17.147.0`, VerifiedRelease `17.146.0`, Installed `17.146.0.0`.
-- Zdroj obsahuje novou native-first dávku pro service katalog; strict release
-  a instalace ještě neproběhly.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 25. 11. 2026 22:07 +01:
+  Source `17.148.0`, VerifiedRelease `17.147.0`, Installed `17.147.0.0`.
+- Content commit `cd7ddac`; `17.147.0` je vydáno a nainstalováno. Source má
+  jen automatický bump po strict gate.
 
 ## Co je hotovo
 
@@ -25,15 +25,25 @@
 - Rust `186/186`, cílené rustfmt/Clippy, forced build se startup/section smokes,
   service catalog smoke, buffer boundaries, fallback se starým ABI,
   CoreTests `116/116` a QualityTests `43/43` prošly.
+- Strict gate `RELEASE_OK` za `131,74 s`, end-to-end `162,27 s`; readonly Core
+  `24/24`, Quality `43/43` a release smokes prošly. Compact installer SHA
+  `B59D620A2CEAC94B7172207C0D1B11CC35B2A6DB2407FD35A68E355E3D030943`.
+- Read-back: EXE/Core/RuntimeHost `17.147.0.0`, HKLM `17.147.0`, NativeCore SHA
+  `7C0EAFB7F9E95BCC072C6010DDBDB9E88EC8E4E0E62B121EE2BAA19809CE0AC7`,
+  runtime ABI `0x000D6700`.
 
 ## Další krok
 
-1. Vytvořit scopovaný content commit nové dávky.
-2. Spustit strict `build-release.ps1`; rozhoduje `RELEASE_OK` a
-   `.ai-state/LAST_RELEASE_CHECKPOINT.json`, ne samotný exit code.
-3. Provést SHA-ověřenou Compact instalaci, read-back EXE/Core/RuntimeHost,
-   HKLM `SpankyhoOptimizer`, nainstalovanou NativeCore DLL a runtime ABI.
-4. Vytvořit release record commit a nahradit tento handoff novým ověřeným stavem.
+1. Vybrat další měřitelný NativeCore kandidáta z aktuálních produkčních hot path.
+2. Zachovat managed fallback a parity contract; změnu doložit stávajícím probe,
+   cílenými testy, scopovaným commitem a strict release.
+
+## Známé neblokující odchylky
+
+- Strict gate zaznamenal varování smoke timingu `software-updater`
+  (`11 695 ms` proti limitu `10 268 ms`); `RELEASE_OK` i perf history prošly.
+- Globální rustfmt hlásí stávající odchylky v nedotčených modulech; cílená
+  kontrola změněných Rust souborů s `skip_children=true` prošla.
 
 ## Neměnit
 
