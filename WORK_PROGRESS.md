@@ -1,43 +1,74 @@
-## 17.154.0 - 26. 11. 2026, po vydání PowerShell module inventory
+## 17.155.0 - 27. 11. 2026, power profile + AI + build fingerprint reuse
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 26. 11. 2026 00:51 +01:
-  Source `17.154.0`, VerifiedRelease `17.153.0`, Installed `17.153.0.0`.
-- Content commit `b23ecf4`, docs commit `6e239ac`; `17.153.0` je vydané a nainstalované.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 16:49 +01:
+  Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`.
+- Existující práce je zachovaná lokálními commity `7d75565`, `fbf1466`,
+  `df465da`, `863c629` a `be6bd16`; dokumentační commit navazuje.
+- Push, PR, release ani instalace nebyly provedeny.
 
-### Co bylo dokončeno
+### Incident živého power plánu
 
-- `GetManagedModulesAsync` při standardní instalaci PowerShell 7 čte sedm modulů
-  přímo z `PSModulePath` a nespouští `pwsh.exe`.
-- Společný helper s existující statusovou cestou zachovává výběr nejvyšší verze,
-  neversionované manifesty a fallback pro nestandardní prostředí.
-- Single-flight a TTL cache zůstávají; stávající smoke sčítá process i native load.
-- UI, XAML, vzhled, hlas, ABI, Rust zdroje, čtyři AC `Never` a nastavení Windows se neměnily.
+- Omylem spuštěný mutating `--power-profile-smoke` (14:55) skončil exit `31`
+  na read-backu `perf-dec-policy`; zápis do aktivního plánu už proběhl.
+- Potvrzeny změny `EPP 12 → 20` a `core-park-min 25 → 100`; `perf-dec-policy`
+  zůstal `0`. Čtyři AC timeouty zůstaly `Never` (`0`).
+- Bez výslovného povolení živý plán nebyl obnoven a dále jej neměnit.
 
-### Ověření a nasazení
+### Změny ve zdroji
 
-- A/B parita `0` rozdílů; medián `3,11 ms` versus `518,19 ms`, p90 `12,00 ms`
-  versus `526,04 ms`, alokace `58 384 → 43 736 B`.
-- CoreTests `116/116`, QualityTests `43/43`, hlavní build `0` chyb.
-- Strict `RELEASE_OK` za `127,38 s`; readonly Core `24/24`, Quality `43/43`
-  a release UI/service/full smokes prošly.
-- Installer SHA `66D9946FD5E285CD4738CB0891DB42285B182B77ECF7D1B11AC7B76F43D02F09`;
-  instalace exit `0`, EXE/Core/RuntimeHost `17.153.0.0`, HKLM `17.153.0`.
-- NativeCore SHA `A520AEF410CE59B104EFF400715CEB37B5924BEDE40AC7F04DB8B769F84E175C`
-  (`880 640 B`) sedí se zdrojem. Nainstalovaný cache smoke exit `0`.
+- Power apply drží rollback původních AC hodnot existujícího plánu, obnovuje je
+  v opačném pořadí a ověřuje read-back. Jedno řízené opakování cílového zápisu,
+  pak rollback; nepotvrzená oprava už nevrátí falešný úspěch.
+- Desktop `CoreMin=100`, notebook `10`, `PERFDECPOL=1`, EPP/thresholds/boost a
+  čtyři AC `Never`. Apply, UI, guard i runtime self-heal používají stejné hodnoty.
+- Synchronní aktivace čeká na read-back místo pevné 450 ms; aliases se resolvují
+  jednou, AWAYMODE má GUID a latency hints jsou ověřované. Souhrn je `Rocket / Single`.
+- Nouzová hranice 90 °C je odstraněná; thermal guard parita `1260/1260`.
+- AI `BuildPrediction` skládá text bez mezilehlých stringů. Quiet-window buffery
+  používají `ArrayPool`; workload forecast invaliduje cache při změně modelu.
+- Native hot read cesty, managed fallbacky, ABI gate, UI úklid a API retirement
+  záznamy jsou v předchozích commitech; UI/XAML/vzhled se neměnily.
+- `build-state.ps1` v rámci build procesu sdílí source snapshot a obsahové hashé;
+  XAML reuse kontrola neprochází `bin/obj`.
+
+### Měření
+
+- Studený fingerprint blok `616,19 → 419,56 ms` (~`-31,9 %`); XAML reuse kontrola
+  `165,45 → 34,31 ms`. Všechny fingerprint hashe jsou byte-stejně stejné.
+  Jde o režii build skriptu, ne o celkovou rychlost aplikace.
+- AI prediction parita `420/420` v `cs-CZ` i `en-US`; A/B `0,9417×`,
+  alokace `344 → 240 B` (`-30,2 %`).
+- Power post-activation read-back `452,5–454,4 → 0,0607–0,0744 ms`; jde pouze
+  o read-back, ne o celý power profil.
+- Quiet queue-add 300 000× `43 200 104 → 104 B`; rychlostní zisk se netvrdí.
+- Forecast `GetStatistics` 300 000× `44,63 → 3,18 ms` (~14×), stejný výsledek;
+  izolovaný mikrobenchmark, ne celá aplikace.
+- Žádný zisk CPU/RAM/FPS/spotřeby ani teploty se netvrdí.
+
+### Ověření
+
+- `build-fast.ps1`: cache-hit; `build-test.ps1 -ForceTests`: startup `3,81 s`,
+  section `4,31 s`, tests total `8,59 s`.
+- CoreTests `116/116`; QualityTests `43/43`; žádné nové testovací soubory/případy.
+- Readonly smokes exit `0`; forecast smoke potvrdil `cacheInvalidates=true`.
+- `cargo check` úspěšný; Debug installer build `0` chyb a `0` upozornění.
+- Debug/Release NativeCore shodné, `874 496 B`:
+  `56A3AF831E20D7F5A7826354B85D69E6A695789DE7DE0E9233179DA4616CD3D6`.
+- Instalovaný NativeCore `17.154.0` je odlišný, `864 768 B`:
+  `FDAE7822C024D3270801210E8A93831E5370B1D93D5B5C0A14BC37C2DDDDF473`.
+- Scoped whitespace check s `cr-at-eol` prošel; žádné privátní klíče ani běžné secrets.
 
 ### Další krok
 
-1. Navázat další měřitelnou dávkou z aktuálních produkčních hot path; bez baseline
-   nic nepřebírat a textová pravidla nad drženými stringy neportovat jen pro čas.
-2. Zachovat managed fallback, parity a stávající test/release brány.
-3. Po ověření scopovaný commit, strict release, SHA instalace a read-back.
+- Žádné další mutating smokes. Nejprve rozhodnutí uživatele k obnově živého EPP/CoreMin;
+  potom pouze source-only analýza a další malá měřitelná optimalizace.
+- Po dokumentačním commitu ověřit čistý tree; nic netlačit ani neinstalovat.
 
 ### Neměnit
 
-- Žádné live změny registry, služeb, firewallu, NIC, DNS, MTU, RSS, TCP, driverů,
-  power plánu ani browser profilů; žádný RAM cleanup.
-- CoreTests zůstává na 9 zdrojích a 116 testech, QualityTests 43; žádný test bloat.
-- Destruktivní checkout/reset/stash zakázán; cizí práci zachovat scopovaným
-  commitem. Před stage zkontrolovat aktuální dirty sadu a `git diff --numstat`.
+- Čtyři AC `Never`, živý power plán, registry/služby/NIC/DNS/MTU/RSS/TCP, firewall,
+  drivery, browsery ani RAM cleanup.
+- UI/XAML/vzhled/hlas; žádné nové diagnostiky ani test bloat.
+- CoreTests 9 zdrojů/116 testů a QualityTests 43; žádné destruktivní Git operace.

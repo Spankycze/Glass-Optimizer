@@ -1,5 +1,109 @@
 # Changelog
 
+## 17.155.0
+
+- Power profile apply drží rollback původních AC hodnot existujícího plánu,
+  obnovuje je v opačném pořadí a ověřuje read-back. Jeden řízený retry cílového
+  zápisu předchází dočasnému nesouladu; nepotvrzená oprava už nevrátí falešný úspěch.
+- Desktop `CoreMin=100`, notebook `10`, `PERFDECPOL=1`, EPP/thresholds/boost a čtyři
+  AC `Never` (`DISKIDLE`, `VIDEOIDLE`, `STANDBYIDLE`, `HIBERNATEIDLE`) jsou sjednocené
+  mezi apply, read-back, UI popisky, guardem i runtime self-healem.
+- Synchronní aktivace power profilu čeká na skutečný read-back místo pevné 450 ms
+  pauzy; aliases se resolvují jednou, AWAYMODE má GUID a latency hints jsou ověřované.
+  Souhrn profilu odpovídá `Rocket / Single`.
+- Nouzová teplotní hranice 90 °C byla kompletně odstraněná; thermal guard parita
+  `1260/1260` měla `0` rozdílů.
+- AI `BuildPrediction` skládá finální text bez mezilehlých stringů. Parita `420/420`
+  v `cs-CZ` i `en-US`, měření `0,9417×` a alokace `344 → 240 B` (`-30,2 %`).
+- Quiet-window append i epoch výpočet používají existující `ArrayPool` buffery;
+  queue limit, UTC pravidla, native-first a fallback pořadí zůstávají.
+- Workload forecast statistiky se invalidují při změně modelu. Izolované měření
+  `GetStatistics` 300 000× kleslo z `44,63` na `3,18 ms`; nejde o celou aplikaci.
+- `build-state.ps1` v rámci jednoho build procesu sdílí source snapshot a obsahové
+  SHA-256; XAML reuse kontrola neprochází `bin/obj`. Studený fingerprint blok
+  `616,19 → 419,56 ms` (~`-31,9 %`), XAML kontrola `165,45 → 34,31 ms`; hashe se neměnily.
+- Ověřeno: CoreTests `116/116`, QualityTests `43/43`, readonly smokes exit `0`,
+  `cargo check` úspěšný, Debug installer `0` chyb a `0` upozornění.
+- Source `17.155.0` zůstává nevydaný; VerifiedRelease a Installed zůstávají `17.154.0`.
+
+## 17.154.0
+
+- Winget Software Updater je kompletně odstraněn: služba, UI, CLI větve, veřejné
+  install/upgrade helpery, native parser/export i release/build smokes. Aktualizace
+  Optimizeru, Spicetify, Oh My Posh, Shell Toolkit, katalog a Winget health check zůstaly;
+  61 odstraněných public API je zaevidovaných.
+- Native TCP čtení `spanky_get_tcp_global_state` přináší RSS, auto-tuning a ECN bez
+  procesu, scalar ABI `0x000D6D00`. Kompletní veřejný `netsh` snapshot a managed
+  fallback zůstávají; UI má samostatný native flight.
+- Cursor `AnimatedRoleCount` je slabě memoizován; bundled cursor a wallpaper náhledy
+  sdílejí omezené `BitmapImage` zdroje. Quiet-window append a epoch calculation jsou
+  jeden native export `0x000D6E00`; managed queue, fallback a veřejné API zůstávají.
+- Activity capture přímo mapuje už seřazený native top 30; druhé C# řazení, starý
+  ranking export/wrapper i interní CLI benchmark jsou pryč. Native mode 4 drží
+  bounded top 30 se stabilním tie-orderem a odkládá UTF-16 dekódování jmen až na výstup.
+- `NtQuerySystemInformation` začíná na 256 KiB `MaybeUninit` bufferu a používá
+  grow-only hint až do 64 MiB. ABI ani managed fallback se nemění.
+- Rust telemetry sdílí `copy_units`, `ordinal_contains_units` i `borrow_utf16_units`
+  přes `net_semantics`; tři kopie alokačního helperu, dvě contains kopie a lokální
+  UTF-16 `text` wrappery jsou pryč. ABI `0x000D6E00` se nemění; CPU probe
+  `4096` scénářů/`262144` addů a GPU probe `4096` scénářů/`131072` addů měly `0` rozdílů.
+- `normalize_process` už nepřevádí název přes `Vec<u16>` a druhý `String`, ale vrací
+  půjčený `&str`; ABI i verdikty se nemění. Helper A/B měl medián `425,4259 → 16,2712 ms`
+  (`26,14×`) a `7 100 000 → 0` alokací. Srovnatelná FFI dvojice byla
+  `157 908 → 42 597 ms` (`3,71×`); jde o tuto cestu, ne o celkovou rychlost aplikace.
+  Rozšířená parita `692 224` scénářů měla stejný hash `52954F18E7A383B1` i stejné počty verdiktů.
+- `borrow_utf16_capped` validuje NUL-terminované UTF-16 bez alokace a šest AI exportů
+  teď používá půjčené jednotky: workload classify, trusted overhead, fan bias,
+  EPP window retry, foreground comparable a managed-task restore. ABI i fallback zůstávají.
+  Parita celkem `725 968` scénářů měla `0` rozdílů. Srovnatelné FFI A/B (`200000×7`):
+  classify `42,3982 → 13,1375 ms` (`3,23×`), trusted `34,8928 → 16,3392` (`2,14×`),
+  fan `30,4031 → 17,5889` (`1,73×`), EPP `17,2148 → 10,4977` (`1,64×`),
+  foreground `27,8989 → 8,5869` (`3,25×`), task `21,0717 → 7,9999` (`2,63×`).
+  Jde o měření těchto cest, ne o celkovou rychlost aplikace.
+- Activity probe: `4096` scénářů, `513305` řádků, `0` rozdílů; staré řazení
+  `26 800 → 9 465 ms`, alokace `27 840 040 → 14 880 040 B` (součty za `rounds=20000`).
+  Kontrolovaný A/B `500×7`: `9,6503 → 9,2662 ms/snapshot`, ratio `0,9602`.
+  Nejde o celkovou rychlost aplikace.
+- Task Scheduler předkontrola boot/logon triggerů přes `Definition/Triggers/Type`
+  držela paritu `253` řádků a `62` startup (`3BAFA249…EDD42`), ale medián `550 ms`
+  oproti baseline `230 ms` (`2,39×` pomalejší). Experiment byl plně vrácen.
+- `IsProtectedPackageName` už používá předpočítané tečkové prefixy bez LINQ alokací.
+  Benchmark po inicializaci třídy nad `113` skutečnými balíčky a `22 600` voláními
+  dal medián `12,462 → 3,785 ms`
+  (`3,29×`), alokace `29 544 000 → 0 B` a `0` rozdílů ve verdiktech. Ostatní velké
+  Debloater cesty už byly uzavřené auditem.
+- Po zero-copy UTF-16: Rust `175/175`, CoreTests `116/116`, QualityTests `43/43`;
+  vynucený Debug build `0` chyb, startup/section `3,48/3,89 s`, `test-quick` `7,54 s`.
+  Parita `725 968` scénářů měla `0` rozdílů; kontrolní hashe `35B081BDFBE624A5`,
+  `459572E8F5030971` a `3EB9E2F4C83B4AEF`. Clippy `0` varování a cílený rustfmt prošly.
+- NativeCore crate `13.70.0`, ABI `0x000D6E00`, SHA
+  `FDAE7822C024D3270801210E8A93831E5370B1D93D5B5C0A14BC37C2DDDDF473`
+  (`864 768 B`). UI, XAML, vzhled, hlas, čtyři AC `Never` i nastavení Windows se neměnily.
+- `shrink-anything` audit odstranil `1 457` řádků prokazatelně nepoužívaného kódu
+  v 25 souborech: mrtvé overview karty/grafy, animace, UI větve, `SelectedFixer`,
+  `GameReady`, šest osiřelých AI smoke metod, čtyři interní helpery, nepoužité
+  installerské stavy, binary registry reader i zastaralý generátor ikon.
+  `RegistryBatchScope.TryReadBinary` je zaevidované API retirement; používané
+  katalogové method groups, CLI policy smokes i veřejné API s možným externím voláním zůstaly.
+- Overview range-label guard je po odstranění nevolaného chart builderu zápornou kontrolou,
+  aby se `BuildOverviewPerformanceChart`, `SetOverviewRange` a jejich label pole nevracily;
+  ostatní render/cache guardy zůstávají.
+- Po úklidu měly aplikace i installer `0` chyb; CoreTests `116/116`, QualityTests `43/43`,
+  startup/section smokes `7,89 s`, cílený auto-watch check i release UI bundle `32/32`
+  prošly. Po zkonzolidování helperů byl srovnatelný běh `8,20 s`.
+  Fresh shrink scan: `904` souborů, `217 038` řádků; safe nálezy jsou pouze
+  oprávněná Coyote discovery a používaná Rust závislost `windows-core`. Tři skupiny
+  identických Rust helperů jsou zkonzolidované; ostatní duplicity nebyly automaticky sloučeny.
+- API gate přijal `215` reviewed retirements; globálně zatím hlásí `54` nesouvisející
+  unreviewed odstranění a `135` přidání. Nové `TryReadBinary` retirement není unreviewed.
+- Strict release `RELEASE_OK` pro `17.154.0`: readonly Core `24/24`, Quality `43/43`
+  i release UI/service/full smokes prošly. Compact installer
+  `A4BA9479D8BA4BD1CAC6F697EB0BBF78460526A4527021192197649456279688`
+  (`49 341 398 B`) je na ploše jako jediný installer.
+- Instalace exit `0`; EXE/Core/RuntimeHost `17.154.0.0`, HKLM `17.154.0`,
+  NativeCore SHA `FDAE7822C024D3270801210E8A93831E5370B1D93D5B5C0A14BC37C2DDDDF473`.
+  Source po bráně postupuje na `17.155.0`.
+
 ## 17.153.0
 
 - Inventář sedmi PowerShell modulů už při standardní instalaci PowerShell 7
