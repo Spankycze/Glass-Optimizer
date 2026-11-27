@@ -1,32 +1,29 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-25T23:52:18Z",
-  "sourceVersion": "17.154.0",
-  "installedVersion": "17.153.0+6e239ace7d7475ae39a79c2091b00843902fe89d",
+  "updatedUtc": "2026-11-27T16:33:03.3056640Z",
+  "sourceVersion": "17.155.0",
+  "installedVersion": "17.154.0+e511670652e74cdb2c0288ee6631b7da79ce4300",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Latest verified release and installation of v17.153.0.",
-  "nextAction": "Continue from current source v17.154.0 and the latest user request.",
+  "summary": "Latest successful build checkpoint for v17.155.0.",
+  "nextAction": "Continue from current source v17.155.0 and the latest user request.",
   "done": [
-    "Strict release RELEASE_OK for 17.153.0 and SHA-verified Compact installation.",
-    "Installed EXE/Core/RuntimeHost 17.153.0.0 and HKLM 17.153.0.",
-    "Installed --powershell-status-cache-smoke exit 0."
+    "Build checkpoint updated automatically."
   ],
   "pending": [],
   "filesTouched": [],
   "evidence": [
-    ".ai-state\\BUILD_CHECKPOINT.json",
-    "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
+    ".ai-state\\BUILD_CHECKPOINT.json"
   ],
   "latestRelease": {
-    "version": "17.153.0",
+    "version": "17.154.0",
     "releaseReport": null,
     "deploymentReport": null,
     "installer": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "66D9946FD5E285CD4738CB0891DB42285B182B77ECF7D1B11AC7B76F43D02F09",
+    "sha256": "A4BA9479D8BA4BD1CAC6F697EB0BBF78460526A4527021192197649456279688",
     "payloadVerified": true,
-    "installedVersion": "17.153.0.0",
-    "validationReport": "installed-read-back-and-powershell-cache-smoke",
+    "installedVersion": "17.154.0+e511670652e74cdb2c0288ee6631b7da79ce4300",
+    "validationReport": null,
     "releaseLog": null,
     "source": "successful-build-checkpoint-history"
   },

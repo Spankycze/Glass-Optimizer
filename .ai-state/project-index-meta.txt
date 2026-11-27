@@ -2,8 +2,8 @@ src\SpankyhoOptimizer.Core\AssemblyInfo.cs|420|639261514618854780
 src\SpankyhoOptimizer.RuntimeHost\Program.cs|6138|639305296438652663
 src\SpankyhoOptimizer\App.Cli.Ai.cs|2953|639302753893627916
 src\SpankyhoOptimizer\App.Cli.Diagnostics.cs|25391|639312267685822841
-src\SpankyhoOptimizer\App.Cli.Integrations.cs|11155|639306326307274171
-src\SpankyhoOptimizer\App.Cli.Pages.cs|21535|639308479512166467
+src\SpankyhoOptimizer\App.Cli.Integrations.cs|11461|639312466036196256
+src\SpankyhoOptimizer\App.Cli.Pages.cs|9793|639312498722950095
 src\SpankyhoOptimizer\App.Cli.Pipeline.cs|23639|639308481008455090
 src\SpankyhoOptimizer\App.Cli.PowerNetwork.cs|18445|639302752765482159
 src\SpankyhoOptimizer\App.Cli.Registry.cs|3103|639302753893775243
@@ -183,7 +183,6 @@ src\SpankyhoOptimizer\MainWindow.VisualQa.Dialogs.cs|19776|639306483252315866
 src\SpankyhoOptimizer\MainWindow.VisualQa.Input.cs|27687|639306483252321018
 src\SpankyhoOptimizer\MainWindow.VisualQa.SizeMatrix.cs|27332|639306371655384532
 src\SpankyhoOptimizer\MainWindow.WindowsModernizer.cs|11987|639312252643577740
-src\SpankyhoOptimizer\MainWindow.Winget.cs|22628|639312249233946809
 src\SpankyhoOptimizer\Models\DeviceInfo.cs|217|639256233599893392
 src\SpankyhoOptimizer\Models\SectionDefinition.cs|141|639244995533756834
 src\SpankyhoOptimizer\Models\ServiceInfo.cs|140|639245026212033104
@@ -303,7 +302,7 @@ src\SpankyhoOptimizer\Services\AiSystemHealthFingerprint.cs|955|6392769154383510
 src\SpankyhoOptimizer\Services\AiSystemInventoryCoverageService.cs|4454|639306439079108237
 src\SpankyhoOptimizer\Services\AiSystemPerformancePolicy.cs|14072|639311678180567766
 src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.Blocked.cs|17263|639302836610645684
-src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.Catalog.cs|24636|639309503573436936
+src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.Catalog.cs|25082|639312408701970854
 src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.cs|27665|639308463711971670
 src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.Drivers.cs|30838|639302836610635580
 src\SpankyhoOptimizer\Services\AiSystemResourceManagerService.Maintenance.cs|30016|639307874411634801
@@ -370,7 +369,7 @@ src\SpankyhoOptimizer\Services\BufferbloatDiagnosticService.cs|9957|639302836610
 src\SpankyhoOptimizer\Services\BundledChangelogIndex.cs|3950|639308328954674118
 src\SpankyhoOptimizer\Services\BundledChangelogParser.cs|1266|639308328842755758
 src\SpankyhoOptimizer\Services\CatalogService.cs|39973|639312262630376151
-src\SpankyhoOptimizer\Services\CatalogService.Part02.cs|62851|639312262485736985
+src\SpankyhoOptimizer\Services\CatalogService.Part02.cs|63332|639312391481836712
 src\SpankyhoOptimizer\Services\ContextMenuNativeActions.cs|11348|639273013247926616
 src\SpankyhoOptimizer\Services\ContextMenuService.cs|25264|639309435658515846
 src\SpankyhoOptimizer\Services\CpuTelemetrySelectionReducer.cs|8265|639311281251057851
@@ -402,7 +401,7 @@ src\SpankyhoOptimizer\Services\FanAgentRestartPolicy.cs|904|639283885559029550
 src\SpankyhoOptimizer\Services\FanAgentRuntimePaths.cs|725|639266065268261051
 src\SpankyhoOptimizer\Services\FanAgentStageMetrics.cs|7496|639307135581262924
 src\SpankyhoOptimizer\Services\FanAgentVersionPolicy.cs|703|639266182599800958
-src\SpankyhoOptimizer\Services\FanPlatformHealthService.cs|4050|639307180857781128
+src\SpankyhoOptimizer\Services\FanPlatformHealthService.cs|4157|639312409158228822
 src\SpankyhoOptimizer\Services\FanProfileService.Core.cs|24425|639302836610565297
 src\SpankyhoOptimizer\Services\FanProfileService.cs|25366|639309252103944477
 src\SpankyhoOptimizer\Services\FanProfileService.Tray.cs|20563|639311243194206142
@@ -418,7 +417,7 @@ src\SpankyhoOptimizer\Services\FanTrayIconService.Popup.Part03.cs|24622|63930280
 src\SpankyhoOptimizer\Services\FanWatchdogLoopPolicy.cs|2713|639311477663001922
 src\SpankyhoOptimizer\Services\FaultInjectionService.cs|2839|639263851474856814
 src\SpankyhoOptimizer\Services\FileSecurityService.cs|5744|639283885559060005
-src\SpankyhoOptimizer\Services\FirewallStateService.cs|6179|639262274868801563
+src\SpankyhoOptimizer\Services\FirewallStateService.cs|7770|639312386090757148
 src\SpankyhoOptimizer\Services\FirmwareMemoryReadinessService.cs|2346|639308536101275321
 src\SpankyhoOptimizer\Services\ForegroundCpuSelection.cs|140|639312251619813140
 src\SpankyhoOptimizer\Services\ForegroundProcessProbe.cs|4357|639308824862198790
@@ -538,7 +537,7 @@ src\SpankyhoOptimizer\Services\NativeNicTuningService.Part02.cs|20499|6393086785
 src\SpankyhoOptimizer\Services\NativeNicTuningService.Part03.cs|16752|639312249225687697
 src\SpankyhoOptimizer\Services\NativePerformanceSmokeService.cs|3695|639252470613362091
 src\SpankyhoOptimizer\Services\NativeSystemProbeService.cs|18905|639309783367778318
-src\SpankyhoOptimizer\Services\NativeSystemProbeService.Part02.cs|16886|639309381161904580
+src\SpankyhoOptimizer\Services\NativeSystemProbeService.Part02.cs|17058|639312408582438105
 src\SpankyhoOptimizer\Services\NativeTitleBarService.cs|19430|639309835365182757
 src\SpankyhoOptimizer\Services\NetworkDiagnosticsService.cs|17207|639311627376740458
 src\SpankyhoOptimizer\Services\NetworkLatencySummaryPolicy.cs|1818|639311631413066300
@@ -566,8 +565,8 @@ src\SpankyhoOptimizer\Services\PowerPlanGuardService.cs|20433|639309338864094855
 src\SpankyhoOptimizer\Services\PowerPlanGuardService.Part02.cs|22114|639311089630365774
 src\SpankyhoOptimizer\Services\PowerPlanGuardService.Part03.cs|21984|639311089753255583
 src\SpankyhoOptimizer\Services\PowerPlanStateService.cs|20174|639310545813997888
-src\SpankyhoOptimizer\Services\PowerShellCenterService.cs|21993|639310687585138152
-src\SpankyhoOptimizer\Services\PowerShellCenterService.Part02.cs|20811|639302812419121615
+src\SpankyhoOptimizer\Services\PowerShellCenterService.cs|22400|639312465810256357
+src\SpankyhoOptimizer\Services\PowerShellCenterService.Part02.cs|20783|639312498274762255
 src\SpankyhoOptimizer\Services\PowerShellRunner.cs|1192|639250725136531792
 src\SpankyhoOptimizer\Services\PowerShellSyntaxService.cs|6259|639308400825941351
 src\SpankyhoOptimizer\Services\PrivilegedProcessRunner.cs|6474|639310832071289272
@@ -608,7 +607,7 @@ src\SpankyhoOptimizer\Services\RustNativeCore.AiMaintenanceBoundary.cs|2194|6393
 src\SpankyhoOptimizer\Services\RustNativeCore.AiMaintenanceCpuAdmission.cs|5758|639311554553949963
 src\SpankyhoOptimizer\Services\RustNativeCore.AiMaintenanceScheduling.cs|4214|639311510078052113
 src\SpankyhoOptimizer\Services\RustNativeCore.AiMaintenanceTelemetryAgreement.cs|2473|639311545345641628
-src\SpankyhoOptimizer\Services\RustNativeCore.AiProcessCpuEvidence.cs|31447|639311788771305969
+src\SpankyhoOptimizer\Services\RustNativeCore.AiProcessCpuEvidence.cs|31104|639312317809735144
 src\SpankyhoOptimizer\Services\RustNativeCore.AiSchedulerEvidence.cs|8150|639311583103244244
 src\SpankyhoOptimizer\Services\RustNativeCore.AiSmoothness.cs|6378|639311656407384875
 src\SpankyhoOptimizer\Services\RustNativeCore.AiWorkloadForecast.cs|8095|639311363030469137
@@ -617,7 +616,7 @@ src\SpankyhoOptimizer\Services\RustNativeCore.AudioEnhancementsOwnership.cs|4463
 src\SpankyhoOptimizer\Services\RustNativeCore.Candidates.cs|13941|639309594259118738
 src\SpankyhoOptimizer\Services\RustNativeCore.CpuDenied.cs|7408|639308439828325389
 src\SpankyhoOptimizer\Services\RustNativeCore.CpuTelemetry.cs|6554|639311277240456454
-src\SpankyhoOptimizer\Services\RustNativeCore.cs|352188|639312258254864019
+src\SpankyhoOptimizer\Services\RustNativeCore.cs|362623|639312498374927686
 src\SpankyhoOptimizer\Services\RustNativeCore.FanAiTickEvidence.cs|2745|639311607500982355
 src\SpankyhoOptimizer\Services\RustNativeCore.FanWatchdogServiceStart.cs|6835|639311477577868157
 src\SpankyhoOptimizer\Services\RustNativeCore.Feedback.cs|5931|639308049062440446
@@ -638,17 +637,17 @@ src\SpankyhoOptimizer\Services\SafePresetProfileService.cs|7889|6392838855592747
 src\SpankyhoOptimizer\Services\SafeTaskService.cs|1737|639283885559274703
 src\SpankyhoOptimizer\Services\SafeTempCleanupService.cs|9158|639310930374408028
 src\SpankyhoOptimizer\Services\SectionFailureService.cs|2463|639251953004751994
-src\SpankyhoOptimizer\Services\SelectedFixerChecksService.cs|15749|639307356501290119
-src\SpankyhoOptimizer\Services\SelfDiagnosticsService.cs|2572|639309778209972275
+src\SpankyhoOptimizer\Services\SelectedFixerChecksService.cs|15976|639312409054544023
+src\SpankyhoOptimizer\Services\SelfDiagnosticsService.cs|2723|639312408814813800
 src\SpankyhoOptimizer\Services\SelfHealingJsonService.cs|6820|639299222586338495
 src\SpankyhoOptimizer\Services\ServiceBatchExecution.cs|1420|639270000114122592
-src\SpankyhoOptimizer\Services\ServiceCatalogService.cs|7145|639312183980109419
+src\SpankyhoOptimizer\Services\ServiceCatalogService.cs|9617|639312371486937443
 src\SpankyhoOptimizer\Services\ServiceSafetyService.cs|4114|639310948802955437
 src\SpankyhoOptimizer\Services\ShellHealthService.cs|28618|639298527732551693
 src\SpankyhoOptimizer\Services\ShellToolkitService.cs|23080|639309443354235835
 src\SpankyhoOptimizer\Services\ShellViewportPaddingPolicy.cs|627|639277294248293298
 src\SpankyhoOptimizer\Services\ShortcutAppearanceService.cs|20450|639309443354273271
-src\SpankyhoOptimizer\Services\SpankyExtensionService.cs|5024|639299222586353606
+src\SpankyhoOptimizer\Services\SpankyExtensionService.cs|4058|639312498272038898
 src\SpankyhoOptimizer\Services\SpicetifyService.cs|26664|639299222586368657
 src\SpankyhoOptimizer\Services\SpicetifyService.Tweaks.cs|8963|639259527672319805
 src\SpankyhoOptimizer\Services\StartupAndSystemServices.cs|21710|639302770529567569
@@ -661,7 +660,7 @@ src\SpankyhoOptimizer\Services\StorageMutationGate.cs|3290|639279554337024557
 src\SpankyhoOptimizer\Services\StorageOptimizationService.cs|30518|639310714833967175
 src\SpankyhoOptimizer\Services\SystemInfoService.cs|21584|639309783368013221
 src\SpankyhoOptimizer\Services\SystemInsightService.cs|29822|639307194828881207
-src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs|39760|639311212182492094
+src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs|39899|639312408873383437
 src\SpankyhoOptimizer\Services\SystemStateSnapshotService.cs|7365|639299222586393842
 src\SpankyhoOptimizer\Services\TaskInfo.cs|540|639299222586393842
 src\SpankyhoOptimizer\Services\TaskSafetyService.cs|2932|639310948702004868
@@ -707,11 +706,10 @@ src\SpankyhoOptimizer\Services\WindowsDefaultGuardService.cs|24897|6393108544459
 src\SpankyhoOptimizer\Services\WindowsDefaultGuardService.Policy.cs|33602|639310885643805516
 src\SpankyhoOptimizer\Services\WindowsDefaultGuardService.Restore.cs|24457|639310859628097760
 src\SpankyhoOptimizer\Services\WindowsFeatureStateService.cs|12473|639310737814427218
-src\SpankyhoOptimizer\Services\WindowsModernizerService.cs|25011|639312249418016997
-src\SpankyhoOptimizer\Services\WindowsModernizerService.Part02.cs|24646|639310093954533930
+src\SpankyhoOptimizer\Services\WindowsModernizerService.cs|25040|639312424890223323
+src\SpankyhoOptimizer\Services\WindowsModernizerService.Part02.cs|26061|639312445276497423
 src\SpankyhoOptimizer\Services\WindowsModernizerService.Part03.cs|34511|639312197126044425
 src\SpankyhoOptimizer\Services\WindowsModernizerService.Types.cs|1522|639306409418465708
-src\SpankyhoOptimizer\Services\WingetUpdateService.cs|19819|639310546076149648
 src\SpankyhoOptimizer\Services\WinhancePortCatalog.cs|8367|639302836610381516
 src\SpankyhoOptimizer\Services\WinhanceUiService.cs|3498|639299222586510084
 src\SpankyhoOptimizer\Services\WinUtilServicePolicy.cs|7072|639310913078359413
