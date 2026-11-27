@@ -4,8 +4,8 @@
 
 - Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 16:49 +01:
   Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`.
-- Existující práce je zachovaná lokálními commity `7d75565`, `fbf1466`,
-  `df465da`, `863c629` a `be6bd16`; dokumentační commit navazuje.
+- Práce je zachovaná lokálními commity `7d75565` až `1e057a7`; poslední build
+  commit `1e057a7` přidává ověřený XAML output reuse.
 - Push, PR, release ani instalace nebyly provedeny.
 
 ### Incident živého power plánu
@@ -32,12 +32,16 @@
   záznamy jsou v předchozích commitech; UI/XAML/vzhled se neměnily.
 - `build-state.ps1` v rámci build procesu sdílí source snapshot a obsahové hashé;
   XAML reuse kontrola neprochází `bin/obj`.
+- WinUI XAML výstupy se obnovují ze stampu jen po ověření vstupů i výstupů; jinak
+  běží původní XAML passes. `build-speed-audit.ps1` potvrdil binární shodu.
 
 ### Měření
 
 - Studený fingerprint blok `616,19 → 419,56 ms` (~`-31,9 %`); XAML reuse kontrola
   `165,45 → 34,31 ms`. Všechny fingerprint hashe jsou byte-stejně stejné.
   Jde o režii build skriptu, ne o celkovou rychlost aplikace.
+- Build speed audit: cache hit `527,9 ms`, reuse `4 443,6 ms`, běžný build
+  `17 383 ms` (`74,4 %` úspory), `binaryEqual=true`.
 - AI prediction parita `420/420` v `cs-CZ` i `en-US`; A/B `0,9417×`,
   alokace `344 → 240 B` (`-30,2 %`).
 - Power post-activation read-back `452,5–454,4 → 0,0607–0,0744 ms`; jde pouze
@@ -49,8 +53,8 @@
 
 ### Ověření
 
-- `build-fast.ps1`: cache-hit; `build-test.ps1 -ForceTests`: startup `3,81 s`,
-  section `4,31 s`, tests total `8,59 s`.
+- `build-fast.ps1`: cache-hit; `build-test.ps1 -ForceTests`: startup `3,65 s`,
+  section `4,1 s`, tests total `8,09 s`.
 - CoreTests `116/116`; QualityTests `43/43`; žádné nové testovací soubory/případy.
 - Readonly smokes exit `0`; forecast smoke potvrdil `cacheInvalidates=true`.
 - `cargo check` úspěšný; Debug installer build `0` chyb a `0` upozornění.

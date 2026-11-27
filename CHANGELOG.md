@@ -22,6 +22,10 @@
 - `build-state.ps1` v rámci jednoho build procesu sdílí source snapshot a obsahové
   SHA-256; XAML reuse kontrola neprochází `bin/obj`. Studený fingerprint blok
   `616,19 → 419,56 ms` (~`-31,9 %`), XAML kontrola `165,45 → 34,31 ms`; hashe se neměnily.
+- WinUI XAML výstupy se opakovaně používají jen po ověření SHA-256 vstupů i výstupů;
+  při jakékoli změně target spadne do původních XAML passes. Audit `build-speed-audit.ps1`:
+  cache hit `527,9 ms`, reuse `4 443,6 ms`, běžný build `17 383 ms` (`74,4 %` úspory),
+  binární shoda `true`.
 - Ověřeno: CoreTests `116/116`, QualityTests `43/43`, readonly smokes exit `0`,
   `cargo check` úspěšný, Debug installer `0` chyb a `0` upozornění.
 - Source `17.155.0` zůstává nevydaný; VerifiedRelease a Installed zůstávají `17.154.0`.
