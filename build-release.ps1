@@ -744,10 +744,10 @@ if($appChanged){
   } else {
     Write-Host 'RELEASE_XAML_GRAPH_CACHE_OK changed=false'
   }
-  # One MSBuild invocation compiles and publishes. XAML precompile can reuse the
-  # existing intermediate only with a byte-verified stable source graph AND
-  # no application source-bound XAML (x:Bind, event handlers, custom controls).
-  # Missing intermediate/XBF or changed XAML fails closed to full compiler.
+  # One MSBuild invocation compiles and publishes. All XAML phases can reuse
+  # byte-verified generated outputs only with a stable source graph AND no
+  # application source-bound XAML (x:Bind, event handlers, custom controls).
+  # Missing outputs or changed XAML fails closed to the full compiler.
   $xamlReuseTargets=Join-Path $root 'build-fast-xaml-reuse.targets'
   $releaseXamlIntermediate=Join-Path $root 'src\SpankyhoOptimizer\obj\Release\net11.0-windows10.0.26100.0\win-x64\intermediatexaml\SpankyhoOptimizer.dll'
   $reuseXamlPrecompile=Test-WinUiReleaseReuseSafe $xamlGraphChanged $xamlSourceInfo $existingXbf $releaseXamlIntermediate $xamlReuseTargets
