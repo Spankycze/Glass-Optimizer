@@ -20,6 +20,16 @@ $exe=if([string]::IsNullOrWhiteSpace($ExePath)){
 }else{$ExePath}
 $forceBuildNow=$Force -or $ForceBuild
 $forceTestsNow=$Force -or $ForceTests
+function Get-TestWorkflowHash {
+  $lines=foreach($name in @('build-test.ps1','build-state.ps1')){
+    $path=Join-Path $root $name
+    $name+'='+((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)
+  }
+  return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))))
+}
+$workflowHash=Get-TestWorkflowHash
+$workflowState=Join-Path $root '.ai-state\build-test-workflow.sha256'
+$workflowFresh=(Test-Path -LiteralPath $workflowState -PathType Leaf) -and ((Get-Content -LiteralPath $workflowState -Raw).Trim() -ceq $workflowHash)
 
 if(-not $NoBuild){
   if($forceBuildNow -or -not(Test-SpankyRunnableFresh)){
@@ -29,7 +39,7 @@ if(-not $NoBuild){
 }
 if(!(Test-Path $exe)){throw 'Debug EXE nebyl nalezen.'}
 $fresh=Test-SpankyTestFresh -Full:$Full
-if(-not $forceTestsNow -and $fresh){
+if(-not $forceTestsNow -and $fresh -and $workflowFresh){
   Write-Host $(if($Full){'BUILD_TEST_FULL_CACHE_HIT'}else{'BUILD_TEST_CACHE_HIT'})
   return
 }
@@ -44,6 +54,30 @@ function Run-Smoke([string]$arg,[int]$timeoutSec){
   $sw.Stop()
   if($p.ExitCode -ne 0){throw "$arg selhal, exit=$($p.ExitCode)"}
   Write-BuildStatus 'OK' ("$arg  $([math]::Round($sw.Elapsed.TotalSeconds,2))s")
+}
+
+function Assert-FullSmokeDedupCoverage {
+  $uiPath=Join-Path $root 'src\SpankyhoOptimizer\App.Cli.Ui.cs'
+  $regressionPath=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Regression.cs'
+  $ui=[IO.File]::ReadAllText($uiPath)
+  $regression=[IO.File]::ReadAllText($regressionPath)
+  $uiNeedles=@(
+    'DnsProfileService.RunReadbackGuardSmoke()',
+    'StartupManagerService.RunDeltaSmoke()',
+    'StartupManagerService.RunRegistryMoveCollisionSmoke()',
+    'RunRegressionSmokeTestAsync(repeatedNavigationPasses: 2)',
+    'LogService.Info("regression", "AI_PROGRESS_UI_SMOKE_OK")',
+    'RunVirtualResourcePrewarmSmokeAsync().WaitAsync(TimeSpan.FromSeconds(30))',
+    'RunDebloatCacheSmokeCoreAsync().WaitAsync(TimeSpan.FromSeconds(120))'
+  )
+  foreach($needle in $uiNeedles){
+    if(-not $ui.Contains($needle,[StringComparison]::Ordinal)){
+      throw ('FULL_SMOKE_DEDUP_GUARD_FAILED path=App.Cli.Ui.cs missing='+$needle)
+    }
+  }
+  if(-not $regression.Contains('RunAiProgressUiSmokeAsync(token)',[StringComparison]::Ordinal)){
+    throw 'FULL_SMOKE_DEDUP_GUARD_FAILED path=MainWindow.Regression.cs missing=RunAiProgressUiSmokeAsync(token)'
+  }
 }
 
 function Test-PowerShellProfilePerformance {
@@ -72,6 +106,7 @@ function Test-PowerShellProfilePerformance {
 
 $total=[Diagnostics.Stopwatch]::StartNew()
 if($Full){
+  Assert-FullSmokeDedupCoverage
   Test-PowerShellProfilePerformance
   Run-Smoke '--full-smoke' 420
   Run-Smoke '--theme-render-smoke' 60
@@ -80,7 +115,7 @@ if($Full){
   Run-Smoke '--startup-render-smoke' 30
   Run-Smoke '--power-render-smoke' 30
   Run-Smoke '--system-cold-render-smoke' 30
-  Run-Smoke '--virtual-resource-prewarm-smoke' 30
+  Run-Smoke '--resource-cache-smoke-bundle' 150
   Run-Smoke '--nav500-smoke' 120
   Run-Smoke '--apply-profile-smoke' 30
   Run-Smoke '--preflight-warm-smoke' 30
@@ -92,16 +127,13 @@ if($Full){
   Run-Smoke '--process-cancel-smoke' 30
   Run-Smoke '--single-instance-smoke' 30
   Run-Smoke '--ai-runtime-hardening-smoke' 30
-  Run-Smoke '--ai-progress-ui-smoke' 30
   Run-Smoke '--shortcut-overlay-smoke' 30
   Run-Smoke '--drivers-ui-smoke' 30
   Run-Smoke '--task-scheduler-ui-smoke' 30
   Run-Smoke '--gpu-deferred-render-smoke' 30
   Run-Smoke '--exostenza-cache-reuse-smoke' 30
   Run-Smoke '--shell-setup-idempotency-smoke' 30
-  Run-Smoke '--startup-delta-smoke' 30
   Run-Smoke '--catalog-audit-smoke' 60
-  Run-Smoke '--dns-readback-guard-smoke' 30
   Run-Smoke '--dialog-lifecycle-smoke' 30
   Run-Smoke '--visual-layout-smoke' 120
   Run-Smoke '--visual-size-smoke' 120
@@ -110,7 +142,6 @@ if($Full){
   Run-Smoke '--keyboard-activation-smoke' 120
   Run-Smoke '--section-tab-smoke' 120
   Run-Smoke '--navigation-race-smoke' 120
-  Run-Smoke '--debloat-cache-smoke' 120
   Run-Smoke '--spicetify-status-smoke' 30
   Run-Smoke '--power-plan-guard-smoke' 30
 } else {
@@ -118,4 +149,5 @@ if($Full){
   Run-Smoke '--section-smoke' 120
 }
 Save-SpankyTestState -Full:$Full
+Set-Content -LiteralPath $workflowState $workflowHash -NoNewline
 $total.Stop(); Write-BuildStatus 'OK' ('tests total {0:n2}s' -f $total.Elapsed.TotalSeconds)

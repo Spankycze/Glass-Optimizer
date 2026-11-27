@@ -216,10 +216,10 @@ public sealed partial class App : Application
             try
             {
                 var bundleSw = System.Diagnostics.Stopwatch.StartNew();
-                await resourceCacheMw.RunVirtualResourcePrewarmSmokeAsync();
+                await resourceCacheMw.RunVirtualResourcePrewarmSmokeAsync().WaitAsync(TimeSpan.FromSeconds(30));
                 LogService.Info("resource-cache-smoke", $"VIRTUAL_RESOURCE_PREWARM_SMOKE_OK ms={bundleSw.ElapsedMilliseconds}");
                 bundleSw.Restart();
-                await RunDebloatCacheSmokeCoreAsync();
+                await RunDebloatCacheSmokeCoreAsync().WaitAsync(TimeSpan.FromSeconds(120));
                 LogService.Info("resource-cache-smoke", $"DEBLOAT_CACHE_SMOKE_OK ms={bundleSw.ElapsedMilliseconds}");
                 LogService.Info("resource-cache-smoke", "RESOURCE_CACHE_SMOKE_BUNDLE_OK count=2");
                 Environment.Exit(0);
@@ -482,6 +482,7 @@ public sealed partial class App : Application
                 // Section smoke immediately above already completed one full catalog pass.
                 // Keep standalone regression at 3 passes; Full Smoke adds two more for 3 total passes.
                 await fullMw.RunRegressionSmokeTestAsync(repeatedNavigationPasses: 2);
+                LogService.Info("regression", "AI_PROGRESS_UI_SMOKE_OK");
                 await fullMw.RunPerformanceSmokeAsync();
                 FullPhase("regression-performance");
                 fullMw.RunBackingCacheTrimSmoke();
