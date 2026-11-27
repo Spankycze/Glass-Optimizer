@@ -2,10 +2,11 @@
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 16:49 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 18:06 +01:
   Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`.
-- Práce je zachovaná lokálními commity `7d75565` až `1e057a7`; poslední build
-  commit `1e057a7` přidává ověřený XAML output reuse.
+- Práce je zachovaná lokálními commity `7d75565` až `d0b2d2e`; poslední build
+  commity `751eb26`, `6c95b3d` a `d0b2d2e` uzavírají XAML scan, fingerprint hashing
+  a deduplikaci Full Smoke.
 - Push, PR, release ani instalace nebyly provedeny.
 
 ### Incident živého power plánu
@@ -32,16 +33,28 @@
   záznamy jsou v předchozích commitech; UI/XAML/vzhled se neměnily.
 - `build-state.ps1` v rámci build procesu sdílí source snapshot a obsahové hashé;
   XAML reuse kontrola neprochází `bin/obj`.
+- XAML reuse už nehledá zbytečně `SpankyhoOptimizer.dll` v `intermediatexaml`;
+  funkce je `20,44 → 16,36 ms`, verdikt zůstává stejný.
 - WinUI XAML výstupy se obnovují ze stampu jen po ověření vstupů i výstupů; jinak
   běží původní XAML passes. `build-speed-audit.ps1` potvrdil binární shodu.
+- `Get-SpankyHashForFiles` nahrazuje pipeline a mezilehlé pole jedním
+  `StringBuilderem`; statické `SHA256.HashData` a `Convert.ToHexString` zachovávají
+  přesný formát i pořadí `Sort-Object FullName`.
+- Full Smoke slučuje dvě cache kontroly do jednoho readonly bundle a zbylé krytí
+  ponechává uvnitř stávajícího Full Smoke; dedup guard hlídá všechny odstraněné body.
+  Změna `build-test.ps1` nebo `build-state.ps1` invaliduje test cache.
 
 ### Měření
 
 - Studený fingerprint blok `616,19 → 419,56 ms` (~`-31,9 %`); XAML reuse kontrola
   `165,45 → 34,31 ms`. Všechny fingerprint hashe jsou byte-stejně stejné.
   Jde o režii build skriptu, ne o celkovou rychlost aplikace.
-- Build speed audit: cache hit `527,9 ms`, reuse `4 443,6 ms`, běžný build
-  `17 383 ms` (`74,4 %` úspory), `binaryEqual=true`.
+- A/B celého `Get-SpankyFingerprint`: medián `114,91 → 80,21 ms` (`1,433×`),
+  alokace `22 435 680 → 21 522 976 B` (`-4,1 %`), `FingerprintEqual=true`.
+- Build speed audit: cache hit `491,6 ms`, reuse `4 653,9 ms`, běžný build
+  `18 778,8 ms` (`75,2 %` úspory), `binaryEqual=true`.
+- Readonly dvojice cache smoke: `1 944,4 → 1 596,4 ms` (`1,218×`); nejde o celý
+  Full Smoke.
 - AI prediction parita `420/420` v `cs-CZ` i `en-US`; A/B `0,9417×`,
   alokace `344 → 240 B` (`-30,2 %`).
 - Power post-activation read-back `452,5–454,4 → 0,0607–0,0744 ms`; jde pouze
@@ -53,10 +66,11 @@
 
 ### Ověření
 
-- `build-fast.ps1`: cache-hit; `build-test.ps1 -ForceTests`: startup `3,65 s`,
-  section `4,1 s`, tests total `8,09 s`.
+- `build-test.ps1 -ForceTests`: startup `3,63 s`, section `4,57 s`,
+  tests total `8,41 s`.
 - CoreTests `116/116`; QualityTests `43/43`; žádné nové testovací soubory/případy.
 - Readonly smokes exit `0`; forecast smoke potvrdil `cacheInvalidates=true`.
+- Resource-cache bundle exit `0`; dedup guard `FULL_SMOKE_DEDUP_GUARD_OK`.
 - `cargo check` úspěšný; Debug installer build `0` chyb a `0` upozornění.
 - Debug/Release NativeCore shodné, `874 496 B`:
   `56A3AF831E20D7F5A7826354B85D69E6A695789DE7DE0E9233179DA4616CD3D6`.

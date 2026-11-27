@@ -2,10 +2,11 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 16:49 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 18:06 +01:
   Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`.
-- Práce je zachovaná v lokálních commitech `7d75565` až `1e057a7`; poslední build
-  commit `1e057a7` přidává ověřený XAML output reuse.
+- Práce je zachovaná v lokálních commitech `7d75565` až `d0b2d2e`; poslední build
+  commity `751eb26`, `6c95b3d` a `d0b2d2e` uzavírají XAML scan, fingerprint hashing
+  a deduplikaci Full Smoke.
 - Push, PR, release ani instalace nebyly provedeny.
 
 ## Incident živého power plánu
@@ -32,26 +33,34 @@
   invalidují při změně modelu. Queue, UTC, native a fallback pravidla zůstávají.
 - NativeCore hot read cesty, managed fallbacky, ABI gate, UI úklid a retirement
   záznamy jsou zachované v předchozích commitech.
-- `build-state.ps1` nyní v rámci jednoho build procesu sdílí snapshot zdrojů a
-  obsahové hashé; XAML reuse kontrola neprochází `bin/obj`.
+- `build-state.ps1` v rámci jednoho build procesu sdílí source snapshot a
+  obsahové hashé; XAML reuse kontrola neprochází `bin/obj` ani zbytečně nehledá
+  intermediate XAML assembly. Fingerprint se skládá bez pipeline do `StringBuilderu`
+  a používá statické SHA-256 API; všech pět hashů je stejných.
 - WinUI XAML výstupy se obnovují ze stampu jen po ověření vstupů i výstupů; jinak
   běží původní XAML passes. `build-speed-audit.ps1` potvrdil binární shodu.
+- Full Smoke slučuje dvě cache kontroly do jednoho readonly bundle a zbylé krytí
+  ponechává uvnitř stávajícího Full Smoke; dedup guard hlídá všechny odstraněné body.
 
 ## Měření
 
 - Studený fingerprint blok: `616,19 → 419,56 ms` (~`-31,9 %`).
-- XAML reuse kontrola: `165,45 → 34,31 ms`; všechny fingerprint výstupy zůstaly
-  byte-stejné. Jde o režii build skriptu, ne o celkovou rychlost aplikace.
-- Build speed audit: cache hit `527,9 ms`, reuse `4 443,6 ms`, běžný build
-  `17 383 ms` (`74,4 %` úspory), `binaryEqual=true`.
+- XAML reuse kontrola: `165,45 → 34,31 ms`.
+- A/B celého `Get-SpankyFingerprint`: medián `114,91 → 80,21 ms` (`1,433×`),
+  alokace `22 435 680 → 21 522 976 B` (`-4,1 %`). Jde o režii build skriptu.
+- Build speed audit: cache hit `491,6 ms`, reuse `4 653,9 ms`, běžný build
+  `18 778,8 ms` (`75,2 %` úspory), `binaryEqual=true`.
+- Readonly dvojice cache smoke: `1 944,4 → 1 596,4 ms` (`1,218×`); nejde o celý
+  Full Smoke.
 - Quiet queue-add 300 000×: `43 200 104 → 104 B`; žádný tvrzený rychlostní zisk.
 - Forecast `GetStatistics` 300 000×: `44,63 → 3,18 ms` (~14×), stejný výsledek;
   izolovaný mikrobenchmark, ne celá aplikace.
 
 ## Ověření
 
-- `build-fast.ps1`: cache-hit; `build-test.ps1 -ForceTests`: startup `3,65 s`,
-  section `4,1 s`, tests total `8,09 s`.
+- `build-test.ps1 -ForceTests`: startup `3,63 s`, section `4,57 s`,
+  tests total `8,41 s`.
+- Resource-cache bundle exit `0`; samostatný dedup guard `FULL_SMOKE_DEDUP_GUARD_OK`.
 - CoreTests `116/116`; QualityTests `43/43`.
 - `cargo check` úspěšný; Debug installer build `0` chyb a `0` upozornění.
 - Debug/Release NativeCore shodné, `874 496 B`:
