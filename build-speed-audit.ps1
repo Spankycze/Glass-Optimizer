@@ -1,8 +1,4 @@
-﻿# Known, measured gap (15. 11. 2026): a code-only build takes ~17.5 s because WinUI's
-# MarkupCompilePass1/Pass2 in Microsoft.UI.Xaml.Markup.Compiler.interop.targets declare no
-# Inputs/Outputs and therefore re-run the XAML compiler (~10.4 s) on every build. The
-# SpankyFastXamlReuse hook only covers XamlPreCompile. Do NOT raise the budget or skip the
-# audit; the fix would have to reuse XAML output behind a hash stamp and is unimplemented.
+﻿# Measures cache-hit and code-only WinUI builds, including XAML reuse binary parity.
 param([double]$CacheHitBudgetMs=800,[double]$CodeOnlyBudgetMs=12000)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
@@ -12,6 +8,7 @@ $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
 $probe=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ExtraSections.cs'
 $outDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 $hook=Join-Path $root 'build-fast-xaml-reuse.targets'
+$stamp=Join-Path $root 'src\SpankyhoOptimizer\obj\Debug\net11.0-windows10.0.26100.0\win-x64\spanky-xaml-reuse.stamp'
 
 $sw=[Diagnostics.Stopwatch]::StartNew()
 & $buildFast | Out-Null
@@ -31,25 +28,29 @@ $baseArgs=@(
   '-p:UseSharedCompilation=true','-p:GenerateDocumentationFile=false',
   '-p:BuildProjectReferences=false'
 )
+if(-not(Test-Path $stamp)){
+  $warmupOutput=& dotnet @baseArgs -p:SpankyFastXamlReuse=true 2>&1
+  if($LASTEXITCODE -ne 0){$warmupOutput | Out-Host;throw ('BUILD_SPEED_WARMUP_FAIL exit='+$LASTEXITCODE)}
+}
 $oldStamp=(Get-Item $probe).LastWriteTimeUtc
 try{
   (Get-Item $probe).LastWriteTimeUtc=Get-Date
-  $reuseArgs=@($baseArgs)+@('-p:SpankyFastXamlReuse=true',('-p:CustomAfterMicrosoftCommonTargets='+$hook))
+  $reuseArgs=@($baseArgs)+@('-p:SpankyFastXamlReuse=true')
   $sw=[Diagnostics.Stopwatch]::StartNew()
-  & dotnet @reuseArgs | Out-Null
+  $reuseOutput=& dotnet @reuseArgs 2>&1
   $reuseExit=$LASTEXITCODE
   $sw.Stop()
-  if($reuseExit -ne 0){throw ('BUILD_SPEED_REUSE_BUILD_FAIL exit='+$reuseExit)}
+  if($reuseExit -ne 0){$reuseOutput | Out-Host;throw ('BUILD_SPEED_REUSE_BUILD_FAIL exit='+$reuseExit)}
   $codeMs=[math]::Round($sw.Elapsed.TotalMilliseconds,1)
   $reuseHash=(Get-FileHash $outDll -Algorithm SHA256).Hash
 
   Start-Sleep -Milliseconds 80
   (Get-Item $probe).LastWriteTimeUtc=Get-Date
   $sw=[Diagnostics.Stopwatch]::StartNew()
-  & dotnet @baseArgs | Out-Null
+  $normalOutput=& dotnet @baseArgs 2>&1
   $normalExit=$LASTEXITCODE
   $sw.Stop()
-  if($normalExit -ne 0){throw ('BUILD_SPEED_NORMAL_BUILD_FAIL exit='+$normalExit)}
+  if($normalExit -ne 0){$normalOutput | Out-Host;throw ('BUILD_SPEED_NORMAL_BUILD_FAIL exit='+$normalExit)}
   $normalMs=[math]::Round($sw.Elapsed.TotalMilliseconds,1)
   $normalHash=(Get-FileHash $outDll -Algorithm SHA256).Hash
 }finally{

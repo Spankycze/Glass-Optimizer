@@ -1,17 +1,196 @@
 <Project>
-  <Target Name="_SpankyFastReuseXamlBefore"
-          BeforeTargets="XamlPreCompile"
-          Condition="'$(SpankyFastXamlReuse)' == 'true' and Exists('@(XamlIntermediateAssembly)')">
-    <PropertyGroup>
-      <_SpankyOriginalSkipCompilerExecution>$(SkipCompilerExecution)</_SpankyOriginalSkipCompilerExecution>
-      <SkipCompilerExecution>true</SkipCompilerExecution>
-    </PropertyGroup>
+  <UsingTask TaskName="_SpankyXamlReuseState" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Mode ParameterType="System.String" Required="true" />
+      <StampPath ParameterType="System.String" Required="true" />
+      <SavedStateFile ParameterType="System.String" Required="true" />
+      <Context ParameterType="System.String" Required="true" />
+      <Inputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <RecordedOutputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Reuse ParameterType="System.Boolean" Output="true" />
+      <CachedOutputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Net" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Reuse = false;
+        CachedOutputs = Array.Empty<ITaskItem>();
+        Func<string, string> hashFile = path =>
+        {
+            using (var stream = File.OpenRead(path))
+            using (var sha = SHA256.Create())
+            {
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+            }
+        };
+        Func<string, string> hashText = text =>
+        {
+            using (var sha = SHA256.Create())
+            {
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "");
+            }
+        };
+        var stamp = Path.GetFullPath(StampPath);
+        var inputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Inputs ?? Array.Empty<ITaskItem>())
+        {
+            if (!string.IsNullOrWhiteSpace(item.ItemSpec)) inputs.Add(Path.GetFullPath(item.ItemSpec));
+        }
+        if (File.Exists(SavedStateFile))
+        {
+            var state = File.ReadAllText(SavedStateFile);
+            foreach (Match match in Regex.Matches(state, "PathName=\"([^\"]+)\""))
+            {
+                var path = WebUtility.HtmlDecode(match.Groups[1].Value);
+                if (!string.IsNullOrWhiteSpace(path)) inputs.Add(Path.GetFullPath(path));
+            }
+        }
+        if (inputs.Any(path => !File.Exists(path)))
+        {
+            Log.LogMessage(MessageImportance.Low, "XAML reuse miss: input missing.");
+            return true;
+        }
+        var payload = new StringBuilder();
+        foreach (var path in inputs.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+        {
+            payload.Append(path.Length).Append(':').Append(path).Append('|');
+            payload.Append(hashFile(path)).Append('\n');
+        }
+        payload.Append(Context);
+        var inputHash = hashText(payload.ToString());
+        if (Mode == "Record")
+        {
+            var outputs = new List<string>();
+            var outputKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in RecordedOutputs ?? Array.Empty<ITaskItem>())
+            {
+                var path = Path.GetFullPath(item.ItemSpec);
+                var kind = item.GetMetadata("Kind");
+                if (string.IsNullOrWhiteSpace(kind) || !File.Exists(path))
+                {
+                    Log.LogError("XAML reuse record is incomplete: {0} ({1}).", path, kind);
+                    continue;
+                }
+                var key = kind + "\t" + path;
+                if (outputKeys.Add(key))
+                {
+                    outputs.Add(kind + "\t" + Convert.ToBase64String(Encoding.UTF8.GetBytes(path)) + "\t" + hashFile(path));
+                }
+            }
+            if (Log.HasLoggedErrors) return false;
+            var lines = new List<string> { "spanky-xaml-reuse-v1", inputHash };
+            lines.AddRange(outputs);
+            Directory.CreateDirectory(Path.GetDirectoryName(stamp));
+            var temp = stamp + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllLines(temp, lines, new UTF8Encoding(false));
+            if (File.Exists(stamp)) File.Delete(stamp);
+            File.Move(temp, stamp);
+            Log.LogMessage(MessageImportance.Low, "XAML reuse stamp recorded.");
+            return true;
+        }
+        if (Mode != "Check" || !File.Exists(stamp))
+        {
+            Log.LogMessage(MessageImportance.Low, "XAML reuse miss: stamp missing.");
+            return true;
+        }
+        var cached = File.ReadAllLines(stamp);
+        if (cached.Length < 2 || cached[0] != "spanky-xaml-reuse-v1" || cached[1] != inputHash)
+        {
+            Log.LogMessage(MessageImportance.Low, "XAML reuse miss: input fingerprint changed.");
+            return true;
+        }
+        var restored = new List<TaskItem>();
+        for (var index = 2; index < cached.Length; index++)
+        {
+            var parts = cached[index].Split('\t');
+            if (parts.Length != 3)
+            {
+                Log.LogMessage(MessageImportance.Low, "XAML reuse miss: invalid stamp row.");
+                return true;
+            }
+            var path = Encoding.UTF8.GetString(Convert.FromBase64String(parts[1]));
+            if (!File.Exists(path) || hashFile(path) != parts[2])
+            {
+                Log.LogMessage(MessageImportance.Low, "XAML reuse miss: output changed: {0}.", path);
+                return true;
+            }
+            var item = new TaskItem(path);
+            item.SetMetadata("Kind", parts[0]);
+            restored.Add(item);
+        }
+        if (restored.Count == 0)
+        {
+            Log.LogMessage(MessageImportance.Low, "XAML reuse miss: empty output manifest.");
+            return true;
+        }
+        CachedOutputs = restored.ToArray();
+        Reuse = true;
+        Log.LogMessage(MessageImportance.Low, "XAML reuse hit.");
+        return true;
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <PropertyGroup>
+    <_SpankyXamlReuseStamp>$(XamlGeneratedOutputPath)spanky-xaml-reuse.stamp</_SpankyXamlReuseStamp>
+    <_SpankyXamlReuseContext>$(Configuration)|$(TargetFramework)|$(TargetPlatformMinVersion)|$(RootNamespace)|$(XamlProjectName)|$(OutputType)|$(XamlLanguage)|$(PriIndexName)|$(XamlCodeGenerationControlFlags)|$(XamlFeatureControlFlags)|$(EnabledXamlOptionalChanges)|$(DisabledXamlOptionalChanges)|$(DisableXbfGeneration)|$(DisableXbfLineInfo)|$(XamlResourceMapName)|$(XamlComponentResourceLocation)|$(PrecompiledHeaderFile)|$(XAMLFingerprint)|$(UseVCMetaManaged)|$(GenXbfPath)|$(WindowsSdkPath)|$(DefineConstants)</_SpankyXamlReuseContext>
+    <_SpankyXamlReuseGraph Condition="'$(UsingMicrosoftNetSdk)' == 'true'">$([System.String]::Copy('$(PrepareResourcesDependsOn)').Contains('MarkupCompilePass1'))</_SpankyXamlReuseGraph>
+    <PrepareResourcesDependsOn Condition="'$(_SpankyXamlReuseGraph)' == 'True'">$([MSBuild]::Unescape($([System.Text.RegularExpressions.Regex]::Replace('$(PrepareResourcesDependsOn)', 'MarkupCompilePass1;[\s\S]*?MarkupCompilePass2;\s*;', '_SpankyFastXamlCompile;'))))</PrepareResourcesDependsOn>
+  </PropertyGroup>
+
+  <Target Name="_SpankyFastXamlCompile"
+          Condition="'@(Page)' != '' Or '@(ApplicationDefinition)' != ''"
+          DependsOnTargets="_SpankyXamlReuseCheck;_SpankyXamlReuseRestore;_SpankyXamlCompileMiss;_SpankyXamlReuseRecord" />
+
+  <Target Name="_SpankyXamlReuseCheck">
+    <_SpankyXamlReuseState Mode="Check"
+                          StampPath="$(_SpankyXamlReuseStamp)"
+                          SavedStateFile="$(XamlSavedStateFilePath)"
+                          Context="$(_SpankyXamlReuseContext)"
+                          Inputs="@(Page);@(ApplicationDefinition);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(DirectoryBuildPropsPath);$(ProjectAssetsFile);$(XamlCompilerTaskPath);$(XamlCompilerJsonTaskPath);$(ApplicationManifest)">
+      <Output TaskParameter="Reuse" PropertyName="_SpankyXamlReuseHit" />
+      <Output TaskParameter="CachedOutputs" ItemName="_SpankyXamlCachedOutput" />
+    </_SpankyXamlReuseState>
   </Target>
-  <Target Name="_SpankyFastReuseXamlAfter"
-          AfterTargets="XamlPreCompile"
-          Condition="'$(SpankyFastXamlReuse)' == 'true'">
-    <PropertyGroup>
-      <SkipCompilerExecution>$(_SpankyOriginalSkipCompilerExecution)</SkipCompilerExecution>
-    </PropertyGroup>
+
+  <Target Name="_SpankyXamlReuseRestore" Condition="'$(_SpankyXamlReuseHit)' == 'true'">
+    <ItemGroup>
+      <Compile Include="@(_SpankyXamlCachedOutput)" Condition="'%(_SpankyXamlCachedOutput.Kind)' == 'Code'" />
+      <FileWrites Include="@(_SpankyXamlCachedOutput)" />
+      <_GeneratedCodeFiles Include="@(_SpankyXamlCachedOutput)" Condition="'%(_SpankyXamlCachedOutput.Kind)' == 'Code'" />
+      <_GeneratedXamlFiles Include="@(_SpankyXamlCachedOutput)" Condition="'%(_SpankyXamlCachedOutput.Kind)' == 'Xaml'" />
+      <_GeneratedXbfFiles Include="@(_SpankyXamlCachedOutput)" Condition="'%(_SpankyXamlCachedOutput.Kind)' == 'Xbf'" />
+      <GeneratedXamlPagesFiles Include="@(_SpankyXamlCachedOutput)" Condition="'%(_SpankyXamlCachedOutput.Kind)' == 'Pages'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_SpankyXamlCompileMiss"
+          Condition="'$(_SpankyXamlReuseHit)' != 'true'"
+          DependsOnTargets="MarkupCompilePass1;XamlPreCompile;MarkupCompilePass2" />
+
+  <Target Name="_SpankyXamlReuseRecord" Condition="'$(_SpankyXamlReuseHit)' != 'true'">
+    <ItemGroup>
+      <_SpankyXamlRecordOutput Include="@(_GeneratedCodeFiles)"><Kind>Code</Kind></_SpankyXamlRecordOutput>
+      <_SpankyXamlRecordOutput Include="@(_GeneratedXamlFiles)"><Kind>Xaml</Kind></_SpankyXamlRecordOutput>
+      <_SpankyXamlRecordOutput Include="@(_GeneratedXbfFiles)"><Kind>Xbf</Kind></_SpankyXamlRecordOutput>
+      <_SpankyXamlRecordOutput Include="@(GeneratedXamlPagesFiles)"><Kind>Pages</Kind></_SpankyXamlRecordOutput>
+      <_SpankyXamlRecordOutput Include="$(XamlSavedStateFilePath)"><Kind>Extra</Kind></_SpankyXamlRecordOutput>
+      <!-- input.json, output.json and the roots log contain per-run diagnostics. -->
+    </ItemGroup>
+    <_SpankyXamlReuseState Mode="Record"
+                          StampPath="$(_SpankyXamlReuseStamp)"
+                          SavedStateFile="$(XamlSavedStateFilePath)"
+                          Context="$(_SpankyXamlReuseContext)"
+                          Inputs="@(Page);@(ApplicationDefinition);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(DirectoryBuildPropsPath);$(ProjectAssetsFile);$(XamlCompilerTaskPath);$(XamlCompilerJsonTaskPath);$(ApplicationManifest)"
+                          RecordedOutputs="@(_SpankyXamlRecordOutput)" />
   </Target>
 </Project>

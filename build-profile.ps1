@@ -28,7 +28,6 @@ $reuse=$false
 if(-not $FullXaml -and (Test-SpankyStructuralFresh) -and (Test-SpankyXamlReuseSafe) -and (Test-Path $hook)){
   $reuse=$true
   $args+='-p:SpankyFastXamlReuse=true'
-  $args+=('-p:CustomAfterMicrosoftCommonTargets='+$hook)
 }
 
 $sw=[Diagnostics.Stopwatch]::StartNew()

@@ -32,7 +32,7 @@ $coreOut=Join-Path $root 'src\SpankyhoOptimizer.Core\bin\Debug\net11.0-windows10
 $xamlReuseTargets=Join-Path $root 'build-fast-xaml-reuse.targets'
 function Get-SpankyXamlReuseArgs {
   if((Test-SpankyStructuralFresh) -and (Test-SpankyXamlReuseSafe) -and (Test-Path $xamlReuseTargets)){
-    return @('-p:SpankyFastXamlReuse=true',('-p:CustomAfterMicrosoftCommonTargets='+$xamlReuseTargets))
+    return @('-p:SpankyFastXamlReuse=true')
   }
   return @()
 }

@@ -86,6 +86,7 @@ $script:SpankyFileContentHashMemo=@{}
 $script:SpankyCoreSrc=Join-Path $script:SpankyRoot 'src\SpankyhoOptimizer.Core'
 $script:SpankyRuntimeHostSrc=Join-Path $script:SpankyRoot 'src\SpankyhoOptimizer.RuntimeHost'
 $script:SpankyVersionProps=Join-Path $script:SpankyRoot 'Directory.Build.props'
+$script:SpankyXamlReuseTargets=Join-Path $script:SpankyRoot 'build-fast-xaml-reuse.targets'
 
 function Test-SpankyNativeFresh {
   $crate=Join-Path $script:SpankyRoot 'native\Spanky.NativeCore'
@@ -192,6 +193,7 @@ function Get-SpankyFingerprint([switch]$Structural){
   if(Test-Path $script:SpankyCoreSrc){$files+=@(Get-SpankySourceTreeFiles $script:SpankyCoreSrc)}
   if(Test-Path $script:SpankyRuntimeHostSrc){$files+=@(Get-SpankySourceTreeFiles $script:SpankyRuntimeHostSrc)}
   if(Test-Path $script:SpankyVersionProps){$files+=@(Get-Item $script:SpankyVersionProps)}
+  if(Test-Path $script:SpankyXamlReuseTargets){$files+=@(Get-Item $script:SpankyXamlReuseTargets)}
   if($Structural){
     $files=$files|Where-Object{
       $_.Extension -in '.xaml','.csproj','.props','.targets','.manifest' -and
@@ -215,6 +217,7 @@ function Get-SpankyMetadataFingerprint {
   if(Test-Path $script:SpankyCoreSrc){$files+=@(Get-SpankySourceTreeFiles $script:SpankyCoreSrc)}
   if(Test-Path $script:SpankyRuntimeHostSrc){$files+=@(Get-SpankySourceTreeFiles $script:SpankyRuntimeHostSrc)}
   if(Test-Path $script:SpankyVersionProps){$files+=@(Get-Item $script:SpankyVersionProps)}
+  if(Test-Path $script:SpankyXamlReuseTargets){$files+=@(Get-Item $script:SpankyXamlReuseTargets)}
   $lines=$files | Sort-Object FullName | ForEach-Object {"$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)"}
   $bytes=[Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
   $sha=[Security.Cryptography.SHA256]::Create()

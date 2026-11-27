@@ -17,6 +17,7 @@
     <Deterministic>true</Deterministic>
     <UseSharedCompilation>true</UseSharedCompilation>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DirectoryBuildTargetsPath Condition="'$(SpankyFastXamlReuse)' == 'true'">$(MSBuildProjectDirectory)\..\..\build-fast-xaml-reuse.targets</DirectoryBuildTargetsPath>
     <PublishReadyToRun>false</PublishReadyToRun>
     <TieredCompilation>true</TieredCompilation>
     <TieredPGO>true</TieredPGO>

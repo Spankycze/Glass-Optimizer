@@ -753,7 +753,7 @@ if($appChanged){
   $reuseXamlPrecompile=Test-WinUiReleaseReuseSafe $xamlGraphChanged $xamlSourceInfo $existingXbf $releaseXamlIntermediate $xamlReuseTargets
   $xamlReuseArgs=@()
   if($reuseXamlPrecompile){
-    $xamlReuseArgs=@('-p:SpankyFastXamlReuse=true',('-p:CustomAfterMicrosoftCommonTargets='+$xamlReuseTargets))
+    $xamlReuseArgs=@('-p:SpankyFastXamlReuse=true')
   }
   Write-Host ('RELEASE_XAML_PRECOMPILE_POLICY reuse={0} failClosed=true sourceOnly=true' -f $reuseXamlPrecompile)
   # Keep exact build properties/analyzers. The local binlog adds no extra build.

@@ -17,7 +17,7 @@ $reuseArgs=@()
 if(-not $Full -and (Test-SpankyStructuralFresh) -and (Test-SpankyXamlReuseSafe) -and (Test-Path $xamlReuseTargets)){
   $releaseIntermediate=@(Get-ChildItem (Join-Path $root 'src\SpankyhoOptimizer\obj\Release') -Recurse -File -Filter 'SpankyhoOptimizer.dll' -ErrorAction SilentlyContinue | Where-Object {$_.DirectoryName -match '\\intermediatexaml$'} | Select-Object -First 1)
   if($releaseIntermediate.Count){
-    $reuseArgs=@('-p:SpankyFastXamlReuse=true',('-p:CustomAfterMicrosoftCommonTargets='+$xamlReuseTargets))
+    $reuseArgs=@('-p:SpankyFastXamlReuse=true')
   }
 }
 $build=@(dotnet build $app -c Release -r win-x64 --no-restore $incrementalArg --nologo -m:1 -v:normal -p:UseSharedCompilation=false -p:ExtendedAnalyzerAudit=true -p:ReportAnalyzer=true -p:TreatWarningsAsErrors=false @reuseArgs 2>&1)
