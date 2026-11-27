@@ -7,12 +7,14 @@
 //! Reason/status strings are stable codes mapped back to text by C#.
 
 use crate::net_semantics::{
-    add_seconds_ticks, cs_trim, is_cs_whitespace_str, is_letter_or_digit, ordinal_contains,
-    ordinal_eq, ordinal_starts_with, read_utf16_capped, round_digits,
+    add_seconds_ticks, borrow_utf16_capped, eq_units_str, fold_unit, is_cs_whitespace_unit,
+    is_letter_or_digit, ordinal_contains_units, ordinal_eq_units, ordinal_eq_units_str,
+    round_digits, units_are_blank,
 };
 
 const TPS: i64 = 10_000_000;
 const MAX_ITEMS: u32 = 4096;
+const ORDER_STACK_ITEMS: usize = 64;
 const MAX_TEXT_UNITS: usize = 4096;
 const KIND_NULL: u8 = 255;
 const KIND_UTC: u8 = 1;
@@ -76,12 +78,12 @@ pub struct AiItemEvidence {
     pub feature_observation_samples: i32,
 }
 
-struct Ev {
-    kind: String,
-    id: String,
-    blocked: String,
-    last_action: String,
-    pending: String,
+struct Ev<'a> {
+    kind: &'a [u16],
+    id: &'a [u16],
+    blocked: &'a [u16],
+    last_action: &'a [u16],
+    pending: &'a [u16],
     benefit_abs: f64,
     benefit_percent: f64,
     ram: Option<f64>,
@@ -101,11 +103,11 @@ struct Ev {
 
 /// Null text pointers mean an absent/empty journal string (null-safe managed
 /// comparisons treat null as whitespace/empty). Over-long buffers fail closed.
-unsafe fn text(ptr: *const u16) -> Option<String> {
+unsafe fn text<'a>(ptr: *const u16) -> Option<&'a [u16]> {
     if ptr.is_null() {
-        return Some(String::new());
+        return Some(&[]);
     }
-    read_utf16_capped(ptr, MAX_TEXT_UNITS)
+    borrow_utf16_capped(ptr, MAX_TEXT_UNITS)
 }
 
 fn nullable_dt(ticks: i64, kind: u8) -> Option<(i64, u8)> {
@@ -116,7 +118,7 @@ fn nullable_dt(ticks: i64, kind: u8) -> Option<(i64, u8)> {
     }
 }
 
-unsafe fn read_ev(ptr: *const AiItemEvidence) -> Option<Ev> {
+unsafe fn read_ev<'a>(ptr: *const AiItemEvidence) -> Option<Ev<'a>> {
     if ptr.is_null() {
         return None;
     }
@@ -149,26 +151,46 @@ unsafe fn read_ev(ptr: *const AiItemEvidence) -> Option<Ev> {
     })
 }
 
-fn is_service(kind: &str) -> bool {
-    ordinal_eq(kind, "service")
+fn is_service(kind: &[u16]) -> bool {
+    ordinal_eq_units_str(kind, "service")
 }
 
-fn is_task(kind: &str) -> bool {
-    ordinal_eq(kind, "task")
+fn is_task(kind: &[u16]) -> bool {
+    ordinal_eq_units_str(kind, "task")
 }
 
-fn exact_prefix(s: &str, prefix: &str) -> bool {
-    let mut ip = prefix.encode_utf16();
-    let mut is = s.encode_utf16();
-    loop {
-        match ip.next() {
-            None => return true,
-            Some(p) => match is.next() {
-                Some(c) if c == p => {}
-                _ => return false,
-            },
-        }
+fn exact_prefix(s: &[u16], prefix: &str) -> bool {
+    let mut actual = s.iter().copied();
+    prefix
+        .encode_utf16()
+        .all(|unit| actual.next() == Some(unit))
+}
+
+fn ordinal_starts_with_units(value: &[u16], prefix: &str) -> bool {
+    let mut expected = prefix.encode_utf16();
+    value
+        .iter()
+        .copied()
+        .map(fold_unit)
+        .zip(expected.by_ref().map(fold_unit))
+        .all(|(left, right)| left == right)
+        && expected.next().is_none()
+}
+
+fn trim_units(mut value: &[u16]) -> &[u16] {
+    while value
+        .first()
+        .is_some_and(|&unit| is_cs_whitespace_unit(unit))
+    {
+        value = &value[1..];
     }
+    while value
+        .last()
+        .is_some_and(|&unit| is_cs_whitespace_unit(unit))
+    {
+        value = &value[..value.len() - 1];
+    }
+    value
 }
 
 fn valid_cpu_load(v: f64) -> bool {
@@ -209,7 +231,7 @@ fn credible_ram(ram: Option<f64>) -> bool {
     }
 }
 
-fn has_recent_demand(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
+fn has_recent_demand(ev: &Ev<'_>, now_ticks: i64, now_kind: u8) -> bool {
     if now_kind != KIND_UTC {
         return true;
     }
@@ -229,8 +251,8 @@ fn has_recent_demand(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
     }
 }
 
-fn has_recent_proven_benefit(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
-    if !(is_service(&ev.kind) || is_task(&ev.kind)) || ev.managed || ev.sleeping {
+fn has_recent_proven_benefit(ev: &Ev<'_>, now_ticks: i64, now_kind: u8) -> bool {
+    if !(is_service(ev.kind) || is_task(ev.kind)) || ev.managed || ev.sleeping {
         return false;
     }
     if now_kind != KIND_UTC {
@@ -243,7 +265,7 @@ fn has_recent_proven_benefit(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
     if !proof_ok {
         return false;
     }
-    if !(0..2).contains(&ev.rollbacks) || ev.failed != 0 || is_cs_whitespace_str(&ev.id) {
+    if !(0..2).contains(&ev.rollbacks) || ev.failed != 0 || units_are_blank(ev.id) {
         return false;
     }
     if !credible_cpu_proof(ev.benefit_abs, ev.benefit_percent)
@@ -251,7 +273,7 @@ fn has_recent_proven_benefit(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
     {
         return false;
     }
-    if classify_blocked(&ev.blocked) != CAT_NONE {
+    if classify_blocked(ev.blocked) != CAT_NONE {
         return false;
     }
     if let Some((until, kind)) = ev.cooldown {
@@ -259,49 +281,46 @@ fn has_recent_proven_benefit(ev: &Ev, now_ticks: i64, now_kind: u8) -> bool {
             return false;
         }
     }
-    !is_service(&ev.kind) || !has_recent_demand(ev, now_ticks, now_kind)
+    !is_service(ev.kind) || !has_recent_demand(ev, now_ticks, now_kind)
 }
 
 // ---------------------------------------------------------------------------
 // Blocked-reason classification
 // ---------------------------------------------------------------------------
 
-fn requires_manual_recovery(reason: &str) -> bool {
-    !is_cs_whitespace_str(reason)
-        && (ordinal_contains(reason, "ruční obnova nutná")
-            || ordinal_contains(reason, "manual recovery required"))
+fn requires_manual_recovery(reason: &[u16]) -> bool {
+    !units_are_blank(reason)
+        && (ordinal_contains_units(reason, "ruční obnova nutná")
+            || ordinal_contains_units(reason, "manual recovery required"))
 }
 
-fn classify_blocked(reason: &str) -> i32 {
-    if is_cs_whitespace_str(reason) {
+fn classify_blocked(reason: &[u16]) -> i32 {
+    if units_are_blank(reason) {
         return CAT_NONE;
     }
-    let t = cs_trim(reason);
-    if ordinal_eq(t, "not installed") {
+    let t = trim_units(reason);
+    if ordinal_eq_units_str(t, "not installed") {
         return CAT_UNAVAILABLE;
     }
-    if ordinal_eq(t, "not installed/unreadable")
-        || ordinal_eq(t, "task status unreadable")
-        || ordinal_eq(t, "service status unreadable")
+    if ordinal_eq_units_str(t, "not installed/unreadable")
+        || ordinal_eq_units_str(t, "task status unreadable")
+        || ordinal_eq_units_str(t, "service status unreadable")
     {
         return CAT_UNREADABLE;
     }
     let prefix = "AI learned protection";
-    let t_units: Vec<u16> = t.encode_utf16().collect();
-    let learned = ordinal_starts_with(t, prefix)
-        && (t_units.len() == prefix.len() || !is_letter_or_digit(t_units[prefix.len()]));
+    let learned = ordinal_starts_with_units(t, prefix)
+        && (t.len() == prefix.len() || !is_letter_or_digit(t[prefix.len()]));
     let active_task_prefix = "task is active or scheduled:";
-    let active_task = ordinal_starts_with(t, active_task_prefix) && {
-        let rest = String::from_utf16_lossy(&t_units[active_task_prefix.len()..]);
-        !is_cs_whitespace_str(&rest)
-    };
+    let active_task = ordinal_starts_with_units(t, active_task_prefix)
+        && !units_are_blank(&t[active_task_prefix.len()..]);
     if requires_manual_recovery(reason)
-        || ordinal_eq(t, "critical denylist")
+        || ordinal_eq_units_str(t, "critical denylist")
         || learned
-        || ordinal_contains(t, "opakovaně obnoveno systémem")
-        || ordinal_eq(t, "running dependent service")
-        || ordinal_eq(t, "service nelze bezpečně zastavit")
-        || ordinal_eq(t, "confirmed recent device use; service trial deferred")
+        || ordinal_contains_units(t, "opakovaně obnoveno systémem")
+        || ordinal_eq_units_str(t, "running dependent service")
+        || ordinal_eq_units_str(t, "service nelze bezpečně zastavit")
+        || ordinal_eq_units_str(t, "confirmed recent device use; service trial deferred")
         || active_task
     {
         return CAT_PROTECTED;
@@ -309,25 +328,25 @@ fn classify_blocked(reason: &str) -> i32 {
     CAT_OTHER
 }
 
-fn is_passive_observation(ev: &Ev) -> bool {
+fn is_passive_observation(ev: &Ev<'_>) -> bool {
     ev.feat_samples > 0
         && !ev.managed
         && !ev.sleeping
         && ev.rollbacks == 0
         && ev.verif_samples == 0
-        && is_service(&ev.kind)
-        && ordinal_eq(&ev.last_action, "none")
-        && exact_prefix(&ev.blocked, "Sledování [")
+        && is_service(ev.kind)
+        && ordinal_eq_units_str(ev.last_action, "none")
+        && exact_prefix(ev.blocked, "Sledování [")
 }
 
-fn counts_as_blocked(ev: &Ev) -> bool {
-    if is_cs_whitespace_str(&ev.blocked) {
+fn counts_as_blocked(ev: &Ev<'_>) -> bool {
+    if units_are_blank(ev.blocked) {
         return false;
     }
     if is_passive_observation(ev) {
         return false;
     }
-    let cat = classify_blocked(&ev.blocked);
+    let cat = classify_blocked(ev.blocked);
     cat == CAT_PROTECTED || cat == CAT_OTHER || ev.managed || ev.sleeping
 }
 
@@ -335,7 +354,7 @@ fn counts_as_blocked(ev: &Ev) -> bool {
 // Observation durations and discovery cadence
 // ---------------------------------------------------------------------------
 
-fn observation_seconds(configured: i32, kind: &str) -> i32 {
+fn observation_seconds(configured: i32, kind: &[u16]) -> i32 {
     let mut configured = configured;
     if configured <= 0 {
         configured = STANDARD_OBSERVATION;
@@ -354,14 +373,14 @@ fn observation_seconds(configured: i32, kind: &str) -> i32 {
 
 fn candidate_observation_seconds(
     configured: i32,
-    kind: &str,
-    ev: &Ev,
+    kind: &[u16],
+    ev: &Ev<'_>,
     now_ticks: i64,
     now_kind: u8,
 ) -> i32 {
     let usual = observation_seconds(configured, kind);
     if configured != STANDARD_OBSERVATION
-        || !ordinal_eq(kind, &ev.kind)
+        || !ordinal_eq_units(kind, ev.kind)
         || !has_recent_proven_benefit(ev, now_ticks, now_kind)
     {
         return usual;
@@ -393,7 +412,7 @@ fn candidate_observation_seconds(
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_observation_seconds(configured: i32, kind: *const u16) -> i32 {
     match text(kind) {
-        Some(k) => observation_seconds(configured, &k),
+        Some(k) => observation_seconds(configured, k),
         None => -1,
     }
 }
@@ -414,7 +433,7 @@ pub unsafe extern "C" fn spanky_ai_candidate_observation_seconds(
         Some(ev) => ev,
         None => return -1,
     };
-    candidate_observation_seconds(configured, &k, &ev, now_ticks, now_kind)
+    candidate_observation_seconds(configured, k, &ev, now_ticks, now_kind)
 }
 
 #[no_mangle]
@@ -426,8 +445,8 @@ pub unsafe extern "C" fn spanky_ai_discovery_interval_ticks(
         Some(k) => k,
         None => return -1,
     };
-    let service = is_service(&k);
-    let task = is_task(&k);
+    let service = is_service(k);
+    let task = is_task(k);
     if last_scan_ms < 0.0 || last_scan_ms >= 50.0 || !last_scan_ms.is_finite() {
         return if service {
             120 * TPS
@@ -502,16 +521,16 @@ pub unsafe extern "C" fn spanky_ai_window_status(
         return 7;
     }
     if decision_allowed == 0 {
-        if reason == "another experiment active" {
+        if eq_units_str(reason, "another experiment active") {
             return 8;
         }
-        if reason == "stale decision context"
-            || reason == "invalid decision metadata"
-            || reason == "invalid system telemetry"
+        if eq_units_str(reason, "stale decision context")
+            || eq_units_str(reason, "invalid decision metadata")
+            || eq_units_str(reason, "invalid system telemetry")
         {
             return 9;
         }
-        if reason == "current AI self telemetry unavailable" {
+        if eq_units_str(reason, "current AI self telemetry unavailable") {
             return 10;
         }
         return 11;
@@ -600,6 +619,127 @@ pub unsafe extern "C" fn spanky_ai_next_quiet_epoch_start(
     2
 }
 
+/// Combines the four-slot quiet append and epoch decisions; callers must provide readable arrays and writable, aligned outputs.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_ai_quiet_sample_and_next_epoch(
+    prev_present: u8,
+    prev_ticks: i64,
+    prev_kind: u8,
+    ticks: *const i64,
+    kinds: *const u8,
+    loads: *const f64,
+    count: u32,
+    comparable: u8,
+    now_ticks: i64,
+    now_kind: u8,
+    new_load: f64,
+    out_action: *mut i32,
+    out_epoch_present: *mut u8,
+    out_epoch_ticks: *mut i64,
+    out_epoch_kind: *mut u8,
+) -> i32 {
+    if out_action.is_null()
+        || out_epoch_present.is_null()
+        || out_epoch_ticks.is_null()
+        || out_epoch_kind.is_null()
+        || !out_action.is_aligned()
+        || !out_epoch_present.is_aligned()
+        || !out_epoch_ticks.is_aligned()
+        || !out_epoch_kind.is_aligned()
+        || count > 4
+        || (count > 0
+            && (ticks.is_null()
+                || kinds.is_null()
+                || loads.is_null()
+                || !ticks.is_aligned()
+                || !kinds.is_aligned()
+                || !loads.is_aligned()))
+    {
+        return -1;
+    }
+
+    // SAFETY: All output pointers were checked for non-null and alignment.
+    unsafe {
+        out_action.write(-1);
+        out_epoch_present.write(0);
+        out_epoch_ticks.write(0);
+        out_epoch_kind.write(0);
+    }
+
+    let action = crate::ai_decision::spanky_ai_quiet_append_decision(
+        ticks, kinds, loads, count, comparable, now_ticks, now_kind, new_load,
+    );
+    if !(0..=3).contains(&action) {
+        return -1;
+    }
+    // SAFETY: The output pointer was checked for non-null and alignment.
+    unsafe { out_action.write(action) };
+    if action == 0 {
+        return 0;
+    }
+
+    let epoch = if action == 1 {
+        spanky_ai_next_quiet_epoch_start(
+            prev_present,
+            prev_ticks,
+            prev_kind,
+            ticks,
+            kinds,
+            loads,
+            count,
+            comparable,
+            now_ticks,
+            now_kind,
+            out_epoch_ticks,
+            out_epoch_kind,
+        )
+    } else {
+        let mut next_ticks = [0i64; 4];
+        let mut next_kinds = [0u8; 4];
+        let mut next_loads = [0.0f64; 4];
+        let (start, next_count) = if action == 3 {
+            (0, 1)
+        } else if count == 4 {
+            (1, 4)
+        } else {
+            (0, count + 1)
+        };
+        if action == 2 {
+            // SAFETY: count is at most four and all non-empty input arrays were checked for non-null.
+            for i in start..count {
+                let target = (i - start) as usize;
+                next_ticks[target] = *ticks.add(i as usize);
+                next_kinds[target] = *kinds.add(i as usize);
+                next_loads[target] = *loads.add(i as usize);
+            }
+        }
+        let last = (next_count - 1) as usize;
+        next_ticks[last] = now_ticks;
+        next_kinds[last] = now_kind;
+        next_loads[last] = new_load;
+        spanky_ai_next_quiet_epoch_start(
+            prev_present,
+            prev_ticks,
+            prev_kind,
+            next_ticks.as_ptr(),
+            next_kinds.as_ptr(),
+            next_loads.as_ptr(),
+            next_count,
+            comparable,
+            now_ticks,
+            now_kind,
+            out_epoch_ticks,
+            out_epoch_kind,
+        )
+    };
+    if epoch < 0 {
+        return -1;
+    }
+    // SAFETY: The output pointer was checked for non-null and alignment.
+    unsafe { out_epoch_present.write(u8::from(epoch != 0)) };
+    0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_candidate_observation_start(
     now_ticks: i64,
@@ -641,7 +781,7 @@ pub unsafe extern "C" fn spanky_ai_candidate_observation_start(
     {
         return emit(prev_ticks, prev_kind);
     }
-    let required = candidate_observation_seconds(configured, &k, &ev, now_ticks, now_kind);
+    let required = candidate_observation_seconds(configured, k, &ev, now_ticks, now_kind);
     if configured != STANDARD_OBSERVATION || required <= 30 {
         return emit(now_ticks, now_kind);
     }
@@ -703,25 +843,26 @@ fn fill_rotation(order: &mut [i32], cursor: i32) {
 
 fn rank_unproven_after_failed_trials(
     order: &mut [i32],
+    failures: &mut [u8],
     first_unproven: usize,
-    ids: &[String],
-    evs: &[Option<Ev>],
-    kind: &str,
+    ids: &[&[u16]],
+    evs: &[Option<Ev<'_>>],
+    kind: &[u16],
 ) {
     let count = order.len();
     if count - first_unproven < 2 {
         return;
     }
-    let mut failures = vec![0u8; count];
+    failures.fill(0);
     for offset in first_unproven..count {
         let idx = order[offset] as usize;
-        let id = &ids[idx];
-        if !is_cs_whitespace_str(id) {
+        let id = ids[idx];
+        if !units_are_blank(id) {
             if let Some(ev) = &evs[idx] {
                 if !ev.managed
                     && !ev.sleeping
-                    && ordinal_eq(&ev.kind, kind)
-                    && ordinal_eq(&ev.id, id)
+                    && ordinal_eq_units(ev.kind, kind)
+                    && ordinal_eq_units(ev.id, id)
                 {
                     failures[offset] = ev.failed.clamp(0, 3) as u8;
                 }
@@ -775,46 +916,74 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
     }
     let id_ptrs = std::slice::from_raw_parts(ids, n);
     let ev_ptrs = std::slice::from_raw_parts(evidence, n);
-    let mut id_strings = Vec::with_capacity(n);
-    for &p in id_ptrs {
-        match text(p) {
-            Some(s) => id_strings.push(s),
+    let mut id_stack = [&[][..]; ORDER_STACK_ITEMS];
+    let mut id_heap = Vec::new();
+    let id_units: &mut [&[u16]] = if n <= ORDER_STACK_ITEMS {
+        &mut id_stack[..n]
+    } else {
+        id_heap.reserve_exact(n);
+        &mut id_heap
+    };
+    for (slot, &p) in id_units.iter_mut().zip(id_ptrs) {
+        *slot = match text(p) {
+            Some(s) => s,
             None => return -1,
-        }
+        };
     }
-    let mut evs: Vec<Option<Ev>> = Vec::with_capacity(n);
-    for p in ev_ptrs {
-        if p.present == 0 {
-            evs.push(None);
+    let mut ev_stack: [Option<Ev<'_>>; ORDER_STACK_ITEMS] = std::array::from_fn(|_| None);
+    let mut ev_heap = Vec::new();
+    let evs: &mut [Option<Ev<'_>>] = if n <= ORDER_STACK_ITEMS {
+        &mut ev_stack[..n]
+    } else {
+        ev_heap.reserve_exact(n);
+        &mut ev_heap
+    };
+    for (slot, p) in evs.iter_mut().zip(ev_ptrs) {
+        *slot = if p.present == 0 {
+            None
         } else {
             match read_ev(p) {
-                Some(ev) => evs.push(Some(ev)),
+                Some(ev) => Some(ev),
                 None => return -1,
             }
-        }
+        };
     }
-    let mut order = vec![0i32; n];
-    fill_rotation(&mut order, rotation_cursor);
-    let service_kind = is_service(&k);
-    if (!service_kind && !is_task(&k)) || now_kind != KIND_UTC {
-        out.copy_from_slice(&order);
+    let mut order_stack = [0i32; ORDER_STACK_ITEMS];
+    let mut order_heap = Vec::new();
+    let order: &mut [i32] = if n <= ORDER_STACK_ITEMS {
+        &mut order_stack[..n]
+    } else {
+        order_heap.resize(n, 0);
+        &mut order_heap
+    };
+    fill_rotation(order, rotation_cursor);
+    let service_kind = is_service(k);
+    if (!service_kind && !is_task(k)) || now_kind != KIND_UTC {
+        out.copy_from_slice(order);
         return 0;
     }
-    let mut approved = vec![false; n];
+    let mut approved_stack = [false; ORDER_STACK_ITEMS];
+    let mut approved_heap = Vec::new();
+    let approved: &mut [bool] = if n <= ORDER_STACK_ITEMS {
+        &mut approved_stack[..n]
+    } else {
+        approved_heap.resize(n, false);
+        &mut approved_heap
+    };
     let mut first_approved: i32 = -1;
     let mut approved_count = 0u32;
     let mut strongest_cpu = 0.0f64;
     let mut has_failed = false;
     for i in 0..n {
-        let id = &id_strings[i];
-        if is_cs_whitespace_str(id) {
+        let id = id_units[i];
+        if units_are_blank(id) {
             continue;
         }
         let ev = match &evs[i] {
             Some(ev) => ev,
             None => continue,
         };
-        if !ordinal_eq(&ev.kind, &k) || !ordinal_eq(&ev.id, id) {
+        if !ordinal_eq_units(ev.kind, k) || !ordinal_eq_units(ev.id, id) {
             continue;
         }
         if !ev.managed && !ev.sleeping && ev.failed > 0 {
@@ -832,13 +1001,21 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
     }
     let mut finish = |order: &mut [i32], first_unproven: usize| {
         if has_failed {
-            rank_unproven_after_failed_trials(order, first_unproven, &id_strings, &evs, &k);
+            let mut failures_stack = [0u8; ORDER_STACK_ITEMS];
+            let mut failures_heap = Vec::new();
+            let failures: &mut [u8] = if n <= ORDER_STACK_ITEMS {
+                &mut failures_stack[..n]
+            } else {
+                failures_heap.resize(n, 0);
+                &mut failures_heap
+            };
+            rank_unproven_after_failed_trials(order, failures, first_unproven, id_units, evs, k);
         }
         out.copy_from_slice(order);
         0
     };
     if first_approved < 0 {
-        return finish(&mut order, 0);
+        return finish(order, 0);
     }
     if approved_count == 1 {
         let origin = order[0];
@@ -850,7 +1027,7 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
         if single_offset > 0 {
             order.swap(0, single_offset);
         }
-        return finish(&mut order, 1);
+        return finish(order, 1);
     }
     let mut preferred_offset: i32 = -1;
     let mut best_benefit = 0.0f64;
@@ -890,7 +1067,7 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
     if preferred_offset > 0 {
         order.swap(0, preferred_offset as usize);
     }
-    finish(&mut order, 1)
+    finish(order, 1)
 }
 
 // ---------------------------------------------------------------------------
@@ -974,7 +1151,7 @@ pub unsafe extern "C" fn spanky_ai_should_defer_for_cooldown(
         None => return -1,
     };
     let defer = !ev.managed
-        && is_cs_whitespace_str(&ev.pending)
+        && units_are_blank(ev.pending)
         && now_kind == KIND_UTC
         && matches!(ev.cooldown, Some((until, KIND_UTC)) if until > now_ticks);
     i32::from(defer)
@@ -992,8 +1169,8 @@ pub unsafe extern "C" fn spanky_ai_is_measured_no_benefit(
     };
     let no_benefit = ready != 0
         && accepted == 0
-        && (exact_prefix(&r, "No repeatable background-load benefit")
-            || exact_prefix(&r, "Candidate did not beat restored reference"));
+        && (exact_prefix(r, "No repeatable background-load benefit")
+            || exact_prefix(r, "Candidate did not beat restored reference"));
     i32::from(no_benefit)
 }
 
@@ -1052,7 +1229,7 @@ pub unsafe extern "C" fn spanky_ai_after_restore_evidence(
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_blocked_classify(reason: *const u16) -> i32 {
     match text(reason) {
-        Some(r) => classify_blocked(&r),
+        Some(r) => classify_blocked(r),
         None => -1,
     }
 }
@@ -1060,7 +1237,7 @@ pub unsafe extern "C" fn spanky_ai_blocked_classify(reason: *const u16) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_requires_manual_recovery(reason: *const u16) -> i32 {
     match text(reason) {
-        Some(r) => i32::from(requires_manual_recovery(&r)),
+        Some(r) => i32::from(requires_manual_recovery(r)),
         None => -1,
     }
 }
@@ -1126,7 +1303,7 @@ pub unsafe extern "C" fn spanky_ai_blocked_count(
             }
             continue;
         }
-        match classify_blocked(&ev.blocked) {
+        match classify_blocked(ev.blocked) {
             CAT_PROTECTED => protected += 1,
             CAT_UNAVAILABLE => unavailable += 1,
             CAT_UNREADABLE => unreadable += 1,
@@ -1689,7 +1866,7 @@ fn dangerous_after_applying(
     cpu: f64,
     used_ram: f64,
     free_ram: f64,
-    state: &str,
+    state: &[u16],
     disk_busy_present: u8,
     disk_busy: f64,
     disk_latency_present: u8,
@@ -1706,7 +1883,7 @@ fn dangerous_after_applying(
     if !smoothness_fresh(updated_ticks, updated_kind, now_ticks, now_kind, 90 * TPS) {
         return true;
     }
-    if state != "Normal" && state != "Gaming" {
+    if !eq_units_str(state, "Normal") && !eq_units_str(state, "Gaming") {
         return true;
     }
     if !cpu.is_finite() || !(0.0..75.0).contains(&cpu) {
@@ -1786,7 +1963,7 @@ pub unsafe extern "C" fn spanky_ai_dangerous_after_applying(
         cpu,
         used_ram,
         free_ram,
-        &s,
+        s,
         disk_busy_present,
         disk_busy,
         disk_latency_present,
@@ -1835,7 +2012,7 @@ pub unsafe extern "C" fn spanky_ai_fresh_available_mib(
         None => return -1,
     };
     let null = || 0;
-    if present == 0 || s != "Normal" || game_active != 0 {
+    if present == 0 || !eq_units_str(s, "Normal") || game_active != 0 {
         return null();
     }
     if dangerous_after_applying(
@@ -1845,7 +2022,7 @@ pub unsafe extern "C" fn spanky_ai_fresh_available_mib(
         cpu,
         used_ram,
         free_ram,
-        &s,
+        s,
         disk_busy_present,
         disk_busy,
         disk_latency_present,
@@ -1952,22 +2129,34 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
         Some(p) => p,
         None => return -1,
     };
-    let emit_target = |kind: Option<&str>, id: Option<&str>| -> i32 {
+    let emit_target = |kind: Option<&str>, id: Option<&[u16]>| -> i32 {
         match (kind, id) {
             (Some(k), Some(i)) => {
-                let target = format!("{k} {i}");
-                if !previous.is_empty() && previous == target {
+                let target_len = k.encode_utf16().count() + 1 + i.len();
+                let same = !previous.is_empty()
+                    && k.encode_utf16()
+                        .chain(std::iter::once(u16::from(b' ')))
+                        .chain(i.iter().copied())
+                        .eq(previous.iter().copied());
+                if same {
                     *out_target_reuse = 1;
                     *out_target_len = 0;
                     return 0;
                 }
-                let units: Vec<u16> = target.encode_utf16().collect();
-                if units.len() > target_cap as usize || out_target.is_null() {
+                if target_len > target_cap as usize || out_target.is_null() {
                     return -1;
                 }
-                std::ptr::copy_nonoverlapping(units.as_ptr(), out_target, units.len());
+                let kind_len = k.encode_utf16().count();
+                // Move the borrowed id before writing the prefix so overlapping output cannot corrupt it.
+                std::ptr::copy(i.as_ptr(), out_target.add(kind_len + 1), i.len());
+                let mut written = 0usize;
+                for unit in k.encode_utf16() {
+                    *out_target.add(written) = unit;
+                    written += 1;
+                }
+                *out_target.add(written) = u16::from(b' ');
                 *out_target_reuse = 0;
-                *out_target_len = units.len() as u32;
+                *out_target_len = target_len as u32;
                 0
             }
             _ => {
@@ -2013,14 +2202,14 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
     let mut latest_percent = 0.0f64;
     let mut latest_ram: Option<f64> = None;
     let mut latest_kind: Option<&str> = None;
-    let mut latest_id: Option<String> = None;
+    let mut latest_id: Option<&[u16]> = None;
     for p in std::slice::from_raw_parts(evidence, count as usize) {
         let ev = match read_ev(p) {
             Some(ev) => ev,
             None => return -1,
         };
-        let service = is_service(&ev.kind);
-        let task = is_task(&ev.kind);
+        let service = is_service(ev.kind);
+        let task = is_task(ev.kind);
         if include_counts != 0 {
             if ev.managed {
                 managed += 1;
@@ -2028,7 +2217,7 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
                     managed_services += 1;
                 } else if task {
                     managed_tasks += 1;
-                } else if ordinal_eq(&ev.kind, "driver") {
+                } else if ordinal_eq_units_str(ev.kind, "driver") {
                     managed_drivers += 1;
                 }
             }
@@ -2039,7 +2228,7 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
                 blocked += 1;
             }
         }
-        if (!service && !task) || is_cs_whitespace_str(&ev.id) {
+        if (!service && !task) || units_are_blank(ev.id) {
             continue;
         }
         let active_candidate = ev.managed && ev.sleeping && ev.perf_verified;
@@ -2063,7 +2252,7 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
             latest_abs = ev.benefit_abs;
             latest_percent = ev.benefit_percent;
             latest_kind = Some(if service { "service" } else { "task" });
-            latest_id = Some(ev.id.clone());
+            latest_id = Some(ev.id);
             latest_ram = if credible_ram(ev.ram) {
                 Some(round_digits(ev.ram.unwrap_or(0.0), 1))
             } else {
@@ -2103,32 +2292,32 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
     *out_managed_services = managed_services;
     *out_managed_tasks = managed_tasks;
     *out_managed_drivers = managed_drivers;
-    emit_target(latest_kind, latest_id.as_deref())
+    emit_target(latest_kind, latest_id)
 }
 
 // ---------------------------------------------------------------------------
 // Shared workload resolution
 // ---------------------------------------------------------------------------
 
-fn parse_workload_enum(s: &str) -> Option<i32> {
+fn parse_workload_enum(s: &[u16]) -> Option<i32> {
     if s.is_empty() {
         return None;
     }
     let mut result = 0i32;
-    for part in s.split(',') {
-        let p = cs_trim(part);
+    for part in s.split(|&unit| unit == u16::from(b',')) {
+        let p = trim_units(part);
         if p.is_empty() {
             return None;
         }
-        let named = if ordinal_eq(p, "Unknown") {
+        let named = if ordinal_eq_units_str(p, "Unknown") {
             Some(0)
-        } else if ordinal_eq(p, "Idle") {
+        } else if ordinal_eq_units_str(p, "Idle") {
             Some(1)
-        } else if ordinal_eq(p, "Background") {
+        } else if ordinal_eq_units_str(p, "Background") {
             Some(2)
-        } else if ordinal_eq(p, "Interactive") {
+        } else if ordinal_eq_units_str(p, "Interactive") {
             Some(3)
-        } else if ordinal_eq(p, "Game") {
+        } else if ordinal_eq_units_str(p, "Game") {
             Some(4)
         } else {
             None
@@ -2136,18 +2325,21 @@ fn parse_workload_enum(s: &str) -> Option<i32> {
         let value = match named {
             Some(v) => v,
             None => {
-                let bytes = p.as_bytes();
-                let (neg, digits) = match bytes.first() {
-                    Some(b'+') => (false, &bytes[1..]),
-                    Some(b'-') => (true, &bytes[1..]),
-                    _ => (false, bytes),
+                let (neg, digits) = match p.first().copied() {
+                    Some(unit) if unit == u16::from(b'+') => (false, &p[1..]),
+                    Some(unit) if unit == u16::from(b'-') => (true, &p[1..]),
+                    _ => (false, p),
                 };
-                if digits.is_empty() || !digits.iter().all(|b| b.is_ascii_digit()) {
+                if digits.is_empty()
+                    || !digits
+                        .iter()
+                        .all(|&unit| (u16::from(b'0')..=u16::from(b'9')).contains(&unit))
+                {
                     return None;
                 }
                 let mut acc: i64 = 0;
-                for &b in digits {
-                    acc = acc * 10 + (b - b'0') as i64;
+                for &unit in digits {
+                    acc = acc * 10 + i64::from(unit - u16::from(b'0'));
                     if acc > 2_147_483_648 {
                         return None;
                     }
@@ -2214,7 +2406,7 @@ pub unsafe extern "C" fn spanky_ai_workload_resolve(
             *out_workload = 4;
             return 0;
         }
-        if let Some(parsed) = parse_workload_enum(&wl) {
+        if let Some(parsed) = parse_workload_enum(wl) {
             if parsed != 0 {
                 *out_workload = parsed;
                 return 0;
@@ -2225,7 +2417,7 @@ pub unsafe extern "C" fn spanky_ai_workload_resolve(
             && status_real_idle == 0
             && foreground_pid > 0
             && foreground_hwnd != 0
-            && !is_cs_whitespace_str(&fg)
+            && !units_are_blank(fg)
             && valid_cpu_load(top_cpu_percent)
             && smoothness_fresh(
                 cpu_observed_ticks,

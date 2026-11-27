@@ -26,6 +26,125 @@ pub fn fold_unit(u: u16) -> u16 {
     }
 }
 
+pub fn ordinal_contains_units(value: &[u16], needle: &str) -> bool {
+    const STACK_NEEDLE_UNITS: usize = 64;
+    let length: usize = needle.chars().map(char::len_utf16).sum();
+    if length == 0 {
+        return true;
+    }
+    if value.len() < length {
+        return false;
+    }
+    if needle.is_ascii() {
+        let expected = needle.as_bytes();
+        if length <= STACK_NEEDLE_UNITS {
+            let mut folded = [0u8; STACK_NEEDLE_UNITS];
+            for (slot, &unit) in folded[..length].iter_mut().zip(expected) {
+                *slot = unit.to_ascii_uppercase();
+            }
+            return value.windows(length).any(|window| {
+                window
+                    .iter()
+                    .copied()
+                    .zip(folded[..length].iter().copied())
+                    .all(|(unit, expected)| fold_unit(unit) == u16::from(expected))
+            });
+        }
+        return value.windows(length).any(|window| {
+            window
+                .iter()
+                .copied()
+                .zip(expected.iter().copied())
+                .all(|(unit, expected)| fold_unit(unit) == u16::from(expected.to_ascii_uppercase()))
+        });
+    }
+    if length <= STACK_NEEDLE_UNITS {
+        let mut folded = [0u16; STACK_NEEDLE_UNITS];
+        for (slot, unit) in folded[..length].iter_mut().zip(needle.encode_utf16()) {
+            *slot = fold_unit(unit);
+        }
+        return value.windows(length).any(|window| {
+            window
+                .iter()
+                .copied()
+                .map(fold_unit)
+                .eq(folded[..length].iter().copied())
+        });
+    }
+    value.windows(length).any(|window| {
+        window
+            .iter()
+            .copied()
+            .map(fold_unit)
+            .eq(needle.encode_utf16().map(fold_unit))
+    })
+}
+
+pub fn copy_units(value: &[u16]) -> Option<Vec<u16>> {
+    let mut result = Vec::new();
+    result.try_reserve_exact(value.len()).ok()?;
+    result.extend_from_slice(value);
+    Some(result)
+}
+
+/// Borrows validated UTF-16 units without copying.
+///
+/// # Safety
+/// `pointer` must reference `length` initialized `u16` values and remain valid
+/// for the returned borrow; `length` must not exceed `max_units`.
+pub unsafe fn borrow_utf16_units<'a>(
+    pointer: *const u16,
+    length: u32,
+    max_units: usize,
+) -> Option<&'a [u16]> {
+    let length = length as usize;
+    if length > max_units {
+        return None;
+    }
+    if length == 0 {
+        return Some(&[]);
+    }
+    if pointer.is_null() || !pointer.is_aligned() {
+        return None;
+    }
+    Some(std::slice::from_raw_parts(pointer, length))
+}
+
+/// Borrows a NUL-terminated UTF-16 string after validating its contents.
+///
+/// # Safety
+/// `pointer` must reference a readable NUL-terminated buffer containing at most
+/// `max_units` units before the terminator.
+pub unsafe fn borrow_utf16_capped<'a>(pointer: *const u16, max_units: usize) -> Option<&'a [u16]> {
+    if pointer.is_null() || !pointer.is_aligned() {
+        return None;
+    }
+    let mut length = 0usize;
+    let mut pending_high = None;
+    while length < max_units {
+        let unit = *pointer.add(length);
+        if unit == 0 {
+            return if pending_high.is_some() {
+                None
+            } else {
+                Some(std::slice::from_raw_parts(pointer, length))
+            };
+        }
+        if pending_high.is_some() {
+            if !(0xdc00..=0xdfff).contains(&unit) {
+                return None;
+            }
+            pending_high = None;
+        } else if (0xdc00..=0xdfff).contains(&unit) {
+            return None;
+        } else if (0xd800..=0xdbff).contains(&unit) {
+            pending_high = Some(unit);
+        }
+        length += 1;
+    }
+    None
+}
+
 pub fn is_letter_or_digit(u: u16) -> bool {
     LETTER_DIGIT
         .binary_search_by(|&(lo, hi)| {
@@ -48,14 +167,6 @@ fn units(s: &str) -> impl Iterator<Item = u16> + '_ {
     })
 }
 
-fn folded_units(s: &str) -> Vec<u16> {
-    units(s).map(fold_unit).collect()
-}
-
-pub fn cs_trim(s: &str) -> &str {
-    s.trim_matches(is_cs_whitespace)
-}
-
 pub fn is_cs_whitespace_str(s: &str) -> bool {
     s.chars().all(is_cs_whitespace)
 }
@@ -65,10 +176,15 @@ pub fn is_cs_whitespace_str(s: &str) -> bool {
 /// point as the `char` the managed test is given, so a surrogate half is not
 /// whitespace here either, and an empty text is blank - as `all` is vacuously
 /// true and `IsNullOrWhiteSpace("")` is.
+pub fn is_cs_whitespace_unit(unit: u16) -> bool {
+    if unit < 0x80 {
+        return matches!(unit, 0x09..=0x0d | 0x20);
+    }
+    char::from_u32(u32::from(unit)).is_some_and(is_cs_whitespace)
+}
+
 pub fn units_are_blank(units: &[u16]) -> bool {
-    units
-        .iter()
-        .all(|&unit| char::from_u32(u32::from(unit)).is_some_and(is_cs_whitespace))
+    units.iter().copied().all(is_cs_whitespace_unit)
 }
 
 /// string.Equals(a, b, StringComparison.OrdinalIgnoreCase).
@@ -87,45 +203,28 @@ pub fn ordinal_eq(a: &str, b: &str) -> bool {
     }
 }
 
-/// string.StartsWith(prefix, StringComparison.OrdinalIgnoreCase).
-pub fn ordinal_starts_with(s: &str, prefix: &str) -> bool {
-    let mut ip = units(prefix);
-    let mut is = units(s);
-    loop {
-        match ip.next() {
-            None => return true,
-            Some(p) => match is.next() {
-                Some(c) if fold_unit(c) == fold_unit(p) => {}
-                _ => return false,
-            },
-        }
-    }
+pub fn ordinal_eq_units(a: &[u16], b: &[u16]) -> bool {
+    a.iter()
+        .copied()
+        .map(fold_unit)
+        .eq(b.iter().copied().map(fold_unit))
 }
 
-/// string.Contains(needle, StringComparison.OrdinalIgnoreCase).
-pub fn ordinal_contains(s: &str, needle: &str) -> bool {
-    let n = folded_units(needle);
-    if n.is_empty() {
-        return true;
+pub fn ordinal_eq_units_str(a: &[u16], b: &str) -> bool {
+    if b.is_ascii() {
+        return a.len() == b.len()
+            && a.iter()
+                .copied()
+                .zip(b.as_bytes().iter().copied())
+                .all(|(unit, expected)| {
+                    fold_unit(unit) == u16::from(expected.to_ascii_uppercase())
+                });
     }
-    let h = folded_units(s);
-    h.windows(n.len()).any(|w| w == n.as_slice())
+    a.iter().copied().map(fold_unit).eq(units(b).map(fold_unit))
 }
 
-/// Reads a NUL-terminated UTF-16 string of at most `cap` units. Returns None
-/// for a null pointer, an over-long/unterminated buffer, or invalid UTF-16.
-pub unsafe fn read_utf16_capped(ptr: *const u16, cap: usize) -> Option<String> {
-    if ptr.is_null() {
-        return None;
-    }
-    let mut len = 0usize;
-    while len < cap && *ptr.add(len) != 0 {
-        len += 1;
-    }
-    if len == cap {
-        return None;
-    }
-    String::from_utf16(std::slice::from_raw_parts(ptr, len)).ok()
+pub fn eq_units_str(a: &[u16], b: &str) -> bool {
+    a.iter().copied().eq(b.encode_utf16())
 }
 
 /// .NET Math.Round(value, digits) with MidpointRounding.ToEven. Scaling can

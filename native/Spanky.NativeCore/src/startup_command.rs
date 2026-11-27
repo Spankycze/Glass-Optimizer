@@ -26,6 +26,7 @@ use windows::core::PCWSTR;
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 
 const QUOTE: u16 = 0x0022;
+const PERCENT: u16 = 0x0025;
 const EXECUTABLE_SUFFIX: &str = ".exe";
 const SUFFIX_WIDTH: usize = 4;
 /// The stack buffer `ExpandEnvironmentVariablesCore` starts its growth loop on.
@@ -47,20 +48,29 @@ pub fn executable_candidate(command: &[u16]) -> Option<Option<String>> {
     if trimmed.is_empty() {
         return Some(None);
     }
-    let expanded = expand_variables(trimmed)?;
-    if !characters_are_provable(&expanded) {
+    if trimmed.len() < EXPANSION_LIMIT && !trimmed.contains(&PERCENT) {
+        parse_candidate(trimmed)
+    } else {
+        let expanded = expand_variables(trimmed)?;
+        parse_candidate(&expanded)
+    }
+}
+
+fn parse_candidate(expanded: &[u16]) -> Option<Option<String>> {
+    if !characters_are_provable(expanded) {
         return None;
     }
-    let found = match quoted_branch(&expanded) {
+    let found = match quoted_branch(expanded) {
         Some(decision) => decision,
-        None => unquoted_branch(&expanded),
+        None => unquoted_branch(expanded),
     };
     Some(found.map(String::from_utf16_lossy))
 }
 
 /// `Environment.ExpandEnvironmentVariables`, as the units it hands back.
 fn expand_variables(source: &[u16]) -> Option<Vec<u16>> {
-    let mut wanted: Vec<u16> = source.to_vec();
+    let mut wanted = Vec::with_capacity(source.len() + 1);
+    wanted.extend_from_slice(source);
     wanted.push(0);
     let mut capacity = INITIAL_CAPACITY;
     loop {

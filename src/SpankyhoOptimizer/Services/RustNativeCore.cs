@@ -18,12 +18,14 @@ public static partial class RustNativeCore
 {
     private const uint RuntimePolicyAbi = 0x000D1900;
     private const uint FirewallAbi = 0x000D6800;
+    private const uint TcpGlobalAbi = 0x000D6D00;
     private const uint ServiceStatusBatchAbi = 0x000D6900;
     private const uint ShellHandlerRowsAbi = 0x000D6A00;
     private const uint AutoServiceRowsAbi = 0x000D6B00;
     private const uint ServiceCatalogAbi = 0x000D6700;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
+    private static uint? _version;
     private static readonly SearchValues<char> SystemIdentitySeparators = SearchValues.Create("\0\r\n\t");
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -256,6 +258,13 @@ public static partial class RustNativeCore
         byte comparable, long newTicks, byte newKind, double newLoad);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_ai_quiet_sample_and_next_epoch(
+        byte prevPresent, long prevTicks, byte prevKind,
+        [In] long[] ticks, [In] byte[] kinds, [In] double[] loads, uint count,
+        byte comparable, long nowTicks, byte nowKind, double newLoad,
+        out int action, out byte epochPresent, out long epochTicks, out byte epochKind);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_published_eligible(
         int workload, int confidence, byte realIdle, byte gameActive,
         double loadPercent, double selfPressure);
@@ -320,6 +329,9 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_flush_dns_cache();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_tcp_global_state(out int rss, out int autoTuning, out int ecn);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_get_firewall_state(out int activeProfiles, out uint enabledMask);
@@ -438,10 +450,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_classify_interrupt_device_utf8(
         string? deviceClass, string? friendlyName, nint buffer, nuint capacity);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-    private static extern nint spanky_parse_winget_upgrade_rows_utf8(
-        string text, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_read_bcd_hypervisor_off(string text);
@@ -1434,8 +1442,8 @@ public static partial class RustNativeCore
         long[] ticks, byte[] kinds, double[] loads, int count, out bool stable)
     {
         stable = false;
-        if (count is < 0 or > 4096 || ticks.Length != count ||
-            kinds.Length != count || loads.Length != count ||
+        if (count is < 0 or > 4096 || ticks.Length < count ||
+            kinds.Length < count || loads.Length < count ||
             !IsAvailable || Version < AiDecisionAbi)
             return false;
         try
@@ -1453,7 +1461,7 @@ public static partial class RustNativeCore
     internal static bool TryAiQuietWindowMedian(double[] loads, int count, out double median)
     {
         median = double.NaN;
-        if (count is < 0 or > 4096 || loads.Length != count ||
+        if (count is < 0 or > 4096 || loads.Length < count ||
             !IsAvailable || Version < AiDecisionAbi)
             return false;
         try
@@ -1473,8 +1481,8 @@ public static partial class RustNativeCore
         bool comparable, long newTicks, byte newKind, double newLoad, out int action)
     {
         action = 0;
-        if (count is < 0 or > 4096 || ticks.Length != count ||
-            kinds.Length != count || loads.Length != count ||
+        if (count is < 0 or > 4096 || ticks.Length < count ||
+            kinds.Length < count || loads.Length < count ||
             !IsAvailable || Version < AiDecisionAbi)
             return false;
         try
@@ -1484,6 +1492,37 @@ public static partial class RustNativeCore
                 newTicks, newKind, newLoad);
             if (result is < 0 or > 3) return false;
             action = result;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryAiQuietSampleAndNextEpoch(
+        DateTime? previousStartUtc, long[] ticks, byte[] kinds, double[] loads, int count,
+        bool comparable, long nowTicks, byte nowKind, double newLoad,
+        out int action, out DateTime? start)
+    {
+        const uint quietSampleAbi = 0x000D6E00;
+        action = 0;
+        start = null;
+        if (count is < 0 or > 4 || ticks.Length < count ||
+            kinds.Length < count || loads.Length < count ||
+            !IsAvailable || Version < quietSampleAbi)
+            return false;
+        EncodeDateTime(previousStartUtc, out long prevTicks, out byte prevKind);
+        try
+        {
+            int result = spanky_ai_quiet_sample_and_next_epoch(
+                (byte)(previousStartUtc.HasValue ? 1 : 0), prevTicks, prevKind,
+                ticks, kinds, loads, (uint)count, (byte)(comparable ? 1 : 0),
+                nowTicks, nowKind, newLoad, out int value, out byte present,
+                out long epochTicks, out byte epochKind);
+            if (result != 0 || value is < 0 or > 3 || present > 1) return false;
+            if (present != 0 && epochKind > 2) return false;
+            action = value;
+            start = present != 0 ? new DateTime(epochTicks, (DateTimeKind)epochKind) : null;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }
@@ -3368,7 +3407,8 @@ public static partial class RustNativeCore
         }
     }
 
-    public static uint Version => IsAvailable ? spanky_native_version() : 0;
+    // The loaded native module cannot change ABI during this process.
+    public static uint Version => IsAvailable ? _version ??= spanky_native_version() : 0;
 
     public static bool TryGetActivePowerScheme(out Guid guid)
     {
@@ -3497,6 +3537,23 @@ public static partial class RustNativeCore
         {
             code = spanky_flush_dns_cache();
             return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryGetTcpGlobalState(out int rss, out int autoTuning, out int ecn)
+    {
+        rss = -1;
+        autoTuning = -1;
+        ecn = -1;
+        if (!IsAvailable || Version < TcpGlobalAbi) return false;
+        try
+        {
+            int result = spanky_get_tcp_global_state(out rss, out autoTuning, out ecn);
+            return result == 0 && rss is >= 0 and <= 1 &&
+                   autoTuning is >= 0 and <= 4 && ecn is >= 0 and <= 1;
         }
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
@@ -3989,7 +4046,6 @@ public static partial class RustNativeCore
     private static int _powerLabelHint = 64;
     private static int _interruptPolicyLabelHint = 64;
     private static int _interruptDeviceGroupHint = 64;
-    private static int _wingetUpgradeRowsHint = 64 * 1024;
     private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
     private static int _netAdapterCimHint = 4 * 1024;
@@ -5357,6 +5413,8 @@ public static partial class RustNativeCore
         catch (OverflowException) { return null; }
     }
 
+    internal const int ActivityProcessSnapshotTopCount = 30;
+
     internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes)>? TryGetTopWorkingSetSnapshot()
     {
         if (!IsAvailable) return null;
@@ -5367,16 +5425,39 @@ public static partial class RustNativeCore
                     ref _topWorkingSetSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
                 return null;
             {
-                var result = new List<(string, int, long)>();
-                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                string text = Encoding.UTF8.GetString(bytes);
+                if (text.Length == 0) return Array.Empty<(string, int, long)>();
+                if (text[^1] != '\n') return null;
+                var result = new List<(string, int, long)>(ActivityProcessSnapshotTopCount);
+                ReadOnlySpan<char> remaining = text.AsSpan();
+                while (!remaining.IsEmpty)
                 {
-                    string[] fields = line.TrimEnd('\r').Split('\t');
-                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        !int.TryParse(fields[1], out int id) || id <= 0 ||
-                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], out _))
+                    int newline = remaining.IndexOf('\n');
+                    if (newline < 0) return null;
+                    ReadOnlySpan<char> line = remaining[..newline];
+                    if (!line.IsEmpty && line[^1] == '\r') line = line[..^1];
+                    if (line.IsEmpty)
+                    {
+                        remaining = remaining[(newline + 1)..];
+                        continue;
+                    }
+                    int first = line.IndexOf('\t');
+                    if (first <= 0) return null;
+                    int second = line[(first + 1)..].IndexOf('\t');
+                    if (second < 0) return null;
+                    second += first + 1;
+                    int third = line[(second + 1)..].IndexOf('\t');
+                    if (third < 0) return null;
+                    third += second + 1;
+                    if (line[(third + 1)..].IndexOf('\t') >= 0 ||
+                        !int.TryParse(line[(first + 1)..second], NumberStyles.None, CultureInfo.InvariantCulture, out int id) || id <= 0 ||
+                        !long.TryParse(line[(second + 1)..third], NumberStyles.None, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(line[(third + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out _))
                         return null;
-                    result.Add((fields[0], id, workingSet));
+                    string name = line[..first].ToString();
+                    if (string.IsNullOrWhiteSpace(name)) return null;
+                    result.Add((name, id, workingSet));
+                    remaining = remaining[(newline + 1)..];
                 }
                 return result;
             }
@@ -6628,57 +6709,6 @@ public static partial class RustNativeCore
                     ref _interruptDeviceGroupHint, 256, out byte[] bytes))
                 return false;
             category = Encoding.UTF8.GetString(bytes);
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
-    // The upgrade table has no delimiters: its columns are the offsets of the
-    // header words, so the parse is index arithmetic over UTF-16 code units -
-    // the same units a managed string indexes, which is why the reader lives
-    // where the units can be kept. An empty answer is "this text holds no
-    // table", which the managed reader answers the same way; no answer at all is
-    // a string the managed reader slices around a lone surrogate in.
-    private const uint WingetUpgradeTableAbi = 0x000D3500;
-
-    internal static bool TryParseWingetUpgradeTable(
-        string? text, out IReadOnlyList<WingetUpgradeItem>? items)
-    {
-        items = null;
-        if (!IsAvailable || Version < WingetUpgradeTableAbi || (text?.Contains('\0') ?? false))
-            return false;
-        try
-        {
-            if (!TryReadUtf8Snapshot(
-                    (buffer, capacity) => spanky_parse_winget_upgrade_rows_utf8(
-                        text ?? string.Empty, buffer, capacity),
-                    ref _wingetUpgradeRowsHint, 4 * 1024 * 1024, out byte[] bytes))
-                return false;
-            string payload = Encoding.UTF8.GetString(bytes);
-            if (payload.Length == 0)
-            {
-                items = Array.Empty<WingetUpgradeItem>();
-                return true;
-            }
-            if (!payload.EndsWith('\n')) return false;
-            var rows = new List<WingetUpgradeItem>();
-            foreach (string line in payload.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                string[] cells = line.Split('\t');
-                if (cells.Length != 5) return false;
-                string? name = DecodeCell(cells[0]);
-                string? id = DecodeCell(cells[1]);
-                string? installed = DecodeCell(cells[2]);
-                string? available = DecodeCell(cells[3]);
-                string? source = DecodeCell(cells[4]);
-                if (name is null || id is null || installed is null ||
-                    available is null || source is null)
-                    return false;
-                rows.Add(new WingetUpgradeItem(name, id, installed, available, source));
-            }
-            items = rows;
             return true;
         }
         catch (EntryPointNotFoundException) { return false; }

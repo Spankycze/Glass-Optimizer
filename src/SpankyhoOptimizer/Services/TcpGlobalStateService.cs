@@ -13,6 +13,7 @@ public static class TcpGlobalStateService
     private static Dictionary<string, string>? _values;
     private static DateTime _snapshotAt;
     private static Task<string>? _snapshotFlight;
+    private static Task? _nativeValuesFlight;
     private static int _generation;
     private const string PersistentKey = "tcp-global-state-v1";
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(45);
@@ -94,7 +95,7 @@ public static class TcpGlobalStateService
             Dictionary<string, string> parsed = ParseSnapshot(persisted);
             lock (Sync)
             {
-                _snapshot = persisted;
+                _snapshot = null;
                 _values = parsed;
                 _snapshotAt = DateTime.UtcNow - persistedAge;
                 if (persistedAge >= Ttl)
@@ -104,7 +105,58 @@ public static class TcpGlobalStateService
             return parsed.TryGetValue(normalized, out string? persistedValue) ? persistedValue : null;
         }
 
+        Task flight;
+        lock (Sync)
+        {
+            if (_values != null && DateTime.UtcNow - _snapshotAt < Ttl)
+                return _values.TryGetValue(normalized, out string? fresh) ? fresh : null;
+            int generation = _generation;
+            _nativeValuesFlight ??= LoadNativeValuesAsync(generation);
+            flight = _nativeValuesFlight;
+        }
+        await flight.WaitAsync(token).ConfigureAwait(false);
+        lock (Sync)
+        {
+            if (_values != null && _values.TryGetValue(normalized, out string? value))
+                return value;
+        }
         return await GetValueAsync(key, token).ConfigureAwait(false);
+    }
+
+    private static async Task LoadNativeValuesAsync(int generation)
+    {
+        await Task.Yield();
+        try
+        {
+            if (!RustNativeCore.TryGetTcpGlobalState(out int rss, out int autoTuning, out int ecn))
+            {
+                await GetSnapshotAsync(CancellationToken.None).ConfigureAwait(false);
+                return;
+            }
+            string snapshot =
+                $"Receive-Side Scaling State          : {(rss == 1 ? "enabled" : "disabled")}\n" +
+                $"Receive Window Auto-Tuning Level    : {AutoTuningName(autoTuning)}\n" +
+                $"ECN Capability                      : {(ecn == 1 ? "enabled" : "disabled")}\n";
+            Dictionary<string, string> values = ParseSnapshot(snapshot);
+            lock (Sync)
+            {
+                if (generation == _generation)
+                {
+                    _snapshot = null;
+                    _values = values;
+                    _snapshotAt = DateTime.UtcNow;
+                    PersistentHardwareCacheService.WriteMachineStable(PersistentKey, snapshot);
+                }
+            }
+        }
+        finally
+        {
+            lock (Sync)
+            {
+                if (generation == _generation)
+                    _nativeValuesFlight = null;
+            }
+        }
     }
 
     private static string? GetParsedValue(string snapshot, string key)
@@ -120,14 +172,11 @@ public static class TcpGlobalStateService
 
     private static void QueueBackgroundRefreshLocked()
     {
-        if (_snapshotFlight is { IsCompleted: false }) return;
+        if (_snapshotFlight is { IsCompleted: false } ||
+            _nativeValuesFlight is { IsCompleted: false }) return;
         int generation = _generation;
-        Task<string> created = Task.Run(async () =>
-        {
-            await Task.Yield();
-            return await LoadSnapshotAsync(generation).ConfigureAwait(false);
-        });
-        _snapshotFlight = created;
+        Task created = Task.Run(() => LoadNativeValuesAsync(generation));
+        _nativeValuesFlight = created;
         _ = created.ContinueWith(
             static t =>
             {
@@ -141,6 +190,16 @@ public static class TcpGlobalStateService
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
     }
+
+    private static string AutoTuningName(int value) => value switch
+    {
+        0 => "disabled",
+        1 => "highlyrestricted",
+        2 => "restricted",
+        3 => "normal",
+        4 => "experimental",
+        _ => string.Empty
+    };
 
     private static Dictionary<string, string> ParseSnapshot(string snapshot)
     {
@@ -176,6 +235,7 @@ public static class TcpGlobalStateService
             _values = null;
             _snapshotAt = default;
             _snapshotFlight = null;
+            _nativeValuesFlight = null;
             PersistentHardwareCacheService.Remove(PersistentKey);
         }
     }

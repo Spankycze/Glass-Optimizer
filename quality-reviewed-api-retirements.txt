@@ -167,3 +167,70 @@ T|SpankyhoOptimizer.Services.AppUninstallResult|base=System.Object|if=System.IEq
 T|SpankyhoOptimizer.Services.AppUninstallService|base=System.Object|if=
 T|SpankyhoOptimizer.Services.DetectedDesktopApp|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.DetectedDesktopApp>
 # This is NOT the public API baseline. Future unrelated removals still fail the gate.
+# Winget Software Updater retired 2026-11-26 at the user's request. This covers
+# only that updater; Spankyho Optimizer updates and unrelated Winget consumers
+# (Spicetify, Oh My Posh, Shell Toolkit, client health checks) remain supported.
+C|SpankyhoOptimizer.Services.WingetStatus|.ctor|void|System.String,System.Int32,System.Boolean,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.WingetUpgradeItem|.ctor|void|System.String,System.String,System.String,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.PowerShellCenterService|UpdateAllWinGetPackagesAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.PowerShellCenterService|UpdateWinGetPackageAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SpankyExtensionService|WingetInstallAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SpankyExtensionService|WingetUpgradeAllAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SpankyExtensionService|WingetUpgradeListAsync|System.Threading.Tasks.Task<System.String>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetStatus|<Clone>$|SpankyhoOptimizer.Services.WingetStatus||Public, HideBySig
+M|SpankyhoOptimizer.Services.WingetStatus|Deconstruct|System.Void|out:System.String&,out:System.Int32&,out:System.Boolean&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.WingetStatus|Equals|System.Boolean|SpankyhoOptimizer.Services.WingetStatus|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.WingetStatus|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.WingetStatus|get_Available|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|get_Message|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|get_UpgradeCount|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|get_Version|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.WingetStatus|op_Equality|System.Boolean|SpankyhoOptimizer.Services.WingetStatus,SpankyhoOptimizer.Services.WingetStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.WingetStatus,SpankyhoOptimizer.Services.WingetStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|set_Available|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|set_Message|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|set_UpgradeCount|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|set_Version|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetStatus|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|GetStatusAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.WingetStatus>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|GetUpgradesAsync|System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.WingetUpgradeItem>>|System.Threading.CancellationToken,System.Boolean|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|InvalidateStatus|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|PinAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|TryGetDisplayUpgrades|System.Nullable<System.ValueTuple<System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.WingetUpgradeItem>,System.Boolean>>||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|UnpinAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|UpgradeAllAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpdateService|UpgradeAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|<Clone>$|SpankyhoOptimizer.Services.WingetUpgradeItem||Public, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|Equals|System.Boolean|SpankyhoOptimizer.Services.WingetUpgradeItem|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|get_AvailableVersion|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|get_Id|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|get_InstalledVersion|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|get_Source|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|op_Equality|System.Boolean|SpankyhoOptimizer.Services.WingetUpgradeItem,SpankyhoOptimizer.Services.WingetUpgradeItem|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.WingetUpgradeItem,SpankyhoOptimizer.Services.WingetUpgradeItem|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|set_AvailableVersion|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|set_Id|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|set_InstalledVersion|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|set_Source|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WingetUpgradeItem|ToString|System.String||Public, Virtual, HideBySig
+P|SpankyhoOptimizer.Services.WingetStatus|Available|System.Boolean|
+P|SpankyhoOptimizer.Services.WingetStatus|Message|System.String|
+P|SpankyhoOptimizer.Services.WingetStatus|UpgradeCount|System.Int32|
+P|SpankyhoOptimizer.Services.WingetStatus|Version|System.String|
+P|SpankyhoOptimizer.Services.WingetUpgradeItem|AvailableVersion|System.String|
+P|SpankyhoOptimizer.Services.WingetUpgradeItem|Id|System.String|
+P|SpankyhoOptimizer.Services.WingetUpgradeItem|InstalledVersion|System.String|
+P|SpankyhoOptimizer.Services.WingetUpgradeItem|Name|System.String|
+P|SpankyhoOptimizer.Services.WingetUpgradeItem|Source|System.String|
+T|SpankyhoOptimizer.Services.WingetStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.WingetStatus>
+T|SpankyhoOptimizer.Services.WingetUpdateService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.WingetUpgradeItem|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.WingetUpgradeItem>
+# Unused registry batch binary reader retired 2026-11-26 after repository-wide
+# reference checks found no production, test, CLI, XAML or reflection callers.
+M|SpankyhoOptimizer.Services.RegistryBatchScope|TryReadBinary|System.Boolean|Microsoft.Win32.RegistryHive,System.String,System.String,out:System.Byte[]&|Public, Static, HideBySig

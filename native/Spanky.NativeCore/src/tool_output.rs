@@ -99,15 +99,34 @@ pub(crate) fn literal(units: &[u16], at: usize, needle: &str) -> Option<usize> {
 
 /// `String.Contains(value, StringComparison.OrdinalIgnoreCase)`.
 pub(crate) fn contains_ignore_case(units: &[u16], needle: &str) -> bool {
-    let wanted: Vec<u16> = needle.encode_utf16().map(fold_unit).collect();
-    if units.len() < wanted.len() {
+    const STACK_NEEDLE_UNITS: usize = 64;
+    let length = needle.encode_utf16().count();
+    if length == 0 {
+        return true;
+    }
+    if units.len() < length {
         return false;
     }
-    (0..=units.len() - wanted.len()).any(|start| {
-        units[start..start + wanted.len()]
+    if length <= STACK_NEEDLE_UNITS {
+        let mut wanted = [0u16; STACK_NEEDLE_UNITS];
+        for (slot, unit) in wanted[..length].iter_mut().zip(needle.encode_utf16()) {
+            *slot = fold_unit(unit);
+        }
+        return units.windows(length).any(|window| {
+            window
+                .iter()
+                .copied()
+                .zip(wanted[..length].iter().copied())
+                .all(|(here, want)| fold_unit(here) == want)
+        });
+    }
+    let wanted: Vec<u16> = needle.encode_utf16().map(fold_unit).collect();
+    units.windows(length).any(|window| {
+        window
             .iter()
-            .zip(wanted.iter())
-            .all(|(here, want)| fold_unit(*here) == *want)
+            .copied()
+            .zip(wanted.iter().copied())
+            .all(|(here, want)| fold_unit(here) == want)
     })
 }
 
@@ -126,12 +145,28 @@ pub(crate) fn all_ascii(units: &[u16]) -> bool {
 /// `String.Equals(text, StringComparison.OrdinalIgnoreCase)`, one unit at a
 /// time, which is how a managed set built with that comparer answers membership.
 pub(crate) fn equals_ignore_case(units: &[u16], text: &str) -> bool {
-    let wanted: Vec<u16> = text.encode_utf16().map(fold_unit).collect();
-    units.len() == wanted.len()
-        && units
+    const STACK_TEXT_UNITS: usize = 64;
+    let length = text.encode_utf16().count();
+    if units.len() != length {
+        return false;
+    }
+    if length <= STACK_TEXT_UNITS {
+        let mut wanted = [0u16; STACK_TEXT_UNITS];
+        for (slot, unit) in wanted[..length].iter_mut().zip(text.encode_utf16()) {
+            *slot = fold_unit(unit);
+        }
+        return units
             .iter()
-            .zip(wanted.iter())
-            .all(|(&unit, want)| fold_unit(unit) == *want)
+            .copied()
+            .zip(wanted[..length].iter().copied())
+            .all(|(here, want)| fold_unit(here) == want);
+    }
+    let wanted: Vec<u16> = text.encode_utf16().map(fold_unit).collect();
+    units
+        .iter()
+        .copied()
+        .zip(wanted.iter().copied())
+        .all(|(here, want)| fold_unit(here) == want)
 }
 
 /// The upper case of an ASCII unit, and `None` for every unit at or above
@@ -170,7 +205,14 @@ pub(crate) fn ascii_needle(units: &[u16]) -> Option<Vec<u16>> {
 /// ASCII, which is a mistake in this file rather than an input, and every
 /// caller declines instead of answering `true` for a needle it cannot read.
 pub(crate) fn ascii_needle_of(text: &str) -> Option<Vec<u16>> {
-    ascii_needle(&text.encode_utf16().collect::<Vec<u16>>())
+    if !text.is_ascii() {
+        return None;
+    }
+    Some(
+        text.bytes()
+            .map(|unit| u16::from(unit.to_ascii_uppercase()))
+            .collect(),
+    )
 }
 
 /// `ascii_needle_of` for a literal the rule names, where a needle outside ASCII
@@ -210,7 +252,47 @@ pub(crate) fn contains_ascii(text: &[u16], needle: &[u16]) -> bool {
 /// `Regex.IsMatch` or `string.Equals` against an ASCII literal, where the
 /// literal's own spelling is the thing being checked.
 pub(crate) fn equals_ascii_literal(units: &[u16], literal: &str) -> Option<bool> {
-    Some(equals_ascii(units, &ascii_needle_of(literal)?))
+    if !literal.is_ascii() {
+        return None;
+    }
+    Some(
+        !literal.is_empty()
+            && units.len() == literal.len()
+            && units.iter().zip(literal.bytes()).all(|(&unit, expected)| {
+                ascii_fold(unit) == Some(u16::from(expected.to_ascii_uppercase()))
+            }),
+    )
+}
+
+/// One ASCII literal window, without folding the literal into an owned needle.
+pub(crate) fn matches_ascii_literal_at(text: &[u16], at: usize, literal: &str) -> bool {
+    if literal.is_empty() || !literal.is_ascii() || at > text.len() {
+        return false;
+    }
+    literal.len() <= text.len() - at
+        && text[at..at + literal.len()]
+            .iter()
+            .zip(literal.bytes())
+            .all(|(&unit, expected)| {
+                ascii_fold(unit) == Some(u16::from(expected.to_ascii_uppercase()))
+            })
+}
+
+/// `String.Contains` against an ASCII literal, with the same empty-needle
+/// refusal as `contains_ascii`.
+pub(crate) fn contains_ascii_literal(text: &[u16], literal: &str) -> bool {
+    const STACK_LITERAL_UNITS: usize = 64;
+    if literal.is_empty() || !literal.is_ascii() {
+        return false;
+    }
+    if literal.len() <= STACK_LITERAL_UNITS {
+        let mut needle = [0u16; STACK_LITERAL_UNITS];
+        for (slot, unit) in needle[..literal.len()].iter_mut().zip(literal.bytes()) {
+            *slot = u16::from(unit.to_ascii_uppercase());
+        }
+        return contains_ascii(text, &needle[..literal.len()]);
+    }
+    ascii_needle_of(literal).is_some_and(|needle| contains_ascii(text, &needle))
 }
 
 /// `(?im)^\s*<name>\s+<value>\s*$` for one value or any of a fixed set.
@@ -368,8 +450,8 @@ pub fn cpu_architecture(cpu: &[u16], vendor: &[u16]) -> Option<&'static str> {
 /// both against an ASCII needle, so an accented device name is answered rather
 /// than declined - it matches in neither engine.
 pub fn gpu_supports_exostenza(vendor: &[u16], name: &[u16]) -> bool {
-    equals_ascii(vendor, &ascii_word(EXOSTENZA_VENDOR))
-        && contains_ascii(name, &ascii_word(EXOSTENZA_MODEL))
+    equals_ascii_literal(vendor, EXOSTENZA_VENDOR) == Some(true)
+        && contains_ascii_literal(name, EXOSTENZA_MODEL)
 }
 
 /// A non-ASCII unit whose upper and lower case models could answer an

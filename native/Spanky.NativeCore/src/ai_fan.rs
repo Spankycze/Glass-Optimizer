@@ -7,7 +7,7 @@
 //! without stabilization (the same value as the non-AI branch), and reports no
 //! readback average. Nullable temperature crosses the ABI as NaN == null.
 
-use crate::net_semantics::{read_utf16_capped, round_digits};
+use crate::net_semantics::{borrow_utf16_capped, eq_units_str, round_digits};
 
 const MAX_TEXT_UNITS: usize = 256;
 const MAX_RPM_CHANNELS: u32 = 4096;
@@ -31,22 +31,22 @@ fn clamp_i32(value: i32, lo: i32, hi: i32) -> i32 {
     }
 }
 
-unsafe fn text(ptr: *const u16) -> Option<String> {
+unsafe fn text<'a>(ptr: *const u16) -> Option<&'a [u16]> {
     if ptr.is_null() {
-        return Some(String::new());
+        return Some(&[]);
     }
-    read_utf16_capped(ptr, MAX_TEXT_UNITS)
+    borrow_utf16_capped(ptr, MAX_TEXT_UNITS)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn fan_bias(
+pub(crate) fn fan_bias(
     temp: f64,
     predicted_temp10s: f64,
     power: f64,
     load: f64,
     trend: f64,
     anomaly: f64,
-    game_phase: &str,
+    game_phase: i32,
     confidence: f64,
     workload: i32,
 ) -> i32 {
@@ -102,9 +102,9 @@ fn fan_bias(
         adaptive_bias += 90;
     }
 
-    if game_phase == "Loading/Heavy" {
+    if game_phase == 1 {
         adaptive_bias += 100;
-    } else if game_phase == "Gameplay" {
+    } else if game_phase == 2 {
         adaptive_bias += 50;
     }
 
@@ -188,6 +188,13 @@ pub unsafe extern "C" fn spanky_ai_fan_bias_compute(
     workload: i32,
 ) -> i32 {
     let phase = text(game_phase).unwrap_or_default();
+    let phase = if eq_units_str(phase, "Loading/Heavy") {
+        1
+    } else if eq_units_str(phase, "Gameplay") {
+        2
+    } else {
+        0
+    };
     fan_bias(
         temp,
         predicted_temp10s,
@@ -195,7 +202,7 @@ pub unsafe extern "C" fn spanky_ai_fan_bias_compute(
         load,
         trend,
         anomaly,
-        &phase,
+        phase,
         confidence,
         workload,
     )

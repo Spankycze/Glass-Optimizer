@@ -90,16 +90,4 @@ public static class SpankyExtensionService
         Check(valid with { Id = new string('x', 256) }, false, "oversize-id");
         return "PLUGIN_MANIFEST_VALIDATION_SMOKE_OK cases=7 accepted=1 rejected=6";
     }
-
-    public static async Task<ProcessResult> WingetInstallAsync(string id, CancellationToken token = default)
-        => await UnelevatedProcessRunner.RunAsync("winget.exe", $"install --id \"{id.Replace("\"", string.Empty)}\" --exact --accept-source-agreements --accept-package-agreements --disable-interactivity", TimeSpan.FromMinutes(20), token);
-
-    public static async Task<string> WingetUpgradeListAsync(CancellationToken token = default)
-    {
-        var r = await ProcessRunner.RunAsync("winget.exe", "upgrade --accept-source-agreements", TimeSpan.FromMinutes(2), token);
-        return string.IsNullOrWhiteSpace(r.StdOut) ? r.StdErr : r.StdOut;
-    }
-
-    public static async Task<ProcessResult> WingetUpgradeAllAsync(CancellationToken token = default)
-        => await UnelevatedProcessRunner.RunAsync("winget.exe", "upgrade --all --accept-source-agreements --accept-package-agreements --silent --disable-interactivity", TimeSpan.FromMinutes(40), token);
 }

@@ -1,7 +1,7 @@
 use std::mem::size_of;
 use std::ptr::null;
 
-use crate::net_semantics::{fold_unit, round_digits};
+use crate::net_semantics::{borrow_utf16_units, copy_units, ordinal_contains_units, round_digits};
 
 const KIND_TEMPERATURE: u32 = 0;
 const KIND_LOAD: u32 = 1;
@@ -37,38 +37,10 @@ const CPU_SENSOR_MISSING: &[u16] = &[
     0x00fd,
 ];
 
-fn folded(unit: u16) -> u16 {
-    match unit {
-        0x0061..=0x007a => unit - 0x0020,
-        _ => fold_unit(unit),
-    }
-}
-
-fn ordinal_contains_units(value: &[u16], needle: &str) -> bool {
-    let length: usize = needle.chars().map(char::len_utf16).sum();
-    if length == 0 {
-        return true;
-    }
-    value.windows(length).any(|window| {
-        window
-            .iter()
-            .copied()
-            .map(folded)
-            .eq(needle.encode_utf16().map(folded))
-    })
-}
-
 fn contains_any(value: &[u16], needles: &[&str]) -> bool {
     needles
         .iter()
         .any(|needle| ordinal_contains_units(value, needle))
-}
-
-fn copy_units(value: &[u16]) -> Option<Vec<u16>> {
-    let mut result = Vec::new();
-    result.try_reserve_exact(value.len()).ok()?;
-    result.extend_from_slice(value);
-    Some(result)
 }
 
 struct Reading {
@@ -318,20 +290,6 @@ unsafe fn state<'a>(handle: *mut CpuTelemetryReducer) -> Option<&'a mut CpuTelem
     }
 }
 
-unsafe fn text<'a>(pointer: *const u16, length: u32) -> Option<&'a [u16]> {
-    let length = length as usize;
-    if length > MAX_TEXT {
-        return None;
-    }
-    if length == 0 {
-        return Some(&[]);
-    }
-    if pointer.is_null() || !pointer.is_aligned() {
-        return None;
-    }
-    Some(std::slice::from_raw_parts(pointer, length))
-}
-
 // Snapshot text borrows reducer-owned storage until the next add/destroy; calls are serialized by the owner.
 #[no_mangle]
 pub extern "C" fn spanky_cpu_telemetry_create() -> *mut CpuTelemetryReducer {
@@ -366,8 +324,10 @@ pub unsafe extern "C" fn spanky_cpu_telemetry_add(
         return 0;
     }
     // SAFETY: the caller guarantees both pointers remain valid for this call.
-    let (Some(hardware), Some(sensor)) = (text(hardware, hardware_len), text(sensor, sensor_len))
-    else {
+    let (Some(hardware), Some(sensor)) = (
+        borrow_utf16_units(hardware, hardware_len, MAX_TEXT),
+        borrow_utf16_units(sensor, sensor_len, MAX_TEXT),
+    ) else {
         state.valid = false;
         return 0;
     };

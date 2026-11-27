@@ -3,9 +3,7 @@
 //! The table only feeds the `gameActive` workload signal. It deliberately has
 //! no effect on process priority or on CPU read suppression.
 
-use crate::ai_candidates::ordinal_equal;
-use crate::net_semantics::is_cs_whitespace;
-use std::sync::LazyLock;
+use crate::net_semantics::{fold_unit, units_are_blank};
 
 const MAX_NAME: usize = 32_768;
 
@@ -48,41 +46,46 @@ const KNOWN_GAME_NAMES: &[&str] = &[
     "MonsterHunterWorld",
 ];
 
-fn units(value: &str) -> Vec<u16> {
-    value.encode_utf16().collect()
+fn ascii_ordinal_unit(unit: u16) -> Option<u8> {
+    if matches!(unit, 0x0131 | 0x017f) {
+        return None;
+    }
+    let folded = fold_unit(unit);
+    (folded <= 127).then_some(folded as u8)
 }
 
-static KNOWN_GAME_UNITS: LazyLock<Vec<Vec<u16>>> =
-    LazyLock::new(|| KNOWN_GAME_NAMES.iter().map(|name| units(name)).collect());
-static EXECUTABLE_SUFFIX: LazyLock<Vec<u16>> = LazyLock::new(|| units(".exe"));
-
-fn is_blank(name: &[u16]) -> bool {
-    name.is_empty()
-        || name
+fn ascii_ordinal_eq(left: &[u16], right: &[u8]) -> bool {
+    left.len() == right.len()
+        && left
             .iter()
-            .all(|&unit| char::from_u32(unit as u32).is_some_and(is_cs_whitespace))
+            .copied()
+            .zip(right.iter().copied())
+            .all(|(unit, expected)| {
+                ascii_ordinal_unit(unit)
+                    .is_some_and(|actual| actual.eq_ignore_ascii_case(&expected))
+            })
 }
 
 /// Process names only, never paths or command lines, with an optional
 /// case-insensitive `.exe` suffix.
 pub(crate) fn known_game_units(name: &[u16]) -> bool {
-    if is_blank(name) {
+    if units_are_blank(name) {
         return false;
     }
-    let suffix = EXECUTABLE_SUFFIX.len();
-    let name = if name.len() >= suffix
-        && ordinal_equal(&name[name.len() - suffix..], EXECUTABLE_SUFFIX.as_slice())
+    let suffix = b".exe";
+    let name = if name.len() >= suffix.len()
+        && ascii_ordinal_eq(&name[name.len() - suffix.len()..], suffix)
     {
-        &name[..name.len() - suffix]
+        &name[..name.len() - suffix.len()]
     } else {
         name
     };
     if name.is_empty() || name.iter().any(|&u| matches!(u, 0x5c | 0x2f | 0x3a | 0x22)) {
         return false;
     }
-    KNOWN_GAME_UNITS
+    KNOWN_GAME_NAMES
         .iter()
-        .any(|expected| ordinal_equal(name, expected))
+        .any(|expected| ascii_ordinal_eq(name, expected.as_bytes()))
 }
 
 #[no_mangle]

@@ -102,31 +102,4 @@ internal static class LauncherProcessMatcher
         return false;
     }
 
-    internal static string RunStartupMatchingSmoke()
-    {
-        // All fixtures are synthetic; never enumerate or mutate real startup
-        // entries, process priorities, registry values or scheduled tasks.
-        var cases = new (string Launcher, string[] Names, string Entry, string Command, bool Match)[]
-        {
-            ("Battle.net", ["Battle.net", "Agent"], "Battle.net", @"C:\Games\Battle.net\Battle.net.exe", true),
-            ("Battle.net", ["Battle.net", "Agent"], "SecurityAgent", @"C:\Tools\SecurityAgent.exe", false),
-            ("Battle.net", ["Battle.net", "Agent"], "Backup Agent", @"C:\Tools\Agent.exe", false),
-            ("Discord", ["Discord"], "Update", @"C:\User\Discord\Update.exe --processStart Discord.exe", true),
-            ("Discord", ["Discord"], "Discordant Helper", @"C:\Tools\Discordant.exe", false),
-            ("Steam", ["steamwebhelper"], "Steamroller", @"C:\Tools\steamwebhelper2.exe", false),
-            ("Steam", ["steamwebhelper"], "Steam", @"C:\Games\Steam\steam.exe", true),
-            ("Epic Games", ["EpicWebHelper"], "Epic Launcher", @"C:\Games\EpicWebHelper.exe", true),
-            ("Ubisoft Connect", ["upc", "UbisoftConnect"], "BackupUPC", @"C:\Tools\Backupupc.exe", false)
-        };
-        int rejected = 0;
-        foreach (var item in cases)
-        {
-            bool actual = StartupMatches(item.Launcher, item.Names, item.Entry, item.Command);
-            if (actual != item.Match)
-                throw new InvalidOperationException(
-                    $"Unsafe launcher startup match: {item.Launcher} entry={item.Entry} actual={actual}");
-            if (!actual) rejected++;
-        }
-        return $"LAUNCHER_STARTUP_MATCH_SMOKE_OK cases={cases.Length} rejected={rejected} startupChanges=0 processChanges=0";
-    }
 }

@@ -22,7 +22,7 @@
 //! the managed code trims: `.NET` trims the documented whitespace set, so the
 //! table below is that set and not `[ \t]`.
 
-use crate::tool_output::{ascii_needle, equals_ascii, is_ascii_digit};
+use crate::tool_output::{all_ascii, ascii_fold, is_ascii_digit};
 
 /// The units the rules name, spelled numerically: `matches!` takes a pattern,
 /// and `b'x' as u16` is an expression, so only a literal or a constant path
@@ -83,20 +83,20 @@ fn is_ascii_hex(unit: u16) -> bool {
 
 /// `Guid.TryParseExact(text, "D", ...)`: thirty-six units of `8-4-4-4-12`
 /// hexadecimal with hyphens at the four separators, nothing before or after.
-fn guid_exact(text: &[u16]) -> Option<Vec<u16>> {
+fn guid_exact(text: &[u16]) -> Option<[u16; 36]> {
     const SEPS: [usize; 4] = [8, 13, 18, 23];
     if text.len() != 36 {
         return None;
     }
-    let mut canonical = Vec::with_capacity(36);
+    let mut canonical = [0u16; 36];
     for (at, &unit) in text.iter().enumerate() {
         if SEPS.contains(&at) {
             if unit != HYPHEN {
                 return None;
             }
-            canonical.push(unit);
+            canonical[at] = unit;
         } else if is_ascii_hex(unit) {
-            canonical.push(unit | LOWER_MASK);
+            canonical[at] = unit | LOWER_MASK;
         } else {
             return None;
         }
@@ -137,6 +137,26 @@ fn ascii_switch(text: &[u16], at: usize, letter: u8) -> Option<usize> {
     Some(next)
 }
 
+/// The caller has already established that `needle` is ASCII.
+fn ascii_units_equal_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
+    at <= text.len()
+        && needle.len() <= text.len() - at
+        && text[at..at + needle.len()]
+            .iter()
+            .zip(needle)
+            .all(|(&here, &want)| ascii_fold(here) == ascii_fold(want))
+}
+
+fn equals_ascii_units(text: &[u16], needle: &[u16]) -> Option<bool> {
+    if needle.is_empty() {
+        return Some(false);
+    }
+    if !all_ascii(needle) {
+        return None;
+    }
+    Some(text.len() == needle.len() && ascii_units_equal_at(text, 0, needle))
+}
+
 /// `\A[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+` - returns where the guard payload begins,
 /// which is where the managed rule sliced the arguments.
 fn guard_switch_run(text: &[u16]) -> Option<usize> {
@@ -154,19 +174,16 @@ fn guard_switch_run(text: &[u16]) -> Option<usize> {
 /// than a guess: the only way the guard's own path leaves ASCII is a relocated
 /// `ProgramData`, and refusing keeps the managed rule in charge of it.
 fn quoted_script_run(text: &[u16], script: &[u16]) -> Option<usize> {
-    let mut needle = Vec::with_capacity(script.len() + 2);
-    needle.push(b'"' as u16);
-    needle.extend_from_slice(script);
-    needle.push(b'"' as u16);
-    let folded = ascii_needle(&needle)?;
-    if text.len() < folded.len() {
+    if !all_ascii(script) {
+        return None;
+    }
+    let quoted_len = script.len() + 2;
+    if text.len() < quoted_len {
         return Some(0);
     }
-    if equals_ascii(&text[..folded.len()], &folded) {
-        Some(folded.len())
-    } else {
-        Some(0)
-    }
+    let matches =
+        text[0] == QUOTE && text[quoted_len - 1] == QUOTE && ascii_units_equal_at(text, 1, script);
+    Some(if matches { quoted_len } else { 0 })
 }
 
 fn trim_units(text: &[u16], both_ends: bool) -> &[u16] {
@@ -213,8 +230,7 @@ pub(crate) fn owned_exec_guid(
     arguments: &[u16],
     script: &[u16],
 ) -> Option<Option<Vec<u16>>> {
-    let trusted = ascii_needle(trusted_cmd)?;
-    if !equals_ascii(command, &trusted) {
+    if !equals_ascii_units(command, trusted_cmd)? {
         return Some(None);
     }
     let Some(payload_at) = guard_switch_run(arguments) else {
@@ -243,11 +259,19 @@ pub(crate) fn owned_exec_guid(
     if remainder.is_empty() || has_shell_meta(remainder) {
         return Some(None);
     }
-    let parts: Vec<&[u16]> = remainder
+    let mut parts = [&[][..]; 11];
+    let mut part_count = 0usize;
+    for part in remainder
         .split(|unit| *unit == SPACE || *unit == TAB)
         .filter(|part| !part.is_empty())
-        .collect();
-    if parts.is_empty() || parts.len() > 11 {
+    {
+        if part_count == parts.len() {
+            return Some(None);
+        }
+        parts[part_count] = part;
+        part_count += 1;
+    }
+    if part_count == 0 {
         return Some(None);
     }
     let Some(guid) = guid_exact(parts[0]) else {
@@ -255,13 +279,13 @@ pub(crate) fn owned_exec_guid(
     };
     // The extra parameters BuildCreateArguments writes are numeric or
     // hexadecimal scalars; free-form shell text is not ours.
-    if parts[1..].iter().any(|part| {
+    if parts[1..part_count].iter().any(|part| {
         part.iter()
             .any(|&unit| !(is_ascii_digit(unit) || is_ascii_hex(unit)))
     }) {
         return Some(None);
     }
-    Some(Some(guid))
+    Some(Some(guid.to_vec()))
 }
 
 /// The status line the guard appends after a run: `[stamp] OK guid=…
@@ -348,8 +372,7 @@ fn literal_units(text: &[u16], at: usize, needle: &[u8]) -> Option<usize> {
 /// pattern `^\s*\s+`, which still matches a line that opens with spacing, and
 /// guessing that the caller meant "nothing" would be a different rule.
 pub(crate) fn setting_line_present(text: &[u16], name: &[u16]) -> Option<bool> {
-    let needle = ascii_needle(name)?;
-    if needle.is_empty() {
+    if name.is_empty() || !all_ascii(name) {
         return None;
     }
     let mut at = 0usize;
@@ -358,10 +381,8 @@ pub(crate) fn setting_line_present(text: &[u16], name: &[u16]) -> Option<bool> {
         while cursor < text.len() && is_whitespace(text[cursor]) {
             cursor += 1;
         }
-        if cursor + needle.len() <= text.len()
-            && equals_ascii(&text[cursor..cursor + needle.len()], &needle)
-        {
-            let after = cursor + needle.len();
+        if ascii_units_equal_at(text, cursor, name) {
+            let after = cursor + name.len();
             if after < text.len() && is_whitespace(text[after]) {
                 return Some(true);
             }

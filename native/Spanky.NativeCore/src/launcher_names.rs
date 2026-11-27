@@ -32,8 +32,14 @@
 //! an LF would be read as two names, so the caller keeps the managed rule for
 //! that table; a NUL the reader could not carry in the first place.
 
+use std::borrow::Cow;
+
 use crate::net_semantics::{is_letter_or_digit, units_are_blank};
-use crate::tool_output::{ascii_needle, ascii_word, equals_ascii, matches_ascii_at};
+#[cfg(test)]
+use crate::tool_output::ascii_word;
+use crate::tool_output::{
+    ascii_fold, ascii_needle, equals_ascii_literal, matches_ascii_at, matches_ascii_literal_at,
+};
 
 const LINE_FEED: u16 = 0x000A;
 const FULL_STOP: u16 = 0x002E;
@@ -57,18 +63,30 @@ fn is_part(unit: u16) -> bool {
 /// neither the measured no-fold rule nor a case table the two engines share can
 /// say what an ignore-case search does with it.
 pub fn whole_name_is_named(text: &[u16], name: &[u16], executable_suffix: bool) -> Option<bool> {
-    let needle = ascii_needle(name)?;
+    const STACK_NEEDLE_UNITS: usize = 64;
+    let mut stack = [0u16; STACK_NEEDLE_UNITS];
+    let needle: Cow<'_, [u16]> = if name.len() <= STACK_NEEDLE_UNITS {
+        for (slot, &unit) in stack[..name.len()].iter_mut().zip(name) {
+            *slot = ascii_fold(unit)?;
+        }
+        Cow::Borrowed(&stack[..name.len()])
+    } else {
+        Cow::Owned(ascii_needle(name)?)
+    };
     if units_are_blank(text) || units_are_blank(name) {
         return Some(false);
     }
-    let suffix = ascii_word(EXECUTABLE_SUFFIX);
+    whole_name_with_needle(text, needle.as_ref(), executable_suffix)
+}
+
+fn whole_name_with_needle(text: &[u16], needle: &[u16], executable_suffix: bool) -> Option<bool> {
     let mut offset = 0usize;
-    while let Some(at) = find(text, offset, &needle) {
+    while let Some(at) = find(text, offset, needle) {
         let end = at + needle.len();
         let left = at == 0 || !is_part(text[at - 1]);
         let mut right = end == text.len() || !is_part(text[end]);
-        if !right && executable_suffix && matches_ascii_at(text, end, &suffix) {
-            let after = end + suffix.len();
+        if !right && executable_suffix && matches_ascii_literal_at(text, end, EXECUTABLE_SUFFIX) {
+            let after = end + EXECUTABLE_SUFFIX.len();
             right = after == text.len() || !is_part(text[after]);
         }
         if left && right {
@@ -102,12 +120,11 @@ pub fn startup_matches(
             None => declined = true,
         }
     }
-    let generic: [Vec<u16>; GENERIC_PROCESS_NAMES.len()] = [
-        ascii_word(GENERIC_PROCESS_NAMES[0]),
-        ascii_word(GENERIC_PROCESS_NAMES[1]),
-    ];
     for name in names.split(|&unit| unit == LINE_FEED) {
-        if generic.iter().any(|needle| equals_ascii(name, needle)) {
+        if GENERIC_PROCESS_NAMES
+            .iter()
+            .any(|literal| equals_ascii_literal(name, literal) == Some(true))
+        {
             continue;
         }
         match whole_name_is_named(command, name, true) {

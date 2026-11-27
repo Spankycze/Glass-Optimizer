@@ -6,7 +6,7 @@
 //! Without the core every gate fails closed (no retry, no elapsed admission,
 //! no queue, no pressure streak).
 
-use crate::net_semantics::read_utf16_capped;
+use crate::net_semantics::{borrow_utf16_capped, eq_units_str};
 
 const MAX_TEXT_UNITS: usize = 256;
 const MAX_RETRIES_PER_PHASE: i32 = 2;
@@ -71,11 +71,11 @@ pub unsafe extern "C" fn spanky_ai_epp_window_can_retry(
     previous_phase_retries: i32,
     previous_trial_retries: i32,
 ) -> i32 {
-    let recoverable = match read_utf16_capped(window_blocker, MAX_TEXT_UNITS) {
-        Some(b) => {
-            b == "Measurements too noisy"
-                || b == "Insufficient observation window"
-                || b == "Duplicate/out-of-order/gapped measurements"
+    let recoverable = match borrow_utf16_capped(window_blocker, MAX_TEXT_UNITS) {
+        Some(blocker) => {
+            eq_units_str(blocker, "Measurements too noisy")
+                || eq_units_str(blocker, "Insufficient observation window")
+                || eq_units_str(blocker, "Duplicate/out-of-order/gapped measurements")
         }
         None => false,
     };

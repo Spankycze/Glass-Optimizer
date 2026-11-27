@@ -18,6 +18,7 @@ use windows::Win32::System::Ole::{
     SafeArrayAccessData, SafeArrayGetDim, SafeArrayGetLBound, SafeArrayGetUBound,
     SafeArrayUnaccessData,
 };
+use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Variant::{
     VariantClear, VARIANT, VT_ARRAY, VT_BSTR, VT_NULL, VT_UNKNOWN, VT_VECTOR,
 };
@@ -344,6 +345,34 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
+}
+
+/// Reads global TCP state without launching a process or changing settings.
+pub(crate) fn tcp_global_state() -> Option<(i32, i32, i32)> {
+    let rss_row = crate::reg_values::read_value_row(
+        HKEY_LOCAL_MACHINE,
+        1,
+        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters",
+        "EnableRSS",
+    )?;
+    let rss = match rss_row.as_str() {
+        "4\t0\n" => 0,
+        "4\t1\n" => 1,
+        _ => return None,
+    };
+
+    let _apartment = ComApartment::initialize()?;
+    let services = connect(r"\\.\root\StandardCimv2")?;
+    let row = first_row(
+        &services,
+        "SELECT AutoTuningLevelLocal,EcnCapability FROM MSFT_NetTCPSetting WHERE SettingName='InternetCustom'",
+    )?;
+    let auto_tuning = read_u32(&row, "AutoTuningLevelLocal")?;
+    let ecn = read_u32(&row, "EcnCapability")?;
+    if auto_tuning > 4 || ecn > 1 {
+        return None;
+    }
+    Some((rss, auto_tuning as i32, ecn as i32))
 }
 
 /// Rows `NAME\tINSTALL_STATE\n` for the optional features the feature page asks

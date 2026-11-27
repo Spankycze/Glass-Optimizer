@@ -214,15 +214,19 @@ pub extern "C" fn spanky_ai_smart_confidence_stability(
     clamp(c * factor, 0.0, 100.0)
 }
 
+fn baseline_fresh(b: &Baseline, now: i64) -> bool {
+    b.updated != 0 && now >= b.updated && now - b.updated <= 6_000_000_000
+}
+
 fn confidence(b: &Baseline, now: i64, hid: i32, temp: bool, power: bool) -> f64 {
     let sample = clamp(b.samples as f64 / 250.0 * 100.0, 0.0, 100.0);
-    let fresh = b.updated != 0 && now >= b.updated && now - b.updated <= 6_000_000_000;
+    let fresh = baseline_fresh(b, now);
     spanky_ai_smart_confidence_telemetry(sample, hid, temp as i32, power as i32, fresh as i32)
 }
 
-fn predict(temp: f64, power: f64, load: f64, trend: f64, b: &Baseline) -> f64 {
+fn predict(temp: f64, power: f64, load: f64, trend: f64, b: &Baseline, fresh: bool) -> f64 {
     let mut push = 0.0;
-    if b.samples >= 20 {
+    if fresh && b.samples >= 20 {
         push += max(0.0, power - b.power) * 0.035;
         push += max(0.0, load - b.load) * 0.008;
     }
@@ -306,7 +310,7 @@ pub unsafe extern "C" fn spanky_ai_smart_blocker(
     }
 }
 
-fn anomaly(i: &Input, temp: bool, power: bool, load: bool, blocker: &[u16]) -> f64 {
+fn anomaly(i: &Input, temp: bool, power: bool, load: bool, blocker: &[u16], fresh: bool) -> f64 {
     let b = &i.baseline;
     let mut score = 0.0;
     if i.hid == 0 {
@@ -315,7 +319,7 @@ fn anomaly(i: &Input, temp: bool, power: bool, load: bool, blocker: &[u16]) -> f
     if deficit(i.target, i.rpm) {
         score += min(35.0, (i.target as f64 - i.rpm - 220.0) / 8.0);
     }
-    if b.samples >= 20 && temp && power && load {
+    if fresh && b.samples >= 20 && temp && power && load {
         let expected =
             b.temp + max(0.0, i.power - b.power) * 0.18 + max(0.0, i.load - b.load) * 0.05;
         if i.temp > expected + 7.0 {
@@ -376,6 +380,7 @@ pub unsafe extern "C" fn spanky_ai_smart_tick(
     let power_ok = ai_power::spanky_ai_power_usable_power(i.power) != 0;
     let clock_ok = ai_power::spanky_ai_power_usable_clock(i.clock) != 0;
     let load_ok = i.load.is_finite() && (0.0..=100.0).contains(&i.load);
+    let fresh_baseline = baseline_fresh(&i.baseline, i.now);
     if !temp_ok {
         i.temp = i.baseline.temp;
     }
@@ -426,6 +431,7 @@ pub unsafe extern "C" fn spanky_ai_smart_tick(
         power_ok,
         load_ok,
         text(blocker, blocker_length),
+        fresh_baseline,
     );
     let gap = i.now - s.anomaly_ticks;
     let fan_healthy = i.rpm > 100.0 && (i.target < 1000 || i.rpm >= (i.target - 220) as f64);
@@ -499,7 +505,14 @@ pub unsafe extern "C" fn spanky_ai_smart_tick(
         s.confidence_kind = 1;
     }
     o.confidence = spanky_ai_smart_confidence_stability(c, i.workload, s.stable_samples);
-    o.predicted = predict(i.temp, i.power, i.load, s.trend, &i.baseline);
+    o.predicted = predict(
+        i.temp,
+        i.power,
+        i.load,
+        s.trend,
+        &i.baseline,
+        fresh_baseline,
+    );
     let due = ai_gates::spanky_ai_smart_learning_due(
         0,
         1,
@@ -519,29 +532,19 @@ pub unsafe extern "C" fn spanky_ai_smart_tick(
             && o.predicted < 75.0
             && i.temp < 75.0
             && (o.predicted - i.temp).abs() < 10.0
-            && o.confidence >= 0.6
+            // A new model has no sample-derived confidence; allow two gated bootstrap samples.
+            && ((0..2).contains(&i.baseline.samples) || o.confidence >= 0.6)
             && s.stable_samples >= 2,
     );
-    // Reuse the existing fan export; no second copy of its thermal policy.
-    let phase = match o.phase {
-        1 => "Loading/Heavy",
-        2 => "Gameplay",
-        3 => "Menu/AFK",
-        4 => "Light",
-        _ => "None",
-    };
-    let mut phase_utf16 = [0u16; 14];
-    for (dest, c) in phase_utf16.iter_mut().zip(phase.encode_utf16()) {
-        *dest = c;
-    }
-    o.bias = ai_fan::spanky_ai_fan_bias_compute(
+    // Reuse the existing fan policy with the already-computed phase code.
+    o.bias = ai_fan::fan_bias(
         i.temp,
         o.predicted,
         i.power,
         i.load,
         s.trend,
         o.anomaly,
-        phase_utf16.as_ptr(),
+        o.phase,
         o.confidence,
         i.workload,
     );

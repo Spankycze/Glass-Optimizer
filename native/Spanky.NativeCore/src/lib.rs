@@ -1,6 +1,5 @@
 #![allow(non_snake_case)]
 
-mod activity_process_ranking;
 mod adaptive_process_load;
 mod adaptive_process_sample_metric_window;
 mod ai_adaptive_process_scan;
@@ -1404,7 +1403,7 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6C00
+    0x000D6E00
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2667,11 +2666,12 @@ pub unsafe extern "C" fn spanky_get_active_power_scheme(out_guid: *mut Guid) -> 
 
 /// Reads the friendly name of the active power scheme as one UTF-8 line.
 ///
-/// The managed reader needs the GUID, a `LocalFree`, a sizing call, a read call
-/// and a byte array to produce the same string; this answers in one transition
-/// and only for the active scheme, because enumerating every installed scheme
-/// would cost more than it saves. `-1` means no verdict, including an empty
-/// name, so the caller keeps its GUID-formatted fallback.
+/// The managed reader needs the GUID, a `LocalFree` and a byte array to produce
+/// the same string; this answers in one transition with a bounded first read
+/// and grows only when Windows reports more data. It reads only the active
+/// scheme, because enumerating every installed scheme would cost more than it
+/// saves. `-1` means no verdict, including an empty name, so the caller keeps
+/// its GUID-formatted fallback.
 ///
 /// # Safety
 /// `buffer` must be null for a size query or point to `capacity` writable bytes.
@@ -2694,26 +2694,33 @@ pub unsafe extern "C" fn spanky_get_active_power_scheme_name_utf8(
     }
     let guid = (&active as *const Guid).cast();
     let mut name = vec![0u16; 512];
-    let mut size = 0u32;
-    let sizing = PowerReadFriendlyName(None, Some(guid), None, None, None, &mut size);
-    if sizing.0 != 0 && sizing != ERROR_MORE_DATA {
-        return -1;
-    }
-    let required = size as usize;
-    if required == 0 || required > 64 * 1024 || !required.is_multiple_of(2) {
-        return -1;
-    }
-    name.resize(required / 2, 0);
-    let mut written = required as u32;
-    if PowerReadFriendlyName(
+    let mut written = (name.len() * 2) as u32;
+    let mut result = PowerReadFriendlyName(
         None,
         Some(guid),
         None,
         None,
         Some(name.as_mut_ptr().cast()),
         &mut written,
-    )
-    .0 != 0
+    );
+    if result == ERROR_MORE_DATA {
+        let required = written as usize;
+        if required == 0 || required > 64 * 1024 || !required.is_multiple_of(2) {
+            return -1;
+        }
+        name.resize(required / 2, 0);
+        written = required as u32;
+        result = PowerReadFriendlyName(
+            None,
+            Some(guid),
+            None,
+            None,
+            Some(name.as_mut_ptr().cast()),
+            &mut written,
+        );
+    }
+    if result.0 != 0
+        || written == 0
         || written as usize > name.len() * 2
         || !written.is_multiple_of(2)
     {
@@ -2899,8 +2906,8 @@ pub unsafe extern "C" fn spanky_get_power_scheme_snapshot_utf8(
     capacity: usize,
 ) -> isize {
     use std::fmt::Write;
-    use windows::Win32::Foundation::ERROR_NO_MORE_ITEMS;
-    use windows::Win32::System::Power::{PowerEnumerate, PowerReadFriendlyName, ACCESS_SCHEME};
+    use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
+    use windows::Win32::System::Power::{ACCESS_SCHEME, PowerEnumerate, PowerReadFriendlyName};
 
     let mut output = String::new();
     let mut index = 0u32;
@@ -2936,24 +2943,8 @@ pub unsafe extern "C" fn spanky_get_power_scheme_snapshot_utf8(
         }
         let guid = std::ptr::read_unaligned(raw.as_ptr().cast::<Guid>());
         let mut name = vec![0u16; 512];
-        let mut name_bytes = 0u32;
-        let sizing_result = PowerReadFriendlyName(
-            None,
-            Some((&guid as *const Guid).cast()),
-            None,
-            None,
-            None,
-            &mut name_bytes,
-        );
-        if sizing_result.0 != 0 && sizing_result != windows::Win32::Foundation::ERROR_MORE_DATA {
-            return -1;
-        }
-        let required = name_bytes as usize;
-        if required == 0 || required > 64 * 1024 || !required.is_multiple_of(2) {
-            return -1;
-        }
-        name.resize(required / 2, 0);
-        let name_result = PowerReadFriendlyName(
+        let mut name_bytes = (name.len() * 2) as u32;
+        let mut name_result = PowerReadFriendlyName(
             None,
             Some((&guid as *const Guid).cast()),
             None,
@@ -2961,7 +2952,24 @@ pub unsafe extern "C" fn spanky_get_power_scheme_snapshot_utf8(
             Some(name.as_mut_ptr().cast()),
             &mut name_bytes,
         );
+        if name_result == ERROR_MORE_DATA {
+            let required = name_bytes as usize;
+            if required == 0 || required > 64 * 1024 || !required.is_multiple_of(2) {
+                return -1;
+            }
+            name.resize(required / 2, 0);
+            name_bytes = required as u32;
+            name_result = PowerReadFriendlyName(
+                None,
+                Some((&guid as *const Guid).cast()),
+                None,
+                None,
+                Some(name.as_mut_ptr().cast()),
+                &mut name_bytes,
+            );
+        }
         if name_result.0 != 0
+            || name_bytes == 0
             || name_bytes as usize > name.len() * 2
             || !name_bytes.is_multiple_of(2)
         {
@@ -3337,6 +3345,46 @@ pub unsafe extern "C" fn spanky_parse_dns_upstream_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+/// Reads global RSS, receive-window auto-tuning and ECN state.
+/// Returns `-1` unless all three values are available and recognized.
+///
+/// # Safety
+/// All out pointers must be writable for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_tcp_global_state(
+    rss: *mut i32,
+    auto_tuning: *mut i32,
+    ecn: *mut i32,
+) -> i32 {
+    if rss.is_null()
+        || auto_tuning.is_null()
+        || ecn.is_null()
+        || !rss.is_aligned()
+        || !auto_tuning.is_aligned()
+        || !ecn.is_aligned()
+    {
+        return -1;
+    }
+    // SAFETY: the caller guarantees writable, aligned storage for all outputs.
+    unsafe {
+        rss.write(-1);
+        auto_tuning.write(-1);
+        ecn.write(-1);
+    }
+    let Ok(Some((rss_state, auto_tuning_state, ecn_state))) =
+        std::panic::catch_unwind(cim_read::tcp_global_state)
+    else {
+        return -1;
+    };
+    // SAFETY: the pointers were checked above and remain valid for this call.
+    unsafe {
+        rss.write(rss_state);
+        auto_tuning.write(auto_tuning_state);
+        ecn.write(ecn_state);
+    }
+    0
 }
 
 /// Reads the active profile mask and the Domain/Private/Public enabled mask.
@@ -5633,6 +5681,25 @@ pub unsafe extern "C" fn spanky_get_process_snapshot_utf8(
     unsafe { write_process_snapshot(buffer, capacity, include_counters, None, None, None) }
 }
 
+const TOP_WORKING_SET_COUNT: usize = 30;
+
+struct TopWorkingSetProcess {
+    name_start: usize,
+    name_length: usize,
+    pid: u32,
+    working_set: u64,
+    index: usize,
+}
+
+fn process_image_stem(units: &[u16]) -> &[u16] {
+    let stem_end = units
+        .iter()
+        .rposition(|&unit| unit == u16::from(b'.'))
+        .filter(|&index| index > 0)
+        .unwrap_or(units.len());
+    &units[..stem_end]
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct AdaptiveProcessSnapshotPolicy {
     pub(crate) comparable_window: bool,
@@ -5708,7 +5775,13 @@ pub(crate) unsafe fn write_process_snapshot(
         None
     };
     let mut output = String::new();
-    let mut top_entries: Vec<(String, u32, u64, usize)> = Vec::new();
+    let mut top_entries: Vec<TopWorkingSetProcess> = Vec::new();
+    let mut top_names: Vec<u16> = Vec::new();
+    let mut top_candidate_index = 0usize;
+    if include_counters == 4 {
+        top_entries.reserve(TOP_WORKING_SET_COUNT);
+        top_names.reserve(1024);
+    }
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
@@ -5722,12 +5795,13 @@ pub(crate) unsafe fn write_process_snapshot(
                 .iter()
                 .position(|&value| value == 0)
                 .unwrap_or(entry.szExeFile.len());
-            let full_name = String::from_utf16_lossy(&entry.szExeFile[..end]);
-            let name = full_name
-                .rsplit_once('.')
-                .map(|(stem, _)| stem)
-                .filter(|stem| !stem.is_empty())
-                .unwrap_or(full_name.as_str());
+            let name_units = process_image_stem(&entry.szExeFile[..end]);
+            let owned_name = if include_counters == 4 {
+                String::new()
+            } else {
+                String::from_utf16_lossy(name_units)
+            };
+            let name = owned_name.as_str();
             let (mut working_set, mut cpu_ticks, mut private_bytes) = (0u64, 0u64, 0u64);
             let (mut memory_read, mut cpu_read, mut private_read) = (false, false, false);
             if include_counters != 0 {
@@ -5840,7 +5914,29 @@ pub(crate) unsafe fn write_process_snapshot(
                 }
             }
             if include_counters == 4 {
-                top_entries.push((name.to_string(), pid, working_set, top_entries.len()));
+                let index = top_candidate_index;
+                top_candidate_index += 1;
+                let insert_at = top_entries.partition_point(|entry| {
+                    entry.working_set > working_set
+                        || (entry.working_set == working_set && entry.index < index)
+                });
+                if top_entries.len() < TOP_WORKING_SET_COUNT || insert_at < TOP_WORKING_SET_COUNT {
+                    if top_entries.len() == TOP_WORKING_SET_COUNT {
+                        top_entries.pop();
+                    }
+                    let name_start = top_names.len();
+                    top_names.extend_from_slice(name_units);
+                    top_entries.insert(
+                        insert_at,
+                        TopWorkingSetProcess {
+                            name_start,
+                            name_length: name_units.len(),
+                            pid,
+                            working_set,
+                            index,
+                        },
+                    );
+                }
             } else if matches!(include_counters, 3 | 6 | 7 | 8) {
                 let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
                 let thread_count = if matches!(include_counters, 3 | 8) {
@@ -5966,10 +6062,11 @@ pub(crate) unsafe fn write_process_snapshot(
         has_entry = Process32NextW(snapshot, &mut entry).is_ok();
     }
     if include_counters == 4 {
-        top_entries.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.3.cmp(&b.3)));
-        top_entries.truncate(30);
-        for (name, pid, working_set, _) in top_entries {
-            let _ = writeln!(output, "{}\t{}\t{}\t0", name, pid, working_set);
+        for entry in top_entries {
+            let name = String::from_utf16_lossy(
+                &top_names[entry.name_start..entry.name_start + entry.name_length],
+            );
+            let _ = writeln!(output, "{}\t{}\t{}\t0", name, entry.pid, entry.working_set);
         }
     }
     let _ = CloseHandle(snapshot);
@@ -6241,13 +6338,21 @@ fn query_system_process_counters() -> Option<std::collections::HashMap<u32, Syst
     };
     use windows::Win32::Foundation::NTSTATUS;
 
-    let mut bytes = 1024 * 1024usize;
+    static BUFFER_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(256 * 1024);
+    let mut bytes = BUFFER_BYTES
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .clamp(64 * 1024, 64 * 1024 * 1024);
     loop {
         if bytes > 64 * 1024 * 1024 {
             return None;
         }
-        let mut buffer = vec![0u64; bytes.div_ceil(std::mem::size_of::<u64>())];
+        let mut buffer = vec![
+            std::mem::MaybeUninit::<u64>::uninit();
+            bytes.div_ceil(std::mem::size_of::<u64>())
+        ];
         let mut returned = 0u32;
+        // SAFETY: NtQuerySystemInformation initializes the returned prefix; only that prefix is read below.
         let status = unsafe {
             NtQuerySystemInformation(
                 SystemProcessInformation,
@@ -6257,7 +6362,9 @@ fn query_system_process_counters() -> Option<std::collections::HashMap<u32, Syst
             )
         };
         if status == NTSTATUS(0xC0000004u32 as i32) {
-            bytes = (returned as usize).max(bytes.saturating_mul(2));
+            let required = (returned as usize).max(bytes.saturating_mul(2));
+            BUFFER_BYTES.fetch_max(required, std::sync::atomic::Ordering::Relaxed);
+            bytes = required;
             continue;
         }
         if status.0 < 0 || returned as usize > buffer.len() * 8 {
@@ -7596,34 +7703,6 @@ pub unsafe extern "C" fn spanky_classify_interrupt_device_utf8(
         buffer,
         capacity,
     )
-}
-
-/// Reads the fixed-position table `winget upgrade` prints as five
-/// caret-escaped UTF-8 cells per row, tab-separated and newline-terminated.
-///
-/// An empty answer is the verdict "this text holds no upgrade table", which is
-/// what the managed reader answers for a missing separator or a misordered
-/// header. `-1` means no verdict and the caller keeps its own reader: the text
-/// carries an unpaired surrogate, which the managed string slices around but a
-/// re-encoded copy would silently replace.
-///
-/// # Safety
-/// `text` must be a valid NUL-terminated UTF-16 string of at most 1_048_575
-/// units, and `buffer` must be null for a size query or point to `capacity`
-/// writable bytes.
-#[no_mangle]
-pub unsafe extern "C" fn spanky_parse_winget_upgrade_rows_utf8(
-    text: *const u16,
-    buffer: *mut u8,
-    capacity: usize,
-) -> isize {
-    let Some(units) = read_bounded_utf16_units(text, 1_048_575) else {
-        return -1;
-    };
-    match upgrade_table::rows(&units) {
-        Some(rows) => write_text(&rows, buffer, capacity),
-        None => -1,
-    }
 }
 
 /// Answers the `bcdedit` question the `sys.hypervisor` tweak asks: is the

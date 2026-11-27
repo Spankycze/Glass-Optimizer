@@ -71,13 +71,22 @@ public static class InstalledAppService
         "MicrosoftWindows.Client.CBS", "MicrosoftWindows.Client.Core", "MicrosoftWindows.Client.FileExp",
         "Microsoft.Win32WebViewHost", "Microsoft.WindowsAppRuntime.CBS"
     };
+    private static readonly string[] ProtectedNamePrefixes =
+        Array.ConvertAll(ProtectedNames, name => name + ".");
 
     // Shared protection rule for the catalog, user request and privileged
     // worker. Cached UI metadata must never be the sole protection boundary.
-    internal static bool IsProtectedPackageName(string packageName) =>
-        !string.IsNullOrWhiteSpace(packageName) &&
-        ProtectedNames.Any(x => packageName.Equals(x, StringComparison.OrdinalIgnoreCase) ||
-            packageName.StartsWith(x + ".", StringComparison.OrdinalIgnoreCase));
+    internal static bool IsProtectedPackageName(string packageName)
+    {
+        if (string.IsNullOrWhiteSpace(packageName)) return false;
+        for (int i = 0; i < ProtectedNames.Length; i++)
+        {
+            if (packageName.Equals(ProtectedNames[i], StringComparison.OrdinalIgnoreCase) ||
+                packageName.StartsWith(ProtectedNamePrefixes[i], StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     public static IReadOnlyList<InstalledAppInfo>? TryGetMemorySnapshot(bool includeLogos = false)
     {

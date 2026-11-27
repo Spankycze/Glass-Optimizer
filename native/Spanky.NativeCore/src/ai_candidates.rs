@@ -1,4 +1,4 @@
-use crate::net_semantics::fold_unit;
+use crate::net_semantics::{copy_units, fold_unit};
 use std::collections::HashSet;
 
 const MAX_NAME: usize = 32_768;
@@ -582,13 +582,6 @@ impl CandidateAccumulator {
             (&self.first, &self.second)
         }
     }
-}
-
-fn copy_units(value: &[u16]) -> Option<Vec<u16>> {
-    let mut result = Vec::new();
-    result.try_reserve_exact(value.len()).ok()?;
-    result.extend_from_slice(value);
-    Some(result)
 }
 
 // The handle owns all state and names. Calls must be serialized by its owner;

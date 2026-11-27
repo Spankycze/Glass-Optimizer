@@ -6,7 +6,10 @@
 //! strings are returned as stable codes mapped back to text by the C# facade;
 //! code 255 means "pass through the producer's own context reason".
 
-use crate::net_semantics::{is_cs_whitespace, ordinal_eq, read_utf16_capped, round_digits};
+use crate::net_semantics::{
+    borrow_utf16_capped, fold_unit, is_cs_whitespace_unit, ordinal_eq_units, ordinal_eq_units_str,
+    round_digits, units_are_blank,
+};
 
 const TICKS_PER_SECOND: i64 = 10_000_000;
 const MIN_SAMPLE_GAP: i64 = 20 * TICKS_PER_SECOND;
@@ -16,6 +19,7 @@ const MAX_WINDOW: i64 = 1200 * TICKS_PER_SECOND;
 const MAX_QUIET_LOAD: f64 = 5.0;
 const REQUIRED_SAMPLES: u32 = 4;
 const MAX_SAMPLES: u32 = 4096;
+const SMALL_SAMPLE_CAPACITY: usize = 32;
 const MAX_NAME_UNITS: usize = 256;
 
 // Workload ordinals match AiWorkloadClass.
@@ -59,28 +63,27 @@ fn allows_automation(w: i32) -> bool {
     w == WL_IDLE || w == WL_BACKGROUND
 }
 
-fn normalize_process(s: &str) -> String {
-    let trimmed = s.trim_matches(is_cs_whitespace);
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let mut units: Vec<u16> = trimmed.encode_utf16().collect();
-    let n = units.len();
-    // FOLD maps to ToUpperInvariant, so compare against 'E','X','E'.
+fn normalize_process_units(s: &[u16]) -> &[u16] {
+    let start = s
+        .iter()
+        .position(|&unit| !is_cs_whitespace_unit(unit))
+        .unwrap_or(s.len());
+    let end = s
+        .iter()
+        .rposition(|&unit| !is_cs_whitespace_unit(unit))
+        .map_or(start, |index| index + 1);
+    let trimmed = &s[start..end];
+    let n = trimmed.len();
     if n >= 4
-        && units[n - 4] == 0x2E
-        && crate::net_semantics::fold_unit(units[n - 3]) == 0x45
-        && crate::net_semantics::fold_unit(units[n - 2]) == 0x58
-        && crate::net_semantics::fold_unit(units[n - 1]) == 0x45
+        && trimmed[n - 4] == b'.' as u16
+        && fold_unit(trimmed[n - 3]) == b'E' as u16
+        && fold_unit(trimmed[n - 2]) == b'X' as u16
+        && fold_unit(trimmed[n - 1]) == b'E' as u16
     {
-        units.truncate(n - 4);
+        &trimmed[..n - 4]
+    } else {
+        trimmed
     }
-    String::from_utf16_lossy(&units)
-}
-
-/// Reads a NUL-terminated UTF-16 process name of at most MAX_NAME_UNITS units.
-unsafe fn read_utf16(ptr: *const u16) -> Option<String> {
-    read_utf16_capped(ptr, MAX_NAME_UNITS)
 }
 
 fn median_sorted(values: &mut [f64]) -> f64 {
@@ -91,6 +94,16 @@ fn median_sorted(values: &mut [f64]) -> f64 {
     } else {
         values[n / 2]
     }
+}
+
+fn observation_window_valid(stamps: &[i64]) -> bool {
+    let observed = stamps[stamps.len() - 1] - stamps[0];
+    if !(MIN_WINDOW..=MAX_WINDOW).contains(&observed) {
+        return false;
+    }
+    stamps
+        .windows(2)
+        .all(|pair| (MIN_SAMPLE_GAP..=MAX_SAMPLE_GAP).contains(&(pair[1] - pair[0])))
 }
 
 unsafe fn sample_arrays_valid(
@@ -132,33 +145,35 @@ pub unsafe extern "C" fn spanky_ai_classify_workload(
     {
         return WL_UNKNOWN;
     }
-    let fg = if foreground.is_null() {
-        String::new()
+    let foreground_units = if foreground.is_null() {
+        &[][..]
     } else {
-        match read_utf16(foreground) {
-            Some(s) => normalize_process(&s),
+        match borrow_utf16_capped(foreground, MAX_NAME_UNITS) {
+            Some(units) => units,
             None => return -1,
         }
     };
-    let top = if top_cpu_process.is_null() {
-        String::new()
+    let top_units = if top_cpu_process.is_null() {
+        &[][..]
     } else {
-        match read_utf16(top_cpu_process) {
-            Some(s) => normalize_process(&s),
+        match borrow_utf16_capped(top_cpu_process, MAX_NAME_UNITS) {
+            Some(units) => units,
             None => return -1,
         }
     };
+    let fg = normalize_process_units(foreground_units);
+    let top = normalize_process_units(top_units);
     let load = total_load_percent.clamp(0.0, 100.0);
     let top_load = top_cpu_percent.clamp(0.0, 100.0);
     if fg.is_empty() {
         return WL_UNKNOWN;
     }
     // Process-name identity uses the exact .NET OrdinalIgnoreCase fold.
-    if !top.is_empty() && ordinal_eq(&fg, &top) {
+    if !top.is_empty() && ordinal_eq_units(fg, top) {
         return WL_INTERACTIVE;
     }
     let background_dominates =
-        !top.is_empty() && !ordinal_eq(&fg, &top) && top_load >= f64::max(3.0, load * 0.45);
+        !top.is_empty() && !ordinal_eq_units(fg, top) && top_load >= f64::max(3.0, load * 0.45);
     if background_dominates {
         WL_BACKGROUND
     } else {
@@ -246,8 +261,6 @@ pub unsafe extern "C" fn spanky_ai_quiet_window_stable(
     let ticks = std::slice::from_raw_parts(ticks, n);
     let kinds = std::slice::from_raw_parts(kinds, n);
     let loads = std::slice::from_raw_parts(loads, n);
-    let mut stamps = Vec::with_capacity(n);
-    let mut values = Vec::with_capacity(n);
     let mut chronological = true;
     for i in 0..n {
         if kinds[i] != KIND_UTC
@@ -259,23 +272,36 @@ pub unsafe extern "C" fn spanky_ai_quiet_window_stable(
         if i != 0 && ticks[i] < ticks[i - 1] {
             chronological = false;
         }
-        stamps.push(ticks[i]);
-        values.push(loads[i]);
     }
-    if !chronological {
+    if chronological {
+        if !observation_window_valid(ticks) {
+            return 0;
+        }
+    } else {
+        let mut small_stamps = [0i64; SMALL_SAMPLE_CAPACITY];
+        let mut heap_stamps = Vec::new();
+        let stamps: &mut [i64] = if n <= SMALL_SAMPLE_CAPACITY {
+            small_stamps[..n].copy_from_slice(ticks);
+            &mut small_stamps[..n]
+        } else {
+            heap_stamps.extend_from_slice(ticks);
+            &mut heap_stamps[..]
+        };
         stamps.sort_unstable();
-    }
-    let observed = stamps[n - 1] - stamps[0];
-    if !(MIN_WINDOW..=MAX_WINDOW).contains(&observed) {
-        return 0;
-    }
-    for i in 1..n {
-        let gap = stamps[i] - stamps[i - 1];
-        if !(MIN_SAMPLE_GAP..=MAX_SAMPLE_GAP).contains(&gap) {
+        if !observation_window_valid(stamps) {
             return 0;
         }
     }
-    let median = median_sorted(&mut values);
+    let mut small_values = [0.0f64; SMALL_SAMPLE_CAPACITY];
+    let mut heap_values = Vec::new();
+    let values: &mut [f64] = if n <= SMALL_SAMPLE_CAPACITY {
+        small_values[..n].copy_from_slice(loads);
+        &mut small_values[..n]
+    } else {
+        heap_values.extend_from_slice(loads);
+        &mut heap_values[..]
+    };
+    let median = median_sorted(values);
     let spread = values[n - 1] - values[0];
     i32::from(median >= 0.75 && spread <= 2.0)
 }
@@ -297,11 +323,25 @@ pub unsafe extern "C" fn spanky_ai_quiet_window_median(
     } else {
         std::slice::from_raw_parts(loads, n)
     };
-    let mut values: Vec<f64> = loads.iter().copied().filter(|v| v.is_finite()).collect();
+    let mut small_values = [0.0f64; SMALL_SAMPLE_CAPACITY];
+    let mut heap_values = Vec::new();
+    let values: &mut [f64] = if n <= SMALL_SAMPLE_CAPACITY {
+        let mut len = 0;
+        for &value in loads {
+            if value.is_finite() {
+                small_values[len] = value;
+                len += 1;
+            }
+        }
+        &mut small_values[..len]
+    } else {
+        heap_values.extend(loads.iter().copied().filter(|v| v.is_finite()));
+        &mut heap_values[..]
+    };
     *out = if values.is_empty() {
         f64::NAN
     } else {
-        median_sorted(&mut values)
+        median_sorted(values)
     };
     0
 }
@@ -431,16 +471,16 @@ pub unsafe extern "C" fn spanky_ai_trusted_overhead(
     if threads < 0 || handles < 0 || !(45..=240).contains(&maintenance_interval_seconds) {
         return 0;
     }
-    let state = match read_utf16(state) {
-        Some(s) => s,
+    let state = match borrow_utf16_capped(state, MAX_NAME_UNITS) {
+        Some(units) => units,
         None => return 0,
     };
     // Managed compares the untrimmed State against the literals; only the
     // emptiness check uses whitespace trimming.
-    if state.trim_matches(is_cs_whitespace).is_empty()
-        || ordinal_eq(&state, "Inicializace")
-        || ordinal_eq(&state, "OFF")
-        || ordinal_eq(&state, "Unknown")
+    if units_are_blank(state)
+        || ordinal_eq_units_str(state, "Inicializace")
+        || ordinal_eq_units_str(state, "OFF")
+        || ordinal_eq_units_str(state, "Unknown")
     {
         return 0;
     }

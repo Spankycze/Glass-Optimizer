@@ -434,44 +434,4 @@ if($m){ '1' } else { '0' }
             }
         }
     }
-
-    public static async Task<ProcessResult> UpdateWinGetPackageAsync(string id, CancellationToken token = default)
-    {
-        string safe = (id ?? string.Empty).Replace("'", "''").Trim();
-        if (safe.Length == 0) return new ProcessResult(2, string.Empty, "Package ID is empty.");
-        string script =
-            "$ErrorActionPreference='Stop'\n" +
-            "Import-Module Microsoft.WinGet.Client -ErrorAction Stop\n" +
-            "$r=Update-WinGetPackage -Id '" + safe + "' -MatchOption EqualsCaseInsensitive -Mode Silent -ErrorAction Stop\n" +
-            "if(-not $r){ 'No result'; exit 0 }\n" +
-            "$bad=@($r | Where-Object { $_.Status.ToString() -ne 'Ok' })\n" +
-            "$r | ForEach-Object { \"$($_.Name)|$($_.Status)|$($_.ExtendedErrorCode)|reboot=$($_.RebootRequired)\" }\n" +
-            "if($bad.Count -gt 0){ exit 2 }";
-        return await RunPwshAsync(script, TimeSpan.FromMinutes(25), token).ConfigureAwait(false);
-    }
-
-    public static async Task<ProcessResult> UpdateAllWinGetPackagesAsync(CancellationToken token = default)
-    {
-        const string script = """
-$ErrorActionPreference='Stop'
-Import-Module Microsoft.WinGet.Client -ErrorAction Stop
-$packages=@(Get-WinGetPackage | Where-Object IsUpdateAvailable)
-if($packages.Count -eq 0){ 'No updates'; exit 0 }
-$failed=0
-foreach($p in $packages){
-  try {
-    $r=$p | Update-WinGetPackage -Mode Silent -ErrorAction Stop
-    foreach($item in @($r)){
-      "$($item.Name)|$($item.Status)|$($item.ExtendedErrorCode)|reboot=$($item.RebootRequired)"
-      if($item.Status.ToString() -ne 'Ok'){ $failed++ }
-    }
-  } catch {
-    "$($p.Name)|Exception|$($_.Exception.Message)"
-    $failed++
-  }
-}
-if($failed -gt 0){ exit 2 }
-""";
-        return await RunPwshAsync(script, TimeSpan.FromMinutes(45), token).ConfigureAwait(false);
-    }
 }

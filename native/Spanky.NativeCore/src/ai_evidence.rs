@@ -5,7 +5,7 @@
 //! enumeration and task state remain in C#. Without the core every gate reports
 //! false (no confirmed idle, no comparable workload, no AI restore demand).
 
-use crate::net_semantics::{is_cs_whitespace_str, ordinal_eq, read_utf16_capped};
+use crate::net_semantics::{borrow_utf16_capped, ordinal_eq_units_str, units_are_blank};
 
 // 24h in milliseconds; the largest trusted Win32 last-input idle delta.
 const MAX_TRUSTED_IDLE_MS: u32 = 24 * 60 * 60 * 1000;
@@ -40,8 +40,8 @@ pub unsafe extern "C" fn spanky_ai_epp_foreground_is_comparable(
     process_name: *const u16,
     cpu_percent: f64,
 ) -> i32 {
-    let name_ok = match read_utf16_capped(process_name, MAX_TEXT_UNITS) {
-        Some(name) => !is_cs_whitespace_str(&name),
+    let name_ok = match borrow_utf16_capped(process_name, MAX_TEXT_UNITS) {
+        Some(name) => !units_are_blank(name),
         None => false,
     };
     i32::from(
@@ -65,8 +65,8 @@ pub unsafe extern "C" fn spanky_ai_managed_task_requires_restore(
     task_enabled: u8,
     task_running: u8,
 ) -> i32 {
-    let kind_is_task = match read_utf16_capped(kind, MAX_TEXT_UNITS) {
-        Some(k) => ordinal_eq(&k, "task"),
+    let kind_is_task = match borrow_utf16_capped(kind, MAX_TEXT_UNITS) {
+        Some(kind) => ordinal_eq_units_str(kind, "task"),
         None => false,
     };
     i32::from(

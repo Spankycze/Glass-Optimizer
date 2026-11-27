@@ -134,7 +134,7 @@ unsafe fn workload_equal(a: &PerformanceSample, b: &PerformanceSample) -> bool {
         == std::slice::from_raw_parts(b.workload, b.workload_len as usize)
 }
 
-unsafe fn window_blocker(window: &[PerformanceSample]) -> i32 {
+unsafe fn window_blocker_prefix(window: &[PerformanceSample]) -> i32 {
     if window.len() < 6 || window[window.len() - 1].ticks - window[0].ticks < 25 * TICKS_PER_SECOND
     {
         return 10;
@@ -153,6 +153,14 @@ unsafe fn window_blocker(window: &[PerformanceSample]) -> i32 {
         .any(|s| !workload_equal(&window[0], s))
     {
         return 13;
+    }
+    0
+}
+
+unsafe fn window_blocker(window: &[PerformanceSample]) -> i32 {
+    let blocker = window_blocker_prefix(window);
+    if blocker != 0 {
+        return blocker;
     }
     if noisy(window) {
         return 14;
@@ -250,11 +258,18 @@ pub unsafe extern "C" fn spanky_ai_performance_median(
     {
         return 0;
     }
-    let mut values = if count == 0 {
-        Vec::new()
-    } else {
-        std::slice::from_raw_parts(input, count as usize).to_vec()
-    };
+    if count == 0 {
+        *output = f64::NAN;
+        return 1;
+    }
+    let input = std::slice::from_raw_parts(input, count as usize);
+    if count as usize <= 32 {
+        let mut stack = [0.0; 32];
+        stack[..count as usize].copy_from_slice(input);
+        *output = median(&mut stack[..count as usize]);
+        return 1;
+    }
+    let mut values = input.to_vec();
     *output = median(&mut values);
     1
 }
@@ -269,6 +284,17 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
     reference_count: u32,
     improvement: *mut f64,
 ) -> i32 {
+    if baseline_count > 16 || candidate_count > 16 || reference_count > 16 {
+        return compare_general(
+            baseline,
+            baseline_count,
+            candidate,
+            candidate_count,
+            reference,
+            reference_count,
+            improvement,
+        );
+    }
     if improvement.is_null() || !improvement.is_aligned() {
         return -1;
     }
@@ -280,11 +306,19 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
     ) else {
         return -1;
     };
-    for window in [baseline, candidate, reference] {
-        let blocker = window_blocker(window);
+    let mut stats = [[(0.0, 0.0); 6]; 3];
+    for (w, window) in [baseline, candidate, reference].iter().enumerate() {
+        let blocker = window_blocker_prefix(window);
         if blocker != 0 {
             return blocker;
         }
+        let fixed = statistics(window, 0);
+        let foreground = statistics(window, 3);
+        if fixed.1 > fixed.0 * 0.08 || foreground.1 > 0.5_f64.max(foreground.0 * 0.15) {
+            return 14;
+        }
+        stats[w][0] = fixed;
+        stats[w][3] = foreground;
     }
     if baseline[baseline.len() - 1].ticks >= candidate[0].ticks
         || candidate[candidate.len() - 1].ticks >= reference[0].ticks
@@ -295,15 +329,40 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
     {
         return 16;
     }
-    let mut stats = [[(0.0, 0.0); 6]; 3];
     for (w, window) in [baseline, candidate, reference].iter().enumerate() {
-        for (m, stat) in stats[w].iter_mut().enumerate() {
-            *stat = statistics(window, m);
-            if !stat.0.is_finite() || !stat.1.is_finite() {
-                return -1;
-            }
+        let stat = stats[w][0];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
+        }
+        stats[w][1] = statistics(window, 1);
+        let stat = stats[w][1];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
+        }
+        stats[w][2] = statistics(window, 2);
+        let stat = stats[w][2];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
+        }
+        let stat = stats[w][3];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
+        }
+        stats[w][4] = statistics(window, 4);
+        let stat = stats[w][4];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
+        }
+        stats[w][5] = statistics(window, 5);
+        let stat = stats[w][5];
+        if !stat.0.is_finite() || !stat.1.is_finite() {
+            return -1;
         }
     }
+    performance_result(&stats, &mut *improvement)
+}
+
+fn performance_result(stats: &[[(f64, f64); 6]; 3], improvement: &mut f64) -> i32 {
     let med = |w: usize, m: usize| stats[w][m].0;
     let (a, b, r) = (med(0, 0), med(1, 0), med(2, 0));
     let (cpu_a, cpu_b, cpu_r) = (med(0, 1), med(1, 1), med(2, 1));
@@ -348,6 +407,53 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
     }
     *improvement = gain;
     0
+}
+
+unsafe fn compare_general(
+    baseline: *const PerformanceSample,
+    baseline_count: u32,
+    candidate: *const PerformanceSample,
+    candidate_count: u32,
+    reference: *const PerformanceSample,
+    reference_count: u32,
+    improvement: *mut f64,
+) -> i32 {
+    if improvement.is_null() || !improvement.is_aligned() {
+        return -1;
+    }
+    *improvement = 0.0;
+    let (Some(baseline), Some(candidate), Some(reference)) = (
+        samples(baseline, baseline_count),
+        samples(candidate, candidate_count),
+        samples(reference, reference_count),
+    ) else {
+        return -1;
+    };
+    for window in [baseline, candidate, reference] {
+        let blocker = window_blocker(window);
+        if blocker != 0 {
+            return blocker;
+        }
+    }
+    if baseline[baseline.len() - 1].ticks >= candidate[0].ticks
+        || candidate[candidate.len() - 1].ticks >= reference[0].ticks
+    {
+        return 15;
+    }
+    if !workload_equal(&baseline[0], &candidate[0]) || !workload_equal(&baseline[0], &reference[0])
+    {
+        return 16;
+    }
+    let mut stats = [[(0.0, 0.0); 6]; 3];
+    for (w, window) in [baseline, candidate, reference].iter().enumerate() {
+        for (m, stat) in stats[w].iter_mut().enumerate() {
+            *stat = statistics(window, m);
+            if !stat.0.is_finite() || !stat.1.is_finite() {
+                return -1;
+            }
+        }
+    }
+    performance_result(&stats, &mut *improvement)
 }
 
 #[no_mangle]
@@ -763,6 +869,38 @@ fn epp_cooldown(value: &[u16]) -> i32 {
     }
 }
 
+fn parse_epp_number(number: &[u16]) -> Option<f64> {
+    if number.len() <= 64 {
+        let mut bytes = [0u8; 64];
+        for (index, &unit) in number.iter().enumerate() {
+            if unit > 127 {
+                return None;
+            }
+            bytes[index] = if unit == u16::from(b',') {
+                b'.'
+            } else {
+                unit as u8
+            };
+        }
+        return std::str::from_utf8(&bytes[..number.len()])
+            .ok()?
+            .parse()
+            .ok();
+    }
+    let mut numeric = String::with_capacity(number.len());
+    for &unit in number {
+        if unit > 127 {
+            return None;
+        }
+        numeric.push(if unit == u16::from(b',') {
+            '.'
+        } else {
+            unit as u8 as char
+        });
+    }
+    numeric.parse().ok()
+}
+
 fn epp_verified(value: &[u16]) -> bool {
     const PREFIX: &[u8] = b"A/B/A fixed-work improvement ";
     const SUFFIX: &[u8] = b"% with stable workload; memory/scheduler guards passed";
@@ -786,24 +924,11 @@ fn epp_verified(value: &[u16]) -> bool {
     if number.is_empty() {
         return false;
     }
-    let mut numeric = String::with_capacity(number.len());
-    for &c in number {
-        if c > 127 {
-            return false;
-        }
-        numeric.push(if c == b',' as u16 {
-            '.'
-        } else {
-            c as u8 as char
-        });
-    }
     // The two .NET cultures permit one decimal separator, never a mixed pair.
-    if number.contains(&(b',' as u16)) && number.contains(&(b'.' as u16)) {
+    if number.contains(&u16::from(b',')) && number.contains(&u16::from(b'.')) {
         return false;
     }
-    numeric
-        .parse::<f64>()
-        .is_ok_and(|v| v.is_finite() && (10.0..100.0).contains(&v))
+    parse_epp_number(number).is_some_and(|v| v.is_finite() && (10.0..100.0).contains(&v))
 }
 
 #[no_mangle]
