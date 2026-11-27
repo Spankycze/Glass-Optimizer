@@ -40,7 +40,9 @@ function Test-SpankyXamlReuseSafe {
     )
     if($intermediate.Count -eq 0){return $false}
     $eventPattern='\b(Click|Loaded|Unloaded|SelectionChanged|Toggled|Checked|Unchecked|TextChanged|KeyDown|KeyUp|PointerPressed|PointerReleased|PointerMoved|Tapped|DoubleTapped|RightTapped|Holding|SizeChanged)\s*=\s*"'
-    foreach($xaml in Get-ChildItem $script:SpankySrc -Recurse -File -Filter '*.xaml' -ErrorAction SilentlyContinue){
+    foreach($xaml in (Get-SpankySourceTreeFiles $script:SpankySrc | Where-Object {
+      [string]::Equals($_.Extension,'.xaml',[StringComparison]::OrdinalIgnoreCase)
+    })){
       $text=[IO.File]::ReadAllText($xaml.FullName)
       if($text -match '\{x:Bind\b'){return $false}
       if($text -match $eventPattern){return $false}
@@ -79,6 +81,8 @@ function Test-SpankyGateFresh {
 
 # Split-build fingerprints
 $script:SpankyFingerprintMemo=@{}
+$script:SpankySourceTreeMemo=@{}
+$script:SpankyFileContentHashMemo=@{}
 $script:SpankyCoreSrc=Join-Path $script:SpankyRoot 'src\SpankyhoOptimizer.Core'
 $script:SpankyRuntimeHostSrc=Join-Path $script:SpankyRoot 'src\SpankyhoOptimizer.RuntimeHost'
 $script:SpankyVersionProps=Join-Path $script:SpankyRoot 'Directory.Build.props'
@@ -107,9 +111,11 @@ function Test-SpankyNativeFresh {
 
 function Get-SpankySourceTreeFiles([string]$basePath){
   if(-not(Test-Path $basePath)){return @()}
+  $key=[IO.Path]::GetFullPath($basePath)
+  if($script:SpankySourceTreeMemo.ContainsKey($key)){return $script:SpankySourceTreeMemo[$key]}
   $files=[Collections.Generic.List[IO.FileInfo]]::new()
   $dirs=[Collections.Generic.Stack[IO.DirectoryInfo]]::new()
-  $dirs.Push([IO.DirectoryInfo]::new($basePath))
+  $dirs.Push([IO.DirectoryInfo]::new($key))
   while($dirs.Count -gt 0){
     $dir=$dirs.Pop()
     foreach($file in $dir.EnumerateFiles()){ $files.Add($file) }
@@ -118,7 +124,9 @@ function Get-SpankySourceTreeFiles([string]$basePath){
       $dirs.Push($child)
     }
   }
-  return $files.ToArray()
+  $result=$files.ToArray()
+  $script:SpankySourceTreeMemo[$key]=$result
+  return $result
 }
 function Get-SpankyHashForFiles($files){
   $contentExtensions=@('.cs','.xaml','.csproj','.props','.targets','.manifest','.json','.txt','.xml')
@@ -126,8 +134,14 @@ function Get-SpankyHashForFiles($files){
     $base=$(if($_.FullName.StartsWith($script:SpankySrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankySrc}elseif($_.FullName.StartsWith($script:SpankyCoreSrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankyCoreSrc}else{$script:SpankyRoot})
     $rel=$_.FullName.Substring($base.Length)
     if($contentExtensions -contains $_.Extension.ToLowerInvariant()){
-      $h=[Security.Cryptography.SHA256]::Create(); $st=[IO.File]::OpenRead($_.FullName)
-      try{$ch=([BitConverter]::ToString($h.ComputeHash($st))).Replace('-','')}finally{$st.Dispose();$h.Dispose()}
+      $hashKey=$_.FullName+'|'+$_.Length+'|'+$_.LastWriteTimeUtc.Ticks
+      if($script:SpankyFileContentHashMemo.ContainsKey($hashKey)){
+        $ch=$script:SpankyFileContentHashMemo[$hashKey]
+      }else{
+        $h=[Security.Cryptography.SHA256]::Create(); $st=[IO.File]::OpenRead($_.FullName)
+        try{$ch=([BitConverter]::ToString($h.ComputeHash($st))).Replace('-','')}finally{$st.Dispose();$h.Dispose()}
+        $script:SpankyFileContentHashMemo[$hashKey]=$ch
+      }
       "$base|$rel|$($_.Length)|$ch"
     } else { "$base|$rel|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }
   }
