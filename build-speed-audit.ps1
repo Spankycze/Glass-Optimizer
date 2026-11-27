@@ -56,7 +56,7 @@ try{
 }finally{
   (Get-Item $probe).LastWriteTimeUtc=$oldStamp
 }
-if($reuseHash -ne $normalHash){throw 'BUILD_SPEED_BINARY_MISMATCH'}
+if($reuseHash -ne $normalHash){throw ('BUILD_SPEED_BINARY_MISMATCH reuseMs='+$codeMs+' normalMs='+$normalMs+' reuseSha='+$reuseHash+' normalSha='+$normalHash)}
 if($codeMs -gt $CodeOnlyBudgetMs){throw ('BUILD_SPEED_CODE_ONLY_FAIL '+$codeMs+'ms > '+$CodeOnlyBudgetMs+'ms')}
 $gain=[math]::Round((1-($codeMs/[math]::Max(1,$normalMs)))*100,1)
 Write-Output ('BUILD_SPEED_OK cacheMs='+$cacheMs+' reuseMs='+$codeMs+' normalMs='+$normalMs+' gainPct='+$gain+' binaryEqual=true')
