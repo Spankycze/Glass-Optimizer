@@ -33,12 +33,6 @@ function Save-SpankyStructuralState {
 
 function Test-SpankyXamlReuseSafe {
   try {
-    $intermediate=@(
-      Get-ChildItem (Join-Path $script:SpankySrc 'obj\Debug') -Recurse -File -Filter 'SpankyhoOptimizer.dll' -ErrorAction SilentlyContinue |
-      Where-Object {$_.DirectoryName -match '\\intermediatexaml$'} |
-      Sort-Object LastWriteTimeUtc -Descending
-    )
-    if($intermediate.Count -eq 0){return $false}
     $eventPattern='\b(Click|Loaded|Unloaded|SelectionChanged|Toggled|Checked|Unchecked|TextChanged|KeyDown|KeyUp|PointerPressed|PointerReleased|PointerMoved|Tapped|DoubleTapped|RightTapped|Holding|SizeChanged)\s*=\s*"'
     foreach($xaml in (Get-SpankySourceTreeFiles $script:SpankySrc | Where-Object {
       [string]::Equals($_.Extension,'.xaml',[StringComparison]::OrdinalIgnoreCase)
