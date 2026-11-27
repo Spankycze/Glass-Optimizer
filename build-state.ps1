@@ -125,23 +125,29 @@ function Get-SpankySourceTreeFiles([string]$basePath){
 }
 function Get-SpankyHashForFiles($files){
   $contentExtensions=@('.cs','.xaml','.csproj','.props','.targets','.manifest','.json','.txt','.xml')
-  $lines=$files | Sort-Object FullName | ForEach-Object {
-    $base=$(if($_.FullName.StartsWith($script:SpankySrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankySrc}elseif($_.FullName.StartsWith($script:SpankyCoreSrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankyCoreSrc}else{$script:SpankyRoot})
-    $rel=$_.FullName.Substring($base.Length)
-    if($contentExtensions -contains $_.Extension.ToLowerInvariant()){
-      $hashKey=$_.FullName+'|'+$_.Length+'|'+$_.LastWriteTimeUtc.Ticks
+  $sorted=@($files | Sort-Object FullName)
+  $text=[Text.StringBuilder]::new()
+  for($index=0;$index -lt $sorted.Count;$index++){
+    $file=$sorted[$index]
+    if($index -gt 0){[void]$text.Append("`n")}
+    $base=$(if($file.FullName.StartsWith($script:SpankySrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankySrc}elseif($file.FullName.StartsWith($script:SpankyCoreSrc,[StringComparison]::OrdinalIgnoreCase)){$script:SpankyCoreSrc}else{$script:SpankyRoot})
+    $rel=$file.FullName.Substring($base.Length)
+    [void]$text.Append($base).Append('|').Append($rel).Append('|').Append($file.Length).Append('|')
+    if($contentExtensions -contains $file.Extension.ToLowerInvariant()){
+      $hashKey=$file.FullName+'|'+$file.Length+'|'+$file.LastWriteTimeUtc.Ticks
       if($script:SpankyFileContentHashMemo.ContainsKey($hashKey)){
         $ch=$script:SpankyFileContentHashMemo[$hashKey]
       }else{
-        $h=[Security.Cryptography.SHA256]::Create(); $st=[IO.File]::OpenRead($_.FullName)
-        try{$ch=([BitConverter]::ToString($h.ComputeHash($st))).Replace('-','')}finally{$st.Dispose();$h.Dispose()}
+        $stream=[IO.File]::OpenRead($file.FullName)
+        try{$ch=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))}finally{$stream.Dispose()}
         $script:SpankyFileContentHashMemo[$hashKey]=$ch
       }
-      "$base|$rel|$($_.Length)|$ch"
-    } else { "$base|$rel|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }
+      [void]$text.Append($ch)
+    } else {
+      [void]$text.Append($file.LastWriteTimeUtc.Ticks)
+    }
   }
-  $bytes=[Text.Encoding]::UTF8.GetBytes(($lines -join "`n")); $sha=[Security.Cryptography.SHA256]::Create()
-  try{return (($sha.ComputeHash($bytes)|ForEach-Object{$_.ToString('X2')}) -join '')}finally{$sha.Dispose()}
+  return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text.ToString())))
 }
 function Get-SpankyRestoreInputHash([string[]]$paths,[string]$versionPropsPath){
   $sha=[Security.Cryptography.SHA256]::Create()
