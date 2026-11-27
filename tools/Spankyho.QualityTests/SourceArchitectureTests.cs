@@ -388,7 +388,8 @@ public sealed class SourceArchitectureTests
         Assert.Equal(1, source.Split("WallpaperThemeService.CurrentTheme",
             StringSplitOptions.None).Length - 1);
         Assert.Contains("bool active = currentWallpaperTheme == theme", source, StringComparison.Ordinal);
-        Assert.Contains("previewImage.Source = new BitmapImage", source, StringComparison.Ordinal);
+        Assert.Contains("BitmapImage? source = WallpaperPreviewSource(theme);", source, StringComparison.Ordinal);
+        Assert.Contains("previewImage.Source = source;", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -401,6 +402,9 @@ public sealed class SourceArchitectureTests
         string theme = ReadSource(ProjectRoot,
             "src", "SpankyhoOptimizer", "MainWindow.Theme.cs");
         Assert.Contains("TimeSpan.FromSeconds(8)", cache, StringComparison.Ordinal);
+        Assert.Contains("WallpaperPreviewDecodeWidth = 768", cache, StringComparison.Ordinal);
+        Assert.Contains("Dictionary<SpankyWallpaperTheme, BitmapImage>", cache, StringComparison.Ordinal);
+        Assert.Contains("WallpaperThemeService.GetPreviewSource(theme)", cache, StringComparison.Ordinal);
         Assert.Contains("AttachCachedElement(element, deferHostInvalidation: true)", cache, StringComparison.Ordinal);
         Assert.Contains("RunThemesPageCacheSmokeAsync()", theme, StringComparison.Ordinal);
         Assert.Contains("InvalidateThemesPageCache();", lifecycle, StringComparison.Ordinal);

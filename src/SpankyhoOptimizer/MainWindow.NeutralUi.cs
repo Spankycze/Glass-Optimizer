@@ -65,18 +65,6 @@ public sealed partial class MainWindow
         return brush;
     }
 
-    private static Brush NeutralDepthBrush(byte top, byte bottom)
-    {
-        var brush = new LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(0, 1)
-        };
-        brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, top, top, top), Offset = 0 });
-        brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, bottom, bottom, bottom), Offset = 1 });
-        return brush;
-    }
-
     // Each resource key owns its brush. A large part of the native control palette
     // is identical across all dark theme variants: avoid reallocating/reassigning
     // an unchanged owned resource on every theme transition. Never mutate a brush

@@ -57,18 +57,6 @@ public sealed partial class MainWindow
             ResetMotionVisual(element);
     }
 
-    private static void AttachToggleMotion(ToggleSwitch toggle)
-    {
-        if (toggle.IsLoaded)
-            ResetMotionVisual(toggle);
-    }
-
-    private static void AttachSliderMotion(Slider slider)
-    {
-        if (slider.IsLoaded)
-            ResetMotionVisual(slider);
-    }
-
     private static void AttachIosMotionTree(DependencyObject root)
     {
         // Disabled for persistent page trees. Recursive compositor event attachment made
@@ -160,40 +148,4 @@ public sealed partial class MainWindow
         if (element.IsLoaded) ResetMotionVisual(element);
     }
 
-    private static void AnimateSectionIn(FrameworkElement element)
-    {
-        // Never animate the persistent ContentStack host. This guarantees every page starts
-        // at full opacity and zero composition offset even after rapid/re-entrant navigation.
-        if (element.IsLoaded) ResetMotionVisual(element);
-    }
-
-    private static Vector3KeyFrameAnimation CreateScaleAnimation(Compositor compositor, float scale, int durationMs, bool spring)
-    {
-        var animation = compositor.CreateVector3KeyFrameAnimation();
-        var ease = spring ? CreateIosSpringEase(compositor) : CreateIosEase(compositor);
-        if (spring && scale >= 1f)
-            animation.InsertKeyFrame(0.62f, new Vector3(scale + 0.004f, scale + 0.004f, 1), ease);
-        animation.InsertKeyFrame(1f, new Vector3(scale, scale, 1), ease);
-        animation.Duration = TimeSpan.FromMilliseconds(durationMs);
-        return animation;
-    }
-
-    private static Vector3KeyFrameAnimation CreateOffsetAnimation(Compositor compositor, float y, int durationMs, bool spring)
-    {
-        var animation = compositor.CreateVector3KeyFrameAnimation();
-        var ease = spring ? CreateIosSpringEase(compositor) : CreateIosEase(compositor);
-        if (spring && y <= 0f)
-            animation.InsertKeyFrame(0.62f, new Vector3(0, y - 0.35f, 0), ease);
-        animation.InsertKeyFrame(1f, new Vector3(0, y, 0), ease);
-        animation.Duration = TimeSpan.FromMilliseconds(durationMs);
-        return animation;
-    }
-
-    private static ScalarKeyFrameAnimation CreateOpacityAnimation(Compositor compositor, float opacity, int durationMs)
-    {
-        var animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1f, opacity, CreateIosEase(compositor));
-        animation.Duration = TimeSpan.FromMilliseconds(durationMs);
-        return animation;
-    }
 }

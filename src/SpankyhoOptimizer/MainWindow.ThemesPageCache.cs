@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -17,12 +18,33 @@ public sealed partial class MainWindow
     // thumbnails and the entire Themes visual tree while tabbing between pages.
     // A short TTL also bounds stale data after external Windows wallpaper changes.
     private static readonly TimeSpan ThemesPageCacheTtl = TimeSpan.FromSeconds(8);
+    private const int WallpaperPreviewDecodeWidth = 768;
+    private static readonly object WallpaperPreviewSourceCacheGate = new();
+    private static readonly Dictionary<SpankyWallpaperTheme, BitmapImage> WallpaperPreviewSourceCache = new();
     private List<UIElement>? _themesPageCache;
     private DateTime _themesPageCacheAtUtc;
     // Every cache generation owns at most one expiry timer. An older timer
     // must never release a newer Themes visual tree after navigation.
     private int _themesPageCacheEpoch;
     private CancellationTokenSource? _themesCacheExpiryCts;
+
+    private static BitmapImage? WallpaperPreviewSource(SpankyWallpaperTheme theme)
+    {
+        string path = WallpaperThemeService.GetPreviewSource(theme);
+        if (!File.Exists(path)) return null;
+        lock (WallpaperPreviewSourceCacheGate)
+        {
+            if (WallpaperPreviewSourceCache.TryGetValue(theme, out BitmapImage? cached))
+                return cached;
+            var source = new BitmapImage
+            {
+                DecodePixelWidth = WallpaperPreviewDecodeWidth,
+                UriSource = new Uri(path)
+            };
+            WallpaperPreviewSourceCache[theme] = source;
+            return source;
+        }
+    }
 
     private bool TryAttachThemesPageCache()
     {
@@ -114,6 +136,10 @@ public sealed partial class MainWindow
         }
         if (!wallpaperPreviewsReady)
             throw new InvalidOperationException("Deferred Themes hub or wallpaper cards/previews did not materialize.");
+        ImageSource? firstNeonSource = FindThemeImage(ContentStack, "ThemeWallpaperPreview_NeonWave")?.Source;
+        ImageSource? firstPurpleSource = FindThemeImage(ContentStack, "ThemeWallpaperPreview_PurpleValley")?.Source;
+        if (firstNeonSource == null || firstPurpleSource == null)
+            throw new InvalidOperationException("Themes wallpaper preview sources were not decoded.");
         if (_themesPageCache is not { Count: > 0 })
             throw new InvalidOperationException("Themes page was not captured.");
         var firstRoot = _themesPageCache[0];
@@ -142,6 +168,21 @@ public sealed partial class MainWindow
         if (_themesPageCache is not { Count: > 0 } ||
             ReferenceEquals(_themesPageCache[0], firstRoot))
             throw new InvalidOperationException("Expired Themes page was not rebuilt.");
+        bool previewSourcesReused = false;
+        for (int attempt = 0; attempt < 35; attempt++)
+        {
+            Grid? rebuiltCards = FindThemeGrid(ContentStack, "ThemeWallpaperCards");
+            if (rebuiltCards is { Children.Count: 2 } && ThemesWallpaperPreviewsReady(rebuiltCards) &&
+                ReferenceEquals(firstNeonSource, FindThemeImage(rebuiltCards, "ThemeWallpaperPreview_NeonWave")?.Source) &&
+                ReferenceEquals(firstPurpleSource, FindThemeImage(rebuiltCards, "ThemeWallpaperPreview_PurpleValley")?.Source))
+            {
+                previewSourcesReused = true;
+                break;
+            }
+            await Task.Delay(25);
+        }
+        if (!previewSourcesReused)
+            throw new InvalidOperationException("Rebuilt Themes page did not reuse its bundled wallpaper sources.");
         if (!firstDeadlineToken.IsCancellationRequested)
             throw new InvalidOperationException("Rebuilding Themes failed to cancel its previous deadline.");
 
@@ -163,7 +204,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Inactive Themes cache retained its tree or expiry token after deadline.");
 
         InvalidateThemesPageCache();
-        LogService.Info("theme", "THEMES_PAGE_CACHE_SMOKE_OK hubCards=4 previews=2 decodeWidth=1024");
+        LogService.Info("theme", $"THEMES_PAGE_CACHE_SMOKE_OK hubCards=4 previews=2 decodeWidth={WallpaperPreviewDecodeWidth}");
     }
 
     private static Grid? FindThemeGrid(DependencyObject root, string name)
@@ -173,6 +214,18 @@ public sealed partial class MainWindow
         for (int i = 0; i < count; i++)
         {
             Grid? found = FindThemeGrid(VisualTreeHelper.GetChild(root, i), name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static Image? FindThemeImage(DependencyObject root, string name)
+    {
+        if (root is Image image && image.Name == name) return image;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            Image? found = FindThemeImage(VisualTreeHelper.GetChild(root, i), name);
             if (found != null) return found;
         }
         return null;
@@ -188,7 +241,7 @@ public sealed partial class MainWindow
             DependencyObject element = pending.Pop();
             if (element is Image image && image.Name.StartsWith("ThemeWallpaperPreview_", StringComparison.Ordinal))
             {
-                if (image.Source is not BitmapImage bitmap || bitmap.DecodePixelWidth != 1024)
+                if (image.Source is not BitmapImage bitmap || bitmap.DecodePixelWidth != WallpaperPreviewDecodeWidth)
                     return false;
                 ready++;
             }

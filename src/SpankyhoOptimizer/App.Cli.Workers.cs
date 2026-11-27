@@ -22,18 +22,6 @@ public sealed partial class App : Application
             return true;
         }
 
-        if (HasArg(cli, "--activity-top30-bench"))
-        {
-            try
-            {
-                LogService.Info("performance", ActivityProcessSnapshotService.RunRankingBenchmark());
-                await ActivityProcessSnapshotService.RunCacheSmokeAsync();
-                Environment.Exit(0);
-            }
-            catch (Exception ex) { LogService.Error("ACTIVITY_TOP30_BENCH_FAIL", ex); Environment.Exit(88); }
-            return true;
-        }
-
         if (HasArg(cli, "--startup-row-orphan-bench"))
         {
             try

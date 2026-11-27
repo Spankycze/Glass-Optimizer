@@ -179,23 +179,6 @@ public sealed partial class MainWindow
         return card;
     }
 
-    private static void ReferenceStyleSystemInformationCard(Border card)
-    {
-        card.CornerRadius = new CornerRadius(16);
-        card.MinHeight = 0;
-        card.BorderBrush = ReferenceThinRim();
-        card.BorderThickness = new Thickness(1);
-        if (card.Child is Grid layers && layers.Children.Count == 2 &&
-            layers.Children[1] is Border pad)
-        {
-            pad.Background = ReferenceGlassSurface();
-            pad.CornerRadius = card.CornerRadius;
-            pad.Padding = new Thickness(11, 10, 11, 11);
-        }
-        else
-            card.Background = ReferenceGlassSurface();
-    }
-
     private StackPanel ReferenceHeaderIcon(string label, SolidColorBrush accent)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -221,24 +204,6 @@ public sealed partial class MainWindow
         p.Children.Add(iconFrame);
         p.Children.Add(ReferenceText(label, 15, ReferenceColor(235, 245, 255), true));
         return p;
-    }
-
-    private Border[] ReferenceSegments(StackPanel row, SolidColorBrush accent, int count = 22)
-    {
-        var result = new Border[count];
-        for (int i = 0; i < count; i++)
-        {
-            var block = new Border {
-                Height = 12, MinWidth = 3, CornerRadius = new CornerRadius(2),
-                BorderThickness = new Thickness(0.6),
-                BorderBrush = ReferenceColor(15, 70, 109),
-                Background = accent, Opacity = .13,
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            result[i] = block;
-            row.Children.Add(block);
-        }
-        return result;
     }
 
     // Weakly keyed per-native-segment storyboard cache. The same 240ms

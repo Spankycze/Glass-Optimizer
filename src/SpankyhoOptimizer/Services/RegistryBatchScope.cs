@@ -122,25 +122,6 @@ public sealed class RegistryBatchScope : IDisposable
         return TryReadStringFromKey(key, valueName, options, out value);
     }
 
-    public static bool TryReadBinary(RegistryHive hive, string path, string valueName, out byte[]? value)
-    {
-        value = null;
-        var scope = CurrentScope.Value;
-        if (scope is not null)
-        {
-            lock (scope._gate)
-            {
-                ObjectDisposedException.ThrowIf(scope._disposed, scope);
-                RegistryKey? scopedKey = scope.OpenReadOnlyUnlocked(hive, path);
-                return TryReadBinaryFromKey(scopedKey, valueName, out value);
-            }
-        }
-
-        using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-        using RegistryKey? key = root.OpenSubKey(path, writable: false);
-        return TryReadBinaryFromKey(key, valueName, out value);
-    }
-
     private static bool TryReadDwordFromKey(RegistryKey? key, string valueName, out long value)
     {
         value = 0;
@@ -179,24 +160,6 @@ public sealed class RegistryBatchScope : IDisposable
             if (raw is not string text || key.GetValueKind(valueName) != RegistryValueKind.String)
                 return false;
             value = text;
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static bool TryReadBinaryFromKey(RegistryKey? key, string valueName, out byte[]? value)
-    {
-        value = null;
-        if (key is null) return false;
-        try
-        {
-            object? raw = key.GetValue(valueName);
-            if (raw is not byte[] bytes || key.GetValueKind(valueName) != RegistryValueKind.Binary)
-                return false;
-            value = bytes;
             return true;
         }
         catch

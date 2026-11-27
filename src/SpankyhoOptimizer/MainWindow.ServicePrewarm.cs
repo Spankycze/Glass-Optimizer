@@ -10,7 +10,6 @@ public sealed partial class MainWindow
     private bool _powerCardFactoryPrewarmed;
     private bool _actionButtonFactoriesPrewarmed;
     private bool _driverUiFactoryPrewarmed;
-    private bool _networkUiFactoriesPrewarmed;
     private Microsoft.UI.Xaml.FrameworkElement? _prewarmedDebloatLoadingHero;
     private AppThemePreference? _prewarmedDebloatThemePreference;
 
@@ -606,63 +605,6 @@ public sealed partial class MainWindow
             tcs.TrySetResult(false);
 
         return tcs.Task;
-    }
-
-    private async Task PrewarmNetworkUiStagedAsync()
-    {
-        if (_networkUiFactoriesPrewarmed) return;
-        if (!await RunLowPriorityNetworkPrewarmStageAsync("hero", () =>
-        {
-            // Match the real Network dashboard hero factories, not the older section hero.
-            // A one-time Measure materializes the WinUI templates off the interactive path.
-            var root = new Microsoft.UI.Xaml.Controls.Grid { ColumnSpacing = 24, MinHeight = 176 };
-            root.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition());
-            root.ColumnDefinitions.Add(new Microsoft.UI.Xaml.Controls.ColumnDefinition
-            {
-                Width = new Microsoft.UI.Xaml.GridLength(320)
-            });
-
-            var left = new Microsoft.UI.Xaml.Controls.StackPanel { Spacing = 8 };
-            left.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock { Text = "Internet / Síť", FontSize = 22 });
-            left.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock { Text = "Prewarm network hero" });
-
-            var badges = new Microsoft.UI.Xaml.Controls.StackPanel
-            {
-                Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal,
-                Spacing = 7
-            };
-            badges.Children.Add(Badge("LIVE LINK", "SpankySuccessBrush"));
-            badges.Children.Add(Badge("DNS", "SpankyInfoBrush"));
-            badges.Children.Add(Badge("MTU", "SpankyInfoBrush"));
-            badges.Children.Add(Badge("READ-BACK", "SpankySuccessBrush"));
-            left.Children.Add(badges);
-
-            var actions = new Microsoft.UI.Xaml.Controls.StackPanel
-            {
-                Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal,
-                Spacing = 8
-            };
-            actions.Children.Add(PrimaryQuickButton("Network", () => Task.CompletedTask));
-            actions.Children.Add(QuickButton("DNS", () => Task.CompletedTask));
-            actions.Children.Add(QuickButton("MTU", () => Task.CompletedTask));
-            left.Children.Add(actions);
-            root.Children.Add(left);
-
-            var card = BuildDashboardCard(root, new Microsoft.UI.Xaml.Thickness(20, 17, 20, 17));
-            card.Measure(new Windows.Foundation.Size(1100, 220));
-        }).ConfigureAwait(false)) return;
-
-        if (!await RunLowPriorityNetworkPrewarmStageAsync("surface", () =>
-            _ = BuildSectionSurface("network", "Network", "Prewarm", new Microsoft.UI.Xaml.Controls.StackPanel())).ConfigureAwait(false)) return;
-
-        if (!await RunLowPriorityNetworkPrewarmStageAsync("summary", () =>
-            _ = BuildPageSummaryStrip(("Network", "Ready", "SpankySuccessBrush"))).ConfigureAwait(false)) return;
-
-        if (!await RunLowPriorityNetworkPrewarmStageAsync("action", () =>
-            _ = ActionCard("Network", "Prewarm", "OK", () => Task.CompletedTask)).ConfigureAwait(false)) return;
-
-        if (!CanCommitOverviewPrewarm(true, _section == "overview")) return;
-        _networkUiFactoriesPrewarmed = true;
     }
 
     private Task<bool> RunLowPriorityNetworkPrewarmStageAsync(string stage, System.Action action)

@@ -368,14 +368,19 @@ if($overviewSource.IndexOf('const int columns = 96;',[StringComparison]::Ordinal
    $overviewSource.IndexOf('void FillLine(Polyline line, int metric)',[StringComparison]::Ordinal) -ge 0){
   throw 'Overview chart guard failed: bounded timestamp-axis per-metric extrema or gap handling regressed.'
 }
-if($overviewSource.IndexOf('OverviewRangeLabels60m',[StringComparison]::Ordinal) -lt 0){
-  throw 'Overview range label guard failed: reusable label arrays missing.'
+$overviewLiveMetricsSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.OverviewDashboard.LiveMetrics.cs') -Raw
+if($overviewSource.IndexOf('OverviewRangeLabels60m',[StringComparison]::Ordinal) -ge 0 -or
+   $overviewSource.IndexOf('_overviewChartXLabels',[StringComparison]::Ordinal) -ge 0 -or
+   $overviewSource.IndexOf('_overviewRangePills',[StringComparison]::Ordinal) -ge 0 -or
+   $overviewLiveMetricsSource.IndexOf('BuildOverviewPerformanceChart',[StringComparison]::Ordinal) -ge 0 -or
+   $overviewLiveMetricsSource.IndexOf('SetOverviewRange',[StringComparison]::Ordinal) -ge 0){
+  throw 'Overview range label guard failed: obsolete unused chart label builder returned.'
 }
 $lifecycleSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Lifecycle.cs') -Raw
 if(([regex]::Matches($lifecycleSource,'TimeSpan\.FromSeconds\(60\)')).Count -lt 2){
   throw 'Navigation cache guard failed: sparse cache/pressure checks are no longer both at 60s.'
 }
-Write-Host 'OVERVIEW_RENDER_HOTPATH_GUARD_OK boundedTimeBins=96 historyScans=1 metricCursors=4 ramFillShared=true sampleTime=true gaps=true reusableLabels=true navSafetyInterval=60s'
+Write-Host 'OVERVIEW_RENDER_HOTPATH_GUARD_OK boundedTimeBins=96 historyScans=1 metricCursors=4 ramFillShared=true sampleTime=true gaps=true reusableLabels=removed navSafetyInterval=60s'
 
 $normalStartupPrefix=$appSource.Substring(0,[Math]::Min($appSource.Length,$appSource.IndexOf('private async Task LaunchNormalStartupAsync',[StringComparison]::Ordinal)))
 if($normalStartupPrefix.IndexOf('FanProfileService.EnsureStartupAgentRegistered();',[StringComparison]::Ordinal) -ge 0 -or
@@ -640,25 +645,6 @@ foreach($token in $installerBundleRequired){
   }
 }
 Write-Host 'INSTALLER_BUNDLE_COVERAGE_GUARD_OK'
-
-$updaterReleaseMatch=[regex]::Match(
-  $appSourceText,
-  'if \(HasArg\(cli, "--software-updater-release-smoke"\).*?if \(HasArg\(cli, "--software-updater-inline-smoke"\)',
-  [Text.RegularExpressions.RegexOptions]::Singleline
-)
-if(-not $updaterReleaseMatch.Success){throw 'Software Updater release coverage guard failed: bundled block not found.'}
-$updaterReleaseBody=$updaterReleaseMatch.Value
-foreach($token in @(
-  'RunSoftwareUpdaterInlineSmokeAsync',
-  'InvalidateStatusMetadataOnly',
-  'WingetUpdateService.GetStatusAsync',
-  'GetUpgradeCacheDiagnostics'
-)){
-  if($updaterReleaseBody.IndexOf($token,[StringComparison]::Ordinal) -lt 0){
-    throw "Software Updater release coverage guard failed: missing $token"
-  }
-}
-Write-Host 'SOFTWARE_UPDATER_RELEASE_COVERAGE_GUARD_OK'
 
 foreach($token in @(
   'SPANKY_RUNTIME_READY_FILE',
@@ -1172,12 +1158,6 @@ if(-not $SkipRuntimeTest){
     Remove-Item -LiteralPath $readyRoot -Recurse -Force -ErrorAction SilentlyContinue
   }
   Mark-ReleasePhase 'runtime-readiness'
-  $updaterSmokeTimer=[Diagnostics.Stopwatch]::StartNew()
-  $updaterReleaseSmoke=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--software-updater-release-smoke' -Wait -PassThru
-  Record-ReleaseSmokeDuration 'software-updater' $updaterSmokeTimer
-  if($updaterReleaseSmoke.ExitCode -ne 0){throw "Software Updater/Winget bundled release smoke failed: $($updaterReleaseSmoke.ExitCode)"}
-  Write-Host 'SOFTWARE_UPDATER_RELEASE_SMOKE_OK'
-  Write-Host 'WINGET_STATUS_RELEASE_SMOKE_OK (covered by Software Updater release smoke)'
   Write-Host 'AI_RUNTIME_HARDENING_RELEASE_SMOKE_OK (covered by service bundle)'
   Write-Host 'AI_PROGRESS_UI_RELEASE_SMOKE_OK (covered by UI bundle)'
   $shortcutSmokeTimer=[Diagnostics.Stopwatch]::StartNew()
@@ -1238,19 +1218,19 @@ if(-not $SkipRuntimeTest){
   Write-Host 'NIC_UI_RELEASE_SMOKE_OK (covered by UI bundle)'
   Write-Host 'MTU_RELEASE_SMOKE_OK (covered by full smoke/fresh full gate)'
   Write-Host 'DNS_BENCHMARK_RELEASE_SMOKE_OK (covered by service bundle)'
-  Mark-ReleasePhase 'updater-ui-service-gates'
+  Mark-ReleasePhase 'ui-service-gates'
   # Verify measured gate coverage without replacing or parallelizing any tests.
-  $smokeNames=@('software-updater','shortcut-overlay','storage-concurrency','visual-size','ui-bundle','service-bundle')
+  $smokeNames=@('shortcut-overlay','storage-concurrency','visual-size','ui-bundle','service-bundle')
   $smokeSumMs=0
   foreach($name in $smokeNames){
     $key='smoke-'+$name
     if(-not $releasePhaseMs.Contains($key) -or [double]$releasePhaseMs[$key] -le 0){throw ('RELEASE_SMOKE_TIMING_MISSING '+$key)}
     $smokeSumMs += [double]$releasePhaseMs[$key]
   }
-  if($smokeSumMs -gt ([double]$releasePhaseMs['updater-ui-service-gates']+100)){
+  if($smokeSumMs -gt ([double]$releasePhaseMs['ui-service-gates']+100)){
     throw 'RELEASE_SMOKE_TIMING_OVERFLOW: impossible child duration sum'
   }
-  Write-Host ('RELEASE_SMOKE_TIMING_AUDIT_OK count={0} measuredMs={1} phaseMs={2}' -f $smokeNames.Count,$smokeSumMs,$releasePhaseMs['updater-ui-service-gates'])
+  Write-Host ('RELEASE_SMOKE_TIMING_AUDIT_OK count={0} measuredMs={1} phaseMs={2}' -f $smokeNames.Count,$smokeSumMs,$releasePhaseMs['ui-service-gates'])
   $startupIsolatedBundle=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--startup-isolated-smoke-bundle' -Wait -PassThru
   if($startupIsolatedBundle.ExitCode -ne 0){throw "Startup isolated smoke bundle failed: $($startupIsolatedBundle.ExitCode)"}
   Write-Host 'ACTIONBAR_LAZY_RELEASE_SMOKE_OK (covered by startup isolated bundle)'
@@ -1329,7 +1309,7 @@ $manifest=[ordered]@{
   payloadSha256=$payloadHash
   gates=[ordered]@{
     utf8=$true; aiRuntimeCleanup=$true; installerSmoke=$true; transactional=$true; settingsPreservation=(-not $SkipRuntimeTest)
-    recovery=(-not $SkipRuntimeTest); softwareUpdater=(-not $SkipRuntimeTest); wingetStatus=(-not $SkipRuntimeTest); aiRuntimeHardening=(-not $SkipRuntimeTest); aiProgressUi=(-not $SkipRuntimeTest); driversUi=(-not $SkipRuntimeTest); taskSchedulerUi=(-not $SkipRuntimeTest); themeRender=(-not $SkipRuntimeTest); hardwareIdentity=(-not $SkipRuntimeTest); storageProbe=(-not $SkipRuntimeTest); nicCapability=(-not $SkipRuntimeTest); nicUi=(-not $SkipRuntimeTest); mtu=(-not $SkipRuntimeTest); actionBarLazy=(-not $SkipRuntimeTest); startupRender=(-not $SkipRuntimeTest); startupWarmApply=(-not $SkipRuntimeTest); performanceSmoke=(-not $SkipRuntimeTest); heroActionDeferred=(-not $SkipRuntimeTest); powerRender=(-not $SkipRuntimeTest); systemColdRender=(-not $SkipRuntimeTest); gpuDeferredRender=(-not $SkipRuntimeTest); virtualUiPrewarm=(-not $SkipRuntimeTest); debloatCache=(-not $SkipRuntimeTest); authenticodeNative=(-not $SkipRuntimeTest); spicetifyStatus=(-not $SkipRuntimeTest); powerPlanGuard=(-not $SkipRuntimeTest); regressionSmoke=(-not $SkipRuntimeTest); criticalLeak=(-not $SkipRuntimeTest); sectionSmoke=(-not $SkipRuntimeTest); fullSmoke=(-not $SkipRuntimeTest)
+    recovery=(-not $SkipRuntimeTest); aiRuntimeHardening=(-not $SkipRuntimeTest); aiProgressUi=(-not $SkipRuntimeTest); driversUi=(-not $SkipRuntimeTest); taskSchedulerUi=(-not $SkipRuntimeTest); themeRender=(-not $SkipRuntimeTest); hardwareIdentity=(-not $SkipRuntimeTest); storageProbe=(-not $SkipRuntimeTest); nicCapability=(-not $SkipRuntimeTest); nicUi=(-not $SkipRuntimeTest); mtu=(-not $SkipRuntimeTest); actionBarLazy=(-not $SkipRuntimeTest); startupRender=(-not $SkipRuntimeTest); startupWarmApply=(-not $SkipRuntimeTest); performanceSmoke=(-not $SkipRuntimeTest); heroActionDeferred=(-not $SkipRuntimeTest); powerRender=(-not $SkipRuntimeTest); systemColdRender=(-not $SkipRuntimeTest); gpuDeferredRender=(-not $SkipRuntimeTest); virtualUiPrewarm=(-not $SkipRuntimeTest); debloatCache=(-not $SkipRuntimeTest); authenticodeNative=(-not $SkipRuntimeTest); spicetifyStatus=(-not $SkipRuntimeTest); powerPlanGuard=(-not $SkipRuntimeTest); regressionSmoke=(-not $SkipRuntimeTest); criticalLeak=(-not $SkipRuntimeTest); sectionSmoke=(-not $SkipRuntimeTest); fullSmoke=(-not $SkipRuntimeTest)
     crashDump=(-not $SkipRuntimeTest); providerDegradation=(-not $SkipRuntimeTest); manifestIntegrity=$true
   }
   releaseSeconds=[math]::Round($releaseSw.Elapsed.TotalSeconds,2)

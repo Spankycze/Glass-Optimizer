@@ -361,8 +361,6 @@ public sealed partial class MainWindow
             SetOverviewTextIfChanged(_overviewDriverStatusText, status);
     }
 
-    private Border BuildOverviewHardwareStrip(OverviewTextRefs refs, bool compact)
-    { return BuildBlackHardwareStrip(refs, compact); }
     private void ReleaseOverviewGaugeVisuals()
     {
         ReleaseGauge(ref _cpuGauge);

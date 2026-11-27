@@ -28,25 +28,6 @@ public sealed partial class MainWindow
 
     private static DataTemplate TaskRowTemplate() => UiResourceService.Get<DataTemplate>("TaskRowTemplateV136");
 
-    internal void PrewarmServiceUi()
-    {
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        _ = BuildModernSectionHero(
-            "components",
-            "Služby",
-            "Bezpečné doporučené nastavení služeb s následným ověřením.",
-            "SLUŽBY",
-            "4 řízené změny • stav se ověřuje proti Windows",
-            actions);
-        var statusHost = new StackPanel { Spacing = 8 };
-        statusHost.Children.Add(new TextBlock { Text = "Prewarm", Foreground = TextSecondaryBrush() });
-        _ = BuildSectionSurface(
-            "components",
-            "Skutečný stav služeb",
-            "CscService • DiagTrack • MapsBroker • StorSvc",
-            statusHost);
-    }
-
     private Button ComponentRecommendedCtaButton(string text, Func<Task> action)
     {
         var button = QuickButton(text, action);

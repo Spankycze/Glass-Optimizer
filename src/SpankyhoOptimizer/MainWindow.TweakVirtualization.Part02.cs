@@ -223,19 +223,6 @@ public sealed partial class MainWindow
         LogService.Info("ui", "TOGGLE_STATE_CONSISTENCY_SMOKE_OK virtual=true classic=true visual=true applyPendingPreserved=true driftReconciled=true");
     }
 
-    private static T? FindNamedVisualDescendant<T>(DependencyObject root, string name) where T : FrameworkElement
-    {
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T typed && string.Equals(typed.Name, name, StringComparison.Ordinal)) return typed;
-            var nested = FindNamedVisualDescendant<T>(child, name);
-            if (nested != null) return nested;
-        }
-        return null;
-    }
-
     private void RefreshVirtualTweakRows(bool force = false)
     {
         if (_virtualTweakRows == null) return;

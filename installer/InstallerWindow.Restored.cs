@@ -115,10 +115,8 @@ internal sealed partial class InstallerWindow : Window
 	private static readonly SolidColorBrush StepIdleText = FreezeBrush(Color.FromRgb(174, 180, 194));
 	private static readonly SolidColorBrush DependencyReady = FreezeBrush(Color.FromRgb(65, 221, 151));
 	private static readonly SolidColorBrush DependencyWarning = FreezeBrush(Color.FromRgb(255, 185, 84));
-	private static readonly SolidColorBrush DependencyWorking = FreezeBrush(Color.FromRgb(126, 211, 255));
 	private static readonly SolidColorBrush DependencyReadyBorder = FreezeBrush(Color.FromArgb(150, 74, 154, 130));
 	private static readonly SolidColorBrush DependencyWarningBorder = FreezeBrush(Color.FromArgb(150, 170, 120, 68));
-	private static readonly SolidColorBrush DependencyWorkingBorder = FreezeBrush(Color.FromArgb(150, 92, 176, 224));
 
 	private static readonly CubicEase IosEase = CreateIosEase();
 
@@ -695,17 +693,6 @@ internal sealed partial class InstallerWindow : Window
 		_progressPercent.Text = clamped.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %";
 		_phase.Text = phase;
 		_status.Text = status;
-	}
-
-	private void SetDependencyWorking(Border card, Border dot, TextBlock text, string state)
-	{
-		Ui(() =>
-		{
-			dot.Background = DependencyWorking;
-			text.Foreground = DependencyWorking;
-			text.Text = state;
-			card.BorderBrush = DependencyWorkingBorder;
-		});
 	}
 
 	private async void InstallClick(object? sender, RoutedEventArgs e) => await RunInstallAsync();

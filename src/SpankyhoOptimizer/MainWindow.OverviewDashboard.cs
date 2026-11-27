@@ -220,13 +220,7 @@ public sealed partial class MainWindow
             _current = null;
         }
     }
-    private TextBlock[]? _overviewChartXLabels;
-    private static readonly string[] OverviewRangeLabels1m = { "60 s", "45 s", "30 s", "15 s", "0 s" };
-    private static readonly string[] OverviewRangeLabels5m = { "5 m", "4 m", "3 m", "2 m", "0 m" };
-    private static readonly string[] OverviewRangeLabels15m = { "15 m", "11 m", "7 m", "3 m", "0 m" };
-    private static readonly string[] OverviewRangeLabels60m = { "60 m", "45 m", "30 m", "15 m", "0 m" };
     private int _overviewRangeMinutes = 1;
-    private readonly System.Collections.Generic.List<(Border Pill, string Label, int Minutes)> _overviewRangePills = new();
 
     private TextBlock? _overviewCpuFooterText;
     private TextBlock? _overviewGpuFooterText;

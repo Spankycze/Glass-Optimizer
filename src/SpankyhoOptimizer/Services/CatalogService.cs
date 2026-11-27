@@ -279,17 +279,6 @@ public static partial class CatalogService
             async (on, ct) => { var r = await ProcessRunner.RunAsync("netsh.exe", $"int tcp set global {key}={(on ? onValue : offValue)}", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false); if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut); TcpGlobalStateService.Invalidate(); }, recommended, TweakRisk.Safe, true);
     }
 
-    private static List<TweakDefinition> ComponentTweaks(string sub)
-    {
-        return sub switch
-        {
-            "Služby" => ServiceTweaks(),
-            "Ovladače" => DriverTweaks(),
-            "Task Scheduler" => TaskTweaks(),
-            _ => new List<TweakDefinition>(),
-        };
-    }
-
     private static List<TweakDefinition> ServiceTweaks()
     {
         var list = new (string, string, int, bool, string)[]

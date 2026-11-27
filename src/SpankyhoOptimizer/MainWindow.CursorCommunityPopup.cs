@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Text;
@@ -20,6 +22,12 @@ public sealed partial class MainWindow
     {
         "All", "Minimal", "Neon", "Glass", "Cute", "Pixel", "Sci-Fi", "Animated"
     };
+
+    private static readonly object CommunityPreviewSourceCacheGate = new();
+    private static readonly Dictionary<string, ImageSource> CommunityPreviewSourceCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string BundledCommunityPreviewRoot =
+        Path.TrimEndingDirectorySeparator(Path.Combine(
+            AppContext.BaseDirectory, "Assets", "Tools", "CursorsCommunity", "Packs")) + Path.DirectorySeparatorChar;
 
     internal string RunCommunityCursorPopupLifecycleSmoke()
     {
@@ -571,6 +579,27 @@ public sealed partial class MainWindow
         return button;
     }
 
+    private static ImageSource? CommunityPreviewSource(string path)
+    {
+        if (!System.IO.File.Exists(path)) return null;
+        string fullPath = Path.GetFullPath(path);
+        bool bundled = fullPath.StartsWith(BundledCommunityPreviewRoot, StringComparison.OrdinalIgnoreCase);
+
+        // Only immutable bundled assets are shared; user packs keep independent sources.
+        if (!bundled)
+            return new BitmapImage(new Uri(fullPath)) { DecodePixelWidth = 64 };
+
+        lock (CommunityPreviewSourceCacheGate)
+        {
+            if (CommunityPreviewSourceCache.TryGetValue(fullPath, out ImageSource? cached))
+                return cached;
+
+            var source = new BitmapImage(new Uri(fullPath)) { DecodePixelWidth = 64 };
+            CommunityPreviewSourceCache[fullPath] = source;
+            return source;
+        }
+    }
+
     private Border BuildCommunityPreview(string path)
     {
         var box = new Border
@@ -583,14 +612,15 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(1)
         };
 
-        if (System.IO.File.Exists(path))
+        ImageSource? source = CommunityPreviewSource(path);
+        if (source != null)
         {
             box.Child = new Image
             {
                 Width = 30,
                 Height = 30,
                 Stretch = Stretch.Uniform,
-                Source = new BitmapImage(new Uri(path))
+                Source = source
             };
         }
         else

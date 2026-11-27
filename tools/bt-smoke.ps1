@@ -90,7 +90,6 @@ if($Full){
   Run-Smoke '--process-timeout-smoke' 30
   Run-Smoke '--process-cancel-smoke' 30
   Run-Smoke '--single-instance-smoke' 30
-  Run-Smoke '--winget-status-smoke' 30
   Run-Smoke '--ai-runtime-hardening-smoke' 30
   Run-Smoke '--ai-progress-ui-smoke' 30
   Run-Smoke '--shortcut-overlay-smoke' 30

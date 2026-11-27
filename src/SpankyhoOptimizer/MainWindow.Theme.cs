@@ -119,20 +119,11 @@ public sealed partial class MainWindow
     // One visual language for all native WinUI toggles and the NIC custom track.
     // The screenshot reference is a vivid sky-blue 44x22 capsule with a white knob;
     // the ON/OFF text remains managed by each existing section.
-    private static Brush? _unifiedToggleOnTrack, _unifiedToggleOnHover,
-        _unifiedToggleOnPressed, _unifiedToggleOffTrack;
+    private static Brush? _unifiedToggleOnTrack, _unifiedToggleOffTrack;
 
     private static Brush UnifiedToggleOnTrack() => _unifiedToggleOnTrack ??= GlassGradient(
         Windows.UI.Color.FromArgb(244, 102, 207, 249),
         Windows.UI.Color.FromArgb(237, 37, 156, 229));
-
-    private static Brush UnifiedToggleOnHover() => _unifiedToggleOnHover ??= GlassGradient(
-        Windows.UI.Color.FromArgb(250, 124, 219, 252),
-        Windows.UI.Color.FromArgb(244, 49, 173, 238));
-
-    private static Brush UnifiedToggleOnPressed() => _unifiedToggleOnPressed ??= GlassGradient(
-        Windows.UI.Color.FromArgb(245, 70, 183, 237),
-        Windows.UI.Color.FromArgb(238, 23, 138, 214));
 
     private static Brush UnifiedToggleOffTrack() => _unifiedToggleOffTrack ??= GlassGradient(
         Windows.UI.Color.FromArgb(67, 91, 127, 160),

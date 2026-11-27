@@ -210,12 +210,6 @@ public sealed partial class MainWindow
     private const double OverviewHeroExtraHeight = 64d;
     private const double OverviewPageLift = 0d;
 
-    private static double CalculateShellBannerHeight(double clientWidth) =>
-        Math.Max(1d, clientWidth - 247d) * 216d / 1256d;
-
-    private static double CalculateShellHeroHeight(double clientWidth) =>
-        ShellTitleBarHeight + CalculateShellBannerHeight(clientWidth);
-
     private static double CalculateSectionHeroHeight(string? section, double clientWidth) =>
         string.Equals(section, "overview", StringComparison.OrdinalIgnoreCase)
             ? (_darkTheme ? 116d : 108d)

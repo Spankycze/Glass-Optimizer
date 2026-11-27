@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -10,10 +11,16 @@ namespace SpankyhoOptimizer.Services;
 public sealed record CommunityCursorPack(
     string Id, string Name, string Category, string Author, string License, string Url, string Folder)
 {
+    private static readonly ConditionalWeakTable<CommunityCursorPack, Lazy<int>> AnimatedRoleCounts = new();
+
     public string? PreviewPath => ResolveRolePath("Arrow") ?? ResolveRolePath("Hand") ?? ResolveRolePath("IBeam") ?? ResolveRolePath("Wait");
 
-    public int AnimatedRoleCount =>
-        Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder, "*.ani").Count() : 0;
+    public int AnimatedRoleCount => AnimatedRoleCounts.GetValue(this, static pack =>
+    {
+        string folder = pack.Folder;
+        return new Lazy<int>(() =>
+            Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.ani").Count() : 0);
+    }).Value;
 
     public bool IsAnimated => AnimatedRoleCount > 0;
 

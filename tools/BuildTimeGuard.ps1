@@ -164,7 +164,7 @@ if($Mode -eq 'Report'){
     $recent=$history[-1]
     $endToEnd=if($recent.PSObject.Properties['pipelineMs'] -and $recent.pipelineMs -gt 0){$recent.pipelineMs}else{'not-measured'}
     Write-Host ('RELEASE_PERF_LAST version={0} publishAndSmokeMs={1} fullPipelineMs={2}' -f $recent.version,$recent.totalMs,$endToEnd)
-    $smokeBreakdown=@(foreach($name in @('software-updater','shortcut-overlay','storage-concurrency','visual-size','ui-bundle','service-bundle')){
+    $smokeBreakdown=@(foreach($name in @('shortcut-overlay','storage-concurrency','visual-size','ui-bundle','service-bundle')){
         $ms=Get-PhaseValue $recent ('smoke-'+$name)
         if($null -ne $ms){[pscustomobject]@{Name=$name;Ms=[math]::Round($ms)}}
     })

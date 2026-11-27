@@ -223,7 +223,6 @@ public sealed partial class MainWindow
         while (host.RowDefinitions.Count <= row)
             host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        string previewPath = WallpaperThemeService.GetPreviewSource(theme);
         var previewImage = new Image
         {
             Name = "ThemeWallpaperPreview_" + theme,
@@ -244,12 +243,9 @@ public sealed partial class MainWindow
             {
                 if (_windowLifetimeCts.IsCancellationRequested ||
                     !previewImage.IsLoaded || previewImage.Source != null) return;
-                if (!System.IO.File.Exists(previewPath)) return;
-                previewImage.Source = new BitmapImage
-                {
-                    DecodePixelWidth = 1024,
-                    UriSource = new Uri(previewPath)
-                };
+                BitmapImage? source = WallpaperPreviewSource(theme);
+                if (source == null) return;
+                previewImage.Source = source;
             });
         };
 

@@ -127,11 +127,7 @@ public sealed partial class App : Application
                 await RunGateAsync("DRIVERS_UI_SMOKE", releaseUiMw.RunDriversUiSmokeAsync);
                 await RunGateAsync("TASK_SCHEDULER_UI_SMOKE", releaseUiMw.RunTaskSchedulerUiSmokeAsync);
                 await RunGateAsync("STARTUP_RENDER_SMOKE", releaseUiMw.RunStartupRenderSmokeAsync);
-                await RunGateAsync("ACTIVITY_SNAPSHOT_SMOKE", async () =>
-                {
-                    LogService.Info("performance", ActivityProcessSnapshotService.RunRankingBenchmark());
-                    await ActivityProcessSnapshotService.RunCacheSmokeAsync();
-                });
+                await RunGateAsync("ACTIVITY_SNAPSHOT_SMOKE", ActivityProcessSnapshotService.RunCacheSmokeAsync);
                 await RunGateAsync("ACTIVITY_UI_POPULATION_SMOKE", releaseUiMw.RunActivityUiPopulationSmokeAsync);
                 await RunGateAsync("POWER_RENDER_SMOKE", releaseUiMw.RunPowerRenderSmokeAsync);
                 await RunGateAsync("NAV_TAIL_SMOKE", releaseUiMw.RunNavigationTailLatencySmokeAsync);

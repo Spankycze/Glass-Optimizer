@@ -279,8 +279,6 @@ public sealed partial class MainWindow
         _overviewRamChartLine = null;
         _overviewDiskChartLine = null;
         _overviewRamChartFill = null;
-        _overviewChartXLabels = null;
-        _overviewRangePills.Clear();
         _overviewCpuFooterText = _overviewGpuFooterText = _overviewRamFooterText = _overviewDiskFooterText = null;
         _overviewCpuFooterFill = _overviewGpuFooterFill = _overviewRamFooterFill = _overviewDiskFooterFill = null;
         _overviewUptimeText = null;

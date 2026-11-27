@@ -296,51 +296,6 @@ public sealed partial class MainWindow
             throw new InvalidOperationException($"SendInput sent {sent}/{inputs.Length} keyboard packets.");
     }
 
-    private static void SendMouseWheel(int delta)
-    {
-        const uint InputMouse = 0;
-        const uint MouseWheel = 0x0800;
-        var inputs = new[]
-        {
-            new KeyboardInputPacket
-            {
-                Type = InputMouse,
-                Data = new KeyboardInputUnion
-                {
-                    Mouse = new MouseInput
-                    {
-                        MouseData = unchecked((uint)delta),
-                        Flags = MouseWheel
-                    }
-                }
-            }
-        };
-
-        uint sent = SendInput((uint)inputs.Length, inputs, System.Runtime.InteropServices.Marshal.SizeOf<KeyboardInputPacket>());
-        if (sent != inputs.Length)
-            throw new InvalidOperationException($"SendInput mouse wheel sent {sent}/{inputs.Length} packets.");
-    }
-
-    private void PositionCursorInsidePage()
-    {
-        for (int attempt = 0; attempt < 4; attempt++)
-        {
-            _ = SetForegroundWindow(_windowHandle);
-            if (GetWindowRect(_windowHandle, out NativeRect rect))
-            {
-                int width = rect.Right - rect.Left;
-                int height = rect.Bottom - rect.Top;
-                int x = rect.Left + Math.Max(240, (int)(width * 0.72));
-                int y = rect.Top + Math.Max(300, (int)(height * 0.72));
-                if (SetCursorPos(x, y))
-                    return;
-            }
-            System.Threading.Thread.Sleep(15);
-        }
-
-        throw new InvalidOperationException("SetCursorPos failed for mouse-wheel smoke after retries.");
-    }
-
     private static void SendShiftTab()
     {
         const uint InputKeyboard = 1;
