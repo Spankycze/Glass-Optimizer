@@ -31,6 +31,7 @@ internal sealed class AiWorkloadForecastService
     private long _lastSampleStamp;
     private long _lastPersistStamp;
     private bool _dirty;
+    private (int LearnedHours, int BusyHours, int QuietHours, double AvgActivity)? _statistics;
 
     public AiWorkloadForecastService() : this(DefaultPath) { }
 
@@ -66,6 +67,7 @@ internal sealed class AiWorkloadForecastService
 
     internal void Add(DateTime local, bool active, bool game)
     {
+        _statistics = null;
         int bucket = Bucket(local);
         if (_native is not null)
         {
@@ -105,10 +107,14 @@ internal sealed class AiWorkloadForecastService
     /// </summary>
     public (int LearnedHours, int BusyHours, int QuietHours, double AvgActivity) GetStatistics()
     {
+        if (_statistics is { } cached) return cached;
         if (_native is not null)
         {
             if (RustNativeCore.TryAiWorkloadForecastStatistics(_native, out var statistics))
+            {
+                _statistics = statistics;
                 return statistics;
+            }
             UseManagedFallback();
         }
 
@@ -133,7 +139,8 @@ internal sealed class AiWorkloadForecastService
         }
 
         double avgActivity = activityCount > 0 ? totalActivity / activityCount : 0;
-        return (learned, busy, quiet, avgActivity);
+        _statistics = (learned, busy, quiet, avgActivity);
+        return _statistics.Value;
     }
 
     private void Load()
@@ -151,6 +158,7 @@ internal sealed class AiWorkloadForecastService
                         return;
                 }
                 _active = s.Active; _game = s.Game; _count = s.Count;
+                _statistics = null;
                 if (_native is not null &&
                     !RustNativeCore.LoadAiWorkloadForecast(_native, _active, _game, _count))
                 {
@@ -186,6 +194,7 @@ internal sealed class AiWorkloadForecastService
                     _active = new double[Buckets];
                     _game = new double[Buckets];
                     _count = new int[Buckets];
+                    _statistics = null;
                 }
             }
             AtomicFileService.WriteAllBytesAtomic(_path,
@@ -227,6 +236,7 @@ internal sealed class AiWorkloadForecastService
 
     private void UseManagedFallback()
     {
+        _statistics = null;
         if (_native is null) return;
         if (!RustNativeCore.TryReadAiWorkloadForecastState(
                 _native, out double[] active, out double[] game, out int[] count))
@@ -267,6 +277,15 @@ internal sealed class AiWorkloadForecastService
         if (stats.LearnedHours < 2 || stats.QuietHours < 1)
             throw new InvalidOperationException("Forecast statistics are incorrect.");
 
-        return "AI_WORKLOAD_FORECAST_SMOKE_OK busyLearned=true quietLearned=true adapts=true unknownNeverDefers=true statistics=true";
+        int learnedBefore = stats.LearnedHours;
+        var newHour = evening.AddDays(2).AddHours(1);
+        f.Add(newHour, false, false);
+        if (f.GetStatistics().LearnedHours != learnedBefore)
+            throw new InvalidOperationException("Forecast statistics changed below the sample minimum.");
+        for (int i = 1; i < MinSamples; i++) f.Add(newHour, false, false);
+        if (f.GetStatistics().LearnedHours != learnedBefore + 1)
+            throw new InvalidOperationException("Forecast statistics cache was not invalidated by learning.");
+
+        return "AI_WORKLOAD_FORECAST_SMOKE_OK busyLearned=true quietLearned=true adapts=true unknownNeverDefers=true statistics=true cacheInvalidates=true";
     }
 }

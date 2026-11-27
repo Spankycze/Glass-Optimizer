@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 
 namespace SpankyhoOptimizer.Services;
@@ -19,6 +20,8 @@ public static class AiBackgroundPerformancePolicy
     public static readonly TimeSpan MaximumSampleGap = TimeSpan.FromMinutes(5);
 
     private const int MaxNativeSamples = 4096;
+    // The live queue is capped at four samples; reuse small interop buffers.
+    private const int PooledSampleCapacity = 16;
 
     // Retain the conservative legacy call for other consumers.
     public static bool IsComparableQuietSample(bool gameActive, bool realIdle, double loadPercent) =>
@@ -35,15 +38,28 @@ public static class AiBackgroundPerformancePolicy
     {
         int count = samples.Count;
         if (count < RequiredSamples || count > MaxNativeSamples) return false;
-        var ticks = new long[count];
-        var kinds = new byte[count];
-        var loads = new double[count];
+        using var buffer = QuietSampleBuffer.Create(count);
+        var ticks = buffer.Ticks;
+        var kinds = buffer.Kinds;
+        var loads = buffer.Loads;
         int index = 0;
-        foreach (AiBackgroundLoadSample sample in samples)
+        if (samples is Queue<AiBackgroundLoadSample> queue)
         {
-            ticks[index] = sample.Utc.Ticks;
-            kinds[index] = (byte)sample.Utc.Kind;
-            loads[index++] = sample.LoadPercent;
+            foreach (AiBackgroundLoadSample sample in queue)
+            {
+                ticks[index] = sample.Utc.Ticks;
+                kinds[index] = (byte)sample.Utc.Kind;
+                loads[index++] = sample.LoadPercent;
+            }
+        }
+        else
+        {
+            foreach (AiBackgroundLoadSample sample in samples)
+            {
+                ticks[index] = sample.Utc.Ticks;
+                kinds[index] = (byte)sample.Utc.Kind;
+                loads[index++] = sample.LoadPercent;
+            }
         }
         return RustNativeCore.TryAiQuietWindowStable(ticks, kinds, loads, count, out bool stable) && stable;
     }
@@ -52,13 +68,32 @@ public static class AiBackgroundPerformancePolicy
     {
         int count = samples.Count;
         if (count > MaxNativeSamples) return double.NaN;
-        var loads = new double[count];
-        int index = 0;
-        foreach (AiBackgroundLoadSample sample in samples)
-            loads[index++] = sample.LoadPercent;
-        return RustNativeCore.TryAiQuietWindowMedian(loads, count, out double median)
-            ? median
-            : double.NaN;
+        bool pooled = count <= PooledSampleCapacity;
+        double[] loads = pooled
+            ? ArrayPool<double>.Shared.Rent(PooledSampleCapacity)
+            : new double[count];
+        try
+        {
+            int index = 0;
+            if (samples is Queue<AiBackgroundLoadSample> queue)
+            {
+                foreach (AiBackgroundLoadSample sample in queue)
+                    loads[index++] = sample.LoadPercent;
+            }
+            else
+            {
+                foreach (AiBackgroundLoadSample sample in samples)
+                    loads[index++] = sample.LoadPercent;
+            }
+            return RustNativeCore.TryAiQuietWindowMedian(loads, count, out double median)
+                ? median
+                : double.NaN;
+        }
+        finally
+        {
+            if (pooled)
+                ArrayPool<double>.Shared.Return(loads);
+        }
     }
 
     public static void AddSample(
@@ -73,9 +108,10 @@ public static class AiBackgroundPerformancePolicy
             samples.Clear();
             return;
         }
-        var ticks = new long[count];
-        var kinds = new byte[count];
-        var loads = new double[count];
+        using var buffer = QuietSampleBuffer.Create(count);
+        var ticks = buffer.Ticks;
+        var kinds = buffer.Kinds;
+        var loads = buffer.Loads;
         int index = 0;
         foreach (AiBackgroundLoadSample sample in samples)
         {
@@ -91,6 +127,95 @@ public static class AiBackgroundPerformancePolicy
             samples.Clear();
             return;
         }
+        ApplySampleDecision(samples, action, loadPercent, utcNow);
+    }
+
+    internal static DateTime? AddSampleAndNextQuietEpochStart(
+        Queue<AiBackgroundLoadSample> samples, DateTime? previousStartUtc,
+        bool comparable, double loadPercent, DateTime utcNow)
+    {
+        int count = samples.Count;
+        if (count > MaxNativeSamples)
+        {
+            samples.Clear();
+            return null;
+        }
+        using var buffer = QuietSampleBuffer.Create(count);
+        var ticks = buffer.Ticks;
+        var kinds = buffer.Kinds;
+        var loads = buffer.Loads;
+        int index = 0;
+        foreach (AiBackgroundLoadSample sample in samples)
+        {
+            ticks[index] = sample.Utc.Ticks;
+            kinds[index] = (byte)sample.Utc.Kind;
+            loads[index++] = sample.LoadPercent;
+        }
+        if (RustNativeCore.TryAiQuietSampleAndNextEpoch(
+                previousStartUtc, ticks, kinds, loads, count, comparable,
+                utcNow.Ticks, (byte)utcNow.Kind, loadPercent, out int action, out DateTime? start))
+        {
+            ApplySampleDecision(samples, action, loadPercent, utcNow);
+            return start;
+        }
+        if (!RustNativeCore.TryAiQuietAppendDecision(
+                ticks, kinds, loads, count, comparable,
+                utcNow.Ticks, (byte)utcNow.Kind, loadPercent, out action))
+        {
+            samples.Clear();
+            return null;
+        }
+        ApplySampleDecision(samples, action, loadPercent, utcNow);
+        return AiMaintenanceOpportunityPolicy.NextQuietEpochStart(
+            previousStartUtc, samples, comparable, utcNow);
+    }
+
+    private readonly ref struct QuietSampleBuffer
+    {
+        private readonly long[] _ticks;
+        private readonly byte[] _kinds;
+        private readonly double[] _loads;
+        private readonly bool _pooled;
+
+        private QuietSampleBuffer(long[] ticks, byte[] kinds, double[] loads, bool pooled)
+        {
+            _ticks = ticks;
+            _kinds = kinds;
+            _loads = loads;
+            _pooled = pooled;
+        }
+
+        internal static QuietSampleBuffer Create(int count)
+        {
+            if (count <= PooledSampleCapacity)
+            {
+                return new QuietSampleBuffer(
+                    ArrayPool<long>.Shared.Rent(PooledSampleCapacity),
+                    ArrayPool<byte>.Shared.Rent(PooledSampleCapacity),
+                    ArrayPool<double>.Shared.Rent(PooledSampleCapacity),
+                    pooled: true);
+            }
+
+            return new QuietSampleBuffer(
+                new long[count], new byte[count], new double[count], pooled: false);
+        }
+
+        internal long[] Ticks => _ticks;
+        internal byte[] Kinds => _kinds;
+        internal double[] Loads => _loads;
+
+        public void Dispose()
+        {
+            if (!_pooled) return;
+            ArrayPool<long>.Shared.Return(_ticks);
+            ArrayPool<byte>.Shared.Return(_kinds);
+            ArrayPool<double>.Shared.Return(_loads);
+        }
+    }
+
+    private static void ApplySampleDecision(
+        Queue<AiBackgroundLoadSample> samples, int action, double loadPercent, DateTime utcNow)
+    {
         switch (action)
         {
             case 0:

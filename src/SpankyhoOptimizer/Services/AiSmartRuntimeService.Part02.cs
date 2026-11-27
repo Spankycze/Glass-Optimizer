@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -36,19 +37,55 @@ public sealed partial class AiSmartRuntimeService
         bool temperatureAvailable)
     {
         string direction = RustNativeCore.SmartDirection(trend);
-        string fan = fanBias > 0
-            ? $"předstih +{fanBias} RPM"
-            : fanBias < 0
-                ? $"zklidnění {fanBias} RPM"
-                : "bez korekce RPM";
-
-        string game = gamePhase == "None" ? string.Empty : $" • {gamePhase}";
+        var text = new DefaultInterpolatedStringHandler(176, 8);
         if (!temperatureAvailable)
         {
-            return $"CPU teplota nedostupná • modelový odhad {temp:0.0} °C → 10 s {predictedTemp10s:0.0} °C • {power:0} W • {fan} • anomaly {anomaly:0} • confidence {confidence:0}%{game}";
+            text.AppendLiteral("CPU teplota nedostupná • modelový odhad ");
+            text.AppendFormatted(temp, "0.0");
+            text.AppendLiteral(" °C → 10 s ");
+            text.AppendFormatted(predictedTemp10s, "0.0");
+        }
+        else
+        {
+            text.AppendLiteral(direction);
+            text.AppendLiteral(" • teď ");
+            text.AppendFormatted(temp, "0.0");
+            text.AppendLiteral(" °C → 10 s ");
+            text.AppendFormatted(predictedTemp10s, "0.0");
         }
 
-        return $"{direction} • teď {temp:0.0} °C → 10 s {predictedTemp10s:0.0} °C • {power:0} W • {fan} • anomaly {anomaly:0} • confidence {confidence:0}%{game}";
+        text.AppendLiteral(" °C • ");
+        text.AppendFormatted(power, "0");
+        text.AppendLiteral(" W • ");
+        if (fanBias > 0)
+        {
+            text.AppendLiteral("předstih +");
+            text.AppendFormatted(fanBias);
+            text.AppendLiteral(" RPM");
+        }
+        else if (fanBias < 0)
+        {
+            text.AppendLiteral("zklidnění ");
+            text.AppendFormatted(fanBias);
+            text.AppendLiteral(" RPM");
+        }
+        else
+        {
+            text.AppendLiteral("bez korekce RPM");
+        }
+
+        text.AppendLiteral(" • anomaly ");
+        text.AppendFormatted(anomaly, "0");
+        text.AppendLiteral(" • confidence ");
+        text.AppendFormatted(confidence, "0");
+        text.AppendLiteral("%");
+        if (gamePhase != "None")
+        {
+            text.AppendLiteral(" • ");
+            text.AppendLiteral(gamePhase);
+        }
+
+        return text.ToStringAndClear();
     }
 
     private void MaybeSetAction(
@@ -88,6 +125,10 @@ public sealed partial class AiSmartRuntimeService
         DateTime updatedUtc,
         DateTime nowUtc) =>
         RustNativeCore.SmartBaselineEligible(samples, updatedUtc, nowUtc);
+
+    // Ignore only the sample threshold: a stale bootstrap profile must relearn too.
+    internal static bool IsWorkloadBaselineFresh(AiSmartWorkloadBaseline baseline, DateTime nowUtc) =>
+        IsWorkloadBaselineEligible(Math.Max(baseline.Samples, 20), baseline.UpdatedUtc, nowUtc);
 
     // Canonical immutable keys avoid enum formatting and repeated allocations
     // in the learning path while preserving the exact persisted JSON keys.

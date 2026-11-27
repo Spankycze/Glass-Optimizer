@@ -23,7 +23,8 @@ public sealed partial class AiSmartRuntimeService
             _model.Workloads?.TryGetValue(key, out current);
         var global = RustNativeCore.SmartBaselineOf(_model);
         var learned = RustNativeCore.SmartBaselineOf(current);
-        RustNativeCore.SmartUpdateModel(ref global, ref learned, current is not null,
+        bool currentPresent = current is not null && IsWorkloadBaselineFresh(current, now);
+        RustNativeCore.SmartUpdateModel(ref global, ref learned, currentPresent,
             temp, power, load, rpm, clock, now);
         _model = RustNativeCore.SmartModelRecord(global, _model, now);
         _modelDirty = true;

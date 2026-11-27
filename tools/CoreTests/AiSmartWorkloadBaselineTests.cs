@@ -83,6 +83,14 @@ public sealed class AiSmartWorkloadBaselineTests
             100, now.AddDays(-8), now));
         Assert.False(AiSmartRuntimeService.IsWorkloadBaselineEligible(
             100, now.AddMinutes(1), now));
+
+        var bootstrap = new AiSmartWorkloadBaseline(
+            1, 50, 40, 10, 1600, 3000, now.AddHours(-1));
+        Assert.True(AiSmartRuntimeService.IsWorkloadBaselineFresh(bootstrap, now));
+        Assert.False(AiSmartRuntimeService.IsWorkloadBaselineFresh(
+            bootstrap with { UpdatedUtc = now.AddDays(-8) }, now));
+        Assert.False(AiSmartRuntimeService.IsWorkloadBaselineFresh(
+            bootstrap with { UpdatedUtc = now.AddMinutes(1) }, now));
     }
 
     [Fact]

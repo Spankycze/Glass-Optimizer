@@ -230,12 +230,10 @@ public sealed partial class AiSystemResourceManagerService
         // Interrupted-recovery epochs are always independent.
         bool accrueQuietEvidence = AiMaintenanceCpuAdmissionPolicy.MayAccrueQuietEvidence(
             comparableQuietSample, realIdle, _recoverInterruptedTrials);
-        AiBackgroundPerformancePolicy.AddSample(_quietLoadSamples,
-            accrueQuietEvidence, loadPercent, now);
         // Observation credit never crosses user input, missed sampling
         // intervals, or backwards OS clock adjustments.
-        _quietEpochStartUtc = AiMaintenanceOpportunityPolicy.NextQuietEpochStart(
-            _quietEpochStartUtc, _quietLoadSamples, accrueQuietEvidence, now);
+        _quietEpochStartUtc = AiBackgroundPerformancePolicy.AddSampleAndNextQuietEpochStart(
+            _quietLoadSamples, _quietEpochStartUtc, accrueQuietEvidence, loadPercent, now);
         // Do not queue new optional Windows tuning from a cached last-known
         // CPU reading. AI-off still queues restoration of owned tweaks.
         if (AiMaintenancePowerTelemetryPolicy.MayQueueTweaks(

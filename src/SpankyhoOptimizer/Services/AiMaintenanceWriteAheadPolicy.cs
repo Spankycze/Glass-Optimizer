@@ -48,26 +48,6 @@ internal static class AiMaintenanceWriteAheadPolicy
         };
     }
 
-    // Rollback may itself be a two-step Windows write (restore Start mode,
-    // then start service). Persist original ownership before the FIRST write,
-    // so an agent crash between those steps cannot abandon a stopped service.
-    internal static AiSystemRuntimeItemState CreateRollbackIntent(
-        AiSystemRuntimeItemState active)
-    {
-        int decision = RustNativeCore.CreateMutationIntent(active, false);
-        if (decision == 0)
-            throw new InvalidOperationException(
-                "AI rollback intent requires exclusive managed Windows ownership.");
-        string intent = decision switch
-        {
-            1 => ServiceStop,
-            2 => TaskDisable,
-            _ => throw new InvalidOperationException(
-                "AI rollback intent cannot prove the original Windows setting.")
-        };
-        return active with { PendingMutation = intent };
-    }
-
     internal static bool IsExpected(string kind, string? mutation) =>
         RustNativeCore.ExpectedMutation(kind, mutation);
 

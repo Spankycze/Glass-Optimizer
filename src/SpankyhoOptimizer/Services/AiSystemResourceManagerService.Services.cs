@@ -189,6 +189,8 @@ public sealed partial class AiSystemResourceManagerService
         }
         int serviceCount = fastRecoveryOnly
             ? recoveryCandidates?.Count ?? 0 : installedServiceCandidates!.Length;
+        double? quietBaselineLoad = null;
+        int quietBaselineCount = -1;
         for (int offset = 0; offset < serviceCount; offset++)
         {
             string name = fastRecoveryOnly
@@ -401,7 +403,14 @@ public sealed partial class AiSystemResourceManagerService
                 if (_maintenanceMutationCommitted)
                     continue;
 
-                double baselineLoad = AiBackgroundPerformancePolicy.MedianLoad(_quietLoadSamples);
+                // Restore paths can clear the queue between candidates.
+                int quietSampleCount = _quietLoadSamples.Count;
+                if (quietBaselineLoad is null || quietBaselineCount != quietSampleCount)
+                {
+                    quietBaselineLoad = AiBackgroundPerformancePolicy.MedianLoad(_quietLoadSamples);
+                    quietBaselineCount = quietSampleCount;
+                }
+                double baselineLoad = quietBaselineLoad.Value;
                 if (!double.IsFinite(baselineLoad) || baselineLoad < 0.75)
                 {
                     SetBlocked("service", name, "baseline výkonu není dostatečně stabilní");
