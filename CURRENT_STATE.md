@@ -1,7 +1,7 @@
 # CURRENT_STATE - BUILD-TIME SNAPSHOT (NOT LIVE INSTALL STATUS)
 
-Updated UTC: 2026-11-27T16:33:03.0495123Z
-Build kind: build
+Updated UTC: 2026-11-27T16:49:25.0141318Z
+Build kind: test-quick
 Build outcome: OK
 Built version: 17.155.0
 Current source version: 17.155.0
@@ -9,7 +9,7 @@ Installed version observed at build checkpoint (may be stale after later install
 Task:  | none
 
 ## Current work
-Latest successful build checkpoint for v17.155.0.
+Latest successful test-quick checkpoint for v17.155.0.
 
 ## Exact next action
 Continue from current source v17.155.0 and the latest user request.

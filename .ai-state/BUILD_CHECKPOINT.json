@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-11-27T16:33:03.0495123Z",
-  "kind": "build",
+  "updatedUtc": "2026-11-27T16:49:25.0141318Z",
+  "kind": "test-quick",
   "outcome": "OK",
   "builtVersion": "17.155.0",
   "sourceVersion": "17.155.0",
