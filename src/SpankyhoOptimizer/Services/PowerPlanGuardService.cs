@@ -139,7 +139,7 @@ call :ensure 54533251-82be-4824-96c1-47b60b740d00 ea062031-0e34-4ff1-9b6d-eb1059
 if errorlevel 1 exit /b 3
 call :ensure 54533251-82be-4824-96c1-47b60b740d00 465e1f50-b610-473a-ab58-00d1077dc418 2 00000002 perf-inc-policy
 if errorlevel 1 exit /b 3
-call :ensure 54533251-82be-4824-96c1-47b60b740d00 40fbefc7-2e9d-4d25-a185-0cfd8574bac6 0 00000000 perf-dec-policy
+call :ensure 54533251-82be-4824-96c1-47b60b740d00 40fbefc7-2e9d-4d25-a185-0cfd8574bac6 1 00000001 perf-dec-policy
 if errorlevel 1 exit /b 3
 call :ensure 54533251-82be-4824-96c1-47b60b740d00 06cadf0e-64ed-448a-8927-ce7bf90eb35d %INCTH% %INCTHHEX% perf-inc-threshold
 if errorlevel 1 exit /b 3

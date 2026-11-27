@@ -46,6 +46,7 @@ public static partial class PerformanceProfilesService
     private const string LatencyHintPerf = "619b7505-003b-4e82-b7a6-4dd29c300971";
     private const string PerfDutyCycling = "4e4450b3-6179-4e91-b8f1-5bb9938f81a1";
     private const string IdleDisable = "5d76a2ca-e8c0-402f-a133-2158492d58ad";
+    private const string AwayMode = "25dfa149-5dd1-4736-b5ab-e8a37b5b8187";
     private static readonly Lazy<string> CpuNameCache = new(() =>
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
@@ -85,32 +86,32 @@ public static partial class PerformanceProfilesService
         }
         else if (arch is "AMD Ryzen 7000/9000")
         {
-            epp = 12; coreMin = 20; incThreshold = 10; decThreshold = 8; perfCheck = 15;
+            epp = 12; coreMin = 100; incThreshold = 10; decThreshold = 8; perfCheck = 15;
         }
         else if (arch is "AMD Ryzen 3000/5000")
         {
             // Slightly less performance-biased at idle while keeping 100% max state
             // and Efficient Aggressive boost under real load.
-            epp = 20; coreMin = 25; incThreshold = 10; decThreshold = 8; perfCheck = 15;
+            epp = 20; coreMin = 100; incThreshold = 10; decThreshold = 8; perfCheck = 15;
         }
         else if (arch == "Intel Hybrid")
         {
-            epp = 12; coreMin = 20; incThreshold = 10; decThreshold = 8; perfCheck = 15;
+            epp = 12; coreMin = 100; incThreshold = 10; decThreshold = 8; perfCheck = 15;
         }
         else if (vendor == "AMD")
         {
-            epp = 18; coreMin = 25; incThreshold = 12; decThreshold = 8; perfCheck = 15;
+            epp = 18; coreMin = 100; incThreshold = 12; decThreshold = 8; perfCheck = 15;
         }
         else if (vendor == "Intel")
         {
-            epp = 15; coreMin = 25; incThreshold = 12; decThreshold = 8; perfCheck = 15;
+            epp = 15; coreMin = 100; incThreshold = 12; decThreshold = 8; perfCheck = 15;
         }
         else
         {
-            epp = 20; coreMin = 25; incThreshold = 15; decThreshold = 10; perfCheck = 15;
+            epp = 20; coreMin = 100; incThreshold = 15; decThreshold = 10; perfCheck = 15;
         }
 
-        return new(cpu, vendor, arch, mobile, logical, epp, 4, coreMin, incThreshold, decThreshold, 2, 0, perfCheck);
+        return new(cpu, vendor, arch, mobile, logical, epp, 4, coreMin, incThreshold, decThreshold, 2, 1, perfCheck);
     }
 
     private static string DetectCpuArchitecture(string cpu, string vendor)
@@ -167,6 +168,7 @@ public static partial class PerformanceProfilesService
             bool createdNew = false;
             bool guardCommitted = false;
             var duplicateGuids = new List<string>();
+            var rollbackValues = new List<(string Subgroup, string Setting, int Original)>();
             try
             {
                 // One PowerEnumerate pass sees the same complete inventory as the
@@ -239,7 +241,7 @@ public static partial class PerformanceProfilesService
                     ($"/setacvalueindex {newGuid} 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a 0", "Wi-Fi power saving", "Maximum Performance"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfAutonomous} 1", "CPPC autonomous mode", "Enabled"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfIncPolicy} {adaptive.IncPolicy}", "Performance increase policy", "Rocket"),
-                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfDecPolicy} {adaptive.DecPolicy}", "Performance decrease policy", "Ideal"),
+                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfDecPolicy} {adaptive.DecPolicy}", "Performance decrease policy", "Single"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfIncThreshold} {adaptive.IncThreshold}", "Increase threshold", $"{adaptive.IncThreshold} %"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfDecThreshold} {adaptive.DecThreshold}", "Decrease threshold", $"{adaptive.DecThreshold} %"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfCheck} {adaptive.PerfCheckMs}", "Performance check interval", $"{adaptive.PerfCheckMs} ms"),
@@ -249,6 +251,9 @@ public static partial class PerformanceProfilesService
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {CoreParkDecPolicy} 0", "Core Parking decrease policy", "Ideal"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {CoreParkIncTime} 1", "Core Parking increase time", "1 interval"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {CoreParkDecTime} 10", "Core Parking decrease time", "10 intervals"),
+                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintUnpark} 100", "Latency hint unpark", "100 %"),
+                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintEpp} 0", "Latency hint EPP", "0"),
+                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintPerf} 100", "Latency hint performance", "100 %"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfDutyCycling} 0", "Processor duty cycling", "Disabled"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {IdleDisable} 0", "CPU idle states", "Enabled"),
                     ($"/setacvalueindex {newGuid} SUB_SLEEP RTCWAKE 2", "Wake timers", "Important only"),
@@ -283,12 +288,36 @@ public static partial class PerformanceProfilesService
                             continue;
                         }
 
-                        if (TryReadPlanAcValueFromRegistry(subgroup, setting, powerAliases, appliedScheme, out int current) &&
-                            current == desired)
+                        int? originalValue = null;
+                        if (TryReadPlanAcValueFromRegistry(subgroup, setting, powerAliases, appliedScheme, out int current))
                         {
-                            unchangedSettings++;
-                            Report("Kontrola", $"{item.Label} už odpovídá", pct);
-                            continue;
+                            originalValue = current;
+                            if (current == desired)
+                            {
+                                unchangedSettings++;
+                                Report("Kontrola", $"{item.Label} už odpovídá", pct);
+                                continue;
+                            }
+                        }
+
+                        if (!createdNew)
+                        {
+                            if (originalValue is null)
+                            {
+                                if (!Guid.TryParse(newGuid, out Guid schemeGuid) ||
+                                    !TryReadPlanAcValueNative(schemeGuid, subgroup, setting, powerAliases, out int nativeCurrent))
+                                    throw new InvalidOperationException(
+                                        $"Nelze získat původní hodnotu {item.Label}; zápis byl zablokován.");
+                                originalValue = nativeCurrent;
+                            }
+
+                            string rollbackSubgroup = ResolvePowerToken(subgroup, powerAliases);
+                            string rollbackSetting = ResolvePowerToken(setting, powerAliases);
+                            if (!Guid.TryParse(rollbackSubgroup, out _) ||
+                                !Guid.TryParse(rollbackSetting, out _))
+                                throw new InvalidOperationException(
+                                    $"Nelze jednoznačně určit původní nastavení {item.Label}; zápis byl zablokován.");
+                            rollbackValues.Add((rollbackSubgroup, rollbackSetting, originalValue.Value));
                         }
 
                         writtenNatively = TryWritePlanAcValueNative(
@@ -304,11 +333,10 @@ public static partial class PerformanceProfilesService
                 progressStep = 37; Report("Aktivace", "Aktivuji Spankyho Performance…", 76);
                 if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
                     await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
-                await Task.Delay(450, ct);
                 // The activation is PowerSetActiveScheme, so the confirmation is the
                 // matching PowerGetActiveScheme. A genuine mismatch still throws; only
                 // a core that cannot answer falls back to the tool read.
-                if (!TryEnsureAppliedPowerSchemeReadbackNative(newGuid))
+                if (!await WaitForAppliedPowerSchemeReadbackNativeAsync(newGuid, ct).ConfigureAwait(false))
                 {
                     var verifyActive = await ProcessRunner.RunAsync("powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
                     EnsureAppliedPowerSchemeReadback(
@@ -341,6 +369,9 @@ public static partial class PerformanceProfilesService
                     (CpuSubgroup, CoreParkDecPolicy, 0),
                     (CpuSubgroup, CoreParkIncTime, 1),
                     (CpuSubgroup, CoreParkDecTime, 10),
+                    (CpuSubgroup, LatencyHintUnpark, 100),
+                    (CpuSubgroup, LatencyHintEpp, 0),
+                    (CpuSubgroup, LatencyHintPerf, 100),
                     (CpuSubgroup, PerfDutyCycling, 0),
                     (CpuSubgroup, IdleDisable, 0),
                     ("SUB_SLEEP", "RTCWAKE", 2),
@@ -350,7 +381,23 @@ public static partial class PerformanceProfilesService
                     ("9596fb26-9850-41fd-ac3e-f7c3c00afd4b", "34c7b99f-9a6d-4b3c-8dc7-b6693b78cef4", 0)
                 };
                 var verifyPerf = System.Diagnostics.Stopwatch.StartNew();
-                await VerifyPowerValuesBatchAsync(newGuid, verifyItems, ct);
+                var readBackMismatches = await VerifyPowerValuesBatchAsync(newGuid, verifyItems, ct);
+                if (readBackMismatches.Count > 0)
+                {
+                    LogService.Info("performance", $"POWER_READBACK_RETRY count={readBackMismatches.Count}");
+                    foreach (var item in readBackMismatches)
+                        await RequirePowerCfgAsync(
+                            $"/setacvalueindex {newGuid} {item.Subgroup} {item.Setting} {item.Expected}", ct);
+                    if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
+                        await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
+                    var remainingMismatches = await VerifyPowerValuesBatchAsync(newGuid, verifyItems, ct);
+                    if (remainingMismatches.Count > 0)
+                    {
+                        var item = remainingMismatches[0];
+                        throw new InvalidOperationException(
+                            $"Read-back {item.Setting} nepotvrdil hodnotu {item.Expected} ani po opakování zápisu.");
+                    }
+                }
                 LogService.Info("performance", $"POWER_READBACK_BATCH count={verifyItems.Length} ms={verifyPerf.ElapsedMilliseconds}");
                 progressStep = 39; Report("Ověření", "Read-back hlavních Adaptive CPU V3 hodnot je v pořádku.", 96);
                 progressStep = 39;
@@ -396,7 +443,7 @@ public static partial class PerformanceProfilesService
                 PowerPlanStateService.InvalidateCache();
                 progressStep = 40; Report("Hotovo", "Power plán byl aplikován. Probíhá finální UI read-back…", 100);
                 LogService.Info("power", $"Performance profile verified guid={newGuid} reused={!createdNew} cpu={cpu} vendor={vendor} arch={adaptive.Architecture} logical={adaptive.LogicalProcessors} epp={epp}");
-                return $"CPU: {cpu}\nPlatforma: {(mobile ? "Notebook" : "Desktop")}\nHW profil: {adaptive.Architecture} • {adaptive.LogicalProcessors} logical CPU\nAdaptive CPU V3: {vendor}\nCPU minimum/max: 5 / 100 %\nEPP: {epp}\nBoost: Efficient Aggressive\nCPPC autonomous: Enabled\nPerformance increase/decrease: Rocket / Ideal\nThresholds: {adaptive.IncThreshold}% / {adaptive.DecThreshold}%\nCore parking min/max: {adaptive.CoreMin}% / 100%\nLatency hint: 100% unpark, EPP 0, perf 100\nDuty cycling: Disabled\nCPU idle states: Enabled\nWake timers: Important only\nHybrid sleep: Off\nAway mode: Off\nVideo playback: Performance / Quality\nDisplay/Disk/Sleep/Hibernate timeout: Never na AC\nUSB suspend: {(mobile ? "Windows/úsporný" : "Off na AC")}\nWi-Fi: Maximum Performance na AC\nPower plan byl aktivován a ověřen read-backem.\nPersistence: Power Plan guard ho 30 s po přihlášení znovu aktivuje.";
+                return $"CPU: {cpu}\nPlatforma: {(mobile ? "Notebook" : "Desktop")}\nHW profil: {adaptive.Architecture} • {adaptive.LogicalProcessors} logical CPU\nAdaptive CPU V3: {vendor}\nCPU minimum/max: 5 / 100 %\nEPP: {epp}\nBoost: Efficient Aggressive\nCPPC autonomous: Enabled\nPerformance increase/decrease: Rocket / Single\nThresholds: {adaptive.IncThreshold}% / {adaptive.DecThreshold}%\nCore parking min/max: {adaptive.CoreMin}% / 100%\nLatency hint: 100% unpark, EPP 0, perf 100\nDuty cycling: Disabled\nCPU idle states: Enabled\nWake timers: Important only\nHybrid sleep: Off\nAway mode: Off\nVideo playback: Performance / Quality\nDisplay/Disk/Sleep/Hibernate timeout: Never na AC\nUSB suspend: {(mobile ? "Windows/úsporný" : "Off na AC")}\nWi-Fi: Maximum Performance na AC\nPower plan byl aktivován a ověřen read-backem.\nPersistence: Power Plan guard ho 30 s po přihlášení znovu aktivuje.";
             }
             catch
             {
@@ -408,6 +455,18 @@ public static partial class PerformanceProfilesService
                     LogService.Error("power",
                         "Performance guard committed; rollback skipped after later failure.");
                     throw;
+                }
+                if (!createdNew && !string.IsNullOrWhiteSpace(newGuid) && rollbackValues.Count > 0)
+                {
+                    try
+                    {
+                        await RestorePerformancePowerValuesAsync(newGuid, rollbackValues)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogService.Error("power", "Rollback power values threw", ex);
+                    }
                 }
                 if (!string.IsNullOrWhiteSpace(originalGuid))
                 {
@@ -421,6 +480,13 @@ public static partial class PerformanceProfilesService
                             var rollback = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setactive {originalGuid}", TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
                             if (!rollback.Success) LogService.Error("power", "Rollback active scheme failed: " + rollback.StdErr + rollback.StdOut);
                         }
+                        if (!Guid.TryParse(originalGuid, out Guid expected))
+                            LogService.Error("power", "Rollback active scheme má neplatné GUID.");
+                        else if (!RustNativeCore.TryGetActivePowerScheme(out Guid actual))
+                            LogService.Error("power", "Rollback active scheme read-back není dostupný.");
+                        else if (actual != expected)
+                            LogService.Error("power",
+                                $"Rollback active scheme neprošel read-back expected={expected:D} actual={actual:D}.");
                     }
                     catch (Exception ex) { LogService.Error("power", "Rollback active scheme threw", ex); }
                 }
@@ -475,8 +541,13 @@ public static partial class PerformanceProfilesService
         IReadOnlyDictionary<string, string> aliases,
         RegistryKey? powerSettings)
     {
-        string subgroupGuid = ResolvePowerToken(subgroup, aliases);
-        string settingGuid = ResolvePowerToken(setting, aliases);
+        return IsPowerSettingSupported(
+            ResolvePowerToken(subgroup, aliases), ResolvePowerToken(setting, aliases), powerSettings);
+    }
+
+    private static bool IsPowerSettingSupported(
+        string subgroupGuid, string settingGuid, RegistryKey? powerSettings)
+    {
         if (!Guid.TryParse(subgroupGuid, out _) || !Guid.TryParse(settingGuid, out _)) return true;
         // A PowerSettings parent that cannot be opened cannot yield any leaf either,
         // which is what the full HKLM walk used to report key by key.
@@ -518,23 +589,88 @@ public static partial class PerformanceProfilesService
         if (!r.Success) throw new InvalidOperationException((r.StdErr + " " + r.StdOut).Trim());
     }
 
-    private static async Task VerifyPowerValuesBatchAsync(
+    private static async Task RestorePerformancePowerValuesAsync(
+        string guid,
+        IReadOnlyList<(string Subgroup, string Setting, int Original)> values)
+    {
+        if (!Guid.TryParse(guid, out Guid scheme))
+            throw new InvalidOperationException("Rollback power values nemá platné GUID schématu.");
+        using RegistryKey? schemeKey = Registry.LocalMachine.OpenSubKey($@"{PowerSchemesRoot}\{guid}");
+        int failures = 0;
+
+        foreach (var item in values.Reverse())
+        {
+            try
+            {
+                bool restored = false;
+                if (item.Original >= 0 &&
+                    Guid.TryParse(item.Subgroup, out Guid subgroup) &&
+                    Guid.TryParse(item.Setting, out Guid setting) &&
+                    RustNativeCore.TryWriteAcPowerValueIndex(
+                        scheme, subgroup, setting, (uint)item.Original, out int writeCode) &&
+                    writeCode == 0 &&
+                    RustNativeCore.TryReadAcPowerValueIndex(
+                        scheme, subgroup, setting, out uint nativeRead) &&
+                    nativeRead == (uint)item.Original)
+                    restored = true;
+
+                if (!restored)
+                    await RequirePowerCfgAsync(
+                        $"/setacvalueindex {guid} {item.Subgroup} {item.Setting} {item.Original}",
+                        CancellationToken.None).ConfigureAwait(false);
+
+                bool confirmed = false;
+                if (Guid.TryParse(item.Subgroup, out Guid confirmSubgroup) &&
+                    Guid.TryParse(item.Setting, out Guid confirmSetting) &&
+                    RustNativeCore.TryReadAcPowerValueIndex(
+                        scheme, confirmSubgroup, confirmSetting, out uint confirmedNative) &&
+                    confirmedNative == (uint)item.Original)
+                    confirmed = true;
+
+                if (!confirmed && schemeKey != null)
+                {
+                    using var key = schemeKey.OpenSubKey($@"{item.Subgroup}\{item.Setting}");
+                    object? raw = key?.GetValue("ACSettingIndex");
+                    confirmed = raw != null && Convert.ToInt32(raw) == item.Original;
+                }
+
+                if (!confirmed)
+                {
+                    failures++;
+                    LogService.Error("power",
+                        $"Rollback power value neprošel read-back {item.Setting} original={item.Original}.");
+                }
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                LogService.Error("power", $"Rollback power value selhal {item.Setting}", ex);
+            }
+        }
+
+        if (failures > 0)
+            throw new InvalidOperationException(
+                $"Rollback power values nepotvrdil {failures} z {values.Count} hodnot.");
+    }
+
+    private static async Task<IReadOnlyList<(string Subgroup, string Setting, int Expected)>> VerifyPowerValuesBatchAsync(
         string guid,
         IReadOnlyList<(string Subgroup, string Setting, int Expected)> items,
         CancellationToken token)
     {
         var aliases = await ReadPowerAliasesAsync(token).ConfigureAwait(false);
         var fallback = new List<(string Subgroup, string Setting, int Expected)>();
+        var mismatches = new List<(string Subgroup, string Setting, int Expected)>();
         using RegistryKey? powerSettings = Registry.LocalMachine.OpenSubKey(PowerSettingsRoot);
         using RegistryKey? schemeKey = Registry.LocalMachine.OpenSubKey($@"{PowerSchemesRoot}\{guid}");
 
         foreach (var item in items)
         {
-            if (!IsPowerSettingSupported(item.Subgroup, item.Setting, aliases, powerSettings))
-                continue;
-
             string subgroup = ResolvePowerToken(item.Subgroup, aliases);
             string setting = ResolvePowerToken(item.Setting, aliases);
+            if (!IsPowerSettingSupported(subgroup, setting, powerSettings))
+                continue;
+
             if (!Guid.TryParse(subgroup, out _) || !Guid.TryParse(setting, out _) || schemeKey == null)
             {
                 fallback.Add(item);
@@ -553,9 +689,8 @@ public static partial class PerformanceProfilesService
 
                 int actual = Convert.ToInt32(raw);
                 if (actual != item.Expected)
-                    throw new InvalidOperationException($"Read-back {item.Setting} nepotvrdil hodnotu {item.Expected}; načteno {actual}.");
+                    mismatches.Add(item);
             }
-            catch (InvalidOperationException) { throw; }
             catch
             {
                 fallback.Add(item);
@@ -568,11 +703,13 @@ public static partial class PerformanceProfilesService
                 VerifyPowerValueFallbackAsync(guid, x.Subgroup, x.Setting, x.Expected, token))).ConfigureAwait(false);
             LogService.Info("performance", $"POWER_READBACK_FALLBACK count={fallback.Count}");
         }
+        return mismatches;
     }
 
     private static string ResolvePowerToken(string token, IReadOnlyDictionary<string, string> aliases)
     {
         if (Guid.TryParse(token, out Guid parsed)) return parsed.ToString("D");
+        if (string.Equals(token, "AWAYMODE", StringComparison.OrdinalIgnoreCase)) return AwayMode;
         return aliases.TryGetValue(token, out string? resolved) ? resolved : token;
     }
 

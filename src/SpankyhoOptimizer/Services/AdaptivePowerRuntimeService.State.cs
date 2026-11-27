@@ -289,20 +289,20 @@ public sealed partial class AdaptivePowerRuntimeService
         RustNativeCore.PowerModeValues((int)mode);
 
     // Shared catalog avoids allocating a new 12-entry tuple array per self-heal pass.
-    private static readonly (string Setting, int Value, string Name)[] BasePowerSettings =
+    private static readonly (string Setting, int? Value, string Name)[] BasePowerSettings =
         {
             ("893dee8e-2bef-41e0-89c6-b55d0929964c", 5, "cpu-min"),
             ("bc5038f7-23e0-4960-96da-33abaf5935ec", 100, "cpu-max"),
             ("8baa4a8a-14c6-4451-8e8b-14bdbd197537", 1, "cppc"),
             ("5d76a2ca-e8c0-402f-a133-2158492d58ad", 0, "cpu-idle"),
             ("94d3a615-a899-4ac5-ae2b-e4d8f634367f", 1, "cooling"),
-            ("0cc5b647-c1df-4637-891a-dec35c318583", 25, "core-min"),
+            ("0cc5b647-c1df-4637-891a-dec35c318583", null, "core-min"),
             ("ea062031-0e34-4ff1-9b6d-eb1059334028", 100, "core-max"),
             ("465e1f50-b610-473a-ab58-00d1077dc418", 2, "perf-inc-policy"),
-            ("40fbefc7-2e9d-4d25-a185-0cfd8574bac6", 0, "perf-dec-policy"),
-            ("06cadf0e-64ed-448a-8927-ce7bf90eb35d", 10, "perf-inc-threshold"),
-            ("12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", 8, "perf-dec-threshold"),
-            ("4d2b0152-7d5c-498b-88e2-34345392a2c5", 15, "perf-check")
+            ("40fbefc7-2e9d-4d25-a185-0cfd8574bac6", null, "perf-dec-policy"),
+            ("06cadf0e-64ed-448a-8927-ce7bf90eb35d", null, "perf-inc-threshold"),
+            ("12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", null, "perf-dec-threshold"),
+            ("4d2b0152-7d5c-498b-88e2-34345392a2c5", null, "perf-check")
         };
 
     private static async Task<int> EnsureBaseSettingsAsync(string guid, CancellationToken token)
@@ -315,19 +315,29 @@ public sealed partial class AdaptivePowerRuntimeService
             async ct =>
             {
                 int repaired = 0;
+                var adaptive = PerformanceProfilesService.GetAdaptivePowerProfile();
                 foreach (var item in BasePowerSettings)
                 {
                     ct.ThrowIfCancellationRequested();
+                    int desired = item.Name switch
+                    {
+                        "core-min" => adaptive.CoreMin,
+                        "perf-dec-policy" => adaptive.DecPolicy,
+                        "perf-inc-threshold" => adaptive.IncThreshold,
+                        "perf-dec-threshold" => adaptive.DecThreshold,
+                        "perf-check" => adaptive.PerfCheckMs,
+                        _ => item.Value.GetValueOrDefault()
+                    };
                     if (TryReadAcSetting(guid, item.Setting, out int current) &&
-                        current == item.Value)
+                        current == desired)
                         continue;
 
-                    if (await MutateAiSettingAsync(guid, item.Setting, item.Value, ct)
+                    if (await MutateAiSettingAsync(guid, item.Setting, desired, ct)
                             .ConfigureAwait(false))
                     {
                         repaired++;
                         LogService.Info("power",
-                            $"ADAPTIVE_SELF_HEAL setting={item.Name} value={item.Value}");
+                            $"ADAPTIVE_SELF_HEAL setting={item.Name} value={desired}");
                     }
                 }
                 return repaired;

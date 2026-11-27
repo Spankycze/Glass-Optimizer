@@ -22,7 +22,11 @@ public sealed record PowerPlanSnapshot(
 
 public static class PowerPlanStateService
 {
-    private sealed record Def(string Id, string Title, string Description, string Group, string Setting, int Recommended);
+    private sealed record Def(string Id, string Title, string Description, string Group, string Setting, int Recommended)
+    {
+        public (Guid Subgroup, Guid Setting) PowerKey { get; } =
+            (Guid.Parse(Group), Guid.Parse(Setting));
+    }
     private sealed record SchemeIndex(bool Success, string? ActiveGuid, string ActivePlanName, List<string> NamedPlanGuids);
     private static readonly Def[] Definitions =
     {
@@ -32,11 +36,11 @@ public static class PowerPlanStateService
         new("epp", "Energy Performance Preference (EPP)", "HW-aware EPP; Ryzen 3000/5000 používá 20 pro nižší idle spotřebu bez omezení 100% výkonu.", "54533251-82be-4824-96c1-47b60b740d00", "36687f9e-e3a5-4dbf-b1dc-15eb381c6863", 0),
         new("cppc-autonomous", "CPPC / Autonomous mode — Enabled", "Windows a CPU mohou autonomně řídit výkon přes moderní CPPC.", "54533251-82be-4824-96c1-47b60b740d00", "8baa4a8a-14c6-4451-8e8b-14bdbd197537", 1),
         new("perf-inc-policy", "Performance increase policy — Rocket", "Rychlá reakce procesoru na novou zátěž.", "54533251-82be-4824-96c1-47b60b740d00", "465e1f50-b610-473a-ab58-00d1077dc418", 2),
-        new("perf-dec-policy", "Performance decrease policy — Ideal", "Po skončení zátěže umožní procesoru rychle vrátit spotřebu dolů.", "54533251-82be-4824-96c1-47b60b740d00", "40fbefc7-2e9d-4d25-a185-0cfd8574bac6", 0),
+        new("perf-dec-policy", "Performance decrease policy — Single", "Po skončení zátěže snižuje výkon postupně o jeden krok pro rychlejší odezvu.", "54533251-82be-4824-96c1-47b60b740d00", "40fbefc7-2e9d-4d25-a185-0cfd8574bac6", 1),
         new("perf-inc-threshold", "Performance increase threshold", "HW-aware hranice pro rychlejší zvýšení výkonu.", "54533251-82be-4824-96c1-47b60b740d00", "06cadf0e-64ed-448a-8927-ce7bf90eb35d", 0),
         new("perf-dec-threshold", "Performance decrease threshold", "HW-aware hranice pro návrat do úspornějšího stavu.", "54533251-82be-4824-96c1-47b60b740d00", "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", 0),
         new("perf-check", "Performance time check interval", "Rozumně rychlá kontrola výkonu bez extrémního polling intervalu.", "54533251-82be-4824-96c1-47b60b740d00", "4d2b0152-7d5c-498b-88e2-34345392a2c5", 0),
-        new("core-park-min", "Core Parking minimum cores — Adaptive", "Nechá Windows parkovat část jader v idle, ale drží dostatečnou rezervu pro gaming.", "54533251-82be-4824-96c1-47b60b740d00", "0cc5b647-c1df-4637-891a-dec35c318583", 0),
+        new("core-park-min", "Core Parking minimum cores — Adaptive", "Desktop drží všechna jádra odparkovaná; notebook zachovává 10 % minimum pro úsporu.", "54533251-82be-4824-96c1-47b60b740d00", "0cc5b647-c1df-4637-891a-dec35c318583", 0),
         new("core-park-max", "Core Parking maximum cores — 100 %", "Pod zátěží jsou dostupná všechna jádra.", "54533251-82be-4824-96c1-47b60b740d00", "ea062031-0e34-4ff1-9b6d-eb1059334028", 100),
         new("core-park-inc-policy", "Core Parking increase policy — Fast unpark", "Při zátěži rychle zpřístupní další jádra.", "54533251-82be-4824-96c1-47b60b740d00", "c7be0679-2817-4d69-9d02-519a537ed0c6", 2),
         new("core-park-dec-policy", "Core Parking decrease policy — Ideal", "Po krátkém propadu zátěže neparkuje jádra zbytečně agresivně.", "54533251-82be-4824-96c1-47b60b740d00", "71021b41-c749-4d21-be74-a00f335d582b", 0),
@@ -115,7 +119,7 @@ public static class PowerPlanStateService
         if (!schemeIndex.Success || string.IsNullOrWhiteSpace(schemeIndex.ActiveGuid)) return false;
 
         var values = ReadActiveAcValuesNative(schemeIndex.ActiveGuid);
-        if (values.Count != Definitions.Length) return false;
+        if (values.Count == 0) return false;
 
         var states = new List<PowerSettingState>(Definitions.Length);
         foreach (var def in Definitions)
@@ -125,13 +129,14 @@ public static class PowerPlanStateService
                 "epp" => adaptive.Epp,
                 "usb" => usb,
                 "perf-inc-threshold" => adaptive.IncThreshold,
+                "perf-dec-policy" => adaptive.DecPolicy,
                 "perf-dec-threshold" => adaptive.DecThreshold,
                 "perf-check" => adaptive.PerfCheckMs,
                 "core-park-min" => adaptive.CoreMin,
                 _ => def.Recommended
             };
-            string key = NormalizeSetting(def.Setting);
-            int? current = values.TryGetValue(key, out int currentRaw) ? currentRaw : null;
+            if (!values.TryGetValue(def.PowerKey, out int current))
+                return false;
             states.Add(new PowerSettingState(def.Id, def.Title, def.Description, def.Group, def.Setting,
                 current, recommended, FormatValue(def.Id, current), FormatValue(def.Id, recommended)));
         }
@@ -214,13 +219,13 @@ public static class PowerPlanStateService
                 "epp" => adaptive.Epp,
                 "usb" => usb,
                 "perf-inc-threshold" => adaptive.IncThreshold,
+                "perf-dec-policy" => adaptive.DecPolicy,
                 "perf-dec-threshold" => adaptive.DecThreshold,
                 "perf-check" => adaptive.PerfCheckMs,
                 "core-park-min" => adaptive.CoreMin,
                 _ => def.Recommended
             };
-            string key = NormalizeSetting(def.Setting);
-            int? current = values.TryGetValue(key, out int currentRaw) ? currentRaw : null;
+            int? current = values.TryGetValue(def.PowerKey, out int currentRaw) ? currentRaw : null;
             states.Add(new PowerSettingState(def.Id, def.Title, def.Description, def.Group, def.Setting,
                 current, recommended, FormatValue(def.Id, current), FormatValue(def.Id, recommended)));
         }
@@ -256,23 +261,20 @@ public static class PowerPlanStateService
             string.IsNullOrWhiteSpace(active.Name) ? "Aktivní power plán" : active.Name, named);
     }
 
-    private static Dictionary<string, int> ReadActiveAcValuesNative(string? activeGuid)
+    private static Dictionary<(Guid Subgroup, Guid Setting), int> ReadActiveAcValuesNative(string? activeGuid)
     {
-        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<(Guid Subgroup, Guid Setting), int>(Definitions.Length);
         if (!Guid.TryParse(activeGuid, out Guid scheme) || !RustNativeCore.IsAvailable)
             return map;
         foreach (var def in Definitions)
         {
-            if (!Guid.TryParse(def.Group, out Guid subgroup) ||
-                !Guid.TryParse(def.Setting, out Guid setting)) continue;
-            if (RustNativeCore.TryReadAcPowerValueIndex(scheme, subgroup, setting, out uint value) &&
+            if (map.ContainsKey(def.PowerKey)) continue;
+            if (RustNativeCore.TryReadAcPowerValueIndex(scheme, def.PowerKey.Subgroup, def.PowerKey.Setting, out uint value) &&
                 value <= int.MaxValue)
-                map[NormalizeSetting(def.Setting)] = (int)value;
+                map[def.PowerKey] = (int)value;
         }
         return map;
     }
-
-    private static string NormalizeSetting(string value) => value.Trim().ToUpperInvariant();
 
     private static string FormatValue(string id, int? value)
     {

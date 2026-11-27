@@ -139,6 +139,20 @@ public static partial class PerformanceProfilesService
         return true;
     }
 
+    private static async Task<bool> WaitForAppliedPowerSchemeReadbackNativeAsync(
+        string intendedGuid, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (TryEnsureAppliedPowerSchemeReadbackNative(intendedGuid)) return true;
+        // Preserve the former 450 ms grace only when the first read has no verdict.
+        for (int i = 0; i < 18; i++)
+        {
+            await Task.Delay(25, token).ConfigureAwait(false);
+            if (TryEnsureAppliedPowerSchemeReadbackNative(intendedGuid)) return true;
+        }
+        return false;
+    }
+
     private const string PerformancePlanName = "Spankyho Performance";
 
     private const string PowerPlanGuidPattern =
@@ -547,33 +561,6 @@ public static partial class PerformanceProfilesService
 
     public static Task<string> GetNicDetailedSummaryAsync(CancellationToken token = default)
         => Task.Run(() => NativeNicTuningService.ReadDetailedSummary(token), token);
-
-    internal static bool TryWarmNicCapabilityPersistentSnapshot()
-    {
-        lock (NicCacheLock)
-        {
-            if (_nicCapabilityCache != null &&
-                DateTime.UtcNow - _nicCapabilityAt < TimeSpan.FromMinutes(10) &&
-                CachedNicAdapterStillActive(_nicCapabilityCache))
-                return true;
-
-            if (PersistentHardwareCacheService.TryReadMachineStable<Dictionary<string, string>>(
-                    NicCapabilityPersistentKey, NicCapabilityPersistentTtl, out var persisted) &&
-                persisted is { Count: > 0 })
-            {
-                var cached = new Dictionary<string, string>(persisted, StringComparer.OrdinalIgnoreCase);
-                if (CachedNicAdapterStillActive(cached))
-                {
-                    _nicCapabilityCache = cached;
-                    _nicCapabilityAt = DateTime.UtcNow;
-                    _nicCapabilityPersistentChecked = true;
-                    LogService.Info("performance", $"NIC_CAPABILITY_PERSISTENT_PREWARM count={cached.Count}");
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
 
     public static Task<IReadOnlyDictionary<string, string>> GetNicCapabilitiesAsync(CancellationToken token = default)
     {
