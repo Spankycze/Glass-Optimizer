@@ -2802,8 +2802,11 @@ const WM_APP_TRAY: u32 = 0x8000 + 77;
 const WM_TRAY_WAKE: u32 = 0x8000 + 78;
 const WM_TRAY_SHUTDOWN: u32 = 0x8000 + 79;
 const WM_POPUP_REFRESH: u32 = 0x8000 + 80;
-const NIN_POPUPOPEN: u32 = 0x0400 + 4;
-const NIN_POPUPCLOSE: u32 = 0x0400 + 5;
+// shellapi.h: NIN_POPUPOPEN = WM_USER + 6, NIN_POPUPCLOSE = WM_USER + 7.
+// Hodnoty 0x0404/0x0405 od shellu nikdy nedorazily, takže hover popup se po
+// odjetí myši nezavíral (hlášení 28. 11.).
+const NIN_POPUPOPEN: u32 = 0x0400 + 6;
+const NIN_POPUPCLOSE: u32 = 0x0400 + 7;
 
 const MF_STRING: u32 = 0x00000000;
 const MF_DISABLED: u32 = 0x00000002;

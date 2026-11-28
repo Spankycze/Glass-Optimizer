@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.163.0
+
+- Tray hover popup se opět zavírá po odjetí myši: konstanty
+  `NIN_POPUPOPEN/NIN_POPUPCLOSE` v Rust hostovi byly 0x0404/0x0405, ale shell
+  (shellapi.h) posílá `WM_USER + 6 / + 7` (0x0406/0x0407) — událost zavření
+  se nikdy neMATCHla a karta zůstávala otevřená, dokud uživatel neklikl.
+  Zarovnáno se SDK i s C# servisním kontraktem; devtools smoke
+  (`test-fan-tray-hover.ps1`) není součástí release brány, proto to
+  validace nezachytila.
+
+## 17.162.0
 ## 17.162.0
 
 - Freshness kontrol hardware telemetrie přešly na **mtime souboru** (OS značka)

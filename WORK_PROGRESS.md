@@ -1,4 +1,4 @@
-## 17.163.0 - 28. 11. 2026, tray/teplota ŘEŠENY: bridge plně funkční na živém systému
+## 17.163.0 - 28. 11. 2026, hover popup se zavírá po odjetí myši
 
 ### Živý stav
 
@@ -6,30 +6,22 @@
   Source `17.163.0`, VerifiedRelease/Installed `17.162.0`. Větev
   `publish/17.2.0-production`, push/PR neprovedeny.
 
-### Výsledek (uživatelovo hlášení: tray varování, visící popup, žádná teplota)
+### Poslední změny (hlášení: popup zůstává otevřený po najetí myší)
 
-- **Instalátor 17.162.0 exit 0** — provisioning poprvé prošel (`ready=True ms=387`,
-  mtime freshness).
-- **Bridge běží** (SYSTEM proces, READY, žádný LOOP_BREAK) a píše **fresh snapshot
-  (age 0–2 s) s `CpuTempC≈56 °C`** přes PawnIO (AMDFamily17).
-- **Agent: `Healthy=True, CpuTempC=56.4, AiMode=Performance`** (předtím
-  `SensorFallback` s `CpuTempC=null`) — tray má data, popup se nezasekává.
+- `tray.rs`: konstanty `NIN_POPUPOPEN/NIN_POPUPCLOSE` opraveny na
+  `WM_USER + 6 / + 7` (0x0406/0x0407) podle shellapi.h na tomto stroji i podle
+  C# servisního kontraktu. Hodnoty 0x0404/0x0405 od shellu nikdy nedorazily,
+  takže se hover popup zavíral jen syntetickou test zprávou a po odjetí myši
+  zůstával otevřený. Devtools smoke (`test-fan-tray-hover.ps1`) není součástí
+  release brány, proto to validace nezachytila.
 
-### Opravný řetěz přes tři releasy (17.156→17.162)
+### Řetěz ověření
 
-1. 17.156: host = Windows GUI subsystém (žádné konzolové okno).
-2. 17.157: provisioning do `Program.Main` před WinUI; verdict tri-state.
-3. 17.158: PawnIO moduly v payloadu; HRESULT size-probe fix.
-4. 17.159–17.161: `full_path` NUL terminátor (GetFullPathNameW četl za bufferem,
-   expected stamp měl odpad z haldy `exe??`), `read_registration` NotFound → None,
-   cesta bridge dat bez mezery (z ROCHE zarovnání s managed čtečkou), lifecycle
-   diagnostika do `setup`.
-5. 17.162: freshness přes OS mtime souborů (host procesy pozorují SystemTime
-   s per-process posunem = uptime v okamžiku startu — měřeno; embedovaný
-   `UpdatedUtc` jen informativní).
+- rustfmt + clippy čisté, readonly sonda exit 0, build 17.163.0 OK.
+- Po instalaci: `test-fan-tray-hover.ps1 -ShowHover` musí projít
+  (0x0406 open + 0x0407 close) a uživatel potvrdí zavření myší.
 
 ### Otevřené body
 
-- Pozorovaný per-process posun SystemTime v host procesech (ne příčina zásahu,
-  freshness je od ní nezávislá) — pokud se objeví jinde, diagnostika zůstává.
+- Strict release 17.163.0 + instalace + tray smoke PASS.
 - Push/PR neprovedeny.
