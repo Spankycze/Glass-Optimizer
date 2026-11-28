@@ -1,5 +1,19 @@
 # Changelog
 
+## 17.157.0
+
+- Hardware bridge provisioning je opravitelný i na čerstvém stroji: nový
+  `TaskRegistrationVerdict` rozlišuje ověřenou neexistenci úlohy od
+  nezjistitelného čtení. Původní cesta pro nahrazení vyžadovala ověření
+  EXISTUJÍCÍ úlohy, takže tam, kde žádná nebyla, se bridge úloha nikdy
+  nevytvořila a instalace končila exit 42. Nezjistitelný stav zůstává
+  fail-closed.
+- Provisioning je nyní sledovatelný: `EnsureRegisteredBestEffort` loguje vstupy
+  brány (elevace, existenci, trusted path) a průběh provádění. Diagnostika jde
+  do modulu `setup`, protože INFO záznamy hot hardware modulů se mimo
+  performance diagnostiku zahazují — předchozí tlumené selhání bylo
+  neodladitelné.
+
 ## 17.156.0
 
 - Rust `SpankyhoOptimizer.RuntimeHost.exe` je nyní Windows GUI subsystém
