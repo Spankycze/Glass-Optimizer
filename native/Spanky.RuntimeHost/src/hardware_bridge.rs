@@ -112,9 +112,12 @@ pub fn run(cancellation: CancellationToken) -> io::Result<bool> {
 }
 
 fn run_on_mutex_owner(cancellation: CancellationToken) -> io::Result<bool> {
+    // Lifecycle diagnostics go to the setup module: INFO records for hot
+    // hardware modules are dropped outside performance diagnostics, and a
+    // silently exiting bridge is undiagnosable (28. 11.).
     if !process::is_local_system().unwrap_or(false) {
         logging::info(
-            "hardware",
+            "setup",
             "HARDWARE_BRIDGE_NON_SYSTEM_EXIT protectedWrites=0 sensorReads=0 mutexOpens=0",
         );
         return Ok(false);
@@ -146,12 +149,25 @@ fn run_on_mutex_owner(cancellation: CancellationToken) -> io::Result<bool> {
     let mut writer = SnapshotWriter::new();
     let mut snapshot_io_failures = 0_u32;
     logging::info(
-        "hardware",
-        format!("HARDWARE_BRIDGE_READY version={version} mode=cpu-only"),
+        "setup",
+        format!(
+            "HARDWARE_BRIDGE_READY version={version} mode=cpu-only \
+             backend={} stamp={:?}",
+            backend.is_some(),
+            expected_registration,
+        ),
     );
 
     loop {
-        if cancellation.is_cancelled() || !registration_matches_expected(&expected_registration) {
+        let registration_ok = registration_matches_expected(&expected_registration);
+        if cancellation.is_cancelled() || !registration_ok {
+            logging::info(
+                "setup",
+                format!(
+                    "HARDWARE_BRIDGE_LOOP_BREAK cancelled={} registrationOk={registration_ok}",
+                    cancellation.is_cancelled(),
+                ),
+            );
             break;
         }
         let sample = match backend.as_ref() {
@@ -196,7 +212,7 @@ fn run_on_mutex_owner(cancellation: CancellationToken) -> io::Result<bool> {
         }
     }
     logging::info(
-        "hardware",
+        "setup",
         format!("HARDWARE_BRIDGE_STOPPED version={version}"),
     );
     mutex.release()?;
@@ -211,7 +227,18 @@ fn registration_matches_expected(expected: &Option<String>) -> bool {
         Ok(Some(actual)) => actual,
         Ok(None) | Err(_) => return true,
     };
-    registration_matches(&actual, expected)
+    let matches = registration_matches(&actual, expected);
+    if !matches {
+        // A mismatch stops the bridge; without the actual bytes the reason
+        // (stale provisioning, path skew, encoding) is undiagnosable.
+        logging::info(
+            "setup",
+            format!(
+                "HARDWARE_BRIDGE_REGISTRATION_MISMATCH actual={actual:?} expected={expected:?}"
+            ),
+        );
+    }
+    matches
 }
 
 pub fn is_current_version_snapshot(

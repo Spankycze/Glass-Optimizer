@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.160.0
+
+- Hardware bridge host má sledovatelný životní cyklus: READY (včetně dostupnosti
+  senzorového backendu a očekávaného stampu), LOOP_BREAK (zrušeno vs. nesou-
+  hlasá registrace), REGISTRATION_MISMATCH (skutečně přečtený vs. očekávaný
+  obsah) a STOPPED se zapisují do modulu `setup`, protože INFO záznamy hot
+  hardware modulů se mimo performance diagnostiku zahazují — bez nich bylo
+  tiché ukončení mostu nediagnostikovatelné.
+
 ## 17.159.0
 
 - Hardware telemetrie bridge znovu funguje. Tři vzájemně provázané bugy
