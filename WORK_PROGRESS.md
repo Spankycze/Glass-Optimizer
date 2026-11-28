@@ -1,36 +1,35 @@
-## 17.157.0 - 28. 11. 2026, bridge provisioning verdict + observability
+## 17.158.0 - 28. 11. 2026, PawnIO moduly v payloadu + HRESULT fix
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 podvečer:
-  Source `17.157.0`, VerifiedRelease/Installed `17.156.0` (GUI subsystém OK,
-  žádné konzolové okno; instalátor 17.156.0 vrátil 42 — provisioning).
-- Větev `publish/17.2.0-production`; push/PR neprovedeny.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 večer:
+  Source `17.158.0`, VerifiedRelease/Installed `17.156.0`. Větev
+  `publish/17.2.0-production`, push/PR neprovedeny.
 
 ### Poslední změny
 
-- `HardwareTelemetryBridgeService.Snapshot.cs`: nový `TaskRegistrationVerdict`
-  (Present/Absent/Unverifiable) z `spanky_get_task_state` + schtasks fallback.
-  Jistě neexistující úloha (čerstvý stroj) smí být vytvořena; Unverifiable
-  zůstává fail-closed. Původní kód pletl Absent s Unverifiable, takže vytvoření
-  bridge úlohy bylo nemožné.
-- Observabilita provisioning: gate loguje `elevated/validHost/exists/path`,
-  `Program.Main` loguje `base/ready/ms` — modul `setup` (INFO hot hardware
-  modulů se zahazuje; proto byly předchozí selhání neviditelné).
-- (17.156.0: `windows_subsystem = "windows"` v main.rs; provisioning přesunut
-  do `Program.Main` před WinUI start kvůli 12s timeoutu instalátoru.)
+- `build-release.ps1`: PawnIO moduly (`AMDFamily17`, `IntelMSR`, `LpcIO`) se
+  kopírují do `appCache\assets\pawnio\modules` (host je hledá vedle exe) a
+  `*.bin` jsou v `$appFiles` (fingerprint payloadu). Bez nich nebyla teplota
+  CPU dostupná nikdy — payload obsahoval 0 .bin souborů.
+- `process.rs`: `current_user_sid` porovnával `Error::code().0` (plný HRESULT)
+  s 122; ERROR_INSUFFICIENT_BUFFER je HRESULT 0x8007007A — size-probe
+  `GetTokenInformation` padal jako chyba a registrace fan agent úlohy selhala
+  (`os error -2147024774` v lianli.log). Teď porovnává plný HRESULT.
+- (17.157.0: `TaskRegistrationVerdict` — jistě neexistující bridge úloha smí
+  být vytvořena; gate/provision logy v modulu `setup`.)
 
 ### Ověření
 
-- Diagnostika: pwsh sonda brány (elevated) = všechny vstupy TRUE; elevated
-  mkdir do `Program Files\...\HardwareBridge` = OK. Aplikační child ale
-  selhával tiše — vyřešeno logováním do `setup`.
-- Dev-elevated test: gate i provision logy viditelné
-  (`elevated=True validHost=False` pro dev cestu, `ms=8210`), exit 42 správně.
-- `build-test.ps1 -Force` 17.157.0: exit 0, checkpoint test-quick.
+- Diagnostika teploty: `fan-agent-health.json` měl `Healthy:false`,
+  `CpuTempC:null`, `AiMode:SensorFallback`; senzory v hostovi (sensors.rs
+  `AmdFamily17` → PawnIo::load("AMDFamily17")) hledají moduly vedle exe.
+  PawnIO 2.2.0 služba běží; moduly v payloadu chyběly.
+- `rustfmt` čistý, clippy bez nových varování v `process.rs`, parsování
+  release skriptu 0 chyb.
 
 ### Otevřené body
 
-- Strict release 17.157.0 + instalace: ověřit exit 0, vytvořenou bridge úlohu,
-  gate logy z elevation dítěte instalátoru.
+- Strict release 17.158.0 + instalace: ověřit teplotu v health JSON,
+  bridge úlohu, exit 0 instalátoru a tray bez varování.
 - Push/PR neprovedeny.

@@ -84,11 +84,17 @@ pub fn is_local_system() -> io::Result<bool> {
 }
 
 pub fn current_user_sid() -> io::Result<String> {
+    // Error::code() vrací plný HRESULT (FACILITY_WIN32 | kód), ne holý Win32
+    // kód: ERROR_INSUFFICIENT_BUFFER je 0x8007007A, ne 122. Porovnání s 122
+    // nikdy neuspělo a úmyslný size-probe fail padal jako skutečná chyba
+    // (28. 11.: fan agent task registration failed).
+    const HRESULT_ERROR_INSUFFICIENT_BUFFER: i32 = 0x8007_007Au32 as i32;
     let token = process_token(current_process_handle())?;
     let mut required = 0_u32;
     // SAFETY: Token patří aktuálnímu procesu; null buffer pouze zjišťuje velikost.
     let status = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut required) };
-    let insufficient_buffer = status.as_ref().err().map(|error| error.code().0) == Some(122);
+    let insufficient_buffer = status.as_ref().err().map(|error| error.code().0)
+        == Some(HRESULT_ERROR_INSUFFICIENT_BUFFER);
     if !status.is_ok() && !insufficient_buffer {
         return Err(io::Error::from_raw_os_error(
             status.err().map_or(1, |error| error.code().0),

@@ -671,6 +671,7 @@ New-Item $release -ItemType Directory -Force | Out-Null
 $appFiles=$appReleaseSources | Select-Object -ExpandProperty FullName
 $appFiles+=$coreReleaseSources | Select-Object -ExpandProperty FullName
 $appFiles+=Join-Path $root 'NuGet.Config'
+$appFiles+=@(Get-ChildItem (Join-Path $root 'native\Spanky.RuntimeHost\assets\pawnio\modules') -Filter '*.bin' | Select-Object -ExpandProperty FullName)
 $appFiles+=Join-Path $root 'CHANGELOG.md'
 $appFiles+=Join-Path $root 'WORK_PROGRESS.md'
 $appFiles+=$versionProps
@@ -908,6 +909,19 @@ foreach($name in $runtimeHostRequired){
   if(-not(Test-Path $source)){throw "Runtime host artifact missing: $name"}
   Copy-Item $source (Join-Path $appCache $name) -Force
 }
+
+# PawnIO modules travel with the Rust host: sensors resolve them next to the
+# executable (assets\pawnio\modules) and cannot read CPU/motherboard
+# telemetry without them. They belong to the payload fingerprint, so a
+# changed module invalidates the payload.
+$pawnioSource=Join-Path $root 'native\Spanky.RuntimeHost\assets\pawnio\modules'
+$pawnioTarget=Join-Path $appCache 'assets\pawnio\modules'
+New-Item -ItemType Directory -Force -Path $pawnioTarget | Out-Null
+foreach($module in @('AMDFamily17.bin','IntelMSR.bin','LpcIO.bin')){
+  if(-not(Test-Path (Join-Path $pawnioSource $module))){throw "PawnIO module missing: $module"}
+  Copy-Item (Join-Path $pawnioSource $module) $pawnioTarget -Force
+}
+Write-Host 'PAWNIO_MODULES_DEPLOYED_OK amdfamily17=true intelmsr=true lpcio=true'
 
 $runtimeHostProductVersion=(Get-Item (Join-Path $appCache 'SpankyhoOptimizer.RuntimeHost.exe')).VersionInfo.ProductVersion
 if(-not $runtimeHostProductVersion -or -not ($runtimeHostProductVersion -eq $releaseVersion -or $runtimeHostProductVersion.StartsWith(($releaseVersion+'+'),[StringComparison]::Ordinal))) {

@@ -1,5 +1,18 @@
 # Changelog
 
+## 17.158.0
+
+- Tray znovu ukazuje teplotu CPU: PawnIO moduly (`AMDFamily17`, `IntelMSR`,
+  `LpcIO`) se nyní nasazují s releasem do `assets\pawnio\modules` vedle
+  Rust hosta a jsou součástí fingerprintu payloadu. Bez nich senzory
+  nemohly číst teplotu — agent hlásil `CpuTempC:null` a `SensorFallback`,
+  tray varování a popup bez dat. (Moduly se předtím nikdy nenasadily,
+  teplota nebyla dostupná ani na vývojové verzi.)
+- Opravena registrace fan agent úlohy v Rust hostovi: `current_user_sid`
+  porovnával `Error::code().0` (plný HRESULT) s holým Win32 kódem 122, takže
+  úmyslný size-probe `GetTokenInformation` (ERROR_INSUFFICIENT_BUFFER,
+  0x8007007A) padal jako skutečná chyba. Porovnává se teď plný HRESULT.
+
 ## 17.157.0
 
 - Hardware bridge provisioning je opravitelný i na čerstvém stroji: nový
