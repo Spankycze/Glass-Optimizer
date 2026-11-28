@@ -134,6 +134,7 @@ public static partial class RustNativeCore
     internal const int AdaptiveProcessLoadAbi = 0x000D6600;
     private static int _adaptiveProcessLoadAbi = -1;
     private static int _adaptiveProcessLoadSummaryHint = 16 * 1024;
+    [ThreadStatic] private static byte[]? _adaptiveProcessLoadSummaryBuffer;
 
     internal readonly record struct ProcessCpuSnapshotRow(
         int Index, string Name, int Id, long WorkingSetBytes, ulong CpuTicks,
@@ -356,6 +357,15 @@ public static partial class RustNativeCore
     internal static bool TryReadAdaptiveProcessLoadSummary(
         ProcessCpuHistoryHandle handle, bool comparableWindow, bool refreshNames,
         int foregroundPid, double elapsedSeconds, int logicalProcessors,
+        out AdaptiveProcessLoadSummary summary, out ulong preparationId) =>
+        TryReadAdaptiveProcessLoadSummary(
+            handle, comparableWindow, refreshNames, foregroundPid, elapsedSeconds,
+            logicalProcessors, null, null, out summary, out preparationId);
+
+    internal static bool TryReadAdaptiveProcessLoadSummary(
+        ProcessCpuHistoryHandle handle, bool comparableWindow, bool refreshNames,
+        int foregroundPid, double elapsedSeconds, int logicalProcessors,
+        byte[]? retainedBuffer, AdaptiveProcessLoadTarget[]? targetBuffer,
         out AdaptiveProcessLoadSummary summary, out ulong preparationId)
     {
         summary = default!;
@@ -366,28 +376,39 @@ public static partial class RustNativeCore
             return false;
 
         const int maxSummaryBytes = 1024 * 1024;
-        nint summaryBuffer = IntPtr.Zero;
         try
         {
             ulong nativePreparationId = 0;
             int summaryLength = 0;
             int summaryCapacity = _adaptiveProcessLoadSummaryHint;
+            byte[] summaryBuffer = _adaptiveProcessLoadSummaryBuffer ?? Array.Empty<byte>();
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (summaryCapacity <= 0 || summaryCapacity > maxSummaryBytes)
                     return false;
-                summaryBuffer = Marshal.AllocHGlobal(summaryCapacity);
-                nint written = spanky_get_adaptive_process_load_summary_binary(
-                    handle, summaryBuffer, (nuint)summaryCapacity,
-                    (byte)(comparableWindow ? 1 : 0), (byte)(refreshNames ? 1 : 0),
-                    foregroundPid, elapsedSeconds, logicalProcessors, out nativePreparationId);
+                if (summaryBuffer.Length < summaryCapacity)
+                {
+                    summaryBuffer = new byte[summaryCapacity];
+                    _adaptiveProcessLoadSummaryBuffer = summaryBuffer;
+                }
+                GCHandle bufferHandle = GCHandle.Alloc(summaryBuffer, GCHandleType.Pinned);
+                nint written;
+                try
+                {
+                    written = spanky_get_adaptive_process_load_summary_binary(
+                        handle, bufferHandle.AddrOfPinnedObject(), (nuint)summaryCapacity,
+                        (byte)(comparableWindow ? 1 : 0), (byte)(refreshNames ? 1 : 0),
+                        foregroundPid, elapsedSeconds, logicalProcessors, out nativePreparationId);
+                }
+                finally
+                {
+                    bufferHandle.Free();
+                }
                 if (written < -1)
                 {
                     long needed = -written;
                     if (needed > maxSummaryBytes)
                         return false;
-                    Marshal.FreeHGlobal(summaryBuffer);
-                    summaryBuffer = IntPtr.Zero;
                     if (needed > _adaptiveProcessLoadSummaryHint)
                         _adaptiveProcessLoadSummaryHint = (int)needed;
                     summaryCapacity = (int)needed;
@@ -398,12 +419,11 @@ public static partial class RustNativeCore
                 summaryLength = (int)written;
                 break;
             }
-            if (summaryBuffer == IntPtr.Zero || summaryLength <= 0 || nativePreparationId == 0)
+            if (summaryLength <= 0 || nativePreparationId == 0)
                 return false;
 
-            byte[] bytes = new byte[summaryLength];
-            Marshal.Copy(summaryBuffer, bytes, 0, bytes.Length);
-            if (!TryParseAdaptiveProcessLoadSummary(bytes, out var parsed))
+            if (!TryParseAdaptiveProcessLoadSummary(
+                    summaryBuffer.AsSpan(0, summaryLength), retainedBuffer, targetBuffer, out var parsed))
                 return false;
             summary = parsed;
             preparationId = nativePreparationId;
@@ -414,18 +434,18 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
         catch (ObjectDisposedException) { return false; }
         catch (OverflowException) { return false; }
-        finally
-        {
-            if (summaryBuffer != IntPtr.Zero)
-                Marshal.FreeHGlobal(summaryBuffer);
-        }
     }
 
     private const uint AdaptiveProcessLoadMagic = 0x324C5041;
     private static readonly UTF8Encoding StrictSummaryUtf8 = new(false, true);
 
     internal static bool TryParseAdaptiveProcessLoadSummary(
-        ReadOnlySpan<byte> bytes, out AdaptiveProcessLoadSummary summary)
+        ReadOnlySpan<byte> bytes, out AdaptiveProcessLoadSummary summary) =>
+        TryParseAdaptiveProcessLoadSummary(bytes, null, null, out summary);
+
+    internal static bool TryParseAdaptiveProcessLoadSummary(
+        ReadOnlySpan<byte> bytes, byte[]? retainedBuffer,
+        AdaptiveProcessLoadTarget[]? targetBuffer, out AdaptiveProcessLoadSummary summary)
     {
         summary = default!;
         if (!TryReadSummaryU32(ref bytes, out uint magic) || magic != AdaptiveProcessLoadMagic ||
@@ -453,10 +473,18 @@ public static partial class RustNativeCore
         if (!TryReadSummaryU32(ref bytes, out uint encodedRetainedLength) ||
             encodedRetainedLength != (uint)retainedLength || bytes.Length < retainedLength)
             return false;
-        byte[] retained = bytes[..retainedLength].ToArray();
+        if (retainedBuffer is null || retainedBuffer.Length != retainedLength)
+        {
+            retainedBuffer = new byte[retainedLength];
+        }
+        bytes[..retainedLength].CopyTo(retainedBuffer);
         bytes = bytes[retainedLength..];
 
-        var targets = new AdaptiveProcessLoadTarget[7];
+        if (targetBuffer is null || targetBuffer.Length != 7)
+        {
+            targetBuffer = new AdaptiveProcessLoadTarget[7];
+        }
+        var targets = targetBuffer;
         for (int index = 0; index < targets.Length; index++)
         {
             if (!TryReadSummaryI32(ref bytes, out int instances) ||
@@ -493,7 +521,7 @@ public static partial class RustNativeCore
         summary = new(processCount, threadCount, comparableCount, invalidDeltas,
             reusedNames, nativeNames, (flags & 0x1u) != 0, (flags & 0x2u) != 0,
             foregroundProcess, (flags & 0x4u) != 0, totalPercent, topProcess,
-            topPercent, duplicateCandidates, (flags & 0x8u) != 0, retained, targets);
+            topPercent, duplicateCandidates, (flags & 0x8u) != 0, retainedBuffer, targets);
         return true;
     }
 

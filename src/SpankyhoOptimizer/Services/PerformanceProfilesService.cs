@@ -699,8 +699,13 @@ public static partial class PerformanceProfilesService
 
         if (fallback.Count > 0)
         {
-            await Task.WhenAll(fallback.Select(x =>
+            bool[] fallbackResults = await Task.WhenAll(fallback.Select(x =>
                 VerifyPowerValueFallbackAsync(guid, x.Subgroup, x.Setting, x.Expected, token))).ConfigureAwait(false);
+            for (int i = 0; i < fallback.Count; i++)
+            {
+                if (!fallbackResults[i])
+                    mismatches.Add(fallback[i]);
+            }
             LogService.Info("performance", $"POWER_READBACK_FALLBACK count={fallback.Count}");
         }
         return mismatches;
@@ -1061,14 +1066,13 @@ public static partial class PerformanceProfilesService
             $"NATIVE_TASK_MUTATION_SMOKE register=0x{registerCode:X8} parity=com read-back=ok {principalEvidence} {toggleEvidence} deleted=ok");
     }
 
-    private static async Task VerifyPowerValueFallbackAsync(
+    private static async Task<bool> VerifyPowerValueFallbackAsync(
         string guid, string subgroup, string setting, int expectedDecimal, CancellationToken token)
     {
         var r = await ProcessRunner.RunAsync("powercfg.exe", $"/qh {guid} {subgroup} {setting}", TimeSpan.FromSeconds(12), token).ConfigureAwait(false);
         if (!r.Success) throw new InvalidOperationException("Nelze ověřit power setting " + setting + ".");
         string expectedHex = "0x" + expectedDecimal.ToString("x8");
-        if (!r.StdOut.Contains(expectedHex, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Read-back {setting} nepotvrdil hodnotu {expectedDecimal}.");
+        return r.StdOut.Contains(expectedHex, StringComparison.OrdinalIgnoreCase);
     }
 
     private static readonly object PowerAliasCacheLock = new();

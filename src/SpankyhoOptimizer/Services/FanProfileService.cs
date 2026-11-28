@@ -100,7 +100,6 @@ public static partial class FanProfileService
     // Heartbeat and health now use the shared atomic writer, which builds its
     // own unique temp name per call; no fixed ".tmp" path is needed here.
     private static readonly string? HeartbeatDirectory = Path.GetDirectoryName(HeartbeatPath);
-    private static readonly string? HealthDirectory = Path.GetDirectoryName(AgentHealthPath);
     private static readonly string StateDirectory =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpankyhoOptimizer");
     private static readonly string StatePath = Path.Combine(StateDirectory, "fan-profile.json");

@@ -86,6 +86,8 @@ public static partial class FanProfileService
                     ex => LogService.Error("ai-system",
                         "Async AI maintenance lane failed", ex),
                     token);
+            // Drain the latest health snapshot before the singleton mutex is released.
+            await using var healthStatusPublisher = new FanAgentHealthPublisher(AgentHealthPath);
             AiSmartRuntimeDecision aiDecision = new(
                 false, "OFF", "None", 0, 0, 0,
                 "AI Smart Runtime čeká na první vzorek.",
@@ -449,6 +451,7 @@ public static partial class FanProfileService
                 }
 
                 if (!aiOnly) WriteHealthStatus(
+                    healthStatusPublisher,
                     telemetry,
                     tooltipRpms,
                     profile,

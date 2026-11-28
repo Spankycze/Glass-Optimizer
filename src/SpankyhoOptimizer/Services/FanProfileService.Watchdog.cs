@@ -370,6 +370,7 @@ public static partial class FanProfileService
     }
 
     private static void WriteHealthStatus(
+        FanAgentHealthPublisher publisher,
         CpuTemperatureService.CpuTelemetrySample telemetry,
         int[]? rpms,
         FanProfile profile,
@@ -390,9 +391,6 @@ public static partial class FanProfileService
                     _lastHealthWriteUtc, now, TimeSpan.FromSeconds(5)))
                 return;
 
-            if (!string.IsNullOrWhiteSpace(HealthDirectory))
-                Directory.CreateDirectory(HealthDirectory);
-
             double? validTemp = telemetry.Celsius is double measured &&
                 double.IsFinite(measured) && measured > 5 && measured < 150
                     ? measured : null;
@@ -406,8 +404,7 @@ public static partial class FanProfileService
                 lastHidSuccessUtc,
                 lastError,
                 validTemp,
-                // Serialized synchronously below; the four-channel buffer is not retained.
-                // Avoid cloning four RPM values on every health snapshot.
+                // The publisher clones this reusable four-channel buffer before queuing.
                 rpms ?? Array.Empty<int>(),
                 profile.CpuTempTargetEnabled,
                 powerMode,
@@ -429,17 +426,12 @@ public static partial class FanProfileService
                 ai.LastAction,
                 ai.GamePhase);
 
-            // The GUI reads this health JSON from a separate process. Use the
-            // shared atomic writer so a transient handle on the destination
-            // retries instead of failing the whole periodic write.
-            AtomicFileService.WriteText(AgentHealthPath,
-                JsonSerializer.Serialize(health,
-                    FanAgentCompactJsonContext.Default.FanAgentHealth));
+            if (!publisher.Publish(health)) return;
             _lastHealthWriteUtc = now;
         }
         catch (Exception ex)
         {
-            LogService.Error("lianli", "Fan health status write failed", ex);
+            LogService.Error("lianli", "Fan health status publish failed", ex);
         }
     }
 
@@ -498,4 +490,35 @@ public static partial class FanProfileService
 
     public static async Task RunAiAgentAsync(CancellationToken token = default)
         => await RunAgentCoreAsync(aiOnly: true, token).ConfigureAwait(false);
+}
+
+internal sealed class FanAgentHealthPublisher : IAsyncDisposable
+{
+    private readonly string _path;
+    private readonly string? _directory;
+    private readonly LatestOnlyAsyncWorkLane<FanAgentHealth> _lane;
+
+    internal FanAgentHealthPublisher(string path)
+    {
+        _path = path;
+        _directory = Path.GetDirectoryName(path);
+        _lane = new LatestOnlyAsyncWorkLane<FanAgentHealth>(
+            (health, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(_directory))
+                    Directory.CreateDirectory(_directory);
+                AtomicFileService.WriteText(_path, JsonSerializer.Serialize(
+                    health, FanAgentCompactJsonContext.Default.FanAgentHealth));
+                return Task.CompletedTask;
+            },
+            ex => LogService.Error("lianli", "Fan health status write failed", ex),
+            CancellationToken.None,
+            completePendingOnDispose: true);
+    }
+
+    internal bool Publish(FanAgentHealth health) =>
+        _lane.Submit(health with { Rpms = (int[])health.Rpms.Clone() });
+
+    public async ValueTask DisposeAsync() =>
+        await _lane.DisposeAsync().ConfigureAwait(false);
 }

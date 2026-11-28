@@ -14,6 +14,7 @@ internal sealed class LatestOnlyAsyncWorkLane<T> : IAsyncDisposable
     private readonly Func<T, CancellationToken, Task> _action;
     private readonly Action<Exception> _error;
     private readonly CancellationTokenSource _cts;
+    private readonly bool _completePendingOnDispose;
     private Task _drain = Task.CompletedTask;
     private T _pending = default!;
     private bool _hasPending;
@@ -21,10 +22,12 @@ internal sealed class LatestOnlyAsyncWorkLane<T> : IAsyncDisposable
     private bool _closed;
 
     internal LatestOnlyAsyncWorkLane(Func<T, CancellationToken, Task> action,
-        Action<Exception> error, CancellationToken lifetime)
+        Action<Exception> error, CancellationToken lifetime,
+        bool completePendingOnDispose = false)
     {
         _action = action;
         _error = error;
+        _completePendingOnDispose = completePendingOnDispose;
         _cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
     }
 
@@ -52,7 +55,8 @@ internal sealed class LatestOnlyAsyncWorkLane<T> : IAsyncDisposable
             T next;
             lock (_gate)
             {
-                if (_closed || _cts.IsCancellationRequested || !_hasPending)
+                if (_cts.IsCancellationRequested ||
+                    (!_completePendingOnDispose && _closed) || !_hasPending)
                 {
                     _isDraining = false;
                     return;
@@ -78,8 +82,11 @@ internal sealed class LatestOnlyAsyncWorkLane<T> : IAsyncDisposable
         lock (_gate)
         {
             _closed = true;
-            _hasPending = false;
-            _cts.Cancel();
+            if (!_completePendingOnDispose)
+            {
+                _hasPending = false;
+                _cts.Cancel();
+            }
             draining = _drain;
         }
         try { await draining.ConfigureAwait(false); }

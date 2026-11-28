@@ -8,7 +8,6 @@ $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
 $probe=Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ExtraSections.cs'
 $outDll=Join-Path $root 'src\SpankyhoOptimizer\bin\Debug\net11.0-windows10.0.26100.0\win-x64\SpankyhoOptimizer.dll'
 $hook=Join-Path $root 'build-fast-xaml-reuse.targets'
-$stamp=Join-Path $root 'src\SpankyhoOptimizer\obj\Debug\net11.0-windows10.0.26100.0\win-x64\spanky-xaml-reuse.stamp'
 
 $sw=[Diagnostics.Stopwatch]::StartNew()
 & $buildFast | Out-Null
@@ -28,10 +27,8 @@ $baseArgs=@(
   '-p:UseSharedCompilation=true','-p:GenerateDocumentationFile=false',
   '-p:BuildProjectReferences=false'
 )
-if(-not(Test-Path $stamp)){
-  $warmupOutput=& dotnet @baseArgs -p:SpankyFastXamlReuse=true 2>&1
-  if($LASTEXITCODE -ne 0){$warmupOutput | Out-Host;throw ('BUILD_SPEED_WARMUP_FAIL exit='+$LASTEXITCODE)}
-}
+$warmupOutput=& dotnet @baseArgs -p:SpankyFastXamlReuse=true 2>&1
+if($LASTEXITCODE -ne 0){$warmupOutput | Out-Host;throw ('BUILD_SPEED_WARMUP_FAIL exit='+$LASTEXITCODE)}
 $oldStamp=(Get-Item $probe).LastWriteTimeUtc
 try{
   (Get-Item $probe).LastWriteTimeUtc=Get-Date

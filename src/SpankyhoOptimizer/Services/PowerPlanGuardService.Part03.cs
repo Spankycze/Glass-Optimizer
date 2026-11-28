@@ -395,14 +395,24 @@ public static partial class PowerPlanGuardService
         if (!args.Contains("power-plan-guard.cmd", StringComparison.OrdinalIgnoreCase)) missing.Add("cmd-file");
         if (!args.Contains(guid, StringComparison.OrdinalIgnoreCase)) missing.Add("guid");
         if (!args.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase)) missing.Add("cmd-exe");
-        if (!script.Contains("SUB_DISK", StringComparison.Ordinal)) missing.Add("disk");
-        if (!script.Contains("VIDEOIDLE", StringComparison.Ordinal)) missing.Add("display");
-        if (!script.Contains("STANDBYIDLE", StringComparison.Ordinal)) missing.Add("sleep");
-        if (!script.Contains("HIBERNATEIDLE", StringComparison.Ordinal)) missing.Add("hibernate");
+        if (!script.Contains("call :ensure SUB_DISK DISKIDLE 0 00000000 disk", StringComparison.Ordinal)) missing.Add("disk");
+        if (!script.Contains("call :ensure SUB_VIDEO VIDEOIDLE 0 00000000 display", StringComparison.Ordinal)) missing.Add("display");
+        if (!script.Contains("call :ensure SUB_SLEEP STANDBYIDLE 0 00000000 sleep", StringComparison.Ordinal)) missing.Add("sleep");
+        if (!script.Contains("call :ensure SUB_SLEEP HIBERNATEIDLE 0 00000000 hibernate", StringComparison.Ordinal)) missing.Add("hibernate");
         if (!script.Contains("/setactive %GUID%", StringComparison.OrdinalIgnoreCase)) missing.Add("setactive");
         if (!script.Contains("/getactivescheme", StringComparison.OrdinalIgnoreCase)) missing.Add("active-readback");
         if (!script.Contains("for /L %%I in (1,1,3)", StringComparison.OrdinalIgnoreCase)) missing.Add("retry");
         if (!script.Contains("power-plan-guard-status.log", StringComparison.OrdinalIgnoreCase)) missing.Add("status-log");
+        foreach (string argument in new[] { "EPP", "EPPHEX", "COREMIN", "COREMINHEX", "INCTH", "INCTHHEX", "DECTH", "DECTHHEX", "PERFCHECK", "PERFCHECKHEX" })
+        {
+            if (!script.Contains($"if not defined {argument} exit /b 1", StringComparison.Ordinal))
+                missing.Add("required-" + argument);
+        }
+        int writeIndex = script.IndexOf("/setacvalueindex %GUID%", StringComparison.Ordinal);
+        int repairIndex = writeIndex < 0 ? -1 : script.IndexOf("set /a REPAIRED+=1", writeIndex + 1, StringComparison.Ordinal);
+        int mismatchIndex = repairIndex < 0 ? -1 : script.IndexOf("reason=readback-mismatch", repairIndex + 1, StringComparison.Ordinal);
+        if (writeIndex < 0 || repairIndex <= writeIndex || mismatchIndex <= repairIndex)
+            missing.Add("setting-readback-before-repair");
         // CMD exposes positional parameters 10 and 11 only after shifting.
         // Without these captures, the boot/logon task silently hardcodes the
         // performance check interval (15 ms) even for mobile profiles (20 ms).

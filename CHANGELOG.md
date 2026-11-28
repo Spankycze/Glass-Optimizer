@@ -25,15 +25,19 @@
   `StringBuilder`; A/B celého fingerprintu `114,91 → 80,21 ms` (`1,433×`), alokace
   `22 435 680 → 21 522 976 B` (`-4,1 %`), všech pět hashů zůstalo stejných.
 - WinUI XAML výstupy se opakovaně používají jen po ověření SHA-256 vstupů i výstupů;
-  při jakékoli změně target spadne do původních XAML passes. Audit `build-speed-audit.ps1`:
-  cache hit `491,6 ms`, reuse `4 653,9 ms`, běžný build `18 778,8 ms` (`75,2 %` úspory),
-  binární shoda `true`.
+  při jakékoli změně target spadne do původních XAML passes. Finální Debug audit:
+  cache `605,6 ms`, reuse `5 528,3 ms`, běžný build `19 906,1 ms` (`72,2 %` úspory);
+  Release A/B `5 189,5 → 20 977,1 ms` (`~75,2 %`), v obou případech binární shoda.
+  Audit má povinný warm-up, protože existence stampu nedokazuje jeho čerstvost.
 - Full Smoke slučuje dvě cache kontroly do jednoho readonly procesu a zbylé tři krytí
   ponechává uvnitř stávajícího Full Smoke; dedup guard hlídá všechny odstraněné body.
-  Dvojice cache smoke: `1 944,4 → 1 596,4 ms` (`1,218×`); nejde o celý Full Smoke.
-  Změna workflow invaliduje test cache.
-- Ověřeno: CoreTests `116/116`, QualityTests `43/43`, readonly smokes exit `0`,
-  `cargo check` úspěšný, Debug installer `0` chyb a `0` upozornění.
+  Počet samostatných app procesů klesl `40 → 36`, timeouty `30/120 s` zůstaly.
+  Resource bundle `1 682,8 ms`, Full Smoke `14 388,8 ms`; nejde o celou Full cestu.
+  Změna `build-test.ps1` nebo `build-state.ps1` invaliduje test cache.
+- Ověřeno: quick smoke `7,96 s`, CoreTests `116/116`, QualityTests `43/43`,
+  readonly smokes exit `0`, workflow SelfTest úspěšný, `cargo check` úspěšný,
+  Debug installer `0` chyb a `0` upozornění. Celá `-Full` cesta nebyla spuštěna,
+  protože obsahuje mutující power-plan guard/apply branže.
 - Source `17.155.0` zůstává nevydaný; VerifiedRelease a Installed zůstávají `17.154.0`.
 
 ## 17.154.0

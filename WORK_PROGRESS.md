@@ -2,12 +2,12 @@
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 14:39 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 14:50 +01:
   Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`,
   `SourceHasUnreleasedChanges=true`.
 - Větev `publish/17.2.0-production`. Lokální scoped commit uložil Rust RuntimeHost,
   `build-runtime-host.ps1` a opravy `process_cpu_history.rs` / `lib.rs` v NativeCore.
-- Push, PR, release ani instalace nebyly provedeny; ostatní dirty práce zůstává.
+- Push, PR, release ani instalace nebyly provedeny; všechny tracked změny jsou uložené lokálně.
 
 ### Poslední změny
 
@@ -30,8 +30,8 @@
 - `sync.rs`: po 60s čekání na souborový zámek vrací `io::ErrorKind::TimedOut`.
 - `build-runtime-host.ps1`: Debug/Release build Cargo binárky
   `SpankyhoOptimizer_RuntimeHost` a kopie jako `SpankyhoOptimizer.RuntimeHost.exe`.
-- Předchozí AI summary reuse, power-plan read-back a health publisher zůstávají
-  necommitnuté a nebyly měněny.
+- Druhý lokální commit uložil AI summary reuse, power-plan read-back a health
+  publisher; tyto změny nebyly dále upravovány.
 
 ### Ověření
 
@@ -40,7 +40,8 @@
   33 stávajících varování mimo adaptive-power, `native::power` a `sync`.
 - NativeCore focused history testy: `6/6`, 169 filtered; bez přírůstku počtu testů.
 - RuntimeHost `cargo test --lib`: `0/0`; nemá testy a žádné nebyly přidány.
-- Stávající `CoreTests` `116/116`; `QualityTests` `43/43`.
+- `build-test.ps1 -Force`: Debug build `0` chyb / `6` stávajících varování;
+  startup a section smokes prošly. `CoreTests` `116/116`; `QualityTests` `43/43`.
 - NativeCore Debug/Release build: `4,21 s` / `23,35 s`; RuntimeHost
   `4,30 s` / `40,12 s`.
 - Readonly C# i native sondy: Debug `2/2`, Release `2/2`, všechny exit `0`,

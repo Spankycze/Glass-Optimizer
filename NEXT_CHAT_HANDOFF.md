@@ -2,11 +2,11 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 14:39 +01:
+- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 14:50 +01:
   Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`,
   `SourceHasUnreleasedChanges=true`.
-- Větev `publish/17.2.0-production`. Lokální scoped commit uložil Rust RuntimeHost,
-  build skript a dvě opravy NativeCore; předchozí AI/build změny zůstávají mimo něj.
+- Větev `publish/17.2.0-production`. Dva lokální scoped commity uložily Rust RuntimeHost,
+  build skript, opravy NativeCore a všechny zbývající tracked změny.
 - Push, PR, strict release ani instalace nebyly provedeny. Release část
   RuntimeHostu stále používá C#; Rust binárka zatím není nasazena.
 
@@ -33,8 +33,8 @@
 - `build-runtime-host.ps1` sestavuje Cargo target
   `SpankyhoOptimizer_RuntimeHost` a kopíruje jej jako
   `SpankyhoOptimizer.RuntimeHost.exe` pro Debug i Release.
-- Předchozí necommitnutá dávka AI summary reuse, power-plan read-back a health
-  publisher zůstává zachovaná. Kandidát `17.155.0` `E4D770EE…` je zastaralý.
+- Druhý lokální commit uložil AI summary reuse, power-plan read-back a health
+  publisher. Kandidát `17.155.0` `E4D770EE…` je zastaralý.
 
 ## Ověření
 
@@ -46,7 +46,8 @@
   Počet testů se nezvýšil; upravený existující test ověřuje i creation identity.
 - RuntimeHost `cargo test --lib`: `0 passed; 0 failed`. RuntimeHost nemá testy,
   takže tento příkaz není testovací evidencí; žádné nové testy ani cases nebyly přidány.
-- Stávající `CoreTests` prošly `116/116`; `QualityTests` prošly `43/43`.
+- `build-test.ps1 -Force`: Debug build měl `0` chyb a `6` stávajících varování;
+  startup a section smokes prošly. `CoreTests` `116/116`; `QualityTests` `43/43`.
 - NativeCore Debug/Release build: `4,21 s` / `23,35 s`. RuntimeHost Debug/Release:
   `4,30 s` / `40,12 s`.
 - Readonly sondy `--startup-probe-csharp` a `--startup-probe` prošly `4/4`

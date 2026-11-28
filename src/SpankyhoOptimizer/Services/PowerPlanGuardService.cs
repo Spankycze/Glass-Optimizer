@@ -96,16 +96,17 @@ set "PERFCHECK=%~9"
 shift /8
 set "PERFCHECKHEX=%~9"
 if not defined GUID exit /b 1
-if not defined EPP set "EPP=20"
-if not defined EPPHEX set "EPPHEX=00000014"
-if not defined COREMIN set "COREMIN=25"
-if not defined COREMINHEX set "COREMINHEX=00000019"
-if not defined INCTH set "INCTH=10"
-if not defined INCTHHEX set "INCTHHEX=0000000a"
-if not defined DECTH set "DECTH=8"
-if not defined DECTHHEX set "DECTHHEX=00000008"
-if not defined PERFCHECK set "PERFCHECK=15"
-if not defined PERFCHECKHEX set "PERFCHECKHEX=0000000f"
+rem Missing adaptive arguments must fail closed, never apply stale defaults.
+if not defined EPP exit /b 1
+if not defined EPPHEX exit /b 1
+if not defined COREMIN exit /b 1
+if not defined COREMINHEX exit /b 1
+if not defined INCTH exit /b 1
+if not defined INCTHHEX exit /b 1
+if not defined DECTH exit /b 1
+if not defined DECTHHEX exit /b 1
+if not defined PERFCHECK exit /b 1
+if not defined PERFCHECKHEX exit /b 1
 
 set "POWERCFG=%SystemRoot%\System32\powercfg.exe"
 set "FINDSTR=%SystemRoot%\System32\findstr.exe"
@@ -208,9 +209,22 @@ if errorlevel 1 (
   >>"%STATUS%" echo [%date% %time%] FAIL guid=%GUID% setting=%~5 desired=%~3
   exit /b 1
 )
-set /a REPAIRED+=1
->>"%STATUS%" echo [%date% %time%] REPAIR guid=%GUID% setting=%~5 value=%~3
-exit /b 0
+set "CURRENT="
+for /f "tokens=2,*" %%A in ('%REG% query "HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\%GUID%\%SUB%\%SETTING%" /v ACSettingIndex 2^>nul') do (
+  if /I "%%A"=="REG_DWORD" set "CURRENT=%%B"
+)
+if defined CURRENT (
+  set "HEXVAL=!CURRENT:0x=!"
+  set "DECVAL="
+  set /a DECVAL=0x!HEXVAL! 2>nul
+  if defined DECVAL if !DECVAL! EQU %~3 (
+    set /a REPAIRED+=1
+    >>"%STATUS%" echo [%date% %time%] REPAIR guid=%GUID% setting=%~5 value=%~3
+    exit /b 0
+  )
+)
+>>"%STATUS%" echo [%date% %time%] FAIL guid=%GUID% setting=%~5 desired=%~3 reason=readback-mismatch
+exit /b 1
 """;
     }
 

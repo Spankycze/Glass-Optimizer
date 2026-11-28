@@ -13,6 +13,7 @@ internal sealed class AdaptiveProcessCpuHistory : IDisposable
     private RustNativeCore.ProcessCpuHistoryHandle? _native;
     private bool _nativeDisabled;
     private byte[] _retained = Array.Empty<byte>();
+    private RustNativeCore.AdaptiveProcessLoadTarget[] _loadTargets = Array.Empty<RustNativeCore.AdaptiveProcessLoadTarget>();
     private int _preparedRowCount;
     private ulong _preparationId;
 
@@ -34,10 +35,12 @@ internal sealed class AdaptiveProcessCpuHistory : IDisposable
             return false;
         if (!RustNativeCore.TryReadAdaptiveProcessLoadSummary(
                 _native, comparableCpuWindow, refreshProcessNames, foregroundPid,
-                elapsedSeconds, logicalProcessors, out summary, out _preparationId))
+                elapsedSeconds, logicalProcessors, _retained, _loadTargets,
+                out summary, out _preparationId))
             return false;
         _preparedRowCount = summary.ProcessCount;
         _retained = summary.RetainedMask;
+        _loadTargets = summary.Targets;
         return true;
     }
 
