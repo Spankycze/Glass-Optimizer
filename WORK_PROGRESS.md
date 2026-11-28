@@ -1,37 +1,33 @@
-## 17.160.0 - 28. 11. 2026, bridge lifecycle diagnostika
+## 17.161.0 - 28. 11. 2026, full_path NUL fix: bridge plně funkční
 
 ### Živý stav
 
 - Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 večer:
-  Source `17.160.0`, VerifiedRelease/Installed `17.159.0`. Větev
+  Source `17.161.0`, VerifiedRelease/Installed `17.160.0`. Větev
   `publish/17.2.0-production`, push/PR neprovedeny.
 
-### Poslední změny
+### Kořenový bug (nalezen díky lifecycle diagnostice)
 
-- `hardware_bridge.rs`: lifecycle mostu (READY s backend/stamp, LOOP_BREAK
-  s důvodem, REGISTRATION_MISMATCH s actual/expected, STOPPED) logován do
-  modulu `setup` — INFO hot hardware modulů se zahazuje a tiché ukončení
-  mostu bylo nediagnostikovatelné.
+- `hardware_bridge.rs full_path`: vstup pro `GetFullPathNameW` bez NUL
+  terminátoru → API četlo za buffer → expected registrační stamp obsahoval
+  odpad z haldy (log: `...RuntimeHost.exe??`) → `registration_matches`
+  nikdy neuspěl → most se lákal na první iteraci (exit 0, žádný snapshot).
+  Oprava: `encode_wide().chain(Some(0))` (kódovací konvence projektu).
+- Všechny ostatní `encode_wide().collect()` v crate zkontrolovány:
+  `paths_equal_ignore_case` bezpečné (CompareStringOrdinal wrapper přenáší
+  délky), `process_runner` terminátor má.
 
-### Řetěz diagnózy (SYSTEM context, dokázané fakty)
+### Řetěz ověření (SYSTEM context)
 
-- Stamp soubor: SYSTEM ho čte správně (`actual="17.159.0|C:\Program Files\
-  Spankyho Optimizer\..."` z MISMATCH logu); cesta, ACL i obsah sedí.
-- Senzory fungují jako SYSTEM: staging most 17.160 s odpovídajícím stampem
-  žil a psal snapshot s `CpuTempC=56.4` přes PawnIO (AMDFamily17).
-- Produkční 17.159 most se stejným stampem se láme na první iteraci smyčky
-  (READY→STOPPED ve stejnou ms). Instalovaný exe obsahuje opravy z 17.159
-  (string „registration stamp kept for retry" přítomen). Rozdíl oproti
-  funkčnímu staging běhu zůstává nevysvětlen; 17.160 přináší diagnostiku,
-  která to při instalaci rozlíší.
-
-### Ověření
-
-- `build-test.ps1 -Force` 17.159.0: exit 0. Clippy čistý, readonly sonda exit 0.
-- LIVE: snapshot s teplotou (`CpuTempC=56.4`) zapsán mostem 17.160 (staging
-  SYSTEM test) do `SpankyhoOptimizer\HardwareBridge` — zapisovací cesta funguje.
+- SYSTEM diag úloha (dočasná, po použití odstraněná) + `SPANKY_PERF_LOG=1`:
+  před opravou expected stamp `...exe??`; po opravě READY s čistým stampem,
+  žádný LOOP_BREAK, proces žil a psal.
+- Snapshot z mostu 17.161: fresh (25 s), `CpuTempC=53.4`,
+  `CPU Core (Tctl/Tdie)`, `PackagePowerW=55.4` —PawnIO čtení funguje.
+- Clippy čistý, readonly sonda exit 0.
 
 ### Otevřené body
 
-- Strict release 17.160.0 + instalace; ověřit fresh snapshot + `Healthy:true`.
+- Strict release 17.161.0 + instalace; provisioning přepíše stamp na
+  `17.161.0|PF exe` a most poběží trvale. Ověřit `Healthy:true` a tray.
 - Push/PR neprovedeny.

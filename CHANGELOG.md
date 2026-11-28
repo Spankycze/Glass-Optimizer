@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.161.0
+
+- Nalezen a opraven kořenový bug hardware bridge: `full_path` v Rust hostovi
+  předával `GetFullPathNameW` cestu **bez nulového terminátoru** — API četlo za
+  konec vektoru a očekávaný registrační stamp obsahoval odpad z haldy
+  (přes log: stamp končil `exe??`). Most se proto lákal na první iteraci smyčky
+  a nikdy nezveřejňoval snapshot; provisioning vždy hlásil `ready=False`.
+  Vstup se teď nulou ukončuje (kódovací konvence projektu). Ověřeno v SYSTEM
+  contextu: most s opravou běží a zveřejňuje čerstvý snapshot s teplotou
+  (`CpuTempC≈53 °C` přes PawnIO).
+
 ## 17.160.0
 
 - Hardware bridge host má sledovatelný životní cyklus: READY (včetně dostupnosti

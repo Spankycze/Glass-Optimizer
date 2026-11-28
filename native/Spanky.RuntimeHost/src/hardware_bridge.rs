@@ -551,7 +551,10 @@ pub fn is_trusted_source_path(runtime_host_path: &Path) -> bool {
 }
 
 fn full_path(path: &Path) -> Option<PathBuf> {
-    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    // GetFullPathNameW expects a NUL-terminated input; without it the call
+    // reads past the buffer and the returned path carries heap garbage
+    // (28. 11.: the bridge stamp ended with garbage and never matched).
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut buffer = vec![0_u16; 32_768];
     let length = unsafe { GetFullPathNameW(PCWSTR(wide.as_ptr()), Some(&mut buffer), None) };
     if length == 0 || length as usize >= buffer.len() {
