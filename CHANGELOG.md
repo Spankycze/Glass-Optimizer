@@ -1,5 +1,19 @@
 # Changelog
 
+## 17.156.0
+
+- Rust `SpankyhoOptimizer.RuntimeHost.exe` je nyní Windows GUI subsystém
+  (`#![windows_subsystem = "windows"]`): naplánovaná úloha ho spouští v
+  uživatelské relaci a přepnutý konzolový subsystém z 17.155.0 blikal prázdným
+  černým oknem konzole. Sondy komunikují exit kódy, logy jdou do souborů —
+  žádný konzument stdout tím neutrpí.
+- `--provision-hardware-bridge` se zpracovává v `Program.Main` před WinUI
+  startem (stejný vzor jako `--background-update`) místo v `App.OnLaunched`.
+  Instalátor dává provisioning 12 s; čerstvě nainstalovaná WinUI aplikace
+  (AV skeny, JIT) se k původní větvi nedostala včas, takže instalace končila
+  exit 42 a bridge úloha se nikdy nevytvořila. Mrtvá větev v `App.cs` byla
+  odstraněna.
+
 ## 17.155.0
 
 - RuntimeHost je plně přepnutý na Rust: release pipeline staví nativní

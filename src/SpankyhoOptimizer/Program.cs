@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using SpankyhoOptimizer.Services;
@@ -53,6 +54,14 @@ public static class Program
             return;
         }
 
+        if (HasArg(args, "--provision-hardware-bridge"))
+        {
+            // The installer gives this call 12 s. Handle it before WinUI
+            // startup: a cold post-install launch (AV scans, JIT) can miss
+            // the timeout before OnLaunched ever reaches the branch.
+            Environment.Exit(ProvisionHardwareBridge());
+        }
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(_ =>
         {
@@ -62,6 +71,26 @@ public static class Program
             var app = new App();
             GC.KeepAlive(app);
         });
+    }
+
+    private static int ProvisionHardwareBridge()
+    {
+        string protectedRuntimeHost = Path.Combine(
+            AppContext.BaseDirectory,
+            "SpankyhoOptimizer.RuntimeHost.exe");
+        HardwareTelemetryBridgeService.EnsureRegisteredBestEffort(protectedRuntimeHost);
+        bool bridgeReady = false;
+        for (int attempt = 0; attempt < 40 && !bridgeReady; attempt++)
+        {
+            if (HardwareTelemetryBridgeService.TryReadFreshCurrentVersion(TimeSpan.FromSeconds(8)) != null)
+                bridgeReady = true;
+            else
+                Thread.Sleep(200);
+        }
+        if (bridgeReady)
+            HardwareTelemetryBridgeService.CleanupLegacyStagedCopiesBestEffort();
+
+        return bridgeReady ? 0 : 42;
     }
 
     private static bool TryForwardToRuntimeHost(string argument)

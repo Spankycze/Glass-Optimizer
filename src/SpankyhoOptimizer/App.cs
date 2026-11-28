@@ -204,29 +204,6 @@ public sealed partial class App : Application
             return;
         }
 
-        if (HasArg(cli, "--provision-hardware-bridge"))
-        {
-            string protectedRuntimeHost = Path.Combine(
-                AppContext.BaseDirectory,
-                "SpankyhoOptimizer.RuntimeHost.exe");
-            HardwareTelemetryBridgeService.EnsureRegisteredBestEffort(protectedRuntimeHost);
-            bool bridgeReady = false;
-            for (int attempt = 0; attempt < 40; attempt++)
-            {
-                if (HardwareTelemetryBridgeService.TryReadFreshCurrentVersion(TimeSpan.FromSeconds(8)) != null)
-                {
-                    bridgeReady = true;
-                    break;
-                }
-                await Task.Delay(200);
-            }
-            if (bridgeReady)
-                HardwareTelemetryBridgeService.CleanupLegacyStagedCopiesBestEffort();
-
-            Environment.Exit(bridgeReady ? 0 : 42);
-            return;
-        }
-
         bool startupHotPathSmoke = HasArg(cli, "--startup-hotpath-smoke");
         bool startupIsolatedBundle = HasArg(cli, "--startup-isolated-smoke-bundle");
         bool runtimeReadyProbe = cli.Any(x => x.StartsWith("--runtime-ready-file=", StringComparison.OrdinalIgnoreCase));

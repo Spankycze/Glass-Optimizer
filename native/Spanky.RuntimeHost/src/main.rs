@@ -1,3 +1,8 @@
+// Windows GUI subsystem: the scheduled task launches the host in the user
+// session and a console-subsystem binary would flash an empty console window.
+// Probes communicate via exit codes; logs go to files, not stdout.
+#![windows_subsystem = "windows"]
+
 use std::sync::{Arc, OnceLock};
 
 use windows::core::BOOL;
