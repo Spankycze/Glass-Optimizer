@@ -51,13 +51,31 @@ public static partial class HardwareTelemetryBridgeService
 
     private static int _registrationInProgress;
 
+    /// Read-only task-registration verdict. Absent means a trusted source
+    /// CONFIRMED the task does not exist - creation may proceed. Unverifiable
+    /// keeps the historical fail-closed behaviour for existing tasks.
+    internal enum TaskRegistrationVerdict
+    {
+        Present,
+        Absent,
+        Unverifiable
+    }
+
     public static void EnsureRegisteredBestEffort(string runtimeHostPath)
     {
         // Avoid claiming the single-flight gate for an ordinary unelevated
         // caller. Only privileged startup can register the protected task.
-        if (!ShouldClaimRegistrationGate(IsCurrentProcessElevated(),
-                !string.IsNullOrWhiteSpace(runtimeHostPath) &&
-                File.Exists(runtimeHostPath) && IsTrustedSourcePath(runtimeHostPath))) return;
+        bool elevated = IsCurrentProcessElevated();
+        bool validHost = !string.IsNullOrWhiteSpace(runtimeHostPath) &&
+            File.Exists(runtimeHostPath) && IsTrustedSourcePath(runtimeHostPath);
+        // A silently closed gate is indistinguishable from an unreachable one;
+        // the 28. 11. provisioning investigation needed this evidence. The
+        // setup module is intentional: INFO records for hot hardware modules
+        // are dropped outside performance diagnostics.
+        LogService.Info("setup",
+            $"HARDWARE_BRIDGE_GATE elevated={elevated} validHost={validHost} " +
+            $"exists={File.Exists(runtimeHostPath)} path={runtimeHostPath}");
+        if (!ShouldClaimRegistrationGate(elevated, validHost)) return;
         // App startup and FanProfile startup can race; do not run competing
         // SYSTEM task Query/End/Create/Run sequences within this process.
         if (!TryEnterRegistration()) return;
@@ -101,29 +119,35 @@ public static partial class HardwareTelemetryBridgeService
             {
                 // Never stop or replace a protected task while its current
                 // registration cannot be verified. A failed query may mean
-                // Access Denied, not that the task is missing.
-                bool taskVerified = TryVerifyTaskRegistration(TaskName, out string verifyDetail);
-                if (!taskVerified)
+                // Access Denied, not that the task is missing. A CONFIRMED
+                // absence is different: a fresh machine has no bridge task
+                // and must be able to create one.
+                TaskRegistrationVerdict verdict =
+                    GetTaskRegistrationVerdict(TaskName, out string verifyDetail);
+                if (verdict == TaskRegistrationVerdict.Unverifiable)
                 {
                     LogService.Error("hardware",
                         "Hardware bridge registration change requires task verification: " + verifyDetail);
                     return;
                 }
 
-                ProcessResult endResult = ProcessRunner.RunAsync(
-                    "schtasks.exe",
-                    $"/End /TN \"{TaskName}\"",
-                    TimeSpan.FromSeconds(4),
-                    CancellationToken.None,
-                    logNonZeroExitAsError: false)
-                    .GetAwaiter()
-                    .GetResult();
-                if (!ShouldReplaceVerifiedTask(taskVerified, endResult.Success))
+                if (verdict == TaskRegistrationVerdict.Present)
                 {
-                    LogService.Error("hardware",
-                        "Hardware bridge task stop failed; registration left unchanged: " +
-                        (endResult.StdErr.Length > 0 ? endResult.StdErr : endResult.StdOut));
-                    return;
+                    ProcessResult endResult = ProcessRunner.RunAsync(
+                        "schtasks.exe",
+                        $"/End /TN \"{TaskName}\"",
+                        TimeSpan.FromSeconds(4),
+                        CancellationToken.None,
+                        logNonZeroExitAsError: false)
+                        .GetAwaiter()
+                        .GetResult();
+                    if (!ShouldReplaceVerifiedTask(true, endResult.Success))
+                    {
+                        LogService.Error("hardware",
+                            "Hardware bridge task stop failed; registration left unchanged: " +
+                            (endResult.StdErr.Length > 0 ? endResult.StdErr : endResult.StdOut));
+                        return;
+                    }
                 }
 
                 File.WriteAllText(
@@ -202,14 +226,27 @@ public static partial class HardwareTelemetryBridgeService
     /// still fails closed instead of claiming the task is missing.
     internal static bool TryVerifyTaskRegistration(string name, out string detail)
     {
+        TaskRegistrationVerdict verdict = GetTaskRegistrationVerdict(name, out detail);
+        return verdict == TaskRegistrationVerdict.Present;
+    }
+
+    /// Distinguishes a trusted "task does not exist" from an untrusted read.
+    /// The replacement path needs this: a fresh machine has no bridge task,
+    /// and conflating absence with an unverifiable query made creation
+    /// impossible there (28. 11. provisioning investigation).
+    internal static TaskRegistrationVerdict GetTaskRegistrationVerdict(string name, out string detail)
+    {
         if (RustNativeCore.TryGetTaskState(name, out bool registered, out _))
         {
             detail = registered
                 ? string.Empty
                 : "Task Scheduler has no task named " + name + ".";
-            return registered;
+            return registered ? TaskRegistrationVerdict.Present : TaskRegistrationVerdict.Absent;
         }
 
+        // Older core without the verdict: a successful query proves presence;
+        // any failure stays Unverifiable so an existing protected task is
+        // never replaced or created on an untrusted read.
         ProcessResult query = ProcessRunner.RunAsync(
             "schtasks.exe",
             $"/Query /TN \"{name}\" /FO LIST",
@@ -219,7 +256,7 @@ public static partial class HardwareTelemetryBridgeService
             .GetAwaiter()
             .GetResult();
         detail = query.StdErr.Length > 0 ? query.StdErr : query.StdOut;
-        return query.Success;
+        return query.Success ? TaskRegistrationVerdict.Present : TaskRegistrationVerdict.Unverifiable;
     }
 
     internal static string BuildTaskXml(string runtimeHostPath)

@@ -78,6 +78,7 @@ public static class Program
         string protectedRuntimeHost = Path.Combine(
             AppContext.BaseDirectory,
             "SpankyhoOptimizer.RuntimeHost.exe");
+        var started = Stopwatch.StartNew();
         HardwareTelemetryBridgeService.EnsureRegisteredBestEffort(protectedRuntimeHost);
         bool bridgeReady = false;
         for (int attempt = 0; attempt < 40 && !bridgeReady; attempt++)
@@ -90,6 +91,11 @@ public static class Program
         if (bridgeReady)
             HardwareTelemetryBridgeService.CleanupLegacyStagedCopiesBestEffort();
 
+        // The setup module is intentional: INFO records for hot hardware
+        // modules are dropped outside performance diagnostics.
+        LogService.Info("setup",
+            $"HARDWARE_BRIDGE_PROVISION base={AppContext.BaseDirectory} " +
+            $"ready={bridgeReady} ms={started.ElapsedMilliseconds}");
         return bridgeReady ? 0 : 42;
     }
 
