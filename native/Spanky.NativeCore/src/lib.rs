@@ -5802,7 +5802,8 @@ pub(crate) unsafe fn write_process_snapshot(
                 String::from_utf16_lossy(name_units)
             };
             let name = owned_name.as_str();
-            let (mut working_set, mut cpu_ticks, mut private_bytes) = (0u64, 0u64, 0u64);
+            let (mut working_set, mut cpu_ticks, mut private_bytes, mut creation_time) =
+                (0u64, 0u64, 0u64, None::<u64>);
             let (mut memory_read, mut cpu_read, mut private_read) = (false, false, false);
             if include_counters != 0 {
                 memory_read = if let Some(counters) = system_counters.as_ref() {
@@ -5894,6 +5895,7 @@ pub(crate) unsafe fn write_process_snapshot(
                                     (u64::from(time.dwHighDateTime) << 32)
                                         | u64::from(time.dwLowDateTime)
                                 };
+                                creation_time = Some(ticks(creation));
                                 cpu_ticks = ticks(kernel).saturating_add(ticks(user));
                             }
                         }
@@ -5967,6 +5969,7 @@ pub(crate) unsafe fn write_process_snapshot(
                             policy.foreground_pid,
                             cpu_known,
                             cpu_ticks,
+                            creation_time,
                         );
                     let name_reused = matches!(
                         name_source,
@@ -6016,7 +6019,13 @@ pub(crate) unsafe fn write_process_snapshot(
                     }
                     if let Some(history) = history.as_deref_mut() {
                         if cpu_known {
-                            history.stage_adaptive_source(pid, name, name_source, cpu_ticks);
+                            history.stage_adaptive_source(
+                                pid,
+                                name,
+                                name_source,
+                                cpu_ticks,
+                                creation_time,
+                            );
                         } else {
                             history.stage_unreadable();
                         }
@@ -6025,7 +6034,7 @@ pub(crate) unsafe fn write_process_snapshot(
                     let previous_ticks = if cpu_read {
                         history
                             .as_deref()
-                            .and_then(|history| history.previous_cpu_ticks(pid, name))
+                            .and_then(|history| history.previous_cpu_ticks(pid, name, creation_time))
                             .unwrap_or(-1)
                     } else {
                         -1
@@ -6037,7 +6046,7 @@ pub(crate) unsafe fn write_process_snapshot(
                     );
                     if let Some(history) = history.as_deref_mut() {
                         if cpu_read {
-                            history.stage(pid, name, cpu_ticks);
+                            history.stage(pid, name, cpu_ticks, creation_time);
                         } else {
                             history.stage_unreadable();
                         }

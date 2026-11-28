@@ -8,6 +8,7 @@ const CPU_TICKS_MAX: i64 = i64::MAX;
 #[derive(Clone, Copy)]
 pub(crate) struct StoredCpuTime {
     ticks: i64,
+    creation_time: Option<u64>,
     name_start: u32,
     name_len: u32,
 }
@@ -70,6 +71,7 @@ impl ProcessCpuHistory {
         pid: u32,
         name: &str,
         cpu_ticks: u64,
+        creation_time: Option<u64>,
     ) {
         let Some(pid) = i32::try_from(pid).ok() else {
             prepared.push(None);
@@ -88,15 +90,29 @@ impl ProcessCpuHistory {
             pid,
             sample: StoredCpuTime {
                 ticks: cpu_ticks.min(CPU_TICKS_MAX as u64) as i64,
+                creation_time,
                 name_start,
                 name_len,
             },
         }));
     }
 
-    pub(crate) fn stage(&mut self, pid: u32, name: &str, cpu_ticks: u64) {
+    pub(crate) fn stage(
+        &mut self,
+        pid: u32,
+        name: &str,
+        cpu_ticks: u64,
+        creation_time: Option<u64>,
+    ) {
         if self.preparing {
-            Self::stage_into(&mut self.next, &mut self.prepared, pid, name, cpu_ticks);
+            Self::stage_into(
+                &mut self.next,
+                &mut self.prepared,
+                pid,
+                name,
+                cpu_ticks,
+                creation_time,
+            );
         }
     }
 
@@ -106,6 +122,7 @@ impl ProcessCpuHistory {
         current_name: &str,
         source: AdaptiveNameSource,
         cpu_ticks: u64,
+        creation_time: Option<u64>,
     ) {
         if !self.preparing {
             return;
@@ -120,7 +137,14 @@ impl ProcessCpuHistory {
                 name
             }
         };
-        Self::stage_into(&mut self.next, &mut self.prepared, pid, name, cpu_ticks);
+        Self::stage_into(
+            &mut self.next,
+            &mut self.prepared,
+            pid,
+            name,
+            cpu_ticks,
+            creation_time,
+        );
     }
 
     pub(crate) fn finish_prepare(&mut self) -> bool {
@@ -138,9 +162,13 @@ impl ProcessCpuHistory {
         self.prepared_valid.then_some(self.preparation_id)
     }
 
-    fn previous_sample(&self, pid: u32) -> Option<StoredCpuTime> {
+    fn previous_sample(&self, pid: u32, creation_time: Option<u64>) -> Option<StoredCpuTime> {
         let pid = i32::try_from(pid).ok()?;
-        self.previous.values.get(&pid).copied()
+        let sample = self.previous.values.get(&pid).copied()?;
+        match (sample.creation_time, creation_time) {
+            (Some(previous), Some(current)) if previous == current => Some(sample),
+            _ => None,
+        }
     }
 
     fn stored_name(names: &str, sample: StoredCpuTime) -> Option<&str> {
@@ -153,12 +181,21 @@ impl ProcessCpuHistory {
         Self::stored_name(&self.previous.names, sample)
     }
 
-    pub(crate) fn previous_cpu_ticks(&self, pid: u32, name: &str) -> Option<i64> {
-        let sample = self.previous_sample(pid)?;
+    pub(crate) fn previous_cpu_ticks(
+        &self,
+        pid: u32,
+        name: &str,
+        creation_time: Option<u64>,
+    ) -> Option<i64> {
+        let sample = self.previous_sample(pid, creation_time)?;
         let stored_name = self.previous_name(sample)?;
         ordinal_eq(stored_name, name).then_some(sample.ticks)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "adaptive snapshot policy and process identity stay explicit at the FFI boundary"
+    )]
     pub(crate) fn adaptive_source(
         &self,
         pid: u32,
@@ -167,9 +204,10 @@ impl ProcessCpuHistory {
         foreground_pid: u32,
         cpu_known: bool,
         cpu_ticks: u64,
+        creation_time: Option<u64>,
     ) -> (AdaptiveNameSource, i64) {
         let previous = if comparable_window {
-            self.previous_sample(pid)
+            self.previous_sample(pid, creation_time)
         } else {
             None
         };
@@ -480,7 +518,7 @@ mod tests {
     fn prepare(history: &mut ProcessCpuHistory, rows: &[(u32, &str, u64)]) -> u64 {
         history.begin_prepare();
         for &(pid, name, ticks) in rows {
-            history.stage(pid, name, ticks);
+            history.stage(pid, name, ticks, Some(1));
         }
         assert!(history.finish_prepare());
         history.preparation_id
@@ -495,22 +533,24 @@ mod tests {
     }
 
     #[test]
-    fn matches_pid_and_dotnet_ordinal_ignore_case_name() {
+    fn matches_pid_creation_time_and_dotnet_ordinal_ignore_case_name() {
         let mut history = ProcessCpuHistory::new();
         let id = prepare(
             &mut history,
             &[(42, "I", 10), (43, "ſ", 20), (44, "K", 30), (45, "ı", 40)],
         );
         assert!(history.commit(id, &mask(4, &[0, 1, 2, 3]), 4));
-        assert_eq!(history.previous_cpu_ticks(42, "i"), Some(10));
-        assert_eq!(history.previous_cpu_ticks(42, "ı"), None);
-        assert_eq!(history.previous_cpu_ticks(43, "S"), Some(20));
-        assert_eq!(history.previous_cpu_ticks(44, "k"), None);
-        assert_eq!(history.previous_cpu_ticks(44, "K"), Some(30));
-        assert_eq!(history.previous_cpu_ticks(45, "I"), None);
-        assert_eq!(history.previous_cpu_ticks(45, "ı"), Some(40));
-        assert_eq!(history.previous_cpu_ticks(42, "other"), None);
-        assert_eq!(history.previous_cpu_ticks(46, "I"), None);
+        assert_eq!(history.previous_cpu_ticks(42, "i", Some(1)), Some(10));
+        assert_eq!(history.previous_cpu_ticks(42, "ı", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(43, "S", Some(1)), Some(20));
+        assert_eq!(history.previous_cpu_ticks(44, "k", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(44, "K", Some(1)), Some(30));
+        assert_eq!(history.previous_cpu_ticks(45, "I", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(45, "ı", Some(1)), Some(40));
+        assert_eq!(history.previous_cpu_ticks(42, "other", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(46, "I", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(42, "i", Some(2)), None);
+        assert_eq!(history.previous_cpu_ticks(42, "i", None), None);
     }
 
     #[test]
@@ -526,17 +566,20 @@ mod tests {
             ],
         );
         assert!(history.commit(id, &mask(4, &[0, 1, 3]), 4));
-        assert_eq!(history.previous_cpu_ticks(7, "first"), None);
-        assert_eq!(history.previous_cpu_ticks(7, "second"), Some(2));
-        assert_eq!(history.previous_cpu_ticks(8, "skipped"), None);
-        assert_eq!(history.previous_cpu_ticks(9, "max"), Some(i64::MAX));
+        assert_eq!(history.previous_cpu_ticks(7, "first", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(7, "second", Some(1)), Some(2));
+        assert_eq!(history.previous_cpu_ticks(8, "skipped", Some(1)), None);
+        assert_eq!(
+            history.previous_cpu_ticks(9, "max", Some(1)),
+            Some(i64::MAX)
+        );
 
         history.begin_prepare();
-        history.stage(10, "readable", 5);
+        history.stage(10, "readable", 5, Some(1));
         history.stage_unreadable();
         assert!(history.finish_prepare());
         assert!(history.commit(history.preparation_id, &mask(2, &[0]), 2));
-        assert_eq!(history.previous_cpu_ticks(10, "readable"), Some(5));
+        assert_eq!(history.previous_cpu_ticks(10, "readable", Some(1)), Some(5));
     }
 
     #[test]
@@ -547,12 +590,12 @@ mod tests {
         let stale = prepare(&mut history, &[(1, "stable", 20), (2, "new", 30)]);
         assert!(!history.commit(stale, &mask(2, &[0, 1]), 1));
         assert!(!history.commit(stale, &[0xff, 0xff], 2));
-        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(10));
-        assert_eq!(history.previous_cpu_ticks(2, "new"), None);
+        assert_eq!(history.previous_cpu_ticks(1, "stable", Some(1)), Some(10));
+        assert_eq!(history.previous_cpu_ticks(2, "new", Some(1)), None);
         let current = prepare(&mut history, &[(1, "stable", 40)]);
-        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(10));
+        assert_eq!(history.previous_cpu_ticks(1, "stable", Some(1)), Some(10));
         assert!(history.commit(current, &mask(1, &[0]), 1));
-        assert_eq!(history.previous_cpu_ticks(1, "stable"), Some(40));
+        assert_eq!(history.previous_cpu_ticks(1, "stable", Some(1)), Some(40));
     }
 
     #[test]
@@ -561,12 +604,12 @@ mod tests {
         let id = prepare(&mut history, &[(7, "cached", 100)]);
         assert!(history.commit(id, &mask(1, &[0]), 1));
 
-        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 100);
+        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 100, Some(1));
         assert_eq!(history.adaptive_name(source, "fresh"), "cached");
         assert_eq!(previous, 100);
         assert!(matches!(source, AdaptiveNameSource::Previous(_)));
 
-        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 99);
+        let (source, previous) = history.adaptive_source(7, true, false, 0, true, 99, Some(1));
         assert_eq!(history.adaptive_name(source, "fresh"), "fresh");
         assert_eq!(previous, 100);
         assert!(matches!(source, AdaptiveNameSource::Current));
@@ -578,13 +621,21 @@ mod tests {
             (true, false, 0, false),
         ] {
             let (source, previous) =
-                history.adaptive_source(7, comparable, refresh, foreground, known, 100);
+                history.adaptive_source(7, comparable, refresh, foreground, known, 100, Some(1));
             assert_eq!(history.adaptive_name(source, "fresh"), "fresh");
             assert_eq!(previous, if comparable { 100 } else { -1 });
             assert!(matches!(source, AdaptiveNameSource::Current));
         }
 
-        let (source, previous) = history.adaptive_source(8, true, false, 0, true, 100);
+        for creation_time in [Some(2), None] {
+            let (source, previous) =
+                history.adaptive_source(7, true, false, 0, true, 100, creation_time);
+            assert_eq!(history.adaptive_name(source, "fresh"), "fresh");
+            assert_eq!(previous, -1);
+            assert!(matches!(source, AdaptiveNameSource::Current));
+        }
+
+        let (source, previous) = history.adaptive_source(8, true, false, 0, true, 100, Some(1));
         assert_eq!(history.adaptive_name(source, "new"), "new");
         assert_eq!(previous, -1);
         assert!(matches!(source, AdaptiveNameSource::Current));
@@ -598,8 +649,8 @@ mod tests {
         let stale = prepare(&mut history, &[(2, "pending", 20)]);
         history.reset();
         assert!(!history.commit(stale, &mask(1, &[0]), 1));
-        assert_eq!(history.previous_cpu_ticks(1, "stable"), None);
-        assert_eq!(history.previous_cpu_ticks(2, "pending"), None);
+        assert_eq!(history.previous_cpu_ticks(1, "stable", Some(1)), None);
+        assert_eq!(history.previous_cpu_ticks(2, "pending", Some(1)), None);
     }
 
     #[test]
@@ -609,6 +660,6 @@ mod tests {
         assert!(history.commit(first, &mask(1, &[0]), 1));
         let empty = prepare(&mut history, &[]);
         assert!(history.commit(empty, &[], 0));
-        assert_eq!(history.previous_cpu_ticks(1, "gone"), None);
+        assert_eq!(history.previous_cpu_ticks(1, "gone", Some(1)), None);
     }
 }

@@ -2,82 +2,70 @@
 
 ## Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 27. 11. 2026 18:06 +01:
-  Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`.
-- Práce je zachovaná v lokálních commitech `7d75565` až `d0b2d2e`; poslední build
-  commity `751eb26`, `6c95b3d` a `d0b2d2e` uzavírají XAML scan, fingerprint hashing
-  a deduplikaci Full Smoke.
-- Push, PR, release ani instalace nebyly provedeny.
+- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 14:39 +01:
+  Source `17.155.0`, VerifiedRelease `17.154.0`, Installed `17.154.0.0`,
+  `SourceHasUnreleasedChanges=true`.
+- Větev `publish/17.2.0-production`. Lokální scoped commit uložil Rust RuntimeHost,
+  build skript a dvě opravy NativeCore; předchozí AI/build změny zůstávají mimo něj.
+- Push, PR, strict release ani instalace nebyly provedeny. Release část
+  RuntimeHostu stále používá C#; Rust binárka zatím není nasazena.
 
 ## Incident živého power plánu
 
-- Omylem byl spuštěn mutating `--power-profile-smoke` (14:55), nikoli readonly probe.
-  Skončil exit `31` na read-backu `perf-dec-policy`; zápis do aktivního plánu už proběhl.
-- Oproti dřívějšímu read-only snapshotu jsou potvrzeny změny `EPP 12 → 20` a
-  `core-park-min 25 → 100`. `perf-dec-policy` zůstal `0`; kompletní původní stav
-  všech ostatních položek není doložený. Čtyři AC timeouty zůstaly `Never` (`0`).
-- Aktivní GUID je stále `0edf4e96-2df5-46e6-843d-aca5b93e0861`.
-- Bez výslovného povolení nebyl živý plán obnoven a dále jej neměnit.
+- Předchozí mutating smoke skončil exit `31` na read-backu `perf-dec-policy`;
+  zápis do aktivního plánu už proběhl.
+- Potvrzeny `EPP 12 → 20` a `core-park-min 25 → 100`; `perf-dec-policy` zůstal `0`.
+  Čtyři AC timeouty zůstávají `Never` (`0`). Bez výslovného povolení plán neobnovovat.
 
 ## Hotovo ve zdroji
 
-- Apply před zápisem do existujícího plánu drží původní AC hodnoty; při selhání
-  je obnovuje v opačném pořadí a ověřuje read-backem. První nesoulad jednou
-  zopakuje cílový zápis a aktivaci; neúspěšný rollback už nevrací falešný úspěch.
-- Desktop `CoreMin=100`, notebook `10`; `PERFDECPOL=1`, EPP/thresholds/boost a čtyři
-  AC `Never` zůstávají. Apply, UI, guard i runtime self-heal používají stejné hodnoty.
-- Nouzová teplotní hranice 90 °C byla kompletně odstraněna; native parity `1260/1260`.
-- AI `BuildPrediction`: parita `420/420` v `cs-CZ` i `en-US`, A/B `0,9417×`,
-  alokace `344 → 240 B` (`-30,2 %`).
-- Quiet-window append/epoch buffery jsou poolované; forecast statistics se
-  invalidují při změně modelu. Queue, UTC, native a fallback pravidla zůstávají.
-- NativeCore hot read cesty, managed fallbacky, ABI gate, UI úklid a retirement
-  záznamy jsou zachované v předchozích commitech.
-- `build-state.ps1` v rámci jednoho build procesu sdílí source snapshot a
-  obsahové hashé; XAML reuse kontrola neprochází `bin/obj` ani zbytečně nehledá
-  intermediate XAML assembly. Fingerprint se skládá bez pipeline do `StringBuilderu`
-  a používá statické SHA-256 API; všech pět hashů je stejných.
-- WinUI XAML výstupy se obnovují ze stampu jen po ověření vstupů i výstupů; jinak
-  běží původní XAML passes. `build-speed-audit.ps1` potvrdil binární shodu.
-- Full Smoke slučuje dvě cache kontroly do jednoho readonly bundle a zbylé krytí
-  ponechává uvnitř stávajícího Full Smoke; dedup guard hlídá všechny odstraněné body.
-
-## Měření
-
-- Studený fingerprint blok: `616,19 → 419,56 ms` (~`-31,9 %`).
-- XAML reuse kontrola: `165,45 → 34,31 ms`.
-- A/B celého `Get-SpankyFingerprint`: medián `114,91 → 80,21 ms` (`1,433×`),
-  alokace `22 435 680 → 21 522 976 B` (`-4,1 %`). Jde o režii build skriptu.
-- Build speed audit: cache hit `491,6 ms`, reuse `4 653,9 ms`, běžný build
-  `18 778,8 ms` (`75,2 %` úspory), `binaryEqual=true`.
-- Readonly dvojice cache smoke: `1 944,4 → 1 596,4 ms` (`1,218×`); nejde o celý
-  Full Smoke.
-- Quiet queue-add 300 000×: `43 200 104 → 104 B`; žádný tvrzený rychlostní zisk.
-- Forecast `GetStatistics` 300 000×: `44,63 → 3,18 ms` (~14×), stejný výsledek;
-  izolovaný mikrobenchmark, ne celá aplikace.
+- `native/Spanky.RuntimeHost/src/adaptive_power/` obsahuje orchestracji
+  `AdaptivePowerRuntimeService` napojenou do `FanAgent`: process sampler, CPU/workload
+  stabilizaci, EPP tuner, ownership journal, read-back, rollback a status.
+- Ownership zapisuje původní hodnotu před mutaci, ověřuje read-back a při chybě
+  vrací předchozí stav; manuální override zachovává. Načtené GUID klíče se
+  normalizují case-insensitive a duplicitní klíče selžou zavřeně.
+- `native/Spanky.NativeCore/src/process_cpu_history.rs` porovnává creation FILETIME
+  společně s PID a názvem. Po reuse PID nebo při chybějící identitě je CPU okno
+  nekomparabilní, takže se nespojí starý baseline s novým procesem.
+- Revizní oprava potvrzuje změnu režimu i při již shodných EPP/boost hodnotách.
+  Vypršení 60s čekání na souborový zámek vrací `TimedOut`, nikoli busy-loop.
+- `build-runtime-host.ps1` sestavuje Cargo target
+  `SpankyhoOptimizer_RuntimeHost` a kopíruje jej jako
+  `SpankyhoOptimizer.RuntimeHost.exe` pro Debug i Release.
+- Předchozí necommitnutá dávka AI summary reuse, power-plan read-back a health
+  publisher zůstává zachovaná. Kandidát `17.155.0` `E4D770EE…` je zastaralý.
 
 ## Ověření
 
-- `build-test.ps1 -ForceTests`: startup `3,63 s`, section `4,57 s`,
-  tests total `8,41 s`.
-- Resource-cache bundle exit `0`; samostatný dedup guard `FULL_SMOKE_DEDUP_GUARD_OK`.
-- CoreTests `116/116`; QualityTests `43/43`.
-- `cargo check` úspěšný; Debug installer build `0` chyb a `0` upozornění.
-- Debug/Release NativeCore shodné, `874 496 B`:
-  `56A3AF831E20D7F5A7826354B85D69E6A695789DE7DE0E9233179DA4616CD3D6`.
-- Instalovaný NativeCore `17.154.0` je odlišný, `864 768 B`:
-  `FDAE7822C024D3270801210E8A93831E5370B1D93D5B5C0A14BC37C2DDDDF473`.
-- Žádný nový testovací soubor/případ; scoped whitespace check s `cr-at-eol` prošel.
+- Cílený `rustfmt`, scoped whitespace a `cargo check --all-targets`: prošly.
+- NativeCore `cargo clippy --all-targets`: exit `0`, bez varování.
+- RuntimeHost `cargo clippy --all-targets`: exit `0`; 33 stávajících varování jsou
+  mimo adaptive-power vrstvu, `native::power` a `sync`.
+- NativeCore cílené testy historie: `6 passed; 0 failed; 169 filtered out`.
+  Počet testů se nezvýšil; upravený existující test ověřuje i creation identity.
+- RuntimeHost `cargo test --lib`: `0 passed; 0 failed`. RuntimeHost nemá testy,
+  takže tento příkaz není testovací evidencí; žádné nové testy ani cases nebyly přidány.
+- Stávající `CoreTests` prošly `116/116`; `QualityTests` prošly `43/43`.
+- NativeCore Debug/Release build: `4,21 s` / `23,35 s`. RuntimeHost Debug/Release:
+  `4,30 s` / `40,12 s`.
+- Readonly sondy `--startup-probe-csharp` a `--startup-probe` prošly `4/4`
+  proti Debug i Release s nově postaveným NativeCore v příslušném target profilu.
+- Debug RuntimeHost SHA-256 `DE26527A3EE3F60FC9A154C3C22574DA0EFFC50D0D96199C93D8ACA81C4DE507`;
+  Release `E00F5AABFC12B46271AB2DD22465ED68055376E603A36B20BFCF99A23AC514ED`.
+  Cargo i zkopírované exe mají v každém režimu shodný hash.
+- Celý `cargo fmt --all --check` zůstává nečistý kvůli dřívějším formátovacím
+  rozdílům mimo cílené soubory.
 
 ## Další krok
 
-- Žádné další mutating smokes. Nejprve rozhodnutí uživatele k obnově živého EPP/CoreMin;
-  potom pouze source-only analýza, cílené diffy a další malá měřitelná optimalizace.
-- Po tomto dokumentačním commitu má být tree čistý; nic netlačit ani neinstalovat.
+- Před případným nasazením explicitně rozhodnout o přepnutí release RuntimeHostu
+  a provést strict release gate. Rust runtime nebyl spuštěn proti živému systému.
+- Žádné další mutating smokes. Obnova živého EPP/CoreMin vyžaduje výslovné povolení.
 
 ## Neměnit
 
 - Čtyři AC `Never`, živý power plán, registry/služby/NIC/DNS/MTU/RSS/TCP, firewall,
   drivery, browsery ani RAM cleanup.
-- UI/XAML/vzhled/hlas; žádné nové diagnostiky ani test bloat.
-- CoreTests 9 zdrojů/116 testů a QualityTests 43; žádné destruktivní Git operace.
+- UI/XAML/vzhled/hlas; žádné nové diagnostiky. CoreTests zůstává 9 zdrojů/116 testů
+  a QualityTests 43; žádné destruktivní Git operace.

@@ -1,0 +1,10 @@
+Upstream: https://github.com/namazso/PawnIO.Modules
+Release: 0.2.11
+License: LGPL-2.1-only (see COPYING)
+Release archive SHA-256: 43608cb89bc84247fef1368a139013f7d043e17db6d6c8dfc9b46bf0905a81f4
+Source archive SHA-256: d028aa51c08cf7078b692e2ba7bb2c08d3ca84db5276c6fb381d3ce91a908b23
+Pawn compiler: Pawn 4.1.7152-1.el9 (included in the source archive)
+
+The module binaries are unmodified files from release_0_2_11.zip. Their hashes match the embedded PawnIO resources in LibreHardwareMonitorLib 0.9.7-pre749, upstream commit 65a16ef5a9481d17383d1d070140870a13d4b825. The complete corresponding source and upstream CI build definition are in source/PawnIO.Modules-0.2.11.tar.gz.
+
+The PawnIO driver is not bundled, installed, started, stopped or modified by this project. Runtime uses an already installed driver and fails closed when it is unavailable.

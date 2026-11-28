@@ -1,0 +1,371 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::time::Duration;
+
+use super::profile::AdaptivePowerProfile;
+use crate::adaptive_power_types::{OwnershipJournal, OwnershipRecord, PowerGuid};
+use crate::atomic_file;
+use crate::cancel::{CancellationToken, Cancelled};
+use crate::logging;
+use crate::native::NativeCore;
+use crate::paths;
+use crate::sync::{self, PathFileGuard};
+
+pub(super) const CPU_SUBGROUP: &str = "54533251-82be-4824-96c1-47b60b740d00";
+pub(super) const EPP_SETTING: &str = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
+pub(super) const BOOST_SETTING: &str = "be337238-0d82-4146-a960-4f3749d470c7";
+const MAX_OWNERSHIP_BYTES: u64 = 4 * 1024 * 1024;
+
+fn ownership_path() -> std::path::PathBuf {
+    paths::program_data_root().join("ai-power-ownership.json")
+}
+
+fn acquire_ownership(cancellation: &CancellationToken) -> io::Result<PathFileGuard> {
+    sync::acquire_path_file_lock(&ownership_path(), cancellation)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::Interrupted, Cancelled))
+}
+
+pub(super) fn read_ac_setting(
+    native: &NativeCore,
+    scheme: &PowerGuid,
+    setting: &str,
+) -> io::Result<Option<i32>> {
+    let subgroup = PowerGuid::parse(CPU_SUBGROUP)?;
+    let setting = PowerGuid::parse(setting)?;
+    let Some(value) = native.read_ac_power_value(scheme, &subgroup, &setting)? else {
+        return Ok(None);
+    };
+    Ok(i32::try_from(value).ok())
+}
+
+pub(super) fn active_spanky_scheme(native: &NativeCore) -> io::Result<Option<PowerGuid>> {
+    let Some(scheme) = native.get_active_power_scheme().ok().flatten() else {
+        return Ok(None);
+    };
+    let Some(name) = native.get_active_power_scheme_name().ok().flatten() else {
+        return Ok(None);
+    };
+    Ok(name
+        .to_lowercase()
+        .contains("spankyho performance")
+        .then_some(scheme))
+}
+
+fn ownership_key(scheme: &PowerGuid, setting: &str) -> String {
+    format!(
+        "{}|{}",
+        scheme.to_string().to_ascii_lowercase(),
+        setting.to_ascii_lowercase()
+    )
+}
+
+fn load_ownership() -> io::Result<OwnershipJournal> {
+    let path = ownership_path();
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(OwnershipJournal::new()),
+        Err(error) => return Err(error),
+    };
+    if bytes.len() as u64 > MAX_OWNERSHIP_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "AI power ownership snapshot překračuje limit",
+        ));
+    }
+    let loaded: OwnershipJournal = serde_json::from_slice(&bytes)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let mut rows = OwnershipJournal::new();
+    for (key, row) in loaded {
+        if rows.insert(key.to_ascii_lowercase(), row).is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "AI power ownership snapshot obsahuje duplicitní GUID klíč",
+            ));
+        }
+    }
+    Ok(rows)
+}
+
+pub(super) fn is_setting_suppressed(scheme: &PowerGuid, setting: &str) -> io::Result<bool> {
+    let key = ownership_key(scheme, setting);
+    Ok(load_ownership()?
+        .get(&key)
+        .is_some_and(|row| row.suppressed))
+}
+
+fn save_ownership(rows: &OwnershipJournal) -> io::Result<()> {
+    let bytes = serde_json::to_vec(rows)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    atomic_file::write_bytes_atomic(&ownership_path(), &bytes)
+}
+
+fn set_verified_power(
+    native: &NativeCore,
+    scheme: &PowerGuid,
+    setting: &str,
+    value: i32,
+) -> io::Result<()> {
+    if value < 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Záporná AC power hodnota",
+        ));
+    }
+    let subgroup = PowerGuid::parse(CPU_SUBGROUP)?;
+    let setting_guid = PowerGuid::parse(setting)?;
+    let code = native.write_ac_power_value(scheme, &subgroup, &setting_guid, value as u32)?;
+    if code != 0 {
+        return Err(io::Error::other(format!(
+            "AI power write selhal: {setting} code={code}"
+        )));
+    }
+    if read_ac_setting(native, scheme, setting)? != Some(value) {
+        return Err(io::Error::other(format!(
+            "AI power read-back nepotvrdil hodnotu: {setting}={value}"
+        )));
+    }
+    Ok(())
+}
+
+fn activate_scheme(native: &NativeCore, scheme: &PowerGuid) -> io::Result<()> {
+    if !native.set_active_power_scheme(scheme)? {
+        return Err(io::Error::other("Aktivace power plánu selhala"));
+    }
+    if native.get_active_power_scheme()? != Some(*scheme) {
+        return Err(io::Error::other(
+            "Aktivní power plán neodpovídá očekávanému GUID",
+        ));
+    }
+    Ok(())
+}
+
+fn mutate_setting(
+    native: &NativeCore,
+    scheme: &PowerGuid,
+    setting: &str,
+    value: i32,
+    autonomous_epp: bool,
+) -> io::Result<bool> {
+    let Some(current) = read_ac_setting(native, scheme, setting)? else {
+        return Ok(false);
+    };
+    let mut rows = load_ownership()?;
+    let key = ownership_key(scheme, setting);
+    let previous = rows.get(&key).cloned();
+    let autonomous_epp = autonomous_epp && setting.eq_ignore_ascii_case(EPP_SETTING);
+    if previous.as_ref().is_some_and(|row| row.suppressed) && !autonomous_epp {
+        return Ok(false);
+    }
+    if previous.as_ref().is_some_and(|row| row.managed)
+        && current != previous.as_ref().expect("checked").applied
+        && !autonomous_epp
+    {
+        let mut row = previous.expect("checked");
+        row.managed = false;
+        row.suppressed = true;
+        rows.insert(key.clone(), row);
+        save_ownership(&rows)?;
+        logging::info("power", format!("AI_POWER_MANUAL_OVERRIDE preserved {key}"));
+        return Ok(false);
+    }
+    if current == value {
+        return Ok(false);
+    }
+    let original = native.power_ownership_original(
+        previous.as_ref().is_some_and(|row| row.managed),
+        previous.as_ref().map_or(0, |row| row.applied),
+        previous.as_ref().map_or(0, |row| row.original),
+        current,
+        autonomous_epp,
+    )?;
+    rows.insert(
+        key.clone(),
+        OwnershipRecord {
+            guid: scheme.to_string(),
+            setting: setting.to_owned(),
+            original,
+            applied: value,
+            managed: true,
+            suppressed: false,
+        },
+    );
+    // Původní hodnota musí být trvale uložená před každým zápisem.
+    save_ownership(&rows)?;
+    if let Err(error) = set_verified_power(native, scheme, setting, value) {
+        let rollback = set_verified_power(native, scheme, setting, current);
+        if let Some(row) = previous {
+            rows.insert(key.clone(), row);
+        } else {
+            rows.remove(&key);
+        }
+        let journal = save_ownership(&rows);
+        if let Err(rollback_error) = rollback {
+            return Err(io::Error::new(
+                error.kind(),
+                format!("{error}; rollback selhal: {rollback_error}"),
+            ));
+        }
+        journal?;
+        return Err(error);
+    }
+    Ok(true)
+}
+
+fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Result<()> {
+    let mut rows = load_ownership()?;
+    let keys = rows
+        .iter()
+        .filter(|(_, row)| row.managed)
+        .map(|(key, _)| key.clone())
+        .collect::<Vec<_>>();
+    let mut changed_schemes = BTreeSet::new();
+    for key in keys {
+        cancellation
+            .run(|| ())
+            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
+        let mut row = rows.get(&key).expect("key collected from rows").clone();
+        let Ok(scheme) = PowerGuid::parse(&row.guid) else {
+            continue;
+        };
+        let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
+            continue;
+        };
+        if current == row.original {
+            row.managed = false;
+        } else if current != row.applied {
+            row.managed = false;
+            row.suppressed = true;
+            logging::info("power", format!("AI_POWER_MANUAL_OVERRIDE preserved {key}"));
+        } else {
+            set_verified_power(native, &scheme, &row.setting, row.original)?;
+            row.managed = false;
+            changed_schemes.insert(row.guid.clone());
+        }
+        rows.insert(key, row);
+        save_ownership(&rows)?;
+    }
+    if let Some(active) = active_spanky_scheme(native)? {
+        if changed_schemes.contains(&active.to_string()) {
+            activate_scheme(native, &active)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn restore_all(native: &NativeCore, cancellation: &CancellationToken) -> io::Result<()> {
+    let _guard = acquire_ownership(cancellation)?;
+    restore_core(native, cancellation)
+}
+
+pub(super) fn apply_mode(
+    native: &NativeCore,
+    expected: &PowerGuid,
+    epp: i32,
+    boost: i32,
+    cancellation: &CancellationToken,
+) -> io::Result<bool> {
+    let _guard = acquire_ownership(cancellation)?;
+    let result = (|| {
+        if active_spanky_scheme(native)?.as_ref() != Some(expected) {
+            return Ok(false);
+        }
+        let changed = mutate_setting(native, expected, EPP_SETTING, epp, true)?
+            | mutate_setting(native, expected, BOOST_SETTING, boost, false)?;
+        if !changed {
+            return Ok(false);
+        }
+        if active_spanky_scheme(native)?.as_ref() != Some(expected) {
+            return Err(io::Error::other(
+                "Aktivní Windows power plán se změnil během AI mutace",
+            ));
+        }
+        activate_scheme(native, expected)?;
+        Ok(true)
+    })();
+    if let Err(error) = result {
+        let compensation = cancellation.child_with_timeout(Duration::from_secs(30));
+        if let Err(rollback_error) = restore_core(native, &compensation) {
+            return Err(io::Error::new(
+                error.kind(),
+                format!("{error}; kompenzace selhala: {rollback_error}"),
+            ));
+        }
+        return Err(error);
+    }
+    result
+}
+
+pub(super) fn ensure_base_settings(
+    native: &NativeCore,
+    expected: &PowerGuid,
+    profile: &AdaptivePowerProfile,
+    cancellation: &CancellationToken,
+) -> io::Result<i32> {
+    let _guard = acquire_ownership(cancellation)?;
+    if active_spanky_scheme(native)?.as_ref() != Some(expected) {
+        return Ok(0);
+    }
+    let settings: [(&str, Option<i32>, &str); 12] = [
+        ("893dee8e-2bef-41e0-89c6-b55d0929964c", Some(5), "cpu-min"),
+        ("bc5038f7-23e0-4960-96da-33abaf5935ec", Some(100), "cpu-max"),
+        ("8baa4a8a-14c6-4451-8e8b-14bdbd197537", Some(1), "cppc"),
+        ("5d76a2ca-e8c0-402f-a133-2158492d58ad", Some(0), "cpu-idle"),
+        ("94d3a615-a899-4ac5-ae2b-e4d8f634367f", Some(1), "cooling"),
+        ("0cc5b647-c1df-4637-891a-dec35c318583", None, "core-min"),
+        (
+            "ea062031-0e34-4ff1-9b6d-eb1059334028",
+            Some(100),
+            "core-max",
+        ),
+        (
+            "465e1f50-b610-473a-ab58-00d1077dc418",
+            Some(2),
+            "perf-inc-policy",
+        ),
+        (
+            "40fbefc7-2e9d-4d25-a185-0cfd8574bac6",
+            None,
+            "perf-dec-policy",
+        ),
+        (
+            "06cadf0e-64ed-448a-8927-ce7bf90eb35d",
+            None,
+            "perf-inc-threshold",
+        ),
+        (
+            "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6",
+            None,
+            "perf-dec-threshold",
+        ),
+        ("4d2b0152-7d5c-498b-88e2-34345392a2c5", None, "perf-check"),
+    ];
+    let mut repaired = 0;
+    for (setting, fixed, name) in settings {
+        cancellation
+            .run(|| ())
+            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
+        let desired = fixed.unwrap_or(match name {
+            "core-min" => profile.core_min,
+            "perf-dec-policy" => profile.dec_policy,
+            "perf-inc-threshold" => profile.inc_threshold,
+            "perf-dec-threshold" => profile.dec_threshold,
+            "perf-check" => profile.perf_check_ms,
+            _ => unreachable!("catalog name has a profile value"),
+        });
+        if mutate_setting(native, expected, setting, desired, false)? {
+            repaired += 1;
+            logging::info(
+                "power",
+                format!("ADAPTIVE_SELF_HEAL setting={name} value={desired}"),
+            );
+        }
+    }
+    if repaired > 0 {
+        if active_spanky_scheme(native)?.as_ref() != Some(expected) {
+            return Ok(0);
+        }
+        activate_scheme(native, expected)?;
+    }
+    Ok(repaired)
+}
