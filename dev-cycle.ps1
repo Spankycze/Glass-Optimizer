@@ -88,11 +88,11 @@ if($Mode -eq 'SelfTest'){
        -not $releaseText.Contains('INSTALLER_ERROR_UI_REGRESSIONS_OK') -or
        -not $releaseText.Contains('RELEASE_OK total=') -or
        -not $releaseText.Contains('BuildTimeGuard.ps1') -or
-       -not $releaseText.Contains("Get-FileHash -LiteralPath `$publishedCore -Algorithm SHA256") -or
-       -not $releaseText.Contains("`$runtimeHostHash=(`$runtimeHostInputHash+'|'+`$publishedCoreHash)") -or
-       -not $releaseText.Contains('RELEASE_HOST_PROJECT_REFS') -or
-       -not $releaseText.Contains('RELEASE_HOST_SAFE_RETRY') -or
-       -not $releaseText.Contains('RuntimeHost Core reference mismatch or missing DLL') -or
+       -not $releaseText.Contains("Get-FileHash -LiteralPath `$publishedNative -Algorithm SHA256") -or
+       -not $releaseText.Contains("`$runtimeHostHash=(`$runtimeHostInputHash+'|'+`$publishedNativeHash)") -or
+       -not $releaseText.Contains('Runtime host cargo build failed') -or
+       -not $releaseText.Contains('RUNTIME_HOST_CACHE_MISS publish=true') -or
+       -not $releaseText.Contains('RuntimeHost version mismatch') -or
        -not $releaseText.Contains('RELEASE_GUI_PUBLISH_MS') -or
        -not $releaseText.Contains('RELEASE_HOST_PUBLISH_MS') -or
        -not $releaseText.Contains('LOCAL_UPDATE_BRIDGE_SKIPPED optInRequired=true activeSettingsPreserved=true') -or

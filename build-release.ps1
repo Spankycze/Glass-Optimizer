@@ -148,7 +148,6 @@ if($AllowOptimizerShutdown){
 & (Join-Path $root 'build-native.ps1') -StrictHash
 if($LASTEXITCODE -ne 0){throw 'Native build failed.'}
 $app=Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj'
-$runtimeHost=Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost\SpankyhoOptimizer.RuntimeHost.csproj'
 $installer=Join-Path $root 'installer\SpankyInstaller.csproj'
 $artifacts=Join-Path $root 'artifacts'
 $release=Join-Path $artifacts 'release'
@@ -671,7 +670,6 @@ Remove-Item $stage,$release -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $release -ItemType Directory -Force | Out-Null
 $appFiles=$appReleaseSources | Select-Object -ExpandProperty FullName
 $appFiles+=$coreReleaseSources | Select-Object -ExpandProperty FullName
-$appFiles+=Get-ChildItem (Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost') -File | Select-Object -ExpandProperty FullName
 $appFiles+=Join-Path $root 'NuGet.Config'
 $appFiles+=Join-Path $root 'CHANGELOG.md'
 $appFiles+=Join-Path $root 'WORK_PROGRESS.md'
@@ -817,148 +815,6 @@ if($appChanged){
   Write-Host ('RELEASE_GUI_PUBLISH_MS {0}' -f $releasePhaseMs['gui-publish'])
   Write-Host ('RELEASE_APP_PUBLISH_OK graphChanged='+$xamlGraphChanged+' singleMsbuild=true')
 
-  $runtimeHostOut=Join-Path $cache 'runtime-host-publish'
-  $runtimeHostState=Join-Path $cache 'runtime-host-source.sha256'
-  $runtimeHostManifest=Join-Path $runtimeHostOut 'runtime-host-artifacts.sha256.json'
-  $publishedCore=Join-Path $appCache 'SpankyhoOptimizer.Core.dll'
-  if(-not(Test-Path -LiteralPath $publishedCore)){throw 'Published Core DLL missing; refuse RuntimeHost cache.'}
-  # The Core project compiles linked Models/*.cs + Services/*.cs from the app.
-  # Hashing only the Core project root missed these dependencies and could
-  # reuse an obsolete host after an actual shared-Core change. The freshly
-  # published Core DLL is the authoritative input (exact bytes), so every
-  # linked source + conditional compile change invalidates the host cache.
-  $publishedCoreHash=(Get-FileHash -LiteralPath $publishedCore -Algorithm SHA256).Hash
-  $runtimeHostInputs=@(
-    (Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost\SpankyhoOptimizer.RuntimeHost.csproj'),
-    (Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost\Program.cs'),
-    (Join-Path $root 'src\SpankyhoOptimizer\Assets\App.ico'),
-    $versionProps,
-    (Join-Path $root 'src\SpankyhoOptimizer.Core\SpankyhoOptimizer.Core.csproj')
-  )
-  if(Test-Path $directoryTargets){$runtimeHostInputs+=$directoryTargets}
-  $runtimeHostInputHash=Get-InputHash $runtimeHostInputs
-  $runtimeHostHash=($runtimeHostInputHash+'|'+$publishedCoreHash)
-  $runtimeHostRequired=@(
-    'SpankyhoOptimizer.RuntimeHost.exe',
-    'SpankyhoOptimizer.RuntimeHost.dll',
-    'SpankyhoOptimizer.RuntimeHost.deps.json',
-    'SpankyhoOptimizer.RuntimeHost.runtimeconfig.json'
-  )
-  $runtimeHostCachedCore=Join-Path $runtimeHostOut 'SpankyhoOptimizer.Core.dll'
-  $runtimeHostCacheComplete=(Test-Path $runtimeHostOut) -and (($runtimeHostRequired | Where-Object { -not(Test-Path (Join-Path $runtimeHostOut $_)) }).Count -eq 0) -and
-    (Test-Path -LiteralPath $runtimeHostCachedCore) -and
-    ((Get-Item -LiteralPath $runtimeHostCachedCore).VersionInfo.FileVersion -eq "$releaseVersion.0") -and
-    (Test-Path -LiteralPath $runtimeHostManifest)
-  if($runtimeHostCacheComplete){
-    try {
-      $cachedManifest=@{}
-      $manifestEntries=@(Get-Content -LiteralPath $runtimeHostManifest -Raw | ConvertFrom-Json)
-      if($manifestEntries.Count -ne ($runtimeHostRequired.Count + 1)){throw 'RuntimeHost cache manifest entry count mismatch.'}
-      foreach($entry in $manifestEntries){
-        if($null -eq $entry.name -or $entry.name -notin @($runtimeHostRequired + 'SpankyhoOptimizer.Core.dll') -or
-           $null -eq $entry.sha256 -or $entry.sha256 -notmatch '^[0-9A-F]{64}$' -or $cachedManifest.ContainsKey($entry.name)){
-          throw 'RuntimeHost cache manifest schema mismatch.'
-        }
-        $cachedManifest[$entry.name]=$entry.sha256
-      }
-      foreach($name in @($runtimeHostRequired + 'SpankyhoOptimizer.Core.dll')){
-        $path=Join-Path $runtimeHostOut $name
-        if(-not $cachedManifest.ContainsKey($name) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $cachedManifest[$name]){$runtimeHostCacheComplete=$false;break}
-      }
-    } catch {$runtimeHostCacheComplete=$false}
-  }
-  $runtimeHostChanged=-not(Test-Path $runtimeHostState) -or -not($runtimeHostCacheComplete) -or ((Get-Content $runtimeHostState -Raw -ErrorAction SilentlyContinue).Trim() -ne $runtimeHostHash)
-  $hostPublishSw=[Diagnostics.Stopwatch]::StartNew()
-  if($runtimeHostChanged){
-    Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
-    # Publish into the release cache, never the shared RuntimeHost bin that a
-    # source smoke process may keep loaded.
-    $hostBuildRoot=Join-Path $runtimeHostOut 'build'
-    $hostIsolationArgs=@("-p:BaseOutputPath=$hostBuildRoot\")
-    # The GUI publish already built Core for this EXACT release version.
-    # Avoid compiling it a second time only when the active MSBuild reference
-    # assembly and RuntimeHost NuGet assets are present and version-matched.
-    # Otherwise retain the original full dependency-build path.
-    $coreRefRoot=if($env:SPANKY_CORE_DEV_OBJ){$env:SPANKY_CORE_DEV_OBJ}else{Join-Path $root 'src\SpankyhoOptimizer.Core\obj'}
-    $coreReleaseRef=Join-Path $coreRefRoot 'Release\net11.0-windows10.0.26100.0\ref\SpankyhoOptimizer.Core.dll'
-    $hostNugetAssets=Join-Path $root 'src\SpankyhoOptimizer.RuntimeHost\obj\project.assets.json'
-    $coreRefFresh=(Test-Path -LiteralPath $coreReleaseRef) -and
-      ((Get-Item -LiteralPath $coreReleaseRef).VersionInfo.FileVersion -eq "$releaseVersion.0") -and
-      ((Get-Item -LiteralPath $publishedCore).VersionInfo.FileVersion -eq "$releaseVersion.0")
-    $hostSkipRefs=$coreRefFresh -and (Test-Path -LiteralPath $hostNugetAssets)
-    $hostRefsArg=if($hostSkipRefs){'-p:BuildProjectReferences=false'}else{'-p:BuildProjectReferences=true'}
-    Write-Host ('RELEASE_HOST_PROJECT_REFS '+$(if($hostSkipRefs){'skip-verified-core'}else{'build-safe-fallback'}))
-    # BuildProjectReferences=false still resolves the Core project reference to
-    # BaseOutputPath\Release\<tfm>\SpankyhoOptimizer.Core.dll, a path this
-    # isolated publish never created, so the first attempt failed with MSB3030
-    # and the safe retry rebuilt Core from scratch. Seed that exact path with
-    # the freshly published Core bytes; the version check above already proved
-    # them current, and the artifact hash check below still gates the result.
-    if($hostSkipRefs){
-      $hostP2rCore=Join-Path $hostBuildRoot 'Release\net11.0-windows10.0.26100.0\SpankyhoOptimizer.Core.dll'
-      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hostP2rCore) | Out-Null
-      Copy-Item -LiteralPath $publishedCore -Destination $hostP2rCore -Force
-      $publishedCorePdb=Join-Path $appCache 'SpankyhoOptimizer.Core.pdb'
-      if(Test-Path -LiteralPath $publishedCorePdb){
-        Copy-Item -LiteralPath $publishedCorePdb -Destination (Join-Path (Split-Path -Parent $hostP2rCore) 'SpankyhoOptimizer.Core.pdb') -Force
-      }
-      Write-Host ('RELEASE_HOST_CORE_SEEDED bytes='+(Get-Item -LiteralPath $hostP2rCore).Length)
-    }
-    dotnet publish $runtimeHost -c Release -r win-x64 --self-contained false -m -o $runtimeHostOut --nologo -v:q `
-      -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false $hostIsolationArgs $hostRefsArg | Out-Host
-    if($LASTEXITCODE -ne 0 -and $hostSkipRefs){
-      Write-Warning 'RELEASE_HOST_SAFE_RETRY: host publish could not reuse Core; retrying with project references built.'
-      dotnet publish $runtimeHost -c Release -r win-x64 --self-contained false -m -o $runtimeHostOut --nologo -v:q `
-        -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false $hostIsolationArgs -p:BuildProjectReferences=true | Out-Host
-    }
-    if($LASTEXITCODE -ne 0){throw 'Runtime host publish failed.'}
-    $hostCoreDll=Join-Path $runtimeHostOut 'SpankyhoOptimizer.Core.dll'
-    $hostCoreValid=(Test-Path -LiteralPath $hostCoreDll) -and
-      ((Get-Item -LiteralPath $hostCoreDll).VersionInfo.FileVersion -eq "$releaseVersion.0")
-    if(-not $hostCoreValid -and $hostSkipRefs){
-      Write-Warning 'RELEASE_HOST_SAFE_RETRY: reused reference yielded stale Core; retrying full dependency build.'
-      dotnet publish $runtimeHost -c Release -r win-x64 --self-contained false -m -o $runtimeHostOut --nologo -v:q `
-        -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false $hostIsolationArgs -p:BuildProjectReferences=true | Out-Host
-      if($LASTEXITCODE -ne 0){throw 'Runtime host dependency recovery publish failed.'}
-      $hostCoreValid=(Test-Path -LiteralPath $hostCoreDll) -and
-        ((Get-Item -LiteralPath $hostCoreDll).VersionInfo.FileVersion -eq "$releaseVersion.0")
-    }
-    if(-not $hostCoreValid){throw 'RuntimeHost Core reference mismatch or missing DLL; stale host blocked.'}
-    $manifestEntries=@($runtimeHostRequired + 'SpankyhoOptimizer.Core.dll' | ForEach-Object {
-      $path=Join-Path $runtimeHostOut $_
-      [pscustomobject]@{name=$_;sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
-    })
-    $manifestTemp=$runtimeHostManifest+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
-    try {
-      $manifestEntries | ConvertTo-Json -Compress | Set-Content -LiteralPath $manifestTemp -NoNewline
-      [IO.File]::Move($manifestTemp,$runtimeHostManifest,$true)
-    } finally {
-      if(Test-Path -LiteralPath $manifestTemp){Remove-Item -LiteralPath $manifestTemp -Force}
-    }
-    # Persist the cache key only after all host artifacts and their hashes were checked.
-    Set-Content $runtimeHostState $runtimeHostHash -NoNewline
-    Write-Host 'RUNTIME_HOST_CACHE_MISS publish=true'
-  } else {
-    Write-Host 'RUNTIME_HOST_CACHE_HIT publish=false'
-  }
-  $hostPublishSw.Stop()
-  $releasePhaseMs['runtime-host-publish']=[math]::Round($hostPublishSw.Elapsed.TotalMilliseconds)
-  Write-Host ('RELEASE_HOST_PUBLISH_MS {0}' -f $releasePhaseMs['runtime-host-publish'])
-  foreach($name in $runtimeHostRequired){
-    $source=Join-Path $runtimeHostOut $name
-    if(-not(Test-Path $source)){throw "Runtime host artifact missing: $name"}
-    Copy-Item $source (Join-Path $appCache $name) -Force
-  }
-
-  $runtimeHostProductVersion=(Get-Item (Join-Path $appCache 'SpankyhoOptimizer.RuntimeHost.exe')).VersionInfo.ProductVersion
-  if(-not $runtimeHostProductVersion -or -not ($runtimeHostProductVersion -eq $releaseVersion -or $runtimeHostProductVersion.StartsWith(($releaseVersion+'+'),[StringComparison]::Ordinal))) {
-    throw ("RuntimeHost version mismatch: expected {0}, got {1}" -f $releaseVersion,$runtimeHostProductVersion)
-  }
-  Write-Host ("RUNTIME_HOST_VERSION_GUARD_OK "+$releaseVersion)
-
-  Write-Host ('RUNTIME_HOST_PUBLISH_OK cached='+(-not $runtimeHostChanged))
-
   Get-ChildItem $appCache -Directory | Where-Object {
     $_.Name -notin @('cs-CZ','en-US') -and
     (Get-ChildItem $_.FullName -File -ErrorAction SilentlyContinue | Where-Object {
@@ -968,6 +824,98 @@ if($appChanged){
   Remove-Item (Join-Path $appCache 'createdump.exe') -Force -ErrorAction SilentlyContinue
   Set-Content $appState $appHash -NoNewline
 } else { Write-Host 'App unchanged -> cached publish' }
+
+# Rust RuntimeHost publishes independently of the GUI cache: a host-only source
+# change republishes the host without forcing a full GUI publish. The final
+# binary version guard below still covers the appCache copy in both paths.
+$runtimeHostOut=Join-Path $cache 'runtime-host-publish'
+$runtimeHostState=Join-Path $cache 'runtime-host-source.sha256'
+$runtimeHostManifest=Join-Path $runtimeHostOut 'runtime-host-artifacts.sha256.json'
+$publishedNative=Join-Path $root 'src\SpankyhoOptimizer\Native\Spanky.NativeCore.dll'
+if(-not(Test-Path -LiteralPath $publishedNative)){throw 'Published NativeCore DLL missing; refuse RuntimeHost cache.'}
+# The Rust host resolves NativeCore exports at runtime; pair the host cache
+# with the exact DLL bytes this release publishes.
+$publishedNativeHash=(Get-FileHash -LiteralPath $publishedNative -Algorithm SHA256).Hash
+$runtimeHostInputs=@(
+  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.toml'),
+  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.lock'),
+  (Join-Path $root 'native\Spanky.RuntimeHost\build.rs'),
+  $versionProps,
+  $publishedNative
+)
+$runtimeHostInputs+=@(Get-ChildItem (Join-Path $root 'native\Spanky.RuntimeHost\src') -Recurse -File -Filter '*.rs' | Select-Object -ExpandProperty FullName)
+$runtimeHostInputHash=Get-InputHash $runtimeHostInputs
+$runtimeHostHash=($runtimeHostInputHash+'|'+$publishedNativeHash)
+$runtimeHostRequired=@(
+  'SpankyhoOptimizer.RuntimeHost.exe'
+)
+$runtimeHostCacheComplete=(Test-Path $runtimeHostOut) -and (($runtimeHostRequired | Where-Object { -not(Test-Path (Join-Path $runtimeHostOut $_)) }).Count -eq 0) -and
+  (Test-Path -LiteralPath $runtimeHostManifest)
+if($runtimeHostCacheComplete){
+  try {
+    $cachedManifest=@{}
+    $manifestEntries=@(Get-Content -LiteralPath $runtimeHostManifest -Raw | ConvertFrom-Json)
+    if($manifestEntries.Count -ne $runtimeHostRequired.Count){throw 'RuntimeHost cache manifest entry count mismatch.'}
+    foreach($entry in $manifestEntries){
+      if($null -eq $entry.name -or $entry.name -notin $runtimeHostRequired -or
+         $null -eq $entry.sha256 -or $entry.sha256 -notmatch '^[0-9A-F]{64}$' -or $cachedManifest.ContainsKey($entry.name)){
+        throw 'RuntimeHost cache manifest schema mismatch.'
+      }
+      $cachedManifest[$entry.name]=$entry.sha256
+    }
+    foreach($name in $runtimeHostRequired){
+      $path=Join-Path $runtimeHostOut $name
+      if(-not $cachedManifest.ContainsKey($name) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $cachedManifest[$name]){$runtimeHostCacheComplete=$false;break}
+    }
+  } catch {$runtimeHostCacheComplete=$false}
+}
+$runtimeHostChanged=-not(Test-Path $runtimeHostState) -or -not($runtimeHostCacheComplete) -or ((Get-Content $runtimeHostState -Raw -ErrorAction SilentlyContinue).Trim() -ne $runtimeHostHash)
+$hostPublishSw=[Diagnostics.Stopwatch]::StartNew()
+if($runtimeHostChanged){
+  Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
+  # Cargo builds into the isolated release target dir, never the shared dev
+  # target that a source smoke process may keep loaded. sccache keeps repeated
+  # builds cheap.
+  & (Join-Path $root 'build-runtime-host.ps1') -Version $releaseVersion -OutputDir $runtimeHostOut -TargetDir (Join-Path $runtimeHostOut 'target') | Out-Host
+  if($LASTEXITCODE -ne 0){throw 'Runtime host cargo build failed.'}
+  $hostExe=Join-Path $runtimeHostOut 'SpankyhoOptimizer.RuntimeHost.exe'
+  if(-not(Test-Path -LiteralPath $hostExe)){throw 'Runtime host artifact missing: SpankyhoOptimizer.RuntimeHost.exe'}
+  $hostExeVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($hostExe).FileVersion
+  if($hostExeVersion -ne "$releaseVersion.0"){throw ("RuntimeHost version mismatch: expected {0}.0, got {1}" -f $releaseVersion,$hostExeVersion)}
+  $manifestEntries=@($runtimeHostRequired | ForEach-Object {
+    $path=Join-Path $runtimeHostOut $_
+    [pscustomobject]@{name=$_;sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+  })
+  $manifestTemp=$runtimeHostManifest+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+  try {
+    $manifestEntries | ConvertTo-Json -Compress | Set-Content -LiteralPath $manifestTemp -NoNewline
+    [IO.File]::Move($manifestTemp,$runtimeHostManifest,$true)
+  } finally {
+    if(Test-Path -LiteralPath $manifestTemp){Remove-Item -LiteralPath $manifestTemp -Force}
+  }
+  # Persist the cache key only after the host artifact and its hash were checked.
+  Set-Content $runtimeHostState $runtimeHostHash -NoNewline
+  Write-Host 'RUNTIME_HOST_CACHE_MISS publish=true'
+} else {
+  Write-Host 'RUNTIME_HOST_CACHE_HIT publish=false'
+}
+$hostPublishSw.Stop()
+$releasePhaseMs['runtime-host-publish']=[math]::Round($hostPublishSw.Elapsed.TotalMilliseconds)
+Write-Host ('RELEASE_HOST_PUBLISH_MS {0}' -f $releasePhaseMs['runtime-host-publish'])
+foreach($name in $runtimeHostRequired){
+  $source=Join-Path $runtimeHostOut $name
+  if(-not(Test-Path $source)){throw "Runtime host artifact missing: $name"}
+  Copy-Item $source (Join-Path $appCache $name) -Force
+}
+
+$runtimeHostProductVersion=(Get-Item (Join-Path $appCache 'SpankyhoOptimizer.RuntimeHost.exe')).VersionInfo.ProductVersion
+if(-not $runtimeHostProductVersion -or -not ($runtimeHostProductVersion -eq $releaseVersion -or $runtimeHostProductVersion.StartsWith(($releaseVersion+'+'),[StringComparison]::Ordinal))) {
+  throw ("RuntimeHost version mismatch: expected {0}, got {1}" -f $releaseVersion,$runtimeHostProductVersion)
+}
+Write-Host ("RUNTIME_HOST_VERSION_GUARD_OK "+$releaseVersion)
+
+Write-Host ('RUNTIME_HOST_PUBLISH_OK cached='+(-not $runtimeHostChanged))
 foreach($binary in @('SpankyhoOptimizer.exe','SpankyhoOptimizer.RuntimeHost.exe')){
   $binaryPath=Join-Path $appCache $binary
   if(-not(Test-Path $binaryPath)){throw "Release binary missing: $binary"}

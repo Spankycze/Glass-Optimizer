@@ -15,8 +15,9 @@ use windows::Win32::UI::Shell::{
     SHGetKnownFolderPath, KF_FLAG_DEFAULT,
 };
 
+/// Verzi poskytuje `build.rs`: `SPANKY_VERSION` z build skriptu, jinak `Cargo.toml`.
 pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    env!("SPANKY_HOST_VERSION")
 }
 
 pub fn local_app_data_root() -> PathBuf {

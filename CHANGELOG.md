@@ -2,6 +2,17 @@
 
 ## 17.155.0
 
+- RuntimeHost je plně přepnutý na Rust: release pipeline staví nativní
+  `SpankyhoOptimizer.RuntimeHost.exe` (cargo, izolovaný target, `--locked`) a
+  spravovaný projekt `SpankyhoOptimizer.RuntimeHost` byl odstraněn; v instalaci
+  už chybí jeho `.dll`, `.deps.json` a `.runtimeconfig.json`. Host exe nese
+  vloženou verzi `VERSIONINFO` (nový `build.rs`, binární `.res` bez `rc.exe`),
+  verze pochází výhradně z `Directory.Build.props`. Host cache je nezávislá na
+  GUI publish a klíčuje se na přesné bajty `Spanky.NativeCore.dll`; změna jen
+  v hostích zdrojích se publikuje bez přepublikování GUI. Rozhraní (příkazy,
+  název procesu, staging cesty) zůstává beze změny. Poznámka: samostatný nativní
+  exe je větší než bývalý spravovaný wrapper, celá instalace se proto mírně
+  zvětšila.
 - Power profile apply drží rollback původních AC hodnot existujícího plánu,
   obnovuje je v opačném pořadí a ověřuje read-back. Jeden řízený retry cílového
   zápisu předchází dočasnému nesouladu; nepotvrzená oprava už nevrátí falešný úspěch.
