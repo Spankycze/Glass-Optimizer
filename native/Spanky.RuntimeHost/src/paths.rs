@@ -128,7 +128,16 @@ pub fn main_executable_path() -> PathBuf {
 }
 
 pub fn hardware_bridge_root() -> PathBuf {
-    program_files_root().join("HardwareBridge")
+    // The managed HardwareTelemetryBridgeService reads the snapshot, stamp and
+    // task XML from "SpankyhoOptimizer" WITHOUT the space (a literal in its
+    // BridgeRoot), while the trusted host executable lives in
+    // "Spankyho Optimizer". Write where the managed side looks.
+    known_folder(&FOLDERID_ProgramFiles)
+        .or_else(|| std::env::var_os("ProgramW6432").map(PathBuf::from))
+        .or_else(|| std::env::var_os("ProgramFiles").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))
+        .join("SpankyhoOptimizer")
+        .join("HardwareBridge")
 }
 
 pub fn hardware_bridge_snapshot_path() -> PathBuf {

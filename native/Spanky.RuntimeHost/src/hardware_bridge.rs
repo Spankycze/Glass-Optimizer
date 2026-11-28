@@ -547,7 +547,10 @@ pub fn read_registration(path: &Path) -> io::Result<Option<String>> {
     const MAX_BYTES: usize = 32 * 1024;
     let mut file = match fs::File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Some(String::new())),
+        // A missing stamp is a real "no registration" verdict, distinct from
+        // an empty file: the bridge loop must keep running over one and the
+        // provisioning may create the task on a fresh machine.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
     let mut bytes = Vec::new();

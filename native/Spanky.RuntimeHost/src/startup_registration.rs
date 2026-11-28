@@ -319,32 +319,33 @@ fn ensure_hardware_bridge_core(
     fs::create_dir_all(paths::hardware_bridge_root())?;
     let expected = hardware_bridge::registration_value(&runtime_host)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid bridge host path"))?;
-    let Some(current) =
-        hardware_bridge::read_registration(&paths::hardware_bridge_registration_path())?
-    else {
-        return Ok(());
-    };
+    let current = hardware_bridge::read_registration(&paths::hardware_bridge_registration_path())?
+        .unwrap_or_default();
     let mut created_this_call = false;
     if !hardware_bridge::registration_matches(&current, &expected) {
-        let (verified, detail) =
-            verify_task_registration(native, runner, BRIDGE_TASK_NAME, cancellation)?;
-        if !verified {
+        let verdict = task_registration_verdict(native, runner, BRIDGE_TASK_NAME, cancellation)?;
+        // A confirmed absence lets a fresh machine create the task; only an
+        // unverifiable read must fail closed instead of replacing a task the
+        // caller could not actually see.
+        if verdict == TaskRegistrationVerdict::Unverifiable {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                format!("Hardware bridge registration change requires task verification: {detail}"),
+                "Hardware bridge registration change requires task verification",
             ));
         }
-        let end = runner.run(
-            "schtasks.exe",
-            &["/End", "/TN", BRIDGE_TASK_NAME],
-            Some(Duration::from_secs(4)),
-            cancellation,
-        )?;
-        if !end.success() {
-            return Err(io::Error::other(format!(
-                "Hardware bridge task stop failed; registration left unchanged: {}",
-                process_detail(&end)
-            )));
+        if verdict == TaskRegistrationVerdict::Present {
+            let end = runner.run(
+                "schtasks.exe",
+                &["/End", "/TN", BRIDGE_TASK_NAME],
+                Some(Duration::from_secs(4)),
+                cancellation,
+            )?;
+            if !end.success() {
+                return Err(io::Error::other(format!(
+                    "Hardware bridge task stop failed; registration left unchanged: {}",
+                    process_detail(&end)
+                )));
+            }
         }
         let xml = build_hardware_bridge_task_xml(&runtime_host)?;
         write_utf16_atomic(&paths::hardware_bridge_task_xml_path(), &xml)?;
@@ -377,12 +378,17 @@ fn ensure_hardware_bridge_core(
     let reader = HardwareTelemetrySnapshotReader::new(paths::hardware_bridge_snapshot_path());
     if hardware_bridge::try_read_fresh(&reader, 6 * TICKS_PER_SECOND, true)?.is_none() {
         if !created_this_call {
-            let (verified, detail) =
-                verify_task_registration(native, runner, BRIDGE_TASK_NAME, cancellation)?;
-            if !verified {
+            let verdict =
+                task_registration_verdict(native, runner, BRIDGE_TASK_NAME, cancellation)?;
+            if verdict == TaskRegistrationVerdict::Unverifiable {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
-                    format!("Hardware bridge task cannot be verified: {detail}"),
+                    "Hardware bridge task cannot be verified",
+                ));
+            }
+            if verdict == TaskRegistrationVerdict::Absent {
+                return Err(io::Error::other(
+                    "Hardware bridge task is missing; registration stamp kept for retry",
                 ));
             }
         }
@@ -433,21 +439,22 @@ pub fn build_hardware_bridge_task_xml(runtime_host: &Path) -> io::Result<String>
     ))
 }
 
-fn verify_task_registration(
+/// Read-only task verdict mirroring the managed `TaskRegistrationVerdict`:
+/// `Absent` means a trusted source confirmed the task does not exist, so
+/// creation may proceed; `Unverifiable` keeps the fail-closed behaviour for
+/// tasks the caller could not actually see.
+fn task_registration_verdict(
     native: &NativeCore,
     runner: &ProcessRunner,
     name: &str,
     cancellation: &CancellationToken,
-) -> io::Result<(bool, String)> {
+) -> io::Result<TaskRegistrationVerdict> {
     if let Some(state) = native.get_task_state(name) {
-        return Ok((
-            state.registered,
-            if state.registered {
-                String::new()
-            } else {
-                format!("Task Scheduler has no task named {name}.")
-            },
-        ));
+        return Ok(if state.registered {
+            TaskRegistrationVerdict::Present
+        } else {
+            TaskRegistrationVerdict::Absent
+        });
     }
     let query = runner.run(
         "schtasks.exe",
@@ -455,7 +462,18 @@ fn verify_task_registration(
         Some(Duration::from_secs(5)),
         cancellation,
     )?;
-    Ok((query.success(), process_detail(&query)))
+    Ok(if query.success() {
+        TaskRegistrationVerdict::Present
+    } else {
+        TaskRegistrationVerdict::Unverifiable
+    })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TaskRegistrationVerdict {
+    Present,
+    Absent,
+    Unverifiable,
 }
 
 fn cleanup_legacy_watchdog_tasks(

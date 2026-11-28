@@ -1,5 +1,22 @@
 # Changelog
 
+## 17.159.0
+
+- Hardware telemetrie bridge znovu funguje. Tři vzájemně provázané bugy
+  zabránily tomu, aby most host po startu zůstal běžet a zveřejňoval
+  snapshot: (1) Rust host čte a zapisuje bridge data v `SpankyhoOptimizer`
+  bez mezery — přesně tam, kam kouká spravovaná čtečka (dosud míchal cestu
+  instalačního adresáře s mezerou a datovou cestu bez ní); (2) chybějící
+  registrační stamp se vyhodnocoval jako odlišná registrace
+  (`read_registration` vracel pro neexistující soubor prázdný řetězec místo
+  „bez registrace“), takže se smyčka mostu zlomila na první iteraci a proces
+  čistě skončil; (3) provisioning v Rust hostovi pletl ověřenou neexistenci
+  úlohy s nezjistitelným čtením — nový tri-state verdict umožňuje vytvoření
+  na čerstvém stroji, Unverifiable zůstává fail-closed.
+- Rozhraní bridge (úloha `\SpankyhoOptimizer-HardwareTelemetryBridge`,
+  SYSTEM principal) zůstává beze změny; opravené chování ověřeno na živém
+  systému: úloha Ready, most proces běží a zveřejňuje čerstvý snapshot.
+
 ## 17.158.0
 
 - Tray znovu ukazuje teplotu CPU: PawnIO moduly (`AMDFamily17`, `IntelMSR`,
