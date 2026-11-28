@@ -2,8 +2,8 @@
 
 ### Živý stav
 
-- Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 večer:
-  Source `17.163.0`, VerifiedRelease/Installed `17.162.0`. Větev
+- Ověřeno po instalaci 28. 11. 2026 večer: Source `17.164.0` (auto-bump),
+  VerifiedRelease/Installed `17.163.0`, instalátor exit 0. Větev
   `publish/17.2.0-production`, push/PR neprovedeny.
 
 ### Poslední změny (hlášení: popup zůstává otevřený po najetí myší)
@@ -18,10 +18,13 @@
 ### Řetěz ověření
 
 - rustfmt + clippy čisté, readonly sonda exit 0, build 17.163.0 OK.
-- Po instalaci: `test-fan-tray-hover.ps1 -ShowHover` musí projít
-  (0x0406 open + 0x0407 close) a uživatel potvrdí zavření myší.
+- Po instalaci: `test-fan-tray-hover.ps1 -ShowHover` PASS na instalovaném
+  17.163.0 (0x0406 → `FAN_HOVER_POPUP visible=True`, 0x0407 →
+  `FAN_HOVER_HIDE_OK=True`). Host 17.163.0.0, `Healthy=True CpuTempC=53.2`.
+  Smoke posílá syntetické zprávy se správnými shell hodnotami; skutečné
+  zavření myší potvrdí až uživatel.
 
 ### Otevřené body
 
-- Strict release 17.163.0 + instalace + tray smoke PASS.
+- Vizuální potvrzení uživatelem: popup se zavírá po odjetí myši.
 - Push/PR neprovedeny.
