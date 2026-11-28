@@ -282,12 +282,22 @@ pub fn try_read_fresh(
     let Some(snapshot) = reader.read()? else {
         return Ok(None);
     };
-    let now = DotNetDateTime::utc_now().ticks();
-    let updated = snapshot.updated_utc.ticks();
-    if !snapshot.elevated
-        || updated > now.saturating_add(2 * TICKS_PER_SECOND)
-        || now.saturating_sub(updated) > max_age_ticks
-    {
+    // Clock-free freshness: the host processes observe a skewed SystemTime
+    // (28. 11.), so wall-clock deltas between the bridge and the agent are
+    // unreliable. Both file times are OS-stamped and real: the snapshot's
+    // write time and the health file the agent touches every tick.
+    let Some(snapshot_write) = reader.last_write_utc() else {
+        return Ok(None);
+    };
+    let marker = fs::metadata(paths::fan_agent_file("fan-agent-health.json"))
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|modified| DotNetDateTime::from_system_time(modified));
+    let Some(marker) = marker else {
+        return Ok(None);
+    };
+    let age = marker.ticks().saturating_sub(snapshot_write.ticks());
+    if !snapshot.elevated || age > max_age_ticks {
         return Ok(None);
     }
     let current = current_version();
@@ -336,6 +346,23 @@ impl HardwareTelemetrySnapshotReader {
         if state.checked && state.next_refresh.is_some_and(|next| now < next) {
             return Ok(state.cached.clone());
         }
+        self.refresh_locked(&mut state, now)
+    }
+
+    /// OS-stamped write time of the last observed snapshot file; refreshed by
+    /// `read`. Real wall-clock reference for freshness comparisons.
+    pub fn last_write_utc(&self) -> Option<DotNetDateTime> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .write_utc
+    }
+
+    fn refresh_locked(
+        &self,
+        state: &mut CacheState,
+        now: Instant,
+    ) -> io::Result<Option<HardwareTelemetryBridgeSnapshot>> {
         let metadata = match fs::metadata(&self.path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

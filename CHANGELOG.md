@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.162.0
+
+- Freshness kontrol hardware telemetrie přešly na **mtime souboru** (OS značka)
+  místo embedovaného `UpdatedUtc`: host procesy pozorují SystemTime s
+  per-process posunem (měřeno: konstantní −16h41m = uptime v okamžiku startu
+  procesu), takže porovnání dvou „hodin" nikdy neprošlo a fallback teploty
+  v agentovi selhával. C# `TryReadFreshCore` i Rust `try_read_fresh` teď
+  porovnávají stáří snapshotu vůči souborům, které OS samo označkuje
+  (cache write time; zdravotní JSON agenta jako „now" marker). Tím
+  provisioning prochází (exit 0) a agent přebírá teplotu z mostu.
+
 ## 17.161.0
 
 - Nalezen a opraven kořenový bug hardware bridge: `full_path` v Rust hostovi

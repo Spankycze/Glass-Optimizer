@@ -1,33 +1,32 @@
-## 17.161.0 - 28. 11. 2026, full_path NUL fix: bridge plně funkční
+## 17.162.0 - 28. 11. 2026, mtime freshness: provisioning i tray teplota
 
 ### Živý stav
 
 - Ověřeno `get-live-project-state.ps1 -AsJson` 28. 11. 2026 večer:
-  Source `17.161.0`, VerifiedRelease/Installed `17.160.0`. Větev
+  Source `17.162.0`, VerifiedRelease/Installed `17.161.0`. Větev
   `publish/17.2.0-production`, push/PR neprovedeny.
 
-### Kořenový bug (nalezen díky lifecycle diagnostice)
+### Poslední změny
 
-- `hardware_bridge.rs full_path`: vstup pro `GetFullPathNameW` bez NUL
-  terminátoru → API četlo za buffer → expected registrační stamp obsahoval
-  odpad z haldy (log: `...RuntimeHost.exe??`) → `registration_matches`
-  nikdy neuspěl → most se lákal na první iteraci (exit 0, žádný snapshot).
-  Oprava: `encode_wide().chain(Some(0))` (kódovací konvence projektu).
-- Všechny ostatní `encode_wide().collect()` v crate zkontrolovány:
-  `paths_equal_ignore_case` bezpečné (CompareStringOrdinal wrapper přenáší
-  délky), `process_runner` terminátor má.
+- Freshness telemetrie přešla na mtime souborů: C# `TryReadFreshCore` používá
+  `SnapshotReadCache.LastWriteUtc`, Rust `try_read_fresh` porovnává mtime
+  snapshotu vůči zdravotnímu JSON agenta („now" marker). Host procesy
+  pozorují SystemTime s per-process posunem (= uptime v okamžiku startu,
+  měřeno −16h41m u mostu), takže porovnání `UpdatedUtc` vs. vlastních hodin
+  nikdy neprošlo.
+- `HardwareTelemetrySnapshotReadCache`: vystaven `LastWriteUtc` (mtime).
+- Bridge lifecycle diagnostika (READY/LOOP_BREAK/MISMATCH/STOPPED → setup).
 
-### Řetěz ověření (SYSTEM context)
+### Řetěz ověření
 
-- SYSTEM diag úloha (dočasná, po použití odstraněná) + `SPANKY_PERF_LOG=1`:
-  před opravou expected stamp `...exe??`; po opravě READY s čistým stampem,
-  žádný LOOP_BREAK, proces žil a psal.
-- Snapshot z mostu 17.161: fresh (25 s), `CpuTempC=53.4`,
-  `CPU Core (Tctl/Tdie)`, `PackagePowerW=55.4` —PawnIO čtení funguje.
-- Clippy čistý, readonly sonda exit 0.
+- SYSTEM staging test: most 17.161 s opraveným `full_path` žil a psal
+  fresh snapshot (`CpuTempC=53.4–58.0` přes PawnIO).
+- Po instalaci 17.161: most běží (PID 3396) a píše snapshot (age 1–2 s),
+  provisioning zatím exit 42 (freshness) — opraveno mtime freshness.
+- `build-test.ps1 -Force` 17.162.0: exit 0, checkpoint test-quick.
 
 ### Otevřené body
 
-- Strict release 17.161.0 + instalace; provisioning přepíše stamp na
-  `17.161.0|PF exe` a most poběží trvale. Ověřit `Healthy:true` a tray.
+- Strict release 17.162.0 + instalace; ověřit exit 0 provisioning, agent
+  `CpuTempC` z mostu, `Healthy:true`, tray bez varování.
 - Push/PR neprovedeny.

@@ -19,6 +19,11 @@ internal sealed class HardwareTelemetrySnapshotReadCache(string path)
     private long _lastLength = -1;
     private HardwareTelemetryBridgeSnapshot? _cached;
 
+    // OS-stamped write time of the observed snapshot file. Freshness checks
+    // use this instead of the snapshot's own UpdatedUtc: the Rust host's
+    // wall clock runs with a per-process offset (28. 11.), file times do not.
+    internal DateTime LastWriteUtc => _lastWriteUtc;
+
     internal HardwareTelemetryBridgeSnapshot? Read()
     {
         lock (_gate)

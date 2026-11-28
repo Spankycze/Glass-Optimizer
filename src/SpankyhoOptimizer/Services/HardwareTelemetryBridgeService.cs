@@ -444,8 +444,11 @@ public static partial class HardwareTelemetryBridgeService
 
             if (snapshot == null ||
                 !snapshot.Elevated ||
+                // The snapshot file's OS-stamped write time is the freshness
+                // reference: the writing host's wall clock runs with a
+                // per-process offset (28. 11.), its UpdatedUtc does not.
                 !OverviewTemperatureReadingPolicy.IsFresh(
-                    snapshot.UpdatedUtc, DateTime.UtcNow, maxAge))
+                    SnapshotReadCache.LastWriteUtc, DateTime.UtcNow, maxAge))
             {
                 return null;
             }
