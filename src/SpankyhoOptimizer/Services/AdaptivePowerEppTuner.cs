@@ -458,15 +458,6 @@ internal sealed class AdaptivePowerEppTuner
                     ? "EPP A/B/A: neporovnatelné zatížení, opakování po zklidnění"
                     : "EPP: výchozí režim";
 
-    internal static bool HasVerifiedImprovementEvidence(string? evidence) =>
-        RustNativeCore.EppEvidence(3, evidence) == 1;
-
-    // DateTime.MaxValue from corrupt saved JSON must not overflow Add(cooldown)
-    // or hold the agent in a permanent future lockout. A new candidate still
-    // needs all native workload/thermal A/B/A gates before being enabled.
-    internal static bool IsPlausibleEvidenceTime(DateTime checkedUtc, DateTime nowUtc) =>
-        RustNativeCore.EppTime(0, checkedUtc, nowUtc);
-
     internal static bool IsRetryCooldownActive(DateTime checkedUtc, string? evidence, DateTime nowUtc) =>
         RustNativeCore.EppTime(1, checkedUtc, nowUtc, evidence);
 

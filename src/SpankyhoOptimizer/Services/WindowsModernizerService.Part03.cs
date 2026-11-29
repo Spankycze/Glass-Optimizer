@@ -255,20 +255,6 @@ public static partial class WindowsModernizerService
         return names.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private static bool TaskDelayMatches(string name, int expectedSeconds)
-    {
-        try
-        {
-            string rel = name.TrimStart('\\').Replace('/', '\\');
-            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "Tasks", rel);
-            if (!File.Exists(path)) return false;
-            string xml = File.ReadAllText(path);
-            string expected = $"<Delay>PT{expectedSeconds}S</Delay>";
-            return xml.Contains(expected, StringComparison.OrdinalIgnoreCase);
-        }
-        catch { return false; }
-    }
-
     private static bool ServiceExists(string name)
     {
         try { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name); return key != null; }
@@ -440,7 +426,6 @@ public static partial class WindowsModernizerService
                     " expected=" + expected + " actual=" + actual);
         }, token).ConfigureAwait(false);
     }
-    private static int Round256(double v)=>(int)(Math.Round(v/256d)*256);
     private static int? ReadDword(RegistryHive h,string p,string n){try{using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.OpenSubKey(p);object? v=k?.GetValue(n);return v==null?null:Convert.ToInt32(v,CultureInfo.InvariantCulture);}catch{return null;}}
     private static string? ReadString(RegistryHive h,string p,string n){try{using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.OpenSubKey(p);return k?.GetValue(n,null,RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString();}catch{return null;}}
     private static void SetDword(RegistryHive h,string p,string n,int v){using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);k.SetValue(n,v,RegistryValueKind.DWord);}

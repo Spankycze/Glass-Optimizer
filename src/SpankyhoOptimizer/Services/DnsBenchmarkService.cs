@@ -56,16 +56,6 @@ internal sealed record DnsBenchmarkResult(
     internal bool IsAlive => CachedMs.HasValue || UncachedMs.HasValue || DotComMs.HasValue;
     internal double Reliability => Attempts == 0 ? 0 : (double)Successful / Attempts;
     internal double AverageMs => new double?[] { CachedMs, UncachedMs, DotComMs }.Where(x => x.HasValue).Select(x => x!.Value).DefaultIfEmpty(double.MaxValue).Average();
-    internal double CachedScore => LatencyScore(CachedMs);
-    internal double UncachedScore => LatencyScore(UncachedMs);
-    internal double DotComScore => LatencyScore(DotComMs);
-
-    private static double LatencyScore(double? value)
-    {
-        if (!value.HasValue || value.Value < 0 || double.IsInfinity(value.Value) || double.IsNaN(value.Value)) return 0;
-        return Math.Round(100d / (1d + value.Value / 20d), 1);
-    }
-
     internal double OverallScore
     {
         get

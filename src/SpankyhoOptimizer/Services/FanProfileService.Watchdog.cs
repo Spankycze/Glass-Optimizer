@@ -14,21 +14,6 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class FanProfileService
 {
-    private static void EnsureWatchdogLoopRunning(string exe)
-    {
-        try
-        {
-            _ = ProcessRunner.StartDetached(
-                exe,
-                "--fan-watchdog-loop",
-                useShellExecute: false);
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("lianli", "Fan watchdog loop start failed", ex);
-        }
-    }
-
     public static void StartAgentIfNeeded()
     {
         try

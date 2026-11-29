@@ -683,7 +683,6 @@ public sealed class SourceArchitectureTests
         Assert.Contains("int actionGeneration = _navigationGeneration;", lianLi, StringComparison.Ordinal);
         Assert.Contains("auto65.Parent == null", lianLi, StringComparison.Ordinal);
         Assert.Contains("aiSmart.Parent != null", lianLi, StringComparison.Ordinal);
-        Assert.Contains("auto.Parent != null", lianLi, StringComparison.Ordinal);
         Assert.Contains("actionGeneration == _navigationGeneration", lianLi, StringComparison.Ordinal);
     }
 

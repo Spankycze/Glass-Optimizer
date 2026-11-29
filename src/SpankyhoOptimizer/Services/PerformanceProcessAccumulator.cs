@@ -47,17 +47,6 @@ internal sealed class PerformanceProcessAccumulator
         }
     }
 
-    internal ForegroundCpuSelectionResult SelectForeground()
-    {
-        lock (_gate)
-        {
-            if (_valid && RustNativeCore.TrySelectAiCandidateForeground(_native, out var result))
-                return result;
-            _valid = false;
-            return new(string.Empty, double.NaN);
-        }
-    }
-
     internal string GetObservedComponents()
     {
         lock (_gate)

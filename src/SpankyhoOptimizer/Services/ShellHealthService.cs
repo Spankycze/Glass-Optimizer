@@ -20,7 +20,6 @@ public sealed record ShellStartupCost(string Name, double Milliseconds, bool Ava
 
 public static class ShellHealthService
 {
-    private const string EnvKeyPath = @"Environment";
     private const string BackupKeyPath = @"Software\SpankyhoOptimizer\Backups\ShellHealth";
     private const string CommandProcessorKeyPath = @"Software\Microsoft\Command Processor";
     private static readonly object ProfileAnalysisLock = new();

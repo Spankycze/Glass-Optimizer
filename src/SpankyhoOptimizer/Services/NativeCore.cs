@@ -20,23 +20,9 @@ public static class NativeCore
         public nint Reserved;
     }
 
-    private const uint DIGCF_PRESENT = 2u;
-
-    private const uint DIGCF_ALLCLASSES = 4u;
-
-    private const uint SPDRP_DEVICEDESC = 0u;
-
     private const uint SPDRP_CLASS = 7u;
 
-    private const uint SPDRP_FRIENDLYNAME = 12u;
-
     private const uint SPDRP_MFG = 11u;
-
-    private const uint SC_MANAGER_CONNECT = 1u;
-
-    private const uint SERVICE_CHANGE_CONFIG = 2u;
-
-    private const uint SERVICE_NO_CHANGE = uint.MaxValue;
 
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [DllImport("powrprof.dll", SetLastError = true)]

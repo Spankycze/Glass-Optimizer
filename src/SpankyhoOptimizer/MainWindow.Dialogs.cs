@@ -155,11 +155,6 @@ public sealed partial class MainWindow : Window
         return _storageToolsCard;
     }
 
-    private void PrewarmStorageActionsCard()
-    {
-        _ = EnsureStorageActionsCard();
-    }
-
     private void BuildStorageActions(CancellationToken token)
     {
         _storageActionsHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };

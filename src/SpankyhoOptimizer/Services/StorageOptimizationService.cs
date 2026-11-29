@@ -599,8 +599,6 @@ public static class StorageOptimizationService
         _ => null
     };
 
-    private static bool IsLastAccessDisabled(int mode) => mode is 1 or 3;
-
     private static string FormatLastAccess(int? mode) => mode switch
     {
         0 => "Enabled (user managed)",

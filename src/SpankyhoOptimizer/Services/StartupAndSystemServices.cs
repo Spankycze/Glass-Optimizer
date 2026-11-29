@@ -357,13 +357,6 @@ public static partial class StartupManagerService
             return TryGetDisplaySnapshot() != null;
         }, token);
 
-    internal static Task<bool> TryWarmDeltaBaselineAsync(CancellationToken token = default) =>
-        Task.Run(() =>
-        {
-            token.ThrowIfCancellationRequested();
-            return EnsureDeltaBaselineLoaded() is { Length: > 0 };
-        }, token);
-
     public static bool NeedsBackgroundRefresh
     {
         get { lock (CacheLock) return _cacheNeedsBackgroundRefresh; }

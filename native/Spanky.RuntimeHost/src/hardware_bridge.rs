@@ -23,7 +23,7 @@ use crate::process;
 use crate::sensors::SensorBackend;
 use crate::sync::acquire_named_mutex_cancellable;
 use crate::telemetry::CpuTelemetrySample;
-use crate::time::{DotNetDateTime, TICKS_PER_SECOND};
+use crate::time::DotNetDateTime;
 use crate::watchdog::Version;
 
 const CURRENT_SCHEMA_VERSION: i32 = 1;

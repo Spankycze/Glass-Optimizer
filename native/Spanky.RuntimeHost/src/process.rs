@@ -35,10 +35,6 @@ pub fn current_session_id() -> io::Result<u32> {
     Ok(session)
 }
 
-pub fn current_process_identity() -> io::Result<ProcessIdentity> {
-    process_identity_from_handle(current_process_id(), current_process_handle())
-}
-
 pub fn try_process_identity(process_id: u32) -> io::Result<Option<ProcessIdentity>> {
     if process_id == 0 {
         return Ok(None);
@@ -63,20 +59,6 @@ pub fn try_process_identity(process_id: u32) -> io::Result<Option<ProcessIdentit
         executable_path,
         started_utc: filetime_to_ticks(creation),
     }))
-}
-
-pub fn process_matches_heartbeat(process_id: u32, heartbeat_utc: i64) -> io::Result<bool> {
-    let Some(process) = try_process_identity(process_id)? else {
-        return Ok(false);
-    };
-    if !process
-        .name
-        .eq_ignore_ascii_case("SpankyhoOptimizer.RuntimeHost")
-        && !process.name.eq_ignore_ascii_case("SpankyhoOptimizer")
-    {
-        return Ok(false);
-    }
-    Ok(process.started_utc <= heartbeat_utc.saturating_add(20_000_000))
 }
 
 pub fn is_local_system() -> io::Result<bool> {
@@ -207,22 +189,6 @@ fn process_executable_path(process: HANDLE) -> io::Result<PathBuf> {
     Ok(PathBuf::from(std::ffi::OsString::from_wide(
         &buffer[..length as usize],
     )))
-}
-
-fn process_identity_from_handle(process_id: u32, process: HANDLE) -> io::Result<ProcessIdentity> {
-    let creation = process_creation_time(process)?;
-    let executable_path = process_executable_path(process)?;
-    let name = executable_path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default()
-        .to_owned();
-    Ok(ProcessIdentity {
-        process_id,
-        name,
-        executable_path,
-        started_utc: filetime_to_ticks(creation),
-    })
 }
 
 fn filetime_to_ticks(value: windows::Win32::Foundation::FILETIME) -> i64 {

@@ -107,11 +107,6 @@ pub fn rpm_to_percent(rpm: i32) -> i32 {
     percent.clamp(0, 100)
 }
 
-pub fn percent_to_rpm(percent: i32) -> i32 {
-    let percent = percent.clamp(0, 100);
-    MINIMUM_RPM + (((MAXIMUM_RPM - MINIMUM_RPM) * percent) as f64 / 100.0).round_ties_even() as i32
-}
-
 pub fn set_all_motherboard_pwm(native: &NativeCore) -> io::Result<()> {
     with_controller_retry(native, |handle| {
         for channel in 0..PHYSICAL_FAN_CHANNELS {
@@ -119,33 +114,6 @@ pub fn set_all_motherboard_pwm(native: &NativeCore) -> io::Result<()> {
             thread::sleep(Duration::from_millis(120));
         }
         Ok(())
-    })
-}
-
-pub fn set_motherboard_pwm(native: &NativeCore, channel: i32) -> io::Result<()> {
-    validate_fan_channel(channel)?;
-    with_controller_retry(native, |handle| {
-        send_feature_report(handle, &build_fan_mode_report(channel as usize, true))?;
-        thread::sleep(Duration::from_millis(120));
-        Ok(())
-    })
-}
-
-pub fn set_all_static_color(
-    native: &NativeCore,
-    red: u8,
-    green: u8,
-    blue: u8,
-    brightness_percent: i32,
-) -> io::Result<()> {
-    with_controller_retry(native, |handle| {
-        let brightness = map_brightness(brightness_percent);
-        for channel in 0..RGB_CHANNELS {
-            write_rgb_effect(
-                handle, channel, 0x01, 0x00, 0x00, red, green, blue, brightness, 4,
-            )?;
-        }
-        send_global_rgb_commit(handle)
     })
 }
 

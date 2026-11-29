@@ -1,9 +1,7 @@
 using System;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using SpankyhoOptimizer.Services;
 
@@ -21,11 +19,6 @@ public sealed partial class MainWindow
         public const float PressScale = 0.982f;
         public const float RestOpacity = 1f;
     }
-
-    private static readonly ConditionalWeakTable<FrameworkElement, object> HoverMotionAttached = new();
-    private static readonly ConditionalWeakTable<ToggleSwitch, object> ToggleMotionAttached = new();
-    private static readonly ConditionalWeakTable<Slider, object> SliderMotionAttached = new();
-    private static readonly object MotionMarker = new();
 
     private static bool MotionEnabled => UiMotionSettingsService.EffectiveEnabled;
 

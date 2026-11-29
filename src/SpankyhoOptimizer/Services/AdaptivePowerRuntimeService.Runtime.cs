@@ -424,10 +424,6 @@ public sealed partial class AdaptivePowerRuntimeService
         }, token);
     }
 
-    // Legacy contract used by existing read-only regression tests.
-    internal static bool ShouldRestoreAfterApplyFailure(bool transactionEntered) =>
-        transactionEntered;
-
     private static bool TryGetActiveSpankyScheme(out string? activeGuid)
     {
         activeGuid = null;

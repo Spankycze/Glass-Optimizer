@@ -48,13 +48,6 @@ public sealed partial class MainWindow
             BuildDashboardMetric("Tweaky", "Rozbalené", "Ruční volby níže"));
     }
 
-    private void PrewarmStorageStaticShell()
-    {
-        EnsureStorageStaticShell();
-        _storageStaticHero!.Measure(new Windows.Foundation.Size(1100, 190));
-        _storageStaticMetrics!.Measure(new Windows.Foundation.Size(1100, 180));
-    }
-
     private void AttachStorageStaticShell(CancellationToken token, out long heroMs, out long metricsMs)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

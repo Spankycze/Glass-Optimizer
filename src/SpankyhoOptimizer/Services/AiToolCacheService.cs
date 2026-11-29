@@ -48,5 +48,4 @@ public static class AiToolCacheService
                 Cache.TryRemove(key, out _);
     }
 
-    internal static int Count => Cache.Count;
 }

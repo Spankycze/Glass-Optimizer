@@ -302,22 +302,6 @@ impl ProcessRunner {
     ) -> io::Result<()> {
         start_detached_with_options(path.as_ref(), options)
     }
-
-    pub fn start_managed(
-        file: impl AsRef<Path>,
-        arguments: &[&str],
-        working_directory: Option<&Path>,
-    ) -> io::Result<Child> {
-        start_managed(file.as_ref(), arguments, working_directory)
-    }
-
-    pub fn start_background(
-        file: impl AsRef<Path>,
-        arguments: &[&str],
-        working_directory: Option<&Path>,
-    ) -> io::Result<()> {
-        start_background(file.as_ref(), arguments, working_directory)
-    }
 }
 
 static DEFAULT_RUNNER: OnceLock<ProcessRunner> = OnceLock::new();
@@ -362,30 +346,6 @@ where
     DEFAULT_RUNNER
         .get_or_init(ProcessRunner::new)
         .run_streaming(file, arguments, timeout, cancellation, on_stdout, on_stderr)
-}
-
-pub fn start_managed(
-    file: &Path,
-    arguments: &[&str],
-    working_directory: Option<&Path>,
-) -> io::Result<Child> {
-    let tool = resolve_managed_tool(file)?;
-    if arguments.iter().any(|argument| argument.contains('\0')) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "managed argument contains NUL",
-        ));
-    }
-    spawn_tool(&tool, arguments, false, &[], working_directory)
-}
-
-pub fn start_background(
-    file: &Path,
-    arguments: &[&str],
-    working_directory: Option<&Path>,
-) -> io::Result<()> {
-    drop(start_managed(file, arguments, working_directory)?);
-    Ok(())
 }
 
 /// Opens a document, URL, folder, or application through the Windows shell.

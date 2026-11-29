@@ -17,8 +17,6 @@ internal sealed class ProcessSamplingHistory : IDisposable
     private int _preparedRowCount;
     private ulong _preparationId;
 
-    internal bool IsNative => _native is not null;
-
     internal IReadOnlyList<RustNativeCore.ProcessCpuSnapshotRow>? BeginSnapshot()
     {
         if (_native is null && !_nativeDisabled)
@@ -123,14 +121,6 @@ internal static class ProcessSnapshotCleanup
     {
         T[] resources = acquire();
         try { await inspect(resources).ConfigureAwait(false); }
-        finally { DisposeAll(resources); }
-    }
-
-    internal static async Task<TResult> InspectAsync<T, TResult>(
-        Func<T[]> acquire, Func<T[], Task<TResult>> inspect) where T : IDisposable
-    {
-        T[] resources = acquire();
-        try { return await inspect(resources).ConfigureAwait(false); }
         finally { DisposeAll(resources); }
     }
 

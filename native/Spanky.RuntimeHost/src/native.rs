@@ -25,8 +25,6 @@ type NativeVersion = unsafe extern "C" fn() -> u32;
 type ShouldRunInSession = unsafe extern "C" fn(i32, i32, i32, i32) -> i32;
 type FindHidController = unsafe extern "C" fn(u16, u16, *mut u8, usize) -> isize;
 type LianLiReadFanRpms = unsafe extern "C" fn(isize, *mut i32, *mut u32, *mut u32) -> i32;
-type ReadNvmlUtilization = unsafe extern "C" fn(*mut u32) -> i32;
-type ReadNvmlTemperature = unsafe extern "C" fn(*mut u32) -> i32;
 type ShutdownNvml = unsafe extern "C" fn();
 type WatchdogShouldRestart = unsafe extern "C" fn(u8) -> i32;
 type WatchdogPeriodicWorkDue = unsafe extern "C" fn(i64, i64, i64) -> i32;
@@ -66,35 +64,10 @@ type SmartWorkloadKey = unsafe extern "C" fn(*const u16, i32) -> i32;
 type SmartAverageRpm = unsafe extern "C" fn(*const i32, i32) -> f64;
 type SmartBlocker = unsafe extern "C" fn(*const u16, i32, *mut f64) -> i32;
 type SmartPersistDue = unsafe extern "C" fn(i32, i64, i64, i32, i64, i32) -> i32;
-type CpuTelemetryCreate = unsafe extern "C" fn() -> isize;
-type CpuTelemetryDestroy = unsafe extern "C" fn(isize);
-type CpuTelemetryAdd =
-    unsafe extern "C" fn(isize, u32, f32, u32, *const u16, u32, *const u16, u32) -> i32;
 type RegisterTaskFromXml = unsafe extern "C" fn(*const u16, *const u16) -> i32;
 type DeleteTask = unsafe extern "C" fn(*const u16) -> i32;
 type GetTaskState = unsafe extern "C" fn(*const u16) -> i32;
 type GetTaskXmlUtf16 = unsafe extern "C" fn(*const u16, *mut u8, usize, *mut i32) -> isize;
-
-#[repr(C)]
-struct RawCpuTelemetrySnapshot {
-    celsius: f64,
-    load_percent: f64,
-    effective_clock_mhz: f64,
-    package_power_w: f64,
-    motherboard_temp_c: f64,
-    has_temperature: u32,
-    has_load: u32,
-    has_power: u32,
-    has_board: u32,
-    temperature_sensor: *const u16,
-    temperature_sensor_len: u32,
-    cpu_name: *const u16,
-    cpu_name_len: u32,
-    motherboard_sensor: *const u16,
-    motherboard_sensor_len: u32,
-}
-
-type CpuTelemetryBuild = unsafe extern "C" fn(isize, *mut RawCpuTelemetrySnapshot) -> i32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LianLiReadResult {
@@ -201,40 +174,12 @@ const _: () = assert!(std::mem::size_of::<SmartState>() == 80);
 const _: () = assert!(std::mem::size_of::<SmartInput>() == 144);
 const _: () = assert!(std::mem::size_of::<SmartOutput>() == 120);
 
-#[derive(Clone, Debug)]
-pub struct CpuTelemetrySnapshot {
-    pub celsius: Option<f64>,
-    pub load_percent: Option<f64>,
-    pub effective_clock_mhz: Option<f64>,
-    pub package_power_w: Option<f64>,
-    pub motherboard_temp_c: Option<f64>,
-    pub temperature_sensor: String,
-    pub cpu_name: String,
-    pub motherboard_sensor: Option<String>,
-}
-
-pub struct CpuTelemetryReducer {
-    handle: isize,
-    destroy: unsafe extern "C" fn(isize),
-}
-
-impl Drop for CpuTelemetryReducer {
-    fn drop(&mut self) {
-        if self.handle != 0 {
-            // SAFETY: Handle vytvořil stejný NativeCore a tato instance jej uvolňuje právě jednou.
-            unsafe { (self.destroy)(self.handle) };
-        }
-    }
-}
-
 pub struct NativeCore {
     _module: usize,
     version: u32,
     should_run: ShouldRunInSession,
     find_hid: FindHidController,
     lianli_read: LianLiReadFanRpms,
-    nvml_utilization: ReadNvmlUtilization,
-    nvml_temperature: ReadNvmlTemperature,
     shutdown_nvml: ShutdownNvml,
     watchdog_should_restart: WatchdogShouldRestart,
     watchdog_periodic_due: WatchdogPeriodicWorkDue,
@@ -261,10 +206,6 @@ pub struct NativeCore {
     smart_average_rpm: SmartAverageRpm,
     smart_blocker: SmartBlocker,
     smart_persist_due: SmartPersistDue,
-    cpu_telemetry_create: CpuTelemetryCreate,
-    cpu_telemetry_destroy: CpuTelemetryDestroy,
-    cpu_telemetry_add: CpuTelemetryAdd,
-    cpu_telemetry_build: CpuTelemetryBuild,
     register_task_from_xml: RegisterTaskFromXml,
     delete_task: DeleteTask,
     get_task_state: GetTaskState,
@@ -300,12 +241,6 @@ impl NativeCore {
                     .ok_or_else(|| missing("spanky_find_hid_controller_path_utf8"))?;
             let lianli_read = symbol::<LianLiReadFanRpms>(module, "spanky_lianli_read_fan_rpms")
                 .ok_or_else(|| missing("spanky_lianli_read_fan_rpms"))?;
-            let nvml_utilization =
-                symbol::<ReadNvmlUtilization>(module, "spanky_read_nvml_utilization")
-                    .ok_or_else(|| missing("spanky_read_nvml_utilization"))?;
-            let nvml_temperature =
-                symbol::<ReadNvmlTemperature>(module, "spanky_read_nvml_temperature")
-                    .ok_or_else(|| missing("spanky_read_nvml_temperature"))?;
             let shutdown_nvml = symbol::<ShutdownNvml>(module, "spanky_shutdown_nvml")
                 .ok_or_else(|| missing("spanky_shutdown_nvml"))?;
             let watchdog_should_restart =
@@ -377,17 +312,6 @@ impl NativeCore {
             let smart_persist_due =
                 symbol::<SmartPersistDue>(module, "spanky_ai_smart_persist_due")
                     .ok_or_else(|| missing("spanky_ai_smart_persist_due"))?;
-            let cpu_telemetry_create =
-                symbol::<CpuTelemetryCreate>(module, "spanky_cpu_telemetry_create")
-                    .ok_or_else(|| missing("spanky_cpu_telemetry_create"))?;
-            let cpu_telemetry_destroy =
-                symbol::<CpuTelemetryDestroy>(module, "spanky_cpu_telemetry_destroy")
-                    .ok_or_else(|| missing("spanky_cpu_telemetry_destroy"))?;
-            let cpu_telemetry_add = symbol::<CpuTelemetryAdd>(module, "spanky_cpu_telemetry_add")
-                .ok_or_else(|| missing("spanky_cpu_telemetry_add"))?;
-            let cpu_telemetry_build =
-                symbol::<CpuTelemetryBuild>(module, "spanky_cpu_telemetry_build")
-                    .ok_or_else(|| missing("spanky_cpu_telemetry_build"))?;
             let register_task_from_xml =
                 symbol::<RegisterTaskFromXml>(module, "spanky_register_task_from_xml")
                     .ok_or_else(|| missing("spanky_register_task_from_xml"))?;
@@ -411,8 +335,6 @@ impl NativeCore {
                 should_run,
                 find_hid,
                 lianli_read,
-                nvml_utilization,
-                nvml_temperature,
                 shutdown_nvml,
                 watchdog_should_restart,
                 watchdog_periodic_due,
@@ -439,10 +361,6 @@ impl NativeCore {
                 smart_average_rpm,
                 smart_blocker,
                 smart_persist_due,
-                cpu_telemetry_create,
-                cpu_telemetry_destroy,
-                cpu_telemetry_add,
-                cpu_telemetry_build,
                 register_task_from_xml,
                 delete_task,
                 get_task_state,
@@ -526,20 +444,6 @@ impl NativeCore {
             detail_a,
             detail_b,
         })
-    }
-
-    pub fn read_nvml_utilization(&self) -> io::Result<Option<u32>> {
-        let mut value = 0_u32;
-        // SAFETY: Výstupní ukazatel směřuje na platnou místní proměnnou.
-        let result = unsafe { (self.nvml_utilization)(&mut value) };
-        Ok((result == 1).then_some(value))
-    }
-
-    pub fn read_nvml_temperature(&self) -> io::Result<Option<u32>> {
-        let mut value = 0_u32;
-        // SAFETY: Výstupní ukazatel směřuje na platnou místní proměnnou.
-        let result = unsafe { (self.nvml_temperature)(&mut value) };
-        Ok((result == 1).then_some(value))
     }
 
     pub fn shutdown_nvml(&self) {

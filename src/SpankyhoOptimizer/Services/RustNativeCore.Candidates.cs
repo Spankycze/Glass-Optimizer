@@ -133,17 +133,6 @@ public static partial class RustNativeCore
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CandidateSelection
-    {
-        public double Cpu;
-        public int FirstId;
-        public int SecondId;
-        public uint FirstLength;
-        public uint SecondLength;
-        public uint Count;
-    }
-
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern CandidateAccumulatorHandle spanky_ai_accumulator_create();
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -155,9 +144,6 @@ public static partial class RustNativeCore
         [MarshalAs(UnmanagedType.LPWStr)] string name, uint nameLength, double cpu, byte observed);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_accumulator_total(CandidateAccumulatorHandle handle, out double total);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_accumulator_selection(CandidateAccumulatorHandle handle,
-        out CandidateSelection selection);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_accumulator_text(CandidateAccumulatorHandle handle, uint kind,
         [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 3)] char[]? output,
@@ -245,29 +231,4 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TrySelectAiCandidateForeground(CandidateAccumulatorHandle? handle,
-        out ForegroundCpuSelectionResult result)
-    {
-        result = new(string.Empty, double.NaN);
-        if (!CandidateHandleAvailable(handle)) return false;
-        try
-        {
-            if (spanky_ai_accumulator_selection(handle!, out var selected) != 1 || selected.Count > 2 ||
-                selected.FirstLength > CandidateMaxName || selected.SecondLength > CandidateMaxName ||
-                !TryReadAiCandidateText(handle!, 1, out var text) ||
-                text.Length != selected.FirstLength + selected.SecondLength)
-                return false;
-            // Rust has already selected stable top-two and ordered them by PID.
-            // Keep the original C# integer/current-culture string formatting.
-            string key = selected.Count == 0 ? string.Empty :
-                selected.FirstId + ":" + new string(text, 0, (int)selected.FirstLength);
-            if (selected.Count == 2)
-                key += "|" + selected.SecondId + ":" + new string(text, (int)selected.FirstLength, (int)selected.SecondLength);
-            result = new(key, selected.Cpu);
-            return true;
-        }
-        catch (EntryPointNotFoundException) { _available = false; return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 }

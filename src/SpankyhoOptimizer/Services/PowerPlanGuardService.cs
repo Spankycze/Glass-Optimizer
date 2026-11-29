@@ -50,9 +50,6 @@ public static partial class PowerPlanGuardService
         @"\A\[[^\]\r\n]{1,100}\] OK guid=(?<guid>[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}) repaired=[0-9]{1,10} attempt=[1-3]\z",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    internal static string BuildCreateArguments(string guid) =>
-        BuildCreateArguments(guid, boot: false);
-
     internal static string BuildCreateArguments(string guid, bool boot)
     {
         if (!Guid.TryParse(guid, out var parsed))

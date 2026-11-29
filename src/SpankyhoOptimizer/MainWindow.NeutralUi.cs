@@ -43,14 +43,12 @@ public sealed partial class MainWindow
     }
     private static Brush? _neutralCardSurface;
     private static Brush? _neutralCardEdge;
-    private static Brush? _neutralPrimarySurface;
 
 
     // Main cards share one cached glass material. Small row resources below stay lightweight,
     // but the large surfaces must visibly read as translucent glass.
     private static Brush NeutralCardSurface() => _neutralCardSurface ??= (_darkTheme ? GlassPanelBrush() : NeutralMaterialBrush(5, 1, 0));
     private static Brush NeutralCardEdge() => _neutralCardEdge ??= (_darkTheme ? GlassEdgeBrush() : NeutralMaterialBrush(42, 20, 6));
-    private static Brush NeutralPrimarySurface() => _neutralPrimarySurface ??= (_darkTheme ? GlassBlueBrush() : NeutralMaterialBrush(10, 4, 0));
 
     private static Brush NeutralMaterialBrush(byte top, byte body, byte bottom)
     {

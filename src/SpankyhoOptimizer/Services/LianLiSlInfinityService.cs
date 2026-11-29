@@ -278,9 +278,6 @@ public static class LianLiSlInfinityService
         return report;
     }
 
-    private static byte[] BuildRgbCommitReport(int channel, byte brightness) =>
-        BuildRgbCommitReport(channel, 0x01, 0x00, 0x00, brightness);
-
     private static byte[] BuildRgbCommitReport(int channel, byte mode, byte speed, byte direction, byte brightness)
     {
         byte[] report = new byte[65];

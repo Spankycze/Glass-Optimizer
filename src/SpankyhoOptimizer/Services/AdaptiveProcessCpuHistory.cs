@@ -17,8 +17,6 @@ internal sealed class AdaptiveProcessCpuHistory : IDisposable
     private int _preparedRowCount;
     private ulong _preparationId;
 
-    internal bool IsNative => _native is not null;
-
     internal bool TryBeginLoadSummary(
         bool comparableCpuWindow, bool refreshProcessNames, int foregroundPid,
         double elapsedSeconds, int logicalProcessors,

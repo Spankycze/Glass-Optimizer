@@ -301,12 +301,6 @@ public sealed partial class MainWindow
         return latest;
     }
 
-    private (int Loaded, int Active) GetDetectedTweakSummary()
-    {
-        var latest = GetDetectedTweakStates();
-        return (latest.Count, latest.Count(x => x.Value));
-    }
-
     private static System.Collections.Generic.Dictionary<string, bool> MergeActiveTweakStates(
         System.Collections.Generic.IReadOnlyDictionary<string, bool> expected,
         System.Collections.Generic.IReadOnlyDictionary<string, bool> detected)
@@ -375,8 +369,6 @@ public sealed partial class MainWindow
     private long _lastCpuUser;
     private bool _customTitleBarPrimed;
     private bool _titleContentBuiltSynchronously;
-
-    private static bool IsUiPreviewBuild() => true;
 
     private Task BuildOverviewDashboardAsync(CancellationToken token = default)
     {

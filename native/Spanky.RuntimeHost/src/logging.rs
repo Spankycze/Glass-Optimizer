@@ -1,8 +1,7 @@
-use std::cell::RefCell;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -16,12 +15,6 @@ const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const ARCHIVE_COUNT: usize = 3;
 const MAX_BATCH: usize = 128;
 const MAX_QUEUED: usize = 4096;
-static CORRELATION_SEQUENCE: AtomicU64 = AtomicU64::new(1);
-
-thread_local! {
-    static CORRELATION: RefCell<Option<String>> = const { RefCell::new(None) };
-}
-
 enum Message {
     Record(LogItem),
     Stop,
@@ -93,35 +86,6 @@ pub fn error(module: &str, message: impl AsRef<str>, exception: Option<&dyn std:
     logger.enqueue(module, "ERR", message.as_ref(), exception, true);
 }
 
-pub fn correlation_id() -> String {
-    CORRELATION.with(|value| value.borrow().clone().unwrap_or_else(|| "-".to_string()))
-}
-
-pub struct CorrelationScope {
-    previous: Option<String>,
-}
-
-impl CorrelationScope {
-    pub fn begin() -> Self {
-        let previous = CORRELATION.with(|value| {
-            value.replace(Some(format!(
-                "{:x}-{:x}",
-                crate::process::current_process_id(),
-                CORRELATION_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-            )))
-        });
-        Self { previous }
-    }
-}
-
-impl Drop for CorrelationScope {
-    fn drop(&mut self) {
-        CORRELATION.with(|value| {
-            *value.borrow_mut() = self.previous.take();
-        });
-    }
-}
-
 pub fn shutdown() {
     let Some(logger) = LOGGER.get() else {
         return;
@@ -146,12 +110,11 @@ impl Logger {
             return;
         }
         let mut line = format!(
-            "{} [{}] [T{}] [id={}] {}{}",
+            "{} [{}] [T{}] {}{}",
             local_timestamp(),
             level,
             // SAFETY: GetCurrentThreadId nemá argumenty ani vlastněný prostředek.
             unsafe { GetCurrentThreadId() },
-            correlation_id(),
             message,
             exception.map_or_else(String::new, |error| format!("\r\n{error}"))
         );

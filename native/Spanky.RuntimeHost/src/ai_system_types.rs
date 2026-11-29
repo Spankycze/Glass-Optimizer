@@ -300,22 +300,6 @@ pub fn load_config() -> AiSystemRuntimeConfig {
         })
 }
 
-pub fn save_config(config: &AiSystemRuntimeConfig) -> io::Result<()> {
-    let sanitized = config.clone().sanitize();
-    let json = serde_json::to_vec_pretty(&sanitized)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let path = config_path();
-    atomic_file::write_bytes_atomic(&path, &json)?;
-    let readback = read_bounded_stable(&path)?;
-    if readback != json {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "AI runtime config read-back differs from the durable write",
-        ));
-    }
-    Ok(())
-}
-
 pub fn load_items() -> io::Result<Vec<AiSystemRuntimeItemState>> {
     match load_json(&item_state_path()) {
         Err(error) if is_absent(&error) => Ok(Vec::new()),

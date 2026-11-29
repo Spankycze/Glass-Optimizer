@@ -7,8 +7,6 @@ namespace SpankyhoOptimizer.Services;
 // declaration set keeps both interop shapes identical.
 internal static class PdhNative
 {
-    internal const uint FmtDouble = 0x00000200;
-
     [StructLayout(LayoutKind.Sequential)]
     internal struct PdhFmtCounterValue
     {

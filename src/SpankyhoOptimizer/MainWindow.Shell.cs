@@ -207,7 +207,6 @@ public sealed partial class MainWindow
     private static double ShellSidebarWidth => _darkTheme ? 200d : 188d;
     private static double HeroFrameLeft => ShellSidebarWidth + 1;
     private const double HeroFrameRight = 16d;
-    private const double OverviewHeroExtraHeight = 64d;
     private const double OverviewPageLift = 0d;
 
     private static double CalculateSectionHeroHeight(string? section, double clientWidth) =>

@@ -306,11 +306,9 @@ struct ServiceRegistryRow {
 
 #[derive(Clone, Debug)]
 struct ServiceObservation {
-    registry: ServiceRegistryRow,
     status: u32,
     controls_accepted: u32,
     start: i32,
-    service_type: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -323,7 +321,6 @@ struct TaskObservation {
 
 #[derive(Clone, Debug)]
 struct DriverObservation {
-    registry: ServiceRegistryRow,
     status: u32,
     start: i32,
     service_type: u32,
@@ -1135,7 +1132,7 @@ struct RegistryKey(HKEY);
 impl Drop for RegistryKey {
     fn drop(&mut self) {
         // SAFETY: Struktura vlastní pouze úspěšně otevřený klíč.
-        unsafe { RegCloseKey(self.0) };
+        let _ = unsafe { RegCloseKey(self.0) };
     }
 }
 
@@ -1631,11 +1628,9 @@ impl AiSystemResourceManagerService {
             return Err(invalid("služba má neznámý runtime stav"));
         }
         Ok(ServiceObservation {
-            registry,
             status: status.current_state,
             controls_accepted: status.controls_accepted,
             start: registry_start,
-            service_type,
         })
     }
 
@@ -1680,7 +1675,6 @@ impl AiSystemResourceManagerService {
         }
         Ok(DriverObservation {
             attached: registry.enum_count.unwrap_or(0) != 0,
-            registry,
             status: status.current_state,
             start,
             service_type,

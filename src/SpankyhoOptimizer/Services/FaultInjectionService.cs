@@ -11,8 +11,6 @@ internal static class FaultInjectionService
     private static readonly string? Raw = Environment.GetEnvironmentVariable("SPANKY_FAULTS");
     private static readonly Dictionary<string, string> Rules = Parse(Raw);
 
-    internal static bool Enabled => Rules.Count > 0;
-
     internal static async ValueTask InjectAsync(string point, CancellationToken token = default)
     {
         if (!Rules.TryGetValue(point, out string? rule) && !Rules.TryGetValue("*", out rule))

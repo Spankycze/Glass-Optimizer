@@ -150,21 +150,4 @@ internal static class GTweakTaskCatalog
         @"\Microsoft\Windows\Windows Defender\Windows Defender Verification"
     };
 
-    private static readonly string[] WindowsUpdatePaths =
-    {
-        @"\Microsoft\Windows\UpdateOrchestrator\Report policies",
-        @"\Microsoft\Windows\UpdateOrchestrator\Schedule Maintenance Work",
-        @"\Microsoft\Windows\UpdateOrchestrator\Schedule Scan",
-        @"\Microsoft\Windows\UpdateOrchestrator\Schedule Scan Static Task",
-        @"\Microsoft\Windows\UpdateOrchestrator\Schedule Wake To Work",
-        @"\Microsoft\Windows\UpdateOrchestrator\Schedule Work",
-        @"\Microsoft\Windows\UpdateOrchestrator\Start Oobe Expedite Work",
-        @"\Microsoft\Windows\UpdateOrchestrator\StartOobeAppsScanAfterUpdate",
-        @"\Microsoft\Windows\UpdateOrchestrator\StartOobeAppsScan_LicenseAccepted",
-        @"\Microsoft\Windows\UpdateOrchestrator\UIEOrchestrator",
-        @"\Microsoft\Windows\UpdateOrchestrator\USO_UxBroker",
-        @"\Microsoft\Windows\UpdateOrchestrator\UUS Failover Task",
-        @"\Microsoft\Windows\WindowsUpdate\Refresh Group Policy Cache",
-        @"\Microsoft\Windows\WindowsUpdate\Scheduled Start"
-    };
 }

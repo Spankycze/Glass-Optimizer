@@ -132,10 +132,6 @@ impl StartupRegistration {
     }
 }
 
-pub fn registration_due(now: Instant, next_check: Instant) -> bool {
-    now >= next_check
-}
-
 fn ensure_core(
     native: &NativeCore,
     runner: &ProcessRunner,

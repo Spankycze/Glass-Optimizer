@@ -26,8 +26,6 @@ public static partial class GpuDriverService
         "setup", "setup64", "NVIDIA Installer", "NVIDIA Web Helper", "NVCleanstall"
     };
 
-    internal static bool IsKnownGpuInstallerName(string? processName) =>
-        processName is not null && KnownGpuInstallerNames.Contains(processName);
     private static readonly object DetectionCacheLock = new();
     private static readonly SemaphoreSlim DetectionGate = new(1, 1);
     private static readonly object InstallerLaunchLock = new();

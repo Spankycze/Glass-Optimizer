@@ -49,7 +49,6 @@ public sealed partial class MainWindow
         return brush;
     }
 
-    private static (byte R, byte G, byte B) AccentRgb() => (_themePalette.Accent.R, _themePalette.Accent.G, _themePalette.Accent.B);
     private static SolidColorBrush ButtonVioletBrush() => PaletteBrush(SectionPalette.PrimaryButton);
     private static SolidColorBrush ButtonVioletSoftBrush() => UseGlassChrome ? GlassAccentTintBrush() : PaletteBrush(SectionPalette.PrimaryButtonSoft);
     private static SolidColorBrush ButtonVioletBorderBrush() => PaletteBrush(SectionPalette.PrimaryButtonBorder);
@@ -60,7 +59,6 @@ public sealed partial class MainWindow
     private static SolidColorBrush InfoBrush() => PaletteBrush(SectionPalette.Info);
     private static SolidColorBrush ProgressBrush() => PaletteBrush(SectionPalette.Info);
     private static SolidColorBrush OnAccentTextBrush() => ThemeColor(255, 255, 255);
-    private static SolidColorBrush ControlKnobBrush() => _darkTheme ? ThemeColor(248, 248, 252) : SurfaceElevatedBrush();
     private static SolidColorBrush DialogOverlayBrush(byte alpha = 118) =>
         _darkTheme
             ? ThemeColor((byte)Math.Min(104, (int)alpha), 8, 28, 44)
@@ -75,12 +73,7 @@ public sealed partial class MainWindow
 
     // Semantic telemetry colors live in the theme layer so Overview/graphs never own raw RGB values.
     // Graphite Dark preserves the current visual exactly; other themes get restrained theme-aware variants.
-    private static SolidColorBrush CpuMetricBrush() => _darkTheme ? ThemeColor(92,183,255) : ThemeColor(55,65,81);
-    private static SolidColorBrush GpuMetricBrush() => _darkTheme ? ThemeColor(95,220,142) : ThemeColor(35,115,82);
-    private static SolidColorBrush GpuHardwareBrush() => GpuMetricBrush();
     private static SolidColorBrush RamMetricBrush() => _darkTheme ? ThemeColor(191,153,255) : ThemeColor(141,104,41);
-    private static SolidColorBrush DiskMetricBrush() => _darkTheme ? ThemeColor(255,184,94) : ThemeColor(59,102,138);
-    private static SolidColorBrush DiskHardwareBrush() => DiskMetricBrush();
     private static void ResetThemeBrushCaches()
     {
         GlassGradientCache.Clear();
@@ -280,21 +273,6 @@ public sealed partial class MainWindow
         return _sectionDarkHeaderBackground;
     }
 
-    private static SolidColorBrush Brush(byte r, byte g, byte b)
-    {
-        if (!_darkTheme) return ThemeColor(r, g, b);
-        int max = System.Math.Max(r, System.Math.Max(g, b));
-        int min = System.Math.Min(r, System.Math.Min(g, b));
-        int avg = (r + g + b) / 3;
-        if (max - min >= 36) return ThemeColor((byte)System.Math.Min(255, r + 8), (byte)System.Math.Min(255, g + 8), (byte)System.Math.Min(255, b + 8));
-        if (avg >= 245) return ThemeColor(16, 20, 28);
-        if (avg >= 232) return ThemeColor(22, 28, 38);
-        if (avg >= 210) return ThemeColor(37, 46, 60);
-        if (avg <= 55) return ThemeColor(242, 245, 250);
-        if (avg <= 105) return ThemeColor(201, 208, 220);
-        if (avg <= 165) return ThemeColor(137, 149, 169);
-        return ThemeColor(90, 102, 121);
-    }
     internal async Task RunThemeRenderSmokeAsync()
     {
         var original = _themePreference;

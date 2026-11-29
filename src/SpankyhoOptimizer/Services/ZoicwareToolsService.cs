@@ -100,9 +100,6 @@ public static class ZoicwareToolsService
         return await RunAiOperationLocalAsync(request, token, onOutput, onError);
     }
 
-    internal static async Task<ProcessResult> RunAiOptionLocalAsync(string option, bool revert, bool backup, CancellationToken token, Action<string>? onOutput = null, Action<string>? onError = null)
-        => await RunAiOperationLocalAsync(new AiWorkerRequest(option, revert, backup), token, onOutput, onError);
-
     private static async Task<ProcessResult> RunAiOperationLocalAsync(AiWorkerRequest request, CancellationToken token,
         Action<string>? onOutput, Action<string>? onError)
     {

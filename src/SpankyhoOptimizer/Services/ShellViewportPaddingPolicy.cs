@@ -10,6 +10,4 @@ internal static class ShellViewportPaddingPolicy
     internal static bool IsCompact(double viewportWidth) =>
         double.IsFinite(viewportWidth) && viewportWidth < 1180d;
 
-    internal static bool NeedsPaddingUpdate(bool currentCompact, double viewportWidth) =>
-        IsCompact(viewportWidth) != currentCompact;
 }

@@ -110,8 +110,6 @@ internal sealed class CpuTelemetrySelectionReducer : IDisposable
         private double _clockSum;
         private int _clockCount;
 
-        internal readonly bool HasCpuTemperature => _hasTemp;
-
         internal void Add(string hardware, string sensor, SensorType kind, float value,
             bool isGpu, bool isCpu, bool isBoard, bool cpuTempStrict)
         {

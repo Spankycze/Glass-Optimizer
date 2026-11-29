@@ -33,8 +33,6 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    private static string FmtMs(double value) => value < 0 ? "n/a" : Math.Round(value) + " ms";
-
     private Task OpenPowerShell7Async()
     {
         const string path = @"C:\Program Files\PowerShell\7\pwsh.exe";

@@ -159,8 +159,6 @@ public static class ContextMenuService
             enabled ? NativeContextCommand("--context-admin-powershell", "%V") : string.Empty, enabled, true);
     }
 
-    private static void NormalizePowerShellContextMenu() => OptimizeContextMenuExperience();
-
     public static void OptimizeContextMenuExperience()
     {
         SetClassicMenu(true);

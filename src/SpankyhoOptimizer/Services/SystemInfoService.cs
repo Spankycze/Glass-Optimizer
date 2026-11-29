@@ -23,22 +23,6 @@ public sealed record OverviewSnapshot(
 public static class SystemInfoService
 {
     private static readonly char[] CleanTextSeparators = { ' ', '\t', '\r', '\n' };
-    // Native kernel32 physical-memory counters shared by Overview and Memory
-    // Tweaks. Avoid a separate Win32_OperatingSystem WMI query for a value the
-    // kernel supplies synchronously without WMI provider startup/COM traffic.
-    internal static bool TryReadPhysicalMemory(out double totalGb, out double availableGb)
-    {
-        totalGb = availableGb = 0;
-        if (RustNativeCore.TryReadPhysicalMemory(out ulong nativeTotal, out ulong nativeAvailable) &&
-            nativeTotal > 0)
-        {
-            totalGb = nativeTotal / 1073741824d;
-            availableGb = Math.Min(nativeAvailable, nativeTotal) / 1073741824d;
-            return true;
-        }
-        return false;
-    }
-
     // .NET 10 specialized lock avoids Monitor overhead on the high-frequency snapshot cache path.
     private static readonly System.Threading.Lock CacheLock = new();
     private static readonly object HardwareIdentityLock = new();

@@ -225,10 +225,6 @@ public static partial class BackgroundActivityService
             AiThirdPartyIdlePolicy.HasAnyRunningProcess(names);
     }
 
-    internal static bool MatchesStartupForAi(string key, StartupEntry entry) =>
-        DefinitionsByKey.TryGetValue(key, out Def? def) &&
-        MatchesStartup(entry, def);
-
     public static Task SetPreferenceAsync(string key, BackgroundAppPreference preference,
         CancellationToken token = default) => Task.Run(() =>
         {

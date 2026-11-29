@@ -30,7 +30,6 @@ public sealed partial class FanTrayIconService
     // Opaque Windows 11 dark surface keeps desktop text out of the readings.
     // Keep bright status text in its small badge, never as full-width rails.
     private const byte TrayGlassOpacity = 255;
-    internal static byte HoverGlassOpacity => TrayGlassOpacity;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const int SwHide = 0;

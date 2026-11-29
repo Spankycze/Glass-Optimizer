@@ -37,11 +37,6 @@ impl DotNetDateTime {
         self.0
     }
 
-    pub fn to_unix_seconds(self) -> Option<u64> {
-        let value = self.0.checked_sub(TICKS_AT_UNIX_EPOCH)?;
-        (value >= 0).then_some((value / 10_000_000) as u64)
-    }
-
     pub fn from_system_time(value: SystemTime) -> Option<Self> {
         let ticks = match value.duration_since(UNIX_EPOCH) {
             Ok(duration) => TICKS_AT_UNIX_EPOCH
@@ -55,18 +50,6 @@ impl DotNetDateTime {
             }
         };
         Self::from_ticks(ticks)
-    }
-
-    pub fn from_windows_filetime(value: u64) -> Option<Self> {
-        const WINDOWS_TICKS_AT_UNIX_EPOCH: u64 = 11_644_473_600_000_000;
-        let ticks = value
-            .checked_sub(WINDOWS_TICKS_AT_UNIX_EPOCH)?
-            .checked_add(TICKS_AT_UNIX_EPOCH as u64)?;
-        Self::from_ticks(i64::try_from(ticks).ok()?)
-    }
-
-    pub fn add_seconds(self, seconds: i64) -> Option<Self> {
-        Self::from_ticks(self.0.checked_add(seconds.checked_mul(10_000_000)?)?)
     }
 
     pub fn saturating_add_seconds(self, seconds: i64) -> Self {
@@ -174,21 +157,6 @@ impl DotNetDateTime {
         }
         Self::parse(value)
     }
-
-    pub fn from_ole_days(days: f64) -> Option<Self> {
-        if !days.is_finite() {
-            return None;
-        }
-        let ticks = (days * TICKS_PER_DAY as f64).round();
-        if ticks < 0.0 || ticks > MAX_TICKS as f64 {
-            return None;
-        }
-        Self::from_ticks(ticks as i64)
-    }
-
-    pub fn to_ole_days(self) -> f64 {
-        self.0 as f64 / TICKS_PER_DAY as f64
-    }
 }
 
 impl fmt::Display for DotNetDateTime {
@@ -257,19 +225,6 @@ pub fn qpc_frequency() -> std::io::Result<i64> {
     (value > 0)
         .then_some(value)
         .ok_or_else(|| std::io::Error::other("QueryPerformanceFrequency vrátila nulu"))
-}
-
-pub fn utc_now_ticks() -> i64 {
-    DotNetDateTime::utc_now().ticks()
-}
-
-pub fn ticks_to_unix_seconds(ticks: i64) -> Option<u64> {
-    DotNetDateTime::from_ticks(ticks)?.to_unix_seconds()
-}
-
-pub fn unix_seconds_to_ticks(seconds: u64) -> i64 {
-    TICKS_AT_UNIX_EPOCH
-        .saturating_add(seconds.saturating_mul(10_000_000).min(i64::MAX as u64) as i64)
 }
 
 fn is_leap_year(year: i32) -> bool {

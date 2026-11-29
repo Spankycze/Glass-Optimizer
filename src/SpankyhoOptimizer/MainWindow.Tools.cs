@@ -327,14 +327,6 @@ public sealed partial class MainWindow
         await ShowSectionAsync("restore");
     }
 
-    private async Task CheckAppUpdateAsync(TextBlock status)
-    {
-        var check = await AppUpdateService.CheckAsync();
-        status.Text = check.Message;
-        if (!check.Available || check.Manifest == null) return;
-        ShowAppUpdateDesktopNotification(check.Manifest, 0);
-    }
-
     private void BuildSettingsPage()
     {
         if (_settingsPageCache != null)
