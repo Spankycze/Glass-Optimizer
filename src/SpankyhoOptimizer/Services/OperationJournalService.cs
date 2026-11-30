@@ -83,6 +83,19 @@ public static class OperationJournalReader
 
     private static async Task<System.Collections.Generic.List<string>> ReadTailLinesAsync(string path, int wanted, CancellationToken token)
     {
+        string[]? nativeLines = null;
+        bool native = await Task.Run(() =>
+        {
+            if (!RustNativeCore.TryReadJournalTail(path, wanted, token, out var read)) return false;
+            nativeLines = read;
+            return true;
+        }).ConfigureAwait(false);
+        if (native) return nativeLines!.ToList();
+        return await ReadTailLinesManagedAsync(path, wanted, token).ConfigureAwait(false);
+    }
+
+    private static async Task<System.Collections.Generic.List<string>> ReadTailLinesManagedAsync(string path, int wanted, CancellationToken token)
+    {
         const int chunkSize = 64 * 1024;
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, chunkSize, useAsync: true);
         if (fs.Length == 0) return new();

@@ -168,7 +168,15 @@ mod tests {
 
     #[test]
     fn a_name_outside_the_list_is_a_verdict_not_a_decline() {
-        for text in ["", " ", "\t", "service", "service-setx", "sfc.exe", "--worker"] {
+        for text in [
+            "",
+            " ",
+            "\t",
+            "service",
+            "service-setx",
+            "sfc.exe",
+            "--worker",
+        ] {
             assert_eq!(ask(&PRIVILEGED, text), Some(false), "accepted {text:?}");
             assert_eq!(ask(&HANDLED, text), Some(false), "accepted {text:?}");
         }

@@ -1,5 +1,5 @@
 param(
-    [string]$BenchmarkRoot = 'V:\SpankyDevCache\OptimizerRuntimeBenchmark',
+    [string]$BenchmarkRoot = (Join-Path $env:LOCALAPPDATA 'SpankyDevCache\migrated-v\OptimizerRuntimeBenchmark'),
     [ValidateRange(4,100)][int]$SamplesPerVariant = 20
 )
 $ErrorActionPreference = 'Stop'

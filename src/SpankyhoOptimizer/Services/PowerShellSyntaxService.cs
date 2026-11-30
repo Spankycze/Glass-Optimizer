@@ -34,7 +34,9 @@ internal static class PowerShellSyntaxService
         await ValidateWithPwshAsync(path).ConfigureAwait(false);
     }
 
-    private static bool TryParseInProcess(string assemblyPath, string path, out string? syntaxError)
+    internal static bool TryParseInProcess(
+        string assemblyPath, string path, out string? syntaxError,
+        string fallbackMessage = "PowerShell syntax error.")
     {
         syntaxError = null;
         Assembly assembly;
@@ -72,7 +74,7 @@ internal static class PowerShellSyntaxService
         {
             object? first = errors.GetValue(0);
             syntaxError = first?.GetType().GetProperty("Message")?.GetValue(first)?.ToString()
-                ?? "PowerShell syntax error.";
+                ?? fallbackMessage;
         }
 
         return true;
@@ -102,7 +104,7 @@ internal static class PowerShellSyntaxService
     // PowerShell 7 ships as an MSI (Program Files\PowerShell\7) or as a portable
     // extract; a Store/MSIX package under WindowsApps cannot be loaded in place and a
     // lone copied assembly loses the resources the hosted parser initializes.
-    private static string? ResolveParserAssembly()
+    internal static string? ResolveParserAssembly()
     {
         if (_resolvedAssemblyPath is not null && File.Exists(_resolvedAssemblyPath))
             return _resolvedAssemblyPath;

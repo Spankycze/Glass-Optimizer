@@ -5,7 +5,7 @@ param(
   [string[]]$Files=@()
 )
 $ErrorActionPreference='Stop'
-$router='V:\SpankyDevCache\SharedTools\dev-assist\task-tool-router.mjs'
+$router=(Join-Path $env:LOCALAPPDATA 'SpankyDevCache\SharedTools\dev-assist\task-tool-router.mjs')
 if(!(Test-Path -LiteralPath $router)){throw 'Missing shared developer router: '+$router}
 $argsList=@($router,'--project','optimizer','--task',$Task,
     '--mode',$Mode.ToLowerInvariant(),'--depth',$Depth.ToLowerInvariant())

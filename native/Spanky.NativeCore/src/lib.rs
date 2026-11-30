@@ -29,6 +29,9 @@ mod ai_smart_runtime;
 mod ai_smoothness;
 mod ai_workload_forecast;
 mod ai_workload_stabilizer;
+mod appx_inventory;
+mod archive_tree;
+mod audio_endpoints;
 mod audio_enhancements_ownership;
 mod authenticode;
 mod bcd_store;
@@ -39,6 +42,8 @@ mod cpu_telemetry;
 mod critical_service;
 mod default_guard;
 mod dir_walk;
+mod dism_features;
+mod dns_udp;
 mod dns_upstream;
 mod entry_guard;
 mod event_log;
@@ -48,6 +53,7 @@ mod fan_watchdog_service_start;
 mod firewall;
 mod gpu_telemetry;
 mod grouping;
+mod icmp_echo;
 mod process_cpu_history;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
@@ -55,6 +61,7 @@ const SEPARATOR: char = 0x5C as char;
 mod file_meta;
 mod labels;
 mod launcher_names;
+mod log_tail;
 mod modernizer_services;
 mod name_rules;
 mod net_semantics;
@@ -66,6 +73,7 @@ mod nvml;
 mod observation_policies;
 mod power_alias;
 mod power_guard;
+mod powershell_modules;
 mod privileged_gate;
 mod protected_names;
 mod recommended;
@@ -78,9 +86,12 @@ mod shell_text;
 mod startup_command;
 mod task_command;
 mod tasks;
+mod temp_sweep;
 mod tool_output;
+mod tray_icons;
 mod tweak_dependency_rules;
 mod upgrade_table;
+mod usb_power;
 mod ver_info;
 mod wmi_events;
 mod word_class;
@@ -919,6 +930,100 @@ unsafe fn enumerate_pnp_coverage() -> String {
     output
 }
 
+unsafe fn read_pnp_health_counts() -> Option<(u32, u32, u32, u32, u32)> {
+    let present_set =
+        SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES).ok()?;
+    let present_ids = (|| {
+        let mut ids = HashSet::with_capacity(256);
+        let mut index = 0u32;
+        loop {
+            let mut data = SP_DEVINFO_DATA {
+                cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+                ..Default::default()
+            };
+            match SetupDiEnumDeviceInfo(present_set, index, &mut data) {
+                Ok(()) => {}
+                Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
+                Err(_) => return None,
+            }
+            let mut id = vec![0u16; 1024];
+            if SetupDiGetDeviceInstanceIdW(present_set, &data, Some(&mut id), None).is_err() {
+                return None;
+            }
+            let end = id.iter().position(|&x| x == 0)?;
+            if end == 0 || end == id.len() {
+                return None;
+            }
+            let instance = String::from_utf16_lossy(&id[..end]);
+            if instance.contains(['\t', '\r', '\n']) || !ids.insert(instance) {
+                return None;
+            }
+            index += 1;
+        }
+        Some(ids)
+    })();
+    let _ = SetupDiDestroyDeviceInfoList(present_set);
+    let present_ids = present_ids?;
+
+    let all_set = SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_ALLCLASSES).ok()?;
+    let counts = (|| {
+        let mut observed = 0u32;
+        let mut present = 0u32;
+        let mut disabled = 0u32;
+        let mut absent = 0u32;
+        let mut problems = 0u32;
+        let mut index = 0u32;
+        loop {
+            let mut data = SP_DEVINFO_DATA {
+                cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+                ..Default::default()
+            };
+            match SetupDiEnumDeviceInfo(all_set, index, &mut data) {
+                Ok(()) => {}
+                Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
+                Err(_) => return None,
+            }
+            let mut id = vec![0u16; 1024];
+            if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut id), None).is_err() {
+                return None;
+            }
+            let end = id.iter().position(|&x| x == 0)?;
+            if end == 0 || end == id.len() {
+                return None;
+            }
+            let instance = String::from_utf16_lossy(&id[..end]);
+            if instance.contains(['\t', '\r', '\n']) {
+                return None;
+            }
+            let is_present = present_ids.contains(&instance);
+            let mut status = CM_DEVNODE_STATUS_FLAGS(0);
+            let mut problem = CM_PROB(0);
+            let problem_code =
+                if CM_Get_DevNode_Status(&mut status, &mut problem, data.DevInst, 0).0 == 0 {
+                    problem.0 as i32
+                } else {
+                    -1
+                };
+            observed = observed.checked_add(1)?;
+            if is_present {
+                present = present.checked_add(1)?;
+                if problem_code != 0 && problem_code != 22 {
+                    problems = problems.checked_add(1)?;
+                }
+            } else {
+                absent = absent.checked_add(1)?;
+            }
+            if problem_code == 22 {
+                disabled = disabled.checked_add(1)?;
+            }
+            index += 1;
+        }
+        Some((observed, present, disabled, absent, problems))
+    })();
+    let _ = SetupDiDestroyDeviceInfoList(all_set);
+    counts
+}
+
 /// Enumerates disconnected USB/HID device instance IDs from SetupAPI.
 /// This is read-only inventory data; device removal remains a separate path.
 unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
@@ -1401,9 +1506,88 @@ pub unsafe extern "C" fn spanky_probe_file_signed(path: *const u16) -> i32 {
     authenticode::is_signed(&path)
 }
 
+/// Reads only the embedded signer metadata and never evaluates certificate
+/// trust. `0` carries a UTF-8 name, `1` means no readable signer, and negative
+/// values leave the decision to the managed fallback.
+///
+/// # Safety
+/// `path` must be a UTF-16 string of at most 32767 units, `signer` must point to
+/// `signer_capacity` writable bytes and `status`, when present, to a writable
+/// `u32` for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_authenticode_signer_utf8(
+    path: *const u16,
+    signer: *mut u8,
+    signer_capacity: usize,
+    status: *mut u32,
+) -> i32 {
+    let Some(path) = read_bounded_utf16(path, 32767) else {
+        return authenticode::METADATA_BAD_ARGS;
+    };
+    authenticode::signer_metadata(&path, signer, signer_capacity, status)
+}
+
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D6E00
+    0x000D7E00
+}
+
+/// Reads a bounded log tail as LTL1 count/length records; `-1` means no verdict.
+///
+/// # Safety
+/// `path` and `cancel` must be valid pointers and `buffer` must match `capacity`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_log_tail(
+    path: *const u16,
+    max_bytes: i32,
+    max_lines: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(path) = read_bounded_utf16(path, 32767) else {
+        return -1;
+    };
+    let Some(payload) = log_tail::read_tail(&path, max_bytes, max_lines, cancel) else {
+        return -1;
+    };
+    if payload.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < payload.len() {
+        return -(payload.len() as isize);
+    }
+    std::ptr::copy_nonoverlapping(payload.as_ptr(), buffer, payload.len());
+    payload.len() as isize
+}
+
+/// Reads reverse-tail non-empty lines as LTL1 records; `-1` means no verdict.
+///
+/// # Safety
+/// `path` and `cancel` must be valid pointers and `buffer` must match `capacity`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_journal_tail(
+    path: *const u16,
+    max_lines: i32,
+    max_bytes: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(path) = read_bounded_utf16(path, 32767) else {
+        return -1;
+    };
+    let Some(payload) = log_tail::read_recent_lines(&path, max_lines, max_bytes, cancel) else {
+        return -1;
+    };
+    if payload.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < payload.len() {
+        return -(payload.len() as isize);
+    }
+    std::ptr::copy_nonoverlapping(payload.as_ptr(), buffer, payload.len());
+    payload.len() as isize
 }
 
 /// Reads size, both timestamps and the physical file identity of `path` through
@@ -2882,6 +3066,66 @@ pub unsafe extern "C" fn spanky_set_ntfs_compression(
     bytes.len() as isize
 }
 
+/// Sweeps the files below a user TEMP root as `SafeTempCleanupService.Scan`
+/// does, in one enumeration pass that reads the attributes, the timestamp and
+/// the length out of the record the find already returned.
+///
+/// Row layout is
+/// `visited\teligible\tremoved\tskipped\tfailed\teligibleBytes\tremovedBytes\ttruncated`,
+/// ended by `\n` and a NUL. `-1` means no verdict: a rejected or uninspectable
+/// root, a root that is itself a link or a system directory, a sweep the caller
+/// asked to stop, a tree this walk refused to descend, or a buffer too small for
+/// the row. The caller keeps its own traversal for every one of those, so a
+/// partial delete is never reported as the whole answer.
+///
+/// Like the compression sweep this export has no sizing mode, because `delete`
+/// makes it a mutation: a call that cannot receive its answer must not remove
+/// files and then report nothing. The capacity is therefore checked against
+/// `temp_sweep::MIN_ROW_CAPACITY`, a proven upper bound on one row, before the
+/// first directory opens.
+///
+/// # Safety
+/// `root` must be a NUL-terminated UTF-16 path, `cancel` must be null or point to
+/// a readable `i32`, and `buffer` must point to `capacity` writable bytes with
+/// `capacity` at least `MIN_ROW_CAPACITY`.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_sweep_temp_files_utf8(
+    root: *const u16,
+    delete: i32,
+    min_age_ticks: i64,
+    max_visited: i64,
+    max_dirs: i64,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(path) = rooted_extended_path(root) else {
+        return -1;
+    };
+    if buffer.is_null() || capacity < temp_sweep::MIN_ROW_CAPACITY {
+        return -1;
+    }
+    let Some(mut row) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        temp_sweep::sweep(
+            &path,
+            delete != 0,
+            min_age_ticks,
+            max_visited,
+            max_dirs,
+            cancel,
+        )
+    }))
+    .ok()
+    .flatten() else {
+        return -1;
+    };
+    row.push('\n');
+    let bytes = row.as_bytes();
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
 /// True for a drive-qualified or UNC path once separators are normalised.
 fn is_rooted_path(path: &str) -> bool {
     let drive_root = path.len() >= 3
@@ -2907,7 +3151,7 @@ pub unsafe extern "C" fn spanky_get_power_scheme_snapshot_utf8(
 ) -> isize {
     use std::fmt::Write;
     use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
-    use windows::Win32::System::Power::{ACCESS_SCHEME, PowerEnumerate, PowerReadFriendlyName};
+    use windows::Win32::System::Power::{PowerEnumerate, PowerReadFriendlyName, ACCESS_SCHEME};
 
     let mut output = String::new();
     let mut index = 0u32;
@@ -3880,6 +4124,81 @@ pub unsafe extern "C" fn spanky_get_shell_handler_rows_utf8(
     .unwrap_or(-1)
 }
 
+/// Přečte inventuru context menu handlerů jedním native průchodem.
+///
+/// Každý UTF-8 řádek má tvar `name\tclsid\troot\tdisabled`; `-1` znamená
+/// neúplný verdikt a jiná záporná hodnota vyžadovanou velikost bufferu včetně nuly.
+///
+/// # Safety
+/// `buffer` musí být null pro dotaz na velikost nebo ukazovat na `capacity`
+/// zapisovatelných bajtů po celou dobu volání.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_context_menu_handlers_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        // SAFETY: volající splňuje výše uvedený kontrakt bufferu.
+        let Some(text) = shell_handlers::read_context_menu_rows() else {
+            return -1;
+        };
+        unsafe { write_text(&text, buffer, capacity) }
+    })
+    .unwrap_or(-1)
+}
+
+/// Přečte nejvyšší verze PowerShell modulů jedním native průchodem.
+///
+/// Názvy i kořeny jsou NUL ukončené UTF-16 pole. Každý UTF-8 řádek má tvar
+/// `name\tversion`; chybějící modul má verzi `-`. `-1` znamená neúplný verdikt
+/// a jiná záporná hodnota vyžadovanou velikost bufferu včetně nuly.
+///
+/// # Safety
+/// `names` a `roots` musí ukazovat na uvedený počet UTF-16 jednotek;
+/// `cancel` může být null nebo platný ukazatel na atomicky čtené `i32`.
+/// `buffer` musí být null pro dotaz na velikost nebo ukazovat na `capacity`
+/// zapisovatelných bajtů po celou dobu volání.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_resolve_powershell_modules_utf8(
+    names: *const u16,
+    name_units: i32,
+    name_count: i32,
+    roots: *const u16,
+    root_units: i32,
+    root_count: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    std::panic::catch_unwind(|| {
+        if names.is_null()
+            || roots.is_null()
+            || name_units < 0
+            || root_units < 0
+            || name_count < 0
+            || root_count < 0
+        {
+            return -1;
+        }
+        // SAFETY: volající splňuje kontrakt délek a životnosti UTF-16 polí.
+        let names = unsafe { std::slice::from_raw_parts(names, name_units as usize) };
+        // SAFETY: stejný kontrakt platí pro pole kořenů.
+        let roots = unsafe { std::slice::from_raw_parts(roots, root_units as usize) };
+        let Some(text) = powershell_modules::resolve(
+            names,
+            name_count as usize,
+            roots,
+            root_count as usize,
+            cancel,
+        ) else {
+            return -1;
+        };
+        // SAFETY: volající splňuje výše uvedený kontrakt bufferu.
+        unsafe { write_text(&text, buffer, capacity) }
+    })
+    .unwrap_or(-1)
+}
+
 unsafe fn scm_query_service_config(name: *const u16) -> Result<(u32, u32), i32> {
     use windows::Win32::System::Services::{
         CloseServiceHandle, QueryServiceConfigW, SERVICE_QUERY_CONFIG,
@@ -4350,6 +4669,103 @@ unsafe extern "C" fn spanky_close_waitable_timer(timer: isize) -> i32 {
     CloseHandle(HANDLE(timer as *mut _)).is_ok() as i32
 }
 
+unsafe fn read_scm_status_counts(service_type: u32) -> Option<(u32, u32)> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, EnumServicesStatusExW, OpenSCManagerW, ENUM_SERVICE_STATUS_PROCESSW,
+        ENUM_SERVICE_TYPE, SC_ENUM_PROCESS_INFO, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_STATE_ALL,
+    };
+
+    let manager = match OpenSCManagerW(None, None, SC_MANAGER_ENUMERATE_SERVICE) {
+        Ok(handle) => handle,
+        Err(_) => return None,
+    };
+    let result = (|| {
+        let mut needed = 0u32;
+        let mut returned = 0u32;
+        let probe = EnumServicesStatusExW(
+            manager,
+            SC_ENUM_PROCESS_INFO,
+            ENUM_SERVICE_TYPE(service_type),
+            SERVICE_STATE_ALL,
+            None,
+            &mut needed,
+            &mut returned,
+            None,
+            PCWSTR::null(),
+        );
+        if probe.is_ok() || needed == 0 || needed > 16 * 1024 * 1024 {
+            return None;
+        }
+        let mut bytes = vec![0u8; needed as usize];
+        let mut actual = 0u32;
+        if EnumServicesStatusExW(
+            manager,
+            SC_ENUM_PROCESS_INFO,
+            ENUM_SERVICE_TYPE(service_type),
+            SERVICE_STATE_ALL,
+            Some(&mut bytes),
+            &mut actual,
+            &mut returned,
+            None,
+            PCWSTR::null(),
+        )
+        .is_err()
+        {
+            return None;
+        }
+        let item_size = std::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>();
+        let array_bytes = (returned as usize).checked_mul(item_size)?;
+        if array_bytes > bytes.len() || (actual != 0 && actual as usize > bytes.len()) {
+            return None;
+        }
+        let base = bytes.as_ptr() as usize;
+        let end = base.checked_add(bytes.len())?;
+        let mut seen = HashSet::new();
+        let mut observed = 0u32;
+        let mut stopped = 0u32;
+        for index in 0..returned as usize {
+            let item = unsafe {
+                std::ptr::read_unaligned(
+                    bytes
+                        .as_ptr()
+                        .add(index * item_size)
+                        .cast::<ENUM_SERVICE_STATUS_PROCESSW>(),
+                )
+            };
+            let name_ptr = item.lpServiceName.0 as usize;
+            if name_ptr < base || name_ptr >= end || !(name_ptr - base).is_multiple_of(2) {
+                return None;
+            }
+            let max_units = ((end - name_ptr) / 2).min(256);
+            let mut len = 0usize;
+            while len < max_units && unsafe { *item.lpServiceName.0.add(len) } != 0 {
+                len += 1;
+            }
+            if len == 0 || len == max_units {
+                return None;
+            }
+            let name = String::from_utf16_lossy(unsafe {
+                std::slice::from_raw_parts(item.lpServiceName.0, len)
+            });
+            if name.contains(['\t', '\r', '\n']) || !seen.insert(name.to_lowercase()) {
+                return None;
+            }
+            let state = item.ServiceStatusProcess.dwCurrentState.0;
+            if !(1..=7).contains(&state) {
+                return None;
+            }
+            observed = observed.checked_add(1)?;
+            if state == 1 {
+                stopped = stopped.checked_add(1)?;
+            }
+        }
+        Some((observed, stopped))
+    })();
+    let _ = CloseServiceHandle(manager);
+    result
+}
+
 unsafe fn read_scm_status_snapshot_utf8(
     buffer: *mut u8,
     capacity: usize,
@@ -4656,6 +5072,32 @@ pub unsafe extern "C" fn spanky_get_driver_status_snapshot_utf8(
     capacity: usize,
 ) -> isize {
     read_scm_status_snapshot_utf8(buffer, capacity, 0x0000000B)
+}
+
+/// Returns nine tab-separated inventory counts: services observed/stopped,
+/// drivers observed/stopped, then PnP observed/present/disabled/absent/problems.
+/// A negative result other than a sizing answer means the managed reader must run.
+///
+/// # Safety
+/// `buffer` must be null when `capacity` is zero, or writable for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_inventory_health_counts_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let result = std::panic::catch_unwind(|| {
+        let services = unsafe { read_scm_status_counts(0x00000030)? };
+        let drivers = unsafe { read_scm_status_counts(0x0000000B)? };
+        let pnp = unsafe { read_pnp_health_counts()? };
+        Some(format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            services.0, services.1, drivers.0, drivers.1, pnp.0, pnp.1, pnp.2, pnp.3, pnp.4
+        ))
+    });
+    match result {
+        Ok(Some(text)) => unsafe { write_text(&text, buffer, capacity) },
+        _ => -1,
+    }
 }
 
 #[no_mangle]
@@ -5565,6 +6007,100 @@ pub unsafe extern "C" fn spanky_try_get_interface_mtus(
     1
 }
 
+/// Sends one ICMP echo; returns 0 for no verdict, 1 for loss and 2 for success with RTT in milliseconds.
+/// # Safety
+/// `target` must be NUL-terminated UTF-16 and `round_trip_ms` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_try_icmp_echo(
+    target: *const u16,
+    timeout_ms: u32,
+    round_trip_ms: *mut u32,
+) -> i32 {
+    if round_trip_ms.is_null() {
+        return 0;
+    }
+    let Some(target) = read_bounded_utf16(target, 1023) else {
+        return 0;
+    };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        icmp_echo::echo(&target, timeout_ms)
+    }))
+    .ok()
+    .flatten();
+    let Some((success, rtt)) = result else {
+        *round_trip_ms = 0;
+        return 0;
+    };
+    *round_trip_ms = if success { rtt } else { 0 };
+    if success {
+        2
+    } else {
+        1
+    }
+}
+
+/// Exchanges one UDP DNS datagram; 0 falls back, 1 returns bytes and 2 reports transport failure.
+/// # Safety
+/// `address` must be NUL-terminated UTF-16, `request` and `response` must match
+/// their lengths, and the output pointers must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_try_dns_udp_query(
+    address: *const u16,
+    port: u16,
+    request: *const u8,
+    request_length: usize,
+    timeout_ms: u32,
+    response: *mut u8,
+    response_capacity: usize,
+    response_length: *mut usize,
+    elapsed_us: *mut u64,
+) -> i32 {
+    if response_length.is_null() || elapsed_us.is_null() {
+        return 0;
+    }
+    *response_length = 0;
+    *elapsed_us = 0;
+    if request.is_null()
+        || response.is_null()
+        || !(12..=512).contains(&request_length)
+        || response_capacity < 65_507
+        || response_capacity > isize::MAX as usize
+        || port == 0
+        || !(1..=5000).contains(&timeout_ms)
+    {
+        return 0;
+    }
+    let Some(address) = read_bounded_utf16(address, 63) else {
+        return 0;
+    };
+    let request = std::slice::from_raw_parts(request, request_length);
+    let response = std::slice::from_raw_parts_mut(response, response_capacity);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        dns_udp::query(&address, port, request, timeout_ms, response)
+    }))
+    .ok()
+    .flatten();
+    let Some(outcome) = outcome else {
+        return 0;
+    };
+    match outcome {
+        dns_udp::Outcome::Received {
+            len,
+            elapsed_us: elapsed,
+        } => {
+            *response_length = len;
+            *elapsed_us = elapsed;
+            1
+        }
+        dns_udp::Outcome::Failed {
+            elapsed_us: elapsed,
+        } => {
+            *elapsed_us = elapsed;
+            2
+        }
+    }
+}
+
 /// Sends one bounded IPv4 ICMP echo with the Don't Fragment flag.
 /// Returns 1 only for a successful echo reply, otherwise 0.
 ///
@@ -5707,6 +6243,184 @@ pub(crate) struct AdaptiveProcessSnapshotPolicy {
     pub(crate) foreground_pid: u32,
 }
 
+struct ProcessCounterRow<'a> {
+    pid: u32,
+    name: &'a str,
+    working_set: u64,
+    cpu_ticks: u64,
+    thread_count: u32,
+    memory_read: bool,
+    cpu_read: bool,
+    creation_time: Option<u64>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_process_counter_row(
+    output: &mut String,
+    include_counters: i32,
+    row: ProcessCounterRow<'_>,
+    history: &mut Option<&mut crate::process_cpu_history::ProcessCpuHistory>,
+    adaptive: Option<AdaptiveProcessSnapshotPolicy>,
+    load_summary: Option<&mut crate::adaptive_process_load::AdaptiveProcessLoadAccumulator>,
+) -> bool {
+    use std::fmt::Write;
+
+    let status = (u32::from(row.memory_read)) | (u32::from(row.cpu_read) << 1);
+    if include_counters == 8 {
+        let policy = adaptive.expect("mode 8 requires an adaptive policy");
+        let cpu_known = row.cpu_read && row.cpu_ticks <= i64::MAX as u64;
+        let (name_source, previous_ticks) = history
+            .as_deref()
+            .expect("mode 8 requires a history handle")
+            .adaptive_source(
+                row.pid,
+                policy.comparable_window,
+                policy.refresh_names,
+                policy.foreground_pid,
+                cpu_known,
+                row.cpu_ticks,
+                row.creation_time,
+            );
+        let name_reused = matches!(
+            name_source,
+            crate::process_cpu_history::AdaptiveNameSource::Previous(_)
+        );
+        let effective_name = history
+            .as_deref()
+            .expect("mode 8 requires a history handle")
+            .adaptive_name(name_source, row.name);
+        let status = status | (u32::from(name_reused) << 2);
+        if let Some(accumulator) = load_summary {
+            let (Ok(pid), Ok(working_set), Ok(thread_count)) = (
+                i32::try_from(row.pid),
+                i64::try_from(row.working_set),
+                i32::try_from(row.thread_count),
+            ) else {
+                return false;
+            };
+            if accumulator
+                .push(crate::adaptive_process_load::AdaptiveProcessLoadRow {
+                    name: effective_name,
+                    pid,
+                    working_set,
+                    cpu_ticks: row.cpu_ticks,
+                    thread_count,
+                    status,
+                    previous_ticks,
+                })
+                .is_err()
+            {
+                return false;
+            }
+        } else {
+            let _ = writeln!(
+                output,
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                effective_name,
+                row.pid,
+                row.working_set,
+                row.cpu_ticks,
+                row.thread_count,
+                status,
+                previous_ticks
+            );
+        }
+        if let Some(history) = history.as_deref_mut() {
+            if cpu_known {
+                history.stage_adaptive_source(
+                    row.pid,
+                    row.name,
+                    name_source,
+                    row.cpu_ticks,
+                    row.creation_time,
+                );
+            } else {
+                history.stage_unreadable();
+            }
+        }
+    } else if include_counters == 7 {
+        let previous_ticks = if row.cpu_read {
+            history
+                .as_deref()
+                .and_then(|history| {
+                    history.previous_cpu_ticks(row.pid, row.name, row.creation_time)
+                })
+                .unwrap_or(-1)
+        } else {
+            -1
+        };
+        let _ = writeln!(
+            output,
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            row.name,
+            row.pid,
+            row.working_set,
+            row.cpu_ticks,
+            row.thread_count,
+            status,
+            previous_ticks
+        );
+        if let Some(history) = history.as_deref_mut() {
+            if row.cpu_read {
+                history.stage(row.pid, row.name, row.cpu_ticks, row.creation_time);
+            } else {
+                history.stage_unreadable();
+            }
+        }
+    } else {
+        let _ = writeln!(
+            output,
+            "{}\t{}\t{}\t{}\t{}\t{}",
+            row.name, row.pid, row.working_set, row.cpu_ticks, row.thread_count, status
+        );
+    }
+    true
+}
+
+fn finish_process_snapshot(
+    buffer: *mut u8,
+    capacity: usize,
+    include_counters: i32,
+    output: String,
+    history: Option<&mut crate::process_cpu_history::ProcessCpuHistory>,
+    load_summary: Option<&mut crate::adaptive_process_load::AdaptiveProcessLoadAccumulator>,
+) -> isize {
+    if matches!(include_counters, 7 | 8) {
+        if let Some(history) = history {
+            if !history.finish_prepare() {
+                return -1;
+            }
+        }
+    }
+    let summary;
+    let bytes = if let Some(accumulator) = load_summary {
+        if accumulator.is_empty() {
+            return -1;
+        }
+        summary = match accumulator.write_summary() {
+            Ok(bytes) => bytes,
+            Err(()) => return -1,
+        };
+        summary.as_slice()
+    } else {
+        output.as_bytes()
+    };
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() {
+        return -(bytes.len() as isize);
+    }
+    if capacity < bytes.len() {
+        return -(bytes.len() as isize);
+    }
+    // SAFETY: the caller supplied a writable buffer with the reported capacity.
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    }
+    bytes.len() as isize
+}
+
 pub(crate) unsafe fn write_process_snapshot(
     buffer: *mut u8,
     capacity: usize,
@@ -5736,16 +6450,48 @@ pub(crate) unsafe fn write_process_snapshot(
         };
         history.begin_prepare();
     }
+    let system_rows = if matches!(include_counters, 3 | 6 | 7 | 8) {
+        query_system_process_snapshot()
+    } else {
+        None
+    };
+    let mut output = String::new();
+    if let Some(rows) = system_rows {
+        for row in rows {
+            let cpu_read = row.creation_time != 0;
+            if !append_process_counter_row(
+                &mut output,
+                include_counters,
+                ProcessCounterRow {
+                    pid: row.pid,
+                    name: &row.name,
+                    working_set: row.working_set,
+                    cpu_ticks: row.cpu_ticks,
+                    thread_count: row.thread_count,
+                    memory_read: true,
+                    cpu_read,
+                    creation_time: (row.creation_time != 0).then_some(row.creation_time),
+                },
+                &mut history,
+                adaptive,
+                load_summary.as_deref_mut(),
+            ) {
+                return -1;
+            }
+        }
+        return finish_process_snapshot(
+            buffer,
+            capacity,
+            include_counters,
+            output,
+            history,
+            load_summary,
+        );
+    }
     let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
         return -1;
     };
-    let system_counters = if include_counters == 2
-        || include_counters == 3
-        || include_counters == 4
-        || include_counters == 6
-        || include_counters == 7
-        || include_counters == 8
-    {
+    let system_counters = if matches!(include_counters, 2 | 4) {
         query_system_process_counters()
     } else {
         None
@@ -5774,7 +6520,6 @@ pub(crate) unsafe fn write_process_snapshot(
     } else {
         None
     };
-    let mut output = String::new();
     let mut top_entries: Vec<TopWorkingSetProcess> = Vec::new();
     let mut top_names: Vec<u16> = Vec::new();
     let mut top_candidate_index = 0usize;
@@ -5807,12 +6552,13 @@ pub(crate) unsafe fn write_process_snapshot(
             let (mut memory_read, mut cpu_read, mut private_read) = (false, false, false);
             if include_counters != 0 {
                 memory_read = if let Some(counters) = system_counters.as_ref() {
-                    if let Some(value) = counters.get(&pid) {
-                        working_set = value.working_set;
-                        true
-                    } else {
-                        false
-                    }
+                    counters
+                        .get(&pid)
+                        .map(|value| {
+                            working_set = value.working_set;
+                            true
+                        })
+                        .unwrap_or(false)
                 } else {
                     false
                 };
@@ -5940,123 +6686,34 @@ pub(crate) unsafe fn write_process_snapshot(
                     );
                 }
             } else if matches!(include_counters, 3 | 6 | 7 | 8) {
-                let status = (u32::from(memory_read)) | (u32::from(cpu_read) << 1);
                 let thread_count = if matches!(include_counters, 3 | 8) {
-                    system_counters
+                    thread_counts
                         .as_ref()
-                        .and_then(|counters| counters.get(&pid))
-                        .map(|value| value.thread_count)
-                        .or_else(|| {
-                            thread_counts
-                                .as_ref()
-                                .and_then(|counts| counts.get(&pid))
-                                .copied()
-                        })
+                        .and_then(|counts| counts.get(&pid))
+                        .copied()
                         .unwrap_or(0)
                 } else {
                     0
                 };
-                if include_counters == 8 {
-                    let policy = adaptive.expect("mode 8 requires an adaptive policy");
-                    let cpu_known = cpu_read && cpu_ticks <= i64::MAX as u64;
-                    let (name_source, previous_ticks) = history
-                        .as_deref()
-                        .expect("mode 8 requires a history handle")
-                        .adaptive_source(
-                            pid,
-                            policy.comparable_window,
-                            policy.refresh_names,
-                            policy.foreground_pid,
-                            cpu_known,
-                            cpu_ticks,
-                            creation_time,
-                        );
-                    let name_reused = matches!(
-                        name_source,
-                        crate::process_cpu_history::AdaptiveNameSource::Previous(_)
-                    );
-                    let effective_name = history
-                        .as_deref()
-                        .expect("mode 8 requires a history handle")
-                        .adaptive_name(name_source, name);
-                    let status = status | (u32::from(name_reused) << 2);
-                    if let Some(accumulator) = load_summary.as_deref_mut() {
-                        let (Ok(pid), Ok(working_set), Ok(thread_count)) = (
-                            i32::try_from(pid),
-                            i64::try_from(working_set),
-                            i32::try_from(thread_count),
-                        ) else {
-                            let _ = CloseHandle(snapshot);
-                            return -1;
-                        };
-                        if accumulator
-                            .push(crate::adaptive_process_load::AdaptiveProcessLoadRow {
-                                name: effective_name,
-                                pid,
-                                working_set,
-                                cpu_ticks,
-                                thread_count,
-                                status,
-                                previous_ticks,
-                            })
-                            .is_err()
-                        {
-                            let _ = CloseHandle(snapshot);
-                            return -1;
-                        }
-                    } else {
-                        let _ = writeln!(
-                            output,
-                            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                            effective_name,
-                            pid,
-                            working_set,
-                            cpu_ticks,
-                            thread_count,
-                            status,
-                            previous_ticks
-                        );
-                    }
-                    if let Some(history) = history.as_deref_mut() {
-                        if cpu_known {
-                            history.stage_adaptive_source(
-                                pid,
-                                name,
-                                name_source,
-                                cpu_ticks,
-                                creation_time,
-                            );
-                        } else {
-                            history.stage_unreadable();
-                        }
-                    }
-                } else if include_counters == 7 {
-                    let previous_ticks = if cpu_read {
-                        history
-                            .as_deref()
-                            .and_then(|history| history.previous_cpu_ticks(pid, name, creation_time))
-                            .unwrap_or(-1)
-                    } else {
-                        -1
-                    };
-                    let _ = writeln!(
-                        output,
-                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                        name, pid, working_set, cpu_ticks, thread_count, status, previous_ticks
-                    );
-                    if let Some(history) = history.as_deref_mut() {
-                        if cpu_read {
-                            history.stage(pid, name, cpu_ticks, creation_time);
-                        } else {
-                            history.stage_unreadable();
-                        }
-                    }
-                } else {
-                    let _ = writeln!(
-                        output,
-                        "{}\t{}\t{}\t{}\t{}\t{}",
-                        name, pid, working_set, cpu_ticks, thread_count, status
-                    );
+                if !append_process_counter_row(
+                    &mut output,
+                    include_counters,
+                    ProcessCounterRow {
+                        pid,
+                        name,
+                        working_set,
+                        cpu_ticks,
+                        thread_count,
+                        memory_read,
+                        cpu_read,
+                        creation_time,
+                    },
+                    &mut history,
+                    adaptive,
+                    load_summary.as_deref_mut(),
+                ) {
+                    let _ = CloseHandle(snapshot);
+                    return -1;
                 }
             } else if include_counters == 5 {
                 let _ = writeln!(
@@ -6079,37 +6736,14 @@ pub(crate) unsafe fn write_process_snapshot(
         }
     }
     let _ = CloseHandle(snapshot);
-    if matches!(include_counters, 7 | 8) {
-        if let Some(history) = history {
-            if !history.finish_prepare() {
-                return -1;
-            }
-        }
-    }
-    let summary;
-    let bytes = if let Some(accumulator) = load_summary {
-        if accumulator.is_empty() {
-            return -1;
-        }
-        summary = match accumulator.write_summary() {
-            Ok(bytes) => bytes,
-            Err(()) => return -1,
-        };
-        summary.as_slice()
-    } else {
-        output.as_bytes()
-    };
-    if bytes.len() > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() {
-        return -(bytes.len() as isize);
-    }
-    if capacity < bytes.len() {
-        return -(bytes.len() as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    bytes.len() as isize
+    finish_process_snapshot(
+        buffer,
+        capacity,
+        include_counters,
+        output,
+        history,
+        load_summary,
+    )
 }
 
 /// Trims working sets in one native process-table pass, excluding newline-delimited UTF-8 names.
@@ -6146,46 +6780,33 @@ pub unsafe extern "C" fn spanky_get_named_process_ids_utf8(
     if wanted.is_empty() {
         return -1;
     }
-    let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+    let mut output = String::new();
+    let mut probe = String::with_capacity(48);
+    let Some(()) = visit_system_process_information(|entry| {
+        let pid = entry.UniqueProcessId.0 as usize;
+        if pid == 0 || pid > u32::MAX as usize {
+            return;
+        }
+        let name_length = (entry.ImageName.Length / 2) as usize;
+        if name_length == 0 {
+            return;
+        }
+        // SAFETY: the query helper validated the UTF-16 buffer for this entry.
+        let units = unsafe { std::slice::from_raw_parts(entry.ImageName.Buffer.0, name_length) };
+        let full_name = String::from_utf16_lossy(units);
+        let name = full_name
+            .rsplit_once('.')
+            .map(|(stem, _)| stem)
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or(&full_name);
+        probe.clear();
+        probe.extend(name.chars().flat_map(char::to_lowercase));
+        if wanted.contains(probe.as_str()) {
+            let _ = writeln!(output, "{}\t{}", clean_field(name.to_string()), pid as u32);
+        }
+    }) else {
         return -1;
     };
-    let mut output = String::new();
-    // Every process on the machine is compared against this set, so the
-    // lowercasing runs into one recycled buffer instead of a fresh String per
-    // entry; a typical inventory has a few hundred processes and a dozen names.
-    let mut probe = String::with_capacity(48);
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
-    };
-    let mut has_entry = Process32FirstW(snapshot, &mut entry).is_ok();
-    while has_entry {
-        if entry.th32ProcessID != 0 {
-            let end = entry
-                .szExeFile
-                .iter()
-                .position(|&value| value == 0)
-                .unwrap_or(entry.szExeFile.len());
-            let full_name = String::from_utf16_lossy(&entry.szExeFile[..end]);
-            let name = full_name
-                .rsplit_once('.')
-                .map(|(stem, _)| stem)
-                .filter(|stem| !stem.is_empty())
-                .unwrap_or(&full_name);
-            probe.clear();
-            probe.extend(name.chars().flat_map(char::to_lowercase));
-            if wanted.contains(probe.as_str()) {
-                let _ = writeln!(
-                    output,
-                    "{}\t{}",
-                    clean_field(name.to_string()),
-                    entry.th32ProcessID
-                );
-            }
-        }
-        has_entry = Process32NextW(snapshot, &mut entry).is_ok();
-    }
-    let _ = CloseHandle(snapshot);
     if output.is_empty() {
         output.push('\n');
     }
@@ -6244,36 +6865,59 @@ pub unsafe extern "C" fn spanky_get_named_process_aggregate_utf8(
         return 0;
     }
 
-    // Mode 6 is mode 3 without the system-wide thread enumeration. The
-    // aggregate reports presence, working set and CPU time only, so the thread
-    // column it would have produced was parsed away by every consumer.
-    let snapshot_mode = if include_counters != 0 { 6 } else { 0 };
-    let Some(snapshot) = render_process_snapshot(snapshot_mode) else {
-        return -1;
-    };
-
     let mut aggregates: HashMap<String, (u64, u64, u64)> = HashMap::new();
-    let Ok(text) = str::from_utf8(&snapshot) else {
-        return -1;
-    };
-    for line in text.lines() {
-        let mut fields = line.split('\t');
-        let Some(name) = fields.next() else { continue };
-        let Some(_pid) = fields.next() else { continue };
-        let Some(working_set) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
-            continue;
+    if include_counters != 0 {
+        // Mode 6 is mode 3 without the system-wide thread enumeration. The
+        // aggregate reports presence, working set and CPU time only, so the thread
+        // column it would have produced was parsed away by every consumer.
+        let Some(snapshot) = render_process_snapshot(6) else {
+            return -1;
         };
-        let Some(cpu_ticks) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
-            continue;
+        let Ok(text) = str::from_utf8(&snapshot) else {
+            return -1;
         };
-        let key = name.to_ascii_lowercase();
-        if !wanted.contains(&key) {
-            continue;
+        for line in text.lines() {
+            let mut fields = line.split('\t');
+            let Some(name) = fields.next() else { continue };
+            let Some(_pid) = fields.next() else { continue };
+            let Some(working_set) = fields.next().and_then(|value| value.parse::<u64>().ok())
+            else {
+                continue;
+            };
+            let Some(cpu_ticks) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
+                continue;
+            };
+            let key = name.to_ascii_lowercase();
+            if !wanted.contains(&key) {
+                continue;
+            }
+            let entry = aggregates.entry(key).or_insert((0, 0, 0));
+            entry.0 = entry.0.saturating_add(1);
+            entry.1 = entry.1.saturating_add(working_set);
+            entry.2 = entry.2.saturating_add(cpu_ticks);
         }
-        let entry = aggregates.entry(key).or_insert((0, 0, 0));
-        entry.0 = entry.0.saturating_add(1);
-        entry.1 = entry.1.saturating_add(working_set);
-        entry.2 = entry.2.saturating_add(cpu_ticks);
+    } else {
+        let Some(()) = visit_system_process_information(|entry| {
+            let pid = entry.UniqueProcessId.0 as usize;
+            if pid == 0 || pid > u32::MAX as usize {
+                return;
+            }
+            let name_length = (entry.ImageName.Length / 2) as usize;
+            if name_length == 0 {
+                return;
+            }
+            // SAFETY: the query helper validated the UTF-16 buffer for this entry.
+            let units =
+                unsafe { std::slice::from_raw_parts(entry.ImageName.Buffer.0, name_length) };
+            let name = clean_field(String::from_utf16_lossy(process_image_stem(units)));
+            let key = name.to_ascii_lowercase();
+            if wanted.contains(&key) {
+                let entry = aggregates.entry(key).or_insert((0, 0, 0));
+                entry.0 = entry.0.saturating_add(1);
+            }
+        }) else {
+            return -1;
+        };
     }
 
     let mut output = String::new();
@@ -6335,7 +6979,201 @@ fn render_process_snapshot(mode: i32) -> Option<Vec<u8>> {
 #[derive(Clone, Copy)]
 struct SystemProcessCounters {
     working_set: u64,
+}
+
+struct SystemProcessSnapshotRow {
+    pid: u32,
+    name: String,
+    working_set: u64,
     thread_count: u32,
+    cpu_ticks: u64,
+    creation_time: u64,
+}
+
+// Reserved1 carries CreateTime/UserTime/KernelTime; the layout is validated at runtime.
+fn system_process_timing(entry: &SYSTEM_PROCESS_INFORMATION) -> Option<(u64, u64, u64)> {
+    let read = |start: usize| {
+        let bytes = entry
+            .Reserved1
+            .get(start..start.checked_add(8)?)?
+            .try_into()
+            .ok()?;
+        Some(i64::from_le_bytes(bytes))
+    };
+    let creation = read(24)?;
+    let user = read(32)?;
+    let kernel = read(40)?;
+    if creation <= 0 || user < 0 || kernel < 0 {
+        return None;
+    }
+    Some((creation as u64, user as u64, kernel as u64))
+}
+
+fn system_process_timing_is_current(snapshot: Option<(u64, u64, u64)>) -> bool {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+
+    let Some((snapshot_creation, snapshot_user, snapshot_kernel)) = snapshot else {
+        return false;
+    };
+    let (mut creation, mut exit, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    if unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    }
+    .is_err()
+    {
+        return false;
+    }
+    let ticks =
+        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    ticks(creation) == snapshot_creation
+        && ticks(user) >= snapshot_user
+        && ticks(kernel) >= snapshot_kernel
+}
+
+// Presence-only queries avoid rendering the full Toolhelp table to TSV.
+fn visit_system_process_information<F>(mut visit: F) -> Option<()>
+where
+    F: FnMut(&SYSTEM_PROCESS_INFORMATION),
+{
+    use windows::Wdk::System::SystemInformation::{
+        NtQuerySystemInformation, SystemProcessInformation,
+    };
+    use windows::Win32::Foundation::NTSTATUS;
+
+    static BUFFER_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(256 * 1024);
+    let mut bytes = BUFFER_BYTES
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .clamp(64 * 1024, 64 * 1024 * 1024);
+    loop {
+        if bytes > 64 * 1024 * 1024 {
+            return None;
+        }
+        let mut buffer = vec![
+            std::mem::MaybeUninit::<u64>::uninit();
+            bytes.div_ceil(std::mem::size_of::<u64>())
+        ];
+        let mut returned = 0u32;
+        // SAFETY: NtQuerySystemInformation initializes the returned prefix; only that prefix is read below.
+        let status = unsafe {
+            NtQuerySystemInformation(
+                SystemProcessInformation,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * std::mem::size_of::<u64>()) as u32,
+                &mut returned,
+            )
+        };
+        if status == NTSTATUS(0xC0000004u32 as i32) {
+            let required = (returned as usize).max(bytes.saturating_mul(2));
+            BUFFER_BYTES.fetch_max(required, std::sync::atomic::Ordering::Relaxed);
+            bytes = required;
+            continue;
+        }
+        if status.0 < 0 || returned as usize > buffer.len() * 8 {
+            return None;
+        }
+
+        let base = buffer.as_ptr().cast::<u8>();
+        let length = returned as usize;
+        let mut offset = 0usize;
+        loop {
+            let remaining = length.checked_sub(offset)?;
+            if remaining < std::mem::size_of::<SYSTEM_PROCESS_INFORMATION>() {
+                return None;
+            }
+            let entry = unsafe { &*base.add(offset).cast::<SYSTEM_PROCESS_INFORMATION>() };
+            let name_in_buffer = if entry.ImageName.Length == 0 {
+                true
+            } else if entry.ImageName.Buffer.is_null() {
+                false
+            } else {
+                let start = entry.ImageName.Buffer.0 as usize;
+                let end = start.checked_add(entry.ImageName.Length as usize)?;
+                let buffer_end = (base as usize).checked_add(length)?;
+                start >= base as usize && end <= buffer_end
+            };
+            if entry.ImageName.Length % 2 != 0 || !name_in_buffer {
+                return None;
+            }
+            visit(entry);
+            let next = entry.NextEntryOffset as usize;
+            if next == 0 {
+                return Some(());
+            }
+            if next < std::mem::size_of::<SYSTEM_PROCESS_INFORMATION>()
+                || next > remaining
+                || !next.is_multiple_of(8)
+            {
+                return None;
+            }
+            offset = offset.checked_add(next)?;
+        }
+    }
+}
+
+fn query_system_process_snapshot() -> Option<Vec<SystemProcessSnapshotRow>> {
+    let mut rows = Vec::new();
+    let current_pid = std::process::id();
+    let mut current_timing = None;
+    let mut valid = true;
+    visit_system_process_information(|entry| {
+        if !valid {
+            return;
+        }
+        let pid = entry.UniqueProcessId.0 as usize;
+        if pid == 0 {
+            return;
+        }
+        if pid > u32::MAX as usize {
+            valid = false;
+            return;
+        }
+        let Some(timing) = system_process_timing(entry) else {
+            valid = false;
+            return;
+        };
+        let pid = pid as u32;
+        if pid == current_pid {
+            current_timing = Some(timing);
+        }
+        let name_length = (entry.ImageName.Length / 2) as usize;
+        if name_length == 0 {
+            valid = false;
+            return;
+        }
+        // SAFETY: the query helper validated the UTF-16 buffer for this entry.
+        let units = unsafe { std::slice::from_raw_parts(entry.ImageName.Buffer.0, name_length) };
+        let name = String::from_utf16_lossy(process_image_stem(units));
+        if name.is_empty() {
+            valid = false;
+            return;
+        }
+        let (creation, user, kernel) = timing;
+        rows.push(SystemProcessSnapshotRow {
+            pid,
+            name,
+            working_set: entry.WorkingSetSize as u64,
+            thread_count: entry.NumberOfThreads,
+            cpu_ticks: user.saturating_add(kernel),
+            creation_time: creation,
+        });
+    })?;
+    if !valid || !system_process_timing_is_current(current_timing) {
+        return None;
+    }
+    Some(rows)
 }
 
 // SystemProcessInformation exposes resident working-set and thread counters in
@@ -6396,7 +7234,6 @@ fn query_system_process_counters() -> Option<std::collections::HashMap<u32, Syst
                     pid as u32,
                     SystemProcessCounters {
                         working_set: entry.WorkingSetSize as u64,
-                        thread_count: entry.NumberOfThreads,
                     },
                 );
             }
@@ -6547,6 +7384,28 @@ pub unsafe extern "C" fn spanky_get_usb_hid_device_candidates_utf8(
     bytes.len() as isize
 }
 
+/// Writes the number of USB/HID instances carrying power settings and the
+/// number with at least one enabled setting. Returns `1` for a complete
+/// snapshot, `0` for no verdict, and leaves outputs untouched on failure.
+///
+/// # Safety
+/// Both pointers must be aligned and writable for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_usb_hid_power_counts(
+    total: *mut u32,
+    enabled: *mut u32,
+) -> i32 {
+    if total.is_null() || enabled.is_null() || !total.is_aligned() || !enabled.is_aligned() {
+        return 0;
+    }
+    let Some((total_value, enabled_value)) = usb_power::counts() else {
+        return 0;
+    };
+    *total = total_value;
+    *enabled = enabled_value;
+    1
+}
+
 /// Writes disconnected USB/HID instance IDs as UTF-8, one per line.
 ///
 /// # Safety
@@ -6607,6 +7466,22 @@ pub unsafe extern "C" fn spanky_get_event_log_channels_utf8(
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
     *buffer.add(bytes.len()) = 0;
     bytes.len() as isize
+}
+
+#[doc = "# Safety\n`buffer` must be null when `capacity` is zero, or writable for `capacity` bytes."]
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_windows_update_errors_utf8(
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let result = std::panic::catch_unwind(|| unsafe {
+        event_log::read_windows_update_errors()
+            .map(|(count, message)| format!("{count}\n{message}"))
+    });
+    match result {
+        Ok(Some(text)) => unsafe { write_text(&text, buffer, capacity) },
+        _ => -1,
+    }
 }
 
 /// Clears one event-log channel, which is the whole of what
@@ -7365,6 +8240,75 @@ pub unsafe extern "C" fn spanky_read_registry_key_values_utf8(
     bytes.len() as isize
 }
 
+/// Reads the current user's AppX inventory as eight escaped TSV columns.
+///
+/// `-1` means no verdict, including cancellation or an incomplete enumeration;
+/// the caller must keep its managed reader rather than publish a partial list.
+///
+/// # Safety
+/// `cancel` must be null or point to a readable `i32`, and `buffer` must be null
+/// for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_get_installed_app_rows_utf8(
+    include_details: i32,
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(rows) = appx_inventory::read_rows(include_details != 0, cancel) else {
+        return -1;
+    };
+    emit_cim_rows(rows, buffer, capacity)
+}
+
+/// Finds one exact package identity for the current user or all users.
+///
+/// A lone dash is a confirmed absence. `-1` is no verdict and keeps the caller's
+/// managed lookup in charge, which is required before a privileged mutation.
+///
+/// # Safety
+/// `full_name` must point to readable NUL-terminated UTF-16, and `buffer` must
+/// be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_find_installed_package_utf8(
+    full_name: *const u16,
+    all_users: i32,
+    include_details: i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(full_name) = read_bounded_utf16(full_name, 32_767) else {
+        return -1;
+    };
+    let Some(row) = appx_inventory::find_package(&full_name, all_users != 0, include_details != 0)
+    else {
+        return -1;
+    };
+    emit_cim_rows(row, buffer, capacity)
+}
+
+/// Resolves a package logo path, including absolute package paths and scale variants.
+///
+/// # Safety
+/// `root` must point to a readable non-empty NUL-terminated UTF-16 string.
+/// `relative` may point to an empty NUL-terminated UTF-16 string, and `buffer`
+/// must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_resolve_installed_app_logo_utf8(
+    root: *const u16,
+    relative: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let (Some(root), Some(relative)) = (
+        read_bounded_utf16(root, 32_767),
+        bounded_utf16_or_empty(relative, 32_767),
+    ) else {
+        return -1;
+    };
+    emit_cim_rows(appx_inventory::logo_row(&root, &relative), buffer, capacity)
+}
+
 #[no_mangle]
 /// Reads one registry value through a single key open and one query.
 ///
@@ -7444,6 +8388,121 @@ pub unsafe extern "C" fn spanky_read_registry_value_utf8(
         None => return -1,
     };
     let bytes = row.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Reads selected registry values through one key open.
+///
+/// `names` is a newline-delimited list of non-empty value names. The payload
+/// starts with `present\t<count>` or `absent\t<count>`; a present key then carries
+/// one `kind\tdata` row per name in request order, and `-` proves a missing value.
+/// A missing key is a confirmed absence; `-1` is no verdict and keeps the caller's
+/// managed reader in charge. A null or too-small buffer returns the exact negative
+/// capacity, including the terminating NUL.
+///
+/// # Safety
+/// `subkey` and `names` must point to readable NUL-terminated UTF-16 strings, and
+/// `buffer` must be null for a size query or point to `capacity` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_read_registry_values_utf8(
+    hive: i32,
+    view: u32,
+    subkey: *const u16,
+    names: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    use windows::Win32::System::Registry::{
+        HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS,
+    };
+
+    let base = match hive {
+        0 => HKEY_LOCAL_MACHINE,
+        1 => HKEY_CURRENT_USER,
+        2 => HKEY_USERS,
+        3 => HKEY_CLASSES_ROOT,
+        _ => return -1,
+    };
+    let Some(path) = read_bounded_utf16(subkey, 32_767) else {
+        return -1;
+    };
+    if path.is_empty()
+        || path.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
+        || path.chars().all(|ch| ch == '.')
+    {
+        return -1;
+    }
+    let Some(list) = read_bounded_utf16(names, 32_767) else {
+        return -1;
+    };
+    let names: Vec<String> = list.split('\n').map(str::to_owned).collect();
+    if names.len() > 64
+        || names.iter().any(|name| {
+            name.is_empty()
+                || name.len() > 16_383
+                || name.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
+        })
+    {
+        return -1;
+    }
+    let Some(rows) = reg_values::read_value_rows(base, view, &path, &names) else {
+        return -1;
+    };
+    let bytes = rows.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if bytes.len() > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+/// Answers whether every registered current-user tray icon has `IsPromoted = 1`.
+///
+/// Returns `1` for all promoted, `0` for a missing root, an unopenable icon key
+/// or an unpromoted icon, and `-1` when cancellation, an unexpected registry
+/// value or an incomplete enumeration leaves the caller without a safe verdict.
+///
+/// # Safety
+/// `cancel` must be null or point to a readable `i32` for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_tray_icons_all_promoted(cancel: *const i32) -> i32 {
+    match tray_icons::all_promoted(cancel) {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+/// Přečte existující audio endpointy FxProperties jako TSV s označením rootu;
+/// `-1` znamená, že není spolehlivý verdikt.
+///
+/// # Safety
+/// `cancel` musí být null nebo ukazovat na čitelné `i32`; `buffer` musí být null
+/// pro dotaz na velikost nebo ukazovat na `capacity` zapisovatelných bajtů po celou dobu volání.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_audio_endpoint_ids_utf8(
+    cancel: *const i32,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(rows) = audio_endpoints::endpoint_ids(cancel) else {
+        return -1;
+    };
+    let bytes = rows.as_bytes();
     let required = bytes.len().saturating_add(1);
     if bytes.len() > isize::MAX as usize {
         return -1;
@@ -8124,6 +9183,21 @@ pub unsafe extern "C" fn spanky_ai_service_is_critical(name: *const u16) -> i32 
         return -1;
     };
     verdict(critical_service::service_is_critical(&name))
+}
+
+/// Validates an extracted archive tree without following reparse points.
+///
+/// # Safety
+/// `root` must point to a readable NUL-terminated UTF-16 path.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_validate_extracted_archive_tree(root: *const u16) -> i32 {
+    let Some(path) = rooted_extended_path(root) else {
+        return -1;
+    };
+    match std::panic::catch_unwind(|| archive_tree::validate(&path)) {
+        Ok(Some(verdict)) => verdict,
+        _ => -1,
+    }
 }
 
 /// Answers whether every segment of an already normalised archive member is a

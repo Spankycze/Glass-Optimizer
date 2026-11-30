@@ -41,16 +41,20 @@ public static partial class PowerShellCenterService
     private static PowerShellCenterStatus? _statusCache;
     private static DateTime _statusCacheAtUtc;
     private static int _statusProcessLoads;
+    private static int _statusInProcessLoads;
     private static int _statusNativeLoads;
     internal static int StatusNativeLoadsForDiagnostics => Volatile.Read(ref _statusNativeLoads);
+    internal static int StatusInProcessLoadsForDiagnostics => Volatile.Read(ref _statusInProcessLoads);
     private static int _historyCleanupRunning;
     private static readonly SemaphoreSlim ModulesRefreshGate = new(1, 1);
     private static IReadOnlyList<PowerShellModuleStatus>? _modulesCache;
     private static DateTime _modulesCacheAtUtc;
     private static int _cacheGeneration;
     private static int _modulesProcessLoads;
+    private static int _modulesInProcessLoads;
     private static int _modulesNativeLoads;
     internal static int ModulesProcessLoadsForDiagnostics => Volatile.Read(ref _modulesProcessLoads);
+    internal static int ModulesInProcessLoadsForDiagnostics => Volatile.Read(ref _modulesInProcessLoads);
     internal static int ModulesNativeLoadsForDiagnostics => Volatile.Read(ref _modulesNativeLoads);
     internal static int StatusProcessLoadsForDiagnostics => Volatile.Read(ref _statusProcessLoads);
 
@@ -87,9 +91,44 @@ public static partial class PowerShellCenterService
     private const string MarkerEnd = "# <<< Spankyho Optimizer PowerShell Center <<<";
 
     private static string PwshPath =>
-        File.Exists(@"C:\Program Files\PowerShell\7\pwsh.exe")
-            ? @"C:\Program Files\PowerShell\7\pwsh.exe"
-            : "pwsh.exe";
+        ResolvePowerShell7Root() is string root ? Path.Combine(root, "pwsh.exe") : "pwsh.exe";
+
+    private static string? ResolvePowerShell7Root()
+    {
+        string installedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "PowerShell", "7");
+        if (File.Exists(Path.Combine(installedRoot, "pwsh.exe"))) return installedRoot;
+        string? parser = PowerShellSyntaxService.ResolveParserAssembly();
+        if (parser is null) return null;
+        string parserRoot = Path.GetDirectoryName(parser)!;
+        return File.Exists(Path.Combine(parserRoot, "pwsh.exe")) ? parserRoot : null;
+    }
+
+    private static string[] GetConfiguredPowerShellModulePaths()
+    {
+        string? rawPaths = Environment.GetEnvironmentVariable("PSModulePath");
+        string[] configuredPaths = string.IsNullOrWhiteSpace(rawPaths)
+            ? []
+            : rawPaths.Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return configuredPaths
+            .Select(path => Environment.ExpandEnvironmentVariables(path).Trim().Trim('"'))
+            .Where(path => path.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string[]? GetPowerShell7ModulePaths()
+    {
+        string? installRoot = ResolvePowerShell7Root();
+        if (installRoot is null) return null;
+
+        string userRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PowerShell", "Modules");
+        return GetConfiguredPowerShellModulePaths()
+            .Concat([Path.Combine(installRoot, "Modules"), userRoot])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     public static string PowerShell7ProfilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -183,39 +222,31 @@ public static partial class PowerShellCenterService
 
     private static async Task<PowerShellCenterStatus?> TryGetNativeStatusAsync(CancellationToken token)
     {
-        // Only use the native fast path for a normal PS7 installation. Custom
-        // startup module paths and arbitrary script commands still use pwsh.
-        string exe = @"C:\Program Files\PowerShell\7\pwsh.exe";
-        if (!File.Exists(exe)) return null;
-        string? rawPaths = Environment.GetEnvironmentVariable("PSModulePath");
-        if (string.IsNullOrWhiteSpace(rawPaths)) return null;
-        string[] paths = rawPaths.Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (paths.Length == 0) return null;
+        // Native discovery covers the installed PS7 module roots; arbitrary
+        // script commands still use pwsh.
+        string? installRoot = ResolvePowerShell7Root();
+        if (installRoot is null) return null;
+        string exe = Path.Combine(installRoot, "pwsh.exe");
+        string[]? paths = GetPowerShell7ModulePaths();
+        if (paths == null || paths.Length == 0) return null;
         string[] names = ["PSReadLine", "Microsoft.PowerShell.PSResourceGet", "PSScriptAnalyzer",
             "Microsoft.WinGet.Client", "Terminal-Icons"];
-        string[] versions = new string[names.Length];
-        // Normalize and deduplicate module roots before enumerating them.
-        paths = paths.Select(Environment.ExpandEnvironmentVariables)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        for (int i = 0; i < names.Length; i++)
-        {
-            (bool resolved, string version) = await TryReadModuleVersionAsync(names[i], paths, token).ConfigureAwait(false);
-            if (!resolved) return null;
-            versions[i] = version;
-        }
+        string[]? versions = await TryReadModuleVersionsAsync(names, paths, token).ConfigureAwait(false);
+        if (versions == null) return null;
         // Oh My Posh version may differ from file product version or PATH shim.
-        // Keep the external discovery path when that executable is present.
+        // A failed version command is Missing in the external script too, so it
+        // must not trigger a second pwsh launch just to repeat the same probe.
         string[] pathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        string? omp = pathDirectories.Concat(paths).Select(Environment.ExpandEnvironmentVariables)
+        string? omp = pathDirectories.Concat(GetConfiguredPowerShellModulePaths()).Select(Environment.ExpandEnvironmentVariables)
             .Distinct(StringComparer.OrdinalIgnoreCase).Select(x => Path.Combine(x, "oh-my-posh.exe"))
             .FirstOrDefault(File.Exists);
         string ompVersion = "Missing";
         if (omp != null)
         {
             var result = await ProcessRunner.RunAsync(omp, "version", TimeSpan.FromSeconds(8), token).ConfigureAwait(false);
-            if (!result.Success) return null;
-            ompVersion = result.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "Missing";
+            if (result.Success)
+                ompVersion = result.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "Missing";
         }
         // The native read takes the product version out of the resource in one
         // call; anything it cannot answer for falls back to the managed reader.
@@ -225,6 +256,32 @@ public static partial class PowerShellCenterService
         if (string.IsNullOrWhiteSpace(versionString)) return null;
         return new PowerShellCenterStatus(versionString, versions[0], versions[1], versions[2],
             versions[3], versions[4], ompVersion);
+    }
+
+    private static async Task<string[]?> TryReadModuleVersionsAsync(
+        string[] names, string[] paths, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var native = RustNativeCore.TryReadPowerShellModuleVersions(names, paths, token);
+        if (native != null)
+        {
+            var nativeVersions = new string[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (!native.TryGetValue(names[i], out string? version)) return null;
+                nativeVersions[i] = version;
+            }
+            return nativeVersions;
+        }
+
+        var versions = new string[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            (bool resolved, string version) = await TryReadModuleVersionAsync(names[i], paths, token).ConfigureAwait(false);
+            if (!resolved) return null;
+            versions[i] = version;
+        }
+        return versions;
     }
 
     private static async Task<(bool Resolved, string Version)> TryReadModuleVersionAsync(
@@ -271,7 +328,6 @@ public static partial class PowerShellCenterService
             LogService.Info("performance", "POWERSHELL_CENTER_STATUS source=native pwshStarts=0 ms=" + elapsed.ElapsedMilliseconds);
             return native;
         }
-        Interlocked.Increment(ref _statusProcessLoads);
         const string script = """
 $ErrorActionPreference='SilentlyContinue'
 function Ver([string]$Name) {
@@ -294,14 +350,25 @@ if($c){
   $omp
 ) -join '|'
 """;
-        // Starting pwsh can do synchronous process/discovery work before the async
-        // pipeline yields. Keep that cold path away from the UI thread.
-        string text = await Task.Run(
-            () => RunPwshTextAsync(script, TimeSpan.FromSeconds(20), token),
-            token).ConfigureAwait(false);
+        string? text = await TryRunScriptInProcessAsync(
+            script, TimeSpan.FromSeconds(20), "Stav PowerShell Centeru překročil časový limit.", token).ConfigureAwait(false);
+        if (text is null)
+        {
+            Interlocked.Increment(ref _statusProcessLoads);
+            // Starting pwsh can do synchronous process/discovery work before the async
+            // pipeline yields. Keep that cold path away from the UI thread.
+            text = await Task.Run(
+                () => RunPwshTextAsync(script, TimeSpan.FromSeconds(20), token),
+                token).ConfigureAwait(false);
+            LogService.Info("performance", "POWERSHELL_CENTER_STATUS source=pwsh pwshStarts=1 ms=" + elapsed.ElapsedMilliseconds);
+        }
+        else
+        {
+            Interlocked.Increment(ref _statusInProcessLoads);
+            LogService.Info("performance", "POWERSHELL_CENTER_STATUS source=inprocess pwshStarts=0 ms=" + elapsed.ElapsedMilliseconds);
+        }
         string[] p = text.Split('|');
         string At(int i) => i < p.Length && !string.IsNullOrWhiteSpace(p[i]) ? p[i].Trim() : "Missing";
-        LogService.Info("performance", "POWERSHELL_CENTER_STATUS source=pwsh pwshStarts=1 ms=" + elapsed.ElapsedMilliseconds);
         return new PowerShellCenterStatus(At(0), At(1), At(2), At(3), At(4), At(5), At(6));
     }
 
@@ -466,21 +533,135 @@ if($c){
 
     public static async Task<string> EnsurePSResourceGetAsync(CancellationToken token = default)
     {
+        string? readyVersion = await Task.Run(
+            () => TryGetReadyPSResourceGetVersionAsync(token), token).ConfigureAwait(false);
+        if (readyVersion is not null)
+        {
+            InvalidateStatusCache();
+            return "PSResourceGet " + readyVersion;
+        }
+
+        string? installedVersion = await TryGetInstalledPSResourceGetVersionInProcessAsync(token).ConfigureAwait(false);
+        if (installedVersion is not null)
+        {
+            InvalidateStatusCache();
+            return installedVersion;
+        }
+
         const string script = """
 $ErrorActionPreference='Stop'
 if(Get-Command Install-PSResource -ErrorAction SilentlyContinue){
   $m=Get-Module -ListAvailable Microsoft.PowerShell.PSResourceGet | Sort-Object Version -Descending | Select-Object -First 1
-  "PSResourceGet $($m.Version)"
-  exit 0
+  if($m -and $m.Version){
+    "PSResourceGet $($m.Version)"
+    exit 0
+  }
 }
 if(-not (Get-Command Install-Module -ErrorAction SilentlyContinue)){ throw 'PowerShellGet/Install-Module není dostupný.' }
 Install-Module Microsoft.PowerShell.PSResourceGet -Scope CurrentUser -Force -AllowClobber -Repository PSGallery
 Import-Module Microsoft.PowerShell.PSResourceGet -Force
 $m=Get-Module Microsoft.PowerShell.PSResourceGet
+if(-not $m -or -not $m.Version){ throw 'PSResourceGet nehlásil verzi po instalaci.' }
 "PSResourceGet $($m.Version)"
 """;
         string result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
         InvalidateStatusCache();
         return result;
+    }
+
+    private static async Task<string?> TryGetInstalledPSResourceGetVersionInProcessAsync(CancellationToken token)
+    {
+        const string script = """
+$ErrorActionPreference='Stop'
+if(Get-Command Install-PSResource -ErrorAction SilentlyContinue){
+  $m=Get-Module -ListAvailable Microsoft.PowerShell.PSResourceGet | Sort-Object Version -Descending | Select-Object -First 1
+  if($m -and $m.Version){
+    "PSResourceGet $($m.Version)"
+  } else {
+    'SPANKY_PSRESOURCE_MISSING'
+  }
+} else {
+  'SPANKY_PSRESOURCE_MISSING'
+}
+""";
+        string? text = await TryRunScriptInProcessAsync(
+            script, TimeSpan.FromSeconds(20), "Kontrola PSResourceGet překročila časový limit.", token).ConfigureAwait(false);
+        if (text is null || string.Equals(text.Trim(), "SPANKY_PSRESOURCE_MISSING", StringComparison.Ordinal))
+            return null;
+        return text;
+    }
+
+    private static async Task<string?> TryGetReadyPSResourceGetVersionAsync(CancellationToken token)
+    {
+        const string moduleName = "Microsoft.PowerShell.PSResourceGet";
+        string[]? paths = GetPowerShell7ModulePaths();
+        if (paths is null || paths.Length == 0) return null;
+        string[]? versions = await TryReadModuleVersionsAsync([moduleName], paths, token).ConfigureAwait(false);
+        if (versions is null || versions[0] == "Missing" ||
+            !Version.TryParse(versions[0], out Version? expectedVersion)) return null;
+
+        try
+        {
+            foreach (string root in paths)
+            {
+                token.ThrowIfCancellationRequested();
+                string moduleDirectory = Path.Combine(root, moduleName);
+                if (!Directory.Exists(moduleDirectory)) continue;
+                foreach (string child in Directory.EnumerateDirectories(moduleDirectory))
+                {
+                    token.ThrowIfCancellationRequested();
+                    string manifest = Path.Combine(child, moduleName + ".psd1");
+                    if (!Version.TryParse(Path.GetFileName(child), out Version? directoryVersion) ||
+                        directoryVersion != expectedVersion || !File.Exists(manifest)) continue;
+                    return await ModuleManifestExportsCommandAsync(manifest, "Install-PSResource", token)
+                        .ConfigureAwait(false) ? expectedVersion.ToString() : null;
+                }
+
+                string unversioned = Path.Combine(moduleDirectory, moduleName + ".psd1");
+                if (!File.Exists(unversioned) ||
+                    !Version.TryParse(ReadDeclaredModuleVersion(unversioned), out Version? declaredVersion) ||
+                    declaredVersion != expectedVersion) continue;
+                return await ModuleManifestExportsCommandAsync(unversioned, "Install-PSResource", token)
+                    .ConfigureAwait(false) ? expectedVersion.ToString() : null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        return null;
+    }
+
+    private static async Task<bool> ModuleManifestExportsCommandAsync(
+        string manifestPath, string commandName, CancellationToken token)
+    {
+        string data = await File.ReadAllTextAsync(manifestPath, token).ConfigureAwait(false);
+        data = System.Text.RegularExpressions.Regex.Replace(data, @"(?ms)@'\r?\n.*?^\s*'@", string.Empty);
+        data = System.Text.RegularExpressions.Regex.Replace(data, @"(?ms)@""\r?\n.*?^\s*""@", string.Empty);
+        string previous;
+        do
+        {
+            previous = data;
+            data = System.Text.RegularExpressions.Regex.Replace(data, @"(?s)<#.*?#>", string.Empty);
+        } while (!string.Equals(data, previous, StringComparison.Ordinal));
+
+        if (data.Contains("<#", StringComparison.Ordinal) ||
+            data.Contains("@'", StringComparison.Ordinal) ||
+            data.Contains("@\"", StringComparison.Ordinal))
+            return false;
+
+        var exports = System.Text.RegularExpressions.Regex.Matches(data,
+            @"(?ims)^\s*(?:CmdletsToExport|FunctionsToExport)\s*=\s*(?<value>@\([^)]*\)|'[^']*'|""[^""]*"")");
+        foreach (System.Text.RegularExpressions.Match export in exports)
+        {
+            string value = export.Groups["value"].Value;
+            if (System.Text.RegularExpressions.Regex.IsMatch(value,
+                    @"(?i)(?:^|[\s,(])['""]" + System.Text.RegularExpressions.Regex.Escape(commandName) +
+                    @"['""](?:$|[\s,)])") ||
+                System.Text.RegularExpressions.Regex.IsMatch(value,
+                    @"(?i)(?:^|[\s,(])['""]\*['""](?:$|[\s,)])"))
+                return true;
+        }
+        return false;
     }
 }

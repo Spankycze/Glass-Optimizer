@@ -166,13 +166,13 @@ public static class WindowsFeatureStateService
     private static Task<Dictionary<string, bool>> ReadClientSnapshotNativeAsync() => Task.Run(() =>
     {
         var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        // NativeCore reads Win32_OptionalFeature through the same CIM namespace;
-        // a null result means the read was unavailable, so every feature keeps
-        // its existing DISM fallback instead of being reported as disabled.
+        // NativeCore reads Win32_OptionalFeature through the same CIM namespace and
+        // falls back to DISM API when WMI is unavailable; a null result means both
+        // reads failed, so every feature keeps its existing process fallback.
         var rows = RustNativeCore.TryGetOptionalFeatureStates();
         if (rows is null)
         {
-            LogService.Error("features", "Win32_OptionalFeature native snapshot unavailable; DISM fallback will be used.");
+            LogService.Error("features", "Native optional-feature snapshot unavailable; process fallback will be used.");
             return map;
         }
         foreach (var (name, installState) in rows)
@@ -240,9 +240,7 @@ public static class WindowsFeatureStateService
                     string output = item.result.StdOut ?? string.Empty;
                     bool enabled = output.IndexOf("State : Enabled", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                    output.IndexOf("State : Enable Pending", StringComparison.OrdinalIgnoreCase) >= 0;
-                    bool disabled = output.IndexOf("State : Disabled", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    output.IndexOf("State : Disable Pending", StringComparison.OrdinalIgnoreCase) >= 0;
-                    map[item.name] = enabled || !disabled ? enabled : false;
+                    map[item.name] = enabled;
                 }
             }
 

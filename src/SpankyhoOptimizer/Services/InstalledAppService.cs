@@ -401,7 +401,6 @@ public static class InstalledAppService
     private static IReadOnlyList<InstalledAppInfo> Scan(CancellationToken token, bool includeLogos, int generation)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var pm = new PackageManager();
         var result = new List<InstalledAppInfo>();
         Dictionary<string, string?>? persistentLogos = null;
         if (includeLogos)
@@ -422,20 +421,32 @@ public static class InstalledAppService
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : null;
 
-        // Display and publisher strings resolve through each package's own appx
-        // resource map (~2 ms per package) and are independent of one another, so
-        // those reads run in parallel. Everything that mutates shared state stays
-        // serial and in enumeration order, which GroupBy(...).First() depends on.
-        var packages = pm.FindPackagesForUser(string.Empty).ToList();
-        PackageMetadata[] metadata = ReadMetadata(packages, token);
+        // NativeCore owns the complete enumeration and metadata read. A failed
+        // or older native path leaves the existing managed reader in charge.
+        RustNativeCore.InstalledAppRow[] nativeRows;
+        List<Package>? packages = null;
+        PackageMetadata[] metadata;
+        if (RustNativeCore.TryGetInstalledAppRows(includeLogos, token, out nativeRows))
+        {
+            metadata = nativeRows.Select(static row => new PackageMetadata(
+                false, row.Name, row.FullName, row.FamilyName, row.DisplayName,
+                row.PublisherDisplayName, row.PublisherId, null)).ToArray();
+        }
+        else
+        {
+            token.ThrowIfCancellationRequested();
+            var pm = new PackageManager();
+            packages = pm.FindPackagesForUser(string.Empty).ToList();
+            metadata = ReadMetadata(packages, token);
+        }
         LogoPlan logos = includeLogos
-            ? PlanLogos(packages, metadata, persistentLogos!, token)
+            ? PlanLogos(packages, nativeRows, metadata, persistentLogos!, token)
             : default;
         int logoCacheHits = logos.Hits;
         int logoRebaseHits = logos.Rebases;
         int logoCacheMisses = logos.Misses;
 
-        for (int index = 0; index < packages.Count; index++)
+        for (int index = 0; index < metadata.Length; index++)
         {
             token.ThrowIfCancellationRequested();
             PackageMetadata info = metadata[index];
@@ -543,16 +554,17 @@ public static class InstalledAppService
     // manifest and directory reads of the remaining packages run in parallel, and
     // their results are published back serially in enumeration order.
     private static LogoPlan PlanLogos(
-        List<Package> packages,
+        List<Package>? packages,
+        RustNativeCore.InstalledAppRow[] nativeRows,
         PackageMetadata[] metadata,
         Dictionary<string, string?> persistentLogos,
         CancellationToken token)
     {
-        var paths = new string?[packages.Count];
+        var paths = new string?[metadata.Length];
         var pending = new List<int>();
         int hits = 0;
 
-        for (int index = 0; index < packages.Count; index++)
+        for (int index = 0; index < metadata.Length; index++)
         {
             PackageMetadata info = metadata[index];
             if (info.Skipped || info.Failure is not null) continue;
@@ -585,19 +597,28 @@ public static class InstalledAppService
             slot =>
             {
                 int index = pending[slot];
-                Package package = packages[index];
                 PackageMetadata info = metadata[index];
-                // Once per package: both the rebase and the manifest fallback
-                // need the very same root, and re-reading the projection
-                // marshals a new StorageFolder every time.
-                string? root = TryInstalledRoot(package, info.FullName);
+                string? root;
+                string? logoRelative;
+                if (packages is null)
+                {
+                    RustNativeCore.InstalledAppRow row = nativeRows[index];
+                    root = row.InstalledRoot;
+                    logoRelative = row.LogoRelativePath;
+                }
+                else
+                {
+                    Package package = packages[index];
+                    root = TryInstalledRoot(package, info.FullName);
+                    logoRelative = TryPackageLogoRelativePath(package);
+                }
                 if (root is not null &&
                     TryRebasePersistedLogo(info.Name, info.FullName, root, persistentLogos, out var rebasedPath))
                 {
                     resolved[slot] = (rebasedPath, true);
                     return;
                 }
-                resolved[slot] = (ResolveLogo(root, package), false);
+                resolved[slot] = (ResolveLogo(root, logoRelative), false);
             });
 
         int rebases = 0;
@@ -632,6 +653,11 @@ public static class InstalledAppService
     private static string? TryInstalledLocation(Package package)
     {
         try { return package.InstalledLocation.Path; } catch { return null; }
+    }
+
+    private static string? TryPackageLogoRelativePath(Package package)
+    {
+        try { return package.Logo?.LocalPath?.TrimStart('/', '\\'); } catch { return null; }
     }
 
     private static string? TryRepositoryRoot(string fullName)
@@ -742,9 +768,10 @@ public static class InstalledAppService
             token.ThrowIfCancellationRequested();
             try
             {
-                var pm = new PackageManager();
-                var package = pm.FindPackageForUser(string.Empty, packageFullName);
-                string? resolved = package == null ? null : ResolveLogo(package, packageFullName);
+                var package = FindRegisteredPackage(packageFullName, allUsers: false, includeDetails: true);
+                string? resolved = package is not { } actualPackage
+                    ? null
+                    : ResolveLogo(actualPackage.InstalledRoot, actualPackage.LogoRelativePath);
                 LogoPathCache.Set(packageFullName, resolved);
                 StorePersistedLogoPath(packageFullName, resolved);
                 return resolved;
@@ -799,18 +826,29 @@ public static class InstalledAppService
     // package is not registered any more, and 80 version-bumped names that
     // never existed): zero verdict differences against the full enumeration,
     // 232 us per lookup against 32,6 ms for the machine-wide enumeration.
-    internal static Package? FindRegisteredPackage(string packageFullName, bool allUsers)
+    internal static RustNativeCore.InstalledPackageRow? FindRegisteredPackage(
+        string packageFullName, bool allUsers, bool includeDetails = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(packageFullName);
+        if (RustNativeCore.TryFindInstalledPackage(
+                packageFullName, allUsers, includeDetails, out var nativePackage))
+            return nativePackage;
+
         var pm = new PackageManager();
         try
         {
-            return allUsers
+            Package? package = allUsers
                 ? pm.FindPackage(packageFullName)
                 : pm.FindPackageForUser(string.Empty, packageFullName);
+            if (package is null) return null;
+            string name = package.Id.Name;
+            bool framework = package.IsFramework;
+            bool resource = !framework && package.IsResourcePackage;
+            string? root = includeDetails ? TryInstalledRoot(package, packageFullName) : null;
+            string? logo = includeDetails ? TryPackageLogoRelativePath(package) : null;
+            return new RustNativeCore.InstalledPackageRow(name, framework, resource, root, logo);
         }
-        catch (Exception ex)
-            when (ex is ArgumentException or System.Runtime.InteropServices.COMException)
+        catch (ArgumentException)
         {
             // The deployment API rejects a malformed identity instead of
             // returning no match, which is the verdict the caller expects.
@@ -864,35 +902,62 @@ public static class InstalledAppService
         lock (CacheLock) return (_summaryCache?.Length ?? 0, _detailCache?.Count ?? 0, LogoPathCache.Count);
     }
 
-    private static string? ResolveLogo(Package p, string fullName) =>
-        ResolveLogo(TryInstalledRoot(p, fullName), p);
-
-    private static string? ResolveLogo(string? root, Package p)
+    private static string? ResolveLogo(string? root, string? relative)
     {
+        if (RustNativeCore.TryResolveInstalledAppLogo(root, relative, out string? nativePath))
+            return nativePath;
         try
         {
             if (string.IsNullOrWhiteSpace(root)) return null;
-            string rel = p.Logo?.LocalPath?.TrimStart('/', '\\') ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(rel)) return null;
+            if (!string.IsNullOrWhiteSpace(relative))
+            {
+                string rel = Uri.UnescapeDataString(relative).Replace('/', Path.DirectorySeparatorChar);
+                string candidate = Path.Combine(root, rel);
+                if (File.Exists(candidate)) return candidate;
 
-            rel = Uri.UnescapeDataString(rel).Replace('/', Path.DirectorySeparatorChar);
-            string candidate = Path.Combine(root, rel);
-            if (File.Exists(candidate)) return candidate;
-
-            string? directory = Path.GetDirectoryName(candidate);
-            string extension = Path.GetExtension(candidate);
-            string stem = Path.GetFileNameWithoutExtension(candidate);
-            if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(stem) || !Directory.Exists(directory))
-                return null;
-
-            return Directory.EnumerateFiles(directory, stem + "*" + extension, SearchOption.TopDirectoryOnly)
-                .Select(path => new { Path = path, Score = LogoVariantScore(path) })
-                .OrderByDescending(x => x.Score)
-                .ThenBy(x => x.Path.Length)
-                .Select(x => x.Path)
-                .FirstOrDefault();
+                string? directory = Path.GetDirectoryName(candidate);
+                string extension = Path.GetExtension(candidate);
+                string stem = Path.GetFileNameWithoutExtension(candidate);
+                if (!string.IsNullOrWhiteSpace(directory) &&
+                    !string.IsNullOrWhiteSpace(stem) && Directory.Exists(directory))
+                {
+                    string? resolved = Directory.EnumerateFiles(directory, stem + "*" + extension, SearchOption.TopDirectoryOnly)
+                        .Select(path => new { Path = path, Score = LogoVariantScore(path) })
+                        .OrderByDescending(x => x.Score)
+                        .ThenBy(x => x.Path.Length)
+                        .Select(x => x.Path)
+                        .FirstOrDefault();
+                    if (resolved is not null) return resolved;
+                }
+            }
+            return TryConventionalLogoPath(root);
         }
-        catch { return null; }
+        catch { return TryConventionalLogoPath(root); }
+    }
+
+    private static string? TryConventionalLogoPath(string root)
+    {
+        string[] candidates =
+        {
+            "assets\\icon.png",
+            "assets\\Square44x44Logo.targetsize-48_altform-unplated.png",
+            "assets\\Square44x44Logo.targetsize-44_altform-unplated.png",
+            "assets\\Square150x150Logo.scale-200.png",
+            "assets\\StoreLogo.scale-200.png",
+            "assets\\StoreLogo.png",
+            "assets\\Square44x44Logo.png",
+            "assets\\Square150x150Logo.png"
+        };
+        foreach (string relative in candidates)
+        {
+            try
+            {
+                string path = Path.Combine(root, relative);
+                if (File.Exists(path)) return path;
+            }
+            catch { }
+        }
+        return null;
     }
 
     private static int LogoVariantScore(string path)

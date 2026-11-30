@@ -256,6 +256,14 @@ public static partial class NativeSystemProbeService
 
     private static (int Count, string LastError) ReadWindowsUpdateErrors()
     {
+        var native = RustNativeCore.TryGetWindowsUpdateErrors();
+        if (native.HasValue)
+            return (native.Value.Count, native.Value.LastError);
+        return ReadWindowsUpdateErrorsManaged();
+    }
+
+    private static (int Count, string LastError) ReadWindowsUpdateErrorsManaged()
+    {
         int count = 0; string last = string.Empty;
         try
         {

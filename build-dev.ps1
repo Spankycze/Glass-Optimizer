@@ -1,6 +1,7 @@
 param([switch]$Rebuild,[switch]$Run,[switch]$ForceRestore,[switch]$ForceBuild)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'dev-perf-env.ps1')
 . (Join-Path $root 'build-state.ps1')
 
 $nativeFresh=Test-SpankyNativeFresh

@@ -33,6 +33,8 @@ internal static class WinUtilServicePolicy
         return Load(BundledPath);
     }
 
+    internal static ServiceChangeRequest[] ReadFile(string path) => Load(path).Services;
+
     private static WinUtilPolicyDocument Load(string path)
     {
         if (!File.Exists(path) || new FileInfo(path).Length > 32768)

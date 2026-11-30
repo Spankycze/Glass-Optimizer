@@ -21,12 +21,12 @@ resizing) without moving it; smoke HWND parked at (-32000,-32000) is marked.
 Optional -IncludeUiThreadCpu measures Win32 GUI thread CPU separately from
 whole-process CPU, as percent of ONE logical core. Both switches require
 -IncludeWindowResponse. No mouse/resize automation is performed.
-Reports are JSON in V:\SpankyDevCache\OptimizerRuntimeBenchmark.
+Reports are JSON in the configured output directory on C:.
 #>
 param(
     [ValidateRange(2,300)][int]$Samples = 12,
     [ValidateRange(200,10000)][int]$IntervalMs = 1000,
-    [string]$OutputDirectory = 'V:\SpankyDevCache\OptimizerRuntimeBenchmark',
+    [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'SpankyDevCache\migrated-v\OptimizerRuntimeBenchmark'),
     [ValidateRange(0,2147483647)][int]$ProcessId = 0,
     [switch]$IncludeWindowResponse,
     [ValidateRange(100,1000)][int]$WindowMessageTimeoutMs = 250,

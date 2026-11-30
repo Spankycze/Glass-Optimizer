@@ -8,8 +8,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CLASSES_ROOT, KEY_READ,
-    REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CLASSES_ROOT,
+    HKEY_CURRENT_USER, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
 };
 
 use crate::reg_values::cell;
@@ -20,6 +20,12 @@ const ROOTS: [&str; 4] = [
     r"Directory\Background\shellex\ContextMenuHandlers",
     r"Folder\shellex\ContextMenuHandlers",
 ];
+const CONTEXT_ROOTS: [&str; 3] = [
+    r"*\shellex\ContextMenuHandlers",
+    r"Directory\shellex\ContextMenuHandlers",
+    r"Directory\Background\shellex\ContextMenuHandlers",
+];
+const BLOCKED_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked";
 const INITIAL_NAME_UNITS: usize = 256;
 const MAX_NAME_UNITS: usize = 16_384;
 const INITIAL_VALUE_BYTES: usize = 1_024;
@@ -149,6 +155,135 @@ fn server_path(clsid: &str, scratch: &mut Vec<u8>) -> Result<Option<String>, ()>
         Err(code) if code == ERROR_FILE_NOT_FOUND.0 || code == ERROR_PATH_NOT_FOUND.0 => Ok(None),
         Err(_) => Err(()),
     }
+}
+
+fn blocked_value_exists(key: &Key, name: &str, scratch: &mut Vec<u8>) -> Result<bool, ()> {
+    if scratch.is_empty() {
+        scratch.resize(INITIAL_VALUE_BYTES, 0);
+    }
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut bytes = scratch.len() as u32;
+    // SAFETY: název je ukončený nulou a scratch zůstává zapisovatelná po celé dotazu.
+    let status = unsafe {
+        RegQueryValueExW(
+            key.0,
+            PCWSTR(wide.as_ptr()),
+            None,
+            Some(&mut kind),
+            Some(scratch.as_mut_ptr()),
+            Some(&mut bytes),
+        )
+    };
+    match status {
+        ERROR_FILE_NOT_FOUND => Ok(false),
+        ERROR_SUCCESS | ERROR_MORE_DATA => {
+            // RegistryKey.GetValue vrací null pro REG_NONE a REG_LINK.
+            Ok(kind.0 != 0 && kind.0 != 6)
+        }
+        _ => Err(()),
+    }
+}
+
+pub(crate) fn read_context_menu_rows() -> Option<String> {
+    let blocked_path: Vec<u16> = BLOCKED_PATH
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let blocked = match open_key(HKEY_CURRENT_USER, PCWSTR(blocked_path.as_ptr())) {
+        Ok(key) => Some(key),
+        Err(code) if code == ERROR_FILE_NOT_FOUND.0 || code == ERROR_PATH_NOT_FOUND.0 => None,
+        Err(_) => return None,
+    };
+    let mut names = vec![0u16; INITIAL_NAME_UNITS];
+    let mut scratch = Vec::new();
+    let mut output = String::with_capacity(4 * 1024);
+    let mut handlers = 0usize;
+    for (root_code, root) in CONTEXT_ROOTS.iter().enumerate() {
+        let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+        let key = match open_key(HKEY_CLASSES_ROOT, PCWSTR(wide.as_ptr())) {
+            Ok(key) => key,
+            Err(code) if code == ERROR_FILE_NOT_FOUND.0 || code == ERROR_PATH_NOT_FOUND.0 => {
+                continue;
+            }
+            Err(_) => return None,
+        };
+        let mut index = 0u32;
+        let mut keys = 0usize;
+        loop {
+            let mut units = names.len() as u32;
+            // SAFETY: klíč je otevřený a names má `units` zapisovatelných jednotek.
+            let status = unsafe {
+                RegEnumKeyExW(
+                    key.0,
+                    index,
+                    Some(PWSTR(names.as_mut_ptr())),
+                    &mut units,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            match status {
+                ERROR_NO_MORE_ITEMS => break,
+                ERROR_MORE_DATA => {
+                    let needed = units as usize + 1;
+                    if needed <= names.len() || needed > MAX_NAME_UNITS {
+                        return None;
+                    }
+                    names.resize(needed, 0);
+                    continue;
+                }
+                ERROR_SUCCESS => {}
+                _ => return None,
+            }
+            let written = units as usize;
+            if written == 0 || written >= names.len() || names[written] != 0 {
+                return None;
+            }
+            keys += 1;
+            if keys > MAX_KEYS_PER_ROOT {
+                return None;
+            }
+            let name = String::from_utf16(&names[..written]).ok()?;
+            let clsid = match open_key(key.0, PCWSTR(names.as_ptr())) {
+                Ok(handler) => match read_default_text(&handler, &mut scratch) {
+                    Ok(Some(value)) => value,
+                    Ok(None) => name.clone(),
+                    Err(()) => return None,
+                },
+                Err(code) if code == ERROR_FILE_NOT_FOUND.0 => name.clone(),
+                Err(_) => return None,
+            };
+            let clsid = clsid.trim();
+            if !clsid.starts_with('{') {
+                index += 1;
+                continue;
+            }
+            let enabled = match &blocked {
+                Some(key) => !blocked_value_exists(key, clsid, &mut scratch).ok()?,
+                None => true,
+            };
+            let _ = writeln!(
+                output,
+                "{}\t{}\t{}\t{}",
+                cell(Some(name)),
+                cell(Some(clsid.to_string())),
+                root_code,
+                u8::from(!enabled)
+            );
+            if output.len() > MAX_OUTPUT_BYTES {
+                return None;
+            }
+            handlers += 1;
+            if handlers > MAX_HANDLERS {
+                return None;
+            }
+            index += 1;
+        }
+    }
+    Some(output)
 }
 
 pub fn read_rows() -> Option<String> {

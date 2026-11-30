@@ -17,9 +17,9 @@
 
 use std::fmt::Write as _;
 
-use windows::core::{BSTR, Interface};
+use windows::core::{Interface, BSTR};
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
-use windows::Win32::System::Com::{CoCreateInstance, CLSIDFromProgID, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Com::{CLSIDFromProgID, CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Ole::IEnumVARIANT;
 use windows::Win32::System::TaskScheduler::{
     IRegisteredTask, ITaskFolder, ITaskService, TASK_LOGON_NONE, TASK_STATE_RUNNING,
@@ -47,23 +47,59 @@ const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 const ENUM_CHUNK: usize = 64;
 
 const OPEN_COMMAND: [u16; 9] = [
-    b'<' as u16, b'C' as u16, b'o' as u16, b'm' as u16, b'm' as u16, b'a' as u16, b'n' as u16,
-    b'd' as u16, b'>' as u16,
+    b'<' as u16,
+    b'C' as u16,
+    b'o' as u16,
+    b'm' as u16,
+    b'm' as u16,
+    b'a' as u16,
+    b'n' as u16,
+    b'd' as u16,
+    b'>' as u16,
 ];
 
 const CLOSE_COMMAND: [u16; 10] = [
-    b'<' as u16, b'/' as u16, b'C' as u16, b'o' as u16, b'm' as u16, b'm' as u16, b'a' as u16,
-    b'n' as u16, b'd' as u16, b'>' as u16,
+    b'<' as u16,
+    b'/' as u16,
+    b'C' as u16,
+    b'o' as u16,
+    b'm' as u16,
+    b'm' as u16,
+    b'a' as u16,
+    b'n' as u16,
+    b'd' as u16,
+    b'>' as u16,
 ];
 
 const BOOT_TRIGGER: [u16; 12] = [
-    b'<' as u16, b'B' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'T' as u16, b'r' as u16,
-    b'i' as u16, b'g' as u16, b'g' as u16, b'e' as u16, b'r' as u16,
+    b'<' as u16,
+    b'B' as u16,
+    b'o' as u16,
+    b'o' as u16,
+    b't' as u16,
+    b'T' as u16,
+    b'r' as u16,
+    b'i' as u16,
+    b'g' as u16,
+    b'g' as u16,
+    b'e' as u16,
+    b'r' as u16,
 ];
 
 const LOGON_TRIGGER: [u16; 13] = [
-    b'<' as u16, b'L' as u16, b'o' as u16, b'g' as u16, b'o' as u16, b'n' as u16, b'T' as u16,
-    b'r' as u16, b'i' as u16, b'g' as u16, b'g' as u16, b'e' as u16, b'r' as u16,
+    b'<' as u16,
+    b'L' as u16,
+    b'o' as u16,
+    b'g' as u16,
+    b'o' as u16,
+    b'n' as u16,
+    b'T' as u16,
+    b'r' as u16,
+    b'i' as u16,
+    b'g' as u16,
+    b'g' as u16,
+    b'e' as u16,
+    b'r' as u16,
 ];
 
 /// ASCII case folding over a UTF-16 unit, matching `OrdinalIgnoreCase`: only
@@ -793,8 +829,10 @@ pub unsafe fn xml_batch(
     {
         return 87;
     }
-    let Some(names) = split_names(std::slice::from_raw_parts(list, units as usize), count as usize)
-    else {
+    let Some(names) = split_names(
+        std::slice::from_raw_parts(list, units as usize),
+        count as usize,
+    ) else {
         return 87;
     };
     let Some(rows) = xml_rows(&names) else {
@@ -822,7 +860,6 @@ pub unsafe fn xml_batch(
     }
     0
 }
-
 
 /// Bytes of one checked-enable row: a `u32` input index, a `u32` verdict and the
 /// `i32` scheduler HRESULT that produced it.

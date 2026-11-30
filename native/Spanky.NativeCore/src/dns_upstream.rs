@@ -484,13 +484,11 @@ mod tests {
     fn a_control_character_in_an_argument_is_not_encoded() {
         // The managed pattern takes it, so the row format cannot carry it.
         assert!(rows(r#"CreateUdpTcp("8.8.8.8", "Goog	tab")"#).is_none());
-        assert!(
-            rows(
-                r#"CreateUdpTcp("8.8.8.8", "Goog
+        assert!(rows(
+            r#"CreateUdpTcp("8.8.8.8", "Goog
 line")"#
-            )
-            .is_none()
-        );
+        )
+        .is_none());
         assert!(rows(r#"CreateUdpTcp("8.8.8.8", "Cloudflare")"#).is_some());
     }
 }

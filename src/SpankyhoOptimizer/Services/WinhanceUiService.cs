@@ -20,6 +20,8 @@ internal static class WinhanceUiService
     internal static Task<bool> AreAllTrayIconsShownAsync(CancellationToken token = default) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
+        bool? native = RustNativeCore.TryAreAllTrayIconsPromoted(token);
+        if (native.HasValue) return native.Value;
         // Only per-icon promotion represents the requested tweak state.
         // Do not require disabling the chevron: the overflow is a safety net
         // for icons that register after this command runs.

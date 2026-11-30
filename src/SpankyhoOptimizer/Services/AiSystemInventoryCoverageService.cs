@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.ServiceProcess;
@@ -49,10 +50,16 @@ internal sealed class AiSystemInventoryCoverageService
 
         try
         {
-            var services = RustNativeCore.TryGetServiceStatusSnapshot();
-            var drivers = RustNativeCore.TryGetDriverStatusSnapshot();
-            if (services == null || drivers == null)
-                throw new InvalidOperationException("NativeCore SCM inventory unavailable.");
+            var health = RustNativeCore.TryGetInventoryHealthCounts();
+            IReadOnlyDictionary<string, ServiceControllerStatus>? services = null;
+            IReadOnlyDictionary<string, ServiceControllerStatus>? drivers = null;
+            if (health is null)
+            {
+                services = RustNativeCore.TryGetServiceStatusSnapshot();
+                drivers = RustNativeCore.TryGetDriverStatusSnapshot();
+                if (services == null || drivers == null)
+                    throw new InvalidOperationException("NativeCore SCM inventory unavailable.");
+            }
             // Reuse the existing Task Scheduler cached inventory and its
             // single-flight COM loader instead of introducing a new scanner.
             var scheduler = new TaskSchedulerService();
@@ -63,23 +70,24 @@ internal sealed class AiSystemInventoryCoverageService
             // SERVICES. The NativeCore SetupAPI coverage includes disconnected
             // nodes and explicitly marks presence; failure cannot authorize a
             // device mutation.
-            var pnp = RustNativeCore.TryGetPnpCoverage(token);
-            int? observed = pnp?.Count;
-            int? present = pnp?.Count(x => x.Present);
-            int? disabled = pnp?.Count(x => x.ProblemCode == 22);
-            int? absent = pnp?.Count(x => !x.Present);
-            int? problems = pnp?.Count(x =>
-                x.Present && x.ProblemCode != 0 && x.ProblemCode != 22);
+            IReadOnlyList<(bool Present, int ProblemCode)>? pnp = null;
+            if (health is null)
+                pnp = RustNativeCore.TryGetPnpCoverage(token);
             var snapshot = new Snapshot(
                 DateTime.UtcNow,
-                services.Count,
-                services.Values.Count(s => s == ServiceControllerStatus.Stopped),
+                health?.ServicesObserved ?? services!.Count,
+                health?.ServicesStopped ?? services!.Values.Count(s => s == ServiceControllerStatus.Stopped),
                 tasks.Count,
                 tasks.Count(t => !t.Enabled),
-                drivers.Count,
-                drivers.Values.Count(s => s == ServiceControllerStatus.Stopped),
+                health?.DriversObserved ?? drivers!.Count,
+                health?.DriversStopped ?? drivers!.Values.Count(s => s == ServiceControllerStatus.Stopped),
                 Math.Round(Stopwatch.GetElapsedTime(now).TotalMilliseconds, 1),
-                observed, present, disabled, absent, problems);
+                health?.PnpDevicesObserved ?? pnp?.Count,
+                health?.PnpDevicesPresent ?? pnp?.Count(x => x.Present),
+                health?.PnpDevicesDisabled ?? pnp?.Count(x => x.ProblemCode == 22),
+                health?.PnpDevicesNotPresent ?? pnp?.Count(x => !x.Present),
+                health?.PnpDevicesOtherProblems ?? pnp?.Count(x =>
+                    x.Present && x.ProblemCode != 0 && x.ProblemCode != 22));
             AtomicFileService.WriteAllBytesAtomic(StatusPath,
                 JsonSerializer.SerializeToUtf8Bytes(snapshot));
             Current = snapshot;

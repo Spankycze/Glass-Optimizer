@@ -36,6 +36,39 @@ public static class SystemRepairDiagnosticsService
     private static Task<IReadOnlyList<RepairDiagnostic>>? _scanInFlight;
     private static int _scanGeneration;
 
+    private const string BootOptimizePath = @"SOFTWARE\Microsoft\Dfrg\BootOptimizeFunction";
+    private const string GameConfigStorePath = @"System\GameConfigStore";
+    private const string DwmPath = @"SOFTWARE\Microsoft\Windows\Dwm";
+    private const string GraphicsDriversPath = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
+    private const string ThumbnailCachePath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache";
+    private const string ThumbnailCacheWowPath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache";
+    private const string MemoryManagementPath = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
+    private const string MultimediaProfilePath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+    private const string DesktopPath = @"Control Panel\Desktop";
+    private const string ControlPath = @"SYSTEM\CurrentControlSet\Control";
+    private const string ReserveManagerPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager";
+    private const string WindowsUpdateSettingsPath = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+    private const string WindowsUpdateAuPath = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+
+    private sealed record BadTweaksRegistry(
+        object? BootOptimizeEnable,
+        object? GameDvrFseBehaviorMode,
+        object? OverlayTestMode,
+        object? EnableOverlay,
+        object? TdrDelay,
+        object? ThumbnailAutorun,
+        object? ThumbnailWowAutorun,
+        object? DisablePagingExecutive,
+        object? SystemResponsiveness,
+        object? AutoEndTasks,
+        object? HungAppTimeout,
+        object? WaitToKillAppTimeout,
+        object? WaitToKillServiceTimeout,
+        object? SvcHostSplitThresholdInKB,
+        object? ShippedWithReserves,
+        object? PauseUpdatesExpiryTime,
+        object? NoAutoUpdate);
+
     public static async Task<IReadOnlyList<RepairDiagnostic>> ScanAsync(CancellationToken token = default)
     {
         if (!WorkerExecutionContext.IsWorker) return await WorkerClientService.RunAsync<RepairDiagnostic[]>("repair-scan", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
@@ -347,77 +380,48 @@ public static class SystemRepairDiagnosticsService
         if (timerOverride)
             issues.Add("BCD timer override (Dynamic Tick / HPET)");
 
-        using (var boot = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Dfrg\BootOptimizeFunction"))
-        {
-            if (string.Equals(boot?.GetValue("Enable")?.ToString(), "N", StringComparison.OrdinalIgnoreCase))
-                issues.Add("BootOptimizeFunction disabled");
-        }
+        BadTweaksRegistry registry = ReadBadTweaksRegistry();
+        if (string.Equals(registry.BootOptimizeEnable?.ToString(), "N", StringComparison.OrdinalIgnoreCase))
+            issues.Add("BootOptimizeFunction disabled");
 
-        using (var game = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore"))
-        {
-            if (Convert.ToInt32(game?.GetValue("GameDVR_FSEBehaviorMode") ?? -1) == 2)
-                issues.Add("Fullscreen Optimization compatibility override");
-        }
+        if (Convert.ToInt32(registry.GameDvrFseBehaviorMode ?? -1) == 2)
+            issues.Add("Fullscreen Optimization compatibility override");
 
-        using (var dwm = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\Dwm"))
-        {
-            if (Convert.ToInt32(dwm?.GetValue("OverlayTestMode") ?? 0) == 5 ||
-                Convert.ToInt32(dwm?.GetValue("EnableOverlay") ?? 1) == 0)
-                issues.Add("MPO disabled override");
-        }
+        if (Convert.ToInt32(registry.OverlayTestMode ?? 0) == 5 ||
+            Convert.ToInt32(registry.EnableOverlay ?? 1) == 0)
+            issues.Add("MPO disabled override");
 
-        using (var graphics = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"))
-        {
-            if (graphics?.GetValue("TdrDelay") != null)
-                issues.Add("TdrDelay legacy GPU timeout override");
-        }
+        if (registry.TdrDelay != null)
+            issues.Add("TdrDelay legacy GPU timeout override");
 
-        foreach (string thumbPath in new[]
-        {
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache",
-            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache"
-        })
-        {
-            using var thumb = Registry.LocalMachine.OpenSubKey(thumbPath);
-            if (Convert.ToInt32(thumb?.GetValue("Autorun") ?? 3) != 0)
-                issues.Add("Thumbnail cache auto-clean enabled");
-        }
+        if (Convert.ToInt32(registry.ThumbnailAutorun ?? 3) != 0)
+            issues.Add("Thumbnail cache auto-clean enabled");
+        if (Convert.ToInt32(registry.ThumbnailWowAutorun ?? 3) != 0)
+            issues.Add("Thumbnail cache auto-clean enabled");
 
         if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
             mmcssStart == (uint)ServiceStartMode.Disabled)
             issues.Add("MMCSS service disabled");
 
-        using (var mm = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management"))
-        {
-            if (Convert.ToInt32(mm?.GetValue("DisablePagingExecutive") ?? 0) != 0)
-                issues.Add("DisablePagingExecutive legacy tweak");
-        }
+        if (Convert.ToInt32(registry.DisablePagingExecutive ?? 0) != 0)
+            issues.Add("DisablePagingExecutive legacy tweak");
 
-        using (var multimedia = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"))
-        {
-            int responsiveness = Convert.ToInt32(multimedia?.GetValue("SystemResponsiveness") ?? 20);
-            if (responsiveness != 20)
-                issues.Add("SystemResponsiveness legacy override=" + responsiveness);
-        }
+        int responsiveness = Convert.ToInt32(registry.SystemResponsiveness ?? 20);
+        if (responsiveness != 20)
+            issues.Add("SystemResponsiveness legacy override=" + responsiveness);
 
-        using (var desktop = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"))
-        {
-            if (string.Equals(desktop?.GetValue("AutoEndTasks")?.ToString(), "1", StringComparison.Ordinal))
-                issues.Add("AutoEndTasks aggressive shutdown override");
-            if (int.TryParse(desktop?.GetValue("HungAppTimeout")?.ToString(), out int hung) && hung <= 2000)
-                issues.Add("HungAppTimeout aggressive override=" + hung);
-            if (int.TryParse(desktop?.GetValue("WaitToKillAppTimeout")?.ToString(), out int waitApp) && waitApp <= 2000)
-                issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
-        }
-        using (var control = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control"))
-        {
-            if (int.TryParse(control?.GetValue("WaitToKillServiceTimeout")?.ToString(), out int waitSvc) &&
-                waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
-                issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
-            if (control?.GetValue("SvcHostSplitThresholdInKB") is int split &&
-                unchecked((uint)split) == uint.MaxValue)
-                issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
-        }
+        if (string.Equals(registry.AutoEndTasks?.ToString(), "1", StringComparison.Ordinal))
+            issues.Add("AutoEndTasks aggressive shutdown override");
+        if (int.TryParse(registry.HungAppTimeout?.ToString(), out int hung) && hung <= 2000)
+            issues.Add("HungAppTimeout aggressive override=" + hung);
+        if (int.TryParse(registry.WaitToKillAppTimeout?.ToString(), out int waitApp) && waitApp <= 2000)
+            issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
+        if (int.TryParse(registry.WaitToKillServiceTimeout?.ToString(), out int waitSvc) &&
+            waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
+            issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
+        if (registry.SvcHostSplitThresholdInKB is int split &&
+            unchecked((uint)split) == uint.MaxValue)
+            issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
 
         try
         {
@@ -431,8 +435,7 @@ public static class SystemRepairDiagnosticsService
         try
         {
             var memory = await memoryProbe.ConfigureAwait(false);
-            using var control = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control");
-            int value = Convert.ToInt32(control?.GetValue("SvcHostSplitThresholdInKB") ?? 0);
+            int value = Convert.ToInt32(registry.SvcHostSplitThresholdInKB ?? 0);
             int ramKb = checked((int)Math.Round(memory.TotalRamGb * 1024d * 1024d));
             if (value > 0 && ramKb > 0 && Math.Abs((long)value - ramKb) <= Math.Max(65536L, ramKb / 20L))
                 issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
@@ -447,21 +450,14 @@ public static class SystemRepairDiagnosticsService
                 issues.Add(serviceName + " service disabled");
         }
 
-        using (var reserve = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager"))
-        {
-            if (Convert.ToInt32(reserve?.GetValue("ShippedWithReserves") ?? 1) == 0)
-                issues.Add("Reserved Storage disabled");
-        }
+        if (Convert.ToInt32(registry.ShippedWithReserves ?? 1) == 0)
+            issues.Add("Reserved Storage disabled");
 
-        using (var ux = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings"))
-        using (var au = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"))
-        {
-            string? raw = ux?.GetValue("PauseUpdatesExpiryTime")?.ToString();
-            if (DateTime.TryParse(raw, out DateTime expiry) && expiry.ToUniversalTime() > DateTime.UtcNow.AddYears(9))
-                issues.Add("Windows Update paused for years");
-            if (Convert.ToInt32(au?.GetValue("NoAutoUpdate") ?? 0) == 1)
-                issues.Add("Windows Update NoAutoUpdate legacy policy");
-        }
+        string? raw = registry.PauseUpdatesExpiryTime?.ToString();
+        if (DateTime.TryParse(raw, out DateTime expiry) && expiry.ToUniversalTime() > DateTime.UtcNow.AddYears(9))
+            issues.Add("Windows Update paused for years");
+        if (Convert.ToInt32(registry.NoAutoUpdate ?? 0) == 1)
+            issues.Add("Windows Update NoAutoUpdate legacy policy");
 
         try
         {
@@ -501,6 +497,85 @@ public static class SystemRepairDiagnosticsService
         return new("Škodlivé / zastaralé úpravy", status, healthy,
             healthy ? "Nebyl nalezen tweak, který by zbytečně omezoval výkon nebo síť." : actual,
             "Výchozí bezpečné hodnoty bez agresivních override", actual);
+    }
+
+    private static BadTweaksRegistry ReadBadTweaksRegistry() =>
+        TryReadBadTweaksRegistryNative(out var snapshot) ? snapshot : ReadBadTweaksRegistryManaged();
+
+    private static bool TryReadBadTweaksRegistryNative(out BadTweaksRegistry snapshot)
+    {
+        object?[]? boot = TryReadRegistryObjects(RegistryHive.LocalMachine, BootOptimizePath, "Enable");
+        object?[]? game = TryReadRegistryObjects(RegistryHive.CurrentUser, GameConfigStorePath, "GameDVR_FSEBehaviorMode");
+        object?[]? dwm = TryReadRegistryObjects(RegistryHive.LocalMachine, DwmPath, "OverlayTestMode", "EnableOverlay");
+        object?[]? graphics = TryReadRegistryObjects(RegistryHive.LocalMachine, GraphicsDriversPath, "TdrDelay");
+        object?[]? thumbnail = TryReadRegistryObjects(RegistryHive.LocalMachine, ThumbnailCachePath, "Autorun");
+        object?[]? thumbnailWow = TryReadRegistryObjects(RegistryHive.LocalMachine, ThumbnailCacheWowPath, "Autorun");
+        object?[]? memory = TryReadRegistryObjects(RegistryHive.LocalMachine, MemoryManagementPath, "DisablePagingExecutive");
+        object?[]? multimedia = TryReadRegistryObjects(RegistryHive.LocalMachine, MultimediaProfilePath, "SystemResponsiveness");
+        object?[]? desktop = TryReadRegistryObjects(RegistryHive.CurrentUser, DesktopPath, "AutoEndTasks", "HungAppTimeout", "WaitToKillAppTimeout");
+        object?[]? control = TryReadRegistryObjects(RegistryHive.LocalMachine, ControlPath, "WaitToKillServiceTimeout", "SvcHostSplitThresholdInKB");
+        object?[]? reserve = TryReadRegistryObjects(RegistryHive.LocalMachine, ReserveManagerPath, "ShippedWithReserves");
+        object?[]? update = TryReadRegistryObjects(RegistryHive.LocalMachine, WindowsUpdateSettingsPath, "PauseUpdatesExpiryTime");
+        object?[]? au = TryReadRegistryObjects(RegistryHive.LocalMachine, WindowsUpdateAuPath, "NoAutoUpdate");
+
+        if (boot is null || game is null || dwm is null || graphics is null || thumbnail is null ||
+            thumbnailWow is null || memory is null || multimedia is null || desktop is null ||
+            control is null || reserve is null || update is null || au is null)
+        {
+            snapshot = null!;
+            return false;
+        }
+
+        snapshot = new BadTweaksRegistry(
+            boot[0], game[0], dwm[0], dwm[1], graphics[0], thumbnail[0], thumbnailWow[0],
+            memory[0], multimedia[0], desktop[0], desktop[1], desktop[2], control[0], control[1],
+            reserve[0], update[0], au[0]);
+        return true;
+    }
+
+    private static object?[]? TryReadRegistryObjects(
+        RegistryHive hive, string subkey, params string[] names)
+    {
+        RustNativeCore.RegistryValuesSnapshot? snapshot =
+            RustNativeCore.TryReadRegistryValues(hive, RegistryView.Default, subkey, names);
+        // GetValue expands REG_EXPAND_SZ; keep the managed fallback for that kind.
+        if (snapshot is null || snapshot.Value.Values.Any(value => value.Kind == 2)) return null;
+        return snapshot.Value.Values.Select(value => value.Value).ToArray();
+    }
+
+    private static BadTweaksRegistry ReadBadTweaksRegistryManaged()
+    {
+        using var boot = Registry.LocalMachine.OpenSubKey(BootOptimizePath);
+        using var game = Registry.CurrentUser.OpenSubKey(GameConfigStorePath);
+        using var dwm = Registry.LocalMachine.OpenSubKey(DwmPath);
+        using var graphics = Registry.LocalMachine.OpenSubKey(GraphicsDriversPath);
+        using var thumbnail = Registry.LocalMachine.OpenSubKey(ThumbnailCachePath);
+        using var thumbnailWow = Registry.LocalMachine.OpenSubKey(ThumbnailCacheWowPath);
+        using var memory = Registry.LocalMachine.OpenSubKey(MemoryManagementPath);
+        using var multimedia = Registry.LocalMachine.OpenSubKey(MultimediaProfilePath);
+        using var desktop = Registry.CurrentUser.OpenSubKey(DesktopPath);
+        using var control = Registry.LocalMachine.OpenSubKey(ControlPath);
+        using var reserve = Registry.LocalMachine.OpenSubKey(ReserveManagerPath);
+        using var update = Registry.LocalMachine.OpenSubKey(WindowsUpdateSettingsPath);
+        using var au = Registry.LocalMachine.OpenSubKey(WindowsUpdateAuPath);
+        return new BadTweaksRegistry(
+            boot?.GetValue("Enable"),
+            game?.GetValue("GameDVR_FSEBehaviorMode"),
+            dwm?.GetValue("OverlayTestMode"),
+            dwm?.GetValue("EnableOverlay"),
+            graphics?.GetValue("TdrDelay"),
+            thumbnail?.GetValue("Autorun"),
+            thumbnailWow?.GetValue("Autorun"),
+            memory?.GetValue("DisablePagingExecutive"),
+            multimedia?.GetValue("SystemResponsiveness"),
+            desktop?.GetValue("AutoEndTasks"),
+            desktop?.GetValue("HungAppTimeout"),
+            desktop?.GetValue("WaitToKillAppTimeout"),
+            control?.GetValue("WaitToKillServiceTimeout"),
+            control?.GetValue("SvcHostSplitThresholdInKB"),
+            reserve?.GetValue("ShippedWithReserves"),
+            update?.GetValue("PauseUpdatesExpiryTime"),
+            au?.GetValue("NoAutoUpdate"));
     }
 
     private static bool IsCriticalMaintenanceTask(TaskInfo task)

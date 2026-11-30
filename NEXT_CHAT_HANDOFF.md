@@ -2,88 +2,125 @@
 
 ## Živý stav
 
-- Ověřeno po instalaci 28. 11. 2026 večer: Source `17.164.0` (auto-bump),
-  VerifiedRelease/Installed `17.163.0.0` (`VERIFIED_CHECKPOINT_DESKTOP_HASH`).
-  Větev `publish/17.2.0-production`, push/PR neprovedeny.
+- Live gate 30. 11. 2026 v 19:26: Source `17.172.0`,
+  VerifiedRelease `17.171.0`, Installed `17.171.0.0`.
+- Ověřený desktop installer má SHA256
+  `D4B51455B3671E221DCF319D42FD283C3FED4EC79877325F3744BF0D2683410D`.
+- `SourceHasUnreleasedChanges=true`; Source `17.172.0` zatím není vydaný.
 
-## Stav: hlášené problémy uživatele (tray) vyřešeny a ověřeny na živém systému
+## Hotovo
 
-- **Tray hover popup se zavírá po odjetí myši** — kořen: Rust host měl
-  `NIN_POPUPOPEN/NIN_POPUPCLOSE` = 0x0404/0x0405, ale shell (shellapi.h) posílá
-  `WM_USER + 6 / + 7` (0x0406/0x0407). C# servis měl hodnoty správně.
-  Ověřeno smoke testem na instalovaném 17.163.0: 0x0406 → popup visible,
-  0x0407 → `FAN_HOVER_HIDE_OK=True`. Vizuální potvrzení uživatelem pending.
-- **Teplota CPU v trayi funguje**: bridge (SYSTEM, `--hardware-telemetry-bridge`)
-  běží a píše fresh snapshot (age 0–2 s, `CpuTempC≈56 °C` přes PawnIO); agent
-  `Healthy=True, CpuTempC=56.4, AiMode=Performance` (bylo `SensorFallback`).
-- **Provisioning exit 0** (`ready=True ms=387`) — freshness telemetrie přešla
-  na OS mtime souborů (`SnapshotReadCache.LastWriteUtc` / Rust reader
-  `write_utc`), protože **host procesy pozorují SystemTime s per-process
-  posunem** (měřeno: konstantní offset ≈ 16h37–41m, koreluje s uptime
-  v okamžiku startu procesu; příčina neznámá, freshness na ní již nezávisí).
+- **17.172.0 kandidát „analýza PowerShell skriptů" vrácen zpět:**
+  `PowerShellCenterService.AnalyzeScriptsAsync` a `ScriptHealthFinding` mají nula
+  volajících a entry point je i v HEAD, tedy mrtvé. Vnitřní PSScriptAnalyzer
+  engine (`TryAnalyzeScriptsInProcess`, `ResolveScriptAnalyzerBinary`,
+  `EnumerateScriptFiles[Into]`, `DisposeScriptAnalyzerCache`, `ScriptAnalysisGate`)
+  ale v HEAD není – HEAD má `PowerShellCenterService.Part02.cs` na 437 řádcích
+  proti 878 v pracovní kopii, šlo tedy o neuloženou cizí práci. Odebráno bylo 292
+  řádků z toho 270 cizích; oba soubory jsou byte-přesně obnoveny z lokální
+  historie Qoder a pět záznamů vymazáno z
+  `quality-reviewed-api-retirements.txt` (zůstává `ClearTempAsync`, ten byl čistě
+  HEAD). Odstranění se udělá až po uložení cizí práce nebo na výslovný pokyn.
+- **17.172.0 odebraný mrtvý kód:** skan přes `src`, `tools`, `devtools` a kořenové
+  skripty (počítal i řetězce a `nameof`) vyřadil 1 444 řádků a 61,3 KB v 64
+  souborech: celý `ShellToolkitService.cs` (542 řádků, žádná vazba mimo vlastní
+  deklaraci), 95 členů v HEAD-čistých souborech (winget toolkit, náhledy
+  kurzorů, LianLi efekty, NIC detaily, watchdog smyčka, mrtvé konstanty AI
+  politik, `ProcessRunner.StartBackground/StartManaged`, cache counter) a
+  `WindowsActions.ClearTempAsync`, jež bez volajících mazala celý USER TEMP bez
+  24 h limitu a bez ochrany cache adresářů. 68 záznamů v
+  `quality-reviewed-api-retirements.txt` (304 řádků).
+- **17.172.0 urychlení `dir_walk`:** frontu adresářů v rekurzním průchodu pro
+  agregovaný rozměr adresáře (`spanky_get_directory_usage_utf8`, stávající
+  export, žádné nové ABI) nyní expanduje až 4 čtenáři přes `std::thread::scope`
+  a `Queue` s `Condvar`; malá fronta zůstává jednovláknová. Součet je
+  nezávislý na pořadí návštěvy a při pádu čtenáře nebo zrušení průchod vrací
+  `None`, takže volající drží svůj výsledek a nikdy nevznikne podhlášení.
+  Varianta `FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH` byla změřena na
+  0,94–1,41× a vrácena. crate `13.89.0`.
+- **17.172.0 TEMP sweep:** průchod USER TEMP (`SafeTempCleanupService.Scan`) je
+  native-first přes nové Rust ABI `0x000D7E00` a export
+  `spanky_sweep_temp_files_utf8` (`temp_sweep.rs`, crate `13.88.0`). Jedna
+  `FindFirstFileExW` enumerace nese atributy i délku, odpadá dvojí zjišťování
+  metadat na soubor; again-check před smazáním i potvrzení po smazání zůstaly.
+  Managed průchod je beze změny fallback. UI, API ani nastavení Windows se
+  nemění.
+- Volitelné Windows funkce mají native-first DISM API fallback v Rustu přes
+  stávající export (CIM zůstává primární, crate `13.87.0`).
+- `DnsBenchmarkService.QueryUdpAsync` je native-first přes ABI `0x000D7D00` a
+  `spanky_try_dns_udp_query` (`std::net::UdpSocket`, IPv4 i IPv6,
+  `ArrayPool<byte>` a span parser); managed `UdpClient` fallback zůstává pro
+  starý core. Ve stejném Source jsou ICMP latence (`0x000D7C00`) a interrupt
+  inventůra (`0x000D7500`).
+- Vývojové a sestavovací cesty jsou na C: v
+  `%LOCALAPPDATA%\SpankyDevCache`; přímý `build-dev.ps1` je nyní zapojuje stejně
+  jako ostatní build skripty. NuGet package store ani výstupní cesty projektu
+  se nemění.
 
-## Opravný řetěz 17.156→17.163 (lokální commity, bez push; detail ve WORK_PROGRESS.md)
+## Ověření
 
-1. 17.156: host = Windows GUI subsystém (konzolové okno zmizelo, PE=2).
-2. 17.157: provisioning do `Program.Main` před WinUI (12 s timeout); verdict
-   tri-state; gate/provision logy do modulu `setup`.
-3. 17.158: PawnIO moduly v payloadu; HRESULT size-probe fix.
-4. 17.159: `full_path` NUL terminátor (GetFullPathNameW četl za bufferem →
-   stamp s odpadem → most se lákal na první iteraci); cesta bridge dat bez
-   mezery zarovnána s managed čtečkou.
-5. 17.160–17.162: lifecycle diagnostika → setup; mtime freshness (C# i Rust).
-6. 17.163: NIN konstanty podle SDK (0x0406/0x0407).
+- Finální NativeCore DLL (po urychlení `dir_walk`, crate `13.89.0`):
+  `1 053 696 B`, SHA256
+  `64F0E42DB869B4D2AAB34417C762B7AEB0FD9EC999EB7002C577FBEA99E903E4` v
+  `src\SpankyhoOptimizer\Native`. Kopie ve `bin\Release\net11.0…win-x64`
+  ještě drží předchozích `1 048 064 B` a osvěží je až další build.
+- `dir_walk` A/B proti DLL před urychlením, `DIRWALK_PARITY_OK trees=5`:
+  `%TEMP%` `85,9 → 27,2 ms` = `3,16×`, registr LocalAppData
+  `941,9 → 325,5 ms` = `2,89×` (92 672 souborů / 17 538 adresářů), `pnpm`
+  store `2,59×`, NuGet `1,01×` a Explorer `0,98×`; řádky se shodují a každá
+  DLL je vrací stabilně.
+- `devtools/probe-temp-sweep-native.ps1` tiskne `PROBE_PARITY_OK`
+  (preview `30,4` vs `4,9 ms`, clean `80,7` vs `52,7 ms`, 0 DIFF, ochranné
+  adresáře a junction zachovány, opakovaný native clean `15 0 0 6 0 0 0 0`).
+  `cargo test --release` `175/175`, clippy a fmt čisté, CoreTests `116/116`,
+  QualityTests `43/43`, Release build appky `0` chyb. Původní blob
+  `dir_walk.rs` je CRLF, proto je soubor po úpravě zpět v CRLF.
+- Feature parity `3/3`: `VirtualMachinePlatform=1`, `HypervisorPlatform=2`,
+  `SMB1Protocol=2`. CIM-primary medián `597,36 ms` oproti baseline `593,13 ms`;
+  DISM fallback `756,25 ms` proti procesovému baseline `1 850,37 ms`.
+- UDP parity `7/7`, C# wrapper `4/4`, IPv4 i IPv6; dočasná sonda smazána.
+- `--dns-benchmark-smoke` exit `0`: `total=24 alive=15 best=Cloudflare`,
+  `avgMs=3,6 elapsedMs=2342`.
+- Debug build `17.172.0`, CoreTests `116/116` a QualityTests `43/43` prošly.
+- Tepelný no-op build: V: medián `398,3 ms`, C: `321,6 ms` (`19,3 %` méně).
+  Přímý `build-dev.ps1 -ForceBuild` skončil `0` chybami a použil C: cache.
+- Startup smoke po změně: medián/p95 `218/229 ms`, opakovaný `207/216 ms`;
+  baseline `195/217 ms`. Cache není prokázaným runtime zrychlením.
+- Cílený whitespace check prošel. UI ani nastavení Windows se neměnily.
 
 ## Další krok
 
-- Vizuální potvrzení uživatelem: popup se zavírá po odjetí myši.
-- Push/PR jen po výslovném požadavku. Nová práce vychází ze zdroje `17.164.0`.
-
-## Zadání pro dalšího agenta: expanze Rustu (cíl uživatele 28. 11.)
-
-**Cíl od uživatele:** zachovat vzhled aplikace (WinUI/XAML vrstva — nedotýkat
-se, žádný redesign) a přenést **co nejvíc logiky do Rustu**.
-
-**Stav pokrytí:** RuntimeHost 26 447 řádků Rust (100 % — spravovaný host smazán),
-NativeCore 39 760 řádků Rust, 203 C# souborů volá NativeCore. Zbývá ~82 000
-řádků C# (WinUI UI + orchestration služeb). Pravidlo vrstev: co renderuje nebo
-reaguje na klik = C#/WinUI; co počítá, skenuje, čte registry/senzory nebo běží
-na pozadí = Rust.
-
-**Úkol — audit hot path (jen čtení, pak dávky):**
-1. Projít `src/SpankyhoOptimizer` (245 služeb) přes `PROJECT_INDEX.json`,
-   `atlas-map.md`, `smart-context.ps1` — identifikovat cesty běžící opakovaně
-   na pozadí (inventurní skeny, poll smyčky, registry/WMI dotazy), kde parsing
-   a rozhodování zůstává v managed kódu.
-2. Změřit frekvenci a náklady (existující perf logging; žádné tvrzení bez
-   měření).
-3. Vydat prioritní seznam kandidátů s odhadem přínosu. Dávky implementovat po
-   vzoru předchozích: TSV dvoufázové ABI (žádné `(null,0)` sondy), parity testy
-   přes existující suity, ABI audit `artifacts/.cache/abi-audit.ps1`,
-   Runtime ABI ověřovat z nainstalované DLL.
-
-**Kandidátní oblasti (rychlý průzkum 28. 11.):**
-- Inventurní skeny (task/service inventory, startup, firewall) — TSV ABI
-  částečně existuje, parsing/rozhodování zůstává v C#.
-- Registry skeny/batch — infrastruktura v NativeCore, logika částečně C#.
-- AI Performance Engine orchestrace — `ai_system.rs`/`ai_smart.rs` v hostu už
-  jsou; zbytek orchestrace v C#.
-
-**Pravidla dávek:** měřený přínos na dávku (nic bez měření), reverzibilní
-změny, paritní testy existujícími suitami (CoreTests 116, QualityTests 43 —
-nerozšiřovat, žádné nové test soubory), mutující cesty NativeCore-only
-fail-closed, pouhá čtení smějí mít managed fallback, žádný UI zásah, živý plán
-a čtyři AC `Never` nedotčeny. Hlubší poučení z migrace: Obsidian
-`AI Memory\Projects\Spankyho Optimizer\MEMORY.md` (Rust migrace + WMI/COM
-sekce), historie dávek ve `WORK_PROGRESS.md`.
+- Před dalším mazáním „mrtvého" kódu porovnej u každého souboru
+  `git show HEAD:<path>` s pracovní kopií: ve stejné kopii průběžně commituje
+  jiné sezení (`134a462 Remove verified dead C# and RuntimeHost code`, 67 špinavých
+  souborů) a neuložený řádek může být cizí rozpracovaná práce. Lokální historie
+  `.qoder/file-history/<session>/<uuid>@vN` umí takovou ztrátu vrátit byte-přesně,
+  ale jen pro změny provedené nástrojem Edit/Write. Rozsah členu při mazání
+  počítej po znacích a vynechej řetězce: `public static X Y { get; } = new[] {…};`
+  je na řádku deklarace sám vyvážený, takže brace-count podle řádků rozsah
+  ukončí příliš brzy a nechá osamocené `{…};`. Průkaz, že jsi nesmazal cizí
+  řádku, je `git diff --ignore-cr-at-eol --numstat` = `0 N` (bez přepínače
+  mate CRLF/LF šum z cizího přepisování).
+- `AdvancedCenterService.InvalidateNetworkAnalyzer` a jeho síťová cache (včetně
+  rekordu `NetworkAnalyzerStatus`) jsou po vyňatí `GetNetworkAnalyzerAsync` už jen
+  prázdný reset; čistě je smažeš až po commitu cizí práce v
+  `SystemInsightService.cs` (jedno ze čtyř volání leží tam).
+- Source `17.172.0` zůstává nevydaný; commit, push, PR, merge, release ani instalace
+  vyžadují výslovný pokyn.
+- `dir_walk` je urychlen a lov dalšího čtecího backendu je uzavřen měřením:
+  produkční logy ukazují jen externí nástroje (`SLOW file=winget.exe` 184×,
+  `powercfg.exe` 6×) a `MAINWINDOW_CTOR` `shellMs=59-77` z `~94` ms je
+  konstrukce WinUI vizuálů. Žádná horká managed cesta pro port tedy nezbyla.
+- Zbývající známá velká položka je launch + IPC privilegovaného workeru
+  (293-416 ms ze 727 ms pasu, ~40 %); to je zásah do bezpečnostního modelu, a
+  proto vyžaduje výslovný pokyn. Totéž platí pro živé zásahy (NIC, hardware,
+  device).
+- Další runtime změnu dělat jen po konkrétním důkazu. Gaming plán, FanAgent ani
+  čištěč nebyly v auditu prokázány jako vadné a zůstaly beze změny.
 
 ## Neměnit
 
-- Čtyři AC `Never`, živý power plán (EPP 12, CoreMin 25 — obnoveno po
-  schválení), registry/služby/NIC/DNS/MTU/RSS/TCP, firewall, drivery,
-  browsery ani RAM cleanup. Žádné nové diagnostiky v UI (bridge lifecycle
-  logy jsou interní evidence v `setup.log`, ne UI).
-- CoreTests 9 zdrojů/116 testů; QualityTests 43. Žádné destruktivní Git
-  operace.
-- Devtools `test-fan-tray-hover.ps1` není v release bráně — chyby NIN
-  konstant nezachytí; při změně tray kontraktu spustit manuálně.
+- Žádné nové diagnostiky v UI, změny živého power plánu, registrů, služeb,
+  NIC/DNS/MTU/RSS/TCP, firewallu, driverů, prohlížečů ani RAM cleanupu.
+- Čtyři AC `Never` ponechat beze změny.
+- CoreTests zůstávají 9 zdrojů/116 testů, QualityTests 43; strict bránu neobcházet.

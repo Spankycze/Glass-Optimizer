@@ -271,6 +271,9 @@ public static class InterruptLatencyService
         }
     }
 
+    private static readonly string[] MsiValueNames = { "MSISupported" };
+    private static readonly string[] AffinityValueNames = { "DevicePolicy", "AssignmentSetOverride" };
+
     private static DeviceInterruptState[] ReadDevices(
         IReadOnlyList<DeviceInfo> devices,
         CancellationToken token)
@@ -292,10 +295,13 @@ public static class InterruptLatencyService
 
             try
             {
-                using var msiKey = Registry.LocalMachine.OpenSubKey(
-                    basePath + @"\MessageSignaledInterruptProperties");
-                object? rawMsi = msiKey?.GetValue("MSISupported");
-                if (rawMsi != null) msi = Convert.ToInt32(rawMsi) != 0;
+                if (!TryReadMsiNative(basePath, out msi))
+                {
+                    using var msiKey = Registry.LocalMachine.OpenSubKey(
+                        basePath + @"\MessageSignaledInterruptProperties");
+                    object? rawMsi = msiKey?.GetValue("MSISupported");
+                    if (rawMsi != null) msi = Convert.ToInt32(rawMsi) != 0;
+                }
             }
             catch (Exception ex)
             {
@@ -304,23 +310,26 @@ public static class InterruptLatencyService
 
             try
             {
-                using var affinity = Registry.LocalMachine.OpenSubKey(basePath + @"\Affinity Policy");
-                object? rawPolicy = affinity?.GetValue("DevicePolicy");
-                if (rawPolicy != null) policy = Convert.ToInt32(rawPolicy);
+                if (!TryReadAffinityNative(basePath, out policy, out mask, out explicitMask))
+                {
+                    using var affinity = Registry.LocalMachine.OpenSubKey(basePath + @"\Affinity Policy");
+                    object? rawPolicy = affinity?.GetValue("DevicePolicy");
+                    if (rawPolicy != null) policy = Convert.ToInt32(rawPolicy);
 
-                object? rawMask = affinity?.GetValue("AssignmentSetOverride");
-                if (rawMask is byte[] bytes && bytes.Length > 0)
-                {
-                    explicitMask = true;
-                    mask = "0x" + string.Concat(bytes.Reverse().Select(x => x.ToString("X2")));
-                }
-                else if (rawMask != null)
-                {
-                    string text = Convert.ToString(rawMask) ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(text))
+                    object? rawMask = affinity?.GetValue("AssignmentSetOverride");
+                    if (rawMask is byte[] bytes && bytes.Length > 0)
                     {
                         explicitMask = true;
-                        mask = text;
+                        mask = "0x" + string.Concat(bytes.Reverse().Select(x => x.ToString("X2")));
+                    }
+                    else if (rawMask != null)
+                    {
+                        string text = Convert.ToString(rawMask) ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            explicitMask = true;
+                            mask = text;
+                        }
                     }
                 }
             }
@@ -345,6 +354,55 @@ public static class InterruptLatencyService
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .Take(24)
             .ToArray();
+    }
+
+    private static bool TryReadMsiNative(string basePath, out bool? msi)
+    {
+        msi = null;
+        var snapshot = RustNativeCore.TryReadRegistryValues(
+            RegistryHive.LocalMachine, RegistryView.Default,
+            basePath + @"\MessageSignaledInterruptProperties", MsiValueNames);
+        if (snapshot is null) return false;
+        if (!snapshot.Value.KeyPresent || !snapshot.Value.Values[0].Present) return true;
+        msi = Convert.ToInt32(snapshot.Value.Values[0].Value) != 0;
+        return true;
+    }
+
+    private static bool TryReadAffinityNative(
+        string basePath, out int? policy, out string mask, out bool explicitMask)
+    {
+        policy = null;
+        mask = "Driver / Windows default";
+        explicitMask = false;
+        var snapshot = RustNativeCore.TryReadRegistryValues(
+            RegistryHive.LocalMachine, RegistryView.Default,
+            basePath + @"\Affinity Policy", AffinityValueNames);
+        if (snapshot is null) return false;
+        if (!snapshot.Value.KeyPresent) return true;
+
+        var policyValue = snapshot.Value.Values[0];
+        if (policyValue.Present)
+            policy = Convert.ToInt32(policyValue.Value);
+
+        var maskValue = snapshot.Value.Values[1];
+        if (maskValue.Present)
+        {
+            if (maskValue.Value is byte[] bytes && bytes.Length > 0)
+            {
+                explicitMask = true;
+                mask = "0x" + string.Concat(bytes.Reverse().Select(x => x.ToString("X2")));
+            }
+            else
+            {
+                string text = Convert.ToString(maskValue.Value) ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    explicitMask = true;
+                    mask = text;
+                }
+            }
+        }
+        return true;
     }
 
     private static string? Classify(DeviceInfo device)

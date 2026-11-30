@@ -8,11 +8,11 @@
 //! one `EvtNextChannelPath` call per channel, sorted alphabetically by the API.
 
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{
-    ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS,
-};
+use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
 use windows::Win32::System::EventLog::{
-    EvtClearLog, EvtClose, EvtNextChannelPath, EvtOpenChannelEnum,
+    EvtClearLog, EvtClose, EvtFormatMessage, EvtFormatMessageEvent, EvtNext, EvtNextChannelPath,
+    EvtOpenChannelEnum, EvtOpenPublisherMetadata, EvtQuery, EvtQueryChannelPath,
+    EvtQueryReverseDirection, EVT_HANDLE,
 };
 
 /// Channel paths are up to 255 characters plus a terminator in practice, while
@@ -149,5 +149,118 @@ pub fn clear_channel(channel: &str) -> i32 {
                 code as i32
             }
         }
+    }
+}
+
+const UPDATE_CHANNEL: &str = "Microsoft-Windows-WindowsUpdateClient/Operational";
+const UPDATE_QUERY: &str = "*[System[(Level=2)]]";
+const UPDATE_PUBLISHER: &str = "Microsoft-Windows-WindowsUpdateClient";
+const UPDATE_EVENT_LIMIT: u32 = 80;
+const UPDATE_MESSAGE_UNITS: u32 = 65_536;
+
+fn terminated_wide(text: &str) -> Vec<u16> {
+    let mut wide: Vec<u16> = text.encode_utf16().collect();
+    wide.push(0);
+    wide
+}
+
+unsafe fn format_update_message(metadata: EVT_HANDLE, event: EVT_HANDLE) -> Option<String> {
+    let mut used = 0u32;
+    let flags = EvtFormatMessageEvent.0;
+    let first =
+        unsafe { EvtFormatMessage(Some(metadata), Some(event), 0, None, flags, None, &mut used) };
+    if let Err(error) = first {
+        if win32_code(&error) != ERROR_INSUFFICIENT_BUFFER.0 {
+            return None;
+        }
+    }
+    if used == 0 || used > UPDATE_MESSAGE_UNITS {
+        return None;
+    }
+    let mut buffer = vec![0u16; used as usize];
+    unsafe {
+        EvtFormatMessage(
+            Some(metadata),
+            Some(event),
+            0,
+            None,
+            flags,
+            Some(buffer.as_mut_slice()),
+            &mut used,
+        )
+    }
+    .ok()?;
+    if used == 0 || used as usize > buffer.len() {
+        return None;
+    }
+    let end = buffer.iter().position(|&unit| unit == 0)?;
+    Some(String::from_utf16_lossy(&buffer[..end]))
+}
+
+pub unsafe fn read_windows_update_errors() -> Option<(u32, String)> {
+    let channel = terminated_wide(UPDATE_CHANNEL);
+    let query = terminated_wide(UPDATE_QUERY);
+    let publisher = terminated_wide(UPDATE_PUBLISHER);
+    let Ok(result_set) = (unsafe {
+        EvtQuery(
+            None,
+            PCWSTR(channel.as_ptr()),
+            PCWSTR(query.as_ptr()),
+            EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
+        )
+    }) else {
+        return None;
+    };
+    let metadata =
+        unsafe { EvtOpenPublisherMetadata(None, PCWSTR(publisher.as_ptr()), PCWSTR::null(), 0, 0) };
+    let Ok(metadata) = metadata else {
+        let _ = unsafe { EvtClose(result_set) };
+        return None;
+    };
+
+    let mut count = 0u32;
+    let mut last_error = String::new();
+    let mut complete = true;
+    loop {
+        let mut event = EVT_HANDLE::default();
+        let mut returned = 0u32;
+        match unsafe {
+            EvtNext(
+                result_set,
+                std::slice::from_mut(&mut event.0),
+                0,
+                0,
+                &mut returned,
+            )
+        } {
+            Ok(()) if returned == 1 && !event.is_invalid() => {}
+            Err(error) if win32_code(&error) == ERROR_NO_MORE_ITEMS.0 => break,
+            _ => {
+                complete = false;
+                break;
+            }
+        }
+        count += 1;
+        if last_error.is_empty() {
+            let message = unsafe { format_update_message(metadata, event) };
+            let _ = unsafe { EvtClose(event) };
+            let Some(message) = message else {
+                complete = false;
+                break;
+            };
+            last_error = message;
+        } else {
+            let _ = unsafe { EvtClose(event) };
+        }
+        if count == UPDATE_EVENT_LIMIT {
+            break;
+        }
+    }
+    let _ = unsafe { EvtClose(metadata) };
+    let _ = unsafe { EvtClose(result_set) };
+    if count == 0 && !complete {
+        None
+    } else {
+        Some((count, last_error))
     }
 }

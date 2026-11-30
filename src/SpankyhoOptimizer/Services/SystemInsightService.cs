@@ -507,6 +507,10 @@ public static class SystemInsightService
     private static (string Status, string Signer) ReadStartupSignatureMetadata(string path)
     {
         if (!File.Exists(path)) return ("NotFound", string.Empty);
+        int nativeStage = RustNativeCore.TryReadAuthenticodeSignerMetadata(
+            path, out string nativeSigner, out _);
+        if (nativeStage == 0) return ("Signed", nativeSigner);
+        if (nativeStage == 1) return ("Unsigned", string.Empty);
         try
         {
 #pragma warning disable SYSLIB0057

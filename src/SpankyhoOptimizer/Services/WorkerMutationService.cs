@@ -138,8 +138,8 @@ internal static class WorkerMutationService
         // Revalidate the actual package at the privileged boundary rather
         // than trusting a possibly stale or fabricated UI inventory row.
         var package = InstalledAppService.FindRegisteredPackage(fullName, request.AllUsers);
-        if (package is null || package.IsFramework || package.IsResourcePackage ||
-            InstalledAppService.IsProtectedPackageName(package.Id.Name))
+        if (package is not { } actualPackage || actualPackage.IsFramework || actualPackage.IsResourcePackage ||
+            InstalledAppService.IsProtectedPackageName(actualPackage.Name))
             throw new InvalidOperationException("Balík neexistuje nebo je chráněnou součástí Windows.");
         var deployment = request.AllUsers
             ? await pm.RemovePackageAsync(request.PackageFullName, RemovalOptions.RemoveForAllUsers).AsTask(token)

@@ -449,7 +449,7 @@ public static class StorageMaintenanceService
             try
             {
                 var disks = RustNativeCore.TryGetPhysicalDiskSnapshot();
-                if (disks is not { Count: > 0 }) return DriveFallback();
+                if (disks is null) return DriveFallback();
                 var blocks = new List<string>(disks.Count);
                 foreach (var disk in disks)
                 {

@@ -55,6 +55,23 @@ public static class LogTailService
         int maxLines = 5000, CancellationToken token = default)
     {
         if (maxLines <= 0 || !File.Exists(path)) return Array.Empty<string>();
+        token.ThrowIfCancellationRequested();
+        string[]? nativeLines = null;
+        bool native = await Task.Run(() =>
+        {
+            if (!RustNativeCore.TryReadLogTail(path, maxBytes, maxLines, token, out var read))
+                return false;
+            nativeLines = read;
+            return true;
+        }, token).ConfigureAwait(false);
+        if (native) return nativeLines!;
+        return await ReadTailLinesManagedAsync(path, maxBytes, maxLines, token).ConfigureAwait(false);
+    }
+
+    private static async Task<string[]> ReadTailLinesManagedAsync(string path, int maxBytes,
+        int maxLines, CancellationToken token)
+    {
+        if (maxLines <= 0 || !File.Exists(path)) return Array.Empty<string>();
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
             64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
         long end = stream.Length;

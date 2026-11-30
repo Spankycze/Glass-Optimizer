@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -446,6 +447,22 @@ internal static class DnsBenchmarkService
         try
         {
             if (!IPAddress.TryParse(server.Address, out var ip)) return new(false, false, -1, 0);
+            byte[] responseBuffer = ArrayPool<byte>.Shared.Rent(65507);
+            int responseLength = 0;
+            double nativeElapsedMs = 0;
+            try
+            {
+                int nativeVerdict = await Task.Run(() => RustNativeCore.TryDnsUdpQuery(
+                    ip.ToString(), server.Port, request, timeoutMs, responseBuffer,
+                    out responseLength, out nativeElapsedMs), token)
+                    .WaitAsync(token).ConfigureAwait(false);
+                if (nativeVerdict == 1)
+                    return ParseResponse(responseBuffer.AsSpan(0, responseLength), nativeElapsedMs);
+                if (nativeVerdict == 2)
+                    return new(false, false, -1, nativeElapsedMs);
+            }
+            finally { ArrayPool<byte>.Shared.Return(responseBuffer); }
+
             using var udp = new UdpClient(ip.AddressFamily);
             udp.Connect(ip, server.Port);
             await udp.SendAsync(request, request.Length).ConfigureAwait(false);
@@ -572,10 +589,10 @@ internal static class DnsBenchmarkService
         }
     }
 
-    private static QueryResult ParseResponse(byte[] data, double ms)
+    private static QueryResult ParseResponse(ReadOnlySpan<byte> data, double ms)
     {
         if (data.Length < 12) return new(true, false, -1, ms);
-        ushort flags = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(2, 2));
+        ushort flags = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(2, 2));
         bool response = (flags & 0x8000) != 0;
         int rcode = flags & 0x000f;
         return new(true, response && rcode is 0 or 3, rcode, ms);

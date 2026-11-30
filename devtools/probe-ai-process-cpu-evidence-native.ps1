@@ -418,28 +418,90 @@ namespace SpankyhoOptimizer.Services
             return $"scenarios={scenarios} countersCompared={countersCompared} coverageCompared={coverageCompared} percentsCompared={percentsCompared} diffs={diffs} processes={input.ProcessCount} comparable={input.ComparableCount} percentCalls={input.PercentCases.Length} rounds={rounds} managedMs={managedTimes[2]:F3} nativeMs={nativeTimes[2]:F3} managedBytes={managedBytes} nativeBytes={nativeBytes} checksum={checksum} historyCompared={historyCompared} historyProcesses={historyProcesses} historyRounds={historyRounds} historyManagedMs={historyPerf.ManagedMs:F3} historyNativeMs={historyPerf.NativeMs:F3} historyManagedBytes={historyPerf.ManagedBytes} historyNativeBytes={historyPerf.NativeBytes} historyBenchmarkProcesses={historyPerf.Processes} adaptiveCompared={adaptiveCompared} adaptiveProcesses={adaptiveProcesses} adaptiveHistoryRounds={adaptiveHistoryRounds} adaptiveManagedMs={adaptivePerf.ManagedMs:F3} adaptiveNativeMs={adaptivePerf.NativeMs:F3} adaptiveManagedBytes={adaptivePerf.ManagedBytes} adaptiveNativeBytes={adaptivePerf.NativeBytes} adaptiveBenchmarkProcesses={adaptivePerf.Processes} loadCompared={loadCompared} loadProcesses={loadProcesses} loadRounds={rounds} loadManagedMs={loadPerf.ManagedMs:F3} loadNativeMs={loadPerf.NativeMs:F3} loadManagedBytes={loadPerf.ManagedBytes} loadNativeBytes={loadPerf.NativeBytes} loadBenchmarkProcesses={loadPerf.Processes} loadSummaryRounds={loadSummaryPerf.Rounds} loadSummaryLegacyMs={loadSummaryPerf.LegacyMs:F3} loadSummaryDirectMs={loadSummaryPerf.DirectMs:F3} loadSummaryLegacyBytes={loadSummaryPerf.LegacyBytes} loadSummaryDirectBytes={loadSummaryPerf.DirectBytes} loadSummaryLegacySnapshotBytes={loadSummaryPerf.LegacySnapshotBytes} loadSummaryLegacyProcesses={loadSummaryPerf.LegacyProcesses} loadSummaryDirectProcesses={loadSummaryPerf.DirectProcesses}";
         }
 
+        [DllImport("ntdll.dll")]
+        private static extern int NtQuerySystemInformation(
+            int informationClass, IntPtr buffer, int length, out int returnLength);
+
+        private static Dictionary<int, long> ReadProcessCreationTimes()
+        {
+            const int maxBytes = 64 * 1024 * 1024;
+            int capacity = 256 * 1024;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                IntPtr buffer = Marshal.AllocHGlobal(capacity);
+                try
+                {
+                    int status = NtQuerySystemInformation(5, buffer, capacity, out int needed);
+                    if (status == unchecked((int)0xC0000004))
+                    {
+                        if (needed <= 0)
+                            needed = capacity * 2;
+                        if (needed > maxBytes)
+                            throw new InvalidOperationException("Process identity snapshot is too large.");
+                        capacity = Math.Max(needed, capacity * 2);
+                        continue;
+                    }
+                    if (status < 0 || needed <= 0 || needed > capacity)
+                        throw new InvalidOperationException($"Process identity snapshot failed: 0x{status:X8}.");
+                    var result = new Dictionary<int, long>();
+                    int pidOffset = IntPtr.Size == 8 ? 80 : 76;
+                    int offset = 0;
+                    while (offset + pidOffset + IntPtr.Size <= needed)
+                    {
+                        int next = Marshal.ReadInt32(buffer, offset);
+                        long pid = Marshal.ReadIntPtr(buffer, offset + pidOffset).ToInt64();
+                        if (pid > 0 && pid <= int.MaxValue)
+                            result[(int)pid] = Marshal.ReadInt64(buffer, offset + 32);
+                        if (next == 0)
+                            return result;
+                        if (next < pidOffset + IntPtr.Size || next % 8 != 0 || next > needed - offset)
+                            throw new InvalidOperationException("Process identity snapshot row is invalid.");
+                        offset += next;
+                    }
+                    throw new InvalidOperationException("Process identity snapshot ended prematurely.");
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            throw new InvalidOperationException("Process identity snapshot did not stabilize.");
+        }
+
+        private static long StableCreationTime(
+            Dictionary<int, long> before, Dictionary<int, long> after, int pid) =>
+            before.TryGetValue(pid, out long creation) &&
+            after.TryGetValue(pid, out long current) && creation == current && creation > 0
+                ? creation
+                : 0;
+
         private static (long Compared, int Processes) VerifyHistory()
         {
             RustNativeCore.ForceManaged = false;
             RustNativeCore.SetProcessHistoryManagedForProbe(false);
             using var history = new ProcessSamplingHistory();
-            var oracle = new Dictionary<int, (string Name, long Ticks)>();
+            var oracle = new Dictionary<int, (string Name, long Ticks, long CreationTime)>();
             long compared = 0;
             int processes = 0;
             for (int pass = 0; pass < 8; pass++)
             {
+                var creationBefore = ReadProcessCreationTimes();
                 var rows = history.BeginSnapshot() ??
                     throw new InvalidOperationException("Native process CPU history snapshot is unavailable.");
+                var creationAfter = ReadProcessCreationTimes();
                 if (rows.Count == 0)
                     throw new InvalidOperationException("Native process CPU history snapshot is empty.");
                 processes = Math.Max(processes, rows.Count);
                 bool abandonPrepare = pass == 3;
-                var updates = new Dictionary<int, (string Name, long Ticks)>();
+                var updates = new Dictionary<int, (string Name, long Ticks, long CreationTime)>();
                 foreach (var row in rows)
                 {
                     long expected = -1;
+                    long creationTime = StableCreationTime(creationBefore, creationAfter, row.Id);
                     if (row.CpuReadable && oracle.TryGetValue(row.Id, out var previous) &&
-                        string.Equals(previous.Name, row.Name, StringComparison.OrdinalIgnoreCase))
+                        string.Equals(previous.Name, row.Name, StringComparison.OrdinalIgnoreCase) &&
+                        (creationTime == 0 || previous.CreationTime == 0 ||
+                         creationTime == previous.CreationTime))
                         expected = previous.Ticks;
                     if (row.PreviousCpuTicks != expected)
                         throw new InvalidOperationException(
@@ -451,7 +513,7 @@ namespace SpankyhoOptimizer.Services
                     if (!abandonPrepare)
                     {
                         long ticks = checked((long)Math.Min(row.CpuTicks, (ulong)long.MaxValue));
-                        updates[row.Id] = (row.Name, ticks);
+                        updates[row.Id] = (row.Name, ticks, creationTime);
                     }
                 }
                 if (abandonPrepare)
@@ -514,7 +576,7 @@ namespace SpankyhoOptimizer.Services
             RustNativeCore.ForceManaged = false;
             RustNativeCore.SetProcessHistoryManagedForProbe(false);
             using var history = new AdaptiveProcessCpuHistory();
-            var oracle = new Dictionary<int, (string Name, long Ticks)>();
+            var oracle = new Dictionary<int, (string Name, long Ticks, long CreationTime)>();
             long compared = 0;
             int processes = 0;
             for (int pass = 0; pass < 9; pass++)
@@ -522,8 +584,10 @@ namespace SpankyhoOptimizer.Services
                 bool comparable = pass != 0;
                 bool refresh = pass == 2 || pass == 7;
                 int foregroundPid = pass == 3 ? Environment.ProcessId : 0;
+                var creationBefore = ReadProcessCreationTimes();
                 var rows = history.BeginSnapshot(comparable, refresh, foregroundPid) ??
                     throw new InvalidOperationException("Native adaptive process CPU snapshot is unavailable.");
+                var creationAfter = ReadProcessCreationTimes();
                 if (rows.Count == 0)
                     throw new InvalidOperationException("Native adaptive process CPU snapshot is empty.");
                 if (!history.IsNative)
@@ -536,13 +600,18 @@ namespace SpankyhoOptimizer.Services
                     continue;
                 }
                 bool abandonPrepare = pass == 4;
-                var updates = new Dictionary<int, (string Name, long Ticks)>();
+                var updates = new Dictionary<int, (string Name, long Ticks, long CreationTime)>();
                 foreach (var row in rows)
                 {
-                    (string Name, long Ticks) previous = default;
-                    bool previouslySeen = comparable && oracle.TryGetValue(row.Id, out previous);
-                    long expectedPrevious = previouslySeen ? previous.Ticks : -1;
+                    (string Name, long Ticks, long CreationTime) previous = default;
                     bool cpuKnown = row.CpuReadable && row.CpuTicks <= (ulong)long.MaxValue;
+                    long creationTime = StableCreationTime(creationBefore, creationAfter, row.Id);
+                    bool previouslySeen = comparable && cpuKnown &&
+                        oracle.TryGetValue(row.Id, out previous) &&
+                        string.Equals(previous.Name, row.Name, StringComparison.OrdinalIgnoreCase) &&
+                        (creationTime == 0 || previous.CreationTime == 0 ||
+                         creationTime == previous.CreationTime);
+                    long expectedPrevious = previouslySeen ? previous.Ticks : -1;
                     bool expectedReuse = cpuKnown && !refresh && row.Id != foregroundPid &&
                         previouslySeen && !string.IsNullOrEmpty(previous.Name) &&
                         row.CpuTicks >= (ulong)previous.Ticks;
@@ -558,7 +627,7 @@ namespace SpankyhoOptimizer.Services
                         continue;
                     history.Record(row);
                     if (!abandonPrepare)
-                        updates[row.Id] = (row.Name, checked((long)row.CpuTicks));
+                        updates[row.Id] = (row.Name, checked((long)row.CpuTicks), creationTime);
                 }
                 if (abandonPrepare)
                     continue;
@@ -1851,20 +1920,31 @@ namespace SpankyhoOptimizer.Services
         private static SnapshotProcess[] ReadSnapshot()
         {
             const int mode = 6;
-            nint needed = RustNativeCore.spanky_get_process_snapshot_utf8(IntPtr.Zero, 0, mode);
-            if (needed >= 0 || needed == nint.MinValue || -needed > 32 * 1024 * 1024)
-                throw new InvalidOperationException($"Native process snapshot size query failed: {needed}.");
-            byte[] buffer = new byte[checked((int)-needed)];
-            GCHandle pinned = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            nint written;
-            try
+            const int maxBytes = 32 * 1024 * 1024;
+            int capacity = 128 * 1024;
+            byte[] buffer = Array.Empty<byte>();
+            nint written = 0;
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                written = RustNativeCore.spanky_get_process_snapshot_utf8(
-                    pinned.AddrOfPinnedObject(), (nuint)buffer.Length, mode);
-            }
-            finally
-            {
-                pinned.Free();
+                buffer = new byte[capacity];
+                GCHandle pinned = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+                try
+                {
+                    written = RustNativeCore.spanky_get_process_snapshot_utf8(
+                        pinned.AddrOfPinnedObject(), (nuint)buffer.Length, mode);
+                }
+                finally
+                {
+                    pinned.Free();
+                }
+                if (written > 0 && written <= buffer.Length)
+                    break;
+                if (written >= 0 || written == nint.MinValue)
+                    throw new InvalidOperationException($"Native process snapshot fill failed: {written}.");
+                long needed = -(long)written;
+                if (needed <= 0 || needed > maxBytes)
+                    throw new InvalidOperationException($"Native process snapshot fill failed: {written}.");
+                capacity = (int)needed;
             }
             if (written <= 0 || written > buffer.Length)
                 throw new InvalidOperationException($"Native process snapshot fill failed: {written}.");

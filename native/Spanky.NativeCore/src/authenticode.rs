@@ -7,10 +7,12 @@
 //! case-insensitive substring decision must keep exactly its managed meaning.
 
 use std::ffi::c_void;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::ptr::{null, null_mut};
 use std::sync::{Mutex, OnceLock};
 use windows::core::{s, GUID, PCSTR, PCWSTR};
-use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Foundation::{GetLastError, HMODULE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
@@ -30,7 +32,26 @@ const WTD_STATE_ACTION_VERIFY: u32 = 1;
 const WTD_STATE_ACTION_CLOSE: u32 = 2;
 const WTD_SAFER_FLAG: u32 = 0x0000_0020;
 const CERT_NAME_SIMPLE_DISPLAY_TYPE: u32 = 4;
+const CERT_NAME_RDN_TYPE: u32 = 2;
+const CERT_NAME_STR_REVERSE_FLAG: u32 = 0x0200_0000;
+const CERT_X500_NAME_STR: u32 = 3;
 const MAX_SUBJECT_UNITS: u32 = 4096;
+const MAX_SIGNER_INFO_BYTES: u32 = 1_048_576;
+const QUERY_OBJECT_FILE: u32 = 1;
+const QUERY_CONTENT_CERT: u32 = 1;
+const QUERY_CONTENT_SERIALIZED_CERT: u32 = 5;
+const QUERY_CONTENT_PKCS7_SIGNED: u32 = 8;
+const QUERY_CONTENT_PKCS7_SIGNED_EMBED: u32 = 10;
+const QUERY_CONTENT_PFX: u32 = 12;
+const QUERY_CONTENT_FLAGS: u32 = (1 << QUERY_CONTENT_CERT)
+    | (1 << QUERY_CONTENT_SERIALIZED_CERT)
+    | (1 << QUERY_CONTENT_PKCS7_SIGNED)
+    | (1 << QUERY_CONTENT_PKCS7_SIGNED_EMBED)
+    | (1 << QUERY_CONTENT_PFX);
+const QUERY_FORMAT_FLAGS: u32 = 2 | 4 | 8;
+const CMSG_SIGNER_COUNT_PARAM: u32 = 5;
+const CMSG_SIGNER_INFO_PARAM: u32 = 6;
+const CERT_FIND_SUBJECT_CERT: u32 = 11 << 16;
 
 /// `0` carries a signer name. The negatives that end with a caller fallback
 /// (`-1`, `-2`, `-5`) mean the native layer produced no verdict; `-3` and `-4`
@@ -48,6 +69,13 @@ pub const PROBE_SIGNED: i32 = 1;
 pub const PROBE_UNSIGNED: i32 = 0;
 pub const PROBE_BAD_ARGS: i32 = -1;
 pub const PROBE_UNAVAILABLE: i32 = -2;
+
+pub const METADATA_SIGNED: i32 = 0;
+pub const METADATA_UNSIGNED: i32 = 1;
+pub const METADATA_BAD_ARGS: i32 = -1;
+pub const METADATA_UNAVAILABLE: i32 = -2;
+pub const METADATA_UNSUPPORTED: i32 = -3;
+pub const METADATA_TOO_LONG: i32 = -4;
 
 #[repr(C)]
 struct WintrustFileInfo {
@@ -84,11 +112,45 @@ struct CertProvCertHead {
     cert_context: *const c_void,
 }
 
+#[repr(C)]
+struct CryptBlob {
+    cb_data: u32,
+    _align: u32,
+    data: *const u8,
+}
+
+#[repr(C)]
+struct CryptAlgorithmIdentifier {
+    object_id: *const u8,
+    parameters: CryptBlob,
+}
+
+#[repr(C)]
+struct CmsgSignerInfoPrefix {
+    version: u32,
+    _align: u32,
+    issuer: CryptBlob,
+    serial_number: CryptBlob,
+}
+
+#[repr(C)]
+struct CertInfoPrefix {
+    version: u32,
+    _align: u32,
+    serial_number: CryptBlob,
+    signature_algorithm: CryptAlgorithmIdentifier,
+    issuer: CryptBlob,
+}
+
 // WinVerifyTrust rejects both structures by cbStruct, so a layout drift has to
 // fail at compile time instead of turning every signature into a refusal.
 const _: () = assert!(std::mem::size_of::<WintrustFileInfo>() == 32);
 const _: () = assert!(std::mem::size_of::<WintrustData>() == 80);
 const _: () = assert!(std::mem::size_of::<CertProvCertHead>() == 16);
+const _: () = assert!(std::mem::size_of::<CryptBlob>() == 16);
+const _: () = assert!(std::mem::size_of::<CryptAlgorithmIdentifier>() == 24);
+const _: () = assert!(std::mem::size_of::<CmsgSignerInfoPrefix>() == 40);
+const _: () = assert!(std::mem::size_of::<CertInfoPrefix>() == 64);
 
 type WinVerifyTrustFn = unsafe extern "system" fn(
     hwnd: *mut c_void,
@@ -145,6 +207,75 @@ fn api() -> Option<&'static Api> {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if slot.is_none() {
         *slot = Some(Box::leak(Box::new(Api::load()?)));
+    }
+    *slot
+}
+
+type CryptQueryObjectFn = unsafe extern "system" fn(
+    object_type: u32,
+    object: *const c_void,
+    expected_content: u32,
+    expected_format: u32,
+    flags: u32,
+    encoding: *mut u32,
+    content_type: *mut u32,
+    format_type: *mut u32,
+    store: *mut *mut c_void,
+    message: *mut *mut c_void,
+    context: *mut *const c_void,
+) -> i32;
+type CryptMsgGetParamFn = unsafe extern "system" fn(
+    message: *mut c_void,
+    parameter: u32,
+    index: u32,
+    data: *mut c_void,
+    size: *mut u32,
+) -> i32;
+type CertFindCertificateInStoreFn = unsafe extern "system" fn(
+    store: *mut c_void,
+    encoding: u32,
+    flags: u32,
+    find_type: u32,
+    find_parameter: *const c_void,
+    previous: *const c_void,
+) -> *const c_void;
+type CertFreeCertificateContextFn = unsafe extern "system" fn(context: *const c_void) -> i32;
+type CertCloseStoreFn = unsafe extern "system" fn(store: *mut c_void, flags: u32) -> i32;
+type CryptMsgCloseFn = unsafe extern "system" fn(message: *mut c_void) -> i32;
+
+struct MetadataApi {
+    query_object: CryptQueryObjectFn,
+    message_get_param: CryptMsgGetParamFn,
+    find_certificate: CertFindCertificateInStoreFn,
+    free_certificate: CertFreeCertificateContextFn,
+    close_store: CertCloseStoreFn,
+    close_message: CryptMsgCloseFn,
+    cert_name_string: CertGetNameStringFn,
+}
+
+impl MetadataApi {
+    fn load() -> Option<Self> {
+        let crypt32 = load_module("crypt32.dll")?;
+        Some(Self {
+            query_object: lookup(crypt32, s!("CryptQueryObject"))?,
+            message_get_param: lookup(crypt32, s!("CryptMsgGetParam"))?,
+            find_certificate: lookup(crypt32, s!("CertFindCertificateInStore"))?,
+            free_certificate: lookup(crypt32, s!("CertFreeCertificateContext"))?,
+            close_store: lookup(crypt32, s!("CertCloseStore"))?,
+            close_message: lookup(crypt32, s!("CryptMsgClose"))?,
+            cert_name_string: lookup(crypt32, s!("CertGetNameStringW"))?,
+        })
+    }
+}
+
+fn metadata_api() -> Option<&'static MetadataApi> {
+    static CACHE: OnceLock<Mutex<Option<&'static MetadataApi>>> = OnceLock::new();
+    let mut slot = CACHE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if slot.is_none() {
+        *slot = Some(Box::leak(Box::new(MetadataApi::load()?)));
     }
     *slot
 }
@@ -255,6 +386,31 @@ fn wide_path(path: &str) -> Vec<u16> {
     path.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+fn query_content_flags(path: &str) -> u32 {
+    // A PE cannot also be a raw DER/PFX/base64 certificate, so those probes are impossible.
+    if is_pe_file(path) {
+        1 << QUERY_CONTENT_PKCS7_SIGNED_EMBED
+    } else {
+        QUERY_CONTENT_FLAGS
+    }
+}
+
+fn is_pe_file(path: &str) -> bool {
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    let mut dos = [0u8; 64];
+    if file.read_exact(&mut dos).is_err() || &dos[..2] != b"MZ" {
+        return false;
+    }
+    let pe_offset = u32::from_le_bytes([dos[0x3C], dos[0x3D], dos[0x3E], dos[0x3F]]) as u64;
+    if file.seek(SeekFrom::Start(pe_offset)).is_err() {
+        return false;
+    }
+    let mut signature = [0u8; 4];
+    file.read_exact(&mut signature).is_ok() && signature == *b"PE\0\0"
+}
+
 fn wintrust_data(
     file: &mut WintrustFileInfo,
     revocation_checks: u32,
@@ -345,4 +501,247 @@ unsafe fn close(api: &Api, data: &mut WintrustData) {
     // The close answer cannot change a verdict that was already reached, and no
     // state handle survives the call either way.
     let _ = (api.wintrust)(-1isize as *mut c_void, &GENERIC_VERIFY_V2, data);
+}
+
+/// Reads the embedded signer without deciding whether its chain is trusted.
+/// This intentionally follows `CreateFromSignedFile`, not `WinVerifyTrust`.
+///
+/// # Safety
+/// `signer` must point to `signer_capacity` writable bytes and `status`, when
+/// present, to a writable `u32` for the duration of the call.
+pub unsafe fn signer_metadata(
+    path: &str,
+    signer: *mut u8,
+    signer_capacity: usize,
+    status: *mut u32,
+) -> i32 {
+    if path.is_empty() || signer.is_null() || signer_capacity < 2 {
+        return METADATA_BAD_ARGS;
+    }
+    report(status, 0);
+    let Some(api) = metadata_api() else {
+        return METADATA_UNAVAILABLE;
+    };
+    let wide = wide_path(path);
+    let mut encoding = 0u32;
+    let mut content_type = 0u32;
+    let mut format_type = 0u32;
+    let mut store = null_mut();
+    let mut message = null_mut();
+    let mut context = null();
+    let queried = unsafe {
+        (api.query_object)(
+            QUERY_OBJECT_FILE,
+            wide.as_ptr().cast(),
+            query_content_flags(path),
+            QUERY_FORMAT_FLAGS,
+            0,
+            &mut encoding,
+            &mut content_type,
+            &mut format_type,
+            &mut store,
+            &mut message,
+            &mut context,
+        )
+    };
+    if queried == 0 {
+        report(status, unsafe { GetLastError() }.0);
+        return METADATA_UNSIGNED;
+    }
+
+    let mut name = None;
+    let verdict = match content_type {
+        QUERY_CONTENT_CERT | QUERY_CONTENT_SERIALIZED_CERT => {
+            if context.is_null() {
+                report(status, u32::MAX);
+                METADATA_UNSIGNED
+            } else {
+                match certificate_name(api, context) {
+                    Ok(value) => {
+                        name = Some(value);
+                        METADATA_SIGNED
+                    }
+                    Err(value) => value,
+                }
+            }
+        }
+        QUERY_CONTENT_PKCS7_SIGNED | QUERY_CONTENT_PKCS7_SIGNED_EMBED => {
+            if !context.is_null() {
+                let _ = (api.free_certificate)(context);
+                context = null();
+            }
+            match message_signer_name(api, message, store, encoding, status) {
+                Ok(value) => {
+                    name = Some(value);
+                    METADATA_SIGNED
+                }
+                Err(value) => value,
+            }
+        }
+        QUERY_CONTENT_PFX => {
+            report(status, content_type);
+            METADATA_UNSUPPORTED
+        }
+        _ => {
+            report(status, content_type);
+            METADATA_UNSUPPORTED
+        }
+    };
+
+    if !context.is_null() {
+        let _ = (api.free_certificate)(context);
+    }
+    if !message.is_null() {
+        let _ = (api.close_message)(message);
+    }
+    if !store.is_null() {
+        let _ = (api.close_store)(store, 0);
+    }
+
+    let Some(name) = name else {
+        return verdict;
+    };
+    if name.len() + 1 > signer_capacity {
+        return METADATA_TOO_LONG;
+    }
+    std::ptr::copy_nonoverlapping(name.as_ptr(), signer, name.len());
+    *signer.add(name.len()) = 0;
+    verdict
+}
+
+unsafe fn message_signer_name(
+    api: &MetadataApi,
+    message: *mut c_void,
+    store: *mut c_void,
+    encoding: u32,
+    status: *mut u32,
+) -> Result<String, i32> {
+    if message.is_null() || store.is_null() {
+        report(status, u32::MAX);
+        return Err(METADATA_UNSIGNED);
+    }
+
+    let mut count = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    if (api.message_get_param)(
+        message,
+        CMSG_SIGNER_COUNT_PARAM,
+        0,
+        (&mut count as *mut u32).cast(),
+        &mut size,
+    ) == 0
+    {
+        report(status, unsafe { GetLastError() }.0);
+        return Err(METADATA_UNSIGNED);
+    }
+    if count == 0 {
+        return Err(METADATA_UNSIGNED);
+    }
+
+    size = 0;
+    if (api.message_get_param)(message, CMSG_SIGNER_INFO_PARAM, 0, null_mut(), &mut size) == 0 {
+        report(status, unsafe { GetLastError() }.0);
+        return Err(METADATA_UNSIGNED);
+    }
+    if size < std::mem::size_of::<CmsgSignerInfoPrefix>() as u32 {
+        return Err(METADATA_UNSIGNED);
+    }
+    if size > MAX_SIGNER_INFO_BYTES {
+        report(status, size);
+        return Err(METADATA_UNSUPPORTED);
+    }
+    let mut bytes = vec![0u8; size as usize];
+    if (api.message_get_param)(
+        message,
+        CMSG_SIGNER_INFO_PARAM,
+        0,
+        bytes.as_mut_ptr().cast(),
+        &mut size,
+    ) == 0
+    {
+        report(status, unsafe { GetLastError() }.0);
+        return Err(METADATA_UNSIGNED);
+    }
+    if size < std::mem::size_of::<CmsgSignerInfoPrefix>() as u32 {
+        return Err(METADATA_UNSIGNED);
+    }
+    let signer_info = std::ptr::read_unaligned(bytes.as_ptr().cast::<CmsgSignerInfoPrefix>());
+    let cert_info = CertInfoPrefix {
+        version: 0,
+        _align: 0,
+        serial_number: signer_info.serial_number,
+        signature_algorithm: CryptAlgorithmIdentifier {
+            object_id: null(),
+            parameters: CryptBlob {
+                cb_data: 0,
+                _align: 0,
+                data: null(),
+            },
+        },
+        issuer: signer_info.issuer,
+    };
+    let certificate = (api.find_certificate)(
+        store,
+        encoding,
+        0,
+        CERT_FIND_SUBJECT_CERT,
+        (&cert_info as *const CertInfoPrefix).cast(),
+        null(),
+    );
+    if certificate.is_null() {
+        report(status, unsafe { GetLastError() }.0);
+        return Err(METADATA_UNSIGNED);
+    }
+    let result = certificate_name(api, certificate);
+    let _ = (api.free_certificate)(certificate);
+    result
+}
+
+unsafe fn certificate_name(api: &MetadataApi, certificate: *const c_void) -> Result<String, i32> {
+    let string_type = CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG;
+    let simple =
+        certificate_name_of_type(api, certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, string_type)?;
+    if !simple.chars().all(char::is_whitespace) {
+        return Ok(simple);
+    }
+    certificate_name_of_type(api, certificate, CERT_NAME_RDN_TYPE, string_type)
+}
+
+unsafe fn certificate_name_of_type(
+    api: &MetadataApi,
+    certificate: *const c_void,
+    name_type: u32,
+    string_type: u32,
+) -> Result<String, i32> {
+    let needed = (api.cert_name_string)(
+        certificate,
+        name_type,
+        0,
+        (&string_type as *const u32).cast_mut().cast(),
+        null_mut(),
+        0,
+    );
+    if needed <= 1 {
+        return Ok(String::new());
+    }
+    if needed > MAX_SUBJECT_UNITS {
+        return Err(METADATA_TOO_LONG);
+    }
+    let mut buffer = vec![0u16; needed as usize];
+    let written = (api.cert_name_string)(
+        certificate,
+        name_type,
+        0,
+        (&string_type as *const u32).cast_mut().cast(),
+        buffer.as_mut_ptr(),
+        needed,
+    );
+    if written <= 1 {
+        return Ok(String::new());
+    }
+    let end = buffer
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf16(&buffer[..end]).map_err(|_| METADATA_UNSUPPORTED)
 }

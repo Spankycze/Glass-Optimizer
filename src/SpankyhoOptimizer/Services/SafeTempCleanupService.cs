@@ -59,6 +59,12 @@ public static class SafeTempCleanupService
             IsProtectedCacheDirectoryName(normalized))
             throw new InvalidOperationException("TEMP root is missing, protected cache, or is a reparse point.");
 
+        if (RustNativeCore.TrySweepTempFiles(normalized, delete, minimumAge,
+                MaximumFiles, MaximumDirectories, token, out RustNativeCore.TempSweepCounters counters))
+            return new Report((int)counters.Visited, (int)counters.Eligible, (int)counters.Removed,
+                (int)counters.Skipped, (int)counters.Failed,
+                counters.EligibleBytes, counters.RemovedBytes, counters.Truncated);
+
         string scope = normalized + Path.DirectorySeparatorChar;
         DateTime cutoff = DateTime.UtcNow - minimumAge;
         var directories = new Stack<string>();

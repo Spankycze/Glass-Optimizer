@@ -172,6 +172,24 @@ public static class ArchiveSafetyService
 
     public static void ValidateExtractedTree(string root)
     {
+        string fullPath = Path.GetFullPath(root);
+        if (RustNativeCore.TryValidateExtractedArchiveTree(fullPath, out int verdict))
+        {
+            switch (verdict)
+            {
+                case 0: return;
+                case 1: throw new InvalidDataException("Rozbalený balík obsahuje přesměrovanou složku.");
+                case 2: throw new InvalidDataException("Rozbalená složka odkazuje mimo cílový adresář.");
+                case 3: throw new InvalidDataException("Rozbalený soubor obsahuje nepovolený odkaz.");
+                case 4: throw new InvalidDataException("Rozbalený balík obsahuje příliš mnoho položek.");
+                case 5: throw new InvalidDataException("Rozbalený balík překročil limit 12 GB.");
+            }
+        }
+        ValidateExtractedTreeManaged(fullPath);
+    }
+
+    private static void ValidateExtractedTreeManaged(string root)
+    {
         string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         // Never use AllDirectories here: it can follow junctions or symlinked
         // directories before the caller has a chance to reject them.

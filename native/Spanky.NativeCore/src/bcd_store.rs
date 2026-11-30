@@ -29,14 +29,14 @@
 //! a closed hive, an unresolved `{current}`, a payload whose length contradicts
 //! its type - yields no verdict and the caller runs the tool.
 
+use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
 };
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
-    RegQueryValueExW,
+    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
+    KEY_READ, REG_VALUE_TYPE,
 };
-use windows::core::{PCWSTR, PWSTR};
 
 /// The hive the firmware maps the active store into, and the object folder
 /// inside it. The hive only exists for an elevated reader, which the

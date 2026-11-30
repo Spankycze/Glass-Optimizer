@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.ServiceProcess;
 using System.Threading;
@@ -23,6 +24,16 @@ public static partial class RustNativeCore
     private const uint ShellHandlerRowsAbi = 0x000D6A00;
     private const uint AutoServiceRowsAbi = 0x000D6B00;
     private const uint ServiceCatalogAbi = 0x000D6700;
+    private const uint InstalledAppInventoryAbi = 0x000D7100;
+    private const uint RegistryValuesAbi = 0x000D7500;
+    private const uint LogTailAbi = 0x000D7600;
+    private const uint JournalTailAbi = 0x000D7700;
+    private const uint TrayIconsAbi = 0x000D7800;
+    private const uint AudioEndpointsAbi = 0x000D7900;
+    private const uint ContextMenuHandlersAbi = 0x000D7A00;
+    private const uint PowerShellModulesAbi = 0x000D7B00;
+    private const uint NetworkEchoAbi = 0x000D7C00;
+    private const uint DnsUdpAbi = 0x000D7D00;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
     private static uint? _version;
@@ -306,6 +317,11 @@ public static partial class RustNativeCore
     private static extern nint spanky_set_ntfs_compression(
         string root, int compress, nint cancel, nint buffer, nuint capacity);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_sweep_temp_files_utf8(
+        string root, int delete, long minAgeTicks, long maxVisited, long maxDirectories,
+        nint cancel, nint buffer, nuint capacity);
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_task_inventory_utf8(
         int enrich, nint cancel, nint buffer, nuint capacity);
@@ -329,6 +345,12 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_flush_dns_cache();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_try_dns_udp_query(
+        string address, ushort port, [In] byte[] request, nuint requestLength,
+        uint timeoutMs, [Out] byte[] response, nuint responseCapacity,
+        out nuint responseLength, out ulong elapsedUs);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_get_tcp_global_state(out int rss, out int autoTuning, out int ecn);
@@ -384,10 +406,16 @@ public static partial class RustNativeCore
     private static extern nint spanky_get_usb_hid_device_candidates_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_get_usb_hid_power_counts(out uint total, out uint enabled);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_disconnected_usb_hid_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_event_log_channels_utf8(nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_windows_update_errors_utf8(nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_power_alias_rows_utf8(nint buffer, nuint capacity);
@@ -417,6 +445,18 @@ public static partial class RustNativeCore
         [MarshalAs(UnmanagedType.LPWStr)] string packageName);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_get_installed_app_rows_utf8(
+        int includeDetails, nint cancel, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_find_installed_package_utf8(
+        string fullName, int allUsers, int includeDetails, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_resolve_installed_app_logo_utf8(
+        string root, string relative, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_service_registry_utf8(string service, uint fields, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -432,6 +472,10 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_read_registry_value_utf8(
         int hive, uint view, string subkey, string name, nint buffer, nuint capacity);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_registry_values_utf8(
+        int hive, uint view, string subkey, string names, nint buffer, nuint capacity);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_resolve_indirect_string_utf8(string source, nint buffer, nuint capacity);
@@ -498,12 +542,20 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_pnp_coverage_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_inventory_health_counts_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_service_status_snapshot_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_query_service_statuses_utf8(
         nint list, int units, int count, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_shell_handler_rows_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_get_context_menu_handlers_utf8(nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_resolve_powershell_modules_utf8(
+        nint names, int nameUnits, int nameCount, nint roots, int rootUnits, int rootCount,
+        nint cancel, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern nint spanky_get_service_dependents_status_utf8(
         [MarshalAs(UnmanagedType.LPWStr)] string serviceName, nint buffer, nuint capacity);
@@ -557,11 +609,27 @@ public static partial class RustNativeCore
     private static extern int spanky_authenticode_verify(
         string path, [Out] byte[] signer, nuint signerCapacity, out int status);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_authenticode_signer_utf8(
+        string path, ref byte signer, nuint signerCapacity, out int status);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_probe_file_signed(string path);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_get_file_metadata(
         string path, out long length, out ulong creation100ns, out ulong lastWrite100ns,
         out ulong identity, out uint status);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_log_tail(
+        [MarshalAs(UnmanagedType.LPWStr)] string path, int maxBytes, int maxLines,
+        nint cancel, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint spanky_read_journal_tail(
+        [MarshalAs(UnmanagedType.LPWStr)] string path, int maxLines, int maxBytes,
+        nint cancel, nint buffer, nuint capacity);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int spanky_tray_icons_all_promoted(nint cancel);
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint spanky_audio_endpoint_ids_utf8(
+        nint cancel, nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_mtu_adapter_snapshot_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -570,6 +638,9 @@ public static partial class RustNativeCore
     private static extern int spanky_try_get_interface_mtus(uint interfaceIndex, ushort family, out uint mtu);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_ipv4_df_echo(uint destinationAddress, ushort payloadBytes, uint timeoutMs);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_try_icmp_echo(string target, uint timeoutMs, out uint roundTripMs);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_try_set_interface_mtu(uint interfaceIndex, ushort family, uint mtu);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -613,6 +684,9 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_ai_service_is_critical(string name);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_validate_extracted_archive_tree(string root);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_archive_entry_parts_are_safe(string entry);
@@ -4014,6 +4088,8 @@ public static partial class RustNativeCore
     private static int _serviceStatusSnapshotHint = 64 * 1024;
     private static int _serviceStatusQueryHint = 1024;
     private static int _shellHandlerRowsHint = 4 * 1024;
+    private static int _contextMenuHandlersHint = 4 * 1024;
+    private static int _powerShellModuleVersionsHint = 1024;
     private static int _autoServiceRowsHint = 4 * 1024;
     private static int _driverStatusSnapshotHint = 32 * 1024;
     private static int _fixedVolumeSnapshotHint = 4 * 1024;
@@ -4028,6 +4104,7 @@ public static partial class RustNativeCore
     private static int _usbHidDeviceCandidatesHint = 16 * 1024;
     private static int _disconnectedUsbHidHint = 8 * 1024;
     private static int _eventLogChannelsHint = 64 * 1024;
+    private static int _windowsUpdateErrorsHint = 4 * 1024;
     private static int _powerAliasRowsHint = 4 * 1024;
     // The live upstream document carries a few hundred resolvers, so the rows
     // it produces are well past a megabyte only if something is wrong.
@@ -4042,12 +4119,18 @@ public static partial class RustNativeCore
     private static int _taskInventoryHint = 128 * 1024;
     private static int _registryKeyValuesHint = 16 * 1024;
     private static int _registryValueHint = 4 * 1024;
+    private static int _registryValuesHint = 1024;
+    private static int _audioEndpointIdsHint = 4 * 1024;
+    private static int _installedAppRowsHint = 256 * 1024;
+    private static int _installedPackageHint = 4 * 1024;
+    private static int _installedAppLogoHint = 4 * 1024;
     private static int _indirectStringHint = 1024;
     private static int _powerLabelHint = 64;
     private static int _interruptPolicyLabelHint = 64;
     private static int _interruptDeviceGroupHint = 64;
     private static int _versionInfoHint = 4 * 1024;
     private static int _pnpCoverageHint = 128 * 1024;
+    private static int _inventoryHealthCountsHint = 256;
     private static int _netAdapterCimHint = 4 * 1024;
     private static int _serviceDependentsHint = 4 * 1024;
     // Process snapshots differ per column mode, so each keeps its own size.
@@ -4502,6 +4585,145 @@ public static partial class RustNativeCore
         catch (Exception) { return null; }
     }
 
+    internal readonly record struct ContextMenuHandlerRow(
+        string Name, string Clsid, int Location, bool Enabled);
+
+    internal static IReadOnlyList<ContextMenuHandlerRow>? TryGetContextMenuHandlers()
+    {
+        if (!IsAvailable || Version < ContextMenuHandlersAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    spanky_get_context_menu_handlers_utf8,
+                    ref _contextMenuHandlersHint, 2 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (text.Length == 0) return Array.Empty<ContextMenuHandlerRow>();
+            if (!text.EndsWith('\n')) return null;
+            string[] lines = text[..^1].Split('\n');
+            if (lines.Length > 4096) return null;
+            var rows = new List<ContextMenuHandlerRow>(lines.Length);
+            foreach (string line in lines)
+            {
+                string[] cells = line.Split('\t');
+                if (cells.Length != 4 ||
+                    !int.TryParse(cells[2], System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int location) ||
+                    location is < 0 or > 2 || cells[3] is not ("0" or "1"))
+                    return null;
+                string? name = DecodeCell(cells[0]);
+                string? clsid = DecodeCell(cells[1]);
+                if (string.IsNullOrEmpty(name) || name.Length > 16_384 ||
+                    name.Contains('\\') || name.Contains('\0') ||
+                    string.IsNullOrEmpty(clsid) || !clsid.StartsWith('{'))
+                    return null;
+                rows.Add(new ContextMenuHandlerRow(name, clsid, location, cells[3] == "0"));
+            }
+            return rows;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (System.Text.DecoderFallbackException) { return null; }
+    }
+
+    internal static IReadOnlyDictionary<string, string>? TryReadPowerShellModuleVersions(
+        IReadOnlyList<string> names, IReadOnlyList<string> roots, CancellationToken token)
+    {
+        if (!IsAvailable || Version < PowerShellModulesAbi || names == null || roots == null ||
+            names.Count == 0 || names.Count > 64 || roots.Count == 0 || roots.Count > 64)
+            return null;
+
+        token.ThrowIfCancellationRequested();
+        string[] requested = names.ToArray();
+        string[] rootList = roots.ToArray();
+
+        static char[]? Pack(IReadOnlyList<string> values, int maxItemUnits)
+        {
+            int units = 0;
+            foreach (string value in values)
+            {
+                if (string.IsNullOrEmpty(value) || value.Length > maxItemUnits)
+                    return null;
+                units += value.Length + 1;
+            }
+            if (units > 2 * 1024 * 1024) return null;
+
+            var packed = new char[units];
+            int offset = 0;
+            foreach (string value in values)
+            {
+                value.CopyTo(0, packed, offset, value.Length);
+                offset += value.Length + 1;
+            }
+            return packed;
+        }
+
+        try
+        {
+            char[]? packedNames = Pack(requested, 256);
+            char[]? packedRoots = Pack(rootList, 32_767);
+            if (packedNames == null || packedRoots == null) return null;
+            var cancelBox = new int[1];
+            CancellationTokenRegistration registration = default;
+            GCHandle namesHandle = default;
+            GCHandle rootsHandle = default;
+            GCHandle cancelHandle = default;
+            try
+            {
+                if (token.CanBeCanceled)
+                    registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+                namesHandle = GCHandle.Alloc(packedNames, GCHandleType.Pinned);
+                rootsHandle = GCHandle.Alloc(packedRoots, GCHandleType.Pinned);
+                cancelHandle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+
+                if (!TryReadUtf8Snapshot(
+                        (buffer, capacity) => spanky_resolve_powershell_modules_utf8(
+                            namesHandle.AddrOfPinnedObject(), packedNames.Length, requested.Length,
+                            rootsHandle.AddrOfPinnedObject(), packedRoots.Length, rootList.Length,
+                            cancelHandle.AddrOfPinnedObject(), buffer, capacity),
+                        ref _powerShellModuleVersionsHint, 1024 * 1024, out byte[] bytes))
+                    return null;
+
+                token.ThrowIfCancellationRequested();
+                string text = new UTF8Encoding(false, true).GetString(bytes);
+                if (text.Length == 0 || !text.EndsWith('\n')) return null;
+                string[] lines = text[..^1].Split('\n');
+                if (lines.Length != requested.Length) return null;
+
+                var remaining = new HashSet<string>(requested, StringComparer.Ordinal);
+                if (remaining.Count != requested.Length) return null;
+                var result = new Dictionary<string, string>(requested.Length, StringComparer.Ordinal);
+                foreach (string line in lines)
+                {
+                    string[] cells = line.Split('\t');
+                    if (cells.Length != 2) return null;
+                    string? name = DecodeCell(cells[0]);
+                    if (string.IsNullOrEmpty(name) || !remaining.Remove(name)) return null;
+                    string version = cells[1] == "-" ? "Missing" : cells[1];
+                    if (version != "Missing" &&
+                        (!System.Version.TryParse(version, out System.Version? parsed) ||
+                         parsed.ToString() != version))
+                        return null;
+                    if (!result.TryAdd(name, version)) return null;
+                }
+                return result.Count == requested.Length ? result : null;
+            }
+            finally
+            {
+                if (cancelHandle.IsAllocated) cancelHandle.Free();
+                if (rootsHandle.IsAllocated) rootsHandle.Free();
+                if (namesHandle.IsAllocated) namesHandle.Free();
+                registration.Dispose();
+            }
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (System.Text.DecoderFallbackException) { return null; }
+    }
+
     internal static IReadOnlyDictionary<string, ServiceControllerStatus>? TryGetServiceStatusSnapshot()
     {
         if (!IsAvailable) return null;
@@ -4594,6 +4816,56 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal readonly record struct InventoryHealthCounts(
+        int ServicesObserved,
+        int ServicesStopped,
+        int DriversObserved,
+        int DriversStopped,
+        int PnpDevicesObserved,
+        int PnpDevicesPresent,
+        int PnpDevicesDisabled,
+        int PnpDevicesNotPresent,
+        int PnpDevicesOtherProblems);
+
+    internal static InventoryHealthCounts? TryGetInventoryHealthCounts()
+    {
+        if (!IsAvailable || Version < InventoryHealthCountsAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_inventory_health_counts_utf8,
+                    ref _inventoryHealthCountsHint, 1024, out byte[] bytes))
+                return null;
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (text.Length == 0 || !text.EndsWith('\n')) return null;
+            string[] fields = text[..^1].Split('\t');
+            if (fields.Length != 9 ||
+                !int.TryParse(fields[0], out int servicesObserved) ||
+                !int.TryParse(fields[1], out int servicesStopped) ||
+                !int.TryParse(fields[2], out int driversObserved) ||
+                !int.TryParse(fields[3], out int driversStopped) ||
+                !int.TryParse(fields[4], out int pnpObserved) ||
+                !int.TryParse(fields[5], out int pnpPresent) ||
+                !int.TryParse(fields[6], out int pnpDisabled) ||
+                !int.TryParse(fields[7], out int pnpAbsent) ||
+                !int.TryParse(fields[8], out int pnpProblems))
+                return null;
+            if (servicesObserved < 0 || servicesStopped < 0 || servicesStopped > servicesObserved ||
+                driversObserved < 0 || driversStopped < 0 || driversStopped > driversObserved ||
+                pnpObserved < 0 || pnpPresent < 0 || pnpDisabled < 0 || pnpAbsent < 0 ||
+                pnpProblems < 0 || pnpDisabled > pnpObserved || pnpProblems > pnpPresent ||
+                (long)pnpPresent + pnpAbsent != pnpObserved)
+                return null;
+            return new InventoryHealthCounts(servicesObserved, servicesStopped,
+                driversObserved, driversStopped, pnpObserved, pnpPresent,
+                pnpDisabled, pnpAbsent, pnpProblems);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (DecoderFallbackException) { return null; }
         catch (OverflowException) { return null; }
     }
 
@@ -4745,6 +5017,59 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return false; }
         catch (DllNotFoundException) { _available = false; return false; }
         catch (BadImageFormatException) { _available = false; return false; }
+    }
+
+    internal static bool TryIcmpEcho(string target, uint timeoutMs, out bool success, out uint roundTripMs)
+    {
+        success = false;
+        roundTripMs = 0;
+        if (!IsAvailable || Version < NetworkEchoAbi || string.IsNullOrWhiteSpace(target) ||
+            target.Length > 1023 || timeoutMs is 0 or > 5000)
+            return false;
+        try
+        {
+            int verdict = spanky_try_icmp_echo(target, timeoutMs, out uint rtt);
+            if (verdict is not (1 or 2)) return false;
+            success = verdict == 2;
+            roundTripMs = rtt;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (SEHException) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException) { return false; }
+    }
+
+    internal static int TryDnsUdpQuery(string address, int port, byte[] request, int timeoutMs,
+        byte[] responseBuffer, out int responseLength, out double elapsedMs)
+    {
+        responseLength = 0;
+        elapsedMs = 0;
+        if (!IsAvailable || Version < DnsUdpAbi || string.IsNullOrWhiteSpace(address) ||
+            address.Length > 63 || port is < 1 or > 65535 || request == null ||
+            request.Length is < 12 or > 512 || timeoutMs is < 1 or > 5000 ||
+            responseBuffer == null || responseBuffer.Length < 65507)
+            return 0;
+        try
+        {
+            int verdict = spanky_try_dns_udp_query(address, (ushort)port, request,
+                (nuint)request.Length, (uint)timeoutMs, responseBuffer,
+                (nuint)responseBuffer.Length, out nuint length, out ulong elapsedUs);
+            if (verdict is not (1 or 2)) return 0;
+            if (verdict == 1)
+            {
+                if (length > (nuint)responseBuffer.Length) return 0;
+                responseLength = (int)length;
+            }
+            elapsedMs = elapsedUs / 1000.0;
+            return verdict;
+        }
+        catch (EntryPointNotFoundException) { return 0; }
+        catch (DllNotFoundException) { _available = false; return 0; }
+        catch (BadImageFormatException) { _available = false; return 0; }
+        catch (SEHException) { return 0; }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException) { return 0; }
     }
 
     internal static bool TrySetInterfaceMtu(uint interfaceIndex, ushort family, uint mtu)
@@ -5167,6 +5492,30 @@ public static partial class RustNativeCore
         return 0;
     }
 
+    // 0 signed, 1 unsigned, negative values without a metadata verdict.
+    internal static int TryReadAuthenticodeSignerMetadata(
+        string path, out string signer, out uint status)
+    {
+        signer = string.Empty;
+        status = 0;
+        if (!IsAvailable) return -2;
+        try
+        {
+            Span<byte> buffer = stackalloc byte[(int)AuthenticodeSignerCapacity];
+            int stage = spanky_authenticode_signer_utf8(
+                path, ref MemoryMarshal.GetReference(buffer), AuthenticodeSignerCapacity, out int raw);
+            status = (uint)raw;
+            if (stage != 0) return stage;
+            int end = buffer.IndexOf((byte)0);
+            if (end < 0) return -1;
+            signer = Encoding.UTF8.GetString(buffer[..end]);
+            return 0;
+        }
+        catch (EntryPointNotFoundException) { return -2; }
+        catch (DllNotFoundException) { _available = false; return -2; }
+        catch (BadImageFormatException) { _available = false; return -2; }
+    }
+
     // 1 signed, 0 unsigned, -1/-2 without a verdict.
     internal static int TryProbeFileSigned(string path)
     {
@@ -5205,6 +5554,149 @@ public static partial class RustNativeCore
         stamp = new FileMetadataStamp(true, DateTime.FromFileTimeUtc(unchecked((long)lastWrite)),
             length, DateTime.FromFileTimeUtc(unchecked((long)creation)), identity);
         return stage;
+    }
+
+    private static int _logTailHint = 64 * 1024;
+
+    internal static bool TryReadLogTail(
+        string path, int maxBytes, int maxLines, CancellationToken token, out string[] lines)
+    {
+        lines = Array.Empty<string>();
+        if (!IsAvailable || Version < LogTailAbi || string.IsNullOrEmpty(path) ||
+            path.Length > 32_767 || path.Contains('\0') || maxLines <= 0 || maxLines > 100_000 ||
+            maxBytes > 4 * 1024 * 1024)
+            return false;
+        token.ThrowIfCancellationRequested();
+
+        int[] cancelBox = { 0 };
+        CancellationTokenRegistration registration = default;
+        GCHandle handle = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            handle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+            int capacityLimit = Math.Max(4096, maxBytes) + 8 + 4 * maxLines;
+            int hint = Math.Min(_logTailHint, capacityLimit);
+            bool read = TryReadUtf8Snapshot(
+                (buffer, capacity) => spanky_read_log_tail(
+                    path, maxBytes, maxLines, handle.AddrOfPinnedObject(), buffer, capacity),
+                ref hint, capacityLimit, out byte[] bytes);
+            _logTailHint = Math.Max(_logTailHint, hint);
+            token.ThrowIfCancellationRequested();
+            return read && TryDecodeLogTailPayload(bytes, maxLines, out lines);
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        finally
+        {
+            if (handle.IsAllocated) handle.Free();
+            registration.Dispose();
+        }
+    }
+
+    private static bool TryDecodeLogTailPayload(byte[] bytes, int maxLines, out string[] lines)
+    {
+        lines = Array.Empty<string>();
+        if (bytes.Length < 8 || !bytes.AsSpan(0, 4).SequenceEqual("LTL1"u8)) return false;
+        int count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4, 4));
+        if (count < 0 || count > maxLines) return false;
+        var result = new string[count];
+        int offset = 8;
+        for (int index = 0; index < result.Length; index++)
+        {
+            if (bytes.Length - offset < 4) return false;
+            int length = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset, 4));
+            offset += 4;
+            if (length < 0 || length > bytes.Length - offset) return false;
+            result[index] = Encoding.UTF8.GetString(bytes, offset, length);
+            offset += length;
+        }
+        if (offset != bytes.Length) return false;
+        lines = result;
+        return true;
+    }
+
+    private const int JournalTailMaxBytes = 16 * 1024 * 1024;
+    private static int _journalTailHint = 64 * 1024;
+
+    internal static bool TryReadJournalTail(
+        string path, int maxLines, CancellationToken token, out string[] lines)
+    {
+        lines = Array.Empty<string>();
+        if (!IsAvailable || Version < JournalTailAbi || string.IsNullOrEmpty(path) ||
+            path.Length > 32_767 || path.Contains('\0') || maxLines <= 0 || maxLines > 100_000)
+            return false;
+
+        int[] cancelBox = { 0 };
+        CancellationTokenRegistration registration = default;
+        GCHandle handle = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            handle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+            int capacityLimit = JournalTailMaxBytes + 8 + 4 * maxLines;
+            int hint = Math.Min(_journalTailHint, capacityLimit);
+            bool read = TryReadUtf8Snapshot(
+                (buffer, capacity) => spanky_read_journal_tail(
+                    path, maxLines, JournalTailMaxBytes, handle.AddrOfPinnedObject(), buffer, capacity),
+                ref hint, capacityLimit, out byte[] bytes);
+            _journalTailHint = Math.Max(_journalTailHint, hint);
+            if (!read)
+            {
+                token.ThrowIfCancellationRequested();
+                return false;
+            }
+            if (token.IsCancellationRequested && bytes.Length > 8)
+                token.ThrowIfCancellationRequested();
+            return TryDecodeLogTailPayload(bytes, maxLines, out lines);
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        finally
+        {
+            if (handle.IsAllocated) handle.Free();
+            registration.Dispose();
+        }
+    }
+
+    internal static bool? TryAreAllTrayIconsPromoted(CancellationToken token)
+    {
+        if (!IsAvailable || Version < TrayIconsAbi) return null;
+        token.ThrowIfCancellationRequested();
+
+        CancellationTokenRegistration registration = default;
+        GCHandle handle = default;
+        nint cancel = nint.Zero;
+        try
+        {
+            if (token.CanBeCanceled)
+            {
+                int[] cancelBox = { 0 };
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+                handle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+                cancel = handle.AddrOfPinnedObject();
+            }
+            int verdict = spanky_tray_icons_all_promoted(cancel);
+            token.ThrowIfCancellationRequested();
+            return verdict switch
+            {
+                1 => true,
+                0 => false,
+                _ => null,
+            };
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        finally
+        {
+            if (handle.IsAllocated) handle.Free();
+            registration.Dispose();
+        }
     }
 
     // The CIM exports are pure queries, so asking for the size first would run
@@ -5551,6 +6043,21 @@ public static partial class RustNativeCore
             ref _usbHidDeviceCandidatesHint, allowEmpty: true);
     }
 
+    internal static (int total, int enabled)? TryGetUsbHidPowerCounts()
+    {
+        if (!IsAvailable || Version < UsbHidPowerAbi) return null;
+        try
+        {
+            if (spanky_get_usb_hid_power_counts(out uint total, out uint enabled) != 1 ||
+                total > int.MaxValue || enabled > total)
+                return null;
+            return ((int)total, (int)enabled);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+    }
+
     private static IReadOnlyList<DeviceInfo>? ReadPresentDevices(
         Func<nint, nuint, nint> read, ref int hintBytes, bool allowEmpty)
     {
@@ -5629,6 +6136,30 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { _available = false; return null; }
         catch (BadImageFormatException) { _available = false; return null; }
+        catch (OverflowException) { return null; }
+    }
+
+    internal readonly record struct WindowsUpdateErrorSummary(int Count, string LastError);
+
+    internal static WindowsUpdateErrorSummary? TryGetWindowsUpdateErrors()
+    {
+        if (!IsAvailable || Version < WindowsUpdateErrorsAbi) return null;
+        try
+        {
+            if (!TryReadUtf8Snapshot(spanky_get_windows_update_errors_utf8,
+                    ref _windowsUpdateErrorsHint, 256 * 1024, out byte[] bytes))
+                return null;
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            int separator = text.IndexOf('\n');
+            if (separator <= 0 ||
+                !int.TryParse(text.AsSpan(0, separator), out int count) || count is < 0 or > 80)
+                return null;
+            return new WindowsUpdateErrorSummary(count, text[(separator + 1)..]);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (DecoderFallbackException) { return null; }
         catch (OverflowException) { return null; }
     }
 
@@ -6104,11 +6635,142 @@ public static partial class RustNativeCore
         }
     }
 
+    /// One temporary-file sweep as the core's single enumeration pass reported it.
+    internal readonly record struct TempSweepCounters(
+        long Visited, long Eligible, long Removed, long Skipped, long Failed,
+        long EligibleBytes, long RemovedBytes, bool Truncated);
+
+    private const uint TempSweepAbi = 0x000D7E00;
+
+    /// Bounded row: eight counters of at most twenty digits, seven tabs, newline
+    /// and NUL. It is the same bound the core proves for one sweep row.
+    private const int TempSweepRowBytes = 8 * 20 + 7 + 2;
+
+    /// Counts, and optionally removes, the files a temporary sweep may touch in
+    /// one native pass.
+    ///
+    /// The managed traversal pays a metadata round trip per entry for flags,
+    /// timestamp and length although the enumeration record carries all three, so
+    /// the core decides from the record and never materialises the path list: the
+    /// preview and the delete both report only counters. `false` means no verdict
+    /// — a root the core will not open, a sweep the caller cancelled, or a tree
+    /// deeper than the walk may descend — and then the caller keeps its own
+    /// traversal, which is also the path that reports cancellation.
+    ///
+    /// The export has no sizing mode because `delete` makes it a mutation: a call
+    /// that cannot receive its answer must not remove files and report nothing.
+    internal static bool TrySweepTempFiles(
+        string root, bool delete, TimeSpan minimumAge, int maxVisited, int maxDirectories,
+        CancellationToken token, out TempSweepCounters counters)
+    {
+        counters = default;
+        if (!IsAvailable || Version < TempSweepAbi ||
+            string.IsNullOrWhiteSpace(root) || root.Length > 32_767 ||
+            minimumAge < TimeSpan.Zero || maxVisited < 1 || maxDirectories < 1)
+            return false;
+
+        var cancelBox = new int[1];
+        byte[] row = new byte[TempSweepRowBytes];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        GCHandle rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
+            nint written = spanky_sweep_temp_files_utf8(
+                root, delete ? 1 : 0, minimumAge.Ticks, maxVisited, maxDirectories,
+                pinned.AddrOfPinnedObject(), rowPinned.AddrOfPinnedObject(), (nuint)row.Length);
+            if (written < 0 || written > row.Length - 1) return false;
+
+            string text = Encoding.UTF8.GetString(row, 0, (int)written);
+            if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 8) return false;
+            if (!TryParseUsageCell(cells[0], out long visited) ||
+                !TryParseUsageCell(cells[1], out long eligible) ||
+                !TryParseUsageCell(cells[2], out long removed) ||
+                !TryParseUsageCell(cells[3], out long skipped) ||
+                !TryParseUsageCell(cells[4], out long failed) ||
+                !TryParseUsageCell(cells[5], out long eligibleBytes) ||
+                !TryParseUsageCell(cells[6], out long removedBytes) ||
+                !TryParseUsageCell(cells[7], out long truncated))
+                return false;
+
+            counters = new TempSweepCounters(visited, eligible, removed, skipped, failed,
+                eligibleBytes, removedBytes, truncated != 0);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { return false; }
+        catch (BadImageFormatException) { return false; }
+        finally
+        {
+            registration.Dispose();
+            rowPinned.Free();
+            pinned.Free();
+        }
+    }
+
     /// One registry value as the native enumeration reported it.
     ///
     /// `Value` carries the same managed shape `RegistryKey.GetValue` produces for
     /// the kind, so callers classify a native row and a fallback row identically.
     internal readonly record struct RegistryValueRow(string Name, int Kind, object? Value);
+
+    internal readonly record struct AudioEndpointId(bool IsOutput, string Id);
+
+    /// Přečte existující Render/Capture endpointy FxProperties jedním native průchodem.
+    /// Null znamená, že není spolehlivý verdikt a zůstává řízení u managed enumerace.
+    internal static IReadOnlyList<AudioEndpointId>? TryReadAudioEndpoints(CancellationToken token)
+    {
+        if (!IsAvailable || Version < AudioEndpointsAbi) return null;
+        token.ThrowIfCancellationRequested();
+
+        var cancelBox = new int[1];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(
+                    static state => Volatile.Write(ref ((int[])state!)[0], 1), cancelBox);
+            bool read = TryReadUtf8Snapshot(
+                (buffer, capacity) => spanky_audio_endpoint_ids_utf8(
+                    pinned.AddrOfPinnedObject(), buffer, capacity),
+                ref _audioEndpointIdsHint, 1024 * 1024, out byte[] bytes);
+            token.ThrowIfCancellationRequested();
+            if (!read) return null;
+
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (text.Length == 0) return Array.Empty<AudioEndpointId>();
+            if (!text.EndsWith('\n')) return null;
+            string[] lines = text[..^1].Split('\n');
+            if (lines.Length > 4096) return null;
+            var endpoints = new List<AudioEndpointId>(lines.Length);
+            foreach (string line in lines)
+            {
+                token.ThrowIfCancellationRequested();
+                string[] cells = line.Split('\t');
+                if (cells.Length != 2 || (cells[0] != "R" && cells[0] != "C")) return null;
+                string? id = DecodeCell(cells[1]);
+                if (string.IsNullOrEmpty(id) || id.Length > 255 || id.Contains('\\') ||
+                    id.Any(char.IsControl) || !Guid.TryParse(id, out _))
+                    return null;
+                endpoints.Add(new AudioEndpointId(cells[0][0] == 'R', id!));
+            }
+            return endpoints;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { _available = false; return null; }
+        catch (BadImageFormatException) { _available = false; return null; }
+        catch (System.Text.DecoderFallbackException) { return null; }
+        finally
+        {
+            registration.Dispose();
+            pinned.Free();
+        }
+    }
 
     /// Reads every value of one registry key in a single native pass.
     ///
@@ -6222,6 +6884,70 @@ public static partial class RustNativeCore
         catch (EntryPointNotFoundException) { return null; }
         catch (DllNotFoundException) { return null; }
         catch (BadImageFormatException) { return null; }
+    }
+
+    internal readonly record struct RegistryValuesSnapshot(
+        bool KeyPresent, IReadOnlyList<RegistryValueReading> Values);
+
+    /// Reads selected values through one native key open, preserving request
+    /// order. A missing key yields confirmed absent values; a null answer means
+    /// no verdict and leaves the caller's managed reader in charge.
+    internal static RegistryValuesSnapshot? TryReadRegistryValues(
+        RegistryHive hive, RegistryView view, string subkey, IReadOnlyList<string> names)
+    {
+        if (!IsAvailable || Version < RegistryValuesAbi || string.IsNullOrWhiteSpace(subkey) ||
+            subkey.Length > 32_767 || names is null || names.Count is < 1 or > 64 ||
+            names.Any(name => string.IsNullOrEmpty(name) || name.Length > 16_383 ||
+                              name.Any(char.IsControl)))
+            return null;
+        if (!TryNativeHiveView(hive, view, out int nativeHive, out uint nativeView)) return null;
+
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_read_registry_values_utf8(
+                        nativeHive, nativeView, subkey, string.Join("\n", names), buffer, capacity),
+                    ref _registryValuesHint, 4 * 1024 * 1024, out byte[] bytes))
+                return null;
+
+            string text = new UTF8Encoding(false, true).GetString(bytes);
+            if (!text.EndsWith('\n')) return null;
+            string[] lines = text[..^1].Split('\n');
+            if (lines.Length < 1) return null;
+            string[] header = lines[0].Split('\t');
+            if (header.Length != 2 || !int.TryParse(header[1], out int count) || count != names.Count)
+                return null;
+
+            if (header[0] == "absent")
+            {
+                if (lines.Length != 1) return null;
+                var absent = new RegistryValueReading[names.Count];
+                Array.Fill(absent, new RegistryValueReading(false, 0, null));
+                return new RegistryValuesSnapshot(false, absent);
+            }
+            if (header[0] != "present" || lines.Length != names.Count + 1) return null;
+
+            var values = new RegistryValueReading[names.Count];
+            for (int index = 0; index < values.Length; index++)
+            {
+                string line = lines[index + 1];
+                if (line == "-")
+                {
+                    values[index] = new RegistryValueReading(false, 0, null);
+                    continue;
+                }
+                string[] cells = line.Split('\t');
+                if (cells.Length != 2 || !int.TryParse(cells[0], out int kind) ||
+                    !TryDecodeValue(kind, cells[1], out object? value))
+                    return null;
+                values[index] = new RegistryValueReading(true, kind, value);
+            }
+            return new RegistryValuesSnapshot(true, values);
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        catch (DllNotFoundException) { return null; }
+        catch (BadImageFormatException) { return null; }
+        catch (System.Text.DecoderFallbackException) { return null; }
     }
 
     // The indirect-string resolver arrived with ABI 0x000D3000; an older core has
@@ -6365,6 +7091,157 @@ public static partial class RustNativeCore
         _ => null,
     };
 
+    internal readonly record struct InstalledAppRow(
+        string Name,
+        string FullName,
+        string FamilyName,
+        string DisplayName,
+        string PublisherDisplayName,
+        string PublisherId,
+        string? InstalledRoot,
+        string? LogoRelativePath);
+
+    internal readonly record struct InstalledPackageRow(
+        string Name,
+        bool IsFramework,
+        bool IsResourcePackage,
+        string? InstalledRoot,
+        string? LogoRelativePath);
+
+    internal static bool TryGetInstalledAppRows(
+        bool includeDetails, CancellationToken token, out InstalledAppRow[] rows)
+    {
+        rows = Array.Empty<InstalledAppRow>();
+        if (!IsAvailable || Version < InstalledAppInventoryAbi) return false;
+        token.ThrowIfCancellationRequested();
+
+        var cancelBox = new int[1];
+        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        CancellationTokenRegistration registration = default;
+        try
+        {
+            if (token.CanBeCanceled)
+                registration = token.Register(
+                    static state => Volatile.Write(ref ((int[])state!)[0], 1), cancelBox);
+            nint cancelAddress = pinned.AddrOfPinnedObject();
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_get_installed_app_rows_utf8(
+                        includeDetails ? 1 : 0, cancelAddress, buffer, capacity),
+                    ref _installedAppRowsHint, 8 * 1024 * 1024, out byte[] bytes))
+                return false;
+
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text.Length == 0) return true;
+            if (!text.EndsWith('\n')) return false;
+            string[] lines = text.Split('\n');
+            if (lines[^1].Length != 0 || lines.Length - 1 > 4096) return false;
+            var parsed = new List<InstalledAppRow>(lines.Length - 1);
+            for (int index = 0; index < lines.Length - 1; index++)
+            {
+                string[] cells = lines[index].Split('\t');
+                if (cells.Length != 8) return false;
+                string? name = DecodeCell(cells[0]);
+                string? fullName = DecodeCell(cells[1]);
+                string? familyName = DecodeCell(cells[2]);
+                string? displayName = DecodeCell(cells[3]);
+                string? publisherDisplayName = DecodeCell(cells[4]);
+                string? publisherId = DecodeCell(cells[5]);
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(fullName) ||
+                    familyName is null || displayName is null ||
+                    publisherDisplayName is null || publisherId is null)
+                    return false;
+                string? root = DecodeCell(cells[6]);
+                string? logo = DecodeCell(cells[7]);
+                parsed.Add(new InstalledAppRow(
+                    name, fullName, familyName, displayName, publisherDisplayName, publisherId,
+                    string.IsNullOrEmpty(root) ? null : root,
+                    string.IsNullOrEmpty(logo) ? null : logo));
+            }
+            rows = parsed.ToArray();
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (OverflowException) { return false; }
+        finally
+        {
+            registration.Dispose();
+            pinned.Free();
+        }
+    }
+
+    internal static bool TryFindInstalledPackage(
+        string fullName, bool allUsers, bool includeDetails, out InstalledPackageRow? package)
+    {
+        package = null;
+        if (!IsAvailable || Version < InstalledAppInventoryAbi ||
+            string.IsNullOrWhiteSpace(fullName) || fullName.Length > 32_767 ||
+            fullName.IndexOf('\0') >= 0)
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_find_installed_package_utf8(
+                        fullName, allUsers ? 1 : 0, includeDetails ? 1 : 0, buffer, capacity),
+                    ref _installedPackageHint, 1024 * 1024, out byte[] bytes))
+                return false;
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text == "-\n") return true;
+            if (!text.EndsWith('\n')) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 5 || cells[1].Length != 1 || cells[2].Length != 1 ||
+                (cells[1][0] != '0' && cells[1][0] != '1') ||
+                (cells[2][0] != '0' && cells[2][0] != '1'))
+                return false;
+            string? name = DecodeCell(cells[0]);
+            if (string.IsNullOrEmpty(name)) return false;
+            string? root = DecodeCell(cells[3]);
+            string? logo = DecodeCell(cells[4]);
+            package = new InstalledPackageRow(
+                name, cells[1][0] == '1', cells[2][0] == '1',
+                string.IsNullOrEmpty(root) ? null : root,
+                string.IsNullOrEmpty(logo) ? null : logo);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (OverflowException) { return false; }
+    }
+
+    internal static bool TryResolveInstalledAppLogo(
+        string? root, string? relative, out string? path)
+    {
+        path = null;
+        if (!IsAvailable || Version < InstalledAppInventoryAbi ||
+            string.IsNullOrWhiteSpace(root) || root.Length > 32_767 ||
+            (relative?.Length ?? 0) > 32_767 || root.IndexOf('\0') >= 0 ||
+            (relative is not null && relative.IndexOf('\0') >= 0))
+            return false;
+        try
+        {
+            if (!TryReadUtf8Snapshot(
+                    (buffer, capacity) => spanky_resolve_installed_app_logo_utf8(
+                        root, relative ?? string.Empty, buffer, capacity),
+                    ref _installedAppLogoHint, 1024 * 1024, out byte[] bytes))
+                return false;
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text == "-\n") return true;
+            if (!text.EndsWith('\n')) return false;
+            string[] cells = text[..^1].Split('\t');
+            if (cells.Length != 1) return false;
+            string? resolved = DecodeCell(cells[0]);
+            if (string.IsNullOrEmpty(resolved)) return false;
+            path = resolved;
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+        catch (OverflowException) { return false; }
+    }
+
     /// Turns one encoded data cell back into the managed value shape. Integer
     /// kinds arrive as decimal text; an `x`-prefixed cell there means the stored
     /// byte count did not match the declared type, which has no faithful managed
@@ -6484,6 +7361,9 @@ public static partial class RustNativeCore
     // that predates the column yields no inventory rather than an ungrouped one.
     private const uint DriverCategoryAbi = 0x000D3400;
     private const uint PresentDeviceCandidateAbi = 0x000D6300;
+    private const uint UsbHidPowerAbi = 0x000D6F00;
+    private const uint InventoryHealthCountsAbi = 0x000D7200;
+    private const uint WindowsUpdateErrorsAbi = 0x000D7300;
 
     // The full walk now takes the cancel flag as its first argument. A kernel
     // that predates it must answer no verdict rather than be called with an
@@ -6904,6 +7784,23 @@ public static partial class RustNativeCore
     // which a C string cannot carry, and text the reader cannot take in whole
     // stay with the managed rule.
     private const uint TextGuardRulesAbi = 0x000D3E00;
+    private const uint ExtractedArchiveTreeAbi = 0x000D7400;
+
+    internal static bool TryValidateExtractedArchiveTree(string root, out int verdict)
+    {
+        verdict = -1;
+        if (!IsAvailable || Version < ExtractedArchiveTreeAbi ||
+            string.IsNullOrWhiteSpace(root) || root.Length > 32_767)
+            return false;
+        try
+        {
+            verdict = spanky_validate_extracted_archive_tree(root);
+            return verdict is >= 0 and <= 5;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
 
     internal static bool TryReadArchiveEntryPartsAreSafe(string? entry, out bool safe)
         => ReadToolVerdict(TextGuardRulesAbi, entry, spanky_archive_entry_parts_are_safe, out safe);

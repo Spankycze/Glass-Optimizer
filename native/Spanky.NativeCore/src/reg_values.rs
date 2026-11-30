@@ -9,7 +9,7 @@
 
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
 };
 use windows::Win32::System::Registry::{
     RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_READ, KEY_WOW64_32KEY,
@@ -33,6 +33,10 @@ const INITIAL_DATA_BYTES: usize = 1024;
 /// Largest number of values encoded before the walk reports no verdict, so a
 /// pathological key cannot produce an unbounded snapshot.
 const MAX_VALUES: u32 = 4096;
+
+/// A targeted read names only the values its caller needs, but still has a hard
+/// bound so a malformed request cannot turn into an unbounded registry walk.
+const MAX_NAMED_VALUES: usize = 64;
 
 /// Byte ceiling for the encoded rows, for the same reason.
 const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
@@ -271,25 +275,11 @@ pub fn read_key_rows(hive: HKEY, view: u32, subkey: &str) -> Option<String> {
 /// there, and a separate kind query. On a key such as `CurrentControlSet\Control`
 /// that is dozens of `RegEnumValueW` calls to answer one question, while
 /// `RegQueryValueExW` hands back the type and the data in a single call.
-pub fn read_value_row(hive: HKEY, view: u32, subkey: &str, name: &str) -> Option<String> {
-    let sam = match view {
-        0 => KEY_READ,
-        1 => KEY_READ | KEY_WOW64_64KEY,
-        2 => KEY_READ | KEY_WOW64_32KEY,
-        _ => return None,
-    };
-    if subkey.is_empty() || subkey.contains('\0') || name.contains('\0') {
+fn query_value(key: HKEY, name: &str) -> Option<String> {
+    if name.contains('\0') {
         return None;
     }
-    let wide_key: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
     let wide_name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut key = HKEY::default();
-    if unsafe { RegOpenKeyExW(hive, PCWSTR(wide_key.as_ptr()), Some(0), sam, &mut key) }
-        != ERROR_SUCCESS
-    {
-        return None;
-    }
-
     let mut data = vec![0u8; INITIAL_DATA_BYTES];
     let mut kind = REG_VALUE_TYPE::default();
     let mut bytes = 0u32;
@@ -314,12 +304,10 @@ pub fn read_value_row(hive: HKEY, view: u32, subkey: &str, name: &str) -> Option
         }
         let needed = (bytes as usize).saturating_add(1);
         if needed > MAX_OUTPUT_BYTES || attempt == 2 {
-            let _ = unsafe { RegCloseKey(key) };
             return None;
         }
         data.resize(needed, 0);
     }
-    let _ = unsafe { RegCloseKey(key) };
 
     if status == ERROR_FILE_NOT_FOUND {
         return Some("-\n".to_string());
@@ -347,4 +335,71 @@ pub fn read_value_row(hive: HKEY, view: u32, subkey: &str, name: &str) -> Option
         format_args!("{}\t{}\n", kind, data_cell(kind, &data, taken)),
     );
     Some(row)
+}
+
+pub fn read_value_row(hive: HKEY, view: u32, subkey: &str, name: &str) -> Option<String> {
+    let sam = match view {
+        0 => KEY_READ,
+        1 => KEY_READ | KEY_WOW64_64KEY,
+        2 => KEY_READ | KEY_WOW64_32KEY,
+        _ => return None,
+    };
+    if subkey.is_empty() || subkey.contains('\0') || name.contains('\0') {
+        return None;
+    }
+    let wide_key: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut key = HKEY::default();
+    if unsafe { RegOpenKeyExW(hive, PCWSTR(wide_key.as_ptr()), Some(0), sam, &mut key) }
+        != ERROR_SUCCESS
+    {
+        return None;
+    }
+    let row = query_value(key, name);
+    let _ = unsafe { RegCloseKey(key) };
+    row
+}
+
+/// Reads only the named values under one key, preserving request order.
+///
+/// The first row is `present\t1` or `absent\t0`; a missing key is a confirmed
+/// absence, while an access error is `None`. Present keys then carry one
+/// `kind\tdata` row per requested name, with `-` proving a missing value.
+pub fn read_value_rows(hive: HKEY, view: u32, subkey: &str, names: &[String]) -> Option<String> {
+    if names.is_empty()
+        || names.len() > MAX_NAMED_VALUES
+        || subkey.is_empty()
+        || subkey.contains('\0')
+        || names.iter().any(|name| name.contains('\0'))
+    {
+        return None;
+    }
+    let sam = match view {
+        0 => KEY_READ,
+        1 => KEY_READ | KEY_WOW64_64KEY,
+        2 => KEY_READ | KEY_WOW64_32KEY,
+        _ => return None,
+    };
+    let wide_key: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut key = HKEY::default();
+    let status = unsafe { RegOpenKeyExW(hive, PCWSTR(wide_key.as_ptr()), Some(0), sam, &mut key) };
+    if status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND {
+        return Some(format!("absent\t{}\n", names.len()));
+    }
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+
+    let result = (|| {
+        let mut rows = String::with_capacity(24);
+        let _ = std::fmt::write(&mut rows, format_args!("present\t{}\n", names.len()));
+        for name in names {
+            rows.push_str(&query_value(key, name)?);
+            if rows.len() > MAX_OUTPUT_BYTES {
+                return None;
+            }
+        }
+        Some(rows)
+    })();
+    let _ = unsafe { RegCloseKey(key) };
+    result
 }

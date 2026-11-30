@@ -112,7 +112,11 @@ public static class UsbHidInventoryService
     public static async Task<UsbHidPowerSnapshot> GetPowerSnapshotAsync(CancellationToken token = default)
     {
         var powerTask = WindowsActions.GetUsbSelectiveSuspendDisabledAsync(token);
-        var registryTask = Task.Run(ReadRegistryPowerState, token);
+        var registryTask = Task.Run(() =>
+        {
+            var native = RustNativeCore.TryGetUsbHidPowerCounts();
+            return native ?? ReadRegistryPowerState();
+        }, token);
 
         bool? disabled = await powerTask.ConfigureAwait(false);
         var registry = await registryTask.ConfigureAwait(false);

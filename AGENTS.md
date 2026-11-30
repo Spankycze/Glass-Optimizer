@@ -34,7 +34,7 @@ Původní úplný historický soubor: `%USERPROFILE%\.config\opencode\agent-hist
 ## Mandatory safety and UX
 - Chat + Desktop Commander Remote ONLY, no Work. Never restart Windows, Remote Desktop Commander, Kilo, Chrome, Firefox or change browser profiles/AutoPokračuj. Do not manually restart installed Optimizer or RuntimeHosts except as part of authorized official new-version installer; user's standing approval to install verified releases applies. GitHub integration, status/diff, branches, scoped commits, PRs and authorized pushes/releases are allowed. Destructive checkout/reset/stash, force deletion and overwriting unrelated dirty Git work remain disallowed.
 - Do not perform live NIC, DNS, Green Ethernet, Windows registry, driver or service changes. Preserve Windows defaults and user settings. No RAM cleanup/optimization in this Optimizer; RAM Guard remains an independent project.
-- Maintain approved native Dark Glass UI and dimensions; never unsolicited UI redesign. For UI/installer mockups, icons, screenshots, SVG/PNG and typography automatically select an installed skill by intent (frontend-design for UI, apple-design or motion for depth and animation, impeccable for design review, stageshow for mockups); use additional skills only when needed and use installed Playwright/Sharp/Resvg/Inkscape/ImageMagick as appropriate. Use `py -3.14` for Python, not the WindowsApps python alias. Do not add duplicate controls or extra scrollbars. User prefers simple, modern Czech UX and concise Czech reports of REAL code changes.
+- Maintain approved native Dark Glass UI and dimensions; never unsolicited UI redesign. For UI/installer mockups, icons, screenshots, SVG/PNG and typography automatically select an installed skill by intent (frontend-design for UI, apple-design or motion for depth and animation, web-design-guidelines for design review); use additional skills only when needed and use installed Playwright/Sharp/Resvg/Inkscape/ImageMagick as appropriate. Use `py -3.14` for Python, not the WindowsApps python alias. Do not add duplicate controls or extra scrollbars. User prefers simple, modern Czech UX and concise Czech reports of REAL code changes.
 - Automated AI tweaking must be conservative, reversible, auditable, bounded and measured. Provide rollback/cancellation and read-back for mutating paths. No unsupported claims of CPU/RAM/FPS gain.
 - Build/test meaningful software changes, not just discussion. Keep only the latest verified Compact Desktop installer. STANDING USER AUTHORIZATION (2026-10-25): always INSTALL every new fully verified strict release via SHA-verified official Compact --silent-install, through normal administrator UAC. Check installer exit, Program Files DLL version and HKLM uninstall version afterward; report failures explicitly. Installation may stop/restart Optimizer-owned processes and provision bundled features, but do not kill unrelated programs or bypass UAC. No simultaneous heavy builds.
 ## Lean coding and review
@@ -78,14 +78,30 @@ Původní úplný historický soubor: `%USERPROFILE%\.config\opencode\agent-hist
 - Jednoduché opravitelné selhání zkus napravit nejvýše jednou stejným přístupem. Po druhém stejném neúspěchu změň přístup; pokud není bezpečná alternativa, zastav se a přesně popiš blokaci. Nikdy nehlásit Done bez skutečného ověření.
 - Po chybě 401/403/429 či dosažení kvóty nedělej automatické další placené pokusy. Nepřepínej modely ani poskytovatele bez schválené strategie. Respektuj schválení oprávnění a všechny stávající rozpočtové limity, zvláště Mission budget u Coder Heaven.
 - Zachovej autonomní pokračování uvnitř již schváleného úkolu, ale nezahajuj nesouvisející práci, publikování releasů nebo instalační operace. Sdílej jen konečný užitečný výsledek nebo skutečnou překážku.
-<!-- obsidian-shared-memory-v1 -->
-## Sdílená paměť Obsidian (OpenCode + GG Coder)
-- Při zahájení skutečné práce v tomto projektu jednou načti relevantní poznámku: C:\Users\spnka\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md. Nečti celý vault ani opakovaně nezměněné poznámky; obnov ji jen při potřebě po kompakci.
+<!-- local-shared-memory-v1 -->
+## Sdílená lokální paměť (OpenCode + GG Coder)
+- Při zahájení práce načti relevantní úryvky přes Get-AIMemoryContext.ps1; celou projektovou poznámku čti jen před ověřeným zápisem nebo pokud úryvky nestačí. Obnov kontext jen při skutečné potřebě.
 - Při dokončení skutečné změny aktualizuj tuto poznámku v rámci stejné práce jen o trvalé ověřené rozhodnutí nebo poučení, které dosud není v pravidlech či handoffu. Před zápisem ji znovu načti a sluč pouze relevantní bod; nepřepisuj souběžné změny ani nepřidávej duplicitní historii. Pokud není nic nového, nic nezapisuj.
 - Uchovávej stručné body v češtině (max. 4 KB). Bez klíčů, tajemství, chatů, logů, starých verzí a zbytečných souhrnů. Nejnovější uživatelský pokyn, AGENTS.md a živý stav mají přednost. Žádné samostatné AI volání, subagent, watcher nebo automatické pokračování kvůli paměti.
-<!-- /obsidian-shared-memory-v1 -->
+<!-- /local-shared-memory-v1 -->
 
 <!-- devcore-all-project-skill-language-v1 -->
 ## Czech skill routing (all coding agents)
-Accept Czech, including typos and missing diacritics. Automatically select relevant installed skills by semantic intent and canonical skill IDs, regardless of request language; use only necessary skills and preserve their original instructions. Reply in Czech unless asked otherwise. Preserve technical names, commands, code, tool evidence, model settings and existing project safeguards; no translation model, forced output shortening or extra delegation. <!-- devcore-policy-lock -->
+Accept Czech, including typos and missing diacritics. Infer Czech intent from swapped, missing, repeated and mistyped letters, broken word boundaries and inflection; preserve original input, code and paths. Resolve only confident skill matches, and abstain when ambiguous. Automatically select relevant installed skills by semantic intent and canonical skill IDs, regardless of request language; use only necessary skills and preserve their original instructions. Reply in Czech unless asked otherwise. Preserve technical names, commands, code, tool evidence, model settings and existing project safeguards; no translation model, forced output shortening or extra delegation. <!-- devcore-policy-lock -->
 <!-- /devcore-all-project-skill-language-v1 -->
+
+<!-- devcore-all-project-skill-maintenance-v1 -->
+## Skill maintenance
+Apply approved skill, MCP, agent and routing maintenance across every user project, including RAM Guard and Spankyho Optimizer. Preserve native editor features and project-specific safeguards; do not change application behavior, providers or model preferences as part of skill maintenance. Do not restore removed ECC, Claude Code skills, Impeccable, Animation Handbook or Diablo Research integrations. Use DeepSeek-specific skills only with a confirmed DeepSeek model. Keep Lacuna unchanged. Prefer automatic intent-based selection and avoid unnecessary delegation.
+<!-- /devcore-all-project-skill-maintenance-v1 -->
+
+Treat Czech with, without, or with mixed diacritics as equally valid normal input. Recognize misspellings and broken word boundaries; preserve original text, code, filenames and paths. Infer only confident intent; never require corrected spelling.
+Use craft-anything for authorized software analysis when relevant; do not restore superseded reverse-engineering skills.
+
+Automatically retrieve relevant memory before substantive project work using Get-AIMemoryContext.ps1 in %LOCALAPPDATA%\AI Memory Tools, passing -Query from the task and -ProjectRoot only if outside the current workspace; explicit canonical -ProjectName if known. Use -Shared only when relevant. Read exact source lines as needed; do not ask the user to search, load unrelated notes, or call another AI.
+
+<!-- automation-default-v1 -->
+Prefer automatic, intent-driven workflows by default across all projects and editors: discover relevant context, select only necessary tools and skills, run safe checks and scoped repairs, resume deferred operations, and persist verified project memory without requiring manual clicks or slash commands. Reuse native hooks and existing tooling before adding services. Avoid extra model calls, polling loops and duplicate work. Preserve model/provider preferences, explicit safety confirmations for destructive or irreversible actions, editor guards, backups and rollback; never treat automation as expanded authorization.
+<!-- /automation-default-v1 -->
+
+After verified changes, automatically commit merged project memory with Commit-AIMemory.ps1 -ProjectName <name> -ExpectedHash <read SHA256> -DraftPath <draft>. It verifies the save, index and deduplicated backup together. On CONFLICT reread and merge, never force overwrite. Use Save-AIMemory.ps1 -Read for the read-time hash; no extra backup command after a successful commit.

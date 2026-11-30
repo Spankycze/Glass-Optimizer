@@ -30,7 +30,7 @@ internal static partial class AudioEnhancementsTweakService
         Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            var paths = EnumerateEndpoints();
+            var paths = EnumerateEndpoints(token);
             if (paths.Count == 0) return false;
             foreach (string path in paths)
             {
@@ -99,20 +99,38 @@ internal static partial class AudioEnhancementsTweakService
         }
     }
 
-    private static List<string> EnumerateEndpoints()
+    private static List<string> EnumerateEndpoints(CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
+        IReadOnlyList<RustNativeCore.AudioEndpointId>? native = RustNativeCore.TryReadAudioEndpoints(token);
+        if (native is not null)
+        {
+            var nativeEndpoints = new List<string>(native.Count);
+            foreach (RustNativeCore.AudioEndpointId endpoint in native)
+            {
+                token.ThrowIfCancellationRequested();
+                string path = (endpoint.IsOutput ? Render : Capture) + @"\" + endpoint.Id +
+                              @"\FxProperties";
+                if (AudioEnhancementsOwnershipPolicy.IsTrustedEndpointPath(path))
+                    nativeEndpoints.Add(path);
+            }
+            return nativeEndpoints;
+        }
+
         var endpoints = new List<string>();
         foreach (string rootPath in new[] { Render, Capture })
         {
+            token.ThrowIfCancellationRequested();
             using var root = Registry.LocalMachine.OpenSubKey(rootPath);
             if (root == null) continue;
             foreach (string id in root.GetSubKeyNames())
             {
+                token.ThrowIfCancellationRequested();
                 string endpoint = rootPath + @"\" + id + @"\FxProperties";
                 if (!AudioEnhancementsOwnershipPolicy.IsTrustedEndpointPath(endpoint))
                     continue;
-                // Resolved from the already-open audio root: one path segment
-                // per endpoint instead of re-walking HKLM for each one.
+                // Otevře se z už drženého audio rootu: jeden segment cesty na endpoint
+                // místo opakovaného procházení HKLM pro každý z nich.
                 using var properties = root.OpenSubKey(id + @"\FxProperties");
                 if (properties != null) endpoints.Add(endpoint);
             }
@@ -135,7 +153,7 @@ internal static partial class AudioEnhancementsTweakService
             var recorded = new HashSet<string>(
                 pending.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
             var added = new List<OriginalValue>();
-            foreach (string path in EnumerateEndpoints())
+            foreach (string path in EnumerateEndpoints(token))
             {
                 token.ThrowIfCancellationRequested();
                 if (recorded.Contains(path)) continue;
@@ -186,7 +204,7 @@ internal static partial class AudioEnhancementsTweakService
         }
 
         var originals = new List<OriginalValue>();
-        foreach (string path in EnumerateEndpoints())
+        foreach (string path in EnumerateEndpoints(token))
         {
             token.ThrowIfCancellationRequested();
             RustNativeCore.RegistryValueReading? captureReading = RustNativeCore.TryReadRegistryValue(

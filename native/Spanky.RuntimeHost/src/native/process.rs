@@ -12,7 +12,8 @@ type Create = unsafe extern "C" fn() -> isize;
 type Destroy = unsafe extern "C" fn(isize);
 type Reset = unsafe extern "C" fn(isize) -> i32;
 type Snapshot = unsafe extern "C" fn(isize, *mut u8, usize, u8, u8, i32, *mut u64) -> isize;
-type Summary = unsafe extern "C" fn(isize, *mut u8, usize, u8, u8, i32, f64, i32, *mut u64) -> isize;
+type Summary =
+    unsafe extern "C" fn(isize, *mut u8, usize, u8, u8, i32, f64, i32, *mut u64) -> isize;
 type Commit = unsafe extern "C" fn(isize, u64, *const u8, i32, i32) -> i32;
 
 #[derive(Clone)]
@@ -28,12 +29,18 @@ pub(super) struct Functions {
 impl Functions {
     pub(super) fn load(module: HMODULE) -> io::Result<Self> {
         Ok(Self {
-            create: symbol(module, "spanky_process_cpu_history_create").ok_or_else(|| missing("spanky_process_cpu_history_create"))?,
-            destroy: symbol(module, "spanky_process_cpu_history_destroy").ok_or_else(|| missing("spanky_process_cpu_history_destroy"))?,
-            reset: symbol(module, "spanky_process_cpu_history_reset").ok_or_else(|| missing("spanky_process_cpu_history_reset"))?,
-            snapshot: symbol(module, "spanky_get_adaptive_process_cpu_snapshot_utf8").ok_or_else(|| missing("spanky_get_adaptive_process_cpu_snapshot_utf8"))?,
-            summary: symbol(module, "spanky_get_adaptive_process_load_summary_binary").ok_or_else(|| missing("spanky_get_adaptive_process_load_summary_binary"))?,
-            commit: symbol(module, "spanky_process_cpu_history_commit").ok_or_else(|| missing("spanky_process_cpu_history_commit"))?,
+            create: symbol(module, "spanky_process_cpu_history_create")
+                .ok_or_else(|| missing("spanky_process_cpu_history_create"))?,
+            destroy: symbol(module, "spanky_process_cpu_history_destroy")
+                .ok_or_else(|| missing("spanky_process_cpu_history_destroy"))?,
+            reset: symbol(module, "spanky_process_cpu_history_reset")
+                .ok_or_else(|| missing("spanky_process_cpu_history_reset"))?,
+            snapshot: symbol(module, "spanky_get_adaptive_process_cpu_snapshot_utf8")
+                .ok_or_else(|| missing("spanky_get_adaptive_process_cpu_snapshot_utf8"))?,
+            summary: symbol(module, "spanky_get_adaptive_process_load_summary_binary")
+                .ok_or_else(|| missing("spanky_get_adaptive_process_load_summary_binary"))?,
+            commit: symbol(module, "spanky_process_cpu_history_commit")
+                .ok_or_else(|| missing("spanky_process_cpu_history_commit"))?,
         })
     }
 }
@@ -49,9 +56,15 @@ impl ProcessCpuHistory {
         // SAFETY: Export vytváří vlastněný native handle bez argumentů.
         let handle = unsafe { (functions.create)() };
         if handle <= 0 {
-            return Err(io::Error::other("NativeCore nevytvořil process CPU historii"));
+            return Err(io::Error::other(
+                "NativeCore nevytvořil process CPU historii",
+            ));
         }
-        Ok(Self { handle, functions, summary_capacity: 16 * 1024 })
+        Ok(Self {
+            handle,
+            functions,
+            summary_capacity: 16 * 1024,
+        })
     }
 
     pub(crate) fn reset(&mut self) -> io::Result<()> {
@@ -59,7 +72,9 @@ impl ProcessCpuHistory {
         if unsafe { (self.functions.reset)(self.handle) } == 1 {
             Ok(())
         } else {
-            Err(io::Error::other("NativeCore odmítl reset process CPU historie"))
+            Err(io::Error::other(
+                "NativeCore odmítl reset process CPU historie",
+            ))
         }
     }
 
@@ -103,7 +118,10 @@ impl ProcessCpuHistory {
             || self.summary_capacity == 0
             || self.summary_capacity > MAX_CAPACITY
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput,"Neplatné argumenty process CPU summary"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Neplatné argumenty process CPU summary",
+            ));
         }
         let mut preparation_id = 0_u64;
         for _ in 0..2 {
@@ -131,17 +149,29 @@ impl ProcessCpuHistory {
                 continue;
             }
             if written <= 0 || written as usize > buffer.len() || preparation_id == 0 {
-                return Err(io::Error::other("Process CPU summary nevrátila platná data"));
+                return Err(io::Error::other(
+                    "Process CPU summary nevrátila platná data",
+                ));
             }
             let summary = parse_reduced_summary(&buffer[..written as usize])?;
             return Ok((summary, preparation_id));
         }
-        Err(io::Error::other("Process CPU summary se nevešla do dvou pokusů"))
+        Err(io::Error::other(
+            "Process CPU summary se nevešla do dvou pokusů",
+        ))
     }
 
-    pub(crate) fn commit(&mut self, preparation_id: u64, retained: &[u8], row_count: i32) -> io::Result<()> {
+    pub(crate) fn commit(
+        &mut self,
+        preparation_id: u64,
+        retained: &[u8],
+        row_count: i32,
+    ) -> io::Result<()> {
         if preparation_id == 0 || retained.len() > i32::MAX as usize || row_count < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput,"Neplatný process CPU commit"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Neplatný process CPU commit",
+            ));
         }
         // SAFETY: Handle vlastní tato instance; retained buffer žije po celé volání.
         let result = unsafe {

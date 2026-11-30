@@ -1,5 +1,202 @@
 # Changelog
 
+## 17.172.0
+
+- DNS benchmark používá pro UDP dotazy native-first Rust transport: IPv4 i IPv6,
+  omezený timeout, validace délky datagramu a odpověď bez kopírování do dalšího
+  pole. Nové ABI `0x000D7D00`, export `spanky_try_dns_udp_query` a crate `13.87.0`.
+  C# používá `ArrayPool<byte>` a span parser; původní `UdpClient` fallback zůstává
+  pro starý core nebo nečitelný verdikt. Katalog, cache, cancellation, veřejné API,
+  vzhled ani nastavení Windows se nemění.
+- UDP parita prošla `7/7` pro IPv4/IPv6, NOERROR, NXDOMAIN, krátkou a prázdnou
+  odpověď, velký datagram i timeout; C# wrapper `4/4`. DNS benchmark smoke skončil
+  exit `0` (`total=24 alive=15 avgMs=3,6 elapsedMs=2342`). CoreTests `116/116` a
+  QualityTests `43/43` prošly; finální NativeCore DLL má SHA256
+  `531FF6694407DCAEC46F35304551496DABD5E8760CD1AA4237D573A1B942DB21`.
+- Síťová latence je native-first v Rust NativeCore: obecný ICMP echo podporuje
+  IPv4, IPv6 i hostname přes Winsock a IP Helper, včetně dokončení IPv6 odpovědi
+  přes `Icmp6ParseReplies`. Nové ABI `0x000D7C00`, export
+  `spanky_try_icmp_echo` a crate `13.86.0`; managed fallback zůstává pro starý
+  core nebo nečitelný verdikt. Cache, single-flight gates, pacing, cancellation,
+  sumarizace, UI ani nastavení Windows se nemění.
+- Loopback parita prošla `32/32` pro `127.0.0.1`, `127.0.0.2`, `::1` a
+  `localhost`, včetně úspěšného nulového RTT a invalid input. CoreTests `116/116`,
+  QualityTests `43/43`, readonly service smoke i network cache/cancellation smoke
+  prošly; Debug build `17.172.0` je úspěšný.
+- Interrupt latency inventář čte `MSISupported`, `DevicePolicy` a
+  `AssignmentSetOverride` native-first přes existující dávkové registry ABI
+  `0x000D7500`. Na zařízení stačí dva native dotazy; managed fallback zůstává pro
+  starý core, chybu přístupu nebo nečitelnou hodnotu. UI, veřejné API ani nastavení
+  Windows se nemění.
+- Shell profile cache smoke nespouští již redundantní externí A/B benchmark
+  parseru `pwsh.exe`. Ověřování chování cache a in-process parseru zůstává
+  kompletní; běžné runtime fallbacky, mutace, instalace a interaktivní cesty se
+  nemění. Vzhled, veřejné API ani nastavení Windows nejsou dotčené.
+- Debug build prošel, `--shell-profile-cache-smoke` skončil exit `0` a stávající
+  `SHELL_PROFILE_BATCH_STATIC_GUARD_OK` potvrdil in-process-first smlouvu.
+- Vývojové a sestavovací cesty (`TEMP`, `TMP`, NuGet HTTP cache, Core `obj`,
+  npm/uv cache) směřují na `%LOCALAPPDATA%\SpankyDevCache` na C:; balíčky NuGetu
+  i výstupní cesty projektu zůstávají nezměněné. Přímý `build-dev.ps1` nyní načítá
+  stejné prostředí jako ostatní build skripty. Stejný tepelný no-op build měl
+  medián `398,3 ms` na V: a `321,6 ms` na C: (`19,3 %` méně). Startup smoke po
+  změně měl medián `207 ms` a p95 `216 ms` oproti baseline `195/217 ms`; cache
+  proto není vydávána jako runtime zrychlení.
+
+- Zjistění stavu volitelných Windows funkcí má native-first záložní čtení přes
+  `DismAPI.dll`: `DismInitialize`, `DismOpenSession`, `DismGetFeatureInfo`,
+  `DismCloseSession` a `DismDelete` nahrazují proces `dism.exe`, když WMI
+  snapshot není dostupný. Stávající ABI i export zůstávají beze změny; primární
+  rychlou cestou zůstává CIM. Parita vrátila
+  `VirtualMachinePlatform=1`, `HypervisorPlatform=2` a `SMB1Protocol=2`; primární
+  CIM zůstal na mediánu `597,36 ms` oproti baseline `593,13 ms`, zatímco
+  paralelní procesový fallback měl `1 850,37 ms` a přímé DISM API `756,25 ms`.
+  Vzhled, UI ani nastavení Windows se nemění.
+
+- Průchod USER TEMP při úklidu (`SafeTempCleanupService.Scan`) je native-first
+  přes nové Rust ABI `0x000D7E00` a export `spanky_sweep_temp_files_utf8`
+  (`temp_sweep.rs`, crate `13.88.0`): jediná enumerace `FindFirstFileExW` nese
+  atributy i délku, takže odpadá dvojí zjišťování metadat na soubor. Again-check
+  před smazáním a potvrzení absence po smazání zůstaly; export vrací jen
+  počítadla, žádné cesty přes FFI a nemá sizing mód, protože `delete` je mutace.
+  Managed průchod zůstává fallback. Sonda `devtools/probe-temp-sweep-native.ps1`
+  tiskne `PROBE_PARITY_OK` (preview `30,4 → 4,9 ms`, clean `80,7 → 52,7 ms`,
+  `0` DIFF, ochranné adresáře a junction zachovány).
+
+- Rekurzivní průchod pro agregovaný rozměr adresáře
+  (`spanky_get_directory_usage_utf8`, stávající export, žádné nové ABI) nyní
+  expanduje frontu adresářů až čtyřmi čtenáři přes `std::thread::scope` a
+  `Queue` s `Mutex`/`Condvar`; malá fronta zůstává jednovláknová, mělký strom
+  tedy za nitky neplatí. Součet nezávisí na pořadí návštěvy a při pádu čtenáře
+  nebo zrušení průchod vrací `None`, takže volající drží vlastní výsledek a
+  nikdy nevznikne podhlášení. `DIRWALK_PARITY_OK trees=5`: `%TEMP%`
+  `85,9 → 27,2 ms` (`3,16×`), registr LocalAppData `941,9 → 325,5 ms` (`2,89×`,
+  92 672 souborů), `pnpm` store `2,59×`, NuGet `1,01×` a Explorer `0,98×`;
+  varianta `FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH` dala jen
+  `0,94–1,41×` a byla vrácena. Crate `13.89.0`.
+
+- Odstraněn prokazatelně nepoužívaný C# kód: `1 444` řádků a `61,3 KB` v
+  `64` souborech, včetně celého `ShellToolkitService.cs` (`542` řádků, jediná
+  vazba byla vlastní deklarace) a `95` členů v HEAD-čistých souborech (winget
+  toolkit, náhledy kurzorových schémat, LianLi efekty, NIC detaily, watchdog
+  smyčka, mrtvé konstanty AI politik, `ProcessRunner.StartBackground` a
+  `StartManaged`, cache counter v `DiagnosticsTelemetry`) a
+  `WindowsActions.ClearTempAsync`, jež bez volajících mazala celý USER TEMP bez
+  časového limitu a bez ochrany cache adresářů. Skan přes `src`, `tools`,
+  `devtools` a kořenové skripty zohlednil i řetězce a `nameof`. Přidáno `68`
+  záznamů do `quality-reviewed-api-retirements.txt`; plánované cesty návratu
+  (`RestoreBalancedPowerPlanAsync`, `ClearFileDialogHistory`,
+  `RestoreUiBaselineAsync`) ponechány.
+
+- Vše ověřeno Release buildem s `0` chybami, CoreTests `116/116`, QualityTests
+  `43/43` a `cargo test --release` `175/175` se čistým clippy i fmt; diff mrtvého
+  kódu je po `git diff --ignore-cr-at-eol --numstat` čistě deleční. Veřejné API,
+  UI, vzhled ani nastavení Windows se nemění.
+
+## 17.171.0
+
+- NativeCore rozšířen o další read-only backend cesty pro procesy, telemetrii,
+  inventáře, textové kodeky a čtení logů; crate `13.85.0`, ABI `0x000D7B00`.
+  Veřejné rozhraní, UI a nastavení Windows zůstávají beze změny.
+- Runtime závislost na externím PowerShellu je dále snížená: shell profile probe,
+  stav a moduly, kontrola WinGet klienta i existující `Install-PSResource` se
+  standardně ověřují ve společném in-process runspace. Externí `pwsh` zůstává jen
+  pro instalace, mutace a infrastrukturní fallback.
+- Odstraněny redundantní fallbacky a prokazatelně nepoužívané cesty bez oslabení
+  bezpečnostních, rollbackových a fail-closed kontrakt. Vzhled ani chování UI se
+  nemění; čtyři AC `Never` zůstávají zachované.
+- Ověřeno Release buildem, CoreTests 116/116, readonly release Core gate 24/24,
+  QualityTests 43/43 a cílenými PowerShell smokes. Striktní release brána dále
+  ověřuje installer, startup, UI a read-only service policy.
+
+## 17.170.0
+
+- Chybějící logo AppX/Store balíčku teď doplní obecný fallback na standardní
+  soubory `assets` v NativeCore i ve stávající managed cestě. Native resolver
+  přijímá i prázdnou relativní cestu; ABI `0x000D7100` a crate `13.75.0` zůstávají
+  beze změny. Vzhled, UI ani nastavení Windows nejsou dotčené.
+- Fallback ověřen přímými native i managed probe na dočasném balíčku
+  s `assets/icon.png` i chybějícím logem. Managed build, startup/section/Debloat
+  smoky a CoreTests 116/116 prošly; aktuální balíček `OpenAI.Codex` v systému
+  není přítomen.
+- Odstraněn prokazatelně nepoužívaný C# a RuntimeHost kód včetně osiřelých
+  helperů; veřejné ABI, fallbacky, UI a nastavení Windows zůstávají beze změny.
+  CoreTests 116/116 a QualityTests 43/43 prošly.
+
+## 17.169.0
+
+- AppX/Store inventář v Debloateru je native-first v NativeCore: výčet balíčků,
+  názvy, identity, framework/resource příznaky, kořeny instalace i logo cesty
+  pocházejí z WinRT. Paralelní čtení metadata má šest workerů, zachovává pořadí
+  řádků a respektuje cancellation. Vzhled, cache i chování UI zůstávají beze změn.
+- Nové ABI `0x000D7100` a exporty `spanky_get_installed_app_rows_utf8`,
+  `spanky_find_installed_package_utf8` a `spanky_resolve_installed_app_logo_utf8`,
+  crate `13.75.0`. Neúplný výčet nebo chyba metadata vrací fallback; potvrzená
+  absence balíčku je samostatný platný verdikt. Odstraňování balíčků zůstává
+  managed a read-back po mutaci zůstává fail-closed.
+- Parita na živém systému: 81/81 řádků snapshotu, 81/81 logo cest a 594/594
+  cílených lookup bez rozdílů. Smoke s novým i starým NativeCore, CoreTests
+  116/116 a QualityTests 43/43 prošly. Nastavení Windows se neměnila.
+
+## 17.168.0
+
+- Startup audit čte jméno podpisovatele NativeCore přímo z vloženého certifikátu,
+  bez `WinVerifyTrust` a bez změny významu `Signed`/`Unsigned`. U skutečných PE
+  se zkouší jen jejich možný embedded podpis; ostatní formáty i nejasné verdikty
+  ponechávají stávající managed fallback. UI ani nastavení Windows se neměnily.
+- Nové ABI `0x000D7000` a export `spanky_authenticode_signer_utf8`, crate
+  `13.74.0`. Stejné `SimpleName`/`Subject` chování jako `CreateFromSignedFile`;
+  žádné ověřování důvěry řetězce ani revokací.
+- Na 14 startup cestách měly 30 párových průchodů nula rozdílů: finální medián
+  `81,724 → 16,136 ms` (`5,07×`), alokace `40 224 → 584 B`. Osm čistých cold
+  párů dalo medián `102,582 → 31,632 ms` (`3,24×`) a `41 416 → 856 B`;
+  poškozená podepsaná kopie měla stejný verdikt.
+
+## 17.167.0
+
+- Agregát USB/HID power nastavení teď čte NativeCore přímo přes registry API:
+  rodiče zůstávají otevřené, názvy podklíčů se streamují a běžná DWORD cesta
+  nealokuje textové seznamy. Starší nebo neodpovídající core ponechává
+  stávající managed fallback; prázdný výsledek `0/0` je platná odpověď.
+- Nové ABI `0x000D6F00` a export `spanky_get_usb_hid_power_counts`, crate
+  `13.73.0`. Výstupy se zapisují jen po úplném průchodu; nejasný verdikt
+  nevrátí částečný počet.
+- Řízené A/B na 120 párech v obou pořadích: `80/9` bez rozdílů, paired median
+  `0,6577×` a `0,6681×`. Medián alokací managed strany klesl z `113 848 B`
+  na `1 704 B`; UI a nastavení Windows se neměnily.
+
+## 17.166.0
+
+- NativeCore čte MediaConnectState, RSS, RSC a Selective Suspend ve dvou
+  paralelních cestách, každé s vlastním `IWbemServices` spojením. Sdílený COM
+  pointer se nepoužívá; ABI, TSV formát a kódy `-3/-2/-1` zůstávají nezměněné.
+- Řízené A/B na stejném adaptéru: teplá cesta 57,350 → 31,471 ms (1,86×),
+  A/A paired median 0,992×. Chladné první volání 76,758 → 114,263 ms, takže
+  uplatnění přínosu navazuje na existující startup prewarm.
+- Výstupy jsou shodné pro aktivní adaptér, chybějící adaptér i název s uvozovkou;
+  mezi 16 párovanými běhy nebyl žádný rozdíl.
+
+## 17.165.0
+
+- Snapshot procesů s working set a CPU čítači čte NativeCore jediným
+  `NtQuerySystemInformation` pásem: jméno, PID, velikost working setu, počet
+  vláken, CPU čas i creation time pocházejí ze stejného okamžiku. Původní
+  Toolhelp/OpenProcess cesta zůstává jako fallback; ABI a exporty jsou nezměněné.
+- Runtime ověřuje rozložení Windows struktury na vlastním procesu, aby se při
+  neznámém Windows ABI nevracely nesprávné čítače. Parita historie i adaptivní
+  historie včetně abandon/commit prošla pětkrát za sebou bez rozdílů.
+- Řízené A/B staré a nové DLL: režim 6 13,568 → 4,471 ms (3,03×), režim 3
+  15,132 → 4,338 ms (3,49×), adaptivní režim 8 16,299 → 4,918 ms (3,31×;
+  paired median 3,17×). A/A kontrola měla paired median 0,996×.
+
+## 17.164.0
+
+- Presence-only dotazy na procesy v NativeCore čtou přímo
+  `NtQuerySystemInformation` místo vykreslení celé Toolhelp tabulky do TSV.
+  Dvojfázové ABI, filtrování jmen, prázdné výsledky a fail-closed chování
+  zůstávají nezměněné; cesta s working-set a CPU čítači zůstává na Toolhelp.
+- Řízené A/B na stejných vstupech: agregátor 7,699 → 3,844 ms (2,00×),
+  identity procesů 7,627 → 3,975 ms (1,92×).
+
 ## 17.163.0
 
 - Tray hover popup se opět zavírá po odjetí myši: konstanty

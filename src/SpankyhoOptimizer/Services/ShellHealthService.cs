@@ -102,9 +102,9 @@ for($i=0;$i -lt $probes.Count;$i++){
   try {
     & $probes[$i] *>$null
     $sw.Stop()
-    [Console]::Out.WriteLine('SPANKY_PROFILE_PROBE|'+$i+'|'+$sw.Elapsed.TotalMilliseconds.ToString([Globalization.CultureInfo]::InvariantCulture))
+    'SPANKY_PROFILE_PROBE|'+$i+'|'+$sw.Elapsed.TotalMilliseconds.ToString([Globalization.CultureInfo]::InvariantCulture)
   } catch {
-    [Console]::Out.WriteLine('SPANKY_PROFILE_PROBE|'+$i+'|NA')
+    'SPANKY_PROFILE_PROBE|'+$i+'|NA'
   }
 }
 """;
@@ -113,18 +113,38 @@ for($i=0;$i -lt $probes.Count;$i++){
         CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        string exe = File.Exists(@"C:\Program Files\PowerShell\7\pwsh.exe")
-            ? @"C:\Program Files\PowerShell\7\pwsh.exe" : "pwsh.exe";
-        string encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(BatchedProfileProbeScript));
-        // Process initialization can briefly run synchronously: keep it off the UI thread.
-        var run = await Task.Run(() => ProcessRunner.RunAsync(
-            exe, "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + encoded,
-            TimeSpan.FromSeconds(45), token), token).ConfigureAwait(false);
+        string? text = null;
+        bool inProcess = false;
+        try
+        {
+            text = await PowerShellCenterService.TryRunScriptInProcessAsync(
+                BatchedProfileProbeScript, TimeSpan.FromSeconds(45),
+                "Měření PowerShell profilu překročilo časový limit.", token,
+                allowErrors: true).ConfigureAwait(false);
+            inProcess = text is not null;
+        }
+        catch (TimeoutException)
+        {
+            text = string.Empty;
+            inProcess = true;
+        }
+
+        if (text is null)
+        {
+            string exe = File.Exists(@"C:\Program Files\PowerShell\7\pwsh.exe")
+                ? @"C:\Program Files\PowerShell\7\pwsh.exe" : "pwsh.exe";
+            string encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(BatchedProfileProbeScript));
+            // Process initialization can briefly run synchronously: keep it off the UI thread.
+            var run = await Task.Run(() => ProcessRunner.RunAsync(
+                exe, "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + encoded,
+                TimeSpan.FromSeconds(45), token), token).ConfigureAwait(false);
+            if (run.Success) text = run.StdOut;
+        }
 
         var readings = new double?[ProfileProbeNames.Length];
-        if (run.Success)
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            foreach (string line in run.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] fields = line.Trim().Split('|');
                 if (fields.Length != 3 || fields[0] != "SPANKY_PROFILE_PROBE" ||
@@ -137,8 +157,9 @@ for($i=0;$i -lt $probes.Count;$i++){
         }
         var results = ProfileProbeNames.Select((name, i) =>
             new ShellStartupCost(name, readings[i] ?? 0, readings[i].HasValue)).ToArray();
-        LogService.Info("performance", "SHELL_PROFILE_BATCH_PROBE processStarts=1 probes=" +
-            results.Length + " available=" + results.Count(x => x.Available));
+        LogService.Info("performance", "SHELL_PROFILE_BATCH_PROBE source=" +
+            (inProcess ? "inprocess" : "pwsh") + " processStarts=" + (inProcess ? 0 : 1) +
+            " probes=" + results.Length + " available=" + results.Count(x => x.Available));
         return results;
     }    private static void AnalyzeUserPath(List<ShellHealthFinding> list)
     {
@@ -244,41 +265,6 @@ for($i=0;$i -lt $probes.Count;$i++){
             string automation = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "System.Management.Automation.dll");
             if (File.Exists(automation) && external != 0)
                 throw new InvalidOperationException("In-process parser was not used. externalStarts=" + external);
-            // Compare the actual parser paths on the same temporary profile.
-            // Do not execute the script: both methods only parse syntax.
-            var nativeTimes = new List<double>();
-            for (int i = 0; i < 3; i++)
-            {
-                var watch = Stopwatch.StartNew();
-                if (!TryParseProfileInProcess(path, out var err) || err != null)
-                    throw new InvalidOperationException("In-process parser benchmark failed: " + err);
-                nativeTimes.Add(watch.Elapsed.TotalMilliseconds);
-            }
-            string benchScript = "[System.Management.Automation.Language.Parser]::ParseFile('" +
-                path.Replace("'", "''") + "',[ref]$null,[ref]$null)|Out-Null";
-            string encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(benchScript));
-            string pwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                "PowerShell", "7", "pwsh.exe");
-            if (File.Exists(pwsh))
-            {
-                var externalTimes = new List<double>();
-                for (int i = 0; i < 3; i++)
-                {
-                    var watch = Stopwatch.StartNew();
-                    var result = await ProcessRunner.RunAsync(pwsh,
-                        "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + encoded,
-                        TimeSpan.FromSeconds(12), token).ConfigureAwait(false);
-                    if (!result.Success)
-                        throw new InvalidOperationException("External parser benchmark failed: " + result.StdErr);
-                    externalTimes.Add(watch.Elapsed.TotalMilliseconds);
-                }
-                nativeTimes.Sort();
-                externalTimes.Sort();
-                LogService.Info("performance", "SHELL_PROFILE_AB medianNativeMs=" +
-                    nativeTimes[1].ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
-                    " medianExternalMs=" + externalTimes[1].ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
-                    " n=3");
-            }
             LogService.Info("performance", "SHELL_PROFILE_CACHE_SMOKE_OK external=" + external + " cold=" + cold +
                 " warm=" + warm + " changed=" + changed + " wallMs=" + sw.ElapsedMilliseconds);
         }
@@ -416,29 +402,21 @@ for($i=0;$i -lt $probes.Count;$i++){
     private static bool TryParseProfileInProcess(string profile, out string? error)
     {
         error = null;
-        string assemblyPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "PowerShell", "7", "System.Management.Automation.dll");
-        if (!File.Exists(assemblyPath)) return false;
+        string? assemblyPath = PowerShellSyntaxService.ResolveParserAssembly();
+        if (assemblyPath is null) return false;
         try
         {
             var sw = Stopwatch.StartNew();
             long beforeMemory = GC.GetTotalMemory(false);
-            var assembly = System.Reflection.Assembly.LoadFrom(assemblyPath);
-            var parser = assembly.GetType("System.Management.Automation.Language.Parser", true)!;
-            var method = parser.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-                .First(m => m.Name == "ParseFile" && m.GetParameters().Length == 3);
-            object?[] args = [profile, null, null];
-            method.Invoke(null, args);
-            if (args[2] is Array errors && errors.Length > 0)
+            bool available = PowerShellSyntaxService.TryParseInProcess(
+                assemblyPath, profile, out error, "Profil obsahuje syntaktickou chybu.");
+            if (available)
             {
-                error = errors.GetValue(0)?.GetType().GetProperty("Message")?.GetValue(errors.GetValue(0))?.ToString()
-                    ?? "Profil obsahuje syntaktickou chybu.";
-                if (error.Length > 240) error = error[..240];
+                if (error is { Length: > 240 }) error = error[..240];
+                LogService.Info("performance", "PS_PROFILE_INPROC ms=" + sw.Elapsed.TotalMilliseconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
+                    " managedDeltaBytes=" + (GC.GetTotalMemory(false) - beforeMemory));
             }
-            LogService.Info("performance", "PS_PROFILE_INPROC ms=" + sw.Elapsed.TotalMilliseconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) +
-                " managedDeltaBytes=" + (GC.GetTotalMemory(false) - beforeMemory));
-            return true;
+            return available;
         }
         catch (Exception ex)
         {

@@ -4,6 +4,7 @@
 //! mutates a class instance, so a failed query degrades to "unknown" instead of
 //! a partial write.
 use std::fmt::Write as _;
+use std::thread;
 
 use windows::core::{Interface, BSTR, GUID, PCWSTR};
 use windows::Win32::System::Com::{
@@ -376,9 +377,13 @@ pub(crate) fn tcp_global_state() -> Option<(i32, i32, i32)> {
 }
 
 /// Rows `NAME\tINSTALL_STATE\n` for the optional features the feature page asks
-/// about; the list is fixed here so no caller can widen the query. `-1` means
-/// the property was unreadable on that row.
+/// about. CIM is the measured primary path; DISM API replaces the former
+/// `dism.exe` process fallback when WMI is unavailable.
 pub(crate) fn optional_feature_states_tsv() -> Option<String> {
+    optional_feature_states_cim_tsv().or_else(crate::dism_features::optional_feature_states_tsv)
+}
+
+fn optional_feature_states_cim_tsv() -> Option<String> {
     let names = [
         "Microsoft-Hyper-V-All",
         "VirtualMachinePlatform",
@@ -476,41 +481,37 @@ pub(crate) fn disabled_binding_rows_tsv() -> Option<String> {
 /// keep the three answers apart instead of guessing.
 pub(crate) fn nic_link_settings_tsv(name: &str) -> Option<String> {
     let name = wql_literal(name)?;
-    let _apartment = ComApartment::initialize()?;
-    let services = connect(r"\\.\root\StandardCimv2")?;
-    let media = column(
-        &services,
-        &format!("SELECT MediaConnectState FROM MSFT_NetAdapter WHERE Name={name}"),
-        "MediaConnectState",
-        false,
+    let media_query = format!("SELECT MediaConnectState FROM MSFT_NetAdapter WHERE Name={name}");
+    let rss_query = format!("SELECT Enabled FROM MSFT_NetAdapterRssSettingData WHERE Name={name}");
+    let rsc_query = format!(
+        "SELECT IPv4Enabled, IPv6Enabled FROM MSFT_NetAdapterRscSettingData WHERE Name={name}"
     );
-    let rss = column(
-        &services,
-        &format!("SELECT Enabled FROM MSFT_NetAdapterRssSettingData WHERE Name={name}"),
-        "Enabled",
-        true,
+    let suspend_query = format!(
+        "SELECT SelectiveSuspend FROM MSFT_NetAdapterPowerManagementSettingData WHERE Name={name}"
     );
-    let rsc = first_row(
-        &services,
-        &format!(
-            "SELECT IPv4Enabled, IPv6Enabled FROM MSFT_NetAdapterRscSettingData WHERE Name={name}"
-        ),
-    );
-    let (rsc4, rsc6) = match &rsc {
-        Some(row) => (
-            coded_bool(row, "IPv4Enabled"),
-            coded_bool(row, "IPv6Enabled"),
-        ),
-        None => (NO_ROW, NO_ROW),
-    };
-    let suspend = column(
-        &services,
-        &format!(
-            "SELECT SelectiveSuspend FROM MSFT_NetAdapterPowerManagementSettingData WHERE Name={name}"
-        ),
-        "SelectiveSuspend",
-        false,
-    );
+    let (media, rss, rsc4, rsc6, suspend) = thread::scope(|scope| {
+        // Dvě nezávislé cesty drží počet spojení nízko; IWbemServices se nesdílí.
+        let worker = scope.spawn(|| {
+            let _apartment = ComApartment::initialize()?;
+            let services = connect(r"\\.\root\StandardCimv2")?;
+            let rss = column(&services, &rss_query, "Enabled", true);
+            let suspend = column(&services, &suspend_query, "SelectiveSuspend", false);
+            Some((rss, suspend))
+        });
+        let _apartment = ComApartment::initialize()?;
+        let services = connect(r"\\.\root\StandardCimv2")?;
+        let media = column(&services, &media_query, "MediaConnectState", false);
+        let rsc = first_row(&services, &rsc_query);
+        let (rsc4, rsc6) = match &rsc {
+            Some(row) => (
+                coded_bool(row, "IPv4Enabled"),
+                coded_bool(row, "IPv6Enabled"),
+            ),
+            None => (NO_ROW, NO_ROW),
+        };
+        let (rss, suspend) = worker.join().ok().flatten()?;
+        Some((media, rss, rsc4, rsc6, suspend))
+    })?;
     let mut output = String::with_capacity(32);
     let _ = writeln!(output, "{media}\t{rss}\t{rsc4}\t{rsc6}\t{suspend}");
     Some(output)

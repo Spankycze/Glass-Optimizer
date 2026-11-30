@@ -32,30 +32,37 @@ public sealed partial class App : Application
             {
                 PowerShellCenterService.InvalidateStatusCache();
                 int before = PowerShellCenterService.StatusProcessLoadsForDiagnostics;
+                int inProcessBefore = PowerShellCenterService.StatusInProcessLoadsForDiagnostics;
                 int nativeBefore = PowerShellCenterService.StatusNativeLoadsForDiagnostics;
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));
                 var statusCalls = Enumerable.Range(0, 4)
                     .Select(_ => PowerShellCenterService.GetStatusAsync(cts.Token)).ToArray();
                 var results = await Task.WhenAll(statusCalls);
                 if ((PowerShellCenterService.StatusProcessLoadsForDiagnostics - before) +
+                    (PowerShellCenterService.StatusInProcessLoadsForDiagnostics - inProcessBefore) +
                     (PowerShellCenterService.StatusNativeLoadsForDiagnostics - nativeBefore) != 1 ||
                     results.Any(x => x.PowerShellVersion is "" or "Missing"))
                     throw new InvalidOperationException("PowerShell status single-flight smoke failed.");
                 _ = await PowerShellCenterService.GetStatusAsync(cts.Token);
-                if (PowerShellCenterService.StatusProcessLoadsForDiagnostics - before + PowerShellCenterService.StatusNativeLoadsForDiagnostics - nativeBefore != 1)
+                if (PowerShellCenterService.StatusProcessLoadsForDiagnostics - before +
+                    PowerShellCenterService.StatusInProcessLoadsForDiagnostics - inProcessBefore +
+                    PowerShellCenterService.StatusNativeLoadsForDiagnostics - nativeBefore != 1)
                     throw new InvalidOperationException("PowerShell status TTL cache missed.");
 
                 int modulesBefore = PowerShellCenterService.ModulesProcessLoadsForDiagnostics;
+                int modulesInProcessBefore = PowerShellCenterService.ModulesInProcessLoadsForDiagnostics;
                 int modulesNativeBefore = PowerShellCenterService.ModulesNativeLoadsForDiagnostics;
                 var moduleCalls = Enumerable.Range(0, 4)
                     .Select(_ => PowerShellCenterService.GetManagedModulesAsync(cts.Token)).ToArray();
                 var moduleResults = await Task.WhenAll(moduleCalls);
                 if ((PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore) +
+                    (PowerShellCenterService.ModulesInProcessLoadsForDiagnostics - modulesInProcessBefore) +
                     (PowerShellCenterService.ModulesNativeLoadsForDiagnostics - modulesNativeBefore) != 1 ||
                     moduleResults.Any(x => x.Count < 5))
                     throw new InvalidOperationException("PowerShell module inventory single-flight smoke failed.");
                 _ = await PowerShellCenterService.GetManagedModulesAsync(cts.Token);
                 if (PowerShellCenterService.ModulesProcessLoadsForDiagnostics - modulesBefore +
+                    PowerShellCenterService.ModulesInProcessLoadsForDiagnostics - modulesInProcessBefore +
                     PowerShellCenterService.ModulesNativeLoadsForDiagnostics - modulesNativeBefore != 1)
                     throw new InvalidOperationException("PowerShell modules TTL cache missed.");
 

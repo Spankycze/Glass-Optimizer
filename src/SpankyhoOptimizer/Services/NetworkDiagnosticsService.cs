@@ -118,15 +118,14 @@ public static class NetworkDiagnosticsService
                 var values = new double[samples];
                 int received = 0;
                 int sent = 0;
-                using var ping = new Ping();
                 for (int i = 0; i < samples; i++)
                 {
                     token.ThrowIfCancellationRequested();
                     sent++;
                     try
                     {
-                        var reply = await ping.SendPingAsync(target, 500).WaitAsync(token).ConfigureAwait(false);
-                        if (reply.Status == IPStatus.Success) values[received++] = reply.RoundtripTime;
+                        var sample = await MeasureSampleAsync(target, token).ConfigureAwait(false);
+                        if (sample.Success) values[received++] = sample.RoundTripMs;
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (PingException ex) { LogService.Info("network", $"Ping sample failed target={target}: {ex.Message}"); }
@@ -172,6 +171,21 @@ public static class NetworkDiagnosticsService
             if (keyedAcquired) keyGate.Semaphore.Release();
             ReturnKeyGate(key, keyGate);
         }
+    }
+
+    private static async Task<(bool Success, uint RoundTripMs)> MeasureSampleAsync(
+        string target, CancellationToken token)
+    {
+        // IcmpSendEcho is synchronous; WaitAsync keeps caller cancellation prompt.
+        bool nativeSuccess = false;
+        uint nativeRoundTripMs = 0;
+        bool native = await Task.Run(() => RustNativeCore.TryIcmpEcho(
+            target, 500, out nativeSuccess, out nativeRoundTripMs), token).WaitAsync(token).ConfigureAwait(false);
+        if (native) return (nativeSuccess, nativeRoundTripMs);
+
+        using var ping = new Ping();
+        var reply = await ping.SendPingAsync(target, 500).WaitAsync(token).ConfigureAwait(false);
+        return (reply.Status == IPStatus.Success, (uint)reply.RoundtripTime);
     }
 
     // Deterministic contract test over loopback only: no external packets,
