@@ -155,14 +155,4 @@ public static class SafePresetProfileService
         lock (Gate) Cache = value;
     }
 
-    public static void SetAllowed(string tweakId, bool allowed)
-    {
-        var profile = Load();
-        if (profile.IsUntrusted)
-            throw new InvalidOperationException(
-                "Nelze změnit Recommended výjimky: uložený profil není bezpečně čitelný.");
-        var values = profile.ExcludedTweakIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (allowed) values.Remove(tweakId); else values.Add(tweakId);
-        Save(values);
-    }
 }

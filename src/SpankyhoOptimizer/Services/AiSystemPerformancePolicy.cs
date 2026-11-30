@@ -48,9 +48,6 @@ public static class AiSystemPerformancePolicy
     public static string WindowBlocker(IReadOnlyList<AiSystemPerformanceSample> window) =>
         PerformanceReason(RustNativeCore.TryAiPerformanceWindowBlocker(window, out int reason) ? reason : -1);
 
-    internal static bool WindowNoiseTooHigh(IReadOnlyList<AiSystemPerformanceSample> window, bool allowNative = true) =>
-        !RustNativeCore.TryAiPerformanceWindowNoisy(window, out bool noisy) || noisy;
-
     private static string PerformanceReason(int reason) =>
         RustNativeCore.TryAiReasonText(RustNativeCore.ReasonTablePerformance, reason, out string text)
             ? text : EvidenceUnavailable;

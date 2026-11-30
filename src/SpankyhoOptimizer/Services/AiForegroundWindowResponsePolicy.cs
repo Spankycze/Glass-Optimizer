@@ -9,11 +9,9 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiForegroundWindowResponsePolicy
 {
-    internal const int ProbeIntervalSeconds = 30;
     internal const int NativeTimeoutMs = 80;
     internal const int RequiredSamples = 2;
     internal static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(65);
-    internal static readonly TimeSpan MaximumGap = TimeSpan.FromSeconds(100);
 
     internal sealed record Snapshot(
         DateTime ObservedUtc, int ForegroundPid, long WindowHandle,

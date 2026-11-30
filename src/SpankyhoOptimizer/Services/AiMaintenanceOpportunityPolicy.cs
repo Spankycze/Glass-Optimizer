@@ -14,8 +14,6 @@ namespace SpankyhoOptimizer.Services;
 internal static class AiMaintenanceOpportunityPolicy
 {
     internal const int StandardObservationSeconds = 180;
-    internal const double MinimumProvenBenefit = 0.20;
-    internal static readonly TimeSpan ProvenBenefitLifetime = TimeSpan.FromDays(7);
 
     internal static int ObservationSeconds(int configuredSeconds, string kind) =>
         RustNativeCore.TryAiObservationSeconds(configuredSeconds, kind, out int seconds)

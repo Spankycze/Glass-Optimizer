@@ -8,7 +8,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiOptionalFeatureProbeCadencePolicy
 {
-    internal static readonly TimeSpan MinimumInterval = TimeSpan.FromMinutes(2);
 
     // NativeCore-only; without the core no new probe is scheduled and any
     // observed change still forces a read-only refresh.

@@ -63,10 +63,6 @@ internal static class AiMeasuredOptimizationPolicy
     // One historical proof predicate is shared with candidate ranking.
     // A false win must never be hidden in health while being promoted to
     // shorten the next observation window.
-    internal static bool CredibleHistoricalCpuProof(AiSystemRuntimeItemState item) =>
-        RustNativeCore.TryAiCredibleCpuProof(
-            item.LastVerifiedBenefitAbsolute, item.LastVerifiedBenefitPercent, out bool credible) &&
-        credible;
 
     private static HealthEvaluation EvaluateNative(
         RustNativeCore.AiItemEvidence[] evidence, DateTime nowUtc,

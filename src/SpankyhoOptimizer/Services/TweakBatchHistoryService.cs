@@ -170,12 +170,6 @@ public static class TweakBatchHistoryService
             "maxRecentInvalidation=true cancellation=true";
     }
 
-    public static async Task<int> CountExpectedActiveAsync(CancellationToken token = default)
-    {
-        var latest = await ReadLatestExpectedStatesAsync(token: token).ConfigureAwait(false);
-        return latest.Count(x => x.Value);
-    }
-
     private static TweakBatchRecord MarkBatchRestoreResults(
         TweakBatchRecord batch, IReadOnlyList<bool> verified)
     {

@@ -71,14 +71,4 @@ public static class AppThemeService
         catch { return false; }
     }
 
-    public static bool IsWindowsTransparencyEnabled()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            var value = key?.GetValue("EnableTransparency");
-            return value is not int i || i != 0;
-        }
-        catch { return true; }
-    }
 }

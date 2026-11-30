@@ -40,13 +40,6 @@ public static class SectionFailureService
         catch (Exception ex) { LogService.Error("section-state", $"Fail persist failed section={section} errorId={errorId}", ex); }
     }
 
-    public static SectionFailureState? ReadPending(TimeSpan? maxAge = null)
-    {
-        var state = Read();
-        if (state == null || state.CompletedUtc.HasValue) return null;
-        if (DateTime.UtcNow - state.StartedUtc > (maxAge ?? TimeSpan.FromDays(2))) return null;
-        return state;
-    }
 
     private static SectionFailureState? Read()
     {

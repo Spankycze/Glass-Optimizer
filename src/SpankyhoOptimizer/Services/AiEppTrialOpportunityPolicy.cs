@@ -10,8 +10,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiEppTrialOpportunityPolicy
 {
-    internal static readonly TimeSpan StableBalancedMinimum = TimeSpan.FromSeconds(15);
-    internal static readonly TimeSpan EarlyInterruptedCooldown = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan PreflightSampleGap = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan PreflightMaximumGap = TimeSpan.FromSeconds(35);
     internal static readonly TimeSpan UnstablePreflightCooldown = TimeSpan.FromSeconds(60);

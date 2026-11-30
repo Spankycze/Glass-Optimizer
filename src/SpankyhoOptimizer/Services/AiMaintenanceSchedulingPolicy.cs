@@ -82,12 +82,6 @@ public static class AiMaintenanceSchedulingPolicy
             "INVENTURA: pouze čtení každých 30 min");
     }
 
-    internal static bool CanObserveDuringActivity(
-        bool aiEnabled, bool telemetryComparable, bool gameActive,
-        double cpuLoadPercent, bool smoothnessSafe) =>
-        ActiveObservation(aiEnabled, telemetryComparable, gameActive,
-            cpuLoadPercent, smoothnessSafe).Allowed;
-
     internal static TimeSpan DiscoveryCadence(
         bool safeMutationWindow, TimeSpan usualInterval,
         TimeSpan readOnlyCadence)

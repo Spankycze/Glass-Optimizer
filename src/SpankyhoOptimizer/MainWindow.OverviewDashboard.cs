@@ -33,7 +33,6 @@ public sealed partial class MainWindow
         public bool VerticalLevel { get; init; }
         public bool LocalSparkScale { get; init; }
         public FrameworkElement? ReactiveElement { get; init; }
-        public FrameworkElement? ScanElement { get; init; }
         // The fill only needs rebuilding when the underlying sparkline changes.
         public Action<double, bool>? VisualUpdater { get; init; }
         // Reference cards use segmented bars; their legacy Fill is detached.

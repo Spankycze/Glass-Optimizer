@@ -9,7 +9,6 @@ namespace SpankyhoOptimizer.ViewModels;
 public sealed class ServiceRowViewModel : INotifyPropertyChanged
 {
     private int _selectedIndex;
-    private bool _suppress;
     private readonly Action<ServiceRowViewModel, int> _changed;
     public ServiceInfo Source { get; }
     public string DisplayName { get; }
@@ -35,16 +34,10 @@ public sealed class ServiceRowViewModel : INotifyPropertyChanged
         {
             if (_selectedIndex == value) return;
             _selectedIndex = value; OnChanged(); OnChanged(nameof(StateText));
-            if (!_suppress) _changed(this, value);
+            _changed(this, value);
         }
     }
 
-    public void ConfirmStartType(uint startType)
-    {
-        _suppress = true;
-        SelectedIndex = startType == 2 ? 0 : startType == 4 ? 2 : 1;
-        _suppress = false;
-    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));

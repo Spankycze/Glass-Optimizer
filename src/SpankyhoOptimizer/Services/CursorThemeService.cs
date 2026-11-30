@@ -30,20 +30,6 @@ public static class CursorThemeService
         ("AppStarting","AppStarting",32650,"Working"), ("Help","Help",32651,"Help")
     };
 
-    public static IReadOnlyList<CursorSkin> Skins { get; } = new[]
-    {
-        new CursorSkin("BlackGlass", "Blue", "Čistý modrý edge.", "#4EA1FF", "Black Glass"),
-        new CursorSkin("BlackGlassRed", "Red", "Červený performance edge.", "#FF3B5F", "Black Glass"),
-        new CursorSkin("BlackGlassGreen", "Green", "Emerald edge.", "#35E38C", "Black Glass"),
-        new CursorSkin("FullBlack", "Full Black", "Téměř čistě černý cursor.", "#6F7680", "Minimal"),
-        new CursorSkin("MinimalWhite", "Minimal White", "Bílý cursor s tmavým obrysem.", "#AAB3BF", "Minimal"),
-        new CursorSkin("NeonBlue", "Neon Blue", "Výraznější modrý neon.", "#008CFF", "Neon"),
-        new CursorSkin("IceCyan", "Ice Cyan", "Ledově cyan tech varianta.", "#27E8F2", "Neon"),
-        new CursorSkin("PurpleNeon", "Purple Neon", "Fialový neon.", "#A85CFF", "Neon"),
-        new CursorSkin("OrangeLava", "Orange Lava", "Teplý orange accent.", "#FF7A1A", "Neon")
-    };
-
-    public static IReadOnlyList<string> RoleIds => CursorMap.Select(x => x.File).ToArray();
     public static IReadOnlyList<(string Id, string Label)> Roles => CursorMap.Select(x => (x.File, x.Label)).ToArray();
 
     public static string CurrentSkin
@@ -75,7 +61,6 @@ public static class CursorThemeService
     }
 
     public static bool IsRoleEnabled(string role) => ReadBool("Role." + role, true);
-    public static void SetRoleEnabled(string role, bool enabled) => WriteBool("Role." + role, enabled);
 
     public static bool IsFavorite(string skinId)
     {
@@ -91,16 +76,6 @@ public static class CursorThemeService
             .Split(';', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
         if (!set.Add(skinId)) set.Remove(skinId);
         k?.SetValue("Favorites", string.Join(';', set), RegistryValueKind.String);
-    }
-
-    public static string ResolveSkinForContrast(string skinId)
-    {
-        if (!AutoContrast) return skinId;
-        using var p = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        bool appsLight = Convert.ToInt32(p?.GetValue("AppsUseLightTheme") ?? 0) != 0;
-        if (appsLight && string.Equals(skinId, "MinimalWhite", StringComparison.OrdinalIgnoreCase)) return "FullBlack";
-        if (!appsLight && string.Equals(skinId, "FullBlack", StringComparison.OrdinalIgnoreCase)) return "MinimalWhite";
-        return skinId;
     }
 
     public static int GetSystemDpi()
@@ -145,16 +120,6 @@ public static class CursorThemeService
         _ = SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange);
     }
 
-    public static void PreviewRole(string skinId, string role, int size)
-    {
-        var item = CursorMap.FirstOrDefault(x => string.Equals(x.File, role, StringComparison.OrdinalIgnoreCase));
-        if (string.IsNullOrEmpty(item.File)) return;
-        string root = Path.Combine(AppContext.BaseDirectory, "Assets", "Cursors", ResolveSkinForContrast(skinId));
-        string animated = Path.Combine(root, item.File + ".ani");
-        string path = File.Exists(animated) ? animated : Path.Combine(root, item.File + ".cur");
-        ApplyOne(path, item.File, item.Ocr, ResolveSize(size), File.Exists(animated));
-    }
-
     public static void EnsureCurrentApplied()
     {
         // Watchdog is verification-only. Never re-apply or overwrite the user's
@@ -188,30 +153,6 @@ public static class CursorThemeService
             throw new InvalidOperationException("Cursor watchdog změnil aktivní Windows cursor scheme.");
 
         return $"CURSOR_WATCHDOG_NON_MUTATING_OK roles={CursorMap.Length}";
-    }
-
-    public static void RefreshCurrentScheme()
-    {
-        _ = SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange);
-    }
-
-    public static void RestoreWindowsDefault()
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(CursorKeyPath, true)
-            ?? throw new InvalidOperationException("Nelze otevřít Windows cursor registry.");
-        foreach (var item in CursorMap) key.SetValue(item.Registry, string.Empty, RegistryValueKind.String);
-        key.SetValue("NWPen", string.Empty, RegistryValueKind.String);
-        key.SetValue("", string.Empty, RegistryValueKind.String);
-        key.SetValue("CursorBaseSize", 32, RegistryValueKind.DWord);
-
-        using var app = Registry.CurrentUser.CreateSubKey(AppKeyPath, true);
-        app?.SetValue("Skin", "WindowsDefault", RegistryValueKind.String);
-        app?.SetValue("Size", 32, RegistryValueKind.DWord);
-        app?.DeleteValue("CommunityPack", false);
-        app?.DeleteValue("CommunityPackName", false);
-
-        if (!SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows default kurzory se nepodařilo obnovit.");
     }
 
     private static void ValidatePack(string root)

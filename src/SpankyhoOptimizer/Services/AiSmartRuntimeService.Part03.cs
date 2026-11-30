@@ -261,6 +261,4 @@ public sealed partial class AiSmartRuntimeService
             "parityCases=577 identical=true writes=0";
     }
 
-    internal static bool TryParseBlockerPercent(string blocker, out double percent) =>
-        RustNativeCore.SmartBlocker(blocker, out percent);
 }

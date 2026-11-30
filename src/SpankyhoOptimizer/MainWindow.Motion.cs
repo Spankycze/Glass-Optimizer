@@ -13,11 +13,7 @@ public sealed partial class MainWindow
     {
         public const int MicroMs = 110;
         public const int NormalMs = 170;
-        public const int SectionMs = 185;
-        public const int PopupMs = 220;
         public const int PopupExitMs = 155;
-        public const float PressScale = 0.982f;
-        public const float RestOpacity = 1f;
     }
 
     private static bool MotionEnabled => UiMotionSettingsService.EffectiveEnabled;

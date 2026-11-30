@@ -9,8 +9,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiManagedTaskHoldPolicy
 {
-    internal static readonly TimeSpan BeforeScheduledRun = TimeSpan.FromMinutes(30);
-    internal static readonly TimeSpan MaximumVerifiedHold = TimeSpan.FromHours(2);
     internal static readonly TimeSpan RecoveryCooldown = TimeSpan.FromHours(1);
 
     internal static bool SavedScheduleIsDueSoon(DateTime? originalNextRunUtc, DateTime nowUtc) =>

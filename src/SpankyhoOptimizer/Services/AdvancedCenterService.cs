@@ -204,12 +204,6 @@ public static class AdvancedCenterService
         return Equals(left, right);
     }
 
-    public static Task<IReadOnlyList<AvailableDriverUpdate>> GetAvailableDriverUpdatesAsync(CancellationToken token = default)
-    {
-        token.ThrowIfCancellationRequested();
-        return Task.Run<IReadOnlyList<AvailableDriverUpdate>>(() => NativeSystemProbeService.ReadAvailableDriverUpdates(), token);
-    }
-
     public static async Task RepairWindowsUpdateAsync(CancellationToken token = default)
     {
         var dism = await PrivilegedProcessRunner.RunAsync("dism.exe", "/Online /Cleanup-Image /RestoreHealth", TimeSpan.FromMinutes(25), token).ConfigureAwait(false);
@@ -246,16 +240,6 @@ public static class AdvancedCenterService
         return _appHealthCache;
     }
 
-    public static Task<string> GetFixedStorageSummaryAsync(CancellationToken token = default)
-    {
-        token.ThrowIfCancellationRequested();
-        var volumes = (RustNativeCore.TryGetFixedVolumeSnapshot() ?? Array.Empty<(string Name, ulong AvailableBytes, ulong TotalBytes)>())
-            .Select(x => $"{x.Name.TrimEnd('\\')}: {x.AvailableBytes / 1073741824d:0.0} / {x.TotalBytes / 1073741824d:0.0} GB free/total");
-        var disks = NativeSystemProbeService.ReadStorage()
-            .Select(x => $"{x.Name} | FW {x.Firmware} | {(x.TemperatureC.HasValue ? x.TemperatureC.Value.ToString("0") + " °C" : "teplota N/A")}");
-        return Task.FromResult(string.Join(" || ", new[] { string.Join(" • ", volumes), string.Join(" • ", disks) }));
-    }
-
     public static void InvalidateNetworkAnalyzer()
     {
         lock (NetworkGate)
@@ -265,51 +249,6 @@ public static class AdvancedCenterService
             _networkCacheAt = default;
             _networkInFlight = null;
         }
-    }
-
-    public static async Task<NetworkAnalyzerStatus> GetNetworkAnalyzerAsync(CancellationToken token = default)
-    {
-        Task<NetworkAnalyzerStatus> task;
-        lock (NetworkGate)
-        {
-            if (_networkCache != null && DateTime.UtcNow - _networkCacheAt < TimeSpan.FromMinutes(5)) return _networkCache;
-            if (_networkInFlight == null)
-            {
-                int generation = _networkGeneration;
-                var created = LoadNetworkAnalyzerCoreAsync(generation);
-                _networkInFlight = created;
-                task = created;
-                _ = created.ContinueWith(t =>
-                {
-                    if (t.IsFaulted) _ = t.Exception;
-                    lock (NetworkGate)
-                        if (ReferenceEquals(_networkInFlight, created))
-                            _networkInFlight = null;
-                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            }
-            else
-            {
-                task = _networkInFlight;
-            }
-        }
-        return await task.WaitAsync(token).ConfigureAwait(false);
-    }
-
-    private static async Task<NetworkAnalyzerStatus> LoadNetworkAnalyzerCoreAsync(int generation)
-    {
-        var x = await NativeSystemProbeService.GetNetworkAsync(CancellationToken.None).ConfigureAwait(false);
-        var result = x == null
-            ? new NetworkAnalyzerStatus("Nenalezen", "", false, "", 0, false, "", "Aktivní adaptér nebyl nalezen.")
-            : new NetworkAnalyzerStatus(x.Description, x.Dns, x.Ipv6, x.Gateway, x.GatewayMs, x.RscEnabled, x.Duplex, x.GatewayMs > 0 && x.GatewayMs < 5 ? "Síť vypadá v pořádku." : x.GatewayMs >= 20 ? "Vysoká latence už k lokální gateway — zkontroluj Wi-Fi/kabel/router." : "Bez zjevného problému v základním read-backu.");
-        lock (NetworkGate)
-        {
-            if (generation == _networkGeneration)
-            {
-                _networkCache = result;
-                _networkCacheAt = DateTime.UtcNow;
-            }
-        }
-        return result;
     }
 
     public static async Task<StorageAdvancedStatus> GetStorageAdvancedAsync(CancellationToken token = default)

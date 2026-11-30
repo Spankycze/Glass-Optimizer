@@ -33,8 +33,6 @@ internal static class AiOptionalPerUserWindowsFeatureCatalog
     private static readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>>
         CachedAreaSpanLookup = AreaLookup.GetAlternateLookup<ReadOnlySpan<char>>();
 
-    internal static IReadOnlyDictionary<string, string> Areas => AreaLookup;
-
     internal static bool TryResolve(string? instanceName, out AiOptionalWindowsFeature feature)
     {
         feature = default;

@@ -100,46 +100,6 @@ public static partial class WindowsActions
                 $"Idle maintenance selhala kódem {result.ExitCode}: {(result.StdErr + result.StdOut).Trim()}");
     }
 
-    public static async Task ClearTempAsync()
-    {
-        string[] array =
-        {
-            Path.GetTempPath()
-        };
-        foreach (string dir in array)
-        {
-            if (!Directory.Exists(dir))
-            {
-                continue;
-            }
-            await Task.Run(delegate
-            {
-                foreach (string item in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-                {
-                    try
-                    {
-                        File.Delete(item);
-                    }
-                    catch
-                    {
-                    }
-                }
-                foreach (string item2 in from x in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories)
-                                         orderby x.Length descending
-                                         select x)
-                {
-                    try
-                    {
-                        Directory.Delete(item2, recursive: true);
-                    }
-                    catch
-                    {
-                    }
-                }
-            });
-        }
-    }
-
     public static Task RestartExplorerAsync(CancellationToken token = default(CancellationToken))
     {
         lock (ExplorerRestartLock)

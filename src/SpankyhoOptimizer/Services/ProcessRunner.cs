@@ -188,37 +188,6 @@ public static class ProcessRunner
         }
     }
 
-    public static Process StartBackground(
-        string file,
-        string arguments,
-        string? workingDirectory = null)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = file,
-            Arguments = arguments ?? string.Empty,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden,
-            WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory)
-                ? (Path.IsPathRooted(file) ? Path.GetDirectoryName(file) ?? AppContext.BaseDirectory : AppContext.BaseDirectory)
-                : workingDirectory
-        };
-
-        var process = new Process
-        {
-            StartInfo = startInfo,
-            EnableRaisingEvents = true
-        };
-        if (!process.Start())
-        {
-            process.Dispose();
-            throw new InvalidOperationException($"Proces {file} se nepodařilo spustit.");
-        }
-
-        return process;
-    }
-
     public static bool StartDetached(
         string file,
         string arguments = "",
@@ -249,45 +218,6 @@ public static class ProcessRunner
             LogService.Error("process", $"DETACHED START FAIL file={Path.GetFileName(file)}", ex);
             return false;
         }
-    }
-
-    public static Process StartManaged(
-        string file,
-        IEnumerable<string> arguments,
-        string? workingDirectory = null)
-    {
-        string resolvedFile = ResolveExecutable(file);
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = resolvedFile,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = false,
-            RedirectStandardError = false,
-            WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory)
-                ? (Path.GetDirectoryName(resolvedFile) ?? AppContext.BaseDirectory)
-                : workingDirectory
-        };
-
-        if (TrustedWindowsTools.Contains(Path.GetFileName(file)))
-            HardenEnvironment(startInfo);
-
-        foreach (string argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        var process = new Process
-        {
-            StartInfo = startInfo,
-            EnableRaisingEvents = true
-        };
-
-        if (!process.Start())
-        {
-            process.Dispose();
-            throw new InvalidOperationException($"Proces {file} se nepodařilo spustit.");
-        }
-
-        return process;
     }
 
     public static async Task<ProcessResult> StartShellAndWaitAsync(

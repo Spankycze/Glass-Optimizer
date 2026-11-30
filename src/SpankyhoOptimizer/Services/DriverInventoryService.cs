@@ -116,9 +116,4 @@ public static class DriverInventoryService
             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
-    public static async Task<ProcessResult> ExportAsync(string infName, string destination, CancellationToken token = default)
-    {
-        if (string.IsNullOrWhiteSpace(infName)) throw new InvalidOperationException("Zařízení nemá dostupný INF název.");
-        return await PrivilegedProcessRunner.RunAsync("pnputil.exe", $"/export-driver \"{infName}\" \"{destination}\"", TimeSpan.FromMinutes(2), token);
-    }
 }

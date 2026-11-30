@@ -21,5 +21,4 @@ public static class ActionFeedbackService
     }
     public static ActionFeedbackEntry? Latest { get { lock (Gate) return Items.First?.Value; } }
     public static ActionFeedbackEntry[] Recent(int count = 10) { lock (Gate) return Items.Take(Math.Max(1, count)).ToArray(); }
-    public static bool RestartPending { get { lock (Gate) return Items.Any(x => x.Kind == ActionFeedbackKind.RestartRequired); } }
 }

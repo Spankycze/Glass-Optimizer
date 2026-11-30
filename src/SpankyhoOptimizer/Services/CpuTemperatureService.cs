@@ -38,15 +38,6 @@ public static class CpuTemperatureService
         return new CpuTemperatureSample(sample.Celsius, sample.TemperatureSensor, sample.CpuName);
     }
 
-    public static void ConfigureCpuOnlyMode()
-    {
-        lock (Gate)
-        {
-            if (_computer == null)
-                _cpuOnlyMode = true;
-        }
-    }
-
     // The privileged bridge can read board temperatures without probing
     // GPUs, storage or USB controllers on its two-second CPU telemetry loop.
     public static void ConfigureCpuAndMotherboardMode()

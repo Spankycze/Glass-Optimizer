@@ -46,15 +46,6 @@ public static class WindowsBuildRevalidationService
         return tweak.LastVerifiedUtc is not DateTime verified || verified < state.ChangedUtc.UtcDateTime;
     }
 
-    public static void MarkValidatedIfComplete(IEnumerable<TweakDefinition> tweaks)
-    {
-        var state = _state ?? Load();
-        if (state == null || !state.Pending) return;
-        if (tweaks.Any(NeedsRevalidation)) return;
-        _state = state with { Pending = false };
-        System.Threading.Interlocked.Increment(ref _revision);
-        Save(_state);
-    }
 
     public static BuildRevalidationState? Current => _state ?? Load();
     private static BuildRevalidationState? Load() =>

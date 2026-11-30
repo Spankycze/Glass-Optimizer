@@ -14,10 +14,7 @@ public static class AiBackgroundPerformancePolicy
 {
     public const int RequiredSamples = 4;
     public const double MaximumQuietLoadPercent = 5.0;
-    public static readonly TimeSpan MinimumObservationWindow = TimeSpan.FromMinutes(2);
-    public static readonly TimeSpan MaximumObservationWindow = TimeSpan.FromMinutes(20);
     public static readonly TimeSpan MinimumSampleGap = TimeSpan.FromSeconds(20);
-    public static readonly TimeSpan MaximumSampleGap = TimeSpan.FromMinutes(5);
 
     private const int MaxNativeSamples = 4096;
     // The live queue is capped at four samples; reuse small interop buffers.

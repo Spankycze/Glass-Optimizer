@@ -57,7 +57,6 @@ public sealed class TweakDefinition : INotifyPropertyChanged
     public Func<CancellationToken, Task<bool>>? VerifyAsync { get; init; }
     public Func<bool, CancellationToken, Task> SetAsync { get; init; } = (bool _, CancellationToken _) => Task.CompletedTask;
     public Func<CancellationToken, Task>? RevertAsync { get; init; }
-    public bool SupportsRevert => true;
     public bool CanRestoreOriginal => RevertAsync != null;
     public string RevertMode { get; init; } = "BooleanState";
     // Only the audited single-DWORD factory may opt into automatic

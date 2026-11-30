@@ -120,16 +120,6 @@ public static partial class NativeSystemProbeService
         return await probe.WaitAsync(token).ConfigureAwait(false);
     }
 
-    public static NativeNetworkProbe? ReadNetwork()
-    {
-        lock (NetworkProbeGate)
-        {
-            lock (ProbeCacheLock)
-                if (_networkProbeCache != null && DateTime.UtcNow - _networkProbeAt < TimeSpan.FromMinutes(2)) return _networkProbeCache;
-            return ReadNetworkCore(Volatile.Read(ref _networkProbeGeneration));
-        }
-    }
-
     private static NativeNetworkProbe? ReadNetworkCore(int generation)
     {
         lock (ProbeCacheLock)

@@ -9,7 +9,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiOptionalFeatureRecentUsePolicy
 {
-    internal static readonly TimeSpan RecentUseWindow = TimeSpan.FromHours(24);
 
     // NativeCore-only; without the core earlier confirmed demand is preserved.
     internal static DateTime? LastConfirmedUse(

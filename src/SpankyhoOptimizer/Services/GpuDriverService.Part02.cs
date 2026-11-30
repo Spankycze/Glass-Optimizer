@@ -90,41 +90,6 @@ public static partial class GpuDriverService
         return last;
     }
 
-    public static void CleanupPendingExostenzaCache()
-    {
-        try
-        {
-            if (!File.Exists(ExostenzaCleanupMarkerPath)) return;
-            string[] lines = File.ReadAllLines(ExostenzaCleanupMarkerPath);
-            string version = lines.Length > 0 ? lines[0].Trim() : string.Empty;
-            if (string.IsNullOrWhiteSpace(version)) { File.Delete(ExostenzaCleanupMarkerPath); return; }
-
-            // Never race a still-running NVIDIA/Exostenza installer. A user can reopen
-            // Optimizer while setup is still consuming the extracted payload.
-            if (IsKnownGpuInstallerRunning())
-            {
-                LogService.Info("drivers", "Deferred Exostenza cleanup: installer process is still active; keeping marker.");
-                return;
-            }
-
-            // Give a freshly launched installer a grace window even if its process name is
-            // not one of the known NVIDIA setup names. The marker stays persistent for retry.
-            if (lines.Length > 1 && DateTime.TryParse(lines[1], null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime markedUtc)
-                && DateTime.UtcNow - markedUtc.ToUniversalTime() < TimeSpan.FromMinutes(10))
-            {
-                LogService.Info("drivers", "Deferred Exostenza cleanup: marker grace period is still active.");
-                return;
-            }
-
-            // Never delete the current package merely because the grace period expired.
-            // Current-version payload is removed only by ReconcilePendingExostenzaAsync after
-            // fresh driver read-back confirms the expected version.
-            CleanupExostenzaCache(version, removeCurrentVersion: false);
-            LogService.Info("drivers", "Pending Exostenza cleanup kept current package until driver read-back confirms success: " + version);
-        }
-        catch (Exception ex) { LogService.Error("drivers", "Pending Exostenza cleanup failed", ex); }
-    }
-
     public static void CleanupExostenzaCache(string? keepVersion = null, bool removeCurrentVersion = false)
     {
         try

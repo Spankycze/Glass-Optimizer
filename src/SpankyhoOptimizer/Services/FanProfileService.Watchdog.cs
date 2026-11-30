@@ -287,50 +287,6 @@ public static partial class FanProfileService
         }
     }
 
-    public static async Task RunWatchdogLoopAsync(CancellationToken token = default)
-    {
-        if (!LianLiSlInfinityService.Detect().Present)
-        {
-            StartAiAgentIfNeeded();
-            return;
-        }
-
-        using var mutex = new Mutex(false, WatchdogLoopMutexName);
-        bool owns;
-        try { owns = mutex.WaitOne(0); }
-        catch (AbandonedMutexException) { owns = true; }
-        if (!owns) return;
-
-        try
-        {
-            LogService.Info("lianli", "FAN_WATCHDOG_LOOP_READY");
-            await Task.Delay(FanWatchdogLoopPolicy.StartupGrace, token).ConfigureAwait(false);
-
-            while (!token.IsCancellationRequested)
-            {
-                bool heartbeatFresh = IsHeartbeatFresh(TimeSpan.FromSeconds(30));
-                if (FanWatchdogLoopPolicy.ShouldRestartAgent(heartbeatFresh))
-                {
-                    LogService.Info("lianli", "FAN_WATCHDOG_LOOP stale heartbeat -> starting agent");
-                    StartAgentIfNeeded();
-                }
-
-                await Task.Delay(FanWatchdogLoopPolicy.PollInterval, token).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("lianli", "Fan watchdog loop failed", ex);
-        }
-        finally
-        {
-            try { mutex.ReleaseMutex(); } catch { }
-        }
-    }
-
     private static void WriteHeartbeat(bool force = false)
     {
         try
@@ -436,24 +392,6 @@ public static partial class FanProfileService
         catch (Exception ex)
         {
             LogService.Error("lianli", "Fan agent version marker failed", ex);
-        }
-    }
-
-    public static void RequestAgentRestart()
-    {
-        try
-        {
-            string? directory = Path.GetDirectoryName(AgentRestartRequestPath);
-            if (!string.IsNullOrWhiteSpace(directory))
-                Directory.CreateDirectory(directory);
-
-            string currentVersion = typeof(FanProfileService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-            File.WriteAllText(AgentRestartRequestPath, $"{currentVersion}|{DateTime.UtcNow:O}");
-            LogService.Info("lianli", $"FAN_AGENT_MANUAL_RESTART_REQUESTED version={currentVersion}");
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("lianli", "Fan agent restart request failed", ex);
         }
     }
 

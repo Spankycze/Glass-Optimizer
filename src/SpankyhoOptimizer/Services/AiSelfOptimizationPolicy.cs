@@ -48,10 +48,6 @@ public static class AiSelfOptimizationPolicy
         long previousTicks, long currentTicks, long frequency, out double elapsedMs) =>
         RustNativeCore.SelfTryMonotonicElapsedMilliseconds(previousTicks, currentTicks, frequency, out elapsedMs);
 
-    internal static bool RequiresMonotonicBaseline(
-        long previousTicks, long currentTicks, long frequency, bool? previouslyEnabled) =>
-        RustNativeCore.SelfRequiresMonotonicBaseline(previousTicks, currentTicks, frequency, previouslyEnabled);
-
     internal static bool TryProcessCpuPercent(
         TimeSpan previousCpu, TimeSpan currentCpu,
         double elapsedMs, int logicalProcessors, out double percent) =>

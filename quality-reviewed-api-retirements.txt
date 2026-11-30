@@ -234,3 +234,71 @@ T|SpankyhoOptimizer.Services.WingetUpgradeItem|base=System.Object|if=System.IEqu
 # Unused registry batch binary reader retired 2026-11-26 after repository-wide
 # reference checks found no production, test, CLI, XAML or reflection callers.
 M|SpankyhoOptimizer.Services.RegistryBatchScope|TryReadBinary|System.Boolean|Microsoft.Win32.RegistryHive,System.String,System.String,out:System.Byte[]&|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WindowsActions|ClearTempAsync|System.Threading.Tasks.Task||Public, Static, HideBySig
+M|SpankyhoOptimizer.MainWindow|ScanElement|FrameworkElement?||Public
+M|SpankyhoOptimizer.Services.ActionFeedbackService|RestartPending|bool||Public, Static
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetAvailableDriverUpdatesAsync|Task<IReadOnlyList<AvailableDriverUpdate>>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetFixedStorageSummaryAsync|Task<string>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetNetworkAnalyzerAsync|Task<NetworkAnalyzerStatus>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|MinimumSampleInterval|TimeSpan|AiWorkloadClass workload|Public, Static
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|PersistenceInterval|TimeSpan|AiWorkloadClass workload|Public, Static
+M|SpankyhoOptimizer.Services.AiToolCacheService|GetOrCreateAsync|Task<string>|string key, TimeSpan ttl, Func<CancellationToken, Task<string>> factory, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.AiTweakRuntimeService|ReadPerformanceHistory|IReadOnlyList<AiTweakPerformanceHistory>||Public, Static
+M|SpankyhoOptimizer.Services.AppThemeService|IsWindowsTransparencyEnabled|bool||Public, Static
+M|SpankyhoOptimizer.Services.AppUpdateService|SetSource|void|string? source|Public, Static
+M|SpankyhoOptimizer.Services.CatalogService|TryGetSection|bool|string key, out SectionDefinition? section|Public, Static
+M|SpankyhoOptimizer.Services.CpuTemperatureService|ConfigureCpuOnlyMode|void||Public, Static
+M|SpankyhoOptimizer.Services.CursorThemeService|Skins|IReadOnlyList<CursorSkin>||Public, Static
+M|SpankyhoOptimizer.Services.CursorThemeService|SetRoleEnabled|void|string role, bool enabled|Public, Static
+M|SpankyhoOptimizer.Services.CursorThemeService|PreviewRole|void|string skinId, string role, int size|Public, Static
+M|SpankyhoOptimizer.Services.CursorThemeService|RefreshCurrentScheme|void||Public, Static
+M|SpankyhoOptimizer.Services.CursorThemeService|RestoreWindowsDefault|void||Public, Static
+M|SpankyhoOptimizer.Services.DiagnosticsTelemetry|RecordCache|void|string cache, bool hit|Public, Static
+M|SpankyhoOptimizer.Services.DriverInventoryService|ExportAsync|Task<ProcessResult>|string infName, string destination, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.FanPlatformHealthService|StopLConnectBestEffort|string||Public, Static
+M|SpankyhoOptimizer.Services.FanProfileService|RunWatchdogLoopAsync|Task|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.FanProfileService|RequestAgentRestart|void||Public, Static
+M|SpankyhoOptimizer.Services.GoogleDriveOAuthService|SaveClientId|void|string clientId|Public, Static
+M|SpankyhoOptimizer.Services.GpuDriverService|CleanupPendingExostenzaCache|void||Public, Static
+M|SpankyhoOptimizer.Services.GpuDriverService|TryReadPendingExostenzaMarkerVersion|string?||Public, Static
+M|SpankyhoOptimizer.Services.InputLatencyService|DisableMouseAccelerationAsync|Task<InputLatencySnapshot>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.InputLatencyService|RestoreMouseAccelerationAsync|Task<InputLatencySnapshot>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|PercentToRpm|int|int percent|Public, Static
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetMotherboardPwm|void|int channel|Public, Static
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetAllStaticColor|void|byte red, byte green, byte blue, int brightnessPercent|Public, Static
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetChannelEffect|void|int fanChannel, byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4|Public, Static
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetZoneEffect|void|int fanChannel, int zone, byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4|Public, Static
+M|SpankyhoOptimizer.Services.NativeSystemProbeService|ReadNetwork|NativeNetworkProbe?||Public, Static
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicAdvancedPropertyAsync|Task<string>|string[] names, string value, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicRscEnabledAsync|Task<string>|bool enabled, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicPropertyOptionsAsync|Task<NicPropertyOptionState?>|string[] names, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicDetailedSummaryAsync|Task<string>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.ProcessRunner|StartBackground|Process|string file, string arguments, string? workingDirectory = null|Public, Static
+M|SpankyhoOptimizer.Services.ProcessRunner|StartManaged|Process|string file, IEnumerable<string> arguments, string? workingDirectory = null|Public, Static
+M|SpankyhoOptimizer.Services.SafePresetProfileService|SetAllowed|void|string tweakId, bool allowed|Public, Static
+M|SpankyhoOptimizer.Services.SectionFailureService|ReadPending|SectionFailureState?|TimeSpan? maxAge = null|Public, Static
+T|SpankyhoOptimizer.Services.CliToolDefinition|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CliToolDefinition>
+T|SpankyhoOptimizer.Services.CliToolStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CliToolStatus>
+T|SpankyhoOptimizer.Services.CmdOptimizerStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CmdOptimizerStatus>
+T|SpankyhoOptimizer.Services.ShellSetupStepResult|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.ShellSetupStepResult>
+T|SpankyhoOptimizer.Services.ShellSetupResult|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.ShellSetupResult>
+M|SpankyhoOptimizer.Services.ShellToolkitService|Tools|IReadOnlyList<CliToolDefinition>||Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|GetToolStatusesAsync|Task<IReadOnlyList<CliToolStatus>>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|InstallOrUpdateAllAsync|Task<string>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|InstallAndApplyEverythingAsync|Task<ShellSetupResult>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|GetCmdStatusAsync|Task<CmdOptimizerStatus>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|ApplyCmdTheme|void|string theme|Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|RestoreCmdRecommended|void||Public, Static
+M|SpankyhoOptimizer.Services.ShellToolkitService|SetClinkAutorunAsync|Task<string>|bool enabled, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.SystemInfoService|GetTotalPhysicalMemoryMb|long||Public, Static
+M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveRamSummary|string||Public, Static
+M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveDiskSummary|string||Public, Static
+M|SpankyhoOptimizer.Services.TaskSchedulerComService|TryGetNextRunTimeUtc|DateTime?|string path, CancellationToken token|Public, Static
+M|SpankyhoOptimizer.Services.TweakBatchHistoryService|CountExpectedActiveAsync|Task<int>|CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.Services.TweakEngine|ApplyWithProgressAsync|Task<IReadOnlyList<string>>|IEnumerable<TweakDefinition> tweaks, IProgress<string> progress, CancellationToken token = default|Public
+M|SpankyhoOptimizer.Services.UpstreamSourceUpdateService|GetDiffSummary|string|string id|Public, Static
+M|SpankyhoOptimizer.Services.WindowsBuildRevalidationService|MarkValidatedIfComplete|void|IEnumerable<TweakDefinition> tweaks|Public, Static
+M|SpankyhoOptimizer.Services.WriteAheadTransactionService|BeginAsync|Task<WriteAheadTransaction>|IEnumerable<TweakDefinition> tweaks, CancellationToken token = default|Public, Static
+M|SpankyhoOptimizer.ViewModels.ServiceRowViewModel|ConfirmStartType|void|uint startType|Public
+M|SpankyhoOptimizer.Services.CursorCommunityPackService|ResolveRolePath|string?|string role|Public
+M|SpankyhoOptimizer.Services.CursorThemeService|ResolveSkinForContrast|string|string skinId|Public, Static, HideBySig

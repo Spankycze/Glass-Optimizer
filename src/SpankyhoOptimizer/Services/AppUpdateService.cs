@@ -55,11 +55,6 @@ public static class AppUpdateService
         }
         catch { return string.Empty; }
     }
-    public static void SetSource(string? source)
-    {
-        Directory.CreateDirectory(LogService.Root);
-        AtomicFileService.WriteText(SourceFile, (source ?? string.Empty).Trim());
-    }
 
     public static async Task<AppUpdateCheck> CheckAsync(CancellationToken token = default)
     {

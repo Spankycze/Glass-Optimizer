@@ -336,17 +336,6 @@ public static partial class GpuDriverService
         catch { return true; }
     }
 
-    public static string? TryReadPendingExostenzaMarkerVersion()
-    {
-        try
-        {
-            if (!File.Exists(ExostenzaCleanupMarkerPath)) return null;
-            string? first = File.ReadLines(ExostenzaCleanupMarkerPath).FirstOrDefault();
-            return string.IsNullOrWhiteSpace(first) ? null : first.Trim();
-        }
-        catch { return null; }
-    }
-
     public static string? TryGetPendingExostenzaVersion()
     {
         try

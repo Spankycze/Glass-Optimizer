@@ -123,8 +123,6 @@ public static partial class CatalogService
             ? section
             : throw new KeyNotFoundException("Unknown section: " + key);
 
-    public static bool TryGetSection(string key, out SectionDefinition? section) => SectionIndex.TryGetValue(key, out section);
-
     public static List<TweakDefinition> GetTweaks(string section, string? sub = null)
     {
         string effectiveSub = sub ?? string.Empty;

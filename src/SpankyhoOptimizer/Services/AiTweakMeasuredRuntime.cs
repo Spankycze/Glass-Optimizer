@@ -124,34 +124,6 @@ public sealed partial class AiTweakRuntimeService
         }
     }
 
-    public static IReadOnlyList<AiTweakPerformanceHistory> ReadPerformanceHistory()
-    {
-        try
-        {
-            // The UI history read must share the same bounded-admission
-            // policy as recovery. No unbounded File.ReadAllText allocation
-            // from a damaged or externally replaced performance journal.
-            using var stream = new FileStream(DefaultPath + ".performance.json",
-                FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            if (stream.Length > MaxPerformanceJournalBytes)
-                return Array.Empty<AiTweakPerformanceHistory>();
-            using var buffer = new MemoryStream((int)stream.Length);
-            byte[] chunk = new byte[8192];
-            int read;
-            while ((read = stream.Read(chunk, 0, chunk.Length)) != 0)
-            {
-                if (buffer.Length + read > MaxPerformanceJournalBytes)
-                    return Array.Empty<AiTweakPerformanceHistory>();
-                buffer.Write(chunk, 0, read);
-            }
-            var state = JsonSerializer.Deserialize<PerformanceState>(buffer.ToArray());
-            return state?.History?.ToArray() ?? Array.Empty<AiTweakPerformanceHistory>();
-        }
-        catch (IOException) { return Array.Empty<AiTweakPerformanceHistory>(); }
-        catch (UnauthorizedAccessException) { return Array.Empty<AiTweakPerformanceHistory>(); }
-        catch (JsonException) { return Array.Empty<AiTweakPerformanceHistory>(); }
-        catch (System.Security.SecurityException) { return Array.Empty<AiTweakPerformanceHistory>(); }
-    }
     private const int MaxPerformanceJournalBytes = 1024 * 1024;
 
     private async Task<byte[]?> ReadPerformanceJournalBytesAsync(CancellationToken token)

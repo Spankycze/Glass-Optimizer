@@ -106,18 +106,6 @@ internal static class AiOptionalWindowsFeatureCatalog
         _ => $"Sledování [{feature.Area}]: služba mění stav / je pozastavená; využití není ověřené"
     };
 
-    internal static int ObserveInstalled(
-        IReadOnlyDictionary<string, ServiceControllerStatus> states,
-        ISet<string> automaticCandidates,
-        Action<string, string> onObserved)
-    {
-        ArgumentNullException.ThrowIfNull(states);
-        ArgumentNullException.ThrowIfNull(automaticCandidates);
-        ArgumentNullException.ThrowIfNull(onObserved);
-        return ObserveRuntimeStates(states, automaticCandidates,
-            (item, status) => onObserved(item.ServiceName, ObservationReason(item, status)));
-    }
-
     internal static int ObserveRuntimeStates(
         IReadOnlyDictionary<string, ServiceControllerStatus> states,
         ISet<string> automaticCandidates,

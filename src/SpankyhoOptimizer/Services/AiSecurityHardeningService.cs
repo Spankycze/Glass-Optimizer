@@ -36,9 +36,6 @@ public sealed class AiSecurityHardeningService
         new("sec.autorun", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "NoDriveTypeAutoRun", 255)
     };
 
-    public static IReadOnlyList<string> ManagedTargetIds =>
-        Targets.Select(x => x.Id).ToArray();
-
     private static readonly string Root = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SpankyhoOptimizer");
     private static readonly string StatePath = Path.Combine(Root, "ai-security-ownership.json");

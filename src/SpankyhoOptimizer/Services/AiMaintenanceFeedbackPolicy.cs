@@ -12,11 +12,6 @@ public sealed record AiMaintenanceFeedbackVerdict(
 public static class AiMaintenanceFeedbackPolicy
 {
     public const int RequiredCandidateSamples = 3;
-    public const double MinimumImprovementPercent = 10.0;
-    public const double MinimumAbsoluteImprovement = 0.15;
-    public const double MinimumSpreadTolerance = 0.25;
-    public const double MaximumRelativeSpread = 0.45;
-    public static readonly TimeSpan MaximumVerificationDuration = TimeSpan.FromMinutes(30);
 
     public static AiMaintenanceFeedbackVerdict Evaluate(
         double baselineLoadPercent,

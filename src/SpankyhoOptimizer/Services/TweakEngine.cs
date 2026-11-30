@@ -259,13 +259,6 @@ public sealed partial class TweakEngine
             "tweak-engine", ct => ApplyCoreAsync(intents, ct, null), TimeSpan.FromMinutes(15), token);
     }
 
-    public Task<IReadOnlyList<string>> ApplyWithProgressAsync(IEnumerable<TweakDefinition> tweaks, IProgress<string> progress, CancellationToken token = default)
-    {
-        ApplyIntent[] intents = CaptureApplyIntents(tweaks);
-        return OperationCoordinator.RunExclusiveAsync<IReadOnlyList<string>>(
-            "tweak-engine", ct => ApplyCoreAsync(intents, ct, progress), TimeSpan.FromMinutes(15), token);
-    }
-
     private static bool IntentStillCurrent(ApplyIntent intent) =>
         intent.Tweak.IsLoaded && !intent.Tweak.IsBusy &&
         intent.Tweak.Current == intent.Previous &&

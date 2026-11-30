@@ -13,8 +13,6 @@ public sealed record CommunityCursorPack(
 {
     private static readonly ConditionalWeakTable<CommunityCursorPack, Lazy<int>> AnimatedRoleCounts = new();
 
-    public string? PreviewPath => ResolveRolePath("Arrow") ?? ResolveRolePath("Hand") ?? ResolveRolePath("IBeam") ?? ResolveRolePath("Wait");
-
     public int AnimatedRoleCount => AnimatedRoleCounts.GetValue(this, static pack =>
     {
         string folder = pack.Folder;
@@ -24,15 +22,6 @@ public sealed record CommunityCursorPack(
 
     public bool IsAnimated => AnimatedRoleCount > 0;
 
-    public string? ResolveRolePath(string role)
-    {
-        string ini = Path.Combine(Folder, "pack.ini");
-        if (!File.Exists(ini)) return null;
-        var values = CursorCommunityPackService.ReadIniInternal(ini);
-        if (!values.TryGetValue(role, out string? file) || string.IsNullOrWhiteSpace(file)) return null;
-        string full = Path.Combine(Folder, file);
-        return File.Exists(full) ? full : null;
-    }
 }
 
 public static class CursorCommunityPackService

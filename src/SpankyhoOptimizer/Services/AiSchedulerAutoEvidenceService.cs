@@ -153,12 +153,6 @@ internal static class AiSchedulerAutoEvidenceService
     }
 
     // Fail open on unknown evidence, unsupported APIs, or a clock anomaly.
-    internal static bool AllowsNewPriorityTrial(DateTime nowUtc)
-    {
-        Evidence evidence;
-        lock (EvidenceLock) evidence = _last;
-        return !ShouldDeferNewPriorityTrial(false, evidence, nowUtc);
-    }
 
     internal static Evidence Latest
     {

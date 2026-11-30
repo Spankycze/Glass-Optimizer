@@ -17,8 +17,6 @@ internal static class AiRuntimeBlockedSummaryPolicy
         int Unreadable = 0)
     {
         internal int Total => Protected + Unavailable + Other + Unreadable;
-        internal int ActiveSafetyVetoes => Protected + Other;
-        internal int UnknownObserved => Observed - RecentlyUsed - ObservationCandidates;
     }
 
     // NativeCore-only classification. Without the core, an unreadable reason

@@ -139,18 +139,6 @@ public static class GoogleDriveOAuthService
         }
     }
 
-    public static void SaveClientId(string clientId)
-    {
-        Directory.CreateDirectory(StateDir);
-        string normalized = clientId.Trim();
-        File.WriteAllText(ClientIdPath, normalized);
-        lock (CacheGate)
-        {
-            CachedClientId = normalized;
-            CachedClientIdWriteUtc = File.GetLastWriteTimeUtc(ClientIdPath);
-        }
-    }
-
     public static bool SignOut()
     {
         lock (CacheGate)

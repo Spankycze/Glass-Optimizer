@@ -358,23 +358,4 @@ internal static partial class TaskSchedulerComService
         finally { Release(taskObj); }
     }
 
-    public static DateTime? TryGetNextRunTimeUtc(string path, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (TryNativeRuntimeState(path, out TaskRuntimeState native)) return native.NextRunUtc;
-        using var session = TaskComSession.Open(path, out dynamic folder);
-        object? taskObj = null;
-        try
-        {
-            taskObj = folder.GetTask(session.TaskName);
-            dynamic task = taskObj;
-            DateTime next = task.NextRunTime;
-            return next <= DateTime.MinValue.AddDays(1) ? null : next.ToUniversalTime();
-        }
-        catch
-        {
-            return null;
-        }
-        finally { Release(taskObj); }
-    }
 }

@@ -364,19 +364,6 @@ public static class SystemInfoService
                text.Equals("Not Specified", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static long GetTotalPhysicalMemoryMb()
-    {
-        try
-        {
-            if (RustNativeCore.TryReadPhysicalMemory(out ulong nativeTotal, out _) && nativeTotal > 0)
-                return (long)(nativeTotal / 1048576UL);
-            return 0;
-        }
-        catch { return 0; }
-    }
-
-    public static string GetLiveRamSummary() => GetRam();
-
     private static string GetRam()
     {
         try
@@ -393,8 +380,6 @@ public static class SystemInfoService
         }
         catch { return "RAM neuvedena"; }
     }
-
-    public static string GetLiveDiskSummary() => GetDisk();
 
     private static string GetDisk()
     {

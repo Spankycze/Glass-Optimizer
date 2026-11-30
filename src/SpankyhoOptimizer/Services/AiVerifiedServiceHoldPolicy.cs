@@ -9,7 +9,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiVerifiedServiceHoldPolicy
 {
-    internal static readonly TimeSpan MaximumHold = TimeSpan.FromHours(6);
 
     internal static bool ShouldRelease(AiSystemRuntimeItemState state, DateTime nowUtc) =>
         RustNativeCore.MaintenanceHoldRelease(1, state, nowUtc) == 2;

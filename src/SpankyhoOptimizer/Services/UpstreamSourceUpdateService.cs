@@ -255,35 +255,6 @@ public static class UpstreamSourceUpdateService
         return GetSources().Select(source => Status(source.Id, source.Name, source.Repo, LoadState(source.Id))).ToArray();
     }
 
-    public static string GetDiffSummary(string id)
-    {
-        try
-        {
-            string dir = Path.Combine(Root, id);
-            string current = Path.Combine(dir, "current");
-            string previous = Path.Combine(dir, "previous");
-            if (!Directory.Exists(current)) return "bez snapshotu";
-            if (!Directory.Exists(previous)) return "první snapshot";
-            var a = Directory.EnumerateFiles(previous, "*", SearchOption.AllDirectories)
-                .Select(x => Path.GetRelativePath(previous, x)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var b = Directory.EnumerateFiles(current, "*", SearchOption.AllDirectories)
-                .Select(x => Path.GetRelativePath(current, x)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            int added = b.Count(x => !a.Contains(x));
-            int removed = a.Count(x => !b.Contains(x));
-            int changed = b.Where(a.Contains).Count(rel =>
-            {
-                string p1 = Path.Combine(previous, rel);
-                string p2 = Path.Combine(current, rel);
-                var f1 = new FileInfo(p1);
-                var f2 = new FileInfo(p2);
-                if (f1.Length != f2.Length) return true;
-                return !CryptographicOperations.FixedTimeEquals(SHA256.HashData(File.ReadAllBytes(p1)), SHA256.HashData(File.ReadAllBytes(p2)));
-            });
-            return $"+{added} / -{removed} / ~{changed} souborů";
-        }
-        catch (Exception ex) { return "diff chyba: " + ex.Message; }
-    }
-
     private static async Task<UpstreamSourceStatus> CheckOneAsync(string id, string name, string repo, bool force, CancellationToken token)
     {
         var gate = SourceGates[id];

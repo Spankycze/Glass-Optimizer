@@ -8,8 +8,6 @@ public static class RuntimeHostNativeSessionPolicy
     private static readonly IntPtr Library = LoadLibrary();
     private static readonly ShouldRunDelegate? NativePolicy = LoadPolicy(Library);
 
-    public static bool NativeExportAvailable => NativePolicy is not null;
-
     public static bool TryShouldRun(int sessionId, bool watchdog, bool watchdogLoop, bool hardwareBridge, out bool result)
     {
         if (NativePolicy is null)

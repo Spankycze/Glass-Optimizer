@@ -544,23 +544,8 @@ public static partial class PerformanceProfilesService
     public static Task<string> ApplyNicPerformanceProfileAsync(CancellationToken token = default)
         => RunNicMutationAsync(NativeNicTuningService.ApplyPerformanceProfile, TimeSpan.FromSeconds(90), token);
 
-    public static Task<string> SetNicAdvancedPropertyAsync(string[] names, string value, CancellationToken token = default)
-        => RunNicMutationAsync(ct => NativeNicTuningService.SetProperty(names, value, ct), TimeSpan.FromSeconds(85), token);
-
     public static Task<string> SetNicAdvancedToggleAsync(string[] names, bool enabled, CancellationToken token = default)
         => RunNicMutationAsync(ct => NativeNicTuningService.SetPropertyEnabled(names, enabled, ct), TimeSpan.FromSeconds(85), token);
-
-    public static Task<string> SetNicRscEnabledAsync(bool enabled, CancellationToken token = default)
-        => RunNicMutationAsync(ct => NativeNicTuningService.SetRscEnabled(enabled, ct), TimeSpan.FromSeconds(85), token);
-
-
-    public static Task<NicPropertyOptionState?> GetNicPropertyOptionsAsync(
-        string[] names,
-        CancellationToken token = default)
-        => Task.Run(() => NativeNicTuningService.ReadPropertyOptions(names, token), token);
-
-    public static Task<string> GetNicDetailedSummaryAsync(CancellationToken token = default)
-        => Task.Run(() => NativeNicTuningService.ReadDetailedSummary(token), token);
 
     public static Task<IReadOnlyDictionary<string, string>> GetNicCapabilitiesAsync(CancellationToken token = default)
     {

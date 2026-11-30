@@ -58,44 +58,6 @@ public static class FanPlatformHealthService
         return new FanPlatformHealth(pawnInstalled, pawnRunning, lconnect, details);
     }
 
-    public static string StopLConnectBestEffort()
-    {
-        int killed = 0;
-        ProcessSnapshotCleanup.Inspect(Process.GetProcesses, processes =>
-        {
-            foreach (Process process in processes)
-            {
-                try
-                {
-                    string name = process.ProcessName;
-                    if (!name.Contains("L-Connect", StringComparison.OrdinalIgnoreCase) &&
-                        !name.Contains("LConnect", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    process.Kill(true);
-                    killed++;
-                }
-                catch { }
-            }
-            return true;
-        });
-
-        int stopped = 0;
-        foreach (string serviceName in new[] { "LConnectServiceWatcher", "LConnectService" })
-        {
-            try
-            {
-                using var service = new ServiceController(serviceName);
-                if (service.Status == ServiceControllerStatus.Stopped) continue;
-                service.Stop();
-                service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(3));
-                stopped++;
-            }
-            catch { }
-        }
-
-        return $"L-Connect: ukončené procesy {killed}, zastavené služby {stopped}";
-    }
-
     private static bool IsRunningOrStarting(
         IReadOnlyDictionary<string, ServiceControllerStatus> services, string name) =>
         services.TryGetValue(name, out ServiceControllerStatus status) &&

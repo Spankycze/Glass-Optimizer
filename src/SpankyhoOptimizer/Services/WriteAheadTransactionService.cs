@@ -92,12 +92,6 @@ public static class WriteAheadTransactionService
         catch (Exception ex) { LogService.Error("transaction", "Transaction history prune failed", ex); }
     }
 
-    public static Task<WriteAheadTransaction> BeginAsync(
-        IEnumerable<TweakDefinition> tweaks, CancellationToken token = default) =>
-        BeginItemsAsync(tweaks.Select(x => new WriteAheadTweakItem(
-            x.Id, x.Name, x.Section, x.Current, x.Pending,
-            x.TechnicalTarget)), token);
-
     // The engine passes the user-confirmed immutable intent snapshot here.
     // Never read mutable Current/Pending again after waiting for preflight.
     internal static async Task<WriteAheadTransaction> BeginItemsAsync(

@@ -11,8 +11,6 @@ public static class DiagnosticsTelemetry
     public static readonly Meter Meter = new(SourceName, "1.0.0");
     private static readonly Histogram<double> DurationMs = Meter.CreateHistogram<double>("spanky.operation.duration", "ms");
     private static readonly Counter<long> OperationCount = Meter.CreateCounter<long>("spanky.operation.count");
-    private static readonly Counter<long> CacheHitCount = Meter.CreateCounter<long>("spanky.cache.hit");
-    private static readonly Counter<long> CacheMissCount = Meter.CreateCounter<long>("spanky.cache.miss");
 
     public static bool Enabled { get; } =
         string.Equals(Environment.GetEnvironmentVariable("SPANKY_OTEL"), "1", StringComparison.Ordinal);
@@ -72,11 +70,4 @@ public static class DiagnosticsTelemetry
         OperationCount.Add(1, tagList);
     }
 
-    public static void RecordCache(string cache, bool hit)
-    {
-        if (!Enabled) return;
-        var tags = new TagList { { "cache", cache } };
-        if (hit) CacheHitCount.Add(1, tags);
-        else CacheMissCount.Add(1, tags);
-    }
 }

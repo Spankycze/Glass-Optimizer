@@ -13,18 +13,11 @@ namespace SpankyhoOptimizer.Services;
 internal static class AiPassiveMemoryTrialPolicy
 {
     internal const int RequiredPhaseSamples = AiMaintenanceFeedbackPolicy.RequiredCandidateSamples;
-    internal const double MaximumPhaseSpreadMiB = 64;
-    internal const double MaximumBaselineDriftMiB = 128;
     internal const double MinimumObservedDifferenceMiB = 128;
     // Do not keep a CPU-only "win" if the identical A/B/A experiment
     // reliably demonstrates a substantial physical RAM regression.
-    internal const double MinimumConfirmedRegressionMiB = 256;
     // An imported "RAM benefit" larger than the service's own admissible
     // physical-memory range is corrupt. This is not a machine-wide saving.
-    internal const double MaximumHistoricalAvailableRamBenefitMiB = 16777216;
-
-    internal static bool CredibleHistoricalAvailableRamBenefit(double? value) =>
-        RustNativeCore.TryAiCredibleRamBenefit(value, out bool credible) && credible;
 
     internal readonly record struct Evidence(bool Confirmed, double BenefitMiB, string Reason);
     internal readonly record struct Regression(bool Confirmed, double LostMiB, string Reason);
@@ -84,11 +77,6 @@ internal static class AiPassiveMemoryTrialPolicy
         RustNativeCore.TryAiRamOutweighsCpu(
             cpuVerdict.Ready, cpuVerdict.Accepted, memoryRegression.Confirmed, out bool outweighs) &&
         outweighs;
-
-    internal static bool SampleMeanConsistent(
-        double mean, int count, double minimum, double maximum) =>
-        RustNativeCore.TryAiSampleMeanConsistent(mean, count, minimum, maximum, out bool consistent) &&
-        consistent;
 
     internal static string RunFunctionalSmoke()
     {

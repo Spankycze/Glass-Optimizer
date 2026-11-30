@@ -73,9 +73,6 @@ public static class LianLiSlInfinityService
         Math.Clamp((int)Math.Round((Math.Clamp(rpm, MinimumRpm, MaximumRpm) - MinimumRpm) * 100d /
                                   (MaximumRpm - MinimumRpm)), 0, 100);
 
-    public static int PercentToRpm(int percent) =>
-        MinimumRpm + (int)Math.Round((MaximumRpm - MinimumRpm) * Math.Clamp(percent, 0, 100) / 100d);
-
     public static void SetAllMotherboardPwm()
     {
         WithControllerRetry(handle =>
@@ -88,26 +85,6 @@ public static class LianLiSlInfinityService
         });
     }
 
-    public static void SetMotherboardPwm(int channel)
-    {
-        ValidateFanChannel(channel);
-        WithControllerRetry(handle =>
-        {
-            SendFeatureReport(handle, BuildFanModeReport(channel, motherboardPwm: true));
-            System.Threading.Thread.Sleep(120);
-        });
-    }
-
-    public static void SetAllStaticColor(byte red, byte green, byte blue, int brightnessPercent)
-    {
-        WithControllerRetry(handle =>
-        {
-            byte brightness = MapBrightness(brightnessPercent);
-            for (int channel = 0; channel < RgbChannels; channel++)
-                WriteRgbEffect(handle, channel, 0x01, 0x00, 0x00, red, green, blue, brightness);
-            SendGlobalRgbCommit(handle);
-        });
-    }
     public static void SetArgbSync(bool enabled)
     {
         WithControllerRetry(handle =>
@@ -128,35 +105,6 @@ public static class LianLiSlInfinityService
             byte brightness = MapBrightness(brightnessPercent);
             for (int channel = 0; channel < RgbChannels; channel++)
                 WriteRgbEffect(handle, channel, mode, speed, direction, red, green, blue, brightness);
-            SendGlobalRgbCommit(handle);
-        });
-    }
-
-    public static void SetChannelEffect(int fanChannel, byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4)
-    {
-        ValidateFanChannel(fanChannel);
-        fanCount = Math.Clamp(fanCount <= 0 ? 4 : fanCount, 1, 4);
-        WithControllerRetry(handle =>
-        {
-            byte brightness = MapBrightness(brightnessPercent);
-            int firstRgbChannel = fanChannel * 2;
-            WriteRgbEffect(handle, firstRgbChannel, mode, speed, direction, red, green, blue, brightness, fanCount);
-            WriteRgbEffect(handle, firstRgbChannel + 1, mode, speed, direction, red, green, blue, brightness, fanCount);
-            SendGlobalRgbCommit(handle);
-        });
-    }
-
-    public static void SetZoneEffect(int fanChannel, int zone, byte mode, byte speed, byte direction,
-        byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4)
-    {
-        ValidateFanChannel(fanChannel);
-        if (zone < 0 || zone > 1) throw new ArgumentOutOfRangeException(nameof(zone));
-        fanCount = Math.Clamp(fanCount <= 0 ? 4 : fanCount, 1, 4);
-        WithControllerRetry(handle =>
-        {
-            byte brightness = MapBrightness(brightnessPercent);
-            int rgbChannel = fanChannel * 2 + zone;
-            WriteRgbEffect(handle, rgbChannel, mode, speed, direction, red, green, blue, brightness, fanCount);
             SendGlobalRgbCommit(handle);
         });
     }

@@ -9,8 +9,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiEppWindowRetryPolicy
 {
-    internal const int MaxRetriesPerPhase = 2;
-    internal const int MaxRetriesPerTrial = 3;
 
     internal static bool CanRetry(
         string? windowBlocker, int previousPhaseRetries, int previousTrialRetries) =>

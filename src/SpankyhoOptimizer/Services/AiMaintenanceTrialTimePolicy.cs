@@ -9,7 +9,6 @@ namespace SpankyhoOptimizer.Services;
 /// </summary>
 internal static class AiMaintenanceTrialTimePolicy
 {
-    internal static readonly TimeSpan MaximumSampleSilence = TimeSpan.FromMinutes(5);
 
     internal static string? InvalidPhaseReason(
         DateTime? startedUtc, DateTime? lastSampleUtc, DateTime nowUtc,
