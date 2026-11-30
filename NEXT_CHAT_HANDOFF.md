@@ -2,7 +2,7 @@
 
 ## Živý stav
 
-- Live gate 30. 11. 2026 ve 20:41: Source `17.173.0`,
+- Live gate 30. 11. 2026 v 19:51 (+01:00): Source `17.173.0`,
   VerifiedRelease `17.172.0`, Installed `17.172.0.0`.
 - Ověřený desktop installer má SHA256
   `0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053`
@@ -11,119 +11,77 @@
 
 ## Hotovo
 
+- **17.173.0 odstraněná vrstva síťové analýzy:** rekord
+  `NetworkAnalyzerStatus`, pět cache polí (`_networkCache`, `_networkCacheAt`,
+  `NetworkGate`, `_networkInFlight`, `_networkGeneration`) a reset
+  `AdvancedCenterService.InvalidateNetworkAnalyzer` jsou pryč. Čtecí
+  `GetNetworkAnalyzerAsync` byla vyřazena v 17.172.0, takže cache nikdo nečetl a
+  zbývala jen tři volání resetu (dvě v `DnsProfileService` po aplikaci DNS a po
+  rollbacku, jedno v `SystemInsightService.InvalidateNetwork`). Odebrán i nepoužitý
+  parametr `invalidateAnalyzer`; oba volající, kteří předávali `false`, zůstávají
+  se `dropPersistent: false` a chovají se stejně. 22 smazaných a 3 přepsané řádky,
+  chování, UI ani nastavení Windows se nemění.
+- **17.173.0 účet publikovaného API:** `quality-reviewed-api-retirements.txt` má
+  495 záznamů výhradně v přesném tvaru baseline: 57 zkrácených řádků přepsáno,
+  5 řádků mimo povrch `SpankyhoOptimizer.Core` ponecháno jako komentář a 181
+  doplněno (110 typů zcela odebraných v kolech mrtvého kódu, 71 jen změněných
+  signatur živých členů). `api-compat-gate.ps1` pak končí `API_COMPAT_OK
+  unreviewed=0 reviewedRetirements=495 added=133` s exit `0`.
 - **17.172.0 fix brány `3f518cb`:** testovací fixtury instalátoru se zakládají v
   reálném uživatelském TEMP, ne v `$env:TEMP` přesměrovaném `dev-perf-env.ps1`.
   Zvýšený podprocess je ověřoval proti vlastnímu `GetTempPath()` a fail-closed
-  je zamítl (exit `32`); izolace instalátoru zůstala beze změny.
-
-- **17.172.0 kandidát „analýza PowerShell skriptů" vrácen zpět:**
-  `PowerShellCenterService.AnalyzeScriptsAsync` a `ScriptHealthFinding` mají nula
-  volajících a entry point je i v HEAD, tedy mrtvé. Vnitřní PSScriptAnalyzer
-  engine (`TryAnalyzeScriptsInProcess`, `ResolveScriptAnalyzerBinary`,
-  `EnumerateScriptFiles[Into]`, `DisposeScriptAnalyzerCache`, `ScriptAnalysisGate`)
-  ale v HEAD není – HEAD má `PowerShellCenterService.Part02.cs` na 437 řádcích
-  proti 878 v pracovní kopii, šlo tedy o neuloženou cizí práci. Odebráno bylo 292
-  řádků z toho 270 cizích; oba soubory jsou byte-přesně obnoveny z lokální
-  historie Qoder a pět záznamů vymazáno z
-  `quality-reviewed-api-retirements.txt` (zůstává `ClearTempAsync`, ten byl čistě
-  HEAD). Odstranění se udělá až po uložení cizí práce nebo na výslovný pokyn.
-- **17.172.0 odebraný mrtvý kód:** skan přes `src`, `tools`, `devtools` a kořenové
-  skripty (počítal i řetězce a `nameof`) vyřadil 1 444 řádků a 61,3 KB v 64
-  souborech: celý `ShellToolkitService.cs` (542 řádků, žádná vazba mimo vlastní
-  deklaraci), 95 členů v HEAD-čistých souborech (winget toolkit, náhledy
-  kurzorů, LianLi efekty, NIC detaily, watchdog smyčka, mrtvé konstanty AI
-  politik, `ProcessRunner.StartBackground/StartManaged`, cache counter) a
-  `WindowsActions.ClearTempAsync`, jež bez volajících mazala celý USER TEMP bez
-  24 h limitu a bez ochrany cache adresářů. 68 záznamů v
-  `quality-reviewed-api-retirements.txt` (304 řádků).
-- **17.172.0 urychlení `dir_walk`:** frontu adresářů v rekurzním průchodu pro
-  agregovaný rozměr adresáře (`spanky_get_directory_usage_utf8`, stávající
-  export, žádné nové ABI) nyní expanduje až 4 čtenáři přes `std::thread::scope`
-  a `Queue` s `Condvar`; malá fronta zůstává jednovláknová. Součet je
-  nezávislý na pořadí návštěvy a při pádu čtenáře nebo zrušení průchod vrací
-  `None`, takže volající drží svůj výsledek a nikdy nevznikne podhlášení.
-  Varianta `FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH` byla změřena na
-  0,94–1,41× a vrácena. crate `13.89.0`.
-- **17.172.0 TEMP sweep:** průchod USER TEMP (`SafeTempCleanupService.Scan`) je
-  native-first přes nové Rust ABI `0x000D7E00` a export
-  `spanky_sweep_temp_files_utf8` (`temp_sweep.rs`, crate `13.88.0`). Jedna
-  `FindFirstFileExW` enumerace nese atributy i délku, odpadá dvojí zjišťování
-  metadat na soubor; again-check před smazáním i potvrzení po smazání zůstaly.
-  Managed průchod je beze změny fallback. UI, API ani nastavení Windows se
-  nemění.
-- Volitelné Windows funkce mají native-first DISM API fallback v Rustu přes
-  stávající export (CIM zůstává primární, crate `13.87.0`).
-- `DnsBenchmarkService.QueryUdpAsync` je native-first přes ABI `0x000D7D00` a
-  `spanky_try_dns_udp_query` (`std::net::UdpSocket`, IPv4 i IPv6,
-  `ArrayPool<byte>` a span parser); managed `UdpClient` fallback zůstává pro
-  starý core. Ve stejném Source jsou ICMP latence (`0x000D7C00`) a interrupt
-  inventůra (`0x000D7500`).
-- Vývojové a sestavovací cesty jsou na C: v
-  `%LOCALAPPDATA%\SpankyDevCache`; přímý `build-dev.ps1` je nyní zapojuje stejně
-  jako ostatní build skripty. NuGet package store ani výstupní cesty projektu
-  se nemění.
+  zamítl exit `32`; izolace instalátoru se neměnila.
+- **17.172.0 vydán a nainstalován:** brána `RELEASE_OK total=120,48 s`,
+  `VERSION_BUMP_OK 17.172.0 -> 17.173.0`, Compact `--silent-install` nainstaloval
+  EXE `17.172.0.0`, HKLM `17.172.0` a DLL `1 053 696 B` se SHA256
+  `64F0E42D…903E4` shodnou se zdrojovou.
+- **17.172.0 mrtvý kód:** 1 444 řádků a 61,3 KB v 64 souborech (celý
+  `ShellToolkitService.cs`, 95 členů v HEAD-čistých souborech,
+  `WindowsActions.ClearTempAsync`). Kandidát „analýza PowerShell skriptů" byl
+  vrácen zpět jako cizí rozpracovaná práce; ta je teď commitnutá v HEAD.
+- **17.172.0 výkon:** `dir_walk` má až 4 čtenáře fronty adresářů
+  (`std::thread::scope`, `Queue`+`Condvar`, crate `13.89.0`) a TEMP sweep je
+  native-first přes ABI `0x000D7E00` a `spanky_sweep_temp_files_utf8`
+  (`temp_sweep.rs`, crate `13.88.0`). V témž Source dále platí: UDP dotazy
+  (`0x000D7D00`), ICMP (`0x000D7C00`), interrupt inventůra
+  (`0x000D7500`), DISM fallback a vývojová cache na C: v
+  `%LOCALAPPDATA%\SpankyDevCache`.
 
 ## Ověření
 
-- Finální NativeCore DLL (po urychlení `dir_walk`, crate `13.89.0`):
-  `1 053 696 B`, SHA256
-  `64F0E42DB869B4D2AAB34417C762B7AEB0FD9EC999EB7002C577FBEA99E903E4` v
-  `src\SpankyhoOptimizer\Native`. Kopie ve `bin\Release\net11.0…win-x64`
-  ještě drží předchozích `1 048 064 B` a osvěží je až další build.
-- `dir_walk` A/B proti DLL před urychlením, `DIRWALK_PARITY_OK trees=5`:
-  `%TEMP%` `85,9 → 27,2 ms` = `3,16×`, registr LocalAppData
-  `941,9 → 325,5 ms` = `2,89×` (92 672 souborů / 17 538 adresářů), `pnpm`
-  store `2,59×`, NuGet `1,01×` a Explorer `0,98×`; řádky se shodují a každá
-  DLL je vrací stabilně.
-- `devtools/probe-temp-sweep-native.ps1` tiskne `PROBE_PARITY_OK`
-  (preview `30,4` vs `4,9 ms`, clean `80,7` vs `52,7 ms`, 0 DIFF, ochranné
-  adresáře a junction zachovány, opakovaný native clean `15 0 0 6 0 0 0 0`).
-  `cargo test --release` `175/175`, clippy a fmt čisté, CoreTests `116/116`,
-  QualityTests `43/43`, Release build appky `0` chyb. Původní blob
-  `dir_walk.rs` je CRLF, proto je soubor po úpravě zpět v CRLF.
-- Feature parity `3/3`: `VirtualMachinePlatform=1`, `HypervisorPlatform=2`,
-  `SMB1Protocol=2`. CIM-primary medián `597,36 ms` oproti baseline `593,13 ms`;
-  DISM fallback `756,25 ms` proti procesovému baseline `1 850,37 ms`.
-- UDP parity `7/7`, C# wrapper `4/4`, IPv4 i IPv6; dočasná sonda smazána.
-- `--dns-benchmark-smoke` exit `0`: `total=24 alive=15 best=Cloudflare`,
-  `avgMs=3,6 elapsedMs=2342`.
-- Debug build `17.172.0`, CoreTests `116/116` a QualityTests `43/43` prošly.
-- Tepelný no-op build: V: medián `398,3 ms`, C: `321,6 ms` (`19,3 %` méně).
-  Přímý `build-dev.ps1 -ForceBuild` skončil `0` chybami a použil C: cache.
-- Startup smoke po změně: medián/p95 `218/229 ms`, opakovaný `207/216 ms`;
-  baseline `195/217 ms`. Cache není prokázaným runtime zrychlením.
-- Cílený whitespace check prošel. UI ani nastavení Windows se neměnily.
+- Po 17.173.0 zásahu: Release build `Počet chyb: 0` (35 existujících upozornění),
+  CoreTests `116/116`, QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK`
+  (exit `0` zjištěn přes `PIPESTATUS`, ne přes `| tail`),
+  `git diff --ignore-cr-at-eol --numstat` = zásah jen do pěti zdrojových souborů.
+- `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `85,9 → 27,2 ms` =
+  `3,16×`, registr LocalAppData `941,9 → 325,5 ms` = `2,89×`, `pnpm` `2,59×`,
+  NuGet `1,01×`, Explorer `0,98×`.
+- TEMP sweep: živý USER TEMP `2 713…2 382 ms` managed proti
+  `28,2…24,7 ms` native = **96,2×** medián; sonda `PROBE_PARITY_OK` s 0 DIFF.
+  `cargo test --release` `175/175`, clippy a fmt čisté.
+- Feature parity `3/3`, UDP parity `7/7`, C# wrapper `4/4`,
+  `--dns-benchmark-smoke` exit `0`, startup smoke `218/229` a `207/216 ms`
+  proti baseline `195/217 ms` (runtime zlepšení cache není prokázáno).
+- Neověřeno záměrně: vizuální stav aplikace po instalaci (apliku se nesmí ručně
+  spouštět mimo povolený instalátor) a push/PR/merge (nebyly požadovány).
 
 ## Další krok
 
-- Před dalším mazáním „mrtvého" kódu porovnej u každého souboru
-  `git show HEAD:<path>` s pracovní kopií: ve stejné kopii průběžně commituje
-  jiné sezení (`134a462 Remove verified dead C# and RuntimeHost code`, 67 špinavých
-  souborů) a neuložený řádek může být cizí rozpracovaná práce. Lokální historie
-  `.qoder/file-history/<session>/<uuid>@vN` umí takovou ztrátu vrátit byte-přesně,
-  ale jen pro změny provedené nástrojem Edit/Write. Rozsah členu při mazání
-  počítej po znacích a vynechej řetězce: `public static X Y { get; } = new[] {…};`
-  je na řádku deklarace sám vyvážený, takže brace-count podle řádků rozsah
-  ukončí příliš brzy a nechá osamocené `{…};`. Průkaz, že jsi nesmazal cizí
-  řádku, je `git diff --ignore-cr-at-eol --numstat` = `0 N` (bez přepínače
-  mate CRLF/LF šum z cizího přepisování).
-- `AdvancedCenterService.InvalidateNetworkAnalyzer` a jeho síťová cache (včetně
-  rekordu `NetworkAnalyzerStatus`) jsou po vyňatí `GetNetworkAnalyzerAsync` už jen
-  prázdný reset; čistě je smažeš až po commitu cizí práce v
-  `SystemInsightService.cs` (jedno ze čtyř volání leží tam).
-- Source `17.172.0` je vydán a nainstalován (`RELEASE_OK total=120,48 s`,
-  `VERSION_BUMP_OK 17.172.0 -> 17.173.0`); push, PR a merge stále čekají na
-  výslovný pokyn.
-- `dir_walk` je urychlen a lov dalšího čtecího backendu je uzavřen měřením:
-  produkční logy ukazují jen externí nástroje (`SLOW file=winget.exe` 184×,
-  `powercfg.exe` 6×) a `MAINWINDOW_CTOR` `shellMs=59-77` z `~94` ms je
-  konstrukce WinUI vizuálů. Žádná horká managed cesta pro port tedy nezbyla.
-- Zbývající známá velká položka je launch + IPC privilegovaného workeru
-  (293-416 ms ze 727 ms pasu, ~40 %); to je zásah do bezpečnostního modelu, a
-  proto vyžaduje výslovný pokyn. Totéž platí pro živé zásahy (NIC, hardware,
-  device).
-- Další runtime změnu dělat jen po konkrétním důkazu. Gaming plán, FanAgent ani
-  čištěč nebyly v auditu prokázány jako vadné a zůstaly beze změny.
+- Odblokováno: odstranění analýzy PowerShell skriptů. `PowerShellCenterService.Part02.cs`
+  má v HEAD 878 řádků včetně interního enginu, ale `AnalyzeScriptsAsync` a
+  `ScriptHealthFinding` zůstávají bez volajících. Stále jen na výslovný pokyn, a
+  do účta pak zapsat i generované členy obou typů.
+- Source `17.173.0` je zatím nevydaný; release, instalaci, push, PR a merge nedělej
+  bez výslovného pokynu. Před vydáním musí v CHANGELOGu zůstat blok `## 17.173.0`
+  a řádek 1 WORK_PROGRESS musí sedět na `SpankyVersion`.
+- `.ai-state/public-api-core.txt` je vědomě zastaralý (133 nových řádků surface);
+  `-UpdateBaseline` by smazal důkazy o odebraných signaturách, takže ji nezapusť.
+- Před dalším mazáním porovnej `git show HEAD:<path>` s pracovní kopií (jiné sezení
+  commituje průběžně) a rozsah členu počítej po znacích bez řetězců. Průkaz čistě
+  delečního zásahu je `git diff --ignore-cr-at-eol --numstat` = `0 N`.
+- Lov dalšího čtecího backendu je uzavřen měřením: zbývající pomalé věci jsou
+  externí nástroje, konstrukce WinUI vizuálů a launch + IPC privilegovaného workeru
+  (293-416 ms ze 727 ms pasu), což je zásah do bezpečnostního modelu.
 
 ## Neměnit
 

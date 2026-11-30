@@ -10,7 +10,6 @@ namespace SpankyhoOptimizer.Services;
 public sealed record WindowsUpdateCenterStatus(bool RebootPending, bool Paused, DateTime? PauseUntil, string Services, int RecentErrorCount, string LastError);
 public sealed record AvailableDriverUpdate(string Title, string DriverClass, string Provider, string Version);
 public sealed record AppHealthCheck(string Name, bool Ok, string Detail);
-public sealed record NetworkAnalyzerStatus(string Adapter, string Dns, bool Ipv6, string Gateway, double GatewayMs, bool Rsc, string Duplex, string Verdict);
 public sealed record StorageAdvancedStatus(string Volumes, string Physical);
 
 public static class AdvancedCenterService
@@ -25,11 +24,6 @@ public static class AdvancedCenterService
     private static readonly object WingetHealthGate = new();
     private static AppHealthCheck? _wingetHealthCache;
     private static Task<AppHealthCheck>? _wingetHealthInFlight;
-    private static NetworkAnalyzerStatus? _networkCache;
-    private static DateTime _networkCacheAt;
-    private static readonly object NetworkGate = new();
-    private static Task<NetworkAnalyzerStatus>? _networkInFlight;
-    private static int _networkGeneration;
     private static StorageAdvancedStatus? _storageCache;
     private static DateTime _storageCacheAt;
     private static readonly object StorageGate = new();
@@ -238,17 +232,6 @@ public static class AdvancedCenterService
         _appHealthCache = list;
         _appHealthCacheAt = DateTime.UtcNow;
         return _appHealthCache;
-    }
-
-    public static void InvalidateNetworkAnalyzer()
-    {
-        lock (NetworkGate)
-        {
-            _networkGeneration++;
-            _networkCache = null;
-            _networkCacheAt = default;
-            _networkInFlight = null;
-        }
     }
 
     public static async Task<StorageAdvancedStatus> GetStorageAdvancedAsync(CancellationToken token = default)

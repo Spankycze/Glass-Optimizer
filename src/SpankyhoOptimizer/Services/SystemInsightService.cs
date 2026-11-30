@@ -102,12 +102,11 @@ public static class SystemInsightService
         InvalidateNetwork();
     }
 
-    public static void InvalidateNetwork(bool dropPersistent = true, bool invalidateAnalyzer = true)
+    public static void InvalidateNetwork(bool dropPersistent = true)
     {
         lock (NetworkCacheLock) { _networkCache = null; _networkCacheAt = default; }
         NativeSystemProbeService.InvalidateNetworkCache();
         NetworkDiagnosticsService.Invalidate();
-        if (invalidateAnalyzer) AdvancedCenterService.InvalidateNetworkAnalyzer();
         if (dropPersistent) PersistentHardwareCacheService.Remove("network-active");
     }
 

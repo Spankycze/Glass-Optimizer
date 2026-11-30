@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.173.0
+
+- **Odstraněný pozůstatek síťové analýzy:** `AdvancedCenterService` už nemá rekord
+  `NetworkAnalyzerStatus`, pět jeho cache polí (`_networkCache`, `_networkCacheAt`,
+  `NetworkGate`, `_networkInFlight`, `_networkGeneration`) ani metodu
+  `InvalidateNetworkAnalyzer`. Čtecí `GetNetworkAnalyzerAsync` byla vyřazena už v
+  17.172.0, cache tedy nikdo nečetl a zbývala pouze tři volání resetu – dvě v
+  `DnsProfileService` (po aplikaci DNS a po rollbacku) a jedno v
+  `SystemInsightService.InvalidateNetwork`. Tím odpadá i dosud nepoužitý parametr
+  `invalidateAnalyzer`; oba volající, kteří ho předávali jako `false`, zůstávají se
+  `dropPersistent: false` a chovají se úplně stejně. Šlo o čistě mrtou cestu, takže
+  se nemění chování, UI ani nastavení Windows.
+- **Účet publikovaného API:** `quality-reviewed-api-retirements.txt` má 495
+  záznamů výhradně v přesném tvaru baseline. Původních 57 zkrácených řádků je
+  přepsáno na přesné signatury a pět řádků mimo povrch `SpankyhoOptimizer.Core`
+  zůstává jako komentář, protože brána je nemůže v baseline najít. Doplněno je
+  181 řádků, které `api-compat-gate.ps1` hlásila jako nezaznamenané: 110 patří
+  typům zcela odebraným v kolech mrtvého kódu a 71 je změna signatury stále
+  živého člena. Brána poté končí `API_COMPAT_OK unreviewed=0
+  reviewedRetirements=495 added=133` s exit `0`; baseline zůstává vědomě
+  zastaralý a obnovuje se jen výslovným `-UpdateBaseline`.
+- **Ověření:** Release build `Počet chyb: 0` (35 existujících upozornění),
+  CoreTests `116/116`, QualityTests `43/43` a `git diff --ignore-cr-at-eol
+  --numstat` ukazuje zásah jen do pěti zdrojových souborů.
+
 ## 17.172.0
 
 - DNS benchmark používá pro UDP dotazy native-first Rust transport: IPv4 i IPv6,

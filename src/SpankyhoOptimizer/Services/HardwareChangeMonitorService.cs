@@ -73,7 +73,7 @@ public static class HardwareChangeMonitorService
         {
             GpuDriverService.InvalidateDetectionCache();
             PerformanceProfilesService.InvalidateNicCache();
-            SystemInsightService.InvalidateNetwork(dropPersistent: false, invalidateAnalyzer: false);
+            SystemInsightService.InvalidateNetwork(dropPersistent: false);
             SystemInsightService.InvalidateStorage(dropPersistent: false);
             bool startupSettle = _startedTick != 0 && now - _startedTick < 1500;
             HardwareSnapshotService.InvalidateVolatile(dropPersistentDevices: !startupSettle);

@@ -410,7 +410,6 @@ internal static class DnsProfileService
         string[] verified = VerifyAppliedAdapterReadback(
             adapters.Select(adapter => adapter.Name), expected, readback);
 
-        AdvancedCenterService.InvalidateNetworkAnalyzer();
         return new DnsApplyResult(v4, v6, verified);
     }
 
@@ -474,7 +473,6 @@ internal static class DnsProfileService
                     $"DNS rollback read-back našel neočekávaný resolver na adaptéru {adapter.Name}: {string.Join(", ", unexpected)}");
         }
 
-        AdvancedCenterService.InvalidateNetworkAnalyzer();
         return $"Předchozí DNS konfigurace obnovena a ověřena ({snapshot.CapturedAtUtc.ToLocalTime():g}).";
     }
 
