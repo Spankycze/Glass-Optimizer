@@ -2,13 +2,19 @@
 
 ## Živý stav
 
-- Live gate 30. 11. 2026 v 19:26: Source `17.172.0`,
-  VerifiedRelease `17.171.0`, Installed `17.171.0.0`.
+- Live gate 30. 11. 2026 ve 20:41: Source `17.173.0`,
+  VerifiedRelease `17.172.0`, Installed `17.172.0.0`.
 - Ověřený desktop installer má SHA256
-  `D4B51455B3671E221DCF319D42FD283C3FED4EC79877325F3744BF0D2683410D`.
-- `SourceHasUnreleasedChanges=true`; Source `17.172.0` zatím není vydaný.
+  `0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053`
+  (47,82 MB, `RELEASE_OK total=120,48 s`).
+- `SourceHasUnreleasedChanges=true`; Source `17.173.0` zatím není vydaný.
 
 ## Hotovo
+
+- **17.172.0 fix brány `3f518cb`:** testovací fixtury instalátoru se zakládají v
+  reálném uživatelském TEMP, ne v `$env:TEMP` přesměrovaném `dev-perf-env.ps1`.
+  Zvýšený podprocess je ověřoval proti vlastnímu `GetTempPath()` a fail-closed
+  je zamítl (exit `32`); izolace instalátoru zůstala beze změny.
 
 - **17.172.0 kandidát „analýza PowerShell skriptů" vrácen zpět:**
   `PowerShellCenterService.AnalyzeScriptsAsync` a `ScriptHealthFinding` mají nula
@@ -105,8 +111,9 @@
   rekordu `NetworkAnalyzerStatus`) jsou po vyňatí `GetNetworkAnalyzerAsync` už jen
   prázdný reset; čistě je smažeš až po commitu cizí práce v
   `SystemInsightService.cs` (jedno ze čtyř volání leží tam).
-- Source `17.172.0` zůstává nevydaný; commit, push, PR, merge, release ani instalace
-  vyžadují výslovný pokyn.
+- Source `17.172.0` je vydán a nainstalován (`RELEASE_OK total=120,48 s`,
+  `VERSION_BUMP_OK 17.172.0 -> 17.173.0`); push, PR a merge stále čekají na
+  výslovný pokyn.
 - `dir_walk` je urychlen a lov dalšího čtecího backendu je uzavřen měřením:
   produkční logy ukazují jen externí nástroje (`SLOW file=winget.exe` 184×,
   `powercfg.exe` 6×) a `MAINWINDOW_CTOR` `shellMs=59-77` z `~94` ms je

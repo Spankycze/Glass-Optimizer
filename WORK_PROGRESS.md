@@ -1,14 +1,24 @@
-## 17.172.0 - release 17.171.0 vydán a nainstalován, 30. 11. 2026
+## 17.173.0 - release 17.172.0 vydán a nainstalován, 30. 11. 2026
 
 ### Živý stav
 
-- Live gate 30. 11. 2026 v 19:26: Source `17.172.0`, VerifiedRelease
-  `17.171.0`, Installed `17.171.0.0`; `SourceHasUnreleasedChanges=true`.
-- Poslední ověřený desktop installer má SHA256
-  `D4B51455B3671E221DCF319D42FD283C3FED4EC79877325F3744BF0D2683410D`.
+- Live gate 30. 11. 2026 ve 20:41: Source `17.173.0`, VerifiedRelease
+  `17.172.0`, Installed `17.172.0.0`; `SourceHasUnreleasedChanges=true`.
+- Ověřený desktop installer má SHA256
+  `0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053`
+  (47,82 MB, FileVersion `17.172.0.0`, HKLM `17.172.0`).
 
 ### Poslední změna
 
+- **17.172.0 vydán a nainstalován:** strict brána `RELEASE_OK total=120,48 s`
+  (end-to-end `145,00 s`), `VERSION_BUMP_OK 17.172.0 -> 17.173.0`, instalátor
+  `0273F7C4…B1053`. První pokus selhal na exit `32`: brána zakládala fixtury
+  instalátoru v `$env:TEMP`, které přesměrovává `dev-perf-env.ps1`, ale zvýšený
+  podprocess je ověřoval proti vlastnímu `GetTempPath()` a fail-closed je zamítl.
+  Oprava `3f518cb` přesunula fixtury do reálného uživatelského TEMP; izolace
+  instalátoru se neměnila. Instalace přes Compact `--silent-install` proběhla:
+  EXE `17.172.0.0`, HKLM `17.172.0`, Program Files DLL `1 053 696 B` se SHA256
+  `64F0E42D…903E4` shodnou s `src\SpankyhoOptimizer\Native`.
 - **17.172.0 kandidát „analýza PowerShell skriptů" vrácen zpět:** entry point
   `PowerShellCenterService.AnalyzeScriptsAsync` a rekord `ScriptHealthFinding`
   mají nula volajících, ale interní PSScriptAnalyzer engine existuje jen v
