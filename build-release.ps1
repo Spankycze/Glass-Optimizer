@@ -1043,7 +1043,12 @@ Write-Host 'INSTALLER_WINDOW_SMOKE_OK (covered by compact installer smoke bundle
 if(-not $?){throw 'Installer reparse-point regression failed.'}
 Mark-ReleasePhase 'installer-smoke-bundle'
 if(-not $SkipRuntimeTest){
-  $testRoot=Join-Path $env:TEMP ('SpankyhoOptimizer-ReleaseGate-'+[guid]::NewGuid().ToString('N'))
+  # The elevated installer re-checks its fixture root through its own
+  # GetTempPath(), which does not inherit this build process's Dev Drive TEMP
+  # override, so the fixtures must live in the interactive user's real TEMP.
+  $gateTemp=[Environment]::GetEnvironmentVariable('TEMP','User')
+  if([string]::IsNullOrWhiteSpace($gateTemp) -or -not(Test-Path $gateTemp)){$gateTemp=$env:TEMP}
+  $testRoot=Join-Path $gateTemp ('SpankyhoOptimizer-ReleaseGate-'+[guid]::NewGuid().ToString('N'))
   New-Item $testRoot -ItemType Directory -Force | Out-Null
   $currentBundleRoot=Join-Path $testRoot 'current-installer-bundle'
   $currentBundle=Start-Process -FilePath $final -ArgumentList @('--test-release-bundle',('"'+$currentBundleRoot+'"')) -Wait -PassThru

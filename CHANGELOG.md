@@ -42,6 +42,11 @@
   změně měl medián `207 ms` a p95 `216 ms` oproti baseline `195/217 ms`; cache
   proto není vydávána jako runtime zrychlení.
 
+- Uvolňovací brána zakládá testovací fixtury instalátoru v reálném TEMP
+  interaktivního uživatele, ne v přesměrovaném vývojovém TEMP. Zvýšený podproces
+  si ověřuje kořen přes vlastní `GetTempPath()` a cestu mimo něj odmítne
+  fail-closed (exit `32`); pravidla izolace guardu se nemění.
+
 - Zjistění stavu volitelných Windows funkcí má native-first záložní čtení přes
   `DismAPI.dll`: `DismInitialize`, `DismOpenSession`, `DismGetFeatureInfo`,
   `DismCloseSession` a `DismDelete` nahrazují proces `dism.exe`, když WMI
