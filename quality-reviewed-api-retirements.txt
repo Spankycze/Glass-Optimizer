@@ -235,70 +235,300 @@ T|SpankyhoOptimizer.Services.WingetUpgradeItem|base=System.Object|if=System.IEqu
 # reference checks found no production, test, CLI, XAML or reflection callers.
 M|SpankyhoOptimizer.Services.RegistryBatchScope|TryReadBinary|System.Boolean|Microsoft.Win32.RegistryHive,System.String,System.String,out:System.Byte[]&|Public, Static, HideBySig
 M|SpankyhoOptimizer.Services.WindowsActions|ClearTempAsync|System.Threading.Tasks.Task||Public, Static, HideBySig
-M|SpankyhoOptimizer.MainWindow|ScanElement|FrameworkElement?||Public
-M|SpankyhoOptimizer.Services.ActionFeedbackService|RestartPending|bool||Public, Static
-M|SpankyhoOptimizer.Services.AdvancedCenterService|GetAvailableDriverUpdatesAsync|Task<IReadOnlyList<AvailableDriverUpdate>>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.AdvancedCenterService|GetFixedStorageSummaryAsync|Task<string>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.AdvancedCenterService|GetNetworkAnalyzerAsync|Task<NetworkAnalyzerStatus>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|MinimumSampleInterval|TimeSpan|AiWorkloadClass workload|Public, Static
-M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|PersistenceInterval|TimeSpan|AiWorkloadClass workload|Public, Static
-M|SpankyhoOptimizer.Services.AiToolCacheService|GetOrCreateAsync|Task<string>|string key, TimeSpan ttl, Func<CancellationToken, Task<string>> factory, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.AiTweakRuntimeService|ReadPerformanceHistory|IReadOnlyList<AiTweakPerformanceHistory>||Public, Static
-M|SpankyhoOptimizer.Services.AppThemeService|IsWindowsTransparencyEnabled|bool||Public, Static
-M|SpankyhoOptimizer.Services.AppUpdateService|SetSource|void|string? source|Public, Static
-M|SpankyhoOptimizer.Services.CatalogService|TryGetSection|bool|string key, out SectionDefinition? section|Public, Static
-M|SpankyhoOptimizer.Services.CpuTemperatureService|ConfigureCpuOnlyMode|void||Public, Static
-M|SpankyhoOptimizer.Services.CursorThemeService|Skins|IReadOnlyList<CursorSkin>||Public, Static
-M|SpankyhoOptimizer.Services.CursorThemeService|SetRoleEnabled|void|string role, bool enabled|Public, Static
-M|SpankyhoOptimizer.Services.CursorThemeService|PreviewRole|void|string skinId, string role, int size|Public, Static
-M|SpankyhoOptimizer.Services.CursorThemeService|RefreshCurrentScheme|void||Public, Static
-M|SpankyhoOptimizer.Services.CursorThemeService|RestoreWindowsDefault|void||Public, Static
-M|SpankyhoOptimizer.Services.DiagnosticsTelemetry|RecordCache|void|string cache, bool hit|Public, Static
-M|SpankyhoOptimizer.Services.DriverInventoryService|ExportAsync|Task<ProcessResult>|string infName, string destination, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.FanPlatformHealthService|StopLConnectBestEffort|string||Public, Static
-M|SpankyhoOptimizer.Services.FanProfileService|RunWatchdogLoopAsync|Task|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.FanProfileService|RequestAgentRestart|void||Public, Static
-M|SpankyhoOptimizer.Services.GoogleDriveOAuthService|SaveClientId|void|string clientId|Public, Static
-M|SpankyhoOptimizer.Services.GpuDriverService|CleanupPendingExostenzaCache|void||Public, Static
-M|SpankyhoOptimizer.Services.GpuDriverService|TryReadPendingExostenzaMarkerVersion|string?||Public, Static
-M|SpankyhoOptimizer.Services.InputLatencyService|DisableMouseAccelerationAsync|Task<InputLatencySnapshot>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.InputLatencyService|RestoreMouseAccelerationAsync|Task<InputLatencySnapshot>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.LianLiSlInfinityService|PercentToRpm|int|int percent|Public, Static
-M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetMotherboardPwm|void|int channel|Public, Static
-M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetAllStaticColor|void|byte red, byte green, byte blue, int brightnessPercent|Public, Static
-M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetChannelEffect|void|int fanChannel, byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4|Public, Static
-M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetZoneEffect|void|int fanChannel, int zone, byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent, int fanCount = 4|Public, Static
-M|SpankyhoOptimizer.Services.NativeSystemProbeService|ReadNetwork|NativeNetworkProbe?||Public, Static
-M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicAdvancedPropertyAsync|Task<string>|string[] names, string value, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicRscEnabledAsync|Task<string>|bool enabled, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicPropertyOptionsAsync|Task<NicPropertyOptionState?>|string[] names, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicDetailedSummaryAsync|Task<string>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.ProcessRunner|StartBackground|Process|string file, string arguments, string? workingDirectory = null|Public, Static
-M|SpankyhoOptimizer.Services.ProcessRunner|StartManaged|Process|string file, IEnumerable<string> arguments, string? workingDirectory = null|Public, Static
-M|SpankyhoOptimizer.Services.SafePresetProfileService|SetAllowed|void|string tweakId, bool allowed|Public, Static
-M|SpankyhoOptimizer.Services.SectionFailureService|ReadPending|SectionFailureState?|TimeSpan? maxAge = null|Public, Static
+P|SpankyhoOptimizer.Services.ActionFeedbackService|RestartPending|System.Boolean|
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetAvailableDriverUpdatesAsync|System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.AvailableDriverUpdate>>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetFixedStorageSummaryAsync|System.Threading.Tasks.Task<System.String>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AdvancedCenterService|GetNetworkAnalyzerAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.NetworkAnalyzerStatus>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|MinimumSampleInterval|System.TimeSpan|SpankyhoOptimizer.Services.AiWorkloadClass|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|PersistenceInterval|System.TimeSpan|SpankyhoOptimizer.Services.AiWorkloadClass|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiToolCacheService|GetOrCreateAsync|System.Threading.Tasks.Task<System.String>|System.String,System.TimeSpan,System.Func<System.Threading.CancellationToken,System.Threading.Tasks.Task<System.String>>,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiTweakRuntimeService|ReadPerformanceHistory|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.AiTweakPerformanceHistory>||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AppUpdateService|SetSource|System.Void|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CatalogService|TryGetSection|System.Boolean|System.String,out:SpankyhoOptimizer.Models.SectionDefinition&|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CpuTemperatureService|ConfigureCpuOnlyMode|System.Void||Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.CursorThemeService|Skins|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.CursorSkin>|
+M|SpankyhoOptimizer.Services.CursorThemeService|SetRoleEnabled|System.Void|System.String,System.Boolean|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|PreviewRole|System.Void|System.String,System.String,System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|RefreshCurrentScheme|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|RestoreWindowsDefault|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.DiagnosticsTelemetry|RecordCache|System.Void|System.String,System.Boolean|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.DriverInventoryService|ExportAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ProcessResult>|System.String,System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealthService|StopLConnectBestEffort|System.String||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.FanProfileService|RunWatchdogLoopAsync|System.Threading.Tasks.Task|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.FanProfileService|RequestAgentRestart|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.GoogleDriveOAuthService|SaveClientId|System.Void|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.GpuDriverService|CleanupPendingExostenzaCache|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.GpuDriverService|TryReadPendingExostenzaMarkerVersion|System.String||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.InputLatencyService|DisableMouseAccelerationAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.InputLatencySnapshot>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.InputLatencyService|RestoreMouseAccelerationAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.InputLatencySnapshot>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|PercentToRpm|System.Int32|System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetMotherboardPwm|System.Void|System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetAllStaticColor|System.Void|System.Byte,System.Byte,System.Byte,System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetChannelEffect|System.Void|System.Int32,System.Byte,System.Byte,System.Byte,System.Byte,System.Byte,System.Byte,System.Int32,System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.LianLiSlInfinityService|SetZoneEffect|System.Void|System.Int32,System.Int32,System.Byte,System.Byte,System.Byte,System.Byte,System.Byte,System.Byte,System.Int32,System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.NativeSystemProbeService|ReadNetwork|SpankyhoOptimizer.Services.NativeNetworkProbe||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicAdvancedPropertyAsync|System.Threading.Tasks.Task<System.String>|System.String[],System.String,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|SetNicRscEnabledAsync|System.Threading.Tasks.Task<System.String>|System.Boolean,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicPropertyOptionsAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.NicPropertyOptionState>|System.String[],System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.PerformanceProfilesService|GetNicDetailedSummaryAsync|System.Threading.Tasks.Task<System.String>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ProcessRunner|StartBackground|System.Diagnostics.Process|System.String,System.String,System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ProcessRunner|StartManaged|System.Diagnostics.Process|System.String,System.Collections.Generic.IEnumerable<System.String>,System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SafePresetProfileService|SetAllowed|System.Void|System.String,System.Boolean|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SectionFailureService|ReadPending|SpankyhoOptimizer.Services.SectionFailureState|System.Nullable<System.TimeSpan>|Public, Static, HideBySig
 T|SpankyhoOptimizer.Services.CliToolDefinition|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CliToolDefinition>
 T|SpankyhoOptimizer.Services.CliToolStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CliToolStatus>
 T|SpankyhoOptimizer.Services.CmdOptimizerStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CmdOptimizerStatus>
 T|SpankyhoOptimizer.Services.ShellSetupStepResult|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.ShellSetupStepResult>
 T|SpankyhoOptimizer.Services.ShellSetupResult|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.ShellSetupResult>
-M|SpankyhoOptimizer.Services.ShellToolkitService|Tools|IReadOnlyList<CliToolDefinition>||Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|GetToolStatusesAsync|Task<IReadOnlyList<CliToolStatus>>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|InstallOrUpdateAllAsync|Task<string>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|InstallAndApplyEverythingAsync|Task<ShellSetupResult>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|GetCmdStatusAsync|Task<CmdOptimizerStatus>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|ApplyCmdTheme|void|string theme|Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|RestoreCmdRecommended|void||Public, Static
-M|SpankyhoOptimizer.Services.ShellToolkitService|SetClinkAutorunAsync|Task<string>|bool enabled, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.SystemInfoService|GetTotalPhysicalMemoryMb|long||Public, Static
-M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveRamSummary|string||Public, Static
-M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveDiskSummary|string||Public, Static
-M|SpankyhoOptimizer.Services.TaskSchedulerComService|TryGetNextRunTimeUtc|DateTime?|string path, CancellationToken token|Public, Static
-M|SpankyhoOptimizer.Services.TweakBatchHistoryService|CountExpectedActiveAsync|Task<int>|CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.Services.TweakEngine|ApplyWithProgressAsync|Task<IReadOnlyList<string>>|IEnumerable<TweakDefinition> tweaks, IProgress<string> progress, CancellationToken token = default|Public
-M|SpankyhoOptimizer.Services.UpstreamSourceUpdateService|GetDiffSummary|string|string id|Public, Static
-M|SpankyhoOptimizer.Services.WindowsBuildRevalidationService|MarkValidatedIfComplete|void|IEnumerable<TweakDefinition> tweaks|Public, Static
-M|SpankyhoOptimizer.Services.WriteAheadTransactionService|BeginAsync|Task<WriteAheadTransaction>|IEnumerable<TweakDefinition> tweaks, CancellationToken token = default|Public, Static
-M|SpankyhoOptimizer.ViewModels.ServiceRowViewModel|ConfirmStartType|void|uint startType|Public
-M|SpankyhoOptimizer.Services.CursorCommunityPackService|ResolveRolePath|string?|string role|Public
-M|SpankyhoOptimizer.Services.CursorThemeService|ResolveSkinForContrast|string|string skinId|Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.ShellToolkitService|Tools|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.CliToolDefinition>|
+M|SpankyhoOptimizer.Services.ShellToolkitService|GetToolStatusesAsync|System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.CliToolStatus>>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|InstallOrUpdateAllAsync|System.Threading.Tasks.Task<System.String>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|InstallAndApplyEverythingAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.ShellSetupResult>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|GetCmdStatusAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.CmdOptimizerStatus>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|ApplyCmdTheme|System.Void|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|RestoreCmdRecommended|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|SetClinkAutorunAsync|System.Threading.Tasks.Task<System.String>|System.Boolean,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SystemInfoService|GetTotalPhysicalMemoryMb|System.Int64||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveRamSummary|System.String||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.SystemInfoService|GetLiveDiskSummary|System.String||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.TweakBatchHistoryService|CountExpectedActiveAsync|System.Threading.Tasks.Task<System.Int32>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.TweakEngine|ApplyWithProgressAsync|System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>>|System.Collections.Generic.IEnumerable<SpankyhoOptimizer.Models.TweakDefinition>,System.IProgress<System.String>,System.Threading.CancellationToken|Public, HideBySig
+M|SpankyhoOptimizer.Services.UpstreamSourceUpdateService|GetDiffSummary|System.String|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WindowsBuildRevalidationService|MarkValidatedIfComplete|System.Void|System.Collections.Generic.IEnumerable<SpankyhoOptimizer.Models.TweakDefinition>|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WriteAheadTransactionService|BeginAsync|System.Threading.Tasks.Task<SpankyhoOptimizer.Services.WriteAheadTransaction>|System.Collections.Generic.IEnumerable<SpankyhoOptimizer.Models.TweakDefinition>,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|ResolveSkinForContrast|System.String|System.String|Public, Static, HideBySig
+# Network analyzer surface retired 2026-11-30 (17.173.0): the analyzer reader
+# was removed earlier, so its status record, cache fields and the vestigial
+# InvalidateNetworkAnalyzer reset are gone too. InvalidateNetwork lost the unused
+# invalidateAnalyzer parameter; no UI, settings or Windows state changed.
+C|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|.ctor|void|System.String,System.String,System.Boolean,System.String,System.Double,System.Boolean,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.AdvancedCenterService|InvalidateNetworkAnalyzer|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|<Clone>$|SpankyhoOptimizer.Services.NetworkAnalyzerStatus||Public, HideBySig
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.Boolean&,out:System.String&,out:System.Double&,out:System.Boolean&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Equals|System.Boolean|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Adapter|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Dns|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Duplex|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Gateway|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_GatewayMs|System.Double||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Ipv6|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Rsc|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|get_Verdict|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|op_Equality|System.Boolean|SpankyhoOptimizer.Services.NetworkAnalyzerStatus,SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.NetworkAnalyzerStatus,SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Adapter|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Dns|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Duplex|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Gateway|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_GatewayMs|System.Void|System.Double|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Ipv6|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Rsc|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|set_Verdict|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.SystemInsightService|InvalidateNetwork|System.Void|System.Boolean,System.Boolean|Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Adapter|System.String|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Dns|System.String|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Duplex|System.String|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Gateway|System.String|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|GatewayMs|System.Double|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Ipv6|System.Boolean|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Rsc|System.Boolean|
+P|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|Verdict|System.String|
+T|SpankyhoOptimizer.Services.NetworkAnalyzerStatus|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.NetworkAnalyzerStatus>
+# Entries below are outside the SpankyhoOptimizer.Core public API surface the
+# gate probes (app-assembly types or members absent from the baseline), kept
+# as documentation rather than as gate records.
+# M|SpankyhoOptimizer.MainWindow|ScanElement|FrameworkElement?||Public
+# M|SpankyhoOptimizer.Services.AppThemeService|IsWindowsTransparencyEnabled|bool||Public, Static
+# M|SpankyhoOptimizer.Services.TaskSchedulerComService|TryGetNextRunTimeUtc|DateTime?|string path, CancellationToken token|Public, Static
+# M|SpankyhoOptimizer.ViewModels.ServiceRowViewModel|ConfirmStartType|void|uint startType|Public
+# M|SpankyhoOptimizer.Services.CursorCommunityPackService|ResolveRolePath|string?|string role|Public
+# Compiler-generated and member rows of the types retired in the dead-code
+# rounds: every row below is absent from the source tree together with its
+# owner type, so the Core surface no longer exposes them at all.
+C|SpankyhoOptimizer.Services.CliToolDefinition|.ctor|void|System.String,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.CliToolStatus|.ctor|void|System.String,System.String,System.String,System.Boolean,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.CmdOptimizerStatus|.ctor|void|System.Boolean,System.String,System.Boolean,System.Boolean,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.ShellSetupResult|.ctor|void|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.ShellSetupStepResult|.ctor|void|System.String,System.Boolean,System.String|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|<Clone>$|SpankyhoOptimizer.Services.CliToolDefinition||Public, HideBySig
+M|SpankyhoOptimizer.Services.CliToolDefinition|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.CliToolDefinition|Equals|System.Boolean|SpankyhoOptimizer.Services.CliToolDefinition|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.CliToolDefinition|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolDefinition|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolDefinition|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolDefinition|get_Command|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|get_Id|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|op_Equality|System.Boolean|SpankyhoOptimizer.Services.CliToolDefinition,SpankyhoOptimizer.Services.CliToolDefinition|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.CliToolDefinition,SpankyhoOptimizer.Services.CliToolDefinition|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|set_Command|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|set_Id|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolDefinition|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|<Clone>$|SpankyhoOptimizer.Services.CliToolStatus||Public, HideBySig
+M|SpankyhoOptimizer.Services.CliToolStatus|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.Boolean&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.CliToolStatus|Equals|System.Boolean|SpankyhoOptimizer.Services.CliToolStatus|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.CliToolStatus|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolStatus|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolStatus|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CliToolStatus|get_Command|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|get_Id|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|get_Installed|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|get_Version|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|op_Equality|System.Boolean|SpankyhoOptimizer.Services.CliToolStatus,SpankyhoOptimizer.Services.CliToolStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.CliToolStatus,SpankyhoOptimizer.Services.CliToolStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|set_Command|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|set_Id|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|set_Installed|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CliToolStatus|set_Version|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|<Clone>$|SpankyhoOptimizer.Services.CmdOptimizerStatus||Public, HideBySig
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|Deconstruct|System.Void|out:System.Boolean&,out:System.String&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|Equals|System.Boolean|SpankyhoOptimizer.Services.CmdOptimizerStatus|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|get_ClinkAutorun|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|get_ClinkInstalled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|get_ClinkVersion|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|get_ForceV2|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|get_VirtualTerminal|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|op_Equality|System.Boolean|SpankyhoOptimizer.Services.CmdOptimizerStatus,SpankyhoOptimizer.Services.CmdOptimizerStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.CmdOptimizerStatus,SpankyhoOptimizer.Services.CmdOptimizerStatus|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|set_ClinkAutorun|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|set_ClinkInstalled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|set_ClinkVersion|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|set_ForceV2|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CmdOptimizerStatus|set_VirtualTerminal|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NativeClipboardService|TryGetText|System.Boolean|out:System.String&|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|<Clone>$|SpankyhoOptimizer.Services.ShellSetupResult||Public, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|Deconstruct|System.Void|out:System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>&|Public, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|Equals|System.Boolean|SpankyhoOptimizer.Services.ShellSetupResult|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.ShellSetupResult|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupResult|get_ErrorCount|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|get_Errors|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|get_Steps|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|get_SuccessCount|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|get_TotalCount|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|op_Equality|System.Boolean|SpankyhoOptimizer.Services.ShellSetupResult,SpankyhoOptimizer.Services.ShellSetupResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.ShellSetupResult,SpankyhoOptimizer.Services.ShellSetupResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupResult|set_Steps|System.Void|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|<Clone>$|SpankyhoOptimizer.Services.ShellSetupStepResult||Public, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|Deconstruct|System.Void|out:System.String&,out:System.Boolean&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|Equals|System.Boolean|SpankyhoOptimizer.Services.ShellSetupStepResult|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|get_Message|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|get_Success|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|op_Equality|System.Boolean|SpankyhoOptimizer.Services.ShellSetupStepResult,SpankyhoOptimizer.Services.ShellSetupStepResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.ShellSetupStepResult,SpankyhoOptimizer.Services.ShellSetupStepResult|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|set_Message|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellSetupStepResult|set_Success|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ShellToolkitService|ApplyCmdRecommended|System.Void||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|InstallOrUpdateToolAsync|System.Threading.Tasks.Task<System.String>|SpankyhoOptimizer.Services.CliToolDefinition,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ShellToolkitService|get_Tools|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.CliToolDefinition>||Public, Static, HideBySig, SpecialName
+P|SpankyhoOptimizer.Services.CliToolDefinition|Command|System.String|
+P|SpankyhoOptimizer.Services.CliToolDefinition|Id|System.String|
+P|SpankyhoOptimizer.Services.CliToolDefinition|Name|System.String|
+P|SpankyhoOptimizer.Services.CliToolStatus|Command|System.String|
+P|SpankyhoOptimizer.Services.CliToolStatus|Id|System.String|
+P|SpankyhoOptimizer.Services.CliToolStatus|Installed|System.Boolean|
+P|SpankyhoOptimizer.Services.CliToolStatus|Name|System.String|
+P|SpankyhoOptimizer.Services.CliToolStatus|Version|System.String|
+P|SpankyhoOptimizer.Services.CmdOptimizerStatus|ClinkAutorun|System.Boolean|
+P|SpankyhoOptimizer.Services.CmdOptimizerStatus|ClinkInstalled|System.Boolean|
+P|SpankyhoOptimizer.Services.CmdOptimizerStatus|ClinkVersion|System.String|
+P|SpankyhoOptimizer.Services.CmdOptimizerStatus|ForceV2|System.Boolean|
+P|SpankyhoOptimizer.Services.CmdOptimizerStatus|VirtualTerminal|System.Boolean|
+P|SpankyhoOptimizer.Services.ShellSetupResult|ErrorCount|System.Int32|
+P|SpankyhoOptimizer.Services.ShellSetupResult|Errors|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>|
+P|SpankyhoOptimizer.Services.ShellSetupResult|Steps|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.ShellSetupStepResult>|
+P|SpankyhoOptimizer.Services.ShellSetupResult|SuccessCount|System.Int32|
+P|SpankyhoOptimizer.Services.ShellSetupResult|TotalCount|System.Int32|
+P|SpankyhoOptimizer.Services.ShellSetupStepResult|Message|System.String|
+P|SpankyhoOptimizer.Services.ShellSetupStepResult|Name|System.String|
+P|SpankyhoOptimizer.Services.ShellSetupStepResult|Success|System.Boolean|
+T|SpankyhoOptimizer.Services.NativeClipboardService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.ShellToolkitService|base=System.Object|if=
+# Signature-only retirements: the member name is still live but the exact old
+# row is gone (changed parameter list, added optional argument, nullable return
+# type or a record positional parameter retired with a dead property).
+C|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|.ctor|void|System.DateTime,System.String,System.Double,System.String,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Boolean,System.Boolean,System.Int32,System.Int32,System.String,System.String,System.String,System.Double,System.String,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Int32,System.Int32,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Nullable<System.Double>,System.DateTime,System.String,System.DateTime,System.Int64,System.Int32,System.Int32,System.String,System.Nullable<System.Double>,System.Int32,System.Int32,System.Nullable<System.Double>,System.Nullable<System.Double>,System.Int32,System.Int32,System.Nullable<System.Double>|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|.ctor|void|System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.MtuAdapterInfo|.ctor|void|System.String,System.String,System.Int32,System.Int32,System.Int64,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.NativeDiskProbe|.ctor|void|System.String,System.String,System.String,System.String,System.String,System.Double,System.Int64,System.String,System.String,System.String,System.Nullable<System.Double>,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.StorageDeviceInsight|.ctor|void|System.String,System.String,System.String,System.String,System.String,System.Double,System.Int64,System.String,System.String,System.String,System.Nullable<System.Double>,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.StorageOptimizationSnapshot|.ctor|void|System.Nullable<System.Boolean>,System.Nullable<System.Int32>,System.String,System.Nullable<System.Int32>,System.String,System.Nullable<System.Boolean>,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.UiState|.ctor|void|System.String,System.String,System.String,System.Double|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.WindowsModernizerSnapshot|.ctor|void|System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Nullable<System.Int32>,System.Boolean|Public, HideBySig, SpecialName, RTSpecialName
+F|SpankyhoOptimizer.Services.AiBackgroundPerformancePolicy|MaximumObservationWindow|System.TimeSpan|Public, Static, InitOnly
+F|SpankyhoOptimizer.Services.AiBackgroundPerformancePolicy|MaximumSampleGap|System.TimeSpan|Public, Static, InitOnly
+F|SpankyhoOptimizer.Services.AiBackgroundPerformancePolicy|MinimumObservationWindow|System.TimeSpan|Public, Static, InitOnly
+F|SpankyhoOptimizer.Services.AiMaintenanceFeedbackPolicy|MaximumRelativeSpread|System.Double|Public, Static, Literal, HasDefault
+F|SpankyhoOptimizer.Services.AiMaintenanceFeedbackPolicy|MaximumVerificationDuration|System.TimeSpan|Public, Static, InitOnly
+F|SpankyhoOptimizer.Services.AiMaintenanceFeedbackPolicy|MinimumAbsoluteImprovement|System.Double|Public, Static, Literal, HasDefault
+F|SpankyhoOptimizer.Services.AiMaintenanceFeedbackPolicy|MinimumImprovementPercent|System.Double|Public, Static, Literal, HasDefault
+F|SpankyhoOptimizer.Services.AiMaintenanceFeedbackPolicy|MinimumSpreadTolerance|System.Double|Public, Static, Literal, HasDefault
+M|SpankyhoOptimizer.Models.TweakDefinition|get_SupportsRevert|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ActionFeedbackService|get_RestartPending|System.Boolean||Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|Deconstruct|System.Void|out:System.DateTime&,out:System.String&,out:System.Double&,out:System.String&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Boolean&,out:System.Boolean&,out:System.Int32&,out:System.Int32&,out:System.String&,out:System.String&,out:System.String&,out:System.Double&,out:System.String&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Int32&,out:System.Int32&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Int32&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.DateTime&,out:System.String&,out:System.DateTime&,out:System.Int64&,out:System.Int32&,out:System.Int32&,out:System.String&,out:System.Nullable<System.Double>&,out:System.Int32&,out:System.Int32&,out:System.Nullable<System.Double>&,out:System.Nullable<System.Double>&,out:System.Int32&,out:System.Int32&,out:System.Nullable<System.Double>&|Public, HideBySig
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|get_EpicGamesLauncherCpuPercent|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|get_EpicGamesLauncherInstanceCount|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|get_EpicGamesLauncherProcessId|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|get_EpicGamesLauncherWorkingSetMiB|System.Nullable<System.Double>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|set_EpicGamesLauncherCpuPercent|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|set_EpicGamesLauncherInstanceCount|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|set_EpicGamesLauncherProcessId|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|set_EpicGamesLauncherWorkingSetMiB|System.Void|System.Nullable<System.Double>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiSecurityHardeningService|get_ManagedTargetIds|System.Collections.Generic.IReadOnlyList<System.String>||Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|Deconstruct|System.Void|out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Int32&,out:System.Int32&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|get_AutomaticGameGpuPriorityEnabled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|set_AutomaticGameGpuPriorityEnabled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.AppUpdateService|LaunchInstallerForUpdate|System.Void|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CommunityCursorPack|ResolveRolePath|System.String|System.String|Public, HideBySig
+M|SpankyhoOptimizer.Services.CommunityCursorPack|get_PreviewPath|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ContextMenuService|GlassMenuEnabled|System.Boolean||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.ContextMenuService|SetGlassMenu|System.Void|System.Boolean|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.CursorThemeService|get_RoleIds|System.Collections.Generic.IReadOnlyList<System.String>||Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorThemeService|get_Skins|System.Collections.Generic.IReadOnlyList<SpankyhoOptimizer.Services.CursorSkin>||Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.ForegroundProcessProbe|GetName|System.String||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.MtuAdapterInfo|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.Int32&,out:System.Int32&,out:System.Int64&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.NativeDiskProbe|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.Double&,out:System.Int64&,out:System.String&,out:System.String&,out:System.String&,out:System.Nullable<System.Double>&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.NativeDiskProbe|get_TrimEnabled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.NativeDiskProbe|set_TrimEnabled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.RustNativeCore|TryChangeServiceStartType|System.Boolean|System.String,System.UInt32,out:System.Int32&|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.StorageDeviceInsight|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.Double&,out:System.Int64&,out:System.String&,out:System.String&,out:System.String&,out:System.Nullable<System.Double>&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.StorageDeviceInsight|get_TrimEnabled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.StorageDeviceInsight|set_TrimEnabled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.StorageOptimizationSnapshot|Deconstruct|System.Void|out:System.Nullable<System.Boolean>&,out:System.Nullable<System.Int32>&,out:System.String&,out:System.Nullable<System.Int32>&,out:System.String&,out:System.Nullable<System.Boolean>&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.StorageOptimizationSnapshot|get_EightDotThreeMode|System.Nullable<System.Int32>||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.StorageOptimizationSnapshot|set_EightDotThreeMode|System.Void|System.Nullable<System.Int32>|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.UiState|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.Double&|Public, HideBySig
+M|SpankyhoOptimizer.Services.WindowsActions|GetActivePowerPlanAsync|System.Threading.Tasks.Task<System.String>|System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WindowsActions|TrimWorkingSetsAsync|System.Threading.Tasks.Task||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WindowsModernizerService|RestoreSystemMaintenanceAsync|System.Threading.Tasks.Task||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.WindowsModernizerSnapshot|Deconstruct|System.Void|out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.Int32&,out:System.Int32&,out:System.Boolean&,out:System.Boolean&,out:System.Nullable<System.Int32>&,out:System.Boolean&|Public, HideBySig
+M|SpankyhoOptimizer.Services.WindowsModernizerSnapshot|get_BattleNetDelayed|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.WindowsModernizerSnapshot|set_BattleNetDelayed|System.Void|System.Boolean|Public, HideBySig, SpecialName
+P|SpankyhoOptimizer.Models.TweakDefinition|SupportsRevert|System.Boolean|
+P|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|EpicGamesLauncherCpuPercent|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|EpicGamesLauncherInstanceCount|System.Int32|
+P|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|EpicGamesLauncherProcessId|System.Int32|
+P|SpankyhoOptimizer.Services.AdaptivePowerRuntimeStatus|EpicGamesLauncherWorkingSetMiB|System.Nullable<System.Double>|
+P|SpankyhoOptimizer.Services.AiSecurityHardeningService|ManagedTargetIds|System.Collections.Generic.IReadOnlyList<System.String>|
+P|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|AutomaticGameGpuPriorityEnabled|System.Boolean|
+P|SpankyhoOptimizer.Services.AiSystemRuntimeConfig|AutomaticProcessPriorityEnabled|System.Boolean|
+P|SpankyhoOptimizer.Services.CommunityCursorPack|PreviewPath|System.String|
+P|SpankyhoOptimizer.Services.CursorThemeService|RoleIds|System.Collections.Generic.IReadOnlyList<System.String>|
+P|SpankyhoOptimizer.Services.NativeDiskProbe|TrimEnabled|System.Boolean|
+P|SpankyhoOptimizer.Services.StorageDeviceInsight|TrimEnabled|System.Boolean|
+P|SpankyhoOptimizer.Services.StorageOptimizationSnapshot|EightDotThreeMode|System.Nullable<System.Int32>|
+P|SpankyhoOptimizer.Services.WindowsModernizerSnapshot|BattleNetDelayed|System.Boolean|
