@@ -21,9 +21,28 @@
   živého člena. Brána poté končí `API_COMPAT_OK unreviewed=0
   reviewedRetirements=495 added=133` s exit `0`; baseline zůstává vědomě
   zastaralý a obnovuje se jen výslovným `-UpdateBaseline`.
-- **Ověření:** Release build `Počet chyb: 0` (35 existujících upozornění),
-  CoreTests `116/116`, QualityTests `43/43` a `git diff --ignore-cr-at-eol
-  --numstat` ukazuje zásah jen do pěti zdrojových souborů.
+- **Odstraněná nedostupná analýza PowerShell skriptů:** `PowerShellCenterService`
+  už nemá entry point `AnalyzeScriptsAsync` ani jeho dvě interní větve
+  `TryAnalyzeScriptsInProcess` / `TryAnalyzeScriptsInProcessAsync` – a s nimi i
+  rekord `ScriptHealthFinding`, `ScriptAnalysisGate`, `ScriptAnalysisTimeout`,
+  `ResolveScriptAnalyzerBinary`, `EnumerateScriptFiles`, `EnumerateScriptFilesInto`
+  a `DisposeScriptAnalyzerCache`. `AnalyzeScriptsAsync` neměl žádného volajícího:
+  mechanický sken přes `src`, `tools`, `tests`, `devtools` a kořenové `.ps1` našel jeho
+  název jen ve vlastní deklaraci a v dokumentech, tedy ani XAML handler, ani
+  `nameof`, ani dispatch z řetězce. Jde o jedinou zbývající cestu, která v aplikaci
+  aktivovala modul PSScriptAnalyzer. Sdílené pomocníky `InvokePowerShellMethod`,
+  `GetPowerShellProperty`, `CleanPowerShellMessage`, `ReadDeclaredModuleVersion` a
+  `GetConfiguredPowerShellModulePaths` nadále používají živé cesty, proto zůstaly.
+  Odebráno 292 řádků ve dvou souborech a dvě už nepotřebná `using`; chování, UI ani
+  nastavení Windows se nemění.
+- **Účet API po této odmazdě:** `quality-reviewed-api-retirements.txt` má 521
+  záznamů, všech 26 nových řádků (typ, konstruktor, 18 generovaných členů a
+  signature `AnalyzeScriptsAsync`) je přesnými řádky baseline a
+  `api-compat-gate.ps1` končí `API_COMPAT_OK unreviewed=0
+  reviewedRetirements=521 added=133` s exit `0`.
+- **Ověření:** Release build `Počet chyb: 0` (Core 26, appka 19 existujících
+  upozornění), CoreTests `116/116`, QualityTests `43/43` a `git
+  diff --ignore-cr-at-eol --numstat` ukazuje čistě deleční zásah `0 292` / `0 1`.
 
 ## 17.172.0
 

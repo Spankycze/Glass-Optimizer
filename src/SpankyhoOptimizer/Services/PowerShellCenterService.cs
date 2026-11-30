@@ -19,7 +19,6 @@ public sealed record PowerShellCenterStatus(
     string OhMyPoshVersion);
 
 public sealed record PowerShellModuleStatus(string Name, string Version, bool Installed);
-public sealed record ScriptHealthFinding(string File, int Line, string Severity, string Rule, string Message);
 
 public sealed record PsReadLineProfileOptions(
     string EditMode,
