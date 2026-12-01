@@ -314,6 +314,50 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   jako „shoda“ i přesto, protože obě cesty odpověděly `false`; správně se vyčítá
   přes `RegistryHive`/`RegistryView` výčet. Sloučenina HKCR navíc skrývá špatnou
   volbu hivelu u `HKLM\SOFTWARE\…` cest.
+- **Dávka 128 (2026-12-01): inventura nástrojových míst a sloučené ABI podlahy.**
+  Mechanický sken nad `src/**/*.cs` hledal metodu, která spustí proces a v celém
+  svém těle ani jednou nezavolá nativní facádu: **42** kandidátů. Po přečtení
+  kódu z nichž nezbývá žádný jako čtecí mezera – `AdaptivePowerRuntimeService`
+  (`TryWriteAcValueNative`, `TryActivateSchemeNative`),
+  `TcpGlobalStateService.GetValueForUiAsync` (`LoadNativeValuesAsync`),
+  `WindowsFeatureStateService.GetStatesAsync`
+  (`ReadClientSnapshotNativeAsync`), `CatalogService` firewall
+  (`TrySetFirewallAllProfiles`), `DnsProfileService` a
+  `GTweakPrivacyBlockService` (`TryFlushDnsCache`) už native zkoušku mají a
+  `…FallbackAsync` / `RequirePowerCfgAsync` jsou záměrné záložní cesty.
+- **Dvě skutečné mezery, obě napojeny na vydané exporty, tedy bez nového ABI:**
+  `PerformanceProfilesService.cs:388` opakovaný read-back psal každou neshodu
+  přes `powercfg /setacvalueindex`, kdežto první průchod ve stejné metodě už
+  volal `TryWritePlanAcValueNative` (log `POWER_READBACK_RETRY_NATIVE
+  writes=… of=…`); `HardwareTelemetryBridgeService.Snapshot.cs` zapsal definici
+  do souboru a spustil `schtasks /Create /F /XML`, ačkoli
+  `TryRegisterTaskFromXml` bere XML přímo – jako už davka 74 v
+  `FanProfileService`. Nyní nejprve nativní cesta, soubor i proces zůstává jen
+  při odmítnutí nebo na starším jádře.
+- **Sloučení deklarací ABI:** `PowerLabelAbi`, `InterruptPolicyLabelAbi` a
+  `InterruptDeviceGroupAbi` (vše 0x000D3500) jsou jediná
+  `LabelFormatAbi`; `DriverCategoryAbi` (Registry.cs) a `InstalledAppGroupAbi`
+  (Signing.cs, obě 0x000D3400) jsou jediná `RowCategoryAbi`. Deklarací podlah
+  kleslo z **89** na **86**. Hodnoty se sloučit nesmí: jádru s 0x000D3400
+  exporty 0x000D3500 chybí, a proto by vyšší podlaha povolala volání bez
+  `EntryPointNotFoundException`.
+- **Zamítnuta mutační místa s důvodem:** `fsutil behavior set
+  DisableDeleteNotify` – čtení je nativní z registru (`NtfsDisableDeleteNotify`,
+  `lib.rs:1893`), ale zápis bez driveru platí až po restartu; `netsh int tcp
+  set global`, `winsock reset`, `dnsclient` a ipv6 defaults – živé síťové změny
+  jsou zakázané; `reg import` – registrové mutace zůstávají spravované (6,7 µs
+  zápis proti 1 550 µs za durabilní soubor); `pnputil`, `takeown`/`icacls`,
+  `dism`, `sfc`, `tar` a `winget` jsou externí nástroje (winget je v logu
+  nejdražší: 180× `SLOW`, součet 1 300 s, ale jde o instalaci balíčku);
+  `schtasks /Run` a `/End` nemají vydaný export a důkaz by běžel živě;
+  `ie4uinit -show` drží vyčištění ikonové cache, které `SHChangeNotify`
+  nedělá; `rundll32 advapi32.dll,ProcessIdleTasks` by šlo volat přímo, jenže
+  API blokuje dokud úkoly nedoběhnou, a shodu lze ověřit pouze skutečnou
+  údržbou.
+- Důkazy: `dotnet build -c Release` exit 0 bez chyb, CoreTests **116/116**,
+  QualityTests **43/43**, `Spanky.NativeCore.dll` bez změny
+  `D230ABE25DCDD7293B798C6B2A2293C61B5BBD3FA02ECC154EB3170B873A1B25` /
+  1 052 672 B. Vydání ani instalace neběžely; Source zůstává 17.174.0.
 - Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
   `### Poslední změna`.
 

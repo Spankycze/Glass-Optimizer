@@ -385,9 +385,21 @@ public static partial class PerformanceProfilesService
                 if (readBackMismatches.Count > 0)
                 {
                     LogService.Info("performance", $"POWER_READBACK_RETRY count={readBackMismatches.Count}");
+                    int retryNative = 0;
                     foreach (var item in readBackMismatches)
+                    {
+                        // The first pass already writes natively, so the retry has no
+                        // reason to launch a process per setting when the core answers.
+                        if (TryWritePlanAcValueNative(
+                                newGuid, item.Subgroup, item.Setting, item.Expected, powerAliases))
+                        {
+                            retryNative++;
+                            continue;
+                        }
                         await RequirePowerCfgAsync(
                             $"/setacvalueindex {newGuid} {item.Subgroup} {item.Setting} {item.Expected}", ct);
+                    }
+                    LogService.Info("performance", $"POWER_READBACK_RETRY_NATIVE writes={retryNative} of={readBackMismatches.Count}");
                     if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
                         await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
                     var remainingMismatches = await VerifyPowerValuesBatchAsync(newGuid, verifyItems, ct);

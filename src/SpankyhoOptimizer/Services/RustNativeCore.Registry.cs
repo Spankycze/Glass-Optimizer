@@ -487,10 +487,12 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { return false; }
     }
 
-    // The driver rows now carry the UI group the kernel already had the class
-    // and description for, so the row width is part of the contract: a kernel
-    // that predates the column yields no inventory rather than an ungrouped one.
-    private const uint DriverCategoryAbi = 0x000D3400;
+    // Both row classifiers - the driver group the kernel already had the class and
+    // description for, and the Debloater group of a package name - shipped in the
+    // same core, so one floor covers them and a retirement removes both at once.
+    // The row width is part of the contract: a kernel that predates the columns
+    // yields no inventory rather than an ungrouped one.
+    private const uint RowCategoryAbi = 0x000D3400;
     private const uint PresentDeviceCandidateAbi = 0x000D6300;
     private const uint UsbHidPowerAbi = 0x000D6F00;
     private const uint InventoryHealthCountsAbi = 0x000D7200;
@@ -649,17 +651,17 @@ public static partial class RustNativeCore
         finally { Marshal.FreeHGlobal(input); }
     }
 
-    // A power-setting label is a short identifier and one number, and the row
-    // already carries both, so the wording is answered next to the number
-    // instead of being recomputed in the service that only shows it. An
-    // identifier the native table does not know is no verdict rather than a
-    // guess about how a later setting would want to read.
-    private const uint PowerLabelAbi = 0x000D3500;
+    // The three wording exports that answer from the row they already format - a
+    // power-setting label, an interrupt affinity policy and the interrupt-device
+    // group - arrived in one core, so they share a single floor. An identifier the
+    // native table does not know is no verdict rather than a guess about how a
+    // later setting would want to read.
+    private const uint LabelFormatAbi = 0x000D3500;
 
     internal static bool TryFormatPowerValue(string id, int? value, out string label)
     {
         label = string.Empty;
-        if (!IsAvailable || string.IsNullOrEmpty(id) || Version < PowerLabelAbi) return false;
+        if (!IsAvailable || string.IsNullOrEmpty(id) || Version < LabelFormatAbi) return false;
         try
         {
             if (TryReadUtf8Snapshot(
@@ -676,12 +678,10 @@ public static partial class RustNativeCore
 
     // The affinity policy of an interrupt device names itself the same way, from
     // one number, and the row that shows it already read that number.
-    private const uint InterruptPolicyLabelAbi = 0x000D3500;
-
     internal static bool TryFormatInterruptPolicy(int? policy, out string label)
     {
         label = string.Empty;
-        if (!IsAvailable || Version < InterruptPolicyLabelAbi) return false;
+        if (!IsAvailable || Version < LabelFormatAbi) return false;
         try
         {
             if (TryReadUtf8Snapshot(
@@ -700,8 +700,6 @@ public static partial class RustNativeCore
     // and the rule compares the class and description the inventory already
     // returned. An empty category is the verdict "this device is not in the
     // list", which is not the same as no verdict at all.
-    private const uint InterruptDeviceGroupAbi = 0x000D3500;
-
     internal static bool TryClassifyInterruptDevice(
         string? deviceClass, string? friendlyName, out string category)
     {
@@ -709,7 +707,7 @@ public static partial class RustNativeCore
         // The ABI hands the kernel a NUL-terminated string, so text carrying a
         // NUL would be read as ending there - shorter than the managed rule
         // compares. No verdict keeps the whole text in front of the rule.
-        if (!IsAvailable || Version < InterruptDeviceGroupAbi ||
+        if (!IsAvailable || Version < LabelFormatAbi ||
             (deviceClass?.Contains('\0') ?? false) || (friendlyName?.Contains('\0') ?? false))
             return false;
         try

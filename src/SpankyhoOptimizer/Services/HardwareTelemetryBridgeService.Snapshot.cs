@@ -150,25 +150,42 @@ public static partial class HardwareTelemetryBridgeService
                     }
                 }
 
-                File.WriteAllText(
-                    TaskXmlPath,
-                    BuildTaskXml(trustedHostPath),
-                    Encoding.Unicode);
-                ProcessResult result = ProcessRunner.RunAsync(
-                    "schtasks.exe",
-                    $"/Create /F /TN \"{TaskName}\" /XML \"{TaskXmlPath}\"",
-                    TimeSpan.FromSeconds(8),
-                    CancellationToken.None,
-                    logNonZeroExitAsError: false)
-                    .GetAwaiter()
-                    .GetResult();
-
-                if (!result.Success)
+                string taskXml = BuildTaskXml(trustedHostPath);
+                // RegisterTask consumes the definition directly, so the protected
+                // bridge task needs neither a temp file nor a process. Only a refusal
+                // or an older core runs schtasks, which is the sole reader of
+                // TaskXmlPath, and it still has the file it expects.
+                bool registeredNatively = false;
+                if (RustNativeCore.TryRegisterTaskFromXml(TaskName, taskXml, out int registerCode))
                 {
-                    LogService.Error("hardware",
-                        "Hardware bridge task registration failed: " +
-                        (result.StdErr.Length > 0 ? result.StdErr : result.StdOut));
-                    return;
+                    registeredNatively = registerCode == 0;
+                    if (!registeredNatively)
+                        LogService.Error("hardware",
+                            $"Hardware bridge task native registration refused code=0x{registerCode:X8}; running schtasks.");
+                }
+
+                if (!registeredNatively)
+                {
+                    File.WriteAllText(
+                        TaskXmlPath,
+                        taskXml,
+                        Encoding.Unicode);
+                    ProcessResult result = ProcessRunner.RunAsync(
+                        "schtasks.exe",
+                        $"/Create /F /TN \"{TaskName}\" /XML \"{TaskXmlPath}\"",
+                        TimeSpan.FromSeconds(8),
+                        CancellationToken.None,
+                        logNonZeroExitAsError: false)
+                        .GetAwaiter()
+                        .GetResult();
+
+                    if (!result.Success)
+                    {
+                        LogService.Error("hardware",
+                            "Hardware bridge task registration failed: " +
+                            (result.StdErr.Length > 0 ? result.StdErr : result.StdOut));
+                        return;
+                    }
                 }
 
                 // Task Scheduler registration already succeeded. A failure to

@@ -818,7 +818,7 @@ public static partial class RustNativeCore
         string deviceClass, CancellationToken token = default)
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass) ||
-            Version < DriverCategoryAbi) return null;
+            Version < RowCategoryAbi) return null;
         try
         {
             return ParseDriverInventoryRows(
@@ -835,7 +835,7 @@ public static partial class RustNativeCore
         string deviceClass, CancellationToken token = default)
     {
         if (!IsAvailable || string.IsNullOrWhiteSpace(deviceClass) ||
-            Version < DriverCategoryAbi) return null;
+            Version < RowCategoryAbi) return null;
         try
         {
             var rows = ParseDriverInventoryRows(
@@ -853,15 +853,14 @@ public static partial class RustNativeCore
 
     // The Debloater group of a package is decided from its name alone, and the
     // rows that carry the name are already enumerated, so the label is answered
-    // natively. `System` is not answered: it is the protection verdict, and a
+    // natively. Its floor is the shared RowCategoryAbi beside the driver
+    // classifier. `System` is not answered: it is the protection verdict, and a
     // protection rule must stay readable in the managed caller that enforces it.
-    private const uint InstalledAppGroupAbi = 0x000D3400;
-
     internal static bool TryClassifyInstalledApp(string packageName, out int category)
     {
         category = -1;
         if (!IsAvailable || string.IsNullOrEmpty(packageName) ||
-            Version < InstalledAppGroupAbi) return false;
+            Version < RowCategoryAbi) return false;
         try
         {
             int result = spanky_classify_installed_app(packageName);
