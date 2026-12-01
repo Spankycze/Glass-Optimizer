@@ -85,7 +85,9 @@
   `compact-state.ps1`, `smart-status.ps1`, `session-warm.ps1`,
   `context-quality.ps1`, `continue-project.ps1`, `project-wiki.ps1` a
   `ui-complete-task.ps1` čtou `STATE.md`, přesunuté cesty jsou v `.gitignore` a
-  `AGENTS.md` už neodkazuje na sloučené dokumenty.
+  `AGENTS.md` už neodkazuje na sloučené dokumenty. Stejného přesunu se dostalo i
+  instruction souborům: `AGENT_RULES.md`, `.kilo/commands/stav.md` a
+  `skills/release-build.md` nyní čtou `STATE.md`.
 - **17.173.0 důkaz o vydání se ukládá do release checkpointu:**
   `get-live-project-state.ps1` už nevytahuje SHA256 z textu `RESUME.md`, ale čte
   `verifiedRelease` z `.ai-state/LAST_RELEASE_CHECKPOINT.json`, který nově zapisuje

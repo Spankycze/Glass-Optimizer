@@ -2,8 +2,6 @@
 
 Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
-## NEXT_CHAT_HANDOFF
-
 ## Živý stav
 
 - Live gate 1. 12. 2026 (po posledním zásahu): Source `17.173.0`,
@@ -78,7 +76,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   jsou `internal`, veřejný povrch se nemění.
 - Core Release `Počet chyb: 0` (26 upozornění), appka Release `Počet chyb: 0`
   (19 upozornění), CoreTests `116/116`, QualityTests `43/43` (0 selhání),
-  `api-compat-gate.ps1` exit `0`, `git diff --check` čistý.
+  `api-compat-gate.ps1` exit `0`; `git diff --check` upozorňuje jen na CR na konci
+  řádků v souborech, které jsou v repozitáři CRLF.
 - `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `3,16×`, registr
   LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
   sweep `96,2×` medián, sonda `PROBE_PARITY_OK` s 0 DIFF.
@@ -109,11 +108,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička `## WORK_PROGRESS`
   v `STATE.md` začala oddílem `### 17.173.0` a aby nejnovější hlavička
   `CHANGELOG.md` byla `17.173.0`; obojí platí.
-- Konsolidace dokumentů ještě nedoplnila dev skripty, které staré soubory čtou nebo
-  píší (`compact-state.ps1`, `save-handoff.ps1`, `smart-status.ps1`,
-  `session-warm.ps1`, `context-quality.ps1`, `continue-project.ps1`,
-  `project-wiki.ps1`, `ui-qa-and-release.ps1`). Release brána je nepoužívá, ale
-  jejich spuštění by smazané soubory znovu vytvořilo.
+- Konsolidace dokumentů je dokončená i ve nástrojích (`fb1df43`): dev skripty
+  už smazané soubory nečtou ani nepíšou. Záměrem nedotčené zůstávají jen one-shot
+  migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
+  `SESSION_HANDOFF.md` / `SESSION_HISTORY.md` při přechonu na `RESUME.md` v r. 2025)
+  a historický plán `.gg/plans/tray-feedback-defender.md`.
+- `STATE.md` má dvakrát tentýž obsah: `## Živý stav` / `## Hotovo` / `## Ověření`
+  nahoře a `### Živý stav` / `### Poslední změna` / `### Ověření` uvnitř
+  `## WORK_PROGRESS`. Sloučit můžeš, ale preflight vyžaduje, aby první oddíl pod
+  `## WORK_PROGRESS` zůstal `### 17.173.0`.
 - `.ai-state/public-api-core.txt` je vědomě zastaralý (133 nových řádků surface);
   `-UpdateBaseline` by smazal důkazy o odebraných signaturách, takže ji nespouštěj.
 - Před dalším mazáním porovnej `git show HEAD:<path>` s pracovní kopií (jiné sezení
@@ -209,7 +212,7 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
   `CURRENT_STATE.md` a `resume-state.ps1` kořenový `RESUME.md`; oba nyní píší do
   `.ai-state\`. Stejný přesun platí pro `compact-state.ps1` (čte `STATE.md` a
   `.ai-state\RESUME.md`), `save-handoff.ps1`, `update-project-state.ps1`,
-  `project-wiki.ps1` (výchozí výstup `.ai-state\PROJECT_WIKI.md`, sekze
+  `project-wiki.ps1` (výchozí výstup `.ai-state\PROJECT_WIKI.md`, sekce
   „Performance baseline“ čte `## Ověření` z `STATE.md`), `ui-qa-and-release.ps1`,
   `smart-status.ps1`, `session-warm.ps1`, `context-quality.ps1` (boduje
   `STATE.md`), `continue-project.ps1` a `ui-complete-task.ps1`. Nové cesty jsou v
