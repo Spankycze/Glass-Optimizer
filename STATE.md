@@ -6,14 +6,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 30. 11. 2026 (po posledním zásahu): Source `17.173.0`,
+- Live gate 1. 12. 2026 (po posledním zásahu): Source `17.173.0`,
   VerifiedRelease `17.172.0`, Installed `17.172.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`,
   `SourceHasUnreleasedChanges=true`.
 - Ověřený desktop installer má SHA256
   `0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053`
   (47,82 MB, `RELEASE_OK total=120,48 s`).
-- Větvi `publish/17.2.0-production`, HEAD `b562510`; po tomto zásahu jsou
-  neočekávané změny jen ve třech souborech (dvůj zdroj + CHANGELOG/WORK_PROGRESS).
+- Větvi `publish/17.2.0-production`; po tomto zásahu je pracovní strom čistý kromě
+  nepodchycených adresářů `.agents/skills`, které se do repozitáře nedávají.
 
 ## Hotovo
 
@@ -198,9 +199,9 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
 
 ### Poslední změna
 
-- **17.173.0 dosud nevydáno, zdrojový commit `49d47fa`** (27 souborů). Druhý commit
-  obsahuje opravené odkazy v `AGENTS.md`, přesun generátorů do `.ai-state` a tento
-  záznam.
+- **17.173.0 dosud nevydáno, zdrojové commity `49d47fa`** (27 souborů: GPU kodeky,
+  split `RustNativeCore`, konsolidace dokumentů) **a `fb1df43`** (16 souborů:
+  generátory přesunuty do `.ai-state`, odkazy v `AGENTS.md`).
 - **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace byla
   neúplná, protože skripty smazané soubory znovu vytvářejely.
   `update-build-checkpoint.ps1` (přímá součást release) psal kořenový
@@ -213,6 +214,16 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
   `STATE.md`), `continue-project.ps1` a `ui-complete-task.ps1`. Nové cesty jsou v
   `.gitignore`. One-shot migrační skripty `continuity-finish.ps1` a
   `continuity-upgrade.ps1` zůstávají historické a nebyly upravovány.
+- **17.173.0 release checkpoint musí nést vlastní důkaz:** přepis
+  `get-live-project-state.ps1` na pole `verifiedRelease` v
+  `.ai-state/LAST_RELEASE_CHECKPOINT.json` mělo za následek, že live gate na
+  existujícím checkpointu z `17.172.0` hlásil `VerifiedReleaseVersion=null` a
+  `SHA256_NOT_VERIFIED` — pole dopisuje až nově spuštěný
+  `update-build-checkpoint.ps1`.
+  Starý checkpoint je doplněn po přepočtu SHA256 (shoda s uloženou hodnotou), takže
+  gate opět vrací `17.172.0` / `VERIFIED_CHECKPOINT_DESKTOP_HASH`. Příště: kdykoli
+  měním zdroj ověření, ověřím live gate na *současných* datech, ne až po dalším
+  release.
 - **17.173.0 GPU kodeky převedeny do Rustu:** `NormalizeVersion`,
   `MakeAbsoluteGuru3d` a pořadí verzí za `IsNewer` v `GpuDriverService` teď nejprve
   ptá `RustNativeCore` (`TryNormalizeNvidiaVersion`, `TryMakeAbsoluteGuru3d`,

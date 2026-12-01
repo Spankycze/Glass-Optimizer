@@ -86,6 +86,12 @@
   `context-quality.ps1`, `continue-project.ps1`, `project-wiki.ps1` a
   `ui-complete-task.ps1` čtou `STATE.md`, přesunuté cesty jsou v `.gitignore` a
   `AGENTS.md` už neodkazuje na sloučené dokumenty.
+- **17.173.0 důkaz o vydání se ukládá do release checkpointu:**
+  `get-live-project-state.ps1` už nevytahuje SHA256 z textu `RESUME.md`, ale čte
+  `verifiedRelease` z `.ai-state/LAST_RELEASE_CHECKPOINT.json`, který nově zapisuje
+  `update-build-checkpoint.ps1` po vlastním přepočtu hash. Protože checkpoint z
+  `17.172.0` vznikl dřív než toto pole, gate hlásil `SHA256_NOT_VERIFIED`, dokud se
+  záznam nedoplnil z přepočtené hodnoty shodné s uloženou.
 - **Ověření po této dávce:** Core i appka Release `Počet chyb: 0`, CoreTests
   `116/116`, QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK
   unreviewed=0 reviewedRetirements=521 added=133` exit `0` (nové členy jsou

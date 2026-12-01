@@ -8,5 +8,10 @@
   "taskId": null,
   "taskStatus": "none",
   "taskTitle": "",
-  "evidence": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe"
+  "evidence": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
+  "verifiedRelease": {
+    "version": "17.172.0",
+    "path": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
+    "sha256": "0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053"
+  }
 }
