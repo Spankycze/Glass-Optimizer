@@ -1,6 +1,21 @@
 # Changelog
 
-## 17.179.0
+## 17.180.0
+
+- **Záznam předání:** `17.179.0` prošel striktní bránou (`RELEASE_OK total=118,87 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
+  `COMPACT_INSTALLER_SHA256 4FA03394D310F41DD285EA9D214FF142956D6C1617CD0C64FE2AF783E44345A6`)
+  a byl elevovaně nainstalován (`--silent-install`, exit `0`). Read-back:
+  `SpankyhoOptimizer.exe` `17.179.0.0` (`17.179.0+54b5d21…`),
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.179.0.0`, HKLM `DisplayVersion`
+  `17.179.0`, `InstallLocation` `C:\Program Files\Spankyho Optimizer`,
+  `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2` beze změny –
+  dávka 137 a 138 mění pouze C# a PowerShell skripty.
+  Brána nehlásila žádné varování předepsaného výkonu
+  (`RELEASE_PERF_HISTORY_OK version=17.179.0 totalMs=118 867 records=12`);
+  nejdelší fáze změřeny `ui-service-gates=39 028 ms` a `app-publish=23 393 ms`.
+  Nově v bráně prošel `RELEASE_SCOPED_ROLLBACK_GATE_OK` a
+  `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK` s fixturou `valid=1 invalid=2`.
 
 - **Záznam předání:** `17.178.0` prošel striktní bránou (`RELEASE_OK total=169,93 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,88MB`,

@@ -4,18 +4,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.178.0`, VerifiedRelease
-  `17.177.0`, Installed `17.177.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.180.0`, VerifiedRelease
+  `17.179.0`, Installed `17.179.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  136 (ikony aplikací v Debloateru se konečně používají – obohacení běží na UI
-  vláknu).
+  137 (ověřování bodu obnovení místo důvěry v odpověď WMI) a dávku 138
+  (self-test rollbacku v bráně běží na vlastním elevovaném apphostu).
 - Ověřený desktop installer má SHA256
-  `037CECB4C7EBDBFA597A5DC910144D0FE9F6B38793261E24FAF5993392CDE79E`
-  (47,89 MB, `RELEASE_OK total=170,13 s`). Read-back: EXE `17.177.0.0`,
-  RuntimeHost `17.177.0.0`, HKLM `DisplayVersion` `17.177.0`,
-  `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2` (beze změny –
-  dávka 136 je čistě C#). Brána hlásí `RELEASE_PERF_HISTORY_OK`, dvě varování
-  jsou jen doba buildu (`runtime-host-publish` 47,6 s, `app-publish` 73,5 s).
+  `4FA03394D310F41DD285EA9D214FF142956D6C1617CD0C64FE2AF783E44345A6`
+  (47,89 MB, `RELEASE_OK total=118,87 s`). Read-back: EXE `17.179.0.0`
+  (`17.179.0+54b5d21…`), RuntimeHost `17.179.0.0`, HKLM `DisplayVersion`
+  `17.179.0`, `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2`
+  (beze změny – obě dávky mění jen C# a skripty). Brána vyšla bez varování
+  předepsaného výkonu: `RELEASE_PERF_HISTORY_OK version=17.179.0
+  totalMs=118 867 records=12`; nejdelší fáze změřeny
+  `app-publish=23 393 ms` a `ui-service-gates=39 028 ms`.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -50,15 +52,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
-- Po bumpu `SpankyVersion` na `17.176.0` spadne
-  `QualityTests.Bundled_changelog_latest_heading_matches_release_version`
-  (čeká `17.176.0`, CHANGELOG vede `17.175.0`). To je očekávaný mezistav mezi
-  vydáními – blok se doplní až ke skutečné změně před další bránou, ne naslepo.
+- Po bumpu `SpankyVersion` (nyní `17.180.0`) hlídá
+  `QualityTests.Bundled_changelog_latest_heading_matches_release_version`, aby
+  nejnovější nadpis `CHANGELOG.md` odpovídal `### ` v `## WORK_PROGRESS`.
+  Mezistav mezi vydáními se dokládá až ke skutečné změně, ne naslepo.
 - Větvi `publish/17.2.0-production`; po záznamovém commitu musí být pracovní strom
   čistý kromě nepodchycených adresářů `.agents/skills`, které se do repozitáře
   nedávají.
 
 ## Hotovo
+
+- **17.179.0 vydán striktní bránou a nainstalován (dávka 137 + 138):**
+  `RELEASE_OK total=118,87 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
+  `COMPACT_INSTALLER_SHA256 4FA03394…345A6`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `COMPACT_BUNDLE_INTEGRITY_FIXTURE_SUITE_PASS valid=1 invalid=2`,
+  `RELEASE_PERF_HISTORY_OK version=17.179.0 totalMs=118 867 records=12`.
+  V bráně proběhly CoreTests 24/24 (168 ms) a QualityTests 43/43 (3 s).
+  `Compact --silent-install` elevovaně vrátil exit `0`; read-back EXE
+  `17.179.0.0` (`17.179.0+54b5d21…`), RuntimeHost `17.179.0.0`, HKLM
+  `DisplayVersion 17.179.0`, `InstallLocation C:\Program Files\Spankyho
+  Optimizer`, `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2`
+  beze změny.
 
 - **17.177.0 vydán striktní bránou a nainstalován (dávka 136):**
   `RELEASE_OK total=170,13 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
@@ -272,9 +287,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.179.0 — rozpracované změny
+### 17.180.0 — rozpracované změny
 
-- **Dávka 137 (2. 12. 2026, rozpracováno):** dva dotahy Debloateru a jeho okolí.
+- **Dávka 137 + 138 (2. 12. 2026, vydáno jako 17.179.0):** dva dotahy Debloateru a jeho okolí.
   1. `MainWindow.LianLi.Part02.cs` – přepínač *AI Smart Runtime* psal do
      `aiSmart.IsEnabled`, `SetFanStatus` a `ShowMessageAsync` po
      `ConfigureAwait(false)` z thread-poolu, tedy mimo UI vlákno; USB detekce a
@@ -307,7 +322,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
      s `exe` padl na `COMPACT_BUNDLE_MANAGED_DLL_NOT_FOUND`.
      `SourceArchitectureTests` hlídá, aby se `dotnet` varianta nevrátila.
   Ověřeno: CoreTests **116/116** (263 ms), QualityTests **43/43** (4 s),
-  `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 21,63 s`.
+  `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 21,63 s`. Striktní brána
+  `RELEASE_OK total=118,87 s`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK valid=1 invalid=2`, instalátor
+  `4FA03394…345A6` nasazen a přečten zpět (EXE i RuntimeHost `17.179.0.0`,
+  HKLM `17.179.0`).
 
 - **Dávka 136 (2. 12. 2026, vydáno jako 17.177.0):** opravena funkční chyba Debloateru –
   `EnrichDebloatLogosAsync` volala `SetIconPath` z thread-pool continuace po
