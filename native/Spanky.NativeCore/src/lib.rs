@@ -1529,7 +1529,7 @@ pub unsafe extern "C" fn spanky_authenticode_signer_utf8(
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D7E00
+    0x000D7F00
 }
 
 /// Reads a bounded log tail as LTL1 count/length records; `-1` means no verdict.
@@ -8896,6 +8896,52 @@ pub unsafe extern "C" fn spanky_clean_powershell_message_utf8(
     };
     match clixml::clean_powershell_message(&units) {
         Some(message) => write_text(&message, buffer, capacity),
+        None => -1,
+    }
+}
+
+// SAFETY: The caller provides a readable terminated UTF-16 input and writable output buffer.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn spanky_normalize_nvidia_version_utf8(
+    raw: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(raw, 4_095) else {
+        return -1;
+    };
+    match tool_output::normalize_nvidia_version(&units) {
+        Some(version) => write_text(&version, buffer, capacity),
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub(crate) extern "C" fn spanky_gpu_version_newer(
+    c0: i32,
+    c1: i32,
+    c2: i32,
+    c3: i32,
+    i0: i32,
+    i1: i32,
+    i2: i32,
+    i3: i32,
+) -> i32 {
+    i32::from((c0, c1, c2, c3) > (i0, i1, i2, i3))
+}
+
+// SAFETY: The caller provides a readable terminated UTF-16 input and writable output buffer.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn spanky_make_absolute_guru3d_utf8(
+    href: *const u16,
+    buffer: *mut u8,
+    capacity: usize,
+) -> isize {
+    let Some(units) = read_bounded_utf16_units(href, 4_095) else {
+        return -1;
+    };
+    match tool_output::make_absolute_guru3d(&units) {
+        Some(url) => write_text(&url, buffer, capacity),
         None => -1,
     }
 }

@@ -22,10 +22,16 @@ $props=Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
 $versionMatch=[regex]::Match($props,'<SpankyVersion>(\d+\.\d+\.\d+)</SpankyVersion>')
 if(-not $versionMatch.Success){throw 'Release preflight: source version missing from Directory.Build.props.'}
 $sourceVersion=$versionMatch.Groups[1].Value
-$progressPath=Join-Path $root 'WORK_PROGRESS.md'
-$progressFirst=Get-Content -LiteralPath $progressPath -TotalCount 1
-if(-not $progressFirst -or $progressFirst -notmatch ('^##\s+'+[regex]::Escape($sourceVersion)+'\b')){
-  throw "Release preflight: WORK_PROGRESS.md must begin with current version $sourceVersion (got '$progressFirst')."
+$progressPath=Join-Path $root 'STATE.md'
+$progressText=[IO.File]::ReadAllText($progressPath)
+$progressSections=[regex]::Matches($progressText,'(?m)^## WORK_PROGRESS\r?$')
+if($progressSections.Count -ne 1 -or $progressText.Substring($progressSections[0].Index) -notmatch ('\A## WORK_PROGRESS\r?\n(?:[ \t]*\r?\n)*### '+[regex]::Escape($sourceVersion)+'(?:[ \t]+|\r?$)')){
+  throw "Release preflight: STATE.md WORK_PROGRESS must start with current version $sourceVersion."
+}
+$changelogText=[IO.File]::ReadAllText((Join-Path $root 'CHANGELOG.md'))
+$changelogVersion=[regex]::Match($changelogText,'(?m)^## (\d+\.\d+\.\d+)(?:[ \t]|\r?$)')
+if(-not $changelogVersion.Success -or $changelogVersion.Groups[1].Value -cne $sourceVersion){
+  throw "Release preflight: newest CHANGELOG.md version must be $sourceVersion."
 }
 Write-Host "RELEASE_PROGRESS_VERSION_PREFLIGHT_OK version=$sourceVersion"
 # A sub-second source-only guard prevents future build workflow regressions:
@@ -673,7 +679,7 @@ $appFiles+=$coreReleaseSources | Select-Object -ExpandProperty FullName
 $appFiles+=Join-Path $root 'NuGet.Config'
 $appFiles+=@(Get-ChildItem (Join-Path $root 'native\Spanky.RuntimeHost\assets\pawnio\modules') -Filter '*.bin' | Select-Object -ExpandProperty FullName)
 $appFiles+=Join-Path $root 'CHANGELOG.md'
-$appFiles+=Join-Path $root 'WORK_PROGRESS.md'
+$appFiles+=Join-Path $root 'STATE.md'
 $appFiles+=$versionProps
 $appHash=Get-InputHash $appFiles
 $appState=Join-Path $cache 'app-source.sha256'
@@ -1488,7 +1494,8 @@ if($propsText.Contains($needle)){
 }
 $checkpointScript=Join-Path $root 'update-build-checkpoint.ps1'
 if(Test-Path $checkpointScript){
-  & $checkpointScript -Kind 'release' -Version $releaseVersion -Outcome 'OK' -Evidence $desktopSetup | Out-Host
+  $verifiedEvidence=if($SkipRuntimeTest){''}else{$verifiedCompactHash}
+  & $checkpointScript -Kind 'release' -Version $releaseVersion -Outcome 'OK' -Evidence $desktopSetup -VerifiedSha256 $verifiedEvidence | Out-Host
 }
 # Tiny post-success timing recorder. It never skips/weakens ANY release smoke,
 # cannot block delivery and keeps a rolling baseline to identify slow phases.

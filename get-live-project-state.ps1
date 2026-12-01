@@ -67,12 +67,13 @@ $releaseFileValid = $checkpointIsRelease -and $setups.Count -eq 1 -and
     $setups[0].Name -eq $expectedFileName -and
     $setups[0].FullName -eq $releasePath -and (Test-Path -LiteralPath $releasePath)
 $actualHash = if ($releaseFileValid) { (Get-FileHash -LiteralPath $releasePath -Algorithm SHA256).Hash } else { $null }
-$resumePath = Join-Path $root 'RESUME.md'
-$expectedHash = if (Test-Path $resumePath) {
-    [regex]::Match([IO.File]::ReadAllText($resumePath), '"sha256"\s*:\s*"([0-9a-fA-F]{64})"').Groups[1].Value
-} else { '' }
-$hashMatches = $releaseFileValid -and $expectedHash.Length -eq 64 -and
-    $actualHash -eq $expectedHash
+$proof = if ($checkpointIsRelease) { $releaseCheckpoint.verifiedRelease } else { $null }
+$expectedHash = if ($proof) { [string]$proof.sha256 } else { '' }
+$proofValid = $proof -and [string]$proof.version -ceq $releaseVersion -and
+    -not [string]::IsNullOrWhiteSpace([string]$proof.path) -and
+    [string]::Equals([string]$proof.path, $releasePath, [StringComparison]::OrdinalIgnoreCase) -and
+    $expectedHash -match '^[0-9a-fA-F]{64}$'
+$hashMatches = $releaseFileValid -and $proofValid -and $actualHash -eq $expectedHash
 
 $installedPath = 'C:\Program Files\Spankyho Optimizer\SpankyhoOptimizer.exe'
 $installedVersion = if (Test-Path -LiteralPath $installedPath) {

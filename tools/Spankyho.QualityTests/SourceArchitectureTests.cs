@@ -97,7 +97,7 @@ public sealed class SourceArchitectureTests
         get
         {
             DirectoryInfo? d = new(AppContext.BaseDirectory);
-            while (d is not null && !File.Exists(Path.Combine(d.FullName, "PROJECT_STATE.md")))
+            while (d is not null && !File.Exists(Path.Combine(d.FullName, "Directory.Build.props")))
                 d = d.Parent;
             return d?.FullName ?? throw new InvalidOperationException("Project root not found.");
         }
@@ -127,8 +127,15 @@ public sealed class SourceArchitectureTests
     {
         var props = System.Xml.Linq.XDocument.Load(Path.Combine(ProjectRoot, "Directory.Build.props"));
         string version = props.Descendants("SpankyVersion").Single().Value;
-        string first = File.ReadLines(Path.Combine(ProjectRoot, "WORK_PROGRESS.md")).First();
-        Assert.StartsWith("## " + version + " ", first, StringComparison.Ordinal);
+        string state = File.ReadAllText(Path.Combine(ProjectRoot, "STATE.md"));
+        MatchCollection sections = Regex.Matches(state, @"(?m)^## WORK_PROGRESS\r?$");
+        Assert.Single(sections);
+        string progress = state[sections[0].Index..];
+        Assert.Matches(@"\A## WORK_PROGRESS\r?\n(?:[ \t]*\r?\n)*### " + Regex.Escape(version) + @"(?:[ \t]+|\r?$)", progress);
+        string changelog = File.ReadAllText(Path.Combine(ProjectRoot, "CHANGELOG.md"));
+        Match latest = Regex.Match(changelog, @"(?m)^## (\d+\.\d+\.\d+)(?:[ \t]|\r?$)");
+        Assert.True(latest.Success, "Changelog has no version heading.");
+        Assert.Equal(version, latest.Groups[1].Value);
     }
 
     [Fact]

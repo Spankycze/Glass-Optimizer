@@ -43,6 +43,46 @@
 - **Ověření:** Release build `Počet chyb: 0` (Core 26, appka 19 existujících
   upozornění), CoreTests `116/116`, QualityTests `43/43` a `git
   diff --ignore-cr-at-eol --numstat` ukazuje čistě deleční zásah `0 292` / `0 1`.
+- **Textová pravidla GPU center native-first:** `GpuDriverService` už tři pravidla
+  nepočítá v managed kódu. Normalizace `DriverVersion` z WMI na zobrazovanou verzi
+  (`NormalizeVersion`), doplnění základu u odkazu z fóra (`MakeAbsoluteGuru3d`) a
+  pořadí dvou rozparsovaných verzí (`IsNewer`) přešly do Rustu jako exporty
+  `spanky_normalize_nvidia_version_utf8`, `spanky_make_absolute_guru3d_utf8` a
+  `spanky_gpu_version_newer` (`tool_output.rs`). Crate je `13.90.0`, nové ABI
+  `spanky_native_version() = 0x000D7F00` a vlastní brána `GpuCodecAbi`; kanonická
+  DLL `src\SpankyhoOptimizer\Native` má SHA256
+  `D85D250F2AA47EFA0EC03C03C331943442ED1E987CB8CF28AAF73B7370096FD8` a
+  `1 056 256 B` (předtím `64F0E42D…` / `1 053 696 B`). Managed pravidla zůstávají
+  jako fallback a starší core se jich ani nedotkne, protože brána nepustí nic pod
+  `0x000D7F00`; chybějící entry point navíc nechává verdikt managed, na rozdíl od
+  předchozího zachycení, které vypnulo celý native core.
+- **Parita a měření GPU kodeků:** sonda `devtools/probe-gpu-version-native.ps1`
+  končí `GPU_VERSION_PARITY_OK` s `1375` srovnáními a `0` rozdíly; každá jednotka
+  UTF-16 prošla každou pozicí, kde pravidlo rozhoduje, a `523 394` odmítnutí je
+  pouze abstience (jednotka mimo ASCII, text delší než `4095` unitů, méně než
+  pět ciferných znaků, vložený NUL). Za stejného běhu: normalizace `1,63 → 0,36 µs`
+  na tvar (= `4,49×`), absolutizace odkazu `0,36 → 0,41 µs` (= `0,89×`) a pořadí
+  verzí `0,02 → 0,03 µs` (= `0,46×`). Prokázané je zrychlení jen u normalizace;
+  zbývající dva exporty jsou přenos pravidla do jádra, ne úspora času.
+- **Rozdělení `RustNativeCore.cs`:** jeden soubor se `8202` řádků rozpadl na čtyři
+  partialy (`RustNativeCore.cs` `2736`, `.Probes.cs` `2768`, `.Registry.cs`
+  `1360`, `.Signing.cs` `1434`) bez změny chování. Mechanické srovnání multisetů
+  řádků s HEAD ukazuje `0` ztracených řádků; všech `30` nových řádků patří
+  zapojení GPU kodeků a třem navíc uzavírajícím závorkám partialů.
+- **Sloučené stavové dokumenty:** devět souborů (`NEXT_CHAT_HANDOFF.md`,
+  `WORK_PROGRESS.md`, `CURRENT_STATE.md`, `RESUME.md`, `PROJECT_STATE.md`,
+  `PROJECT_WIKI.md`, `PERFORMANCE_BASELINE.md`, `SESSION_HANDOFF.md`,
+  `SESSION_HISTORY.md`) nahradil jediný `STATE.md` se stejnými oddíly. Preflight
+  `build-release.ps1` nyní kontroluje verzi v `STATE.md` a nejnovější hlavičku
+  `CHANGELOG.md`, `get-live-project-state.ps1` čte ověření SHA256 z release
+  checkpointu místo `RESUME.md`, a kotva `SourceArchitectureTests` místo
+  `PROJECT_STATE.md` hledá kořen podle `Directory.Build.props`.
+- **Ověření po této dávce:** Core i appka Release `Počet chyb: 0`, CoreTests
+  `116/116`, QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK
+  unreviewed=0 reviewedRetirements=521 added=133` exit `0` (nové členy jsou
+  `internal`, veřejný povrch se nemění), Rust `cargo test --release` `175/175`,
+  `cargo fmt --check` a `cargo clippy --release` bez hlášení. UI, nastavení Windows
+  ani instalace se neměnily; aplikace se nespouštěla.
 
 ## 17.172.0
 

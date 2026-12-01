@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory=$true)][string]$Kind,
   [string]$Version='',
   [string]$Outcome='OK',
-  [string]$Evidence=''
+  [string]$Evidence='',
+  [string]$VerifiedSha256=''
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -53,6 +54,14 @@ $checkpoint=[ordered]@{
   taskStatus=$taskStatus
   taskTitle=$taskTitle
   evidence=$Evidence
+}
+if($Kind -eq 'release' -and $Outcome -eq 'OK' -and $VerifiedSha256){
+  if($builtVersion -notmatch '^\d+\.\d+\.\d+$' -or [string]::IsNullOrWhiteSpace($Evidence) -or
+     $VerifiedSha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not(Test-Path -LiteralPath $Evidence -PathType Leaf) -or
+     (Get-FileHash -LiteralPath $Evidence -Algorithm SHA256).Hash -ne $VerifiedSha256){
+    throw 'Invalid verified release checkpoint evidence.'
+  }
+  $checkpoint.verifiedRelease=[ordered]@{version=$builtVersion;path=$Evidence;sha256=$VerifiedSha256.ToUpperInvariant()}
 }
 $checkpointPath=Join-Path $ai 'BUILD_CHECKPOINT.json'
 # A successful quick/Debug build is NOT a new release. Keep the most recent

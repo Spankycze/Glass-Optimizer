@@ -201,6 +201,7 @@ public static partial class GpuDriverService
     public static string NormalizeVersion(string vendor, string raw)
     {
         if (!vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase)) return raw;
+        if (RustNativeCore.TryNormalizeNvidiaVersion(raw, out string nativeVersion)) return nativeVersion;
         string digits = new string(raw.Where(char.IsDigit).ToArray());
         if (digits.Length < 5) return raw;
         string tail = digits[^5..];
@@ -246,13 +247,15 @@ public static partial class GpuDriverService
 
     private static string MakeAbsoluteGuru3d(string href)
     {
+        if (RustNativeCore.TryMakeAbsoluteGuru3d(href, out string nativeUrl)) return nativeUrl;
         if (href.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return href;
         return "https://forums.guru3d.com" + (href.StartsWith('/') ? href : "/" + href);
     }
 
     public static bool IsNewer(string candidate, string installed)
     {
-        if (Version.TryParse(candidate, out var c) && Version.TryParse(installed, out var i)) return c > i;
+        if (Version.TryParse(candidate, out var c) && Version.TryParse(installed, out var i))
+            return RustNativeCore.TryCompareGpuVersions(c, i, out bool newer) ? newer : c > i;
         return !string.Equals(candidate, installed, StringComparison.OrdinalIgnoreCase);
     }
     public static bool IsExostenzaCompatible(GpuDriverInfo? gpu)

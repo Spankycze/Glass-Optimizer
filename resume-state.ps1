@@ -29,6 +29,7 @@ if($oldTask -ne $state.currentTask){
 $props=Join-Path $Root 'Directory.Build.props'
 if(Test-Path $props){$m=[regex]::Match([IO.File]::ReadAllText($props),'<SpankyVersion>([^<]+)</SpankyVersion>');if($m.Success){$state.sourceVersion=$m.Groups[1].Value}}
 $state.warnings=@()
+$state.latestRelease=$null
 $core=Join-Path 'C:\Program Files\Spankyho Optimizer' 'SpankyhoOptimizer.Core.dll'
 # Never carry a previous installed version forward if the actual binary disappears.
 $state.installedVersion='unknown'
@@ -73,10 +74,13 @@ if($releaseCheckpoint){
   if($state.latestRelease){[Version]::TryParse([string]$state.latestRelease.version,[ref]$knownVersion)|Out-Null}
   if(!$knownVersion -or $checkpointVersion -gt $knownVersion){
    $installer=[string]$releaseCheckpoint.evidence
-   if($installer -and (Test-Path $installer)){
-    $hash=(Get-FileHash $installer -Algorithm SHA256).Hash
-    $state.latestRelease=[ordered]@{version=$checkpointVersion.ToString();releaseReport=$null;deploymentReport=$null;installer=$installer;sha256=$hash;payloadVerified=$true;installedVersion=$null;validationReport=$null;releaseLog=$null;source='successful-build-checkpoint-history'}
-   }
+   $proof=$releaseCheckpoint.verifiedRelease
+   if($proof -and [string]$proof.version -ceq [string]$releaseCheckpoint.builtVersion -and
+      $installer -and [string]::Equals([string]$proof.path,$installer,[StringComparison]::OrdinalIgnoreCase) -and
+      [string]$proof.sha256 -match '^[0-9a-fA-F]{64}$' -and (Test-Path -LiteralPath $installer -PathType Leaf) -and
+      (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -eq [string]$proof.sha256){
+    $state.latestRelease=[ordered]@{version=$checkpointVersion.ToString();releaseReport=$null;deploymentReport=$null;installer=$installer;sha256=[string]$proof.sha256;payloadVerified=$true;installedVersion=$null;validationReport=$null;releaseLog=$null;source='verified-release-checkpoint'}
+   } else { $state.warnings+='Release checkpoint has no matching independent SHA256 evidence.' }
   }
  }
 }

@@ -598,6 +598,41 @@ fn is_file_identifier(unit: u16) -> bool {
     is_ascii_alphanumeric(unit) || matches!(unit, UNDERSCORE | HYPHEN)
 }
 
+pub(crate) fn make_absolute_guru3d(units: &[u16]) -> Option<String> {
+    if units.iter().any(|&unit| unit > 0x7f) {
+        return None;
+    }
+    let href = String::from_utf16(units).ok()?;
+    if href
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http"))
+    {
+        return Some(href);
+    }
+    Some(format!(
+        "https://forums.guru3d.com{}{}",
+        if href.starts_with('/') { "" } else { "/" },
+        href
+    ))
+}
+
+pub(crate) fn normalize_nvidia_version(units: &[u16]) -> Option<String> {
+    if units.iter().any(|&unit| unit > 0x7f) {
+        return None;
+    }
+    let digits: Vec<u8> = units
+        .iter()
+        .copied()
+        .filter(|&unit| is_ascii_digit(unit))
+        .map(|unit| unit as u8)
+        .collect();
+    let tail = digits.get(digits.len().checked_sub(5)?..)?;
+    Some(format!(
+        "{}{}{}.{}{}",
+        tail[0] as char, tail[1] as char, tail[2] as char, tail[3] as char, tail[4] as char
+    ))
+}
+
 /// `Regex.Replace(source, @"[^A-Za-z0-9_-]+", "_")`, the cache-name sanitiser.
 ///
 /// The class is ASCII on both sides and every run collapses to one underscore,
@@ -945,6 +980,83 @@ mod tests {
 
     #[test]
     fn every_run_outside_the_cache_name_class_collapses_to_one_underscore() {
+        assert_eq!(
+            crate::spanky_gpu_version_newer(1, 2, 0, -1, 1, 2, -1, -1),
+            1
+        );
+        assert_eq!(
+            crate::spanky_gpu_version_newer(1, 2, -1, -1, 1, 2, 0, -1),
+            0
+        );
+        assert_eq!(crate::spanky_gpu_version_newer(1, 2, 3, 4, 1, 2, 3, 4), 0);
+        let version: Vec<u16> = "31.0.15.5123 ".encode_utf16().collect();
+        let href: Vec<u16> = "/post-1 ".encode_utf16().collect();
+        let non_ascii: Vec<u16> = "ž ".encode_utf16().collect();
+        let mut buffer = [0u8; 64];
+        // SAFETY: Inputs are terminated and buffer remains writable and unaliased.
+        unsafe {
+            assert_eq!(
+                crate::spanky_normalize_nvidia_version_utf8(
+                    version.as_ptr(),
+                    std::ptr::null_mut(),
+                    0
+                ),
+                -7
+            );
+            assert_eq!(
+                crate::spanky_normalize_nvidia_version_utf8(
+                    version.as_ptr(),
+                    buffer.as_mut_ptr(),
+                    buffer.len()
+                ),
+                6
+            );
+            assert_eq!(&buffer[..7], b"551.23 ");
+            assert_eq!(
+                crate::spanky_make_absolute_guru3d_utf8(
+                    href.as_ptr(),
+                    buffer.as_mut_ptr(),
+                    buffer.len()
+                ),
+                32
+            );
+            assert_eq!(&buffer[..33], b"https://forums.guru3d.com/post-1 ");
+            assert_eq!(
+                crate::spanky_make_absolute_guru3d_utf8(
+                    non_ascii.as_ptr(),
+                    buffer.as_mut_ptr(),
+                    buffer.len()
+                ),
+                -1
+            );
+            assert_eq!(
+                crate::spanky_make_absolute_guru3d_utf8(
+                    std::ptr::null(),
+                    buffer.as_mut_ptr(),
+                    buffer.len()
+                ),
+                -1
+            );
+        }
+        assert_eq!(
+            make_absolute_guru3d(&units("/post-1")).as_deref(),
+            Some("https://forums.guru3d.com/post-1")
+        );
+        assert_eq!(
+            make_absolute_guru3d(&units("post-1")).as_deref(),
+            Some("https://forums.guru3d.com/post-1")
+        );
+        assert_eq!(
+            make_absolute_guru3d(&units("HTTP://host")).as_deref(),
+            Some("HTTP://host")
+        );
+        assert_eq!(make_absolute_guru3d(&units("ž")), None);
+        assert_eq!(
+            normalize_nvidia_version(&units("31.0.15.5123")).as_deref(),
+            Some("551.23")
+        );
+        assert_eq!(normalize_nvidia_version(&units("1234")), None);
+        assert_eq!(normalize_nvidia_version(&units("1234٣")), None);
         assert_eq!(sanitize_release_source(&units("winget")), "winget");
         assert_eq!(sanitize_release_source(&units("ms store")), "ms_store");
         assert_eq!(sanitize_release_source(&units("  !!  ")), "_");
