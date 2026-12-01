@@ -37,7 +37,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   **nula** `SUBHOST_ADD_REJECTED` (jako celkem jich je 9, poslední
   19:45:52 = před sweepem) a **nula** `[ERR]` v `navigation.log` ⇒ oprava
   z dávek 132/133 drží i pod 105 ms překrýváním, nyní i na instalované
-  verzi a s plným UIA podstromem.
+  verzi a s plným UIA podstromem. Stejný výsledek drží i ve dvojnásobném
+  rozsahu: 24 cyklů = **480/480 akcí**, `lostSections={}`, WS 182,34 →
+  381,21 MiB, handle 1 748, CPU 60 625 ms = 126,3 ms na navigaci,
+  **0 nových `SUBHOST_ADD_REJECTED`**.
 - Nástroj `multi-section-benchmark.ps1` teď tvrdě odmítne spuštění z
   ne-elevovaného pwsh (chybová hláška pojmenovává UIPI) a „slepý"
   diagnostický text už nešle na XAML providera – dříve vedl k přesně tomuto
@@ -745,13 +748,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### Otevřeno
 
-- **Skrytý vlastník elementu u `UIElementCollection.Add` nemá jméno:**
-  `AddElementToSubHost` uvolní čtyři známé vlastníky a přesto `0x800F1000`
-  dvakrát z 480 akcí nastane. Pád to už nezpůsobí, ale uložení karty se
-  přesune do další návštěvy sekce. Chtěli to dotáhnout, najdi, která
-  collection `Append` odmítá (C# nemá co zkontrolovat mimo
-  `Parent`/`_detachedNavigationOwners`/`ContentStack`), a neopakuj dokud
-  nebude další důkaz.
+- **Skrytý vlastník elementu u `UIElementCollection.Add` nemá jméno – ale na
+  instalované 17.175.0 se neobjevil.** Dvě stará odmítnutí ze 480 akcí padla do
+  buildu 17.174.0, který ještě netiskl identitu (`queuedHolder` přidal až
+  `19a9755`); všech 9 záznamů proto končí hned za `hr=` a není to ořez řádku. Elevovaný 480akčný sweep @105 ms dal **0 nových
+  odmítnutí** (`rejections_before=rejections_after=9`). Instrumentace je
+  připravená, důkaz ne – další lov až příště, kdy se řádek s `host=`/
+  `element=`/`queuedHolder=` objeví.
 - **Debloater: `BitmapImage` se konstruuje mimo UI vlákno, ale místo není
   pojmenované.** `--debloat-cache-smoke` ani `Debloater` sweep (6 cyklů
   @500 ms + 12 s idle tail) žádný nový `Deferred logo enrichment` řádek
