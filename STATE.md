@@ -200,14 +200,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Lov dalšího read backendu je uzavřen měřením: `TcpGlobalStateService` má UI
   cestu native-first (`RustNativeCore.TryGetTcpGlobalState`, netsh jen fallback a
   produkce úplného snapshotu), `ProbeWingetHealthAsync` čte verzi aliasu přes
-  `TryGetVersionInfo`. Zbývající pomalé věci jsou externí nástroje (`winget list`
-  `freshMs` p90 11 374 ms), konstrukce WinUI vizuálů a launch + IPC
-  privilegovaného workeru (293–416 ms ze 727 ms pasu) – obojí zásah do
-  bezpečnostního modelu, jen na výslovný pokyn.
+  `TryGetVersionInfo` (žádný proces). Zbývající pomalé věci jsou konstrukce WinUI
+  vizuálů a launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) –
+  obojí zásah do bezpečnostního modelu, jen na výslovný pokyn.
+- **Položka „`winget list` `freshMs` p90 11 374 ms" byla MYLNÁ a je stažená.**
+  Jediná taková cesta byl Winget Software Updater, kompletně odstraněn v
+  `17.154.0` (služba, UI, CLI větve, install/upgrade helpery, native parser).
+  Řádky s `freshMs` pocházejí z `ProgramData\SpankyhoOptimizer\winget.log`,
+  který naposledy zapsal 26. 11. 2026, tedy před odstraněním. V aplikaci dnes
+  žádný `winget list` ani `winget upgrade` běh neexistuje.
 - Klidová CPU/RAM je uzavřena měřením (2. 12. 2026, instalovaná 17.176.0):
   0,57 % jádra v průměru, medián 0 %, WS 182,9 MiB po 20 min. Nekopírovat
-  starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou `winget`,
-  konstrukce WinUI vizuálů a launch + IPC workeru.
+  starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou konstrukce WinUI
+  vizuálů a launch + IPC workeru; `winget` mezi nimi nepatří (jen health check bez
+  procesu).
 - Dávka 130 je kód v pracovním stromě (Source `17.174.0`); release, instalaci,
   push, PR a merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
   `## WORK_PROGRESS` v `STATE.md` začala oddílem `### 17.174.0` a aby nejnovější
@@ -804,8 +810,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `git diff --ignore-cr-at-eol --numstat` = `0 N`; rozsah členu počítej po znacích
   a vynechej řetězce.
 - Další runtime změna jen po konkrétním důkazu. Největší naměřená zbývající
-  položka je launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) a
-  `winget` status (`freshMs` p90 11 374 ms) – obojí vyžaduje výslovný pokyn.
+  položka je launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) –
+  vyžaduje výslovný pokyn. Dřívější druhá položka, `winget` status, byla mylná:
+  jeho zdroj (Winget Software Updater) byl odstráněn v `17.154.0`.
 - Dávka 135 (dosud nevydaná): původní dvě „chyby v přístupnosti" se **ukázaly
   být měřickou chybou**. Reprodukoval jsem je na instalované i dev binárce, ale
   obě mizí, když runner sám běží elevovaně:
