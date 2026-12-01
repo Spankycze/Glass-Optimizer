@@ -4,27 +4,39 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 1. 12. 2026 po instalaci: Source `17.175.0`, VerifiedRelease
-  `17.174.0`, Installed `17.174.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese
-  uzavření fatální třídy `0xC000027B` (dávky 132 a 133).
+- Live gate 2. 12. 2026 po instalaci: Source `17.176.0`, VerifiedRelease
+  `17.175.0`, Installed `17.175.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
+  134 (index poslední hostitelské desky).
 - Ověřený desktop installer má SHA256
-  `8FB8CE5BEDE38F3361E0B9188D4EEB040B68B3177242BE258396B2E4C7246932`
-  (47,82 MB, `RELEASE_OK total=183,10 s`). Read-back: EXE `17.174.0.0`,
-  HKLM `DisplayVersion` `17.174.0`, `Spanky.NativeCore.dll`
-  `1 052 672 B` / `D230ABE2…` (beze změny oproti dávkám 127–129).
+  `8D43DCB0E211B17783B3144BB4D9B03DEF2086EABEB2C21BAFFC1A80EBBB8B5C`
+  (47,82 MB, `RELEASE_OK total=119,74 s`). Read-back: EXE `17.175.0.0`,
+  HKLM `DisplayVersion` `17.175.0`, `Spanky.NativeCore.dll`
+  `1 052 672 B` / `D230ABE2…` (beze změny, Rust se nedotkl).
+- 105 ms UI sweep se pro toto vydání neměřil: od 19:50 UIA vidí v okně jen
+  chrome i u dříve funkční instalované verze. Ověřeno in-process
+  `--release-ui-smoke` (exit 0, 0 odmítnutí) a 116/116 + 43/43.
+- Po bumpu `SpankyVersion` na `17.176.0` spadne
+  `QualityTests.Bundled_changelog_latest_heading_matches_release_version`
+  (čeká `17.176.0`, CHANGELOG vede `17.175.0`). To je očekávaný mezistav mezi
+  vydáními – blok se doplní až ke skutečné změně před další bránou, ne naslepo.
 - Větvi `publish/17.2.0-production`; po záznamovém commitu musí být pracovní strom
   čistý kromě nepodchycených adresářů `.agents/skills`, které se do repozitáře
   nedávají.
 
 ## Hotovo
 
-- **17.174.0 vydán striktní bránou a nainstalován:** `RELEASE_OK total=183,10 s`,
-  `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`, `RELEASE_MANIFEST_OK`,
-  `DESKTOP_COMPACT_SETUP_OK`, `SETUP_SHA256 8FB8CE5B…46932`,
-  `BUILD_CHECKPOINT_OK built=17.174.0 source=17.175.0`. `Compact
-  --silent-install` elevovaně vrátil exit `0`; read-back EXE `17.174.0.0`,
-  HKLM `17.174.0`, native DLL `1 052 672 B` / `D230ABE2…`.
+- **17.175.0 vydán striktní bránou a nainstalován:** `RELEASE_OK total=119,74 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`,
+  `SETUP_SHA256 8D43DCB0…8B5C`, `RELEASE_FRESH_BINARY_GUARD_OK version=17.175.0`,
+  `BUILD_CHECKPOINT_OK built=17.175.0 source=17.176.0`. První pokus brána
+  zablokovala na `RELEASE_SOURCE_CHANGED_DURING_BUILD`, protože jsem během
+  buildu editoval `STATE.md` (je v hashované množině). `Compact
+  --silent-install` elevovaně vrátil exit `0`; read-back EXE `17.175.0.0`,
+  HKLM `17.175.0`, native DLL beze změny.
+- **Dávka 134 (`19a9755`):** `_cachedElementAttachHosts` uvolňuje i panel,
+  který ještě nebyl realizovaný ve vizuálním stromu; odmítnutí nyní loguje
+  `host=`, `element=`, `visualParent=`, `logicalParent=`, `queuedHolder=`.
 - **Dávka 133 (`67f77a4`):** ochrana přepsaná na obecné `TryAddToPanel` + `catch`
   i v `AttachCachedElement`; přepojeny `_gpuToolsCard`, `_networkDriverCard` a
   statický shell Defenderu.
@@ -200,7 +212,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.175.0 — rozpracované změny
+### 17.176.0 — rozpracované změny
+
+- **Dávka 134 (`19a9755`, 2. 12. 2026, vydáno jako 17.175.0):** ochrana z davky 133 nezabránila všem
+  odmítnutím – v navigation.log zůstaly dva záznamy `SUBHOST_ADD_REJECTED`
+  (`TryAddToPanel`, 19:45:47 a 19:45:52) i po čtyřech uvolňovacích větvích.
+  Příčina je dokumentovaná ve `MainWindow.StoragePageCache.cs:57-60`: panel,
+  který ještě nebyl změřen, neohlásí child přes `VisualTreeHelper` ani přes
+  `Parent`, takže šel uvolnit jen speciální rezervou pro statický shell. Nový
+  index `_cachedElementAttachHosts` si pamatuje poslední panel, do kterého šlo
+  `Add` úspěšně, a vyžádá z něj element jako první větev; záznam se maže při
+  úklidu odpojených hostitelů, při odmítnutí a pojistně nad 512 položkami, aby
+  index nedržel vyřazený strom. Řádek odmítnutí nyní tiskne `host=`, `element=`,
+  `visualParent=`, `logicalParent=` a `queuedHolder=`, takže příště stačí log.
+  Release build 0 chyb, CoreTests 116/116 (373 ms), QualityTests 43/43 (6 s),
+  `--release-ui-smoke` exit 0 bez jediné odmítnuté navigace. **UIA sweep se
+  zatím neměřil:** od 19:50 Desktop vidí v okně jen chrome (instalovaná
+  17.174.0 i build mají `buttons=0 texts=0`), takže 105 ms sweep musí až po
+  obnově přístupu ke XAML stromu.
 
 - **Dávka 133 (`67f77a4`, 1. 12. 2026, vydáno jako 17.174.0):** ochrana z dávky
   132 se přepsala na obecné `TryAddToPanel(Panel, UIElement)` a doplnila o
