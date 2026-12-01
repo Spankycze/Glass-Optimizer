@@ -238,15 +238,24 @@ public sealed partial class MainWindow
                 aiSmart.IsEnabled = false;
                 try
                 {
-                    await EnsureLianLiSupportedAsync(_windowLifetimeCts.Token).ConfigureAwait(false);
-                    FanProfile current = FanProfileService.Load();
-                    FanProfileService.Save(current with { AiSmartRuntimeEnabled = requested });
-                    FanProfile persisted = FanProfileService.Load();
-                    if (persisted.AiSmartRuntimeEnabled != requested)
-                        throw new InvalidOperationException($"AI Smart Runtime read-back nesouhlasí. Požadováno={requested}, skutečnost={persisted.AiSmartRuntimeEnabled}.");
+                    // Detection is USB enumeration and the profile change is durable
+                    // file IO, so both run off the UI thread. The await here has no
+                    // ConfigureAwait(false) on purpose: once the method yields without
+                    // the context, every later write below loses it too, and the toggle,
+                    // status line and dialog are DispatcherObjects. The AUTO 65 handler
+                    // beside this one dispatches for the same reason.
+                    await Task.Run(async () =>
+                    {
+                        await EnsureLianLiSupportedAsync(_windowLifetimeCts.Token).ConfigureAwait(false);
+                        FanProfile current = FanProfileService.Load();
+                        FanProfileService.Save(current with { AiSmartRuntimeEnabled = requested });
+                        FanProfile persisted = FanProfileService.Load();
+                        if (persisted.AiSmartRuntimeEnabled != requested)
+                            throw new InvalidOperationException($"AI Smart Runtime read-back nesouhlasí. Požadováno={requested}, skutečnost={persisted.AiSmartRuntimeEnabled}.");
 
-                    if (requested)
-                        FanProfileService.StartAgentIfNeeded();
+                        if (requested)
+                            FanProfileService.StartAgentIfNeeded();
+                    }, _windowLifetimeCts.Token);
 
                     if (actionGeneration == _navigationGeneration && _section == "lianli" && aiSmart.Parent != null)
                         SetFanStatus(
@@ -255,7 +264,6 @@ public sealed partial class MainWindow
                                 : "AI Smart Runtime vypnutý • klasická AUTO65/power pravidla zůstávají",
                             true);
                     LogService.Info("fan", $"AI_SMART_TOGGLE_OK requested={requested}");
-                    await Task.CompletedTask;
                 }
                 catch (Exception ex)
                 {

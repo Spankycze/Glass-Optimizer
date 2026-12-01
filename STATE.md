@@ -274,6 +274,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.178.0 — rozpracované změny
 
+- **Dávka 137 (2. 12. 2026, rozpracováno):** dva dotahy Debloateru a jeho okolí.
+  1. `MainWindow.LianLi.Part02.cs` – přepínač *AI Smart Runtime* psal do
+     `aiSmart.IsEnabled`, `SetFanStatus` a `ShowMessageAsync` po
+     `ConfigureAwait(false)` z thread-poolu, tedy mimo UI vlákno; USB detekce a
+     durabilní zápis profilu zůstávají v `Task.Run`, `await` nad ním už context
+     neshazuje. Na tomto stroji není měřitelné: ovladač `0CF2:A102` chybí
+     (525× „nebyl nalezen", nula řádků `AI_SMART`), povolení sekce je `enabled = present`.
+  2. `Services/WindowsActions.cs` – `CreateRestorePointAsync` už se nespokojí s
+     `ReturnValue == 0` z WMI `SystemRestore`; po přijaté žádosti ověří záznam
+     přes vydaný export `spanky_get_system_restore_records_utf8` (žádné nové ABI),
+     se značkami `RESTORE_CREATE_VERIFIED` / `_REJECTED` / `_UNCONFIRMED` /
+     `_UNVERIFIABLE`. Bez potvrzení vrací `false` a Debloater zůstane u stavu
+     „žádné aplikace nebyly odebrány".
+  Ověřeno: CoreTests **116/116** (245 ms), QualityTests **43/43** (4 s),
+  `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 19,46 s`.
+
 - **Dávka 136 (2. 12. 2026, vydáno jako 17.177.0):** opravena funkční chyba Debloateru –
   `EnrichDebloatLogosAsync` volala `SetIconPath` z thread-pool continuace po
   `ConfigureAwait(false)`, a protože `SetIconPath` hlásí `PropertyChanged` pro
@@ -827,13 +843,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   to je zahřívání cache stránek, které má TTL úklid v
   `MainWindow.Lifecycle.cs:136-156`. Lov pokračuje jen pokud se objeví řádek s
   `host=`/`element=`/`queuedHolder=`.
-- **Debloater: uzavřeno dávkou 136.** `BitmapImage` se konstruoval mimo UI
+- **Debloater – chyby uzavřeny, zbývají rozhodnutí zadavatele.** `BitmapImage`
+  se konstruoval mimo UI
   vlákno a `SetIconPath` na tom samém vláknu hlásil `PropertyChanged` pro
   `ItemsRepeater` vázané řádky; výjimku spolkl `catch { return false; }`, proto
   `applied=0` ve 148 pasech za sebou. Po přesunu na UI thread živý běh tiskne
   `2026-12-01 22:03:45.927 [T2] Deferred logo enrichment applied=72/80
   resolved=72`. Přidaná UI práce je < 1 ms z 876 ms celého kroku, tedy žádný
-  plýtvající krok zbývajících 700 ms netvoří.
+  plýtvající krok zbývajících 700 ms netvoří. Zbývajících 8 dlaždic z 80 nemá
+  logo na disku (`logos=73` u `count=81`), což není defekt.
+  Open rozhodnutí: (1) celou větev „odebrat všem uživatelům" a dialog V3
+  (`MainWindow.DebloatActions.cs:206-490`) vybere jen smoke test
+  (`smokeOnly: true`), tedy `allUsers` je z pohledu uživatele mrtý parametr –
+  buď se má nabízet, nebo odstranit; (2) po jednotlivých odebráních neexistuje
+  obnova, `OperationJournal` má záznamy bez konzumenta a jediná záchrana je bod
+  obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` je sirotek, comment
+  v `DebloatService.cs:67-69` ale vyloučení bere jako záměr; (4) pokrytí je jen Appx,
+  Win32 aplikace se seznam nedotkne.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má
   UI cestu native-first přes `RustNativeCore.TryGetTcpGlobalState` (netsh jen
   fallback a produkce úplného snapshotu), `ProbeWingetHealthAsync` už čte verzi

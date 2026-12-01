@@ -2,6 +2,32 @@
 
 ## 17.178.0
 
+- **Přepínač AI Smart Runtime trpěl přesně touž chybou jako loga Debloateru.**
+  `ApplyAiSmartAsync` volal `EnsureLianLiSupportedAsync(...).ConfigureAwait(false)`
+  a zůstal na thread-poolu, kde pak sahal na `DispatcherObjecty`: `aiSmart.IsEnabled`,
+  `SetFanStatus` ani `ShowMessageAsync` tam běžet nemohly. Detekce je USB enumerace
+  a zápis profilu durabilní IO, obě tedy zůstávají přes `Task.Run` mimo UI vlákno,
+  ale `await` nad ním už `ConfigureAwait(false)` nemá – ten by context shodil pro
+  zbytek metody. Stejný vzorec drží sousední handler AUTO 65.
+- **Brána bodu obnovení se rozhodovala z lži.** `CreateRestorePointAsync` vracel
+  úspěch jen podle `ReturnValue == 0` z metody `SystemRestore.CreateRestorePoint`
+  v `root\default`. Provider odpoví i v okamžiku, kdy žádný záznam nevznikl, a
+  Debloater na tom staví tvrdé „před odebráním musí existovat rollback". Nyní se po
+  přijaté žádosti ověřuje, že se záznam skutečně objeví ve výčtu, který už ostatně
+  čte i kontrola čerstvosti – přes vydaný export `spanky_get_system_restore_records_utf8`,
+  takže žádné nové ABI. Bez potvrzení do 8 s (16× 500 ms) vrací `false` a Debloater
+  oznámí „Bod obnovení nebyl vytvořen. Žádné aplikace nebyly odebrány." Když je
+  nativní výčet nedostupný (`null`), zůstává přijatý `ReturnValue` jediný důkaz a
+  místo blokování se zapíše `RESTORE_CREATE_UNVERIFIABLE`.
+- **Důkaz z tohoto stroje, elevovaně a jen pro čtení (1. 12. 2026):** výčet
+  `root\default SystemRestore` vrací právě dva záznamy – `Windows Update`
+  (`20261130014548`) a `Installed GG Coder` (`20261201100105`) – a žádný s popisem
+  „Spankyho Optimizer". Přes 2 543 záznamů v `operation-journal.jsonl` (obory
+  `tweak` a `ai`) a dvanáct volajících míst brány (osm `EnsureRecentRestorePointAsync`,
+  čtyři `CreateRestorePointAsync`, z toho tři hazí návratovou hodnotu) tedy není
+  doložitelný ani jeden bod obnovení, který by aplikace vytvořila. To samo o sobě
+  nedokazuje, že volání proběhla, ale přesně to `ReturnValue == 0` nedokáže rozlišit
+  – a to je ten defekt.
 - **Záznam předání:** `17.177.0` prošel striktní bránou (`RELEASE_OK total=170,13 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
   `SETUP_SHA256 037CECB4C7EBDBFA597A5DC910144D0FE9F6B38793261E24FAF5993392CDE79E`)

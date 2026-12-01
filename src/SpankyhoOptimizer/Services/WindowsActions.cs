@@ -73,15 +73,26 @@ public static partial class WindowsActions
         {
             return await Task.Run(delegate
             {
+                long createdMs;
+                uint returnValue;
                 ManagementScope managementScope = new ManagementScope("\\\\.\\root\\default");
                 managementScope.Connect();
-                using ManagementClass managementClass = new ManagementClass(managementScope, new ManagementPath("SystemRestore"), null);
-                using ManagementBaseObject managementBaseObject = managementClass.GetMethodParameters("CreateRestorePoint");
-                managementBaseObject["Description"] = description;
-                managementBaseObject["RestorePointType"] = 12u;
-                managementBaseObject["EventType"] = 100u;
-                using ManagementBaseObject managementBaseObject2 = managementClass.InvokeMethod("CreateRestorePoint", managementBaseObject, null);
-                return Convert.ToUInt32(managementBaseObject2?["ReturnValue"] ?? ((object)1u)) == 0;
+                using (ManagementClass managementClass = new ManagementClass(managementScope, new ManagementPath("SystemRestore"), null))
+                using (ManagementBaseObject managementBaseObject = managementClass.GetMethodParameters("CreateRestorePoint"))
+                {
+                    managementBaseObject["Description"] = description;
+                    managementBaseObject["RestorePointType"] = 12u;
+                    managementBaseObject["EventType"] = 100u;
+                    createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    using ManagementBaseObject managementResult = managementClass.InvokeMethod("CreateRestorePoint", managementBaseObject, null);
+                    returnValue = Convert.ToUInt32(managementResult?["ReturnValue"] ?? ((object)1u));
+                }
+                if (returnValue != 0)
+                {
+                    LogService.Info("restore", $"RESTORE_CREATE_REJECTED ret={returnValue}");
+                    return false;
+                }
+                return ConfirmRestorePointRecord(description, createdMs);
             });
         }
         catch (Exception ex)
@@ -89,6 +100,39 @@ public static partial class WindowsActions
             LogService.Error("Create restore point", ex);
             return false;
         }
+    }
+
+    // The SystemRestore provider answers before the record is committed, so a zero
+    // ReturnValue alone proves nothing. Callers use this as a hard gate in front of
+    // irreversible work, so the record has to be visible in the same enumeration
+    // that the freshness check reads. When that enumeration is unavailable there is
+    // nothing to compare against and the accepted ReturnValue is all we have.
+    private static bool ConfirmRestorePointRecord(string description, long requestedMs)
+    {
+        long bound = requestedMs - 5_000L;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            IReadOnlyList<(string Description, long CreationUnixMs)>? records =
+                RustNativeCore.TryGetSystemRestoreRecords();
+            if (records is null)
+            {
+                LogService.Info("restore", "RESTORE_CREATE_UNVERIFIABLE native=missing");
+                return true;
+            }
+            foreach ((string stored, long createdMs) in records)
+            {
+                if (createdMs < bound) continue;
+                if (stored.Equals(description, StringComparison.OrdinalIgnoreCase) ||
+                    stored.StartsWith("Spankyho Optimizer", StringComparison.OrdinalIgnoreCase))
+                {
+                    LogService.Info("restore", $"RESTORE_CREATE_VERIFIED attempt={attempt} ageMs={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - createdMs}");
+                    return true;
+                }
+            }
+            Thread.Sleep(500);
+        }
+        LogService.Info("restore", $"RESTORE_CREATE_UNCONFIRMED ret=0 rows={RustNativeCore.TryGetSystemRestoreRecords()?.Count}");
+        return false;
     }
 
     public static async Task RunIdleMaintenanceAsync(CancellationToken token = default(CancellationToken))
