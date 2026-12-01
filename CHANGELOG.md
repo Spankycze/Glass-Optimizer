@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.178.0
+
+- **Záznam předání:** `17.177.0` prošel striktní bránou (`RELEASE_OK total=170,13 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
+  `SETUP_SHA256 037CECB4C7EBDBFA597A5DC910144D0FE9F6B38793261E24FAF5993392CDE79E`)
+  a byl elevovaně nainstalován. Read-back: `SpankyhoOptimizer.exe` `17.177.0.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.177.0.0`, HKLM `DisplayVersion` `17.177.0`,
+  `Spanky.NativeCore.dll` `2A20CCAB…CB389E2` / `1 317 376 B` beze změny – dávka 136
+  mění pouze C#. Brána pouze varovala u dob buildu
+  (`runtime-host-publish` 47,6 s, `app-publish` 73,5 s nad mediánem), ne u výsledku.
+
 ## 17.177.0
 
 - **Opraveno: loga aplikací v seznamu Debloateru se nikdy nezobrazila.**
@@ -10,7 +21,7 @@
   Produkční log to skrývalo: 148 z 148 passů hlásilo
   `Deferred logo enrichment applied=0/80 resolved=72` a každá dlaždice zůstala
   na generické zástupné ikoně šablony.
-- **Oprava měřeno na dev buildu 17.177.0:** aplikace ikon jde nyní přes
+- **Oprava ověřena na dev buildu 17.177.0:** vložení ikon jde nyní přes
   dispatcher, výsledek je `2026-12-01 22:03:45.927 [T2] Deferred logo enrichment
   applied=72/80 resolved=72`. Celý pass zůstává ve stejné milisekundě jako
   hydratace detailu (`22:03:45.913`), tedy přidaná práce UI vlákna je pod

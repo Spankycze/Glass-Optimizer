@@ -4,16 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.177.0`, VerifiedRelease
-  `17.176.0`, Installed `17.176.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.178.0`, VerifiedRelease
+  `17.177.0`, Installed `17.177.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  135 (funkční `catch_unwind` ochrana nativního kódu + úspora alokací v SetupAPI
-  výčtu).
+  136 (ikony aplikací v Debloateru se konečně používají – obohacení běží na UI
+  vláknu).
 - Ověřený desktop installer má SHA256
-  `5AA6EDAF781B277D135BF735BBD8BCE14BD58C6AD4F8857D041261F294DABBB4`
-  (47,88 MB, `RELEASE_OK total=197,09 s`). Read-back: EXE `17.176.0.0`,
-  HKLM `DisplayVersion` `17.176.0`, `Spanky.NativeCore.dll`
-  `1 317 376 B` / `2A20CCAB…CB389E2` (stejný hash jako zdrojový build).
+  `037CECB4C7EBDBFA597A5DC910144D0FE9F6B38793261E24FAF5993392CDE79E`
+  (47,89 MB, `RELEASE_OK total=170,13 s`). Read-back: EXE `17.177.0.0`,
+  RuntimeHost `17.177.0.0`, HKLM `DisplayVersion` `17.177.0`,
+  `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2` (beze změny –
+  dávka 136 je čistě C#). Brána hlásí `RELEASE_PERF_HISTORY_OK`, dvě varování
+  jsou jen doba buildu (`runtime-host-publish` 47,6 s, `app-publish` 73,5 s).
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -57,6 +59,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedávají.
 
 ## Hotovo
+
+- **17.177.0 vydán striktní bránou a nainstalován (dávka 136):**
+  `RELEASE_OK total=170,13 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
+  `SETUP_SHA256 037CECB4…E79E`, `RELEASE_PERF_HISTORY_OK version=17.177.0
+  records=12`. `Compact --silent-install` elevovaně dokončen; read-back EXE
+  `17.177.0.0`, RuntimeHost `17.177.0.0`, HKLM `17.177.0`,
+  `Spanky.NativeCore.dll` `2A20CCAB…CB389E2` beze změny. Instalované místo je
+  `C:\Program Files\Spankyho Optimizer` (s mezerou) a DLL leží v kořeni, ne v
+  adresáři `Native`.
 
 - **17.175.0 vydán striktní bránou a nainstalován:** `RELEASE_OK total=119,74 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`,
@@ -214,10 +225,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou konstrukce WinUI
   vizuálů a launch + IPC workeru; `winget` mezi nimi nepatří (jen health check bez
   procesu).
-- Dávka 130 je kód v pracovním stromě (Source `17.174.0`); release, instalaci,
-  push, PR a merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
-  `## WORK_PROGRESS` v `STATE.md` začala oddílem `### 17.174.0` a aby nejnovější
-  hlavička `CHANGELOG.md` byla `17.174.0`; obojí platí od záznamového commitu.
+- Dávka 136 je vydaná i nainstalovaná (`17.177.0`); push, PR a merge nedělej bez
+  výslovného pokynu. Instalace ověřeného release je trvalý souhlas uživatele z
+  25. 10. 2026. Preflight teď chce, aby hlavička `## WORK_PROGRESS` začala oddílem
+  `### 17.178.0` a aby nejnovější hlavička `CHANGELOG.md` byla `17.178.0` – to
+  vznikne až s další prací, dosavadní `## 17.177.0` zůstává záznamem vydání.
 - Uživatel 1. 12. 2026 zrušil zákaz spouštět instalovaný Optimizer: živé UI se
   měří existujícími nástroji (`--release-ui-smoke`,
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`) a aplikace se po
@@ -254,9 +266,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.177.0 — rozpracované změny
+### 17.178.0 — rozpracované změny
 
-- **Dávka 136 (2. 12. 2026, dosud bez vydání):** opravena funkční chyba Debloateru –
+- **Dávka 136 (2. 12. 2026, vydáno jako 17.177.0):** opravena funkční chyba Debloateru –
   `EnrichDebloatLogosAsync` volala `SetIconPath` z thread-pool continuace po
   `ConfigureAwait(false)`, a protože `SetIconPath` hlásí `PropertyChanged` pro
   `ItemsRepeater` vázané řádky, každé zavolání hodilo výjimku, kterou spolkl
@@ -272,7 +284,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedostal ke konstrukci `BitmapImage` – dorostl tam, selhalo až upozornění;
   (b) položka `winget list` `freshMs` p90 11 374 ms patří odstraněnému Winget
   Software Updateru z `17.154.0`, čísla byla z logu naposledy psaného 26. 11. 2026.
-  CoreTests 116/116, QualityTests 43/43 a striktní brána dosud neběžely.
+  Ověřeno: CoreTests **116/116** (340 ms), QualityTests **43/43** (4 s), striktní
+  brána `RELEASE_OK total=170,13 s`, instalátor nasazen.
 
 - **Dávka 135 (Rust, 2. 12. 2026, vydáno jako 17.176.0):** release profil NativeCore běžel s
   `panic = "abort"`, takže všech 113 `catch_unwind` guardů nemohlo nic zachytit a
