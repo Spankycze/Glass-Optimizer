@@ -1,3 +1,9 @@
 {
-  "mcpServers": {}
+  "mcpServers": {
+    "caveman": {
+      "type": "stdio",
+      "command": "C:\\Users\\spnka\\.caveman\\bin\\caveman-mcp.exe",
+      "args": []
+    }
+  }
 }
