@@ -7,7 +7,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Live gate 1. 12. 2026 po instalaci: Source `17.174.0`, VerifiedRelease
   `17.173.0`, Installed `17.173.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`,
-  `SourceHasUnreleasedChanges=true` (Source obsahuje jen dokumenty a záznamy).
+  `SourceHasUnreleasedChanges=true` (dávka 130: oprava připojení storage
+  stránky a tři rozšlé UI měřicí nástroje).
 - Ověřený desktop installer má SHA256
   `2513EBA6F0019761B4870CC30E2EE96DBCC5C7EC753F284B45EF91DDF2DE62D3`
   (47,82 MB, `RELEASE_OK total=195,44 s`).
@@ -134,10 +135,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `freshMs` p90 11 374 ms), konstrukce WinUI vizuálů a launch + IPC
   privilegovaného workeru (293–416 ms ze 727 ms pasu) – obojí zásah do
   bezpečnostního modelu, jen na výslovný pokyn.
-- Source `17.174.0` je zatím bez kódových změn; release, instalaci, push, PR a
-  merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
+- Dávka 130 je kód v pracovním stromě (Source `17.174.0`); release, instalaci,
+  push, PR a merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
   `## WORK_PROGRESS` v `STATE.md` začala oddílem `### 17.174.0` a aby nejnovější
   hlavička `CHANGELOG.md` byla `17.174.0`; obojí platí od záznamového commitu.
+- Uživatel 1. 12. 2026 zrušil zákaz spouštět instalovaný Optimizer: živé UI se
+  měří existujícími nástroji (`--release-ui-smoke`,
+  `tools/NavigationMemoryBench/multi-section-benchmark.ps1`) a aplikace se po
+  měření zavře. Pravidlo „žádné nové diagnostiky v UI“ zůstává v platnosti.
+- Otevřené v nástroji: plný 12sekční UIA sweep občas ztratí tlačítko postranní
+  nabídky (`Sidebar button lost: Nastavení`), což je virtualizace sidebaru, ne
+  selhání navigace – cílený sweep 3 sekcí/120 akcí běží na čisté stopě.
 - Konsolidace dokumentů je dokončená i ve nástrojích (`fb1df43`): dev skripty
   už smazané soubory nečtou ani nepíšou. Záměrem nedotčené zůstávají jen one-shot
   migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
@@ -404,6 +412,54 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   šest úprav i nový soubor mají **0 CRLF**, tedy žádný EOL drift proti HEAD.
   `Spanky.NativeCore.dll` se neměnila. Vydání ani instalace neběžely; Source
   zůstává 17.174.0, Installed 17.173.0.0.
+
+- **Dávka 130 (živé UI, opraveno):** měření odhalo chybu, kterou žádný test
+  neviděl. Cílený 20cyklový UIA sweep (240 akcí, `pauseMs=105`) hází na stránce
+  Úložiště / NVMe `COMException 0x800F1000`; `navigation.log` jich nashromáždil
+  17 v jednom běhu (18:02–18:03) a 12 v dalším. Větev
+  `AttachStorageStaticShell` (`MainWindow.StoragePageCache.cs:51`) připojovala
+  `_storageStaticHero` a `_storageStaticMetrics` jednotlivě do `ContentStack`,
+  ačkoli je už držel `_storageStaticShellHost`. Dokud WinUI nezrealizuje vizuální
+  strom, nevrátí `VisualTreeHelper.GetParent` ani `FrameworkElement.Parent`, že
+  prvek vlastníka má, takže `AttachCachedElement` ho nedokázal uvolnit a druhé
+  `UIElementCollection.Add` selhalo. Navigace skončila v catch
+  `ShowSectionAsync` – uživatel viděl jen hero, bez metrik, nástrojů, disků,
+  údržby a twěků.
+- Oprava: `AttachStorageStaticShell` připojí znovu celý hotový shell host
+  (`Children.Count: 2`), čímž se zachová 10px rozteč i jediný vlastník;
+  částečně rozestavěný host se před přímým připojením uvolní. `AttachCachedElement`
+  (`MainWindow.SectionState.cs:31`) dále pozná prvek, který `ContentStack.Children`
+  už drží bez vizuálního rodiče, a považuje připojení za no-op; pro vyhozené
+  neindexované hosty přidává větev `FrameworkElement.Parent`.
+- Měření po opravě (tý harness, tý build): 240 akcí přes 12 sekcí a 120 akcí
+  cíleně Přehled↔Úložiště↔Systém (40 cyklů) nepřidaly do `navigation.log`
+  jedinou řádku, tedy 0× 0x800F1000; `uiaStaleRetries=0`; idle tail
+  260,14 MiB WS / 1 663 handle / 31,25 ms CPU. Sekční profil ze 40 opakování:
+  Úložiště 3 312,5 ms CPU / 4 249 ms wall, Přehled 5 218,75 / 4 245 ms,
+  Systémové twěky 2 843,75 / 4 063 ms.
+- Vizuální ověření: snímek po 14 rychlých přepnutích ukazuje kompletní stránku
+  (hero, čtyři metriky, Storage nástroje, Disky, Údržba NVMe/SSD, twěky
+  s přepínači). Dark Glass rozložení beze změny, žádná nová diagnostika.
+- Tři nástroje mlčky rozšly a jsou opraveny: `tools/capture-ui-smoke-metrics.ps1`
+  hledal `RELEASE_UI_SMOKE_BUNDLE_OK count=21`, reálný svazek jich má 32, a proto
+  volal „No passing UI smoke bundle marker“ – nyní počet čte z logu a odmítá jen
+  `count<18`. `multi-section-benchmark.ps1` i `benchmark.ps1` měly ve výčtu sekcí
+  `Themes` místo `Personalizace` → `Unknown sidebar section`. Benchmark také držel
+  jedenkráť načtené `InvokePattern` objekty; po přeskupení kořenu obsahu to hodilo
+  „Unrecognized error“ a ukončilo celý běh – nyní ztrátu vzoru pozná, tlačítko
+  znovu dohledá a výsledek hlásí jako `uiaStaleRetries`.
+- Důkazy: `dotnet build -c Release` exit 0 (0 chyb), CoreTests **116/116
+  (323 ms)**, QualityTests **43/43 (3 s)**, `--release-ui-smoke` na opraveném
+  buildu `RELEASE_UI_SMOKE_BUNDLE_OK count=32` (43 `_OK` markerů, 0 FAIL/ERR);
+  `STORAGE_TOOLS_CACHE_SMOKE_OK ms=873` v tom drží i assertion
+  `staticHost.Children.Count == 2`. Diff šesti souborů: 59 přidáno / 8 odebráno,
+  `Spanky.NativeCore.dll` beze změny. Vydání, instalace, push ani PR neběžely;
+  Source 17.174.0, Installed 17.173.0.0.
+- `AGENTS.md` (1/1 řádek): zákaz ručního restartu instalovaného Optimizeru
+  nahrazen oprávněním spustit, restartovat a profilovat ho i jeho RuntimeHosts
+  pro živé měření UI, po kterém se aplikace zavře. Ostatní omezení (Windows,
+  Remote Desktop Commander, Kilo, Chrome, Firefox, profily prohlížeče,
+  destruktivní git operace, UAC) zůstávají beze změny.
 
 ### Poslední změna
 

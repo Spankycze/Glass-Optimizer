@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 $root = [System.Windows.Automation.AutomationElement]::RootElement
-$navNames = @('Themes','Nastavení','Internet / Síť','Přehled')
+$navNames = @('Personalizace','Nastavení','Internet / Síť','Přehled')
 function Measure-One([string]$executable,[string]$variant,[int]$trial) {
   if(@(Get-Process -Name SpankyhoOptimizer -ErrorAction SilentlyContinue).Count -ne 0) {throw "Optimizer already running: cannot isolate $variant"}
   $proc = Start-Process -FilePath $executable -WorkingDirectory (Split-Path $executable) -PassThru

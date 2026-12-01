@@ -7,10 +7,15 @@ $ErrorActionPreference='Stop'
 if (-not (Test-Path -LiteralPath $LogPath -PathType Leaf)) { throw "UI smoke log missing: $LogPath" }
 $lines=[IO.File]::ReadAllLines((Resolve-Path -LiteralPath $LogPath).Path)
 $end=-1
+$gateCount=0
 for($i=$lines.Length-1;$i -ge 0;$i--){
-    if($lines[$i].Contains('RELEASE_UI_SMOKE_BUNDLE_OK count=21')){$end=$i;break}
+    if($lines[$i] -match 'RELEASE_UI_SMOKE_BUNDLE_OK count=(\d+)'){$gateCount=[int]$Matches[1];$end=$i;break}
 }
 if($end -lt 0){throw 'No passing UI smoke bundle marker in log'}
+# The bundle grows whenever a gate is added, so only the count itself is read
+# from the log. A low count means the process died mid-run and must never
+# enter the timing history.
+if($gateCount -lt 18){throw "Incomplete UI smoke bundle: count=$gateCount (<18)"}
 $start=-1
 for($i=$end-1;$i -ge 0;$i--){
     if($lines[$i] -match 'DRIVERS_UI_SMOKE_OK ms=\d+'){$start=$i;break}
@@ -32,7 +37,7 @@ $record=[pscustomobject]@{
     Version=$Version
     CompletedAt=$stamp
     Metrics=$metrics
-    PassGateCount=21
+    PassGateCount=$gateCount
 }
 $target=[IO.Path]::GetFullPath($OutputPath)
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null

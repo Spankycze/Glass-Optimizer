@@ -14,7 +14,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
-$names=@('Přehled','Systémové tweaky','Power Plan','Internet / Síť','GPU / Display','Úložiště / NVMe','Nastavení','USB / HID','Po spuštění','UI / Explorer','Themes','Windows Update')
+$names=@('Přehled','Systémové tweaky','Power Plan','Internet / Síť','GPU / Display','Úložiště / NVMe','Nastavení','USB / HID','Po spuštění','UI / Explorer','Personalizace','Windows Update')
 if($SectionsCsv){
   $selected=@($SectionsCsv.Split(',') | ForEach-Object {$_.Trim()} | Where-Object {$_})
   if($selected.Count -lt 2 -or @($selected | Select-Object -Unique).Count -ne $selected.Count){
@@ -84,8 +84,19 @@ try{
     throw $diagnostic
   }
   if($WarmupCycles -lt 0 -or $WarmupCycles -gt 30){throw 'Invalid warmup cycle count'}
+  # Navigation re-parents the WinUI content root, which can invalidate a cached UIA pattern.
+  # Re-resolving that button once is tooling recovery, not a measured application failure.
+  $navCounters=@{stale=0}
+  function Invoke-Nav([string]$name){
+    try { $script:nav[$name].Invoke(); return } catch { $script:navCounters.stale = $script:navCounters.stale + 1 }
+    $fresh=@($script:win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$script:buttonCondition)) |
+      Where-Object { $_.Current.Name -ceq $name } | Select-Object -First 1
+    if($null -eq $fresh){throw "Sidebar button lost: $name"}
+    $script:nav[$name]=$fresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    try { $script:nav[$name].Invoke() } catch { throw "Sidebar button not invokable: $name" }
+  }
   for($warm=0;$warm -lt $WarmupCycles;$warm++){
-    foreach($name in $names){$nav[$name].Invoke();Start-Sleep -Milliseconds $PauseMs}
+    foreach($name in $names){Invoke-Nav $name;Start-Sleep -Milliseconds $PauseMs}
   }
   if($WarmupIdleMs -lt 0 -or $WarmupIdleMs -gt 60000){throw 'WarmupIdleMs must be 0..60000'}
   if($WarmupIdleMs -gt 0){Start-Sleep -Milliseconds $WarmupIdleMs}
@@ -100,7 +111,7 @@ try{
   for($cycle=1;$cycle -le $Cycles;$cycle++){
     foreach($name in $names){
       if($ProfileSections){$pr.Refresh();$sectionCpuStart=$pr.TotalProcessorTime.TotalMilliseconds;$sectionWsStart=$pr.WorkingSet64;$sectionPrivateStart=$pr.PrivateMemorySize64;$sectionHandleStart=$pr.HandleCount;$sectionTime=[Diagnostics.Stopwatch]::StartNew()}
-      $nav[$name].Invoke()
+      Invoke-Nav $name
       Start-Sleep -Milliseconds $PauseMs
       if($ProfileSections){
         $sectionTime.Stop();$pr.Refresh()
@@ -163,6 +174,7 @@ try{
     baselinePrivateMiB=[math]::Round($startPriv/1MB,2);finalPrivateMiB=[math]::Round($endPrivate/1MB,2)
     privateGrowthMiB=[math]::Round(($endPrivate-$startPriv)/1MB,2)
     processCpuMs=[math]::Round($endCpuMs-$startCpu,1);wallMs=$sw.ElapsedMilliseconds;samples=$samples
+    uiaStaleRetries=$navCounters.stale
     sectionCpuProfile=if($ProfileSections){$bySection}else{$null}
     profileManagedHeap=[bool]$ProfileManagedHeap;managedHeapSamples=$managedSamples
     idleTailMs=$IdleTailMs;idleSampleMs=$IdleSampleMs;idleCpuMs=$idleCpuMs

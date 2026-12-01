@@ -31,7 +31,10 @@ public sealed partial class MainWindow : Window
     private void AttachCachedElement(UIElement element, bool deferHostInvalidation = false)
     {
         DependencyObject? currentParent = VisualTreeHelper.GetParent(element);
-        if (ReferenceEquals(currentParent, ContentStack))
+        // A cached child added during the current navigation pass can already belong to
+        // ContentStack while the visual tree has not measured it yet. VisualTreeHelper then
+        // reports no parent and a second Add fails inside the WinUI projection (0x800F1000).
+        if (ReferenceEquals(currentParent, ContentStack) || ContentStack.Children.Contains(element))
             return;
 
         if (currentParent is Panel parent)
@@ -46,6 +49,16 @@ public sealed partial class MainWindow : Window
             if (_detachedNavigationOwners.TryGetValue(element, out var detachedHost))
             {
                 detachedHost.Children.Remove(element);
+                _detachedNavigationOwners.Remove(element);
+            }
+            else if (element is FrameworkElement frameworkElement &&
+                     frameworkElement.Parent is Panel logicalParent &&
+                     !ReferenceEquals(logicalParent, ContentStack))
+            {
+                // A host dropped without cleanup keeps logical ownership of the cached child
+                // even after VisualTreeHelper reports no parent. Adding it again fails inside
+                // the WinUI list projection as 0x800F1000, so release that invisible owner.
+                logicalParent.Children.Remove(element);
                 _detachedNavigationOwners.Remove(element);
             }
             else
