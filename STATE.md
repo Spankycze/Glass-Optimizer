@@ -4,20 +4,30 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 1. 12. 2026 po instalaci: Source `17.174.0`, VerifiedRelease
-  `17.173.0`, Installed `17.173.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`,
-  `SourceHasUnreleasedChanges=true` (dávka 130: oprava připojení storage
-  stránky a tři rozšlé UI měřicí nástroje).
+- Live gate 1. 12. 2026 po instalaci: Source `17.175.0`, VerifiedRelease
+  `17.174.0`, Installed `17.174.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese
+  uzavření fatální třídy `0xC000027B` (dávky 132 a 133).
 - Ověřený desktop installer má SHA256
-  `2513EBA6F0019761B4870CC30E2EE96DBCC5C7EC753F284B45EF91DDF2DE62D3`
-  (47,82 MB, `RELEASE_OK total=195,44 s`).
+  `8FB8CE5BEDE38F3361E0B9188D4EEB040B68B3177242BE258396B2E4C7246932`
+  (47,82 MB, `RELEASE_OK total=183,10 s`). Read-back: EXE `17.174.0.0`,
+  HKLM `DisplayVersion` `17.174.0`, `Spanky.NativeCore.dll`
+  `1 052 672 B` / `D230ABE2…` (beze změny oproti dávkám 127–129).
 - Větvi `publish/17.2.0-production`; po záznamovém commitu musí být pracovní strom
   čistý kromě nepodchycených adresářů `.agents/skills`, které se do repozitáře
   nedávají.
 
 ## Hotovo
 
+- **17.174.0 vydán striktní bránou a nainstalován:** `RELEASE_OK total=183,10 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`, `RELEASE_MANIFEST_OK`,
+  `DESKTOP_COMPACT_SETUP_OK`, `SETUP_SHA256 8FB8CE5B…46932`,
+  `BUILD_CHECKPOINT_OK built=17.174.0 source=17.175.0`. `Compact
+  --silent-install` elevovaně vrátil exit `0`; read-back EXE `17.174.0.0`,
+  HKLM `17.174.0`, native DLL `1 052 672 B` / `D230ABE2…`.
+- **Dávka 133 (`67f77a4`):** ochrana přepsaná na obecné `TryAddToPanel` + `catch`
+  i v `AttachCachedElement`; přepojeny `_gpuToolsCard`, `_networkDriverCard` a
+  statický shell Defenderu.
 - **Dávka 132 (1. 12. 2026, oprava pádu):** příčina `0xC000027B` je pojmenovaná –
   `COMException 0x800F1000` z `UIElementCollection.Add` v deferred
   `ScheduleStorageActions` callbacku. Protože vyletí z `DispatcherQueueHandler`,
@@ -190,7 +200,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.174.0 — rozpracované změny
+### 17.175.0 — rozpracované změny
+
+- **Dávka 133 (`67f77a4`, 1. 12. 2026, vydáno jako 17.174.0):** ochrana z dávky
+  132 se přepsala na obecné `TryAddToPanel(Panel, UIElement)` a doplnila o
+  `catch` i v `AttachCachedElement`, takže žádný cached reattach nemůže unést
+  `0x800F1000` ven z dispatcher callbacku. Přepojeny čtyři zbývající místa se
+  sdílenými poli: `_gpuToolsCard` (dvě cesty), `_networkDriverCard` a
+  statický shell Defenderu (`_defenderStaticHero`, `_defenderStaticStatus`).
+  Skenujících míst `Children.Add(_field)` uvnitř `TryEnqueue` je 21; zbylých
+  17 přidává čerstvě postavené objekty, které vlastníka mít nemohou, a nebyly
+  záměrně měněny. Release build 0 chyb, CoreTests 116/116 (269 ms),
+  QualityTests 43/43 (5 s).
 
 - **Dávka 88 (uzavřeno měřením, bez kódu):** napojení čistých registry čtení
   (`InputLatency`, `LegacyMultimedia`, `GameReady` VC, šest `SettingSync` grup,
