@@ -7,6 +7,9 @@ namespace SpankyhoOptimizer.Services;
 internal sealed record ServiceChangeRequest(string Name, uint StartType);
 internal sealed record ServiceBatchRequest(ServiceChangeRequest[] Items, bool SkipMissing = false);
 internal sealed record DebloatPackageRequest(string PackageFullName, bool AllUsers = false);
+// Re-registering a staged package is always scoped to the current user, so the
+// restore request carries no scope the worker could misread as "for all users".
+internal sealed record DebloatRestoreRequest(string PackageFullName);
 internal sealed record FeatureRequest(string Name, bool Disable = false);
 internal sealed record AiWorkerRequest(
     string Option,

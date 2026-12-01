@@ -43,7 +43,7 @@ internal static class WorkerHostService
     }
     internal static readonly HashSet<string> HandledActions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "service-set", "service-set-batch", "debloat-remove",
+        "service-set", "service-set-batch", "debloat-remove", "debloat-restore",
         "repair-scan", "repair-network", "repair-bad-tweaks", "default-guard-repair", "green-ethernet-disable", "interface-mtu-set",
         "feature-set",
         "tweak-set", "tweak-restore", "process-run", "windows-update-pause",
@@ -73,6 +73,7 @@ internal static class WorkerHostService
             "service-set" => await WorkerMutationService.SetServiceAsync(WorkerPayloads.Decode<ServiceChangeRequest>(arg), token),
             "service-set-batch" => await WorkerMutationService.SetServicesBatchAsync(WorkerPayloads.Decode<ServiceBatchRequest>(arg), token),
             "debloat-remove" => await WorkerMutationService.RemovePackageAsync(WorkerPayloads.Decode<DebloatPackageRequest>(arg), token),
+            "debloat-restore" => await WorkerMutationService.RestorePackageAsync(WorkerPayloads.Decode<DebloatRestoreRequest>(arg), token),
             "repair-scan" => await SystemRepairDiagnosticsService.ScanLocalAsync(token),
             "repair-network" => await SystemRepairDiagnosticsService.FlushNetworkLocalAsync(token),
             "repair-bad-tweaks" => await SystemRepairDiagnosticsService.RepairBadTweaksLocalAsync(token),

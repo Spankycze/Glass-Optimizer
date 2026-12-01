@@ -865,6 +865,26 @@ public static class InstalledAppService
         return FindRegisteredPackage(packageFullName, allUsers) != null;
     }
 
+    // A journal row carries the package identity only, and an uninstalled
+    // package is by definition absent from the inventory, so the undo path
+    // rebuilds the fields the removal guard reads. The verdicts are the same
+    // expressions the inventory uses; only the display name comes from the log.
+    internal static InstalledAppInfo RestoreTarget(string packageFullName, string? displayName)
+    {
+        int separator = packageFullName.IndexOf('_');
+        string name = separator > 0 ? packageFullName[..separator] : packageFullName;
+        bool protectedApp = IsProtectedPackageName(name);
+        bool recommended = !protectedApp && RecommendedNames.Contains(name);
+        DebloatRisk risk = protectedApp ? DebloatRisk.Protected
+            : recommended ? DebloatRisk.Safe
+            : name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ? DebloatRisk.Advanced
+            : DebloatRisk.Optional;
+        return new InstalledAppInfo(name, packageFullName, string.Empty,
+            string.IsNullOrWhiteSpace(displayName) ? name : displayName!,
+            string.Empty, null, recommended, Classify(name, protectedApp), risk, protectedApp,
+            "Záznam o odebrání v Centrum obnovy.");
+    }
+
     public static Task<bool> IsPackageInstalledAsync(
         string packageFullName, CancellationToken token = default, bool allUsers = false)
     {

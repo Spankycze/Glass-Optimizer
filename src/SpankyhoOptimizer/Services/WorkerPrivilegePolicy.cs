@@ -25,6 +25,9 @@ internal static class WorkerPrivilegePolicy
         "service-set-batch",
         "feature-set",
         "debloat-remove",
+        // The restore half of a removal has to reach the same machine-wide
+        // deployment state the removal changed, so it runs in the same worker.
+        "debloat-restore",
         "repair-network",
         "repair-bad-tweaks",
         "default-guard-repair",

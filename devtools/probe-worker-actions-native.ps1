@@ -23,7 +23,7 @@ $ErrorActionPreference = 'Stop'
 #              postaralo. Bez ní by sonda prošla i nad jádrem, které tam vůbec
 #              není - obě cesty by vracely týž verdikt.
 #
-# Okruh tabulek se kontroluje zvlášť: lokální kopie (33 + 37 + 38 + 16 jmen) se
+# Okruh tabulek se kontroluje zvlášť: lokální kopie (34 + 38 + 38 + 16 jmen) se
 # porovná oběma směry z množiny produkční, takže port nesmí převést jiná data,
 # než která aplikace gerçekten drží.
 #
@@ -79,6 +79,7 @@ public static class WorkerActionsProbe
     private static readonly string[] Privileged =
     {
         "service-set", "service-set-batch", "feature-set", "debloat-remove",
+        "debloat-restore",
         "repair-network", "repair-bad-tweaks", "default-guard-repair",
         "green-ethernet-disable", "interface-mtu-set", "sfc", "dism-repair",
         "ai-option", "tweak-set", "tweak-restore", "process-run",
@@ -94,7 +95,8 @@ public static class WorkerActionsProbe
 
     private static readonly string[] Handled =
     {
-        "service-set", "service-set-batch", "debloat-remove", "repair-scan",
+        "service-set", "service-set-batch", "debloat-remove", "debloat-restore",
+        "repair-scan",
         "repair-network", "repair-bad-tweaks", "default-guard-repair",
         "green-ethernet-disable", "interface-mtu-set", "feature-set", "tweak-set",
         "tweak-restore", "process-run", "windows-update-pause", "task-set",

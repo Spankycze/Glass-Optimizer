@@ -298,6 +298,36 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.181.0 — rozpracované změny
 
+- **Dávka 140 (2. 12. 2026, vydáváno jako 17.181.0):** Debloater dostal vrácení
+  odebrané aplikace, tedy chybějící polovinu vratnosti. Nová akce
+  `debloat-restore` vede od tlačítka „Obnovit aplikaci" v existujícím výpisu
+  Centrum obnovy přes `DebloatService.RestoreAsync` do privilegovaného workeru,
+  kde `WorkerMutationService.RestorePackageAsync` ověří identitu a ochranu,
+  najde staging přes AppModel Repository, vyžaduje `AppxManifest.xml` a zavolá
+  `AddPackageAsync(new Uri(manifest), Array.Empty<Uri>(), DeploymentOptions.None)`
+  – projekce `PackageManager` žádnou jednodušší registraci nemá. Změna skrz
+  Appx zůstává per-user, proto `DebloatRestoreRequest` záměrně nese jen
+  identitu, žádný scope. Verdikt rozhoduje čtení zpět i při ztracené odpovědi
+  workeru; balík, který už Windows lokálně nedrží, dostane větu o Store místo
+  falešného „výsledek není ověřen".
+  Jádro: `worker_actions.rs` má 34 privilegovaných a 38 dispatchovaných jmen,
+  `spanky_native_version` `0x000D8200`, crate `13.94.0`, `WorkerActionTablesAbi`
+  `0x000D8200` (přidaní jména do tabulky mění *odpověď*, ne podpis – bez brány
+  by staré jádro řeklo „neprivilegovaná, nedispatchovaná" a zásah by běžel mimo
+  worker). DLL `8870B1BF927D2E2827DADD3AA43773989743D279E7309262F20733254F9EEE1D`
+  / 1 316 864 B.
+  Ověřeno: `cargo test --release` **175/175**, `probe-worker-actions-native.ps1`
+  → `PRIVILEGED items=34 differences=0`, `HANDLED items=38 differences=0`,
+  `TOTAL_DIFFERENCES 0`, `PARITY_OK` (poměr `0,15×` – port je pro fail-closed
+  správnost, žádné tvrzení o zrychlení), `DEV_BUILD_OK 29,19 s`,
+  CoreTests **116/116**, QualityTests **43/43**, nová
+  `devtools/probe-debloat-restore.ps1` elevovaně → `RESTORE_PROBE_OK
+  apps=160 unchanged`, `MANIFEST …FilePicker_cw5n1h2txyewy exists=True`,
+  `DISPATCH debloat-restore handled=True elevated=True`.
+  **Dluží se důkaz:** skutečné znovu-zaregistrování balíku, který Windows
+  lokálně nedrží zaregistrovaný, nebylo změřeno – vyžadovalo by nejdřív reálně
+  odebrat nějakou aplikaci.
+
 - **Dávka 139 (2. 12. 2026, vydáno jako 17.180.0, `ed734c4`+`639a755`):** osm mutujících cest zahazovalo verdikt
   o bodu obnovení, takže slib v potvrzovacím dialogu byl na tomto stroji
   prokazatelně nepravdivý (dávka 137 změřila, že Windows žádost přijme a záznam

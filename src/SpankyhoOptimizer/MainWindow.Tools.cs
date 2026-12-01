@@ -254,8 +254,30 @@ public sealed partial class MainWindow
                 !ReferenceEquals(_restoreHistoryHost, history) ||
                 !ReferenceEquals(_restoreBatchHost, batchHost)) return;
             history.Children.Clear();
+            // A removal that both succeeded and was read back is the only
+            // journal state with a known undo target; an interrupted or
+            // unverified one leaves the package state unknown.
+            var undoOffered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in journal.Take(30))
-                history.Children.Add(new TextBlock { Text = $"{e.Time:dd.MM HH:mm} • {e.Area} • {e.Target} • {e.State}", FontSize = 11.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });
+            {
+                bool undoable = e.Area == "debloat" && e.Action == "remove" && e.State == "Verified" &&
+                    e.Target.Length > 0 && undoOffered.Add(e.Target);
+                if (!undoable)
+                {
+                    history.Children.Add(new TextBlock { Text = $"{e.Time:dd.MM HH:mm} • {e.Area} • {e.Target} • {e.State}", FontSize = 11.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });
+                    continue;
+                }
+                string fullName = e.Target;
+                string? displayName = DebloatJournalDisplayName(journal, e.Id);
+                var undoRow = new Grid { ColumnSpacing = 10 };
+                undoRow.ColumnDefinitions.Add(new ColumnDefinition());
+                undoRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                undoRow.Children.Add(new TextBlock { Text = $"{e.Time:dd.MM HH:mm} • {e.Area} • {e.Target} • {e.State}", FontSize = 11.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+                var undoButton = QuickButton("Obnovit aplikaci", () => RestoreDebloatAsync(fullName, displayName));
+                Grid.SetColumn(undoButton, 1);
+                undoRow.Children.Add(undoButton);
+                history.Children.Add(undoRow);
+            }
             if (journal.Length == 0) history.Children.Add(new TextBlock { Text = "Zatím nejsou zaznamenané žádné změny.", Foreground = TextSecondaryBrush() });
 
             batchHost.Children.Clear();

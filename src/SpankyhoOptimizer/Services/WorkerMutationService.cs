@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -151,6 +152,49 @@ internal static class WorkerMutationService
             throw new InvalidOperationException(request.AllUsers
                 ? "Read-back stále vidí balík registrovaný alespoň pro jednoho uživatele."
                 : "Read-back stále vidí balík jako nainstalovaný pro aktuálního uživatele.");
+        return new WorkerAck();
+    }
+
+    // The undo half of RemovePackageAsync. A removal scoped to the current user
+    // leaves the package staged machine-wide, so re-registering that staged copy
+    // restores the app without a download. A package that is no longer staged
+    // (removed for all users, or deprovisioned) has no local manifest left, and
+    // only the Store can bring it back - saying so is the honest verdict.
+    public static async Task<WorkerAck> RestorePackageAsync(DebloatRestoreRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string fullName = request.PackageFullName ?? string.Empty;
+        int separator = fullName.IndexOf('_');
+        if (separator <= 0 || separator == fullName.Length - 1)
+            throw new InvalidOperationException("Neplatná identita balíčku; obnovení zablokováno.");
+        if (InstalledAppService.IsProtectedPackageName(fullName[..separator]))
+            throw new InvalidOperationException("Chráněný systémový balík nelze touto cestou obnovit.");
+        // An app the user reinstalled from the Store in the meantime is already
+        // in the state the restore would produce; repeating the deployment only
+        // risks replacing a newer version.
+        if (InstalledAppService.IsPackageRegistered(fullName, allUsers: false))
+            return new WorkerAck();
+        var staged = InstalledAppService.FindRegisteredPackage(fullName, allUsers: true, includeDetails: true);
+        if (staged is not { } package || package.IsFramework || package.IsResourcePackage ||
+            InstalledAppService.IsProtectedPackageName(package.Name))
+            throw new InvalidOperationException(
+                "Balík už Windows nedrží lokálně; obnovit ho může jen Microsoft Store.");
+        string? root = package.InstalledRoot;
+        string manifest = string.IsNullOrWhiteSpace(root) ? string.Empty : Path.Combine(root, "AppxManifest.xml");
+        if (manifest.Length == 0 || !File.Exists(manifest))
+            throw new InvalidOperationException(
+                "Manifest balíčku už na disku není; obnovit ho může jen Microsoft Store.");
+        var pm = new PackageManager();
+        // The projection has no single-argument registration: it asks for the
+        // manifest, the dependency URIs and the deployment flags. Every
+        // dependency of a package Windows still stages is already registered,
+        // so an empty list is the accurate answer, not a shortcut.
+        var deployment = await pm.AddPackageAsync(new Uri(manifest), Array.Empty<Uri>(), DeploymentOptions.None)
+            .AsTask(token).ConfigureAwait(false);
+        if (deployment.ExtendedErrorCode != null)
+            throw new InvalidOperationException(deployment.ErrorText ?? deployment.ExtendedErrorCode.Message);
+        if (!InstalledAppService.IsPackageRegistered(fullName, allUsers: false))
+            throw new InvalidOperationException("Read-back balík stále nevidí jako obnovený.");
         return new WorkerAck();
     }
 

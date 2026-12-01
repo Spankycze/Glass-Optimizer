@@ -33,11 +33,12 @@ use crate::tool_output::{all_ascii, equals_ignore_case};
 
 /// `WorkerPrivilegePolicy.PrivilegedActions`, in the order the managed list
 /// carries them.
-const PRIVILEGED: [&str; 33] = [
+const PRIVILEGED: [&str; 34] = [
     "service-set",
     "service-set-batch",
     "feature-set",
     "debloat-remove",
+    "debloat-restore",
     "repair-network",
     "repair-bad-tweaks",
     "default-guard-repair",
@@ -75,10 +76,11 @@ const PRIVILEGED: [&str; 33] = [
 /// `WorkerHostService.HandledActions`, in the order the managed list carries
 /// them. The three smoke actions are listed because the host dispatches them;
 /// they are deliberately absent from the privileged list.
-const HANDLED: [&str; 37] = [
+const HANDLED: [&str; 38] = [
     "service-set",
     "service-set-batch",
     "debloat-remove",
+    "debloat-restore",
     "repair-scan",
     "repair-network",
     "repair-bad-tweaks",

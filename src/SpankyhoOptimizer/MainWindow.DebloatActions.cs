@@ -121,6 +121,42 @@ public sealed partial class MainWindow
             await ShowSectionAsync("debloat");
     }
 
+    // The removal journal stores the human-readable name only in its Started
+    // row, which is the last place an uninstalled package is still described
+    // by it; absent that row the package name is the honest fallback.
+    private static string? DebloatJournalDisplayName(OperationJournalEntry[] journal, string id)
+    {
+        string? detail = journal.FirstOrDefault(x => x.Id == id && x.Area == "debloat" &&
+            x.Action == "remove" && x.State == "Started")?.Detail;
+        if (string.IsNullOrWhiteSpace(detail)) return null;
+        int scope = detail.IndexOf("; rozsah:", StringComparison.OrdinalIgnoreCase);
+        return (scope > 0 ? detail[..scope] : detail).Trim();
+    }
+
+    private async Task RestoreDebloatAsync(string packageFullName, string? displayName)
+    {
+        int operationGeneration = _navigationGeneration;
+        DebloatResult result;
+        try
+        {
+            result = await DebloatService.RestoreAsync(packageFullName, displayName);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowActionFeedback("Debloater", ActionFeedbackKind.Failed, "Obnovení aplikace bylo zastaveno.");
+            return;
+        }
+        ShowActionFeedback("Debloater",
+            result.Success ? ActionFeedbackKind.Verified : ActionFeedbackKind.Failed,
+            $"{result.App.DisplayName}: {result.Message}");
+        if (!result.Success) return;
+        // A re-registered package belongs to the inventory again, so the list
+        // the user is looking at has to read its source once more.
+        InstalledAppService.InvalidateCache();
+        if (operationGeneration == _navigationGeneration && _section == "restore")
+            await ShowSectionAsync("restore");
+    }
+
     private FrameworkElement BuildInstalledAppRow(InstalledAppInfo app, CheckBox check)
     {
         var grid = new Grid { ColumnSpacing = 12 };

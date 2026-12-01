@@ -890,8 +890,11 @@ public static partial class RustNativeCore
     // a machine mutation. The core answers a name it can read as ASCII, where
     // ignoring case is arithmetic and cannot differ between the engines;
     // anything else, and any name holding a NUL that a C string cannot carry,
-    // is decided by the managed lists as before.
-    private const uint WorkerActionTablesAbi = 0x000D3D00;
+    // is decided by the managed lists as before. Adding an action to a table
+    // changes an answer, not just a signature, so the gate sits at the version
+    // that admitted it: an older core says "not privileged, not handled" and
+    // would start the mutation in the controller instead of the worker.
+    private const uint WorkerActionTablesAbi = 0x000D8200;
 
     internal static bool TryReadWorkerActionRequiresElevation(string? action, out bool elevated)
         => ReadToolVerdict(WorkerActionTablesAbi, action, spanky_worker_action_requires_elevation, out elevated);

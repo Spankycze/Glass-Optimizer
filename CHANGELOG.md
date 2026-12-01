@@ -31,6 +31,39 @@
   Nově v bráně prošel `RELEASE_SCOPED_ROLLBACK_GATE_OK` a
   `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK` s fixturou `valid=1 invalid=2`.
 
+- **Debloater umí vzít odebraný balík zpět (dávka 140):** dřív se dala aplikace
+  jen odebrat. `OperationJournal` sice zapsal `Verified`, ale žádná akce záznam
+  nevrátila, což porušovalo pravidlo „změny musí být bezpečné, vratné a ověřené".
+  Nová akce `debloat-restore` znovu zaregistruje balík, který Windows stále drží
+  lokálně: worker ověří identitu a ochranu, přiřadí přes AppModel Repository
+  staging kořen, vyžaduje `AppxManifest.xml` a zavolá `AddPackageAsync` na téže
+  identitě. Čtení zpět rozhoduje i tehdy, když worker selhal nebo se ztratil –
+  nasazení balíku je plně pozorovatelné, takže aplikace nehlásí falešnou
+  nejistotu. Tlačítko „Obnovit aplikaci" sedí v existujícím výpisu v Centrum
+  obnovy, žádné nové diagnostické UI.
+  Pořadí guardů prokázala sonda: chráněný balík
+  (`MicrosoftWindows.Client.CBS_1000.26100.505.0_x64__cw5n1h2txyewy`) padne na
+  ochraně dřív než na idempotenci (34,35 ms), registrovaný balík vrátí `WorkerAck`
+  bez jediného volání nasazovacího API (19,29 ms) a 160 aplikací se před i po
+  běže počítá stejně, neexistující identita dostane větu „Balík už Windows nedrží
+  lokálně; obnovit ho může jen Microsoft Store." (1,4 ms). Odvozený kořen
+  `C:\Windows\SystemApps\Microsoft.Windows.FilePicker_cw5n1h2txyewy` skutečně
+  obsahuje `AppxManifest.xml` (`exists=True`). Skutečné znovu-zaregistrování
+  lokálně udržovaného balíku sonda záměrně nedělá – vyžadovalo by nejdřív
+  nějakou aplikaci odebrat, což bez pokynu neděláme.
+  Kvůli nové akci se musely měnit tabulky jádra: `worker_actions.rs` má teď
+  34 privilegovaných a 38 dispatchovaných jmen, `spanky_native_version` šlo
+  `0x000D8100` → `0x000D8200`, crate `13.93.0` → `13.94.0` a brána
+  `WorkerActionTablesAbi` na `0x000D8200`, aby na nové jméno starší jádro
+  odmítlo a rozhodla managed lista. Bez toho by staré jádro řeklo
+  „neprivilegovaná, nedispatchovaná" a zásah by běžel mimo worker.
+  Ověřeno: `cargo test --release` **175/175**, sonda akcí hlásí
+  `ABI 0x000D8200`, `TABLE PRIVILEGED items=34 differences=0`,
+  `TABLE HANDLED items=38 differences=0`, `TABLE_COVERAGE privileged=34/34`,
+  `TOTAL_DIFFERENCES 0`, `PARITY_OK`; `DEV_BUILD_OK 29,19 s`,
+  CoreTests **116/116** (218 ms), QualityTests **43/43** (4 s) a
+  `RESTORE_PROBE_OK apps=160 unchanged`.
+
 - **Slib na bod obnovení se konečně ověřuje (dávka 139, `ed734c4`):** osm
   mutujících cest čekali na `CreateRestorePointAsync` /
   `EnsureRecentRestorePointAsync` a výsledek zahodili. Na stroji, kde Windows
