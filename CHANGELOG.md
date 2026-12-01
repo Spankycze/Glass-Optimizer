@@ -44,8 +44,11 @@
   vlastní apphost instalátoru prošla na první pokus, `ELEV_EXIT=0` s kompletním
   průběhem `RECOVERY`/`TRANSACTION … rollback complete oldMoved=True newMoved=True`.
   Brána teď používá apphost, stejně jako ostatní install-testy; assertions i kódy
-  testu zůstávají. `SourceArchitectureTests` nově hlídá, aby se `dotnet` varianta
-  nevrátila. Ověřeno: QualityTests 43/43.
+  testu zůstávají. Druhý zádrhel má stejný původ: `-ArgumentList` necituje cestu s
+  mezerami, instalátor pak vidí čtyři argumenty, testní větev se přeskočí a on se
+  otevře vlastní UI – brána visí, dokud ji někdo nezavře. Argument se proto předává
+  quoted, ověřeno `GATEFORM_EXIT=0` za 1,96 s. `SourceArchitectureTests` nově hlídá,
+  aby se `dotnet` varianta nevrátila. Ověřeno: QualityTests 43/43.
 
 ## 17.178.0
 

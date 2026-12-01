@@ -1024,7 +1024,7 @@ $scopedRollbackOriginal=Join-Path $appCache 'SpankyhoOptimizer.exe'
 if(-not(Test-Path -LiteralPath $scopedRollbackInstaller) -or -not(Test-Path -LiteralPath $scopedRollbackOriginal)){
   throw 'RELEASE_SCOPED_ROLLBACK_INPUT_MISSING'
 }
-$scopedRollback=Start-Process -FilePath $scopedRollbackInstaller -ArgumentList @('--test-transaction-scoped-post-move-rollback', $scopedRollbackOriginal) -Wait -PassThru
+$scopedRollback=Start-Process -FilePath $scopedRollbackInstaller -ArgumentList @('--test-transaction-scoped-post-move-rollback', ('"{0}"' -f $scopedRollbackOriginal)) -Wait -PassThru
 if($scopedRollback.ExitCode -ne 0){throw ('RELEASE_SCOPED_ROLLBACK_GATE_FAILED exit='+$scopedRollback.ExitCode)}
 Write-Host 'RELEASE_SCOPED_ROLLBACK_GATE_OK'
 $compactName='Glass_Optimizer_Setup_Compact.exe'

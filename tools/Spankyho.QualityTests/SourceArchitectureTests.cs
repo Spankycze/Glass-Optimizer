@@ -231,7 +231,7 @@ public sealed class SourceArchitectureTests
         string release = ReadSource(ProjectRoot, "build-release.ps1");
         Assert.Contains("$installerUiEvidence.count -lt 65", release, StringComparison.Ordinal);
         Assert.Contains("@('--release-installer-smoke-bundle',$payloadHash)", release, StringComparison.Ordinal);
-        Assert.Contains("@('--test-transaction-scoped-post-move-rollback', $scopedRollbackOriginal)", release, StringComparison.Ordinal);
+        Assert.Contains("('--test-transaction-scoped-post-move-rollback', ('\"{0}\"' -f $scopedRollbackOriginal))", release, StringComparison.Ordinal);
         // The self-test is a requireAdministrator app: launching it through console
         // `dotnet` would keep the build shell's medium-integrity token and make the
         // sandbox rollback fail, so the gate must use the installer's own apphost.
