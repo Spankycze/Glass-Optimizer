@@ -360,6 +360,49 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   1 052 672 B. Vydání ani instalace neběžely; Source zůstává 17.174.0.
 - Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
   `### Poslední změna`.
+- **Dávka 129 (2026-12-01): konsolidace zdvojeného spravovaného kódu a mrtvý
+  povrch.** Přísné opakování skenu 24 kandidátů nad `src/**/*.cs` nalezlo jen **3** soukromé
+  nebo `internal` členy bez jiného výskytu: `WParam` a `LParam` ve
+  `AiForegroundNativeOwnedWindowSmoke.cs:29` drží rozložení struktury pro
+  nativní sondu a musí zůstat, `WatchdogLoopMutexName` ve
+  `FanProfileService.cs:93` zůstal po odstranění watchdog smyčky bez volajícího
+  – smazán.
+- **Metrika duplicity klame oběma směry.** `tools/DuplicationAudit` počítá
+  klouzavá 10řádková okna shodná ve dvou souborech, nikoli řádky. Po prvním
+  sjednocení textu brány obsah sice ztenčil, ale počet oken **vystoupal z 50 na
+  56**, protože se bloky vzájemně srovnaly. Po přesunu stavu do jednoho typu je
+  výsledek **48** a obě dvojice zmizely (Disk + Gpu 1→0,
+  `TaskSchedulerComService` 1→0).
+- **Dvě skutečné konsolidace, obojí bez nového ABI a bez zásahu do Rustu:**
+  `Services/PdhRetryGate.cs` je jediný typ s vlastními `_unavailable` a
+  `_retryAfterTicks`. Obě PDH služby měly zkopievanou 21řádkovou politiku, která
+  se už stačila rozejít – disková varianta nechávala `_retryAfterTicks`
+  nastavenou i po promrštění lhůty – a `RunRetryPolicySmoke` teď testuje tutéž
+  mez, kterou služby skutečně používají. `CreateScheduleService()` sjednotila
+  **4** kopie pořízení `Schedule.Service` (`TaskSchedulerComService.cs:229`,
+  `TaskSchedulerComService.Part02.cs:265`, `.Part02.cs:387`,
+  `TaskSchedulerComService.Session.cs:25`) včetně českých textů obou chyb;
+  komentář u `TaskComSession` to výslovně vyžadoval.
+- **Zamítnuté dvojice s důvodem:** `AdaptiveProcessCpuHistory` a
+  `ProcessSamplingHistory` mají společné jen líné vytvoření handle, výpočet
+  velikosti masky a `Record`/`Commit`/`Dispose`; každá třída má jiný typ řádku i
+  jinou záložní managed logiku, takže sdílený typ by přesunul stejný objem kódu
+  a přidal propouštějící API (`Handle`, `PreparationId`). Dvě
+  `ObserveRuntimeStates` v `AiOptionalPerUserWindowsFeatureCatalog` a
+  `AiOptionalWindowsFeatureCatalog` procházejí různé zdroje – stavy služeb
+  oproti katalogu položek – a vracejí různou množinu pozorování, sloučení by
+  změnilo sémantiku. Reduktory CPU a GPU sdílejí pouze `Dispose` a guard
+  selhání nativního vzorku, ale nad různými typy handle. Dvanáct scaffoldů
+  `cancelBox` + `GCHandle` + `catch` ve facade (36 výskytů identifikátoru)
+  zůstává záměrně: helper s delegátem by alokoval v cestě, která běží každé tři
+  vteřiny, a dvě podoby `token.Register` se liší i pořadím zápisu do ručně
+  pinované paměti.
+- Důkazy: `dotnet build -c Release` exit 0 (35 upozornění, 0 chyb), CoreTests
+  **116/116**, QualityTests **43/43**; `git diff --numstat` dává 30 přidáno /
+  83 odebráno v šesti souborech plus 41řádkový nový `PdhRetryGate.cs`. Všech
+  šest úprav i nový soubor mají **0 CRLF**, tedy žádný EOL drift proti HEAD.
+  `Spanky.NativeCore.dll` se neměnila. Vydání ani instalace neběžely; Source
+  zůstává 17.174.0, Installed 17.173.0.0.
 
 ### Poslední změna
 

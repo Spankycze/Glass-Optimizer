@@ -90,7 +90,6 @@ public static partial class FanProfileService
     internal static bool StartupRegistrationDue(long nowUptimeMs, long nextCheckUptimeMs) =>
         nextCheckUptimeMs <= 0 || nowUptimeMs >= nextCheckUptimeMs;
     private static readonly string AgentAssemblyVersion = typeof(FanProfileService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-    private const string WatchdogLoopMutexName = @"Local\SpankyhoOptimizer.FanWatchdogLoop.SingleInstance";
     private static readonly FanAgentRuntimePathSet RuntimePaths = FanAgentRuntimePaths.Create(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
     private static readonly string HeartbeatPath = RuntimePaths.HeartbeatPath;

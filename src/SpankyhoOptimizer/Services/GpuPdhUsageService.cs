@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace SpankyhoOptimizer.Services;
@@ -14,30 +14,7 @@ internal static class GpuPdhUsageService
     private static IntPtr _buffer;
     private static uint _bufferCapacity;
     private static bool _initialized;
-    private static bool _unavailable;
-    private static long _retryAfterTicks;
-    private const int RetryAfterSeconds = 60;
-
-    // A PDH counter can be rejected transiently during a driver reload. Retrying
-    // on the disk-service cooldown keeps the fallback alive without letting a
-    // permanently unsupported provider reopen a query on every sample.
-    private static bool IsTemporarilyUnavailable()
-    {
-        if (!_unavailable) return false;
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (_retryAfterTicks != 0 && now < _retryAfterTicks) return true;
-        _unavailable = false;
-        _retryAfterTicks = 0;
-        return false;
-    }
-
-    private static void MarkUnavailable()
-    {
-        _unavailable = true;
-        _retryAfterTicks = System.Diagnostics.Stopwatch.GetTimestamp() +
-            System.Diagnostics.Stopwatch.Frequency * RetryAfterSeconds;
-    }
-
+    private static readonly PdhRetryGate Retry = new();
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PdhFmtCounterValueItem
@@ -69,7 +46,7 @@ internal static class GpuPdhUsageService
     {
         lock (Gate)
         {
-            if (IsTemporarilyUnavailable()) return null;
+            if (Retry.IsTemporarilyUnavailable()) return null;
             if (RustNativeCore.TryReadGpuPdh(out double nativeValue))
                 return nativeValue;
             if (!_initialized && !TryInitialize()) return null;
@@ -114,7 +91,7 @@ internal static class GpuPdhUsageService
         if (status != ErrorSuccess)
         {
             _query = IntPtr.Zero;
-            MarkUnavailable();
+            Retry.MarkUnavailable();
             return false;
         }
 
@@ -124,7 +101,7 @@ internal static class GpuPdhUsageService
             _ = PdhNative.PdhCloseQuery(_query);
             _query = IntPtr.Zero;
             _counter = IntPtr.Zero;
-            MarkUnavailable();
+            Retry.MarkUnavailable();
             return false;
         }
 
@@ -148,8 +125,7 @@ internal static class GpuPdhUsageService
             _buffer = IntPtr.Zero;
             _bufferCapacity = 0;
             _initialized = false;
-            _unavailable = false;
-            _retryAfterTicks = 0;
+            Retry.Reset();
         }
     }
 }

@@ -226,10 +226,7 @@ internal static partial class TaskSchedulerComService
         var folders = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var type = Type.GetTypeFromProgID("Schedule.Service", throwOnError: false)
-                ?? throw new PlatformNotSupportedException("Task Scheduler COM není dostupný.");
-            serviceObj = Activator.CreateInstance(type)
-                ?? throw new InvalidOperationException("Task Scheduler COM nelze vytvořit.");
+            serviceObj = CreateScheduleService();
             dynamic service = serviceObj;
             service.Connect();
 

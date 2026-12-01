@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace SpankyhoOptimizer.Services;
@@ -12,30 +12,8 @@ internal static class DiskPdhUsageService
     private static IntPtr _counter;
     private static IntPtr _latencyCounter;
     private static bool _initialized;
-    private static bool _unavailable;
-    private static long _retryAfterTicks;
-    private const int RetryAfterSeconds = 60;
+    private static readonly PdhRetryGate Retry = new();
 
-    // Retry transient PDH setup errors once per minute, not on every
-    // four-second telemetry frame. An unsupported provider still returns null.
-    private static bool RetryDue(long nowTicks, long retryAfterTicks) =>
-        retryAfterTicks == 0 || nowTicks >= retryAfterTicks;
-
-    private static bool IsTemporarilyUnavailable()
-    {
-        if (!_unavailable) return false;
-        if (!RetryDue(System.Diagnostics.Stopwatch.GetTimestamp(), _retryAfterTicks))
-            return true;
-        _unavailable = false;
-        return false;
-    }
-
-    private static void MarkUnavailable()
-    {
-        _unavailable = true;
-        _retryAfterTicks = System.Diagnostics.Stopwatch.GetTimestamp() +
-            System.Diagnostics.Stopwatch.Frequency * RetryAfterSeconds;
-    }
 
 
     
@@ -54,7 +32,7 @@ internal static class DiskPdhUsageService
     {
         lock (Gate)
         {
-            if (IsTemporarilyUnavailable()) return null;
+            if (Retry.IsTemporarilyUnavailable()) return null;
             if (RustNativeCore.TryReadDiskPdh(out double nativeBusy, out _))
                 return Math.Clamp(nativeBusy, 0d, 100d);
             if (!_initialized && !TryInitialize()) return null;
@@ -70,7 +48,7 @@ internal static class DiskPdhUsageService
     {
         lock (Gate)
         {
-            if (IsTemporarilyUnavailable()) return (null, null);
+            if (Retry.IsTemporarilyUnavailable()) return (null, null);
             if (RustNativeCore.TryReadDiskPdh(out double nativeBusy, out double? nativeLatency))
             {
                 double? nativeLatencyMs = nativeLatency is >= 0 and <= 5
@@ -104,7 +82,7 @@ internal static class DiskPdhUsageService
         if (PdhNative.PdhOpenQueryW(null, IntPtr.Zero, out _query) != ErrorSuccess)
         {
             _query = IntPtr.Zero;
-            MarkUnavailable();
+            Retry.MarkUnavailable();
             return false;
         }
         uint status = PdhNative.PdhAddEnglishCounterW(_query, @"\PhysicalDisk(_Total)\% Disk Time", IntPtr.Zero, out _counter);
@@ -116,7 +94,7 @@ internal static class DiskPdhUsageService
             _query = IntPtr.Zero;
             _counter = IntPtr.Zero;
             _latencyCounter = IntPtr.Zero;
-            MarkUnavailable();
+            Retry.MarkUnavailable();
             return false;
         }
 
@@ -136,7 +114,7 @@ internal static class DiskPdhUsageService
             _query = IntPtr.Zero;
             _counter = IntPtr.Zero;
             _latencyCounter = IntPtr.Zero;
-            MarkUnavailable();
+            Retry.MarkUnavailable();
             return false;
         }
 
@@ -159,8 +137,7 @@ internal static class DiskPdhUsageService
             _counter = IntPtr.Zero;
             _latencyCounter = IntPtr.Zero;
             _initialized = false;
-            _unavailable = false;
-            _retryAfterTicks = 0;
+            Retry.Reset();
         }
     }
 
@@ -169,11 +146,11 @@ internal static class DiskPdhUsageService
     internal static string RunRetryPolicySmoke()
     {
         long clock = System.Diagnostics.Stopwatch.Frequency;
-        long deadline = clock * RetryAfterSeconds;
-        if (!RetryDue(0, 0) ||
-            RetryDue(deadline - 1, deadline) ||
-            !RetryDue(deadline, deadline) ||
-            !RetryDue(deadline + clock, deadline))
+        long deadline = clock * PdhRetryGate.RetryAfterSeconds;
+        if (!PdhRetryGate.RetryDue(0, 0) ||
+            PdhRetryGate.RetryDue(deadline - 1, deadline) ||
+            !PdhRetryGate.RetryDue(deadline, deadline) ||
+            !PdhRetryGate.RetryDue(deadline + clock, deadline))
             throw new InvalidOperationException("PDH disk recovery retry boundary regression.");
         return "DISK_PDH_RECOVERY_POLICY_OK cooldownSeconds=60 " +
             "retryBounded=true providerFallback=null noDiskWrites=true";
