@@ -269,9 +269,41 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `BUILD_CHECKPOINT_OK kind=test-quick built=17.174.0`. DLL
   `8234642083A0FE19E3B44532469B5695F224084A642E5E5E1ADEAD12A8ED298A` /
   1 053 696 B (−2 048 B); v exportní tabulce je všech osm jmen 0×,
-  `spanky_ai_smart_blocker` 1×. Exportů zbývá **467**, z toho **0** bez vazby.
+  `spanky_ai_smart_blocker` 1×. Exportů zbývá **467**, z toho **0** bez vazby. *KORIGOVÁNO v davce 127: exportní tabulka DLL má **487** jmen.*
   Odstranění exportu ABI bránu nepotřebuje (predcedent dávka 65 = 17.71.0), proto
   `spanky_native_version()` zůstává na `0x000D8000`.
+- **Dávka 127 (2026-12-01): zúžení `spanky_ai_candidate_query` a pět rozbitých sond.**
+  Hledání kandidátů mimo registry vedlo k mrtvému kódu, ne k novému portu:
+  `AiSystemPerformancePolicy.ContainsObservedComponent` a
+  `CursorCommunityPackService.ReadIniInternal` neměly volajícího, proto jsou pryč.
+  Po jejich odstranění v exportu zbyly jen ops 0, 1, 3 ⇒ smazána větev `op == 2`
+  i třetí dvojice parametrů `third`/`third_len` (7→5). Změna podpisu vydaného
+  exportu má vlastní bránu `CandidateQueryAbi = 0x000D8100`
+  (`spanky_native_version()` `0x000D8000 → 0x000D8100`), crate 13.91.0 → **13.92.0**.
+  `RustNativeCore.Candidates.cs` volá pěti argumenty a odmítá `operation is > 3 or 2`,
+  `AiSystemPerformancePolicy` má přepsaná tři volání,
+  `native/Spanky.RuntimeHost/src/adaptive_power/epp.rs` má alias `CandidateQuery`
+  i volání bez nulových argumentů. Export `spanky_ai_smart_learning_interval`
+  ztratil `#[no_mangle]` už v davce 126 a zůstal `pub extern "C"` ⇒ demotován na
+  soukromé `fn smart_learning_interval`, které volá `spanky_ai_smart_learning_due`
+  přímo (jediný volající ve stejném crate).
+  **Autoritativní účet exportů:** parsování exportní tabulky DLL (Data Directory 0,
+  `RvaToOffset` přes `VirtualAddress`/`PointerToRawData`) vrací **487** jmen,
+  všechna `spanky_*`, a všech 487 má vazbu mimo `NativeCore/src` (sken přes
+  `.cs/.ps1/.md/.json/.txt`, ne jen `DllImport`). Počet `#[no_mangle]` ve zdroji
+  je také 487, tedy dávka 127 odebrala parametr, ne export ⇒ 487 platí i po ní.
+  **Past sondy:** pět sond simulovalo starší ABI jako `ProbeVersion = abi - 1`,
+  kde `abi` je verze DLL; po bumpu hodnota neklesla pod bránu sondy a padlo to na
+  „old ABI must fall back“. Správně je odečíst od konstanty brány: opraveny
+  `probe-ai-scheduler-evidence`, `probe-ai-smoothness`,
+  `probe-ai-workload-stabilizer`, `probe-network-latency`, `probe-nic-ab`.
+  Nová `devtools/probe-ai-candidate-query-native.ps1`: 16 verdiktů, 0 rozdílů,
+  `op=2` vrací `-1` (= zamítnuto, ne oprávnění) a 257znakový `first` se odmítne.
+  Důkazy: Rust **175/175**, `dotnet build -c Release` bez chyb, CoreTests **116/116**,
+  QualityTests **43/43**, scheduler sonda **55 513** srovnání / 0 rozdílů,
+  `build-native.ps1 -StrictHash` DLL
+  `D230ABE25DCDD7293B798C6B2A2293C61B5BBD3FA02ECC154EB3170B873A1B25` /
+  1 052 672 B (−1 024 B). Vydání ani instalace neběžely.
 - **Past mrtvého exportu:** `git grep -o -e 'spanky_[a-z0-9_]+'` bez `-E` bere
   `+` doslova a vyhlásí všech 496 exportů jako nepoužitých. Sken zároveň musí
   počítat i řetězcové vázání `NativeLibrary.TryGetExport(…, "spanky_…")`, ne jen

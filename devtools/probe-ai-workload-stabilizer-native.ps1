@@ -248,7 +248,7 @@ public static class AiWorkloadStabilizerProbe
 
         FieldInfo abiField = typeof(RustNativeCore).GetField("_aiWorkloadStabilizerAbi", BindingFlags.NonPublic | BindingFlags.Static)!;
         abiField.SetValue(null, -1);
-        RustNativeCore.ProbeVersion = abi - 1;
+        RustNativeCore.ProbeVersion = RustNativeCore.AiWorkloadStabilizerAbi - 1;
         try
         {
             var oldCore = new AiWorkloadStabilizer();

@@ -198,7 +198,7 @@ public static class NicAbProbe
         var trial = Report(120, 5, 1);
         NicAbEvaluation expected = Original(baseline, trial);
         int fallbacks = 0;
-        RustNativeCore.ProbeVersion = abi - 1;
+        RustNativeCore.ProbeVersion = RustNativeCore.NicAbAbi - 1;
         SetCache(-1);
         Require(!RustNativeCore.TryEvaluateNicAb(
             baseline.AvgMs, baseline.JitterMs, baseline.LossPercent,

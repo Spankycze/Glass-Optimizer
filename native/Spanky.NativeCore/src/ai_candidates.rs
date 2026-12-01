@@ -179,13 +179,6 @@ pub(crate) fn ordinal_equal(left: &[u16], right: &[u16]) -> bool {
     l == left.len() && r == right.len()
 }
 
-fn ordinal_contains(value: &[u16], needle: &[u16]) -> bool {
-    needle.is_empty()
-        || value
-            .windows(needle.len())
-            .any(|w| ordinal_equal(w, needle))
-}
-
 fn priority_search_ui(name: &[u16]) -> bool {
     [
         b"SearchHost".as_slice(),
@@ -371,8 +364,9 @@ fn observed(name: &[u16]) -> bool {
         || NAMES.iter().any(|expected| ascii_equal(name, expected))
 }
 
-// op: 0 measured ID, 1 deferred reason, 2 ContainsObservedComponent, 3 observed process.
-// All strings have explicit UTF-16 lengths; only the third (optional needle) may be null.
+// op: 0 measured ID, 1 deferred reason, 3 observed process.
+// All strings have explicit UTF-16 lengths; only the second (optional components)
+// may be null.
 // Result -1 means invalid evidence, never permission to admit a candidate.
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_candidate_query(
@@ -381,12 +375,9 @@ pub unsafe extern "C" fn spanky_ai_candidate_query(
     first_len: u32,
     second: *const u16,
     second_len: u32,
-    third: *const u16,
-    third_len: u32,
 ) -> i32 {
     let limit = match op {
         0 | 1 => 256,
-        2 => MAX_TEXT,
         3 => MAX_NAME,
         _ => return -1,
     };
@@ -439,26 +430,6 @@ pub unsafe extern "C" fn spanky_ai_candidate_query(
                 }
                 _ => 7,
             }
-        }
-        2 => {
-            let Some(needle) = text(second, second_len, MAX_NAME) else {
-                return -1;
-            };
-            let other = if third.is_null() {
-                if third_len != 0 {
-                    return -1;
-                }
-                None
-            } else {
-                let Some(value) = text(third, third_len, MAX_NAME) else {
-                    return -1;
-                };
-                Some(value)
-            };
-            i32::from(
-                ordinal_contains(first, needle)
-                    || other.is_some_and(|n| ordinal_contains(first, n)),
-            )
         }
         3 => i32::from(observed(first)),
         _ => -1,

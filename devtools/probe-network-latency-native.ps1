@@ -238,7 +238,7 @@ public static class NetworkLatencyProbe
         var values = new[] { 4.0, 1.0, 3.0 };
         NetworkLatencySummary expected = Original(values, values.Length, 5);
         int fallbacks = 0;
-        RustNativeCore.ProbeVersion = abi - 1;
+        RustNativeCore.ProbeVersion = RustNativeCore.NetworkLatencyAbi - 1;
         SetCache(-1);
         Require(!RustNativeCore.TryNetworkLatencySummary(values, values.Length, 5,
             out _, out _, out _, out _, out _), "old ABI wrapper must fall back");

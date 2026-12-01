@@ -336,7 +336,7 @@ public static class AiSchedulerEvidenceProbe
     {
         int count = 0;
         FieldInfo cache = CacheField();
-        RustNativeCore.ProbeVersion = abi - 1;
+        RustNativeCore.ProbeVersion = RustNativeCore.AiSchedulerEvidenceAbi - 1;
         cache.SetValue(null, -1);
         Require(!RustNativeCore.TrySchedulerEvidenceEligible(true, 50, false, out _), "old ABI eligible must fall back");
         Require(!RustNativeCore.TrySchedulerEvidenceHasCompleteNativeEvidence(Now, 1, 1, 1, 20, 16, true, out _), "old ABI evidence must fall back");

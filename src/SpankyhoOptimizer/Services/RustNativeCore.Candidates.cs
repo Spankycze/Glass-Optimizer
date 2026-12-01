@@ -65,25 +65,24 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_candidate_query(uint operation,
         [MarshalAs(UnmanagedType.LPWStr)] string? first, uint firstLength,
-        [MarshalAs(UnmanagedType.LPWStr)] string? second, uint secondLength,
-        [MarshalAs(UnmanagedType.LPWStr)] string? third, uint thirdLength);
+        [MarshalAs(UnmanagedType.LPWStr)] string? second, uint secondLength);
 
     // Lengths, rather than terminators/UTF-8 conversion, preserve every UTF-16
     // unit, including embedded NULs and unpaired surrogates.
     internal static bool TryAiCandidateQuery(uint operation, string? first,
-        string? second, string? third, out int result)
+        string? second, out int result)
     {
         result = -1;
-        int firstLimit = operation is 0 or 1 ? 256 : operation == 2 ? CandidateMaxText : CandidateMaxName;
-        if (operation > 3 || first is null || first.Length > firstLimit ||
-            (operation is 1 or 2 && second is null) ||
+        int firstLimit = operation is 0 or 1 ? 256 : CandidateMaxName;
+        if (operation is > 3 or 2 || first is null || first.Length > firstLimit ||
+            (operation == 1 && second is null) ||
             (second?.Length ?? 0) > (operation == 1 ? CandidateMaxText : CandidateMaxName) ||
-            (third?.Length ?? 0) > CandidateMaxName || !IsAvailable || Version < RuntimePolicyAbi)
+            !IsAvailable || Version < CandidateQueryAbi)
             return false;
         try
         {
             result = spanky_ai_candidate_query(operation, first, (uint)first.Length,
-                second, (uint)(second?.Length ?? 0), third, (uint)(third?.Length ?? 0));
+                second, (uint)(second?.Length ?? 0));
             return operation == 1 ? result is >= 0 and <= 7 : result is 0 or 1;
         }
         catch (EntryPointNotFoundException) { _available = false; return false; }

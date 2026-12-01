@@ -20,7 +20,7 @@ public static class AiSystemPerformancePolicy
     public const int SamplesPerWindow = 6;
 
     public static bool IsMeasuredCandidate(TweakDefinition tweak) =>
-        RustNativeCore.TryAiCandidateQuery(0, tweak?.Id, null, null, out int result) && result == 1;
+        RustNativeCore.TryAiCandidateQuery(0, tweak?.Id, null, out int result) && result == 1;
 
     // Only the fail-closed wording is managed: without the native core there is
     // no taxonomy to consult, and an empty reason must never look like consent.
@@ -29,14 +29,11 @@ public static class AiSystemPerformancePolicy
 
     public static string CandidateDeferredReason(TweakDefinition tweak, string components)
     {
-        if (!RustNativeCore.TryAiCandidateQuery(1, tweak?.Id, components, null, out int result))
+        if (!RustNativeCore.TryAiCandidateQuery(1, tweak?.Id, components, out int result))
             return EvidenceUnavailable;
         return RustNativeCore.TryAiReasonText(RustNativeCore.ReasonTableCandidateDeferral, result, out string text)
             ? text : EvidenceUnavailable;
     }
-
-    internal static bool ContainsObservedComponent(string components, string first, string? second = null) =>
-        RustNativeCore.TryAiCandidateQuery(2, components, first, second, out int result) && result == 1;
 
     public static string SampleBlocker(AiSystemPerformanceSample s)
     {
@@ -98,7 +95,7 @@ public sealed class AiSystemPerformanceProbe
     private readonly SemaphoreSlim _pendingSlots = new(2, 2);
 
     private static bool IsObservedComponent(string name) =>
-        RustNativeCore.TryAiCandidateQuery(3, name, null, null, out int result) && result == 1;
+        RustNativeCore.TryAiCandidateQuery(3, name, null, out int result) && result == 1;
 
     // Process.GetProcesses and per-process CPU reads are synchronous native calls.
     // Keep that work off any WinUI/caller dispatcher, including preflight ticks.

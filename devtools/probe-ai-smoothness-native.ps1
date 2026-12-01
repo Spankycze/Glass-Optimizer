@@ -399,7 +399,7 @@ public static class AiSmoothnessProbe
         int expectedRecoveryRemaining = OriginalRemainingSeconds(3, recoveryLast, recoveryNow, recoveryCooldown);
         int fallbacks = 0;
 
-        RustNativeCore.ProbeVersion = abi - 1;
+        RustNativeCore.ProbeVersion = RustNativeCore.AiSmoothnessAbi - 1;
         SetCache(-1);
         Require(!RustNativeCore.TryAiSmoothnessEvaluate(
             input.Used, input.Free, input.Cpu, input.Game, input.Busy, input.BusySamples,

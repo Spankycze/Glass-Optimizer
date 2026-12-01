@@ -15,7 +15,7 @@ const MINIMUM_PEAK_PERCENT: f64 = 92.0;
 const MAXIMUM_OVERALL_PERCENT: f64 = 74.9;
 const REQUIRED_CONSECUTIVE_SAMPLES: i32 = 3;
 
-pub extern "C" fn spanky_ai_smart_learning_interval(query: u32, workload: i32) -> i64 {
+fn smart_learning_interval(query: u32, workload: i32) -> i64 {
     let seconds = match query {
         0 => match workload {
             3 | 4 => 5,
@@ -41,7 +41,7 @@ pub extern "C" fn spanky_ai_smart_learning_due(
     workload: i32,
     now: i64,
 ) -> i32 {
-    let interval = spanky_ai_smart_learning_interval(query, workload);
+    let interval = smart_learning_interval(query, workload);
     if interval < 0 || dirty > 1 {
         return -1;
     }

@@ -56,8 +56,7 @@ type OpaqueDestroy = unsafe extern "C" fn(*mut c_void);
 type AccumulatorReset = unsafe extern "C" fn(*mut c_void) -> i32;
 type AccumulatorAdd = unsafe extern "C" fn(*mut c_void, i32, *const u16, u32, f64, u8) -> i32;
 type AccumulatorTotal = unsafe extern "C" fn(*mut c_void, *mut f64) -> i32;
-type CandidateQuery =
-    unsafe extern "C" fn(u32, *const u16, u32, *const u16, u32, *const u16, u32) -> i32;
+type CandidateQuery = unsafe extern "C" fn(u32, *const u16, u32, *const u16, u32) -> i32;
 type DeniedBegin = unsafe extern "C" fn(*mut c_void, i64) -> i32;
 type DeniedProbe = unsafe extern "C" fn(*mut c_void, i32, i32) -> i32;
 type DeniedConfirm = unsafe extern "C" fn(*mut c_void, i32, *const u16, u32) -> i32;
@@ -1216,8 +1215,6 @@ impl Probe {
                         3,
                         name.as_ptr(),
                         name.len() as u32,
-                        std::ptr::null(),
-                        0,
                         std::ptr::null(),
                         0,
                     )

@@ -401,8 +401,6 @@ public static class CursorCommunityPackService
         }
     }
 
-    internal static Dictionary<string, string> ReadIniInternal(string path) => ReadIni(path);
-
     private static Dictionary<string, string> ReadIni(string path)
     {
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
