@@ -4,15 +4,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.176.0`, VerifiedRelease
-  `17.175.0`, Installed `17.175.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.177.0`, VerifiedRelease
+  `17.176.0`, Installed `17.176.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  134 (index poslední hostitelské desky).
+  135 (funkční `catch_unwind` ochrana nativního kódu + úspora alokací v SetupAPI
+  výčtu).
 - Ověřený desktop installer má SHA256
-  `8D43DCB0E211B17783B3144BB4D9B03DEF2086EABEB2C21BAFFC1A80EBBB8B5C`
-  (47,82 MB, `RELEASE_OK total=119,74 s`). Read-back: EXE `17.175.0.0`,
-  HKLM `DisplayVersion` `17.175.0`, `Spanky.NativeCore.dll`
-  `1 052 672 B` / `D230ABE2…` (beze změny, Rust se nedotkl).
+  `5AA6EDAF781B277D135BF735BBD8BCE14BD58C6AD4F8857D041261F294DABBB4`
+  (47,88 MB, `RELEASE_OK total=197,09 s`). Read-back: EXE `17.176.0.0`,
+  HKLM `DisplayVersion` `17.176.0`, `Spanky.NativeCore.dll`
+  `1 317 376 B` / `2A20CCAB…CB389E2` (stejný hash jako zdrojový build).
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -243,9 +244,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.176.0 — rozpracované změny
+### 17.177.0 — rozpracované změny
 
-- **Dávka 135 (Rust, 2. 12. 2026):** release profil NativeCore běžel s
+- **Dávka 135 (Rust, 2. 12. 2026, vydáno jako 17.176.0):** release profil NativeCore běžel s
   `panic = "abort"`, takže všech 113 `catch_unwind` guardů nemohlo nic zachytit a
   panika v exportu zabila proces (`0xC0000409` změřeno sondou se stejnými flagy;
   unwind varianta vrátila hodnotu a exit 0). Nový profil `panic = "unwind"`,
