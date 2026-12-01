@@ -151,6 +151,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.173.0 — rozpracované změny
 
+Dávka je hotová a commitsky uzavřená; čeká pouze na výslovný pokyn ke striktnímu
+release a instalaci. Detaily v oddílech `## Hotovo` a `### Poslední změna`.
+
 ### Poslední změna
 
 - **17.173.0 dosud nevydáno.** Zdrojové commity: `49d47fa` (27 souborů: GPU kodeky,
