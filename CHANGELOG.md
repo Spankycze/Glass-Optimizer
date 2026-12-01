@@ -1,5 +1,31 @@
 # Changelog
 
+## 17.174.0
+
+- **17.173.0 vydán striktní bránou a nainstalován:** `build-release.ps1` končí
+  `RELEASE_OK total=195,44 s` (end-to-end `222,13 s`),
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB selfContainedBuilt=false`,
+  `RELEASE_MANIFEST_OK`, `DESKTOP_COMPACT_SETUP_OK`,
+  `SETUP_SHA256 2513EBA6F0019761B4870CC30E2EE96DBCC5C7EC753F284B45EF91DDF2DE62D3`
+  a `BUILD_CHECKPOINT_OK kind=release built=17.173.0 source=17.174.0`. `Compact
+  --silent-install` spuštěný elevovaně vrátil exit `0`; EXE je `17.173.0.0`,
+  HKLM `DisplayVersion` `17.173.0` a nainstalovaná
+  `Spanky.NativeCore.dll` má `1 056 256 B` / `D85D250F…96FD8`, tedy přesně
+  zdrojovou binárku. Brána sama nahlásila
+  `RELEASE_PERFORMANCE_REGRESSION runtime-host-publish current=71,659ms
+  median=42,106ms limit=63,160ms`, ale končí `RELEASE_PERF_HISTORY_OK`, takže
+  šlo o varování, ne o zamítnutí.
+- **Kotvy se po bumpu přepisují v záznamovém commitu:** `build-release.ps1`
+  zvýší `SpankyVersion` za `RELEASE_OK`, proto `SourceArchitectureTests.
+  Bundled_changelog_latest_heading_matches_release_version` okamžitě padne,
+  dokud `CHANGELOG.md` nemá `## 17.174.0` a `## WORK_PROGRESS` v `STATE.md`
+  nezačíná `### 17.174.0`.
+- **Zápis důkazu o vydání do release checkpointu funguje živě:** nově zapsaný
+  `.ai-state/LAST_RELEASE_CHECKPOINT.json` nese `verifiedRelease` a
+  `get-live-project-state.ps1` z něj vrátil `17.173.0` /
+  `VERIFIED_CHECKPOINT_DESKTOP_HASH` bez ruku do textových souborů; přepis
+  `BUILD_CHECKPOINT.json` na `kind=build` během ověřování jej nevymazal.
+
 ## 17.173.0
 
 - **Odstraněný pozůstatek síťové analýzy:** `AdvancedCenterService` už nemá rekord

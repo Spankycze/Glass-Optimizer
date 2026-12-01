@@ -4,18 +4,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 1. 12. 2026 (po posledním zásahu): Source `17.173.0`,
-  VerifiedRelease `17.172.0`, Installed `17.172.0.0`,
+- Live gate 1. 12. 2026 po instalaci: Source `17.174.0`, VerifiedRelease
+  `17.173.0`, Installed `17.173.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`,
-  `SourceHasUnreleasedChanges=true`.
+  `SourceHasUnreleasedChanges=true` (Source obsahuje jen dokumenty a záznamy).
 - Ověřený desktop installer má SHA256
-  `0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053`
-  (47,82 MB, `RELEASE_OK total=120,48 s`).
-- Větvi `publish/17.2.0-production`; po tomto zásahu je pracovní strom čistý kromě
-  nepodchycených adresářů `.agents/skills`, které se do repozitáře nedávají.
+  `2513EBA6F0019761B4870CC30E2EE96DBCC5C7EC753F284B45EF91DDF2DE62D3`
+  (47,82 MB, `RELEASE_OK total=195,44 s`).
+- Větvi `publish/17.2.0-production`; po záznamovém commitu musí být pracovní strom
+  čistý kromě nepodchycených adresářů `.agents/skills`, které se do repozitáře
+  nedávají.
 
 ## Hotovo
 
+- **17.173.0 vydán a nainstalován:** brána `RELEASE_OK total=195,44 s`
+  (end-to-end `222,13 s`), `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`,
+  `SETUP_SHA256 2513EBA6…62D3`, `VERSION_BUMP_OK 17.173.0 -> 17.174.0`,
+  `BUILD_CHECKPOINT_OK kind=release built=17.173.0 source=17.174.0`. Compact
+  `--silent-install` skončil exit `0` a nainstaloval EXE `17.173.0.0`, HKLM
+  `17.173.0` a DLL `1 056 256 B` / `D85D250F…96FD8` shodnou se zdrojovou.
+  Varování `RELEASE_PERFORMANCE_REGRESSION runtime-host-publish current=71,659ms
+  median=42,106ms limit=63,160ms` je zdokumentované; brána končí
+  `RELEASE_PERF_HISTORY_OK`.
 - **17.173.0 GPU kodeky native-first:** `GpuDriverService` normalizuje verzi ovladače,
   absolutizuje odkaz z fóra a řadí dvě verze přes Rust – exporty
   `spanky_normalize_nvidia_version_utf8`, `spanky_make_absolute_guru3d_utf8` a
@@ -92,6 +102,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `3,16×`, registr
   LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
   sweep `96,2×` medián, sonda `PROBE_PARITY_OK` s 0 DIFF.
+- Po instalaci `17.173.0` (1. 12. 2026): QualityTests nejprve `42/43` a jediné
+  selhání bylo `Bundled_changelog_latest_heading_matches_release_version`, protože
+  `build-release.ps1` bumpuje `SpankyVersion` za `RELEASE_OK` na `17.174.0`; kotvy
+  `CHANGELOG.md` i `## WORK_PROGRESS` proto musely být přepsány na `17.174.0`.
+  Instalátor byl před startem přepočten (`INSTALLER_SHA` = uložená hodnota) a po
+  instalaci live gate nezávisle potvrdil `InstalledVersion=17.173.0.0`.
 - Rust `cargo test --release` `175/175`, `cargo fmt --check` a
   `cargo clippy --release` bez hlášení; kanonická DLL
   `src\SpankyhoOptimizer\Native` je po rebuildu GPU kodeků `1 056 256 B` /
@@ -118,10 +134,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `freshMs` p90 11 374 ms), konstrukce WinUI vizuálů a launch + IPC
   privilegovaného workeru (293–416 ms ze 727 ms pasu) – obojí zásah do
   bezpečnostního modelu, jen na výslovný pokyn.
-- Source `17.173.0` je zatím nevydaný; release, instalaci, push, PR a merge
-  nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička `## WORK_PROGRESS`
-  v `STATE.md` začala oddílem `### 17.173.0` a aby nejnovější hlavička
-  `CHANGELOG.md` byla `17.173.0`; obojí platí.
+- Source `17.174.0` je zatím bez kódových změn; release, instalaci, push, PR a
+  merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
+  `## WORK_PROGRESS` v `STATE.md` začala oddílem `### 17.174.0` a aby nejnovější
+  hlavička `CHANGELOG.md` byla `17.174.0`; obojí platí od záznamového commitu.
 - Konsolidace dokumentů je dokončená i ve nástrojích (`fb1df43`): dev skripty
   už smazané soubory nečtou ani nepíšou. Záměrem nedotčené zůstávají jen one-shot
   migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
@@ -132,8 +148,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (byly zastaralé — tvrdily `Installed 17.171.0` proti live gate `17.172.0.0`) a
   dvojité `### Živý stav` / `### Ověření` uvnitř `## WORK_PROGRESS` jsou pryč.
   Aktivní zůstává `## Živý stav`, `## Hotovo`, `## Ověření`, `## Další krok`,
-  `## Neměnit` a pod `## WORK_PROGRESS` jen `### 17.173.0`, `### Poslední změna`,
-  `### Otevřeno` — kotvu preflightu to ponechalo.
+  `## Neměnit` a pod `## WORK_PROGRESS` jen oddíl s aktuální zdrojovou verzí,
+  `### Poslední změna`, `### Otevřeno` — kotvu preflightu to ponechalo.
 - `.ai-state/public-api-core.txt` je vědomě zastaralý (133 nových řádků surface);
   `-UpdateBaseline` by smazal důkazy o odebraných signaturách, takže ji nespouštěj.
 - Před dalším mazáním porovnej `git show HEAD:<path>` s pracovní kopií (jiné sezení
@@ -149,19 +165,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.173.0 — rozpracované změny
+### 17.174.0 — rozpracované změny
 
-Dávka je hotová a commitsky uzavřená; čeká pouze na výslovný pokyn ke striktnímu
-release a instalaci. Detaily v oddílech `## Hotovo` a `### Poslední změna`.
+Zatím žádné kódové změny; `17.174.0` je pouze verzi posunutou bránou po vydání
+`17.173.0`. Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
+`### Poslední změna`.
 
 ### Poslední změna
 
-- **17.173.0 dosud nevydáno.** Zdrojové commity: `49d47fa` (27 souborů: GPU kodeky,
-  split `RustNativeCore`, konsolidace dokumentů), `fb1df43` (16 souborů: generátory
-  přesunuty do `.ai-state`, odkazy v `AGENTS.md`), `0b3afe7` (důkaz o vydání v
-  release checkpointu), `5409bea` (`AGENT_RULES.md`, `skills/release-build.md`;
-  lokálně i `.kilo/commands/stav.md`) a `2803e5d` (odstranění duplicit v
-  `STATE.md`).
+- **17.173.0 vydáno a nainstalováno.** Zdrojové commity dávky: `49d47fa`
+  (27 souborů: GPU kodeky, split `RustNativeCore`, konsolidace dokumentů),
+  `fb1df43` (16 souborů: generátory přesunuty do `.ai-state`, odkazy v
+  `AGENTS.md`), `0b3afe7` (důkaz o vydání v release checkpointu),
+  `5409bea` (`AGENT_RULES.md`, `skills/release-build.md`; lokálně i
+  `.kilo/commands/stav.md`), `2803e5d` (odstranění duplicit v `STATE.md`),
+  `4b9aa0b` a `f4d82d4`. Brána `RELEASE_OK total=195,44 s`, instalátor
+  `2513EBA6…62D3`, EXE `17.173.0.0`, HKLM `17.173.0`.
 - **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace byla
   neúplná, protože skripty smazané soubory znovu vytvářejely.
   `update-build-checkpoint.ps1` (přímá součást release) psal kořenový
@@ -203,8 +222,8 @@ release a instalaci. Detaily v oddílech `## Hotovo` a `### Poslední změna`.
   `Signing` a `Registry`, dvojité uzavření třídy v `Registry` a chybějící
   `using System;` ve třech nových souborech; to vše je doplněno a Core se sestaví.
 - **17.173.0 konsolidace dokumentů:** devět stavových souborů sloučeno do
-  `STATE.md`. Preflight `build-release.ps1` kontroluje oddíl `### 17.173.0` pod
-  `## WORK_PROGRESS` a nejnovější hlavičku `CHANGELOG.md`,
+  `STATE.md`. Preflight `build-release.ps1` kontroluje oddíl `### <SpankyVersion>`
+  pod `## WORK_PROGRESS` a nejnovější hlavičku `CHANGELOG.md`,
   `get-live-project-state.ps1` ověřuje SHA256 z release checkpointu místo
   `RESUME.md` a `SourceArchitectureTests` kotví kořen na `Directory.Build.props`.
 - **17.173.0 odstraněná nedostupná analýza PowerShell skriptů (293 řádků, čistě
