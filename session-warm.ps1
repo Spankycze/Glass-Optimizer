@@ -16,7 +16,7 @@ if(Test-Path (Join-Path $root '.git')){
     if($_.Length -gt 3){$_.Substring(3).Trim()}
   } | Where-Object {$_})
 }
-$stateLines=@(Get-Content -LiteralPath (Join-Path $root 'CURRENT_STATE.md') -TotalCount $MaxStateLines)
+$stateLines=@(Get-Content -LiteralPath (Join-Path $root '.ai-state\CURRENT_STATE.md') -TotalCount $MaxStateLines)
 $state=($stateLines -join [Environment]::NewLine)
 if($state.Length -gt $MaxStateChars){$state=$state.Substring(0,$MaxStateChars)}
 $head=if(Test-Path (Join-Path $root '.git')){(git -C $root rev-parse --short HEAD).Trim()}else{'nogit'}

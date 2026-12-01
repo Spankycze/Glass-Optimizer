@@ -1,22 +1,25 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$resume=Join-Path $root 'RESUME.md'
-$project=Join-Path $root 'PROJECT_STATE.md'
-$r=Get-Content -Raw -LiteralPath $resume
-$p=Get-Content -Raw -LiteralPath $project
-$projectHead=(($p -split '(?m)^## Recent source changes')[0]).Trim()
+$ai=Join-Path $root '.ai-state'
+New-Item $ai -ItemType Directory -Force | Out-Null
+$state=Join-Path $root 'STATE.md'
+$resume=Join-Path $ai 'RESUME.md'
+if(-not(Test-Path -LiteralPath $state)){throw 'STATE.md is the only active status document since 17.173.0.'}
+$s=Get-Content -Raw -LiteralPath $state
+$live=if(Test-Path -LiteralPath $resume){(Get-Content -Raw -LiteralPath $resume).Trim()}else{'Run resume-state.ps1 -Action save to refresh the work snapshot.'}
+$head=(($s -split "`n") | Select-Object -First 60) -join "`n"
 $out=@(
 '# CURRENT_STATE - compact',
 '',
 '## Current work',
-$r.Trim(),
+$live,
 '',
-'## Project snapshot',
-$projectHead,
+'## State document head',
+$head.Trim(),
 '',
 '## Rules',
-'- SESSION_HISTORY.md and WORK_PROGRESS.md are history; read only targeted excerpts.',
-'- Full PROJECT_STATE.md is secondary to RESUME.md for current work.'
+'- The nine older status files were consolidated into STATE.md; do not recreate them.',
+'- Read only the relevant STATE.md section for more detail.'
 ) -join [Environment]::NewLine
-Set-Content -LiteralPath (Join-Path $root 'CURRENT_STATE.md') -Value $out -Encoding utf8
+Set-Content -LiteralPath (Join-Path $ai 'CURRENT_STATE.md') -Value $out -Encoding utf8
 Write-Host 'CURRENT_STATE_OK'

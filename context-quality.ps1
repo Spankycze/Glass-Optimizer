@@ -15,7 +15,7 @@ if(Test-Path $routeFile){
 }
 $score=0
 $evidence=@()
-if(Test-Path (Join-Path $root 'CURRENT_STATE.md')){$score+=20;$evidence+='current-state'}
+if(Test-Path (Join-Path $root 'STATE.md')){$score+=20;$evidence+='state-doc'}
 if($changed.Count -gt 0){$score+=25;$evidence+='git-diff'}else{$score+=10;$evidence+='clean-tree'}
 if($route){$score+=20;$evidence+='smart-route'}
 if(Test-Path (Join-Path $root 'atlas-map.md')){$score+=10;$evidence+='repo-map'}

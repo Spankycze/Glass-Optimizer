@@ -11,7 +11,7 @@ $notes=@(
 '- The final standalone framework comparison is saved in artifacts/ui-framework-probe/comparison-report.md; measured workload favors WinUI.'
 )
 for($attempt=0;$attempt -lt 6;$attempt++){
- try { [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'WORK_PROGRESS.md'),(($notes -join [Environment]::NewLine)+[Environment]::NewLine),[Text.Encoding]::UTF8);break }
+ try { [IO.File]::AppendAllText((Join-Path $PSScriptRoot '.ai-state\release-notes.md'),(($notes -join [Environment]::NewLine)+[Environment]::NewLine),[Text.Encoding]::UTF8);break }
  catch [IO.IOException] {if($attempt -eq 5){throw};Start-Sleep -Milliseconds 300}
 }
 $files=@('MainWindow.NeutralUi.cs','MainWindow.NeutralUiRegression.cs','MainWindow.Theme.cs','MainWindow.Shell.cs','MainWindow.Dashboard.cs','MainWindow.DashboardModern.cs','MainWindow.Sections.cs','MainWindow.NetworkDashboard.cs','MainWindow.StyledDialogs.cs','MainWindow.cs','MainWindow.UiPrimitives.cs','MainWindow.TweakVirtualization.cs','MainWindow.ServicePrewarm.cs','Directory.Build.props')

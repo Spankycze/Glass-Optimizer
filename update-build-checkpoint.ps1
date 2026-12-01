@@ -120,10 +120,10 @@ if($latestRelease){$lines+=('- Latest verified release: '+($latestRelease | Conv
 $lines+=@(
   '',
   '## Continuity',
-  '- RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.',
+  '- .ai-state/RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.',
   '- .ai-state/build-checkpoint-history.jsonl contains the full build checkpoint history.',
   '- This file is a BUILD-TIME snapshot, not a live installation report. Before claiming the current version, run get-live-project-state.ps1 -AsJson on Spankyvole.',
   '- Never use historical Library/chat summaries or old C: project paths to determine active versions.'
 )
-Write-Atomic (Join-Path $root 'CURRENT_STATE.md') ($lines -join [Environment]::NewLine)
+Write-Atomic (Join-Path $ai 'CURRENT_STATE.md') ($lines -join [Environment]::NewLine)
 Write-Output ('BUILD_CHECKPOINT_OK kind='+$Kind+' built='+$builtVersion+' source='+$sourceVersion)

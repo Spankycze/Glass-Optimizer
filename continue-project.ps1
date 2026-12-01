@@ -8,7 +8,7 @@ $ErrorActionPreference='SilentlyContinue'
 $ProgressPreference='SilentlyContinue'
 $root=$PSScriptRoot
 $lightPath=Join-Path $root '.ai-state\state-light.json'
-$statePath=Join-Path $root 'PROJECT_STATE.md'
+$statePath=Join-Path $root 'STATE.md'
 $props=Join-Path $root 'Directory.Build.props'
 $sw=[Diagnostics.Stopwatch]::StartNew()
 & (Join-Path $root 'resume-state.ps1') -Action refresh
@@ -43,7 +43,7 @@ if($Mode -eq 'Quiet'){
   Write-Output ('[HISTORICAL_BUILD_STATUS] fast='+$fast+' test='+$test+' release='+$release)
   Write-Output ('[ERRORS] open='+$errors)
   Write-Output ('[AI] task='+$task+' checkpoint='+$checkpoint)
-  Write-Output '[OK] Resume from RESUME.md first, then PROJECT_STATE.md; never use historical logs as current evidence.'
+  Write-Output '[OK] Resume from STATE.md first, then .ai-state/RESUME.md; never use historical logs as current evidence.'
   return
 }
 Write-Output ('[STATE] OK '+[math]::Round($sw.Elapsed.TotalMilliseconds,1)+' ms | version='+$version)

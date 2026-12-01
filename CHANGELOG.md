@@ -77,6 +77,15 @@
   `CHANGELOG.md`, `get-live-project-state.ps1` čte ověření SHA256 z release
   checkpointu místo `RESUME.md`, a kotva `SourceArchitectureTests` místo
   `PROJECT_STATE.md` hledá kořen podle `Directory.Build.props`.
+- **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace devíti
+  souborů byla neúplná — `update-build-checkpoint.ps1` (přímá součást release) a
+  `resume-state.ps1` zapsaly kořenové `CURRENT_STATE.md` a `RESUME.md` znovu. Oba
+  nyní píší do `.ai-state\`; stejné určení dostaly generované `PROJECT_STATE.md`,
+  `SESSION_HANDOFF.md`, `PROJECT_WIKI.md` a poznámky z `ui-qa-and-release.ps1`.
+  `compact-state.ps1`, `smart-status.ps1`, `session-warm.ps1`,
+  `context-quality.ps1`, `continue-project.ps1`, `project-wiki.ps1` a
+  `ui-complete-task.ps1` čtou `STATE.md`, přesunuté cesty jsou v `.gitignore` a
+  `AGENTS.md` už neodkazuje na sloučené dokumenty.
 - **Ověření po této dávce:** Core i appka Release `Počet chyb: 0`, CoreTests
   `116/116`, QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK
   unreviewed=0 reviewedRetirements=521 added=133` exit `0` (nové členy jsou

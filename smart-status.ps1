@@ -3,7 +3,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 $root=$PSScriptRoot
 & (Join-Path $root 'compact-state.ps1') | Out-Null
 Write-Host '=== CURRENT STATE ==='
-Get-Content -LiteralPath (Join-Path $root 'CURRENT_STATE.md') -TotalCount 45
+Get-Content -LiteralPath (Join-Path $root '.ai-state\CURRENT_STATE.md') -TotalCount 45
 if(Test-Path (Join-Path $root '.git')){
   Write-Host '=== GIT ==='
   $changed=@(git -c core.autocrlf=false -C $root status --short)

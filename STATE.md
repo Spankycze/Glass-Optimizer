@@ -82,7 +82,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
   sweep `96,2×` medián, sonda `PROBE_PARITY_OK` s 0 DIFF.
 - Rust `cargo test --release` `175/175`, clippy a fmt čisté; kanonická DLL
-  `src\SpankyhoOptimizer\Native` je `1 053 696 B` / `64F0E42D…903E4`.
+  `src\SpankyhoOptimizer\Native` je po rebuildu GPU kodeků `1 056 256 B` /
+  `D85D250F…96FD8` (nainstalovaná `17.172.0` má stále `64F0E42D…903E4`).
 - Neověřeno záměrně: vizuální stav aplikace (ruční spuštění zakázáno), mazací
   cesta `dir_walk` ověřena jen na fixture, push/PR/merge nebyly požadovány.
 
@@ -197,10 +198,21 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
 
 ### Poslední změna
 
-- **17.173.0 dosud nevydáno, zaznamenáno commitem `49d47fa`** (27 souborů).
-  V pracovním stromu zůstává pouze `AGENTS.md` přepsaný cizím sezením z LF na CRLF;
-  `git diff --ignore-cr-at-eol` je pro něj prázdný, tedy obsahově se neměnil a
-  nebyl součástí commitu.
+- **17.173.0 dosud nevydáno, zdrojový commit `49d47fa`** (27 souborů). Druhý commit
+  obsahuje opravené odkazy v `AGENTS.md`, přesun generátorů do `.ai-state` a tento
+  záznam.
+- **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace byla
+  neúplná, protože skripty smazané soubory znovu vytvářejely.
+  `update-build-checkpoint.ps1` (přímá součást release) psal kořenový
+  `CURRENT_STATE.md` a `resume-state.ps1` kořenový `RESUME.md`; oba nyní píší do
+  `.ai-state\`. Stejný přesun platí pro `compact-state.ps1` (čte `STATE.md` a
+  `.ai-state\RESUME.md`), `save-handoff.ps1`, `update-project-state.ps1`,
+  `project-wiki.ps1` (výchozí výstup `.ai-state\PROJECT_WIKI.md`, sekze
+  „Performance baseline“ čte `## Ověření` z `STATE.md`), `ui-qa-and-release.ps1`,
+  `smart-status.ps1`, `session-warm.ps1`, `context-quality.ps1` (boduje
+  `STATE.md`), `continue-project.ps1` a `ui-complete-task.ps1`. Nové cesty jsou v
+  `.gitignore`. One-shot migrační skripty `continuity-finish.ps1` a
+  `continuity-upgrade.ps1` zůstávají historické a nebyly upravovány.
 - **17.173.0 GPU kodeky převedeny do Rustu:** `NormalizeVersion`,
   `MakeAbsoluteGuru3d` a pořadí verzí za `IsNewer` v `GpuDriverService` teď nejprve
   ptá `RustNativeCore` (`TryNormalizeNvidiaVersion`, `TryMakeAbsoluteGuru3d`,
@@ -277,13 +289,20 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
 
 - Core Release build `Počet chyb: 0` (26 upozornění), appka Release build
   `Počet chyb: 0` (19 upozornění), CoreTests `116/116` a QualityTests `43/43`
-  (0 selhání), `git diff --check` čistý.
+  (0 selhání). `git diff --check` hlásí jen CR na konci řádků v souborech, které
+  jsou v repozitáři CRLF (`save-handoff.ps1`, `STATE.md`); jde o konvenci, ne o
+  poškození obsahu.
 - `git diff --ignore-cr-at-eol --numstat` pro zdroj: `0 292` v
   `PowerShellCenterService.Part02.cs` a `0 1` v `PowerShellCenterService.cs`,
   tedy žádný připsaný řádek kromě dokumentů.
 - Rust `cargo test --release` `175/175`, clippy bez varování, fmt čistý; kanonická
-  DLL `src\SpankyhoOptimizer\Native` je `1 053 696 B` / `64F0E42D…903E4`
+  DLL `src\SpankyhoOptimizer\Native` je `1 056 256 B` / `D85D250F…96FD8`
   (nativní build není byte-reprodukovatelný).
+- Skripty po konsolidaci: dvanáct upravených PowerShell souborů prochází
+  `[Parser]::ParseFile` bez chyby a `compact-state.ps1`, `context-quality.ps1`,
+  `continue-project.ps1 -Mode Quiet` proběhly skutečně; CoreTests `116/116` a
+  QualityTests `43/43` po této úpravě znovu proběhly (0 selhání). Kořen
+  repozitáře po běhu neobsahuje žádný z devět sloučených dokumentů.
 - `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `3,16×`, registr
   LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
   sweep na živém TEMP `96,2×` medián. Delete cesta se ověřovala jen na fixture.

@@ -132,8 +132,8 @@ if($Action -ne 'show'){
  $lines+=@('','## Evidence');$lines+=@($state.evidence|ForEach-Object{'- '+$_})
  if($state.latestRelease){$lines+=('- Verified release: '+($state.latestRelease|ConvertTo-Json -Compress))}
  $lines+=@('','## Freshness warnings');$lines+=@($state.warnings|ForEach-Object{'- '+$_})
- $lines+=@('','History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.','Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.')
- WriteAtomic (Join-Path $Root 'RESUME.md') ($lines -join [Environment]::NewLine)
+ $lines+=@('','History: .ai-state/resume-history.jsonl and the STATE.md WORK_PROGRESS section. Read only when needed.','Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.')
+ WriteAtomic (Join-Path $ai 'RESUME.md') ($lines -join [Environment]::NewLine)
 }
 Write-Output ('RESUME_TASK '+$state.currentTask+' | '+$state.taskStatus)
 Write-Output ('RESUME_VERSION source='+$state.sourceVersion+' installed='+$state.installedVersion)

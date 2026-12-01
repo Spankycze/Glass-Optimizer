@@ -47,6 +47,12 @@ redcon-plan-*.md
 .tools/CodeIndex/
 external/DNS-Hop/
 .ai-state/checkpoints/
+.ai-state/CURRENT_STATE.md
+.ai-state/RESUME.md
+.ai-state/PROJECT_STATE.md
+.ai-state/SESSION_HANDOFF.md
+.ai-state/PROJECT_WIKI.md
+.ai-state/release-notes.md
 tools/**/runtime/
 tools/**/.venv/
 native/**/target/
