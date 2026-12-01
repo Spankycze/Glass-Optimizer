@@ -24,6 +24,7 @@ public static partial class WindowsActions
     private static readonly object MemoryCompressionLock = new();
     private static readonly SemaphoreSlim MemoryCompressionProviderGate = new(1, 1);
     private static readonly object ExplorerRestartLock = new();
+    private const long RestoreThrottleWindowMs = 24L * 3_600_000L;
     private static Task? _explorerRestartInFlight;
     private static ManagementScope? _memoryCompressionScope;
     private static string? _memoryCompressionCache;
@@ -64,7 +65,44 @@ public static partial class WindowsActions
             }
         }
         catch (Exception ex) { LogService.Error("Restore point freshness check", ex); }
-        return await CreateRestorePointAsync(description);
+        if (await CreateRestorePointAsync(description).ConfigureAwait(false)) return true;
+        return RecentRollbackExists(description);
+    }
+
+    // The gate in front of irreversible work needs a rollback, not authorship of it.
+    // Windows throttles manual checkpoints silently: measured 2026-12-01, both the WMI
+    // method and Checkpoint-Computer answered success without writing a record while
+    // the newest point was a third-party one from 10:01 the same day. A point younger
+    // than that throttle window therefore is a real rollback. With no recent point at
+    // all the caller has to stop.
+    private static bool RecentRollbackExists(string description)
+    {
+        IReadOnlyList<(string Description, long CreationUnixMs)>? records =
+            RustNativeCore.TryGetSystemRestoreRecords();
+        if (records is null)
+        {
+            LogService.Info("restore", $"RESTORE_GATE_BLOCKED desc=\"{description}\" reason=native-unavailable");
+            return false;
+        }
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long newestMs = long.MinValue;
+        foreach ((string _, long createdMs) in records)
+        {
+            if (createdMs >= 0 && createdMs > newestMs) newestMs = createdMs;
+        }
+        if (newestMs == long.MinValue)
+        {
+            LogService.Info("restore", $"RESTORE_GATE_BLOCKED desc=\"{description}\" reason=empty");
+            return false;
+        }
+        double newestAgeH = (nowMs - newestMs) / 3_600_000.0;
+        if (nowMs - newestMs <= RestoreThrottleWindowMs)
+        {
+            LogService.Info("restore", $"RESTORE_GATE_ROLLBACK_EXISTS desc=\"{description}\" newestAgeH={newestAgeH:0.0}");
+            return true;
+        }
+        LogService.Info("restore", $"RESTORE_GATE_BLOCKED desc=\"{description}\" newestAgeH={newestAgeH:0.0}");
+        return false;
     }
 
     public static async Task<bool> CreateRestorePointAsync(string description = "Spankyho Optimizer")
@@ -102,11 +140,10 @@ public static partial class WindowsActions
         }
     }
 
-    // The SystemRestore provider answers before the record is committed, so a zero
-    // ReturnValue alone proves nothing. Callers use this as a hard gate in front of
-    // irreversible work, so the record has to be visible in the same enumeration
-    // that the freshness check reads. When that enumeration is unavailable there is
-    // nothing to compare against and the accepted ReturnValue is all we have.
+    // The SystemRestore provider answers before the record is committed, so the
+    // accepted ReturnValue has to be confirmed in the same enumeration the freshness
+    // check reads. When the enumeration is unavailable there is nothing to compare
+    // against and the accepted ReturnValue is all we have.
     private static bool ConfirmRestorePointRecord(string description, long requestedMs)
     {
         long bound = requestedMs - 5_000L;
@@ -131,7 +168,7 @@ public static partial class WindowsActions
             }
             Thread.Sleep(500);
         }
-        LogService.Info("restore", $"RESTORE_CREATE_UNCONFIRMED ret=0 rows={RustNativeCore.TryGetSystemRestoreRecords()?.Count}");
+        LogService.Info("restore", $"RESTORE_CREATE_NOT_VISIBLE desc=\"{description}\"");
         return false;
     }
 

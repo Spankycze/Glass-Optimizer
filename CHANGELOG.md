@@ -1,5 +1,40 @@
 # Changelog
 
+## 17.179.0
+
+- **Záznam předání:** `17.178.0` prošel striktní bránou (`RELEASE_OK total=169,93 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,88MB`,
+  `SETUP_SHA256 B9B3ACAA8BCE133C228462A8DF0EF92E9ED909FCB4BA79CAED267975E7507ED2`)
+  a byl elevovaně nainstalován. Read-back: `SpankyhoOptimizer.exe` `17.178.0.0`
+  (`17.178.0+b9e7720…`), `SpankyhoOptimizer.RuntimeHost.exe` `17.178.0.0`,
+  HKLM `DisplayVersion` `17.178.0`, `InstallLocation` `C:\Program Files\Spankyho Optimizer`,
+  `Spanky.NativeCore.dll` `2A20CCAB…` beze změny – dávka 137 mění pouze C#.
+  Brána znovu jen varovala u dob buildu (`runtime-host-publish` 47,25 s nad
+  limitem 35,69 s), výsledek `RELEASE_PERF_HISTORY_OK` zůstal zelený.
+- **Měřeno, ne odhadováno: `ReturnValue == 0` v skutečnosti neznamená nic.** Elevovaně,
+  jen pro čtení i se stejnou dotazovací větou, kterou používá NativeCore:
+  `SELECT Description, CreationTime FROM SystemRestore` v `root\default` měl
+  dva řádky (`Windows Update` 30. 11. 01:45, `Installed GG Coder` 1. 12. 10:01),
+  volání `SystemRestore.CreateRestorePoint` s popisem
+  „Spankyho Optimizer - Gate verification" vrátilo `RETVAL=0` a výčet zůstal
+  dvouřádkový po 8 s i po minutě. Stejný výsledek dal dokumentovaný
+  `Checkpoint-Computer -RestorePointType APPLICATION_INSTALL` – bez výjimky, bez
+  záznamu. Nezávislé čtení `Get-ComputerRestorePoint` potvrdilo `16 Windows Update`,
+  `17 Installed GG Coder` a `LastIndex=17` v registry, tedy že za posledních 24 h
+  přibyl nula bodů a nejde o ořez výpisu.
+- **Proto brána rozeznává dvě různé otázky.** `CreateRestorePointAsync` je teď
+  strohý: po přijaté žádosti čeká až 8 s, než se záznam objeví ve výčtu, jinak vrací
+  `false` (značky `RESTORE_CREATE_VERIFIED`, `RESTORE_CREATE_NOT_VISIBLE`,
+  `RESTORE_CREATE_REJECTED`; při nedostupné nativní vrstvě `RESTORE_CREATE_UNVERIFIABLE`).
+  Tlačítko „Vytvořit bod obnovení" v Centru obnovy pak už uživateli neřekne, že bod
+  vytvořil, když Windows vytvoření tiše omezilo.
+- **Debloater zůstává použitelný.** `EnsureRecentRestorePointAsync` má po
+  neúspěšném vytvoření druhou šanci přes `RecentRollbackExists`: brána potřebuje
+  rollback, ne autorství rollbacku, takže bod mladší než 24hodinové throttle okno
+  stačí a píše se `RESTORE_GATE_ROLLBACK_EXISTS newestAgeH=…`; bez jakéhokoli
+  čerstvého bodu píše `RESTORE_GATE_BLOCKED` a Debloater oznámí „Bod obnovení nebyl
+  vytvořen. Žádné aplikace nebyly odebrány." Ověřeno: CoreTests 116/116, QualityTests 43/43.
+
 ## 17.178.0
 
 - **Přepínač AI Smart Runtime trpěl přesně touž chybou jako loga Debloateru.**

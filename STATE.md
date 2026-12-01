@@ -272,7 +272,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.178.0 — rozpracované změny
+### 17.179.0 — rozpracované změny
 
 - **Dávka 137 (2. 12. 2026, rozpracováno):** dva dotahy Debloateru a jeho okolí.
   1. `MainWindow.LianLi.Part02.cs` – přepínač *AI Smart Runtime* psal do
@@ -284,11 +284,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   2. `Services/WindowsActions.cs` – `CreateRestorePointAsync` už se nespokojí s
      `ReturnValue == 0` z WMI `SystemRestore`; po přijaté žádosti ověří záznam
      přes vydaný export `spanky_get_system_restore_records_utf8` (žádné nové ABI),
-     se značkami `RESTORE_CREATE_VERIFIED` / `_REJECTED` / `_UNCONFIRMED` /
-     `_UNVERIFIABLE`. Bez potvrzení vrací `false` a Debloater zůstane u stavu
-     „žádné aplikace nebyly odebrány".
-  Ověřeno: CoreTests **116/116** (245 ms), QualityTests **43/43** (4 s),
-  `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 19,46 s`.
+     se značkami `RESTORE_CREATE_VERIFIED` / `_REJECTED` / `_NOT_VISIBLE` /
+     `_UNVERIFIABLE`.
+  3. Změřeno elevovaně na tomto stroje: `CreateRestorePoint` i `Checkpoint-Computer`
+     vrátí úspěch a **žádný záznam nevznikne** (výčet `root\default SystemRestore`
+     měl 2 řádky, `Get-ComputerRestorePoint` totéž, `LastIndex=17`); Windows tedy
+     ruční bod tiše omezuje. `EnsureRecentRestorePointAsync` má proto druhou šanci
+     `RecentRollbackExists` – brána potřebuje rollback, ne jeho autorství –, takže
+     bod mladší 24 h stačí (`RESTORE_GATE_ROLLBACK_EXISTS`), jinak
+     `RESTORE_GATE_BLOCKED` a Debloater neodebere nic.
+  Ověřeno: CoreTests **116/116** (263 ms), QualityTests **43/43** (4 s),
+  `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 21,63 s`.
 
 - **Dávka 136 (2. 12. 2026, vydáno jako 17.177.0):** opravena funkční chyba Debloateru –
   `EnrichDebloatLogosAsync` volala `SetIconPath` z thread-pool continuace po
