@@ -179,6 +179,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `HARDWARE\…\Configuration Data`) vrací managed `GetValue` jako `null`, codec
   odpovídá `OTHER9`. Wrapper musí kind 9 počítat jako absent, jinak se změní
   label i verdikt.
+- **Dávka 89 (uzavřeno měřením, kód vrácen):** verdictový tvar – jediná
+  `spanky_eval_registry_verdicts_utf8` (ABI `0x000D8000`, crate 13.91.0)
+  vyhodnotí celá predikata skupiny a vrátí jen znaky `1`/`0`/`-`, tedy žádný
+  dekodovaný text přes FFI. Parita drží 16/16 skupin (10 tabulek twěků +
+  6 ikon), 0 fail, 0 hazard, 0 fallback; odmitnutí vrací `null` na řídicím
+  znaku, prázdné cestě, nečíselném expected, jménu u operace s klíči,
+  257 řádcích i na `REG_MULTI_SZ`. Nejlepší z 11 opakování:
+  **0,213 ms → 0,282 ms = 0,76×**, alokace 12 384 → 21 184 B. Horní mez téhož
+  exportu (staticky postavený požadavek, znovu použitý buffer, přímé čtení
+  bajtů bez serializace a dekódování) je **0,187 ms = 1,14×** a pod 1,0 zůstává
+  6 z 16 skupin (`setting-sync` 0,26×, `location-extras` 0,52×). Pár detektorů
+  drží – `ceip-off` 1,51× a `exe-warnings` 1,42× – ale jde o 7 a 9 µs uvnitř
+  `Task.Run`, jehož vlastní dispatch je srovnatelný. Důvod: režie na řádek
+  (≈5 µs na sestavení textového požadavku) je větší než managed práce na řádek
+  (1–3,5 µs), a binární protokol by srazil jen pevnou část, ne část na řádek.
+  Rust `reg_verdict.rs`, facade i sonda proto vráceny do stavu `HEAD`
+  (crate 13.90.0, ABI `0x000D7F00`, DLL `cd117ac2…`).
+- **Past měření:** ručně skládaný požadavek mapoval `RegistryHive` podle čísel a
+  hodnoty 0x80000000–3 si zahozen – HKCU spadlo do HKCR. Shoda s facádou tvářila
+  jako „shoda“ i přesto, protože obě cesty odpověděly `false`; správně se vyčítá
+  přes `RegistryHive`/`RegistryView` výčet. Sloučenina HKCR navíc skrývá špatnou
+  volbu hivelu u `HKLM\SOFTWARE\…` cest.
 - Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
   `### Poslední změna`.
 
