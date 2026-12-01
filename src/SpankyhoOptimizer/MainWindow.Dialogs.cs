@@ -202,7 +202,7 @@ public sealed partial class MainWindow : Window
     {
         if (_gpuToolsCard != null)
         {
-            ContentStack.Children.Add(_gpuToolsCard);
+            AttachCachedElement(_gpuToolsCard);
             return;
         }
         if (_gpuToolsQueued) return;
@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
     {
         if (_gpuToolsCard != null)
         {
-            ContentStack.Children.Add(_gpuToolsCard);
+            AttachCachedElement(_gpuToolsCard);
             return;
         }
 
@@ -274,7 +274,7 @@ public sealed partial class MainWindow : Window
             "Grafické nástroje",
             "Windows Graphics Settings • shader cache",
             row);
-        ContentStack.Children.Add(_gpuToolsCard);
+        AttachCachedElement(_gpuToolsCard);
     }
 
     private Task BuildDriverActionsAsync(CancellationToken token)
@@ -307,7 +307,7 @@ public sealed partial class MainWindow : Window
                 "Driver síťové karty",
                 "Realtek • Windows Update • stav aktivního adaptéru",
                 stack);
-            ContentStack.Children.Add(_networkDriverCard);
+            AttachCachedElement(_networkDriverCard);
             if (_networkPageCache != null && !_networkPageCache.Contains(_networkDriverCard))
                 _networkPageCache.Add(_networkDriverCard);
             if (_networkDriverCard.Child is Expander expander)

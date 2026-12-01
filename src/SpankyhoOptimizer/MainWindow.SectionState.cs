@@ -75,7 +75,8 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        ContentStack.Children.Add(element);
+        if (!TryAddToPanel(ContentStack, element))
+            return;
 
         // Cached WinUI elements can retain their previous measure slot after they are detached
         // from a taller page. Force a fresh measure so a short page (notably Overview) cannot
@@ -91,14 +92,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // Cached cards re-enter a sub-host through deferred callbacks while a previous detached
-    // host still owns them. UIElementCollection.Add then fails as 0x800F1000 inside the WinUI
-    // projection, and an exception leaving a DispatcherQueue callback is stowed by
-    // CoreMessaging (0xC000027B) without reaching any application crash handler.
-    private void AddElementToSubHost(StackPanel host, UIElement element)
+    // WinUI refuses a reattach whose owner it still counts, and a rejected Add that leaves a
+    // DispatcherQueue callback is stowed by CoreMessaging (0xC000027B) and kills the process
+    // without reaching any application crash handler. Every cached-element reattach therefore
+    // releases the known owners first and swallows the residual refusal as a logged miss.
+    private bool TryAddToPanel(Panel host, UIElement element)
     {
         if (host.Children.Contains(element))
-            return;
+            return true;
 
         if (VisualTreeHelper.GetParent(element) is Panel visualParent && !ReferenceEquals(visualParent, host))
         {
@@ -132,12 +133,21 @@ public sealed partial class MainWindow : Window
         try
         {
             host.Children.Add(element);
+            return true;
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
             LogService.Error("navigation", "SUBHOST_ADD_REJECTED hr=0x" + ex.HResult.ToString("X8"), ex);
-            InvalidateStoragePageCache(true);
+            return false;
         }
+    }
+
+    private void AddElementToSubHost(StackPanel host, UIElement element)
+    {
+        // A refused storage card must not stay half-attached: drop the whole cached page so the
+        // next visit rebuilds it from scratch.
+        if (!TryAddToPanel(host, element))
+            InvalidateStoragePageCache(true);
     }
 
     private void QueueDetachedNavigationHostCleanup(StackPanel host)

@@ -2,6 +2,18 @@
 
 ## 17.174.0
 
+- **Opraveno: pád aplikace při rychlém střídání sekcí.** `UIElementCollection.Add`
+  odmítl znovu připojit kartu storage, `ScheduleStorageActions` volaný z
+  `DispatcherQueue` callbacku výjimku nechytil a CoreMessaging ji uložil jako
+  *stowed exception* → proces skončil s `0xC000027B` bez jediné stopy v logu a
+  bez zásahu crash handlerů. Nový `TryAddToPanel` před připojením uvolní všechny
+  čtyři známé vlastníky elementu (vizuální, indexovaný, logický, legacy fronta)
+  a zbylé odmítnutí pouze zapíše do logu; storage cache se v takovém případě
+  invaliduje a sekce se příště postaví znovu. Stejnou ochranu dostává i
+  `AttachCachedElement` a odkloněné cached přidání GPU nástrojů, driveru karty a
+  statického shellu Defenderu. Rychlý sweep 105 ms nyní přežije 480/480 akcí
+  (dřívější běhy padly po 86, 106 a 126 akcích).
+
 - **17.173.0 vydán striktní bránou a nainstalován:** `build-release.ps1` končí
   `RELEASE_OK total=195,44 s` (end-to-end `222,13 s`),
   `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB selfContainedBuilt=false`,

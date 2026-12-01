@@ -67,9 +67,9 @@ public sealed partial class MainWindow
 
                 var shellPerf = System.Diagnostics.Stopwatch.StartNew();
                 EnsureDefenderStaticShell(tamper);
-                staticShellHost.Children.Add(_defenderStaticHero!);
+                TryAddToPanel(staticShellHost, _defenderStaticHero!);
                 long deferredHeroMs = shellPerf.ElapsedMilliseconds;
-                staticShellHost.Children.Add(_defenderStaticStatus!);
+                TryAddToPanel(staticShellHost, _defenderStaticStatus!);
                 long deferredStatusMs = shellPerf.ElapsedMilliseconds - deferredHeroMs;
                 LogService.Info("performance",
                     $"DEFENDER_STATIC_SHELL_DEFERRED heroMs={deferredHeroMs} statusMs={deferredStatusMs} totalMs={shellPerf.ElapsedMilliseconds}");
