@@ -219,6 +219,36 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   než 2–3 bodové `GetIPv4Statistics()` a `OperStatus` je neinjektivní.
   `CompactHistoryFile` je pod prahem (historie 11 kB / 208 řádků proti
   minimu 2 MB) a `DirectorySizeSafe` počítá jen `CrashDumps` – nic měřitelného.
+- **Dávka 91 (odstraněný mrtvý export, nové ABI):** opravený sken přes
+  `git grep -E -o 'spanky_[a-z0-9_]+'` (496 exportů) našel jedinou exportovanou
+  funkci bez vazby: `spanky_ai_accumulator_selection` – vyvedena z Rustu, ale v
+  `.cs`, `.ps1` ani `.rs` ji nikdo nevolal. Spolu s ní pryč i `pub struct
+  CandidateSelection` a `fn ordered()`, které dvojici vybraných procesů
+  řadily podle `id` jen pro selection výstup (diff `12/94` řádků).
+  `spanky_ai_accumulator_text` ztrácí parameter `kind`, jehož větev 1 byla
+  jediným čtenářem selectionu – C# volala vždy `kind = 0`, tedy `DllImport` bez
+  `kind`, `SizeParamIndex` 3 → 2 a `TryReadAiCandidateText` bez argumentu.
+  Změna signatury vydaného exportu vyžaduje vlastní bránu:
+  `spanky_native_version()` **0x000D7F00 → 0x000D8000**, crate **13.90.0 →
+  13.91.0**, v C# `CandidateTextAbi = 0x000D8000` a
+  `TryReadAiCandidateText` na ní fail-closed vrátí `false` místo
+  `EntryPointNotFoundException` nebo špatného marshalování. Nová runtime sonda
+  `devtools/probe-ai-accumulator-text-native.ps1` ověřuje přes reálné facade
+  celou životnost kumulátoru (create → add se zápornou i `NaN` hodnotou →
+  total → components → reset): `total=19.01`, `components=Zebra|apple`,
+  `SHODA`; výstup drží ordinální pořádek i dedupaci podle prvního zápisu.
+  Ověřeno: `cargo fast-check` bez chyb, `cargo fast-test` **175/175**, striktní
+  Release `build-native.ps1 -StrictHash -Force` (0 chyb), `dotnet build
+  -c Release` **Počet chyb: 0**, CoreTests **116/116**, QualityTests **43/43**.
+  DLL nově `2F1CE999…254A2D` / 1 055 744 B; v exportní tabulce je `selection`
+  0×, `text` a `total` 1×. Po odstranění zbývá **495** exportů a **0** bez vazby
+  v C# nebo v Rust hostovi. Bez nového vydání (Source 17.174.0,
+  VerifiedRelease 17.173.0, instalováno 17.173.0).
+- **Past mrtvého exportu:** `git grep -o -e 'spanky_[a-z0-9_]+'` bez `-E` bere
+  `+` doslova a vyhlásí všech 496 exportů jako nepoužitých. Sken zároveň musí
+  počítat i řetězcové vázání `NativeLibrary.TryGetExport(…, "spanky_…")`, ne jen
+  `DllImport` – jinak falešně mrtvým vyjde
+  `spanky_runtime_host_should_run_in_session`.
 - **Past měření:** ručně skládaný požadavek mapoval `RegistryHive` podle čísel a
   hodnoty 0x80000000–3 si zahozen – HKCU spadlo do HKCR. Shoda s facádou tvářila
   jako „shoda“ i přesto, protože obě cesty odpověděly `false`; správně se vyčítá

@@ -1529,7 +1529,7 @@ pub unsafe extern "C" fn spanky_authenticode_signer_utf8(
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D7F00
+    0x000D8000
 }
 
 /// Reads a bounded log tail as LTL1 count/length records; `-1` means no verdict.

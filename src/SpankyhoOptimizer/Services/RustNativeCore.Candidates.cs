@@ -145,8 +145,8 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_accumulator_total(CandidateAccumulatorHandle handle, out double total);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_accumulator_text(CandidateAccumulatorHandle handle, uint kind,
-        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 3)] char[]? output,
+    private static extern int spanky_ai_accumulator_text(CandidateAccumulatorHandle handle,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 2)] char[]? output,
         uint capacity, out uint length);
 
     internal static CandidateAccumulatorHandle? CreateAiCandidateAccumulator()
@@ -203,14 +203,15 @@ public static partial class RustNativeCore
 
     // Caller holds the per-instance lock across size/query/copy. Never expose
     // a pointer into Rust-owned storage, and never interpret an error as empty evidence.
-    private static bool TryReadAiCandidateText(CandidateAccumulatorHandle handle, uint kind, out char[] text)
+    private static bool TryReadAiCandidateText(CandidateAccumulatorHandle handle, out char[] text)
     {
         text = Array.Empty<char>();
-        if (spanky_ai_accumulator_text(handle, kind, null, 0, out uint length) != 1 || length > CandidateMaxText)
+        if (Version < CandidateTextAbi) return false;
+        if (spanky_ai_accumulator_text(handle, null, 0, out uint length) != 1 || length > CandidateMaxText)
             return false;
         if (length == 0) return true;
         var buffer = new char[(int)length];
-        if (spanky_ai_accumulator_text(handle, kind, buffer, length, out uint written) != 1 || written != length)
+        if (spanky_ai_accumulator_text(handle, buffer, length, out uint written) != 1 || written != length)
             return false;
         text = buffer;
         return true;
@@ -222,7 +223,7 @@ public static partial class RustNativeCore
         if (!CandidateHandleAvailable(handle)) return false;
         try
         {
-            if (!TryReadAiCandidateText(handle!, 0, out var text)) return false;
+            if (!TryReadAiCandidateText(handle!, out var text)) return false;
             components = new string(text);
             return true;
         }

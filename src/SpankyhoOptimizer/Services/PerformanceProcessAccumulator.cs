@@ -2,7 +2,7 @@ using System;
 
 namespace SpankyhoOptimizer.Services;
 
-// Rust owns CPU totals, component identity and stable top-two selection. The
+// Rust owns CPU totals and the ordinal component identity. The
 // SafeHandle finalizer releases it for existing callers that do not use Dispose.
 internal sealed class PerformanceProcessAccumulator
 {

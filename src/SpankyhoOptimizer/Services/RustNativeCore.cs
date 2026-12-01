@@ -34,6 +34,7 @@ public static partial class RustNativeCore
     private const uint PowerShellModulesAbi = 0x000D7B00;
     private const uint NetworkEchoAbi = 0x000D7C00;
     private const uint DnsUdpAbi = 0x000D7D00;
+    private const uint CandidateTextAbi = 0x000D8000;
     private const string DllName = "Spanky.NativeCore.dll";
     private static bool? _available;
     private static uint? _version;

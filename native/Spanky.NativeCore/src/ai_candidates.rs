@@ -574,14 +574,6 @@ impl CandidateAccumulator {
         }
         true
     }
-
-    fn ordered(&self) -> (&ProcessItem, &ProcessItem) {
-        if self.selected == 2 && self.first.id > self.second.id {
-            (&self.second, &self.first)
-        } else {
-            (&self.first, &self.second)
-        }
-    }
 }
 
 // The handle owns all state and names. Calls must be serialized by its owner;
@@ -668,69 +660,11 @@ pub unsafe extern "C" fn spanky_ai_accumulator_total(
     1
 }
 
-#[repr(C)]
-pub struct CandidateSelection {
-    cpu: f64,
-    first_id: i32,
-    second_id: i32,
-    first_len: u32,
-    second_len: u32,
-    count: u32,
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn spanky_ai_accumulator_selection(
-    handle: *mut CandidateAccumulator,
-    output: *mut CandidateSelection,
-) -> i32 {
-    if output.is_null() || !output.is_aligned() {
-        return 0;
-    }
-    *output = CandidateSelection {
-        cpu: f64::NAN,
-        first_id: 0,
-        second_id: 0,
-        first_len: 0,
-        second_len: 0,
-        count: 0,
-    };
-    let Some(state) = state(handle) else {
-        return 0;
-    };
-    if !state.valid {
-        return 0;
-    }
-    let (first, second) = state.ordered();
-    *output = CandidateSelection {
-        cpu: match state.selected {
-            0 => 0.0,
-            1 => state.first.cpu,
-            _ => state.first.cpu + state.second.cpu,
-        },
-        first_id: if state.selected > 0 { first.id } else { 0 },
-        second_id: if state.selected > 1 { second.id } else { 0 },
-        first_len: if state.selected > 0 {
-            first.name.len() as u32
-        } else {
-            0
-        },
-        second_len: if state.selected > 1 {
-            second.name.len() as u32
-        } else {
-            0
-        },
-        count: state.selected,
-    };
-    1
-}
-
-// kind 0: Ordinal-sorted, pipe-joined components; kind 1: PID-ordered selected
-// names concatenated, with lengths supplied by selection. No NUL terminator.
-// Query with null/0, then copy under the same owner lock. Return 1 on success.
+// Ordinal-sorted, pipe-joined component names. No NUL terminator. Query with
+// null/0, then copy under the same owner lock. Return 1 on success.
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_accumulator_text(
     handle: *mut CandidateAccumulator,
-    kind: u32,
     output: *mut u16,
     capacity: u32,
     length: *mut u32,
@@ -742,15 +676,10 @@ pub unsafe extern "C" fn spanky_ai_accumulator_text(
     let Some(state) = state(handle) else {
         return 0;
     };
-    if !state.valid || kind > 1 {
+    if !state.valid {
         return 0;
     }
-    let needed = if kind == 0 {
-        state.component_units
-    } else {
-        usize::from(state.selected > 0) * state.first.name.len()
-            + usize::from(state.selected > 1) * state.second.name.len()
-    };
+    let needed = state.component_units;
     *length = needed as u32;
     if output.is_null() {
         return i32::from(capacity == 0);
@@ -760,26 +689,15 @@ pub unsafe extern "C" fn spanky_ai_accumulator_text(
     }
     let target = std::slice::from_raw_parts_mut(output, needed);
     let mut offset = 0;
-    if kind == 0 {
-        // u16 lexical order is StringComparer.Ordinal, not Unicode scalar order.
-        state.components.sort_unstable();
-        for (index, name) in state.components.iter().enumerate() {
-            if index != 0 {
-                target[offset] = b'|' as u16;
-                offset += 1;
-            }
-            target[offset..offset + name.len()].copy_from_slice(name);
-            offset += name.len();
+    // u16 lexical order is StringComparer.Ordinal, not Unicode scalar order.
+    state.components.sort_unstable();
+    for (index, name) in state.components.iter().enumerate() {
+        if index != 0 {
+            target[offset] = b'|' as u16;
+            offset += 1;
         }
-    } else {
-        let (first, second) = state.ordered();
-        for name in [&first.name, &second.name]
-            .into_iter()
-            .take(state.selected as usize)
-        {
-            target[offset..offset + name.len()].copy_from_slice(name);
-            offset += name.len();
-        }
+        target[offset..offset + name.len()].copy_from_slice(name);
+        offset += name.len();
     }
     1
 }
