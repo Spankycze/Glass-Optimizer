@@ -196,6 +196,29 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (1–3,5 µs), a binární protokol by srazil jen pevnou část, ne část na řádek.
   Rust `reg_verdict.rs`, facade i sonda proto vráceny do stavu `HEAD`
   (crate 13.90.0, ABI `0x000D7F00`, DLL `cd117ac2…`).
+- **Dávka 90 (napojeno, bez nového ABI):** dvě zbývající managed čtecí cesty
+  používají vydané facade. `OperationJournalService.TrimIfNeededAsync`
+  volá `RustNativeCore.TryReadJournalTail` (`JournalTailAbi 0x000D7700`) místo
+  `File.ReadAllLines` nad 4 MB souborem – Release sonda
+  `devtools/probe-davka90-native-reuse.ps1`: **9,727 ms → 1,560 ms (6,24×)**,
+  alokace 11 405 912 → 3 241 568 B, výstup po `string.Join` **byte-identický**;
+  po napojení ověřeno `devtools/probe-davka90-wired-parity.ps1` (Debug,
+  2 500 řádků, `identical=True diffs=0`, 15,92 ms → 6,40 ms).
+  `NativeNetworkBindingRepairService.ActiveNames` čte jména aktivních adaptérů
+  z `TryGetMtuAdapterSnapshot` (`AdapterSnapshotGatewaysAbi 0x000D2F00`) –
+  **12,232 ms → 2,532 ms (4,8×)**, alokace 47 560 → 14 008 B; množina jmen
+  shodná s BCL (2/2, 0 chybějících, 0 navíc). Obě cesty zůstávají
+  fail-closed: `null`/prázdný výsledek facade → původní managed cesta.
+- **Uzavřeno měřením bez kódu (dávka 90):** `Enabled` plánu úloh z XML přes
+  `spanky_get_task_inventory_utf8` s `enrich=1` – parita **55/64, 9 reálných
+  rozdílů** (např. `…\SpacePort\SpaceAgentTask`, `…\InstallService\ScanForUpdates`),
+  125 elementů bez hodnoty; `Path` je klientovská cache (~3 µs), takže jeho
+  odebrání nic neušetří; obohacený průchod 189 úloh stojí 114–122 ms proti
+  70 ms bez `get_Xml()`. Síťový metr Overview (`ReadNetworkRates`, 2 s tick)
+  zůstává managed: dávka 68 změřila plný snapshot `GetIfTable2` jako pomalejší
+  než 2–3 bodové `GetIPv4Statistics()` a `OperStatus` je neinjektivní.
+  `CompactHistoryFile` je pod prahem (historie 11 kB / 208 řádků proti
+  minimu 2 MB) a `DirectorySizeSafe` počítá jen `CrashDumps` – nic měřitelného.
 - **Past měření:** ručně skládaný požadavek mapoval `RegistryHive` podle čísel a
   hodnoty 0x80000000–3 si zahozen – HKCU spadlo do HKCR. Shoda s facádou tvářila
   jako „shoda“ i přesto, protože obě cesty odpověděly `false`; správně se vyčítá

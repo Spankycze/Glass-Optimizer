@@ -13,6 +13,7 @@ public sealed record OperationJournalEntry(DateTimeOffset Time, string Id, strin
 public static class OperationJournalService
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
+    private const int TrimKeepLines = 2500;
     private static long KnownLength = -1;
     private static string JournalPath => Path.Combine(LogService.Root, "operation-journal.jsonl");
 
@@ -52,11 +53,20 @@ public static class OperationJournalService
     private static async Task TrimIfNeededAsync(CancellationToken token)
     {
         if (KnownLength < 4 * 1024 * 1024) return;
-        string[] lines = await File.ReadAllLinesAsync(JournalPath, token);
-        string[] tail = lines.TakeLast(2500).ToArray();
+        string[] tail = await ReadTailForTrimAsync(token).ConfigureAwait(false);
         string trimmed = string.Join(Environment.NewLine, tail) + Environment.NewLine;
         await AtomicFileService.WriteTextAsync(JournalPath, trimmed, token);
         KnownLength = System.Text.Encoding.UTF8.GetByteCount(trimmed);
+    }
+
+    private static async Task<string[]> ReadTailForTrimAsync(CancellationToken token)
+    {
+        string[]? native = null;
+        bool ok = await Task.Run(() => RustNativeCore.TryReadJournalTail(
+            JournalPath, TrimKeepLines, token, out native), token).ConfigureAwait(false);
+        if (ok && native is { Length: > 0 }) return native;
+        string[] lines = await File.ReadAllLinesAsync(JournalPath, token).ConfigureAwait(false);
+        return lines.TakeLast(TrimKeepLines).ToArray();
     }
 }
 

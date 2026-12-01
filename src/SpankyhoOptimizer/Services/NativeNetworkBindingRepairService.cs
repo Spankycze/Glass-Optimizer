@@ -20,6 +20,14 @@ internal static class NativeNetworkBindingRepairService
     private static HashSet<string> ActiveNames()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var snapshot = RustNativeCore.TryGetMtuAdapterSnapshot();
+        if (snapshot is { Count: > 0 })
+        {
+            foreach (var adapter in snapshot)
+                if (adapter.IsUp && adapter.Name.Length > 0)
+                    names.Add(adapter.Name);
+            return names;
+        }
         foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
             if (adapter.OperationalStatus == OperationalStatus.Up)
                 names.Add(adapter.Name);
