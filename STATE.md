@@ -4,20 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.180.0`, VerifiedRelease
-  `17.179.0`, Installed `17.179.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.181.0`, VerifiedRelease
+  `17.180.0`, Installed `17.180.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  137 (ověřování bodu obnovení místo důvěry v odpověď WMI) a dávku 138
-  (self-test rollbacku v bráně běží na vlastním elevovaném apphostu).
+  139 (mutující cesty hlásí, že bod obnovení nevznikl, místo aby to zamlčely).
 - Ověřený desktop installer má SHA256
-  `4FA03394D310F41DD285EA9D214FF142956D6C1617CD0C64FE2AF783E44345A6`
-  (47,89 MB, `RELEASE_OK total=118,87 s`). Read-back: EXE `17.179.0.0`
-  (`17.179.0+54b5d21…`), RuntimeHost `17.179.0.0`, HKLM `DisplayVersion`
-  `17.179.0`, `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2`
-  (beze změny – obě dávky mění jen C# a skripty). Brána vyšla bez varování
-  předepsaného výkonu: `RELEASE_PERF_HISTORY_OK version=17.179.0
-  totalMs=118 867 records=12`; nejdelší fáze změřeny
-  `app-publish=23 393 ms` a `ui-service-gates=39 028 ms`.
+  `2AE7CEB84A7E31D3195BD8830576E29D47E930AF5AF5F031C0F7581329A76997`
+  (47,90 MB, `RELEASE_OK total=169,65 s`, end-to-end `195,89 s`). Read-back:
+  EXE `17.180.0.0` (`17.180.0+639a755…`), RuntimeHost `17.180.0.0`, HKLM
+  `DisplayVersion 17.180.0`, `Spanky.NativeCore.dll` `1 317 376 B` /
+  `2A20CCAB…CB389E2` (beze změny – dávka 139 mění jen C#). Brána vyšla bez
+  varování předepsaného výkonu: `RELEASE_PERF_HISTORY_OK version=17.180.0
+  totalMs=169 652 records=12`; v bráně CoreTests 24/24 (165 ms),
+  QualityTests 43/43 (4 s).
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -52,7 +51,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
-- Po bumpu `SpankyVersion` (nyní `17.180.0`) hlídá
+- Po bumpu `SpankyVersion` (nyní `17.181.0`) hlídá
   `QualityTests.Bundled_changelog_latest_heading_matches_release_version`, aby
   nejnovější nadpis `CHANGELOG.md` odpovídal `### ` v `## WORK_PROGRESS`.
   Mezistav mezi vydáními se dokládá až ke skutečné změně, ne naslepo.
@@ -61,6 +60,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedávají.
 
 ## Hotovo
+
+- **17.180.0 vydán striktní bránou a nainstalován (dávka 139):**
+  `RELEASE_OK total=169,65 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
+  `COMPACT_INSTALLER_SHA256 2AE7CEB8…76997`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  tamper fixture `valid=1 invalid=2`, `RELEASE_PERF_HISTORY_OK
+  version=17.180.0 totalMs=169 652 records=12`. `Compact --silent-install`
+  elevovaně vrátil exit `0`; read-back EXE `17.180.0.0`
+  (`17.180.0+639a755…`), RuntimeHost `17.180.0.0`, HKLM `17.180.0`,
+  `Spanky.NativeCore.dll` `2A20CCAB…CB389E2` beze změny.
 
 - **17.179.0 vydán striktní bránou a nainstalován (dávka 137 + 138):**
   `RELEASE_OK total=118,87 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
@@ -287,9 +296,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.180.0 — rozpracované změny
+### 17.181.0 — rozpracované změny
 
-- **Dávka 139 (2. 12. 2026, `ed734c4`):** osm mutujících cest zahazovalo verdikt
+- **Dávka 139 (2. 12. 2026, vydáno jako 17.180.0, `ed734c4`+`639a755`):** osm mutujících cest zahazovalo verdikt
   o bodu obnovení, takže slib v potvrzovacím dialogu byl na tomto stroji
   prokazatelně nepravdivý (dávka 137 změřila, že Windows žádost přijme a záznam
   nenapíše). Nově `MainWindow.WarnIfRollbackUnavailableAsync` hlásí chybějící
@@ -300,7 +309,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   samostatná místa už. Opraven i omyl v STATE.md: `OperationJournal`
   konzumenta má (`MainWindow.Tools.cs:238` → `Centrum obnovy`), chybí jen
   akce vrácení. Ověřeno: `DEV_BUILD_OK 16,15 s`, CoreTests **116/116**,
-  QualityTests **43/43**.
+  QualityTests **43/43**; poté striktní brána `RELEASE_OK total=169,65 s`
+  a instalace 17.180.0 s read-backem.
 
 - **Dávka 137 + 138 (2. 12. 2026, vydáno jako 17.179.0):** dva dotahy Debloateru a jeho okolí.
   1. `MainWindow.LianLi.Part02.cs` – přepínač *AI Smart Runtime* psal do

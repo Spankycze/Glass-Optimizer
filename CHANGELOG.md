@@ -1,6 +1,20 @@
 # Changelog
 
-## 17.180.0
+## 17.181.0
+
+- **Záznam předání:** `17.180.0` prošel striktní bránou (`RELEASE_OK total=169,65 s`,
+  end-to-end `195,89 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
+  `COMPACT_INSTALLER_SHA256 2AE7CEB84A7E31D3195BD8830576E29D47E930AF5AF5F031C0F7581329A76997`)
+  a byl elevovaně nainstalován (`--silent-install`, exit `0`). Read-back:
+  `SpankyhoOptimizer.exe` `17.180.0.0` (`17.180.0+639a755…`),
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.180.0.0`, HKLM `DisplayVersion`
+  `17.180.0`, `InstallLocation` `C:\Program Files\Spankyho Optimizer`,
+  `Spanky.NativeCore.dll` `1 317 376 B` / `2A20CCAB…CB389E2` beze změny –
+  dávka 139 mění pouze C#. V bráně proběhly CoreTests 24/24 (165 ms) a
+  QualityTests 43/43 (4 s), `RELEASE_SOURCE_ARCHITECTURE_GATE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, tamper fixture `valid=1 invalid=2` a
+  `RELEASE_PERF_HISTORY_OK version=17.180.0 totalMs=169 652 records=12` bez
+  varování předepsaného výkonu.
 
 - **Záznam předání:** `17.179.0` prošel striktní bránou (`RELEASE_OK total=118,87 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,89MB`,
