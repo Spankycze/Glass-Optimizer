@@ -93,6 +93,10 @@ public sealed partial class MainWindow : Window
     private int _inPlaceNavigationClears;
     private int _reusedNavigationHosts;
     private readonly Dictionary<UIElement, StackPanel> _detachedNavigationOwners = new();
+    // Last panel a cached element was successfully added to. An unrealized host reports neither
+    // VisualTreeHelper nor Parent, so this index is the only way to release that owner before the
+    // element is attached somewhere else.
+    private readonly Dictionary<UIElement, Panel> _cachedElementAttachHosts = new();
     // Debounce resumes on a worker thread while cleanup runs on the UI dispatcher.
     // Atomic reservation ensures neither thread observes a stale queue flag.
     private int _detachedNavigationCleanupQueued;

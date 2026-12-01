@@ -101,7 +101,13 @@ public sealed partial class MainWindow : Window
         if (host.Children.Contains(element))
             return true;
 
-        if (VisualTreeHelper.GetParent(element) is Panel visualParent && !ReferenceEquals(visualParent, host))
+        if (_cachedElementAttachHosts.TryGetValue(element, out var lastHost) &&
+            !ReferenceEquals(lastHost, host) && lastHost.Children.Contains(element))
+        {
+            lastHost.Children.Remove(element);
+            _cachedElementAttachHosts.Remove(element);
+        }
+        else if (VisualTreeHelper.GetParent(element) is Panel visualParent && !ReferenceEquals(visualParent, host))
         {
             visualParent.Children.Remove(element);
         }
@@ -133,11 +139,33 @@ public sealed partial class MainWindow : Window
         try
         {
             host.Children.Add(element);
+            // A host dropped without cleanup would otherwise keep its last child indexed forever.
+            if (_cachedElementAttachHosts.Count > 512)
+                _cachedElementAttachHosts.Clear();
+            _cachedElementAttachHosts[element] = host;
             return true;
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
-            LogService.Error("navigation", "SUBHOST_ADD_REJECTED hr=0x" + ex.HResult.ToString("X8"), ex);
+            _cachedElementAttachHosts.Remove(element);
+            // Every known owner was already released above, so the reported parents are the
+            // residual holder that WinUI still counts and this helper cannot detach.
+            var residualHolder = "-";
+            foreach (var legacyHost in _detachedNavigationHosts)
+            {
+                if (!legacyHost.Children.Contains(element)) continue;
+                residualHolder = legacyHost.GetType().Name;
+                break;
+            }
+
+            LogService.Error("navigation",
+                "SUBHOST_ADD_REJECTED hr=0x" + ex.HResult.ToString("X8") +
+                " host=" + host.GetType().Name +
+                " element=" + element.GetType().Name +
+                " visualParent=" + (VisualTreeHelper.GetParent(element)?.GetType().Name ?? "-") +
+                " logicalParent=" + (element is FrameworkElement fe ? fe.Parent?.GetType().Name ?? "-" : "-") +
+                " queuedHolder=" + residualHolder,
+                ex);
             return false;
         }
     }
@@ -241,6 +269,7 @@ public sealed partial class MainWindow : Window
                 int index = host.Children.Count - 1;
                 var child = host.Children[index];
                 _detachedNavigationOwners.Remove(child);
+                _cachedElementAttachHosts.Remove(child);
                 host.Children.RemoveAt(index);
             }
 

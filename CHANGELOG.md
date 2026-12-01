@@ -1,5 +1,17 @@
 # Changelog
 
+## 17.175.0
+
+- **Doplněno uvolnění vlastníka cached elementu.** Dosavadní čtyři větve
+  `TryAddToPanel` neodstranila všechna odmítnutí `0x800F1000`: panel, který ještě
+  nebyl realizovaný ve vizuálním stromu, neohlásí svůj child přes
+  `VisualTreeHelper` ani přes `Parent`, takže šel uvolnit jen speciální rezervou
+  pro statický shell úložiště. Nový index `_cachedElementAttachHosts` si po
+  každém úspěšném připojení pamatuje cílový panel, před přesunem z něj element
+  vyžádá a záznam smaže při úklidu odpojených hostitelů, takže nezadržuje panel,
+  který byl z navigace vyřazen. Odmítnutí nyní zapisuje i identitu hosta, elementu
+  a zbývajícího držitele, takže další zásah vychází z logu, ne z dohadu.
+
 ## 17.174.0
 
 - **Opraveno: pád aplikace při rychlém střídání sekcí.** `UIElementCollection.Add`
