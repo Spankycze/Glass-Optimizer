@@ -233,18 +233,6 @@ pub unsafe extern "C" fn spanky_ai_self_try_monotonic_elapsed_ms(
     }
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_self_requires_monotonic_baseline(
-    previous_ticks: i64,
-    current_ticks: i64,
-    frequency: i64,
-    previously_enabled_true: u8,
-) -> i32 {
-    i32::from(
-        previously_enabled_true == 0
-            || self_monotonic_elapsed_ms(previous_ticks, current_ticks, frequency).is_none(),
-    )
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_self_try_process_cpu_percent(

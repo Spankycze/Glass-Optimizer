@@ -11,12 +11,10 @@ use crate::net_semantics::{borrow_utf16_capped, eq_units_str};
 const MAX_TEXT_UNITS: usize = 256;
 const MAX_RETRIES_PER_PHASE: i32 = 2;
 const MAX_RETRIES_PER_TRIAL: i32 = 3;
-const PROVIDER_RETRY_COOLDOWN_TICKS: i64 = 3_000_000_000; // 5 minutes
 const MINIMUM_PEAK_PERCENT: f64 = 92.0;
 const MAXIMUM_OVERALL_PERCENT: f64 = 74.9;
 const REQUIRED_CONSECUTIVE_SAMPLES: i32 = 3;
 
-#[no_mangle]
 pub extern "C" fn spanky_ai_smart_learning_interval(query: u32, workload: i32) -> i64 {
     let seconds = match query {
         0 => match workload {
@@ -105,17 +103,6 @@ pub extern "C" fn spanky_ai_tweak_may_queue(last: i64, now: i64, frequency: i64)
     }
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_logical_core_can_retry_provider(
-    failed_ticks: i64,
-    now_ticks: i64,
-) -> i32 {
-    i32::from(
-        failed_ticks == 0
-            || now_ticks < failed_ticks
-            || now_ticks - failed_ticks >= PROVIDER_RETRY_COOLDOWN_TICKS,
-    )
-}
 
 #[no_mangle]
 pub extern "C" fn spanky_ai_logical_core_next_streak(

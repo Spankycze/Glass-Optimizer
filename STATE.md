@@ -219,9 +219,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   než 2–3 bodové `GetIPv4Statistics()` a `OperStatus` je neinjektivní.
   `CompactHistoryFile` je pod prahem (historie 11 kB / 208 řádků proti
   minimu 2 MB) a `DirectorySizeSafe` počítá jen `CrashDumps` – nic měřitelného.
-- **Dávka 91 (odstraněný mrtvý export, nové ABI):** opravený sken přes
-  `git grep -E -o 'spanky_[a-z0-9_]+'` (496 exportů) našel jedinou exportovanou
-  funkci bez vazby: `spanky_ai_accumulator_selection` – vyvedena z Rustu, ale v
+- **Dávka 91 (odstraněný mrtvý export, nové ABI):** opravený sken (496 výskytů
+  `spanky_*`, z toho 476 skutečných `#[no_mangle]` exportů) našel jedinou
+  exportovanou funkci bez vazby: `spanky_ai_accumulator_selection` – vyvedena z Rustu, ale v
   `.cs`, `.ps1` ani `.rs` ji nikdo nevolal. Spolu s ní pryč i `pub struct
   CandidateSelection` a `fn ordered()`, které dvojici vybraných procesů
   řadily podle `id` jen pro selection výstup (diff `12/94` řádků).
@@ -241,9 +241,37 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   Release `build-native.ps1 -StrictHash -Force` (0 chyb), `dotnet build
   -c Release` **Počet chyb: 0**, CoreTests **116/116**, QualityTests **43/43**.
   DLL nově `2F1CE999…254A2D` / 1 055 744 B; v exportní tabulce je `selection`
-  0×, `text` a `total` 1×. Po odstranění zbývá **495** exportů a **0** bez vazby
-  v C# nebo v Rust hostovi. Bez nového vydání (Source 17.174.0,
+  0×, `text` a `total` 1×. Po odstranění jich zbylo **475** a **0** bez vazby v C#
+  nebo v Rust hostovi. Bez nového vydání (Source 17.174.0,
   VerifiedRelease 17.173.0, instalováno 17.173.0).
+- **Dávka 92 (osm vyprázdněných ABI míst):** sken přes `#[no_mangle]` nad
+  `pub extern "C" fn spanky_*` (475 exportů, ne 496 výskytů identifikátorů)
+  ukázal devět mrtvých C# wrapperů ve facade. Sedm podkladových exportů nemělo
+  žádného čtenáře v C#, v Rust hostovi ani v sondě, takže jsou pryč i s jimi
+  vyhrazeným `PROVIDER_RETRY_COOLDOWN_TICKS`:
+  `spanky_ai_performance_window_noisy`, `…_logical_core_can_retry_provider`,
+  `…_observation_was_recently_activated`, `…_credible_ram_benefit`,
+  `…_sample_mean_consistent`, `…_credible_cpu_proof`,
+  `…_self_requires_monotonic_baseline`. Osmé místo
+  (`spanky_ai_smart_learning_interval`) zůstává jako Rust funkce – volá ho
+  `spanky_ai_smart_learning_due` ve stejné tvěři – ale bez `#[no_mangle]`, tedy
+  mimo ABI. `spanky_ai_smart_blocker` zůstává exportovaný (RuntimeHost si ho
+  načítá přes `symbol::<SmartBlocker>`), odstraněn byl jen jeho mrtvý C#
+  wrapper. Celkem −178 řádků, 0 přidaných; vnitřní funkce (`noisy`, `samples`,
+  `credible_ram`, `credible_cpu_proof`, `sample_mean_consistent`,
+  `self_monotonic_elapsed_ms`, `blocker_percent`, `observation_activated`)
+  zůstávají, všechny používá i jiné místo. `ReduceAdaptiveProcessLoadRaw` a
+  `TryParseAdaptiveProcessCpuRows` mrtvé nejsou – druhý jmenovaný volá facade
+  sama, první slouží sondě.
+  Ověřeno po změně: Rust **175/175** (testují se vnitřní funkce, ne exporty,
+  proto počet klesnout nemohl), `dotnet build -c Release` bez chyb,
+  CoreTests **116/116**, QualityTests **43/43**, `build-test.ps1`
+  `BUILD_CHECKPOINT_OK kind=test-quick built=17.174.0`. DLL
+  `8234642083A0FE19E3B44532469B5695F224084A642E5E5E1ADEAD12A8ED298A` /
+  1 053 696 B (−2 048 B); v exportní tabulce je všech osm jmen 0×,
+  `spanky_ai_smart_blocker` 1×. Exportů zbývá **467**, z toho **0** bez vazby.
+  Odstranění exportu ABI bránu nepotřebuje (predcedent dávka 65), proto
+  `spanky_native_version()` zůstává na `0x000D8000`.
 - **Past mrtvého exportu:** `git grep -o -e 'spanky_[a-z0-9_]+'` bez `-E` bere
   `+` doslova a vyhlásí všech 496 exportů jako nepoužitých. Sken zároveň musí
   počítat i řetězcové vázání `NativeLibrary.TryGetExport(…, "spanky_…")`, ne jen

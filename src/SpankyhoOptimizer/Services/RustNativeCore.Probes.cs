@@ -344,25 +344,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiObservationWasRecentlyActivated(
-        bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
-        int samples, bool wasRunning, bool running, long nowTicks, byte nowKind, out bool activated)
-    {
-        activated = false;
-        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
-        try
-        {
-            int result = spanky_ai_observation_was_recently_activated(
-                (byte)(prevPresent ? 1 : 0), firstTicks, firstKind, lastTicks, lastKind,
-                samples, (byte)(wasRunning ? 1 : 0), (byte)(running ? 1 : 0), nowTicks, nowKind);
-            if (result is < 0 or > 1) return false;
-            activated = result == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal static bool TryAiObservationWasRecentlyStarted(
         bool prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
@@ -475,39 +456,7 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiCredibleRamBenefit(double? value, out bool credible)
-    {
-        credible = false;
-        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
-        try
-        {
-            int result = spanky_ai_credible_ram_benefit(
-                (byte)(value.HasValue ? 1 : 0), value ?? 0);
-            if (result is < 0 or > 1) return false;
-            credible = result == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
-    internal static bool TryAiSampleMeanConsistent(
-        double mean, int count, double minimum, double maximum, out bool consistent)
-    {
-        consistent = false;
-        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
-        try
-        {
-            int result = spanky_ai_sample_mean_consistent(mean, count, minimum, maximum);
-            if (result is < 0 or > 1) return false;
-            consistent = result == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal static bool TryAiPassiveRamEvaluate(
         double? baselineMiB,
@@ -642,21 +591,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiCredibleCpuProof(double abs, double percent, out bool credible)
-    {
-        credible = false;
-        if (!IsAvailable || Version < AiMaintenanceAbi) return false;
-        try
-        {
-            int result = spanky_ai_credible_cpu_proof(abs, percent);
-            if (result is < 0 or > 1) return false;
-            credible = result == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal readonly record struct AiMeasuredResult(
         int Active, int Recent, double Pp, double Percent,

@@ -82,9 +82,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern double spanky_ai_smart_average_rpm([In] int[]? values, int length);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_smart_blocker([MarshalAs(UnmanagedType.LPWStr)] string? blocker,
-        int length, out double value);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_smart_persist_due(int dirty, long failure, long last,
         int workload, long now, int force);
 
@@ -232,11 +229,6 @@ public static partial class RustNativeCore
     {
         RequireRuntimePolicy();
         return spanky_ai_smart_average_rpm(values, values?.Length ?? 0);
-    }
-    internal static bool SmartBlocker(string? blocker, out double value)
-    {
-        RequireRuntimePolicy();
-        return spanky_ai_smart_blocker(blocker, blocker?.Length ?? 0, out value) == 1;
     }
     internal static bool SmartPersistDue(bool dirty, DateTime failure, DateTime last, AiWorkloadClass workload, DateTime now, bool force)
     {

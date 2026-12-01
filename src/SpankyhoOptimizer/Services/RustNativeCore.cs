@@ -40,18 +40,11 @@ public static partial class RustNativeCore
     private static uint? _version;
     private static readonly SearchValues<char> SystemIdentitySeparators = SearchValues.Create("\0\r\n\t");
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern long spanky_ai_smart_learning_interval(uint query, int workload);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_smart_learning_due(uint query, byte dirty, long last,
         int lastWorkload, int workload, long now);
 
-    internal static TimeSpan SmartLearningInterval(uint query, AiWorkloadClass workload)
-    {
-        RequireRuntimePolicy();
-        return TimeSpan.FromTicks(spanky_ai_smart_learning_interval(query, (int)workload));
-    }
 
     internal static bool SmartLearningDue(uint query, bool dirty, DateTime last,
         AiWorkloadClass lastWorkload, AiWorkloadClass workload, DateTime now)
@@ -1342,8 +1335,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_performance_window_blocker([In] AiPerformanceEvidence[] window, uint count);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_performance_window_noisy([In] AiPerformanceEvidence[] window, uint count);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_performance_window_median(
         [In] AiPerformanceEvidence[] window, uint count, uint metric, out double median);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -1383,21 +1374,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiPerformanceWindowNoisy(IReadOnlyList<AiSystemPerformanceSample> window, out bool noisy)
-    {
-        noisy = true;
-        if (!IsAvailable || Version < PerformanceAbi || window.Count > PerformanceMaxSamples) return false;
-        try
-        {
-            int result = spanky_ai_performance_window_noisy(PerformanceEvidence(window), (uint)window.Count);
-            if (result is not (0 or 1)) return false;
-            noisy = result == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal static bool TryAiPerformanceWindowMedian(
         IReadOnlyList<AiSystemPerformanceSample> window, AiSystemPerformancePolicy.WindowMetric metric, out double median)
@@ -2194,8 +2170,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_tweak_may_queue(long last, long now, long frequency);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_logical_core_can_retry_provider(long failedTicks, long nowTicks);
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_logical_core_next_streak(int previous, double peakPercent, double overallCpuPercent);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_logical_core_is_sustained(int streak);
@@ -2243,19 +2217,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
-    internal static bool TryAiLogicalCoreCanRetryProvider(DateTime failedUtc, DateTime nowUtc, out bool canRetry)
-    {
-        canRetry = false;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            canRetry = spanky_ai_logical_core_can_retry_provider(failedUtc.Ticks, nowUtc.Ticks) == 1;
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal static bool TryAiLogicalCoreNextStreak(int previous, double? peakPercent, double overallCpuPercent, out int streak)
     {
@@ -2487,10 +2448,6 @@ public static partial class RustNativeCore
         int currentUsage, byte lastPresent, long lastTicks, byte lastKind,
         long nowTicks, byte nowKind);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_observation_was_recently_activated(
-        byte prevPresent, long firstTicks, byte firstKind, long lastTicks, byte lastKind,
-        int samples, byte wasRunning, byte running, long nowTicks, byte nowKind);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_observation_was_recently_started(
@@ -2519,12 +2476,7 @@ public static partial class RustNativeCore
         int prevSamples, byte prevWasRunning,
         long nextFirstTicks, long nextLastTicks, int nextSamples, byte nextWasRunning);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_credible_ram_benefit(byte present, double value);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_sample_mean_consistent(
-        double mean, int count, double minimum, double maximum);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_passive_ram_evaluate(
@@ -2567,8 +2519,6 @@ public static partial class RustNativeCore
         byte phasePresent, long phaseTicks, byte phaseKind,
         long nowTicks, byte nowKind, out double mib);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_credible_cpu_proof(double abs, double percent);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_measured_evaluate(

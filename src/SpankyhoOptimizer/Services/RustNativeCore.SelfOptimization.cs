@@ -32,9 +32,6 @@ public static partial class RustNativeCore
     private static extern int spanky_ai_self_try_monotonic_elapsed_ms(long previousTicks,
         long currentTicks, long frequency, out double elapsedMs);
 
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_self_requires_monotonic_baseline(long previousTicks,
-        long currentTicks, long frequency, byte previouslyEnabledTrue);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_self_try_process_cpu_percent(long previousCpuTicks,
@@ -124,16 +121,6 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; elapsedMs = 0; return false; }
     }
 
-    internal static bool SelfRequiresMonotonicBaseline(long previousTicks,
-        long currentTicks, long frequency, bool? previouslyEnabled)
-    {
-        if (!IsAvailable || Version < RuntimePolicyAbi) return true;
-        try { return spanky_ai_self_requires_monotonic_baseline(previousTicks, currentTicks, frequency,
-            (byte)(previouslyEnabled == true ? 1 : 0)) != 0; }
-        catch (EntryPointNotFoundException) { _available = false; return true; }
-        catch (DllNotFoundException) { _available = false; return true; }
-        catch (BadImageFormatException) { _available = false; return true; }
-    }
 
     internal static bool SelfTryProcessCpuPercent(TimeSpan previousCpu, TimeSpan currentCpu,
         double elapsedMs, int logicalProcessors, out double percent)

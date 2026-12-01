@@ -214,16 +214,6 @@ pub unsafe extern "C" fn spanky_ai_performance_window_blocker(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn spanky_ai_performance_window_noisy(
-    window: *const PerformanceSample,
-    count: u32,
-) -> i32 {
-    match samples(window, count) {
-        Some(s) if !s.is_empty() => i32::from(noisy(s)),
-        _ => -1,
-    }
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_performance_window_median(

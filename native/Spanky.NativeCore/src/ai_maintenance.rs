@@ -1440,32 +1440,6 @@ fn observation_activated(
         && now_ticks - last_ticks <= OBS_MAX_GAP
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_observation_was_recently_activated(
-    prev_present: u8,
-    first_ticks: i64,
-    first_kind: u8,
-    last_ticks: i64,
-    last_kind: u8,
-    samples: i32,
-    was_running: u8,
-    running: u8,
-    now_ticks: i64,
-    now_kind: u8,
-) -> i32 {
-    i32::from(observation_activated(
-        prev_present,
-        first_ticks,
-        first_kind,
-        last_ticks,
-        last_kind,
-        samples,
-        was_running,
-        running,
-        now_ticks,
-        now_kind,
-    ))
-}
 
 #[no_mangle]
 pub extern "C" fn spanky_ai_observation_was_recently_started(
@@ -1630,10 +1604,6 @@ pub extern "C" fn spanky_ai_probe_must_refresh(
 // Passive physical-memory A/B/A evidence
 // ---------------------------------------------------------------------------
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_credible_ram_benefit(present: u8, value: f64) -> i32 {
-    i32::from(present != 0 && credible_ram(Some(value)))
-}
 
 fn sample_mean_consistent(mean: f64, count: i32, minimum: f64, maximum: f64) -> bool {
     count >= 2
@@ -1646,15 +1616,6 @@ fn sample_mean_consistent(mean: f64, count: i32, minimum: f64, maximum: f64) -> 
         && mean <= (minimum + (count as f64 - 1.0) * maximum) / count as f64 + 0.000001
 }
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_sample_mean_consistent(
-    mean: f64,
-    count: i32,
-    minimum: f64,
-    maximum: f64,
-) -> i32 {
-    i32::from(sample_mean_consistent(mean, count, minimum, maximum))
-}
 
 fn ram_value_valid(v: f64) -> bool {
     v.is_finite() && v > 0.0 && v <= MAX_HISTORICAL_RAM
@@ -2067,10 +2028,6 @@ pub unsafe extern "C" fn spanky_ai_fresh_available_mib(
 // Measured A/B/A health summary
 // ---------------------------------------------------------------------------
 
-#[no_mangle]
-pub extern "C" fn spanky_ai_credible_cpu_proof(abs: f64, percent: f64) -> i32 {
-    i32::from(credible_cpu_proof(abs, percent))
-}
 
 /// Journal walk for AiMeasuredOptimizationPolicy.Evaluate/EvaluateHealth.
 /// 0 success, -1 invalid arguments. Target text is written as UTF-16 without
