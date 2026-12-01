@@ -13,9 +13,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (47,82 MB, `RELEASE_OK total=119,74 s`). Read-back: EXE `17.175.0.0`,
   HKLM `DisplayVersion` `17.175.0`, `Spanky.NativeCore.dll`
   `1 052 672 B` / `D230ABE2…` (beze změny, Rust se nedotkl).
-- 105 ms UI sweep se pro toto vydání neměřil: od 19:50 UIA vidí v okně jen
-  chrome i u dříve funkční instalované verze. Ověřeno in-process
-  `--release-ui-smoke` (exit 0, 0 odmítnutí) a 116/116 + 43/43.
+- 105 ms UI sweep se pro toto vydání neměřil. Příčina je teď určena přesněji
+  než „environmentální slepota": UIA funguje jinde (Firefox 3 221
+  tlačítek, Qoder 138, Explorer 24, Shell_TrayWnd 21), ale u naší appky
+  (instalovaná 17.175.0 i dev build ze `bin/Release`) prvek okna nabízí
+  jen 3 chrome children; `Microsoft.UI.Content.DesktopChildSiteBridge` má
+  jediný child Pane bez dalšího podstromu, `buttons=0`. Přitom se appka
+  kreslí správně – screenshot potvrdil kompletní sidebar i Přehled.
+  Neovlivní to: aktivace okna (foreground ano/ne), launch přes Explorer,
+  ani zavření toastu. Jde o vadnou expozici XAML stromu do UI Automation,
+  nikoli o chybu benchmarku; měřeno 6× za sebou na t=0..40 s, `enumMs` 2–3 ms.
+- Při startu má proces dvě top-level okna `WinUIDesktopWin32WindowClass`:
+  hlavní `1320x860` a oznámení Exostenza edice `480x122`
+  (`DesktopUpdateNotificationWindow`). `Process.MainWindowHandle` ukazuje na
+  oznámení, takže jakýkoli nástroj i Windows hledající „hlavní okno" trefí
+  toast. To je samostatná produktová chyba bez ohledu na UIA.
+- Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
+  `.NET Runtime`); appka po smokech končí s exit 0.
 - Po bumpu `SpankyVersion` na `17.176.0` spadne
   `QualityTests.Bundled_changelog_latest_heading_matches_release_version`
   (čeká `17.176.0`, CHANGELOG vede `17.175.0`). To je očekávaný mezistav mezi
@@ -750,3 +764,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Další runtime změna jen po konkrétním důkazu. Největší naměřená zbývající
   položka je launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) a
   `winget` status (`freshMs` p90 11 374 ms) – obojí vyžaduje výslovný pokyn.
+- Dávka 135 (dosud nevydaná, jen zjištění): dvě chyby v přístupnosti, obě
+  reprodukovatelné na instalované i dev binárce.
+  1. `DesktopUpdateNotificationWindow` je samostatné top-level `Window` bez
+     vlastníka, takže `Process.MainWindowHandle` a Alt+Tab hlídají toast
+     `480x122` místo hlavního okna.
+  2. XAML podstrom hlavního okna se vůbec neobjeví v UI Automation – přes
+     `DesktopChildSiteBridge` je vidět jediný `Pane` bez dětí. Ověřeno:
+     `FindAll(Descendants, Button)` vrací 0 a to i po aktivaci okna, po startu
+     přes Explorer i po zavření toastu; `RawViewWalker` dojde k elementu s
+     `BoundingRectangle` vrací hodnoty, které nejdou převést na Int32, což je
+     typkáč, ne náhoda. Srovnání s
+     jinými appkami v týž okamžik: Firefox 3 221, Qoder 138, Explorer 24,
+     taskbar 21 tlačítek – klient UIA je v pořádku, chybí nám registrace
+     providera. Než to někdo opraví, žádný UI benchmark (105 ms sweep) není
+     měřitelný a tvrzení o něm se nesmí psát jako prokázaná.
