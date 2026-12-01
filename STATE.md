@@ -197,6 +197,10 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
 
 ### Poslední změna
 
+- **17.173.0 dosud nevydáno, zaznamenáno commitem `49d47fa`** (27 souborů).
+  V pracovním stromu zůstává pouze `AGENTS.md` přepsaný cizím sezením z LF na CRLF;
+  `git diff --ignore-cr-at-eol` je pro něj prázdný, tedy obsahově se neměnil a
+  nebyl součástí commitu.
 - **17.173.0 GPU kodeky převedeny do Rustu:** `NormalizeVersion`,
   `MakeAbsoluteGuru3d` a pořadí verzí za `IsNewer` v `GpuDriverService` teď nejprve
   ptá `RustNativeCore` (`TryNormalizeNvidiaVersion`, `TryMakeAbsoluteGuru3d`,
