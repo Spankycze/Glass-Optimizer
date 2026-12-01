@@ -69,23 +69,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Ověření
 
-- Po GPU dávce: Core i appka Release `Počet chyb: 0`, CoreTests `116/116`,
-  QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK unreviewed=0
-  reviewedRetirements=521 added=133` exit `0`, Rust `cargo test --release`
-  `175/175`, `cargo fmt --check` a `cargo clippy --release` bez hlášení. Nové členy
-  jsou `internal`, veřejný povrch se nemění.
-- Core Release `Počet chyb: 0` (26 upozornění), appka Release `Počet chyb: 0`
-  (19 upozornění), CoreTests `116/116`, QualityTests `43/43` (0 selhání),
-  `api-compat-gate.ps1` exit `0`; `git diff --check` upozorňuje jen na CR na konci
-  řádků v souborech, které jsou v repozitáři CRLF.
+- Po GPU dávce i po přesunu generátorů: Core Release `Počet chyb: 0`
+  (26 upozornění), appka Release `Počet chyb: 0` (19 upozornění), CoreTests
+  `116/116`, QualityTests `43/43` (0 selhání), `api-compat-gate.ps1`
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=521 added=133` exit `0` (nové
+  členy jsou `internal`, veřejný povrch se nemění). `git diff --check` upozorňuje
+  jen na CR na konci řádků v souborech, které jsou v repozitáři CRLF
+  (`save-handoff.ps1`, `STATE.md`).
+- `git diff --ignore-cr-at-eol --numstat` pro zdroj: `0 292` v
+  `PowerShellCenterService.Part02.cs` a `0 1` v `PowerShellCenterService.cs`,
+  tedy žádný připsaný řádek kromě dokumentů.
+- Skripty po konsolidaci: dvanáct upravených PowerShell souborů prochází
+  `[Parser]::ParseFile` bez chyby a `compact-state.ps1`, `context-quality.ps1`,
+  `continue-project.ps1 -Mode Quiet`, `project-wiki.ps1` proběhly skutečně. Kořen
+  repozitáře po běhu neobsahuje žádný z devět sloučených dokumentů.
 - `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `3,16×`, registr
   LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
   sweep `96,2×` medián, sonda `PROBE_PARITY_OK` s 0 DIFF.
-- Rust `cargo test --release` `175/175`, clippy a fmt čisté; kanonická DLL
+- Rust `cargo test --release` `175/175`, `cargo fmt --check` a
+  `cargo clippy --release` bez hlášení; kanonická DLL
   `src\SpankyhoOptimizer\Native` je po rebuildu GPU kodeků `1 056 256 B` /
-  `D85D250F…96FD8` (nainstalovaná `17.172.0` má stále `64F0E42D…903E4`).
+  `D85D250F…96FD8` (nativní build není byte-reprodukovatelný; nainstalovaná
+  `17.172.0` má stále `64F0E42D…903E4`).
 - Neověřeno záměrně: vizuální stav aplikace (ruční spuštění zakázáno), mazací
-  cesta `dir_walk` ověřena jen na fixture, push/PR/merge nebyly požadovány.
+  cesta `dir_walk` ověřena jen na fixture, push/PR/merge nebyly požadovány. UI ani
+  nastavení Windows se neměnily; aplikace se nespouštěla.
 
 ## Další krok
 
@@ -113,10 +121,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
   `SESSION_HANDOFF.md` / `SESSION_HISTORY.md` při přechonu na `RESUME.md` v r. 2025)
   a historický plán `.gg/plans/tray-feedback-defender.md`.
-- `STATE.md` má dvakrát tentýž obsah: `## Živý stav` / `## Hotovo` / `## Ověření`
-  nahoře a `### Živý stav` / `### Poslední změna` / `### Ověření` uvnitř
-  `## WORK_PROGRESS`. Sloučit můžeš, ale preflight vyžaduje, aby první oddíl pod
-  `## WORK_PROGRESS` zůstal `### 17.173.0`.
+- `STATE.md` už neobsahuje duplikáty ani vtípané strojové snapshoty: prázdná
+  hlavička `## NEXT_CHAT_HANDOFF`, verbatim `## CURRENT_STATE` / `## RESUME` bloky
+  (byly zastaralé — tvrdily `Installed 17.171.0` proti live gate `17.172.0.0`) a
+  dvojité `### Živý stav` / `### Ověření` uvnitř `## WORK_PROGRESS` jsou pryč.
+  Aktivní zůstává `## Živý stav`, `## Hotovo`, `## Ověření`, `## Další krok`,
+  `## Neměnit` a pod `## WORK_PROGRESS` jen `### 17.173.0`, `### Poslední změna`,
+  `### Otevřeno` — kotvu preflightu to ponechalo.
 - `.ai-state/public-api-core.txt` je vědomě zastaralý (133 nových řádků surface);
   `-UpdateBaseline` by smazal důkazy o odebraných signaturách, takže ji nespouštěj.
 - Před dalším mazáním porovnej `git show HEAD:<path>` s pracovní kopií (jiné sezení
@@ -130,75 +141,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Čtyři AC `Never` ponechat beze změny.
 - CoreTests zůstávají 9 zdrojů/116 testů, QualityTests 43; strict bránu neobcházet.
 
-## CURRENT_STATE
-
-Updated UTC: 2026-11-30T18:38:29.3635171Z
-Build kind: release
-Build outcome: OK
-Built version: 17.172.0
-Current source version: 17.173.0
-Installed version observed at build checkpoint (may be stale after later installation): 17.171.0+134a462163cbf4a32ca0a7ad8cf5ceec197c78a6
-Task:  | none
-
-## Current work
-Latest successful release checkpoint for v17.172.0.
-
-## Exact next action
-Continue from current source v17.173.0 and the latest user request.
-
-## Build evidence
-- BUILD_CHECKPOINT: V:\ChatGPT Projects\Spankyho Optimizer\.ai-state\BUILD_CHECKPOINT.json
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- Latest verified release: {"version":"17.172.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
-
-## Continuity
-- RESUME.md and .ai-state/RESUME_STATE.json refreshed automatically.
-- .ai-state/build-checkpoint-history.jsonl contains the full build checkpoint history.
-- This file is a BUILD-TIME snapshot, not a live installation report. Before claiming the current version, run get-live-project-state.ps1 -AsJson on Spankyvole.
-- Never use historical Library/chat summaries or old C: project paths to determine active versions.
-
-## RESUME
-
-Updated UTC: 2026-11-30T18:38:29.6716249Z
-Source: 17.173.0
-Installed: 17.171.0+134a462163cbf4a32ca0a7ad8cf5ceec197c78a6
-Task:  | none
-
-## Where work stopped
-Latest successful release checkpoint for v17.172.0.
-
-## Exact next action
-Continue from current source v17.173.0 and the latest user request.
-
-## Completed
-- Build checkpoint updated automatically.
-
-## Pending
-
-## Files
-
-## Evidence
-- .ai-state\BUILD_CHECKPOINT.json
-- C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe
-- Verified release: {"version":"17.172.0","releaseReport":null,"deploymentReport":null,"installer":"C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe","sha256":"0273F7C48092D8A8138004CA1FADF7F61DA767CAD4C80F261F23D53AA49B1053","payloadVerified":true,"installedVersion":null,"validationReport":null,"releaseLog":null,"source":"successful-build-checkpoint-history"}
-
-## Freshness warnings
-- Latest verified release 17.172.0 differs from installed 17.171.0; do not claim it is installed.
-- Source version differs from released version; an automatic next-version bump is not a new verified build.
-- Ignored 3 historical build-status entries; verify active versions with get-live-project-state.ps1 -AsJson.
-
-History: .ai-state/resume-history.jsonl and SESSION_HISTORY.md. Read only when needed.
-Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence after each meaningful batch.
-
 ## WORK_PROGRESS
 
 ### 17.173.0 — rozpracované změny
-
-### Živý stav
-
-- Live gate 1. 12. 2026 po těchto změnách: Source `17.173.0`, VerifiedRelease
-  `17.172.0`, Installed `17.172.0.0`, `SourceHasUnreleasedChanges=true`,
-  instalátor `0273F7C4…B1053`. Na větvi `publish/17.2.0-production`.
 
 ### Poslední změna
 
@@ -300,29 +245,6 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
   inventura interruptů (`0x000D7500`).
 - Vývojové a sestavovací cesty míří na C: přes `%LOCALAPPDATA%\SpankyDevCache`;
   i přímý `build-dev.ps1` načítá `dev-perf-env.ps1`.
-
-### Ověření
-
-- Core Release build `Počet chyb: 0` (26 upozornění), appka Release build
-  `Počet chyb: 0` (19 upozornění), CoreTests `116/116` a QualityTests `43/43`
-  (0 selhání). `git diff --check` hlásí jen CR na konci řádků v souborech, které
-  jsou v repozitáři CRLF (`save-handoff.ps1`, `STATE.md`); jde o konvenci, ne o
-  poškození obsahu.
-- `git diff --ignore-cr-at-eol --numstat` pro zdroj: `0 292` v
-  `PowerShellCenterService.Part02.cs` a `0 1` v `PowerShellCenterService.cs`,
-  tedy žádný připsaný řádek kromě dokumentů.
-- Rust `cargo test --release` `175/175`, clippy bez varování, fmt čistý; kanonická
-  DLL `src\SpankyhoOptimizer\Native` je `1 056 256 B` / `D85D250F…96FD8`
-  (nativní build není byte-reprodukovatelný).
-- Skripty po konsolidaci: dvanáct upravených PowerShell souborů prochází
-  `[Parser]::ParseFile` bez chyby a `compact-state.ps1`, `context-quality.ps1`,
-  `continue-project.ps1 -Mode Quiet` proběhly skutečně; CoreTests `116/116` a
-  QualityTests `43/43` po této úpravě znovu proběhly (0 selhání). Kořen
-  repozitáře po běhu neobsahuje žádný z devět sloučených dokumentů.
-- `dir_walk` A/B (`DIRWALK_PARITY_OK trees=5`): `%TEMP%` `3,16×`, registr
-  LocalAppData `2,89×`, `pnpm` `2,59×`, NuGet `1,01×`, Explorer `0,98×`; TEMP
-  sweep na živém TEMP `96,2×` medián. Delete cesta se ověřovala jen na fixture.
-- UI ani nastavení Windows se neměnily; aplikace se nespouštěla.
 
 ### Otevřeno
 

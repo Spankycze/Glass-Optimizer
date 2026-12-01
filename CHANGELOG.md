@@ -94,6 +94,13 @@
   `update-build-checkpoint.ps1` po vlastním přepočtu hash. Protože checkpoint z
   `17.172.0` vznikl dřív než toto pole, gate hlásil `SHA256_NOT_VERIFIED`, dokud se
   záznam nedoplnil z přepočtené hodnoty shodné s uloženou.
+- **17.173.0 `STATE.md` zbaven duplikátů a vtípaných snapshotů:** do konsolidace se
+  doslova přepsaly generované bloky `## CURRENT_STATE` a `## RESUME` včetně
+  zastaralého `Installed 17.171.0` (live gate ukazuje `17.172.0.0`) a dvakrát se
+  opakovaly oddíly Živý stav a Ověření. Prázdná hlavička `## NEXT_CHAT_HANDOFF` a
+  duplicity jsou pryč, pod `## WORK_PROGRESS` zůstává `### 17.173.0`,
+  `### Poslední změna` a `### Otevřeno`; soubor má 269 řádků a 19 113 B místo
+  20 082 B před úpravou.
 - **Ověření po této dávce:** Core i appka Release `Počet chyb: 0`, CoreTests
   `116/116`, QualityTests `43/43`, `api-compat-gate.ps1` `API_COMPAT_OK
   unreviewed=0 reviewedRetirements=521 added=133` exit `0` (nové členy jsou
