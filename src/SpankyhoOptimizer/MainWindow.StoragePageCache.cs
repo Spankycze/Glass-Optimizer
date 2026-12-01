@@ -117,9 +117,9 @@ public sealed partial class MainWindow
             var sw = System.Diagnostics.Stopwatch.StartNew();
             EnsureStorageStaticShell();
             long buildMs = sw.ElapsedMilliseconds;
-            host.Children.Add(_storageStaticHero!);
+            AddElementToSubHost(host, _storageStaticHero!);
             long heroMs = sw.ElapsedMilliseconds - buildMs;
-            host.Children.Add(_storageStaticMetrics!);
+            AddElementToSubHost(host, _storageStaticMetrics!);
             long metricsMs = sw.ElapsedMilliseconds - buildMs - heroMs;
             SchedulePageScrollPolicyRefresh();
         }))

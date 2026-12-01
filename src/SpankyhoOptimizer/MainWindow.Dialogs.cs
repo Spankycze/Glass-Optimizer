@@ -189,7 +189,7 @@ public sealed partial class MainWindow : Window
                 host.Children.Count > 0) return;
 
             var sw = Stopwatch.StartNew();
-            host.Children.Add(EnsureStorageActionsCard());
+            AddElementToSubHost(host, EnsureStorageActionsCard());
             SchedulePageScrollPolicyRefresh();
         }))
             ReleaseQueueTicket();

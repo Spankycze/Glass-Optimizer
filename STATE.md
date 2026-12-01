@@ -18,6 +18,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **Dávka 132 (1. 12. 2026, oprava pádu):** příčina `0xC000027B` je pojmenovaná –
+  `COMException 0x800F1000` z `UIElementCollection.Add` v deferred
+  `ScheduleStorageActions` callbacku. Protože vyletí z `DispatcherQueueHandler`,
+  CoreMessaging ji uloží jako stowed exception a proces zabije bez zásahu
+  `App.cs` handlerů. `AddElementToSubHost` teď uvolňuje všechny čtyři známé
+  vlastníky a `catch (COMException)` invaliduje storage cache ⇒ finální
+  24cyklový sweep @105 ms dal **480/480 akcí, 0 ztrát**, `lostSections={}`,
+  WS 373,07 MiB (+189,41), handle 1 680, CPU 60 891 ms; pět `SUBHOST_ADD_REJECTED`
+  se zachytilo a aplikace běží dál. CoreTests 116/116, QualityTests 43/43.
 - **Dávka 131 (1. 12. 2026, jen nástroj):** `multi-section-benchmark.ps1` běží
   pod pwsh 7, má 20 sekcí přesně podle `MainSectionItems`, obnovuje stale
   vzory/scroll a hlídá mrtvý proces. Control sweep 400/400 akcí beze ztráty
@@ -152,8 +161,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Měření pod pwsh 7: plný 20sekční UIA sweep neztrácí tlačítka postranní nabídky
   (dřívější „virtualizace sidebaru" byla klam — PowerShell 5.1 četl skript jako
   ANSI a jména s diakritikou nikdy nesorazila, `matched=6/12`). 400 akcí při
-  500 ms proběhne s `stale=0 settle=0 scroll=0`. Při 105 ms sweepu appka tvrdě
-  padá na `0xC000027B`; viz Dávka 131.
+  500 ms proběhne s `stale=0 settle=0 scroll=0`. I 105 ms sweep teď přežije:
+  480 akcí, 0 ztrát; pád `0xC000027B` je opravený v Dávce 132.
 - Konsolidace dokumentů je dokončená i ve nástrojích (`fb1df43`): dev skripty
   už smazané soubory nečtou ani nepíšou. Záměrem nedotčené zůstávají jen one-shot
   migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
@@ -605,15 +614,73 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Vývojové a sestavovací cesty míří na C: přes `%LOCALAPPDATA%\SpankyDevCache`;
   i přímý `build-dev.ps1` načítá `dev-perf-env.ps1`.
 
+- **Dávka 132 (1. 12. 2026, oprava pádu při rychlé navigaci, bez vydání):**
+  Příčina `0xC000027B` je pojmenovaná: `System.Runtime.InteropServices.COMException`
+  `0x800F1000` („Nebyly nalezeny žádné nainstalované součásti") z
+  `Microsoft.UI.Xaml.Controls.UIElementCollection.Add` uvnitř Low-priority
+  `DispatcherQueue` callbacku `ScheduleStorageActions` (`MainWindow.Dialogs.cs:192`),
+  na UI vláknu s `HasThreadAccess=True`. Výjimka přechází přes
+  `DispatcherQueueHandler.Do_Abi_Invoke`, CoreMessaging ji uloží jako stowed
+  exception a zabije proces – proto se jí nedotkne ani `UnhandledException`,
+  `AppDomain.UnhandledException` ani `TaskScheduler.UnobservedTaskException`
+  (`App.cs:105-121`), žádná `.NET Runtime` 1026 událost a žádný řádek v logu.
+- Jak se to zjistilo: `dotnet-dump` 10.0.750501 na full dumpu z .NET 11 umí jen
+  `clrstack -f` (vlákno 0 = `Application.Start`), `clrexceptions`, `dumpstack` a
+  `dumpheap -type Exception` vracejí prázdno nebo „Unrecognized SOS command".
+  Pojmenování tedy udělal dočasný `AppDomain.FirstChanceException` probe v
+  `App.cs` se `new StackTrace(1, true)`; probe je po měření zpět odstraněný
+  (`git diff` na `App.cs` je prázdný) a do aplikace nepřibyla žádná diagnostika.
+- Vedlejší efekt sondy je poučení: široká verze (i `OperationCanceledException`,
+  5 222 záznamů) aplikaci zpomalila natolik, že přežila 240 akcí; úzká verze
+  (123 záznamů) pád again reproduce. Vynechání cancel-noise bylo nutné, jinak
+  sonda měří sama sebe.
+- První pokus (uvolnit jen `FrameworkElement.Parent` a projít
+  `_detachedNavigationHosts`) selhal – sondou potvrzeno, že poslední výjimka
+  letěla z mého `AddElementToSubHost`. Chyběly dvě větve, které
+  `AttachCachedElement` už dávno dělá: `VisualTreeHelper.GetParent` a index
+  `_detachedNavigationOwners` (host už může být z fronty vyčištěný, přesto drží
+  logického vlastníka). Helper teď pokrývá vizuálního, indexovaného, logického i
+  legacy vlastníka a nakonec `catch (COMException)` zapíše
+  `SUBHOST_ADD_REJECTED` a zavolá `InvalidateStoragePageCache(true)`, takže
+  další návštěva Storage postaví panely znovu.
+- Důraz: pojistka `catch` je to podstatné, ne uvolňování vlastníka. Při 480
+  akcích `0x800F1000` stále dvakrát nastal (19:28:39, `navigation.log` i
+  `optimizer.log`), jen nepřesko ven z callbacku. Krátký 240akčový sweep ho
+  nevyvolal vůbec, což bylo štěstí načasování, ne vlastnost release větví.
+- Měření po opravě (Release build z `bin\Release\net11.0-...win-x64`, ne
+  instalovaná verze): `-PauseMs 105` ⇒ 12 cyklů 240/240 akcí, `lostSections={}`,
+  `stale=0 settle=0 scroll=0`; pak 24 cyklů ⇒ **480/480 akcí, 0 ztrát**,
+  WS 178,96 → 365,95 MiB (+187,0), private +144,8, handle 1 646,
+  CPU 64 750 ms = ~135 ms na navigaci. Předešlé tři běhy padly po 86, 106 a
+  126 akcích (`exitCode -1073741189`).
+- Druhá věc, kterou sonda ukázala, je Debloater: dávky `RPC_E_WRONG_THREAD`
+  (`0x8001010E`) pocházejí z konstruování `BitmapImage` mimo UI vlákno. Pokus
+  přidat UI hop do `EnrichDebloatLogosAsync` jsem **vrátil** – produkční log
+  ukazuje `Deferred logo enrichment applied=0/80 resolved=71` (19:15–19:18,
+  vlákna T11/T14/T19/T20), tedy `SetIconPath` se ke konstrukci vůbec nedostane
+  a hop by opravoval mrtvou větev. Reálný původce zůstává nenalezený a
+  neověřený.
+- Ověření: `dotnet build -c Release` Počet chyb: 0, CoreTests **116/116**
+  (268 ms), QualityTests **43/43** (4 s). Brána, instalátor, push ani PR
+  neběžely – Source zůstává `17.174.0`, Installed `17.173.0.0`.
+
 ### Otevřeno
 
-- **Pád `0xC000027B` při rychlém střídání sekcí (dávka 131):** 106 akcí v
-  intervalu 105 ms ukončí proces bez jediné stopy v logu; 500 ms interval
-  přežije 400 akcí. Příčina není nalezená – `dotnet-dump` na full dumpu
-  nevytáhne `clrexceptions` ani `dumpheap -type Exception` a nativní debugger
-  není nainstalovaný. Další pokus: `dotnet-trace collect` s
-  `--providers Microsoft-Windows-DotNETRuntime:5:8` při 105 ms sweepu. Dokud se
-  to nevyloučí, měř živé UI jen s `-PauseMs 500`.
+- **Skrytý vlastník elementu u `UIElementCollection.Add` nemá jméno:**
+  `AddElementToSubHost` uvolní čtyři známé vlastníky a přesto `0x800F1000`
+  dvakrát z 480 akcí nastane. Pád to už nezpůsobí, ale uložení karty se
+  přesune do další návštěvy sekce. Chtěli to dotáhnout, najdi, která
+  collection `Append` odmítá (C# nemá co zkontrolovat mimo
+  `Parent`/`_detachedNavigationOwners`/`ContentStack`), a neopakuj dokud
+  nebude další důkaz.
+- **Debloater: `BitmapImage` se konstruuje mimo UI vlákno, ale místo není
+  pojmenované.** `--debloat-cache-smoke` ani `Debloater` sweep (6 cyklů
+  @500 ms + 12 s idle tail) žádný nový `Deferred logo enrichment` řádek
+  nevytvořily, takže ověřitelná cesta neexistuje; přidaný UI hop byl proto
+  vrácený. Vedle toho `applied=0/80` znamená, že celá deferred enrichment
+  cesta aktuálně udělá práci (`TryGetFreshSnapshot(includeLogos: true)`) a
+  nepoužije jedinou ikonu – to je reálný plýtvající krok, který si zaslouží
+  vlastní měření až na řadě Debloateru.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má
   UI cestu native-first přes `RustNativeCore.TryGetTcpGlobalState` (netsh jen
   fallback a produkce úplného snapshotu), `ProbeWingetHealthAsync` už čte verzi

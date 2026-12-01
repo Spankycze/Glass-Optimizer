@@ -91,6 +91,55 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // Cached cards re-enter a sub-host through deferred callbacks while a previous detached
+    // host still owns them. UIElementCollection.Add then fails as 0x800F1000 inside the WinUI
+    // projection, and an exception leaving a DispatcherQueue callback is stowed by
+    // CoreMessaging (0xC000027B) without reaching any application crash handler.
+    private void AddElementToSubHost(StackPanel host, UIElement element)
+    {
+        if (host.Children.Contains(element))
+            return;
+
+        if (VisualTreeHelper.GetParent(element) is Panel visualParent && !ReferenceEquals(visualParent, host))
+        {
+            visualParent.Children.Remove(element);
+        }
+        else if (_detachedNavigationOwners.TryGetValue(element, out var indexedHost) &&
+                 !ReferenceEquals(indexedHost, host))
+        {
+            indexedHost.Children.Remove(element);
+        }
+        else if (element is FrameworkElement frameworkElement &&
+                 frameworkElement.Parent is Panel logicalParent &&
+                 !ReferenceEquals(logicalParent, host))
+        {
+            logicalParent.Children.Remove(element);
+        }
+        else
+        {
+            foreach (var legacyHost in _detachedNavigationHosts)
+            {
+                if (!legacyHost.Children.Contains(element))
+                    continue;
+
+                legacyHost.Children.Remove(element);
+                break;
+            }
+        }
+
+        _detachedNavigationOwners.Remove(element);
+
+        try
+        {
+            host.Children.Add(element);
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            LogService.Error("navigation", "SUBHOST_ADD_REJECTED hr=0x" + ex.HResult.ToString("X8"), ex);
+            InvalidateStoragePageCache(true);
+        }
+    }
+
     private void QueueDetachedNavigationHostCleanup(StackPanel host)
     {
         if (host.Children.Count == 0)
