@@ -167,9 +167,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.174.0 — rozpracované změny
 
-Zatím žádné kódové změny; `17.174.0` je pouze verzi posunutou bránou po vydání
-`17.173.0`. Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
-`### Poslední změna`.
+- **Dávka 88 (uzavřeno měřením, bez kódu):** napojení čistých registry čtení
+  (`InputLatency`, `LegacyMultimedia`, `GameReady` VC, šest `SettingSync` grup,
+  `LocationExtras`) na již vydaný dávkový export `spanky_read_registry_values_utf8`
+  se nepřipojilo. Parita drží 22/22 skupin, ale davka je pomalejší:
+  0,240 ms → 0,288 ms (0,83×) v delegates tvaru a 0,221 ms → 0,417 ms (0,53×)
+  v reflektivním tvaru, alokace 15 264 B → 37 280 B. Důvod: rozkodování snapshotu
+  stojí víc než ušetřená `RegQueryValueExW` při skupinách 1–4 jmen.
+  Sonda `devtools/probe-registry-batch-native.ps1` zůstává jako důkaz.
+- **Nález pro budoucí `Exact` wrapper:** kind 9 (`REG_PREFERRED_NODE`,
+  `HARDWARE\…\Configuration Data`) vrací managed `GetValue` jako `null`, codec
+  odpovídá `OTHER9`. Wrapper musí kind 9 počítat jako absent, jinak se změní
+  label i verdikt.
+- Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
+  `### Poslední změna`.
 
 ### Poslední změna
 
