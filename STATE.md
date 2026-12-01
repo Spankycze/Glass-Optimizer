@@ -4,19 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.181.0`, VerifiedRelease
-  `17.180.0`, Installed `17.180.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.182.0`, VerifiedRelease
+  `17.181.0`, Installed `17.181.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  139 (mutující cesty hlásí, že bod obnovení nevznikl, místo aby to zamlčely).
+  140 (Debloater umí vrátit odebranou aplikaci).
 - Ověřený desktop installer má SHA256
-  `2AE7CEB84A7E31D3195BD8830576E29D47E930AF5AF5F031C0F7581329A76997`
-  (47,90 MB, `RELEASE_OK total=169,65 s`, end-to-end `195,89 s`). Read-back:
-  EXE `17.180.0.0` (`17.180.0+639a755…`), RuntimeHost `17.180.0.0`, HKLM
-  `DisplayVersion 17.180.0`, `Spanky.NativeCore.dll` `1 317 376 B` /
-  `2A20CCAB…CB389E2` (beze změny – dávka 139 mění jen C#). Brána vyšla bez
-  varování předepsaného výkonu: `RELEASE_PERF_HISTORY_OK version=17.180.0
-  totalMs=169 652 records=12`; v bráně CoreTests 24/24 (165 ms),
-  QualityTests 43/43 (4 s).
+  `1C1D46395A76A0EDA4F98DA1794CBA3ED6F31E8EDA956C85E75197FD939DE4AF`
+  (47,90 MB, `RELEASE_OK total=162,26 s`). Read-back: EXE `17.181.0.0`
+  (`17.181.0+64f7322…`), `SpankyhoOptimizer.RuntimeHost.exe` `17.181.0.0`, HKLM
+  `DisplayVersion 17.181.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…EEE1D` (nové ABI `0x000D8200` kvůli tabulkám akcí pro
+  `debloat-restore`). Brána vyšla bez varování předepsaného výkonu:
+  `RELEASE_PERF_HISTORY_OK version=17.181.0 totalMs=162 265 records=12`;
+  v bráně CoreTests 24/24, QualityTests 43/43, po bráně **116/116** (221 ms).
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -60,6 +60,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedávají.
 
 ## Hotovo
+
+- **17.181.0 vydán striktní bránou a nainstalován (dávka 140):**
+  `RELEASE_OK total=162,26 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
+  `COMPACT_INSTALLER_SHA256 1C1D4639…9DE4AF`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RELEASE_READONLY_CORE_GATE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  tamper fixture `valid=1 invalid=2`, `RELEASE_MANIFEST_ARTIFACT_HASHES_OK
+  version=17.181.0`, `RELEASE_PERF_HISTORY_OK version=17.181.0
+  totalMs=162 265 records=12`. `Compact --silent-install` elevovaně vrátil exit
+  `0`; read-back EXE `17.181.0.0` (`17.181.0+64f7322…`),
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.181.0.0`, HKLM `17.181.0`,
+  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…EEE1D` (nové ABI
+  `0x000D8200`). Po bráně CoreTests **116/116** (221 ms) na vydaném stromu.
 
 - **17.180.0 vydán striktní bránou a nainstalován (dávka 139):**
   `RELEASE_OK total=169,65 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
@@ -230,6 +243,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
+- **Debloater – co v 17.181.0 záměrně zůstalo:** vrácení aplikace funguje pro
+  balík odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` dosud vede jen
+  z dym-only `ShowInstalledDebloatDialogAsync`, takže takový balík nemá lokální
+  staging a obnoví ho Store – to je poctivý verdikt, ne chyba. Pokrytí je
+  vědomě jen Appx (`DebloatService.cs:67-69`), `GTweakDebloatPostCleanupService
+  .ApplyAsync` zůstává osamocený a nevyužitý. **Dluží se důkaz skutečného
+  znovu-zaregistrování:** vyžadovalo by nejdřív reálně odebrat nějakou
+  aplikaci, což bez pokynu neděláme.
 - Obsahově hotovo: `17.173.0` nese odmazdu skriptové analýzy, GPU kodeky, rozdělení
   `RustNativeCore.cs` a konsolidaci dokumentů; pokračuj jen na konkrétní důkaz.
   Sken privátních/internal členů s nulovou referencí dal 24
@@ -296,9 +317,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.181.0 — rozpracované změny
+### 17.182.0 — rozpracované změny
 
-- **Dávka 140 (2. 12. 2026, vydáváno jako 17.181.0):** Debloater dostal vrácení
+- **Dávka 140 (2. 12. 2026, vydáno jako 17.181.0, `64f7322`):** Debloater dostal vrácení
   odebrané aplikace, tedy chybějící polovinu vratnosti. Nová akce
   `debloat-restore` vede od tlačítka „Obnovit aplikaci" v existujícím výpisu
   Centrum obnovy přes `DebloatService.RestoreAsync` do privilegovaného workeru,

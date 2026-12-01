@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.182.0
+
+- **Záznam předání:** `17.181.0` prošel striktní bránou (`RELEASE_OK total=162,26 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
+  `COMPACT_INSTALLER_SHA256 1C1D46395A76A0EDA4F98DA1794CBA3ED6F31E8EDA956C85E75197FD939DE4AF`,
+  `RELEASE_PERF_HISTORY_OK version=17.181.0 totalMs=162 265 records=12` bez varování
+  předepsaného výkonu) a byl elevovaně nainstalován (`--silent-install`, exit `0`).
+  Read-back: `SpankyhoOptimizer.exe` `17.181.0.0` (`17.181.0+64f7322…`),
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.181.0.0`, HKLM `DisplayVersion` `17.181.0`,
+  `InstallLocation` `C:\Program Files\Spankyho Optimizer` a
+  `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF927D2E2827DADD3AA43773989743D279E7309262F20733254F9EEE1D` – nová DLL
+  nese `spanky_native_version` `0x000D8200` s tabulkami akcí pro `debloat-restore`.
+  V bráně proběhly CoreTests 24/24 a QualityTests 43/43, po bráně celých
+  **116/116** (221 ms) na vydaném stromu, `RELEASE_SOURCE_ARCHITECTURE_GATE
+  verified=43/43`, `RELEASE_READONLY_CORE_GATE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_MANIFEST_ARTIFACT_HASHES_OK
+  version=17.181.0` a tamper fixture `valid=1 invalid=2`.
+
 ## 17.181.0
 
 - **Záznam předání:** `17.180.0` prošel striktní bránou (`RELEASE_OK total=169,65 s`,
