@@ -361,8 +361,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Hotové důkazy jsou v `## Hotovo` a `## Ověření`, minulé dávky v
   `### Poslední změna`.
 - **Dávka 129 (2026-12-01): konsolidace zdvojeného spravovaného kódu a mrtvý
-  povrch.** Přísné opakování skenu 24 kandidátů nad `src/**/*.cs` nalezlo jen **3** soukromé
-  nebo `internal` členy bez jiného výskytu: `WParam` a `LParam` ve
+  povrch.** Přísné opakování skenu 24 kandidátů nad `src/**/*.cs` nalezlo jen **3** soukromé nebo
+  `internal` členy bez jiného výskytu: `WParam` a `LParam` ve
   `AiForegroundNativeOwnedWindowSmoke.cs:29` drží rozložení struktury pro
   nativní sondu a musí zůstat, `WatchdogLoopMutexName` ve
   `FanProfileService.cs:93` zůstal po odstranění watchdog smyčky bez volajícího
@@ -377,7 +377,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `Services/PdhRetryGate.cs` je jediný typ s vlastními `_unavailable` a
   `_retryAfterTicks`. Obě PDH služby měly zkopievanou 21řádkovou politiku, která
   se už stačila rozejít – disková varianta nechávala `_retryAfterTicks`
-  nastavenou i po promrštění lhůty – a `RunRetryPolicySmoke` teď testuje tutéž
+  nastavenou i po promrštění lhůty; sloučený typ maže oba fieldy jako GPU varianta.
+  `RunRetryPolicySmoke` teď testuje tutéž
   mez, kterou služby skutečně používají. `CreateScheduleService()` sjednotila
   **4** kopie pořízení `Schedule.Service` (`TaskSchedulerComService.cs:229`,
   `TaskSchedulerComService.Part02.cs:265`, `.Part02.cs:387`,
