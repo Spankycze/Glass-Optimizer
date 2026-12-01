@@ -196,7 +196,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (1–3,5 µs), a binární protokol by srazil jen pevnou část, ne část na řádek.
   Rust `reg_verdict.rs`, facade i sonda proto vráceny do stavu `HEAD`
   (crate 13.90.0, ABI `0x000D7F00`, DLL `cd117ac2…`).
-- **Dávka 90 (napojeno, bez nového ABI):** dvě zbývající managed čtecí cesty
+- **Dávka 124 (napojeno, bez nového ABI):** dvě zbývající managed čtecí cesty
   používají vydané facade. `OperationJournalService.TrimIfNeededAsync`
   volá `RustNativeCore.TryReadJournalTail` (`JournalTailAbi 0x000D7700`) místo
   `File.ReadAllLines` nad 4 MB souborem – Release sonda
@@ -209,7 +209,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   **12,232 ms → 2,532 ms (4,8×)**, alokace 47 560 → 14 008 B; množina jmen
   shodná s BCL (2/2, 0 chybějících, 0 navíc). Obě cesty zůstávají
   fail-closed: `null`/prázdný výsledek facade → původní managed cesta.
-- **Uzavřeno měřením bez kódu (dávka 90):** `Enabled` plánu úloh z XML přes
+- **Uzavřeno měřením bez kódu (dávka 124):** `Enabled` plánu úloh z XML přes
   `spanky_get_task_inventory_utf8` s `enrich=1` – parita **55/64, 9 reálných
   rozdílů** (např. `…\SpacePort\SpaceAgentTask`, `…\InstallService\ScanForUpdates`),
   125 elementů bez hodnoty; `Path` je klientovská cache (~3 µs), takže jeho
@@ -219,7 +219,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   než 2–3 bodové `GetIPv4Statistics()` a `OperStatus` je neinjektivní.
   `CompactHistoryFile` je pod prahem (historie 11 kB / 208 řádků proti
   minimu 2 MB) a `DirectorySizeSafe` počítá jen `CrashDumps` – nic měřitelného.
-- **Dávka 91 (odstraněný mrtvý export, nové ABI):** opravený sken (496 výskytů
+- **Dávka 125 (odstraněný mrtvý export, nové ABI):** opravený sken (496 výskytů
   `spanky_*`, z toho 476 skutečných `#[no_mangle]` exportů) našel jedinou
   exportovanou funkci bez vazby: `spanky_ai_accumulator_selection` – vyvedena z Rustu, ale v
   `.cs`, `.ps1` ani `.rs` ji nikdo nevolal. Spolu s ní pryč i `pub struct
@@ -244,7 +244,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   0×, `text` a `total` 1×. Po odstranění jich zbylo **475** a **0** bez vazby v C#
   nebo v Rust hostovi. Bez nového vydání (Source 17.174.0,
   VerifiedRelease 17.173.0, instalováno 17.173.0).
-- **Dávka 92 (osm vyprázdněných ABI míst):** sken přes `#[no_mangle]` nad
+- **Dávka 126 (osm vyprázdněných ABI míst):** sken přes `#[no_mangle]` nad
   `pub extern "C" fn spanky_*` (475 exportů, ne 496 výskytů identifikátorů)
   ukázal devět mrtvých C# wrapperů ve facade. Sedm podkladových exportů nemělo
   žádného čtenáře v C#, v Rust hostovi ani v sondě, takže jsou pryč i s jimi
@@ -270,7 +270,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `8234642083A0FE19E3B44532469B5695F224084A642E5E5E1ADEAD12A8ED298A` /
   1 053 696 B (−2 048 B); v exportní tabulce je všech osm jmen 0×,
   `spanky_ai_smart_blocker` 1×. Exportů zbývá **467**, z toho **0** bez vazby.
-  Odstranění exportu ABI bránu nepotřebuje (predcedent dávka 65), proto
+  Odstranění exportu ABI bránu nepotřebuje (predcedent dávka 65 = 17.71.0), proto
   `spanky_native_version()` zůstává na `0x000D8000`.
 - **Past mrtvého exportu:** `git grep -o -e 'spanky_[a-z0-9_]+'` bez `-E` bere
   `+` doslova a vyhlásí všech 496 exportů jako nepoužitých. Sken zároveň musí
