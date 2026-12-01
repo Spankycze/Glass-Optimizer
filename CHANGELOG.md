@@ -33,11 +33,14 @@
   rozptyl 8,36–9,62 ms) – hlášena je pouze úspora alokací.
 
 - **Změřeno, kde se CPU a RAM skutečně spotřebovává:** v klidu má
-  RuntimeHost `0,00 %` jednoho logického jádra / 3,34 MiB a
-  `~0 %` / 6,50 MiB, kdežto hlavní managed proces `7,61 %` (max 15,43)
-  / 225,67 MiB. Rust strana je tedy už na svém dně; další pátrání po
-  CPU a RAM patří do managed vrstvy a vyžaduje delší ustálení před
-  tvrzením o klidové hodnotě.
+  RuntimeHost `0,00 %` jednoho logického jádra / 3,34 MiB a `~0 %` / 6,50 MiB.
+  **Hodnota 7,61 % / 225,67 MiB pro hlavní managed proces byla mylná a je
+  stažena:** odběr začal 75 s po startu, takže zachytil nedokončenou startovní
+  práci (prewarm, hydrataci, kontrolu aktualizací). Přeměřeno na instalované
+  verzi elevovanými counters nad 523 s nečinnosti: průměr `0,57 %` jádra,
+  medián `0,00 %`, p95 `3,13 %`, alokace 25,4 KB/s, 3 časovače, 0 kontencí a
+  pracující množina, která z 225,9 MiB po 8 s klesla na `182,9 MiB` po 20
+  minutách. Rust strana je na svém dně a managed vrstva klidový dluh nemá.
 
 ## 17.175.0
 

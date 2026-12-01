@@ -204,6 +204,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `freshMs` p90 11 374 ms), konstrukce WinUI vizuálů a launch + IPC
   privilegovaného workeru (293–416 ms ze 727 ms pasu) – obojí zásah do
   bezpečnostního modelu, jen na výslovný pokyn.
+- Klidová CPU/RAM je uzavřena měřením (2. 12. 2026, instalovaná 17.176.0):
+  0,57 % jádra v průměru, medián 0 %, WS 182,9 MiB po 20 min. Nekopírovat
+  starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou `winget`,
+  konstrukce WinUI vizuálů a launch + IPC workeru.
 - Dávka 130 je kód v pracovním stromě (Source `17.174.0`); release, instalaci,
   push, PR a merge nedělej bez výslovného pokynu. Preflight teď chce, aby hlavička
   `## WORK_PROGRESS` v `STATE.md` začala oddílem `### 17.174.0` a aby nejnovější
@@ -256,8 +260,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   CoreTests 116/116, QualityTests 43/43, žádné ABI se nemění. Součástí je 6×
   vytažení 2 KiB SetupAPI bufferu ze smyčky (1 alokace místo 473 na volání
   `spanky_get_pnp_coverage_utf8`); rychlost v mezích šumu, nehlášena jako zrychlení.
-  Klidový odběr: RuntimeHost 0,00 % / 3,34 MiB a ~0 % / 6,50 MiB proti managed
-  hlavnímu procesu 7,61 % / 225,67 MiB – další CPU/RAM práci řešit v managed vrstvě.
+  Klidový odběr instalované 17.176.0 (539 vzorků za 523 s, elevovaný
+  `dotnet-counters`, žádná interakce): průměr **0,57 %** jednoho jádra, medián
+  **0,00 %**, p95 3,13 %; alokace 25,4 KB/s, GC committed 9,55 MiB, 3 časovače,
+  2 vlákna poolu, 0 kontencí; WS klesla z 225,9 MiB po 8 s na **182,9 MiB** po
+  20 minutách. Dřívějších „7,61 % / 225,67 MiB" bylo zpožděné startovní práce,
+  ne klid –managed vrstva proto žádný naléhavý úkol nemá. Start okna je
+  `readyMs=609`, `IDLE_PREWARM_OK` v 7 s; `*_SMOKE_OK`/`*_BENCH_OK` markery
+  pocházejí pouze z CLI bran, nikoli z běžného spuštění.
 
 - **Dávka 134 (`19a9755`, 2. 12. 2026, vydáno jako 17.175.0):** ochrana z davky 133 nezabránila všem
   odmítnutím – v navigation.log zůstaly dva záznamy `SUBHOST_ADD_REJECTED`
