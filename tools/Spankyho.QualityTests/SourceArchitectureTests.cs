@@ -231,7 +231,13 @@ public sealed class SourceArchitectureTests
         string release = ReadSource(ProjectRoot, "build-release.ps1");
         Assert.Contains("$installerUiEvidence.count -lt 65", release, StringComparison.Ordinal);
         Assert.Contains("@('--release-installer-smoke-bundle',$payloadHash)", release, StringComparison.Ordinal);
-        Assert.Contains("--test-transaction-scoped-post-move-rollback $scopedRollbackOriginal", release, StringComparison.Ordinal);
+        Assert.Contains("@('--test-transaction-scoped-post-move-rollback', $scopedRollbackOriginal)", release, StringComparison.Ordinal);
+        // The self-test is a requireAdministrator app: launching it through console
+        // `dotnet` would keep the build shell's medium-integrity token and make the
+        // sandbox rollback fail, so the gate must use the installer's own apphost.
+        Assert.Contains("$scopedRollbackInstaller=Join-Path $root ('installer\\bin\\Release\\net11.0-windows\\win-x64\\Spankyho_Optimizer_V'", release, StringComparison.Ordinal);
+        Assert.EndsWith("_Setup.exe')", release.Split("\n").First(line => line.Contains("$scopedRollbackInstaller=Join-Path", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
+        Assert.DoesNotContain("& dotnet $scopedRollbackInstaller", release, StringComparison.Ordinal);
         Assert.Contains("RELEASE_SCOPED_ROLLBACK_GATE_FAILED", release, StringComparison.Ordinal);
         int rollbackGate = release.IndexOf("RELEASE_SCOPED_ROLLBACK_GATE_OK", StringComparison.Ordinal);
         int artifactCacheCopy = release.IndexOf("Copy-FileWithRetry $compactFinal $cachedCompactSetup", StringComparison.Ordinal);

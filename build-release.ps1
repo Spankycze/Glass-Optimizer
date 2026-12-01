@@ -1014,13 +1014,18 @@ $compactBuilder=Join-Path $root 'build-installer-compact.ps1'
 if($LASTEXITCODE -ne 0){throw 'Compact installer build failed.'}
 # Exercise REAL embedded-payload upgrade and scoped rollback before any
 # candidate is cached or published. This uses only a fresh TEMP sandbox.
-$scopedRollbackInstaller=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.dll')
+# Run the installer's own apphost, as an end user does: it is a
+# requireAdministrator app. Loading the assembly through console `dotnet`
+# instead keeps the build shell's medium-integrity token, where both the
+# sandbox rollback and setup.log are denied, so the test reports a false
+# failure and pops an error dialog.
+$scopedRollbackInstaller=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.exe')
 $scopedRollbackOriginal=Join-Path $appCache 'SpankyhoOptimizer.exe'
 if(-not(Test-Path -LiteralPath $scopedRollbackInstaller) -or -not(Test-Path -LiteralPath $scopedRollbackOriginal)){
   throw 'RELEASE_SCOPED_ROLLBACK_INPUT_MISSING'
 }
-& dotnet $scopedRollbackInstaller --test-transaction-scoped-post-move-rollback $scopedRollbackOriginal | Out-Host
-if($LASTEXITCODE -ne 0){throw ('RELEASE_SCOPED_ROLLBACK_GATE_FAILED exit='+$LASTEXITCODE)}
+$scopedRollback=Start-Process -FilePath $scopedRollbackInstaller -ArgumentList @('--test-transaction-scoped-post-move-rollback', $scopedRollbackOriginal) -Wait -PassThru
+if($scopedRollback.ExitCode -ne 0){throw ('RELEASE_SCOPED_ROLLBACK_GATE_FAILED exit='+$scopedRollback.ExitCode)}
 Write-Host 'RELEASE_SCOPED_ROLLBACK_GATE_OK'
 $compactName='Glass_Optimizer_Setup_Compact.exe'
 $compactFinal=Join-Path $release $compactName

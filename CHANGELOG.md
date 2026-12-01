@@ -34,6 +34,18 @@
   stačí a píše se `RESTORE_GATE_ROLLBACK_EXISTS newestAgeH=…`; bez jakéhokoli
   čerstvého bodu píše `RESTORE_GATE_BLOCKED` a Debloater oznámí „Bod obnovení nebyl
   vytvořen. Žádné aplikace nebyly odebrány." Ověřeno: CoreTests 116/116, QualityTests 43/43.
+- **Brána hlásila chybu instalátoru, kterou způsobil způsob jejího spuštění.** `RELEASE_SCOPED_ROLLBACK_GATE_FAILED
+  exit=1` nevzniklo vadným rollbackem: `build-release.ps1` spouštěla self-test
+  `--test-transaction-scoped-post-move-rollback` přes konzolové `dotnet <Setup.dll>`,
+  tedy na středním integritním tokenu build shellu. Instalátor je ale
+  `requireAdministrator` aplikace, takže na tomto tokenu nedosáhne ani do pískoviště
+  v dočasné složce, ani na zápis `setup.log` – obě operace vrátily odepření přístupu
+  a uživatele to bolelo chybovým dialogem „Glass Optimizer Setup". Táž věta přes
+  vlastní apphost instalátoru prošla na první pokus, `ELEV_EXIT=0` s kompletním
+  průběhem `RECOVERY`/`TRANSACTION … rollback complete oldMoved=True newMoved=True`.
+  Brána teď používá apphost, stejně jako ostatní install-testy; assertions i kódy
+  testu zůstávají. `SourceArchitectureTests` nově hlídá, aby se `dotnet` varianta
+  nevrátila. Ověřeno: QualityTests 43/43.
 
 ## 17.178.0
 

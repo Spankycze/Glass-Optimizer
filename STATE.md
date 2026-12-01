@@ -293,6 +293,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
      `RecentRollbackExists` – brána potřebuje rollback, ne jeho autorství –, takže
      bod mladší 24 h stačí (`RESTORE_GATE_ROLLBACK_EXISTS`), jinak
      `RESTORE_GATE_BLOCKED` a Debloater neodebere nic.
+  4. `build-release.ps1` – self-test `--test-transaction-scoped-post-move-rollback`
+     běžel přes konzolové `dotnet <Setup.dll>` na středním tokenu, kde instalátor
+     (`requireAdministrator`) nesmí psát do pískoviště v dočasné složce ani do
+     `setup.log`; odepření se ukázalo jako `exit=1` a chybový dialog uživateli.
+     Teď volá vlastní apphost instalátoru jako ostatní install-testy – tentýž test
+     pak prošel (`ELEV_EXIT=0`, `rollback complete oldMoved=True newMoved=True`).
+     `SourceArchitectureTests` hlídá, aby se `dotnet` varianta nevrátila.
   Ověřeno: CoreTests **116/116** (263 ms), QualityTests **43/43** (4 s),
   `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 21,63 s`.
 
