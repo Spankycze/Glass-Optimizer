@@ -13,21 +13,35 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (47,82 MB, `RELEASE_OK total=119,74 s`). Read-back: EXE `17.175.0.0`,
   HKLM `DisplayVersion` `17.175.0`, `Spanky.NativeCore.dll`
   `1 052 672 B` / `D230ABE2…` (beze změny, Rust se nedotkl).
-- 105 ms UI sweep se pro toto vydání neměřil. Příčina je teď určena přesněji
-  než „environmentální slepota": UIA funguje jinde (Firefox 3 221
-  tlačítek, Qoder 138, Explorer 24, Shell_TrayWnd 21), ale u naší appky
-  (instalovaná 17.175.0 i dev build ze `bin/Release`) prvek okna nabízí
-  jen 3 chrome children; `Microsoft.UI.Content.DesktopChildSiteBridge` má
-  jediný child Pane bez dalšího podstromu, `buttons=0`. Přitom se appka
-  kreslí správně – screenshot potvrdil kompletní sidebar i Přehled.
-  Neovlivní to: aktivace okna (foreground ano/ne), launch přes Explorer,
-  ani zavření toastu. Jde o vadnou expozici XAML stromu do UI Automation,
-  nikoli o chybu benchmarku; měřeno 6× za sebou na t=0..40 s, `enumMs` 2–3 ms.
-- Při startu má proces dvě top-level okna `WinUIDesktopWin32WindowClass`:
-  hlavní `1320x860` a oznámení Exostenza edice `480x122`
-  (`DesktopUpdateNotificationWindow`). `Process.MainWindowHandle` ukazuje na
-  oznámení, takže jakýkoli nástroj i Windows hledající „hlavní okno" trefí
-  toast. To je samostatná produktová chyba bez ohledu na UIA.
+- **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
+  Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
+  `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
+  `EnableLUA=1` + `ConsentPromptBehaviorAdmin=0` ⇒ appka startuje **tiše na
+  High IL**. Runner na Medium IL vidí jen klientské Win32 proxy panely
+  (`InputNonClientPointerSource`, `ReunionWindowingCaptionControls`,
+  `DesktopChildSiteBridge`, `InputSiteWindowClass`), nikoli XAML fragment –
+  to vypadá jako `buttons=0`. Důkaz: `OpenProcess(PROCESS_VM_READ)` nad
+  naši appkou vrací `DENIED err=5`, kdežto pwsh (176) a explorer (350)
+  modulů projdou. Rendering v pořádku byl právě proto, že DWM/screenshot
+  integritní izolaci nepotřebují.
+- **Změřeno elevovaným runnerem (`runner_admin=True`):** `wins=1
+  buttons=24`, všech 20 titulků sidebaru + Minimize/Maximize/Close;
+  `Process.MainWindowHandle` se rovná `NativeWindowHandle` okna 1320x860 ⇒
+  tvrzení, že toast `DesktopUpdateNotificationWindow` mateřské okno
+  „krade MainWindowHandle", se **neopakovalo** a je staženo jako nedokázané.
+- **105 ms sweep je teď změřitelný a změřen** (instalovaná 17.175.0,
+  elevovaný runner, 12 cyklů × 20 sekcí = 240 akcí):
+  `actionsCompleted=240`, `uiaLostActions=0`, `lostSections={}`,
+  `stale=0 settle=0 scroll=0`, WS 184,23 → 365,11 MiB, handle 1 711,
+  CPU 30 156 ms ≈ **126 ms UI práce na navigaci**. Během sweepu přibyla
+  **nula** `SUBHOST_ADD_REJECTED` (jako celkem jich je 9, poslední
+  19:45:52 = před sweepem) a **nula** `[ERR]` v `navigation.log` ⇒ oprava
+  z dávek 132/133 drží i pod 105 ms překrýváním, nyní i na instalované
+  verzi a s plným UIA podstromem.
+- Nástroj `multi-section-benchmark.ps1` teď tvrdě odmítne spuštění z
+  ne-elevovaného pwsh (chybová hláška pojmenovává UIPI) a „slepý"
+  diagnostický text už nešle na XAML providera – dříve vedl k přesně tomuto
+  omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
 - Po bumpu `SpankyVersion` na `17.176.0` spadne
@@ -241,9 +255,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `visualParent=`, `logicalParent=` a `queuedHolder=`, takže příště stačí log.
   Release build 0 chyb, CoreTests 116/116 (373 ms), QualityTests 43/43 (6 s),
   `--release-ui-smoke` exit 0 bez jediné odmítnuté navigace. **UIA sweep se
-  zatím neměřil:** od 19:50 Desktop vidí v okně jen chrome (instalovaná
-  17.174.0 i build mají `buttons=0 texts=0`), takže 105 ms sweep musí až po
-  obnově přístupu ke XAML stromu.
+  tehdy neměřil:** od 19:50 Desktop viděl v okně jen chrome (instalovaná
+  17.174.0 i build měly `buttons=0 texts=0`). Nešlo o ztrátu přístupu ke XAML
+  stromu – příčinou je integritní úroveň probe; s elevovaným runnerem pozdější
+  sweep dal 240/240 @105 ms.
 
 - **Dávka 133 (`67f77a4`, 1. 12. 2026, vydáno jako 17.174.0):** ochrana z dávky
   132 se přepsala na obecné `TryAddToPanel(Panel, UIElement)` a doplnila o
@@ -764,18 +779,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Další runtime změna jen po konkrétním důkazu. Největší naměřená zbývající
   položka je launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) a
   `winget` status (`freshMs` p90 11 374 ms) – obojí vyžaduje výslovný pokyn.
-- Dávka 135 (dosud nevydaná, jen zjištění): dvě chyby v přístupnosti, obě
-  reprodukovatelné na instalované i dev binárce.
-  1. `DesktopUpdateNotificationWindow` je samostatné top-level `Window` bez
-     vlastníka, takže `Process.MainWindowHandle` a Alt+Tab hlídají toast
-     `480x122` místo hlavního okna.
-  2. XAML podstrom hlavního okna se vůbec neobjeví v UI Automation – přes
-     `DesktopChildSiteBridge` je vidět jediný `Pane` bez dětí. Ověřeno:
-     `FindAll(Descendants, Button)` vrací 0 a to i po aktivaci okna, po startu
-     přes Explorer i po zavření toastu; `RawViewWalker` dojde k elementu s
-     `BoundingRectangle` vrací hodnoty, které nejdou převést na Int32, což je
-     typkáč, ne náhoda. Srovnání s
-     jinými appkami v týž okamžik: Firefox 3 221, Qoder 138, Explorer 24,
-     taskbar 21 tlačítek – klient UIA je v pořádku, chybí nám registrace
-     providera. Než to někdo opraví, žádný UI benchmark (105 ms sweep) není
-     měřitelný a tvrzení o něm se nesmí psát jako prokázaná.
+- Dávka 135 (dosud nevydaná): původní dvě „chyby v přístupnosti" se **ukázaly
+  být měřickou chybou**. Reprodukoval jsem je na instalované i dev binárce, ale
+  obě mizí, když runner sám běží elevovaně:
+  1. „Toast krade `Process.MainWindowHandle`" – elevovaný průzkum dal
+     `wins=1` a `MainWindowHandle` přesně rovný oknu 1320x860, tedy žádný
+     svod. Tvrzení stahuji; označuji je jako neprokázané.
+  2. „XAML podstrom se v UI Automation vůbec neobjeví" – příčinou je UIPI:
+     appka běží na High IL (`app.manifest` `requireAdministrator` +
+     `ConsentPromptBehaviorAdmin=0`), takže Medium IL klient dostane jen
+     klientské Win32 proxy panely a `FindAll(Descendants, Button)` vrací 0.
+     Srovnání s ostatními appkami (Firefox 3 221, Qoder 138, Explorer 24,
+     taskbar 21) bylo nesmyslné právě proto, že ony běží na Medium IL.
+     Elevovaný průzkum: `buttons=24` a všech 20 sekcí.
+- Pro příště: **než nazvu něco chybou UIA/providera, změřím integritní úroveň
+  cíle** (`OpenProcess(PROCESS_VM_READ)` → `DENIED err=5` je spolehlavá
+  signature) a opakuji průzkum elevovaně.

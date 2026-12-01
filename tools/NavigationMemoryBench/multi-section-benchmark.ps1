@@ -14,6 +14,11 @@ param(
 )
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSVersion.Major -lt 7){throw 'Run this benchmark under pwsh 7. Windows PowerShell 5.1 reads this UTF-8 file as ANSI, so every sidebar name with a diacritic silently fails to match.'}
+# The shipped exe manifest requires administrator, so the measured process runs at High IL.
+# A Medium-IL runner still sees the top-level window and its Win32 proxy panes, but UIPI blocks
+# the XAML automation providers, which looks exactly like "the app exposes no UIA tree".
+$runnerAdmin=(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if(-not $runnerAdmin){throw 'Run this benchmark from an elevated pwsh. The Optimizer auto-elevates (requireAdministrator), so an unelevated runner reads only chrome panes with buttons=0 and would wrongly report the app as UI-blind.'}
 Add-Type -AssemblyName UIAutomationClient
 # Exactly MainWindow.Shell.cs MainSectionItems. 'Changelog' is deliberately absent: it is an
 # Overview card action that only exists while Přehled is rendered, so it is not a sidebar section.
@@ -82,7 +87,7 @@ try{
     Write-Warning ('UIA_TREE_NODES '+($treeKinds -join ' | '))
     Write-Warning ('UIA_TREE_DIAG window='+$windowName+' class='+$windowClass+' descendants='+$allElements.Count+' buttons='+$list.Count+' pid='+$pr.Id)
     $diagnostic=if($list.Count -eq 0 -and $allElements.Count -le 5){
-      'UIA XAML content unavailable (outer WinUI bridge only): descendants='+$allElements.Count+'; buttons=0; check XAML accessibility provider before benchmarking navigation'
+      'UIA XAML content unavailable (outer WinUI bridge only): descendants='+$allElements.Count+'; buttons=0; an unelevated runner gets this from the elevated app because UIPI blocks the providers, so re-check elevation before blaming the XAML accessibility provider'
     }else{
       'Sidebar incomplete after 8s: matched='+$nav.Count+'/'+$names.Count+'; buttonsFound='+$list.Count+'; available='+($availableNames -join ' | ')
     }
