@@ -1,5 +1,32 @@
 # Changelog
 
+## 17.177.0
+
+- **Opraveno: loga aplikací v seznamu Debloateru se nikdy nezobrazila.**
+  `EnrichDebloatLogosAsync` bral snapshot na thread-poolu a se `ConfigureAwait(false)`
+  v něm zůstal, takže `ApplyDebloatLogos` volal `SetIconPath` mimo UI vlákno.
+  `SetIconPath` u platné cesty zvedne `PropertyChanged` pro vázané řádky
+  `ItemsRepeateru`, tato výjimka ale končila v `catch { return false; }`.
+  Produkční log to skrývalo: 148 z 148 passů hlásilo
+  `Deferred logo enrichment applied=0/80 resolved=72` a každá dlaždice zůstala
+  na generické zástupné ikoně šablony.
+- **Oprava měřeno na dev buildu 17.177.0:** aplikace ikon jde nyní přes
+  dispatcher, výsledek je `2026-12-01 22:03:45.927 [T2] Deferred logo enrichment
+  applied=72/80 resolved=72`. Celý pass zůstává ve stejné milisekundě jako
+  hydratace detailu (`22:03:45.913`), tedy přidaná práce UI vlákna je pod
+  1 ms; z 876 ms celého kroku je 129 ms inventura a 144 ms summary, ne ikony.
+- **Přejmenován pomocník, ne připsána nová vrstva:** `DispatchBackgroundActivityUiAsync`
+  byl obecný (na dispatcher hodí `Action`, počká na ni, při zrušení uvolní
+  čekatele), jen se jmenoval podle jedné sekce. Nese jméno
+  `DispatchDeferredUiAsync`; všech 7 dosavadních volání zůstalo ve stejném souboru
+  a jejich chování se nezměnilo.
+- **Staženy dva mylné závěry.** Zaprvé: `applied=0` nedokazoval, že se
+  `SetIconPath` ke konstrukci `BitmapImage` nedostane – dostal, ale konstrukce i
+  notifikace proběhly mimo UI vlákno a skončily v polykané výjimce. Zadruhé:
+  položka „`winget list` `freshMs` p90 11 374 ms" mezi zbývajícími zpomaleními
+  platila pro Winget Software Updater, který byl odstraněn už v `17.154.0`;
+  hodnoty pocházely z `winget.log` s posledním zápisem 26. 11. 2026.
+
 ## 17.176.0
 
 - **Opraveno: ochrana nativního kódu byla mrtvá.** Všech 113 `catch_unwind`

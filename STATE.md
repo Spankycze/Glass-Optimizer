@@ -256,6 +256,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.177.0 — rozpracované změny
 
+- **Dávka 136 (2. 12. 2026, dosud bez vydání):** opravena funkční chyba Debloateru –
+  `EnrichDebloatLogosAsync` volala `SetIconPath` z thread-pool continuace po
+  `ConfigureAwait(false)`, a protože `SetIconPath` hlásí `PropertyChanged` pro
+  `ItemsRepeater` vázané řádky, každé zavolání hodilo výjimku, kterou spolkl
+  `catch { return false; }`. Výsledkem bylo **`applied=0` ve 148 za sebou jdoucích
+  produkčních pasech** (80 dlaždic vždy zůstalo na obecné ikoně). Přesunuto na UI
+  thread přes obecného pomocníka, který byl pojmenován podle skutečného určení
+  (`DispatchBackgroundActivityUiAsync` → `DispatchDeferredUiAsync`, 7 míst ve
+  stejném souboru, chování beze změny). Ověřeno na živé instalaci:
+  `2026-12-01 22:03:45.927 [T2] Deferred logo enrichment applied=72/80 resolved=72`,
+  tedy ve stejné milisekundě jako hydratace detailů `22:03:45.913`; přidaná UI práce
+  < 1 ms z celkových 876 ms kroku (129 ms inventura, 144 ms summary).
+  Dva mylné závěry staženy: (a) `applied=0` nedokazoval, že by se `SetIconPath`
+  nedostal ke konstrukci `BitmapImage` – dorostl tam, selhalo až upozornění;
+  (b) položka `winget list` `freshMs` p90 11 374 ms patří odstraněnému Winget
+  Software Updateru z `17.154.0`, čísla byla z logu naposledy psaného 26. 11. 2026.
+  CoreTests 116/116, QualityTests 43/43 a striktní brána dosud neběžely.
+
 - **Dávka 135 (Rust, 2. 12. 2026, vydáno jako 17.176.0):** release profil NativeCore běžel s
   `panic = "abort"`, takže všech 113 `catch_unwind` guardů nemohlo nic zachytit a
   panika v exportu zabila proces (`0xC0000409` změřeno sondou se stejnými flagy;
@@ -767,11 +785,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   126 akcích (`exitCode -1073741189`).
 - Druhá věc, kterou sonda ukázala, je Debloater: dávky `RPC_E_WRONG_THREAD`
   (`0x8001010E`) pocházejí z konstruování `BitmapImage` mimo UI vlákno. Pokus
-  přidat UI hop do `EnrichDebloatLogosAsync` jsem **vrátil** – produkční log
-  ukazuje `Deferred logo enrichment applied=0/80 resolved=71` (19:15–19:18,
-  vlákna T11/T14/T19/T20), tedy `SetIconPath` se ke konstrukci vůbec nedostane
-  a hop by opravoval mrtvou větev. Reálný původce zůstává nenalezený a
-  neověřený.
+  přidat UI hop jsem tehdy **vrátil** na základě mylného čtení produkčního
+  logu `applied=0/80` – ve skutečnosti se ke konstrukci `BitmapImage` dorostlo a
+  selhalo až `PropertyChanged` pro vázané řádky, který spolkl
+  `catch { return false; }`. Původce nalezen a opraven v dávce 136.
 - Ověření: `dotnet build -c Release` Počet chyb: 0, CoreTests **116/116**
   (268 ms), QualityTests **43/43** (4 s). Brána, instalátor, push ani PR
   neběžely – Source zůstává `17.174.0`, Installed `17.173.0.0`.
@@ -785,14 +802,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   odmítnutí** (`rejections_before=rejections_after=9`). Instrumentace je
   připravená, důkaz ne – další lov až příště, kdy se řádek s `host=`/
   `element=`/`queuedHolder=` objeví.
-- **Debloater: `BitmapImage` se konstruuje mimo UI vlákno, ale místo není
-  pojmenované.** `--debloat-cache-smoke` ani `Debloater` sweep (6 cyklů
-  @500 ms + 12 s idle tail) žádný nový `Deferred logo enrichment` řádek
-  nevytvořily, takže ověřitelná cesta neexistuje; přidaný UI hop byl proto
-  vrácený. Vedle toho `applied=0/80` znamená, že celá deferred enrichment
-  cesta aktuálně udělá práci (`TryGetFreshSnapshot(includeLogos: true)`) a
-  nepoužije jedinou ikonu – to je reálný plýtvající krok, který si zaslouží
-  vlastní měření až na řadě Debloateru.
+- **Debloater: uzavřeno dávkou 136.** `BitmapImage` se konstruoval mimo UI
+  vlákno a `SetIconPath` na tom samém vláknu hlásil `PropertyChanged` pro
+  `ItemsRepeater` vázané řádky; výjimku spolkl `catch { return false; }`, proto
+  `applied=0` ve 148 pasech za sebou. Po přesunu na UI thread živý běh tiskne
+  `2026-12-01 22:03:45.927 [T2] Deferred logo enrichment applied=72/80
+  resolved=72`. Přidaná UI práce je < 1 ms z 876 ms celého kroku, tedy žádný
+  plýtvající krok zbývajících 700 ms netvoří.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má
   UI cestu native-first přes `RustNativeCore.TryGetTcpGlobalState` (netsh jen
   fallback a produkce úplného snapshotu), `ProbeWingetHealthAsync` už čte verzi

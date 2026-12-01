@@ -134,7 +134,13 @@ public sealed partial class MainWindow
             bool persistentHit = detailed != null;
             detailed ??= await InstalledAppService.GetInstalledAsync(token, includeLogos: true).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            int applied = ApplyDebloatLogos(rows, detailed);
+            // SetIconPath raises PropertyChanged for the bound ItemsRepeater rows, so it
+            // has to run on the UI thread. From this background continuation every single
+            // call threw and was swallowed, which is why production logged applied=0.
+            IReadOnlyList<InstalledAppInfo> detailedLogos = detailed;
+            int applied = 0;
+            await DispatchDeferredUiAsync(
+                () => applied = ApplyDebloatLogos(rows, detailedLogos), token).ConfigureAwait(false);
             LogService.Info("performance",
                 $"DEBLOAT_LOGO_ENRICH persistentHit={persistentHit} count={detailed.Count} applied={applied} ms={sw.ElapsedMilliseconds}");
         }

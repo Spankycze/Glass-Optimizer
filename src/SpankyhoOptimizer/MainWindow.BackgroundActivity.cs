@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     // On navigation/close, however, canceled work must NOT await a dispatcher
     // that might not run again. Token registration unblocks its waiter while
     // the queued callback refuses to apply canceled/stale data.
-    private async Task DispatchBackgroundActivityUiAsync(
+    private async Task DispatchDeferredUiAsync(
         Action apply, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
         // The returned task must complete AFTER the dispatcher action,
         // not after a successful TryEnqueue call. This is a read-only check.
         bool dispatcherApplied = false;
-        await DispatchBackgroundActivityUiAsync(
+        await DispatchDeferredUiAsync(
             () => dispatcherApplied = true, _windowLifetimeCts.Token);
         if (!dispatcherApplied)
             throw new InvalidOperationException(
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             bool invoked = false;
             try
             {
-                await DispatchBackgroundActivityUiAsync(
+                await DispatchDeferredUiAsync(
                     () => invoked = true, canceledBefore.Token);
                 throw new InvalidOperationException(
                     "Background Activity accepted an already canceled UI dispatch.");
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         using (var canceledQueued = new CancellationTokenSource())
         {
             bool invoked = false;
-            Task queued = DispatchBackgroundActivityUiAsync(
+            Task queued = DispatchDeferredUiAsync(
                 () => invoked = true, canceledQueued.Token);
             canceledQueued.Cancel();
             try
@@ -137,7 +137,7 @@ public sealed partial class MainWindow
             catch (OperationCanceledException) { }
             // Flush the canceled callback on the UI dispatcher. It must be
             // inert even if its queue entry executes after cancellation.
-            await DispatchBackgroundActivityUiAsync(
+            await DispatchDeferredUiAsync(
                 () => { }, _windowLifetimeCts.Token);
             if (invoked)
                 throw new InvalidOperationException(
@@ -437,7 +437,7 @@ public sealed partial class MainWindow
                 generation != _navigationGeneration ||
                 _section != "startup") return;
 
-            await DispatchBackgroundActivityUiAsync(() =>
+            await DispatchDeferredUiAsync(() =>
             {
                 if (token.IsCancellationRequested ||
                     generation != _navigationGeneration ||
@@ -460,7 +460,7 @@ public sealed partial class MainWindow
             if (token.IsCancellationRequested) return;
             try
             {
-                await DispatchBackgroundActivityUiAsync(() =>
+                await DispatchDeferredUiAsync(() =>
                 {
                     if (token.IsCancellationRequested ||
                         generation != _navigationGeneration ||
