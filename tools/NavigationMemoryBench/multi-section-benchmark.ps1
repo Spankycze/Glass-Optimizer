@@ -13,8 +13,11 @@ param(
  [string]$SectionsCsv = ''
 )
 $ErrorActionPreference='Stop'
+if($PSVersionTable.PSVersion.Major -lt 7){throw 'Run this benchmark under pwsh 7. Windows PowerShell 5.1 reads this UTF-8 file as ANSI, so every sidebar name with a diacritic silently fails to match.'}
 Add-Type -AssemblyName UIAutomationClient
-$names=@('Přehled','Systémové tweaky','Power Plan','Internet / Síť','GPU / Display','Úložiště / NVMe','Nastavení','USB / HID','Po spuštění','UI / Explorer','Personalizace','Windows Update')
+# Exactly MainWindow.Shell.cs MainSectionItems. 'Changelog' is deliberately absent: it is an
+# Overview card action that only exists while Přehled is rendered, so it is not a sidebar section.
+$names=@('Přehled','Systémové tweaky','Power Plan','Internet / Síť','GPU / Display','Úložiště / NVMe','USB / HID','Ventilátory','Po spuštění','UI / Explorer','Personalizace','Windows Update','Spotify / Spicetify','Soukromí','AI Debloater','AI System Runtime','Defender','Debloater','Fixer','Nastavení')
 if($SectionsCsv){
   $selected=@($SectionsCsv.Split(',') | ForEach-Object {$_.Trim()} | Where-Object {$_})
   if($selected.Count -lt 2 -or @($selected | Select-Object -Unique).Count -ne $selected.Count){
@@ -34,15 +37,18 @@ try{
   for($i=0;$i -lt 40;$i++){$win=$root.FindFirst([System.Windows.Automation.TreeScope]::Children,$cond);if($win){break};Start-Sleep -Milliseconds 100}
   if(!$win){throw 'UIAutomation window missing'}
   $nav=@{}
+  $navEl=@{}
   $rawView=[System.Windows.Automation.TreeWalker]::RawViewWalker
   $buttonCondition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
   for($attempt=0;$attempt -lt 80;$attempt++){
     $nav.Clear()
+    $navEl.Clear()
     $list=$win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$buttonCondition)
     foreach($button in $list){
       $buttonName=$button.Current.Name
       if($names -ccontains $buttonName){
         $nav[$buttonName]=$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+        $navEl[$buttonName]=$button
       }
     }
     if($attempt -eq 0){Write-Host ('UIA_DIAG requested='+$names.Count+' matched='+$nav.Count+' keys='+($nav.Keys -join '|'))}
@@ -84,19 +90,85 @@ try{
     throw $diagnostic
   }
   if($WarmupCycles -lt 0 -or $WarmupCycles -gt 30){throw 'Invalid warmup cycle count'}
-  # Navigation re-parents the WinUI content root, which can invalidate a cached UIA pattern.
-  # Re-resolving that button once is tooling recovery, not a measured application failure.
-  $navCounters=@{stale=0}
+  # Navigation re-parents the WinUI content root, which can invalidate a cached UIA pattern, and
+  # the sidebar recycles items outside its viewport, so a bottom entry can leave the tree.
+  # Re-resolving or scrolling for that button is tooling recovery, not a measured application failure.
+  $navCounters=@{stale=0;settle=0;scroll=0;lost=0}
+  $lostSections=@{}
+  $lossDumped=$false
+  $actionsDone=0
+  $navScroller='NOT_LOOKED'
+  function Set-NavScroller{
+    # Cache the sidebar viewport now: after a navigation the initially discovered button is
+    # disconnected and TreeWalker.GetParent throws "target element is no longer available".
+    $script:navScroller=$null
+    $walker=[System.Windows.Automation.TreeWalker]::ControlViewWalker
+    foreach($seed in @($script:navEl.Values)){
+      $node=$seed
+      try{
+        for($depth=0;$depth -lt 12 -and $null -ne $node;$depth++){
+          $node=$walker.GetParent($node)
+          if($null -eq $node){break}
+          try{
+            $candidate=$node.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+            if($candidate.Current.VerticallyScrollable){$script:navScroller=$candidate; return}
+          }catch{}
+        }
+      }catch{}
+      break
+    }
+  }
+  Set-NavScroller
+  if($null -eq $navScroller){Write-Warning 'UIA_SCROLLER none; virtualised sidebar items cannot be scrolled into view'}else{Write-Host 'UIA_SCROLLER ok'}
+  function Find-NavButton([string]$name){
+    # While a navigation swaps the content root, UIA can briefly report no descendants at all.
+    for($try=0;$try -lt 60;$try++){
+      $hit=@($script:win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$script:buttonCondition)) |
+        Where-Object { $_.Current.Name -ceq $name } | Select-Object -First 1
+      if($null -ne $hit){
+        if($try -gt 0){$script:navCounters.settle = $script:navCounters.settle + 1}
+        return $hit
+      }
+      if($null -ne $script:navScroller){
+        # Bottom entries are virtualized away when the selection sits above them, so nudge the
+        # viewport down and, if that did not realize the item, back to the top.
+        $percent=if($try -eq 10){100.0}elseif($try -eq 30){0.0}else{$null}
+        if($null -ne $percent){
+          try{$script:navScroller.SetScrollPercent(-1,$percent);$script:navCounters.scroll = $script:navCounters.scroll + 1}catch{}
+        }
+      }
+      Start-Sleep -Milliseconds 50
+    }
+    return $null
+  }
   function Invoke-Nav([string]$name){
-    try { $script:nav[$name].Invoke(); return } catch { $script:navCounters.stale = $script:navCounters.stale + 1 }
-    $fresh=@($script:win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$script:buttonCondition)) |
-      Where-Object { $_.Current.Name -ceq $name } | Select-Object -First 1
-    if($null -eq $fresh){throw "Sidebar button lost: $name"}
+    try { $script:nav[$name].Invoke(); return $true } catch { $script:navCounters.stale = $script:navCounters.stale + 1 }
+    $fresh=Find-NavButton $name
+    if($null -eq $fresh){
+      $script:navCounters.lost = $script:navCounters.lost + 1
+      $script:lostSections[$name]=1+[int]$script:lostSections[$name]
+      if(-not $script:lossDumped){
+        $script:lossDumped=$true
+        # A sidebar button missing with no application error is a UIA tree gap, so record what the
+        # query did see; that keeps the two causes distinguishable after the run.
+        $seen=@($script:win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$script:buttonCondition))
+        $present=@($seen | ForEach-Object {$_.Current.Name} | Where-Object {$script:names -ccontains $_})
+        Write-Warning ('UIA_LOSS_DIAG lost='+$name+' buttonsFound='+$seen.Count+' present='+($present -join '|'))
+      }
+      return $false
+    }
     $script:nav[$name]=$fresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-    try { $script:nav[$name].Invoke() } catch { throw "Sidebar button not invokable: $name" }
+    $script:navEl[$name]=$fresh
+    try {
+      $script:nav[$name].Invoke(); return $true
+    } catch {
+      $script:navCounters.lost = $script:navCounters.lost + 1
+      $script:lostSections[$name]=1+[int]$script:lostSections[$name]
+      return $false
+    }
   }
   for($warm=0;$warm -lt $WarmupCycles;$warm++){
-    foreach($name in $names){Invoke-Nav $name;Start-Sleep -Milliseconds $PauseMs}
+    foreach($name in $names){if(Invoke-Nav $name){Start-Sleep -Milliseconds $PauseMs}}
   }
   if($WarmupIdleMs -lt 0 -or $WarmupIdleMs -gt 60000){throw 'WarmupIdleMs must be 0..60000'}
   if($WarmupIdleMs -gt 0){Start-Sleep -Milliseconds $WarmupIdleMs}
@@ -110,8 +182,13 @@ try{
   $sw=[Diagnostics.Stopwatch]::StartNew()
   for($cycle=1;$cycle -le $Cycles;$cycle++){
     foreach($name in $names){
+      # A dead process reports zero working set and null handles, so an un watched run would keep
+      # "measuring" hundreds of seconds of nothing. Checking per action names the section at fault.
+      if($pr.HasExited){throw ('APP_EXITTED cycle='+$cycle+' nextSection='+$name+' completedActions='+$actionsDone+' exitCode='+$pr.ExitCode)}
       if($ProfileSections){$pr.Refresh();$sectionCpuStart=$pr.TotalProcessorTime.TotalMilliseconds;$sectionWsStart=$pr.WorkingSet64;$sectionPrivateStart=$pr.PrivateMemorySize64;$sectionHandleStart=$pr.HandleCount;$sectionTime=[Diagnostics.Stopwatch]::StartNew()}
-      Invoke-Nav $name
+      $invoked=Invoke-Nav $name
+      if(-not $invoked){if($ProfileSections){$sectionTime.Stop()};continue}
+      $actionsDone++
       Start-Sleep -Milliseconds $PauseMs
       if($ProfileSections){
         $sectionTime.Stop();$pr.Refresh()
@@ -137,6 +214,7 @@ try{
       $managedSamples+=$managed
     }
     Write-Host ('CYCLE '+($sample|ConvertTo-Json -Compress))
+    Write-Host ('UIA_RECOVERY cycle='+$cycle+' stale='+$navCounters.stale+' settle='+$navCounters.settle+' scroll='+$navCounters.scroll)
   }
   $sw.Stop();$pr.Refresh()
   $endCpuMs=$pr.TotalProcessorTime.TotalMilliseconds
@@ -174,7 +252,8 @@ try{
     baselinePrivateMiB=[math]::Round($startPriv/1MB,2);finalPrivateMiB=[math]::Round($endPrivate/1MB,2)
     privateGrowthMiB=[math]::Round(($endPrivate-$startPriv)/1MB,2)
     processCpuMs=[math]::Round($endCpuMs-$startCpu,1);wallMs=$sw.ElapsedMilliseconds;samples=$samples
-    uiaStaleRetries=$navCounters.stale
+    uiaStaleRetries=$navCounters.stale;uiaSettleWaits=$navCounters.settle;uiaScrollNudges=$navCounters.scroll
+    actionsCompleted=$actionsDone;uiaLostActions=$navCounters.lost;lostSections=$lostSections
     sectionCpuProfile=if($ProfileSections){$bySection}else{$null}
     profileManagedHeap=[bool]$ProfileManagedHeap;managedHeapSamples=$managedSamples
     idleTailMs=$IdleTailMs;idleSampleMs=$IdleSampleMs;idleCpuMs=$idleCpuMs

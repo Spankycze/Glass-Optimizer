@@ -18,6 +18,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **Dávka 131 (1. 12. 2026, jen nástroj):** `multi-section-benchmark.ps1` běží
+  pod pwsh 7, má 20 sekcí přesně podle `MainSectionItems`, obnovuje stale
+  vzory/scroll a hlídá mrtvý proces. Control sweep 400/400 akcí beze ztráty
+  prokázal, že „virtualizace sidebaru" z 26. 11. 2026 byla klam ANSI dekódování.
+  Nově prokázán tvrdý pád `0xC000027B` při 105 ms navigacích (106 akcí),
+  s WER a dumpem, bez stopy v logu aplikace.
 - **17.173.0 vydán a nainstalován:** brána `RELEASE_OK total=195,44 s`
   (end-to-end `222,13 s`), `COMPACT_INSTALLER_RELEASE_OK compact=47,82MB`,
   `SETUP_SHA256 2513EBA6…62D3`, `VERSION_BUMP_OK 17.173.0 -> 17.174.0`,
@@ -143,9 +149,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   měří existujícími nástroji (`--release-ui-smoke`,
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`) a aplikace se po
   měření zavře. Pravidlo „žádné nové diagnostiky v UI“ zůstává v platnosti.
-- Otevřené v nástroji: plný 12sekční UIA sweep občas ztratí tlačítko postranní
-  nabídky (`Sidebar button lost: Nastavení`), což je virtualizace sidebaru, ne
-  selhání navigace – cílený sweep 3 sekcí/120 akcí běží na čisté stopě.
+- Měření pod pwsh 7: plný 20sekční UIA sweep neztrácí tlačítka postranní nabídky
+  (dřívější „virtualizace sidebaru" byla klam — PowerShell 5.1 četl skript jako
+  ANSI a jména s diakritikou nikdy nesorazila, `matched=6/12`). 400 akcí při
+  500 ms proběhne s `stale=0 settle=0 scroll=0`. Při 105 ms sweepu appka tvrdě
+  padá na `0xC000027B`; viz Dávka 131.
 - Konsolidace dokumentů je dokončená i ve nástrojích (`fb1df43`): dev skripty
   už smazané soubory nečtou ani nepíšou. Záměrem nedotčené zůstávají jen one-shot
   migrační `continuity-finish.ps1` a `continuity-upgrade.ps1` (psaly
@@ -460,6 +468,38 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   pro živé měření UI, po kterém se aplikace zavře. Ostatní omezení (Windows,
   Remote Desktop Commander, Kilo, Chrome, Firefox, profily prohlížeče,
   destruktivní git operace, UAC) zůstávají beze změny.
+- **Dávka 131 (dokončený měřicí nástroj + prokázaný pád, bez změny aplikace):**
+  příčinou mylného závěru z 26. 11. 2026 byl PowerShell 5.1, který četl
+  `multi-section-benchmark.ps1` (UTF-8 bez BOM) jako ANSI — všech 12 jmen sidebaru
+  s diakritikou spadlo, `UIA_DIAG matched=6`, a z toho vznikla domněnka
+  „virtualizace sidebaru". Nástroj teď pod 5.1 tvrdě padne s vlastní hláškou,
+  `sections` je přesně 20 titulků `MainSectionItems` (Changelog je jen akce karty
+  Přehled) a zjištěné ztráty tlačítek rozeznávají 4 counters
+  (`stale`/`settle`/`scroll`/`lost`).
+- Měřeno: 400/400 akcí (20 sekcí × 20 cyklů) při pauze 500 ms,
+  `stale=0 settle=0 scroll=0`, WS 184,13 → 383,70 MiB (+199,57), private
+  +153,50 MiB, handle 1 735, CPU 101 250 ms / 208,9 s ⇒ ~253 ms procesorového
+  času na navigaci. Žádná nová chybová ani `NAVIGATION_UNATTACHED` řádka, takže
+  oprava 130 drží i při plném sweepu. Ultimátní detekce pádu (`APP_EXITTED`)
+  přibyla proto, že předtím měření pokračovalo přes mrtvý proces a produkovalo
+  cykly s `workingSetMiB=0, handles=null`.
+- **Pád:** při pauze 105 ms zemřel proces po 106 akcích (`exitCode
+  -1073741189` = `0xC000027B`, stowed exception). WER má 6 dnešních záznamů se
+  stejným místem (`SpankyhoOptimizer.exe 17.174.0.0`,
+  `CoreMessagingXP.dll 10.0.27200.1038`, posun `0x95d06`). Vlastní handlery v
+  `App.cs:105-121` neběhly: žádná `[ERR]` řádka, `crash-fingerprints.json` se
+  nezměnil (mtime 18:21), žádný nový soubor v `crash-reports/` (nejnovší
+  2026-11-22) a v Application logu chybí `.NET Runtime` 1026.
+- Diskriminace: 2 sekce × 40 akcí při 105 ms přežily a 400 akcí při 500 ms
+  přežily, 106 akcí při 105 ms padlo ⇒ spouštěč je překrývání navigací
+  (~253 ms UI práce na jednu, interval 105 ms), ne únik paměti či handleů.
+- Pokus o jméno výjimky selhal: `dotnet-dump` 10.0.750501 umí na full dumpu
+  (44 MB) jen `clrstack` (vlákno 0 = `Application.Start`/`Program.Main`);
+  `clrexceptions`, `dumpstack` ani `dumpheap -type Exception` vracejí prázdný
+  výstup a nativní debugger (`cdb`) v systému není. Nové nástroje: global tool
+  `dotnet-dump` zůstal nainstalovaný.
+- Vydání, instalátor, push ani PR neběžely; Source 17.174.0,
+  Installed 17.173.0.0, CoreTests 116/116 a QualityTests 43/43 po změně nástroje.
 
 ### Poslední změna
 
@@ -567,6 +607,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### Otevřeno
 
+- **Pád `0xC000027B` při rychlém střídání sekcí (dávka 131):** 106 akcí v
+  intervalu 105 ms ukončí proces bez jediné stopy v logu; 500 ms interval
+  přežije 400 akcí. Příčina není nalezená – `dotnet-dump` na full dumpu
+  nevytáhne `clrexceptions` ani `dumpheap -type Exception` a nativní debugger
+  není nainstalovaný. Další pokus: `dotnet-trace collect` s
+  `--providers Microsoft-Windows-DotNETRuntime:5:8` při 105 ms sweepu. Dokud se
+  to nevyloučí, měř živé UI jen s `-PauseMs 500`.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má
   UI cestu native-first přes `RustNativeCore.TryGetTcpGlobalState` (netsh jen
   fallback a produkce úplného snapshotu), `ProbeWingetHealthAsync` už čte verzi
