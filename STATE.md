@@ -160,6 +160,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Ověření
 
+- Po instalaci `17.177.0` (2. 12. 2026): elevovaný 480akčný sweep @105 ms na
+  vydaném buildu dal `actionsCompleted=480`, `uiaLostActions=0`, `stale=settle=scroll=0`,
+  `SUBHOST_ADD_REJECTED` 9 před i po běhu (nula nových), `handles` ~1 700,
+  private 203,98 → 340,45 MiB se zplošťující křivkou. Appka po měření zavřena,
+  dočasné soubory sweepu smazány.
+
 - Po GPU dávce i po přesunu generátorů: Core Release `Počet chyb: 0`
   (26 upozornění), appka Release `Počet chyb: 0` (19 upozornění), CoreTests
   `116/116`, QualityTests `43/43` (0 selhání), `api-compat-gate.ps1`
@@ -808,13 +814,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### Otevřeno
 
-- **Skrytý vlastník elementu u `UIElementCollection.Add` nemá jméno – ale na
-  instalované 17.175.0 se neobjevil.** Dvě stará odmítnutí ze 480 akcí padla do
-  buildu 17.174.0, který ještě netiskl identitu (`queuedHolder` přidal až
-  `19a9755`); všech 9 záznamů proto končí hned za `hr=` a není to ořez řádku. Elevovaný 480akčný sweep @105 ms dal **0 nových
-  odmítnutí** (`rejections_before=rejections_after=9`). Instrumentace je
-  připravená, důkaz ne – další lov až příště, kdy se řádek s `host=`/
-  `element=`/`queuedHolder=` objeví.
+- **Skrytý vlastník elementu u `UIElementCollection.Add` nemá jméno, ale na
+  instalované 17.177.0 se neobjevil ani jednou.** Všech 9 záznamů v
+  `navigation.log` patří buildu 17.174.0, který identitu ještě netiskl
+  (`queuedHolder` přidal až `19a9755`), a všechny končí hned za `hr=` – není to
+  ořez řádku. Elevovaný 480akčný sweep @105 ms na **nainstalovaném** buildu s
+  instrumentací (`runner_admin=True`, 24 cyklů × 20 sekcí) dal
+  `actionsCompleted=480`, `uiaLostActions=0`, `lostSections={}`,
+  `stale=settle=scroll=0` a **`rejections_before=rejections_after=9`**, tedy nula
+  nových odmítnutí. Růst pamětí při tom nebyl netěsnost: `handles` držely kolem
+  1 700 a private křivka se zploštila (cykly 1–10 +84 MiB, 11–15 jen +12 MiB) –
+  to je zahřívání cache stránek, které má TTL úklid v
+  `MainWindow.Lifecycle.cs:136-156`. Lov pokračuje jen pokud se objeví řádek s
+  `host=`/`element=`/`queuedHolder=`.
 - **Debloater: uzavřeno dávkou 136.** `BitmapImage` se konstruoval mimo UI
   vlákno a `SetIconPath` na tom samém vláknu hlásil `PropertyChanged` pro
   `ItemsRepeater` vázané řádky; výjimku spolkl `catch { return false; }`, proto
