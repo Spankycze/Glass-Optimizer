@@ -202,10 +202,11 @@ Use ai-workflow checkpoint with Summary, NextAction, Done, Pending and Evidence 
 
 ### Poslední změna
 
-- **17.173.0 dosud nevydáno, zdrojové commity `49d47fa`** (27 souborů: GPU kodeky,
-  split `RustNativeCore`, konsolidace dokumentů), **`fb1df43`** (16 souborů:
-  generátory přesunuty do `.ai-state`, odkazy v `AGENTS.md`) **a `0b3afe7`** (důkaz
-  o vydání v release checkpointu).
+- **17.173.0 dosud nevydáno.** Zdrojové commity: `49d47fa` (27 souborů: GPU kodeky,
+  split `RustNativeCore`, konsolidace dokumentů), `fb1df43` (16 souborů: generátory
+  přesunuty do `.ai-state`, odkazy v `AGENTS.md`), `0b3afe7` (důkaz o vydání v
+  release checkpointu) a `5409bea` (`AGENT_RULES.md`, `skills/release-build.md`;
+  lokálně i `.kilo/commands/stav.md`).
 - **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace byla
   neúplná, protože skripty smazané soubory znovu vytvářejely.
   `update-build-checkpoint.ps1` (přímá součást release) psal kořenový
