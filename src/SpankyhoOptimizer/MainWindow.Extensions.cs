@@ -108,7 +108,7 @@ public sealed partial class MainWindow
         var dirty = new List<TweakDefinition>();
         foreach (var item in toggles) { item.Tweak.Pending = item.Toggle.IsOn; if (item.Tweak.IsDirty) dirty.Add(item.Tweak); }
         if (dirty.Count == 0) return;
-        await WindowsActions.EnsureRecentRestorePointAsync("Spankyho Optimizer - Before optional feature changes");
+        await WarnIfRollbackUnavailableAsync("Spankyho Optimizer - Before optional feature changes", "Optional Features");
         var progressResult = await RunCancellableWithProgressAsync(
             "Optional Features",
             $"Aplikuji {dirty.Count} změn…",
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         var dirty = selected.Where(x => x.IsLoaded && !x.Current).ToArray();
         if (dirty.Length == 0) { await ShowStyledInfoAsync("Spanky Plugins", "Všechny položky pluginu už jsou aktivní."); return; }
         if (!await ShowStyledConfirmAsync($"Použít plugin {plugin.Name}?", string.Join(Environment.NewLine, dirty.Take(24).Select(x => "• " + x.Name)), "Použít", "Zrušit", $"{dirty.Length} změn")) return;
-        await WindowsActions.EnsureRecentRestorePointAsync("Spankyho Optimizer - Before plugin changes");
+        await WarnIfRollbackUnavailableAsync("Spankyho Optimizer - Before plugin changes", plugin.Name);
         token.ThrowIfCancellationRequested();
         foreach (var tweak in dirty) tweak.Pending = true;
         var progressResult = await RunCancellableWithProgressAsync(

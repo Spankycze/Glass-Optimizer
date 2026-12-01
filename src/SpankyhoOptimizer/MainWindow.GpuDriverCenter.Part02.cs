@@ -436,7 +436,8 @@ public sealed partial class MainWindow
         if (!await ShowStyledConfirmAsync("Instalace GPU driveru", warning, "Spustit instalaci", "Zrušit", community ? "Exostenza Edition" : "Official Driver")) return;
         try
         {
-            if (community) await WindowsActions.CreateRestorePointAsync("Before community GPU driver");
+            if (community && !await WindowsActions.CreateRestorePointAsync("Before community GPU driver"))
+                ReportMissingRollback("GPU driver", "Vrať se na předchozí driver ve Správcu zařízení.");
             string package = _gpuDownloadedPackage;
             string ext = Path.GetExtension(package).ToLowerInvariant();
             string installer = ext == ".exe" ? package : await GpuDriverService.ExtractArchiveAndFindSetupAsync(package);

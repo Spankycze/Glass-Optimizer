@@ -186,7 +186,8 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Setup uvnitř Exostenza balíku nemá platný digitální podpis.");
 
                 uiProgress.Report(new DesktopUpdateProgress(96, "Připravuji bezpečnou instalaci…", security.Signer));
-                await WindowsActions.CreateRestorePointAsync("Before Exostenza GPU driver");
+                if (!await WindowsActions.CreateRestorePointAsync("Before Exostenza GPU driver"))
+                    ReportMissingRollback("GPU driver", "Vrať se na předchozí driver ve Správcu zařízení.");
                 token.ThrowIfCancellationRequested();
 
                 uiProgress.Report(new DesktopUpdateProgress(100, "Exostenza je připravená.", $"Verze {release.Version}"));

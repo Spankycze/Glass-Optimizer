@@ -324,7 +324,7 @@ public sealed partial class MainWindow : Window
         }
         if (dirty.Any(x => x.RestartRequired || x.Risk == TweakRisk.Advanced))
         {
-            await WindowsActions.EnsureRecentRestorePointAsync("Spankyho Optimizer - tweak batch");
+            await WarnIfRollbackUnavailableAsync("Spankyho Optimizer - tweak batch", "Tweaky");
             if (!SelectionStillCurrent())
             {
                 ShowActionFeedback("Tweaky", ActionFeedbackKind.Failed,

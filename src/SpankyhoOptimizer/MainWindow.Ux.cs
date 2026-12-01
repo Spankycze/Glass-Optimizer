@@ -13,6 +13,24 @@ public sealed partial class MainWindow
 {
     private readonly List<DesktopStatusNotificationWindow> _desktopStatusNotifications = new();
 
+    // Mutating paths announce that a restore point will be created. On machines
+    // where Windows accepts the request but never writes a record, that promise
+    // was silently false. Report the missing safety net instead of blocking:
+    // every tweak reached through these paths has its own in-app undo, so the
+    // operation stays available while the user knows what to fall back on.
+    private async Task WarnIfRollbackUnavailableAsync(string description, string action)
+    {
+        if (await WindowsActions.EnsureRecentRestorePointAsync(description)) return;
+        ReportMissingRollback(action, "Změnu vrať přes undo v aplikaci.");
+    }
+
+    // Safe from a worker thread: ShowActionFeedback re-dispatches itself.
+    private void ReportMissingRollback(string action, string fallback)
+    {
+        ShowActionFeedback(action, ActionFeedbackKind.Unsupported,
+            "Bod obnovení není k dispozici. " + fallback);
+    }
+
     private void ShowActionFeedback(string action, ActionFeedbackKind kind, string detail = "")
     {
         string area = string.IsNullOrWhiteSpace(_section) ? "app" : _section;

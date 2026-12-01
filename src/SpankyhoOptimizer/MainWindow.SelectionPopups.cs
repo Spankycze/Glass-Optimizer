@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         if (dirty.Length == 0) { await ShowStyledInfoAsync(sub, "Vybrané položky už jsou v požadovaném stavu."); return; }
         string preview = string.Join(Environment.NewLine, dirty.Take(24).Select(x => "• " + x.Name));
         if (!await ShowStyledConfirmAsync($"Použít {dirty.Length} změn?", preview, "Použít", "Zrušit", "Před změnou se vytvoří Restore Point")) return;
-        await WindowsActions.EnsureRecentRestorePointAsync("Spankyho Optimizer - Before component selection");
+        await WarnIfRollbackUnavailableAsync("Spankyho Optimizer - Before component selection", sub);
         foreach (var tweak in dirty) tweak.Pending = true;
         var progressResult = await RunCancellableWithProgressAsync(
             sub,

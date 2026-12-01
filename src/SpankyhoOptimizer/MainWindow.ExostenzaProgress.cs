@@ -131,7 +131,8 @@ public sealed partial class MainWindow
             if (!popupClosed) detail.Text = Path.GetFileName(_gpuDownloadedPackage);
             string installer = await GpuDriverService.ExtractArchiveAndFindSetupAsync(_gpuDownloadedPackage, cts.Token);
             SetProgress(92, "Vytvářím bod obnovení…");
-            await WindowsActions.CreateRestorePointAsync("Before Exostenza GPU driver");
+            if (!await WindowsActions.CreateRestorePointAsync("Before Exostenza GPU driver"))
+                ReportMissingRollback("GPU driver", "Vrať se na předchozí driver ve Správcu zařízení.");
             cts.Token.ThrowIfCancellationRequested();
             SetProgress(95, "Ověřuji instalační soubor…");
             var security = await FileSecurityService.InspectAsync(installer);

@@ -148,7 +148,7 @@ public sealed partial class MainWindow
             return;
         }
         if (selected.Any(x => x.Advanced) && !await ShowStyledConfirmAsync("Pokročilý AI zásah", "Vybral jsi systémové AI komponenty nebo systémové soubory. Tyto zásahy mohou zhoršit kompatibilitu po Windows Update.", "Pokračovat", "Zrušit", "Před změnou se vytvoří bod obnovení")) return;
-        await WindowsActions.EnsureRecentRestorePointAsync("Spankyho Optimizer - Before AI changes");
+        await WarnIfRollbackUnavailableAsync("Spankyho Optimizer - Before AI changes", "AI změny");
         AiChoice[] runSelection = exclude.IsChecked == true
             ? new[] { new AiChoice(string.Join(',', selected.Select(x => x.Key)), "Vynechat vybrané AI volby", "Upstream RemoveWindowsAI ExcludeOptions.", false, true) }
             : selected;
