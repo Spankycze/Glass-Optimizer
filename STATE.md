@@ -289,6 +289,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.180.0 — rozpracované změny
 
+- **Dávka 139 (2. 12. 2026, `ed734c4`):** osm mutujících cest zahazovalo verdikt
+  o bodu obnovení, takže slib v potvrzovacím dialogu byl na tomto stroji
+  prokazatelně nepravdivý (dávka 137 změřila, že Windows žádost přijme a záznam
+  nenapíše). Nově `MainWindow.WarnIfRollbackUnavailableAsync` hlásí chybějící
+  záchrannou síť toastem `Unsupported`, `ReportMissingRollback` totéž pro
+  GPU driver cesty (volá se i z workeru, `ShowActionFeedback` se sám přepne na
+  UI vlákno). Zásah se neblokují, protože každý tweak, AI modul i plugin má
+  undo přímo v aplikaci; destruktivní odebírání aplikací bloků má dvě
+  samostatná místa už. Opraven i omyl v STATE.md: `OperationJournal`
+  konzumenta má (`MainWindow.Tools.cs:238` → `Centrum obnovy`), chybí jen
+  akce vrácení. Ověřeno: `DEV_BUILD_OK 16,15 s`, CoreTests **116/116**,
+  QualityTests **43/43**.
+
 - **Dávka 137 + 138 (2. 12. 2026, vydáno jako 17.179.0):** dva dotahy Debloateru a jeho okolí.
   1. `MainWindow.LianLi.Part02.cs` – přepínač *AI Smart Runtime* psal do
      `aiSmart.IsEnabled`, `SetFanStatus` a `ShowMessageAsync` po
@@ -894,8 +907,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (`MainWindow.DebloatActions.cs:206-490`) vybere jen smoke test
   (`smokeOnly: true`), tedy `allUsers` je z pohledu uživatele mrtý parametr –
   buď se má nabízet, nebo odstranit; (2) po jednotlivých odebráních neexistuje
-  obnova, `OperationJournal` má záznamy bez konzumenta a jediná záchrana je bod
-  obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` je sirotek, comment
+  obnova – `OperationJournal` se čte a zobrazuje v `Centrum obnovy`
+  (`MainWindow.Tools.cs:238`, `LoadRestoreHistoryAsync`), ale žádná akce záznam
+  nevrátí, jediná záchrana je bod obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` je sirotek, comment
   v `DebloatService.cs:67-69` ale vyloučení bere jako záměr; (4) pokrytí je jen Appx,
   Win32 aplikace se seznam nedotkne.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má

@@ -17,6 +17,20 @@
   Nově v bráně prošel `RELEASE_SCOPED_ROLLBACK_GATE_OK` a
   `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK` s fixturou `valid=1 invalid=2`.
 
+- **Slib na bod obnovení se konečně ověřuje (dávka 139, `ed734c4`):** osm
+  mutujících cest čekali na `CreateRestorePointAsync` /
+  `EnsureRecentRestorePointAsync` a výsledek zahodili. Na stroji, kde Windows
+  žádost přijme a **záznam nenapíše** (změřeno v dávce 137), tak aplikace
+  tvrdila „Před změnou se vytvoří Restore Point" a žádná záchrana neexistovala.
+  Vlastní zásah zůstává možný – každá tweak karta, AI modul i plugin má své
+  undo –, jen aplikace řekne, na co se lze spolehnout:
+  `WarnIfRollbackUnavailableAsync` (5 cest s undo v aplikaci) a
+  `ReportMissingRollback` (3 cesty s GPU driverem, fallback je předchozí
+  driver ve Správcu zařízení). Dvě destruktivní větve odebírající aplikace
+  už blokují samotní (`MainWindow.DebloatActions.cs:108`, `:476`).
+  Ověřeno: `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 16,15 s`,
+  CoreTests **116/116** (240 ms), QualityTests **43/43** (4 s).
+
 - **Záznam předání:** `17.178.0` prošel striktní bránou (`RELEASE_OK total=169,93 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,88MB`,
   `SETUP_SHA256 B9B3ACAA8BCE133C228462A8DF0EF92E9ED909FCB4BA79CAED267975E7507ED2`)
