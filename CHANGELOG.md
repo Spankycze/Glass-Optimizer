@@ -47,8 +47,12 @@
   testu zůstávají. Druhý zádrhel má stejný původ: `-ArgumentList` necituje cestu s
   mezerami, instalátor pak vidí čtyři argumenty, testní větev se přeskočí a on se
   otevře vlastní UI – brána visí, dokud ji někdo nezavře. Argument se proto předává
-  quoted, ověřeno `GATEFORM_EXIT=0` za 1,96 s. `SourceArchitectureTests` nově hlídá,
-  aby se `dotnet` varianta nevrátila. Ověřeno: QualityTests 43/43.
+  quoted, ověřeno `GATEFORM_EXIT=0` za 1,96 s. Proměnná pro apphost se nesmí
+  zaměnit s řizenou DLL: `Test-OptimizerCompactBundle.ps1` dostává `dll` a porovnává
+  jméno položky v bundle manifestu, takže po zaměně padl na
+  `COMPACT_BUNDLE_MANAGED_DLL_NOT_FOUND`. Mají proto vlastní proměnné.
+  `SourceArchitectureTests` nově hlídá, aby se `dotnet` varianta nevrátila.
+  Ověřeno: QualityTests 43/43.
 
 ## 17.178.0
 

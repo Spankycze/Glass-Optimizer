@@ -238,6 +238,8 @@ public sealed class SourceArchitectureTests
         Assert.Contains("$scopedRollbackInstaller=Join-Path $root ('installer\\bin\\Release\\net11.0-windows\\win-x64\\Spankyho_Optimizer_V'", release, StringComparison.Ordinal);
         Assert.EndsWith("_Setup.exe')", release.Split("\n").First(line => line.Contains("$scopedRollbackInstaller=Join-Path", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
         Assert.DoesNotContain("& dotnet $scopedRollbackInstaller", release, StringComparison.Ordinal);
+        // The bundle verifier needs the managed assembly, not the apphost it launches.
+        Assert.Contains("-ManagedDllPath $scopedRollbackAssembly", release, StringComparison.Ordinal);
         Assert.Contains("RELEASE_SCOPED_ROLLBACK_GATE_FAILED", release, StringComparison.Ordinal);
         int rollbackGate = release.IndexOf("RELEASE_SCOPED_ROLLBACK_GATE_OK", StringComparison.Ordinal);
         int artifactCacheCopy = release.IndexOf("Copy-FileWithRetry $compactFinal $cachedCompactSetup", StringComparison.Ordinal);

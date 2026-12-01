@@ -301,7 +301,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
      pak prošel (`ELEV_EXIT=0`, `rollback complete oldMoved=True newMoved=True`).
      Druhý zádrhel: `-ArgumentList` necituje cestu s mezerami, instalátor vidí čtyři
      argumenty, testní větev se přeskočí a otevře se vlastní UI – brána visí.
-     Argument se předává quoted, `GATEFORM_EXIT=0` za 1,96 s.
+     Argument se předává quoted, `GATEFORM_EXIT=0` za 1,96 s. Apphost a
+     řizená DLL mají vlastní proměnné (`$scopedRollbackInstaller` ×
+     `$scopedRollbackAssembly`) – bundle verifier potřebuje `dll`, po zaměně
+     s `exe` padl na `COMPACT_BUNDLE_MANAGED_DLL_NOT_FOUND`.
      `SourceArchitectureTests` hlídá, aby se `dotnet` varianta nevrátila.
   Ověřeno: CoreTests **116/116** (263 ms), QualityTests **43/43** (4 s),
   `build-fast.ps1 -ForceFull` → `DEV_BUILD_OK 21,63 s`.

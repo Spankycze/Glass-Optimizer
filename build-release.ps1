@@ -1019,9 +1019,10 @@ if($LASTEXITCODE -ne 0){throw 'Compact installer build failed.'}
 # instead keeps the build shell's medium-integrity token, where both the
 # sandbox rollback and setup.log are denied, so the test reports a false
 # failure and pops an error dialog.
+$scopedRollbackAssembly=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.dll')
 $scopedRollbackInstaller=Join-Path $root ('installer\bin\Release\net11.0-windows\win-x64\Spankyho_Optimizer_V'+($displayVersion -replace '\.','_')+'_Setup.exe')
 $scopedRollbackOriginal=Join-Path $appCache 'SpankyhoOptimizer.exe'
-if(-not(Test-Path -LiteralPath $scopedRollbackInstaller) -or -not(Test-Path -LiteralPath $scopedRollbackOriginal)){
+if(-not(Test-Path -LiteralPath $scopedRollbackAssembly) -or -not(Test-Path -LiteralPath $scopedRollbackInstaller) -or -not(Test-Path -LiteralPath $scopedRollbackOriginal)){
   throw 'RELEASE_SCOPED_ROLLBACK_INPUT_MISSING'
 }
 $scopedRollback=Start-Process -FilePath $scopedRollbackInstaller -ArgumentList @('--test-transaction-scoped-post-move-rollback', ('"{0}"' -f $scopedRollbackOriginal)) -Wait -PassThru
@@ -1032,7 +1033,7 @@ $compactFinal=Join-Path $release $compactName
 if(-not(Test-Path $compactFinal)){throw 'Compact installer artifact missing.'}
 # Validate the actual single-file EXE and verify that a modified embedded
 # managed DLL is rejected. This uses a disposable copy, never the candidate.
-& (Join-Path $root 'tools\Test-OptimizerCompactBundle.ps1') -InstallerPath $compactFinal -ManagedDllPath $scopedRollbackInstaller -ExpectedVersion $releaseVersion | Out-Host
+& (Join-Path $root 'tools\Test-OptimizerCompactBundle.ps1') -InstallerPath $compactFinal -ManagedDllPath $scopedRollbackAssembly -ExpectedVersion $releaseVersion | Out-Host
 if(-not $?){throw 'RELEASE_COMPACT_BUNDLE_TAMPER_GATE_FAILED'}
 Write-Host 'RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK'
 $cachedCompactSetup=Join-Path $cache $compactName
