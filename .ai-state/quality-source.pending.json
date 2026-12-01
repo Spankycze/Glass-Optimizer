@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "generatedAt": "2026-11-26T01:50:51.7297508+01:00",
+  "generatedAt": "2026-12-01T10:40:33.7686651+01:00",
   "files": [
     {
       "path": ".context-compress.json",
@@ -46,15 +46,15 @@
     },
     {
       "path": "agentdiff-review.ps1",
-      "length": 661,
-      "ticks": 639283885558198918,
-      "sha256": "5E7275ECFC4A8023996B72AD5C2D02DE7994BA2B9A49FF1B9CFC94A7F11638F3"
+      "length": 688,
+      "ticks": 639315940152437854,
+      "sha256": "3FF46A52C68F0E9F9A39BEF381E199857256CDBC58F184205706692BD898ED30"
     },
     {
       "path": "agentdiff.ps1",
-      "length": 215,
-      "ticks": 639283885558198918,
-      "sha256": "EADCD107DB01A6D730CD83BB4A7D403EFFFEB4B28C0FC9D17DDACD280B176019"
+      "length": 242,
+      "ticks": 639315940152437854,
+      "sha256": "75BA8C7E9ED39B73E638A6D322BB1CBB924EB41335BA26B04B709131BC84DA1C"
     },
     {
       "path": "ai-automation-contract-audit.ps1",
@@ -130,21 +130,21 @@
     },
     {
       "path": "build-dev.ps1",
-      "length": 5913,
-      "ticks": 639307973113374893,
-      "sha256": "72E589370F63AF3667BCB9AD00935653BD5230E0041FB834D442C6987E273542"
+      "length": 5892,
+      "ticks": 639316367529687879,
+      "sha256": "69F7F57AD3C0B8A8045C8E63EBFEC286F9DAD00A0F46E97EDC72F8D5804A693C"
     },
     {
       "path": "build-fast-xaml-reuse.targets",
-      "length": 712,
-      "ticks": 639299527036974981,
-      "sha256": "12E2D17A085E73E682E2322E946E1BB235AFC1BE30A7FBDA5D3D40B58D2827A8"
+      "length": 10707,
+      "ticks": 639313942532505173,
+      "sha256": "3A364A03D4B0E6F0EB2E6D769949276E80ADFA1A67504D4512F82535E040EBE6"
     },
     {
       "path": "build-fast.ps1",
-      "length": 14811,
-      "ticks": 639307973113219454,
-      "sha256": "5F33EA36D2DEF15DE5ABDA0C00E995E83BC13F3097963AA46F9007B6F8E9E4CE"
+      "length": 14751,
+      "ticks": 639313929257206669,
+      "sha256": "882FC04A92AC2677024D3D6C78368DEE69AF781F89671B8A47FDDA0C5A3153A3"
     },
     {
       "path": "build-full-test.ps1",
@@ -178,33 +178,39 @@
     },
     {
       "path": "build-profile.ps1",
-      "length": 2232,
-      "ticks": 639263043580896042,
-      "sha256": "FC1018349683C5534E336B7AF06E49D46940198A1128959304CE07452B4A11A1"
+      "length": 2175,
+      "ticks": 639313929262875316,
+      "sha256": "1418149BE69E1F0E3330C45497794705A2C42B3A893A83EF2B76598612945B4F"
     },
     {
       "path": "build-release.ps1",
-      "length": 99249,
-      "ticks": 639312499029957108,
-      "sha256": "72A0160271B330A618123C2E527D8039C2B1908EA7CD14A619AE110CFA4062D3"
+      "length": 97269,
+      "ticks": 639316808898366144,
+      "sha256": "E9976E1E54424DFA69C787BA460B665977C6957A5671D0767CF6149E681FE3D1"
+    },
+    {
+      "path": "build-runtime-host.ps1",
+      "length": 3156,
+      "ticks": 639314742196740414,
+      "sha256": "E23203CA1EC2926F4B4475E29D1E633013A907B808452B9E88B4F125D12BC5C8"
     },
     {
       "path": "build-speed-audit.ps1",
-      "length": 3098,
-      "ticks": 639312249582879937,
-      "sha256": "02D46F1390065E5AB6A00154C8AFFB574B924E726B41083C3DB6AC183498316D"
+      "length": 3016,
+      "ticks": 639313968059738706,
+      "sha256": "A7D5B132394345E2C7423E189B18012794DBA1C00BB542E9DB631F54E72AF464"
     },
     {
       "path": "build-state.ps1",
-      "length": 14852,
-      "ticks": 639307973113531338,
-      "sha256": "72AD4F1BC1A77207FEFF1441996CDFECE24EDB33A3DC402ED0C0A13EBC291A19"
+      "length": 15542,
+      "ticks": 639313957063592379,
+      "sha256": "73ECE559DB3C816B1CD7FE675344FE723635AC4C4B9E059D7189E3291F0646C4"
     },
     {
       "path": "build-test.ps1",
-      "length": 5102,
-      "ticks": 639312498285232208,
-      "sha256": "03E9A6F0FE146B37620B1961C202B4EF1CF80959F2C06FD42E02F855E3C42CFE"
+      "length": 6791,
+      "ticks": 639313963079082219,
+      "sha256": "F58FAD05A0AEEACBADC11FC9D0DC5B9804FDDC6DE597250F2FDFD272248A04A4"
     },
     {
       "path": "cache-correctness-audit.ps1",
@@ -232,9 +238,9 @@
     },
     {
       "path": "compact-state.ps1",
-      "length": 717,
-      "ticks": 639267687541689456,
-      "sha256": "870A00E0D7E4C118104BC5FBCD9BCD5A19E17D14852F41E006729D572D030D9F"
+      "length": 996,
+      "ticks": 639316869619791411,
+      "sha256": "E5B6564175F115DAF8CB9104F26B273DC0ABAF7574B2A6C7DDFAC594935FEBB4"
     },
     {
       "path": "context-menu-shell-guard.ps1",
@@ -256,15 +262,15 @@
     },
     {
       "path": "context-quality.ps1",
-      "length": 1352,
-      "ticks": 639267693758825562,
-      "sha256": "1FE2A6BF6288F7957F694EDAA9FA4BAAB001F8B3581CF208A7EB1A851D57C85F"
+      "length": 1340,
+      "ticks": 639316869852083899,
+      "sha256": "B7BD208B8850FE31602C4C11981904DC4BF67BCDC6172527D3B2FB674FB8EEB2"
     },
     {
       "path": "continue-project.ps1",
-      "length": 2463,
-      "ticks": 639267048427345071,
-      "sha256": "DDBEF46A8C813A86E5F3BB594BA0297414F8D862A01812EB6EC0B2934EA5D84A"
+      "length": 2457,
+      "ticks": 639316869934564609,
+      "sha256": "F2DB9DE000C3D07CE4FFBE167B0645A4BA3A13CDEDB8147210A8C26DF57FFD23"
     },
     {
       "path": "continuity-finish.ps1",
@@ -304,9 +310,9 @@
     },
     {
       "path": "dev-cycle.ps1",
-      "length": 24447,
-      "ticks": 639312249578782714,
-      "sha256": "E1DB4B7141274EF20303F84BB66B0CB3BF8463CB38C080B1B81A3476FBCF4EFA"
+      "length": 24448,
+      "ticks": 639314734950501017,
+      "sha256": "90559BA1B6977933A376DFF05F25C4941C66E6DB2A7DC76F32DFFB986475DD5F"
     },
     {
       "path": "dev-check.ps1",
@@ -316,9 +322,9 @@
     },
     {
       "path": "dev-perf-env.ps1",
-      "length": 3783,
-      "ticks": 639299455784093505,
-      "sha256": "1369D33A6D926F1D18851DFC098CD797A84241610D1C8F226E717BDEB3343261"
+      "length": 2752,
+      "ticks": 639316365790714263,
+      "sha256": "ADAD945F2C1D7D0142620A85F758F059374772F5AD2BFC06C30255F2161CF676"
     },
     {
       "path": "dev-perf-status.ps1",
@@ -328,15 +334,15 @@
     },
     {
       "path": "dev-task.ps1",
-      "length": 620,
-      "ticks": 639279638498443248,
-      "sha256": "54BD832E3CBECFBA098F9028B6870393241377CB94E807B4E944FFAA58A18302"
+      "length": 647,
+      "ticks": 639315940152437854,
+      "sha256": "6EE10829D6A87B3FD8F200C960E6D6E01C5F74CD7550D5A3D37972451C61E2ED"
     },
     {
       "path": "Directory.Build.props",
       "length": 2201,
-      "ticks": 639312474532844291,
-      "sha256": "EBB398E8FED20DC30F4C6F8671434B7247E80F8C0B442463D266E9D6B1F43B59"
+      "ticks": 639316607093525530,
+      "sha256": "088906D67F31C22244B3385E1752E5AD52ECD53735F8DA51825FBBDD0892564E"
     },
     {
       "path": "dump-triage.ps1",
@@ -358,9 +364,9 @@
     },
     {
       "path": "extended-analyzers.ps1",
-      "length": 4426,
-      "ticks": 639303236509708292,
-      "sha256": "07DB2B7FA42A206B81E5B10D66DC697E23C69F7801113E19C23C5237D1B6AD21"
+      "length": 4366,
+      "ticks": 639313929265787436,
+      "sha256": "655A370850334B9331933D4C91D047DB79081C6E786C81C5156C4F814325D3E7"
     },
     {
       "path": "fast-fingerprint.ps1",
@@ -424,9 +430,9 @@
     },
     {
       "path": "get-live-project-state.ps1",
-      "length": 5659,
-      "ticks": 639297668333407061,
-      "sha256": "AADDEE59090241365BE2CBD76CF7BC48545C79A6F334E3B0E6F0D78C6D033349"
+      "length": 5867,
+      "ticks": 639316803757810966,
+      "sha256": "EF9BF8758ECE51542541DD4640D82032F411917B74441814D0E66218AADF2928"
     },
     {
       "path": "change-impact.ps1",
@@ -508,9 +514,9 @@
     },
     {
       "path": "installer\\InstallerWindow.Restored.cs",
-      "length": 27275,
-      "ticks": 639297536307561605,
-      "sha256": "80FDD62681F397D193118092C4CCE591AEF1FB19385778112658C833F72B8F55"
+      "length": 26790,
+      "ticks": 639313067371121552,
+      "sha256": "BE41AB0E741722C25C58D607D97957BD591DDEBA55431CE2DD9E47FA48E505F4"
     },
     {
       "path": "installer\\InstallerWindow.UpdatePopup.cs",
@@ -598,15 +604,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\Cargo.toml",
-      "length": 1248,
-      "ticks": 639312445130103265,
-      "sha256": "0F6E7AC0F081453E7DE91D24838596BDD23A944B951DD658F319ADDEC4E0A6E0"
-    },
-    {
-      "path": "native\\Spanky.NativeCore\\src\\activity_process_ranking.rs",
-      "length": 3435,
-      "ticks": 639311401614441741,
-      "sha256": "B0C920E0587FCB4315345930986EC25F9F3BEFA51D968121437DE6EA28BDD3DE"
+      "length": 1358,
+      "ticks": 639316859066222022,
+      "sha256": "BB668D8328CA1B2F410EE4F945B9B54E8F6A28718B44F63B3A38C961557D0799"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\adaptive_process_load.rs",
@@ -634,9 +634,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_candidates.rs",
-      "length": 33155,
-      "ticks": 639308469420554190,
-      "sha256": "92ABAF9DE47FB79A3C3A4F2461FA7BE61BFDB80FFF90221331580389A2050E6D"
+      "length": 32979,
+      "ticks": 639313169468642711,
+      "sha256": "F615FFAE66CA2D9D853DB8FDA2BC34DD7F7BF669852F794CD4323732723EA5AD"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_cpu_denied.rs",
@@ -652,9 +652,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_decision.rs",
-      "length": 19893,
-      "ticks": 639307948559633812,
-      "sha256": "BA811E1F32E552C7A417CAF0062C72CA04C5CBC3C0E5F5BB29E0121AD11C32FB"
+      "length": 21156,
+      "ticks": 639313344611150184,
+      "sha256": "6D53A2CB8E42F178C326FCADA22714A2FDD3F25F3D4F4715F2F87FF2D1660C37"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_driver_automation.rs",
@@ -664,9 +664,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_evidence.rs",
-      "length": 2546,
-      "ticks": 639308009666188814,
-      "sha256": "E6AC4CBB5FEE99CA4E69777D9DEFCE63847A9C4047E3EA29A53DD0389B98A6D8"
+      "length": 2566,
+      "ticks": 639313222750322482,
+      "sha256": "C7997435C2E3F846FBAC51B612886139355D60411C56EA8B4FD17926CC310DF3"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_experiment_lease.rs",
@@ -676,15 +676,15 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_fan.rs",
-      "length": 6308,
-      "ticks": 639307989173498773,
-      "sha256": "ADA3627FDA3B5B12264865E1C7B06D492C43ADF0B044EDC822190F50538B18B8"
+      "length": 6465,
+      "ticks": 639313460804595152,
+      "sha256": "9A2E0ACA09C14A46115F7CFF5D2382C6A9C3A04507F401B6959D882CDCAF6E64"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_gates.rs",
-      "length": 4149,
-      "ticks": 639308327451699695,
-      "sha256": "6542C7FA6A34D8FD96193F4775420D61BE2EBD6D070AFD8D6D6666CCC4E56C6E"
+      "length": 4229,
+      "ticks": 639313222658479740,
+      "sha256": "1195FE321E5AAB82868979BE043BBD7120088A85BA3E67A6402E53A5D203A5A9"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_journal.rs",
@@ -694,9 +694,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_known_game.rs",
-      "length": 2606,
-      "ticks": 639311769174093002,
-      "sha256": "8B9650560216D4558142E936276826BF57C32A680607E7DF078A366270E9DF00"
+      "length": 2653,
+      "ticks": 639313326785392277,
+      "sha256": "79937D47B3FB1FA5B641287792525072E33088CD5CF1EC2232D06321AA174C27"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_maintenance_boundary.rs",
@@ -724,20 +724,20 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_maintenance.rs",
-      "length": 75101,
-      "ticks": 639312253088634113,
-      "sha256": "D4EBE21A12F38C66B367B0A756BA29D0C961D594AFDCBE89C3DFE78799B7AE91"
+      "length": 81430,
+      "ticks": 639313342820411200,
+      "sha256": "18BE8A1C0DD102FACEC5619FDAE9FEACEB7F4E614B96C7E1E9863664F5A2DD60"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_performance.rs",
-      "length": 27116,
-      "ticks": 639312219771942189,
-      "sha256": "A2A33A12D0D8333D9523E03D4328BA271F06BEBF854E7E08FF78DB1B7EAB434B"
+      "length": 30989,
+      "ticks": 639313326498397822,
+      "sha256": "31C9BF8B87BC039B839551641DF8C701E6909417C68FF6A0BE7C92CAE90B901D"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_power.rs",
       "length": 30949,
-      "ticks": 639312259762048156,
+      "ticks": 639313841237058175,
       "sha256": "8E8FFEE45EA6BC3D3D9E5ABFA5B3213774CEB79D23C8095F66CC1270BC630208"
     },
     {
@@ -760,9 +760,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_smart_runtime.rs",
-      "length": 24428,
-      "ticks": 639312258202418638,
-      "sha256": "7974D4E29E1074B2F90C982BAFF6C8AB05B47C2DA8E3F20673AF8858BD9A1DA0"
+      "length": 24519,
+      "ticks": 639313460807539743,
+      "sha256": "7E654A73D2B5DAC1939272937410ACC4648F23FBBA8CA7B2E4D2B42E61B6E5A8"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ai_smoothness.rs",
@@ -783,6 +783,24 @@
       "sha256": "1869106406E7D45FE01B5251915DCEB34332D3E98460E50B0EBDFCC9857D519B"
     },
     {
+      "path": "native\\Spanky.NativeCore\\src\\appx_inventory.rs",
+      "length": 16528,
+      "ticks": 639315221404388481,
+      "sha256": "18834BAC36CF3FD305149C975E6F985092DD9890B01F09BFCCFD9D4C67AF18EF"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\archive_tree.rs",
+      "length": 5282,
+      "ticks": 639315628599368358,
+      "sha256": "C7D9EE8087BFDB7986E0021CD33F3DFC37E470333F2AFAFF5EABB7F1CB6CA7B3"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\audio_endpoints.rs",
+      "length": 5121,
+      "ticks": 639315771405505708,
+      "sha256": "4933471E0ACA8E120237340784BC694E89410464235F4351CD8FBD996B9BDFD6"
+    },
+    {
       "path": "native\\Spanky.NativeCore\\src\\audio_enhancements_ownership.rs",
       "length": 2233,
       "ticks": 639311597475674659,
@@ -790,21 +808,21 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\authenticode.rs",
-      "length": 11331,
-      "ticks": 639312219772449955,
-      "sha256": "A5FC6CC02EC2A93DAB6E8C3D8734E87B01B1B3B7CCDFFC9B23402132FBD5BDC4"
+      "length": 23450,
+      "ticks": 639315022196895339,
+      "sha256": "4570426AFA53C9EF2F78A1E359D68DEC69BCC46540E97FA1A711CDDCC4825228"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\bcd_store.rs",
       "length": 20866,
-      "ticks": 639312451065437826,
-      "sha256": "D17051870BC35CAF55CC193BDF2628934BF8FA79C28958979827E3122FE1111C"
+      "ticks": 639316518204634813,
+      "sha256": "D465451D56FA5DB423254472687E268A0AF89999EE94FCFA56AA77890BFCE28F"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\cim_read.rs",
-      "length": 27984,
-      "ticks": 639312219772621296,
-      "sha256": "A6D1095A72E4BEBEDCD9EEAC2CD6F966C72E6D92129E6345367A857EDBAD8FAD"
+      "length": 29683,
+      "ticks": 639316520399542275,
+      "sha256": "5EEB2C2B4BA2C5326C8B54129F38904AE02D0A0CC3D870B43A6EF07332241CC2"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\clixml.rs",
@@ -814,9 +832,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\cpu_telemetry.rs",
-      "length": 13223,
-      "ticks": 639311286536218415,
-      "sha256": "22F0A09617B20D2C8ACFB7486DB83388DB8878F4C3DCA129D2958B4FF1170A27"
+      "length": 12300,
+      "ticks": 639313203023182592,
+      "sha256": "A05985942EE44B71E64783FC482DF38C0AAB66DAE3E407D1306F57AE810C38BD"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\critical_service.rs",
@@ -832,15 +850,27 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\dir_walk.rs",
-      "length": 5720,
-      "ticks": 639312219772782830,
-      "sha256": "2B7D15D72829328F2D5F73033DE5E5292C778F0981584E658096EE4E798D24C4"
+      "length": 11166,
+      "ticks": 639316554858535305,
+      "sha256": "CBDB5A442C02593A199DA4AF4C4254BEE45A54379D43E98BADB7FAB546EFF8AB"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\dism_features.rs",
+      "length": 4469,
+      "ticks": 639316519976382428,
+      "sha256": "BB45545FE05650895F9DB4B9A8764DF180D9AD8013760B33E50DDC328B1D285D"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\dns_udp.rs",
+      "length": 1944,
+      "ticks": 639316331254144819,
+      "sha256": "34A55C553D1C16D7115716DF4FE0FFE7546008E4636AD9EE81CCF278A6CBE275"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\dns_upstream.rs",
-      "length": 17420,
-      "ticks": 639312451065437826,
-      "sha256": "3C1D35E200844D20DDC617702208A96092157D1E51662232C9CEAAE621529842"
+      "length": 17386,
+      "ticks": 639316518204907549,
+      "sha256": "671DCBE39A39F086D1C2E209F52D49F1FC88E653CE1EFE9C074647C144B91348"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\entry_guard.rs",
@@ -850,9 +880,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\event_log.rs",
-      "length": 6163,
-      "ticks": 639312451065437826,
-      "sha256": "1F135C43AE1D27CE5901509F22E7812639DDCA28477DD9E1FCA0B41B0E8DBC96"
+      "length": 9734,
+      "ticks": 639316518204958327,
+      "sha256": "D79FC6F389209595269E158189F5B0F0C4CB9292AF055721341765797E0200B9"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\fan_ai_tick_evidence.rs",
@@ -886,9 +916,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\gpu_telemetry.rs",
-      "length": 9434,
-      "ticks": 639311344096937494,
-      "sha256": "F89913896C0FEB1A67AAD0B90B4B15BABEE78B363AB11D4CE4D7200E75A427D3"
+      "length": 8543,
+      "ticks": 639313203026130497,
+      "sha256": "DB06E057086C1331C6B6FC9D5F673A0A27D82026EA9A7085C8D6181CEA5562EF"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\grouping.rs",
@@ -903,6 +933,12 @@
       "sha256": "AEAB43FFD26A9DC2C98535EB7E5DF5FEA8696E24556C802392C6333B05B088B2"
     },
     {
+      "path": "native\\Spanky.NativeCore\\src\\icmp_echo.rs",
+      "length": 7135,
+      "ticks": 639316334827965568,
+      "sha256": "03C6F30022018F21C77949B39972A7881FC61A62209EFDB2FACBE5746951F7B9"
+    },
+    {
       "path": "native\\Spanky.NativeCore\\src\\labels.rs",
       "length": 10216,
       "ticks": 639312219773469368,
@@ -910,33 +946,39 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\launcher_names.rs",
-      "length": 17601,
-      "ticks": 639311001293233889,
-      "sha256": "1573090979060BE987645BE8DBFD060044E185EE81E6D4B7D22325F02326C88A"
+      "length": 18125,
+      "ticks": 639313366870532142,
+      "sha256": "96098544645518C95FA8EE2D60CF9BD50C92871BD81C988D84514175DAAEEE8C"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\lib.rs",
-      "length": 303185,
-      "ticks": 639312498280759683,
-      "sha256": "DDAE1BAEA828B0640C5EC22E61CA7F5A49F86D74E25BB54C38660996A6347546"
+      "length": 344508,
+      "ticks": 639316860425118977,
+      "sha256": "CA1594B945ED476C03F576C53C66CA28D9D4A475ACC213603A944ED2C0EECB92"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\log_tail.rs",
+      "length": 7027,
+      "ticks": 639315736659111851,
+      "sha256": "0CDFA6464F4A0E5D03C69B0EE4B35D3A92F16AB5FDA76CDDB195AB59C52BBD90"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\modernizer_services.rs",
       "length": 5874,
-      "ticks": 639312451065437826,
-      "sha256": "0F62E1F9746F4DA6A538AC9352552D66991054EFD1C9126EF998F39E13479F3A"
+      "ticks": 639316518205892147,
+      "sha256": "291F3A3BF5D5DA1E68FDD7AAF062B285452C36EE462235E24E784EECD75D4771"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\name_rules.rs",
       "length": 9173,
-      "ticks": 639310989053300163,
+      "ticks": 639313368579921079,
       "sha256": "96F3342AAC527B786F0F345AC30831F687A9D33C02F39F90D2B87631B1B1837B"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\net_semantics.rs",
-      "length": 6177,
-      "ticks": 639311698977880526,
-      "sha256": "A7AEAC97AA3831E21E3BFE8D38FE2A256D472BB531104DB6D5E28017BF0AFB50"
+      "length": 9396,
+      "ticks": 639313347609130030,
+      "sha256": "DCCB8D2256B63CADED1A71E5152E1426A26359C892F25B2B7FD7BFD295A93568"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\net_tables.rs",
@@ -982,9 +1024,15 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\power_guard.rs",
-      "length": 21423,
-      "ticks": 639311101655028987,
-      "sha256": "140A2E4EFCA253BE3F008B1AF6C41189D3284F81ED79841B34CF6BD03200871A"
+      "length": 22026,
+      "ticks": 639313376575247004,
+      "sha256": "7FC87263DA1093BB2691BBC3471A457D323D8296A89868D85EDFA4ED9F8E43AC"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\powershell_modules.rs",
+      "length": 14490,
+      "ticks": 639315882550545872,
+      "sha256": "1098444425CBB9331A753B87702333A06B035A10BD37EB1ACAE8F6A8D98C1DB6"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\privileged_gate.rs",
@@ -994,9 +1042,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\process_cpu_history.rs",
-      "length": 21771,
-      "ticks": 639312317328790997,
-      "sha256": "4772FCD43414D6C27278A50E1DC95F264D0DC7526F8CD9512451618E361C178C"
+      "length": 23500,
+      "ticks": 639314696115179102,
+      "sha256": "69ACEDC6CC37893A1A9AE22A97BD6B910223686AE286B29FB7E91D214E59F6E5"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\protected_names.rs",
@@ -1012,9 +1060,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\reg_values.rs",
-      "length": 13016,
-      "ticks": 639312219774088645,
-      "sha256": "9914A02032E1B75CAB3F5FF062AA8385B179EC551BC6212206E83B25ABE3D210"
+      "length": 14981,
+      "ticks": 639315647252319888,
+      "sha256": "23EB90E227D82A9BF76DF140B0D47C0893A665F509546398E496A5E317B9533D"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\release_guard.rs",
@@ -1036,9 +1084,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\shell_handlers.rs",
-      "length": 7714,
-      "ticks": 639312425038592061,
-      "sha256": "2E25192BBD19D1BECEEE204792711E31D4914954F2836BFB0EDE85F997B0BDA8"
+      "length": 12628,
+      "ticks": 639315789096927163,
+      "sha256": "2548514970ECF3ED5B94DA292A8164D9C7E94C64DBC6FDEEBA6CD80995154A8D"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\shell_text.rs",
@@ -1048,9 +1096,9 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\startup_command.rs",
-      "length": 8994,
-      "ticks": 639312219774436365,
-      "sha256": "7BBE793E70BD398CAD425CF18EAECF26DD74CFB2577208422DE1A746302DC9F9"
+      "length": 9300,
+      "ticks": 639313386908391106,
+      "sha256": "29D9B98889D8E9DD5FA83F8214DACBF71C9BEC130FE3EF0E8DB5362134E4361B"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\task_command.rs",
@@ -1060,15 +1108,27 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\tasks.rs",
-      "length": 41158,
-      "ticks": 639312461180981680,
-      "sha256": "9C531AEA8591BBA5B2CDA1642F819F5DAB589C304DF80C4E3FE969634DED3381"
+      "length": 41320,
+      "ticks": 639316518206623891,
+      "sha256": "E44458647E542C8EB8046608BBC17D9059A109579D1063FE38033B0051CCA8FA"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\temp_sweep.rs",
+      "length": 10971,
+      "ticks": 639316539737727190,
+      "sha256": "CEFAF0507C5DABC251EDDE7C246C5AFE4C415F5CCC2612C28805BC418DD780F1"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\tool_output.rs",
-      "length": 41799,
-      "ticks": 639311002354939322,
-      "sha256": "A1077F180466FE0C877CC4A3B60985D489D094136E2982022F102B0EBDB2AA54"
+      "length": 48300,
+      "ticks": 639316860425120744,
+      "sha256": "E00BA4F6419641070B79D0ABB13988CAD61F5F4DC033898221DC5358690B8829"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\tray_icons.rs",
+      "length": 3058,
+      "ticks": 639315744504905611,
+      "sha256": "5FAB9F778C3F99E3FCBC37A32EB9B397A66EB235293706A95AF4BB6484CC3794"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\tweak_dependency_rules.rs",
@@ -1081,6 +1141,12 @@
       "length": 2481,
       "ticks": 639312498795099912,
       "sha256": "765E3BF15CDC05011148DBC499249536003A7B7051F11D83E7E84401D669BCE9"
+    },
+    {
+      "path": "native\\Spanky.NativeCore\\src\\usb_power.rs",
+      "length": 8948,
+      "ticks": 639314999809691123,
+      "sha256": "7CE574AC6F2BC79571747AC58974ED957E266ED91F7B79FBAA1EAFB4C2A6CF37"
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\ver_info.rs",
@@ -1108,9 +1174,285 @@
     },
     {
       "path": "native\\Spanky.NativeCore\\src\\worker_actions.rs",
-      "length": 7076,
-      "ticks": 639312451065437826,
-      "sha256": "B6C4ABCF574E143BC13EDF59C404B9671D9BF6899CDD75ADB92A9F02190481F4"
+      "length": 7171,
+      "ticks": 639316518206815071,
+      "sha256": "FA72B49EB6FEE6BB5D046709CA9F050F01A23C41DEEB0B7676CE801DC6AAA5A1"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\build.rs",
+      "length": 5861,
+      "ticks": 639314735437897731,
+      "sha256": "1DF3587B0B8BC8BEE257209E166628BBA84C64B49FBBF633798D81472EAE9B16"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\Cargo.toml",
+      "length": 953,
+      "ticks": 639314657169024292,
+      "sha256": "826E7C56858DB27AF5FF4AF8EAD0EBE5F79844AA49137EF9CDD9BCC79FBA18B1"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power_types.rs",
+      "length": 21348,
+      "ticks": 639314676733425861,
+      "sha256": "F3C4A16E9745B5E70457FECB6F6B94F889D699EC49A580EA278020C722CB55E6"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power.rs",
+      "length": 117,
+      "ticks": 639314659865200382,
+      "sha256": "7882B7235C7D62E0E4CE099E117746CA6468FA97F89961FE81B3E06EB5706664"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power\\epp.rs",
+      "length": 78063,
+      "ticks": 639314676733006422,
+      "sha256": "BEB2F2E7B68B84FE92C79E47DE20A065320B5BAC2820E3693C37313969EAD354"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power\\ownership.rs",
+      "length": 12591,
+      "ticks": 639314696520815335,
+      "sha256": "527F3916E1BF5920906C8C40B6FFDCF00FCD8D7327DB05548F9E136D491FB4F0"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power\\profile.rs",
+      "length": 5952,
+      "ticks": 639314675574047696,
+      "sha256": "BFD90BFC96F4CC29BECC9A35408D9D5CEDD3C3E13D55352E8D90B4843D84FA18"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power\\runtime.rs",
+      "length": 34954,
+      "ticks": 639314676401052566,
+      "sha256": "055F0E521286ABB5DE513416222519A48348F881D57E95024B6C4ADF6CD5674A"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\adaptive_power\\sampler.rs",
+      "length": 19420,
+      "ticks": 639314673919600530,
+      "sha256": "F4F96A88217B0405A66E44F335EB544D289E5B0C4725DCB27099395883046D79"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\ai_smart.rs",
+      "length": 47134,
+      "ticks": 639314664426290805,
+      "sha256": "B782FEEFD445BEFFAF893AB16D8135BD7344A5B8A07061536D28058EF63228AA"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\ai_system_types.rs",
+      "length": 19655,
+      "ticks": 639315316188265278,
+      "sha256": "06054785EFFAA884CBBB0A1BD4FDA9DE4AA2550E48D771C060688582DDA41BCB"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\ai_system.rs",
+      "length": 122296,
+      "ticks": 639315320477736982,
+      "sha256": "C32230DE8D2336B6B1A31CC685B52057DD4A5048105B60EADEC4A11FA3BCF44D"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\args.rs",
+      "length": 2056,
+      "ticks": 639314274883255181,
+      "sha256": "B269310EE327BE03961E12643B1F93E4DB1D6149C8E6071F1F84A9A0D3B36B4F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\atomic_file.rs",
+      "length": 4730,
+      "ticks": 639314199910410974,
+      "sha256": "49D0A5319AA93E0796C382E73B2B4626C92BA76095E479FF5BCCC01143D55467"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\cancel.rs",
+      "length": 5099,
+      "ticks": 639314290764815172,
+      "sha256": "4C7560E6B2069DBA6C999816E5AD94AD5F0A98FE789B927AE912C4D4B5263E0F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\fan_agent.rs",
+      "length": 64501,
+      "ticks": 639314660902925901,
+      "sha256": "B24C82982B9E56DBA6C3057BDF2295BD42182372A20E086801ECC78D84874DDE"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\fan_curve.rs",
+      "length": 1425,
+      "ticks": 639315322314026490,
+      "sha256": "01DB3C93B52D7950249A29553068EFA2D4F8F87BDEEC160E25BBCD5663A8834F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\fan_health.rs",
+      "length": 2126,
+      "ticks": 639314260760990824,
+      "sha256": "6E08D26314B085DC3EE2712C5408F260B7F83DED2C4397968824174DB4E746A7"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\fan_profile.rs",
+      "length": 11575,
+      "ticks": 639314249450372275,
+      "sha256": "6EA324D86890DC2A1B76B79C83CB3F08CC7A8307928F10F74DA8D9158C4E0B01"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\hardware_bridge.rs",
+      "length": 21917,
+      "ticks": 639315320231538340,
+      "sha256": "F5E5822BA2441B0E426F5949FC522EFED2926B9C28509E5CB644F086E6EAD7FF"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\intel_sensors.rs",
+      "length": 11422,
+      "ticks": 639314301568076602,
+      "sha256": "578EBD358C10955E69E2F14E30A3BE2267A7142FC480B364B651EB127FF1EFD0"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\latest_only_lane.rs",
+      "length": 7728,
+      "ticks": 639314212153719896,
+      "sha256": "1C153E1F9DB6D78C373BE9047CB9458DE7A654B6D51173C5EDE83A57ECA80CB3"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\lianli_hid.rs",
+      "length": 20028,
+      "ticks": 639315316822822229,
+      "sha256": "D442E825090C0F26A0B62F94D397F0056D0CC281E715C00091357FBE3811DD5F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\lib.rs",
+      "length": 690,
+      "ticks": 639314660533505990,
+      "sha256": "875EE84EE60585CBDB11C22EC9065FC3D54D56B1A091CA262448A046144B8DD5"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\logging.rs",
+      "length": 7814,
+      "ticks": 639315317342921673,
+      "sha256": "C6F7766043C2456E730F291C5F893F9F4B4829D2A479B58019A30BB5F97B244F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\main.rs",
+      "length": 5199,
+      "ticks": 639314751269246616,
+      "sha256": "DE3A514C9ACE5631B57C26E2E7293364B6A021192DEC5ADEB92C66ADEF272B7C"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\motherboard_sensors.rs",
+      "length": 13904,
+      "ticks": 639314303754266225,
+      "sha256": "ECAA139A3DE68659A400EEB8D7DAC5439A1583931CC44811DE9DC2F292AEAA42"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\native.rs",
+      "length": 28917,
+      "ticks": 639315317362966084,
+      "sha256": "9ED4E20B9ACE5387F75C3EC033D46697639A3CBF177F75ED1EB80841A3093E6F"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\native\\power.rs",
+      "length": 33220,
+      "ticks": 639314676733709273,
+      "sha256": "D6CF1263273ACC37CB459B5A790D7EC0D4CD4938D7B4CD3CA993624C6BF22A70"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\native\\process.rs",
+      "length": 6974,
+      "ticks": 639315317507443077,
+      "sha256": "CF338D8DA12038586D33846DE8E425C3D60AA387B6CCD94C3554561DF356C1F9"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\native\\smart.rs",
+      "length": 8445,
+      "ticks": 639315317507247257,
+      "sha256": "13C085855B5D9FAAF978E5F8628A9CCE9967381F80EF05C8A684239A2E6431FB"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\paths.rs",
+      "length": 9960,
+      "ticks": 639314784399595956,
+      "sha256": "0B481A4B08FF55C09434AFEA53EAD67638090F6BC534ADB1526717C0E78B6140"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\pawnio.rs",
+      "length": 5733,
+      "ticks": 639314219937649388,
+      "sha256": "2C1F4CD772384BFF44B0EEE72011B22AB5F97614CE670DB205DCE7AB2066017D"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\policy.rs",
+      "length": 2456,
+      "ticks": 639314282553607573,
+      "sha256": "2C303DD151D50FB1B6B8D69EF53E0A95A274579FEF5480CC9782436B89A959C9"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\process_runner.rs",
+      "length": 44598,
+      "ticks": 639315321171451922,
+      "sha256": "D6BA74A74BE96F37D042F131F678D5FB114D2C748E336E80B3CB5AD9E6F7175E"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\process.rs",
+      "length": 8200,
+      "ticks": 639315317506827939,
+      "sha256": "C7B615DA7ACC1AC63A88AA297DA9BB54E7580F93B7112316A268A4565412007A"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\sensors.rs",
+      "length": 19212,
+      "ticks": 639314303170289126,
+      "sha256": "43B0E1017CD35DBF0936BF53CDCACAAD5F12F601431F8B8F24F463A338CEEAFE"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\scheduler_evidence.rs",
+      "length": 15743,
+      "ticks": 639314285263097687,
+      "sha256": "FA04325667E70DF8539BFBC59B23DC4C45E78EB64EB3F684DE39DDDF93CDBA04"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\smoothness.rs",
+      "length": 23537,
+      "ticks": 639314287534056770,
+      "sha256": "C5C13C152C3C8A459C7E746F23655F19850C7292361AB6A3EDE13A6CC8901919"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\startup_registration.rs",
+      "length": 21497,
+      "ticks": 639315316177723614,
+      "sha256": "1E3560C54F8565807C9BEA916B78585070331AB4494A91B1C850777E363103B1"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\sync.rs",
+      "length": 9656,
+      "ticks": 639314676401103100,
+      "sha256": "CB40280E6200940419E9CA4ACBE2D19AB2BC25C6B03FEF8B273A31DE46D1F2C8"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\telemetry.rs",
+      "length": 606,
+      "ticks": 639314202589275360,
+      "sha256": "0484C909DF285A08891B3ABA6D123F9578E1E9BFF39B4BB2A70E6C378B2A8A2E"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\time.rs",
+      "length": 9721,
+      "ticks": 639315320953956060,
+      "sha256": "C141A569641182674B7604204AB1D710C9EA15DB102831B269466670CA0A5DC9"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\tray.rs",
+      "length": 83729,
+      "ticks": 639315317341712852,
+      "sha256": "1232F4E19EF59308B39E7E9E8EEE0D2033ECAEEB6B91816AF6B141FEF221DABC"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\watchdog_runtime.rs",
+      "length": 3833,
+      "ticks": 639314241321467365,
+      "sha256": "6CBBCFDAFEA81130E40943B060AD4B4E4CDD5EFB2A88001BF6CFE8C242A4B377"
+    },
+    {
+      "path": "native\\Spanky.RuntimeHost\\src\\watchdog.rs",
+      "length": 8992,
+      "ticks": 639314211404613413,
+      "sha256": "4D276F8A2E601649BA404ED25144D044B92ACBC8B7FA0D02BC1571636310ABEF"
     },
     {
       "path": "navigation-race-audit.ps1",
@@ -1270,9 +1612,9 @@
     },
     {
       "path": "project-wiki.ps1",
-      "length": 1669,
-      "ticks": 639261439578690789,
-      "sha256": "2C4EE6A6B528CA5BE58824E76E08FE991FEF1061D47D35B2DA776F7704CC6BA0"
+      "length": 1853,
+      "ticks": 639316870657367222,
+      "sha256": "6BBD87457BFE68C20088D3A1B8C01A60A992D204F7EF7B34FF42515FC31239D8"
     },
     {
       "path": "promote-fuzz-regression.ps1",
@@ -1318,9 +1660,9 @@
     },
     {
       "path": "resume-state.ps1",
-      "length": 8534,
-      "ticks": 639285919787669544,
-      "sha256": "258D6C5555B9B6F1E363EBED3B28D2D1429535574640D6D1D791E2A5C23516B5"
+      "length": 9031,
+      "ticks": 639316868328959524,
+      "sha256": "10936AFB11438C17B13CFDE49597E898CE326A2F1861EE00F642E110F23D228F"
     },
     {
       "path": "rollback-matrix.ps1",
@@ -1366,9 +1708,9 @@
     },
     {
       "path": "save-handoff.ps1",
-      "length": 1494,
-      "ticks": 639312260238940251,
-      "sha256": "9B679D447FA7E8ED7F788D38B427CC121FA38F803B9569C0592C14E5D0CE485C"
+      "length": 1540,
+      "ticks": 639316870280712006,
+      "sha256": "3D01B20341D85AA57ED529480CF6C9CABFCECD27D72484B2BA056A179BCC8E28"
     },
     {
       "path": "sdk-upgrade-gate.ps1",
@@ -1396,9 +1738,9 @@
     },
     {
       "path": "session-warm.ps1",
-      "length": 1308,
-      "ticks": 639267694474255273,
-      "sha256": "D483FD81E03E2D9A90102482CB966DA62F275ACC59EE0A23A203CAC65B294ED0"
+      "length": 1318,
+      "ticks": 639316869772288645,
+      "sha256": "08FCA75E2A91537AFE7D3BBB2463A4A8D50B5F59B9AEC9A4074F6E01DACCF3B5"
     },
     {
       "path": "setup-dev-drive-elevated.ps1",
@@ -1420,9 +1762,9 @@
     },
     {
       "path": "size-regression.ps1",
-      "length": 1334,
-      "ticks": 639307973115200501,
-      "sha256": "CBECF9EEDF85AD6880B1D83C91EC1486DEB7ADCC039CBBC9C092AF12E779156B"
+      "length": 1214,
+      "ticks": 639314735580459387,
+      "sha256": "C664B91719F52303EA9CB9806AB7487C2EA5872B0AD2412974605DABD92652C0"
     },
     {
       "path": "smart-context.ps1",
@@ -1456,9 +1798,9 @@
     },
     {
       "path": "smart-status.ps1",
-      "length": 730,
-      "ticks": 639267688033149655,
-      "sha256": "BB0C697CF0BA208593D5A488A540A8D29909EEB895E68EDD6FCC8C645026E0BA"
+      "length": 740,
+      "ticks": 639316869684774026,
+      "sha256": "5D458B68C2EBED7A169445B63320C9F98F567935F46BE47823685AC809B1DBB7"
     },
     {
       "path": "source-index.ps1",
@@ -1481,20 +1823,8 @@
     {
       "path": "src\\SpankyhoOptimizer.Core\\SpankyhoOptimizer.Core.csproj",
       "length": 4324,
-      "ticks": 639307972223667309,
+      "ticks": 639312850637596194,
       "sha256": "771E849D32669EE017AAA50AA8A260BB0D67C7E00200742C2F0A9CF9E121B4BB"
-    },
-    {
-      "path": "src\\SpankyhoOptimizer.RuntimeHost\\Program.cs",
-      "length": 6138,
-      "ticks": 639305296438652663,
-      "sha256": "926C3CD56D631E9ECD151198C32AE7835D951D9951A514AF6ABC1CDE954A15AF"
-    },
-    {
-      "path": "src\\SpankyhoOptimizer.RuntimeHost\\SpankyhoOptimizer.RuntimeHost.csproj",
-      "length": 1288,
-      "ticks": 639307972222763771,
-      "sha256": "A572EF528975EDFB03BAAFAF7EA81422B28A1FD0AD5D6B0D4BA8F40A07CD22B6"
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.Cli.Ai.cs",
@@ -1510,9 +1840,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.Cli.Integrations.cs",
-      "length": 11461,
-      "ticks": 639312466036196256,
-      "sha256": "C0E63D4EE9C0CBCA8131D0D721A8D97B7B9CF1E0C9AE69D14CDAE3C7CFF7C6AB"
+      "length": 12101,
+      "ticks": 639316150883306474,
+      "sha256": "99266200F2AC574C5047E12A8618A41C2BB7180BA5B1EA63C8533BAAC8BE342E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.Cli.Pages.cs",
@@ -1564,21 +1894,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.Cli.Ui.cs",
-      "length": 30763,
-      "ticks": 639306947842300509,
-      "sha256": "364A385457A820F71012A39B96002C52855D56887B3023245E33A624F98CA948"
+      "length": 30727,
+      "ticks": 639313961920383228,
+      "sha256": "5B74F3BD234692CDF66DD565B318B0038F9B1487599478F0EEE585395747CC5F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.Cli.Workers.cs",
-      "length": 9153,
-      "ticks": 639302752766682975,
-      "sha256": "B8950E2BD2D91C9D9E9F4C939E8172A8D585C6E4B1F53FDAE1D73ABBAF6A60ED"
+      "length": 8688,
+      "ticks": 639313028490773647,
+      "sha256": "0FC8A16BA0DABCAEF50FFEFA60E3BF77B1F2961EA7E1C376991112C4B8F73670"
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.cs",
-      "length": 22855,
-      "ticks": 639306326615835590,
-      "sha256": "C7F22DEE7E1C2A6C1373B9FBF110E88681506430F4DF64361CD5C98BFB57EA8D"
+      "length": 21966,
+      "ticks": 639314758240363453,
+      "sha256": "45735EE87CA7D5D24C532E581ED2B4A1842D47CA1D442CA0BF54A5EC0DE71E8E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\App.LaunchCore.cs",
@@ -1714,9 +2044,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.BlackUi.cs",
-      "length": 16948,
-      "ticks": 639306371574827752,
-      "sha256": "71F8CAE627D7C07F3C72CCC2A5A7E8DCBF41B17E0EBE96CDC9D6DEB08946D94D"
+      "length": 12692,
+      "ticks": 639313056627864219,
+      "sha256": "ADE1CBB9918F32B3F097D9045F27A32A9FB71DE844DEA4FF487191B11B38CE97"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Bufferbloat.cs",
@@ -1732,9 +2062,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ComponentCenter.cs",
-      "length": 27138,
-      "ticks": 639285959528040354,
-      "sha256": "5539A8C5DD52B5CE01D8C13C1660C26A9BB99693CDBA8C11825AE4CF86CA2F92"
+      "length": 26359,
+      "ticks": 639313065531114539,
+      "sha256": "FD5EA381659A767086F2D3860C32AE9F186ED6D752AA169CDC2246AB261A8BB0"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ComponentPages.cs",
@@ -1757,7 +2087,7 @@
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ContextMenu.cs",
       "length": 27386,
-      "ticks": 639309783366450742,
+      "ticks": 639312961025758249,
       "sha256": "6B8EECCF83CD3C9E8EDCE91C864B2E00DAED9FA062B8E366A63C6749ECB9D9C1"
     },
     {
@@ -1780,9 +2110,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.CursorCommunityPopup.cs",
-      "length": 25061,
-      "ticks": 639301826312257202,
-      "sha256": "71F4CCC7CDE890D67D60672D9176383135B7615CEBF0BFAEE4ACC71A6741FE77"
+      "length": 26435,
+      "ticks": 639312933077831312,
+      "sha256": "480CBB0335EF88A0FBDE8B4BB31466463ACA3F1D9F3E252754C5D023F84835A8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Dashboard.cs",
@@ -1846,9 +2176,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Dialogs.cs",
-      "length": 19501,
-      "ticks": 639309783366506045,
-      "sha256": "3B095AB58AFCF0F18F515B22FCF9A71DC084D546B4A75BACA16AD7BB9D063367"
+      "length": 19403,
+      "ticks": 639315307594223552,
+      "sha256": "83185F88A58CE13009FF072B910BE6237AD849A66B8D2D9B662B7E9ACC9F4A68"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.DnsBenchmarkPopup.cs",
@@ -1895,7 +2225,7 @@
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ExtraSections.cs",
       "length": 190,
-      "ticks": 639312249422221795,
+      "ticks": 639313947001277439,
       "sha256": "05A3CDACD98616C39868D80F180AA6996FBD2C3C7F0256A723A48954764F7641"
     },
     {
@@ -1909,12 +2239,6 @@
       "length": 14405,
       "ticks": 639309783366546975,
       "sha256": "3423A060F57B9252A67ECF8D135BC3762B5D2E9B8B8749FF14E9D055F1B8A757"
-    },
-    {
-      "path": "src\\SpankyhoOptimizer\\MainWindow.GameReady.cs",
-      "length": 2541,
-      "ticks": 639281888307838933,
-      "sha256": "DCE178A70A8037864397BCEE446F4BA047181386279DEEB07926BC12ADFB05FC"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Glass21.cs",
@@ -2056,9 +2380,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.LianLi.Part02.cs",
-      "length": 23651,
-      "ticks": 639302810335647136,
-      "sha256": "4D608EF4F7BEF10DD36C588AE1C26E66ED1AE8FE2BB00FD9DE09296D25345493"
+      "length": 13819,
+      "ticks": 639315309142749048,
+      "sha256": "5BE071B97E30E18CA706076B865A4C359F2D744CF926157BD282B1B866A6059E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.LianLi.Part03.cs",
@@ -2092,9 +2416,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Motion.cs",
-      "length": 8776,
-      "ticks": 639283885558604130,
-      "sha256": "46E3B7CF4D2583F6DDB6CCB1DE3327B194B04A1B47B2B0FD88AB30827BF44349"
+      "length": 6019,
+      "ticks": 639316592542596528,
+      "sha256": "726FC7ED1BFBF6F33BC4E742BD08A1274EDFC3F6634FCE3963D91FE5562BF682"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Navigation.cs",
@@ -2122,9 +2446,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.NeutralUi.cs",
-      "length": 12652,
-      "ticks": 639306371611329334,
-      "sha256": "A11CE4AA30E70B0622306F2E15C3AF93D7EC6C9196EED6CBFF60CE92812D5FDF"
+      "length": 11921,
+      "ticks": 639315307608673170,
+      "sha256": "B4C27FE8E314E70D9E15668D2CFE4D3297D37C3969D8A27E5061167E60DF4079"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.NeutralUiRegression.cs",
@@ -2146,20 +2470,20 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.Cards.cs",
-      "length": 26493,
-      "ticks": 639302753888148597,
-      "sha256": "643583B4B66FC13B66D5EF092F33CCE5DDA6C27D5EB477E22575B28159883173"
+      "length": 14669,
+      "ticks": 639313052796990249,
+      "sha256": "997CEAC254D0D5EC79416925C811D58E5A8AAF695B0FD2210E7B8EE9DD5C496F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.cs",
-      "length": 28154,
-      "ticks": 639302753891624778,
-      "sha256": "463C9D1024D4EDEBC2E4C10D955A4D39C6A57FC7EF8C34E7B49FB944AFC40759"
+      "length": 27275,
+      "ticks": 639316592542621949,
+      "sha256": "BD21673CC2A79523CA9A543E6E5B680A9F9F05697BB65699C7625FB0F1276DEA"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.Gauge.cs",
       "length": 25122,
-      "ticks": 639309783366683788,
+      "ticks": 639312548221710356,
       "sha256": "058A7E3AF24AA6EFE0B54BC10C562F2CB0C18B3676BA7473EB7063AEAC1E93BF"
     },
     {
@@ -2182,21 +2506,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.Layout.cs",
-      "length": 24200,
-      "ticks": 639309800308963146,
-      "sha256": "DAF2AC2B7CE5A62B8FE3C6CC13CDE3273A90FB0F1FA2ADD10D03A53083A337DC"
+      "length": 24125,
+      "ticks": 639313053044382369,
+      "sha256": "32EE6B29C8D9388FE56EFADC9697C1F7333576A2E8D94C852CDCA6B3C1C7CA60"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.LiveMetrics.cs",
-      "length": 27756,
-      "ticks": 639306417017961057,
-      "sha256": "4BF6BBF234EA0D4A9BEBB3817F778507255A774CC7EF0223D9667D4AD1523BBD"
+      "length": 22646,
+      "ticks": 639313052568171753,
+      "sha256": "87C405E01DC4CF20341786A5E438DF206DBF3834C0BFAD2A5514B62170FFB7DD"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewDashboard.Smoke.cs",
-      "length": 23252,
-      "ticks": 639302753891389812,
-      "sha256": "3A77E00F4FCA2B9002FD4A7D6723B4832CF7ED3E1D42AE66FF6E078CB02810F6"
+      "length": 23114,
+      "ticks": 639313051560644146,
+      "sha256": "F10CF37C51AD0545524EA56C4FC1C3E1DDD5BBF0FE3132926D9FBC81FD858AB5"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewInteractionRegression.cs",
@@ -2206,9 +2530,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewReferenceMeters.cs",
-      "length": 24375,
-      "ticks": 639306371620784372,
-      "sha256": "5B8FECC6FA7D0DA36B9621C6B09224A5A5009C2CEC72F55B0322FF058EBC5781"
+      "length": 23088,
+      "ticks": 639313051864936714,
+      "sha256": "8FE0A4D8EE65D7EECF0DE996A231999B2DA04BCE830CF63D7D1F94F3FA44C291"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.OverviewReferenceMeters.Fit.cs",
@@ -2230,9 +2554,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Performance.cs",
-      "length": 440,
-      "ticks": 639261109796843945,
-      "sha256": "B70C101005C416FB9FCB53ED8FB88265F5933E14125255AFE89B47A23C68C7EB"
+      "length": 413,
+      "ticks": 639316610304793349,
+      "sha256": "45449222B84EC2DCA764F04245B0144B82171285B1CB55CD3D5016CF1514174A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.PerformanceSmoke.cs",
@@ -2296,9 +2620,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.PowerShellPage.cs",
-      "length": 1567,
-      "ticks": 639306327820947761,
-      "sha256": "0FCEBC992B717A9CF99573823DA00472A8A103AF4CD5651F39AF2A192DFE7840"
+      "length": 1468,
+      "ticks": 639315308438679495,
+      "sha256": "9F695EAF27537E0857AF99C36E9A06011758F7A7DC70FB890BC838FBE6718181"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.PrivacyPageCache.cs",
@@ -2355,12 +2679,6 @@
       "sha256": "D75A607A734396C6D87D8FD0BA295BB6F785FC4024126A1FB54509CB60AA253F"
     },
     {
-      "path": "src\\SpankyhoOptimizer\\MainWindow.SelectedFixer.cs",
-      "length": 5323,
-      "ticks": 639281873293482591,
-      "sha256": "04D25ED007D98F3C20CB30CD7C0108F9DD40D6ED27063FCC0E2E67A6D205337A"
-    },
-    {
       "path": "src\\SpankyhoOptimizer\\MainWindow.SelectionPopups.cs",
       "length": 5906,
       "ticks": 639284454064942245,
@@ -2368,15 +2686,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ServicePrewarm.cs",
-      "length": 34543,
-      "ticks": 639309783366850116,
-      "sha256": "3A08EAB97D21DF1251531DFCA77D2B6E3523D5D2B28781F9947E0AC06716744C"
+      "length": 31443,
+      "ticks": 639313869631125106,
+      "sha256": "C655EE8BA6821D913BF5BFBC75AB68CB8729AAD91A203A71A6C11A2AE4E000E4"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Shell.cs",
-      "length": 22434,
-      "ticks": 639309783366865377,
-      "sha256": "4E090153A44F5FBAE4FBE32DA07288BA70C11C32A21ED6C4BDDDFF1192C4C650"
+      "length": 22098,
+      "ticks": 639315307622277617,
+      "sha256": "16B73274B0B67265E1DF6879768337F3ADE5F542759349DBD12030E4B0FE8C10"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Shell.Part02.cs",
@@ -2434,9 +2752,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.StoragePageCache.cs",
-      "length": 29761,
-      "ticks": 639309783366940613,
-      "sha256": "7A6E8A2C0C42ECCE58324F431EF63C874738F9CD544CE9D4228478345849C131"
+      "length": 29510,
+      "ticks": 639315307715482191,
+      "sha256": "F3146BA650071DB207C928E4F234CDBFC8BBFE22A85F1CEF1FA875520F05E398"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.StyledDialogs.cs",
@@ -2476,21 +2794,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Theme.cs",
-      "length": 26045,
-      "ticks": 639309815824870016,
-      "sha256": "C5977F0E98A76EFE0078A8E7F9D2FAF6D90A852BD7896E7FBA18031F8F344AF5"
+      "length": 24005,
+      "ticks": 639315311217473291,
+      "sha256": "95B3BF3B627C7B38E00F399211FDA8AA9D715700DA76D4467FC05A2EFF44DAAD"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Themes.cs",
-      "length": 12826,
-      "ticks": 639299256468318291,
-      "sha256": "8206D4166C4536BF30F6E2DC2B4D22634D00856663D6848CF12FFB44EA7764F0"
+      "length": 12655,
+      "ticks": 639312945421993887,
+      "sha256": "5CBA9C4AAD5E1260F897527A4433BE08244BA92079C80EAA1BDC0BA34C972040"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.ThemesPageCache.cs",
-      "length": 9036,
-      "ticks": 639281129477254412,
-      "sha256": "4988A2116E70A75527989D323742BF12D785E9113E18CD29A1E1B6805260ECFB"
+      "length": 11671,
+      "ticks": 639312947380160369,
+      "sha256": "A91BC1C5FC77457A4A51DDF40788E3EEB0CD8232ED7B1AEC1BE40A8D4F52360A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.TileHelpers.cs",
@@ -2506,9 +2824,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Tools.cs",
-      "length": 34452,
-      "ticks": 639309783366990912,
-      "sha256": "BB5539A21F6FD515E62C63542C0F0A08AB3BF83F03A87FFDF0487AF980C77D45"
+      "length": 34159,
+      "ticks": 639315307737543554,
+      "sha256": "FF87F1F4B8FFAB3296C62C89A64BF26717705F4138DAD23E753877D37ADFF98F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.TweakCards.cs",
@@ -2530,9 +2848,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.TweakVirtualization.Part02.cs",
-      "length": 22914,
-      "ticks": 639306337670727088,
-      "sha256": "94759B87924201DE0C0BAB4E476D8BDAB3CE9A22012AA4D08D898B05F91026E8"
+      "length": 22361,
+      "ticks": 639313051552537016,
+      "sha256": "9312B7AE74568C7506E9AA5F0B75AC407C446562C6EC8A52C8CA29D4E0BD5404"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.Typography.cs",
@@ -2578,9 +2896,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.VisualQa.cs",
-      "length": 23527,
-      "ticks": 639306483252260834,
-      "sha256": "6AB9511040C1D9279AA34DAD531CD9016FD45DDE35E20999EDF0D5EE40EFE426"
+      "length": 21591,
+      "ticks": 639316592542652133,
+      "sha256": "50F2912A957A911C7F453EA6AE9E93774A26A477C69FF9B55D702B87703BF3D9"
     },
     {
       "path": "src\\SpankyhoOptimizer\\MainWindow.VisualQa.Dialogs.cs",
@@ -2626,9 +2944,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Models\\TweakDefinition.cs",
-      "length": 6005,
-      "ticks": 639287168804508225,
-      "sha256": "D0B8050FEEA5FCB0E71AA2C2A7DAC3CC9457A1B397D2D138A6D9A6AEC0570198"
+      "length": 5965,
+      "ticks": 639316592542657173,
+      "sha256": "D339765F785842D8F64908166D24C1FC3FF1DC16EBD96297D82112280D099387"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Models\\TweakRisk.cs",
@@ -2644,21 +2962,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Program.cs",
-      "length": 2904,
-      "ticks": 639309579947962436,
-      "sha256": "BD47849C5A061654AD99E070147AD91E40C20D8046F4D3A06E3AE6202C0708CA"
+      "length": 4401,
+      "ticks": 639314768273639452,
+      "sha256": "5956EB0705BCCA3F562CFFD095C43A9F57A63361B8749138A8826FF80472A2E9"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ActionFeedbackService.cs",
-      "length": 1179,
-      "ticks": 639250966217319275,
-      "sha256": "5A367542E87D5CE8A82B2EF654E5C88614974294266492FB18B7D6060D8E3605"
+      "length": 1048,
+      "ticks": 639316592542667215,
+      "sha256": "08CE12F80D8C2BB841BF94082320CE98F5A51BD9C4235A691D2B9A4F5E438423"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ActivityProcessSnapshotService.cs",
-      "length": 11552,
-      "ticks": 639311399348367699,
-      "sha256": "D6B02AB20CE9A9CDE704D92747B61E28C667D67AE360E4D2572B7CCA0E127635"
+      "length": 4752,
+      "ticks": 639313027923726330,
+      "sha256": "BE7934AF79CD3C61C0052D8BCC8582229E49B43EAD33FDAB48EE9C9BF53912B8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptiveCpuAccessDeniedCache.cs",
@@ -2674,9 +2992,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptivePowerEppTuner.cs",
-      "length": 24247,
-      "ticks": 639308049981947272,
-      "sha256": "7C571929CBA4F01434CA495720891C7C4304A628CF7FCF3C1D04113C5E07A1F5"
+      "length": 23735,
+      "ticks": 639315312862607784,
+      "sha256": "52B936864DEC336CFB69F333FAE39DC4E7021F1650069C4319277AAF148ECCDF"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptivePowerRuntimePathPolicy.cs",
@@ -2692,15 +3010,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptivePowerRuntimeService.Runtime.cs",
-      "length": 29594,
-      "ticks": 639309291746471770,
-      "sha256": "E8189D4B6ABF546E8BAB96FD286CE9ECFB456D392150891FDF8F53F43D08931E"
+      "length": 29413,
+      "ticks": 639315312614016788,
+      "sha256": "FEE7F7BDB86BBBB80642639D6FA2EEA2A37EEFCF798AB22E9D3A603A5C9507E5"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptivePowerRuntimeService.State.cs",
-      "length": 17757,
-      "ticks": 639309254788007348,
-      "sha256": "E21DE7AA58DF2255AFBF0A77D48BF548682D38E7B75D533E8E034EE612ABF047"
+      "length": 18327,
+      "ticks": 639313802971564285,
+      "sha256": "505D7AF539DF54C3A698C98ED469201F1DDBE5248F92AB88E3553C24CE67B215"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptivePowerRuntimeService.Tick.cs",
@@ -2710,9 +3028,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptiveProcessCpuHistory.cs",
-      "length": 5471,
-      "ticks": 639311773148113590,
-      "sha256": "2ECF286CAE047FA838B8E54969ED5922436C9103AE279FD090382D4364B763E7"
+      "length": 5627,
+      "ticks": 639315312754037625,
+      "sha256": "85A84ED775E6A480772E898030BDD99B66125335D4C86D67DBA07A1DFB68B96B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdaptiveProcessSampleMetricWindow.cs",
@@ -2728,9 +3046,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AdvancedCenterService.cs",
-      "length": 21607,
-      "ticks": 639309413396226647,
-      "sha256": "13094E36FA56D632A74FEF7B3ACDE361E3DDC38C78F6F285BBAB94EB54A6C477"
+      "length": 17744,
+      "ticks": 639316609990831062,
+      "sha256": "EFF35B0CCA83125522F1C70D790CDA077BF028CE5804B1785139EA88156E1C1C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiActionHistoryAppendPolicy.cs",
@@ -2770,9 +3088,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiBackgroundPerformancePolicy.cs",
-      "length": 4501,
-      "ticks": 639307898402729452,
-      "sha256": "2D862E29D7605CE837518AE77B2CD63A3DDDFBABBD897043C9EA83594DEFE095"
+      "length": 8643,
+      "ticks": 639316592542697383,
+      "sha256": "7A336FD413292B98EFB1B1DB8636DC314DB27A8DF42628E8CBECF15D252BFFDE"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiCloudProfilePolicy.cs",
@@ -2818,15 +3136,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiEppTrialOpportunityPolicy.cs",
-      "length": 8555,
-      "ticks": 639308049981238260,
-      "sha256": "549855F788220C1C9E3B569BA48CA3BAC5496AD413AB1A859194B90D4E1EBC99"
+      "length": 8377,
+      "ticks": 639316592542717384,
+      "sha256": "CB8911004F50CBE615FA4A19D1051C4E61C8F5B6766BA4CBF999F65727E08957"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiEppWindowRetryPolicy.cs",
-      "length": 859,
-      "ticks": 639308015924993393,
-      "sha256": "70455E932DCEE705012C95203E366D5ACD363B83C5A8957928E7B79EAA06EF98"
+      "length": 765,
+      "ticks": 639316592542722428,
+      "sha256": "A6CA8A7399FC5BFE9C5F3E39869B432FBC55E91CC7DC08ECCD9A068B55A46655"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiFanBiasPolicy.cs",
@@ -2848,9 +3166,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiForegroundWindowResponsePolicy.cs",
-      "length": 10820,
-      "ticks": 639308063956747781,
-      "sha256": "DEC6BDD786D38D0713CC07A95BC22A8CD5EE3C3E2B14384B41745BACEF9FCDC3"
+      "length": 10690,
+      "ticks": 639316592542748221,
+      "sha256": "A355A1B03464201CF7B08224A7999B80DD8DC04D84AA056FC9E2F8F105D214FF"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiInputIdleEvidencePolicy.cs",
@@ -2884,9 +3202,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiLogicalCorePressurePolicy.cs",
-      "length": 1383,
-      "ticks": 639308072515953303,
-      "sha256": "84BBAB7A6A28E1A29E19929A6DDB677D430C570CB8DFF5F9A9588E936E77952A"
+      "length": 945,
+      "ticks": 639316592542763330,
+      "sha256": "4D0BCBF1C9D714A54A252A8BFA749603189E50E26C059E21DA5305A377E419D8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceBoundaryEvidencePolicy.cs",
@@ -2914,15 +3232,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceFeedbackPolicy.cs",
-      "length": 3390,
-      "ticks": 639308049188733176,
-      "sha256": "09A9893A691786D7741870C8B970955CDDB2951D87F5F0A91E2B5D840BDC9244"
+      "length": 3072,
+      "ticks": 639316592542788489,
+      "sha256": "913BC49B086741952FBE1C9704B283B0ADE89AFF8715CB166E9C85D4AB165C89"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceOpportunityPolicy.cs",
-      "length": 29769,
-      "ticks": 639307944188597480,
-      "sha256": "5FDAE11938BBC5167B0C575BFE98422FF9A0CABDAD09461F6D1ED320334A40A6"
+      "length": 29628,
+      "ticks": 639316592542834357,
+      "sha256": "DE97EC0500D10582DB527795BD81632B037B254418540BE66A3C5A3BF4BB7CB8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceOwnershipPolicy.cs",
@@ -2956,9 +3274,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceSchedulingPolicy.cs",
-      "length": 13057,
-      "ticks": 639311510459387226,
-      "sha256": "4CB0360EC540935C08598893B56F862A26636E1F0FD03EB16ECB41A9DC58AC49"
+      "length": 12760,
+      "ticks": 639316592542849449,
+      "sha256": "B892712D77E52092A9D1CB760151069D18C451DE6DC95CAE56DC323797604DEA"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceTelemetryAgreementPolicy.cs",
@@ -2974,15 +3292,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceTrialTimePolicy.cs",
-      "length": 3899,
-      "ticks": 639308048368308412,
-      "sha256": "D19CA2BE14C7C2DE2F65C7283A6226FFECCAA63B2E57F6F0D0288EF1B50EFBE0"
+      "length": 3813,
+      "ticks": 639316592542849449,
+      "sha256": "95D837F9221E0E184DE171E4D8192E13B56F20133299507568A4757304CCD693"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMaintenanceWriteAheadPolicy.cs",
-      "length": 6120,
-      "ticks": 639308034336713077,
-      "sha256": "15B6F348747A70441ED4D4E2E1DA2AF560D732A4AE5CDC52A3B05EE87DBFFC0C"
+      "length": 5216,
+      "ticks": 639313065536356723,
+      "sha256": "19355F00A92A80167CC42DFE2C275A18BA4EA1C821794FE9EBA7EB0979092A39"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiManagedTaskDemandPolicy.cs",
@@ -2992,15 +3310,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiManagedTaskHoldPolicy.cs",
-      "length": 4320,
-      "ticks": 639308048894612195,
-      "sha256": "E264CFDD37FAC377EB7F313E0C61FAB0C60D989901B73F5A9B74AD5EF0E43F9E"
+      "length": 4150,
+      "ticks": 639316592542864547,
+      "sha256": "8F7890F1068263C52624DE1ED42F7DBA5FCF045C36E592672802378DBCD124CA"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiMeasuredOptimizationPolicy.cs",
-      "length": 6866,
-      "ticks": 639307943178787014,
-      "sha256": "886908F8AD17F72827DA7E42A765E27CB8CD0F22D41AE5D2031711259FD7B040"
+      "length": 6615,
+      "ticks": 639316592542874601,
+      "sha256": "C7B1AD6D9747AE01267B9EDECDC851B0D7F79CAAF7E145A1FBC7F59B0482899B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiNativeSamplingValidity.cs",
@@ -3010,21 +3328,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalFeatureObservationPolicy.cs",
-      "length": 3312,
-      "ticks": 639307942074600757,
-      "sha256": "095441F834ED21678FA6F4180ED342164C0959A1E39594ADDBCE10C64D1BA07F"
+      "length": 2631,
+      "ticks": 639316592542889651,
+      "sha256": "A324DE581A1C757E4ACB91BDD0B9AEF152434BAEAAF3DE0758E55431609750FD"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalFeatureProbeCadencePolicy.cs",
-      "length": 1284,
-      "ticks": 639307942072241698,
-      "sha256": "197A767581BB42DF5849AE1A02289E53E4DDC5C1C816694DFA0D5AC46BD2A5AC"
+      "length": 1203,
+      "ticks": 639316592542889651,
+      "sha256": "47A8247C671FD2361047AA6105CB76CEC95C54AE0C53390A7E4B8074171CA49B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalFeatureRecentUsePolicy.cs",
-      "length": 1208,
-      "ticks": 639307941907514898,
-      "sha256": "B6041EB48782B7E1EBEBE6826AFD2BF05F8B4C18899703C7366C04DADACC0131"
+      "length": 1128,
+      "ticks": 639316592542899713,
+      "sha256": "9231D332C6E995DBEB83EC3035A1A5A6FC1F426F3FA420E52A09C85C9A2B409E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalFeatureSummaryPolicy.cs",
@@ -3046,9 +3364,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalPerUserWindowsFeatureCatalog.cs",
-      "length": 3455,
-      "ticks": 639276310126155516,
-      "sha256": "252AE6DA3993271311C2BAAC9D8C6F085B1A2B8BEA1FC87CAE56827662F98EBA"
+      "length": 3377,
+      "ticks": 639316592542909797,
+      "sha256": "388A164ACBF98F2BCAE964445EE7B276864B43B9B51C2C02AEA9056A975C7303"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalPrinterUsageProbe.cs",
@@ -3070,9 +3388,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalWindowsFeatureCatalog.cs",
-      "length": 6382,
-      "ticks": 639276290985784355,
-      "sha256": "6CD952354E2F5E11AD5E6CB506571EB429DD7500A1AD4ED7CB1F72C02C6411BE"
+      "length": 5844,
+      "ticks": 639316592542919843,
+      "sha256": "C06DB88E1D8F9C5C099BE760DE71798E32A680D447A708638B12B005AE1CECC6"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiOptionalWirelessUsageProbe.cs",
@@ -3082,9 +3400,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiPassiveMemoryTrialPolicy.cs",
-      "length": 6731,
-      "ticks": 639307942901583870,
-      "sha256": "F91A769E158B7E32CAB70763D2F8EEAE8BCFCB89DC3D6135D7DCDB6448C0C377"
+      "length": 6072,
+      "ticks": 639316592542955154,
+      "sha256": "1237DE8232404B7125A1C899DBCA08DE356BAED7087B7D01ED1D0021F2377E91"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiPendingTrialSelectionPolicy.cs",
@@ -3179,7 +3497,7 @@
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiPowerTelemetryEvidenceSmoke.cs",
       "length": 24329,
-      "ticks": 639306376539721254,
+      "ticks": 639313841239986138,
       "sha256": "551B1CBD0E0617EFF1E4EE38F5E138F3115220750BFAC26BE4D9748934359EE1"
     },
     {
@@ -3202,9 +3520,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiRuntimeBlockedSummaryPolicy.cs",
-      "length": 2171,
-      "ticks": 639307941764058829,
-      "sha256": "A38112B3F58E7EBDD7D19B7A6881F9223FED061A1FC459186049CC532E832B51"
+      "length": 2020,
+      "ticks": 639316592542970199,
+      "sha256": "0C3348D1292AFDC024635851E4692A1D728376FF4C09DC33020FE498E18C76F6"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiRuntimeScopePolicy.cs",
@@ -3214,15 +3532,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSecurityHardeningService.cs",
-      "length": 11018,
-      "ticks": 639309394400322009,
-      "sha256": "7678DB229EAE54D7E873285F7C230A4A4AF20960DC2B6BB4ED509283ED72A542"
+      "length": 10912,
+      "ticks": 639316592543000655,
+      "sha256": "248D3F99AE58CE185D8ACD231A73D53EEB8814C75748D0D09011DD8DF0138DBD"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSelfOptimizationPolicy.cs",
-      "length": 3577,
-      "ticks": 639308061542488521,
-      "sha256": "CBD0D9EA86C60BF6573B264A3204B85A738FF62755879E5A1146C32A27F461E3"
+      "length": 3320,
+      "ticks": 639316592543010701,
+      "sha256": "145CA5354929707BA17ED03800F62A5CE1AD04E9F37F10F3C3D241423B46EFE6"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSelfOptimizationService.cs",
@@ -3244,15 +3562,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSchedulerAutoEvidenceService.cs",
-      "length": 18487,
-      "ticks": 639311581471878075,
-      "sha256": "354BC89C55A4421AECA83F4D094B3A7C6118F078DC0A8C36E6092E69F269D96A"
+      "length": 18267,
+      "ticks": 639316592542980420,
+      "sha256": "6BA31D1B75A5A729ED03B34755C63045FF1165A675B7693525ABA7BFBE81A169"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSmartLearningPolicy.cs",
-      "length": 891,
-      "ticks": 639308327455206902,
-      "sha256": "C55362DD27573BEC2AA600C759927C8FA87CF7432F7B3E30B33D0408A2E1CE2C"
+      "length": 618,
+      "ticks": 639316592543020888,
+      "sha256": "100715B9D2DF46A4292458F7E4E6324841D01213A1DDDA8197792017ABC58D97"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSmartModelPathPolicy.cs",
@@ -3268,15 +3586,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSmartRuntimeService.Part02.cs",
-      "length": 5231,
-      "ticks": 639312249209145651,
-      "sha256": "32E4B73702108A15D2AEB3216B2E7C9E392B754F8472A6990BCE8B1998CF6015"
+      "length": 6444,
+      "ticks": 639313785070672819,
+      "sha256": "643E06F1CC138A72A0F97CEE7431AF6CBB7F027197437597D6B0C51B8D8F8EB1"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSmartRuntimeService.Part03.cs",
-      "length": 12028,
-      "ticks": 639312249212950460,
-      "sha256": "E01E23935ABC4E2336E2AD9A6D338758E9365359CB79748FE265E77127F4EE67"
+      "length": 11969,
+      "ticks": 639316592543030944,
+      "sha256": "5DC3495549F77F849A7CA5E78EDEF5A1C40B160AB33E9680D3A3F5D20C21E8A7"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSmoothnessPressurePolicy.cs",
@@ -3304,15 +3622,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemInventoryCoverageService.cs",
-      "length": 4454,
-      "ticks": 639306439079108237,
-      "sha256": "AD81B09925FB4B1DD5EFBA671EDD60572EA87607AC1932E8D4DA007CB6AC0C74"
+      "length": 5048,
+      "ticks": 639315601076893834,
+      "sha256": "5F172F2B8497A1B600886085E8A7C82492270320232D0A6D503B37C76F6F47E8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemPerformancePolicy.cs",
-      "length": 14072,
-      "ticks": 639311678180567766,
-      "sha256": "76465A682A0E29F0B0777D5E02207945693C2CFEFCB26FAB6344B0236B39A326"
+      "length": 13864,
+      "ticks": 639316592543045971,
+      "sha256": "B1F95497D09FFAF602A5BE687069E79F5999FD55B0F1B529153D8CC7813D5DC9"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemResourceManagerService.Blocked.cs",
@@ -3358,21 +3676,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemResourceManagerService.Services.cs",
-      "length": 28845,
-      "ticks": 639303139105831400,
-      "sha256": "BC7375CB2C48B1AB4EF4ED30BE3D0B8B45DE7E0E96BE491163D063835B3BD521"
+      "length": 29310,
+      "ticks": 639312867835290295,
+      "sha256": "1B29CBF6C5945BF2BEFA1B5C448544AC343A0F102616E372559EEA5DE82A429B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemResourceManagerService.Tasks.cs",
-      "length": 26951,
-      "ticks": 639310883288086642,
-      "sha256": "33B90BF4EF434F84913D0E6D5E525E3D9F6AE03C080F28B75DBE5A941B2B8C81"
+      "length": 27388,
+      "ticks": 639312868386483761,
+      "sha256": "330CC8D253E4F4751DD7AF1034D026364FFE2FB00099AFB64765F7A5C70F9A5C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemResourceManagerService.Tick.cs",
-      "length": 32408,
-      "ticks": 639308465111940953,
-      "sha256": "E9AA7F752E8D875154F647372BD4ADB4F9BA2BB97A4CDEE623815684766FDAC1"
+      "length": 32313,
+      "ticks": 639312854096095649,
+      "sha256": "AD50107B031B41141092912F4E9DA166DFAC58E47E4CD2CEE3CF47390FD1FB55"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiSystemResourceManagerService.TrialState.cs",
@@ -3435,12 +3753,6 @@
       "sha256": "9FF9AF32593A52E4750B6283C7A1315A53D535B74B8D27AD6396EC152AC06B7A"
     },
     {
-      "path": "src\\SpankyhoOptimizer\\Services\\AiThirdPartyIdleAutomationService.Part08.cs",
-      "length": 20713,
-      "ticks": 639306380164518966,
-      "sha256": "2820DEE0259BDDDF40F96297F692FFDA5947A4959782BA88CAF891856358ADA6"
-    },
-    {
       "path": "src\\SpankyhoOptimizer\\Services\\AiThirdPartyIdleAutomationService.Part09.cs",
       "length": 17336,
       "ticks": 639306379581649382,
@@ -3478,15 +3790,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiToolCacheService.cs",
-      "length": 1616,
-      "ticks": 639269169360865128,
-      "sha256": "51CDFEDA20575F59DC9875137E0A02247CF76783B83D004FE6315114B0D62B62"
+      "length": 1013,
+      "ticks": 639316592543056023,
+      "sha256": "881F299EB215AB1F139B8511880B1E8429F03C14D2F2D75B6835AB0533F43555"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiTweakMeasuredRuntime.cs",
-      "length": 31126,
-      "ticks": 639312249414725901,
-      "sha256": "31237A006D3829A803466C5005175B56FD8777A678677D91B32734D282E59902"
+      "length": 29525,
+      "ticks": 639316592543086179,
+      "sha256": "886DEA9FC7C4F99408673FB693DF6E345F3CDF4AF3C417B85542ABBD4FF8BAFB"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiTweakMonotonicTimingPolicy.cs",
@@ -3520,9 +3832,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiVerifiedServiceHoldPolicy.cs",
-      "length": 2788,
-      "ticks": 639308048896659501,
-      "sha256": "FBB6E3F437E523F41737DC5561E67F5BB4D625506A9DB2F5324B9271CE29EDB4"
+      "length": 2713,
+      "ticks": 639316592543086179,
+      "sha256": "31030423C3BA884E9FE52C5B12C6BCFC92C7C136FC1D95BFCA5841E72A355D7C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiWindowsSearchMaintenanceTaskService.cs",
@@ -3556,9 +3868,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiWorkloadForecastService.cs",
-      "length": 10182,
-      "ticks": 639311363621768200,
-      "sha256": "AB86F2FB7603F78D9B4B9D664E0CA74316472135B5721304147AB34A1ECD7DF8"
+      "length": 11156,
+      "ticks": 639313880865337348,
+      "sha256": "15E48F6C856921CE51AC5293FD296978CF37133BD8A6FE252FC23B391818B6AB"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AiWorkloadStabilizer.cs",
@@ -3586,21 +3898,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AppThemeService.cs",
-      "length": 2389,
-      "ticks": 639309443354189321,
-      "sha256": "473B177FC38E6596B8646F571E3962479C87E8C0C107B20F6D18E27DB4EEAFAE"
+      "length": 2024,
+      "ticks": 639316592543101719,
+      "sha256": "971A6D39C2E8AD85D73FCB9A7FC52F8E3090543CD1E1C4F68326D3A5A203E711"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "length": 28113,
-      "ticks": 639311006998217806,
-      "sha256": "DAB1E11493E5015F021807597FFD45315DFF459CA8CA1427169AD92F05C618D9"
+      "length": 27918,
+      "ticks": 639316592543122228,
+      "sha256": "72DEA0958A4B044A292EEF2E83AD036EFEB409B6666D3A0FCAF61844A4D5D781"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ArchiveSafetyService.cs",
-      "length": 11210,
-      "ticks": 639310912444758929,
-      "sha256": "C234CA968F49F53A4087A652007C79C43BFED503FE060056BCC4734F3668183B"
+      "length": 12125,
+      "ticks": 639315627373625530,
+      "sha256": "4BB537E98A70AEF4DF5DCC542D7584C7ED4C2F65FE45AB8560F609A2D33802E4"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AtomicApplySmokeService.cs",
@@ -3622,9 +3934,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AudioEnhancementsTweakService.cs",
-      "length": 26610,
-      "ticks": 639309455574632184,
-      "sha256": "0BF0CE5447EF04EAA36D26B3DE5DD313F3E37D47E83450519B3CE970CF41AA81"
+      "length": 27512,
+      "ticks": 639315771467193109,
+      "sha256": "7686A9A143557E3954E25F3F47EBBB47C1B95EFB10BF21887DF9A78136021B05"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\AudioEnhancementsTweakService.Part02.cs",
@@ -3640,9 +3952,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\BackgroundActivityService.cs",
-      "length": 24028,
-      "ticks": 639309756701152087,
-      "sha256": "68E6BFE4B44AFD86EC7FFB0306F3685104E5631C17F1C9BEDAE562E9FD6DEE8D"
+      "length": 23852,
+      "ticks": 639315312618224964,
+      "sha256": "7C714DCCBB949D489B87CAD25D509BF1E2C9BA24E9FD8114779E635D4114A32B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\BackgroundActivityService.Rules.cs",
@@ -3718,14 +4030,14 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CatalogService.cs",
-      "length": 39973,
-      "ticks": 639312262630376151,
-      "sha256": "FC02AC7255569BB165381F8188F509A43E3E18C9AEB413B3423049605818F6E0"
+      "length": 39538,
+      "ticks": 639316592543157428,
+      "sha256": "4CDCCCAD42F0D10FB2553EB9FBADBEEE347F0558D6EFDE73F541A1A2D405724C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CatalogService.Part02.cs",
       "length": 63332,
-      "ticks": 639312391481836712,
+      "ticks": 639313053456295126,
       "sha256": "5482F4DF6BF36098013880740BECC12E7A09AECEF7D72F007A45AB24381839C4"
     },
     {
@@ -3736,21 +4048,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ContextMenuService.cs",
-      "length": 25264,
-      "ticks": 639309435658515846,
-      "sha256": "FD5F8A28156ED6D6E167B548AF35CE9D2A145DEF119C135C3E3CCC745DE311A0"
+      "length": 25818,
+      "ticks": 639315788888858437,
+      "sha256": "D897EB0698A597DDB9F7D2E2C6C51CEF83D454BAD22B493D401995D7DEAA1DD0"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CpuTelemetrySelectionReducer.cs",
-      "length": 8265,
-      "ticks": 639311281251057851,
-      "sha256": "A3F5E36C3623336E05EAEFA1F3354313BCAE4DAAC0C8AF80E0DA83B7A54CBB4F"
+      "length": 8202,
+      "ticks": 639315312855623121,
+      "sha256": "38B67CC6F7698E17841DF6A3A8E49D2C1C745C8BF99020FB9B5CBE4EFE1F6BAC"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CpuTemperatureService.cs",
-      "length": 12643,
-      "ticks": 639311343822344541,
-      "sha256": "6ABDCF519DFD1FE351ACA04CD138216FEEB4B31E1EFC00DCB38785124A8E4C6B"
+      "length": 12472,
+      "ticks": 639316592543177655,
+      "sha256": "660CE05708211EBDC5378A9616B82719B7257FD78C45FF2AF38BE5B4D285C358"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CrashDumpService.cs",
@@ -3772,15 +4084,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CursorCommunityPackService.cs",
-      "length": 19344,
-      "ticks": 639303154601011681,
-      "sha256": "16957458D7772B19BC43D6609CF5451241EBF1B0738CEF33296EEB1556698E93"
+      "length": 19064,
+      "ticks": 639316594093778120,
+      "sha256": "62B45D71F715C85AD892A9D132B2D7828760E807C645593DEEB2703D829ECA2B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\CursorThemeService.cs",
-      "length": 15008,
-      "ticks": 639309778260753163,
-      "sha256": "5BF262886EACC5E4C34B091BD2BE67833F83EB262682A1F139B65DB1897C5C2A"
+      "length": 11374,
+      "ticks": 639316594093798444,
+      "sha256": "E58844712A18CDE8346198A3E62C2FA8D6E59741B366D2B81BBACE1077E5252A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DataRootCleanupService.cs",
@@ -3814,9 +4126,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DiagnosticsTelemetry.cs",
-      "length": 3400,
-      "ticks": 639283885559018521,
-      "sha256": "384779E040F923C49FCBC1E9644B227FD1703E8E969AB5ABDB538D21FC3596AD"
+      "length": 2945,
+      "ticks": 639316589565283829,
+      "sha256": "0D33C93506B0AB8C89A8E9188DEA4A891CA1A3CF40B2B4E5068237B7A7657103"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DirectXGlobalSettingsService.cs",
@@ -3838,15 +4150,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DnsBenchmarkService.cs",
-      "length": 27052,
-      "ticks": 639261319385994136,
-      "sha256": "74A23B3AFF8BD9514918F2BC8A8CA809D6A8D1FF19A8BE46454F0B49B1E17F13"
+      "length": 27466,
+      "ticks": 639316331928573671,
+      "sha256": "ED3187C254FA879CC9919248D35F6F9628929207E4903C8441F185AE8A3D9E7A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DnsProfileService.cs",
-      "length": 27574,
-      "ticks": 639309701048083974,
-      "sha256": "B9E57D33ADA258F4F8F330B50C06AFC4FFF6A5032AC937736B8B81724B82B418"
+      "length": 27456,
+      "ticks": 639316610159501589,
+      "sha256": "4ED34A57018194133A4C29D4FF7F03F61AA7FB2F74283F7E01521599A73C6D9C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DnsResolverCatalogService.cs",
@@ -3856,9 +4168,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DriverInventoryService.cs",
-      "length": 5307,
-      "ticks": 639310737320678640,
-      "sha256": "B95DA0109ABE300269ACC693E6495CA91E94841BA1E18D34316D52256D325A5A"
+      "length": 4887,
+      "ticks": 639316592543293885,
+      "sha256": "6950D6345720B810470487F81E54DE6A32C91BC90813B1F5E16A5B6498D09367"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\DriverReleaseCacheService.cs",
@@ -3916,21 +4228,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanPlatformHealthService.cs",
-      "length": 4157,
-      "ticks": 639312409158228822,
-      "sha256": "6535C264DD1E4DC14107DDB0DA44115232579681F5E2765F85140D8FE69DC798"
+      "length": 2846,
+      "ticks": 639316592543313959,
+      "sha256": "74DF73DFB4853DFCAF08AA92C742D0CF66F4D0463DB283758CFD8173FEBBF5B5"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanProfileService.Core.cs",
-      "length": 24425,
-      "ticks": 639302836610565297,
-      "sha256": "6671F6828C381C57ADE1DFE476C4B7F06585C19660B630AD67557F7F4E74ECA3"
+      "length": 24654,
+      "ticks": 639314116536795720,
+      "sha256": "340E4B1FDF5A516B6956A9E28ACDCCF62CE1C8364B2E7AB97F02FEE4B7812A63"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanProfileService.cs",
-      "length": 25366,
-      "ticks": 639309252103944477,
-      "sha256": "93FA9F0AF02672E5D05F8F62F403F4679214D73B3F5B89578C71FF87E24158F0"
+      "length": 25272,
+      "ticks": 639314116381006517,
+      "sha256": "01209AEC488208E094F19BB046D178AE8D434EA95AF501145232EA8E0A4A53B8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanProfileService.Tray.cs",
@@ -3940,9 +4252,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanProfileService.Watchdog.cs",
-      "length": 20987,
-      "ticks": 639302836610555286,
-      "sha256": "EB530DF63F18AB578E0F9A9BF80DFF6DDBDDAB32A5982F4FE385156792A2110D"
+      "length": 19096,
+      "ticks": 639316592543359051,
+      "sha256": "595BAD05DEA1C983C44A78CA0A9C12B95C009F2DC10A1F1320F274D382B2FBD2"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanRpmReadbackPolicy.cs",
@@ -3958,9 +4270,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanTrayIconService.cs",
-      "length": 18238,
-      "ticks": 639302836610534421,
-      "sha256": "DC2A744C9DA88FDFE86056B23719398BE6DB3F06EBFF78F825CAB92A8243803D"
+      "length": 18190,
+      "ticks": 639315307831501207,
+      "sha256": "9C4F4ABF4A2CCA70D8709DDF515967EBDDF2C129312C4539510060FDB44B1E77"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanTrayIconService.Part02.cs",
@@ -3976,9 +4288,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanTrayIconService.Popup.cs",
-      "length": 21373,
-      "ticks": 639302836610544495,
-      "sha256": "76BF0EC1445211437FD180C83712B3A7A7DC62B33554173344BFDABF51213151"
+      "length": 21309,
+      "ticks": 639315312594525389,
+      "sha256": "E28AFA4BA50E1C4149005796F77C3D818C28B9425925848A3806CF7B44EA3323"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FanTrayIconService.Popup.Part02.cs",
@@ -4000,9 +4312,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FaultInjectionService.cs",
-      "length": 2839,
-      "ticks": 639263851474856814,
-      "sha256": "FE77617AC46C77C6E10452131C08FBE305C45EB75FBE6C012C594083354A5FBC"
+      "length": 2785,
+      "ticks": 639315312598563914,
+      "sha256": "24CD1A21E8BF732ED6052EEE93A75573A1C6E0302580B278C1C89D78FD0FD8BF"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\FileSecurityService.cs",
@@ -4023,12 +4335,6 @@
       "sha256": "0B2DDB2FD86E00EA4EE55F07431EF49CC680249293CB41250FC8924E0AFE4C7A"
     },
     {
-      "path": "src\\SpankyhoOptimizer\\Services\\ForegroundCpuSelection.cs",
-      "length": 140,
-      "ticks": 639312251619813140,
-      "sha256": "9EA2E904E0C6ECF284963AA2AF6E7B07A763E4D67BB9D6F5DE7D8D9E80CBDDCB"
-    },
-    {
       "path": "src\\SpankyhoOptimizer\\Services\\ForegroundProcessProbe.cs",
       "length": 4357,
       "ticks": 639308824862198790,
@@ -4042,21 +4348,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GoogleDriveOAuthService.cs",
-      "length": 14670,
-      "ticks": 639294126506604564,
-      "sha256": "2131B790050937C3855A774886B89AC68B211DD7C1E2099EEF4399E9251D4C5E"
+      "length": 14298,
+      "ticks": 639316592543379200,
+      "sha256": "D5A2935044B7FB8BF8E646514A7FEC6B87AC8355A8960F903BA14C6105D4BFB7"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GpuDriverService.cs",
-      "length": 19232,
-      "ticks": 639311006761029983,
-      "sha256": "48E52D7E3323AFC4DD5C73242A8995BC773877007634D60B020C5AC68E6B4AA1"
+      "length": 18986,
+      "ticks": 639316822661761973,
+      "sha256": "FD16A585A14056B22BA7E085AE5719AE3F7C441B9213E27DEEB0CBE87C0B4454"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GpuDriverService.Part02.cs",
-      "length": 23343,
-      "ticks": 639310669203239871,
-      "sha256": "C51D2466D555842DB32B30CA4C150624FA4938B3AB3CD4EC53DA2B8BA5BA2578"
+      "length": 21364,
+      "ticks": 639316592543404247,
+      "sha256": "A0CEA5612BAEFEF69592D564FE936BD5DBC4E3B28800611F8439373CC3CDA01A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GpuNvapiUsageService.cs",
@@ -4510,9 +4816,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GTweakTaskCatalog.cs",
-      "length": 10216,
-      "ticks": 639263984680157478,
-      "sha256": "6F595ECCE6E3F0A3E6F964A47DAA1D61689272A0F51BD482BBC536F5A056F38A"
+      "length": 8990,
+      "ticks": 639315308435673563,
+      "sha256": "8012DFDF382F26F8A5E7AF8787C6AC73BBE3DA345754276BBF83AB7CF7BA09F8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\GTweakToolsetService.cs",
@@ -4522,9 +4828,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareChangeMonitorService.cs",
-      "length": 4626,
-      "ticks": 639308787581221216,
-      "sha256": "AE12277723176B37AF0BD19D33AAB839A4CF9629D0C44EE62BACCFC1D2235199"
+      "length": 4599,
+      "ticks": 639316610422715952,
+      "sha256": "B1452BAABA0D00CC103FF6B08876E96E31F11B3E95FFF9B3688670AD52E0F427"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareInvalidationDebounce.cs",
@@ -4540,9 +4846,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareTelemetryBridgeService.cs",
-      "length": 21003,
-      "ticks": 639302836610444238,
-      "sha256": "E7B0F6E07D5FA9F7EF6C03BB4EF3447DF999A1AA7EA085DDFBD73EC7B110F6FE"
+      "length": 21238,
+      "ticks": 639314823784174318,
+      "sha256": "1D4A5E021078C0BC91BFFB87A5A4BE5B9EDB24286187E93C2DAC0ED3EF85586D"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareTelemetryBridgeService.Publish.cs",
@@ -4552,9 +4858,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareTelemetryBridgeService.Snapshot.cs",
-      "length": 21470,
-      "ticks": 639311127372519166,
-      "sha256": "E6373B501FA1B9CB21EF5E4A6D0DE27EA2203B33438952A43502D8B4EE3CE0FF"
+      "length": 23602,
+      "ticks": 639314768190810194,
+      "sha256": "81D00CE8BA8BB4670E6FE598195CA8A34087125EF17B51F39E3263A90003397A"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareTelemetryLogPolicy.cs",
@@ -4564,9 +4870,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\HardwareTelemetrySnapshotReadCache.cs",
-      "length": 6165,
-      "ticks": 639279271282868934,
-      "sha256": "1C878CE700546B0FF3427B9C3F05CC206AFF595AF90F9F03618405F666CC1E51"
+      "length": 6449,
+      "ticks": 639314823558325097,
+      "sha256": "74891A772BF763EF891C495536B4FF1BF34562772C4903067E41A2C2F4900863"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ChrisTitusIntegrationService.cs",
@@ -4588,21 +4894,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\InputLatencyService.cs",
-      "length": 6916,
-      "ticks": 639309443354219873,
-      "sha256": "AD42142940BAA30A75D0F2037FD93FCF75FE2A062CA5391EEF1351494DC9A920"
+      "length": 1961,
+      "ticks": 639316589519371058,
+      "sha256": "B89B17198E2042D58D88B6C2800EA39CDDC1EEF8F16A94C0222C487F52A09CF0"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\InstalledAppService.cs",
-      "length": 42393,
-      "ticks": 639310737878871305,
-      "sha256": "42AA16B4DC6F10093CA0F6E53C291303620E5C92342A4B94BD9C97045039739A"
+      "length": 45278,
+      "ticks": 639316214748683021,
+      "sha256": "DCECA6174564F7809FA9D7FA985C44958928877B7906A7FA2930CB8DE6ABC7AB"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\InterruptLatencyService.cs",
-      "length": 15812,
-      "ticks": 639311637387107399,
-      "sha256": "3EDB3AF0286F67C26FBBD5962B86C44ADFA29030F590A36754C4D452D3A87CAD"
+      "length": 18135,
+      "ticks": 639316295993683458,
+      "sha256": "DC5B0D34A021405554AEC5112D632CCF94C0025F3C17AA7BC082CF5E8AB6F6C8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LanguageService.cs",
@@ -4612,9 +4918,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LatestOnlyAsyncWorkLane.cs",
-      "length": 4567,
-      "ticks": 639311607605312700,
-      "sha256": "E4A371BE2680B592D99372C7C475AFBF001AE38AC15B392136DB4C618BDAE9A2"
+      "length": 4861,
+      "ticks": 639314116480417680,
+      "sha256": "209BFAF989FD02E3D4D85658E91F388FB16091410C0AFFF1D69D313F93184E4B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LatestSnapshotBackgroundQueue.cs",
@@ -4624,9 +4930,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LauncherProcessMatcher.cs",
-      "length": 6251,
-      "ticks": 639311008366562836,
-      "sha256": "D7974F56BFCBB9D6B8613FD3A5C9DDA5A556CA3124D447F551D110C01E430C05"
+      "length": 4454,
+      "ticks": 639313065773795092,
+      "sha256": "05B4089996D43DCF3F3B9BC66788B6B547F764619BAB7AF3F2A57B9FB0C82B9F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LegacyMultimediaTuningService.cs",
@@ -4642,9 +4948,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LianLiSlInfinityService.cs",
-      "length": 26177,
-      "ticks": 639308816981662992,
-      "sha256": "0A64EF56D3486E220AA13CECC16D058D93548BDFDFA64FAF9759F56D2DD205FA"
+      "length": 23670,
+      "ticks": 639316592543587629,
+      "sha256": "EBA6689FEF0CB4376DBFA3352E6F5D483E2072E4BE35823ED7AE21D6B3E8F815"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LogService.cs",
@@ -4654,9 +4960,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\LogTailService.cs",
-      "length": 5483,
-      "ticks": 639302836610434151,
-      "sha256": "7FAADBDC432BF6185CAC6F685D292FA78C2EB0E6261F611DD02925B759FC624E"
+      "length": 6219,
+      "ticks": 639315666426405520,
+      "sha256": "CE16FEFC7E67503E9F20C221865A49850A3A1EDFC291FABEB6C4368C313484F0"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\MemoryPressureService.cs",
@@ -4690,9 +4996,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NativeCore.cs",
-      "length": 10262,
-      "ticks": 639308901636703016,
-      "sha256": "44ABA5F7A545BD0EAD5FE998A87AB66F6E19C212A8E4E121EA55D1C8500F80E8"
+      "length": 9914,
+      "ticks": 639316586324395282,
+      "sha256": "D3496DC881D03810BB8BDC412E884FAED75E095C5EFFD8BF0B3CECF881ADD017"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NativeNetworkBindingRepairService.cs",
@@ -4726,15 +5032,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NativeSystemProbeService.cs",
-      "length": 18905,
-      "ticks": 639309783367778318,
-      "sha256": "F0D8A805064B6C52A7828813E40E1DF6D263951BABCD3C0C93E87898B62533B3"
+      "length": 18536,
+      "ticks": 639316585752924117,
+      "sha256": "22DB0E7C65DA1B19A847D75405E1357A70AE1ACE46CA3C472DC872F7E775D257"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NativeSystemProbeService.Part02.cs",
-      "length": 17058,
-      "ticks": 639312408582438105,
-      "sha256": "FFF07437B593BEC3BD179406D310227081A92BEEBAB9D54BF69FA3E975C7C3CF"
+      "length": 17361,
+      "ticks": 639315613267695011,
+      "sha256": "EA95E1D064F040A6141236774CFED78D71C3B10216BD309CB3402BC9554A8520"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NativeTitleBarService.cs",
@@ -4744,9 +5050,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NetworkDiagnosticsService.cs",
-      "length": 17207,
-      "ticks": 639311627376740458,
-      "sha256": "CFC3CA2DD1D03B3513F2228470550A493DCB5856A7F1893619B5F23CB46B1A88"
+      "length": 17893,
+      "ticks": 639316302435734611,
+      "sha256": "8B380433405467234EC1C25EB9284BE21B5255B6E1BD7620E34E2A63A7FD29D1"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\NetworkLatencySummaryPolicy.cs",
@@ -4786,9 +5092,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\OperationJournalService.cs",
-      "length": 5242,
-      "ticks": 639263853027814626,
-      "sha256": "4FADA7105B4F205594736686EC454E5D65C396D2A6274276FF5F59866ACBB31A"
+      "length": 5720,
+      "ticks": 639315739922226079,
+      "sha256": "32AA51D0975D0B27F3553E126553A8F630AA315EA35F6618C541C53412BAB740"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\OptimizationAdvisorSmokeService.cs",
@@ -4822,9 +5128,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PdhNative.cs",
-      "length": 1493,
-      "ticks": 639303168975838332,
-      "sha256": "36195196A7F03CB1BC00BF63E5CF6DC636EF972A69CFF02C5ECFB88D3D408DE2"
+      "length": 1444,
+      "ticks": 639315312606541171,
+      "sha256": "6A2BF1606D974D2711CB7F052A9C873B09AD73F01A87A9CDF59442319841BCBE"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PerformanceBaselineService.cs",
@@ -4834,21 +5140,21 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PerformanceProcessAccumulator.cs",
-      "length": 2147,
-      "ticks": 639308034496040240,
-      "sha256": "FE0E03100AD3D455B0D3409CF21C4D18497196A62D4B929575D44723F60106CF"
+      "length": 1825,
+      "ticks": 639315312750314282,
+      "sha256": "DD567CE2C21FC5E08A6995006BA0B97DDBE01FD02B1EE3DAA672511DEA8F644B"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PerformanceProfilesService.cs",
-      "length": 58314,
-      "ticks": 639310782350089376,
-      "sha256": "B01AE896CB105887644D2BBD4BC05DBABCA001BF18BFD4BB8D2F417F643CF2CD"
+      "length": 65893,
+      "ticks": 639314080406966224,
+      "sha256": "83F2BC4EA80A11FDD93A678B13F29036A8DDCD1566CAF5D8380BD26E6F3C04A2"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PerformanceProfilesService.Part02.cs",
-      "length": 32361,
-      "ticks": 639310782234572514,
-      "sha256": "4ECFCA515D7E936137045CE3D396E76E2F94EBAC69913C165925D37BE6B47142"
+      "length": 30906,
+      "ticks": 639316592543692149,
+      "sha256": "2F5B79A0887534D138AB90DD6E060167BD761349F03CA0453464B768AA6231ED"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PerformanceTelemetryService.cs",
@@ -4876,9 +5182,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerPlanGuardService.cs",
-      "length": 20433,
-      "ticks": 639309338864094855,
-      "sha256": "8F14C181195034134D43D06C722C00EFBC832F5006899E571858248549418DA8"
+      "length": 20785,
+      "ticks": 639315312738619935,
+      "sha256": "1B13B2B33BCEFF7A8A45016B2A511975D1D5CED010DBEA5B705D463EEFEAE77E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerPlanGuardService.Part02.cs",
@@ -4888,27 +5194,27 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerPlanGuardService.Part03.cs",
-      "length": 21984,
-      "ticks": 639311089753255583,
-      "sha256": "309B294FD2818272F47F8712CAE0A0938B2537615C7DBD2F781986E249BDD0E2"
+      "length": 22988,
+      "ticks": 639314090847438278,
+      "sha256": "FC100C04C338D1A2AA73921DCF940A04F413F0F9D2EBEA65E9D92826817AC25F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerPlanStateService.cs",
-      "length": 20174,
-      "ticks": 639310545813997888,
-      "sha256": "E9EBF2585C9AFD82F65BAA95E444197461E938C5ED8DDB5C628E899DDED70E68"
+      "length": 20187,
+      "ticks": 639313806809714316,
+      "sha256": "1A520148BC798C5532B3E46B29F8FE45A693DA88533A373D46D9CF3415D5B422"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerShellCenterService.cs",
-      "length": 22400,
-      "ticks": 639312465810256357,
-      "sha256": "6BF7D4724C2CB0A0EB4C06A59EDFBBB69C0B0D145E9BA7CBD0759C55720B9903"
+      "length": 30610,
+      "ticks": 639316624903143630,
+      "sha256": "F21F4BCA9EBBB81D756B2F1BB321BDC70F58B530120AF37D0C3E8917405AFA69"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerShellCenterService.Part02.cs",
-      "length": 20783,
-      "ticks": 639312498274762255,
-      "sha256": "1E2DB4F11AF183DD34B8FA19C3E376C2A03697865FC36BA2FAF08EBA0CC85F20"
+      "length": 27379,
+      "ticks": 639316625380958453,
+      "sha256": "A04F3A3CDC83602DA725A92B407B07D84F40A3EFFDCBB9E26B95EE29B2BCB627"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerShellRunner.cs",
@@ -4918,9 +5224,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PowerShellSyntaxService.cs",
-      "length": 6259,
-      "ticks": 639308400825941351,
-      "sha256": "9236475A97AF5E2ECF62CC3114E974D0C652385B9270C10116D55A5CD900A786"
+      "length": 6320,
+      "ticks": 639315890675476721,
+      "sha256": "1D1890A38F3301F1D2CA2216CD4E1D42EB037C8CF15E00CB0F09BA3A9F42875F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\PrivilegedProcessRunner.cs",
@@ -4936,15 +5242,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ProcessRunner.cs",
-      "length": 24991,
-      "ticks": 639299222586298151,
-      "sha256": "5896F69E8AE19007A4C300B476449976E024F9C311BDC6A44F2D2EFB62C80710"
+      "length": 22810,
+      "ticks": 639316585752913944,
+      "sha256": "BA7BAB9347EAE49A9AC52BDF335B344928788E7423291C9C6AF84E9FD084DFD4"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ProcessSamplingHistory.cs",
-      "length": 5232,
-      "ticks": 639311734626948252,
-      "sha256": "EE6D0CF956885EC2E9BAB029DE3942ED3EC0D93ED947ECDF814C32A04A5EBFF7"
+      "length": 4869,
+      "ticks": 639315312759908898,
+      "sha256": "E83EF59CB0A525D2ACD8F1BDD8A42A5EAA5B95B7478640286627952A27D95F37"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RealtimeReconnectPolicy.cs",
@@ -5038,9 +5344,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RegistryBatchScope.cs",
-      "length": 9746,
-      "ticks": 639302836610417527,
-      "sha256": "B82921A9D5509EC1C4C44DA2EEF102F110CCEC5227D6300BDB23184F76871661"
+      "length": 8505,
+      "ticks": 639313067377747311,
+      "sha256": "16843AB15720C7D9B295D009DBDDCD7279964A9B63166AA1B0D5DC3EAA935B3C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RegistryRestoreFeedbackService.cs",
@@ -5062,9 +5368,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RuntimeHostNativeSessionPolicy.cs",
-      "length": 1473,
-      "ticks": 639305297029418360,
-      "sha256": "D036A644C1BF8B75079F8461435721513138FE2CA08C41D7DF00EB6C7F0A1DB1"
+      "length": 1398,
+      "ticks": 639316592543702317,
+      "sha256": "3FB92802A9795B01A031263140746E687983FB31D742B7537B6B8386223DD6B6"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RuntimeHostPathPolicy.cs",
@@ -5080,21 +5386,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RuntimeHostStartupPolicy.cs",
-      "length": 946,
-      "ticks": 639305296130141200,
-      "sha256": "B84BBE6BBC12913C7899DB2CAECAEDE3AE488FB66874FD61BE6C031DF9085C79"
+      "length": 1106,
+      "ticks": 639316163685765831,
+      "sha256": "D1AA9F44807B666CA9B0FF3D74C0BBF6B4A9A5ACDEF5A1A7731C4E2A7C7A84F3"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RuntimeVersionInfo.cs",
       "length": 1062,
       "ticks": 639283885559274703,
       "sha256": "A1A2B0F15F900E7F41BDC5CA172ADBFB2D9F1F77F4718042ED199A64E21EAF05"
-    },
-    {
-      "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.ActivityProcessRanking.cs",
-      "length": 1983,
-      "ticks": 639311398088408606,
-      "sha256": "6FDB4F5DB43F29D7B764A2F376B52747280965A1EE978AEC7C1852FF35AD4020"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.AdaptiveProcessSampleMetricWindow.cs",
@@ -5152,9 +5452,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.AiProcessCpuEvidence.cs",
-      "length": 31104,
-      "ticks": 639312317809735144,
-      "sha256": "2DE7F90A393AAFEE8EF013A02BA6DE38EE8D7D18242E65BB27741A40C464F145"
+      "length": 32534,
+      "ticks": 639314084645119245,
+      "sha256": "206F9ED032723E0CB7B102A3B674512820B3DAA99D6303B9BFF85B9783509B98"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.AiSchedulerEvidence.cs",
@@ -5188,9 +5488,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.Candidates.cs",
-      "length": 13941,
-      "ticks": 639309594259118738,
-      "sha256": "BF9D51BC2A95F8F2C543E270A9B73A9CE35BFAEDA482162FE9327EC6A2E291D2"
+      "length": 12001,
+      "ticks": 639315312871140509,
+      "sha256": "2A6DB1D179613F5D4734A3A0BF922681EB2264424CAC0E588C3749BD9AB5ABFF"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.CpuDenied.cs",
@@ -5206,9 +5506,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.cs",
-      "length": 362623,
-      "ticks": 639312498374927686,
-      "sha256": "A0BE3A890ACE43E6439E806E17EE7D8C696ECD4B021A7128766BEE5611B33C9B"
+      "length": 143541,
+      "ticks": 639316854304110211,
+      "sha256": "6DA056B98EBD9AF892D08E2855F732576B1185D730F89E40497DD86B9659A2A1"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.FanAiTickEvidence.cs",
@@ -5271,16 +5571,34 @@
       "sha256": "A0FD0FA6214E0E60BC2CC48D4EADE151284D37A8F10D20C156582599C137E64E"
     },
     {
+      "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.Probes.cs",
+      "length": 132244,
+      "ticks": 639316858354371953,
+      "sha256": "841F150F273A6BA9FA6B23A22325E59197594D91944C68DD083734C96435F176"
+    },
+    {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.Recommended.cs",
       "length": 4972,
       "ticks": 639308337192040452,
       "sha256": "DE26EB8CD9BF4F37D837968C00574F30D45367F530A2B3507892796FC8BA4005"
     },
     {
+      "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.Registry.cs",
+      "length": 66692,
+      "ticks": 639316858895489231,
+      "sha256": "F832E941FAB98ACD4007D84DD285E6207BD86E485EADA78851107B51805A490B"
+    },
+    {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.SelfOptimization.cs",
       "length": 9823,
       "ticks": 639308469347017572,
       "sha256": "2A14FF1D2D1B9A0ADEAB66E490512AAB8BD120245DEEDEC80ABB37ABFB3919EC"
+    },
+    {
+      "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.Signing.cs",
+      "length": 72373,
+      "ticks": 639316858354486228,
+      "sha256": "AA8403034971591C6D89D0077CD95162BC0EDC01378A05213B4F559100AA62C4"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\RustNativeCore.SmartRuntime.cs",
@@ -5308,9 +5626,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SafePresetProfileService.cs",
-      "length": 7889,
-      "ticks": 639283885559274703,
-      "sha256": "DE64FF378CA8AF69CE2B101F6515C59D8974CFEE04F27B8EE0F4717E928DAF6B"
+      "length": 7416,
+      "ticks": 639316592543702317,
+      "sha256": "5065E5DA7FB0478AAFE794C47536DD8AB41EA884C11DA6E45B23567205C760CE"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SafeTaskService.cs",
@@ -5320,15 +5638,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SafeTempCleanupService.cs",
-      "length": 9158,
-      "ticks": 639310930374408028,
-      "sha256": "AF96D3E174714B8028A77F3DD428A17FEA4AE6893A0CDCD9DF971767AA07DA38"
+      "length": 9586,
+      "ticks": 639316538156806798,
+      "sha256": "6FCD1E8B5318C744109C23F3D92751BFDB990B593695D2147362BA8A42B7CADC"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SectionFailureService.cs",
-      "length": 2463,
-      "ticks": 639251953004751994,
-      "sha256": "379BC679B4C3A29376A67E64E10290FCBE8ECF650525B80699F081D40F62649C"
+      "length": 2151,
+      "ticks": 639316592543717450,
+      "sha256": "259F350F0AEB07EE2F7DDC1F42E69B516BB6D391F50B39D5062C5B646D58224E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SelectedFixerChecksService.cs",
@@ -5368,21 +5686,15 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ShellHealthService.cs",
-      "length": 28618,
-      "ticks": 639298527732551693,
-      "sha256": "64BFB20BF3D191438F6AF5764DB92BF64B9DBE0F989A32900C6024F941C6B949"
-    },
-    {
-      "path": "src\\SpankyhoOptimizer\\Services\\ShellToolkitService.cs",
-      "length": 23080,
-      "ticks": 639309443354235835,
-      "sha256": "59F4A1461137F40DC77CF3EE0CF2473EA3967987C22DB585B15610CA1919D747"
+      "length": 26512,
+      "ticks": 639316288958384167,
+      "sha256": "7CE9093347E3CD471A0888CB084A90695EF96A4427210D7BD0F9D913B46B3B2F"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ShellViewportPaddingPolicy.cs",
-      "length": 627,
-      "ticks": 639277294248293298,
-      "sha256": "4857AB868A27C5DEDAF39AD46BB387C8CD6C422DAC21A55B0FC23E8FB4C1B192"
+      "length": 485,
+      "ticks": 639315312859082361,
+      "sha256": "7F4F56DF8FFFBE8D810345574519CC98891EA7DFD130BE3F9779B8E6E8673507"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ShortcutAppearanceService.cs",
@@ -5410,9 +5722,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\StartupAndSystemServices.cs",
-      "length": 21710,
-      "ticks": 639302770529567569,
-      "sha256": "33463D5939D4BB039D47F1365DF5CA171D0602C39473521123C30F31E2655F4E"
+      "length": 21445,
+      "ticks": 639315312622109205,
+      "sha256": "4CB953C05224488C1C573B50847A666BEED34E9248F8BB5AEB4CEBE43A325A7C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\StartupAndSystemServices.StartupManagerService.Part02.cs",
@@ -5428,9 +5740,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\StartupAndSystemServices.SystemServices.cs",
-      "length": 25265,
-      "ticks": 639311007264255356,
-      "sha256": "FD0C000D4F60984A845486F7FB3F38C997FC919B27669E6B29BE94A93DC7FE10"
+      "length": 25251,
+      "ticks": 639316217257403134,
+      "sha256": "A1A7A2F0A6DED6657563B8CCAADF5C5238ECFF0DA9AB57D4E1A6C928B665C7A2"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\StartupDiagnostics.cs",
@@ -5452,27 +5764,27 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\StorageOptimizationService.cs",
-      "length": 30518,
-      "ticks": 639310714833967175,
-      "sha256": "A13C64153D630D1367755B119D748404F1B2A51A919936888C2018F1E8737B5D"
+      "length": 30443,
+      "ticks": 639315307845824145,
+      "sha256": "C4FF0044EC097E0D8E371F1A04455FA21C990509B82E4B1A05E569F0ABF91C4C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SystemInfoService.cs",
-      "length": 21584,
-      "ticks": 639309783368013221,
-      "sha256": "FB54A9F7C13A129A05B1610B1E65425A52322CDCD44A24A22E6D526B2EFDFB1A"
+      "length": 20457,
+      "ticks": 639316585752918994,
+      "sha256": "BF175EBBF756491EC03D5B4C21EE1BE8D4E31A6374C8F7B10CBD14F92FFAD87C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SystemInsightService.cs",
-      "length": 29822,
-      "ticks": 639307194828881207,
-      "sha256": "E57A2E816B9D3084DAB5BC2E4288A25696224D4AB64A555B085FF9C4DBB31393"
+      "length": 29962,
+      "ticks": 639316610238700421,
+      "sha256": "71B1B53DD74E7C79C0E3D575B494C52F9A64A48DE466E83B5FC39AC253862FF1"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SystemRepairDiagnosticsService.cs",
-      "length": 39899,
-      "ticks": 639312408873383437,
-      "sha256": "3E5426E61722D774C01214DB86D877B044560BDE601BB57EAD25BFD504E669F0"
+      "length": 44983,
+      "ticks": 639315645562375097,
+      "sha256": "A83530159E94F1524FD086E09C8441710C5F6780C8038F05DC66F2C7C64D55D8"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\SystemStateSnapshotService.cs",
@@ -5494,9 +5806,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TaskSchedulerComService.cs",
-      "length": 16432,
-      "ticks": 639309322295516779,
-      "sha256": "276D2DEAEC45F3A99D5544715A84A33899343243A1401C6F592D5D60F2AD8040"
+      "length": 15728,
+      "ticks": 639316585752929243,
+      "sha256": "06D2747F16D93106662DE4C74108AF8C92E4242EBDAC41CFE4A8305DF14A6A28"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TaskSchedulerComService.Part02.cs",
@@ -5518,9 +5830,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TcpGlobalStateService.cs",
-      "length": 6707,
-      "ticks": 639262280193104506,
-      "sha256": "039E2FA42F81EC80E1CCA8A0D4B48384F3707519C6A4297ECF786EED9B832413"
+      "length": 8712,
+      "ticks": 639312540539868543,
+      "sha256": "6797FA0BE8F5AF9E1B9FCC11BEDC7CF338870F4DECEAAB239B98476E85FC1A7C"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ThemesCacheLifetimePolicy.cs",
@@ -5530,9 +5842,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TweakBatchHistoryService.cs",
-      "length": 18758,
-      "ticks": 639299222586428365,
-      "sha256": "6A7754F83CEE12F4EADA06EBAF5B92DC0A025EFC20527CB271382DD531AE7F4F"
+      "length": 18514,
+      "ticks": 639316592543742657,
+      "sha256": "9BFE24B03CABAB894AF8279B72A2B62B6BD912FB8E2789BD5D10846C93D9AFFE"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TweakCompatibilityService.cs",
@@ -5554,9 +5866,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TweakEngine.cs",
-      "length": 13278,
-      "ticks": 639310334455665329,
-      "sha256": "CEF923BE30215869269BCC59C469F37B798B4B6155B6D3FFCE9570213B66E27D"
+      "length": 12857,
+      "ticks": 639316592543762922,
+      "sha256": "E0A09E3FB7B5307F219168FD9266064DC4710EBD5BF9FF76A70C2EBA3A367445"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\TweakEngine.Part02.cs",
@@ -5638,9 +5950,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\UpstreamSourceUpdateService.cs",
-      "length": 25864,
-      "ticks": 639299222586463684,
-      "sha256": "D3EBE6BB925F725C9D23990F50EAD6B7DDDDC8E963BA64A917412BD72C72103C"
+      "length": 24330,
+      "ticks": 639316592543793804,
+      "sha256": "441B1298A9EDC24B2A0B8BCFD0505556D4E75AD30CE559A5CDDABED28AA942CA"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\UpstreamUpdatePolicy.cs",
@@ -5650,9 +5962,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\UsbHidInventoryService.cs",
-      "length": 7991,
-      "ticks": 639312212615041207,
-      "sha256": "6CD07DE5FB4BAF3B998EC10F65D9203AC9A525832B32FCCA6FB37DDD40A10085"
+      "length": 8116,
+      "ticks": 639314999181812585,
+      "sha256": "88F2A8E32F62BD5A6F05DBF5702BDCF03D815528CAE9948894FBE065A7C5B631"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\UsbPowerMutationService.cs",
@@ -5692,9 +6004,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsActions.cs",
-      "length": 17563,
-      "ticks": 639308582589906473,
-      "sha256": "65756FF205AC1820D713BD3C021EAA1B18C4C045E7E902567FFB84B0F5C9F0F3"
+      "length": 16406,
+      "ticks": 639316558144342037,
+      "sha256": "DB84090DB551AB47A657058FA9E80D6F6456026E915A12C11125C3CBA4813D57"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsActions.Part02.cs",
@@ -5704,9 +6016,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsBuildRevalidationService.cs",
-      "length": 2804,
-      "ticks": 639253870943737167,
-      "sha256": "B9E6945C12192529FDC3F80CADB632E9DD84BFC5D494A833977251F0E7985053"
+      "length": 2423,
+      "ticks": 639316592543793804,
+      "sha256": "03EB8B42541D375130368A84B620EC022E075B08AB064822685CB8819A6EA2A4"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsCapabilityService.cs",
@@ -5740,9 +6052,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsFeatureStateService.cs",
-      "length": 12473,
-      "ticks": 639310737814427218,
-      "sha256": "B5319FDFB622748D238C9C2022B93500777E5A734B358786EE843C6642F536AC"
+      "length": 12214,
+      "ticks": 639316520399557450,
+      "sha256": "99CE83B7FC1D5E67872183323E64DDAB03C8C70A49091C51484295BC5C9C60A5"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsModernizerService.cs",
@@ -5758,9 +6070,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsModernizerService.Part03.cs",
-      "length": 34511,
-      "ticks": 639312197126044425,
-      "sha256": "4305CC46236877E0DA975B06AD9C919DAB131D62879E7C5E2D3F4A17D0AC374F"
+      "length": 33843,
+      "ticks": 639315307851959176,
+      "sha256": "A05E8D05A0819E7A89FC3A564512EA22EB5050C84BDD6CCFD5ACE86B6AD4F4BF"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WindowsModernizerService.Types.cs",
@@ -5776,14 +6088,14 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WinhanceUiService.cs",
-      "length": 3498,
-      "ticks": 639299222586510084,
-      "sha256": "6C51DE2458E7356A2EAE36DD6FEAFE36C06A3C7A4D116469AA95F9413F2DE002"
+      "length": 2643,
+      "ticks": 639315744819128051,
+      "sha256": "6534330AF8C89231141429C50C1C59B77391B3CC3749A976969D4F0CEFBD1F84"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WinUtilServicePolicy.cs",
       "length": 7072,
-      "ticks": 639310913078359413,
+      "ticks": 639315337297354981,
       "sha256": "561E2419FBCAC595F2BB87B60FF0C63E1D9557C6D1472CF53A918E103BB20F8D"
     },
     {
@@ -5818,9 +6130,9 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WorkerMutationService.cs",
-      "length": 20619,
-      "ticks": 639312217011927742,
-      "sha256": "3BA38FC138985E87530F5D864D9DA2A598A85C1198A5F064B4AF944BD7B21124"
+      "length": 20651,
+      "ticks": 639315187198772401,
+      "sha256": "939EBAED449F22A086FEF9BA3375469D5DDF76BE9E541F4E10E1CAE82120131E"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WorkerPayloads.cs",
@@ -5842,27 +6154,27 @@
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\WriteAheadTransactionService.cs",
-      "length": 33120,
-      "ticks": 639309429664769629,
-      "sha256": "29B625B6F9CC306E9F39FB7F7B80BB3C8CD21C151FF5FA4A1916031450579240"
+      "length": 32810,
+      "ticks": 639316592543836873,
+      "sha256": "FF9E0C6D9EA73B934185C2FCD9E0B6B64DDE729FC71398150978F6567C087ACC"
     },
     {
       "path": "src\\SpankyhoOptimizer\\Services\\ZoicwareToolsService.cs",
-      "length": 15054,
-      "ticks": 639307113641913279,
-      "sha256": "FDF030984BD7482AD6F551E1D3F2E69BD1FB7D9FACBE094ED5D24A28F2B860C1"
+      "length": 14740,
+      "ticks": 639315312746576938,
+      "sha256": "30411CDB4A6F9B52D56A608883EFB26D5321289878D42353C4EA73042AA7C657"
     },
     {
       "path": "src\\SpankyhoOptimizer\\SpankyhoOptimizer.csproj",
-      "length": 8490,
-      "ticks": 639307971530668645,
-      "sha256": "4F87E8CF3363173EE6FD3BD4A921E08F374FB1FD1E97600EBD8D35ED4719C385"
+      "length": 8659,
+      "ticks": 639313929254350494,
+      "sha256": "83E4D24EF3040B810DAA6FFDFC3F5BCACF1D82D6CDE61A20CC7017D4CBA133D1"
     },
     {
       "path": "src\\SpankyhoOptimizer\\ViewModels\\ComponentRowViewModels.cs",
-      "length": 3456,
-      "ticks": 639250454496176409,
-      "sha256": "9E2B710E028A77D48E62248397AA26963449B22E2F8E48909F005E359B8487F4"
+      "length": 3222,
+      "ticks": 639316597003916187,
+      "sha256": "BD8140F3DFDFE529F437A7DF28C8B85BAAF86197176ECBB04807E73971372EDC"
     },
     {
       "path": "src\\SpankyhoOptimizer\\ViewModels\\DebloatRowViewModel.cs",
@@ -5957,7 +6269,7 @@
     {
       "path": "tools\\AiResourceBenchmark\\Program.cs",
       "length": 10690,
-      "ticks": 639275443661434767,
+      "ticks": 639313881668487707,
       "sha256": "1B7C119E062BE5B4742BCDC534825CC99BBE549B984DE2CC23BEE7572E68BB61"
     },
     {
@@ -6155,7 +6467,7 @@
     {
       "path": "tools\\CoreTests\\AiPowerDemandPolicyTests.cs",
       "length": 2614,
-      "ticks": 639283885559531897,
+      "ticks": 639313841243059706,
       "sha256": "5A990B7EE45DBC3DBFEFC9A423A2D15DFE6A2315B9AC9D10CBEAF43A0D937D07"
     },
     {
@@ -6202,9 +6514,9 @@
     },
     {
       "path": "tools\\CoreTests\\AiSmartWorkloadBaselineTests.cs",
-      "length": 7759,
-      "ticks": 639283885559552359,
-      "sha256": "6CAA32E7D71998A5B494537E6DA014F97E2D8B7A0FC1561D412901C1AB38C94D"
+      "length": 8229,
+      "ticks": 639313449751795525,
+      "sha256": "3438372A6F536154702C83406BBF49250C25D5049FDC9DB569B801946C7B89B2"
     },
     {
       "path": "tools\\CoreTests\\AiTweakRuntimeTests.cs",
@@ -6688,9 +7000,9 @@
     },
     {
       "path": "tools\\Spankyho.QualityTests\\SourceArchitectureTests.cs",
-      "length": 60624,
-      "ticks": 639308460356341346,
-      "sha256": "5A6C3E6A68125CEB81A8A20B9CC9CA6A0E27D64B5A82573AC2351419FBC6A9B3"
+      "length": 61473,
+      "ticks": 639316808898386258,
+      "sha256": "96353E610A4EBE7188D4F51B4090FB344DC3173F4E3E922354E7DF59D3101EA7"
     },
     {
       "path": "tools\\Spankyho.QualityTests\\Spankyho.QualityTests.csproj",
@@ -6814,9 +7126,9 @@
     },
     {
       "path": "tools\\verify-shell-profile-batch.ps1",
-      "length": 1664,
-      "ticks": 639307973112437208,
-      "sha256": "D1F97D2E9F3390D2A1831EF1FE943130673C44EDBD26C05153E599974D9AFCCD"
+      "length": 1915,
+      "ticks": 639316228453805568,
+      "sha256": "0EDF578EF0B95BF14AFC13AC1F5DDE88FD85BB09ED3EEA440F7AF7F8164AF1A3"
     },
     {
       "path": "tools\\verify-visual-brand.ps1",
@@ -6838,9 +7150,9 @@
     },
     {
       "path": "ui-complete-task.ps1",
-      "length": 734,
-      "ticks": 639266288346863984,
-      "sha256": "83E583628081AB0847C980DEB85901EB9358955CF15527B92C10B7808F3001B4"
+      "length": 726,
+      "ticks": 639316870454248307,
+      "sha256": "7712C407746CFEEDDA9F6B42ADDB46CDF618E5C8F05303174237346C7C1A45F7"
     },
     {
       "path": "ui-exit-and-status.ps1",
@@ -6862,9 +7174,9 @@
     },
     {
       "path": "ui-qa-and-release.ps1",
-      "length": 1941,
-      "ticks": 639266284678608717,
-      "sha256": "170E83C8F3653BF873D018A5A2CC60771810C0B7C444A2B774700E01555289F1"
+      "length": 1951,
+      "ticks": 639316870383375902,
+      "sha256": "B024CB931FF9DDEDC03C0CB15BF502A924570D24D45B0CBC03C982C90E3B272E"
     },
     {
       "path": "ui-redesign-validate.ps1",
@@ -6904,9 +7216,9 @@
     },
     {
       "path": "update-build-checkpoint.ps1",
-      "length": 4942,
-      "ticks": 639285895486961698,
-      "sha256": "3043D18039DF2E3B5AE06B2780AF1E36B21569A20906A774215200083400AEA8"
+      "length": 5530,
+      "ticks": 639316868465869811,
+      "sha256": "20ED7AD9810E269524E8F105880AAA13CD9C3835D2599940B0B6AAB1A840AD2B"
     },
     {
       "path": "update-notifications-lifetime-guard.ps1",
@@ -6916,9 +7228,9 @@
     },
     {
       "path": "update-project-state.ps1",
-      "length": 11097,
-      "ticks": 639312260243127749,
-      "sha256": "2D460EEF781288BEDAD7C43CD040C482F529EF37280A282715D5D1B80F3663BD"
+      "length": 11188,
+      "ticks": 639316870144722977,
+      "sha256": "C3341EC9372368F5E4AA61A90686A0B40A97A5F7503F02069D34C3D5E15AC298"
     },
     {
       "path": "validate-tooling.ps1",

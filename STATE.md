@@ -76,6 +76,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   členy jsou `internal`, veřejný povrch se nemění). `git diff --check` upozorňuje
   jen na CR na konci řádků v souborech, které jsou v repozitáři CRLF
   (`save-handoff.ps1`, `STATE.md`).
+- Po odstranění duplicit (1. 12. 2026): QualityTests znovu `43/43` a live gate
+  stále vrací `17.172.0` / `VERIFIED_CHECKPOINT_DESKTOP_HASH`, přestože
+  ověřovací běh přepsal `.ai-state/BUILD_CHECKPOINT.json` na `kind=build`,
+  `builtVersion=17.173.0`. Gate totiž čte oddělený
+  `.ai-state/LAST_RELEASE_CHECKPOINT.json`, takže novší Debug build nesmaže důkaz
+  o vydání.
 - `git diff --ignore-cr-at-eol --numstat` pro zdroj: `0 292` v
   `PowerShellCenterService.Part02.cs` a `0 1` v `PowerShellCenterService.cs`,
   tedy žádný připsaný řádek kromě dokumentů.
@@ -150,8 +156,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **17.173.0 dosud nevydáno.** Zdrojové commity: `49d47fa` (27 souborů: GPU kodeky,
   split `RustNativeCore`, konsolidace dokumentů), `fb1df43` (16 souborů: generátory
   přesunuty do `.ai-state`, odkazy v `AGENTS.md`), `0b3afe7` (důkaz o vydání v
-  release checkpointu) a `5409bea` (`AGENT_RULES.md`, `skills/release-build.md`;
-  lokálně i `.kilo/commands/stav.md`).
+  release checkpointu), `5409bea` (`AGENT_RULES.md`, `skills/release-build.md`;
+  lokálně i `.kilo/commands/stav.md`) a `2803e5d` (odstranění duplicit v
+  `STATE.md`).
 - **17.173.0 generátory dokumentů přesunuty do `.ai-state`:** konsolidace byla
   neúplná, protože skripty smazané soubory znovu vytvářejely.
   `update-build-checkpoint.ps1` (přímá součást release) psal kořenový
