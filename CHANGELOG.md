@@ -1,5 +1,44 @@
 # Changelog
 
+## 17.176.0
+
+- **Opraveno: ochrana nativního kódu byla mrtvá.** Všech 113 `catch_unwind`
+  guardů v crates se vztahuje na produkční cesty, ale release profil běžel s
+  `panic = "abort"`, který unwinding zakazuje – jakákoli panika uvnitř exportu
+  ukončila celý proces místo domluveného sentinelu `-1` a řízeného
+  přesunu na managed fallback. Dokládáno dvěma sondami se přesně tými flagy
+  jako reálný build (`-C panic=abort -C lto=thin -C opt-level=3
+  -C codegen-units=1 -C strip=symbols`): abort variant skončil na
+  `0xC0000409` (-1073740791), unwind variant vrátil hodnotu a exit 0.
+  Profil nyní obsahuje `panic = "unwind"`, crate 13.92.0 → 13.93.0,
+  DLL `D230ABE2…3A1B25` / 1 052 672 B → `2A20CCAB…CB389E2` / 1 317 376 B.
+  Žádná signatura exportu se nezměnila, proto ABI brány zůstávají.
+
+- **Změřena cena opravy, tučná varianta zamítnuta.** `unwind` přidává
+  264 704 B image (+25,1 %) a studený build 8,82 s → 35,39 s (teplý 27,55 s).
+  `lto = "fat"` by z toho vrátilo jen 19 968 B (-1,5 %) za 79,06 s. Přes
+  reálné exporty se žádný z profilů neprojevil v CPU ani ve špičkové
+  pracující množině (smoothness nejlépe 773 / 807 / 792 ms, adaptive
+  626 / 651 / 654 ms, peak WS 182,8 / 173,9 / 172,9 MiB – vše v mezích
+  šumu sondy), takže `lto` zůstává `"thin"`.
+
+- **Ušetřeny alokace ve výčtu SetupAPI.** V `enumerate_pnp_coverage`,
+  `read_pnp_health_counts` a `enumerate_disconnected_usb_hid` se 2 KiB
+  buffer na instanční cestu vytvořil pro každý node zvlášť. Nul-terminace
+  úspěšného `SetupDiGetDeviceInstanceIdW` dovoluje použít jediný buffer na
+  celý výčet,
+  takže `spanky_get_pnp_coverage_utf8` nyní alokuje 1 buffer místo 473
+  (204 present + 269 celkem nodeů na tomto stroji). Rychlost se v mezích
+  šumu nezměnila (5 çift proložených běhů, mediány 8,774 vs 8,741 ms,
+  rozptyl 8,36–9,62 ms) – hlášena je pouze úspora alokací.
+
+- **Změřeno, kde se CPU a RAM skutečně spotřebovává:** v klidu má
+  RuntimeHost `0,00 %` jednoho logického jádra / 3,34 MiB a
+  `~0 %` / 6,50 MiB, kdežto hlavní managed proces `7,61 %` (max 15,43)
+  / 225,67 MiB. Rust strana je tedy už na svém dně; další pátrání po
+  CPU a RAM patří do managed vrstvy a vyžaduje delší ustálení před
+  tvrzením o klidové hodnotě.
+
 ## 17.175.0
 
 - **Doplněno uvolnění vlastníka cached elementu.** Dosavadní čtyři větve

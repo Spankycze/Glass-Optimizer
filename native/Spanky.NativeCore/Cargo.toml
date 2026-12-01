@@ -1,6 +1,6 @@
 [package]
 name = "spanky-native-core"
-version = "13.92.0"
+version = "13.93.0"
 edition = "2021"
 
 [dependencies]
@@ -14,5 +14,7 @@ crate-type = ["cdylib"]
 [profile.release]
 lto = "thin"
 codegen-units = 1
-panic = "abort"
+# The exported primitives guard every call with catch_unwind and report -1 as the
+# sentinel; abort would turn any native panic into process death instead.
+panic = "unwind"
 strip = "symbols"

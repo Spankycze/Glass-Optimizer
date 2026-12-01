@@ -873,6 +873,9 @@ unsafe fn enumerate_pnp_coverage() -> String {
         return String::new();
     };
     let mut present_ids = HashSet::with_capacity(256);
+    // SetupAPI NUL-terminates a successful instance path, so one buffer serves
+    // every node instead of a fresh zeroed allocation per device.
+    let mut id = vec![0u16; 1024];
     let mut index = 0u32;
     loop {
         let mut data = SP_DEVINFO_DATA {
@@ -882,7 +885,6 @@ unsafe fn enumerate_pnp_coverage() -> String {
         if SetupDiEnumDeviceInfo(present_set, index, &mut data).is_err() {
             break;
         }
-        let mut id = vec![0u16; 1024];
         if SetupDiGetDeviceInstanceIdW(present_set, &data, Some(&mut id), None).is_ok() {
             let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
             present_ids.insert(String::from_utf16_lossy(&id[..end]));
@@ -904,7 +906,6 @@ unsafe fn enumerate_pnp_coverage() -> String {
         if SetupDiEnumDeviceInfo(all_set, all_index, &mut data).is_err() {
             break;
         }
-        let mut id = vec![0u16; 1024];
         if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut id), None).is_ok() {
             let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
             let instance = clean_field(String::from_utf16_lossy(&id[..end]));
@@ -935,6 +936,7 @@ unsafe fn read_pnp_health_counts() -> Option<(u32, u32, u32, u32, u32)> {
         SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES).ok()?;
     let present_ids = (|| {
         let mut ids = HashSet::with_capacity(256);
+        let mut id = vec![0u16; 1024];
         let mut index = 0u32;
         loop {
             let mut data = SP_DEVINFO_DATA {
@@ -946,7 +948,6 @@ unsafe fn read_pnp_health_counts() -> Option<(u32, u32, u32, u32, u32)> {
                 Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
                 Err(_) => return None,
             }
-            let mut id = vec![0u16; 1024];
             if SetupDiGetDeviceInstanceIdW(present_set, &data, Some(&mut id), None).is_err() {
                 return None;
             }
@@ -972,6 +973,7 @@ unsafe fn read_pnp_health_counts() -> Option<(u32, u32, u32, u32, u32)> {
         let mut disabled = 0u32;
         let mut absent = 0u32;
         let mut problems = 0u32;
+        let mut id = vec![0u16; 1024];
         let mut index = 0u32;
         loop {
             let mut data = SP_DEVINFO_DATA {
@@ -983,7 +985,6 @@ unsafe fn read_pnp_health_counts() -> Option<(u32, u32, u32, u32, u32)> {
                 Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
                 Err(_) => return None,
             }
-            let mut id = vec![0u16; 1024];
             if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut id), None).is_err() {
                 return None;
             }
@@ -1033,6 +1034,9 @@ unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
         return None;
     };
     let mut present_ids = HashSet::with_capacity(256);
+    // SetupAPI NUL-terminates a successful instance path, so one buffer serves
+    // every node instead of a fresh zeroed allocation per device.
+    let mut id = vec![0u16; 1024];
     let mut index = 0u32;
     loop {
         let mut data = SP_DEVINFO_DATA {
@@ -1042,7 +1046,6 @@ unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
         if SetupDiEnumDeviceInfo(present_set, index, &mut data).is_err() {
             break;
         }
-        let mut id = vec![0u16; 1024];
         if SetupDiGetDeviceInstanceIdW(present_set, &data, Some(&mut id), None).is_ok() {
             let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
             present_ids.insert(clean_field(String::from_utf16_lossy(&id[..end])));
@@ -1064,7 +1067,6 @@ unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
         if SetupDiEnumDeviceInfo(all_set, all_index, &mut data).is_err() {
             break;
         }
-        let mut id = vec![0u16; 1024];
         if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut id), None).is_ok() {
             let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
             let instance = clean_field(String::from_utf16_lossy(&id[..end]));

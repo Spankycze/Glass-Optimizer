@@ -245,6 +245,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.176.0 — rozpracované změny
 
+- **Dávka 135 (Rust, 2. 12. 2026):** release profil NativeCore běžel s
+  `panic = "abort"`, takže všech 113 `catch_unwind` guardů nemohlo nic zachytit a
+  panika v exportu zabila proces (`0xC0000409` změřeno sondou se stejnými flagy;
+  unwind varianta vrátila hodnotu a exit 0). Nový profil `panic = "unwind"`,
+  crate 13.93.0, DLL `2A20CCAB…CB389E2` / 1 317 376 B (+264 704 B, studený build
+  8,82 → 35,39 s). `lto = "fat"` zamítnuto: jen -19 968 B za 79,06 s a žádný
+  měřitelný rozdíl v CPU ani peak WS. Ověřeno `cargo test --release` 175/175,
+  CoreTests 116/116, QualityTests 43/43, žádné ABI se nemění. Součástí je 6×
+  vytažení 2 KiB SetupAPI bufferu ze smyčky (1 alokace místo 473 na volání
+  `spanky_get_pnp_coverage_utf8`); rychlost v mezích šumu, nehlášena jako zrychlení.
+  Klidový odběr: RuntimeHost 0,00 % / 3,34 MiB a ~0 % / 6,50 MiB proti managed
+  hlavnímu procesu 7,61 % / 225,67 MiB – další CPU/RAM práci řešit v managed vrstvě.
+
 - **Dávka 134 (`19a9755`, 2. 12. 2026, vydáno jako 17.175.0):** ochrana z davky 133 nezabránila všem
   odmítnutím – v navigation.log zůstaly dva záznamy `SUBHOST_ADD_REJECTED`
   (`TryAddToPanel`, 19:45:47 a 19:45:52) i po čtyřech uvolňovacích větvích.
