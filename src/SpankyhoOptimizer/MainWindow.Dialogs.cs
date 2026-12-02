@@ -78,9 +78,6 @@ public sealed partial class MainWindow : Window
         return b;
     }
 
-
-
-
     private void BuildMemoryActions()
     {
         BuildMemoryState();

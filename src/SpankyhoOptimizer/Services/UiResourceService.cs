@@ -62,7 +62,3 @@ internal static class UiResourceService
         }
     }
 }
-
-
-
-

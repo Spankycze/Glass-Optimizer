@@ -19,9 +19,6 @@ public sealed partial class MainWindow
         return BuildSectionSurface(string.IsNullOrWhiteSpace(_themeSection) ? "overview" : _themeSection, title, subtitle, content);
     }
 
-
-
-
     private void BuildStorageSnapshot(CancellationToken token)
     {
         _storageSnapshotBody = null;

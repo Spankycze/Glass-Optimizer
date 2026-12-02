@@ -366,8 +366,6 @@ public sealed partial class App : Application
                 return Task.CompletedTask;
             });
 
-
-
             // Passive RuntimeHost resource sampler was removed. This bundle
             // still verifies the functional services and their safe readbacks.
             LogService.Info("release-smoke", "RELEASE_SERVICE_SMOKE_BUNDLE_OK count=29");

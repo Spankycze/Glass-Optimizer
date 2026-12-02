@@ -274,8 +274,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-
-
     private void BuildTweakCards()
     {
         if (UseVirtualTweakRows())

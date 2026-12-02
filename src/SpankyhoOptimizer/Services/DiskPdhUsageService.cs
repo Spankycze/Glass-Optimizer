@@ -14,11 +14,6 @@ internal static class DiskPdhUsageService
     private static bool _initialized;
     private static readonly PdhRetryGate Retry = new();
 
-
-
-    
-    
-    
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [DllImport("pdh.dll")]
     private static extern uint PdhGetFormattedCounterValue(IntPtr counter, uint format, out uint type, out PdhNative.PdhFmtCounterValue value);

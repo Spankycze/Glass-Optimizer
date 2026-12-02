@@ -2477,8 +2477,6 @@ public static partial class RustNativeCore
         int prevSamples, byte prevWasRunning,
         long nextFirstTicks, long nextLastTicks, int nextSamples, byte nextWasRunning);
 
-
-
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_passive_ram_evaluate(
         byte baselinePresent, double baseline,

@@ -63,11 +63,6 @@ public sealed partial class App : Application
             return true;
         }
 
-
-
-
-
-
         if (HasArg(cli, "--section-smoke") && _window is MainWindow sectionMw)
         {
             await Task.Delay(500);

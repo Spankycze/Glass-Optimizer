@@ -431,8 +431,6 @@ public sealed partial class MainWindow
             throw new InvalidOperationException($"Power navigation tail regression: p95={pw.P95}ms max={pw.Max}ms.");
     }
 
-
-
     public async Task RunSingleSectionSoakAuditAsync(string section)
     {
         for (int warm = 0; warm < 5; warm++)

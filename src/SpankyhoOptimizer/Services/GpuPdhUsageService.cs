@@ -23,9 +23,6 @@ internal static class GpuPdhUsageService
         public PdhNative.PdhFmtCounterValue Value;
     }
 
-    
-    
-    
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
     private static extern uint PdhGetFormattedCounterArrayW(

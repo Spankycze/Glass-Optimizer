@@ -433,9 +433,6 @@ if (Convert.ToInt32(key.GetValue("Start", -1)) != desired)
         }.Concat(GTweakPortCatalog.AiTweaks()).ToList();
     }
 
-
-
-
     public static List<TweakDefinition> GetDefenderTweaks()
     {
         int num = 12;

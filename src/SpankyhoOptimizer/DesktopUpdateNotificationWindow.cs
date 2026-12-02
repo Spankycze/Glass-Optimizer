@@ -40,8 +40,6 @@ internal sealed class DesktopUpdateNotificationWindow : Window
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
-
-
     private readonly Func<IProgress<DesktopUpdateProgress>, CancellationToken, Task<DesktopUpdateCompletion>> _downloadAction;
     private readonly CancellationTokenSource _cts = new();
     private readonly TextBlock _status;

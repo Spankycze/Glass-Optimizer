@@ -406,6 +406,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.201.0 — rozpracované změny
+- **Dávka 162 – doúklid mezer po odmazdě mrtvého kódu (2. 12., bez vydání):
+  patnáct skořápek prázdných řádků (až devět za sebou), které zůstaly po
+  davkách 72 a 159, sloučeno na jednu mezeru ve 14 souborech. Diff je čistě
+  deleční **0 / 47 řádků** (shodně i s `--ignore-cr-at-eol`), EOL a BOM
+  každého souboru zachovány. Cílená kontrola
+  `devtools/auto-watch-check.ps1` vrátila `pass=True check=Tests ms=23 582
+  files=14`; CoreTests **116/116** a QualityTests **43/43** z TRX, exit 0.
+  Release profil obou crates už má `lto = "fat"`, `codegen-units = 1`,
+  `strip = "symbols"` a `panic = "unwind"` kvůli `catch_unwind` ⇒ osa
+  ladění nativního buildu není otevřená.
 - **Studený start rozložený před zásahem (2. 12., instalovaná `17.200.0`,
   elevovaný externí probe):** od `Start-Process` po viditelné okno **557 ms**;
   odvozeně z deníku patří 185 ms bootstrapu CLR, než se spustí

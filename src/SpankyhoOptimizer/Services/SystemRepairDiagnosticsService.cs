@@ -729,9 +729,6 @@ public static class SystemRepairDiagnosticsService
                 throw new InvalidOperationException("MMCSS se nepodařilo spustit: " + mmcss.Status);
         }, token).ConfigureAwait(false);
 
-
-
-
         // One approved source of truth for shared Windows-default registry
         // values. The guard journals BEFORE changes, verifies each readback
         // and respects disabled groups. Fixer does not bypass user consent.
