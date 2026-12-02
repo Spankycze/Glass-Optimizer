@@ -11,9 +11,14 @@ internal readonly record struct UiPageCacheBudgetEntry(string Section, DateTime 
 
 internal static class UiPageCacheBudgetPolicy
 {
-    // Evicting cached page trees returns no working set to the OS (a 135 s idle
-    // trim released 1,78 MiB while 83 handles died), so trimming below this
-    // ceiling only buys rebuild CPU. Real OS pressure still trims everything via
+    // Do not lower this ceiling to save RAM. Measured 2. 12. over 40 navigation
+    // cycles: 512 MiB (no eviction, working set plateaued at 405 MiB) grew
+    // private bytes 3.245 MiB/cycle; 256 MiB with eviction every navigation
+    // grew 3.388 MiB/cycle and peaked higher (451.79 vs 404.84 MiB working
+    // set). Releasing a page tree returns no resident memory to the OS (a 135 s
+    // idle trim released 1,78 MiB while 83 handles died) and the discarded tree
+    // is rebuilt on the next visit, so extra churn raises the commit high-water
+    // instead of capping it. Real OS pressure still trims everything via
     // MemoryPressureService.
     internal const long PressureWorkingSetBytes = 512L * 1024 * 1024;
     internal const int MaxHeavyPages = 5;

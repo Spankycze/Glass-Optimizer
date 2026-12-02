@@ -448,6 +448,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `privateDeltaMiB` (Přehled 34,32 / Personalizace 26,97 / AI System
   Runtime 17,93) je **slabý důkaz**: odložená práce sousední sekce
   dopadá do okna té následující.
+- **A/B rozpočtu živých XAML stromů (2. 12., Source `17.199.0`, vydáno nebylo):**
+  na demand „udělej to tak, aby se nezměnil vzhled" jsem stáhl strop
+  `UiPageCacheBudgetPolicy.PressureWorkingSetBytes` z 512 na 256 MiB, aby
+  se evikce off-screen stromů skutečně spouštěly (zásah je vizuálně
+  neutrální – mění jen okno znovupoužití mimo obrazovku). Stejný
+  elevated benčmark
+  40×20 sekcí nad `dotnet build -c Release --no-incremental`: sklon privátní
+  památky **3,245 → 3,388 MiB / cyklus** a špička WS **404,84 → 451,79 MiB**,
+  tedy hůř. Uvolněný strom nevrátí závazek (90s idle trim uvolnil 1,78 MiB
+  při 83 zemřelých handlech) a znovu se staví, takže extra churn zvedá
+  vodováhu místo aby ji omezila. Konstanta je vrácena na 512 MiB, v kódu
+  zůstal jen komentář s čísly ⇒ žádná brána, žádné testy, žádné ABI.
 - **Dvě hypotézy zavřeny bez zásahu:** `THEME_RENDER_SMOKE_OK ms=8 593`
   není pomalé přepínání motivů – `App.Cli.Ui.cs:122` měří celou gate a
   uvnitř je záměrná osmivteřinová lhůta `Task.Delay(ThemesPageCacheTtl)`
