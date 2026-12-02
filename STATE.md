@@ -4,15 +4,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (brána `RELEASE_OK total=247,14s`) po instalaci: Source
-  `17.203.0`, VerifiedRelease `17.202.0`, Installed `17.202.0.0` (EXE, Core
-  4 932 608 B i RuntimeHost), `ReleaseEvidenceStatus=
+- Live gate 2. 12. 2026 (brána `RELEASE_OK total=234,33s`) po instalaci: Source
+  `17.204.0`, VerifiedRelease `17.203.0`, Installed `17.203.0.0` (EXE, Core
+  i RuntimeHost), `ReleaseEvidenceStatus=
   VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop instalátor
-  `03B74AC56C4CBED174DD2ACF769B5AFD2B4A951D091D90F9CC8554626E61F9DD`
+  `C43FEA6C0A852073F134CFDF41FD4D7D26C547B2B9215897B4668B2659DB079F`
   (46 891 990 B), `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
-  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 165 (crash report nese
-  výjimku + retence 20 reportů) je tedy nasazená a ověřená i na instalované
-  binárce (`--crash-dump-smoke` exit 0, `crash-reports` 78 → 19 souborů).
+  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 166 (odebrané tři mrtvé
+  managed obaly, čistě deleční diff `0 57`) je nasazená a ověřená i na
+  instalované binárce (`--native-perf-smoke` exit 0,
+  `NATIVE_PERF_SMOKE_OK rust=True managedCount=203 rustCount=203`).
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -114,6 +115,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **17.203.0 vydán striktní bránou a nainstalován (dávka 166, 2. 12.):**
+  `RELEASE_OK total=234,33 s`, instalátor
+  `C43FEA6C0A852073…B2659DB079F` (46 891 990 B), HKLM `17.203.0`, EXE/Core/host
+  `17.203.0.0`, nativní DLL beze změny, `NATIVE_CACHE_HIT`. Tokenový sken
+  805 sledovaných `.cs` souborů nechal ve 486 obalech `RustNativeCore` přesně
+  tři bez volání (`SmartLearningDue`, `TryAiFanBiasCompute`,
+  `ReduceAdaptiveProcessLoadRaw`); odebrány i jejich `DllImport` deklarace,
+  diff `0 57`. Rust exporty žijí dál, protože dva z nich používá crate a
+  RuntimeHost.
 - **17.202.0 vydán striktní bránou a nainstalován (dávka 165, 2. 12.):**
   `RELEASE_OK total=247,14 s`, instalátor
   `03B74AC56C4CBED1…626E61F9DD` (46 891 990 B), HKLM `17.202.0`, EXE/Core/host
@@ -422,16 +432,38 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.203.0 — rozpracované změny
-- Dávka 166 odebírá tři mrtvé managed obaly `RustNativeCore`
-  (`SmartLearningDue`, `TryAiFanBiasCompute`, `ReduceAdaptiveProcessLoadRaw`)
-  i s jejich `DllImport` deklaracemi. Sken 805 souborů nepotvrdí žádné jiné;
-  diff je čistě deleční `0 57`, Rust se nemění, proto DLL bez přestavby.
-  Kompilaci ověřuje `devtools/auto-watch-check.ps1` (`pass=True ms=14052`).
-- Ostatní je vydáno: dávka 165 (crash report nese výjimku, ze které
-  vznikl, + retence 20 reportů) vyšla ve vydání `17.202.0`; dávka 164
+### 17.204.0 — rozpracované změny
+- Žádná nerozpracovaná změna: dávka 166 (tři mrtvé managed obaly
+  `RustNativeCore` + jejich `DllImport`, diff `0 57`) vyšla ve vydání
+  `17.203.0`; dávka 165 (crash report nese výjimku, ze které
+  vznikl, + retence 20 reportů) v `17.202.0`; dávka 164
   (fail-closed deník dávek, restart živé telemetrie) v `17.201.0`. Detail je v
   `CHANGELOG.md`.
+- **Připravený podklad pro dávku 167, zjištěno na bráně `17.203.0` (17
+  analyzátorových varování):** `RustNativeCore.cs:559`
+  `spanky_get_net_adapter_cim_utf8` nemá `CharSet`, tedy marshaluje ANSI,
+  ačkoliv Rust čte `*const u16` přes `read_bounded_utf16`
+  (`lib.rs:5435`) ⇒ špatné dekódování a čtení mimo meze ANSI bufferu. Dále
+  pět `Task.Delay` bez tokenů (`App.Lifecycle.cs:261`,
+  `OperationCoordinator.cs:82`, `MainWindow.UpdateNotifications.cs:273`,
+  `MainWindow.GlassContinuationSmoke.cs:222`,
+  `StartupAndSystemServices.SystemServices.cs:416`) nechává běžet časovač,
+  `RustNativeCore.Journal.cs:191` hází ručně `NullReferenceException`,
+  třikrát `ArgumentOutOfRangeException` dostává `paramName`, který metoda
+  nemá (`Journal.cs:192`, `RustNativeCore.cs:1118`,
+  `RustNativeCore.ForegroundResponse.cs:93`), `RustNativeCore.Probes.cs:2678`
+  zahazuje návratový kód `spanky_wmi_events_stop` a
+  `RustNativeCore.SmartRuntime.cs:219` má řetězec místo `nameof`.
+  Záměrně vynecháno: `TaskSchedulerComService.Part02.cs:113/153/203`
+  (`COMException` nese skutečný HResult a dva místa ho zachycují) a
+  `DebloatService.cs:206` (token je deadline `CancellationTokenSource`,
+  přeposlání by z TimeoutException udělalo OperationCanceledException v
+  cestě Debloateru, kterou zakázané živé testování nesmí ověřit).
+- Managed mrtvá základna je vyčerpaná: po dávce 166 tokenový sken nenajde
+  0 nepoužitých `private static` metod a 0 nepoužitých `private` konstant
+  v celém `src`. Nativní základna má stále 0 exportů bez vazby kromě
+  `spanky_reduce_adaptive_process_load_binary`, jehož odstraněním by
+  osaměly `reduce()` a její testy v `adaptive_process_load.rs`.
 - Uzavřeno čtením a měřením, ke změně kódu nevedlo: audit obnovy
   „`RestoreOriginallyMissingValue` maže cizí hodnotu" je zakotvený kontrakt
   (smoke případ 19 a 20), zpřísnění by vzalo vratnost šesti výrobním volajícím

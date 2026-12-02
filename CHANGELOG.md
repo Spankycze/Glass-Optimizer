@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.204.0
+
+- **Záznam předání (2. 12. 2026, 22:45):** `17.203.0` (dávka 166) prošlo plnou
+  striktní bránou – `RELEASE_OK total=234,33s`,
+  `NATIVE_CACHE_HIT` (dávka odebírá pouze managed kód),
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB` (46 891 990 B),
+  `RELEASE_MANIFEST_OK`, `RELEASE_MANIFEST_FIXTURE_GATE_OK`,
+  `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`. V bráně QualityTests **43/43**
+  a řízená podmnožina CoreTests **24/24** (`Úspěšné! - Neúspěšné: 0`).
+- **Instalace ověřena třemi nezávislými skutečnostmi:** nezávislé
+  `Get-FileHash` shodné s hashem brány
+  `C43FEA6C0A852073F134CFDF41FD4D7D26C547B2B9215897B4668B2659DB079F`,
+  elevovaný `--silent-install` s `EXIT=0`, read-back HKLM `17.203.0`,
+  EXE/Core/RuntimeHost `17.203.0.0` a `Spanky.NativeCore.dll`
+  1 296 896 B `DB6755A7D3D363CE…` beze změny. Na instalované binárce
+  `--native-perf-smoke` vrací `NATIVE_PERF_SMOKE_OK rust=True
+  managedCount=203 rustCount=203`, tedy nativní cesta přes upravené soubory
+  facade funguje.
+- **Další dávka má podklad, nic není rozpracováno:** rozpis 17
+  analyzátorových varování (nejvýznamnější chybějící `CharSet` u
+  `spanky_get_net_adapter_cim_utf8`, kde Rust očekává UTF‑16) je v
+  `STATE.md` v sekci `WORK_PROGRESS`.
+
 ## 17.203.0
 
 - **Dávka 166 — mrtvé nativní obaly (2. 12. 2026):** mechanický tokenový sken
