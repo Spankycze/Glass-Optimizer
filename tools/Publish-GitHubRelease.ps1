@@ -25,6 +25,39 @@ foreach ($path in @($InstallerPath, $ChangelogPath, $ReadmePath)) {
         throw "RELEASE_FILE_NOT_FOUND: $path"
     }
 }
+
+function Invoke-GhProbe {
+    # Gh writes "not found" to stderr, and a native stderr record aborts under Stop.
+    param([string[]]$Arguments)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'SilentlyContinue'
+    try {
+        $output = (& gh @Arguments 2>&1 | Out-String)
+        [pscustomobject]@{ Output = $output.Trim(); ExitCode = $LASTEXITCODE }
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+}
+function New-ReleaseNotesFile {
+    # GitHub cuts a release body at 125 000 characters, so publish only the newest
+    # changelog block; the complete CHANGELOG.md stays available as a release asset.
+    param([string]$ChangelogPath, [string]$Tag)
+    $lines = [IO.File]::ReadAllLines($ChangelogPath)
+    $start = -1
+    $stop = $lines.Count
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if (-not $lines[$i].StartsWith('## ')) { continue }
+        if ($start -lt 0) { $start = $i } else { $stop = $i; break }
+    }
+    $body = if ($start -lt 0) { "Glass Optimizer $Tag" }
+    else { ($lines[$start..($stop - 1)] -join [Environment]::NewLine) }
+    if ($body.Length -gt 120000) { $body = $body.Substring(0, 120000) }
+    $path = Join-Path ([IO.Path]::GetTempPath()) "spanky-release-notes-$Tag.md"
+    [IO.File]::WriteAllText($path, $body, [Text.UTF8Encoding]::new($false))
+    return $path
+}
+
 if ([IO.Path]::GetFileName($InstallerPath) -cne 'Glass_Optimizer_Setup_Compact.exe') {
     throw 'RELEASE_INSTALLER_NAME_INVALID'
 }
@@ -35,36 +68,39 @@ if ([IO.Path]::GetFileName($ReadmePath) -cne 'README.md') {
     throw 'RELEASE_README_NAME_INVALID'
 }
 
-$releaseJson = (& gh release view $Tag --repo $Repository --json assets 2>&1)
-if ($LASTEXITCODE -ne 0) {
+$releaseJson = (Invoke-GhProbe -Arguments @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets'))
+if ($releaseJson.ExitCode -ne 0) {
     # Create a release only when its Git tag exists; don't turn transient API/auth failures into release mutations.
-    & gh api "repos/$Repository/git/ref/tags/$Tag" --silent
-    if ($LASTEXITCODE -ne 0) {
+    $tagProbe = Invoke-GhProbe -Arguments @('api', "repos/$Repository/git/ref/tags/$Tag", '--silent')
+    if ($tagProbe.ExitCode -ne 0) {
         throw "RELEASE_LOOKUP_FAILED_OR_TAG_MISSING: $Tag"
     }
     $title = "Glass Optimizer $($Tag.TrimStart('v', 'V'))"
-    & gh release create $Tag --repo $Repository --title $title --notes-file $ChangelogPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "RELEASE_CREATE_FAILED: $Tag"
+    $notesPath = New-ReleaseNotesFile -ChangelogPath $ChangelogPath -Tag $Tag
+    $created = Invoke-GhProbe -Arguments @('release', 'create', $Tag, '--repo', $Repository,
+        '--title', $title, '--notes-file', $notesPath)
+    if ($created.ExitCode -ne 0) {
+        throw "RELEASE_CREATE_FAILED: $Tag :: $($created.Output)"
     }
-    $releaseJson = (& gh release view $Tag --repo $Repository --json assets 2>&1)
-    if ($LASTEXITCODE -ne 0) {
+    $releaseJson = (Invoke-GhProbe -Arguments @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets'))
+    if ($releaseJson.ExitCode -ne 0) {
         throw "RELEASE_NOT_FOUND: $Tag"
     }
 }
-$release = $releaseJson | ConvertFrom-Json
+$release = $releaseJson.Output | ConvertFrom-Json
 # Upload replacements first. A failed transfer must not destroy the working release assets.
-& gh release upload $Tag $InstallerPath $ChangelogPath $ReadmePath --repo $Repository --clobber
-if ($LASTEXITCODE -ne 0) {
-    throw 'RELEASE_ASSET_UPLOAD_FAILED'
+$uploadedProbe = Invoke-GhProbe -Arguments @('release', 'upload', $Tag, $InstallerPath,
+    $ChangelogPath, $ReadmePath, '--repo', $Repository, '--clobber')
+if ($uploadedProbe.ExitCode -ne 0) {
+    throw "RELEASE_ASSET_UPLOAD_FAILED :: $($uploadedProbe.Output)"
 }
 
 $expected = @('Glass_Optimizer_Setup_Compact.exe', 'CHANGELOG.md', 'README.md')
-$verifyJson = (& gh release view $Tag --repo $Repository --json assets 2>&1)
-if ($LASTEXITCODE -ne 0) {
-    throw 'RELEASE_VERIFY_FAILED'
+$verifyJson = Invoke-GhProbe -Arguments @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets')
+if ($verifyJson.ExitCode -ne 0) {
+    throw "RELEASE_VERIFY_FAILED :: $($verifyJson.Output)"
 }
-$uploaded = $verifyJson | ConvertFrom-Json
+$uploaded = $verifyJson.Output | ConvertFrom-Json
 $uploadedNames = @($uploaded.assets | ForEach-Object name)
 foreach ($name in $expected) {
     if ($name -notin $uploadedNames) {
@@ -79,11 +115,11 @@ if ($PruneUnexpectedAssets) {
         }
     }
 }
-$verifyJson = (& gh release view $Tag --repo $Repository --json assets 2>&1)
-if ($LASTEXITCODE -ne 0) {
-    throw 'RELEASE_VERIFY_FAILED'
+$verifyJson = Invoke-GhProbe -Arguments @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets')
+if ($verifyJson.ExitCode -ne 0) {
+    throw "RELEASE_VERIFY_FAILED :: $($verifyJson.Output)"
 }
-$actual = @((($verifyJson | ConvertFrom-Json).assets | ForEach-Object name) | Sort-Object)
+$actual = @((($verifyJson.Output | ConvertFrom-Json).assets | ForEach-Object name) | Sort-Object)
 $missing = @($expected | Where-Object { $_ -notin $actual })
 if ($missing.Count -gt 0) {
     throw "RELEASE_REQUIRED_ASSET_MISSING: $($missing -join ', ')"

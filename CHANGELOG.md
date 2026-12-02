@@ -27,10 +27,20 @@
   `GPU_DETECTION_SMOKE_OK coldMs=65 warmMs=3 gpu=NVIDIA GeForce RTX 3060 Ti
   version=621.47 pnpGenerationChanged=true staleDiskRejected=true` ⇒ reálné
   jméno adaptéru doopravdy prochází fixovaným `byte` flagem až do nativního
-  reduceru. `--idle-cpu-smoke` dal `full10sMs=953,1 samplingOnly10sMs=31,2
-  paused10sMs=15,6 staticPagePaused10sMs=0,0 uiCostMs=328,1 slowCostMs=593,8`
-  (první běh po instalaci, proto i `coldGpuInitMs`); 0× `[ERR]` a 0× `[WARN]`
-  v posledních 260 řádcích `optimizer.log`, procesy appky po měření uzavřeny.
+  reduceru. `--idle-cpu-smoke` třikrát za sebou: `full10sMs=953,1` (ihned po
+  instalaci), `812,5`, `781,2` ze 10 000 ms; étalon z `17.198.0` byl `671,9`.
+  Rozptyl téže sestavy je 172 ms a klesající řada odpovídá zahřívání po
+  instalaci ⇒ nárůst se nehlásí jako regrese, kontrola přijde po delším chodu
+  stroje. 0× `[ERR]` a 0× `[WARN]` v posledních 260 řádcích `optimizer.log`,
+  procesy appky i hosté po měření uzavřeni.
+- **Oprava vydavače (3. 12. 2026):** `tools/Publish-GitHubRelease.ps1` uměl jen
+  doplnit assety už existujícího release. `gh release view` píše „release not
+  found“ na stderr a pod `$ErrorActionPreference = Stop` z toho vznikla
+  `NativeCommandError` dřív, než skript ověřil tag. Druhý důvod: GitHub střílí
+  text release na 125 000 znacích a `CHANGELOG.md` jich má mnohem víc, proto
+  skript posílá pouze nejnovější blok a celou historii ponechává jako asset.
+  Selhání `create` i `upload` teď tiskne i text od `gh`. Ověřeno reálným
+  vydáním `v17.205.0` (tři assety, text 2 472 znaků).
 - **Podklad pro zveřejnění:** lokální sken bez odesílání kódu (safe-anything,
   offline) nad `src`, `tools`, `native`, `devtools` a `Installer` – 1 188
   souborů, **0 nálezů**; kontrola vzorů pro tokeny a soukromé klíče přes
