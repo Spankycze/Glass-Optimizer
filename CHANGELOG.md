@@ -2,6 +2,18 @@
 
 ## 17.190.0
 
+- **Dávka 150 – mrtvé bitmapy přehledu pryč (−917 474 B v balíčku):**
+  `Assets/HeroTargetExact.png` a šestice `Assets/Overview*Visual.png` měly
+  jediný odkaz v celém repozitáři – `Content` položku v
+  `SpankyhoOptimizer.csproj`. Živá cesta přehledu čte `Assets/Hardware/…`
+  přes `MainWindow.BlackUi.cs:231`, řetězec `Visual.png` se v kódu nevyskytuje
+  a žádné skládání cesty k těmto sedmi souborům neexistuje; `git log -S` ukazuje,
+  že na nic takového odkazoval kód naposledy v `ef1bf21`. Nešlo o duplicitní
+  bitmapy – `md5sum` se
+  `Hardware/*.png` liší – šlo o pozůstatek po redesignu přehledu. Ponechán
+  `WinUtilServicePolicy.NOTICE.txt`, to je licence, ne asset. Build 0 chyb,
+  CoreTests **116/116**, QualityTests **43/43**, `Assets/Hardware` v outputu
+  beze změny.
 - **Záznam předání (2. 12. 2026, 12:02):** `17.189.0` prošlo plnou striktní
   bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=197,46s`,
   `RELEASE_END_TO_END elapsed=238,71s`, `NATIVE_CACHE_HIT`,

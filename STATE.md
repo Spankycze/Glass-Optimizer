@@ -367,6 +367,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.190.0 — rozpracované změny
 
+- **Dávka 150 – sedm mrtvých PNG (−917 474 B):** `HeroTargetExact.png` a
+  `Overview{Cpu,Gpu,Ram,Nvme,System,Uptime}Visual.png` přežily jen jako
+  `Content` v csproj; kód je od `ef1bf21` na nic nenavazuje, živý přehled
+  čte `Assets/Hardware/*.png` (`MainWindow.BlackUi.cs:231`). Build 0 chyb,
+  **116/116**, **43/43**.
+  **Past auditu dat:** referenční grep podle jména souboru dává falešné
+  nálezy u všeho, co se načítá enumerací nebo skládanou cestou –
+  `Assets/Tools/CursorsCommunity/Packs/**/*.ani` je 37 MB ve zdroji a 40 MB v
+  balíčku a nemá jedinou literální referenci, protože
+  `CursorCommunityPackService` projíždí adresáře. Tyto packy **živé jsou** a
+  mazat se nesmí; u každého kandidáta nejdřív najdi, jak se cesta skládá.
+
 - **Dávka 149 – mrtvé přímé reference porostu pryč (−3 312 952 B):** z
   `SpankyhoOptimizer.Core.csproj` odebrány `Azure.Core`, `Google.Protobuf`,
   `System.ClientModel`, `System.Memory.Data`, `Microsoft.Bcl.AsyncInterfaces`,

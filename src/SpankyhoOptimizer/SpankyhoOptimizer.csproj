@@ -82,13 +82,6 @@
     <Content Include="Assets\TrayWarning.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\TrayError.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AppLogo.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\HeroTargetExact.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewCpuVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewGpuVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewRamVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewNvmeVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewSystemVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\OverviewUptimeVisual.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\SidebarIcons\*.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Hardware\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\Wallpapers\*.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
