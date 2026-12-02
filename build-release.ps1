@@ -1063,8 +1063,24 @@ if(-not $SkipRuntimeTest){
   $testRoot=Join-Path $gateTemp ('SpankyhoOptimizer-ReleaseGate-'+[guid]::NewGuid().ToString('N'))
   New-Item $testRoot -ItemType Directory -Force | Out-Null
   $currentBundleRoot=Join-Path $testRoot 'current-installer-bundle'
+  # The fixture guard validates against the child installer's own
+  # Path.GetTempPath() (which prefers TMP over TEMP) plus the configured Dev
+  # Drive temp root. Print the inherited values so a rejection names its
+  # cause instead of only its exit code.
+  $gateDiag=(@{
+    gateTemp=$gateTemp; procTemp=$env:TEMP; procTmp=$env:TMP
+    getPathTemp=[System.IO.Path]::GetTempPath()
+    devDrive=[Environment]::GetEnvironmentVariable('SPANKY_DEV_DRIVE','User')
+    bundle=$currentBundleRoot
+  }.GetEnumerator() | Sort-Object Name | ForEach-Object { $_.Name+'='+$_.Value }) -join ' '
+  Write-Host ('INSTALLER_TEST_ROOT '+$gateDiag)
   $currentBundle=Start-Process -FilePath $final -ArgumentList @('--test-release-bundle',('"'+$currentBundleRoot+'"')) -Wait -PassThru
-  if($currentBundle.ExitCode -ne 0){throw "Current installer release bundle failed: $($currentBundle.ExitCode)"}
+  if($currentBundle.ExitCode -ne 0){
+    $children=@(Get-ChildItem $currentBundleRoot -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+    throw ('Current installer release bundle failed: '+$currentBundle.ExitCode+
+      ' fixtureChildren='+($children -join ',')+
+      ' rootCreated='+[bool](Test-Path -LiteralPath $currentBundleRoot))
+  }
   $test=Join-Path $currentBundleRoot 'extract'
   Write-Host 'INSTALLER_EXTRACTION_OK (covered by installer test bundle)'
   Write-Host 'INSTALLER_TRANSACTIONAL_INSTALL_OK (covered by installer test bundle)'
