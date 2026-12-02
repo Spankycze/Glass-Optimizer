@@ -407,6 +407,27 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.199.0 — rozpracované změny
 
+- **Deníkový audit 2. 12. (74 souborů, jen čtení) nechal nulu živých chyb po
+  instalaci `17.198.0`; pět nejčastějších „živých" `[ERR]` je uzavřeno:**
+  `Overview data failed` (2 169×, dnes 180×) má vždy `IOException:
+  fixture stale failure` / `fixture hardware failure` ⇒ injektovaný
+  smoke v `MainWindow.OverviewDashboard.Smoke.cs:244`.
+  `Saved feature preferences unavailable` (1 663×) a `Saved exclusions
+  unavailable` (1 310×) pocházejí z `RunFeatureProfileFailClosedSmoke` /
+  `RunFailClosedPresetSmoke`, které záměrně kladou do
+  `%TEMP%\spanky-feature-load-<guid>\` a `%TEMP%\spanky-safe-preset-<guid>\`
+  pět rozbitých payloadů a drží exkluzivní handle; poměr tříd výjimek
+  sedí přesně na počet běhů smoky (38 běhů dnes). `Unobserved task
+  exception` nese `(synthetic)`. `RUNTIME_READY_INVALID_ISOLATED_MARKER_PATH`
+  je negativní scénář `tools/Test-OptimizerRuntimeReadyIsolation.ps1`.
+  ⇒ Žádný z nich nemá opravnou dávku; příště třídit podle
+  „fixture"/„synthetic"/`Temp\spanky-`, ne podle počtu výskytů.
+- **Footprint Rust hosta na `17.198.0` (`devtools/Measure-OptimizerFootprint.ps1`,
+  30×1 s, idle):** `0,00 %` a `0,46 %` jádra (max 3,08 %), pracovní sada
+  **3,30** a **6,30 MiB** ⇒ shoda se záznamem z 1. 12. (0,0/0,51 %,
+  3,34/6,42–6,54 MiB); `ai-system-runtime-health.json` hlásí jen záměrné
+  fail-closed `LastError` z `ai_system.rs:162` (PnP/Bluetooth/Search
+  automatizace jsou nahoře na nástrojové cestě), žádný `journal_error`.
 - **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
   `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
   (velikosti, 240/240 navigací, klidová WS) v `## Živý stav`.
