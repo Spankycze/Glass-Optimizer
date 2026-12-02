@@ -315,8 +315,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
   17.8.0 changelog) existují lokálně (`5f0ef09` se stejnými kódními hunky,
   hlavičky `## 17.8.0`/`## 17.9.0` v `CHANGELOG.md`), proto sloučení strategií
-  `-s ours` zachovalo lokální strom beze změny (`git diff 6353623 HEAD` =
-  0 řádků, tudíž žádná nová kompilace ani brána). Vytlačeno normálním
+  `-s ours` zachovalo lokální strom beze změny (sloučenina `808ad58` má
+  strom bitevně totožný s `6353623`, tudíž žádná nová kompilace ani brána).
+  Vytlačeno normálním
   fast-forwardem `5854c4b..808ad58`, po push `git rev-list --left-right
   --count HEAD...origin` = `0 0`. Původní `WsExNoActivate`/DPI styly toastu
   lokálně záměrně odstranil `9d57d8c`; nevracet. `origin/main` je sirotčí
