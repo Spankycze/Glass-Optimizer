@@ -1,5 +1,31 @@
 # Changelog
 
+## 17.201.0
+
+- **Záznam předání (2. 12. 2026, 20:08):** `17.200.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=260,33s`,
+  `RELEASE_PERF_HISTORY_OK version=17.200.0 totalMs=260 326 records=12`,
+  `NATIVE_CACHE_HIT` (NativeCore se pro tuto dávku neměnila),
+  `RUNTIME_HOST_BUILD_OK 71,68s size=1907,5KB version=17.200.0
+  sha256=7122FADF52AC35E36443AEAC57F4B76DC85AAB3268180695B448D6C837CC2C51`,
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.200.0`, `RELEASE_FRESH_BINARY_GUARD_OK`,
+  `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
+  `COMPACT_INSTALLER_SHA256 24263C81FC557E22410BB443CBF02F96B041C65EE636C350C474F2F66F14DE5E`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,71MB selfContainedBuilt=false`
+  (marker udává MiB pod štítkem „MB"; skutečně `46 883 798 B`, tedy
+  **stejná velikost jako `17.199.0`**),
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true testOnly=true`,
+  `RUNTIME_READY_OK 764ms`, `RELEASE_FULL_SMOKE_OK`. V bráně CoreTests 24/24 a
+  QualityTests 43/43; **116/116** nad týž zdrojem změřeno před bránou.
+  Vydání nese dávku 159b (životní cesta Debloateru se ptá na rozsah odebrání).
+- **Instalace (stojící autorizace):** SHA instalátoru ověřena proti záznamu
+  brány, `--silent-install` přes běžnou UAC, exit 0. Read-back:
+  `SpankyhoOptimizer.exe` `17.200.0.0` / 274 944 B,
+  `SpankyhoOptimizer.Core.dll` `17.200.0.0` / 4 931 072 B / `963F0EE715FE4AE8…`,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.200.0.0` / 1 953 280 B s hashem
+  `7122FADF…2C51` **shodným s-hashem brány**, HKLM `DisplayVersion 17.200.0`,
+  `Spanky.NativeCore.dll` **1 296 896 B** / `DB6755A7D3D363CE…` beze změny.
+
 ## 17.200.0
 
 - **Dávka 159b – rozsah odebrání je v Debloateru živý**
