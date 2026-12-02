@@ -12,8 +12,12 @@
 - Nový `MemoryPressureService.TryTrimBackgroundWorkingSet` volá
   `K32EmptyWorkingSet(GetCurrentProcess())` a visí na konci
   `RunIdleCacheTrimOnce` – žádné nové časovače, žádné ABI, žádná UI
-  diagnostika. Troje nezávislé dveře: operační systém musí hlásit okno na
-  pozadí (`IsIconic || GetForegroundWindow() != hwnd`), working set musí
+  diagnostika. Každý nový `DllImport` musí nést
+  `DefaultDllImportSearchPaths(System32)`, jinak brána padne na
+  `NATIVE_DLL_GUARD missing System32 restriction`
+  (`native-dll-system32-guard.ps1:33-35`). Troje nezávislé dveře: operační
+  systém musí hlásit okno na pozadí
+  (`IsIconic || GetForegroundWindow() != hwnd`), working set musí
   přesáhnout 256 MiB a mezi zásahy platí pětiminutový odstup. Vlastní
   podlaha je nižší než `IsElevated()` (420 MiB), protože naměřené plateau
   po navigaci je ~314 MiB a pod tou by tlaková brána zásah nikdy nepustila.

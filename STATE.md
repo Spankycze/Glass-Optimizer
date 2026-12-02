@@ -350,6 +350,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   prvních dvou kliků. Ověřeno CoreTests **116/116**, QualityTests **43/43**,
   `FULL_SMOKE_OK` s `NAVIGATION_FAILURE_GUARD count=0` a
   `IDLE_CACHE_TRIM_SMOKE_OK`; žádné ABI, `Spanky.NativeCore.dll` beze změny.
+  První běh brány spadl na `NATIVE_DLL_GUARD missing System32 restriction`:
+  čtyři nová `DllImport` musela dostat
+  `DefaultDllImportSearchPaths(System32)`. Po doplnění hlásí guard
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=203 files=31` a oba cílené systémy
+  jsou znovu **116/116** (265 ms) a **43/43** (3 s).
   Uživatel výslovně zvolil tento zásah navzdory řádku
   „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md`, který tím
   zastaral a čeká na jeho schválenou opravu.
