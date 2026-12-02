@@ -4,28 +4,36 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 15:24 po instalaci: Source `17.195.0`, VerifiedRelease
-  `17.194.0`, Installed `17.194.0.0`,
+- Live gate 2. 12. 2026 15:31 po instalaci: Source `17.196.0`, VerifiedRelease
+  `17.195.0`, Installed `17.195.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 154
-  (prořezání nedosažitelné legacy upstream cache), předchozí
-  `17.193.0`/`17.192.0`/`17.191.0` nesou dávky 153, 152 a 151.
-- Instalátor `17.194.0` má SHA256
-  `1A620E2A0D30BF652F4362BB63EDD281E172F83B437CA27B7F67C38080ED8697`
-  (44,73 MB, stejné jako `17.193.0`; `17.191.0` 45,37, `17.190.0` 45,95,
-  `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za sedm dávek **−3,20 MB**;
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 155
+  (prořezání nedosažitelných staging kopií runtime hosta), předchozí
+  `17.194.0`/`17.193.0`/`17.192.0` nesou dávky 154, 153 a 152.
+- Instalátor `17.195.0` má SHA256
+  `86E014AA57FD5BB1851BA4C4F0E0B6EC64D6D3C44050A7BEDDCAAFF6EECE459F`
+  (44,73 MB, shodná velikost i s `17.194.0`/`17.193.0`; `17.191.0` 45,37,
+  `17.190.0` 45,95, `17.188.0` 47,93 MB ⇒ za osm dávek **−3,20 MB**;
   `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`). Markery:
-  `RELEASE_OK total=173,77s`, `RELEASE_END_TO_END elapsed=211,80s`,
-  `RELEASE_PERF_HISTORY_OK version=17.194.0 totalMs=173 766 records=12`,
+  `RELEASE_OK total=173,22s`, `RELEASE_END_TO_END elapsed=209,13s`,
+  `RELEASE_PERF_HISTORY_OK version=17.195.0 totalMs=173 224 records=12`,
   `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`, `NATIVE_CACHE_HIT`,
-  `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`,
-  `CRITICAL_LEAK_RELEASE_SMOKE_OK`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
+  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.194.0.0`, HKLM
-  `DisplayVersion 17.194.0`, **73 DLL**, **0 souborů `.winmd`**,
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.195.0.0`, HKLM
+  `DisplayVersion 17.195.0`, **73 DLL**, **0 souborů `.winmd`**,
   `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…` beze změny a
-  149 394 697 B celkem.
+  149 399 971 B celkem.
+- **Úklid staging kopií hosta potvrzen na živém stroji (dávka 155):** start
+  instalované `17.195.0` vypsal
+  `STAGE_CLEANUP runtimeHostStagesPruned=32 runtimeHostStagesBytes=1458534088
+  runtimeHostStagesKept=0 current=17.195.0 elapsedMs=298` a
+  `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost` je od té doby **prázdný**
+  (0 adresářů / 0 souborů) – uvolněno **1,36 GB** za 298 ms mimo první
+  kreslení. `runtimeHostStagesKept=0` odpovídá realitě: aktuální verze se
+  nestageuje, host se spouští z instalačního adresáře.
 - **RAM v pozadí poprvé reálně klesla (dávka 153):** na instalované
   `17.193.0` se po minimalizaci v klidu spustí
   `WORKING_SET_BACKGROUND_TRIM beforeMiB=218,5 afterMiB=0,2 freedMiB=218,3`
@@ -380,62 +388,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.195.0 — rozpracované změny
+### 17.196.0 — rozpracované změny
 
-- **Dávka 155 – prořezání nedosažitelných staging kopií runtime hosta,
-  1,36 GB (`Services/DataRootCleanupService.cs`,
-  `Services/RuntimeHostStagePath.cs`, `Services/FanProfileService.cs`,
-  `App.cs`):** `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost` má **32 adresářů
-  / 1 695 souborů / 1 458 534 088 B** starých self-contained kopií hosta
-  (15.4.x, září–říjen 2026). Nic je nevytváří a
-  `FanProfileService.ResolveRuntimeHostPath()` hledá jen verzi běžícího
-  assembly (`17.195.0` tam vůbec není), takže se žádná nedá spustit.
-  `PruneRuntimeHostStages(root, currentVersion)` maží pouze cizí verze,
-  přeskočí reparse point i zamčený (běžící) host a kořen nesmaže. Autorita pro
-  verzi je nově `RuntimeHostStagePath.CurrentVersion`, sdílená úklidem i
-  spouštěčem, aby se nemohly rozjíždět. Úklid běží odloženě ve stejné
-  post-ready údržbě. Smoke exit 0 s markerem
-  `stagedRuntimeHostsPruned=true currentStagePreserved=true`;
-  CoreTests **116/116**, QualityTests **43/43**, DLL beze změny.
-
-- **Dávka 154 je vydaná, nainstalovaná a na živém stroji ověřená.**
-  `17.194.0` po instalaci: legacy kořen
-  `C:\ProgramData\SpankyhoOptimizer\UpstreamSources` měl
-  164 souborů / 32 418 850 B / 113 adresářů, po reálném startu nainstalované
-  appky (25 s, poté uzavřeno) zůstal **bitevně totožný** – úklid se tedy
-  platí opravdu jen jednou a druhý průchod nemá co mazat.
-
-- **Formátování zdroje (`App.cs:451`):** předchozí edit sloučil otevírací
-  složenou závorku `AcquireSingleInstanceWithHandoffAsync()` do jednoho řádku;
-  opraveno až po vydání `17.194.0`, aby certifikovaný hash odpovídal
-  nainstalovanému zdroji. Chování se nemění.
-
-- **Dávka 154 – prořezání nedosažitelné legacy upstream cache, 60,85 MB pryč
-  (`Services/DataRootCleanupService.cs`, `App.cs`):** klon zdrojů se přesunul z
-  `ProgramData\SpankyhoOptimizer\UpstreamSources` do
-  `%LOCALAPPDATA%\SpankyhoOptimizer\UpstreamSources` a každé čtení zkouší nejprve
-  současný kořen; legacy sahá jen tehdy, když v něm daná relativní cesta chybí
-  (`UpstreamSourceUpdateService.cs:143`, `:464`). Kopie, které už současný kořen
-  má, tudíž nemohou nikdy být přečteny. `PruneUnreachableUpstreamCache()` maží
-  **právě** tyto soubory a potom nejnižší prázdné adresáře – nikdy rekurzivně,
-  nikdy soubor bez dvojníka, reparse point přeskočí. **Živě na reálném stroji:**
-  2 502 souborů / 96 228 074 B → 164 souborů / 32 418 850 B, uvolněno
-  **63 809 224 B** (60,85 MB), smazáno 2 338 souborů a 577 adresářů,
-  164 dosud dosažitelných souborů (revizní kopie `previous\`) zachováno,
-  `elapsedMs=705` mimo první kreslení, protože úklid běží odloženě v
-  `RunPostReadyStartupMaintenanceAsync`. Současný kořen zůstal nedotčen
-  (6 439 souborů / 184,6 MB). `--data-root-cleanup-safety-smoke` vrátil exit 0 s
-  novými tvrzeními `unreachableDupesPruned=true reachableLegacyFilesPreserved=1`
-  a s kontrolou idempotence (druhý průchod už nic nesmaže). CoreTests
-  **116/116**, QualityTests **43/43**, DLL beze změny.
-- **Dávka 154 – ověření klidového chování `17.193.0` (90 vzorků po 5 s,
-  minimalizováno):** útlum nastartoval 45 s po minimalizaci
-  (`213,4 → 38,8 MiB`, pokles 174,6 MB), pak se pracovní sada ustálila na
-  **80,5 MiB** (průměr posledních 15 vzorků) a privátní rezerva zůstala
-  148–151 MiB beze změny. V pozadí běželo **12,3 ms CPU na sekundu**
-  (≈1,2 % jednoho jádra), maximum 46,8 ms/s; za 445 s kleslo 59 → 40 vláken a
-  1 527 → 1 457 handlů. Jde o práci AI enginu, kterou uživatel výslovně chce –
-  žádný další strop v pozadí se proto nezavádí.
+- **Dávky 154 a 155 jsou vydané, nainstalované a na živém stroji ověřené**
+  (`17.194.0`, `17.195.0`). Obsah změn je v `CHANGELOG.md`, provozní důkaz
+  (uvolněných 60,85 MB a 1,36 GB, počty souborů, časy) v `## Živý stav`.
+- **Další kandidáti inventury datových kořenů (zatím neověřeni):**
+  `%LOCALAPPDATA%\SpankyhoOptimizer\Installer` (45 souborů / 51 879 242 B,
+  adresář `12.2.2` z 8. 9. 2026) – v kódu na něj není jediný odkaz;
+  `C:\ProgramData\SpankyhoOptimizer\release-bridge` (50 238 422 B, kopi
+  instalátoru `17.188.0`) je záměrný most pro offline aktualizaci, který čte
+  `AppUpdateService.LocalBridgeRoot`, a proto se bez pokynu nemaže.
 
 - **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB, vydáno a nainstalováno jako `17.193.0`
   (`Services/MemoryPressureService.cs`):** nainstalovaná `17.192.0` drží v

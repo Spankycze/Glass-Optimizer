@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.196.0
+
+- **Záznam předání (2. 12. 2026, 15:31):** `17.195.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=173,22s`, `RELEASE_END_TO_END elapsed=209,13s`,
+  `RELEASE_PERF_HISTORY_OK version=17.195.0 totalMs=173 224 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `COMPACT_INSTALLER_SHA256
+  86E014AA57FD5BB1851BA4C4F0E0B6EC64D6D3C44050A7BEDDCAAFF6EECE459F`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
+  `RELEASE_FULL_SMOKE_OK`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`.
+  Vydání nese dávku 155 (prořezání nedosažitelných staging kopií hosta).
+- **Instalace (stojící autorizace):** SHA ověřeno proti záznamu brány,
+  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`. Read-back:
+  `SpankyhoOptimizer.exe` i `SpankyhoOptimizer.RuntimeHost.exe` `17.195.0.0`,
+  HKLM `DisplayVersion 17.195.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…` beze změny, 811 souborů / 149 399 971 B, 73 DLL, 0 `.winmd`.
+- **Živý důkaz úklidu (dávka 155):** start instalované appky vypsal
+  `STAGE_CLEANUP runtimeHostStagesPruned=32
+  runtimeHostStagesBytes=1458534088 runtimeHostStagesKept=0
+  current=17.195.0 elapsedMs=298`; `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost`
+  je od té doby prázdný (0 adresářů / 0 souborů) – uvolněno **1,36 GB** za
+  298 ms, mimo první kreslení.
+
 ## 17.195.0
 
 - **Dávka 155 – prořezání nedosažitelných staging kopií runtime hosta
