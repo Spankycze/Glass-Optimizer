@@ -310,9 +310,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
   všechny `17.188.0`, takže další brána může běžet hned.
-- **Nedokončeno na remote:** `origin/publish/17.2.0-production` je od
-  12. 11. 2026 a rozešlo se s lokální větví (6 cizích, 470 lokálních
-  commitů). Bez pokynu se netlačí ani nerekonciluje.
+- **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
+  `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
+  historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
+  17.8.0 changelog) existují lokálně (`5f0ef09` se stejnými kódními hunky,
+  hlavičky `## 17.8.0`/`## 17.9.0` v `CHANGELOG.md`), proto sloučení strategií
+  `-s ours` zachovalo lokální strom beze změny (`git diff 6353623 HEAD` =
+  0 řádků, tudíž žádná nová kompilace ani brána). Vytlačeno normálním
+  fast-forwardem `5854c4b..808ad58`, po push `git rev-list --left-right
+  --count HEAD...origin` = `0 0`. Původní `WsExNoActivate`/DPI styly toastu
+  lokálně záměrně odstranil `9d57d8c`; nevracet. `origin/main` je sirotčí
+  publikační větev (README + snímky, žádný společný předek) a
+  `origin/release/16.340.0` (63 MB hlasový model) s
+  `origin/release/17.10.0` jsou historické větve – neslučují se do vývojové
+  linie.
 - Uživatel 1. 12. 2026 zrušil zákaz spouštět instalovaný Optimizer: živé UI se
   měří existujícími nástroji (`--release-ui-smoke`,
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`) a aplikace se po
