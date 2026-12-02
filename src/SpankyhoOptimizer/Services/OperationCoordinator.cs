@@ -79,7 +79,9 @@ public static class OperationCoordinator
                 Interlocked.Increment(ref waitingWorkRuns);
                 return Task.FromResult(2);
             }, TimeSpan.FromMilliseconds(120));
-            var finished = await Task.WhenAny(second, Task.Delay(450)).ConfigureAwait(false);
+            using var deadline = new System.Threading.CancellationTokenSource();
+            var finished = await Task.WhenAny(second, Task.Delay(450, deadline.Token)).ConfigureAwait(false);
+            deadline.Cancel();
             if (!ReferenceEquals(finished, second))
                 throw new InvalidOperationException("Queued operation ignored its 120ms deadline.");
             bool timedOut = false;

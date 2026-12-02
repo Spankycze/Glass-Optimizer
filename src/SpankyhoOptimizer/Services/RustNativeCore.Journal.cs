@@ -185,11 +185,13 @@ public static partial class RustNativeCore
             throw new InvalidOperationException("NativeCore runtime policy unavailable; ownership preserved.");
     }
 
+    // The helper sees only the native verdict, never the argument behind it, so
+    // it must not name a parameter its callers own.
     private static int RuntimePolicyResult(int result) => result switch
     {
         >= 0 => result,
-        -2 => throw new NullReferenceException("The owned recovery journal has no item kind."),
-        -3 => throw new ArgumentOutOfRangeException("now", "The task deadline exceeds DateTime.MaxValue."),
+        -2 => throw new InvalidOperationException("The owned recovery journal has no item kind."),
+        -3 => throw new InvalidOperationException("The task deadline exceeds DateTime.MaxValue."),
         _ => throw new InvalidOperationException("NativeCore rejected runtime evidence; ownership preserved.")
     };
 

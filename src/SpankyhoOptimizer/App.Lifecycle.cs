@@ -258,7 +258,11 @@ public sealed partial class App : Application
             watcher.Renamed += onRename;
 
             await File.WriteAllTextAsync(requestPath, "handoff-smoke").ConfigureAwait(false);
-            Task completed = await Task.WhenAny(signal.Task, Task.Delay(1500)).ConfigureAwait(false);
+            // The losing timer is cancelled instead of running out its window, so
+            // the race does not keep a timer allocated for the rest of the smoke.
+            using var deadline = new System.Threading.CancellationTokenSource();
+            Task completed = await Task.WhenAny(signal.Task, Task.Delay(1500, deadline.Token)).ConfigureAwait(false);
+            deadline.Cancel();
             if (!ReferenceEquals(completed, signal.Task) || !signal.Task.IsCompletedSuccessfully)
                 throw new InvalidOperationException("Handoff watcher did not observe the request file.");
             string request = await File.ReadAllTextAsync(requestPath).ConfigureAwait(false);

@@ -439,26 +439,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   vznikl, + retence 20 reportů) v `17.202.0`; dávka 164
   (fail-closed deník dávek, restart živé telemetrie) v `17.201.0`. Detail je v
   `CHANGELOG.md`.
-- **Připravený podklad pro dávku 167, zjištěno na bráně `17.203.0` (17
-  analyzátorových varování):** `RustNativeCore.cs:559`
-  `spanky_get_net_adapter_cim_utf8` nemá `CharSet`, tedy marshaluje ANSI,
-  ačkoliv Rust čte `*const u16` přes `read_bounded_utf16`
-  (`lib.rs:5435`) ⇒ špatné dekódování a čtení mimo meze ANSI bufferu. Dále
-  pět `Task.Delay` bez tokenů (`App.Lifecycle.cs:261`,
-  `OperationCoordinator.cs:82`, `MainWindow.UpdateNotifications.cs:273`,
-  `MainWindow.GlassContinuationSmoke.cs:222`,
-  `StartupAndSystemServices.SystemServices.cs:416`) nechává běžet časovač,
-  `RustNativeCore.Journal.cs:191` hází ručně `NullReferenceException`,
-  třikrát `ArgumentOutOfRangeException` dostává `paramName`, který metoda
-  nemá (`Journal.cs:192`, `RustNativeCore.cs:1118`,
-  `RustNativeCore.ForegroundResponse.cs:93`), `RustNativeCore.Probes.cs:2678`
-  zahazuje návratový kód `spanky_wmi_events_stop` a
-  `RustNativeCore.SmartRuntime.cs:219` má řetězec místo `nameof`.
-  Záměrně vynecháno: `TaskSchedulerComService.Part02.cs:113/153/203`
-  (`COMException` nese skutečný HResult a dva místa ho zachycují) a
-  `DebloatService.cs:206` (token je deadline `CancellationTokenSource`,
-  přeposlání by z TimeoutException udělalo OperationCanceledException v
-  cestě Debloateru, kterou zakázané živé testování nesmí ověřit).
+- **Dávka 167 připravena k bráně (2. 12. 2026, rozpracováno v pracovním
+  stromu, diff `39 15`):** `spanky_get_net_adapter_cim_utf8` dostává
+  `[MarshalAs(UnmanagedType.LPWStr)]` — byl to jediný P/Invoke v repozitáři
+  bez něj (audit 464 exportů, 141 s `*const u16`), a proto CIM obohacení
+  mrštilo `-1` pro všechny adaptéry a četlo UTF‑16 přes ANSI buffer. Sonda
+  nad vydanou DLL i nad novým `Core.dll` měří `duplex=True`, RSS a fronty
+  zůstávají neznámé jen kvůli elevaci. Dále pět závodů
+  `Task.WhenAny(…, Task.Delay(…))` ruší prohraný časovač,
+  `RuntimePolicyResult` a `EppTimeResult` už nehasí cizí typy výjimek se
+  jménem parametru, který jejich metoda nemá, `nameof` doplněno dvakrát a
+  readback `spanky_wmi_events_stop` je využit. Ověřeno
+  `auto-watch-check pass=True check=Tests ms=25759 files=10` a
+  `extended-analyzers.ps1` už v dotčených souborech nehlásí `CA2016`,
+  `CA1507`, `CA1806` ani `CA2201`. Záměrně vynecháno:
+  `TaskSchedulerComService.Part02.cs:113/153/203` (`COMException` nese
+  skutečný HResult a dva místa ho zachycují) a `DebloatService.cs:206`
+  (přeposlání deadline tokenu by z `TimeoutException` udělalo
+  `OperationCanceledException` v cestě Debloateru, kterou zakázané živé
+  testování nesmí ověřit).
 - Managed mrtvá základna je vyčerpaná: po dávce 166 tokenový sken nenajde
   0 nepoužitých `private static` metod a 0 nepoužitých `private` konstant
   v celém `src`. Nativní základna má stále 0 exportů bez vazby kromě

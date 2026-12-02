@@ -2675,7 +2675,10 @@ public static partial class RustNativeCore
         if (!IsAvailable) return;
         try
         {
-            spanky_wmi_events_stop();
+            // The export answers with the `STARTED` constant once it has released
+            // the sink. Any other value means native disagrees about ownership, so
+            // the facade stops being trusted rather than reporting a clean stop.
+            if (spanky_wmi_events_stop() != 0) _available = false;
         }
         catch (EntryPointNotFoundException) { }
         catch (DllNotFoundException) { _available = false; }

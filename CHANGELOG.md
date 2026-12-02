@@ -18,10 +18,45 @@
   `--native-perf-smoke` vrací `NATIVE_PERF_SMOKE_OK rust=True
   managedCount=203 rustCount=203`, tedy nativní cesta přes upravené soubory
   facade funguje.
-- **Další dávka má podklad, nic není rozpracováno:** rozpis 17
-  analyzátorových varování (nejvýznamnější chybějící `CharSet` u
-  `spanky_get_net_adapter_cim_utf8`, kde Rust očekává UTF‑16) je v
-  `STATE.md` v sekci `WORK_PROGRESS`.
+- **Dávka 167 — CIM adaptér se konečně dekóduje (2. 12. 2026):**
+  `spanky_get_net_adapter_cim_utf8` byl jediný P/Invoke v celém repozitáři,
+  který předává UTF‑16 parametry bez `LPWStr`. Mechanický audit 464
+  `#[no_mangle]` exportů (z toho 141 s `*const u16`) proti všem
+  `[DllImport]` deklaracím našel jediné místo; zbývajících 49 deklarací má
+  `[MarshalAs(UnmanagedType.LPWStr)]` správně. Rust volá
+  `read_bounded_utf16` (`lib.rs:5435`), tedy ANSI buffer se dekodoval jako
+  UTF‑16 a navíc se přes něj četlo až 256 pozic nad jeho konec.
+- **Změřeno sondou nad vydanou DLL (`ABI 0x000D8200`), ne odhadováno:**
+  dosavadní marshaling vrací `-1/-1/-1/-1` pro všechny tři adaptéry stroje,
+  `LPWStr` vrací `1/-1/-1/-1` pro `Ethernet` a `1/-1/-1/0` pro `Wi-Fi`. Na
+  nově sestaveném `SpankyhoOptimizer.Core.dll` vrací `TryGetNetAdapterCim`
+  `duplex=True` pro `Ethernet` i `Wi-Fi` a `rsc=False` pro `Wi-Fi`. RSS a
+  počty front zůstávají neznámé, protože
+  `MSFT_NetAdapterRssSettingData` v Medium IL vrací nula instancí; elevovaný
+  proces je dostane. Obohacení CIM tedy v produkci mlčky selhalo vždy.
+- **Uzavřeno měřením, ke změně nevedlo:** prázdný výsledek RSS není chyba
+  dotazu, ale chybějící elevace zkušebního procesu.
+- **Ostatní opravy téhož nálezového seznamu:** pět závodů
+  `Task.WhenAny(…, Task.Delay(…))` po sobě nenechává doběhnut časovač
+  (`App.Lifecycle.cs`, `OperationCoordinator.cs`,
+  `MainWindow.UpdateNotifications.cs`, `MainWindow.GlassContinuationSmoke.cs`,
+  `StartupAndSystemServices.SystemServices.cs`). `RuntimePolicyResult` už
+  nehasí ruční `NullReferenceException` a `EppTimeResult` netvaří
+  `ArgumentOutOfRangeException` s parametrem, který jejich metoda nevlastní;
+  `ForegroundResponseCanProbe` a `SmartSanitize` používají `nameof`. Návratový
+  kód `spanky_wmi_events_stop` není zahazen – nečekaná hodnota označí facade za
+  nedůvěryhodnou, což dnešní export (vrací konstantu `STARTED`) neprokáže.
+- **Záměrně nezměněno:** tři `COMException` v
+  `TaskSchedulerComService.Part02.cs` (záměrně nesou skutečný HResult a dvě
+  místa je zachycují) a `DebloatService.cs:206` (přeposlání deadline tokenu by
+  z `TimeoutException` udělalo `OperationCanceledException` v cestě, kterou
+  zakázané živé testování Debloateru nesmí ověřit).
+- **Ověření:** `devtools/auto-watch-check.ps1` vrací `pass=True check=Tests
+  ms=25759 files=10`. Po `extended-analyzers.ps1` už v dotčených souborech
+  není jediné `CA2016`, `CA1507`, `CA1806` ani `CA2201`. Diff je čistě managed,
+  `Spanky.NativeCore.dll` zůstává `DB6755A7D3D363CE…` / 1 296 896 B, proto
+  žádná nová ABI brána a žádný záznam v
+  `quality-reviewed-api-retirements.txt`.
 
 ## 17.203.0
 

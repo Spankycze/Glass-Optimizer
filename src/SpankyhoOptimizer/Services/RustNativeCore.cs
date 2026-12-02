@@ -557,7 +557,9 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_network_adapter_snapshot_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_get_net_adapter_cim_utf8(string description, string name, nint buffer, nuint capacity);
+    private static extern nint spanky_get_net_adapter_cim_utf8(
+        [MarshalAs(UnmanagedType.LPWStr)] string description, [MarshalAs(UnmanagedType.LPWStr)] string name,
+        nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint spanky_get_system_restore_records_utf8(nint buffer, nuint capacity);
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -1114,8 +1116,10 @@ public static partial class RustNativeCore
     private static extern int spanky_ai_epp_time(uint query, long checkedTicks, long nowTicks,
         [MarshalAs(UnmanagedType.LPWStr)] string? evidence, int evidenceLength);
 
+    // Three callers share this verdict mapping and only one of them owns a
+    // deadline parameter, so the refusal is reported as an invalid operation.
     private static bool EppTimeResult(int result) => result == -3
-        ? throw new ArgumentOutOfRangeException("nowUtc", "The evidence deadline exceeds DateTime.MaxValue.")
+        ? throw new InvalidOperationException("The evidence deadline exceeds DateTime.MaxValue.")
         : RuntimePolicyResult(result) == 1;
 
     internal static bool EppTime(uint query, DateTime checkedUtc, DateTime nowUtc, string? evidence = null)

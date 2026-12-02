@@ -216,7 +216,8 @@ public static partial class RustNativeCore
     {
         RequireRuntimePolicy();
         int result = spanky_ai_smart_sanitize(ref value, workload ? 1 : 0, present ? 1 : 0, now.Ticks);
-        if (result == -3) throw new ArgumentOutOfRangeException("value", "The added or subtracted value results in an un-representable DateTime.");
+        if (result == -3) throw new ArgumentOutOfRangeException(nameof(now), now,
+            "The added or subtracted value results in an un-representable DateTime.");
         if (result < 0) throw new InvalidOperationException("NativeCore Smart model validation failed.");
         return result == 1;
     }

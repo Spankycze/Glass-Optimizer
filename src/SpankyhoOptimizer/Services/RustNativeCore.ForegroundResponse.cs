@@ -90,7 +90,8 @@ public static partial class RustNativeCore
             string? foreground = power?.ForegroundProcess;
             int result = spanky_ai_foreground_response_can_probe(in input, foreground, (uint)(foreground?.Length ?? 0));
             if (result == -3)
-                throw new ArgumentOutOfRangeException("now", "The status freshness deadline exceeds DateTime.MaxValue.");
+                throw new ArgumentOutOfRangeException(nameof(nowUtc), nowUtc,
+                    "The status freshness deadline exceeds DateTime.MaxValue.");
             return result == 1;
         }
         catch (EntryPointNotFoundException) { _available = false; return false; }

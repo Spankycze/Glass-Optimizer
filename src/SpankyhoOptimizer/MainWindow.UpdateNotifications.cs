@@ -270,7 +270,10 @@ public sealed partial class MainWindow
         if (window.HoldsForeground())
             throw new InvalidOperationException("Status popup took the foreground window after showing.");
         window.Close();
-        if (await Task.WhenAny(closed.Task, Task.Delay(3000)) != closed.Task)
+        using var closeDeadline = new System.Threading.CancellationTokenSource();
+        var closeRace = await Task.WhenAny(closed.Task, Task.Delay(3000, closeDeadline.Token));
+        closeDeadline.Cancel();
+        if (closeRace != closed.Task)
             throw new InvalidOperationException("Status popup did not close.");
         LogService.Info("ui", $"DESKTOP_STATUS_NOTIFICATION_SMOKE_OK size={window.PopupWidth}x{window.PopupHeight}");
     }

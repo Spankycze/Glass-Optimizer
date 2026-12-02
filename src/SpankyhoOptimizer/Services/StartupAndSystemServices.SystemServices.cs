@@ -413,7 +413,11 @@ public static class StorageMaintenanceService
             }
         }
 
-        var completed = await Task.WhenAny(task, Task.Delay(800)).ConfigureAwait(false);
+        // Cancelling the losing timer releases it at once instead of holding an
+        // 800 ms timer for every health read that answers sooner.
+        using var deadline = new CancellationTokenSource();
+        var completed = await Task.WhenAny(task, Task.Delay(800, deadline.Token)).ConfigureAwait(false);
+        deadline.Cancel();
         if (ReferenceEquals(completed, task)) return await task.ConfigureAwait(false);
         return DriveFallback();
     }

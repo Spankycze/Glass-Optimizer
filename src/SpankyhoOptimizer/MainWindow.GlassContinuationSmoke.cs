@@ -219,7 +219,10 @@ public sealed partial class MainWindow
                 // Off-screen rendering can throttle frames; verify the completed animation, not a wall-clock guess.
                 var completed = new TaskCompletionSource<bool>();
                 animation.Completed += (_, _) => completed.TrySetResult(true);
-                if (await Task.WhenAny(completed.Task, Task.Delay(3000)) != completed.Task)
+                using var animationDeadline = new System.Threading.CancellationTokenSource();
+                var animationRace = await Task.WhenAny(completed.Task, Task.Delay(3000, animationDeadline.Token));
+                animationDeadline.Cancel();
+                if (animationRace != completed.Task)
                     throw new InvalidOperationException("Progress animation did not complete.");
             }
             var root = (FrameworkElement)popup.Content; root.UpdateLayout();
