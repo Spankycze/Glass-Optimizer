@@ -465,12 +465,26 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   instalované `17.205.0` dal za sebou `full10sMs=953,1`, `812,5`, `781,2` proti
   étalonu `671,9` z `17.198.0`; rozptyl stejné sestavy je 172 ms a řada klesá
   ⇒ regrese neprokázána, zopakovat po delším chodu stroje.
-- **Nálezy z čtecí inventury Debloateru (3. 12. 2026, dosud neověřeno vlastním
-  čtením; Debloater má prioritu až nakonec):** `GTweakDebloatPostCleanupService`
-  považuje i cizí DWORD `2` za změnitelný a píše nulu; chyběl-li podklíč
-  `Dsh`, `RestoreAllAsync` nedostane očekávanou hodnotu a obnova pak odmítne
-  odstranit i to, co vytvořil Optimizer; Centrum obnovy nabízí tlačítko jen pro
-  `Verified` z posledních 30 záznamů.
+- **Nálezy z čtecí inventury Debloateru (3. 12. 2026, tým + vlastní ověření
+  čtením; Debloater má prioritu až nakonec):** `RestoreAllAsync` volá
+  `RestoreAsync(id, token)` bez očekávané aplikované hodnoty
+  (`Services/RegistryBackupStore.cs:516`), `MatchesExpectedAppliedDword` vrací pro
+  `null` `null` (`Services/RegistryBackupStore.RestoreOriginalKey.cs:52–53`) a plán
+  pro dříve neexistující klíč vyžaduje `valueMatchesExpected == true`
+  (`:38–42`) ⇒ hromadné „Obnovit registry“ nenavrátí politiku, kterou Optimizer
+  sám vytvořil. Jde o fail-closed chování, ne o tichou chybu: záložní záznam
+  aplikovanou hodnotu neuchovává, takže oprava znamená doplnit ji do záznamu.
+  Dále: `GTweakDebloatPostCleanupService` považuje i cizí DWORD `2` za svůj a píše
+  nulu; Centrum obnovy nabízí tlačítko jen pro `Verified` z posledních 30 řádků;
+  balík `MicrosoftWindows.Client.WebExperience` dostane štítek `Optional`.
+- **CI na GitHubu je strukturně mrtvá (ověřeno 3. 12. 2026, bez zásahu):**
+  `.github/workflows/windows-build.yml` je jen na vývojové větvi, ale Actions
+  hledají workflow na **výchozí** větvi. Výchozí `main` obsahuje pouze
+  `CHANGELOG.md`, `README.md`, `screenshots` a s vývojovou linií nemá společného
+  předka (`git merge-base` vrací prázdný výstup), tedy ani `src`, který workflow
+  kompiluje. `gh workflow run` proto odpovídá „not found on the default branch“ a
+  repozitář má **0 běhů**. Funkční CI by vyžádala přesunout workflow a `src` na
+  `main` nebo změnit výchozí větev — obojí je rozhodnutí zadavatele.
 - **Dávka 169 (2. 12. 2026, vydáno v `17.205.0`, diff `39 2` kromě dokumentů):**
   skalární audit 471 exportů proti 482 deklaracím dal jeden latentní defekt —
   `spanky_gpu_telemetry_build` šířil `u8` flag přes `uint`, takže hodnota 256 se
