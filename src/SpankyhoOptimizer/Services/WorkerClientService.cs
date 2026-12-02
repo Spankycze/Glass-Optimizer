@@ -71,9 +71,20 @@ internal static class WorkerClientService
                     ? await ProcessRunner.RunAsync(exe, args, effectiveTimeout, token).ConfigureAwait(false)
                     : await ProcessRunner.RunStreamingAsync(exe, args, effectiveTimeout, token, onStdOut, onStdErr).ConfigureAwait(false);
             }
-            if (!result.Success) throw new InvalidOperationException($"Worker {action} selhal: {(result.StdErr + result.StdOut).Trim()}");
-            if (!File.Exists(output)) throw new InvalidDataException($"Worker {action} nevytvořil odpověď.");
-            string json = await File.ReadAllTextAsync(output, token);
+            bool answered = File.Exists(output);
+            string json = answered
+                ? await File.ReadAllTextAsync(output, token).ConfigureAwait(false)
+                : string.Empty;
+            string? workerError = answered ? TryReadWorkerError(json) : null;
+            if (!result.Success || workerError != null)
+            {
+                // An elevated worker has no redirected streams, so the envelope it
+                // wrote before exiting is the only reason the caller can report.
+                string reason = workerError ?? (result.StdErr + result.StdOut).Trim();
+                throw new InvalidOperationException(
+                    $"Worker {action} selhal: {(reason.Length == 0 ? $"kód {result.ExitCode}" : reason)}");
+            }
+            if (!answered) throw new InvalidDataException($"Worker {action} nevytvořil odpověď.");
             var value = JsonSerializer.Deserialize<T>(json) ?? throw new InvalidDataException($"Worker {action} vrátil neplatná data.");
             WorkerHealthService.Success(action, requestStartedUtc);
             return value;
@@ -86,6 +97,26 @@ internal static class WorkerClientService
         finally
         {
             try { if (File.Exists(output)) File.Delete(output); } catch { }
+        }
+    }
+
+    // Only the failure envelope declares this name, so any acknowledgement type
+    // parses to a null verdict instead of an error.
+    private static string? TryReadWorkerError(string json)
+    {
+        if (json.Length == 0 || json[0] != '{') return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty(nameof(WorkerFailure.WorkerError), out var error) ||
+                error.ValueKind != JsonValueKind.String)
+                return null;
+            string? message = error.GetString();
+            return string.IsNullOrWhiteSpace(message) ? "dělník nenahlásil důvod." : message;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

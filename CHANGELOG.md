@@ -2,6 +2,28 @@
 
 ## 17.187.0
 
+- **Dávka 145: privilegovaný dělník konečně řekne, proč selhal.** Živý chod
+  Debloateru (odebrání `4DF9E0F8.Netflix` pro aktuálního uživatele,
+  verifikace za `1,1 s`) potvrdil, že odebrání i deník fungují, ale obnova
+  skončila řádkem `Failed` s detailem „Worker debloat-restore selhal: “, tedy
+  s prázdným důvodem. Příčina: `ElevatedWorkerProcessService.RunAsync` vrací
+  `ProcessResult(exit, "", "")`, protože elevated proces spuštěný přes
+  `UseShellExecute` nemá zachytané proudy, a `WorkerHostService` zapsal
+  odpověď pouze při úspěchu. Skutečný důvod
+  (`Balík už Windows nedrží lokálně; obnovit ho může jen Microsoft Store.`)
+  tak zůstal jen v `startup.log` dělníka a uživatel ho neviděl. Nově dělník
+  při výjimce zapíše obálku `{"WorkerError":"…"}` na předem ověřenou IPC
+  cestu a `WorkerClientService` ji přečte dřív, než se rozhoduje podle
+  návratového kódu; prázdné proudy už nedají prázdné hlášení, ale kód procesu.
+  Ověřeno živě na novém buildu: exit `70`, soubor existuje a nese plnou
+  českou větu. Stejný průběh doložil, že verdikt jádra byl pravdivý –
+  balíček nebyl provisionovaný (`Get-AppxProvisionedPackage -Online` má 30
+  záznamů, Netflix 0) ani zalistovaný (`-Staged` 0), a vrácen byl až
+  instalací z Store (`4DF9E0F8.Netflix_7.0.8.0_neutral__mcm4njqhnhss8`,
+  status `Ok`). Řádek `AGENTS.md` o zákazu čištění RAM nyní odpovídá
+  skutečnosti – nahrazen formulací o povoleném měkkém working-set trimu z
+  dávky 144.
+
 - **Záznam předání:** `17.186.0` prošel striktní bránou (`RELEASE_OK
   total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,92MB`,

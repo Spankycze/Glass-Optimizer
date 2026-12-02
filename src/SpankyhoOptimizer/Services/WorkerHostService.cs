@@ -23,10 +23,22 @@ internal static class WorkerHostService
             GetArg(args, "--worker-out") ?? throw new InvalidOperationException("Missing --worker-out."));
         string? arg = GetArg(args, "--worker-arg");
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(40));
-        object result = action.Equals("ai-option", StringComparison.OrdinalIgnoreCase)
-            ? await WorkerMutationService.RunAiOptionAsync(WorkerPayloads.Decode<AiWorkerRequest>(arg), cts.Token,
-                line => Console.Out.WriteLine(line), line => Console.Error.WriteLine(line)).ConfigureAwait(false)
-            : await ExecuteAsync(action, arg, cts.Token).ConfigureAwait(false);
+        object result;
+        try
+        {
+            result = action.Equals("ai-option", StringComparison.OrdinalIgnoreCase)
+                ? await WorkerMutationService.RunAiOptionAsync(WorkerPayloads.Decode<AiWorkerRequest>(arg), cts.Token,
+                    line => Console.Out.WriteLine(line), line => Console.Error.WriteLine(line)).ConfigureAwait(false)
+                : await ExecuteAsync(action, arg, cts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // An elevated worker cannot redirect its streams, so this file is the
+            // only channel that carries a reason back. Without it every privileged
+            // failure reaches the user as an empty "selhal: ".
+            TryWriteFailure(output, ex);
+            throw;
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         // Never truncate an existing file or follow a pre-created leaf symlink.
         // Re-check the output scope after long-running privileged work.
@@ -34,6 +46,31 @@ internal static class WorkerHostService
             FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
             await JsonSerializer.SerializeAsync(stream, result, result.GetType(), cancellationToken: cts.Token).ConfigureAwait(false);
         return true;
+    }
+
+    private static void TryWriteFailure(string output, Exception ex)
+    {
+        try
+        {
+            string path = WorkerIpcSecurity.ValidateOutputPath(output);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string payload = JsonSerializer.Serialize(new WorkerFailure(
+                ex.InnerException is { } inner && !string.IsNullOrWhiteSpace(inner.Message)
+                    ? ex.Message + " " + inner.Message
+                    : ex.Message), typeof(WorkerFailure));
+            try
+            {
+                File.WriteAllText(path, payload);
+            }
+            catch (IOException)
+            {
+                // A cancelled long action can leave a half-written answer behind;
+                // the failure note is the only thing the caller can still use.
+                File.Delete(path);
+                File.WriteAllText(path, payload);
+            }
+        }
+        catch { }
     }
 
     private static string? GetArg(string[] args, string name)

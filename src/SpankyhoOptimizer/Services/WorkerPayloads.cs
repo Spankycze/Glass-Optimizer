@@ -33,6 +33,9 @@ internal sealed record StartupStateChangeRequest(StartupEntry Item, bool Enabled
 internal sealed record StartupDeleteRequest(StartupEntry Item);
 internal sealed record ModernizerAdaptiveRequest(AdaptiveScanReport Report);
 internal sealed record WorkerAck(bool Ok = true);
+// The name must not exist on any acknowledgement type above, because the client
+// reads one file and decides success or failure from this single property.
+internal sealed record WorkerFailure(string WorkerError);
 internal sealed record DefaultGuardMachineRepairRequest(string[] Groups);
 internal sealed record DefaultGuardMachineRepairResult(int DetectedBefore, int RemainingAfter, int TrackedValues, int UnverifiedAfter, int AppliedChanges);
 
