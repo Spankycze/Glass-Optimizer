@@ -1,5 +1,34 @@
 # Changelog
 
+## 17.194.0
+
+- **Záznam předání (2. 12. 2026, 14:52):** `17.193.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=176,88s`,
+  `RELEASE_END_TO_END elapsed=214,09s`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`,
+  `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,73MB`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Instalátor `81C6E37244D4573156D0390C4F86B9CC90F1043ED395ED55339F210EEAA7BACD`
+  nainstalován `--silent-install` přes běžnou UAC s `INSTALL_EXIT=0`; read-back
+  EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.193.0.0`, HKLM
+  `DisplayVersion 17.193.0`, **73 DLL**, **0 souborů `.winmd`**,
+  149 386 716 B.
+- **Effect dávek 149–152 zůstává disk:** instalátor 47,93 → **44,73 MB**
+  (−3,20 MB) a 87 → 73 managed DLL, ale odebraná sestavení, bitmapy ani
+  metadata se v živé cestě nenahrávala, takže o RAM ani CPU se tehdy tvrdit
+  nedalo. Dávka 153 to mění – na instalované appce se po minimalizaci v klidu
+  objevil `WORKING_SET_BACKGROUND_TRIM beforeMiB=218,5 afterMiB=0,2
+  freedMiB=218,3` a pracovní sada klesla na **57,0 MiB** (po šesti minutách
+  76,2, po obnovení okna 94,0) oproti **215–222 MiB** před změnou.
+  `IsHungAppWindow` bylo celou dobu `False`, okno šlo obnovit. Přesné znění:
+  jde o vrácené residentní stránky, privátní rezerva zůstala
+  145,8–147,3 MiB a stránky se po návratu dopočítají; žádné tvrzení o úspoře
+  CPU ani rezervy.
+
 ## 17.193.0
 
 - **Záznam předání (2. 12. 2026, 13:52):** `17.192.0` prošlo plnou striktní

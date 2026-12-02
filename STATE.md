@@ -4,35 +4,42 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 13:52 po instalaci: Source `17.193.0`, VerifiedRelease
-  `17.192.0`, Installed `17.192.0.0`,
+- Live gate 2. 12. 2026 14:52 po instalaci: Source `17.194.0`, VerifiedRelease
+  `17.193.0`, Installed `17.193.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 152
-  (WinRT metadata mimo balíček), předchozí `17.191.0`/`17.190.0`/`17.189.0`
-  nesou dávky 151, 150 a 149.
-- Instalátor `17.192.0` má SHA256
-  `D65102F55C2949997A5F677F8594B2B5A843AC68FADA1D5041A03A73D014AB54`
-  (44,74 MB; `17.191.0` 45,37, `17.190.0` 45,95, `17.189.0` 46,83,
-  `17.188.0` 47,93 MB ⇒ za čtyři dávky **−3,19 MB**; `--silent-install` přes
-  běžnou UAC, `INSTALL_EXIT=0`). Markery: `RELEASE_OK total=182,69s`,
-  `RELEASE_END_TO_END elapsed=220,05s`,
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 153
+  (útlum pracovní sady na klidové planině), předchozí
+  `17.192.0`/`17.191.0`/`17.190.0` nesou dávky 152, 151 a 150.
+- Instalátor `17.193.0` má SHA256
+  `81C6E37244D4573156D0390C4F86B9CC90F1043ED395ED55339F210EEAA7BACD`
+  (44,73 MB; `17.192.0` 44,74, `17.191.0` 45,37, `17.190.0` 45,95,
+  `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za pět dávek **−3,20 MB**;
+  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`). Markery:
+  `RELEASE_OK total=176,88s`, `RELEASE_END_TO_END elapsed=214,09s`,
   `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`, `NATIVE_CACHE_HIT`,
   `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
   `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.192.0.0`, HKLM
-  `DisplayVersion 17.192.0`, **73 DLL**, **0 souborů `.winmd`** a
-  149 383 900 B celkem (předtím 151 744 765 B). Navíc po instalaci puštěná
-  `--release-ui-smoke` na samotné instalované appce: `exit=0 ms=25785` a
-  `RELEASE_UI_SMOKE_BUNDLE_OK count=32` ⇒ ořez metadat drží i mimo build strom.
-  Úspora všech čtyř dávek je disk a velikost instalátoru: odebraná sestavení,
-  bitmapy, metadata ani `System.Drawing` se v živé cestě nikdy nenahrály,
-  proto o úspoře RAM ani
-  CPU nic netvrdíme. Klidové hodnoty
-  z `17.188.0` (3,91 ms CPU/s, WS 204,1 MiB) a `selfdiag` median **196 ms**
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.193.0.0`, HKLM
+  `DisplayVersion 17.193.0`, **73 DLL**, **0 souborů `.winmd`** a
+  149 386 716 B celkem.
+- **RAM v pozadí poprvé reálně klesla (dávka 153):** na instalované
+  `17.193.0` se po minimalizaci v klidu spustí
+  `WORKING_SET_BACKGROUND_TRIM beforeMiB=218,5 afterMiB=0,2 freedMiB=218,3`
+  a pracovní sada okamžitě držela **57,0 MiB** (po šesti minutách 76,2, po
+  obnovení okna 94,0), zatímco před změnou setrvala ve stejném stavu na
+  **215–222 MiB**. Privátní rezerva se nemění (145,8–147,3 MiB): vrací se
+  pouze residentní stránky, které se po návratu dopočítají, a
+  `IsHungAppWindow` bylo po celou dobu `False`. Proč dál nepokračovat přes
+  správanou paměť: `dotnet-counters` nad `System.Runtime` (291 vzorků) dávají
+  živou hromadu **5,6 MiB** a GC rezervu **15,9 MiB** – klidová RAM patří
+  nativní vrstvě WinUI, takže další portování managed kódu do Rustu RAM
+  nesrazí.
+- Klidové hodnoty z `17.188.0` (3,91 ms CPU/s) a `selfdiag` median **196 ms**
   (min 184, max 234) proti 312 ms před raným dispatchem platí jako naměřené
-  na `17.188.0`; provozní cesta se žádné ze čtyř dávek nedotkla.
+  na `17.188.0`; dávek 149–152 se provozní cesty nedotkla, dávka 153 měnila
+  jen frekvenci útlumu na pozadí.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -314,12 +321,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
   launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
   (jen health check bez procesu).
-- `17.192.0` je vydané i nainstalované (dávka 152); push, PR a merge nedělej
+- `17.193.0` je vydané i nainstalované (dávka 153); push, PR a merge nedělej
   bez výslovného pokynu – rekonciliaci `publish/17.2.0-production` uživatel
   2. 12. výslovně zadal a je hotová. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
-  všechny `17.193.0`, takže další brána může běžet hned.
+  všechny `17.194.0`, takže další brána může běžet hned.
 - **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
   `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
@@ -371,14 +378,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.193.0 — rozpracované změny
+### 17.194.0 — rozpracované změny
 
-- **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB
+- **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB, vydáno a nainstalováno jako `17.193.0`
   (`Services/MemoryPressureService.cs`):** nainstalovaná `17.192.0` drží v
   klidu 215–222 MiB pracovní sady (privátní ~148 MiB), kdežto `dotnet-counters`
-  přes `System.Runtime` (291 vzorků) dávají správanou hromadu **5,6 MiB** a GC
+  přes `System.Runtime` (291 vzorků) dávají živou hromadu **5,6 MiB** a GC
   rezervu **15,9 MiB** – klidová RAM je tedy nativní vrstva WinUI, ne
-  spravovaná paměť, a portování další hořké cesty do Rustu by RAM nesrazilo.
+  spravovaná paměť, a portování dalších horkých cest do Rustu RAM nesrazí.
   Deník `optimizer.log` z 2. 12. dokládá, že dosavadní práh 256 MiB platil jen
   po navigaci (`beforeMiB=258,9`, `312,2`); v klidu se útlum nikdy nespustil.
   **Ověřeno na Release sestavě živě:** minimalizace po 100 s klidu →
