@@ -382,10 +382,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.195.0 — rozpracované změny
 
-- **Dávka 154 je vydaná i nainstalovaná (`17.194.0`).** Pro `17.195.0` zatím
-  zbývá jen ověření úklidu na živém stroji po dalším startu: druhý průchod
-  `PruneUnreachableUpstreamCache()` musí hlásit `upstreamLegacyPrunedFiles=0`,
-  tj. platí, že se platí jen jednou.
+- **Dávka 154 je vydaná, nainstalovaná a na živém stroji ověřená.**
+  `17.194.0` po instalaci: legacy kořen
+  `C:\ProgramData\SpankyhoOptimizer\UpstreamSources` měl
+  164 souborů / 32 418 850 B / 113 adresářů, po reálném startu nainstalované
+  appky (25 s, poté uzavřeno) zůstal **bitevně totožný** – úklid se tedy
+  platí opravdu jen jednou a druhý průchod nemá co mazat.
 
 - **Formátování zdroje (`App.cs:451`):** předchozí edit sloučil otevírací
   složenou závorku `AcquireSingleInstanceWithHandoffAsync()` do jednoho řádku;
