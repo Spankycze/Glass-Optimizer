@@ -25,6 +25,8 @@ public sealed partial class MainWindow
     private string _lianLiPreviewB = "#101020";
     private bool _lianLiPreviewAnimated;
     private int _lianLiPreviewPhase;
+    private int _lianLiTelemetryGeneration = -1;
+    private bool _lianLiRgbStudioRendered;
     private readonly SemaphoreSlim _lianLiActionGate = new(1, 1);
 
     private sealed record LianLiEffect(string Name, byte Mode, string Subtitle, string PreviewA, string PreviewB, bool Animated);
@@ -113,13 +115,25 @@ public sealed partial class MainWindow
             Margin = new Thickness(2, 4, 2, 4)
         });
         ContentStack.Children.Add(rgbHost);
+        _lianLiRgbHost = rgbHost;
+        _lianLiRgbStudioRendered = false;
 
         SafeTaskService.Forget(RefreshLianLiStatusAsync(generation), "lianli", "Deferred fan controller refresh");
-        SafeTaskService.Forget(RunFanTelemetryLoopAsync(token, generation), "lianli", "Fan CPU temperature telemetry");
+        StartFanTelemetry(token, generation);
         SafeTaskService.Forget(
             LoadLianLiRgbStudioDeferredAsync(rgbHost, present, profile, token, generation),
             "lianli",
             "Deferred RGB Studio render");
+        CaptureLianLiPageCache();
+    }
+
+    private void StartFanTelemetry(CancellationToken token, int generation)
+    {
+        // One sampling loop per navigation; a cached reattach must not stack another.
+        if (_lianLiTelemetryGeneration == generation)
+            return;
+        _lianLiTelemetryGeneration = generation;
+        SafeTaskService.Forget(RunFanTelemetryLoopAsync(token, generation), "lianli", "Fan CPU temperature telemetry");
     }
 
     private async Task LoadLianLiRgbStudioDeferredAsync(
@@ -219,6 +233,9 @@ public sealed partial class MainWindow
         LogService.Info(
             "performance",
             $"LIANLI_RGB_BATCHED shellUiMs={shellUiMs} previewUiMs={previewUiMs} tileUiMs={tileUiMs} maxBatchUiMs={maxBatchUiMs} totalMs={totalMs} effects={LianLiEffects.Length}");
+        // Only a finished render may survive a cached reattach; an aborted one
+        // leaves the "načítám" placeholder or half the effect tiles behind.
+        _lianLiRgbStudioRendered = true;
         SafeTaskService.Forget(
             RunRgbPreviewLoopAsync(token, generation),
             "lianli",

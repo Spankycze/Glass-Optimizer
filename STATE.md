@@ -359,6 +359,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   se nemazaly vůbec. Teď se odmítnutý kořen maží hned, úklid má jeden pokus po
   500 ms a tiskne `INSTALLER_FIXTURE_CLEANUP removed=… files=…`. Ručně vymazáno
   10 284 souborů zbylých po předchozích bězích, QualityTests 43/43 po úpravě.
+- **Dávka 143 (2. 12. 2026, dosud nevydáno):** Ventilátory měly jako jediná
+  těžká sekce žádnou stránkovou cache. Nový `MainWindow.LianLiPageCache.cs`
+  (TTL 60 s) přepisuje vzor GPU stránky a je zapojený v
+  `MainWindow.SectionCore.cs`, `MainWindow.LianLi.cs` a `MainWindow.Lifecycle.cs`
+  (retained seznam 19 → 20). Cache se vyřadí při čerstvém `HidOk=false`,
+  `_lianLiRgbStudioRendered` pouští dál jen dokončený RGB render a
+  `StartFanTelemetry` drží jednu smyčku na generaci. Měřeno tým harnessem
+  (6 cyklů × 20 sekcí, kontrola `17.184.0`): Ventilátory CPU 812 → 484 ms
+  (−40 %), privátní nárůst 17,08 → 5,50 MiB; celkový WS se nehýbe mimo šum
+  (149,45 → 148,61 MiB), protože odpojené XAML stromy working set operačnímu
+  systému nevrátí.
+  Živý důkaz: elevovaná UIA sonda po reattach `texts=77 rgbTiles=9
+  placeholderLines=0`; `--full-smoke` `FULL_SMOKE_OK total=10027 ms`,
+  `NAVIGATION_FAILURE_GUARD count=0`; CoreTests 116/116, QualityTests 43/43,
+  žádné ABI.
 - **Dávka 142 (2. 12. 2026, Source 17.183.0):** rozpočet odpojených XAML
   stromů přeprahnut z 256 MiB na 512 MiB, protože uvolnění cache paměť nevrátí
   (135 s nečinnosti = −1,78 MiB) a thrash stál překreslování. Měřeno týmž strojem za sebou:

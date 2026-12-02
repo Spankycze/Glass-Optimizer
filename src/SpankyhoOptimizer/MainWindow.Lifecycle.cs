@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         int maxEvictions = UiPageCacheBudgetPolicy.MaxEvictionsPerNavigation)
     {
         // Keep cached WinUI page trees within the existing pressure budget.
-        var retained = new List<UiPageCacheBudgetEntry>(19);
+        var retained = new List<UiPageCacheBudgetEntry>(20);
         void Add(bool exists, string section, DateTime usedAt)
         {
             if (exists) retained.Add(new UiPageCacheBudgetEntry(section, usedAt));
@@ -90,6 +90,7 @@ public sealed partial class MainWindow
         Add(_aiPageCache != null, "ai", _aiPageCacheAt);
         Add(_updatePageCache != null, "update", _updatePageCacheUsedAt);
         Add(_spicetifyPageCache != null, "spicetify", _spicetifyPageCacheAt);
+        Add(_lianLiPageCache != null, "lianli", _lianLiPageCacheUsedAt);
 
         foreach (string section in UiPageCacheBudgetPolicy.SelectEvictions(
                      retained, _section, targetSection, maxPages, maxEvictions))
@@ -116,6 +117,7 @@ public sealed partial class MainWindow
                 case "ai": InvalidateAiPageCache(); break;
                 case "update": InvalidateUpdatePageCache(); break;
                 case "spicetify": InvalidateSpicetifyPageCache(); break;
+                case "lianli": InvalidateLianLiPageCache(); break;
             }
         }
     }
@@ -136,6 +138,7 @@ public sealed partial class MainWindow
         if (_networkPageCache != null && now - _networkPageCacheUsedAt > TimeSpan.FromSeconds(60)) InvalidateNetworkPageCache();
         if (_storagePageCache != null && now - _storagePageCacheUsedAt > TimeSpan.FromSeconds(60)) InvalidateStoragePageCache();
         if (_gpuPageCache != null && now - _gpuPageCacheUsedAt > TimeSpan.FromSeconds(60)) InvalidateGpuPageCache();
+        if (_lianLiPageCache != null && now - _lianLiPageCacheUsedAt > LianLiPageCacheTtl) InvalidateLianLiPageCache();
         if (_updatePageCache != null && now - _updatePageCacheUsedAt > TimeSpan.FromSeconds(60)) InvalidateUpdatePageCache();
         if (_spicetifyPageCache != null && now - _spicetifyPageCacheAt > SpicetifyPageCacheTtl) InvalidateSpicetifyPageCache();
         if (_systemPageCache != null && now - _systemPageCacheUsedAt > TimeSpan.FromMinutes(5)) InvalidateSystemPageCache();

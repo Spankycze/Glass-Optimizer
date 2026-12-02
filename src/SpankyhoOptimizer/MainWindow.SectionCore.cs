@@ -248,6 +248,8 @@ public sealed partial class MainWindow : Window
         }
         if (key == "lianli")
         {
+            if (TryAttachLianLiPageCache(token, generation))
+                return;
             await BuildLianLiPageAsync(token);
             return;
         }

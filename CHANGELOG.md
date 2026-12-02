@@ -24,7 +24,7 @@
   (`procTemp=getPathTemp=…SpankyDevCache…`, `rootCreated=False`).
   Bezpečnostní vlastnost zůstává: kořen je stále čerstvá izolovaná složka pod
   akceptovaným TEMP, `32` pouze přepíná kandidáta, jakýkoli jiný nenulový
-  kód bránu zastaví a po vyčerpání kandidátů likewise.
+  kód bránu zastaví a totéž platí i po vyčerpání všech kandidátů.
 - **Ověřeno po instalaci** (`--silent-install`, exit 0): EXE,
   `SpankyhoOptimizer.RuntimeHost.exe` i `SpankyhoOptimizer.Core.dll`
   `17.184.0.0`, HKLM `DisplayVersion 17.184.0`,
@@ -41,6 +41,43 @@
   Ručně vymazány zbytky z předchozích běhů: **10 284 souborů**, 0 složek.
   QualityTests **43/43** po úpravě (test `SourceArchitectureTests:388` trvá na
   prefiku `SpankyhoOptimizer-ReleaseGate-` v politikám cest – zachováno).
+- **Dávka 143: Ventilátory (LianLi) dostávají stránkovou cache.** Byla to
+  jediná těžká sekce bez cache: `MainWindow.LianLi.cs` ji sice stavěl po
+  částech, ale `_lianLi*` pole držela každou TextBlock z minulé návštěvy,
+  takže se nic neznovupoužilo a nic se neuvolnilo. Nový
+  `src/SpankyhoOptimizer/MainWindow.LianLiPageCache.cs` (TTL 60 s) přepisuje
+  osvědčený vzor GPU stránky: `TryAttachLianLiPageCache` volané z
+  `MainWindow.SectionCore.cs` před `BuildLianLiPageAsync`,
+  `CaptureLianLiPageCache()` na jejím konci a zařazení do rozpočtu v
+  `MainWindow.Lifecycle.cs` (retained seznam 19 → 20 položek, evict switch,
+  TTL sweep). Výběr eviction běží přes už vydaný `spanky_ui_page_cache_*`,
+  který si délku seznamu spočítá sám ⇒ **žádné nové ABI**.
+- **Ochrany, bez kterých by cache lhala:** vyřadí se, když čerstvý (≤10 s)
+  health hlásí `HidOk=false` – plné sestavení je jediné místo, kde se vykreslí
+  offline stav ovladače. Flag `_lianLiRgbStudioRendered` (až na konci
+  `LoadLianLiRgbStudioDeferredAsync`) zabraňuje znovupoužít strom, ve kterém
+  přerušený odložený render zanechal placeholder „Načítám RGB Studio…“ nebo
+  jen část dlaždic. `StartFanTelemetry` drží jednu sběrnou smyčku na
+  navigační generaci, aby reattach z cache nestohoval další.
+- **Živý důkaz na novém buildu** (elevovaná UIA sonda, Ventilátory →
+  Nastavení → Ventilátory): `texts=77 rgbTiles=9 placeholderLines=0`, jediná
+  lišící se textová hodnota je právě naměřená teplota CPU. `--full-smoke`:
+  `FULL_SMOKE_OK total=10027 ms`,
+  `FULL_SMOKE_NAVIGATION_FAILURE_GUARD_OK count=0`; CoreTests **116/116**,
+  QualityTests **43/43**.
+- **A/B měření – přínosem je CPU a churn, ne celkový working set.** Stejný
+  harness (`multi-section-benchmark.ps1`, 6 cyklů × 20 sekcí, `PauseMs 105`,
+  `IdleTailMs 20000`), kontrola = nainstalovaná `17.184.0` (`ram-ctl-143`),
+  novinka = tentýž build s cache (`ram-new-143`): Ventilátory
+  `cpuMs 812 → 484` (**−40 %**), `privateDeltaMiB 17,08 → 5,50`,
+  `wsDeltaMiB 17,58 → 6,82`. Součty se hýbou v hladině šumu:
+  `wsGrowth 149,45 → 148,61 MiB`, `privateGrowth 122,68 → 121,01 MiB`,
+  `processCpuMs 10 515,6 → 10 421,9`, idle tail `321 → 317 MiB`.
+  Důvod je už změřený dříve: rozpočet drží nejvýš pět těžkých stromů a jejich
+  odpojení nevrátí working set zpátky operačnímu systému (135s idle trim
+  uvolnil 1,78 MiB při 83 zemřelých handlech). Další snížení RAM proto
+  vyžaduje méně elementů na stránku, ne jinou politiku cache; snížení
+  `MaxHeavyPages` by jen prodražilo navigaci.
 
 ## 17.184.0
 
