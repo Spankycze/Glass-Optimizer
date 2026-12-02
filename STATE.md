@@ -450,6 +450,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.206.0 — rozpracované změny
+- **Nevydané (3. 12. 2026, Rust):** `rust-doctor` nad crate 13.94.0 dal na
+  změněných řádcích 3 strukturní nálezy (délky souborů) a skóre 99; u
+  `spanky_ui_page_cache_evictions` ale zůstal `unwrap` v closure, jehož stráž
+  běží o čtyři řádky výš mimo její dosah. Převedeno na `let … else`,
+  175/175, skóre **100**. Sloučit do dalšího vydání.
 - **Nevydané (3. 12. 2026, jen vývojářský nástroj):** opraven
   `tools/Publish-GitHubRelease.ps1` — dokázal jen doplnit assety existujícího
   release, protože

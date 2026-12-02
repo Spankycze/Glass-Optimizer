@@ -33,6 +33,17 @@
   instalaci ⇒ nárůst se nehlásí jako regrese, kontrola přijde po delším chodu
   stroje. 0× `[ERR]` a 0× `[WARN]` v posledních 260 řádcích `optimizer.log`,
   procesy appky i hosté po měření uzavřeni.
+- **Rust kontrola (3. 12. 2026, nevydáno):** `rust-doctor` nad změněnými řádky
+  dal 44 nálezů v celém crateu a 3 na řádcích dávky 169 – všechny jsou
+  strukturní délky souborů. Skutečný nález ležel o kousek dál: v
+  `spanky_ui_page_cache_evictions` brala `eligible` jméno oddílu přes `unwrap`,
+  přestože stráž běží o čtyři řádky výš v samostatné smyčce mimo dosah
+  closure. Nahrazeno `let Some(section) = … else { return false }`, což je
+  pro dosažitelné stavy totožné a cesta k panicu zmizí. Crate 13.94.0,
+  `cargo fast-check` 3,22 s, `cargo test --release` **175/175**, skóre
+  rust-doctoru na změněných řádcích **99 → 100** (nejhorší úroveň P3).
+  Deset zbývajících `unwrap` v produkci převádí `&[u8; N]` z předem seřízlých
+  řezů nebo sahá na `last()` za zkrácenou podmínkou, tedy nemohou selhat; `expect` v `ai_maintenance.rs` mají vlastní zdůvodnění.
 - **Oprava vydavače (3. 12. 2026):** `tools/Publish-GitHubRelease.ps1` uměl jen
   doplnit assety už existujícího release. `gh release view` píše „release not
   found“ na stderr a pod `$ErrorActionPreference = Stop` z toho vznikla

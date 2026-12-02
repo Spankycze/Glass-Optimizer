@@ -71,7 +71,9 @@ pub unsafe extern "C" fn spanky_ui_page_cache_evictions(
         }
     }
     let eligible = |entry: &PageCacheEntry| {
-        let section = priority_text(entry.section, entry.section_len.max(0) as u32).unwrap();
+        let Some(section) = priority_text(entry.section, entry.section_len.max(0) as u32) else {
+            return false;
+        };
         !((entry.section_len == -1) == (current_len == -1) && ordinal_equal(section, current))
             && !((entry.section_len == -1) == (target_len == -1) && ordinal_equal(section, target))
     };
