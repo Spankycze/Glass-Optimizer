@@ -33,7 +33,7 @@
   instalaci ⇒ nárůst se nehlásí jako regrese, kontrola přijde po delším chodu
   stroje. 0× `[ERR]` a 0× `[WARN]` v posledních 260 řádcích `optimizer.log`,
   procesy appky i hosté po měření uzavřeni.
-- **Rust kontrola (3. 12. 2026, nevydáno):** `rust-doctor` nad změněnými řádky
+- **Rust kontrola (3. 12. 2026, vydává se v `17.206.0`):** `rust-doctor` nad změněnými řádky
   dal 44 nálezů v celém crateu a 3 na řádcích dávky 169 – všechny jsou
   strukturní délky souborů. Skutečný nález ležel o kousek dál: v
   `spanky_ui_page_cache_evictions` brala `eligible` jméno oddílu přes `unwrap`,

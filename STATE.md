@@ -450,12 +450,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.206.0 — rozpracované změny
-- **Nevydané (3. 12. 2026, Rust):** `rust-doctor` nad crate 13.94.0 dal na
+- **Vydává se v `17.206.0` (3. 12. 2026):** `rust-doctor` nad crate 13.94.0 dal na
   změněných řádcích 3 strukturní nálezy (délky souborů) a skóre 99; u
   `spanky_ui_page_cache_evictions` ale zůstal `unwrap` v closure, jehož stráž
   běží o čtyři řádky výš mimo její dosah. Převedeno na `let … else`,
-  175/175, skóre **100**. Sloučit do dalšího vydání.
-- **Nevydané (3. 12. 2026, jen vývojářský nástroj):** opraven
+  175/175, skóre **100**.
+- **Vývojářský nástroj (3. 12. 2026, mimo appku):** opraven
   `tools/Publish-GitHubRelease.ps1` — dokázal jen doplnit assety existujícího
   release, protože
   `gh release view` píše na stderr a pod `Stop` z toho spadne dřív, než ověří
@@ -466,6 +466,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   instalované `17.205.0` dal za sebou `full10sMs=953,1`, `812,5`, `781,2` proti
   étalonu `671,9` z `17.198.0`; rozptyl stejné sestavy je 172 ms a řada klesá
   ⇒ regrese neprokázána, zopakovat po delším chodu stroje.
+- **Nálezy z čtecí inventury Debloateru (3. 12. 2026, dosud neověřeno vlastním
+  čtením; Debloater má prioritu až nakonec):** `GTweakDebloatPostCleanupService`
+  považuje i cizí DWORD `2` za změnitelný a píše nulu; chyběl-li podklíč
+  `Dsh`, `RestoreAllAsync` nedostane očekávanou hodnotu a obnova pak odmítne
+  odstranit i to, co vytvořil Optimizer; Centrum obnovy nabízí tlačítko jen pro
+  `Verified` z posledních 30 záznamů.
 - **Dávka 169 (2. 12. 2026, vydáno v `17.205.0`, diff `39 2` kromě dokumentů):**
   skalární audit 471 exportů proti 482 deklaracím dal jeden latentní defekt —
   `spanky_gpu_telemetry_build` šířil `u8` flag přes `uint`, takže hodnota 256 se
