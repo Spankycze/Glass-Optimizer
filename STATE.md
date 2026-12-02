@@ -364,6 +364,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.189.0 — rozpracované změny
 
+- **Dávka 149 – mrtvé přímé reference porostu pryč (−3 312 952 B):** z
+  `SpankyhoOptimizer.Core.csproj` odebrány `Azure.Core`, `Google.Protobuf`,
+  `System.ClientModel`, `System.Memory.Data`, `Microsoft.Bcl.AsyncInterfaces`,
+  `Microsoft.Bcl.HashCode`, šest `Microsoft.Extensions.*` a celá MSAL trojice
+  (`Microsoft.Identity.Client`, `.Extensions.Msal`,
+  `Microsoft.IdentityModel.Abstractions`). Publish klesl 87 → 77 DLL a
+  108 390 616 → 105 077 664 B (−3,06 %); working set beze změny, protože se
+  tato sestavení nikdy nenahrála. Build 0 chyb / 45,62 s, 116/116, 43/43.
+  Ponechány `BlackSharp.Core` (transitivně z `LibreHardwareMonitorLib`) a
+  `Microsoft.Web.WebView2` (drží `Microsoft.WindowsAppSDK.WinUI`);
+  `OpenTelemetry` je jen podmíněný přes `EnableOpenTelemetry`, ne mrtvý.
+  **Past metody:** statically walking IL references from entry roots hlásil
+  85 z 87 DLL jako nedosažitelných – WinUI projekce, `.resources` a nativní
+  knihovny načítá runtime jiným mechanismem, takže takový průchod **nesmí**
+  být kritériem pro mazání. Rozhodující trojice: grep napříč repozitářem,
+  `GetReferencedAssemblies()` nad vydanými sestaveními a `dotnet nuget why`.
+
 - **Dávka 148 – rešerše GitHubu na CPU/RAM uzavřena měřením, bez změny kódu:**
   klid instalované `17.188.0` změřen elevovanou sondou přes
   `Process.TotalProcessorTime` ve třech 120s oknech (2× minimalizováno,

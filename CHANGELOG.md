@@ -2,6 +2,28 @@
 
 ## 17.189.0
 
+- **Dávka 149 – odebrané mrtvé přímé NuGet reference (disk, ne RAM):** z
+  `SpankyhoOptimizer.Core.csproj` pryč `Azure.Core`, `Google.Protobuf`,
+  `System.ClientModel`, `System.Memory.Data`, `Microsoft.Bcl.AsyncInterfaces`,
+  `Microsoft.Bcl.HashCode`, všech šest `Microsoft.Extensions.*` a celá
+  identity trojice `Microsoft.Identity.Client`,
+  `Microsoft.Identity.Client.Extensions.Msal`,
+  `Microsoft.IdentityModel.Abstractions`. Důkazy: nulový zásah v celém
+  repozitáři (metoda ověřena na známých tokenech – `LibreHardwareMonitor`
+  5 souborů, `System.Management` 15), `GetReferencedAssemblies()` nad
+  sestavením Core i aplikace uvádí u všech jmen `referenced=False`, a
+  `dotnet nuget why` prokázal, že je nedrží žádný ponechaný balíček.
+  Ponecháno: `BlackSharp.Core` (transitivně z `LibreHardwareMonitorLib` přes
+  `DiskInfoToolkit` a `RAMSPDToolkit-NDD`) a `Microsoft.Web.WebView2`
+  (drží ho `Microsoft.WindowsAppSDK.WinUI@2.3.6`). `OpenTelemetry` zůstává
+  podmíněný přes `EnableOpenTelemetry`, proto se v IL výchozího buildu
+  neobjevuje – nešlo o mrtvou referenci.
+- **Změření úspory:** publish `win-x64` klesl z 87 na 77 managed DLL a z
+  108 390 616 na 105 077 664 B, tedy **−3 312 952 B (−3,06 %)**. Working set
+  se nemění – tato sestavení se nikdy nenahrála, protože na nic
+  neodkazují; úspora je disk a velikost instalátoru. `dotnet build -c
+  Release --no-incremental` 0 chyb za 45,62 s, CoreTests **116/116**,
+  QualityTests **43/43**; žádná funkce tímto zásahem nezmizela.
 - **Záznam předání (2. 12. 2026, 11:54):** `17.188.0` prošlo plnou striktní
   bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=190,30 s`,
   `RELEASE_END_TO_END elapsed=232,22 s`,
