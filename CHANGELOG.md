@@ -2,6 +2,22 @@
 
 ## 17.191.0
 
+- **Dávka 151 – `System.Drawing.Common` pryč, sonda přepsaná na GDI:** jediné
+  použití celého balíčku v `src` bylo v `--shortcut-overlay-smoke`
+  (`new Icon(...)` → `ToBitmap()` → `GetPixel`). Sonda nyní nechává ICO
+  dekódovat Windows přes `LoadImageW` + `GetIconInfo` + `GetDIBits` a scansuje
+  alfa kanál z 32bpp DIBu, tedy tatáž vrstva, kterou používá shell. Zesíleno o
+  **pozitivní kontrolu**: stejná sonda musí na přiloženém `Assets/App.ico`
+  naměřit alespoň 64 neprůhledných pixelů a vyšší alfa než na průhledné
+  ikoně, jinak by tvrzení prošlo i s nulovým bufferem.
+- **Změřeno:** output klesl z 77 na **73 managed DLL** a součet jejich
+  velikostí z 105 077 664 na 103 184 088 B, tedy **−1 893 576 B**
+  (`System.Drawing.Common`, `System.Private.Windows.Core`,
+  `System.Private.Windows.GdiPlus`, `Microsoft.Win32.SystemEvents`).
+  `dotnet build -c Release --no-incremental` 0 chyb, CoreTests **116/116**,
+  QualityTests **43/43** a sonda `SHORTCUT_OVERLAY_SMOKE_OK` naživu
+  (13:19:46) včetně kontroly. Žádné ABI: přibyl jen C# P/Invoke ve stejné
+  třídě, native DLL se nemění.
 - **Záznam předání (2. 12. 2026, 12:14):** `17.190.0` prošlo plnou striktní
   bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=175,13s`,
   `RELEASE_END_TO_END elapsed=211,55s`, `NATIVE_CACHE_HIT`,

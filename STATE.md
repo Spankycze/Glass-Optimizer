@@ -367,6 +367,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.191.0 — rozpracované změny
 
+- **Dávka 151 – `System.Drawing.Common` vymýcen (−1 893 576 B, 77 → 73 DLL):**
+  balíček měl v celém `src` jediné volání, a to v `--shortcut-overlay-smoke`
+  (`App.LaunchCore.cs`). Sonda přepsána na `LoadImageW` + `GetIconInfo` +
+  `GetObjectW` + `GetDIBits` (táž GDI vrstva jako shell) a doplněna o pozitivní
+  kontrolu na `Assets/App.ico`, aby nemohla projít s nulovým bufferem.
+  Build 0 chyb, **116/116**, **43/43**, sonda `SHORTCUT_OVERLAY_SMOKE_OK`.
+  **Poučení:** `Icon.ToBitmap()`/`GetPixel` není nutný – alfa se dá číst z
+  32bpp DIBu přes `GetDIBits`, a `System.Drawing.Common` táhl se sebou
+  `System.Private.Windows.Core` (1,23 MB), `…GdiPlus` a
+  `Microsoft.Win32.SystemEvents`. Nové P/Invoke ve `App` parciálu zůstává
+  interní, žádné ABI.
+
 - **Dávka 150 – sedm mrtvých PNG (−917 474 B):** `HeroTargetExact.png` a
   `Overview{Cpu,Gpu,Ram,Nvme,System,Uptime}Visual.png` přežily jen jako
   `Content` v csproj; kód je od `ef1bf21` na nic nenavazuje, živý přehled

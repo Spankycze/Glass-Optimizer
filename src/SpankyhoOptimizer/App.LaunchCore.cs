@@ -161,20 +161,19 @@ public sealed partial class App : Application
                 try
                 {
                     await File.WriteAllBytesAsync(iconProbe, ShortcutAppearanceService.BuildTransparentIconForSmoke(), cts.Token);
-                    using var transparentIcon = new System.Drawing.Icon(iconProbe);
-                    using var iconBitmap = transparentIcon.ToBitmap();
-                    int nonTransparentPixels = 0;
-                    int maximumAlpha = 0;
-                    for (int y = 0; y < iconBitmap.Height; y++)
-                        for (int x = 0; x < iconBitmap.Width; x++)
-                        {
-                            int alpha = iconBitmap.GetPixel(x, y).A;
-                            if (alpha != 0) nonTransparentPixels++;
-                            maximumAlpha = Math.Max(maximumAlpha, alpha);
-                        }
-                    if (iconBitmap.Width != 32 || iconBitmap.Height != 32 ||
-                        nonTransparentPixels > 1 || maximumAlpha > 1)
-                        throw new InvalidOperationException("Transparent shortcut ICO Windows decode failed.");
+                    var transparent = ProbeIconAlpha(iconProbe);
+                    if (transparent.Width != 32 || transparent.Height != 32 ||
+                        transparent.NonTransparentPixels > 1 || transparent.MaximumAlpha > 1)
+                        throw new InvalidOperationException(
+                            $"Transparent shortcut ICO Windows decode failed. size={transparent.Width}x{transparent.Height} bpp={transparent.BitCount} nonTransparentPixels={transparent.NonTransparentPixels} maximumAlpha={transparent.MaximumAlpha}");
+
+                    // Positive control: the shipped tray icon is opaque, so the same probe must
+                    // report visible alpha. Without it a probe that always reads zero would pass.
+                    var opaque = ProbeIconAlpha(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
+                    if (opaque.BitCount != 32 || opaque.NonTransparentPixels < 64 ||
+                        opaque.MaximumAlpha <= transparent.MaximumAlpha)
+                        throw new InvalidOperationException(
+                            $"Icon alpha probe lost its positive control. bpp={opaque.BitCount} nonTransparentPixels={opaque.NonTransparentPixels} maximumAlpha={opaque.MaximumAlpha}");
                 }
                 finally
                 {
@@ -493,4 +492,141 @@ public sealed partial class App : Application
 
         LogService.Info($"DEBLOAT_CACHE_SMOKE_OK summary={summary.Count} detail={detail.Count} logos={logoCount} instantDetail={instantDetail.Count} instantLogos={instantLogoCount} warmLogos={warmLogoCount} staleSummary={staleFreshSummary.Count} staleDetail={staleDetail.Count} freshSummaryMs={freshSummaryMs} detailMs={detailMs} persistentMs={persistentMs} instantDetailMs={instantDetailMs} warmDetailMs={warmDetailMs} staleFreshSummaryMs={staleFreshSummaryMs} staleDetailHydrateMs={staleDetailHydrateMs} lazyLogoMs={lazyLogoMs}");
     }
+
+    private readonly record struct IconAlphaProbe(int Width, int Height, int BitCount, int NonTransparentPixels, int MaximumAlpha);
+
+    // Windows decodes the .ico here, so the assertion covers the shell's own path.
+    // GetPixel over a GDI+ bitmap did the same job and cost System.Drawing.Common
+    // plus its GDI+ layer in every installer.
+    private static IconAlphaProbe ProbeIconAlpha(string path)
+    {
+        IntPtr icon = LoadImageW(IntPtr.Zero, path, ImageIcon, 32, 32, LrLoadFromFile);
+        if (icon == IntPtr.Zero)
+            throw new InvalidOperationException($"LoadImageW could not decode '{Path.GetFileName(path)}' win32Error={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
+        IntPtr color = IntPtr.Zero;
+        IntPtr mask = IntPtr.Zero;
+        try
+        {
+            if (!GetIconInfo(icon, out GdiIconInfo iconInfo))
+                throw new InvalidOperationException($"GetIconInfo failed for '{Path.GetFileName(path)}' win32Error={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+            color = iconInfo.hbmColor;
+            mask = iconInfo.hbmMask;
+            if (color == IntPtr.Zero)
+                throw new InvalidOperationException($"Windows decoded '{Path.GetFileName(path)}' without a colour bitmap.");
+            if (GetObjectW(color, System.Runtime.InteropServices.Marshal.SizeOf<GdiBitmap>(), out GdiBitmap bmp) == 0)
+                throw new InvalidOperationException($"GetObjectW failed for '{Path.GetFileName(path)}' win32Error={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+
+            int width = bmp.bmWidth;
+            int height = bmp.bmHeight;
+            int byteCount = checked(width * height * 4);
+            var header = new ProbeBitmapInfoHeader
+            {
+                Size = 40,
+                Width = width,
+                Height = -height,
+                Planes = 1,
+                BitCount = 32,
+                Compression = 0,
+                SizeImage = (uint)byteCount,
+            };
+            byte[] pixels = new byte[byteCount];
+            if (GetDIBits(dc, color, 0, (uint)height, pixels, ref header, 0) != height)
+                throw new InvalidOperationException($"GetDIBits could not read pixels of '{Path.GetFileName(path)}'.");
+
+            int nonTransparentPixels = 0;
+            int maximumAlpha = 0;
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                int alpha = pixels[i];
+                if (alpha != 0) nonTransparentPixels++;
+                if (alpha > maximumAlpha) maximumAlpha = alpha;
+            }
+            return new IconAlphaProbe(width, height, bmp.bmBitsPixel, nonTransparentPixels, maximumAlpha);
+        }
+        finally
+        {
+            if (mask != IntPtr.Zero) DeleteObject(mask);
+            if (color != IntPtr.Zero) DeleteObject(color);
+            if (dc != IntPtr.Zero) DeleteDC(dc);
+            DestroyIcon(icon);
+        }
+    }
+
+    private const uint ImageIcon = 1;
+    private const uint LrLoadFromFile = 0x0010;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GdiIconInfo
+    {
+        public int fIcon;
+        public int xHotspot;
+        public int yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GdiBitmap
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public short bmPlanes;
+        public short bmBitsPixel;
+        public IntPtr bmBits;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct ProbeBitmapInfoHeader
+    {
+        public uint Size;
+        public int Width;
+        public int Height;
+        public short Planes;
+        public short BitCount;
+        public uint Compression;
+        public uint SizeImage;
+        public int XPelsPerMeter;
+        public int YPelsPerMeter;
+        public uint ClrUsed;
+        public uint ClrImportant;
+    }
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetIconInfo(IntPtr hIcon, out GdiIconInfo info);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool DeleteDC(IntPtr hdc);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern int GetObjectW(IntPtr h, int c, out GdiBitmap obj);
+
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern int GetDIBits(IntPtr hdc, IntPtr hbm, uint start, uint cLines, byte[] bits, ref ProbeBitmapInfoHeader bmi, uint usage);
 }
