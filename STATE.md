@@ -308,9 +308,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## Další krok
 
 - **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
-  odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` vede jen z
-  dočasného `ShowInstalledDebloatDialogAsync`, takže takový balík nemá
-  lokální staging a obnoví ho Store – to je poctivý verdikt, ne chyba.
+  odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` je od
+  dávky 159b živé: `RemoveSelectedDebloatAsync` se ptá na rozsah a
+  předává ho službě. Takový balíček nemá lokální staging a obnoví ho
+  Store – to je poctivý verdikt, ne chyba.
   Pokrytí je vědomě jen Appx (`InstalledAppService`). Post-odebrací úklid
   osamocený není – dávka 141 ho napojila v vratné podobě. **Dluh splacen
   v davce 145:** odebrání běží živě a deník ho potvrzuje
@@ -405,6 +406,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.201.0 — rozpracované změny
+
+- **Klidové CPU na Přehledu rozkládané před prvním zásahem (2. 12.):
+  `--idle-cpu-smoke` vrací `IDLE_CPU_AB_AUDIT` měřeno na instalované
+  `17.200.0`: `full10sMs=671,9` (≈6,7 % jednoho jádra), rozpad
+  `uiCostMs=421,9` (malování), `slowCostMs=187,5` (GPU/disk PDH po 4 s),
+  `samplingCostMs=31,2`, `staticPagePaused10sMs=15,6` (stránka bez
+  telemetrie). Externí A/B to potvrzuje: `overview` s aktivním oknem
+  4 328 ms/60 s (7,21 %) proti sekci `startup` 250 ms/60 s (0,42 %);
+  bez focusu `overview` jen 437 ms (0,73 %) ⇒ brána
+  `_windowTelemetryActive` funguje. Přitom `OVERVIEW_UI_PHASE totalMs`
+  je 0,18–0,91 ms na tick, tedy 422 ms/10 s patří **skutečnému
+  překreslení WinUI**, ne našemu kódu. `AnimateGauge` už dnes
+  deduplikuje (30 shodných vzorků ⇒ žádný paint, jiskry jen každé
+  4 s, práh `>=0,1` pro výplň, zápisy do slotů místo Clear+Add).
+  Další snížení by vyžadovalo **viditelnou** změnu (řidší překreslení,
+  méně bodů, méně LED segmentů) ⇒ porucha požadavku, aby se vzhled
+  neměnil. Kandidát uzavřen měřením, bez změny kódu, bez brány.
 
 - **Dávka 159b vydána a nainstalována jako `17.200.0`** (record commit níže,
   brána `RELEASE_OK total=260,33s`, instalátor `24263C81FC55…DE5E`).
