@@ -32,6 +32,15 @@
   / 1 316 864 B beze změny (dávka 142 je čistě managed).
   Cílená sada `tools/CoreTests` změřena zvlášť: **116/116**, 0 chybných,
   316 ms.
+- **Brána po sobě nechávala ležet fixture data.** `Remove-Item $testRoot` na
+  konci runtime smoke měl `-ErrorAction SilentlyContinue`, takže zamčený soubor
+  znamenal tiše ponechaný strom s ~2 800 soubory; odmítnuté kořeny (kandidát s
+  exitem `32`) se nemazaly vůbec. Teď se odmítnutý kandidát maží hned a
+  konečný úklid má jeden pokus po 500 ms a marker
+  `INSTALLER_FIXTURE_CLEANUP removed=… files=…`, aby rezidu nebyl skrytý.
+  Ručně vymazány zbytky z předchozích běhů: **10 284 souborů**, 0 složek.
+  QualityTests **43/43** po úpravě (test `SourceArchitectureTests:388` trvá na
+  prefiku `SpankyhoOptimizer-ReleaseGate-` v politikám cest – zachováno).
 
 ## 17.184.0
 

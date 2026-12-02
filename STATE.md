@@ -353,6 +353,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   procházejí kandidáti (`GetTempPath`, `$env:TEMP`, uživatelská TEMP),
   `32` přepíná kandidáta, jiný nenulový kód i vyčerpání kandidátů bránu
   zastaví. Ověřeno: `INSTALLER_TEST_ROOT attempt=1/2` prošel.
+- **Důkaz brány nad úklidem vlastních dat (dosud nevydáno):** konečný
+  `Remove-Item $testRoot` měl `-ErrorAction SilentlyContinue`, takže zamčený
+  soubor znamenal tiše ponechaný strom s ~2 800 soubory, a odmítnuté kandidáty
+  se nemazaly vůbec. Teď se odmítnutý kořen maží hned, úklid má jeden pokus po
+  500 ms a tiskne `INSTALLER_FIXTURE_CLEANUP removed=… files=…`. Ručně vymazáno
+  10 284 souborů zbylých po předchozích bězích, QualityTests 43/43 po úpravě.
 - **Dávka 142 (2. 12. 2026, Source 17.183.0):** rozpočet odpojených XAML
   stromů přeprahnut z 256 MiB na 512 MiB, protože uvolnění cache paměť nevrátí
   (135 s nečinnosti = −1,78 MiB) a thrash stál překreslování. Měřeno týmž strojem za sebou:

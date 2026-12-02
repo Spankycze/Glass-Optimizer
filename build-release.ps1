@@ -1087,6 +1087,7 @@ if(-not $SkipRuntimeTest){
         ' rootCreated='+[bool](Test-Path -LiteralPath $candidateBundle))
     }
     Write-Host 'INSTALLER_TEST_ROOT_REJECTED trying the next disposable TEMP'
+    Remove-Item $candidateRoot -Recurse -Force -ErrorAction SilentlyContinue
   }
   if(-not $currentBundleRoot){throw 'Installer rejected every disposable TEMP root for the release bundle fixture.'}
   $test=Join-Path $currentBundleRoot 'extract'
@@ -1293,6 +1294,12 @@ if(-not $SkipRuntimeTest){
   Write-Host 'CRASH_DUMP_SMOKE_OK'
   Write-Host 'PROVIDER_DEGRADATION_SMOKE_OK (covered by service bundle)'
   Remove-Item $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+  if(Test-Path -LiteralPath $testRoot){
+    Start-Sleep -Milliseconds 500
+    Remove-Item $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  Write-Host ('INSTALLER_FIXTURE_CLEANUP removed='+(-not (Test-Path -LiteralPath $testRoot))+
+    ' files='+@(Get-ChildItem $testRoot -Recurse -Force -File -ErrorAction SilentlyContinue).Count)
   Write-Host 'RUNTIME_SMOKE_OK'
   Mark-ReleasePhase 'crashdump-runtime-cleanup'
 }
