@@ -35,7 +35,8 @@ name = "SpankyhoOptimizer_RuntimeHost"
 path = "src/main.rs"
 
 [profile.release]
-lto = "thin"
+# Measured against thin: 1 978 368 -> 1 948 672 bytes for the host binary.
+lto = "fat"
 codegen-units = 1
 panic = "unwind"
 strip = "symbols"

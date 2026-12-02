@@ -12,7 +12,9 @@ name = "spanky_native_core"
 crate-type = ["cdylib"]
 
 [profile.release]
-lto = "thin"
+# Measured against thin: 1 316 864 -> 1 296 896 bytes, same allocations and
+# process-ranking CPU within noise, so the smaller image is free.
+lto = "fat"
 codegen-units = 1
 # The exported primitives guard every call with catch_unwind and report -1 as the
 # sentinel; abort would turn any native panic into process death instead.
