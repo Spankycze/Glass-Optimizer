@@ -423,7 +423,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.203.0 — rozpracované změny
-- Žádná nerozpracovaná změna: dávka 165 (crash report nese výjimku, ze které
+- Dávka 166 odebírá tři mrtvé managed obaly `RustNativeCore`
+  (`SmartLearningDue`, `TryAiFanBiasCompute`, `ReduceAdaptiveProcessLoadRaw`)
+  i s jejich `DllImport` deklaracemi. Sken 805 souborů nepotvrdí žádné jiné;
+  diff je čistě deleční `0 57`, Rust se nemění, proto DLL bez přestavby.
+  Kompilaci ověřuje `devtools/auto-watch-check.ps1` (`pass=True ms=14052`).
+- Ostatní je vydáno: dávka 165 (crash report nese výjimku, ze které
   vznikl, + retence 20 reportů) vyšla ve vydání `17.202.0`; dávka 164
   (fail-closed deník dávek, restart živé telemetrie) v `17.201.0`. Detail je v
   `CHANGELOG.md`.

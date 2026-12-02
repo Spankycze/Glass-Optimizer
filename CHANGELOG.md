@@ -2,6 +2,33 @@
 
 ## 17.203.0
 
+- **Dávka 166 — mrtvé nativní obaly (2. 12. 2026):** mechanický tokenový sken
+  všech 805 sledovaných `.cs` souborů nachází ve 486 obalech `RustNativeCore`
+  přesně tři bez jediného volání: `SmartLearningDue`, `TryAiFanBiasCompute` a
+  `ReduceAdaptiveProcessLoadRaw`. Odebrány jsou i jejich `[DllImport]`
+  deklarace, protože každá slouží pouze vlastnímu obalu. Diff je čistě
+  deleční (`git diff --ignore-cr-at-eol --numstat` = `0 57`), veřejné API se
+  nemění, proto žádný záznam v `quality-reviewed-api-retirements.txt` a žádná
+  nová ABI brána. Cílená kontrola `devtools/auto-watch-check.ps1` vrací
+  `AUTO_WATCH_RESULT pass=True check=CompileOnly ms=14052 files=2`.
+- **Důvod, proč Rust zůstává beze změny:** `spanky_ai_smart_learning_due`
+  volá vlastní `ai_smart_runtime.rs` a `spanky_ai_fan_bias_compute` váže
+  `Spanky.RuntimeHost` přes `symbol::<AiFanBiasCompute>` v `native.rs`.
+  Oba exporty tedy žijí dál, mrtvý byl pouze managed obal. Třetí export
+  `spanky_reduce_adaptive_process_load_binary` už žádného spotřebitele nemá,
+  ale jeho odebrání by osamostatnilo soukromou `reduce()` a její testy v
+  `adaptive_process_load.rs`, proto čeká na vlastní dávku s přestavbou DLL.
+- **Podklad před zásahem, ke změně nevedl:** produkční logy od 1. 12. neobsahují
+  žádnou reálnou výjimku — 496× `Saved feature preferences unavailable`
+  pochází ze sondy `RunFeatureProfileFailClosedSmoke`, která sdílí soubor v
+  `Temp\spanky-feature-load-<guid>`, a 333× `Overview data failed` mají
+  výhradně text `fixture`. Opakující se `Invalid AI app OWNER journal`
+  (61 za hodinu) ustalo 27. 11., od té doby se neobjevilo. Diskovou stopu
+  `C:\ProgramData\SpankyhoOptimizer` (141 MB) drží tři adresáře:
+  `release-bridge` má retenci pouze nejnovějšího instalátoru,
+  `UpstreamSources` je offline katalog a `visual-current` jsou snímky,
+  tedy žádná neomezená akumulace.
+
 - **Záznam předání (2. 12. 2026, 22:35):** `17.202.0` (dávka 165) prošlo plnou
   striktní bránou – `RELEASE_OK total=247,14s`,
   `RELEASE_PERF_HISTORY_OK version=17.202.0 totalMs=247 141 records=12`,

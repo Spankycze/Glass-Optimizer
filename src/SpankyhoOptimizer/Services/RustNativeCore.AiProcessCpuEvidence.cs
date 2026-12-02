@@ -206,18 +206,6 @@ public static partial class RustNativeCore
         out ulong preparationId);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint spanky_reduce_adaptive_process_load_binary(
-        nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
-        int foregroundPid, nint buffer, nuint capacity);
-
-    internal static nint ReduceAdaptiveProcessLoadRaw(
-        nint snapshot, nuint snapshotLength, double elapsedSeconds, int logicalProcessors,
-        int foregroundPid, nint buffer, nuint capacity) =>
-        spanky_reduce_adaptive_process_load_binary(
-            snapshot, snapshotLength, elapsedSeconds, logicalProcessors,
-            foregroundPid, buffer, capacity);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_process_cpu_history_reset(ProcessCpuHistoryHandle handle);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]

@@ -41,26 +41,6 @@ public static partial class RustNativeCore
     private static uint? _version;
     private static readonly SearchValues<char> SystemIdentitySeparators = SearchValues.Create("\0\r\n\t");
 
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_smart_learning_due(uint query, byte dirty, long last,
-        int lastWorkload, int workload, long now);
-
-
-    internal static bool SmartLearningDue(uint query, bool dirty, DateTime last,
-        AiWorkloadClass lastWorkload, AiWorkloadClass workload, DateTime now)
-    {
-        if (!IsAvailable || Version < RuntimePolicyAbi) return false;
-        try
-        {
-            return spanky_ai_smart_learning_due(query, (byte)(dirty ? 1 : 0), last.Ticks,
-                (int)lastWorkload, (int)workload, now.Ticks) == 1;
-        }
-        catch (EntryPointNotFoundException) { _available = false; return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
-
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_power_status_fresh(byte present, long updated, byte updatedKind,
         long now, byte nowKind, long maximumAge);
@@ -1731,12 +1711,6 @@ public static partial class RustNativeCore
     private const uint Batch3Abi = 0x000D0B00;
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int spanky_ai_fan_bias_compute(
-        double temp, double predictedTemp10s, double power, double load,
-        double trend, double anomaly,
-        [MarshalAs(UnmanagedType.LPWStr)] string? gamePhase, double confidence, int workload);
-
-    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_fan_target_stabilize(
         int currentAppliedRpm, int requestedRpm, double tempC,
         double predictedTemp10s, double anomalyScore, double confidence, int workload);
@@ -1744,25 +1718,6 @@ public static partial class RustNativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern int spanky_ai_fan_rpm_try_average_active(
         [In] int[]? rpms, uint count, out double average);
-
-    internal static bool TryAiFanBiasCompute(
-        double temp, double predictedTemp10s, double power, double load,
-        double trend, double anomaly, string? gamePhase, double confidence,
-        AiWorkloadClass workload, out int bias)
-    {
-        bias = 0;
-        if (!IsAvailable || Version < Batch3Abi) return false;
-        try
-        {
-            bias = spanky_ai_fan_bias_compute(
-                temp, predictedTemp10s, power, load, trend, anomaly,
-                gamePhase, confidence, (int)workload);
-            return true;
-        }
-        catch (EntryPointNotFoundException) { return false; }
-        catch (DllNotFoundException) { _available = false; return false; }
-        catch (BadImageFormatException) { _available = false; return false; }
-    }
 
     internal static bool TryAiFanTargetStabilize(
         int currentAppliedRpm, int requestedRpm, double? temperatureC,
