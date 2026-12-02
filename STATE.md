@@ -4,23 +4,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.187.0`, VerifiedRelease
-  `17.186.0`, Installed `17.186.0.0`,
+- Live gate 2. 12. 2026 11:25 po instalaci: Source `17.188.0`, VerifiedRelease
+  `17.187.0`, Installed `17.187.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 144
-  (working set pozadí klesá z ~312 MiB na unity MiB).
-- Instalátor `17.186.0` má SHA256
-  `2DFDE91430395F6CB02747496D2F7615598CE9D31305BF66625FE86F6BD62B31`
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 145
+  (privilegovaný dělník nyní oznámí, proč selhal).
+- Instalátor `17.187.0` má SHA256
+  `48BCE89F9129909958C3287739A93B152B61024B157EC4AE539E5F164A457008`
   (47,92 MB, ověřeno proti `SETUP_SHA256` na Desktopu i v `artifacts/`).
-  Markery: `RELEASE_OK total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`,
-  `RELEASE_PERF_HISTORY_OK version=17.186.0 totalMs=86 388 records=12`,
-  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=True`,
-  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  Markery: `RELEASE_OK total=199,82 s`, `RELEASE_END_TO_END elapsed=243,20 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.187.0 totalMs=199 819 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
-  QualityTests 43/43, před bránou změřeno zvlášť **116/116** (265 ms) a
-  **43/43** (3 s). Read-back: EXE, `SpankyhoOptimizer.Core.dll` i
-  `SpankyhoOptimizer.RuntimeHost.exe` `17.186.0.0`, HKLM
-  `DisplayVersion 17.186.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.187.0.0`, HKLM
+  `DisplayVersion 17.187.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
   `8870B1BF…EEE1D` byte-identická se zdrojem – dávka mění jen C#.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
@@ -337,8 +336,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.187.0 — rozpracované změny
+### 17.188.0 — rozpracované změny
 
+- **`17.187.0` vydáno plnou bránou a nainstalováno (dávka 145):**
+  `RELEASE_OK total=199,82 s`, SHA `48BCE89F…7008`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`; po bráně **116/116** a **43/43**; read-back
+  EXE/HOST `17.187.0.0`, HKLM `17.187.0`, DLL beze změny.
 - **Studený start uzavřen měřením, bez změny kódu:** median `Ready` je
   **227 ms** z 305 marků. `MainWindow.Create` = 103 ms a `CtorEnter →
   Window.Activated` = 130 ms drží dvě třetiny rozpočtu; `OnLaunched.Enter`
@@ -352,11 +356,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   otevírá elevate-on-demand mimo UI), `PAGE_SCROLL_FIT` má jen 22 marků za
   osm dní a detekce LianLi HID je `spanky_find_hid_controller_path_utf8` už
   native, volaná pouze při otevření Dávky.
-- **Otevřené:** Debloater až úplně nakonec dle zadání (chce živé odebrání
-  aplikací, tedy zásah do systému, proto vyžádané schválení). Řádek
-  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md` je po dávce
-  144 zastaralý a čeká na schválenou opravu. Adresáře `.agents/skills`
-  zůstávají záměrně v neuloženém stavu.
+- **Uzavřeno rozhodnutím uživatele (2. 12. 2026, 11:25):** „nechci testovat
+  přidávání a odebírání balíčků“. Žádné další živé odebírání ani registrování
+  Appx balíčků se nedělá – ani přes UI, ani přes `Add-AppxPackage`. Co bylo
+  prokázáno dříve, zůstává: odstranění reálně běží a journal hlásí `Verified
+  0,9s`; opravená chyba dělníka navenek nese skutečnou větu místo prázdného
+  „selhal: “.
+- **Úklid po ověřování:** odebraná `Microsoft.WindowsCalculator` je zpět
+  (`Add-AppxPackage -RegisterByFamilyName`, `Microsoft.WindowsCalculator_
+  11.2607.0.0_x64__8wekyb3d8bbwe`, `Status=Ok`, shodné i dříve); Netflix
+  zůstává `1` z předchozí Store obnovy. Instance aplikace i `RuntimeHost`
+  byly po měření uzavřeny (`AFTER=0`).
+- Řádek „No RAM cleanup/optimization in this Optimizer“ v `AGENTS.md` je
+  opraven a ověřen v dávkách 144/145 (working set pozadí). Adresáře
+  `.agents/skills` zůstávají záměrně v neuloženém stavu.
 
 - **`17.186.0` vydáno plnou bránou a nainstalováno (dávka 144):**
   `RELEASE_OK total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`, SHA
@@ -479,9 +492,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `devtools/probe-debloat-restore.ps1` elevovaně → `RESTORE_PROBE_OK
   apps=160 unchanged`, `MANIFEST …FilePicker_cw5n1h2txyewy exists=True`,
   `DISPATCH debloat-restore handled=True elevated=True`.
-  **Dluží se důkaz:** skutečné znovu-zaregistrování balíku, který Windows
-  lokálně nedrží zaregistrovaný, nebylo změřeno – vyžadovalo by nejdřív reálně
-  odebrat nějakou aplikaci.
+  **Dluh byl splacen v davce 145 a je uzavřen:** odebrání bylo změřeno živě
+  (journal `remove Verified 0,9s`), obnova neprovisionovaného balíku nyní nese
+  čitelný důvod. Další round-trip testování balíčků uživatel zrušil.
 
 - **Dávka 139 (2. 12. 2026, vydáno jako 17.180.0, `ed734c4`+`639a755`):** osm mutujících cest zahazovalo verdikt
   o bodu obnovení, takže slib v potvrzovacím dialogu byl na tomto stroji

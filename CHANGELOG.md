@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.188.0
+
+- **Záznam předání (2. 12. 2026, 11:25):** `17.187.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=199,82 s`,
+  `RELEASE_END_TO_END elapsed=243,20 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.187.0 totalMs=199 819 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, zvlášť změřeno **116/116** a **43/43**. Instalátor
+  `48BCE89F9129909958C3287739A93B152B61024B157EC4AE539E5F164A457008` byl
+  ověřen proti `SETUP_SHA256` a nainstalován `--silent-install` přes běžnou
+  UAC; read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.187.0.0`, HKLM
+  `DisplayVersion 17.187.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…EEE1D` beze změny (dávka měnila jen C#). `AGENTS.md` byl
+  doplněn o pravdivou větu o evikci working setu (dávka 144), takže
+  rozpor „No RAM cleanup/optimization in this Optimizer“ je pryč.
+- **Živé testování odebírání a registry Appx balíčků bylo zrušeno
+  pokynem uživatele** („nechci testovat pridavani a odeborani balicku“).
+  Rozdělaný UI ovladač (`Obnovit aplikaci` přes UI Automation) proto nebyl
+  dokončen a žádné další odebrání či registrování se nedělá – ani přes UI,
+  ani přes `Add-AppxPackage`. Zůstávají jen dříve změřené skutečnosti:
+  odstranění reálně proběhlo a deník ho potvrdil
+  (`remove Verified … 0,9s`), a obnova neprovisionovaného balíku nyní
+  oznamuje čitelný důvod místo prázdného „selhal: “.
+- **Návrat stroje do původního stavu:** při ověřování byla odebrána
+  `Microsoft.WindowsCalculator`, takže byla neprodleně vrácena
+  (`Add-AppxPackage -RegisterByFamilyName`), s read-backem
+  `Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe` `Status=Ok` –
+  shodné s původní registrací. `4DF9E0F8.Netflix` zůstává `1` (obnova z
+  Microsoft Store z předchozí etapy). Spuštěné instance aplikace i oba
+  `SpankyhoOptimizer.RuntimeHost` byly po měření ukončeny (`AFTER=0`).
+
 ## 17.187.0
 
 - **Dávka 145: privilegovaný dělník konečně řekne, proč selhal.** Živý chod
