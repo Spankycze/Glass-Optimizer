@@ -415,6 +415,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.200.0 — rozpracované změny
 
+- **Dávka 159b – Debloater se ptá na rozsah i v živé cestě (2. 12.):**
+  po potvrzení rizik se otevírá `ShowStyledContentAsync` s výběrem „Aktuální
+  uživatel / Všichni uživatelé", u všech účtů druhé potvrzení, a teprve pak
+  `RunDebloatProgressAsync(chosen, token, allUsers: removeAllUsers)`. Tím je
+  `RemovalOptions.RemoveForAllUsers` konečně použitelné. Změna je jen v
+  `private` metodách ⇒ ledger beze změny (`unreviewed=0`, `entries=6083`),
+  Core **116/116**, Quality **43/43**, „Počet chyb: 0".
 - **Dávka 159 vydána a nainstalována jako `17.199.0`** (record commit níže,
   brána `RELEASE_OK total=254,63s`, instalátor `1494F5BF8A0B…8E9B`).
 - **Dávka 159 – úklid mrtvého kódu (2. 12.):** ze 817 deklarovaných typů má
@@ -1450,10 +1457,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   resolved=72`. Přidaná UI práce je < 1 ms z 876 ms celého kroku, tedy žádný
   plýtvající krok zbývajících 700 ms netvoří. Zbývajících 8 dlaždic z 80 nemá
   logo na disku (`logos=73` u `count=81`), což není defekt.
-  Open rozhodnutí: (1) celou větev „odebrat všem uživatelům" a dialog V3
-  (`MainWindow.DebloatActions.cs:206-490`) vybere jen smoke test
-  (`smokeOnly: true`), tedy `allUsers` je z pohledu uživatele mrtý parametr –
-  buď se má nabízet, nebo odstranit; (2) po jednotlivých odebráních neexistuje
+  Open rozhodnutí: (1) **vyřešeno v davce 159b** – rozsah odebrání se ptá i v
+  životní cestě `RemoveSelectedDebloatAsync`
+  (`MainWindow.DebloatActions.cs:97-140`), tedy `allUsers` už není mrtý parametr;
+  dialog V3 (`:206-490`) zůstává jen pro smoke; (2) po jednotlivých odebráních neexistuje
   obnova – `OperationJournal` se čte a zobrazuje v `Centrum obnovy`
   (`MainWindow.Tools.cs:238`, `LoadRestoreHistoryAsync`), ale žádná akce záznam
   nevrátí, jediná záchrana je bod obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` byl

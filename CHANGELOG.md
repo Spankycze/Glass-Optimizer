@@ -2,6 +2,27 @@
 
 ## 17.200.0
 
+- **Dávka 159b – rozsah odebrání je v Debloateru živý**
+  (`src/SpankyhoOptimizer/MainWindow.DebloatActions.cs:97-140`):
+  dosud `allUsers` tekl jen do nedosažitelného dialogu (jediný volající
+  `ShowInstalledDebloatDialogAsync` posílal `smokeOnly: true`), takže
+  `RemovalOptions.RemoveForAllUsers` v `WorkerMutationService.cs:146` se v
+  produkci nikdy nepoužil. Životní cesta `RemoveSelectedDebloatAsync` teď po
+  potvrzení rizik zobrazí `ShowStyledContentAsync` s comboboxem „Aktuální
+  uživatel / Všichni uživatelé", při volbě všech účtů vyžaduje druhé potvrzení a
+  teprve pak volá `RunDebloatProgressAsync(chosen, token, allUsers: removeAllUsers)`.
+  Text dialogu říká i to, proč je to jiná operace: odebrání všem uživatelům
+  nenechává lokální staging, vrátit jde jen přes Store.
+- **Žádná nová API plocha:** měněné metody jsou `private`, ledger zůstává na
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=610 added=134 entries=6083`.
+  CoreTests **116/116**, QualityTests **43/43**, `build-test.ps1` „Počet chyb: 0"
+  (jediné `CS0162` zase jen ve `SpankyDevCache` XAML dočasném souboru).
+- **Co záměrně ověřené není:** živé kliknutí na novou volbu rozsahu. Cesta k ní
+  vyžaduje zaškrtnutou řádku, což přepisuje uložené výjimky v
+  `debloat-keep.txt`, a pokračování by odebralo reálný Appx balík – oboje je
+  zákaz. Ověřeno tedy kompilací, cílenými testy a `--section-smoke`, které
+  sekci Debloater postaví a hotové tlačítko nasadí.
+
 - **Dávka 159a – dohled nad úklidem (jen čtení, 2. 12.):** inventura 585
   sledovaných assetů našla 44 „bez reference" (2 604 973 B), což jsou
   **falešní kandidáti** – `SpankyhoOptimizer.csproj:90` zahrnuje
