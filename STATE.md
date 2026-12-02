@@ -362,7 +362,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   všechny mají pevné klíče (`Definitions`, názvy šablon, názvy modulů) ⇒
   žádný růst. Rozklad `BuildShell` = 67 ms: root 15 (backdrop 14), hero 32,
   tabs 4, subNav 2, host 5, action 3, tail 6; štětce jsou memoizované,
-  takže 32 ms je první dotek WinUI typů, ne práce našeho kódu.
+  takže 32 ms je první dotek WinUI typů, ne práce našeho kódu. 60 vláken
+  aplikace taky není dílo aplikace: v celém `src/SpankyhoOptimizer` je
+  jediná `Timer` (`WindowsDefaultGuardService`), žádný
+  `PeriodicTimer`/`RegisterWaitForSingleObject` – zbytek drží thread pool
+  a WinUI/Composition.
 - **`17.188.0` vydáno plnou bránou a nainstalováno (dávka 146):**
   `RELEASE_OK total=190,30 s`, `RELEASE_END_TO_END elapsed=232,22 s`,
   SHA `AF0AB2B6…9A9F28A`, `NATIVE_CACHE_HIT`,
