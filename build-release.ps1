@@ -1055,32 +1055,40 @@ Write-Host 'INSTALLER_WINDOW_SMOKE_OK (covered by compact installer smoke bundle
 if(-not $?){throw 'Installer reparse-point regression failed.'}
 Mark-ReleasePhase 'installer-smoke-bundle'
 if(-not $SkipRuntimeTest){
-  # The elevated installer re-checks its fixture root through its own
-  # GetTempPath(), which does not inherit this build process's Dev Drive TEMP
-  # override, so the fixtures must live in the interactive user's real TEMP.
-  $gateTemp=[Environment]::GetEnvironmentVariable('TEMP','User')
-  if([string]::IsNullOrWhiteSpace($gateTemp) -or -not(Test-Path $gateTemp)){$gateTemp=$env:TEMP}
-  $testRoot=Join-Path $gateTemp ('SpankyhoOptimizer-ReleaseGate-'+[guid]::NewGuid().ToString('N'))
-  New-Item $testRoot -ItemType Directory -Force | Out-Null
-  $currentBundleRoot=Join-Path $testRoot 'current-installer-bundle'
-  # The fixture guard validates against the child installer's own
-  # Path.GetTempPath() (which prefers TMP over TEMP) plus the configured Dev
-  # Drive temp root. Print the inherited values so a rejection names its
-  # cause instead of only its exit code.
-  $gateDiag=(@{
-    gateTemp=$gateTemp; procTemp=$env:TEMP; procTmp=$env:TMP
-    getPathTemp=[System.IO.Path]::GetTempPath()
-    devDrive=[Environment]::GetEnvironmentVariable('SPANKY_DEV_DRIVE','User')
-    bundle=$currentBundleRoot
-  }.GetEnumerator() | Sort-Object Name | ForEach-Object { $_.Name+'='+$_.Value }) -join ' '
-  Write-Host ('INSTALLER_TEST_ROOT '+$gateDiag)
-  $currentBundle=Start-Process -FilePath $final -ArgumentList @('--test-release-bundle',('"'+$currentBundleRoot+'"')) -Wait -PassThru
-  if($currentBundle.ExitCode -ne 0){
-    $children=@(Get-ChildItem $currentBundleRoot -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-    throw ('Current installer release bundle failed: '+$currentBundle.ExitCode+
-      ' fixtureChildren='+($children -join ',')+
-      ' rootCreated='+[bool](Test-Path -LiteralPath $currentBundleRoot))
+  # The fixture guard accepts only roots below the TEMP that the child
+  # installer actually runs with. dev-perf-env.ps1 (dot-sourced at line 45)
+  # relocates TEMP/TMP to the disposable dev cache and the elevated child
+  # inherits that value, so the user-hive TEMP is usually NOT an accepted
+  # root. Only exit 32 means "root rejected"; any other non-zero code is a
+  # real fixture failure and must stop the release.
+  $gateTempCandidates=@([System.IO.Path]::GetTempPath(),
+    $env:TEMP,
+    [Environment]::GetEnvironmentVariable('TEMP','User')) |
+    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    ForEach-Object { $_.TrimEnd([System.IO.Path]::DirectorySeparatorChar) } |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique
+  $testRoot=''
+  $currentBundleRoot=''
+  for($gateAttempt=0;$gateAttempt -lt $gateTempCandidates.Count;$gateAttempt++){
+    $candidateRoot=Join-Path $gateTempCandidates[$gateAttempt] ('SpankyhoOptimizer-ReleaseGate-'+[guid]::NewGuid().ToString('N'))
+    New-Item $candidateRoot -ItemType Directory -Force | Out-Null
+    $candidateBundle=Join-Path $candidateRoot 'current-installer-bundle'
+    Write-Host ('INSTALLER_TEST_ROOT attempt='+($gateAttempt+1)+'/'+$gateTempCandidates.Count+
+      ' temp='+$gateTempCandidates[$gateAttempt]+' procTemp='+$env:TEMP+
+      ' procTmp='+$env:TMP+' getPathTemp='+[System.IO.Path]::GetTempPath()+
+      ' devDrive='+[Environment]::GetEnvironmentVariable('SPANKY_DEV_DRIVE','User')+
+      ' bundle='+$candidateBundle)
+    $bundleRun=Start-Process -FilePath $final -ArgumentList @('--test-release-bundle',('"'+$candidateBundle+'"')) -Wait -PassThru
+    if($bundleRun.ExitCode -eq 0){$testRoot=$candidateRoot;$currentBundleRoot=$candidateBundle;break}
+    if($bundleRun.ExitCode -ne 32){
+      $children=@(Get-ChildItem $candidateBundle -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+      throw ('Current installer release bundle failed: '+$bundleRun.ExitCode+
+        ' fixtureChildren='+($children -join ',')+
+        ' rootCreated='+[bool](Test-Path -LiteralPath $candidateBundle))
+    }
+    Write-Host 'INSTALLER_TEST_ROOT_REJECTED trying the next disposable TEMP'
   }
+  if(-not $currentBundleRoot){throw 'Installer rejected every disposable TEMP root for the release bundle fixture.'}
   $test=Join-Path $currentBundleRoot 'extract'
   Write-Host 'INSTALLER_EXTRACTION_OK (covered by installer test bundle)'
   Write-Host 'INSTALLER_TRANSACTIONAL_INSTALL_OK (covered by installer test bundle)'
