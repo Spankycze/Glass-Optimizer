@@ -4,15 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (brána `RELEASE_OK total=202,12s`) po instalaci: Source
-  `17.205.0`, VerifiedRelease `17.204.0`, Installed `17.204.0.0` (EXE, Core
-  i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.204.0`,
+- Live gate 3. 12. 2026 00:10 (brána `RELEASE_OK total=208,83s`) po instalaci:
+  Source `17.206.0`, VerifiedRelease `17.205.0`, Installed `17.205.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.205.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `6B8E916A83ACE79A36FC5C2EA21881599925792C26053A1826346E2232E4BEC5`
-  (46 900 182 B) s exitem 0, `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
-  `DB6755A7…17C06` / 1 296 896 B beze změny. V bráně 24/24 CoreTests a 43/43
-  QualityTests, před ní cíleně 92/92 (`auto-watch-check pass=True
-  check=Tests ms=25759 files=10`).
+  instalátor `5251A0BE…A51573` (46 904 278 B) s exitem 0;
+  `Spanky.NativeCore.dll` se rebuildoval na `73922221…158F` / 1 297 920 B
+  (12 kompilačních fixací velikostí FFI struktur). V bráně 24/24 CoreTests a
+  43/43 QualityTests, mimo ni `cargo test --release` **175/175** a
+  `AUTO_WATCH_RESULT pass=True check=CompileOnly`.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -449,8 +449,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.205.0 — rozpracované změny
-- **Dávka 169 (2. 12. 2026, bez vydání, diff `39 2` kromě dokumentů):**
+### 17.206.0 — rozpracované změny
+- **Dávka 169 (2. 12. 2026, vydáno v `17.205.0`, diff `39 2` kromě dokumentů):**
   skalární audit 471 exportů proti 482 deklaracím dal jeden latentní defekt —
   `spanky_gpu_telemetry_build` šířil `u8` flag přes `uint`, takže hodnota 256 se
   zabalí na nulu a projde nativní stráží `> 1` jako „bez názvu“. Deklarace i
@@ -459,7 +459,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nově drží i kompilátor fixací velikosti v crateu. Doklady: `cargo fast-check`
   2,90 s, `dotnet build … Core -c Release --no-incremental` bez chyb,
   `AUTO_WATCH_RESULT pass=True check=CompileOnly`, QualityTests **43/43**.
-  Vydání se nespouští — fixace nic negenerují a `byte` nemění chování 0/1.
+  Vydání `17.205.0` prošlo striktní bránou `RELEASE_OK total=208,83s`; kvůli
+  fixacím se crate rebuildoval (`cargo test --release` **175/175**) a živý
+  `--gpu-detection-smoke` na instalované appce tiskne reálné jméno adaptéru.
 - Dávka 167 vyšla ve vydání `17.204.0`;
   dávka 166 (tři mrtvé managed obaly
   `RustNativeCore` + jejich `DllImport`, diff `0 57`) vyšla ve vydání

@@ -1,5 +1,41 @@
 # Changelog
 
+## 17.206.0
+
+- **Záznam předání (3. 12. 2026, 00:10):** `17.205.0` (dávka 169) prošlo plnou
+  striktní bránou – `RELEASE_OK total=208,83s`,
+  `RELEASE_PERF_HISTORY_OK version=17.205.0 totalMs=208830 records=12`,
+  `NATIVE_BUILD_OK 35,21s size=1267,5KB` (crate rebuildován kvůli kompilačním
+  fixacím velikostí FFI struktur,
+  `sha256=73922221DCE50452E06AECE74FCCA86340503B28D47D8CFE6383EF5ED597158F`),
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,73MB` (46 904 278 B),
+  `RELEASE_MANIFEST_OK`, `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`,
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=211 files=32 totalScanned=718`,
+  `COMPACT_BUNDLE_EMBEDDED_DLL_SHA256_OK version=17.205.0 entries=4`.
+  V bráně 24/24 CoreTests a 43/43 QualityTests, před ní cíleně 92/92.
+- **Mimobránové doklady:** `cargo test --release` nad nativním crate **175/175**
+  po rebuildu, `dotnet build … SpankyhoOptimizer.Core -c Release
+  --no-incremental` bez chyb, `AUTO_WATCH_RESULT pass=True check=CompileOnly`.
+- **Instalace:** `--silent-install` přes běžnou UAC; SHA256 desktop instalátoru
+  `5251A0BEC43980A88B8E395EF8F4902BF3FB700D2CA39B50C9D822E138A51573` se rovná
+  `COMPACT_INSTALLER_SHA256` z brány. Read-back: EXE `17.205.0.0` (274 944 B),
+  Core `17.205.0.0` (4 931 584 B), host `17.205.0.0` (1 953 280 B), HKLM
+  `17.205.0`, `Spanky.NativeCore.dll` **1 297 920 B** /
+  `73922221DCE50452E06AECE74FCCA86340503B28D47D8CFE6383EF5ED597158F` shodný
+  s bránou (předtím `DB6755A7…` / 1 296 896 B).
+- **Živě na instalované `17.205.0` (elevovaně):** `--gpu-detection-smoke` dal
+  `GPU_DETECTION_SMOKE_OK coldMs=65 warmMs=3 gpu=NVIDIA GeForce RTX 3060 Ti
+  version=621.47 pnpGenerationChanged=true staleDiskRejected=true` ⇒ reálné
+  jméno adaptéru doopravdy prochází fixovaným `byte` flagem až do nativního
+  reduceru. `--idle-cpu-smoke` dal `full10sMs=953,1 samplingOnly10sMs=31,2
+  paused10sMs=15,6 staticPagePaused10sMs=0,0 uiCostMs=328,1 slowCostMs=593,8`
+  (první běh po instalaci, proto i `coldGpuInitMs`); 0× `[ERR]` a 0× `[WARN]`
+  v posledních 260 řádcích `optimizer.log`, procesy appky po měření uzavřeny.
+- **Podklad pro zveřejnění:** lokální sken bez odesílání kódu (safe-anything,
+  offline) nad `src`, `tools`, `native`, `devtools` a `Installer` – 1 188
+  souborů, **0 nálezů**; kontrola vzorů pro tokeny a soukromé klíče přes
+  1 975 trackovaných souborů – **0 shod**.
+
 ## 17.205.0
 
 - **Záznam předání (2. 12. 2026, 23:10):** `17.204.0` (dávka 167) prošlo plnou
