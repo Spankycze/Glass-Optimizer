@@ -1,7 +1,21 @@
 # Changelog
 
-## 17.188.0
+## 17.189.0
 
+- **Záznam předání (2. 12. 2026, 11:54):** `17.188.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=190,30 s`,
+  `RELEASE_END_TO_END elapsed=232,22 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.188.0 totalMs=190 302 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, zvlášť změřeno **116/116** a **43/43**. Instalátor
+  `AF0AB2B60C44E5218F68B902FA185AEDA94CEB8D568513A4E2B4FAA009A9F28A` byl
+  přepočten na Desktopu a shoduje se s `SETUP_SHA256`; instalace
+  `--silent-install` přes běžnou UAC vrátila `INSTALL_EXIT=0`. Read-back:
+  EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.188.0.0`, HKLM
+  `DisplayVersion 17.188.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…` beze změny (dávka měnila jen C#).
 - **Dávka 146 – privilegovaný worker už nesplácí start WinUI:** dispatch
   `--worker` se přesunul z `App.LaunchCoreLegacyAsync` do `Program.Main`
   před `Application.Start`, takže dělník běží na MTA vláknu bez
@@ -9,13 +23,18 @@
   stroji (nainstalovaný `17.187.0` = pozdní dispatch proti novému buildu
   = raný, 7+7 běhů, `selfdiag`): median **400 ms → 189 ms (2,12×)**, min
   346 → 181, max 678 → 216. Dřívější A/B v témže buildu přepínaným
-  switchem dalo 297 → 127 ms (2,34×). Chování se nemění: `repair-scan`
+  switchem dalo 297 → 127 ms (2,34×). Na instalovaném `17.188.0` opakovaně
+  změřen elevovaný `selfdiag`: median 196 ms (min 184, max 234) proti
+  312 ms před změnou. Chování se nemění: `repair-scan`
   `exit=0` a 1 709 B odpověď, `delay-smoke` 30 209 ms `{"Ok":true}`,
   chybný payload `exit=70` s obálkou `{"WorkerError":…}` a záznamem
   `EARLY_WORKER_FAILED` v `optimizer.log`. Žádné nové ABI, DLL beze
   změny; blokování čeká v `Program.cs`, proto architektonický test
   `Synchronous_GetAwaiter_GetResult_calls_do_not_expand` zůstal bez
   výjimky – CoreTests **116/116**, QualityTests **43/43**.
+
+## 17.188.0
+
 - **Záznam předání (2. 12. 2026, 11:25):** `17.187.0` prošlo plnou striktní
   bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=199,82 s`,
   `RELEASE_END_TO_END elapsed=243,20 s`,

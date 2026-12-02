@@ -4,23 +4,26 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 11:25 po instalaci: Source `17.188.0`, VerifiedRelease
-  `17.187.0`, Installed `17.187.0.0`,
+- Live gate 2. 12. 2026 11:54 po instalaci: Source `17.189.0`, VerifiedRelease
+  `17.188.0`, Installed `17.188.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 145
-  (privilegovaný dělník nyní oznámí, proč selhal).
-- Instalátor `17.187.0` má SHA256
-  `48BCE89F9129909958C3287739A93B152B61024B157EC4AE539E5F164A457008`
-  (47,92 MB, ověřeno proti `SETUP_SHA256` na Desktopu i v `artifacts/`).
-  Markery: `RELEASE_OK total=199,82 s`, `RELEASE_END_TO_END elapsed=243,20 s`,
-  `RELEASE_PERF_HISTORY_OK version=17.187.0 totalMs=199 819 records=12`,
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 146
+  (privilegovaný dělník už nesplácí start WinUI).
+- Instalátor `17.188.0` má SHA256
+  `AF0AB2B60C44E5218F68B902FA185AEDA94CEB8D568513A4E2B4FAA009A9F28A`
+  (47,93 MB, přepočteno na Desktopu a shodno s `SETUP_SHA256` z brány;
+  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`).
+  Markery: `RELEASE_OK total=190,30 s`, `RELEASE_END_TO_END elapsed=232,22 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.188.0 totalMs=190 302 records=12`,
   `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
   `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.187.0.0`, HKLM
-  `DisplayVersion 17.187.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
-  `8870B1BF…EEE1D` byte-identická se zdrojem – dávka mění jen C#.
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.188.0.0`, HKLM
+  `DisplayVersion 17.188.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…` byte-identická se zdrojem – dávka mění jen C#.
+  Na instalované verzi změřen elevovaný `selfdiag`: median **196 ms**
+  (min 184, max 234) proti 312 ms, které platily před raným dispatchem.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -343,8 +346,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.188.0 — rozpracované změny
+### 17.189.0 — rozpracované změny
 
+- **`17.188.0` vydáno plnou bránou a nainstalováno (dávka 146):**
+  `RELEASE_OK total=190,30 s`, `RELEASE_END_TO_END elapsed=232,22 s`,
+  SHA `AF0AB2B6…9A9F28A`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `INSTALLER_FIXTURE_CLEANUP removed=True
+  files=0`; po bráně **116/116** a **43/43**; read-back EXE/HOST `17.188.0.0`,
+  HKLM `17.188.0`, DLL beze změny.
 - **Dávka 146 – raný dispatch workera (bez nového ABI):** `--worker` se
   zpracovává v `Program.Main` před `Application.Start` na MTA vláknu, ne až
   uvnitř `LaunchCoreLegacyAsync`. Interleaved A/B na stejném stroji
