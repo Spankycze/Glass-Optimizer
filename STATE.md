@@ -4,29 +4,33 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 12:14 po instalaci: Source `17.191.0`, VerifiedRelease
-  `17.190.0`, Installed `17.190.0.0`,
+- Live gate 2. 12. 2026 13:31 po instalaci: Source `17.192.0`, VerifiedRelease
+  `17.191.0`, Installed `17.191.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 150
-  (sedm mrtvých bitmap přehledu), předchozí `17.189.0` nese dávku 149
-  (mrtvé přímé NuGet reference v Core).
-- Instalátor `17.190.0` má SHA256
-  `A585859B094EB989FBD590464A66F81DCF82C038791BC10C343355EC7183814D`
-  (45,95 MB; `17.189.0` měl 46,83 MB a `17.188.0` 47,93 MB, tedy za obě
-  dávky **−1,98 MB**; `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`).
-  Markery: `RELEASE_OK total=175,13s`, `RELEASE_END_TO_END elapsed=211,55s`,
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 151
+  (úplné vymýcení `System.Drawing.Common`), předchozí `17.190.0` a `17.189.0`
+  nesou dávky 150 a 149.
+- Instalátor `17.191.0` má SHA256
+  `36E63445D4B566684B440BCC209741D013FB9814F524943E2A979BF4CDEDF825`
+  (45,37 MB; `17.190.0` 45,95, `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za tři
+  dávky **−2,56 MB**; `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`).
+  Markery: `RELEASE_OK total=176,92s`, `RELEASE_END_TO_END elapsed=213,73s`,
   `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
   `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.190.0.0`, HKLM
-  `DisplayVersion 17.190.0`, **77 DLL** a v `Assets` už jen `AppLogo.png` plus
-  čtveřice `Assets/Hardware/*.png`, kterou přehled skutečně čte. Úspora obou
-  dávek je disk a velikost instalátoru: odebraná sestavení i bitmapy se nikdy
-  nenahrály, proto o úspoře RAM ani CPU nic netvrdíme. Klidové hodnoty
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.191.0.0`, HKLM
+  `DisplayVersion 17.191.0`, **73 DLL** (předtím 77) a v instalačním adresáři
+  už žádné `System.Drawing.Common`, `System.Private.Windows.Core`,
+  `System.Private.Windows.GdiPlus` ani `Microsoft.Win32.SystemEvents`;
+  151 744 765 B celkem. `RELEASE_FULL_SMOKE_OK` je zároveň důkaz, že nová GDI
+  alfa sonda včetně pozitivní kontroly prochází i v release pipeline. Úspora
+  všech tří dávek je disk a velikost instalátoru: odebraná sestavení, bitmapy
+  ani `System.Drawing` se v živé cestě nikdy nenahrály, proto o úspoře RAM ani
+  CPU nic netvrdíme. Klidové hodnoty
   z `17.188.0` (3,91 ms CPU/s, WS 204,1 MiB) a `selfdiag` median **196 ms**
   (min 184, max 234) proti 312 ms před raným dispatchem platí jako naměřené
-  na `17.188.0`; provozní cesta se žádné z obou dávek nedotkla.
+  na `17.188.0`; provozní cesta se žádné ze tří dávek nedotkla.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -308,12 +312,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
   launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
   (jen health check bez procesu).
-- `17.190.0` je vydané i nainstalované (dávka 150); push, PR a merge nedělej
+- `17.191.0` je vydané i nainstalované (dávka 151); push, PR a merge nedělej
   bez výslovného pokynu – rekonciliaci `publish/17.2.0-production` uživatel
   2. 12. výslovně zadal a je hotová. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
-  všechny `17.191.0`, takže další brána může běžet hned.
+  všechny `17.192.0`, takže další brána může běžet hned.
 - **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
   `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
@@ -365,9 +369,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.191.0 — rozpracované změny
+### 17.192.0 — rozpracované změny
 
-- **Dávka 151 – `System.Drawing.Common` vymýcen (−1 893 576 B, 77 → 73 DLL):**
+- **Dávka 151 – `System.Drawing.Common` vymýcen (−1 893 576 B, 77 → 73 DLL),
+  vydáno a nainstalováno jako `17.191.0`:**
   balíček měl v celém `src` jediné volání, a to v `--shortcut-overlay-smoke`
   (`App.LaunchCore.cs`). Sonda přepsána na `LoadImageW` + `GetIconInfo` +
   `GetObjectW` + `GetDIBits` (táž GDI vrstva jako shell) a doplněna o pozitivní

@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.192.0
+
+- **Záznam předání (2. 12. 2026, 13:31):** `17.191.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=176,92s`,
+  `RELEASE_END_TO_END elapsed=213,73s`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=45,37MB`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Instalátor `36E63445D4B566684B440BCC209741D013FB9814F524943E2A979BF4CDEDF825`
+  nainstalován `--silent-install` přes běžnou UAC s `INSTALL_EXIT=0`; read-back
+  EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.191.0.0`, HKLM
+  `DisplayVersion 17.191.0`, **73 DLL** a v `C:\Program Files\Spankyho Optimizer`
+  už žádné `System.Drawing.Common`, `System.Private.Windows.Core`,
+  `System.Private.Windows.GdiPlus` ani `Microsoft.Win32.SystemEvents`.
+  Protože `RELEASE_FULL_SMOKE_OK` spouští i `--shortcut-overlay-smoke`, je
+  přepsaná GDI sonda včetně pozitivní kontroly ověřena samotnou bránou, ne
+  jen ručním během. Instalátor klesl z 45,95 na **45,37 MB**; od `17.188.0`
+  (47,93 MB) jsou to tři dávky a **−2,56 MB** na disku. O RAM ani CPU se
+  nic netvrdí – odebrané sestavení se v živé cestě nenahrávalo.
+
 ## 17.191.0
 
 - **Dávka 151 – `System.Drawing.Common` pryč, sonda přepsaná na GDI:** jediné
