@@ -11,7 +11,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (kontrakt trvalých JSON mezi C# a Rustem).
 - Instalátor `17.197.0` má SHA256
   `13E78709CCB16D64FD79F79C1AD29D2E2B62AA2D71AD94B8E201084AB120B6C9`
-  (44,72 MB, `COMPACT_ONLY_PIPELINE_OK size=44,72MB`), `--silent-install` přes
+  (`46 887 894 B` = 44,72 MiB; brána tiskne MiB se štítkem „MB" v
+  `COMPACT_ONLY_PIPELINE_OK size=44,72MB`, proti `17.196.0` je to **přísunek
+  +4 096 B**), `--silent-install` přes
   běžnou UAC, `INSTALL_EXIT=0`. Markery: `RELEASE_OK total=171,14s`,
   `RELEASE_PERF_HISTORY_OK version=17.197.0 totalMs=171 144 records=12`,
   `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 37,76s version=17.197.0
