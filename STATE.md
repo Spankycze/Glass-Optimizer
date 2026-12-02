@@ -32,6 +32,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   bránou), HKLM `DisplayVersion 17.199.0`, `Spanky.NativeCore.dll`
   **1 296 896 B** / `DB6755A7D3D363CE…` **beze změny** – úklid byl čistě
   deleční, bez nového ABI.
+- **Živě ověřeno na instalované `17.199.0` (2. 12. 2026, elevovaně):** start
+  bez hlášení, 70 čerstvých řádků deníku, **0× `[ERR]` a 0× `[WARN]`**;
+  foreground 12×1 s: WS 229,28–230,90 MiB, `meanCorePercent=4,55`,
+  `maxCorePercent=13,72` (telemetrie běží). Po minimalizaci 90 s:
+  pracovní sada **16,42 MiB** a **281,2 ms** procesorového času (0,31 %
+  jednoho jádra). Oproti snímku `17.198.0` (WS 25,93 MiB, 437,50 ms) je to
+  níž, ale obě měření startují z jiného stavu procesu ⇒ bereno jako
+  **neprkázáno zlepšení, prokázána ne-regrese**. Všechny procesy appky i dva
+  hosté (3,32 / 6,65 MiB, `cpuMs` 0 / 4 375) po měření uzavřeny, `0` zbývají.
 - **UI a RAM změřeno znovu na instalované `17.198.0`** (12 cyklů × 20 sekcí,
   `pauseMs=105`, elevovaný
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`, 2. 12. v 17:31):
