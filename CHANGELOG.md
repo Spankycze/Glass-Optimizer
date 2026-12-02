@@ -24,6 +24,24 @@
   strom. Instalátor klesl z 45,37 na **44,74 MB**; od `17.188.0` (47,93 MB)
   jsou to čtyři dávky a **−3,19 MB** na disku. O RAM ani CPU se nic netvrdí –
   metadata se v živé cestě nikdy nenahrávala.
+- **Dávka 153 – útlum pracovní sady se konečně setká s reálnou klidovou
+  hodnotou:** brána `BackgroundTrimMinWorkingSetBytes` stála na 256 MiB, ale
+  nainstalovaná `17.192.0` drží v klidu **215–222 MiB** pracovní sady.
+  Počítači `System.Runtime` (291 vzorků) ukázaly, že správaná hromada je jen
+  **5,6 MiB** a GC rezervuje **15,9 MiB** – zbytek je nativní vrstva WinUI,
+  privátní paměť drží ~148 MiB. Deník `optimizer.log` z dneška dokládá, že
+  útlum dosud běžel pouze po navigaci (`beforeMiB=258,9`, `312,2`), nikdy v
+  klidu, tedy práh nikdy nesplnil svůj účel.
+- **Práh snížen na 192 MiB** (pod naměřenou planinu). Kontrola podlahy v
+  `RunIdleCacheTrimSmoke` se přesunula z 192 na 160 MiB, aby zůstala pod
+  prahem; žádný nový test ani diagnostika do UI nepřibyla.
+- **Změřeno na Release sestavě, ne odhadováno:** po minimalizaci v klidu
+  `WORKING_SET_BACKGROUND_TRIM beforeMiB=215,3 afterMiB=0,2 freedMiB=215,1`,
+  pracovní sada 214,9 → **56,9 MiB**, po šesti minutách 74,3 MiB, po
+  obnovení okna 87,8 MiB. `IsHungAppWindow` bylo po celou dobu `False`.
+  Privátní paměť se nezmenšila (147,6–148,5 MiB): vrací se pouze residentní
+  stránky, které se při dalším použití dopočítají. Žádné tvrzení o úspoře
+  CPU ani rezervy.
 
 ## 17.192.0
 

@@ -276,7 +276,7 @@ public sealed partial class MainWindow
             long aboveFloor = 320L * 1024 * 1024;
             if (MemoryPressureService.BackgroundTrimAllowed(false, aboveFloor, gateNow, default))
                 throw new InvalidOperationException("Working-set trim allowed while the window is in the foreground.");
-            if (MemoryPressureService.BackgroundTrimAllowed(true, 192L * 1024 * 1024, gateNow, default))
+            if (MemoryPressureService.BackgroundTrimAllowed(true, 160L * 1024 * 1024, gateNow, default))
                 throw new InvalidOperationException("Working-set trim allowed below the working-set floor.");
             if (MemoryPressureService.BackgroundTrimAllowed(true, aboveFloor, gateNow, gateNow - TimeSpan.FromMinutes(1)))
                 throw new InvalidOperationException("Working-set trim allowed inside the cooldown.");

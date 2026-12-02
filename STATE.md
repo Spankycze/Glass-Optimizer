@@ -373,6 +373,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.193.0 — rozpracované změny
 
+- **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB
+  (`Services/MemoryPressureService.cs`):** nainstalovaná `17.192.0` drží v
+  klidu 215–222 MiB pracovní sady (privátní ~148 MiB), kdežto `dotnet-counters`
+  přes `System.Runtime` (291 vzorků) dávají správanou hromadu **5,6 MiB** a GC
+  rezervu **15,9 MiB** – klidová RAM je tedy nativní vrstva WinUI, ne
+  spravovaná paměť, a portování další hořké cesty do Rustu by RAM nesrazilo.
+  Deník `optimizer.log` z 2. 12. dokládá, že dosavadní práh 256 MiB platil jen
+  po navigaci (`beforeMiB=258,9`, `312,2`); v klidu se útlum nikdy nespustil.
+  **Ověřeno na Release sestavě živě:** minimalizace po 100 s klidu →
+  `WORKING_SET_BACKGROUND_TRIM beforeMiB=215,3 afterMiB=0,2 freedMiB=215,1`,
+  pracovní sada 214,9 → **56,9 MiB**, po šesti minutách 74,3 MiB, po obnovení
+  okna 87,8 MiB, `IsHungAppWindow` po celou dobu `False`. Tvrzení zůstává
+  omezené na vrácené residentní stránky – privátní paměť (147,6–148,5 MiB)
+  ani rezervy se nemění a žádné tvrzení o CPU neděláme. Kontrola podlahy v
+  `RunIdleCacheTrimSmoke` přesunuta 192 → 160 MiB, žádný nový test ani
+  diagnostika. Před bránou změřeno **116/116** a **43/43**.
+
 - **Dávka 152 – WinRT metadata mimo balíček (−2 363 320 B ve výstupu), vydáno a nainstalováno jako `17.192.0`:**
   WindowsAppSDK kopíruje `.winmd` vedle exe, i když aktivace jde přes
   `app.manifest` a projekční sestavení. Cesty přes `ReferenceCopyLocalPaths`
