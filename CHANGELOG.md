@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.205.0
+
+- **Záznam předání (2. 12. 2026, 23:10):** `17.204.0` (dávka 167) prošlo plnou
+  striktní bránou – `RELEASE_OK total=202,12s`,
+  `RELEASE_PERF_HISTORY_OK version=17.204.0 totalMs=202124 records=12`,
+  `NATIVE_CACHE_HIT` (dávka mění pouze managed kód),
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,73MB` (46 900 182 B),
+  `RELEASE_MANIFEST_OK`, `RELEASE_MANIFEST_FIXTURE_GATE_OK`,
+  `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`. V bráně QualityTests **43/43**
+  a řízená podmnožina CoreTests **24/24**; před bránou cílených **92/92**
+  bezpečnostních testů napájecího plánu.
+- **Instalace ověřena třemi nezávislými skutečnostmi:** nezávislé
+  `Get-FileHash` shodné s hashem brány
+  `6B8E916A83ACE79A36FC5C2EA21881599925792C26053A1826346E2232E4BEC5`,
+  elevovaný `--silent-install` s `EXIT=0`, read-back HKLM `17.204.0` a
+  EXE/Core/`SpankyhoOptimizer.RuntimeHost.exe` `17.204.0.0`.
+  `Spanky.NativeCore.dll` je i po instalaci 1 296 896 B
+  `DB6755A7D3D363CE…`, tedy beze změny.
+- **Zbývá v tomto zdrojovém kole:** `TaskSchedulerComService.Part02.cs:91`
+  staví `COMException` jen kvůli `.Message` (`CA2201`); stejné textové
+  vyrovnání bez alokace dá `Marshal.GetExceptionForHR(code)?.Message`
+  s literálním fallbackem. Řádky `113/153/203` zůstávají záměrně.
+
 ## 17.204.0
 
 - **Záznam předání (2. 12. 2026, 22:45):** `17.203.0` (dávka 166) prošlo plnou

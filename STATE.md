@@ -4,16 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (brána `RELEASE_OK total=234,33s`) po instalaci: Source
-  `17.204.0`, VerifiedRelease `17.203.0`, Installed `17.203.0.0` (EXE, Core
-  i RuntimeHost), `ReleaseEvidenceStatus=
-  VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop instalátor
-  `C43FEA6C0A852073F134CFDF41FD4D7D26C547B2B9215897B4668B2659DB079F`
-  (46 891 990 B), `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
-  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 166 (odebrané tři mrtvé
-  managed obaly, čistě deleční diff `0 57`) je nasazená a ověřená i na
-  instalované binárce (`--native-perf-smoke` exit 0,
-  `NATIVE_PERF_SMOKE_OK rust=True managedCount=203 rustCount=203`).
+- Live gate 2. 12. 2026 (brána `RELEASE_OK total=202,12s`) po instalaci: Source
+  `17.205.0`, VerifiedRelease `17.204.0`, Installed `17.204.0.0` (EXE, Core
+  i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.204.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
+  instalátor `6B8E916A83ACE79A36FC5C2EA21881599925792C26053A1826346E2232E4BEC5`
+  (46 900 182 B) s exitem 0, `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
+  `DB6755A7…17C06` / 1 296 896 B beze změny. V bráně 24/24 CoreTests a 43/43
+  QualityTests, před ní cíleně 92/92 (`auto-watch-check pass=True
+  check=Tests ms=25759 files=10`).
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -115,10 +114,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **17.204.0 vydán striktní bránou a nainstalován (dávka 167, 2. 12.):**
+  `RELEASE_OK total=202,12 s`, `COMPACT_INSTALLER_RELEASE_OK compact=44,73MB`,
+  instalátor `6B8E916A83ACE79A…32E4BEC5` (46 900 182 B) s exitem 0, HKLM
+  `17.204.0`, EXE/Core/RuntimeHost `17.204.0.0`, `Spanky.NativeCore.dll`
+  beze změny, `NATIVE_CACHE_HIT`, `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`,
+  `RELEASE_MANIFEST_OK`, `RELEASE_MANIFEST_FIXTURE_GATE_OK`,
+  `RELEASE_PERF_HISTORY_OK version=17.204.0 totalMs=202124 records=12`.
+  Obohacení CIM adaptéru (`Full Duplex`, RSS, příjemové fronty, RSC) se
+  neresolvovalo, protože `spanky_get_net_adapter_cim_utf8` marištovalo identitu
+  jako ANSI proti UTF‑16 dekodéru v Rustu. Sonda nad vydanou DLL dávala
+  `-1 -1 -1 -1` pro vše, po opravě `duplex=True` pro Ethernet i Wi‑Fi; RSS a
+  fronty zůstávají neznámé jen kvůli Medium IL sondy.
 - **17.203.0 vydán striktní bránou a nainstalován (dávka 166, 2. 12.):**
   `RELEASE_OK total=234,33 s`, instalátor
   `C43FEA6C0A852073…B2659DB079F` (46 891 990 B), HKLM `17.203.0`, EXE/Core/host
-  `17.203.0.0`, nativní DLL beze změny, `NATIVE_CACHE_HIT`. Tokenový sken
+  `17.203.0.0`, nativní DLL beze změny, `NATIVE_CACHE_HIT`; na instalované
+  binárce ověřeno `--native-perf-smoke` exitem 0
+  (`NATIVE_PERF_SMOKE_OK rust=True managedCount=203 rustCount=203`). Tokenový sken
   805 sledovaných `.cs` souborů nechal ve 486 obalech `RustNativeCore` přesně
   tři bez volání (`SmartLearningDue`, `TryAiFanBiasCompute`,
   `ReduceAdaptiveProcessLoadRaw`); odebrány i jejich `DllImport` deklarace,
@@ -334,6 +347,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
+- Nejbliší cíl: `TaskSchedulerComService.Part02.cs:91` (`CA2201`, konstrukce
+  výjimky jen pro text), pak další důkazem podložené snížení CPU/RAM.
 - **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
   odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` je od
   dávky 159b živé: `RemoveSelectedDebloatAsync` se ptá na rozsah a
@@ -432,32 +447,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.204.0 — rozpracované změny
-- Žádná nerozpracovaná změna: dávka 166 (tři mrtvé managed obaly
+### 17.205.0 — rozpracované změny
+- Žádná nerozpracovaná změna kódu: dávka 167 vyšla ve vydání `17.204.0`;
+  dávka 166 (tři mrtvé managed obaly
   `RustNativeCore` + jejich `DllImport`, diff `0 57`) vyšla ve vydání
   `17.203.0`; dávka 165 (crash report nese výjimku, ze které
   vznikl, + retence 20 reportů) v `17.202.0`; dávka 164
   (fail-closed deník dávek, restart živé telemetrie) v `17.201.0`. Detail je v
   `CHANGELOG.md`.
-- **Dávka 167 připravena k bráně (2. 12. 2026, rozpracováno v pracovním
-  stromu, diff `39 15`):** `spanky_get_net_adapter_cim_utf8` dostává
-  `[MarshalAs(UnmanagedType.LPWStr)]` — byl to jediný P/Invoke v repozitáři
-  bez něj (audit 464 exportů, 141 s `*const u16`), a proto CIM obohacení
-  mrštilo `-1` pro všechny adaptéry a četlo UTF‑16 přes ANSI buffer. Sonda
-  nad vydanou DLL i nad novým `Core.dll` měří `duplex=True`, RSS a fronty
-  zůstávají neznámé jen kvůli elevaci. Dále pět závodů
-  `Task.WhenAny(…, Task.Delay(…))` ruší prohraný časovač,
-  `RuntimePolicyResult` a `EppTimeResult` už nehasí cizí typy výjimek se
-  jménem parametru, který jejich metoda nemá, `nameof` doplněno dvakrát a
-  readback `spanky_wmi_events_stop` je využit. Ověřeno
-  `auto-watch-check pass=True check=Tests ms=25759 files=10` a
-  `extended-analyzers.ps1` už v dotčených souborech nehlásí `CA2016`,
-  `CA1507`, `CA1806` ani `CA2201`. Záměrně vynecháno:
+- **Dávka 167 vydána v `17.204.0` (2. 12. 2026, diff `39 15`):**
+  `spanky_get_net_adapter_cim_utf8` má `[MarshalAs(UnmanagedType.LPWStr)]` —
+  jediný P/Invoke v repozitáři bez něj (audit 464 exportů, 141 s `*const u16`);
+  CIM obohacení dřív mrštilo `-1` pro všechny adaptéry a četlo UTF‑16 přes
+  ANSI buffer. Dále pět závodů `Task.WhenAny(…, Task.Delay(…))` ruší prohraný
+  časovač, `RuntimePolicyResult` a `EppTimeResult` už nepoužívají cizí typ
+  výjimky s jménem parametru, který jejich metoda nemá, `nameof` doplněno
+  dvakrát a readback `spanky_wmi_events_stop` je využit. Záměrně vynecháno:
   `TaskSchedulerComService.Part02.cs:113/153/203` (`COMException` nese
   skutečný HResult a dva místa ho zachycují) a `DebloatService.cs:206`
   (přeposlání deadline tokenu by z `TimeoutException` udělalo
   `OperationCanceledException` v cestě Debloateru, kterou zakázané živé
   testování nesmí ověřit).
+- Otevřené jediné hlášení analyzátoru z téhož auditu:
+  `TaskSchedulerComService.Part02.cs:91` staví `COMException` jen kvůli
+  `.Message` (`CA2201`). Stejný text bez alokace dá
+  `Marshal.GetExceptionForHR(code)?.Message ?? "Task Scheduler úlohu nezměnil."`
 - Managed mrtvá základna je vyčerpaná: po dávce 166 tokenový sken nenajde
   0 nepoužitých `private static` metod a 0 nepoužitých `private` konstant
   v celém `src`. Nativní základna má stále 0 exportů bez vazby kromě
