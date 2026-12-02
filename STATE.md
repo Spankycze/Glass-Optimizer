@@ -382,6 +382,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.195.0 — rozpracované změny
 
+- **Dávka 155 – prořezání nedosažitelných staging kopií runtime hosta,
+  1,36 GB (`Services/DataRootCleanupService.cs`,
+  `Services/RuntimeHostStagePath.cs`, `Services/FanProfileService.cs`,
+  `App.cs`):** `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost` má **32 adresářů
+  / 1 695 souborů / 1 458 534 088 B** starých self-contained kopií hosta
+  (15.4.x, září–říjen 2026). Nic je nevytváří a
+  `FanProfileService.ResolveRuntimeHostPath()` hledá jen verzi běžícího
+  assembly (`17.195.0` tam vůbec není), takže se žádná nedá spustit.
+  `PruneRuntimeHostStages(root, currentVersion)` maží pouze cizí verze,
+  přeskočí reparse point i zamčený (běžící) host a kořen nesmaže. Autorita pro
+  verzi je nově `RuntimeHostStagePath.CurrentVersion`, sdílená úklidem i
+  spouštěčem, aby se nemohly rozjíždět. Úklid běží odloženě ve stejné
+  post-ready údržbě. Smoke exit 0 s markerem
+  `stagedRuntimeHostsPruned=true currentStagePreserved=true`;
+  CoreTests **116/116**, QualityTests **43/43**, DLL beze změny.
+
 - **Dávka 154 je vydaná, nainstalovaná a na živém stroji ověřená.**
   `17.194.0` po instalaci: legacy kořen
   `C:\ProgramData\SpankyhoOptimizer\UpstreamSources` měl

@@ -252,7 +252,7 @@ public static partial class FanProfileService
 
     private static string ResolveRuntimeHostPath()
     {
-        string version = typeof(FanProfileService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        string version = RuntimeHostStagePath.CurrentVersion;
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string staged = RuntimeHostStagePath.GetHostPath(localAppData, version);
         string candidate = Path.Combine(AppContext.BaseDirectory, "SpankyhoOptimizer.RuntimeHost.exe");

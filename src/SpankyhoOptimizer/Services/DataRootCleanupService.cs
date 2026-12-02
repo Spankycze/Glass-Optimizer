@@ -65,6 +65,70 @@ public static class DataRootCleanupService
         return result;
     }
 
+    // Older builds staged a whole self-contained host per version here; the
+    // resolver only ever looks for the running assembly version, so any other
+    // staged version can no longer be launched. A host still running keeps its
+    // own files locked, so its directory survives the delete instead of being
+    // torn out from under it.
+    internal static (int Directories, long Bytes, int Kept) PruneUnreachableRuntimeHostStages()
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return PruneRuntimeHostStages(
+            RuntimeHostStagePath.GetRoot(local), RuntimeHostStagePath.CurrentVersion);
+    }
+
+    internal static (int Directories, long Bytes, int Kept) PruneRuntimeHostStages(
+        string root, string currentVersion)
+    {
+        long started = Stopwatch.GetTimestamp();
+        int directories = 0, kept = 0;
+        long bytes = 0;
+        try
+        {
+            if (!Directory.Exists(root) || IsReparsePoint(root))
+                return (0, 0, 0);
+
+            foreach (string dir in Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFileName(dir), currentVersion,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        kept++;
+                        continue;
+                    }
+                    if (IsReparsePoint(dir))
+                        continue;
+
+                    long staged = 0;
+                    foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                        staged += new FileInfo(file).Length;
+
+                    Directory.Delete(dir, recursive: true);
+                    directories++;
+                    bytes += staged;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+
+            if (directories > 0)
+            {
+                LogService.Info("startup",
+                    $"STAGE_CLEANUP runtimeHostStagesPruned={directories} " +
+                    $"runtimeHostStagesBytes={bytes} runtimeHostStagesKept={kept} " +
+                    $"current={currentVersion} " +
+                    $"elapsedMs={(long)(Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency}");
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("startup", "Staged runtime host pruning failed", ex);
+        }
+        return (directories, bytes, kept);
+    }
+
     internal static (int Files, long Bytes, int Directories, int Preserved) PruneUnreachableFiles(
         string legacy, string current)
     {
@@ -205,11 +269,40 @@ public static class DataRootCleanupService
                     $"idempotent={idempotent} reachableKept={reachableKept} currentKept={currentKept}");
             }
 
+            // Staged host proof: the version the resolver can actually launch
+            // stays with its content, everything else goes, the stage root
+            // survives, a second pass has nothing to do and an absent root is a
+            // no-op rather than an error.
+            string stageRoot = Path.Combine(root, "RuntimeHost");
+            string currentStage = Path.Combine(stageRoot, "17.195.0");
+            string staleStage = Path.Combine(stageRoot, "15.4.611");
+            Directory.CreateDirectory(Path.Combine(currentStage, "x"));
+            Directory.CreateDirectory(Path.Combine(staleStage, "y"));
+            File.WriteAllText(Path.Combine(currentStage, "host.exe"), "current");
+            File.WriteAllText(Path.Combine(staleStage, "host.exe"), "stale");
+            File.WriteAllText(Path.Combine(staleStage, "y", "dep.dll"), "stale dependency");
+
+            var staged = PruneRuntimeHostStages(stageRoot, "17.195.0");
+            bool stageIdempotent = PruneRuntimeHostStages(stageRoot, "17.195.0") == (0, 0L, 1);
+            bool stageAbsent = PruneRuntimeHostStages(Path.Combine(root, "no-such-stage"), "17.195.0") == (0, 0L, 0);
+            bool stageKept = Directory.Exists(stageRoot) && Directory.Exists(currentStage) &&
+                !Directory.Exists(staleStage) &&
+                File.ReadAllText(Path.Combine(currentStage, "host.exe")) == "current";
+            if (staged.Directories != 1 || staged.Kept != 1 || staged.Bytes <= 0 ||
+                !stageIdempotent || !stageAbsent || !stageKept)
+            {
+                throw new InvalidOperationException(
+                    $"Staged runtime host pruning was not bounded dirs={staged.Directories} " +
+                    $"kept={staged.Kept} bytes={staged.Bytes} idempotent={stageIdempotent} " +
+                    $"absentRootNoOp={stageAbsent} currentStageKept={stageKept}");
+            }
+
             return "DATA_ROOT_CLEANUP_SAFETY_SMOKE_OK emptyLegacyRemoved=true " +
                    "nonEmptyLegacyPreserved=true arbitraryPrefixPreserved=true " +
                    "markerOnlyPreserved=true canonicalPreserved=true " +
-                   "recursiveDeletes=0 realUserFilesTouched=0 unreachableDupesPruned=true " +
-                   $"reachableLegacyFilesPreserved={preservedReachable}";
+                   "rootRecursiveDeletes=0 realUserFilesTouched=0 unreachableDupesPruned=true " +
+                   $"reachableLegacyFilesPreserved={preservedReachable} " +
+                   "stagedRuntimeHostsPruned=true currentStagePreserved=true";
         }
         finally
         {

@@ -428,7 +428,7 @@ public sealed partial class App : Application
             }, token),
             "startup", "Fan agent post-ready maintenance");
 
-        SafeTaskService.Forget(RunLegacyUpstreamCachePruningAsync(token), "startup", "Legacy upstream cache pruning");
+        SafeTaskService.Forget(RunLegacyCachePruningAsync(token), "startup", "Legacy cache pruning");
         SafeTaskService.Forget(RunLegacyShortcutOverlayMigrationAsync(token), "startup", "Legacy shortcut overlay migration");
         SafeTaskService.Forget(RunWindowsBuildRevalidationAsync(token), "startup", "Windows build revalidation");
         SafeTaskService.Forget(RunHardwareChangeMonitorStartAsync(token), "startup", "Hardware change monitor start");
@@ -437,14 +437,16 @@ public sealed partial class App : Application
     }
 
     // The legacy clone root is only a fallback, so the files the current root also
-    // holds can never be read again. Thousands of small deletes run detached and
-    // pay once: after the first pass the prune finds nothing left to remove.
-    private async Task RunLegacyUpstreamCachePruningAsync(System.Threading.CancellationToken token)
+    // holds can never be read again, and only the staged host of the running
+    // assembly version can ever be launched. Thousands of small deletes run
+    // detached and pay once: after the first pass both prunes find nothing left.
+    private async Task RunLegacyCachePruningAsync(System.Threading.CancellationToken token)
     {
         await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
             DataRootCleanupService.PruneUnreachableUpstreamCache();
+            DataRootCleanupService.PruneUnreachableRuntimeHostStages();
         }, token).ConfigureAwait(false);
     }
 

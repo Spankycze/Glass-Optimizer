@@ -2,6 +2,26 @@
 
 ## 17.195.0
 
+- **Dávka 155 – prořezání nedosažitelných staging kopií runtime hosta
+  (`Services/DataRootCleanupService.cs`, `Services/RuntimeHostStagePath.cs`,
+  `Services/FanProfileService.cs`, `App.cs`):** starší buildy si odkládaly
+  kompletní self-contained hosta do
+  `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost\<verze>`. Dnes už nic tyto
+  adresáře nevytváří a `FanProfileService.ResolveRuntimeHostPath()` hledá
+  **vždy jen verzi běžícího assembly**, takže žádná jiná položka se nedá
+  spustit. Živý stroj k 2. 12. 2026: **32 adresářů / 1 695 souborů /
+  1 458 534 088 B (1,36 GB)**, z toho verze běžící appky `17.195.0` vůbec
+  neexistuje. `PruneRuntimeHostStages(root, currentVersion)` maží jen adresáře
+  mimo tuto verzi, přeskočí reparse point a host, jehož soubory drží běžící
+  proces (zámazek), kořen nikdy nesmaže. Verze je jedná autorita
+  `RuntimeHostStagePath.CurrentVersion`, aby úklid a spouštěč nemohly rozejít.
+  Úklid běží odloženě mimo první kreslení. Produkční smoke
+  `--data-root-cleanup-safety-smoke` (exit 0) nově dokazuje i to, že aktuální
+  staging zůstává i s obsahem, druhý průchod nemá co mazat a chybějící kořen
+  nic nedělá: marker `rootRecursiveDeletes=0 … stagedRuntimeHostsPruned=true
+  currentStagePreserved=true`. CoreTests **116/116**, QualityTests **43/43**,
+  native DLL beze změny (dávka je jen C#).
+
 - **Záznam předání (2. 12. 2026, 15:24):** `17.194.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=173,77s`,
   `RELEASE_PERF_HISTORY_OK version=17.194.0 totalMs=173 766 records=12`,
