@@ -406,6 +406,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.201.0 — rozpracované změny
+- **Studený start rozložený před zásahem (2. 12., instalovaná `17.200.0`,
+  elevovaný externí probe):** od `Start-Process` po viditelné okno **557 ms**;
+  odvozeně z deníku patří 185 ms bootstrapu CLR, než se spustí
+  `StartupDiagnostics`, pak `STARTUP complete readyMs=519 totalMs=521` a
+  první obsah Přehledu (`OVERVIEW_ACTIVE_TWEAKS`) v **880 ms** od startu
+  procesu. Za prvních 10 s proces spotřebuje **3 969 ms** procesoru a drží
+  WS **227,36 MiB**.
+  Dvě podezření vyvrácena, ke změně kódu nic nevedlo:
+  `SCOPE startup/Legacy shortcut overlay migration END ms=663` je z velké
+  části záměrný `Task.Delay(650)` (`App.Lifecycle.cs:343`), reálná práce je
+  ~13 ms; `OVERVIEW_ACTIVE_TWEAKS … detectedKnown=0` při startu je design –
+  katalog tweaků se načítá na vyžádání sekce, po otevření Tweaks deník
+  hlásí `detectedKnown=52`. `TWEAK_DRIFT_WATCHDOG_FOUND checked=52
+  drifted=22` má `Failed=0 Unavailable=0` a jde o skutečný stav stroje
+  (např. `def.firewall` Expected=True/Actual=False znamená zapnutý
+  firewall), nikoli chybu detekce.
 
 - **Klidové CPU na Přehledu rozkládané před prvním zásahem (2. 12.):
   `--idle-cpu-smoke` vrací `IDLE_CPU_AB_AUDIT` měřeno na instalované
