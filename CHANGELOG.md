@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.195.0
+
+- **Záznam předání (2. 12. 2026, 15:24):** `17.194.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=173,77s`,
+  `RELEASE_PERF_HISTORY_OK version=17.194.0 totalMs=173 766 records=12`,
+  `NATIVE_CACHE_HIT`, `COMPACT_INSTALLER_SHA256
+  1A620E2A0D30BF652F4362BB63EDD281E172F83B437CA27B7F67C38080ED8697`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`,
+  `CRITICAL_LEAK_RELEASE_SMOKE_OK`. Vydání nese dávku 154 (prořezání
+  nedosažitelné legacy upstream cache, 60,85 MB pryč).
+- **Instalace (stojící autorizace):** SHA ověřeno proti záznamu brány,
+  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`. Read-back:
+  `SpankyhoOptimizer.exe` i `SpankyhoOptimizer.RuntimeHost.exe`
+  `17.194.0.0`, HKLM `DisplayVersion 17.194.0`,
+  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…` – beze změny,
+  dávka je jen C#. 811 souborů / 149 394 697 B.
+- **Oprava formátování zdroje pro `17.195.0` (`App.cs:451`):** předchozí edit
+  sloučil otevírací složenou závorku `AcquireSingleInstanceWithHandoffAsync()`
+  do jednoho řádku. Chování se nemění; náprava zařazena až po vydání
+  `17.194.0`, aby certifikovaný hash odpovídal zdroji, který byl nainstalován.
+
 ## 17.194.0
 
 - **Záznam předání (2. 12. 2026, 14:52):** `17.193.0` prošlo plnou striktní
@@ -28,6 +50,28 @@
   jde o vrácené residentní stránky, privátní rezerva zůstala
   145,8–147,3 MiB a stránky se po návratu dopočítají; žádné tvrzení o úspoře
   CPU ani rezervy.
+- **Dávka 154 – nedosažitelná legacy upstream cache konečně zmenšena:** klon
+  upstream zdrojů se přesunul do `%LOCALAPPDATA%`, ale
+  `ProgramData\SpankyhoOptimizer\UpstreamSources` zůstal celý – 91,8 MB.
+  `UpstreamSourceUpdateService` čte vždy nejdřív současný kořen a na legacy jen
+  když tam daná relativní cesta chybí (`:143`, `:464`), takže zdvojené soubory
+  už nemohou být nikdy přečteny. `DataRootCleanupService.PruneUnreachableUpstreamCache()`
+  maží právě je a pak nejnižší prázdné adresáře – nikdy rekurzivně, nikdy
+  soubor bez dvojníka, reparse point přeskočí. Živě: 2 502 souborů /
+  96 228 074 B → 164 souborů / 32 418 850 B, uvolněno **63 809 224 B**,
+  smazáno 2 338 souborů a 577 adresářů, 164 dosud dosažitelných souborů
+  (revize `previous\`) zachováno, `elapsedMs=705` – úklid běží odloženě za
+  prvním kreslením. Ověřeno `--data-root-cleanup-safety-smoke` (exit 0,
+  `unreachableDupesPruned=true reachableLegacyFilesPreserved=1`, druhý průchod
+  idempotentní), CoreTests 116/116, QualityTests 43/43,
+  `Spanky.NativeCore.dll` beze změny.
+- **Dávka 154 – ověření pozadí `17.193.0` měřením:** 90 vzorků po 5 s s
+  minimalizovaným oknem. Útlum nastartoval 45 s po minimalizaci
+  (213,4 → 38,8 MiB), pak se pracovní sada ustálila na 80,5 MiB a privátní
+  rezerva zůstala 148–151 MiB. V pozadí 12,3 ms CPU na sekundu (≈1,2 % jednoho
+  jádra), maximum 46,8 ms/s; za 445 s 59 → 40 vláken a 1 527 → 1 457 handlů.
+  Jde o požadovanou práci AI enginu, proto se žádný další pozastavovač
+  nezavádí.
 
 ## 17.193.0
 

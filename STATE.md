@@ -4,26 +4,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 14:52 po instalaci: Source `17.194.0`, VerifiedRelease
-  `17.193.0`, Installed `17.193.0.0`,
+- Live gate 2. 12. 2026 15:24 po instalaci: Source `17.195.0`, VerifiedRelease
+  `17.194.0`, Installed `17.194.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 153
-  (útlum pracovní sady na klidové planině), předchozí
-  `17.192.0`/`17.191.0`/`17.190.0` nesou dávky 152, 151 a 150.
-- Instalátor `17.193.0` má SHA256
-  `81C6E37244D4573156D0390C4F86B9CC90F1043ED395ED55339F210EEAA7BACD`
-  (44,73 MB; `17.192.0` 44,74, `17.191.0` 45,37, `17.190.0` 45,95,
-  `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za pět dávek **−3,20 MB**;
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 154
+  (prořezání nedosažitelné legacy upstream cache), předchozí
+  `17.193.0`/`17.192.0`/`17.191.0` nesou dávky 153, 152 a 151.
+- Instalátor `17.194.0` má SHA256
+  `1A620E2A0D30BF652F4362BB63EDD281E172F83B437CA27B7F67C38080ED8697`
+  (44,73 MB, stejné jako `17.193.0`; `17.191.0` 45,37, `17.190.0` 45,95,
+  `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za sedm dávek **−3,20 MB**;
   `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`). Markery:
-  `RELEASE_OK total=176,88s`, `RELEASE_END_TO_END elapsed=214,09s`,
+  `RELEASE_OK total=173,77s`, `RELEASE_END_TO_END elapsed=211,80s`,
+  `RELEASE_PERF_HISTORY_OK version=17.194.0 totalMs=173 766 records=12`,
   `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`, `NATIVE_CACHE_HIT`,
-  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
-  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`,
+  `CRITICAL_LEAK_RELEASE_SMOKE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.193.0.0`, HKLM
-  `DisplayVersion 17.193.0`, **73 DLL**, **0 souborů `.winmd`** a
-  149 386 716 B celkem.
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.194.0.0`, HKLM
+  `DisplayVersion 17.194.0`, **73 DLL**, **0 souborů `.winmd`**,
+  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…` beze změny a
+  149 394 697 B celkem.
 - **RAM v pozadí poprvé reálně klesla (dávka 153):** na instalované
   `17.193.0` se po minimalizaci v klidu spustí
   `WORKING_SET_BACKGROUND_TRIM beforeMiB=218,5 afterMiB=0,2 freedMiB=218,3`
@@ -378,7 +380,44 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.194.0 — rozpracované změny
+### 17.195.0 — rozpracované změny
+
+- **Dávka 154 je vydaná i nainstalovaná (`17.194.0`).** Pro `17.195.0` zatím
+  zbývá jen ověření úklidu na živém stroji po dalším startu: druhý průchod
+  `PruneUnreachableUpstreamCache()` musí hlásit `upstreamLegacyPrunedFiles=0`,
+  tj. platí, že se platí jen jednou.
+
+- **Formátování zdroje (`App.cs:451`):** předchozí edit sloučil otevírací
+  složenou závorku `AcquireSingleInstanceWithHandoffAsync()` do jednoho řádku;
+  opraveno až po vydání `17.194.0`, aby certifikovaný hash odpovídal
+  nainstalovanému zdroji. Chování se nemění.
+
+- **Dávka 154 – prořezání nedosažitelné legacy upstream cache, 60,85 MB pryč
+  (`Services/DataRootCleanupService.cs`, `App.cs`):** klon zdrojů se přesunul z
+  `ProgramData\SpankyhoOptimizer\UpstreamSources` do
+  `%LOCALAPPDATA%\SpankyhoOptimizer\UpstreamSources` a každé čtení zkouší nejprve
+  současný kořen; legacy sahá jen tehdy, když v něm daná relativní cesta chybí
+  (`UpstreamSourceUpdateService.cs:143`, `:464`). Kopie, které už současný kořen
+  má, tudíž nemohou nikdy být přečteny. `PruneUnreachableUpstreamCache()` maží
+  **právě** tyto soubory a potom nejnižší prázdné adresáře – nikdy rekurzivně,
+  nikdy soubor bez dvojníka, reparse point přeskočí. **Živě na reálném stroji:**
+  2 502 souborů / 96 228 074 B → 164 souborů / 32 418 850 B, uvolněno
+  **63 809 224 B** (60,85 MB), smazáno 2 338 souborů a 577 adresářů,
+  164 dosud dosažitelných souborů (revizní kopie `previous\`) zachováno,
+  `elapsedMs=705` mimo první kreslení, protože úklid běží odloženě v
+  `RunPostReadyStartupMaintenanceAsync`. Současný kořen zůstal nedotčen
+  (6 439 souborů / 184,6 MB). `--data-root-cleanup-safety-smoke` vrátil exit 0 s
+  novými tvrzeními `unreachableDupesPruned=true reachableLegacyFilesPreserved=1`
+  a s kontrolou idempotence (druhý průchod už nic nesmaže). CoreTests
+  **116/116**, QualityTests **43/43**, DLL beze změny.
+- **Dávka 154 – ověření klidového chování `17.193.0` (90 vzorků po 5 s,
+  minimalizováno):** útlum nastartoval 45 s po minimalizaci
+  (`213,4 → 38,8 MiB`, pokles 174,6 MB), pak se pracovní sada ustálila na
+  **80,5 MiB** (průměr posledních 15 vzorků) a privátní rezerva zůstala
+  148–151 MiB beze změny. V pozadí běželo **12,3 ms CPU na sekundu**
+  (≈1,2 % jednoho jádra), maximum 46,8 ms/s; za 445 s kleslo 59 → 40 vláken a
+  1 527 → 1 457 handlů. Jde o práci AI enginu, kterou uživatel výslovně chce –
+  žádný další strop v pozadí se proto nezavádí.
 
 - **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB, vydáno a nainstalováno jako `17.193.0`
   (`Services/MemoryPressureService.cs`):** nainstalovaná `17.192.0` drží v

@@ -132,7 +132,7 @@ public static class UpstreamSourceUpdateService
             HasVerifiedSnapshot(id, state?.Commit), error ?? state?.LastError)
         { LatestCommit = state?.LatestCommit ?? "-" };
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpankyhoOptimizer", "UpstreamSources");
-    private static string LegacyRoot => Path.Combine(LogService.Root, "UpstreamSources");
+    internal static string LegacyRoot => Path.Combine(LogService.Root, "UpstreamSources");
     private static string AutoCheckFile => Path.Combine(Root, "auto-check.txt");
     public static bool AutoCheckEnabled
     {

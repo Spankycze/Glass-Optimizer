@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
@@ -40,6 +42,89 @@ public static class DataRootCleanupService
         }
 
         return removed;
+    }
+
+    // The upstream clone cache moved from ProgramData to LocalAppData. Every read
+    // tries the current root first and falls back to the legacy one only when the
+    // same relative path is missing there, so a duplicated legacy file can never
+    // be read again. Files with no current counterpart stay untouched: they are
+    // still the only copy the fallback can reach.
+    internal static (int Files, long Bytes, int Directories, int Preserved) PruneUnreachableUpstreamCache()
+    {
+        long started = Stopwatch.GetTimestamp();
+        var result = PruneUnreachableFiles(
+            UpstreamSourceUpdateService.LegacyRoot, UpstreamSourceUpdateService.Root);
+        if (result.Files > 0 || result.Directories > 0)
+        {
+            LogService.Info("startup",
+                $"DATA_ROOT_CLEANUP upstreamLegacyPrunedFiles={result.Files} " +
+                $"upstreamLegacyPrunedBytes={result.Bytes} upstreamLegacyPrunedDirs={result.Directories} " +
+                $"upstreamLegacyPreserved={result.Preserved} " +
+                $"elapsedMs={(long)(Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency}");
+        }
+        return result;
+    }
+
+    internal static (int Files, long Bytes, int Directories, int Preserved) PruneUnreachableFiles(
+        string legacy, string current)
+    {
+        int files = 0, directories = 0, preserved = 0;
+        long bytes = 0;
+        try
+        {
+            if (!Directory.Exists(legacy) || !Directory.Exists(current) || IsReparsePoint(legacy))
+                return (0, 0, 0, 0);
+
+            foreach (string file in Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if (IsReparsePoint(file)) continue;
+                    string relative = Path.GetRelativePath(legacy, file);
+                    string twin = Path.GetFullPath(Path.Combine(current, relative));
+                    if (!twin.StartsWith(current + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!File.Exists(twin))
+                    {
+                        preserved++;
+                        continue;
+                    }
+                    bytes += new FileInfo(file).Length;
+                    File.Delete(file);
+                    files++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+
+            // Deepest first, and never recursively: a directory that still holds a
+            // reachable legacy file survives the emptiness check.
+            var candidates = new List<string>(Directory.EnumerateDirectories(legacy, "*", SearchOption.AllDirectories));
+            candidates.Sort((a, b) => b.Length.CompareTo(a.Length));
+            foreach (string dir in candidates)
+            {
+                try
+                {
+                    if (IsReparsePoint(dir)) continue;
+                    if (Directory.EnumerateFileSystemEntries(dir).Any()) continue;
+                    Directory.Delete(dir, recursive: false);
+                    directories++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("startup", "Legacy cache pruning failed", ex);
+        }
+        return (files, bytes, directories, preserved);
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception) { return true; }
     }
 
     internal static string RunRecognitionSmoke()
@@ -89,10 +174,42 @@ public static class DataRootCleanupService
                 throw new InvalidOperationException(
                     "Safe cleanup deleted non-empty or unrelated application data.");
 
+            // Pruning proof: only files the fallback can no longer reach are
+            // removed, the unique revision copy and both roots survive, and a
+            // second pass has nothing left to do.
+            string currentFixture = Path.Combine(root, "prune-current");
+            string legacyFixture = Path.Combine(root, "prune-legacy");
+            string idDir = Path.Combine("winhance", "sub");
+            Directory.CreateDirectory(Path.Combine(currentFixture, idDir));
+            Directory.CreateDirectory(Path.Combine(legacyFixture, idDir, "previous"));
+            foreach (string name in new[] { "dup.txt", "state.json", "auto-check.txt" })
+            {
+                File.WriteAllText(Path.Combine(currentFixture, idDir, name), "current copy");
+                File.WriteAllText(Path.Combine(legacyFixture, idDir, name), "legacy copy");
+            }
+            File.WriteAllText(Path.Combine(legacyFixture, idDir, "previous", "only.txt"), "only copy");
+
+            var pruned = PruneUnreachableFiles(legacyFixture, currentFixture);
+            int preservedReachable = pruned.Preserved;
+            bool idempotent = PruneUnreachableFiles(legacyFixture, currentFixture) == (0, 0L, 0, preservedReachable);
+            bool reachableKept = File.Exists(Path.Combine(legacyFixture, idDir, "previous", "only.txt")) &&
+                !File.Exists(Path.Combine(legacyFixture, idDir, "dup.txt")) &&
+                Directory.Exists(legacyFixture) && Directory.Exists(currentFixture);
+            bool currentKept = File.ReadAllText(Path.Combine(currentFixture, idDir, "state.json")) == "current copy";
+            if (pruned.Files != 3 || pruned.Preserved != 1 || pruned.Directories != 0 || pruned.Bytes <= 0 ||
+                !idempotent || !reachableKept || !currentKept)
+            {
+                throw new InvalidOperationException(
+                    $"Unreachable legacy pruning was not bounded files={pruned.Files} " +
+                    $"preserved={pruned.Preserved} dirs={pruned.Directories} bytes={pruned.Bytes} " +
+                    $"idempotent={idempotent} reachableKept={reachableKept} currentKept={currentKept}");
+            }
+
             return "DATA_ROOT_CLEANUP_SAFETY_SMOKE_OK emptyLegacyRemoved=true " +
                    "nonEmptyLegacyPreserved=true arbitraryPrefixPreserved=true " +
                    "markerOnlyPreserved=true canonicalPreserved=true " +
-                   "recursiveDeletes=0 realUserFilesTouched=0";
+                   "recursiveDeletes=0 realUserFilesTouched=0 unreachableDupesPruned=true " +
+                   $"reachableLegacyFilesPreserved={preservedReachable}";
         }
         finally
         {
