@@ -1,5 +1,35 @@
 # Changelog
 
+## 17.203.0
+
+- **Záznam předání (2. 12. 2026, 22:35):** `17.202.0` (dávka 165) prošlo plnou
+  striktní bránou – `RELEASE_OK total=247,14s`,
+  `RELEASE_PERF_HISTORY_OK version=17.202.0 totalMs=247 141 records=12`,
+  `NATIVE_CACHE_HIT` (dávka měnila pouze managed kód),
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.202.0`, `RELEASE_FRESH_BINARY_GUARD_OK
+  version=17.202.0`, `RELEASE_MANIFEST_FIXTURE_SUITE_PASS total=9 valid=1
+  rejected=8`, `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB
+  selfContainedBuilt=false` (46 891 990 B). V bráně QualityTests **43/43**
+  (`Úspěšné! - Neúspěšné: 0, Celkem: 43`); CoreTests 116/116 změřeno tentýž
+  den před bránou vlastním `dotnet test` s TRX.
+- Instalace oficiálním Compact `--silent-install` přes běžnou UAC: exit 0,
+  SHA256 instalátoru
+  `03B74AC56C4CBED174DD2ACF769B5AFD2B4A951D091D90F9CC8554626E61F9DD`
+  ověřeno i mimo bránu (`Get-FileHash` sedí na `COMPACT_INSTALLER_SHA256`).
+  Read-back tři samostatné skutečnosti: HKLM `17.202.0`,
+  `SpankyhoOptimizer.exe` / `SpankyhoOptimizer.Core.dll` (4 932 608 B) /
+  `Spanky.RuntimeHost.exe` všechny `17.202.0.0`,
+  `Spanky.NativeCore.dll` 1 296 896 B s hash `DB6755A7D3D363CE…D1ADA5D2DBF17C06`
+  **beze změny**. Live gate `VERIFIED_CHECKPOINT_DESKTOP_HASH`,
+  Source `17.203.0`, jeden desktop instalátor.
+- **Chování ověřeno na nasazené binárce, ne jen na výstupu buildu:** elevované
+  `C:\Program Files\Spankyho Optimizer\SpankyhoOptimizer.exe
+  --crash-dump-smoke` dalo exit 0, tedy zpráva o pádu na reálné instalaci
+  skutečně obsahuje text výjimky (při jeho absenci by skončila na 53).
+  Po běhu zůstalo 19 reportů (předtím 78), oba dočasné soubory smoke smazala;
+  zanechané `SpankyhoOptimizer.RuntimeHost` procesy uzavřeny elevovaným
+  `taskkill /F` po jednotlivých PID, konec `zbiva=0`.
+
 ## 17.202.0
 
 - **Záznam předání (2. 12. 2026, 21:52):** `17.201.0` prošlo plnou striktní

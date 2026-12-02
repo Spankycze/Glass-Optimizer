@@ -4,14 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (brána `RELEASE_OK total=260,91s`) po instalaci: Source
-  `17.202.0`, VerifiedRelease `17.201.0`, Installed `17.201.0.0` (EXE i
-  RuntimeHost), `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden
-  desktop instalátor
-  `7478FB7E19D9CE8396E4C212517100BFD36FF0DED4BB86D56230C480A8B04EEF`
-  (46 887 894 B), `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
-  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 164 (fail-closed deník dávek
-  + restart živé telemetrie) je tedy nasazená.
+- Live gate 2. 12. 2026 (brána `RELEASE_OK total=247,14s`) po instalaci: Source
+  `17.203.0`, VerifiedRelease `17.202.0`, Installed `17.202.0.0` (EXE, Core
+  4 932 608 B i RuntimeHost), `ReleaseEvidenceStatus=
+  VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop instalátor
+  `03B74AC56C4CBED174DD2ACF769B5AFD2B4A951D091D90F9CC8554626E61F9DD`
+  (46 891 990 B), `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
+  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 165 (crash report nese
+  výjimku + retence 20 reportů) je tedy nasazená a ověřená i na instalované
+  binárce (`--crash-dump-smoke` exit 0, `crash-reports` 78 → 19 souborů).
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -113,6 +114,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **17.202.0 vydán striktní bránou a nainstalován (dávka 165, 2. 12.):**
+  `RELEASE_OK total=247,14 s`, instalátor
+  `03B74AC56C4CBED1…626E61F9DD` (46 891 990 B), HKLM `17.202.0`, EXE/Core/host
+  `17.202.0.0`, nativní DLL beze změny, `NATIVE_CACHE_HIT`. Crash report nyní
+  obsahuje výjimku, ze které vznikl, a `crash-reports` si drží 20 nejnovějších
+  (78 → 19).
 - **17.201.0 vydán striktní bránou a nainstalován (dávka 164, 2. 12.):**
   `RELEASE_OK total=260,91 s`, `RELEASE_PERF_HISTORY_OK version=17.201.0
   totalMs=260 908 records=12`, `COMPACT_INSTALLER_SHA256
@@ -415,19 +422,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.202.0 — rozpracované změny
-- **Dávka 165 (připravena, nevydána):** crash report nyní nese i výjimku, ze
-  které vznikl (`TryWrite(string, Exception?)`, tři `catch` volající), a
-  adresář `crash-reports` má retenci 20 nejnovějších souborů (na tomto
-  stroji 78 → 19). Říká to i `--crash-dump-smoke`, která při chybějícím
-  důvodu končí na exitu 53; mutací ověřeno, že to umí zjistit. Ověřeno
-  2. 12. 2026: `Počet chyb: 0`, CoreTests **116/116**, QualityTests
-  **43/43**, `--crash-dump-smoke` exit 0.
-- Žádná další nerozpracovaná změna: dávka 164 (fail-closed deník dávek,
-  restart živé telemetrie) i doúklid mezer z dávky 162 vyšly ve vydání
-  `17.201.0`; detail je v `CHANGELOG.md`. Podklad pro další zásah do historie
-  zůstává: reálný ledger má 24 dávek a `LogService.Root` je `static readonly`,
-  takže selhání čtení nelze nasimulovat bez zásahu do uživatelských dat.
+### 17.203.0 — rozpracované změny
+- Žádná nerozpracovaná změna: dávka 165 (crash report nese výjimku, ze které
+  vznikl, + retence 20 reportů) vyšla ve vydání `17.202.0`; dávka 164
+  (fail-closed deník dávek, restart živé telemetrie) v `17.201.0`. Detail je v
+  `CHANGELOG.md`.
+- Uzavřeno čtením a měřením, ke změně kódu nevedlo: audit obnovy
+  „`RestoreOriginallyMissingValue` maže cizí hodnotu" je zakotvený kontrakt
+  (smoke případ 19 a 20), zpřísnění by vzalo vratnost šesti výrobním volajícím
+  s `null`. `Launch_*` reporty už pro `--worker` nevznikají –
+  `Program.RunWorker` píše `EARLY_WORKER_FAILED` a vrací 70; 56 ze 78 souborů
+  byly sondy IPC kontraktu, nikoli pády.
+- Podklad pro další zásah do historie zůstává: reálný ledger má 24 dávek a
+  `LogService.Root` je `static readonly`, takže selhání čtení nelze nasimulovat
+  bez zásahu do uživatelských dat.
 - **Studený start rozložený před zásahem (2. 12., instalovaná `17.200.0`,
   elevovaný externí probe):** od `Start-Process` po viditelné okno **557 ms**;
   odvozeně z deníku patří 185 ms bootstrapu CLR, než se spustí
