@@ -39,8 +39,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `actions=240 actionsCompleted=240 uiaLostActions=0`, WS 183,65 → **346,88 MiB**,
   privátní 132,29 → **265,42 MiB**, `processCpuMs=18 703,1`. Klidový ocas po
   minimalizaci: pracovní sada **25,93 MiB** (`idleCpu=437,50 ms` za 90 s,
-  1 627 handleů) a první obnovení sekce trvalo **9 ms**; druhý běh bez ocasu
-  dal WS 347,82 a privátní 267,56 MiB ⇒ shoda v rámci šumu. Útlum potvrzuje
+  1 627 handleů) a první obnovení sekce trvalo **9 ms**; předchozí běh tentýž
+  den bez idle ocasu dal WS 347,82 a privátní 267,56 MiB ⇒ shoda v rámci šumu. Útlum potvrzuje
   deník: `WORKING_SET_BACKGROUND_TRIM beforeMiB=336,5 afterMiB=0,2
   freedMiB=336,3`. Oproti `17.196.0` (WS 345,02, privátní 257,72, klid 17,88
   MiB, `idleCpu=218,75`, obnovení 7 ms) je rozdíl jednotky MiB a desetiny
