@@ -105,3 +105,6 @@ Prefer automatic, intent-driven workflows by default across all projects and edi
 <!-- /automation-default-v1 -->
 
 After verified changes, automatically commit merged project memory with Commit-AIMemory.ps1 -ProjectName <name> -ExpectedHash <read SHA256> -DraftPath <draft>. It verifies the save, index and deduplicated backup together. On CONFLICT reread and merge, never force overwrite. Use Save-AIMemory.ps1 -Read for the read-time hash; no extra backup command after a successful commit.
+
+## Rust validation workflow
+For Rust changes use existing Rust skills and rust-analyzer when available. Run targeted cargo check first, then targeted Clippy and nextest (or cargo test for doctests/unsupported targets). Use rust-doctor on demand for changed Rust code, cargo shear or machete for dependency review, and cargo hack/geiger/audit only when relevant. Never auto-remove dependencies or unsafe blocks. Use hyperfine/samply for measured regressions, cargo bloat for size, and PGO only with representative workloads. Keep Kache as the sole active compiler wrapper; preserve project target/linker/release settings. Do not start background watchers or run full test suites for trivial edits. Cranelift is experimental, opt-in and not for release builds.
