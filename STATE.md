@@ -354,9 +354,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   native, volaná pouze při otevření Dávky.
 - **Otevřené:** Debloater až úplně nakonec dle zadání (chce živé odebrání
   aplikací, tedy zásah do systému, proto vyžádané schválení). Řádek
-  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md` je po davce
-  144 zastaraly a ceká na schvalenou opravu. Adresare `.agents/skills`
-  zustava v neulozenem stavu zamerne.
+  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md` je po dávce
+  144 zastaralý a čeká na schválenou opravu. Adresáře `.agents/skills`
+  zůstávají záměrně v neuloženém stavu.
 
 - **`17.186.0` vydáno plnou bránou a nainstalováno (dávka 144):**
   `RELEASE_OK total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`, SHA
