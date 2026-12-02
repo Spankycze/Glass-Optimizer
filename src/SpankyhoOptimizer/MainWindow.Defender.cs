@@ -292,10 +292,10 @@ public sealed partial class MainWindow
         var sw = System.Diagnostics.Stopwatch.StartNew();
         EnsureDefenderStaticShell(tamper);
 
-        ContentStack.Children.Add(_defenderStaticHero!);
+        AttachCachedElement(_defenderStaticHero!);
         heroMs = sw.ElapsedMilliseconds;
 
-        ContentStack.Children.Add(_defenderStaticStatus!);
+        AttachCachedElement(_defenderStaticStatus!);
         statusMs = sw.ElapsedMilliseconds - heroMs;
     }
 

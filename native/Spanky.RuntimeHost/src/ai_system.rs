@@ -3275,9 +3275,17 @@ impl AiSystemResourceManagerService {
         }
         let token = CancellationToken::new();
         let mut result = Ok(());
-        if self.journal_error.is_some() || self.abi_error.is_some() || self.write_faulted {
+        if let Some(error) = &self.journal_error {
+            result = Err(invalid(format!(
+                "shutdown nemůže bezpečně obnovit vlastněné prostředky: deník: {error}"
+            )));
+        } else if let Some(error) = &self.abi_error {
+            result = Err(invalid(format!(
+                "shutdown nemůže bezpečně obnovit vlastněné prostředky: ABI: {error}"
+            )));
+        } else if self.write_faulted {
             result = Err(invalid(
-                "shutdown nemůže bezpečně obnovit vlastněné prostředky",
+                "shutdown nemůže bezpečně obnovit vlastněné prostředky: trvalý ownership zápis selhal",
             ));
         } else {
             if let Err(error) = self.ensure_lease() {
