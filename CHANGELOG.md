@@ -18,10 +18,21 @@
   EXE/Core/`SpankyhoOptimizer.RuntimeHost.exe` `17.204.0.0`.
   `Spanky.NativeCore.dll` je i po instalaci 1 296 896 B
   `DB6755A7D3D363CE…`, tedy beze změny.
-- **Zbývá v tomto zdrojovém kole:** `TaskSchedulerComService.Part02.cs:91`
-  staví `COMException` jen kvůli `.Message` (`CA2201`); stejné textové
-  vyrovnání bez alokace dá `Marshal.GetExceptionForHR(code)?.Message`
-  s literálním fallbackem. Řádky `113/153/203` zůstávají záměrně.
+- **Dávka 168 (2. 12. 2026, bez vydání):** tři záměrná místa
+  `COMException` v `TaskSchedulerComService.Part02.cs` se nemění, čtvrté (`EnableFailureMessage`) opraveno na
+  `Marshal.GetExceptionForHR(code)?.Message ?? "Task Scheduler úlohu nezměnil."`
+  – `COMException` s vlastním textem vrací přesně tentýž řetězec, proto je
+  výsledek identický a zmizí jen zahozená objektová alokace. Doklad:
+  `dotnet build src/SpankyhoOptimizer.Core -c Release --no-incremental` hlásí
+  v souboru `CA2201` už pouze na řádcích `112/152/202` (dřív `91/113/153/203`).
+- **Uzavřeno měřením, ke změně nevedlo:** předběžné počítání řádků v
+  `TryParseAdaptiveProcessCpuRows` a `TryParseProcessCpuHistoryRows` tvoří
+  10,5–21,5 µs z 49–101 µs celého parsování (16–21 %), ale celé parsování
+  běží ~20–60× za minutu, tedy úspora je v jednotkách ms za minutu a List se
+  alokuje tak jako tak; odměřeno sondou nad `SpankyhoOptimizer.Core.dll` s
+  payloady 4 270 / 21 360 / 38 450 B. `TcpGlobalStateService` už má UI cestu
+  native-first (`RustNativeCore.TryGetTcpGlobalState`, `netsh` jen fallback),
+  `GetAiBackendActivitySummary` staví tři sbírky nad šesti jmény.
 
 ## 17.204.0
 

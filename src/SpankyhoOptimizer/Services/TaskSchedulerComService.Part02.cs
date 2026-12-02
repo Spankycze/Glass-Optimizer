@@ -87,8 +87,7 @@ internal static partial class TaskSchedulerComService
     // A native refusal carries only the HRESULT, so the message comes from the same
     // source the runtime used when it raised the COM exception for that code.
     private static string EnableFailureMessage(int code) =>
-        (Marshal.GetExceptionForHR(code) ??
-         new COMException("Task Scheduler úlohu nezměnil.", code)).Message;
+        Marshal.GetExceptionForHR(code)?.Message ?? "Task Scheduler úlohu nezměnil.";
 
     public static void SetEnabled(string path, bool enabled, CancellationToken token)
     {

@@ -347,8 +347,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- Nejbliší cíl: `TaskSchedulerComService.Part02.cs:91` (`CA2201`, konstrukce
-  výjimky jen pro text), pak další důkazem podložené snížení CPU/RAM.
+- Nejbližší cíl: vyčkávat na konkrétní důkaz; mrtvá základna, read port ani
+  klidové CPU nejsou úzké hrdlo (vše uzavřeno měřením). Oprava
+  `TaskSchedulerComService.Part02.cs:91` jede s příštím vydáním, Debloater
+  zůstává naposledy a jen čtením.
 - **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
   odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` je od
   dávky 159b živé: `RemoveSelectedDebloatAsync` se ptá na rozsah a
@@ -468,10 +470,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (přeposlání deadline tokenu by z `TimeoutException` udělalo
   `OperationCanceledException` v cestě Debloateru, kterou zakázané živé
   testování nesmí ověřit).
-- Otevřené jediné hlášení analyzátoru z téhož auditu:
-  `TaskSchedulerComService.Part02.cs:91` staví `COMException` jen kvůli
-  `.Message` (`CA2201`). Stejný text bez alokace dá
-  `Marshal.GetExceptionForHR(code)?.Message ?? "Task Scheduler úlohu nezměnil."`
+- **Dávka 168 hotova bez vydání (2. 12. 2026):** `EnableFailureMessage` v
+  `TaskSchedulerComService.Part02.cs` už nestaví `COMException` kvůli textu,
+  `CA2201` zůstává jen na třech záměrných řádcích (`112/152/202`). Kandidáti
+  dalšího portu zavřeni měřením: předběžné počítání řádků v parserech
+  adaptivního snapshotu je 10,5–21,5 µs z 49–101 µs a běží v jednotkách ms za
+  minutu, `TcpGlobalStateService` je už native-first, `GetAiBackendActivitySummary`
+  staví tři sbírky nad šesti jmény. Změna jede s příštím vydáním.
 - Managed mrtvá základna je vyčerpaná: po dávce 166 tokenový sken nenajde
   0 nepoužitých `private static` metod a 0 nepoužitých `private` konstant
   v celém `src`. Nativní základna má stále 0 exportů bez vazby kromě
