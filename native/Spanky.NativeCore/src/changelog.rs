@@ -214,6 +214,9 @@ pub struct ChangelogInput {
     following: i32,
 }
 
+// Managed RustNativeCore.ChangelogInput mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<ChangelogInput>() == 24);
+
 /// Borrowed result slices are valid until destroy; no NUL termination contract.
 #[repr(C)]
 pub struct ChangelogEntry {
@@ -228,6 +231,9 @@ pub struct ChangelogEntry {
     body_start: i32,
     body_end: i32,
 }
+
+// Managed RustNativeCore.ChangelogEntry mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<ChangelogEntry>() == 48);
 
 #[no_mangle]
 pub extern "C" fn spanky_changelog_create(mode: i32, limit: i32) -> *mut Changelog {

@@ -56,7 +56,7 @@ public static partial class RustNativeCore
     private static extern int spanky_gpu_telemetry_build(
         GpuTelemetryReducerHandle handle, out GpuTelemetrySnapshot snapshot,
         [MarshalAs(UnmanagedType.LPWStr)] string? firstGpuName, uint firstGpuNameLength,
-        uint hasFirstGpuName);
+        byte hasFirstGpuName);
 
     internal static GpuTelemetryReducerHandle? CreateGpuTelemetryReducer()
     {
@@ -103,7 +103,7 @@ public static partial class RustNativeCore
         {
             int status = spanky_gpu_telemetry_build(handle, out snapshot,
                 firstGpuName, (uint)(firstGpuName?.Length ?? 0),
-                firstGpuName is null ? 0u : 1u);
+                firstGpuName is null ? (byte)0 : (byte)1);
             if (status != 1)
                 return false;
         }

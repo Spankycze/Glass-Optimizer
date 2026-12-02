@@ -79,6 +79,9 @@ pub struct JournalEvidence {
     original_task_enabled: i8,
 }
 
+// Managed RustNativeCore.JournalEvidence mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<JournalEvidence>() == 48);
+
 unsafe fn text<'a>(ptr: *const u16, len: i32) -> Option<&'a [u16]> {
     if !(-1..=32768).contains(&len) {
         return None;

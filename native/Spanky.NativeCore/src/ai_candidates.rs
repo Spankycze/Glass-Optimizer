@@ -13,6 +13,9 @@ pub struct PageCacheEntry {
     section_len: i32,
 }
 
+// Managed RustNativeCore.PageCacheEntry mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<PageCacheEntry>() == 24);
+
 #[no_mangle]
 pub extern "C" fn spanky_ui_page_cache_capacity(
     count: i32,

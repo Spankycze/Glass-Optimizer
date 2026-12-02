@@ -9,6 +9,9 @@ pub struct RecommendedText {
     length: i32,
 }
 
+// Managed RustNativeCore.RecommendedText mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<RecommendedText>() == 16);
+
 #[repr(C)]
 pub struct RecommendedInput {
     windows_build: i32,
@@ -28,6 +31,9 @@ pub struct RecommendedInput {
     has_camera: u8,
     has_touch: u8,
 }
+
+// Managed RustNativeCore.RecommendedInput mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<RecommendedInput>() == 24);
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

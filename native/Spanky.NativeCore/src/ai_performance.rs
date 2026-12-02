@@ -25,6 +25,9 @@ pub struct PerformanceSample {
     temperature_present: u8,
 }
 
+// Managed RustNativeCore.AiPerformanceEvidence mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<PerformanceSample>() == 72);
+
 fn sample_blocker(s: &PerformanceSample) -> i32 {
     if s.valid == 0 {
         return 1;
@@ -1054,6 +1057,9 @@ pub struct EppApproval {
     checked: i64,
     now: i64,
 }
+
+// Managed RustNativeCore.EppApproval mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<EppApproval>() == 64);
 
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_epp_approval(value: *const EppApproval) -> i32 {

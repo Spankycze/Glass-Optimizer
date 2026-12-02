@@ -450,7 +450,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.205.0 — rozpracované změny
-- Žádná nerozpracovaná změna kódu: dávka 167 vyšla ve vydání `17.204.0`;
+- **Dávka 169 (2. 12. 2026, bez vydání, diff `39 2` kromě dokumentů):**
+  skalární audit 471 exportů proti 482 deklaracím dal jeden latentní defekt —
+  `spanky_gpu_telemetry_build` šířil `u8` flag přes `uint`, takže hodnota 256 se
+  zabalí na nulu a projde nativní stráží `> 1` jako „bez názvu“. Deklarace i
+  volání jsou `byte`. Parita 15 FFI struktur drží: sonda nad dvěma assembly
+  změřila `Marshal.SizeOf` 20 managed dvojníků bez rozdílu offsetu; 12 z nich
+  nově drží i kompilátor fixací velikosti v crateu. Doklady: `cargo fast-check`
+  2,90 s, `dotnet build … Core -c Release --no-incremental` bez chyb,
+  `AUTO_WATCH_RESULT pass=True check=CompileOnly`, QualityTests **43/43**.
+  Vydání se nespouští — fixace nic negenerují a `byte` nemění chování 0/1.
+- Dávka 167 vyšla ve vydání `17.204.0`;
   dávka 166 (tři mrtvé managed obaly
   `RustNativeCore` + jejich `DllImport`, diff `0 57`) vyšla ve vydání
   `17.203.0`; dávka 165 (crash report nese výjimku, ze které

@@ -78,6 +78,9 @@ pub struct AiItemEvidence {
     pub feature_observation_samples: i32,
 }
 
+// Managed RustNativeCore.AiItemEvidence mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<AiItemEvidence>() == 128);
+
 struct Ev<'a> {
     kind: &'a [u16],
     id: &'a [u16],
@@ -2438,6 +2441,9 @@ pub struct AiFeedbackResult {
     spread: f64,
     allowed: f64,
 }
+
+// Managed RustNativeCore.FeedbackNativeResult mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<AiFeedbackResult>() == 72);
 
 fn feedback_verdict(reason: FeedbackReason) -> AiFeedbackResult {
     AiFeedbackResult {

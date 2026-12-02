@@ -383,6 +383,9 @@ pub struct PowerModeInput {
     now_kind: u8,
 }
 
+// Managed RustNativeCore.PowerModeInput mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<PowerModeInput>() == 104);
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PowerModeState {
@@ -392,6 +395,9 @@ pub struct PowerModeState {
     thermal_votes: i32,
     deferred_transitions: i32,
 }
+
+// Managed RustNativeCore.PowerModeState mirrors this layout field by field.
+const _: () = assert!(std::mem::size_of::<PowerModeState>() == 20);
 
 fn choose_mode(input: &PowerModeInput, state: &mut PowerModeState) -> i32 {
     const IDLE: i32 = 1;

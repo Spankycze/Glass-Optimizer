@@ -33,6 +33,21 @@
   payloady 4 270 / 21 360 / 38 450 B. `TcpGlobalStateService` už má UI cestu
   native-first (`RustNativeCore.TryGetTcpGlobalState`, `netsh` jen fallback),
   `GetAiBackendActivitySummary` staví tři sbírky nad šesti jmény.
+- **Dávka 169 (2. 12. 2026, bez vydání):** audit tichých defektů přes rozhraní.
+  Skalární kontrola 471 exportů proti 482 deklaracím vrátila jediný nález:
+  `spanky_gpu_telemetry_build` měl v C# parametr `uint hasFirstGpuName` proti
+  rustovskému `u8`, ač nativní stráž je `has_first_gpu_name > 1`. Hodnota 256 se
+  x64 konvencí zabalí na nulu, takže by `256` prošlo jako „bez názvu“ a smazalo
+  `state.first_gpu_name`. Deklarace i volání jsou na `byte`, chování 0/1 se
+  nemění. Parita 15 struktur, které skutečně překračují rozhraní, drží: řízená
+  sonda nad `SpankyhoOptimizer.dll` a `SpankyhoOptimizer.Core.dll` změřila
+  `Marshal.SizeOf` 20 managed dvojníků a všech 20 souhlasí s rozměry na straně
+  Rustu, žádné posunutí pořadím ani offsetem. Dvojníkem `PerformanceSample` je
+  `AiPerformanceEvidence` a `AiFeedbackResult` je `FeedbackNativeResult`, proto
+  dosavadní kontrola shodných jmen nic nenašla. Nově jich 12 pevně drží i
+  kompilátor (`const _: () = assert!(size_of::<…>() == N)` v sedmi souborech);
+  `cargo fast-check` prochází za 2,90 s, tedy i rozměry 128/104/72/64/56/48/24/20/16
+  jsou potvrzené, ne odhadnuté.
 
 ## 17.204.0
 
