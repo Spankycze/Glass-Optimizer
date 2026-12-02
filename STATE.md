@@ -4,15 +4,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 00:10 (brána `RELEASE_OK total=208,83s`) po instalaci:
-  Source `17.206.0`, VerifiedRelease `17.205.0`, Installed `17.205.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.205.0`,
+- Live gate 3. 12. 2026 00:40 (brána `RELEASE_OK total=220,73s`) po instalaci:
+  Source `17.207.0`, VerifiedRelease `17.206.0`, Installed `17.206.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.206.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `5251A0BE…A51573` (46 904 278 B) s exitem 0;
-  `Spanky.NativeCore.dll` se rebuildoval na `73922221…158F` / 1 297 920 B
-  (12 kompilačních fixací velikostí FFI struktur). V bráně 24/24 CoreTests a
-  43/43 QualityTests, mimo ni `cargo test --release` **175/175** a
-  `AUTO_WATCH_RESULT pass=True check=CompileOnly`.
+  instalátor `D1D3D9FA…6B1D` (46 904 278 B) s exitem 0;
+  `Spanky.NativeCore.dll` se rebuildoval na `6AA55E31…9702` / 1 297 920 B
+  (panicová cesta ven z výměnné closure). V bráně 24/24 CoreTests a
+  43/43 QualityTests, mimo ni `cargo test --release` **175/175**. Živě
+  `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru, dvakrát
+  `--idle-cpu-smoke full10sMs=921,9`; 27 řádků `[ERR]`/`[WARN]` po instalaci
+  všech 27 z injektovaných smoků, procesy appky i hosté uzavřeny na 0.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -449,19 +451,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.206.0 — rozpracované změny
-- **Vydává se v `17.206.0` (3. 12. 2026):** `rust-doctor` nad crate 13.94.0 dal na
-  změněných řádcích 3 strukturní nálezy (délky souborů) a skóre 99; u
-  `spanky_ui_page_cache_evictions` ale zůstal `unwrap` v closure, jehož stráž
-  běží o čtyři řádky výš mimo její dosah. Převedeno na `let … else`,
-  175/175, skóre **100**.
-- **Vývojářský nástroj (3. 12. 2026, mimo appku):** opraven
-  `tools/Publish-GitHubRelease.ps1` — dokázal jen doplnit assety existujícího
-  release, protože
-  `gh release view` píše na stderr a pod `Stop` z toho spadne dřív, než ověří
-  tag; text release se zkracuje na nejnovější blok `CHANGELOG.md` (GitHub má
-  strop 125 000 znaků). Vydání `v17.205.0` je na GitHubu, větev
-  `publish/17.2.0-production` nahnána o 51 commitů.
+### 17.207.0 — rozpracované změny
+- **Dávka 170 (3. 12. 2026, vydáno v `17.206.0`, jen Rust + vývojářský nástroj):**
+  `rust-doctor` nad crate dal na změněných řádcích 3 strukturní nálezy (délky
+  souborů) a skóre 99; u `spanky_ui_page_cache_evictions` zůstal `unwrap`
+  v closure, jejíž stráž běží o čtyři řádky výš mimo její dosah. Převedeno na
+  `let … else`, 175/175, skóre **100**. Vydání prošlo bránou `220,73s`, DLL
+  `6AA55E31…9702`. Zároveň opraven `tools/Publish-GitHubRelease.ps1` — uměl jen
+  doplnit assety existujícího release, protože `gh release view` píše na stderr
+  a pod `Stop` z toho spadne dřív, než ověří tag; text release se zkracuje na
+  nejnovější blok `CHANGELOG.md` (GitHub má strop 125 000 znaků).
 - **Kontrola klidového CPU (měřeno, bez zásahu):** `--idle-cpu-smoke` na
   instalované `17.205.0` dal za sebou `full10sMs=953,1`, `812,5`, `781,2` proti
   étalonu `671,9` z `17.198.0`; rozptyl stejné sestavy je 172 ms a řada klesá

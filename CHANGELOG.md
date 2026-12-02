@@ -1,5 +1,44 @@
 # Changelog
 
+## 17.207.0
+
+- **Záznam předání (3. 12. 2026, 00:40):** `17.206.0` (dávka 170) prošlo plnou
+  striktní bránou – `RELEASE_OK total=220,73s`,
+  `RELEASE_PERF_HISTORY_OK version=17.206.0 totalMs=220728 records=12`,
+  `NATIVE_BUILD_OK 36,50s size=1267,5KB` (crate se rebuildoval kvůli closure bez
+  `unwrap`, `sha256=6AA55E316F096759C86E0C95B176E0473EEFB8D0CCA299DE531959F1995A9702`),
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,73MB` (46 904 278 B),
+  `RELEASE_MANIFEST_OK`, `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`,
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=211 files=32 totalScanned=718`,
+  `COMPACT_BUNDLE_EMBEDDED_DLL_SHA256_OK version=17.206.0 entries=4`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `VERSION_BUMP_OK 17.206.0 -> 17.207.0`.
+- **Instalace:** `--silent-install` přes běžnou UAC; SHA256 desktop instalátoru
+  `D1D3D9FAAAA911F55EA3D948F97CA354E70A53F07F23A4350420BDB2D9C96B1D` se rovná
+  `COMPACT_INSTALLER_SHA256` z brány. Read-back: EXE `17.206.0.0` (274 944 B),
+  Core `17.206.0.0` (4 931 584 B), host `17.206.0.0` (1 953 280 B), HKLM
+  `17.206.0`, `Spanky.NativeCore.dll` **1 297 920 B** /
+  `6AA55E31…9702` (předtím `73922221…158F` při stejné velikosti).
+- **Živě na instalované `17.206.0` (elevovaně):** `--gpu-detection-smoke` dal
+  `GPU_DETECTION_SMOKE_OK coldMs=72 warmMs=3 gpu=NVIDIA GeForce RTX 3060 Ti
+  version=621.47 pnpGenerationChanged=true staleDiskRejected=true` ⇒ fixace
+  šířky flagu drží i v této sestavě. `--idle-cpu-smoke` dvakrát za sebou
+  `full10sMs=921,9` (`uiCostMs` 625,0 a 578,1) – stejná hladina jako včerejší
+  řada těsně po instalaci (953,1 → 812,5 → 781,2); étalon `671,9` z `17.198.0`
+  zatím nedohnán, ale měření startují z různých stavů procesu ⇒ hlášeno jako
+  **nezjištěna regrese, neprokázán ani přínos**, kontrola po delším chodu stroje.
+- **Deník po instalaci:** 27 řádků `[ERR]`/`[WARN]` od 00:39 a všech 27 patří
+  injektovaným self-check smokům – `Saved feature preferences unavailable` 16×,
+  `Saved exclusions unavailable` 5×, `Corrupt state quarantined` 4× a
+  `State read failed; original file preserved` 1× ze `SelfHealingJsonService`
+  smoku s pevným datem 2026-10-21, `operation-queue-smoke-<guid> TIMEOUT` 1×.
+  Žádná organická chyba. Procesy appky i oba hosté po měření uzavřeny, 0 zbývají.
+- **Co vydání nese:** odstraněnou panicovou cestu ve výměnné closure
+  `spanky_ui_page_cache_evictions` (rust-doctor na změněných řádcích 99 → 100,
+  `cargo test --release` 175/175) a opraveného GitHub vydavače, který teď
+  umí release vytvořit, nikoli jen doplnit assety.
+
 ## 17.206.0
 
 - **Záznam předání (3. 12. 2026, 00:10):** `17.205.0` (dávka 169) prošlo plnou
@@ -33,7 +72,7 @@
   instalaci ⇒ nárůst se nehlásí jako regrese, kontrola přijde po delším chodu
   stroje. 0× `[ERR]` a 0× `[WARN]` v posledních 260 řádcích `optimizer.log`,
   procesy appky i hosté po měření uzavřeni.
-- **Rust kontrola (3. 12. 2026, vydává se v `17.206.0`):** `rust-doctor` nad změněnými řádky
+- **Rust kontrola (3. 12. 2026, vydáno v `17.206.0`):** `rust-doctor` nad změněnými řádky
   dal 44 nálezů v celém crateu a 3 na řádcích dávky 169 – všechny jsou
   strukturní délky souborů. Skutečný nález ležel o kousek dál: v
   `spanky_ui_page_cache_evictions` brala `eligible` jméno oddílu přes `unwrap`,
