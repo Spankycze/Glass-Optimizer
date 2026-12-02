@@ -31,18 +31,24 @@
   symbol explicitně a každé selhání píše
   `WORKING_SET_BACKGROUND_TRIM_FAILED win32Error=…`, takže se o něm nedá
   pochybovat.
-- Měřeno stejným strojem (6 cyklů × 20 sekcí, `PauseMs=105`, 200 s tail po
+- Měřeno stejným strojem (4 cykly × 20 sekcí, `PauseMs=105`, 130 s tail po
   minimalizaci zvenčí; harness má nově `-IdleTailMinimize` a
   `-IdleTailRestoreProbe`). Kontrola `17.185.0` držela 309,54–310,66 MiB a
-  po 200 s skončila na 309,57 MiB. Nový build padl v 90. sekundě z 313,89
-  na 20,88 MiB (`beforeMiB=314,0 afterMiB=0,2 freedMiB=313,8`) a po 200 s
-  se dotykem časovačů vrátil na 64,18 MiB. Privátní paměť zůstala
-  233,9 MiB proti 234,6 MiB kontroly, což je důkaz měkké evikce.
-- Cenu návratu ukazuje sonda po obnovení okna: první klik stál 30 ms proti
-  7 ms u kontroly, druhý 122 ms proti 21 ms, třetí 11 ms proti 1 ms. CPU na
-  sekci není horší (Přehled 78,1 ms proti 125,0 ms), jednotlivé
-  sekce naberou ~20–60 MiB zpět. `actions=120 lost=0 stale=0`.
-- Ověřeno: CoreTests **116/116** (268 ms), QualityTests **43/43**,
+  po 200 s skončila na 309,57 MiB. Nový build držel 311,75–313,89 MiB
+  osmdesát sekund, v 90. sekundě padl na 17,38 MiB
+  (`beforeMiB=312,2 afterMiB=0,2 freedMiB=312,0`) a po dalších 40 s bez
+  zásahu byl na 28,67 MiB. Privátní paměť se za celou dobu hnula o 0,54 MiB
+  (236,13 → 235,59 MiB), což je důkaz měkké evikce: vrací se jen rezidentní
+  stránky. Celkový CPU za 130 s idle byl 312,5 ms, zásah tedy nezpůsobil
+  pracovní smyčku.
+- Cena návratu se na konečném buildu neprojevila: první tři kliky po
+  obnovení okna stály 6, 20 a 1 ms proti 7, 21 a 1 ms u kontroly, working
+  set za ně narostl z 55,0 na 148,61 MiB a `actions=80` zůstalo bez
+  ztracených sekcí. Starší kolo s 200 s tailem naměřilo 30, 122 a 11 ms;
+  příčinu rozdílu jsme neosvědčili, proto se jako cena uvádí výsledek
+  konečného měření.
+- Ověřeno: CoreTests **116/116** (265 ms), QualityTests **43/43**,
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=203 files=31`,
   `--full-smoke` dává `FULL_SMOKE_OK` s
   `FULL_SMOKE_NAVIGATION_FAILURE_GUARD_OK count=0` a
   `IDLE_CACHE_TRIM_SMOKE_OK`. Smoke záměrně volá

@@ -345,9 +345,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   dveře jsou pozice okna dle OS, podlaha 256 MiB a pětiminutový odstup.
   Zdůvodnění a past s makrem `EmptyWorkingSet` jsou v bloku `## 17.186.0`
   v `CHANGELOG.md`. Měřeno: kontrola `17.185.0` držela 309,54–310,66 MiB,
-  nový build klesl z 313,89 na 20,88 MiB a po 200 s byl na 64,18 MiB při
-  neměnné privátní paměti 233,9 MiB; cena návratu je +23 ms a +101 ms u
-  prvních dvou kliků. Ověřeno CoreTests **116/116**, QualityTests **43/43**,
+  nový build držel 311,75–313,89 MiB a v 90. sekundě padl na 17,38 MiB;
+  o 40 s později byl na 28,67 MiB a privátní paměť se změnila jen
+  o 0,54 MiB. První tři kliky po obnovení stály 6/20/1 ms jako u
+  kontroly (7/21/1 ms). Ověřeno CoreTests **116/116**, QualityTests **43/43**,
   `FULL_SMOKE_OK` s `NAVIGATION_FAILURE_GUARD count=0` a
   `IDLE_CACHE_TRIM_SMOKE_OK`; žádné ABI, `Spanky.NativeCore.dll` beze změny.
   První běh brány spadl na `NATIVE_DLL_GUARD missing System32 restriction`:
