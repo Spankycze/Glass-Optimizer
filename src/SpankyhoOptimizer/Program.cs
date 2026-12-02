@@ -62,6 +62,11 @@ public static class Program
             Environment.Exit(ProvisionHardwareBridge());
         }
 
+        // Privileged actions must not pay for the WinUI application they never
+        // use: measured 297 ms -> 127 ms median for the same worker round trip.
+        if (WorkerHostService.IsWorkerRequest(args))
+            Environment.Exit(RunWorker(args));
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(_ =>
         {
@@ -73,8 +78,34 @@ public static class Program
         });
     }
 
-    private static int ProvisionHardwareBridge()
+    // The worker thread carries no SynchronizationContext, so await continuations
+    // run on the pool instead of a dispatcher nobody pumps. Blocking here matches
+    // the other pre-WinUI CLI branches.
+    private static int RunWorker(string[] args)
     {
+        int exitCode = 0;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (!WorkerHostService.TryHandleAsync(args).GetAwaiter().GetResult()) exitCode = 70;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                exitCode = 70;
+            }
+        })
+        { IsBackground = false };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        thread.Join();
+        if (failure != null) LogService.Error("worker-ipc", "EARLY_WORKER_FAILED", failure);
+        return exitCode;
+    }
+
+    private static int ProvisionHardwareBridge()    {
         string protectedRuntimeHost = Path.Combine(
             AppContext.BaseDirectory,
             "SpankyhoOptimizer.RuntimeHost.exe");

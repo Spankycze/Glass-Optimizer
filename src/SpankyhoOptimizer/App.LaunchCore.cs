@@ -15,12 +15,6 @@ public sealed partial class App : Application
         // command dispatcher, but do not repeat startup diagnostics or allocate the args again.
         string[] cli = Environment.GetCommandLineArgs();
 
-        if (await WorkerHostService.TryHandleAsync(cli))
-        {
-            Environment.Exit(0);
-            return;
-        }
-
         // Isolated regression: pure registry decisions plus a disposable temp journal.
         // No live Windows registry writes, approval changes or NIC operations.
         if (await DispatchDiagnosticsAsync(cli)) return;

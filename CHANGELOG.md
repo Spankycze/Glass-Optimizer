@@ -2,6 +2,20 @@
 
 ## 17.188.0
 
+- **Dávka 146 – privilegovaný worker už nesplácí start WinUI:** dispatch
+  `--worker` se přesunul z `App.LaunchCoreLegacyAsync` do `Program.Main`
+  před `Application.Start`, takže dělník běží na MTA vláknu bez
+  dispatcheru, který stejně nikdo nepumpuje. Interleaved A/B na stejném
+  stroji (nainstalovaný `17.187.0` = pozdní dispatch proti novému buildu
+  = raný, 7+7 běhů, `selfdiag`): median **400 ms → 189 ms (2,12×)**, min
+  346 → 181, max 678 → 216. Dřívější A/B v témže buildu přepínaným
+  switchem dalo 297 → 127 ms (2,34×). Chování se nemění: `repair-scan`
+  `exit=0` a 1 709 B odpověď, `delay-smoke` 30 209 ms `{"Ok":true}`,
+  chybný payload `exit=70` s obálkou `{"WorkerError":…}` a záznamem
+  `EARLY_WORKER_FAILED` v `optimizer.log`. Žádné nové ABI, DLL beze
+  změny; blokování čeká v `Program.cs`, proto architektonický test
+  `Synchronous_GetAwaiter_GetResult_calls_do_not_expand` zůstal bez
+  výjimky – CoreTests **116/116**, QualityTests **43/43**.
 - **Záznam předání (2. 12. 2026, 11:25):** `17.187.0` prošlo plnou striktní
   bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=199,82 s`,
   `RELEASE_END_TO_END elapsed=243,20 s`,

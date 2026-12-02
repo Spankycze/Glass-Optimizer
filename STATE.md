@@ -283,9 +283,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Lov dalšího read backendu je uzavřen měřením: `TcpGlobalStateService` má UI
   cestu native-first (`RustNativeCore.TryGetTcpGlobalState`, netsh jen fallback a
   produkce úplného snapshotu), `ProbeWingetHealthAsync` čte verzi aliasu přes
-  `TryGetVersionInfo` (žádný proces). Zbývající pomalé věci jsou konstrukce WinUI
-  vizuálů a launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) –
-  obojí zásah do bezpečnostního modelu, jen na výslovný pokyn.
+  `TryGetVersionInfo` (žádný proces). Launch + IPC privilegovaného workeru
+  uzavřeno davkou 146: dispatch `--worker` běží v `Program.Main` před
+  `Application.Start`, median `selfdiag` 400 → 189 ms (2,12×) se stejnou
+  odpovědí i chybovou obálkou. Jediná zbývající velká latence je konstrukce WinUI
+  vizuálů – zásah do bezpečnostního modelu, jen na výslovný pokyn.
 - **Položka „`winget list` `freshMs` p90 11 374 ms" byla MYLNÁ a je stažená.**
   Jediná taková cesta byl Winget Software Updater, kompletně odstraněn v
   `17.154.0` (služba, UI, CLI větve, install/upgrade helpery, native parser).
@@ -294,9 +296,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   žádný `winget list` ani `winget upgrade` běh neexistuje.
 - Klidová CPU/RAM je uzavřena měřením (2. 12. 2026, instalovaná 17.176.0):
   0,57 % jádra v průměru, medián 0 %, WS 182,9 MiB po 20 min. Nekopírovat
-  starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou konstrukce WinUI
-  vizuálů a launch + IPC workeru; `winget` mezi nimi nepatří (jen health check bez
-  procesu).
+  starší „7,61 %" – byl to start, ne klid. Zbylý velký kus je konstrukce WinUI
+  vizuálů; launch + IPC workeru uzavřeno davkou 146 a `winget` mezi nimi
+  nepatří (jen health check bez procesu).
 - `17.187.0` je vydané i nainstalované (dávka 145); push, PR a merge nedělej
   bez výslovného pokynu. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
@@ -343,6 +345,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.188.0 — rozpracované změny
 
+- **Dávka 146 – raný dispatch workera (bez nového ABI):** `--worker` se
+  zpracovává v `Program.Main` před `Application.Start` na MTA vláknu, ne až
+  uvnitř `LaunchCoreLegacyAsync`. Interleaved A/B na stejném stroji
+  (nainstalovaný `17.187.0` proti novému buildu, 7+7 běhů `selfdiag`):
+  median **400 → 189 ms (2,12×)**, min 346 → 181, max 678 → 216. Ověřeno i
+  chování: `repair-scan exit=0` / 1 709 B, `delay-smoke 30 209 ms`
+  `{"Ok":true}`, chybný payload `exit=70` + `{"WorkerError":…}` a
+  `EARLY_WORKER_FAILED` v `optimizer.log`. Blokování je v `Program.cs`,
+  proto test `Synchronous_GetAwaiter_GetResult_calls_do_not_expand` nepotřebuje
+  výjimku; **116/116** a **43/43**.
 - **`17.187.0` vydáno plnou bránou a nainstalováno (dávka 145):**
   `RELEASE_OK total=199,82 s`, SHA `48BCE89F…7008`, `NATIVE_CACHE_HIT`,
   `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
@@ -1141,9 +1153,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   průběžně commituje jiné sezení. Průkaz čistě delečního zásahu je
   `git diff --ignore-cr-at-eol --numstat` = `0 N`; rozsah členu počítej po znacích
   a vynechej řetězce.
-- Další runtime změna jen po konkrétním důkazu. Největší naměřená zbývající
-  položka je launch + IPC privilegovaného workeru (293–416 ms ze 727 ms pasu) –
-  vyžaduje výslovný pokyn. Dřívější druhá položka, `winget` status, byla mylná:
+- Další runtime změna jen po konkrétním důkazu. Dříve největší naměřená
+  položka – launch + IPC privilegovaného workeru (293–416 ms ze 727 ms
+  pasu) – je uzavřena davkou 146 raným dispatchem v `Program.Main`.
+  Dřívější druhá položka, `winget` status, byla mylná:
   jeho zdroj (Winget Software Updater) byl odstráněn v `17.154.0`.
 - Dávka 135 (dosud nevydaná): původní dvě „chyby v přístupnosti" se **ukázaly
   být měřickou chybou**. Reprodukoval jsem je na instalované i dev binárce, ale

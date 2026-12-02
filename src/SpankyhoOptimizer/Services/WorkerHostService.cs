@@ -10,9 +10,14 @@ namespace SpankyhoOptimizer.Services;
 
 internal static class WorkerHostService
 {
+    private const string WorkerSwitch = "--worker";
+
+    public static bool IsWorkerRequest(string[] args) =>
+        Array.FindIndex(args, x => x.Equals(WorkerSwitch, StringComparison.OrdinalIgnoreCase)) >= 0;
+
     public static async Task<bool> TryHandleAsync(string[] args)
     {
-        int index = Array.FindIndex(args, x => x.Equals("--worker", StringComparison.OrdinalIgnoreCase));
+        int index = Array.FindIndex(args, x => x.Equals(WorkerSwitch, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || index + 1 >= args.Length) return false;
         WorkerExecutionContext.IsWorker = true;
         string action = args[index + 1];
