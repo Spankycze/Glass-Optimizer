@@ -2,6 +2,47 @@
 
 ## 17.197.0
 
+- **Dávka 157 – kontrakt deníku `ai-system-runtime-items.json` mezi C# a Rustem
+  (`native/Spanky.RuntimeHost/src/ai_system_types.rs`):** Rust host od portu
+  deník neuměl přečíst. Deník `ai-system.log` to opakoval od 1. 12. při
+  každém ukončení hosta: `expected value at line 1 column 1259`.
+  Selhání načtení nastaví `journal_error`, a `shutdown()` pak **odmítne
+  `restore_all_owned`** – tedy obnovu toho, co engine na Windows drží.
+- **Příčina 1 – enum:** `AiOptionalFeatureUsage` měl odvozené
+  `Deserialize`/`Serialize`, takže očekával a psal jméno (`"InUse"`), kdežto
+  `System.Text.Json` bez `JsonStringEnumConverter` ukládá číslo
+  (`"FeatureObservedUsage":0`). Ověřeno na skutečném stroji: 150 z 150
+  řádků má číslo. Vlastní `Deserialize` nyní přijímá oba tvary a
+  `Serialize` píše výhradně číslo, aby i příští četba na C# straně prošla.
+- **Příčina 2 – tichá ztráva dat (závažnější):** `rename_all = "PascalCase"`
+  z `…_mib` udělá `…Mib`, kdežto managed writer píše `…MiB`, a
+  `System.Text.Json` porovnává jména case-sensitively. Osm RAM polí
+  (`BaselineAvailableRamMiB`, `VerificationMemoryTotalMiB`,
+  `VerificationMemoryMinMiB`, `VerificationMemoryMaxMiB`,
+  `CandidateAvailableRamMiB`, `CandidateMemoryMinMiB`,
+  `CandidateMemoryMaxMiB`, `LastVerifiedAvailableRamBenefitMiB`)
+  a `LatestMeasuredAvailableRamBenefitMiB` ve health se tedy **načetla jako
+  nic** a první zápis hosta by je z deníku smazal. Pole mají explicitní
+  `#[serde(rename)]`; sonda nad reálným deníkem dala
+  `rows=150 mib_values=150 file_keys=50 out_keys=50`, tedy žádný ztracený
+  klíč ani hodnota.
+- **Příčina 3 – řádek `device`:** `AiWriteAheadSerializationPolicy.cs`
+  pouští `service`/`task`/`driver`/`device` a `LoadItems` device řádky
+  přeskočí. Rust je buď zahodil s chybou celého deníku, nebo by je bral
+  jako vlastnictví. `load_items` je nyní filtruje stejně jako C#.
+- **Bez nového ABI:** měněná je jen binárka `Spanky.RuntimeHost`,
+  `Spanky.NativeCore.dll` zůstává `DB6755A7D3D363CE…` / 1 296 896 B.
+  Testy: `usage_accepts_legacy_numbers_and_names`,
+  `usage_round_trips_in_the_managed_number_form`,
+  `ram_fields_keep_the_managed_mib_spelling` (3/3), `cargo clippy`
+  nepřidal žádný warning za touto změnou, `cargo fmt -- --check` čistý.
+- **Uzavřené zjištění o přežívajících hostech:** dva
+  `SpankyhoOptimizer.RuntimeHost.exe` po zavření appky **nejsou únik** –
+  startuje je plánovač úloh (`--fan-agent` / `--ai-agent` LogonTrigger s
+  `IgnoreNew`, `--hardware-telemetry-bridge` BootTrigger pod SYSTEM),
+  což je záměrný headless režim. Job object se nepřidává, zabíjel by
+  právě tyto agenty a kolidoval by s `RestartOnJobFailure` 3×/min.
+
 - **Záznam předání (2. 12. 2026, 15:47):** `17.196.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=190,27s`,
   `RELEASE_PERF_HISTORY_OK version=17.196.0 totalMs=190 271 records=12`,

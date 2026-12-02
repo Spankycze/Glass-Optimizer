@@ -396,12 +396,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
   `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
   (velikosti, 240/240 navigací, klidová WS) v `## Živý stav`.
-- **Otevřené zjištění z živého měření (zatím jen prozkoumáno, do kódu
-  se nesáhlo bez ověření):** po zavření hlavní appky zůstaly běžet dva
-  procesy `SpankyhoOptimizer.RuntimeHost.exe` (PPID `svchost`, start
-  15:47:53, WS 18,0 + 11,3 MiB). Buď je to záměrný headless režim, nebo
-  host nepřežívá řádný exit – probíhá cílený audit lifecycle (kdo hosta
-  startuje, jak se má ukončit, co říká deník).
+- **Dávka 157 (opraveno, čeká na bránu jako `17.197.0`):** Rust host neuměl
+  přečíst `ai-system-runtime-items.json` ⇒ `journal_error` ⇒ `shutdown()`
+  odmítl `restore_all_owned`; navíc osm `…MiB` polí a `LatestMeasured…MiB`
+  ve health se četly jako nic, takže první zápis hosta by smazal veškerou
+  RAM důkazu. Sonda na reálném deníku: `rows=150 mib_values=150
+  file_keys=50 out_keys=50`. Detaily a důvody jsou v `CHANGELOG.md`.
+- **Uzavřeno (bylo otevřené):** dva `SpankyhoOptimizer.RuntimeHost.exe`
+  po zavření appky jsou záměrní headless agenti plánovače úloh, ne únik.
+  Job object se záměrně nepřidává – zabil by je a kolidoval by s jejich
+  `RestartOnJobFailure` 3×/min.
 - **Inventura datových kořenů (uzavřeno):** `%LOCALAPPDATA%\SpankyhoOptimizer\Installer`
   (45 souborů / 51 879 242 B, adresář `12.2.2` z 8. 9. 2026) neměl v kódu
   jediný odkaz a aktuální build do něj nic nepíše ⇒ smazáno jednorázově,

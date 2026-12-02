@@ -1,7 +1,10 @@
 use std::fs;
 use std::io;
 
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::{Deserializer, Visitor},
+    Deserialize, Serialize, Serializer,
+};
 
 use crate::atomic_file;
 use crate::paths;
@@ -55,13 +58,83 @@ impl AiSystemRuntimeConfig {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "PascalCase")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum AiOptionalFeatureUsage {
     #[default]
     Unknown,
     InUse,
     CandidateForObservation,
+}
+
+// Managed System.Text.Json has no string-enum converter here, so it writes the
+// raw number. Writing a name would make the managed reader reject the whole
+// journal on its next load and stop every AI-owned restore.
+impl Serialize for AiOptionalFeatureUsage {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_u32(match self {
+            AiOptionalFeatureUsage::Unknown => 0,
+            AiOptionalFeatureUsage::InUse => 1,
+            AiOptionalFeatureUsage::CandidateForObservation => 2,
+        })
+    }
+}
+
+// Builds that wrote this journal before the Rust port stored the managed enum's
+// number, so reading only the names would reject the whole journal. A rejected
+// journal sets the shutdown fault, and that fault stops the host from restoring
+// anything the engine owns.
+impl<'de> Deserialize<'de> for AiOptionalFeatureUsage {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct UsageVisitor;
+
+        impl Visitor<'_> for UsageVisitor {
+            type Value = AiOptionalFeatureUsage;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a usage name or the number it used to be stored as")
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match value {
+                    0 => Ok(AiOptionalFeatureUsage::Unknown),
+                    1 => Ok(AiOptionalFeatureUsage::InUse),
+                    2 => Ok(AiOptionalFeatureUsage::CandidateForObservation),
+                    other => Err(E::invalid_value(
+                        serde::de::Unexpected::Unsigned(other),
+                        &self,
+                    )),
+                }
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match value {
+                    "Unknown" => Ok(AiOptionalFeatureUsage::Unknown),
+                    "InUse" => Ok(AiOptionalFeatureUsage::InUse),
+                    "CandidateForObservation" => {
+                        Ok(AiOptionalFeatureUsage::CandidateForObservation)
+                    }
+                    other => Err(E::unknown_variant(
+                        other,
+                        &["Unknown", "InUse", "CandidateForObservation"],
+                    )),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(UsageVisitor)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -98,16 +171,27 @@ pub struct AiSystemRuntimeItemState {
     pub last_verified_benefit_absolute: f64,
     pub last_benefit_verified_utc: Option<DotNetDateTime>,
     pub last_verified_benefit_percent: f64,
+    #[serde(rename = "BaselineAvailableRamMiB")]
     pub baseline_available_ram_mib: Option<f64>,
     pub verification_memory_samples: i32,
+    // PascalCase would spell these `…Mib`; the durable journal was created by
+    // the managed writer, which spells the unit `MiB`, and System.Text.Json
+    // matches property names case-sensitively.
+    #[serde(rename = "VerificationMemoryTotalMiB")]
     pub verification_memory_total_mib: f64,
+    #[serde(rename = "VerificationMemoryMinMiB")]
     pub verification_memory_min_mib: Option<f64>,
+    #[serde(rename = "VerificationMemoryMaxMiB")]
     pub verification_memory_max_mib: Option<f64>,
     pub verification_last_memory_snapshot_utc: Option<DotNetDateTime>,
     pub candidate_memory_samples: i32,
+    #[serde(rename = "CandidateAvailableRamMiB")]
     pub candidate_available_ram_mib: Option<f64>,
+    #[serde(rename = "CandidateMemoryMinMiB")]
     pub candidate_memory_min_mib: Option<f64>,
+    #[serde(rename = "CandidateMemoryMaxMiB")]
     pub candidate_memory_max_mib: Option<f64>,
+    #[serde(rename = "LastVerifiedAvailableRamBenefitMiB")]
     pub last_verified_available_ram_benefit_mib: Option<f64>,
     pub feature_first_observed_utc: Option<DotNetDateTime>,
     pub feature_last_observed_utc: Option<DotNetDateTime>,
@@ -224,6 +308,7 @@ pub struct AiSystemRuntimeHealth {
     pub latest_measured_benefit_percent: f64,
     pub latest_verified_target: String,
     pub latest_verified_at_utc: Option<DotNetDateTime>,
+    #[serde(rename = "LatestMeasuredAvailableRamBenefitMiB")]
     pub latest_measured_available_ram_benefit_mib: Option<f64>,
 }
 
@@ -301,10 +386,18 @@ pub fn load_config() -> AiSystemRuntimeConfig {
 }
 
 pub fn load_items() -> io::Result<Vec<AiSystemRuntimeItemState>> {
-    match load_json(&item_state_path()) {
-        Err(error) if is_absent(&error) => Ok(Vec::new()),
-        result => result,
-    }
+    let rows: Vec<AiSystemRuntimeItemState> = match load_json(&item_state_path()) {
+        Err(error) if is_absent(&error) => Vec::new(),
+        Err(error) => return Err(error),
+        Ok(rows) => rows,
+    };
+    // C# LoadItems přeskočí řádky „device" a do `_items` je nikdy nedostane.
+    // Host je musí nechat venku stejně, jinak by z nich počítal vlastnictví a
+    // přepis by je ztratil bez povědomí.
+    Ok(rows
+        .into_iter()
+        .filter(|item| !item.kind.eq_ignore_ascii_case("device"))
+        .collect())
 }
 
 pub fn save_items(items: &[AiSystemRuntimeItemState]) -> io::Result<()> {
@@ -549,4 +642,101 @@ fn is_absent(error: &io::Error) -> bool {
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(items: &str) -> Vec<AiSystemRuntimeItemState> {
+        serde_json::from_str(items).expect("journal must load")
+    }
+
+    #[test]
+    fn usage_accepts_legacy_numbers_and_names() {
+        let legacy = r#"[{"Kind":"driver","Id":"Beep","FeatureObservedUsage":2}]"#;
+        let current = r#"[{"Kind":"driver","Id":"Beep","FeatureObservedUsage":"InUse"}]"#;
+        let omitted = r#"[{"Kind":"driver","Id":"Beep"}]"#;
+        assert_eq!(
+            parse(legacy)[0].feature_observed_usage,
+            AiOptionalFeatureUsage::CandidateForObservation
+        );
+        assert_eq!(
+            parse(current)[0].feature_observed_usage,
+            AiOptionalFeatureUsage::InUse
+        );
+        assert_eq!(
+            parse(omitted)[0].feature_observed_usage,
+            AiOptionalFeatureUsage::Unknown
+        );
+        assert!(serde_json::from_str::<Vec<AiSystemRuntimeItemState>>(
+            r#"[{"Kind":"driver","Id":"Beep","FeatureObservedUsage":7}]"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn usage_round_trips_in_the_managed_number_form() {
+        let items = parse(r#"[{"Kind":"task","Id":"X","FeatureObservedUsage":1}]"#);
+        assert_eq!(
+            items[0].feature_observed_usage,
+            AiOptionalFeatureUsage::InUse
+        );
+        let text = serde_json::to_string(&items).unwrap();
+        assert!(
+            text.contains("\"FeatureObservedUsage\":1"),
+            "System.Text.Json čte tuto enum pouze jako číslo: {text}"
+        );
+        let reloaded = parse(&text);
+        assert_eq!(reloaded[0].kind, items[0].kind);
+        assert_eq!(
+            reloaded[0].feature_observed_usage,
+            items[0].feature_observed_usage
+        );
+    }
+
+    #[test]
+    fn ram_fields_keep_the_managed_mib_spelling() {
+        let items = parse(
+            r#"[{"Kind":"service","Id":"X","BaselineAvailableRamMiB":12.5,
+            "VerificationMemoryTotalMiB":32.0,"VerificationMemoryMinMiB":1.5,
+            "VerificationMemoryMaxMiB":2.5,"CandidateAvailableRamMiB":11.0,
+            "CandidateMemoryMinMiB":1.25,"CandidateMemoryMaxMiB":2.25,
+            "LastVerifiedAvailableRamBenefitMiB":3.0}]"#,
+        );
+        let item = &items[0];
+        assert_eq!(item.baseline_available_ram_mib, Some(12.5));
+        assert_eq!(item.verification_memory_total_mib, 32.0);
+        assert_eq!(item.verification_memory_min_mib, Some(1.5));
+        assert_eq!(item.verification_memory_max_mib, Some(2.5));
+        assert_eq!(item.candidate_available_ram_mib, Some(11.0));
+        assert_eq!(item.candidate_memory_min_mib, Some(1.25));
+        assert_eq!(item.candidate_memory_max_mib, Some(2.25));
+        assert_eq!(item.last_verified_available_ram_benefit_mib, Some(3.0));
+        let text = serde_json::to_string(item).unwrap();
+        for key in [
+            "BaselineAvailableRamMiB",
+            "VerificationMemoryTotalMiB",
+            "VerificationMemoryMinMiB",
+            "VerificationMemoryMaxMiB",
+            "CandidateAvailableRamMiB",
+            "CandidateMemoryMinMiB",
+            "CandidateMemoryMaxMiB",
+            "LastVerifiedAvailableRamBenefitMiB",
+        ] {
+            assert!(text.contains(key), "chybí {key} v {text}");
+            assert!(
+                !text.contains(&format!("\"{key}\":null")),
+                "{key} se ztratilo: {text}"
+            );
+        }
+        let health: AiSystemRuntimeHealth = serde_json::from_str(
+            r#"{"UpdatedUtc":"2026-12-02T10:00:00Z","LatestMeasuredAvailableRamBenefitMiB":7.5}"#,
+        )
+        .expect("health journal must load");
+        assert_eq!(health.latest_measured_available_ram_benefit_mib, Some(7.5));
+        assert!(serde_json::to_string(&health)
+            .unwrap()
+            .contains("\"LatestMeasuredAvailableRamBenefitMiB\":7.5"));
+    }
 }
