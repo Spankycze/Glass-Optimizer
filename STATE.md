@@ -406,6 +406,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.201.0 — rozpracované změny
+- **Dávka 164 – historie dávek selhává zavřeno (2. 12.):** `ReadInternalAsync`
+  vracel prázdný seznam i tehdy, když `tweak-batches.json` existoval, ale byl
+  zamčený či poškozený (`catch { return new(); }`). `AddAsync` ho pak pokládal za
+  „bez historie" a celou existující historii — na tomhle stroji 24 reálných dávek
+  v `C:\ProgramData\SpankyhoOptimizer` — přepsal jedinou novou. To je přesně
+  třída tiché ztráty dat z dávky 157. Čtení teď vrací `(Items, Readable)`;
+  `AddAsync`, `RestoreAsync` i `RestoreItemAsync` při nečitelném souboru zápis
+  **odmítnou** a obnovu nezapojí, aby neztratily to, co se ještě zachovat dá.
+  Skutečně poškozené JSON se nechává karanténovat existujícím
+  `SelfHealingJsonService` (dochová `tweak-batches.corrupt-*.json`) a deník se pak
+  zase normálně zapisuje, aby jedno selhání nevypnulo evidenci natrvalo. Živý
+  ledger jsem nezasahoval: `LogService.Root` je `static readonly` a .NET 11
+  zakáže po inicializaci typu i přepis reflexí; důkazem je kompilace a
+  přečtený kontrolní tok, ne živý experiment na uživatelských datech.
+- **Obnova živé telemetrie po chybě (2. 12.):** tělo `RunLiveMetricsLoopAsync`
+  nemělo ochranný rámec kromě bloku teplot GPU, takže jediná přechodná výjimka
+  ze sensoru worker ukončila navždy — `_liveMetricsCts` zůstal nenull a
+  `StartLiveMetricsAfterFirstRenderAsync` se volá jen jednou (`MainWindow.cs:242`),
+  takže se smyčka už nikdy nedostartovala a ukazatele Přehledu zmrzly. Nyní
+  sampling běží uvnitř omezené restartovací smyčky s backoffem 5–25 s a stropem
+  5 po sobě jdoucích rychlých pádů; minutový běh se počítá jako obnovení.
+  Produkční deníky pád telemetrie nedokládají (9 záznamů, všech 9 `cancelled`),
+  jde tedy o preventivní zpevnění, ne o opravu pozorované poruchy.
+  Core i aplikace `dotnet build -c Release` exit 0 za 22,45 s, CoreTests
+  **116/116**, QualityTests **43/43** z TRX.
 - **Dávka 162 – doúklid mezer po odmazdě mrtvého kódu (2. 12., bez vydání):
   patnáct skořápek prázdných řádků (až devět za sebou), které zůstaly po
   davkách 72 a 159, sloučeno na jednu mezeru ve 14 souborech. Diff je čistě

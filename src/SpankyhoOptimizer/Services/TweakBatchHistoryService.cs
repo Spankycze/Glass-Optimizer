@@ -41,7 +41,8 @@ public static class TweakBatchHistoryService
         try
         {
             Directory.CreateDirectory(LogService.Root);
-            var all = await ReadInternalAsync(token);
+            var (all, readable) = await ReadInternalAsync(token);
+            if (!readable) return;
             all.Insert(0, new TweakBatchRecord(ErrorService.NewCorrelationId(), DateTimeOffset.Now, area, list));
             if (all.Count > 120) all.RemoveRange(120, all.Count - 120);
             await AtomicFileService.WriteTextAsync(PathName, JsonSerializer.Serialize(all, OptimizerJsonContext.Default.ListTweakBatchRecord), token);
@@ -55,7 +56,7 @@ public static class TweakBatchHistoryService
     public static async Task<TweakBatchRecord[]> ReadRecentAsync(int max = 40, CancellationToken token = default)
     {
         await Gate.WaitAsync(token);
-        try { return (await ReadInternalAsync(token)).Take(Math.Max(1, max)).ToArray(); }
+        try { return (await ReadInternalAsync(token)).Items.Take(Math.Max(1, max)).ToArray(); }
         finally { Gate.Release(); }
     }
 
@@ -86,7 +87,7 @@ public static class TweakBatchHistoryService
                 maxRecent == OverviewCachedRecent && maxBatches == OverviewCachedBatches)
                 return OverviewCached;
 
-            var all = await ReadInternalAsync(token).ConfigureAwait(false);
+            var all = (await ReadInternalAsync(token).ConfigureAwait(false)).Items;
             var recent = all.Take(maxRecent).ToArray();
             var latest = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -236,7 +237,8 @@ public static class TweakBatchHistoryService
         await Gate.WaitAsync(token);
         try
         {
-            var all = await ReadInternalAsync(token);
+            var (all, readable) = await ReadInternalAsync(token);
+            if (!readable) return new[] { "Historie dávek není čitelná — návrat jsme nezapojili, aby se neztratila zbývající historie." };
             var batch = all.FirstOrDefault(x => x.BatchId == batchId);
             if (batch == null) return new[] { "Batch nebyl nalezen." };
             var errors = new List<string>();
@@ -275,7 +277,8 @@ public static class TweakBatchHistoryService
         await Gate.WaitAsync(token);
         try
         {
-            var all = await ReadInternalAsync(token);
+            var (all, readable) = await ReadInternalAsync(token);
+            if (!readable) return "Historie dávek není čitelná — návrat jsme nezapojili, aby se neztratila zbývající historie.";
             int batchIndex = all.FindIndex(x => x.BatchId == batchId);
             if (batchIndex < 0) return "Batch nebyl nalezen.";
             var batch = all[batchIndex];
@@ -304,7 +307,7 @@ public static class TweakBatchHistoryService
         finally { Gate.Release(); }
     }
 
-    private static async Task<List<TweakBatchRecord>> ReadInternalAsync(CancellationToken token)
+    private static async Task<(List<TweakBatchRecord> Items, bool Readable)> ReadInternalAsync(CancellationToken token)
     {
         try
         {
@@ -312,10 +315,10 @@ public static class TweakBatchHistoryService
             {
                 Cache = null;
                 OverviewCached = null;
-                return new();
+                return (new(), true);
             }
             DateTime writeUtc = File.GetLastWriteTimeUtc(PathName);
-            if (Cache != null && writeUtc == CacheWriteUtc) return new List<TweakBatchRecord>(Cache);
+            if (Cache != null && writeUtc == CacheWriteUtc) return (new List<TweakBatchRecord>(Cache), true);
             OverviewCached = null;
             string json = await File.ReadAllTextAsync(PathName, token);
             var loaded = JsonSerializer.Deserialize(json, OptimizerJsonContext.Default.ListTweakBatchRecord) ?? new();
@@ -354,9 +357,30 @@ public static class TweakBatchHistoryService
 
             Cache = new List<TweakBatchRecord>(loaded);
             CacheWriteUtc = writeUtc;
-            return loaded;
+            return (loaded, true);
         }
-        catch { return new(); }
+        catch (JsonException)
+        {
+            // Malformed JSON is quarantined by the shared helper (it logs the
+            // snapshot name) so the corrupt bytes stay recoverable; only then
+            // may a fresh journal replace them.
+            _ = SelfHealingJsonService.ReadOrDefault(
+                PathName, () => new List<TweakBatchRecord>(),
+                OptimizerJsonContext.Default.ListTweakBatchRecord, "history");
+            if (File.Exists(PathName)) return (new(), false);
+            Cache = null;
+            OverviewCached = null;
+            return (new(), true);
+        }
+        catch (Exception ex)
+        {
+            // A file that exists but cannot be read is not "no history". An
+            // empty list here would let the next write replace the journal and
+            // silently destroy every batch the user could still restore.
+            OverviewCached = null;
+            LogService.Error("history", "TWEAK_HISTORY_READ_FAILED preserve=true", ex);
+            return (new(), false);
+        }
     }
     private static readonly Lazy<Dictionary<string, TweakDefinition>> Resolver = new(BuildResolver, true);
 

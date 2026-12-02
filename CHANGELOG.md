@@ -2,6 +2,29 @@
 
 ## 17.201.0
 
+- **Dávka 164 – deník dávek už nepřebije vlastní historii.**
+  `TweakBatchHistoryService.ReadInternalAsync` rozlišuje „soubor neexistuje" od
+  „soubor existuje, ale nepřečetl jsem ho" a vrací `(Items, Readable)`.
+  Předtím jakékoli selhání čtení – zamčený soubor, poškozená deserializace,
+  zrušený token – vrátilo prázdný seznam, `AddAsync` ho vyložil jako „zatím žádná
+  historie" a `AtomicFileService` nahradil celý soubor jedinou novou dávkou. Na
+  tomto stroji to znamenalo ztrátu 24 reálných dávek, tedy i možnost „Vrátit
+  dávku". `AddAsync`, `RestoreAsync` i `RestoreItemAsync` teď při nečitelném
+  souboru zápis odmítnou a obnovu nezapojí; obnova vrací čitelnou příčinu místo
+  mátoucího „Batch nebyl nalezen". Skutečně poškozené JSON se nechává
+  karanténovat existujícím `SelfHealingJsonService`, takže zůstává
+  `tweak-batches.corrupt-*.json` a deník se dál normálně zapisuje.
+- **Živá telemetrie Přehledu se obnoví po přechodné chybě.** Tělo
+  `RunLiveMetricsLoopAsync` nemělo ochranný rámec kromě bloku teplot GPU, takže
+  jediná výjimka ze sensoru worker ukončila natrvalo: `_liveMetricsCts` zůstal
+  nenull a `StartLiveMetricsAfterFirstRenderAsync` se volá pouze jednou
+  (`MainWindow.cs:242`). Odběr teď běží uvnitř restartovací smyčky s backoffem
+  5–25 s, stropem 5 po sobě jdoucích rychlých pádů a pravidlem, že minutový běh
+  se počítá jako zotavení. V produkčních denících pád telemetrie není doložen
+  (9 záznamů, všech 9 `cancelled`), jde o previzi.
+- Ověřeno: `dotnet build -c Release` pro Core i aplikaci exit 0 za 22,45 s,
+  CoreTests **116/116**, QualityTests **43/43** počítáno z TRX.
+
 - **Záznam předání (2. 12. 2026, 20:08):** `17.200.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=260,33s`,
   `RELEASE_PERF_HISTORY_OK version=17.200.0 totalMs=260 326 records=12`,

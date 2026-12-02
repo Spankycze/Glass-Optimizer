@@ -14,7 +14,51 @@ namespace SpankyhoOptimizer;
 
 public sealed partial class MainWindow
 {
+    // One transient sensor failure used to end the worker for the whole
+    // session: _liveMetricsCts stayed non-null, so no later start could
+    // recreate it and Overview gauges froze until the app restarted.
     private async Task RunLiveMetricsLoopAsync(CancellationToken token)
+    {
+        int faults = 0;
+        while (true)
+        {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                await RunLiveMetricsSamplingAsync(token).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Only consecutive fast failures mean a crash loop; a run that
+                // already sampled for a minute is treated as recovered.
+                faults = System.Diagnostics.Stopwatch
+                    .GetElapsedTime(started, System.Diagnostics.Stopwatch.GetTimestamp())
+                    >= TimeSpan.FromMinutes(1) ? 1 : faults + 1;
+                if (faults > LiveMetricsFaultRestarts)
+                {
+                    LogService.Info("performance",
+                        "LIVE_METRICS_LOOP_DISABLED faults=" + faults + " " + ex.GetType().Name);
+                    return;
+                }
+                LogService.Info("performance",
+                    "LIVE_METRICS_LOOP_FAULT retry=" + faults + " " + ex.GetType().Name);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(faults * 5L), token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { return; }
+            }
+        }
+    }
+
+    private const int LiveMetricsFaultRestarts = 5;
+
+    private async Task RunLiveMetricsSamplingAsync(CancellationToken token)
     {
         int tick = 0;
         double? gpu = null;
