@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,62 +7,150 @@ using Microsoft.Win32;
 
 namespace SpankyhoOptimizer.Services;
 
-public static class GTweakDebloatPostCleanupService
+// Post-removal step of the Debloater that keeps only what an in-app record can
+// undo. Windows re-offers the shell experiences through one policy value, so the
+// value is captured in RegistryBackupStore before it changes and goes back
+// through Centrum obnovy ("Vrátit registry"). The former branches deleted the
+// update scheduler's re-provision subtrees and shell context handlers; nothing in
+// the app could return those, and neither was ever wired into the removal path,
+// so they are gone instead of silently running.
+internal static class GTweakDebloatPostCleanupService
 {
-    public static async Task ApplyAsync(InstalledAppInfo app, CancellationToken token = default)
+    internal const string ReofferBackupId = "gt.ui.widgetsreoffer.original-v1";
+    internal const string ReofferKey = @"SOFTWARE\Policies\Microsoft\Dsh";
+    internal const string ReofferValue = "AllowNewsAndInterests";
+
+    private static readonly string[] ReofferPackages = new[]
     {
-        string name = app.PackageName;
-        if (name.Equals("MicrosoftWindows.Client.WebExperience", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Microsoft.WidgetsPlatformRuntime", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Microsoft.StartExperiencesApp", StringComparison.OrdinalIgnoreCase))
+        "MicrosoftWindows.Client.WebExperience",
+        "Microsoft.WidgetsPlatformRuntime",
+        "Microsoft.StartExperiencesApp"
+    };
+
+    internal enum ReofferPlan { None, BlockNow, AlreadyBlocked, ForeignSetting }
+
+    // The decision is kept apart from the mutation so the guard table can be
+    // checked without writing anything into Windows.
+    internal static ReofferPlan Plan(
+        bool applies, bool hasOriginal, bool valuePresent, bool blocksNow, bool otherValue)
+    {
+        if (!applies) return ReofferPlan.None;
+        if (!valuePresent) return ReofferPlan.BlockNow;
+        if (blocksNow)
+            return hasOriginal ? ReofferPlan.AlreadyBlocked : ReofferPlan.ForeignSetting;
+        // Any other shape – a different value type, or a DWORD we did not set –
+        // belongs to somebody else. Overwriting it would take ownership of a
+        // setting this step cannot describe when restoring it.
+        return otherValue ? ReofferPlan.ForeignSetting : ReofferPlan.BlockNow;
+    }
+
+    // Returns the sentence appended to the removal verdict, or null when the
+    // package needs no post-removal step. Throws when the reversible step itself
+    // failed; the caller must keep the removal verdict intact.
+    internal static async Task<string?> ApplyAsync(
+        InstalledAppInfo app, CancellationToken token = default)
+    {
+        string name = app.PackageName ?? string.Empty;
+        bool applies = ReofferPackages.Any(
+            package => name.Equals(package, StringComparison.OrdinalIgnoreCase));
+        if (!applies) return null;
+
+        bool hasOriginal = await TweakFactory.Backups
+            .HasOriginalAsync(ReofferBackupId, token).ConfigureAwait(false);
+        (bool present, bool blocks, bool other) = ReadReofferState();
+        switch (Plan(applies, hasOriginal, present, blocks, other))
         {
-            await Task.Run(DisableWidgetsReoffer, token);
-            return;
+            case ReofferPlan.AlreadyBlocked:
+                return "Opakované nabízení widgetů už blokuje Optimizer; vrátí Centrum obnovy.";
+            case ReofferPlan.ForeignSetting:
+                throw new InvalidOperationException(
+                    "Zásadu proti nabízení widgetů už nastavuje něco mimo Optimizer; " +
+                    "neznámé původní nastavení nepřebírám.");
+            case ReofferPlan.BlockNow:
+                break;
+            default:
+                return null;
         }
-        if (name.Equals("Microsoft.Windows.DevHome", StringComparison.OrdinalIgnoreCase))
+
+        // Capture before the write, like every other DWORD transaction: the store
+        // keeps the first recorded original, so a repeated removal cannot replace
+        // the Windows default with the value this step is about to create.
+        await TweakFactory.Backups.SaveOriginalAsync(
+            ReofferBackupId, RegistryHive.LocalMachine, ReofferKey, ReofferValue, token)
+            .ConfigureAwait(false);
+        await Task.Run(WriteReofferBlock, token).ConfigureAwait(false);
+        return "Blokováno opakované nabízení widgetů; vrátí Centrum obnovy.";
+    }
+
+    // True only while this app owns the backup record AND the policy still
+    // blocks. The record outlives a restore on purpose, so either fact alone
+    // would report a block that is no longer in effect.
+    internal static async Task<bool> IsBlockedByOptimizerAsync(CancellationToken token)
+    {
+        try
         {
-            await Task.Run(() => DeleteKey(@"SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\DevHomeUpdate"), token);
-            return;
+            if (!await TweakFactory.Backups.HasOriginalAsync(ReofferBackupId, token)
+                    .ConfigureAwait(false))
+                return false;
+            return ReadReofferState().BlocksNow;
         }
-        if (name.Equals("Microsoft.OutlookForWindows", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Microsoft.Office.Outlook", StringComparison.OrdinalIgnoreCase))
+        catch (Exception readFailure)
         {
-            await Task.Run(() => DeleteKey(@"SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\OutlookUpdate"), token);
-            return;
-        }
-        if (name.Equals("Microsoft.MSPaint", StringComparison.OrdinalIgnoreCase))
-        {
-            await Task.Run(RemovePaint3DContextHandlers, token);
+            // An unreadable policy is not a proven block; the neutral sentence is
+            // the honest answer, and the removal verdict never depends on it.
+            LogService.Error("debloat", "Re-offer policy state unreadable", readFailure);
+            return false;
         }
     }
 
-    private static void DisableWidgetsReoffer()
+    private static (bool Present, bool BlocksNow, bool OtherValue) ReadReofferState()
     {
-        using var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true);
-        key.SetValue("AllowNewsAndInterests", 0, RegistryValueKind.DWord);
+        RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
+            RegistryHive.LocalMachine, RegistryView.Registry64, ReofferKey, ReofferValue);
+        if (reading is { } answer)
+            return Describe(answer.Present,
+                answer.Present ? (RegistryValueKind)answer.Kind : RegistryValueKind.None,
+                answer.Value);
+
+        // Older native core: the managed reader answers the same three facts.
+        using RegistryKey root = RegistryKey.OpenBaseKey(
+            RegistryHive.LocalMachine, RegistryView.Registry64);
+        using RegistryKey? key = root.OpenSubKey(ReofferKey, writable: false);
+        if (key is null) return (false, false, false);
+        bool exists = key.GetValueNames().Contains(ReofferValue, StringComparer.OrdinalIgnoreCase);
+        return Describe(exists,
+            exists ? key.GetValueKind(ReofferValue) : RegistryValueKind.None,
+            exists ? key.GetValue(ReofferValue, null,
+                RegistryValueOptions.DoNotExpandEnvironmentNames) : null);
     }
 
-    private static void DeleteKey(string path)
+    private static (bool Present, bool BlocksNow, bool OtherValue) Describe(
+        bool present, RegistryValueKind kind, object? value)
     {
-        Registry.LocalMachine.DeleteSubKeyTree(path, false);
-    }
-    private static void RemovePaint3DContextHandlers()
-    {
-        using var baseKey = Registry.ClassesRoot.OpenSubKey("SystemFileAssociations", writable: true);
-        if (baseKey == null) return;
-        foreach (string sub in baseKey.GetSubKeyNames())
+        if (!present) return (false, false, false);
+        if (kind != RegistryValueKind.DWord) return (true, false, true);
+        // DWORD 1 is the documented Windows default and stays ours to change; only
+        // a value this step cannot name as a DWORD counts as somebody else's.
+        return value switch
         {
-            try
-            {
-                using var shell = baseKey.OpenSubKey(sub + "\\Shell", writable: true);
-                if (shell == null) continue;
-                if (shell.GetSubKeyNames().Any(x => x.Equals("3D Print", StringComparison.OrdinalIgnoreCase)))
-                    shell.DeleteSubKeyTree("3D Print", false);
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("debloat", $"Paint3D context cleanup failed for {sub}", ex);
-            }
-        }
+            int number => number == 0 ? (true, true, false) : (true, false, false),
+            uint unsigned => unsigned == 0u ? (true, true, false) : (true, false, false),
+            _ => (true, false, true)
+        };
+    }
+
+    private static void WriteReofferBlock()
+    {
+        using RegistryKey root = RegistryKey.OpenBaseKey(
+            RegistryHive.LocalMachine, RegistryView.Registry64);
+        using RegistryKey key = root.CreateSubKey(ReofferKey, writable: true)
+            ?? throw new IOException("Policy klíč Microsoft\\Dsh se nepodařilo otevřít pro zápis.");
+        key.SetValue(ReofferValue, 0, RegistryValueKind.DWord);
+        // The read-back proves type and data together: a silent coercion would
+        // leave the policy inert while the dialog claims it was applied.
+        object? written = key.GetValue(ReofferValue, null);
+        if (key.GetValueKind(ReofferValue) != RegistryValueKind.DWord ||
+            written is not int confirmed || confirmed != 0)
+            throw new IOException("Windows nepotvrdil zásadu proti nabízení widgetů.");
     }
 }

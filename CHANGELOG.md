@@ -2,6 +2,35 @@
 
 ## 17.182.0
 
+- **Dávka 141 – Debloater: post-odebrací úklid je vratný a napojený.** Volba
+  uživatele „jen vratné": `GTweakDebloatPostCleanupService` přestal být veřejná
+  třída se smrtí zavolanou metodou a dělá po ověřeném odebrání jedinou změnu –
+  zásadu `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` proti
+  opakovanému nabízení widgetů. Před zápisem se původní stav uloží do
+  `RegistryBackupStore` pod `gt.ui.widgetsreoffer.original-v1`, tedy ho vrátí
+  Centrum obnovy („Vrátit registry"). Odmítnuté jednorázové deletice
+  (`UScheduler_Oobe` podstromy, kontextové obsluhy „3D Print") zůstávají vypuštěné
+  – nic v aplikaci je nedokázalo vrátit. Třída je `internal`, proto ubyla dvě
+  veřejná API položka; `quality-reviewed-api-retirements.txt` má oba přesné
+  řádky baseline a `api-compat-gate.ps1` hlásí
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=523 added=134 entries=6170`.
+  Nové `RegistryBackupStore.HasOriginalAsync` odděluje „už blokuje Optimizer" od
+  „blokuje něco jiného": cizí hodnotu zásady třída přebírat odmítne.
+  Rozhodnutí je čistá funkce `Plan`, kterou `devtools/probe-debloat-postcleanup.ps1`
+  změří proti nezávislému PowerShell orákulu: `TABLE combos=32 differences=0`,
+  `COVERAGE None=16 / BlockNow=10 / AlreadyBlocked=2 / ForeignSetting=4`, plus
+  `STORE ghostHasOriginal=False`, `STATE blockedByOptimizer=False` a
+  `APPLY irrelevant-name=1527c705-… silent=True` – sonda nic nezapisuje.
+  `DebloatService.RemoveAsync` úklid volá až po read-backu a jeho selhání
+  nikdy nepřepne verdikt z úspěšného odebrání: výsledek zůstává
+  „Balíček odebrán a ověřen." s větí o blokování a do deníku přibude
+  `debloat/reoffer-block` se stavem `Verified` nebo `Failed`. `RestoreAsync`
+  naopak poctivě řekne, že zásadu stále drží Optimizer. `build-fast.ps1`
+  `BUILD_CHECKPOINT_OK kind=build built=17.182.0 source=17.182.0` za 40,77 s,
+  CoreTests **116/116** (209 ms), QualityTests **43/43** (4 s); DLL se
+  nemění, dávka je jen C#. Živý zápis do HKLM není změřen – dokázal by ho až
+  skutečný výmaz aplikace, což bez pokynu nedělám.
+
 - **Záznam předání:** `17.181.0` prošel striktní bránou (`RELEASE_OK total=162,26 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
   `COMPACT_INSTALLER_SHA256 1C1D46395A76A0EDA4F98DA1794CBA3ED6F31E8EDA956C85E75197FD939DE4AF`,

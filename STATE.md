@@ -247,8 +247,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   balík odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` dosud vede jen
   z dym-only `ShowInstalledDebloatDialogAsync`, takže takový balík nemá lokální
   staging a obnoví ho Store – to je poctivý verdikt, ne chyba. Pokrytí je
-  vědomě jen Appx (`DebloatService.cs:67-69`), `GTweakDebloatPostCleanupService
-  .ApplyAsync` zůstává osamocený a nevyužitý. **Dluží se důkaz skutečného
+  vědomě jen Appx (`InstalledAppService`). Post-odebrací úklid už osamocený
+  není – dávka 141 ho napojila v vratné podobě. **Dluží se důkaz skutečného
   znovu-zaregistrování:** vyžadovalo by nejdřív reálně odebrat nějakou
   aplikaci, což bez pokynu neděláme.
 - Obsahově hotovo: `17.173.0` nese odmazdu skriptové analýzy, GPU kodeky, rozdělení
@@ -319,6 +319,27 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.182.0 — rozpracované změny
 
+- **Dávka 141 (2. 12. 2026, nezadáno):** Debloater po ověřeném odebrání používá
+  jen vratný krok, podle volby uživatele „Jen vratné".
+  `GTweakDebloatPostCleanupService` je `internal`, jediná mutace je
+  `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` zaznamenaná
+  přes `RegistryBackupStore` pod `gt.ui.widgetsreoffer.original-v1`, takže ji
+  vrátí Centrum obnovy; jednorázové deletice `UScheduler_Oobe` a kontextových
+  obsluh „3D Print" jsou pryč. Nové `HasOriginalAsync` odliší „už blokuje
+  Optimizer" od cizí hodnoty, kterou třída přebírat odmítne. Napojení v
+  `DebloatService.RemoveAsync` běží až po read-backu a selhání úklidu
+  nepřepne verdikt odebrání; deník dostane `debloat/reoffer-block`.
+  `RestoreAsync` říká, že zásadu Optimizer stále drží.
+  Ověřeno: `devtools/probe-debloat-postcleanup.ps1`
+  `TABLE combos=32 differences=0`, `COVERAGE None=16 / BlockNow=10 /
+  AlreadyBlocked=2 / ForeignSetting=4`, `STORE ghostHasOriginal=False`,
+  `STATE blockedByOptimizer=False`, `APPLY … silent=True`,
+  `POSTCLEANUP_PROBE_OK`; `api-compat-gate.ps1`
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=523 added=134 entries=6170`
+  (uběly 2 veřejné položky, oba řádky jsou v ledgeru); `build-fast.ps1`
+  `BUILD_CHECKPOINT_OK kind=build built=17.182.0 source=17.182.0` za 40,77 s;
+  CoreTests **116/116** (209 ms), QualityTests **43/43** (4 s). DLL se nemění.
+  Nedokázáno: živý zápis do HKLM – vyžadoval by reálně odebrat aplikaci.
 - **Dávka 140 (2. 12. 2026, vydáno jako 17.181.0, `64f7322`):** Debloater dostal vrácení
   odebrané aplikace, tedy chybějící polovinu vratnosti. Nová akce
   `debloat-restore` vede od tlačítka „Obnovit aplikaci" v existujícím výpisu
@@ -970,8 +991,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   buď se má nabízet, nebo odstranit; (2) po jednotlivých odebráních neexistuje
   obnova – `OperationJournal` se čte a zobrazuje v `Centrum obnovy`
   (`MainWindow.Tools.cs:238`, `LoadRestoreHistoryAsync`), ale žádná akce záznam
-  nevrátí, jediná záchrana je bod obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` je sirotek, comment
-  v `DebloatService.cs:67-69` ale vyloučení bere jako záměr; (4) pokrytí je jen Appx,
+  nevrátí, jediná záchrana je bod obnovení; (3) `GTweakDebloatPostCleanupService.ApplyAsync` byl
+  sirotek, dávka 141 ho napojila jen ve vratné podobě přes `RegistryBackupStore`; (4) pokrytí je jen Appx,
   Win32 aplikace se seznam nedotkne.
 - Lov dalšího read backendu zůstává uzavřen měřením: `TcpGlobalStateService` má
   UI cestu native-first přes `RustNativeCore.TryGetTcpGlobalState` (netsh jen

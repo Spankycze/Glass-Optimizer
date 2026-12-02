@@ -299,6 +299,18 @@ public sealed partial class RegistryBackupStore
 
     public Task<bool> RestoreAsync(string id) => RestoreAsync(id, CancellationToken.None);
 
+    // A recorded original is the only proof that Optimizer, not Windows or
+    // another program, put a blocking value there. Without this the caller
+    // cannot tell "already blocked by us" from "someone else already blocks it",
+    // and adopting a foreign setting would claim ownership of a state we never
+    // created. Reads the same dictionary the restore paths use, under the gate.
+    internal async Task<bool> HasOriginalAsync(string id, CancellationToken token = default)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try { return (await LoadAsync().ConfigureAwait(false)).ContainsKey(id); }
+        finally { _gate.Release(); }
+    }
+
     // Recovery must compare the COMPLETE original value and registry key
     // existence, not merely DetectAsync's ON/OFF Boolean projection.
     // This read-only API never creates or mutates a Windows registry key.

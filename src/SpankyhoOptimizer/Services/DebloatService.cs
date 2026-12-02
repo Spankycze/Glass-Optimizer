@@ -64,9 +64,28 @@ public static class DebloatService
                 throw new InvalidOperationException(allUsers
                     ? "Read-back stále vidí balíček alespoň u jednoho uživatele."
                     : "Read-back stále vidí balíček u aktuálního uživatele.");
-            // Removing an explicitly selected Appx package does not authorize
-            // unrelated HKLM policy, update-task or file-association changes.
-            // Keep optional legacy cleanup code out of this removal path.
+            // Only the reversible post-removal step runs here: the one policy that
+            // stops Windows from re-offering the shell experiences, recorded in the
+            // registry backup store so Centrum obnovy can return it. Anything this
+            // app could not undo from its own record still does not belong to the
+            // removal path. A failure of this step must never turn a verified
+            // removal into a failed one, so it is reported in the verdict.
+            string? reofferNote = null;
+            Exception? reofferError = null;
+            try
+            {
+                reofferNote = await GTweakDebloatPostCleanupService
+                    .ApplyAsync(app, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception cleanupEx)
+            {
+                reofferError = cleanupEx;
+                LogService.Error("debloat",
+                    $"Re-offer block failed {app.PackageFullName} id={id}", cleanupEx);
+            }
+            string reofferPhrase = reofferError is not null
+                ? "Opakované nabízení widgetů se nepodařilo zablokovat: " + reofferError.Message
+                : reofferNote ?? "Další nastavení Windows beze změny";
             started.Stop();
             try
             {
@@ -74,15 +93,23 @@ public static class DebloatService
                 // must not report a successfully removed app as "not removed".
                 await OperationJournalService.WriteAsync(id, "debloat", "remove", app.PackageFullName, "Verified",
                     $"{started.Elapsed.TotalSeconds:0.0}s; rozsah: {removalScope}", CancellationToken.None);
+                if (reofferError is not null || reofferNote is not null)
+                {
+                    await OperationJournalService.WriteAsync(id, "debloat", "reoffer-block",
+                        app.PackageFullName, reofferError is null ? "Verified" : "Failed",
+                        reofferPhrase, CancellationToken.None);
+                }
             }
             catch (Exception auditEx)
             {
                 LogService.Error("debloat", $"Verified removal audit failed {app.PackageFullName} id={id}", auditEx);
                 return new DebloatResult(app, true,
-                    "Balíček odebrán a ověřen; POZOR: nepodařilo se dokončit auditní záznam.", started.Elapsed)
+                    $"Balíček odebrán a ověřen; POZOR: nepodařilo se dokončit auditní záznam. {reofferPhrase}.",
+                    started.Elapsed)
                 { AuditWarning = true };
             }
-            return new DebloatResult(app, true, "Balíček odebrán a ověřen. Další nastavení Windows beze změny.", started.Elapsed);
+            return new DebloatResult(app, true,
+                $"Balíček odebrán a ověřen. {reofferPhrase}.", started.Elapsed);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !readbackPending)
         {
@@ -200,6 +227,13 @@ public static class DebloatService
                 }
                 return new DebloatResult(app, false, reason, started.Elapsed);
             }
+            // Re-registering the package does not lift the policy that keeps
+            // Windows from re-offering it, so the verdict says which half is
+            // still held instead of promising nothing else changed.
+            string restoredPhrase = await GTweakDebloatPostCleanupService
+                .IsBlockedByOptimizerAsync(CancellationToken.None).ConfigureAwait(false)
+                ? "Zásadu proti nabízení widgetů stále drží Optimizer; vrátí ji Centrum obnovy."
+                : "Ostatní nastavení Windows beze změny.";
             try
             {
                 await OperationJournalService.WriteAsync(id, "debloat", "restore", app.PackageFullName, "Verified",
@@ -213,7 +247,7 @@ public static class DebloatService
                 { AuditWarning = true };
             }
             return new DebloatResult(app, true,
-                "Balík obnoven a ověřen. Ostatní nastavení Windows beze změny.", started.Elapsed);
+                $"Balík obnoven a ověřen. {restoredPhrase}", started.Elapsed);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !readbackPending)
         {

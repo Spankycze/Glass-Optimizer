@@ -558,3 +558,9 @@ P|SpankyhoOptimizer.Services.ScriptHealthFinding|Message|System.String|
 P|SpankyhoOptimizer.Services.ScriptHealthFinding|Rule|System.String|
 P|SpankyhoOptimizer.Services.ScriptHealthFinding|Severity|System.String|
 T|SpankyhoOptimizer.Services.ScriptHealthFinding|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.ScriptHealthFinding>
+# Debloater post-removal cleanup (2026-12-02): the type became internal and its
+# only step is now the reversible re-offer policy recorded in RegistryBackupStore.
+# The one-way HKLM scheduler-subtree and HKCR context-menu deletions were never
+# wired into the removal path and no in-app record could undo them.
+M|SpankyhoOptimizer.Services.GTweakDebloatPostCleanupService|ApplyAsync|System.Threading.Tasks.Task|SpankyhoOptimizer.Services.InstalledAppInfo,System.Threading.CancellationToken|Public, Static, HideBySig
+T|SpankyhoOptimizer.Services.GTweakDebloatPostCleanupService|base=System.Object|if=
