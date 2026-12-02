@@ -33,13 +33,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nainstalovaná), HKLM `DisplayVersion
   17.198.0`, `Spanky.NativeCore.dll` **1 296 896 B** /
   `DB6755A7D3D363CE…` **beze změny** (měněná je jen binárka hosta).
-- **UI a RAM zůstávají podle měření na `17.196.0`** (nativní DLL se nezměnila):
-  elevovaný `tools/NavigationMemoryBench/multi-section-benchmark.ps1` (12 cyklů × 20
-  sekcí, `pauseMs=105`) dal `actions=240 completed=240 uiaLost=0 stale=0
-  settle=0`, WS 299,91 → 345,02 MiB, privátní 220,06 → 257,72 MiB,
-  `processCpuMs=13468,8` při `wallMs=27040`. Klidový ocas po minimalizaci
-  stáhl WS na **17,88 MiB** (`idleCpuMs=218,75` za 90 s) a první obnovení
-  sekce trvalo **7 ms**.
+- **UI a RAM změřeno znovu na instalované `17.198.0`** (12 cyklů × 20 sekcí,
+  `pauseMs=105`, elevovaný
+  `tools/NavigationMemoryBench/multi-section-benchmark.ps1`, 2. 12. v 17:31):
+  `actions=240 actionsCompleted=240 uiaLostActions=0`, WS 183,65 → **346,88 MiB**,
+  privátní 132,29 → **265,42 MiB**, `processCpuMs=18 703,1`. Klidový ocas po
+  minimalizaci: pracovní sada **25,93 MiB** (`idleCpu=437,50 ms` za 90 s,
+  1 627 handleů) a první obnovení sekce trvalo **9 ms**; druhý běh bez ocasu
+  dal WS 347,82 a privátní 267,56 MiB ⇒ shoda v rámci šumu. Útlum potvrzuje
+  deník: `WORKING_SET_BACKGROUND_TRIM beforeMiB=336,5 afterMiB=0,2
+  freedMiB=336,3`. Oproti `17.196.0` (WS 345,02, privátní 257,72, klid 17,88
+  MiB, `idleCpu=218,75`, obnovení 7 ms) je rozdíl jednotky MiB a desetiny
+  procenta procesoru; obě měření mají jiný výchozí stav procesu
+  (WS 183,65 versus 299,91 MiB), takže nejde o prokázanou regresi.
 - **Úklid staging kopií hosta (dávka 155) platí dál:** první start po
   instalaci vypsal `STAGE_CLEANUP runtimeHostStagesPruned=32
   runtimeHostStagesBytes=1458534088 runtimeHostStagesKept=0 elapsedMs=298`
