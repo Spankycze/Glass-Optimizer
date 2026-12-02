@@ -18,3 +18,7 @@ codegen-units = 1
 # sentinel; abort would turn any native panic into process death instead.
 panic = "unwind"
 strip = "symbols"
+
+[package.metadata.cargo-shear]
+# windows-core is required by generated COM implementation code in wmi_events.rs.
+ignored = ["windows-core"]
