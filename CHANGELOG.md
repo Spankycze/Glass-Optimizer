@@ -2,6 +2,28 @@
 
 ## 17.200.0
 
+- **Dávka 159a – dohled nad úklidem (jen čtení, 2. 12.):** inventura 585
+  sledovaných assetů našla 44 „bez reference" (2 604 973 B), což jsou
+  **falešní kandidáti** – `SpankyhoOptimizer.csproj:90` zahrnuje
+  `Assets\Tools\CursorsCommunity\**\*` a
+  `CursorCommunityPackService.cs:57` adresář balíčků enumeruje za běhu, tedy
+  název `.cur` se v kódu vůbec neobjeví. Nic se nemazalo; `LICENSES/*.txt`
+  zůstávají kvůli licencím komunitních sad. Nebalené zbývají jen dva
+  design-mockup SVG v `docs/` (22,4 kB).
+- **Ověřena nedosažitelná větev Debloateru:** `ShowInstalledDebloatDialogAsync`
+  má jediného volajícího a ten předává `smokeOnly: true`
+  (`MainWindow.DebloatActions.cs:227`), takže vše za smoke blokem – potvrzovací
+  dialogy, `EnsureRecentRestorePointAsync` i
+  `RunDebloatProgressAsync(..., allUsers)` – se v produkci neprovede. Živá cesta
+  `MainWindow.DebloatActions.cs:118` volá vždy `allUsers: false`, tedy
+  `RemovalOptions.RemoveForAllUsers` (`WorkerMutationService.cs:146`) se nikdy
+  nepoužije. Rozhodnutí (nabízet rozsah všem uživatelům, nebo plumbing odstranit)
+  zůstává na zadavateli; bez živého testování Appx se ověřit nedá.
+- **Živě změřeno na instalované `17.199.0`:** 70 čerstvých řádků deníku,
+  **0× `[ERR]`, 0× `[WARN]`**; po minimalizaci 90 s pracovní sada **16,42 MiB**
+  a **281,2 ms** CPU (0,31 % jednoho jádra). Appka i oba hosté po měření
+  uzavřeny, zbývá 0 procesů.
+
 - **Záznam předání (2. 12. 2026, 19:41):** `17.199.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=254,63s`,
   `RELEASE_PERF_HISTORY_OK version=17.199.0 totalMs=254 633 records=12`,
