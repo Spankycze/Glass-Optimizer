@@ -1,5 +1,24 @@
 # Changelog
 
+## 17.191.0
+
+- **Záznam předání (2. 12. 2026, 12:14):** `17.190.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=175,13s`,
+  `RELEASE_END_TO_END elapsed=211,55s`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=45,95MB`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Instalátor `A585859B094EB989FBD590464A66F81DCF82C038791BC10C343355EC7183814D`
+  nainstalován `--silent-install` přes běžnou UAC s `INSTALL_EXIT=0`; read-back
+  EXE i RuntimeHost `17.190.0.0`, HKLM `DisplayVersion 17.190.0`. V
+  EXE i RuntimeHost `17.190.0.0`, HKLM `DisplayVersion 17.190.0`. V kořeni
+  `Assets` zůstalo jediné PNG (`AppLogo.png`) plus čtveřice
+  `Assets/Hardware/*.png`, kdežto před bránou jich tam bylo osm.
+  Instalátor zmenšil o 0,88 MB proti `17.189.0`; sečteno s dávkou 149 je to
+  **−1,98 MB** za dvě vydání.
+
 ## 17.190.0
 
 - **Dávka 150 – mrtvé bitmapy přehledu pryč (−917 474 B v balíčku):**
