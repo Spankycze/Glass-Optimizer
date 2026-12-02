@@ -24,6 +24,9 @@ pub struct FanAgentHealth {
     pub real_idle: bool,
     pub load_percent: f64,
     pub package_power_w: Option<f64>,
+    // Managed FanAgentHealth píše `EffectiveClockMHz` a System.Text.Json
+    // porovnává jména case-sensitively.
+    #[serde(rename = "EffectiveClockMHz")]
     pub effective_clock_mhz: Option<f64>,
     pub ai_enabled: bool,
     pub ai_mode: String,

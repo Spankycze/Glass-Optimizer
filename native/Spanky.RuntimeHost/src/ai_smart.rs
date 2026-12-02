@@ -432,6 +432,9 @@ struct AiSmartWorkloadBaseline {
     avg_power_w: f64,
     avg_load_percent: f64,
     avg_rpm: f64,
+    // Hand-written Deserialize čte „AvgClockMHz", odvozený Serialize
+    // bez tohoto přejmenování psal „AvgClockMhz".
+    #[serde(rename = "AvgClockMHz")]
     avg_clock_mhz: f64,
     updated_utc: SmartDateTime,
 }
@@ -600,6 +603,9 @@ struct AiSmartRuntimeModel {
     avg_power_w: f64,
     avg_load_percent: f64,
     avg_rpm: f64,
+    // Hand-written Deserialize čte „AvgClockMHz", odvozený Serialize
+    // bez tohoto přejmenování psal „AvgClockMhz".
+    #[serde(rename = "AvgClockMHz")]
     avg_clock_mhz: f64,
     updated_utc: SmartDateTime,
     workloads: Option<WorkloadBaselines>,
@@ -1338,4 +1344,30 @@ fn build_prediction(
         text.push_str(game_phase);
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_clock_key_matches_its_own_deserializer() {
+        let model = AiSmartRuntimeModel {
+            samples: 4,
+            avg_temp_c: 51.0,
+            avg_power_w: 42.0,
+            avg_load_percent: 13.0,
+            avg_rpm: 900.0,
+            avg_clock_mhz: 356.0,
+            updated_utc: SmartDateTime::MIN_VALUE,
+            workloads: None,
+        };
+        let text = serde_json::to_string(&model).unwrap();
+        assert!(
+            text.contains(r#""AvgClockMHz":356.0"#),
+            "odvozený zápis musí odpovídat klíči, který čte BaselineVisitor: {text}"
+        );
+        let round: AiSmartRuntimeModel = serde_json::from_str(&text).unwrap();
+        assert_eq!(round.avg_clock_mhz, model.avg_clock_mhz);
+    }
 }

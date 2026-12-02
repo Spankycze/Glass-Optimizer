@@ -2,19 +2,21 @@
 
 ## 17.197.0
 
-- **Dávka 157 – kontrakt deníku `ai-system-runtime-items.json` mezi C# a Rustem
-  (`native/Spanky.RuntimeHost/src/ai_system_types.rs`):** Rust host od portu
-  deník neuměl přečíst. Deník `ai-system.log` to opakoval od 1. 12. při
-  každém ukončení hosta: `expected value at line 1 column 1259`.
-  Selhání načtení nastaví `journal_error`, a `shutdown()` pak **odmítne
-  `restore_all_owned`** – tedy obnovu toho, co engine na Windows drží.
+- **Dávka 157 – kontrakt trvalých JSON souborů mezi C# a Rustem
+  (`native/Spanky.RuntimeHost/src/{ai_system_types,adaptive_power_types,ai_smart,fan_health,hardware_bridge,smoothness}.rs`):**
+  Rust host od portu neuměl přečíst deník `ai-system-runtime-items.json`.
+  Strojový důkaz je `ai-system-runtime-health.json` →
+  `LastError = expected value at line 1 column 1259` (psáno hostem
+  2. 12. 00:09 UTC). Selhání načtení nastaví `journal_error`, a `shutdown()`
+  pak **odmítne `restore_all_owned`** – tedy obnovu toho, co engine na
+  Windows drží.
 - **Příčina 1 – enum:** `AiOptionalFeatureUsage` měl odvozené
   `Deserialize`/`Serialize`, takže očekával a psal jméno (`"InUse"`), kdežto
   `System.Text.Json` bez `JsonStringEnumConverter` ukládá číslo
   (`"FeatureObservedUsage":0`). Ověřeno na skutečném stroji: 150 z 150
   řádků má číslo. Vlastní `Deserialize` nyní přijímá oba tvary a
   `Serialize` píše výhradně číslo, aby i příští četba na C# straně prošla.
-- **Příčina 2 – tichá ztráva dat (závažnější):** `rename_all = "PascalCase"`
+- **Příčina 2 – tichá ztráta dat (závažnější):** `rename_all = "PascalCase"`
   z `…_mib` udělá `…Mib`, kdežto managed writer píše `…MiB`, a
   `System.Text.Json` porovnává jména case-sensitively. Osm RAM polí
   (`BaselineAvailableRamMiB`, `VerificationMemoryTotalMiB`,
@@ -30,11 +32,26 @@
   pouští `service`/`task`/`driver`/`device` a `LoadItems` device řádky
   přeskočí. Rust je buď zahodil s chybou celého deníku, nebo by je bral
   jako vlastnictví. `load_items` je nyní filtruje stejně jako C#.
+- **Mechanický audit celé třídy (15 Rust structů, 247 klíčů):** úplně stejný
+  rozpis psaní jednotek zbýval už jen v pěti souborech, opraveno
+  celkem 19 klíčů – `ClockMHz` a šest `…WorkingSetMiB`
+  (`adaptive-power-runtime.json`, 48 klíčů na obou stranách),
+  `AvgClockMHz` ve dvou structech `ai_smart.rs` (jejich vlastní
+  `BaselineVisitor` přitom `AvgClockMHz` čte, jen ho odvozený zápis
+  psal jinak), `EffectiveClockMHz` ve `fan_health.rs` a
+  `hardware_bridge.rs`, `FreeRamGiB` ve `smoothness.rs`.
+  Živý důkaz před opravou: `fan-agent-health.json`
+  `EffectiveClockMhz=327`, `ai-system-smoothness.json` `FreeRamGib=3,0`,
+  `adaptive-power-runtime.json` `ClockMhz=327`,
+  `SearchIndexerWorkingSetMib=39,61` – hodnoty na disku, které
+  managed strana s case-sensitivním čtením nikdy neviděla.
 - **Bez nového ABI:** měněná je jen binárka `Spanky.RuntimeHost`,
   `Spanky.NativeCore.dll` zůstává `DB6755A7D3D363CE…` / 1 296 896 B.
   Testy: `usage_accepts_legacy_numbers_and_names`,
   `usage_round_trips_in_the_managed_number_form`,
-  `ram_fields_keep_the_managed_mib_spelling` (3/3), `cargo clippy`
+  `ram_fields_keep_the_managed_mib_spelling`,
+  `snapshot_keeps_the_managed_unit_spelling`,
+  `model_clock_key_matches_its_own_deserializer` (5/5), `cargo clippy`
   nepřidal žádný warning za touto změnou, `cargo fmt -- --check` čistý.
 - **Uzavřené zjištění o přežívajících hostech:** dva
   `SpankyhoOptimizer.RuntimeHost.exe` po zavření appky **nejsou únik** –

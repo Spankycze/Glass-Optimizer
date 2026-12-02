@@ -57,6 +57,9 @@ pub struct AiSystemSmoothnessHealth {
     pub updated_utc: DotNetDateTime,
     pub cpu_load_percent: f64,
     pub used_ram_percent: f64,
+    // Managed AiSystemSmoothnessHealth má `FreeRamGiB`; PascalCase z `free_ram_gib`
+    // dělá `FreeRamGib`, což druhá strana při case-sensitivním čtení přehlédne.
+    #[serde(rename = "FreeRamGiB")]
     pub free_ram_gib: f64,
     pub state: String,
     pub detail: String,

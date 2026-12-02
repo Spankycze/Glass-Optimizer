@@ -400,8 +400,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   přečíst `ai-system-runtime-items.json` ⇒ `journal_error` ⇒ `shutdown()`
   odmítl `restore_all_owned`; navíc osm `…MiB` polí a `LatestMeasured…MiB`
   ve health se četly jako nic, takže první zápis hosta by smazal veškerou
-  RAM důkazu. Sonda na reálném deníku: `rows=150 mib_values=150
-  file_keys=50 out_keys=50`. Detaily a důvody jsou v `CHANGELOG.md`.
+  RAM důkazu. Audit pak došel až k 19 klíčům v šesti souborech
+  (`15 structů / 247 klíčů`, zbylo 0): `ClockMHz`, šest `…WorkingSetMiB`,
+  `AvgClockMHz`, `EffectiveClockMHz` (fan health i bridge), `FreeRamGiB`.
+  Sonda na reálném deníku: `rows=150 mib_values=150 file_keys=50 out_keys=50`,
+  Rust testy 5/5. Detaily a důvody jsou v `CHANGELOG.md`.
 - **Uzavřeno (bylo otevřené):** dva `SpankyhoOptimizer.RuntimeHost.exe`
   po zavření appky jsou záměrní headless agenti plánovače úloh, ne únik.
   Job object se záměrně nepřidává – zabil by je a kolidoval by s jejich

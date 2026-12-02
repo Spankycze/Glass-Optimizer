@@ -43,6 +43,9 @@ pub struct HardwareTelemetryBridgeSnapshot {
     pub cpu_sensor: String,
     pub cpu_name: String,
     pub cpu_load_percent: Option<f64>,
+    // Stejná konvence jako managed HardwareTelemetrySnapshot: `…MHz`,
+    // ne PascalCase `…Mhz`, jinak druhá strana hodnotu nevidí.
+    #[serde(rename = "EffectiveClockMHz")]
     pub effective_clock_mhz: Option<f64>,
     pub package_power_w: Option<f64>,
     #[serde(default)]

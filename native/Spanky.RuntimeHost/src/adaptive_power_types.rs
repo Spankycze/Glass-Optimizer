@@ -55,6 +55,10 @@ pub struct AdaptivePowerRuntimeStatus {
     pub load_percent: f64,
     pub blocker: String,
     pub temperature_c: Option<f64>,
+    // Managed AdaptivePowerRuntimeStatus píše `ClockMHz` a `…WorkingSetMiB`;
+    // PascalCase z nich dělá `ClockMhz`/`…Mib` a System.Text.Json porovnává
+    // jména case-sensitively, takže by se hodnota na obou stranách ztratila.
+    #[serde(rename = "ClockMHz")]
     pub clock_mhz: Option<f64>,
     pub package_power_w: Option<f64>,
     pub real_idle: bool,
@@ -82,10 +86,15 @@ pub struct AdaptivePowerRuntimeStatus {
     pub search_indexer_process_id: i32,
     pub search_protocol_host_process_id: i32,
     pub search_filter_host_process_id: i32,
+    #[serde(rename = "OneDriveWorkingSetMiB")]
     pub one_drive_working_set_mib: Option<f64>,
+    #[serde(rename = "DropboxWorkingSetMiB")]
     pub dropbox_working_set_mib: Option<f64>,
+    #[serde(rename = "SearchIndexerWorkingSetMiB")]
     pub search_indexer_working_set_mib: Option<f64>,
+    #[serde(rename = "SearchProtocolHostWorkingSetMiB")]
     pub search_protocol_host_working_set_mib: Option<f64>,
+    #[serde(rename = "SearchFilterHostWorkingSetMiB")]
     pub search_filter_host_working_set_mib: Option<f64>,
     pub working_set_observed_utc: DotNetDateTime,
     pub sampler_summary: String,
@@ -97,6 +106,7 @@ pub struct AdaptivePowerRuntimeStatus {
     pub q_bittorrent_cpu_percent: Option<f64>,
     pub q_bittorrent_instance_count: i32,
     pub q_bittorrent_process_id: i32,
+    #[serde(rename = "QBittorrentWorkingSetMiB")]
     pub q_bittorrent_working_set_mib: Option<f64>,
 }
 
@@ -671,4 +681,35 @@ pub(crate) fn parse_process_snapshot(text: &str) -> io::Result<Vec<RawProcessRow
         });
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AdaptivePowerRuntimeStatus;
+
+    #[test]
+    fn snapshot_keeps_the_managed_unit_spelling() {
+        let managed_written = r#"{"UpdatedUtc":"2026-12-02T00:09:05.0865962Z","Mode":"Balanced","ClockMHz":356.0,"OneDriveWorkingSetMiB":12.5,"DropboxWorkingSetMiB":1.5,"SearchIndexerWorkingSetMiB":39.63,"SearchProtocolHostWorkingSetMiB":19.21,"SearchFilterHostWorkingSetMiB":4.25,"QBittorrentWorkingSetMiB":7.75}"#;
+        let status: AdaptivePowerRuntimeStatus =
+            serde_json::from_str(managed_written).expect("snapshot must load");
+        assert_eq!(status.clock_mhz, Some(356.0));
+        assert_eq!(status.one_drive_working_set_mib, Some(12.5));
+        assert_eq!(status.dropbox_working_set_mib, Some(1.5));
+        assert_eq!(status.search_indexer_working_set_mib, Some(39.63));
+        assert_eq!(status.search_protocol_host_working_set_mib, Some(19.21));
+        assert_eq!(status.search_filter_host_working_set_mib, Some(4.25));
+        assert_eq!(status.q_bittorrent_working_set_mib, Some(7.75));
+        let text = serde_json::to_string(&status).unwrap();
+        for key in [
+            "\"ClockMHz\"",
+            "\"OneDriveWorkingSetMiB\"",
+            "\"DropboxWorkingSetMiB\"",
+            "\"SearchIndexerWorkingSetMiB\"",
+            "\"SearchProtocolHostWorkingSetMiB\"",
+            "\"SearchFilterHostWorkingSetMiB\"",
+            "\"QBittorrentWorkingSetMiB\"",
+        ] {
+            assert!(text.contains(key), "host už nezapisuje {key}: {text}");
+        }
+    }
 }
