@@ -10,9 +10,13 @@ param(
  [switch]$ProfileManagedHeap,
  [int]$IdleTailMs = 0,
  [int]$IdleSampleMs = 1000,
+ [switch]$IdleTailMinimize,
+ [switch]$IdleTailRestoreProbe,
  [string]$SectionsCsv = ''
 )
 $ErrorActionPreference='Stop'
+$SWMinimize=6
+$SWRestore=9
 if($PSVersionTable.PSVersion.Major -lt 7){throw 'Run this benchmark under pwsh 7. Windows PowerShell 5.1 reads this UTF-8 file as ANSI, so every sidebar name with a diacritic silently fails to match.'}
 # The shipped exe manifest requires administrator, so the measured process runs at High IL.
 # A Medium-IL runner still sees the top-level window and its Win32 proxy panes, but UIPI blocks
@@ -20,6 +24,18 @@ if($PSVersionTable.PSVersion.Major -lt 7){throw 'Run this benchmark under pwsh 7
 $runnerAdmin=(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $runnerAdmin){throw 'Run this benchmark from an elevated pwsh. The Optimizer auto-elevates (requireAdministrator), so an unelevated runner reads only chrome panes with buttons=0 and would wrongly report the app as UI-blind.'}
 Add-Type -AssemblyName UIAutomationClient
+if($IdleTailMinimize -or $IdleTailRestoreProbe){
+  Add-Type -Language CSharp @'
+using System;
+using System.Runtime.InteropServices;
+public static class WinIdleMinimize {
+  [DllImport("user32.dll")]
+  public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")]
+  public static extern bool IsIconic(IntPtr hWnd);
+}
+'@
+}
 # Exactly MainWindow.Shell.cs MainSectionItems. 'Changelog' is deliberately absent: it is an
 # Overview card action that only exists while Přehled is rendered, so it is not a sidebar section.
 $names=@('Přehled','Systémové tweaky','Power Plan','Internet / Síť','GPU / Display','Úložiště / NVMe','USB / HID','Ventilátory','Po spuštění','UI / Explorer','Personalizace','Windows Update','Spotify / Spicetify','Soukromí','AI Debloater','AI System Runtime','Defender','Debloater','Fixer','Nastavení')
@@ -227,8 +243,20 @@ try{
   $endPrivate=$pr.PrivateMemorySize64
   $idleCpuMs=$null;$idleFinalWsMiB=$null;$idleFinalPrivateMiB=$null;$idleHandleCount=$null
   $idleSamples=@()
+  $restoreSamples=@()
   if($IdleTailMs -gt 0){
     if($IdleSampleMs -lt 200 -or $IdleSampleMs -gt 60000){throw 'IdleSampleMs must be 200..60000'}
+    if($IdleTailMinimize){
+      # Background-only maintenance (page-cache TTL sweep, working-set trim) is
+      # gated on the window not being in the foreground. Measuring it requires an
+      # external minimize because no other window reliably wins focus here.
+      # ShowWindowAsync returns the PREVIOUS visibility, so it cannot prove the
+      # minimize landed; IsIconic does.
+      $null=[WinIdleMinimize]::ShowWindowAsync($pr.MainWindowHandle,$SWMinimize)
+      Start-Sleep -Milliseconds 1500
+      if(-not [WinIdleMinimize]::IsIconic($pr.MainWindowHandle)){throw 'Measured window is not minimized after ShowWindowAsync'}
+      Write-Host 'IDLE_TAIL_MINIMIZED iconic=True'
+    }
     $idleElapsed=0;$previousCpuMs=$endCpuMs
     while($idleElapsed -lt $IdleTailMs){
       $step=[math]::Min($IdleSampleMs,$IdleTailMs-$idleElapsed)
@@ -249,6 +277,38 @@ try{
     $idleFinalWsMiB=[math]::Round($pr.WorkingSet64/1MB,2)
     $idleFinalPrivateMiB=[math]::Round($pr.PrivateMemorySize64/1MB,2)
     $idleHandleCount=$pr.HandleCount
+    if($IdleTailRestoreProbe){
+      # A soft trim only promises RAM back; what it may cost is the first interaction
+      # after the window comes forward, when the evicted pages fault back in. Measure
+      # that directly instead of reasoning about it: restore the window and time the
+      # next navigations, including how much working set each click reads back.
+      $probeSections=@('Přehled','Power Plan','GPU / Display')
+      foreach($section in $probeSections){if($names -cnotcontains $section){throw ('Restore probe section not measured: '+$section)}}
+      [void][WinIdleMinimize]::ShowWindowAsync($pr.MainWindowHandle,$SWRestore)
+      Start-Sleep -Milliseconds 1500
+      if([WinIdleMinimize]::IsIconic($pr.MainWindowHandle)){throw 'Measured window is still minimized after restore'}
+      Write-Host 'IDLE_TAIL_RESTORED iconic=False'
+      foreach($name in $probeSections){
+        if($pr.HasExited){throw ('APP_EXITTED restore probe section='+$name)}
+        $pr.Refresh()
+        $probeWsStart=$pr.WorkingSet64
+        $probeCpuStart=$pr.TotalProcessorTime.TotalMilliseconds
+        $probeTime=[Diagnostics.Stopwatch]::StartNew()
+        $navigated=Invoke-Nav $name
+        $probeTime.Stop()
+        Start-Sleep -Milliseconds $PauseMs
+        $pr.Refresh()
+        $restoreSamples+=([ordered]@{
+          section=$name
+          navigated=[bool]$navigated
+          wallMs=$probeTime.ElapsedMilliseconds
+          cpuMs=[math]::Round($pr.TotalProcessorTime.TotalMilliseconds-$probeCpuStart,1)
+          wsBeforeMiB=[math]::Round($probeWsStart/1MB,2)
+          wsAfterMiB=[math]::Round($pr.WorkingSet64/1MB,2)
+        })
+        Write-Host ('RESTORE_PROBE '+($restoreSamples[-1]|ConvertTo-Json -Compress))
+      }
+    }
   }
   $result=[ordered]@{
     label=$Label;cycles=$Cycles;warmupCycles=$WarmupCycles;warmupIdleMs=$WarmupIdleMs;sections=$names;actions=$Cycles*$names.Count;pauseMs=$PauseMs;profileSections=[bool]$ProfileSections
@@ -262,6 +322,10 @@ try{
     sectionCpuProfile=if($ProfileSections){$bySection}else{$null}
     profileManagedHeap=[bool]$ProfileManagedHeap;managedHeapSamples=$managedSamples
     idleTailMs=$IdleTailMs;idleSampleMs=$IdleSampleMs;idleCpuMs=$idleCpuMs
+    idleTailMinimize=[bool]$IdleTailMinimize
+    idleTailRestoreProbe=[bool]$IdleTailRestoreProbe
+    restoreFirstWallMs=if($restoreSamples.Count){$restoreSamples[0].wallMs}else{$null}
+    restoreSamples=$restoreSamples
     idleFinalWsMiB=$idleFinalWsMiB;idleFinalPrivateMiB=$idleFinalPrivateMiB;idleHandleCount=$idleHandleCount
     idleSamples=$idleSamples
   }

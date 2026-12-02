@@ -1,5 +1,52 @@
 # Changelog
 
+## 17.186.0
+
+- **Dávka 144: proces vrací working set operačnímu systému, když je pozadu.**
+  Uživatel 2. 12. 2026 výslovně zvolil cestu „uvolnit RAM“ i přesto, že
+  `AGENTS.md` má stále řádek „No RAM cleanup/optimization in this Optimizer“;
+  ten tak po tomto rozhodnutí neodpovídá skutečnosti a čeká na opravu.
+  Zásah je měkký: vrací jen rezidentní stránky, commitnutá paměť, vlastní
+  cache ani nastavení Windows se nemění a odpařené stránky se při dalším
+  použití načtou samy.
+- Nový `MemoryPressureService.TryTrimBackgroundWorkingSet` volá
+  `K32EmptyWorkingSet(GetCurrentProcess())` a visí na konci
+  `RunIdleCacheTrimOnce` – žádné nové časovače, žádné ABI, žádná UI
+  diagnostika. Troje nezávislé dveře: operační systém musí hlásit okno na
+  pozadí (`IsIconic || GetForegroundWindow() != hwnd`), working set musí
+  přesáhnout 256 MiB a mezi zásahy platí pětiminutový odstup. Vlastní
+  podlaha je nižší než `IsElevated()` (420 MiB), protože naměřené plateau
+  po navigaci je ~314 MiB a pod tou by tlaková brána zásah nikdy nepustila.
+  `Window.Activated` se při minimalizaci nemusí vyvolat, proto se pozadí
+  zjišťuje ze stavu okna v operačním systému, ne z události.
+- **Past: `EmptyWorkingSet` není export kernel32.** Existuje jen jako makro
+  v `Psapi.h`, skutečné entry point je `K32EmptyWorkingSet`. První dvě
+  měřicí kola proto vypadala jako selhání návrhu: volání hodilo
+  `EntryPointNotFoundException`, které polykalo `catch → return false`, a
+  working set zůstal flat 315–323 MiB. `DllImport` teď míří na `K32`
+  symbol explicitně a každé selhání píše
+  `WORKING_SET_BACKGROUND_TRIM_FAILED win32Error=…`, takže se o něm nedá
+  pochybovat.
+- Měřeno stejným strojem (6 cyklů × 20 sekcí, `PauseMs=105`, 200 s tail po
+  minimalizaci zvenčí; harness má nově `-IdleTailMinimize` a
+  `-IdleTailRestoreProbe`). Kontrola `17.185.0` držela 309,54–310,66 MiB a
+  po 200 s skončila na 309,57 MiB. Nový build padl v 90. sekundě z 313,89
+  na 20,88 MiB (`beforeMiB=314,0 afterMiB=0,2 freedMiB=313,8`) a po 200 s
+  se dotykem časovačů vrátil na 64,18 MiB. Privátní paměť zůstala
+  233,9 MiB proti 234,6 MiB kontroly, což je důkaz měkké evikce.
+- Cenu návratu ukazuje sonda po obnovení okna: první klik stál 30 ms proti
+  7 ms u kontroly, druhý 122 ms proti 21 ms, třetí 11 ms proti 1 ms. CPU na
+  sekci není horší (Přehled 78,1 ms proti 125,0 ms), jednotlivé
+  sekce naberou ~20–60 MiB zpět. `actions=120 lost=0 stale=0`.
+- Ověřeno: CoreTests **116/116** (268 ms), QualityTests **43/43**,
+  `--full-smoke` dává `FULL_SMOKE_OK` s
+  `FULL_SMOKE_NAVIGATION_FAILURE_GUARD_OK count=0` a
+  `IDLE_CACHE_TRIM_SMOKE_OK`. Smoke záměrně volá
+  `RunIdleCacheTrimOnce(allowMemoryPressureTrim: false)`, takže zásah
+  během měření neproběhne; brána se ověřuje na pevných hodnotách
+  (`BackgroundTrimAllowed`) jako pravdivostní tabulka. Čistě managed zásah
+  ⇒ `Spanky.NativeCore.dll` se nemění.
+
 ## 17.185.0
 
 - **`17.184.0` vydáno plnou striktní bránou bez `-SkipRuntimeTest`.**

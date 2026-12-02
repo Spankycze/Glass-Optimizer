@@ -227,6 +227,11 @@ public sealed partial class MainWindow
             MemoryPressureService.TrimHeavyCaches(pressureAlreadyConfirmed: true);
             TrimUiPageCachesForMemoryPressure();
         }
+        // The cache release above keeps its resident pages, so this trim is what
+        // actually lowers RAM. It has its own lower floor than IsElevated()
+        // because the measured post-navigation plateau is below that pressure gate.
+        if (allowMemoryPressureTrim)
+            MemoryPressureService.TryTrimBackgroundWorkingSet(_windowHandle);
     }
 
     internal void RunIdleCacheTrimSmoke()
@@ -264,6 +269,19 @@ public sealed partial class MainWindow
             RunIdleCacheTrimOnce(allowMemoryPressureTrim: false);
             if (_settingsPageCache != null)
                 throw new InvalidOperationException("Idle trim did not remove an expired settings cache.");
+
+            // The background trim would change process memory during the smoke,
+            // so only its gate is proven here, against fixed values.
+            DateTime gateNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            long aboveFloor = 320L * 1024 * 1024;
+            if (MemoryPressureService.BackgroundTrimAllowed(false, aboveFloor, gateNow, default))
+                throw new InvalidOperationException("Working-set trim allowed while the window is in the foreground.");
+            if (MemoryPressureService.BackgroundTrimAllowed(true, 192L * 1024 * 1024, gateNow, default))
+                throw new InvalidOperationException("Working-set trim allowed below the working-set floor.");
+            if (MemoryPressureService.BackgroundTrimAllowed(true, aboveFloor, gateNow, gateNow - TimeSpan.FromMinutes(1)))
+                throw new InvalidOperationException("Working-set trim allowed inside the cooldown.");
+            if (!MemoryPressureService.BackgroundTrimAllowed(true, aboveFloor, gateNow, gateNow - TimeSpan.FromMinutes(6)))
+                throw new InvalidOperationException("Working-set trim blocked after the cooldown.");
 
             LogService.Info("IDLE_CACHE_TRIM_SMOKE_OK");
         }

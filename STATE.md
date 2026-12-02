@@ -339,6 +339,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.186.0 — rozpracované změny
 
+- **Dávka 144 (2. 12. 2026): working set se vrací operačnímu systému, když je
+  okno pozadu.** `MemoryPressureService.TryTrimBackgroundWorkingSet` volá
+  `K32EmptyWorkingSet` a je napojený za stávající `RunIdleCacheTrimOnce`;
+  dveře jsou pozice okna dle OS, podlaha 256 MiB a pětiminutový odstup.
+  Zdůvodnění a past s makrem `EmptyWorkingSet` jsou v bloku `## 17.186.0`
+  v `CHANGELOG.md`. Měřeno: kontrola `17.185.0` držela 309,54–310,66 MiB,
+  nový build klesl z 313,89 na 20,88 MiB a po 200 s byl na 64,18 MiB při
+  neměnné privátní paměti 233,9 MiB; cena návratu je +23 ms a +101 ms u
+  prvních dvou kliků. Ověřeno CoreTests **116/116**, QualityTests **43/43**,
+  `FULL_SMOKE_OK` s `NAVIGATION_FAILURE_GUARD count=0` a
+  `IDLE_CACHE_TRIM_SMOKE_OK`; žádné ABI, `Spanky.NativeCore.dll` beze změny.
+  Uživatel výslovně zvolil tento zásah navzdory řádku
+  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md`, který tím
+  zastaral a čeká na jeho schválenou opravu.
+
 - **`17.185.0` vydáno plnou bránou a nainstalováno** (record commit tohoto
   odstavce): `RELEASE_OK total=177,24 s`, SHA
   `3386CB59…454C`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
