@@ -289,8 +289,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `TryGetVersionInfo` (žádný proces). Launch + IPC privilegovaného workeru
   uzavřeno davkou 146: dispatch `--worker` běží v `Program.Main` před
   `Application.Start`, median `selfdiag` 400 → 189 ms (2,12×) se stejnou
-  odpovědí i chybovou obálkou. Jediná zbývající velká latence je konstrukce WinUI
-  vizuálů – zásah do bezpečnostního modelu, jen na výslovný pokyn.
+  odpovědí i chybovou obálkou. Konstrukce WinUI vizuálů byla dosud jediná
+  zbývající velká latence a dávka 147 ji uzavřela měřením: je to první dotek
+  WinUI typů (hero 32 ms ze 67 ms `BuildShell`), ne práce našeho kódu, takže
+  další uzemnění bez jiného designu okna není.
 - **Položka „`winget list` `freshMs` p90 11 374 ms" byla MYLNÁ a je stažená.**
   Jediná taková cesta byl Winget Software Updater, kompletně odstraněn v
   `17.154.0` (služba, UI, CLI větve, install/upgrade helpery, native parser).
@@ -299,9 +301,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   žádný `winget list` ani `winget upgrade` běh neexistuje.
 - Klidová CPU/RAM je uzavřena měřením (2. 12. 2026, instalovaná 17.176.0):
   0,57 % jádra v průměru, medián 0 %, WS 182,9 MiB po 20 min. Nekopírovat
-  starší „7,61 %" – byl to start, ne klid. Zbylý velký kus je konstrukce WinUI
-  vizuálů; launch + IPC workeru uzavřeno davkou 146 a `winget` mezi nimi
-  nepatří (jen health check bez procesu).
+  starší „7,61 %" – byl to start, ne klid. Zbylý velký kus byla konstrukce
+  WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
+  launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
+  (jen health check bez procesu).
 - `17.187.0` je vydané i nainstalované (dávka 145); push, PR a merge nedělej
   bez výslovného pokynu. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
@@ -348,6 +351,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.189.0 — rozpracované změny
 
+- **Dávka 147 – RAM a konstrukce UI uzavřeny měřením, bez změny kódu:**
+  elevovaná sonda `dotnet-counters` nad instalovanou `17.188.0` (25 vzorků,
+  čerstvý Přehled): working set **209–237 MiB**, private 150,6 MiB, 60 vláken,
+  218 modulů. GC heap je z toho **5,8 MiB** (gen2 2,92 + LOH 2,77 + POH 0,06),
+  committed 20,9 MiB, alokační tempo 1–8 kB/s. Spravované paměti tedy není co
+  brát; zbytek je WinUI/Composition a obrazy ovladače NVIDIA
+  (`nvgpucomp64` 110 MB, `nvwgf2umx` 89 MB – mapované, ne rezidentní plošně).
+  Inventura 43 statických kolekcí ve `Services` našla 5 bez vyřazování, ale
+  všechny mají pevné klíče (`Definitions`, názvy šablon, názvy modulů) ⇒
+  žádný růst. Rozklad `BuildShell` = 67 ms: root 15 (backdrop 14), hero 32,
+  tabs 4, subNav 2, host 5, action 3, tail 6; štětce jsou memoizované,
+  takže 32 ms je první dotek WinUI typů, ne práce našeho kódu.
 - **`17.188.0` vydáno plnou bránou a nainstalováno (dávka 146):**
   `RELEASE_OK total=190,30 s`, `RELEASE_END_TO_END elapsed=232,22 s`,
   SHA `AF0AB2B6…9A9F28A`, `NATIVE_CACHE_HIT`,
