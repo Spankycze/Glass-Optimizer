@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.190.0
+
+- **Záznam předání (2. 12. 2026, 12:02):** `17.189.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=197,46s`,
+  `RELEASE_END_TO_END elapsed=238,71s`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=46,83MB`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Instalátor `5B6D7BDB0B854A7B4B2015B89087DCF1FB2223892ED39A4FF62AE46FFE7A9BB6`
+  nainstalován `--silent-install` přes běžnou UAC s `INSTALL_EXIT=0`; read-back
+  EXE i RuntimeHost `17.189.0.0`, HKLM `DisplayVersion 17.189.0`,
+  `Spanky.NativeCore.dll` `1 316 864 B` beze změny a **77 DLL** v Program
+  Files místo 87. Kompaktní instalátor zmenšel z 47,93 MB na 46,83 MB.
+  Working set ani klidová CPU se neměří znovu: odebraná sestavení se
+  nikdy nenahrála, takže dávka mění pouze velikost balíčku na disku.
+
 ## 17.189.0
 
 - **Dávka 149 – odebrané mrtvé přímé NuGet reference (disk, ne RAM):** z

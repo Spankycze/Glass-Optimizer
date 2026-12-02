@@ -4,26 +4,29 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 11:54 po instalaci: Source `17.189.0`, VerifiedRelease
-  `17.188.0`, Installed `17.188.0.0`,
+- Live gate 2. 12. 2026 12:02 po instalaci: Source `17.190.0`, VerifiedRelease
+  `17.189.0`, Installed `17.189.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 146
-  (privilegovaný dělník už nesplácí start WinUI).
-- Instalátor `17.188.0` má SHA256
-  `AF0AB2B60C44E5218F68B902FA185AEDA94CEB8D568513A4E2B4FAA009A9F28A`
-  (47,93 MB, přepočteno na Desktopu a shodno s `SETUP_SHA256` z brány;
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 149
+  (odebrané mrtvé přímé NuGet reference v Core).
+- Instalátor `17.189.0` má SHA256
+  `5B6D7BDB0B854A7B4B2015B89087DCF1FB2223892ED39A4FF62AE46FFE7A9BB6`
+  (46,83 MB proti 47,93 MB u `17.188.0`, tedy **−1,10 MB** na disku;
   `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`).
-  Markery: `RELEASE_OK total=190,30 s`, `RELEASE_END_TO_END elapsed=232,22 s`,
-  `RELEASE_PERF_HISTORY_OK version=17.188.0 totalMs=190 302 records=12`,
+  Markery: `RELEASE_OK total=197,46s`, `RELEASE_END_TO_END elapsed=238,71s`,
   `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
   `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.188.0.0`, HKLM
-  `DisplayVersion 17.188.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
-  `8870B1BF…` byte-identická se zdrojem – dávka mění jen C#.
-  Na instalované verzi změřen elevovaný `selfdiag`: median **196 ms**
-  (min 184, max 234) proti 312 ms, které platily před raným dispatchem.
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.189.0.0`, HKLM
+  `DisplayVersion 17.189.0`, `Spanky.NativeCore.dll` `1 316 864 B` beze změny.
+  V `C:\Program Files\Spankyho Optimizer` je **77 DLL** místo 87 – Azure,
+  Protobuf, ClientModel, MSAL a Extensions tam nejsou, BlackSharp a WebView2
+  zůstaly. Úspora je disk a instalátor: tato sestavení se nikdy nenahrála,
+  proto o úspoře RAM ani CPU nic netvrdíme. Klidové hodnoty z `17.188.0`
+  (3,91 ms CPU/s, WS 204,1 MiB) a `selfdiag` median **196 ms**
+  (min 184, max 234) proti 312 ms před raným dispatchem platí jako naměřené
+  na `17.188.0`; provozní cesta se této dávky nedotkla.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -305,12 +308,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
   launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
   (jen health check bez procesu).
-- `17.188.0` je vydané i nainstalované (dávka 146); push, PR a merge nedělej
+- `17.189.0` je vydané i nainstalované (dávka 149); push, PR a merge nedělej
   bez výslovného pokynu – rekonciliaci `publish/17.2.0-production` uživatel
   2. 12. výslovně zadal a je hotová. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
-  všechny `17.189.0`, takže další brána může běžet hned.
+  všechny `17.190.0`, takže další brána může běžet hned.
 - **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
   `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
@@ -362,7 +365,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.189.0 — rozpracované změny
+### 17.190.0 — rozpracované změny
 
 - **Dávka 149 – mrtvé přímé reference porostu pryč (−3 312 952 B):** z
   `SpankyhoOptimizer.Core.csproj` odebrány `Azure.Core`, `Google.Protobuf`,
