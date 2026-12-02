@@ -262,14 +262,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Debloater – co v 17.182.0 záměrně zůstalo:** vrácení aplikace funguje pro
-  balík odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` dosud vede jen
-  z dym-only `ShowInstalledDebloatDialogAsync`, takže takový balík nemá lokální
-  staging a obnoví ho Store – to je poctivý verdikt, ne chyba. Pokrytí je
-  vědomě jen Appx (`InstalledAppService`). Post-odebrací úklid už osamocený
-  není – dávka 141 ho napojila v vratné podobě. **Dluží se důkaz skutečného
-  znovu-zaregistrování:** vyžadovalo by nejdřív reálně odebrat nějakou
-  aplikaci, což bez pokynu neděláme.
+- **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
+  odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` vede jen z
+  dočasného `ShowInstalledDebloatDialogAsync`, takže takový balík nemá
+  lokální staging a obnoví ho Store – to je poctivý verdikt, ne chyba.
+  Pokrytí je vědomě jen Appx (`InstalledAppService`). Post-odebrací úklid
+  osamocený není – dávka 141 ho napojila v vratné podobě. **Dluh splacen
+  v davce 145:** odebrání běží živě a deník ho potvrzuje
+  (`remove Verified 0,9s`); obnova neprovisionovaného balíku nyní hlásí
+  čitelný důvod. **Žádné další živé round-tripy** – zákaz 2. 12. 2026,
+  Debloater se validuje pouze čtením.
 - Obsahově hotovo: `17.173.0` nese odmazdu skriptové analýzy, GPU kodeky, rozdělení
   `RustNativeCore.cs` a konsolidaci dokumentů; pokračuj jen na konkrétní důkaz.
   Sken privátních/internal členů s nulovou referencí dal 24
@@ -295,11 +297,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   starší „7,61 %" – byl to start, ne klid. Zbylé velké kusy jsou konstrukce WinUI
   vizuálů a launch + IPC workeru; `winget` mezi nimi nepatří (jen health check bez
   procesu).
-- Dávka 136 je vydaná i nainstalovaná (`17.177.0`); push, PR a merge nedělej bez
-  výslovného pokynu. Instalace ověřeného release je trvalý souhlas uživatele z
-  25. 10. 2026. Preflight teď chce, aby hlavička `## WORK_PROGRESS` začala oddílem
-  `### 17.178.0` a aby nejnovější hlavička `CHANGELOG.md` byla `17.178.0` – to
-  vznikne až s další prací, dosavadní `## 17.177.0` zůstává záznamem vydání.
+- `17.187.0` je vydané i nainstalované (dávka 145); push, PR a merge nedělej
+  bez výslovného pokynu. Instalace ověřeného release je trvalý souhlas
+  uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
+  kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
+  všechny `17.188.0`, takže další brána může běžet hned.
+- **Nedokončeno na remote:** `origin/publish/17.2.0-production` je od
+  12. 11. 2026 a rozešlo se s lokální větví (6 cizích, 470 lokálních
+  commitů). Bez pokynu se netlačí ani nerekonciluje.
 - Uživatel 1. 12. 2026 zrušil zákaz spouštět instalovaný Optimizer: živé UI se
   měří existujícími nástroji (`--release-ui-smoke`,
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`) a aplikace se po
