@@ -4,22 +4,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.185.0`, VerifiedRelease
-  `17.184.0`, Installed `17.184.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána `17.184.0`
-  běžela **bez** `-SkipRuntimeTest`, tedy plně certifikovaně; dluh z `17.183.0`
-  (které `verifiedRelease` mít nemohlo) je tím splacen. Vydání nese dávku 142
-  (rozpočet odpojených XAML stromů + odstraněný mrtvý index vlastníka) a
-  opravu brány popsanou v `## WORK_PROGRESS`.
-- Instalátor `17.184.0` má SHA256
-  `82FF6ACF12E05DF2DB97A8FBE6EE8BB7A7F8DF81AB742D46A97A8AE52BA73E20`
-  (47,91 MB). Markery: `RELEASE_OK total=97,48 s`,
-  `RELEASE_END_TO_END elapsed=121,74 s`,
-  `RELEASE_PERF_HISTORY_OK version=17.184.0 totalMs=97 482 records=12`,
-  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.184.0`, `NATIVE_CACHE_HIT`,
-  v bráně CoreTests 24/24 a QualityTests 43/43, po bráně **116/116** (316 ms).
+- Live gate 2. 12. 2026 po instalaci: Source `17.186.0`, VerifiedRelease
+  `17.185.0`, Installed `17.185.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 143
+  (stránková cache Ventilátorů) plus opravy brány z `## WORK_PROGRESS`.
+- Instalátor `17.185.0` má SHA256
+  `3386CB5963E1C8A0D4658F058447A8B01733C459496BB49E66494254938E454C`
+  (47,92 MB, ověřeno proti `SETUP_SHA256` ve dvou kopiích). Markery:
+  `RELEASE_OK total=177,24 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.185.0 totalMs=177 244 records=12`,
+  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.185.0`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `INSTALLER_TEST_ROOT attempt=1/2`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`, v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
   Read-back: EXE, `SpankyhoOptimizer.RuntimeHost.exe` i
-  `SpankyhoOptimizer.Core.dll` `17.184.0.0`, HKLM `DisplayVersion 17.184.0`,
+  `SpankyhoOptimizer.Core.dll` `17.185.0.0`, HKLM `DisplayVersion 17.185.0`,
   `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…EEE1D` beze změny proti
   zdroji – dávka mění jen C#, ABI zůstává `0x000D8200`.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
@@ -337,7 +337,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.185.0 — rozpracované změny
+### 17.186.0 — rozpracované změny
+
+- **`17.185.0` vydáno plnou bránou a nainstalováno** (record commit tohoto
+  odstavce): `RELEASE_OK total=177,24 s`, SHA
+  `3386CB59…454C`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  read-back EXE/HOST/Core `17.185.0.0`, HKLM `17.185.0`,
+  `Spanky.NativeCore.dll` beze změny.
 
 - **`17.184.0` vydáno a nainstalováno plnou bránou; dluh za `17.183.0` je
   uzavřen.** `17.183.0` mělo běžet jen jako mezistav: s `-SkipRuntimeTest`
@@ -353,13 +359,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   procházejí kandidáti (`GetTempPath`, `$env:TEMP`, uživatelská TEMP),
   `32` přepíná kandidáta, jiný nenulový kód i vyčerpání kandidátů bránu
   zastaví. Ověřeno: `INSTALLER_TEST_ROOT attempt=1/2` prošel.
-- **Důkaz brány nad úklidem vlastních dat (dosud nevydáno):** konečný
+- **Důkaz brány nad úklidem vlastních dat (vydáno v `17.185.0`):** konečný
   `Remove-Item $testRoot` měl `-ErrorAction SilentlyContinue`, takže zamčený
   soubor znamenal tiše ponechaný strom s ~2 800 soubory, a odmítnuté kandidáty
   se nemazaly vůbec. Teď se odmítnutý kořen maží hned, úklid má jeden pokus po
   500 ms a tiskne `INSTALLER_FIXTURE_CLEANUP removed=… files=…`. Ručně vymazáno
   10 284 souborů zbylých po předchozích bězích, QualityTests 43/43 po úpravě.
-- **Dávka 143 (2. 12. 2026, dosud nevydáno):** Ventilátory měly jako jediná
+- **Dávka 143 (2. 12. 2026, vydáno v `17.185.0`):** Ventilátory měly jako jediná
   těžká sekce žádnou stránkovou cache. Nový `MainWindow.LianLiPageCache.cs`
   (TTL 60 s) přepisuje vzor GPU stránky a je zapojený v
   `MainWindow.SectionCore.cs`, `MainWindow.LianLi.cs` a `MainWindow.Lifecycle.cs`
