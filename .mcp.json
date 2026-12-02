@@ -1,9 +1,1 @@
-{
-  "mcpServers": {
-    "caveman": {
-      "type": "stdio",
-      "command": "C:\\Users\\spnka\\.caveman\\bin\\caveman-mcp.exe",
-      "args": []
-    }
-  }
-}
+{"mcpServers":{"caveman":{"type":"stdio","command":"C:\\Users\\spnka\\.caveman\\bin\\caveman-mcp.exe","args":[]},"microsoft_learn":{"url":"https://learn.microsoft.com/api/mcp","type":"http"}}}
