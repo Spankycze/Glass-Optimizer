@@ -4,19 +4,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.182.0`, VerifiedRelease
-  `17.181.0`, Installed `17.181.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.183.0`, VerifiedRelease
+  `17.182.0`, Installed `17.182.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  140 (Debloater umí vrátit odebranou aplikaci).
+  141 (post-odebrací úklid Debloateru je vratný a napojený).
 - Ověřený desktop installer má SHA256
-  `1C1D46395A76A0EDA4F98DA1794CBA3ED6F31E8EDA956C85E75197FD939DE4AF`
-  (47,90 MB, `RELEASE_OK total=162,26 s`). Read-back: EXE `17.181.0.0`
-  (`17.181.0+64f7322…`), `SpankyhoOptimizer.RuntimeHost.exe` `17.181.0.0`, HKLM
-  `DisplayVersion 17.181.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
-  `8870B1BF…EEE1D` (nové ABI `0x000D8200` kvůli tabulkám akcí pro
-  `debloat-restore`). Brána vyšla bez varování předepsaného výkonu:
-  `RELEASE_PERF_HISTORY_OK version=17.181.0 totalMs=162 265 records=12`;
-  v bráně CoreTests 24/24, QualityTests 43/43, po bráně **116/116** (221 ms).
+  `71ACBDF9513485821BD1B79FC3EE87D394A0C4FE80F7C338CDD62F8136D857C8`
+  (47,90 MB, `RELEASE_OK total=165,13 s`). Read-back: EXE a
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.182.0.0`, HKLM
+  `DisplayVersion 17.182.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…EEE1D` beze změny proti zdroji – dávka mění jen C#, ABI zůstává
+  `0x000D8200`. Brána vyšla bez varování předepsaného výkonu:
+  `RELEASE_PERF_HISTORY_OK version=17.182.0 totalMs=165 133 records=12`;
+  v bráně CoreTests 24/24 (189 ms), QualityTests 43/43 (4 s), po bráně
+  **116/116** (336 ms).
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -60,6 +61,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   nedávají.
 
 ## Hotovo
+
+- **17.182.0 vydán striktní bránou a nainstalován (dávka 141):**
+  `RELEASE_OK total=165,13 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
+  `COMPACT_INSTALLER_SHA256 71ACBDF9513485821BD1B79FC3EE87D394A0C4FE80F7C338CDD62F8136D857C8`,
+  `RELEASE_PERF_HISTORY_OK version=17.182.0 totalMs=165 133 records=12` bez
+  varování předepsaného výkonu, `NATIVE_CACHE_HIT`, v bráně CoreTests 24/24
+  (189 ms) a QualityTests **43/43** (4 s), `RELEASE_SOURCE_ARCHITECTURE_GATE
+  verified=43/43`, `RELEASE_READONLY_CORE_GATE_OK`,
+  `RELEASE_READONLY_SERVICE_POLICY_OK elapsedMs=336`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
+  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.182.0`; po bráně **116/116**
+  (336 ms). Instalátor ověřen na SHA256 a spuštěn elevovaně (`--silent-install`,
+  exit `0`): EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.182.0.0`, HKLM
+  `DisplayVersion 17.182.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…EEE1D` – beze změny proti zdroji, dávka je jen C#. Práce `22dad1a`.
 
 - **17.181.0 vydán striktní bránou a nainstalován (dávka 140):**
   `RELEASE_OK total=162,26 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
@@ -243,7 +259,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Debloater – co v 17.181.0 záměrně zůstalo:** vrácení aplikace funguje pro
+- **Debloater – co v 17.182.0 záměrně zůstalo:** vrácení aplikace funguje pro
   balík odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` dosud vede jen
   z dym-only `ShowInstalledDebloatDialogAsync`, takže takový balík nemá lokální
   staging a obnoví ho Store – to je poctivý verdikt, ne chyba. Pokrytí je
@@ -317,9 +333,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.182.0 — rozpracované změny
+### 17.183.0 — rozpracované změny
 
-- **Dávka 141 (2. 12. 2026, nezadáno):** Debloater po ověřeném odebrání používá
+- **Dávka 141 (2. 12. 2026, vydáno jako 17.182.0, `22dad1a`):** Debloater po ověřeném odebrání používá
   jen vratný krok, podle volby uživatele „Jen vratné".
   `GTweakDebloatPostCleanupService` je `internal`, jediná mutace je
   `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` zaznamenaná
@@ -339,6 +355,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (uběly 2 veřejné položky, oba řádky jsou v ledgeru); `build-fast.ps1`
   `BUILD_CHECKPOINT_OK kind=build built=17.182.0 source=17.182.0` za 40,77 s;
   CoreTests **116/116** (209 ms), QualityTests **43/43** (4 s). DLL se nemění.
+  Brána `RELEASE_OK total=165,13 s`, `COMPACT_INSTALLER_SHA256 71ACBDF9…6D857C8`,
+  `RELEASE_PERF_HISTORY_OK version=17.182.0 totalMs=165 133 records=12`,
+  po bráně **116/116** (336 ms); elevovaná instalace exit `0` s read-backem
+  EXE i RuntimeHost `17.182.0.0`, HKLM `17.182.0`, DLL `8870B1BF…EEE1D` /
+  1 316 864 B – shodné se zdrojem.
   Nedokázáno: živý zápis do HKLM – vyžadoval by reálně odebrat aplikaci.
 - **Dávka 140 (2. 12. 2026, vydáno jako 17.181.0, `64f7322`):** Debloater dostal vrácení
   odebrané aplikace, tedy chybějící polovinu vratnosti. Nová akce
