@@ -428,6 +428,35 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   3,34/6,42–6,54 MiB); `ai-system-runtime-health.json` hlásí jen záměrné
   fail-closed `LastError` z `ai_system.rs:162` (PnP/Bluetooth/Search
   automatizace jsou nahoře na nástrojové cestě), žádný `journal_error`.
+- **Směr „snížit RAM" uzavřen měřením na instalované `17.198.0` (2. 12.,
+  bez změny kódu):** elevated `multi-section-benchmark.ps1` 40×20 sekcí
+  (800 akcí, 0 ztracených) dal privátní `129,21 → 327,35 MiB`
+  (3,25 MiB / cyklus), WS `268,18 → 404,84`, handle `1614 → 1748`.
+  Běh 20 cyklů + 90s idle: WS `351,21 → 18,07 MiB` (evikce až v
+  90. s), privátní `255,99 MiB` beze změny, handle `1678 → 1585`.
+  `dotnet-counters --counter-profile System.Runtime` nad týž během:
+  `gc.last_collection.heap.size` **8,1 MiB**, `…memory.committed_size`
+  **18,0 MiB**, fragmentace 2,8 MiB, 16 gen2 / 4 gen0 sběrek,
+  `total_allocated` 58 MiB, `assembly.count` 50 → 68 a pak stálé,
+  `timer.count` 9 → 1, thread pool 3 ⇒ **řízená hromada je pod 7 %
+  privátní památky, nucená sbírka nic nevrátí**; zbytek drží nativní
+  kolotoč WinUI a ten vrací jen pracovní sadu, ne závazek.
+  In-process `--release-ui-smoke` (exit 0, bez UIA klienta) rostl jen do
+  plató: privátní `144,9 → peak 241,0 → 235,0`, WS `201,1 → 336,1 →
+  333,9`, handle `1 266 → 1 835 → 1 827` ⇒ kompletní UI všech sekcí stojí
+  ~90 MiB a dále se už nesklučuje. Pořadí sekcí podle
+  `privateDeltaMiB` (Přehled 34,32 / Personalizace 26,97 / AI System
+  Runtime 17,93) je **slabý důkaz**: odložená práce sousední sekce
+  dopadá do okna té následující.
+- **Dvě hypotézy zavřeny bez zásahu:** `THEME_RENDER_SMOKE_OK ms=8 593`
+  není pomalé přepínání motivů – `App.Cli.Ui.cs:122` měří celou gate a
+  uvnitř je záměrná osmivteřinová lhůta `Task.Delay(ThemesPageCacheTtl)`
+  (`MainWindow.ThemesPageCache.cs:200`, TTL 8 s na ř. 20), odděleně
+  hlášená jako `THEMES_CACHE_LIFETIME_SMOKE_OK ms=8 128`; reálná práce
+  motivů je rozdíl **465 ms**. A `[profile.dev] debug =
+  "line-tables-only"` (návrh z `laravel/rust-framework`) nemá na co
+  zabírat: `build-native.ps1:46` volí `--release` vždy kromě `-Debug`,
+  které spouští jen `perf-regression.ps1:25`.
 - **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
   `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
   (velikosti, 240/240 navigací, klidová WS) v `## Živý stav`.
