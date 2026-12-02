@@ -4,33 +4,35 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 13:31 po instalaci: Source `17.192.0`, VerifiedRelease
-  `17.191.0`, Installed `17.191.0.0`,
+- Live gate 2. 12. 2026 13:52 po instalaci: Source `17.193.0`, VerifiedRelease
+  `17.192.0`, Installed `17.192.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 151
-  (úplné vymýcení `System.Drawing.Common`), předchozí `17.190.0` a `17.189.0`
-  nesou dávky 150 a 149.
-- Instalátor `17.191.0` má SHA256
-  `36E63445D4B566684B440BCC209741D013FB9814F524943E2A979BF4CDEDF825`
-  (45,37 MB; `17.190.0` 45,95, `17.189.0` 46,83, `17.188.0` 47,93 MB ⇒ za tři
-  dávky **−2,56 MB**; `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`).
-  Markery: `RELEASE_OK total=176,92s`, `RELEASE_END_TO_END elapsed=213,73s`,
-  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 152
+  (WinRT metadata mimo balíček), předchozí `17.191.0`/`17.190.0`/`17.189.0`
+  nesou dávky 151, 150 a 149.
+- Instalátor `17.192.0` má SHA256
+  `D65102F55C2949997A5F677F8594B2B5A843AC68FADA1D5041A03A73D014AB54`
+  (44,74 MB; `17.191.0` 45,37, `17.190.0` 45,95, `17.189.0` 46,83,
+  `17.188.0` 47,93 MB ⇒ za čtyři dávky **−3,19 MB**; `--silent-install` přes
+  běžnou UAC, `INSTALL_EXIT=0`). Markery: `RELEASE_OK total=182,69s`,
+  `RELEASE_END_TO_END elapsed=220,05s`,
+  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
   `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
   `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
   QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.191.0.0`, HKLM
-  `DisplayVersion 17.191.0`, **73 DLL** (předtím 77) a v instalačním adresáři
-  už žádné `System.Drawing.Common`, `System.Private.Windows.Core`,
-  `System.Private.Windows.GdiPlus` ani `Microsoft.Win32.SystemEvents`;
-  151 744 765 B celkem. `RELEASE_FULL_SMOKE_OK` je zároveň důkaz, že nová GDI
-  alfa sonda včetně pozitivní kontroly prochází i v release pipeline. Úspora
-  všech tří dávek je disk a velikost instalátoru: odebraná sestavení, bitmapy
-  ani `System.Drawing` se v živé cestě nikdy nenahrály, proto o úspoře RAM ani
+  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.192.0.0`, HKLM
+  `DisplayVersion 17.192.0`, **73 DLL**, **0 souborů `.winmd`** a
+  149 383 900 B celkem (předtím 151 744 765 B). Navíc po instalaci puštěná
+  `--release-ui-smoke` na samotné instalované appce: `exit=0 ms=25785` a
+  `RELEASE_UI_SMOKE_BUNDLE_OK count=32` ⇒ ořez metadat drží i mimo build strom.
+  Úspora všech čtyř dávek je disk a velikost instalátoru: odebraná sestavení,
+  bitmapy, metadata ani `System.Drawing` se v živé cestě nikdy nenahrály,
+  proto o úspoře RAM ani
   CPU nic netvrdíme. Klidové hodnoty
   z `17.188.0` (3,91 ms CPU/s, WS 204,1 MiB) a `selfdiag` median **196 ms**
   (min 184, max 234) proti 312 ms před raným dispatchem platí jako naměřené
-  na `17.188.0`; provozní cesta se žádné ze tří dávek nedotkla.
+  na `17.188.0`; provozní cesta se žádné ze čtyř dávek nedotkla.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -312,12 +314,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
   launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
   (jen health check bez procesu).
-- `17.191.0` je vydané i nainstalované (dávka 151); push, PR a merge nedělej
+- `17.192.0` je vydané i nainstalované (dávka 152); push, PR a merge nedělej
   bez výslovného pokynu – rekonciliaci `publish/17.2.0-production` uživatel
   2. 12. výslovně zadal a je hotová. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
-  všechny `17.192.0`, takže další brána může běžet hned.
+  všechny `17.193.0`, takže další brána může běžet hned.
 - **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
   `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
@@ -369,9 +371,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.192.0 — rozpracované změny
+### 17.193.0 — rozpracované změny
 
-- **Dávka 152 – WinRT metadata mimo balíček (−2 363 320 B ve výstupu):**
+- **Dávka 152 – WinRT metadata mimo balíček (−2 363 320 B ve výstupu), vydáno a nainstalováno jako `17.192.0`:**
   WindowsAppSDK kopíruje `.winmd` vedle exe, i když aktivace jde přes
   `app.manifest` a projekční sestavení. Cesty přes `ReferenceCopyLocalPaths`
   ani `ResolvedFileToPublish` v csproj nezabraly (itemy nemáme pod rukou),

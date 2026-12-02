@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.193.0
+
+- **Záznam předání (2. 12. 2026, 13:52):** `17.192.0` prošlo plnou striktní
+  bránou bez `-SkipRuntimeTest` – `RELEASE_OK total=182,69s`,
+  `RELEASE_END_TO_END elapsed=220,05s`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`,
+  `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,74MB`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
+  Instalátor `D65102F55C2949997A5F677F8594B2B5A843AC68FADA1D5041A03A73D014AB54`
+  nainstalován `--silent-install` přes běžnou UAC s `INSTALL_EXIT=0`; read-back
+  EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.192.0.0`, HKLM
+  `DisplayVersion 17.192.0`, **73 DLL**, **0 souborů `.winmd`** a
+  149 383 900 B celkem v `C:\Program Files\Spankyho Optimizer` (předtím
+  151 744 765 B). Protože brána pouští `--release-ui-smoke` z rozbaleného
+  balíčku, ověřuje ořez metadat sama; navíc jsme smoke zopakovali na
+  nainstalované appce – `exit=0 ms=25785` a
+  `RELEASE_UI_SMOKE_BUNDLE_OK count=32`, tedy beze změny chování i mimo build
+  strom. Instalátor klesl z 45,37 na **44,74 MB**; od `17.188.0` (47,93 MB)
+  jsou to čtyři dávky a **−3,19 MB** na disku. O RAM ani CPU se nic netvrdí –
+  metadata se v živé cestě nikdy nenahrávala.
+
 ## 17.192.0
 
 - **Záznam předání (2. 12. 2026, 13:31):** `17.191.0` prošlo plnou striktní
