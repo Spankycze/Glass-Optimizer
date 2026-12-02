@@ -4,37 +4,35 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 16:24 po instalaci: Source `17.198.0`, VerifiedRelease
-  `17.197.0`, Installed `17.197.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně, a nesla dávku 157
-  (kontrakt trvalých JSON mezi C# a Rustem).
-- Instalátor `17.197.0` má SHA256
-  `13E78709CCB16D64FD79F79C1AD29D2E2B62AA2D71AD94B8E201084AB120B6C9`
-  (`46 887 894 B` = 44,72 MiB; brána tiskne MiB se štítkem „MB" v
-  `COMPACT_ONLY_PIPELINE_OK size=44,72MB`, proti `17.196.0` je to **přísunek
-  +4 096 B**), `--silent-install` přes
-  běžnou UAC, `INSTALL_EXIT=0`. Markery: `RELEASE_OK total=171,14s`,
-  `RELEASE_PERF_HISTORY_OK version=17.197.0 totalMs=171 144 records=12`,
-  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 37,76s version=17.197.0
-  sha256=9AE9ECD6…CAEE`, `RUNTIME_HOST_VERSION_GUARD_OK`,
+- Live gate 2. 12. 2026 (čtení v 17:24, brána `updatedUtc=16:19:29Z`) po
+  instalaci: Source `17.199.0`, VerifiedRelease
+  `17.198.0`, Installed `17.198.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden
+  desktop instalátor. Brána běžela **bez** `-SkipRuntimeTest` a nesla dávku
+  158 (Defender attach + důvod odmítnutí obnovy v hostu).
+- **Oprava je živě ověřena na instalované `17.198.0`:**
+  `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
+  `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
+  `HidOk`, `Rpms`, `Auto65`), `FanAgent/adaptive-power-runtime.json` drží
+  `ClockMHz`/`Blocker` ⇒ kontrakt trvalých JSON (dávka 157) přežil i tento build.
+- Instalátor `17.198.0` má SHA256
+  `E75E2E95009DB4EB7C6F092BFF9EA5B9B66AE415CE2B73B82C4377E6EFA6777F`
+  (**46 887 894 B** = 44,72 MiB, stejné bajtové množství jako `17.197.0`;
+  štítek „MB“ v `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB` znamená MiB),
+  `--silent-install` přes
+  běžnou UAC, `INSTALL_EXIT=0`. Markery: `RELEASE_OK total=206,36s`,
+  `RELEASE_PERF_HISTORY_OK version=17.198.0 totalMs=206 355 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 49,61s version=17.198.0
+  sha256=78441CEF…DCFA`, `RUNTIME_HOST_VERSION_GUARD_OK`,
   `RELEASE_FRESH_BINARY_GUARD_OK`, `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
   `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true`,
-  `RELEASE_FULL_SMOKE_OK`; v bráně CoreTests 24/24 a QualityTests 43/43,
-  zvlášť změřeno **92/92** power-plan regresí ⇒ celkem **116/116** a **43/43**.
-  Read-back: EXE `17.197.0.0` (274 944 B), host `17.197.0.0`
-  (1 953 280 B, `9AE9ECD6…CAEE` shodný s bránou), HKLM `DisplayVersion
-  17.197.0`, `Spanky.NativeCore.dll` **1 296 896 B** /
-  `DB6755A7D3D363CE…` **beze změny** (měněná je jen binárka hosta),
-  celkem **811 souborů / 149 372 545 B**.
-- **Oprava je živě ověřena na instalované `17.197.0`:** `fan-agent-health.json`
-  nese `Version 17.197.0` a `EffectiveClockMHz=228,0`,
-  `adaptive-power-runtime.json` `ClockMHz=251,0`,
-  `SearchIndexerWorkingSetMiB=41,51`, `SearchProtocolHostWorkingSetMiB=20,49`,
-  `SearchFilterHostWorkingSetMiB=12,2`, `ai-smart-model.json`
-  `AvgClockMHz=2735,0`, `ai-system-smoothness.json` `FreeRamGiB=2,35` a
-  `ai-system-runtime-health.json` už neobsahuje
-  `LastError = expected value at line 1 column 1259`.
+  `RUNTIME_READY_OK 640ms`, `RELEASE_FULL_SMOKE_OK`; v bráně CoreTests 24/24 a QualityTests 43/43,
+  zvlášť změřeno **92/92** power-plan regresí (178 ms) ⇒ celkem **116/116** a **43/43**.
+  Read-back: EXE `17.198.0.0` (274 944 B), host `17.198.0.0`
+  (1 953 280 B, `78441CEF…DCFA` shodný s bránou ⇒ Rust oprava je
+  nainstalovaná), HKLM `DisplayVersion
+  17.198.0`, `Spanky.NativeCore.dll` **1 296 896 B** /
+  `DB6755A7D3D363CE…` **beze změny** (měněná je jen binárka hosta).
 - **UI a RAM zůstávají podle měření na `17.196.0`** (nativní DLL se nezměnila):
   elevovaný `tools/NavigationMemoryBench/multi-section-benchmark.ps1` (12 cyklů × 20
   sekcí, `pauseMs=105`) dal `actions=240 completed=240 uiaLost=0 stale=0
@@ -401,7 +399,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.198.0 — rozpracované změny
+### 17.199.0 — rozpracované změny
 
 - **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
   `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
@@ -418,6 +416,27 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   7↔7, 48↔48 ⇒ žádná strana nepoškozuje klíč druhé.
   Sonda na reálném deníku: `rows=150 mib_values=150 file_keys=50 out_keys=50`,
   Rust testy 5/5, živé čtení deníků po instalaci v `## Živý stav`.
+- **Dávka 158 (dvě opravy z produkčních deníků):** (a)
+  `AttachDefenderStaticShell` přidával `CachedSectionHero` a `CachedSectionSurface`
+  přímo do `ContentStack.Children`, takže při návratu na sekci Defender
+  `UIElementCollection.Add` hodil `COMException 0x800F1000` a celá stránka
+  zůstala prázdná – v `navigation.log` 93 záznamů od 13. 11. do
+  2. 12. (40 v `crash-fingerprints.json`). Oprava vede oba prvky přes
+  `AttachCachedElement`, tedy přes stejné uvolnění vlastníků jako
+  `MainWindow.Defender.cs:70-72`. Cílené A/B (elevovaný
+  `multi-section-benchmark.ps1`, `Defender,Přehled`, 4 cykly, 8/8 akcí,
+  `uiaLostActions=0`): nainstalovaná `17.197.0` **+3× `defender failed`**,
+  opravený build **+0×**. (b) `shutdown()` v
+  `native/Spanky.RuntimeHost/src/ai_system.rs` zahazoval důvod – při
+  `journal_error`/`abi_error`/`write_faulted` vrátil jen obecnou větu
+  „shutdown nemůže bezpečně obnovit vlastněné prostředky“, kterou deník
+  opakoval 14× i dnes. Zpráva nyní nese konkrétní příčinu; řetězec nikde
+  mimo Rust není porovnáván. Stejná třída chyb u `AttachCachedElement`
+  (58×) a `AddElementToSubHost` (14×) je uzavřená – obě ustaly 1. 12.
+  davkami 134–136 a od té doby mají 0 výskytů. **Vydáno a nainstalováno
+  jako `17.198.0`**; na instalované appce tentýž benchmark opakovaně
+  `before=49 after=49` (žádný nový `defender failed`) při
+  `actions=10 actionsCompleted=10 uiaLostActions=0`.
 - **Uzavřeno (bylo otevřené):** dva `SpankyhoOptimizer.RuntimeHost.exe`
   po zavření appky jsou záměrní headless agenti plánovače úloh, ne únik.
   Job object se záměrně nepřidává – zabil by je a kolidoval by s jejich

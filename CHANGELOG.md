@@ -1,6 +1,78 @@
 # Changelog
 
+## 17.199.0
+
+- **Vydáno a nainstalováno: `17.198.0`** (dávka 158). Brána
+  `RELEASE_OK total=206,36s`,
+  `RELEASE_PERF_HISTORY_OK version=17.198.0 totalMs=206 355 records=12`,
+  `NATIVE_CACHE_HIT` (NativeCore `Spanky.NativeCore.dll` beze změny,
+  1 296 896 B), `RUNTIME_HOST_BUILD_OK 49,61s size=1907,5KB
+  version=17.198.0 sha256=78441CEFBD987E5CF7A8485B824A06C3E0873E2920EACCE4CAAE2F2D1443DCFA`,
+  `RUNTIME_HOST_VERSION_GUARD_OK`, `RELEASE_FRESH_BINARY_GUARD_OK version=17.198.0`,
+  `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true testOnly=true`,
+  `RUNTIME_READY_OK 640ms`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_END_TO_END elapsed=249,35s`. V bráně CoreTests **24/24** a
+  QualityTests **43/43**; zbývajících **92/92** power-plan regresí změřeno
+  zvlášť (178 ms) ⇒ celkem **116/116** a **43/43**.
+- **Instalace:** `COMPACT_INSTALLER_SHA256
+  E75E2E95009DB4EB7C6F092BFF9EA5B9B66AE415CE2B73B82C4377E6EFA6777F`,
+  soubor **46 887 894 B** (44,72 MiB; štítek „MB“ v
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB` znamená MiB),
+  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`. Read-back:
+  `SpankyhoOptimizer.exe` `17.198.0.0` / `17.198.0+9bb397b` (274 944 B),
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.198.0.0` (1 953 280 B,
+  SHA256 `78441CEF…DCFA` ≡ hash z brány ⇒ Rust oprava je skutečně
+  nainstalovaná), HKLM `DisplayVersion=17.198.0`.
+- **Živé ověření opravy Defenderu na instalované `17.198.0`:** elevovaný
+  `multi-section-benchmark.ps1 -SectionsCsv Defender,Přehled -Cycles 5
+  -PauseMs 105` dal `actions=10 actionsCompleted=10 uiaLostActions=0
+  lostSections={}` a **`defender failed` před 49 / po 49**, tedy nula nových
+  odmítnutí. Stejný harness na `17.197.0` přidal **+3** (4 → 4 návštěvy).
+- **Důvod odmítnutí obnovy se zatím neobjevil:** poslední
+  „shutdown nemůže bezpečně obnovit vlastněné prostředky“ je z 15:09,
+  tedy z `17.197.0` před instalací. Po `17.198.0` žádné odmítnutí nenastalo;
+  až nastane, deník už ponese konkrétní příčinu místo obecné věty.
+
 ## 17.198.0
+
+- **Dávka 158a – sekce Defender se při návratu vůbec nevykreslila
+  (`src/SpankyhoOptimizer/MainWindow.Defender.cs`):**
+  `AttachDefenderStaticShell` volal `ContentStack.Children.Add` přímo na dva
+  cachované prvky (`_defenderStaticHero`, `_defenderStaticStatus`). WinUI
+  stále počítá předchozího vlastníka (dočasný `StackPanel` z předchozí
+  návštěvy), takže `UIElementCollection.Add` hodil
+  `COMException 0x800F1000` („Nebyly nalezeny žádné nainstalované součásti“)
+  a výjimka ukončila `BuildDefenderPageAsync` – uživatel viděl prázdnou
+  sekci. V `navigation.log` je 93 takových stacků od 2026-11-13 do
+  2026-12-02 15:49, v `crash-fingerprints.json` `navigation/defender` 40×.
+  Odklizená cesta ve stejném souboru (`Defender.cs:70-72`) už přes
+  `TryAddToPanel` šla; cached větev ji obcházela.
+- **Oprava:** oba prvky procházejí `AttachCachedElement`, tedy
+  uvolněním známých vlastníků a `catch` kolem `Add` (stejný vzorek jako
+  dávky 134–136). Měřeno cíleně, elevovaným
+  `tools/NavigationMemoryBench/multi-section-benchmark.ps1`
+  (`-SectionsCsv Defender,Přehled -Cycles 4 -PauseMs 105`):
+  nainstalovaná `17.197.0` **+3× `defender failed`** (46 → 49),
+  opravený build **+0×** (49 → 49), oba běhy `actions=8 actionsCompleted=8
+  uiaLostActions=0 lostSections={}`.
+- **Dávka 158b – shutdown hlásil výsledek bez důvodu
+  (`native/Spanky.RuntimeHost/src/ai_system.rs`):** při
+  `journal_error`, `abi_error` nebo `write_faulted` vrátil
+  `shutdown()` jen obecnou větu „shutdown nemůže bezpečně obnovit vlastněné
+  prostředky“ a konkrétní příčinu zahodil, přestože ji v tu chvíli znal a
+  v `tick()` ukladá do `LastError`. Deník tak 14× i 2. 12. psal
+  nevyjasnitelné odmítnutí obnovy. Zpráva nyní nese příčinu
+  (`deník: …` / `ABI: …` / `trvalý ownership zápis selhal`); text nikde
+  mimo Rust neslouží jako klíč.
+- **Zavřeno měřením, ne opraveno:** `AttachCachedElement` (58×) a
+  `AddElementToSubHost` (14×) házely stejnou výjimku jen 1. 12. do 18:09,
+  resp. 19:32 – od davků 134–136 mají 0 výskytů.
+  `EARLY_WORKER_FAILED` s `FormatException` (invalid Base-64,
+  `WorkerPayloads.cs:50`) 4× dnes 11:41–11:47 přišel z ručního
+  `--worker-arg`, ne z aplikace: oba odesílaté
+  (`CatalogService.cs:210`, `DebloatService.cs:43`) kódují
+  `WorkerPayloads.Encode`.
 
 - **Dávka 157 – kontrakt trvalých JSON souborů mezi C# a Rustem
   (`native/Spanky.RuntimeHost/src/{ai_system_types,adaptive_power_types,ai_smart,fan_health,hardware_bridge,smoothness}.rs`):**
