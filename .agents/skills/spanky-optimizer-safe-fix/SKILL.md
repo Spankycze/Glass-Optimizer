@@ -21,3 +21,12 @@ Project scope: V:\ChatGPT Projects\Spankyho Optimizer. Use for correcting or ref
 - Compile and smoke-test the actual Windows EXE/installer with existing tools; verify at least startup, key UI paths and core toggle state updates. Never silently disable security or bypass antivirus.
 - Do not delete unknown dependency files or other projects. Keep only necessary current release artifacts after verifying they build.
 - Continue through concrete implementation steps, not just an audit. Summarize tested fixes, actual performance gains if measured, build location and unresolved issues, without fabricated benchmarks.
+
+<!-- SKILLOPT-SLEEP:LEARNED START -->
+## Learned preferences & procedures
+
+_This block is maintained by SkillOpt-Sleep. Edits here are proposed offline, validated against your past tasks, and adopted only after you approve them. Hand-edits outside this block are never touched._
+
+- For any FFI / P-Invoke boundary change, state the ABI fact that makes the fix correct (declared native type and width versus the default marshalling of the managed type, e.g. 1-byte u8 versus 4-byte Win32 BOOL) and adjust both sides of the boundary consistently; never recommend a type change on only one side.
+- Reply in the user's language (Czech by default) and keep each answer self-contained: root cause, final code shape and verification step in one response; never end with a fragment that forces the user to ask a follow-up to get the working form.
+<!-- SKILLOPT-SLEEP:LEARNED END -->
