@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.185.0
+
+- **`17.184.0` vydáno plnou striktní bránou bez `-SkipRuntimeTest`.**
+  `RELEASE_OK total=97,48s`, `RELEASE_END_TO_END elapsed=121,74s`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=True`,
+  `COMPACT_INSTALLER_OK version=17.184.0 sizeMB=47.91`,
+  `SETUP_SHA256 82FF6ACF12E05DF2DB97A8FBE6EE8BB7A7F8DF81AB742D46A97A8AE52BA73E20`.
+  Tím je dluh z `## 17.184.0` splacen: blok `verifiedRelease` je ve checkpointu
+  a živý stav hlásí `VERIFIED_CHECKPOINT_DESKTOP_HASH`,
+  `VerifiedReleaseVersion 17.184.0`.
+- **Oprava brány: kořen fixture pro release bundle se teď staví pod TEMP, který
+  dětský instalátor skutečně dědí.** Brána padala třikrát na
+  `Current installer release bundle failed: 32`, i když tentýž artefakt
+  mimo ni vrátil exit 0. Příčina: `dev-perf-env.ps1:37-38` (dot-source
+  v `build-release.ps1:45`) přesune `TEMP`/`TMP` na
+  `%LOCALAPPDATA%\SpankyDevCache\SpankyhoOptimizer\Temp` a elevované dítě
+  tuto hodnotu dědí, kdežto fixture se dosud zakládala pod uživatelskou
+  buňkou `%LOCALAPPDATA%\Temp`, což guard v `installer/InstallerMain.cs:43-103`
+  odmítne. Diagnóza `INSTALLER_TEST_ROOT` to prokázala
+  (`procTemp=getPathTemp=…SpankyDevCache…`, `rootCreated=False`).
+  Bezpečnostní vlastnost zůstává: kořen je stále čerstvá izolovaná složka pod
+  akceptovaným TEMP, `32` pouze přepíná kandidáta, jakýkoli jiný nenulový
+  kód bránu zastaví a po vyčerpání kandidátů likewise.
+- **Ověřeno po instalaci** (`--silent-install`, exit 0): EXE,
+  `SpankyhoOptimizer.RuntimeHost.exe` i `SpankyhoOptimizer.Core.dll`
+  `17.184.0.0`, HKLM `DisplayVersion 17.184.0`,
+  `Spanky.NativeCore.dll` `8870B1BF927D2E2827DADD3AA43773989743D279E7309262F20733254F9EEE1D`
+  / 1 316 864 B beze změny (dávka 142 je čistě managed).
+  Cílená sada `tools/CoreTests` změřena zvlášť: **116/116**, 0 chybných,
+  316 ms.
+
 ## 17.184.0
 
 - **Korekce důkazu u `17.183.0`: brána běžela s `-SkipRuntimeTest`, vydání tedy

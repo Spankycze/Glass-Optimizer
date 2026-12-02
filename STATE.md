@@ -4,24 +4,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.184.0`, VerifiedRelease
-  `null`, Installed `17.183.0.0`,
-  `ReleaseEvidenceStatus=SHA256_NOT_VERIFIED`. Důvod je vlastní: brána
-  `17.183.0` běžela s `-SkipRuntimeTest`, a ta se při tomto přepínači
-  důkaz `verifiedRelease` záměrně nezapisuje. (Důkaz pro `17.182.0` existoval,
-  ale nový checkpoint ho překryl; zůstává v záznamovém commitu `a56b905`.)
-  Vydání nese dávku 142 (rozpočet odpojených XAML stromů + odstraněný mrtvý
-  index vlastníka).
-- Instalátor `17.183.0` má SHA256
-  `FB026C96DEC4442023FFF9CCD1D1BA7397B1147BAF9941D0BCD471584575FB51`
-  (47,90 MB, `RELEASE_OK total=8,63 s` – druhý, už elevovaný běh; první padl
-  jen na `New-Item C:\ProgramData\SpankyhoOptimizer\release-bridge`,
-  `RAW_EXIT=1`, a oba sestavily tentýž payload). Markery:
-  `RELEASE_PERF_HISTORY_OK version=17.183.0 totalMs=8 634 records=12`,
-  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.183.0`, `NATIVE_CACHE_HIT`,
-  v bráně CoreTests 24/24 (170 ms) a QualityTests 43/43 (4 s), po bráně
-  **116/116** (258 ms). Read-back: EXE, `SpankyhoOptimizer.RuntimeHost.exe`
-  i `SpankyhoOptimizer.Core.dll` `17.183.0.0`, HKLM `DisplayVersion 17.183.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.185.0`, VerifiedRelease
+  `17.184.0`, Installed `17.184.0.0`,
+  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána `17.184.0`
+  běžela **bez** `-SkipRuntimeTest`, tedy plně certifikovaně; dluh z `17.183.0`
+  (které `verifiedRelease` mít nemohlo) je tím splacen. Vydání nese dávku 142
+  (rozpočet odpojených XAML stromů + odstraněný mrtvý index vlastníka) a
+  opravu brány popsanou v `## WORK_PROGRESS`.
+- Instalátor `17.184.0` má SHA256
+  `82FF6ACF12E05DF2DB97A8FBE6EE8BB7A7F8DF81AB742D46A97A8AE52BA73E20`
+  (47,91 MB). Markery: `RELEASE_OK total=97,48 s`,
+  `RELEASE_END_TO_END elapsed=121,74 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.184.0 totalMs=97 482 records=12`,
+  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.184.0`, `NATIVE_CACHE_HIT`,
+  v bráně CoreTests 24/24 a QualityTests 43/43, po bráně **116/116** (316 ms).
+  Read-back: EXE, `SpankyhoOptimizer.RuntimeHost.exe` i
+  `SpankyhoOptimizer.Core.dll` `17.184.0.0`, HKLM `DisplayVersion 17.184.0`,
   `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…EEE1D` beze změny proti
   zdroji – dávka mění jen C#, ABI zůstává `0x000D8200`.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
@@ -58,7 +56,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
-- Po bumpu `SpankyVersion` (nyní `17.184.0`) hlídá
+- Po bumpu `SpankyVersion` (nyní `17.185.0`) hlídá
   `QualityTests.Bundled_changelog_latest_heading_matches_release_version`, aby
   nejnovější nadpis `CHANGELOG.md` odpovídal `### ` v `## WORK_PROGRESS`.
   Mezistav mezi vydáními se dokládá až ke skutečné změně, ne naslepo.
@@ -339,14 +337,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.184.0 — rozpracované změny
+### 17.185.0 — rozpracované změny
 
-- **Dávka 142 vydána jako 17.183.0 zkrácenou bránou, nyní se dovádí plný důkaz.**
-  Brána `17.183.0` běžela s `-SkipRuntimeTest`, takže `verifiedRelease`
-  blok záměrně nevznikl (`build-release.ps1:1503`) a živý stav hlásí
-  `ReleaseEvidenceStatus=SHA256_NOT_VERIFIED`, `VerifiedReleaseVersion=null`.
-  Instalováno a read-back sedí (`17.183.0.0`, HKLM `17.183.0`), ale za
-  ověřené vydání se nepočítá. Přepínač se tedy u `17.184.0` nepoužije.
+- **`17.184.0` vydáno a nainstalováno plnou bránou; dluh za `17.183.0` je
+  uzavřen.** `17.183.0` mělo běžet jen jako mezistav: s `-SkipRuntimeTest`
+  záměrně nevznikl blok `verifiedRelease` (`build-release.ps1:1503`) a živý stav
+  hlásil `SHA256_NOT_VERIFIED`. Běh bez přepínače dal `RELEASE_OK total=97,48 s`,
+  `elapsed=121,74 s`, SHA `82FF6ACF…73E20` a read-back `17.184.0.0` / HKLM
+  `17.184.0`; od té doby je `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+- **Oprava brány (commit `af0f509`):** fixture release bundle se zakládala pod
+  uživatelskou buňkou `%LOCALAPPDATA%\Temp`, kdežto elevované dítě dědí TEMP
+  přesunutý `dev-perf-env.ps1:37-38` na
+  `%LOCALAPPDATA%\SpankyDevCache\SpankyhoOptimizer\Temp` ⇒ guard v
+  `installer/InstallerMain.cs:43-103` vrátil `32` a brána padala. Teď se
+  procházejí kandidáti (`GetTempPath`, `$env:TEMP`, uživatelská TEMP),
+  `32` přepíná kandidáta, jiný nenulový kód i vyčerpání kandidátů bránu
+  zastaví. Ověřeno: `INSTALLER_TEST_ROOT attempt=1/2` prošel.
 - **Dávka 142 (2. 12. 2026, Source 17.183.0):** rozpočet odpojených XAML
   stromů přeprahnut z 256 MiB na 512 MiB, protože uvolnění cache paměť nevrátí
   (135 s nečinnosti = −1,78 MiB) a thrash stál překreslování. Měřeno týmž strojem za sebou:
