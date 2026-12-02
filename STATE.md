@@ -4,24 +4,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.186.0`, VerifiedRelease
-  `17.185.0`, Installed `17.185.0.0`,
+- Live gate 2. 12. 2026 po instalaci: Source `17.187.0`, VerifiedRelease
+  `17.186.0`, Installed `17.186.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 143
-  (stránková cache Ventilátorů) plus opravy brány z `## WORK_PROGRESS`.
-- Instalátor `17.185.0` má SHA256
-  `3386CB5963E1C8A0D4658F058447A8B01733C459496BB49E66494254938E454C`
-  (47,92 MB, ověřeno proti `SETUP_SHA256` ve dvou kopiích). Markery:
-  `RELEASE_OK total=177,24 s`,
-  `RELEASE_PERF_HISTORY_OK version=17.185.0 totalMs=177 244 records=12`,
-  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.185.0`, `NATIVE_CACHE_HIT`,
-  `RUNTIME_HOST_PUBLISH_OK cached=False`, `INSTALLER_TEST_ROOT attempt=1/2`,
-  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`, v bráně CoreTests 24/24 a
-  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE, `SpankyhoOptimizer.RuntimeHost.exe` i
-  `SpankyhoOptimizer.Core.dll` `17.185.0.0`, HKLM `DisplayVersion 17.185.0`,
-  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…EEE1D` beze změny proti
-  zdroji – dávka mění jen C#, ABI zůstává `0x000D8200`.
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 144
+  (working set pozadí klesá z ~312 MiB na unity MiB).
+- Instalátor `17.186.0` má SHA256
+  `2DFDE91430395F6CB02747496D2F7615598CE9D31305BF66625FE86F6BD62B31`
+  (47,92 MB, ověřeno proti `SETUP_SHA256` na Desktopu i v `artifacts/`).
+  Markery: `RELEASE_OK total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`,
+  `RELEASE_PERF_HISTORY_OK version=17.186.0 totalMs=86 388 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=True`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
+  QualityTests 43/43, před bránou změřeno zvlášť **116/116** (265 ms) a
+  **43/43** (3 s). Read-back: EXE, `SpankyhoOptimizer.Core.dll` i
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.186.0.0`, HKLM
+  `DisplayVersion 17.186.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF…EEE1D` byte-identická se zdrojem – dávka mění jen C#.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -56,7 +56,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
-- Po bumpu `SpankyVersion` (nyní `17.185.0`) hlídá
+- Po bumpu `SpankyVersion` (nyní `17.187.0`) hlídá
   `QualityTests.Bundled_changelog_latest_heading_matches_release_version`, aby
   nejnovější nadpis `CHANGELOG.md` odpovídal `### ` v `## WORK_PROGRESS`.
   Mezistav mezi vydáními se dokládá až ke skutečné změně, ne naslepo.
@@ -337,28 +337,46 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.186.0 — rozpracované změny
+### 17.187.0 — rozpracované změny
 
-- **Dávka 144 (2. 12. 2026): working set se vrací operačnímu systému, když je
-  okno pozadu.** `MemoryPressureService.TryTrimBackgroundWorkingSet` volá
-  `K32EmptyWorkingSet` a je napojený za stávající `RunIdleCacheTrimOnce`;
-  dveře jsou pozice okna dle OS, podlaha 256 MiB a pětiminutový odstup.
-  Zdůvodnění a past s makrem `EmptyWorkingSet` jsou v bloku `## 17.186.0`
-  v `CHANGELOG.md`. Měřeno: kontrola `17.185.0` držela 309,54–310,66 MiB,
-  nový build držel 311,75–313,89 MiB a v 90. sekundě padl na 17,38 MiB;
-  o 40 s později byl na 28,67 MiB a privátní paměť se změnila jen
-  o 0,54 MiB. První tři kliky po obnovení stály 6/20/1 ms jako u
-  kontroly (7/21/1 ms). Ověřeno CoreTests **116/116**, QualityTests **43/43**,
-  `FULL_SMOKE_OK` s `NAVIGATION_FAILURE_GUARD count=0` a
-  `IDLE_CACHE_TRIM_SMOKE_OK`; žádné ABI, `Spanky.NativeCore.dll` beze změny.
-  První běh brány spadl na `NATIVE_DLL_GUARD missing System32 restriction`:
-  čtyři nová `DllImport` musela dostat
-  `DefaultDllImportSearchPaths(System32)`. Po doplnění hlásí guard
-  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=203 files=31` a oba cílené systémy
-  jsou znovu **116/116** (265 ms) a **43/43** (3 s).
-  Uživatel výslovně zvolil tento zásah navzdory řádku
-  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md`, který tím
-  zastaral a čeká na jeho schválenou opravu.
+- **Studený start uzavřen měřením, bez změny kódu:** median `Ready` je
+  **227 ms** z 305 marků. `MainWindow.Create` = 103 ms a `CtorEnter →
+  Window.Activated` = 130 ms drží dvě třetiny rozpočtu; `OnLaunched.Enter`
+  (46 ms) je rámec mezi `LaunchCore.Start` a `MainWindow.Create`, `getMs`
+  (18 ms) první `GetWindow` Win32 interop, `InitializeComponent` (10 ms)
+  první XAML, `CrashHooksReady` 8 ms (5 z toho jeden `WinRTObject` RCW v
+  `RegisterApplicationModel`), `ConfigureWindow` 2–3 ms. Vlastní kód v
+  kritické cestě nemá smyslnou rezervu.
+- **UI vlákno: inventura z produkčních logů nenašla blokující práci.**
+  `CONFIGURE_WINDOW cfgMs=2 maxMs=0`, `DEFENDER_STATUS … tamperMs=0` (WMI se
+  otevírá elevate-on-demand mimo UI), `PAGE_SCROLL_FIT` má jen 22 marků za
+  osm dní a detekce LianLi HID je `spanky_find_hid_controller_path_utf8` už
+  native, volaná pouze při otevření Dávky.
+- **Otevřené:** Debloater až úplně nakonec dle zadání (chce živé odebrání
+  aplikací, tedy zásah do systému, proto vyžádané schválení). Řádek
+  „No RAM cleanup/optimization in this Optimizer" v `AGENTS.md` je po davce
+  144 zastaraly a ceká na schvalenou opravu. Adresare `.agents/skills`
+  zustava v neulozenem stavu zamerne.
+
+- **`17.186.0` vydáno plnou bránou a nainstalováno (dávka 144):**
+  `RELEASE_OK total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`, SHA
+  `2DFDE914…6B31`, `NATIVE_CACHE_HIT`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_FULL_SMOKE_OK`,
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; po bráně **116/116** a
+  **43/43**. První běh brány spadl na `NATIVE_DLL_GUARD missing System32
+  restriction` – čtyři nová `DllImport` musela dostat
+  `DefaultDllImportSearchPaths(System32)`, pak hlásí
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=203 files=31`. Read-back EXE/Core/
+  RuntimeHost `17.186.0.0`, HKLM `17.186.0`, DLL `8870B1BF…EEE1D` beze změny.
+  `TryTrimBackgroundWorkingSet` volá `K32EmptyWorkingSet` za stávající
+  `RunIdleCacheTrimOnce` (dveře: pozice okna dle OS, podlaha 256 MiB,
+  pětiminutový odstup). Měřeno: kontrola `17.185.0` držela 309,54–310,66 MiB,
+  nový build držel 311,75–313,89 MiB a v 90. sekundě padl na 17,38 MiB
+  (`beforeMiB=312,2 afterMiB=0,2 freedMiB=312,0`); o 40 s později byl na
+  28,67 MiB a privátní paměť se změnila jen o 0,54 MiB. První tři kliky po
+  obnovení stály 6/20/1 ms jako u kontroly (7/21/1 ms), CPU za 130 s idle
+  312,5 ms. Zdůvodnění a past s makrem `EmptyWorkingSet` jsou v bloku
+  `## 17.186.0` v `CHANGELOG.md`.
 
 - **`17.185.0` vydáno plnou bránou a nainstalováno** (record commit tohoto
   odstavce): `RELEASE_OK total=177,24 s`, SHA

@@ -1,5 +1,36 @@
 # Changelog
 
+## 17.187.0
+
+- **Záznam předání:** `17.186.0` prošel striktní bránou (`RELEASE_OK
+  total=86,39 s`, `RELEASE_END_TO_END elapsed=131,13 s`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=47,92MB`,
+  `SETUP_SHA256 2DFDE91430395F6CB02747496D2F7615598CE9D31305BF66625FE86F6BD62B31`,
+  `RELEASE_PERF_HISTORY_OK version=17.186.0 totalMs=86 388 records=12`) a byl
+  elevovaně nainstalován (`Compact --silent-install`, exit `0`). Read-back:
+  `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` i
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.186.0.0`, HKLM `DisplayVersion`
+  `17.186.0`, `InstallLocation` `C:\Program Files\Spankyho Optimizer` a
+  `Spanky.NativeCore.dll` `1 316 864 B` /
+  `8870B1BF927D2E2827DADD3AA43773989743D279E7309262F20733254F9EEE1D` –
+  byte-identický se zdrojem, dávka 144 mění pouze C# a ABI zůstává
+  `0x000D8200`. V bráně proběhly CoreTests 24/24 a QualityTests
+  `verified=43/43`, před bránou celých **116/116** (265 ms) a **43/43** (3 s);
+  dále `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_RUNTIME_READY_ISOLATION_OK`,
+  `RELEASE_FULL_SMOKE_OK`, `NATIVE_CACHE_HIT`,
+  `RUNTIME_HOST_PUBLISH_OK cached=True` a
+  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`. První pokus o bránu padl na
+  `NATIVE_DLL_GUARD missing System32 restriction` – čtyři nová `DllImport`
+  musela dostat `DefaultDllImportSearchPaths(System32)`, po doplnění hlásí
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=203 files=31`. Druhý pokus navíc
+  zadrhla fáze `RELEASE_SCOPED_ROLLBACK_GATE`: dočasná adresářová zámka v
+  `TEMP` zvedla chybu `Access to the path '…\primary' is denied` a instalátor
+  `requireAdministrator` na to odpověděl modalním dialogem, který bránu
+  nechal viset. Táž fáze spuštěná samostatně, dvakrát za sebou a se stejným
+  `TEMP`, vrátila exit `0` ⇒ šlo o průběžný stav relace, ne o vadu kódu;
+  brána pak prošla na první dobrou. Práce `032d2aa`, `e3fff34` a `6992cce`.
+
 ## 17.186.0
 
 - **Dávka 144: proces vrací working set operačnímu systému, když je pozadu.**
