@@ -17,6 +17,45 @@
   1 296 896 B beze změny. V bráně CoreTests **116/116** a QualityTests
   **43/43**; live gate `VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
   instalátor.
+- **Dávka 165 – zpráva o pádu konečně říká, co spadlo.** Volání
+  `CrashDumpService.TryWrite` stojí ve třech `catch` blocích (`App.cs:108`
+  WinUI, `App.cs:116` AppDomain, `App.cs:146` Launch), ale výjimku nikdy
+  nedostává. Report proto popisuje stroj (pracovní sada, handly, seznam
+  sestavení a modulů) a jeho důvod v něm chybí; sekce `Stack:` obsahuje
+  `Environment.StackTrace` uvnitř samotného diagnostického kódu, tedy
+  volací řetězec reportéru. Důkaz na tomto stroji: 78 souborů v
+  `crash-reports` mělo příčinu nedohledatelnou, bylo nutné ji vypátrat z
+  `startup.log` podle časových razítek (`Missing --worker-out` 30×,
+  „Worker IPC output path must be a direct, unique JSON file" 26×,
+  „Balík už Windows nedrží lokálně" 2×). Přidán overload
+  `TryWrite(string source, Exception? fault)`, který do reportu zapíše
+  sekci `Fault:` s plným `ToString()` (typ, zpráva, zásobník, vnitřní
+  výjimky); původní jednoparametrická `TryWrite(string)` zůstává jako
+  delegace, aby se veřejná signatura měněná nebyla. Volající předávají
+  svou výjimku.
+- **Dávka 165 – retenční okno reportů.** Adresář reportů žádné retenční
+  okno neměl, takže každé očekávané odmítnutí workeru trvale zanechalo
+  soubor ~11 KB. Nový zápis smaže starší záznamy a ponechá nejnovější
+  `ReportRetention = 20`; řadí se klesajícím jménem, které začíná
+  `yyyyMMdd-HHmmss`, tedy nejnovější první – stejný vzor jako
+  `SelfHealingJsonService` (tam `Skip(3)`). Na tomto stroji klesl počet
+  souborů z **78 na 19** (uvolněno ~1,03 MB) a po dalším běhu jich zůstává
+  19.
+- **Dávka 165 – důkaz, že kontrola něco zjistí.** `--crash-dump-smoke`
+  už jen netvrdí, že report existuje a má alespoň 4096 B (to plní padding,
+  který brána požaduje). Nyní zapíše i report s umělou výjimkou a z
+  přečtených bajtů ověří, že obsahuje její text; jinak končí na exitu 53.
+  Ověřeno mutací: dočasné předání `null` místo výjimky dalo
+  `MUTACE_EXIT=53`, po návratu `OPRAVA_EXIT=0`. Tentýž build potvrdil
+  `Počet chyb: 0` a CoreTests **116/116**, QualityTests **43/43**
+  (počet `outcome="Passed"` v TRX).
+- **Dávka 165 – zamítnuto s důvodem:** `Launch_*` reporty už pro
+  `--worker` nevznikají, `Program.RunWorker` si chybu sám zapíše jako
+  `EARLY_WORKER_FAILED` do logu a vrací 70; zbylé pocházejí ze sestavení
+  před přesunem dispatche do `Program.Main`. Zakládat proto další kanál
+  důvodů ke selhání workeru by bylo duplicitní. Živá cesta
+  `--worker service-set` bez `--worker-out` posloužila jen jako nezměňující
+  sonda (exit 70, zásah do služeb ani registrů žádný).
 
 ## 17.201.0
 

@@ -9,7 +9,13 @@ namespace SpankyhoOptimizer.Services;
 
 public static class CrashDumpService
 {
-    public static string? TryWrite(string source)
+    // Expected worker IPC refusals used to write a report on every launch
+    // failure, and nothing ever removed them; newest artifacts stay.
+    private const int ReportRetention = 20;
+
+    public static string? TryWrite(string source) => TryWrite(source, null);
+
+    public static string? TryWrite(string source, Exception? fault)
     {
         try
         {
@@ -40,6 +46,14 @@ public static class CrashDumpService
             sb.AppendLine($"Threads: {process.Threads.Count}");
             sb.AppendLine($"Handles: {handles}");
             sb.AppendLine($"GC total memory: {GC.GetTotalMemory(false)}");
+            // The reporter is called from a catch block, so without this the
+            // artifact describes the machine but never the failure itself.
+            if (fault is not null)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Fault:");
+                sb.AppendLine(fault.ToString());
+            }
             sb.AppendLine();
             sb.AppendLine("Stack:");
             sb.AppendLine(Environment.StackTrace);
@@ -79,6 +93,11 @@ public static class CrashDumpService
             }
 
             File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            foreach (string stale in Directory.GetFiles(dir, "SpankyhoOptimizer-*.txt")
+                         .Where(x => !string.Equals(x, path, StringComparison.OrdinalIgnoreCase))
+                         .OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase)
+                         .Skip(ReportRetention - 1))
+                try { File.Delete(stale); } catch { }
             LogService.Info("crash-report", "Crash diagnostic report saved: " + path);
             return path;
         }

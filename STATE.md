@@ -416,11 +416,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.202.0 — rozpracované změny
-- Žádná nerozpracovaná změna: dávka 164 (fail-closed deník dávek, restart živé
-  telemetrie) i doúklid mezer z dávky 162 vyšly ve vydání `17.201.0`; detail je v
-  `CHANGELOG.md`. Podklad pro další zásah do historie zůstává: reálný ledger má
-  24 dávek a `LogService.Root` je `static readonly`, takže selhání čtení nelze
-  nasimulovat bez zásahu do uživatelských dat.
+- **Dávka 165 (připravena, nevydána):** crash report nyní nese i výjimku, ze
+  které vznikl (`TryWrite(string, Exception?)`, tři `catch` volající), a
+  adresář `crash-reports` má retenci 20 nejnovějších souborů (na tomto
+  stroji 78 → 19). Říká to i `--crash-dump-smoke`, která při chybějícím
+  důvodu končí na exitu 53; mutací ověřeno, že to umí zjistit. Ověřeno
+  2. 12. 2026: `Počet chyb: 0`, CoreTests **116/116**, QualityTests
+  **43/43**, `--crash-dump-smoke` exit 0.
+- Žádná další nerozpracovaná změna: dávka 164 (fail-closed deník dávek,
+  restart živé telemetrie) i doúklid mezer z dávky 162 vyšly ve vydání
+  `17.201.0`; detail je v `CHANGELOG.md`. Podklad pro další zásah do historie
+  zůstává: reálný ledger má 24 dávek a `LogService.Root` je `static readonly`,
+  takže selhání čtení nelze nasimulovat bez zásahu do uživatelských dat.
 - **Studený start rozložený před zásahem (2. 12., instalovaná `17.200.0`,
   elevovaný externí probe):** od `Start-Process` po viditelné okno **557 ms**;
   odvozeně z deníku patří 185 ms bootstrapu CLR, než se spustí

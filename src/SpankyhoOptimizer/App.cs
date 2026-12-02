@@ -105,7 +105,7 @@ public sealed partial class App : Application
         {
             LogService.Error("startup", $"Unhandled WinUI stage={StartupDiagnostics.LastStage}", e.Exception);
             CrashFingerprintService.Record(e.Exception, "WinUI", StartupDiagnostics.LastStage);
-            CrashDumpService.TryWrite("WinUI-" + StartupDiagnostics.LastStage);
+            CrashDumpService.TryWrite("WinUI-" + StartupDiagnostics.LastStage, e.Exception);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -113,7 +113,7 @@ public sealed partial class App : Application
             var ex = e.ExceptionObject as Exception;
             LogService.Error("startup", $"Fatal AppDomain stage={StartupDiagnostics.LastStage}", ex);
             CrashFingerprintService.Record(ex, "AppDomain", StartupDiagnostics.LastStage);
-            CrashDumpService.TryWrite("AppDomain-" + StartupDiagnostics.LastStage);
+            CrashDumpService.TryWrite("AppDomain-" + StartupDiagnostics.LastStage, ex);
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
@@ -143,7 +143,7 @@ public sealed partial class App : Application
         catch (Exception ex)
         {
             LogService.Error("startup", $"Launch failed stage={StartupDiagnostics.LastStage} id={id}", ex);
-            CrashDumpService.TryWrite("Launch-" + id);
+            CrashDumpService.TryWrite("Launch-" + id, ex);
             Environment.Exit(70);
         }
     }

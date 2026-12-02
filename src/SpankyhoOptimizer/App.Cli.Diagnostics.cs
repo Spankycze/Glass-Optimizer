@@ -152,7 +152,21 @@ public sealed partial class App : Application
             }
             long bytes = new FileInfo(dump).Length;
             try { File.Delete(dump); } catch { }
-            LogService.Info($"CRASH_DUMP_SMOKE_OK bytes={bytes}");
+            // A report written from a catch block must carry the reason, not
+            // only machine state; the fault here is an in-process object.
+            string? faulted = CrashDumpService.TryWrite(
+                "smoke-fault", new InvalidOperationException("synthetic crash reason"));
+            bool faultRecorded = !string.IsNullOrWhiteSpace(faulted)
+                && File.Exists(faulted)
+                && File.ReadAllText(faulted).Contains("synthetic crash reason");
+            try { if (faulted != null) File.Delete(faulted); } catch { }
+            if (!faultRecorded)
+            {
+                LogService.Error("CRASH_DUMP_SMOKE_FAIL", "diagnostic report omitted the fault");
+                Environment.Exit(53);
+                return true;
+            }
+            LogService.Info($"CRASH_DUMP_SMOKE_OK bytes={bytes} faultRecorded=true");
             Environment.Exit(0);
             return true;
         }
