@@ -453,13 +453,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `UiPageCacheBudgetPolicy.PressureWorkingSetBytes` z 512 na 256 MiB, aby
   se evikce off-screen stromů skutečně spouštěly (zásah je vizuálně
   neutrální – mění jen okno znovupoužití mimo obrazovku). Stejný
-  elevated benčmark
-  40×20 sekcí nad `dotnet build -c Release --no-incremental`: sklon privátní
+  elevated benčmark 40×20 sekcí nad `dotnet build -c Release --no-incremental`: sklon privátní
   památky **3,245 → 3,388 MiB / cyklus** a špička WS **404,84 → 451,79 MiB**,
   tedy hůř. Uvolněný strom nevrátí závazek (90s idle trim uvolnil 1,78 MiB
   při 83 zemřelých handlech) a znovu se staví, takže extra churn zvedá
   vodováhu místo aby ji omezila. Konstanta je vrácena na 512 MiB, v kódu
   zůstal jen komentář s čísly ⇒ žádná brána, žádné testy, žádné ABI.
+  Obecné ponaučení: vodováhu závazku u WinUI řídí **míra churn**, ne počet
+  živých stromů, takže žádná politika retence (strop, TTL, aggressive LRU)
+  paměť nesníží – tato cesta je zavřená i pro příště.
+- **Inventura nekonečných kolekcí (2. 12., read-only, 323 deklarací ve
+  `src/SpankyhoOptimizer`):** žádná produkční kolekce neroste bez meze.
+  Největší naboletované položky jsou finitní pro daný stroj
+  (`AiSystemResourceManagerService._items` ~0,3–1 kB záznam za službu/úlohu/ovladač,
+  `PublisherCache` klíčený cestou EXE, `CommunityPreviewSourceCache` 89 náhledů
+  ~1,5 MB) a zbývající mají cap nebo TTL (`_tweakCache` 90 s,
+  `_cachedElementAttachHosts` 512, `_referenceNetworkHistory` 30,
+  `LogService.Queue` 4 096). Dekod bitmap je také bez nároku:
+  `AppLogo.png` má **256×256** ⇒ plný dekod 262 kB ve dvou oznamovacích
+  oknech, což je pod hladinou šumu.
 - **Dvě hypotézy zavřeny bez zásahu:** `THEME_RENDER_SMOKE_OK ms=8 593`
   není pomalé přepínání motivů – `App.Cli.Ui.cs:122` měří celou gate a
   uvnitř je záměrná osmivteřinová lhůta `Task.Delay(ThemesPageCacheTtl)`
