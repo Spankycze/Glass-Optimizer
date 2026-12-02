@@ -1,5 +1,33 @@
 # Changelog
 
+## 17.200.0
+
+- **Záznam předání (2. 12. 2026, 19:41):** `17.199.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=254,63s`,
+  `RELEASE_PERF_HISTORY_OK version=17.199.0 totalMs=254 633 records=12`,
+  `NATIVE_CACHE_HIT` (NativeCore DLL se pro čistě deleční úklid neměnila),
+  `RUNTIME_HOST_BUILD_OK 60,29s size=1907,5KB version=17.199.0
+  sha256=BC382AD9E5B8E6B5ADF72F593C73C9578969794427E3AA32A6E3B4F067227EF3`,
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.199.0`, `RELEASE_FRESH_BINARY_GUARD_OK`,
+  `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
+  `COMPACT_INSTALLER_SHA256 1494F5BF8A0BA048939F3D414877EC06CB4BCEF3CFE3900625BE4FC8E6AC8E9B`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,71MB selfContainedBuilt=false`
+  (marker udává MiB pod štítkem „MB"; skutečně `46 883 798 B`, tedy oproti
+  `17.198.0` **−4 096 B**),
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true testOnly=true`,
+  `RUNTIME_READY_OK 726ms`, `RELEASE_FULL_SMOKE_OK elapsed=14,89s`. V bráně
+  CoreTests 24/24 a QualityTests 43/43; zbývajících **92/92** power-plan
+  regresí změřeno zvlášť před bránou, tedy **116/116**.
+  Vydání nese dávku 159 (devět mrtvých typů Core, −384 řádků / 13 312 B).
+- **Instalace (stojící autorizace):** SHA instalátoru ověřena proti záznamu
+  brány i proti `LAST_RELEASE_CHECKPOINT.json`, `--silent-install` přes běžnou
+  UAC, exit 0. Read-back: `SpankyhoOptimizer.exe` `17.199.0.0` / 274 944 B,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.199.0.0` / 1 953 280 B s hashem
+  `BC382AD9…7EF3` **shodným s-hashem brány**, `SpankyhoOptimizer.Core.dll`
+  `17.199.0.0` / 4 931 072 B / `059557335FD4E558…CFEACBE3`,
+  `Spanky.NativeCore.dll` **1 296 896 B** / `DB6755A7D3D363CE…` beze změny,
+  HKLM `DisplayVersion 17.199.0`.
+
 ## 17.199.0
 
 - **Dávka 159 – vyčištěný mrtvý kód Core (`src/SpankyhoOptimizer/Services/`):**

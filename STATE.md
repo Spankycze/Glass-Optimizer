@@ -4,35 +4,34 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (čtení v 17:24, brána `updatedUtc=16:19:29Z`) po
-  instalaci: Source `17.199.0`, VerifiedRelease
-  `17.198.0`, Installed `17.198.0.0`,
+- Live gate 2. 12. 2026 (brána `updatedUtc=18:38:31Z`) po instalaci: Source
+  `17.200.0`, VerifiedRelease `17.199.0`, Installed `17.199.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden
   desktop instalátor. Brána běžela **bez** `-SkipRuntimeTest` a nesla dávku
-  158 (Defender attach + důvod odmítnutí obnovy v hostu).
-- **Oprava je živě ověřena na instalované `17.198.0`:**
+  159 (úklid devíti mrtvých typů Core).
+- **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
   `HidOk`, `Rpms`, `Auto65`), `FanAgent/adaptive-power-runtime.json` drží
   `ClockMHz`/`Blocker` ⇒ kontrakt trvalých JSON (dávka 157) přežil i tento build.
-- Instalátor `17.198.0` má SHA256
-  `E75E2E95009DB4EB7C6F092BFF9EA5B9B66AE415CE2B73B82C4377E6EFA6777F`
-  (**46 887 894 B** = 44,72 MiB, stejné bajtové množství jako `17.197.0`;
-  štítek „MB“ v `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB` znamená MiB),
-  `--silent-install` přes
-  běžnou UAC, `INSTALL_EXIT=0`. Markery: `RELEASE_OK total=206,36s`,
-  `RELEASE_PERF_HISTORY_OK version=17.198.0 totalMs=206 355 records=12`,
-  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 49,61s version=17.198.0
-  sha256=78441CEF…DCFA`, `RUNTIME_HOST_VERSION_GUARD_OK`,
+- Instalátor `17.199.0` má SHA256
+  `1494F5BF8A0BA048939F3D414877EC06CB4BCEF3CFE3900625BE4FC8E6AC8E9B`
+  (**46 883 798 B** = 44,71 MiB; štítek „MB“ v
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,71MB` znamená MiB), `--silent-install`
+  přes běžnou UAC, exit 0. Markery: `RELEASE_OK total=254,63s`,
+  `RELEASE_PERF_HISTORY_OK version=17.199.0 totalMs=254 633 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 60,29s version=17.199.0
+  sha256=BC382AD9…7EF3`, `RUNTIME_HOST_VERSION_GUARD_OK`,
   `RELEASE_FRESH_BINARY_GUARD_OK`, `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
-  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true`,
-  `RUNTIME_READY_OK 640ms`, `RELEASE_FULL_SMOKE_OK`; v bráně CoreTests 24/24 a QualityTests 43/43,
-  zvlášť změřeno **92/92** power-plan regresí (178 ms) ⇒ celkem **116/116** a **43/43**.
-  Read-back: EXE `17.198.0.0` (274 944 B), host `17.198.0.0`
-  (1 953 280 B, `78441CEF…DCFA` shodný s bránou ⇒ Rust oprava je
-  nainstalovaná), HKLM `DisplayVersion
-  17.198.0`, `Spanky.NativeCore.dll` **1 296 896 B** /
-  `DB6755A7D3D363CE…` **beze změny** (měněná je jen binárka hosta).
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true
+  testOnly=true`, `RUNTIME_READY_OK 726ms`, `RELEASE_FULL_SMOKE_OK`; v bráně
+  CoreTests 24/24 a QualityTests 43/43, zvlášť změřeno **92/92** power-plan
+  regresí ⇒ celkem **116/116** a **43/43**.
+  Read-back: EXE `17.199.0.0`, Core `17.199.0.0` (4 931 072 B,
+  `05955733…CBE3`), host `17.199.0.0` (1 953 280 B, `BC382AD9…7EF3` shodný s
+  bránou), HKLM `DisplayVersion 17.199.0`, `Spanky.NativeCore.dll`
+  **1 296 896 B** / `DB6755A7D3D363CE…` **beze změny** – úklid byl čistě
+  deleční, bez nového ABI.
 - **UI a RAM změřeno znovu na instalované `17.198.0`** (12 cyklů × 20 sekcí,
   `pauseMs=105`, elevovaný
   `tools/NavigationMemoryBench/multi-section-benchmark.ps1`, 2. 12. v 17:31):
@@ -405,8 +404,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.199.0 — rozpracované změny
+### 17.200.0 — rozpracované změny
 
+- **Dávka 159 vydána a nainstalována jako `17.199.0`** (record commit níže,
+  brána `RELEASE_OK total=254,63s`, instalátor `1494F5BF8A0B…8E9B`).
 - **Dávka 159 – úklid mrtvého kódu (2. 12.):** ze 817 deklarovaných typů má
   devět nulového uživatele; smazáno 7 souborů ze `Services/`
   (`AiFanBiasPolicy`, `AiSmartLearningPolicy`, `AiToolCacheService`,
