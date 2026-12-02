@@ -305,11 +305,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   WinUI vizuálů; dávka 147 ji zavřela měřením jako první dotek frameworku,
   launch + IPC workeru uzavřela dávka 146 a `winget` mezi nimi nepatří
   (jen health check bez procesu).
-- `17.187.0` je vydané i nainstalované (dávka 145); push, PR a merge nedělej
-  bez výslovného pokynu. Instalace ověřeného release je trvalý souhlas
+- `17.188.0` je vydané i nainstalované (dávka 146); push, PR a merge nedělej
+  bez výslovného pokynu – rekonciliaci `publish/17.2.0-production` uživatel
+  2. 12. výslovně zadal a je hotová. Instalace ověřeného release je trvalý souhlas
   uživatele z 25. 10. 2026. **Trojice preflightu sedí:** `SpankyVersion`,
   kotva `## WORK_PROGRESS` a nejnovější hlavička `CHANGELOG.md` mají
-  všechny `17.188.0`, takže další brána může běžet hned.
+  všechny `17.189.0`, takže další brána může běžet hned.
 - **Rekonciliace remote hotova (2. 12. 2026, 12:23):**
   `origin/publish/17.2.0-production` je po `git fetch` plně obsaženo v lokální
   historii – oba zbývající cizí commity (`5854c4b` Release 17.9.0, `1a9a319`
@@ -363,6 +364,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.189.0 — rozpracované změny
 
+- **Dávka 148 – rešerše GitHubu na CPU/RAM uzavřena měřením, bez změny kódu:**
+  klid instalované `17.188.0` změřen elevovanou sondou přes
+  `Process.TotalProcessorTime` ve třech 120s oknech (2× minimalizováno,
+  1× aktivní): **3,91 ms CPU/s (0,391 % jádra)** v pozadí, **4,69 ms/s**
+  vpředu, working set 246,2 → 204,1 MiB. První okno ukázalo 23,05 ms/s, což
+  byl rozběh aplikace, ne pozadí – srovnávat až po 90s prahu. `dotnet-trace
+  report <trace> topN` shodně v obou stavech: `WaitHandle.WaitOneNoCheck`
+  33 %, `PortableThreadPool+IOCompletionPoller.Poll` 22 %,
+  `LowLevelLifoSemaphore.Block` 22 % ⇒ proces čeká, nespinuje.
+  Zamítnuto, protože měření ukázalo nulový přínos: `SetProcessInformation`
+  `ProcessPowerThrottlingState` (třída 4, `EXECUTION_SPEED` 0x1,
+  `IGNORE_TIMER_RESOLUTION` 0x4; návody `netchx/netch`, `PoBruno/klip`,
+  `luolangaga/tubatools`, `daem0nc0re/PrivFu`) nemá co škrtit a
+  `NtQueryTimerResolution` vrací 1 ms i bez spuštěné aplikace (druhý proces),
+  tedy timer nám nepatří. `ProcessMemoryPriority` (`MEMORY_PRIORITY_NORMAL` 5)
+  zamítnuto kvůli dědičnosti na dětské procesy – `TurmoilZoom/Moonward`
+  `ProcessPriorityHelper` popisuje měřitelné zhoršení her z memory priority 2.
+  Dvojité `GC.Collect(2, …, compacting: true)` před trimem (`Tcpzox/Zox`)
+  nemá co zhustit: heap je 5,8 MiB z 204 MiB (dávka 147).
+  Issue `microsoft/microsoft-ui-xaml#12113` (WinUI volá blokující
+  `GC.Collect()` z UI vlákna podle nárůstu working setu, bez vypínače) je
+  nad námi – náš background trim vzorek snižuje, čímž ho mimoděk uklízí.
+  Issue `#12759` (kompozitor trvale alokuje ~65 MB po prvním frameu s ≥199
+  primitivy) se nás nedotkl: private zůstal 160,2 MiB napříč třemi cykly
+  minimalizace/obnovení a working set klesl.
 - **Dávka 147 – RAM a konstrukce UI uzavřeny měřením, bez změny kódu:**
   elevovaná sonda `dotnet-counters` nad instalovanou `17.188.0` (25 vzorků,
   čerstvý Přehled): working set **209–237 MiB**, private 150,6 MiB, 60 vláken,
