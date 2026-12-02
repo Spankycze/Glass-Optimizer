@@ -4,20 +4,26 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 po instalaci: Source `17.183.0`, VerifiedRelease
-  `17.182.0`, Installed `17.182.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Vydání nese dávku
-  141 (post-odebrací úklid Debloateru je vratný a napojený).
-- Ověřený desktop installer má SHA256
-  `71ACBDF9513485821BD1B79FC3EE87D394A0C4FE80F7C338CDD62F8136D857C8`
-  (47,90 MB, `RELEASE_OK total=165,13 s`). Read-back: EXE a
-  `SpankyhoOptimizer.RuntimeHost.exe` `17.182.0.0`, HKLM
-  `DisplayVersion 17.182.0`, `Spanky.NativeCore.dll` `1 316 864 B` /
-  `8870B1BF…EEE1D` beze změny proti zdroji – dávka mění jen C#, ABI zůstává
-  `0x000D8200`. Brána vyšla bez varování předepsaného výkonu:
-  `RELEASE_PERF_HISTORY_OK version=17.182.0 totalMs=165 133 records=12`;
-  v bráně CoreTests 24/24 (189 ms), QualityTests 43/43 (4 s), po bráně
-  **116/116** (336 ms).
+- Live gate 2. 12. 2026 po instalaci: Source `17.184.0`, VerifiedRelease
+  `null`, Installed `17.183.0.0`,
+  `ReleaseEvidenceStatus=SHA256_NOT_VERIFIED`. Důvod je vlastní: brána
+  `17.183.0` běžela s `-SkipRuntimeTest`, a ta se při tomto přepínači
+  důkaz `verifiedRelease` záměrně nezapisuje. (Důkaz pro `17.182.0` existoval,
+  ale nový checkpoint ho překryl; zůstává v záznamovém commitu `a56b905`.)
+  Vydání nese dávku 142 (rozpočet odpojených XAML stromů + odstraněný mrtvý
+  index vlastníka).
+- Instalátor `17.183.0` má SHA256
+  `FB026C96DEC4442023FFF9CCD1D1BA7397B1147BAF9941D0BCD471584575FB51`
+  (47,90 MB, `RELEASE_OK total=8,63 s` – druhý, už elevovaný běh; první padl
+  jen na `New-Item C:\ProgramData\SpankyhoOptimizer\release-bridge`,
+  `RAW_EXIT=1`, a oba sestavily tentýž payload). Markery:
+  `RELEASE_PERF_HISTORY_OK version=17.183.0 totalMs=8 634 records=12`,
+  `RELEASE_MANIFEST_ARTIFACT_HASHES_OK version=17.183.0`, `NATIVE_CACHE_HIT`,
+  v bráně CoreTests 24/24 (170 ms) a QualityTests 43/43 (4 s), po bráně
+  **116/116** (258 ms). Read-back: EXE, `SpankyhoOptimizer.RuntimeHost.exe`
+  i `SpankyhoOptimizer.Core.dll` `17.183.0.0`, HKLM `DisplayVersion 17.183.0`,
+  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…EEE1D` beze změny proti
+  zdroji – dávka mění jen C#, ABI zůstává `0x000D8200`.
 - **Předešlý závěr „appka je slepá pro UI Automation" byl MYLNÝ a je stažen.**
   Příčina je integritní úroveň: `SpankyhoOptimizer.csproj:14` váže
   `app.manifest`, jehož `trustInfo` hlásí `requireAdministrator`, a stroj má
@@ -52,7 +58,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   omylu.
 - Od 19:40 žádný záznam v Application logu (žádné `0xC000027B`, žádné
   `.NET Runtime`); appka po smokech končí s exit 0.
-- Po bumpu `SpankyVersion` (nyní `17.181.0`) hlídá
+- Po bumpu `SpankyVersion` (nyní `17.184.0`) hlídá
   `QualityTests.Bundled_changelog_latest_heading_matches_release_version`, aby
   nejnovější nadpis `CHANGELOG.md` odpovídal `### ` v `## WORK_PROGRESS`.
   Mezistav mezi vydáními se dokládá až ke skutečné změně, ne naslepo.
@@ -333,14 +339,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.183.0 — rozpracované změny
+### 17.184.0 — rozpracované změny
 
-- **Dávka 142 (2. 12. 2026, Source 17.183.0, bez vydání):** rozpočet odpojených XAML
+- **Dávka 142 vydána jako 17.183.0 zkrácenou bránou, nyní se dovádí plný důkaz.**
+  Brána `17.183.0` běžela s `-SkipRuntimeTest`, takže `verifiedRelease`
+  blok záměrně nevznikl (`build-release.ps1:1503`) a živý stav hlásí
+  `ReleaseEvidenceStatus=SHA256_NOT_VERIFIED`, `VerifiedReleaseVersion=null`.
+  Instalováno a read-back sedí (`17.183.0.0`, HKLM `17.183.0`), ale za
+  ověřené vydání se nepočítá. Přepínač se tedy u `17.184.0` nepoužije.
+- **Dávka 142 (2. 12. 2026, Source 17.183.0):** rozpočet odpojených XAML
   stromů přeprahnut z 256 MiB na 512 MiB, protože uvolnění cache paměť nevrátí
   (135 s nečinnosti = −1,78 MiB) a thrash stál překreslování. Měřeno týmž strojem za sebou:
   129,2 → 71,0 ms CPU na akci (1,82×), konečný WS 416,38 → 398,05 MiB. Zároveň odstraněn
   mrtvý index `_detachedNavigationOwners` (nikdy se neplnil) ve prospěch živého
   `_cachedElementAttachHosts`. CoreTests 116/116, QualityTests 43/43, žádné ABI.
+  Na nainstalované `17.183.0.0` pak **63,1 ms CPU na akci** (2,05× proti 129,2 ms),
+  `actions=600 lost=0 stale=0`, konečný WS `402,03 MiB`.
 - **Dávka 141 (2. 12. 2026, vydáno jako 17.182.0, `22dad1a`):** Debloater po ověřeném odebrání používá
   jen vratný krok, podle volby uživatele „Jen vratné".
   `GTweakDebloatPostCleanupService` je `internal`, jediná mutace je

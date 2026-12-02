@@ -1,5 +1,31 @@
 # Changelog
 
+## 17.184.0
+
+- **Korekce důkazu u `17.183.0`: brána běžela s `-SkipRuntimeTest`, vydání tedy
+  není plně ověřeno.** `build-release.ps1:1503` při tomto přepínači záměrně
+  předá prázdný `VerifiedSha256`, takže `update-build-checkpoint.ps1`
+  nezapíše blok `verifiedRelease` a `get-live-project-state.ps1` pak
+  oznámí `ReleaseEvidenceStatus=SHA256_NOT_VERIFIED` a
+  `VerifiedReleaseVersion=null`. Nejde o chybu skriptu: přepínač odpouští
+   čtení živého stavu i runtime smoky (`settingsPreservation`, `recovery`,
+  `crashDump`, `themeRender`, `startupRender` a další –
+  `build-release.ps1:1290-1292`), a artefakt bez nich se nesmí tvářit jako
+  certifikovaný. Instalace proběhla a read-back sedí (EXE,
+  `SpankyhoOptimizer.RuntimeHost.exe` i `SpankyhoOptimizer.Core.dll`
+  `17.183.0.0`, HKLM `DisplayVersion 17.183.0`, SHA256 instalátoru
+  `FB026C96DEC4442023FFF9CCD1D1BA7397B1147BAF9941D0BCD471584575FB51`,
+  47,90 MB, DLL `8870B1BF…EEE1D` / 1 316 864 B beze změny, `NATIVE_CACHE_HIT`),
+  **ale jako ověřené vydání se počítá až plný bránový běh bez
+  `-SkipRuntimeTest`**, který následuje pro `17.184.0`.
+- **Přínos dávky 142 změřen na nainstalované appce `17.183.0.0`** (stejný
+  harness, elevovaný runner, 30 cyklů × 20 sekcí, `PauseMs 105`):
+  `actions=600 lost=0 stale=0 settle=0 scroll=0`, **63,1 ms CPU na navigační
+  akci** proti 129,2 ms před změnou (**2,05× méně**), konečný working set
+  `402,03 MiB` proti `416,38 MiB`, růst `3,09 MiB` na cyklus proti `3,53`.
+  Podle sekcí: Power Plan 66,1 ms, Personalizace 53,1 ms, GPU / Display 51,6 ms
+  na návštěvu.
+
 ## 17.183.0
 
 - **Dávka 142 – navigace: rozpočet odpojených XAML stromů přestal platit CPU i RAM za nic.**
