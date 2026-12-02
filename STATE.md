@@ -4,34 +4,42 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 15:48 po instalaci: Source `17.197.0`, VerifiedRelease
-  `17.196.0`, Installed `17.196.0.0`,
+- Live gate 2. 12. 2026 16:24 po instalaci: Source `17.198.0`, VerifiedRelease
+  `17.197.0`, Installed `17.197.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně, a nesla dávku 156
-  (fat LTO v obou Rust cratech).
-- Instalátor `17.196.0` má SHA256
-  `1FEA5CDE6DD33C1C2115A48C2B215E673E69D15D18AEFCD67E0E0729CE84A119`
-  (46 883 798 B, −20 480 B proti `17.195.0`; trend `17.188.0` 47,93 MB ⇒
-  za devět dávek **−3,22 MB**), `--silent-install` přes běžnou UAC. Markery:
-  `RELEASE_OK total=190,27s`,
-  `RELEASE_PERF_HISTORY_OK version=17.196.0 totalMs=190 271 records=12`,
-  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
-  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`,
-  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
-  `RELEASE_FULL_SMOKE_OK`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`;
-  v bráně CoreTests 24/24 a QualityTests 43/43, před bránou zvlášť změřeno
-  **116/116** a **43/43**. Read-back: EXE i host `17.196.0.0`
-  (274 944 B / 1 951 744 B), HKLM `DisplayVersion 17.196.0`, **73 DLL**,
-  **0 souborů `.winmd`**, `Spanky.NativeCore.dll` **1 296 896 B** /
-  `DB6755A7D3D363CE…` (byla o 19 968 B menší než u `17.195.0`) a celkem
-  **149 365 427 B** (−34 544 B).
-- **UI a RAM po fat LTO změřeny na instalované `17.196.0`:** elevovaný
-  `tools/NavigationMemoryBench/multi-section-benchmark.ps1` (12 cyklů × 20
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně, a nesla dávku 157
+  (kontrakt trvalých JSON mezi C# a Rustem).
+- Instalátor `17.197.0` má SHA256
+  `13E78709CCB16D64FD79F79C1AD29D2E2B62AA2D71AD94B8E201084AB120B6C9`
+  (44,72 MB, `COMPACT_ONLY_PIPELINE_OK size=44,72MB`), `--silent-install` přes
+  běžnou UAC, `INSTALL_EXIT=0`. Markery: `RELEASE_OK total=171,14s`,
+  `RELEASE_PERF_HISTORY_OK version=17.197.0 totalMs=171 144 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_BUILD_OK 37,76s version=17.197.0
+  sha256=9AE9ECD6…CAEE`, `RUNTIME_HOST_VERSION_GUARD_OK`,
+  `RELEASE_FRESH_BINARY_GUARD_OK`, `RELEASE_COMPACT_BUNDLE_TAMPER_GATE_OK`,
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true`,
+  `RELEASE_FULL_SMOKE_OK`; v bráně CoreTests 24/24 a QualityTests 43/43,
+  zvlášť změřeno **92/92** power-plan regresí ⇒ celkem **116/116** a **43/43**.
+  Read-back: EXE `17.197.0.0` (274 944 B), host `17.197.0.0`
+  (1 953 280 B, `9AE9ECD6…CAEE` shodný s bránou), HKLM `DisplayVersion
+  17.197.0`, `Spanky.NativeCore.dll` **1 296 896 B** /
+  `DB6755A7D3D363CE…` **beze změny** (měněná je jen binárka hosta),
+  celkem **811 souborů / 149 372 545 B**.
+- **Oprava je živě ověřena na instalované `17.197.0`:** `fan-agent-health.json`
+  nese `Version 17.197.0` a `EffectiveClockMHz=228,0`,
+  `adaptive-power-runtime.json` `ClockMHz=251,0`,
+  `SearchIndexerWorkingSetMiB=41,51`, `SearchProtocolHostWorkingSetMiB=20,49`,
+  `SearchFilterHostWorkingSetMiB=12,2`, `ai-smart-model.json`
+  `AvgClockMHz=2735,0`, `ai-system-smoothness.json` `FreeRamGiB=2,35` a
+  `ai-system-runtime-health.json` už neobsahuje
+  `LastError = expected value at line 1 column 1259`.
+- **UI a RAM zůstávají podle měření na `17.196.0`** (nativní DLL se nezměnila):
+  elevovaný `tools/NavigationMemoryBench/multi-section-benchmark.ps1` (12 cyklů × 20
   sekcí, `pauseMs=105`) dal `actions=240 completed=240 uiaLost=0 stale=0
   settle=0`, WS 299,91 → 345,02 MiB, privátní 220,06 → 257,72 MiB,
   `processCpuMs=13468,8` při `wallMs=27040`. Klidový ocas po minimalizaci
   stáhl WS na **17,88 MiB** (`idleCpuMs=218,75` za 90 s) a první obnovení
-  sekce trvalo **7 ms** – žádné zhoršení oproti `17.195.0`.
+  sekce trvalo **7 ms**.
 - **Úklid staging kopií hosta (dávka 155) platí dál:** první start po
   instalaci vypsal `STAGE_CLEANUP runtimeHostStagesPruned=32
   runtimeHostStagesBytes=1458534088 runtimeHostStagesKept=0 elapsedMs=298`
@@ -391,20 +399,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.197.0 — rozpracované změny
+### 17.198.0 — rozpracované změny
 
 - **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
   `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
   (velikosti, 240/240 navigací, klidová WS) v `## Živý stav`.
-- **Dávka 157 (opraveno, čeká na bránu jako `17.197.0`):** Rust host neuměl
+- **Dávka 157 (vydáno a nainstalováno jako `17.197.0`):** Rust host neuměl
   přečíst `ai-system-runtime-items.json` ⇒ `journal_error` ⇒ `shutdown()`
   odmítl `restore_all_owned`; navíc osm `…MiB` polí a `LatestMeasured…MiB`
   ve health se četly jako nic, takže první zápis hosta by smazal veškerou
   RAM důkazu. Audit pak došel až k 19 klíčům v šesti souborech
   (`15 structů / 247 klíčů`, zbylo 0): `ClockMHz`, šest `…WorkingSetMiB`,
   `AvgClockMHz`, `EffectiveClockMHz` (fan health i bridge), `FreeRamGiB`.
+  Přítomnost polí ověřena i obráceně: 25↔25 (`FanAgentHealth`), 13↔13
+  (`HardwareTelemetryBridgeSnapshot` a `AiSystemSmoothnessHealth`), 8↔8,
+  7↔7, 48↔48 ⇒ žádná strana nepoškozuje klíč druhé.
   Sonda na reálném deníku: `rows=150 mib_values=150 file_keys=50 out_keys=50`,
-  Rust testy 5/5. Detaily a důvody jsou v `CHANGELOG.md`.
+  Rust testy 5/5, živé čtení deníků po instalaci v `## Živý stav`.
 - **Uzavřeno (bylo otevřené):** dva `SpankyhoOptimizer.RuntimeHost.exe`
   po zavření appky jsou záměrní headless agenti plánovače úloh, ne únik.
   Job object se záměrně nepřidává – zabil by je a kolidoval by s jejich

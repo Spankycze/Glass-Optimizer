@@ -1,6 +1,6 @@
 # Changelog
 
-## 17.197.0
+## 17.198.0
 
 - **Dávka 157 – kontrakt trvalých JSON souborů mezi C# a Rustem
   (`native/Spanky.RuntimeHost/src/{ai_system_types,adaptive_power_types,ai_smart,fan_health,hardware_bridge,smoothness}.rs`):**
@@ -59,6 +59,42 @@
   `IgnoreNew`, `--hardware-telemetry-bridge` BootTrigger pod SYSTEM),
   což je záměrný headless režim. Job object se nepřidává, zabíjel by
   právě tyto agenty a kolidoval by s `RestartOnJobFailure` 3×/min.
+
+- **Záznam předání (2. 12. 2026, 16:21):** `17.197.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=171,14s`,
+  `RELEASE_PERF_HISTORY_OK version=17.197.0 totalMs=171 144 records=12`,
+  `NATIVE_CACHE_HIT` (NativeCore DLL se pro tuto dávku neměnila),
+  `RUNTIME_HOST_BUILD_OK 37,76s size=1907,5KB version=17.197.0
+  sha256=9AE9ECD62C6D9DB0C58BDD1F897226A42DD74BF3AF133F7B749AC8D6FC48CAEE`,
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.197.0`, `RELEASE_FRESH_BINARY_GUARD_OK`,
+  `COMPACT_INSTALLER_SHA256 13E78709CCB16D64FD79F79C1AD29D2E2B62AA2D71AD94B8E201084AB120B6C9`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB`,
+  `COMPACT_BUNDLE_REJECT_PASS` ×2 + `COMPACT_BUNDLE_INTEGRITY_FIXTURE_SUITE_PASS valid=1 invalid=2`,
+  `INSTALLER_ISOLATION_JUNCTION_REJECTED_OK exit=32 targetUntouched=true testOnly=true`,
+  `RUNTIME_READY_OK 681ms`, `RELEASE_FULL_SMOKE_OK` (12,5 s). V bráně
+  CoreTests 24/24 a QualityTests 43/43; zbývajících **92/92** power-plan
+  regresí změřeno zvlášť (`--filter` na třech třídách), tedy **116/116**.
+  Vydání nese dávku 157 (kontrakt trvalých JSON).
+- **Instalace (stojící autorizace):** SHA instalátoru ověřena proti záznamu
+  brány i proti `LAST_RELEASE_CHECKPOINT.json`, `--silent-install` přes běžnou
+  UAC, `INSTALL_EXIT=0`. Read-back: `SpankyhoOptimizer.exe` `17.197.0.0` /
+  274 944 B, `SpankyhoOptimizer.RuntimeHost.exe` `17.197.0.0` / 1 953 280 B s
+  hashem `9AE9ECD6…CAEE` **shodným s-hashem brány** (teda v balíčku je
+  skutečně opravený host), `SpankyhoOptimizer.Core.dll` `17.197.0.0`,
+  `Spanky.NativeCore.dll` **1 296 896 B** / `DB6755A7D3D363CE…` beze změny,
+  HKLM `DisplayVersion 17.197.0`, 811 souborů / 149 372 545 B.
+- **Živý důkaz opravy na instalované `17.197.0`:** `fan-agent-health.json`
+  nese `Version 17.197.0` a `EffectiveClockMHz=228,0` (dříve `…Mhz=327`),
+  `adaptive-power-runtime.json` `ClockMHz=251,0`,
+  `SearchIndexerWorkingSetMiB=41,51`, `SearchProtocolHostWorkingSetMiB=20,49`,
+  `SearchFilterHostWorkingSetMiB=12,2` (dříve `…Mib`, tedy pro C# nečitelné),
+  `ai-smart-model.json` `AvgClockMHz=2735,0`, `ai-system-smoothness.json`
+  `FreeRamGiB=2,35` a `ai-system-runtime-health.json` už nehlásí
+  `expected value at line 1 column 1259`. Ověřeno i obráceně, že žádná strana
+  nepoškozuje klíč druhé: `FanAgentHealth` 25↔25,
+  `HardwareTelemetryBridgeSnapshot` 13↔13, `AiSystemSmoothnessHealth` 13↔13,
+  `AiSmartRuntimeModel` 8↔8, `AiSmartWorkloadBaseline` 7↔7,
+  `AdaptivePowerRuntimeStatus` 48↔48.
 
 - **Záznam předání (2. 12. 2026, 15:47):** `17.196.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=190,27s`,
