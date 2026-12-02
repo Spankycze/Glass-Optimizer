@@ -4,11 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 (brána `RELEASE_OK total=260,33s`) po instalaci: Source
-  `17.201.0`, VerifiedRelease `17.200.0`, Installed `17.200.0.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor. Brána běžela **bez** `-SkipRuntimeTest` a nesla dávku 159b
-  (životní rozsah odebrání v Debloateru).
+- Live gate 2. 12. 2026 (brána `RELEASE_OK total=260,91s`) po instalaci: Source
+  `17.202.0`, VerifiedRelease `17.201.0`, Installed `17.201.0.0` (EXE i
+  RuntimeHost), `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden
+  desktop instalátor
+  `7478FB7E19D9CE8396E4C212517100BFD36FF0DED4BB86D56230C480A8B04EEF`
+  (46 887 894 B), `NATIVE_CACHE_HIT` a `Spanky.NativeCore.dll`
+  `DB6755A7…17C06` / 1 296 896 B beze změny. Dávka 164 (fail-closed deník dávek
+  + restart živé telemetrie) je tedy nasazená.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -110,6 +113,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Hotovo
 
+- **17.201.0 vydán striktní bránou a nainstalován (dávka 164, 2. 12.):**
+  `RELEASE_OK total=260,91 s`, `RELEASE_PERF_HISTORY_OK version=17.201.0
+  totalMs=260 908 records=12`, `COMPACT_INSTALLER_SHA256
+  7478FB7E19D9CE8396E4C212517100BFD36FF0DED4BB86D56230C480A8B04EEF`
+  (46 887 894 B), `NATIVE_CACHE_HIT`, `RUNTIME_HOST_VERSION_GUARD_OK 17.201.0`,
+  `RELEASE_FRESH_BINARY_GUARD_OK version=17.201.0`; EXE i RuntimeHost
+  `17.201.0.0`, HKLM `17.201.0`, `Spanky.NativeCore.dll` beze změny.
 - **17.182.0 vydán striktní bránou a nainstalován (dávka 141):**
   `RELEASE_OK total=165,13 s`, `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
   `COMPACT_INSTALLER_SHA256 71ACBDF9513485821BD1B79FC3EE87D394A0C4FE80F7C338CDD62F8136D857C8`,
@@ -405,42 +415,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.201.0 — rozpracované změny
-- **Dávka 164 – historie dávek selhává zavřeno (2. 12.):** `ReadInternalAsync`
-  vracel prázdný seznam i tehdy, když `tweak-batches.json` existoval, ale byl
-  zamčený či poškozený (`catch { return new(); }`). `AddAsync` ho pak pokládal za
-  „bez historie" a celou existující historii — na tomhle stroji 24 reálných dávek
-  v `C:\ProgramData\SpankyhoOptimizer` — přepsal jedinou novou. To je přesně
-  třída tiché ztráty dat z dávky 157. Čtení teď vrací `(Items, Readable)`;
-  `AddAsync`, `RestoreAsync` i `RestoreItemAsync` při nečitelném souboru zápis
-  **odmítnou** a obnovu nezapojí, aby neztratily to, co se ještě zachovat dá.
-  Skutečně poškozené JSON se nechává karanténovat existujícím
-  `SelfHealingJsonService` (dochová `tweak-batches.corrupt-*.json`) a deník se pak
-  zase normálně zapisuje, aby jedno selhání nevypnulo evidenci natrvalo. Živý
-  ledger jsem nezasahoval: `LogService.Root` je `static readonly` a .NET 11
-  zakáže po inicializaci typu i přepis reflexí; důkazem je kompilace a
-  přečtený kontrolní tok, ne živý experiment na uživatelských datech.
-- **Obnova živé telemetrie po chybě (2. 12.):** tělo `RunLiveMetricsLoopAsync`
-  nemělo ochranný rámec kromě bloku teplot GPU, takže jediná přechodná výjimka
-  ze sensoru worker ukončila navždy — `_liveMetricsCts` zůstal nenull a
-  `StartLiveMetricsAfterFirstRenderAsync` se volá jen jednou (`MainWindow.cs:242`),
-  takže se smyčka už nikdy nedostartovala a ukazatele Přehledu zmrzly. Nyní
-  sampling běží uvnitř omezené restartovací smyčky s backoffem 5–25 s a stropem
-  5 po sobě jdoucích rychlých pádů; minutový běh se počítá jako obnovení.
-  Produkční deníky pád telemetrie nedokládají (9 záznamů, všech 9 `cancelled`),
-  jde tedy o preventivní zpevnění, ne o opravu pozorované poruchy.
-  Core i aplikace `dotnet build -c Release` exit 0 za 22,45 s, CoreTests
-  **116/116**, QualityTests **43/43** z TRX.
-- **Dávka 162 – doúklid mezer po odmazdě mrtvého kódu (2. 12., bez vydání):
-  patnáct skořápek prázdných řádků (až devět za sebou), které zůstaly po
-  davkách 72 a 159, sloučeno na jednu mezeru ve 14 souborech. Diff je čistě
-  deleční **0 / 47 řádků** (shodně i s `--ignore-cr-at-eol`), EOL a BOM
-  každého souboru zachovány. Cílená kontrola
-  `devtools/auto-watch-check.ps1` vrátila `pass=True check=Tests ms=23 582
-  files=14`; CoreTests **116/116** a QualityTests **43/43** z TRX, exit 0.
-  Release profil obou crates už má `lto = "fat"`, `codegen-units = 1`,
-  `strip = "symbols"` a `panic = "unwind"` kvůli `catch_unwind` ⇒ osa
-  ladění nativního buildu není otevřená.
+### 17.202.0 — rozpracované změny
+- Žádná nerozpracovaná změna: dávka 164 (fail-closed deník dávek, restart živé
+  telemetrie) i doúklid mezer z dávky 162 vyšly ve vydání `17.201.0`; detail je v
+  `CHANGELOG.md`. Podklad pro další zásah do historie zůstává: reálný ledger má
+  24 dávek a `LogService.Root` je `static readonly`, takže selhání čtení nelze
+  nasimulovat bez zásahu do uživatelských dat.
 - **Studený start rozložený před zásahem (2. 12., instalovaná `17.200.0`,
   elevovaný externí probe):** od `Start-Process` po viditelné okno **557 ms**;
   odvozeně z deníku patří 185 ms bootstrapu CLR, než se spustí

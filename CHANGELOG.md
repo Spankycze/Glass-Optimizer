@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.202.0
+
+- **Záznam předání (2. 12. 2026, 21:52):** `17.201.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=260,91s`,
+  `RELEASE_PERF_HISTORY_OK version=17.201.0 totalMs=260 908 records=12`,
+  `NATIVE_CACHE_HIT` (dávka 164 měnila pouze managed kód),
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.201.0`, `RELEASE_FRESH_BINARY_GUARD_OK
+  version=17.201.0`,
+  `COMPACT_INSTALLER_SHA256 7478FB7E19D9CE8396E4C212517100BFD36FF0DED4BB86D56230C480A8B04EEF`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,72MB selfContainedBuilt=false`
+  (46 887 894 B). Instalace oficiálním Compact `--silent-install` přes UAC:
+  HKLM `17.201.0`, `SpankyhoOptimizer.Core.dll` `17.201.0.0`, EXE i
+  RuntimeHost `17.201.0.0`, `Spanky.NativeCore.dll`
+  `DB6755A7D3D363CEA1212F12E7FDCD8C1EA1E8A8675E1FDBD1ADA5D2DBF17C06` /
+  1 296 896 B beze změny. V bráně CoreTests **116/116** a QualityTests
+  **43/43**; live gate `VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
+  instalátor.
+
 ## 17.201.0
 
 - **Dávka 164 – deník dávek už nepřebije vlastní historii.**
