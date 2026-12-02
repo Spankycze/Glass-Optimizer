@@ -21,6 +21,21 @@
   jen ručním během. Instalátor klesl z 45,95 na **45,37 MB**; od `17.188.0`
   (47,93 MB) jsou to tři dávky a **−2,56 MB** na disku. O RAM ani CPU se
   nic netvrdí – odebrané sestavení se v živé cestě nenahrávalo.
+- **Dávka 152 – WinRT metadata ven z balíčku (−2 363 320 B ve výstupu):**
+  WindowsAppSDK nakopíruje vedle exe i `.winmd`, ačkoliv aktivace běží přes
+  `app.manifest` a projekční sestavení. Zkusili jsme to cesty MSBuild
+  (`ReferenceCopyLocalPaths`, `ResolvedFileToPublish`) a žádné z nich
+  metadata nedrží – kopii dělají targets, které nevlastníme, proto výstup
+  čistí `build-release.ps1`-marker `RELEASE_WINMD_PAYLOAD_TRIM`.
+- **Důkaz A/B, ne dojem:** ze stejné Release sestavy dvakrát
+  `--release-ui-smoke` povýšeně – `EXIT=0 MS=25806 WINMD=25` proti
+  `EXIT=0 MS=25391 WINMD=0`, oběh `RELEASE_UI_SMOKE_BUNDLE_OK count=32`,
+  nula `[ERR]` v `release-ui-smoke.log`. Soubory se po měření vrátily
+  (`obnoveno_winmd=25`), pak teprve změnil release skript.
+- **Změřeno dříve na stejné sestavě:** metadata jsou 2 363 320 B z
+  103 184 088 B výstupu. Instalátor musí po bráně ukázat méně než 45,37 MB,
+  jinak tvrzení stahujeme. Jde o disk: metadata se v živé cestě nenačítala,
+  o RAM ani CPU nic netvrdíme.
 
 ## 17.191.0
 

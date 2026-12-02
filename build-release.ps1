@@ -832,6 +832,19 @@ if($appChanged){
   Set-Content $appState $appHash -NoNewline
 } else { Write-Host 'App unchanged -> cached publish' }
 
+# WindowsAppSDK copies the WinRT metadata next to the exe even though activation
+# resolves through app.manifest and the projection assemblies. Verified by
+# running the release UI smoke bundle twice from one Release output: exit 0 and
+# RELEASE_UI_SMOKE_BUNDLE_OK count=32 both with all 25 .winmd files present and
+# with none of them. Trimmed here rather than in the project file because the
+# items reach the output through targets we do not own.
+$publishedWinmd=@(Get-ChildItem $appCache -Filter *.winmd -File -ErrorAction SilentlyContinue)
+if($publishedWinmd.Count -gt 0){
+  $winmdBytes=($publishedWinmd | Measure-Object Length -Sum).Sum
+  $publishedWinmd | Remove-Item -Force
+  Write-Host ('RELEASE_WINMD_PAYLOAD_TRIM removed='+$publishedWinmd.Count+' bytes='+$winmdBytes)
+} else { Write-Host 'RELEASE_WINMD_PAYLOAD_TRIM removed=0' }
+
 # Rust RuntimeHost publishes independently of the GUI cache: a host-only source
 # change republishes the host without forcing a full GUI publish. The final
 # binary version guard below still covers the appCache copy in both paths.

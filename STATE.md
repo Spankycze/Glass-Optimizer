@@ -371,6 +371,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.192.0 — rozpracované změny
 
+- **Dávka 152 – WinRT metadata mimo balíček (−2 363 320 B ve výstupu):**
+  WindowsAppSDK kopíruje `.winmd` vedle exe, i když aktivace jde přes
+  `app.manifest` a projekční sestavení. Cesty přes `ReferenceCopyLocalPaths`
+  ani `ResolvedFileToPublish` v csproj nezabraly (itemy nemáme pod rukou),
+  proto výstup čistí `build-release.ps1` s markerem
+  `RELEASE_WINMD_PAYLOAD_TRIM`. Důkaz: dvakrát `--release-ui-smoke` ze stejné
+  Release sestavy – `EXIT=0 MS=25806 WINMD=25` a `EXIT=0 MS=25391 WINMD=0`,
+  oba `RELEASE_UI_SMOKE_BUNDLE_OK count=32`, nula `[ERR]`. Soubory se po
+  měření vrátily, brána teprve pak certifikuje finální balíček.
 - **Dávka 151 – `System.Drawing.Common` vymýcen (−1 893 576 B, 77 → 73 DLL),
   vydáno a nainstalováno jako `17.191.0`:**
   balíček měl v celém `src` jediné volání, a to v `--shortcut-overlay-smoke`
