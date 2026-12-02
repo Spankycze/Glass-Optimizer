@@ -564,3 +564,90 @@ T|SpankyhoOptimizer.Services.ScriptHealthFinding|base=System.Object|if=System.IE
 # wired into the removal path and no in-app record could undo them.
 M|SpankyhoOptimizer.Services.GTweakDebloatPostCleanupService|ApplyAsync|System.Threading.Tasks.Task|SpankyhoOptimizer.Services.InstalledAppInfo,System.Threading.CancellationToken|Public, Static, HideBySig
 T|SpankyhoOptimizer.Services.GTweakDebloatPostCleanupService|base=System.Object|if=
+C|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|.ctor|void|System.Int32,System.Int32,System.String,System.Int64|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.CursorSkin|.ctor|void|System.String,System.String,System.String,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.FanPlatformHealth|.ctor|void|System.Boolean,System.Boolean,System.Boolean,System.String|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.AiFanBiasPolicy|Compute|System.Int32|System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.String,System.Double,SpankyhoOptimizer.Services.AiWorkloadClass|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|IsPersistenceDue|System.Boolean|System.Boolean,System.DateTime,SpankyhoOptimizer.Services.AiWorkloadClass,System.DateTime|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiSmartLearningPolicy|IsSampleDue|System.Boolean|System.DateTime,SpankyhoOptimizer.Services.AiWorkloadClass,SpankyhoOptimizer.Services.AiWorkloadClass,System.DateTime|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiToolCacheService|GetOrCreate|System.String|System.String,System.TimeSpan,System.Func<System.String>|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.AiToolCacheService|Invalidate|System.Void|System.String|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSchedulerService|RunAsync|System.Threading.Tasks.Task|System.String,System.Func<System.Threading.CancellationToken,System.Threading.Tasks.Task>,System.Threading.CancellationToken|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSchedulerService|Snapshot|SpankyhoOptimizer.Services.BackgroundWorkSnapshot||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|<Clone>$|SpankyhoOptimizer.Services.BackgroundWorkSnapshot||Public, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Deconstruct|System.Void|out:System.Int32&,out:System.Int32&,out:System.String&,out:System.Int64&|Public, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Equals|System.Boolean|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|get_Active|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|get_Current|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|get_LastDurationMs|System.Int64||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|get_Pending|System.Int32||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|op_Equality|System.Boolean|SpankyhoOptimizer.Services.BackgroundWorkSnapshot,SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.BackgroundWorkSnapshot,SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|set_Active|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|set_Current|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|set_LastDurationMs|System.Void|System.Int64|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|set_Pending|System.Void|System.Int32|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|<Clone>$|SpankyhoOptimizer.Services.CursorSkin||Public, HideBySig
+M|SpankyhoOptimizer.Services.CursorSkin|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.CursorSkin|Equals|System.Boolean|SpankyhoOptimizer.Services.CursorSkin|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.CursorSkin|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorSkin|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorSkin|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.CursorSkin|get_AccentHex|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|get_Family|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|get_Id|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|get_Name|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|get_Subtitle|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|op_Equality|System.Boolean|SpankyhoOptimizer.Services.CursorSkin,SpankyhoOptimizer.Services.CursorSkin|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.CursorSkin,SpankyhoOptimizer.Services.CursorSkin|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|set_AccentHex|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|set_Family|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|set_Id|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|set_Name|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.CursorSkin|set_Subtitle|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealthService|Read|SpankyhoOptimizer.Services.FanPlatformHealth||Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|<Clone>$|SpankyhoOptimizer.Services.FanPlatformHealth||Public, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|Deconstruct|System.Void|out:System.Boolean&,out:System.Boolean&,out:System.Boolean&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|Equals|System.Boolean|SpankyhoOptimizer.Services.FanPlatformHealth|Public, Final, Virtual, HideBySig, VtableLayoutMask
+M|SpankyhoOptimizer.Services.FanPlatformHealth|Equals|System.Boolean|System.Object|Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|GetHashCode|System.Int32||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|ToString|System.String||Public, Virtual, HideBySig
+M|SpankyhoOptimizer.Services.FanPlatformHealth|get_LConnectDetails|System.String||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|get_LConnectRunning|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|get_PawnIoInstalled|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|get_PawnIoRunning|System.Boolean||Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|op_Equality|System.Boolean|SpankyhoOptimizer.Services.FanPlatformHealth,SpankyhoOptimizer.Services.FanPlatformHealth|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|op_Inequality|System.Boolean|SpankyhoOptimizer.Services.FanPlatformHealth,SpankyhoOptimizer.Services.FanPlatformHealth|Public, Static, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|set_LConnectDetails|System.Void|System.String|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|set_LConnectRunning|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|set_PawnIoInstalled|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.FanPlatformHealth|set_PawnIoRunning|System.Void|System.Boolean|Public, HideBySig, SpecialName
+M|SpankyhoOptimizer.Services.RealtimeReconnectPolicy|GetDelayMs|System.Int32|System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.RealtimeReconnectPolicy|ShouldRetry|System.Boolean|System.Int32|Public, Static, HideBySig
+M|SpankyhoOptimizer.Services.RuntimeHostStartupPolicy|ShouldRunInSession|System.Boolean|System.Int32,System.Boolean,System.Boolean,System.Boolean|Public, Static, HideBySig
+P|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Active|System.Int32|
+P|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Current|System.String|
+P|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|LastDurationMs|System.Int64|
+P|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|Pending|System.Int32|
+P|SpankyhoOptimizer.Services.CursorSkin|AccentHex|System.String|
+P|SpankyhoOptimizer.Services.CursorSkin|Family|System.String|
+P|SpankyhoOptimizer.Services.CursorSkin|Id|System.String|
+P|SpankyhoOptimizer.Services.CursorSkin|Name|System.String|
+P|SpankyhoOptimizer.Services.CursorSkin|Subtitle|System.String|
+P|SpankyhoOptimizer.Services.FanPlatformHealth|LConnectDetails|System.String|
+P|SpankyhoOptimizer.Services.FanPlatformHealth|LConnectRunning|System.Boolean|
+P|SpankyhoOptimizer.Services.FanPlatformHealth|PawnIoInstalled|System.Boolean|
+P|SpankyhoOptimizer.Services.FanPlatformHealth|PawnIoRunning|System.Boolean|
+T|SpankyhoOptimizer.Services.AiFanBiasPolicy|base=System.Object|if=
+T|SpankyhoOptimizer.Services.AiSmartLearningPolicy|base=System.Object|if=
+T|SpankyhoOptimizer.Services.AiToolCacheService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.BackgroundWorkSchedulerService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.BackgroundWorkSnapshot|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.BackgroundWorkSnapshot>
+T|SpankyhoOptimizer.Services.CursorSkin|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.CursorSkin>
+T|SpankyhoOptimizer.Services.FanPlatformHealthService|base=System.Object|if=
+T|SpankyhoOptimizer.Services.FanPlatformHealth|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.FanPlatformHealth>
+T|SpankyhoOptimizer.Services.RealtimeReconnectPolicy|base=System.Object|if=
+T|SpankyhoOptimizer.Services.RuntimeHostStartupPolicy|base=System.Object|if=

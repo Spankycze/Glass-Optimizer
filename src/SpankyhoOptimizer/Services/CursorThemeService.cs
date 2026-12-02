@@ -8,8 +8,6 @@ using Microsoft.Win32;
 
 namespace SpankyhoOptimizer.Services;
 
-public sealed record CursorSkin(string Id, string Name, string Subtitle, string AccentHex, string Family);
-
 public static class CursorThemeService
 {
     private const string CursorKeyPath = @"Control Panel\Cursors";

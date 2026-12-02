@@ -407,6 +407,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.199.0 — rozpracované změny
 
+- **Dávka 159 – úklid mrtvého kódu (2. 12.):** ze 817 deklarovaných typů má
+  devět nulového uživatele; smazáno 7 souborů ze `Services/`
+  (`AiFanBiasPolicy`, `AiSmartLearningPolicy`, `AiToolCacheService`,
+  `BackgroundWorkSchedulerService`, `FanPlatformHealthService`,
+  `RealtimeReconnectPolicy`, `RuntimeHostStartupPolicy`) + `CursorSkin`,
+  spolu s čtyřmi legacy testy mimo allowlist ⇒ **−384 řádků / 13 312 B**.
+  Ledger `quality-reviewed-api-retirements.txt` +89 řádků přesně z baseline,
+  `API_COMPAT_OK unreviewed=0`, Core **116/116**, Quality **43/43**.
+  Nedělat znovu totéž: `cargo shear` čistý, `IDE0005` 0/194 souborů,
+  `LauncherGamingModeService` drží kontrakt s `launcher_names.rs` a
+  `Microsoft.Web.WebView2` je záměrný pin.
 - **Deníkový audit 2. 12. (74 souborů, jen čtení) nechal nulu živých chyb po
   instalaci `17.198.0`; pět nejčastějších „živých" `[ERR]` je uzavřeno:**
   `Overview data failed` (2 169×, dnes 180×) má vždy `IOException:

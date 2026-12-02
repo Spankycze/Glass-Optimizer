@@ -21,7 +21,6 @@
     <SpankyInstallerPayloadPath Condition="'$(SpankyInstallerPayloadPath)' == ''">payload.tar.zst</SpankyInstallerPayloadPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="ModernInstaller.cs" />
     <Page Remove="ModernInstaller.xaml" />
     <EmbeddedResource Include="ModernInstaller.xaml" LogicalName="installer-ui.xaml" />
     <EmbeddedResource Include="$(SpankyInstallerPayloadPath)" LogicalName="payload.tar.zst" />

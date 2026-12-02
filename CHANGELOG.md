@@ -2,6 +2,29 @@
 
 ## 17.199.0
 
+- **Dávka 159 – vyčištěný mrtvý kód Core (`src/SpankyhoOptimizer/Services/`):**
+  sken 817 deklarovaných typů nad `git ls-files` (žádný výskyt názvu mimo
+  vlastní deklaraci, ani ve vlastním souboru) dal devět typů s nulovým uživatelem.
+  Odebráno 7 souborů a 2 vnořené deklarace: `AiFanBiasPolicy` (stejný
+  výpočet biasu drží Rust), `AiSmartLearningPolicy`, `AiToolCacheService`,
+  `BackgroundWorkSchedulerService` + `BackgroundWorkSnapshot`,
+  `FanPlatformHealthService` + `FanPlatformHealth`, `RealtimeReconnectPolicy`,
+  `RuntimeHostStartupPolicy` (živou náhradu drží
+  `RuntimeHostNativeSessionPolicy.cs:33`) a `CursorSkin` (vlastní `Skins`
+  bylo staženo dřív). Celkem **−384 řádků / 13 312 B**, z toho čtyři
+  stopnuté legacy testy `tools/CoreTests/*Tests.cs`, které nejsou v
+  devítisouborovém allowlistu `CoreTests.csproj`, tedy se nikdy nekompilovaly.
+- **Dvě věci záměrně zůstávají, protože mrtvé nejsou:**
+  `LauncherGamingModeService` (název je kontrakt s
+  `native/Spanky.NativeCore/src/launcher_names.rs`) a
+  `Microsoft.Web.WebView2` v app csproj (pinuje verzi, kterou jinak
+  `Microsoft.WindowsAppSDK.WinUI@2.3.6` stáhne jako 1.0.3719.77).
+  `cargo shear` je na obou crates čistý a `IDE0005` nenašel jedinou
+  zbytečnou `using` directive (0 ze 194 souborů).
+- **Důkazy:** `API_COMPAT_OK unreviewed=0 reviewedRetirements=610 added=134
+  entries=6083` (ledger `quality-reviewed-api-retirements.txt` +89 řádků
+  přesně z baseline), CoreTests **116/116**, QualityTests **43/43**,
+  `Počet chyb: 0`.
 - **Vydáno a nainstalováno: `17.198.0`** (dávka 158). Brána
   `RELEASE_OK total=206,36s`,
   `RELEASE_PERF_HISTORY_OK version=17.198.0 totalMs=206 355 records=12`,
