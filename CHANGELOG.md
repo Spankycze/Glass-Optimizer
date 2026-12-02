@@ -1,7 +1,55 @@
 # Changelog
 
+## 17.197.0
+
+- **Záznam předání (2. 12. 2026, 15:47):** `17.196.0` prošlo plnou striktní
+  bránou – `RELEASE_OK total=190,27s`,
+  `RELEASE_PERF_HISTORY_OK version=17.196.0 totalMs=190 271 records=12`,
+  `NATIVE_CACHE_HIT` (do vydání šla commitnutá fat-LTO DLL),
+  `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
+  `RELEASE_FULL_SMOKE_OK`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`.
+  Vydání nese dávku 156 (fat LTO).
+- **Instalace (stojící autorizace):** SHA
+  `1FEA5CDE6DD33C1C2115A48C2B215E673E69D15D18AEFCD67E0E0729CE84A119`
+  ověřeno proti záznamu brány, `--silent-install` přes běžnou UAC.
+  Read-back: `SpankyhoOptimizer.exe` `17.196.0.0` / 274 944 B,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.196.0.0` / 1 951 744 B,
+  `Spanky.NativeCore.dll` **1 296 896 B** / `DB6755A7D3D363CE…`,
+  HKLM `DisplayVersion 17.196.0`, 811 souborů / **149 365 427 B**
+  (−34 544 B proti `17.195.0`), 73 DLL, 0 `.winmd`. Kompaktní instalátor
+  46 883 798 B proti 46 904 278 B, tedy **−20 480 B**.
+- **Živý důkaz na instalované `17.196.0`**
+  (`tools/NavigationMemoryBench/multi-section-benchmark.ps1`, elevovaně,
+  12 cyklů × 20 sekcí, `pauseMs=105`): `actions=240 completed=240
+  uiaLost=0 lostSections= stale=0 settle=0`, pracovní sada 299,91 → 345,02 MiB,
+  privátní 220,06 → 257,72 MiB, `processCpuMs=13468,8` proti `wallMs=27040`.
+  Klidový ocas po minimalizaci: WS klesla na **17,88 MiB**
+  (`idleCpuMs=218,75` za 90 s), první obnovení sekce `wallMs=7`.
+  Fat LTO tedy nic neztratila – UI chování i útlum pracovní sady sedí.
+
 ## 17.196.0
 
+- **Dávka 156 – fat LTO v obou Rust cratech (`native/Spanky.NativeCore/Cargo.toml`,
+  `native/Spanky.RuntimeHost/Cargo.toml`):** oba profily měly `lto = "thin"`.
+  Přepnutím na `fat` přes `CARGO_PROFILE_RELEASE_LTO` (bez zásahu do repozitáře)
+  jsem změřil velikost i výkon: `spanky_native_core.dll`
+  1 316 864 → **1 296 896 B** (−19 968 B, −1,52 %) a host binárka
+  1 978 368 → **1 948 672 B** (−29 696 B, −1,50 %).
+- **CPU a alokace zůstaly stejné:** čtyři střídavá měření
+  `devtools/probe-activity-process-ranking-native.ps1 -Rounds 4000 -Repeats 5`
+  dala `capture30DirectMedianMs` 1,702 / 1,695 ms pro thin proti 1,722 / 1,692 ms
+  pro fat a `capture30OldRankMedianMs` 17,776 / 18,166 proti 17,764 / 17,735 ms;
+  alokační počty jsou identické (`directAllocB=2976040`, `oldRankAllocB=8864040`).
+- **Bez ztráty ABI:** `dumpbin /exports` ukazuje se starou DLL **shodných
+  487 exportů**; paritní sondy běží nad novou DLL bez jediného rozdílu –
+  `AI_SCHEDULER_EVIDENCE_NATIVE_OK comparisons=55513 diffs=0`,
+  `CANDIDATE_QUERY_ABI_OK cases=16 mismatches=0`,
+  `FAN_CURVE_NATIVE_OK curveCases=65536 curveDiffs=0 targetCases=6080 targetDiffs=0`,
+  `AI_WORKLOAD_FORECAST_NATIVE_OK addsCompared=330108 queriesCompared=330108 diffs=0`.
+  `panic = "unwind"` jsem ponechal – `abort` by z nativní paniky udělal smrt
+  procesu místo `-1` sentinelu, a `codegen-units = 1` už nastavené bylo.
 - **Záznam předání (2. 12. 2026, 15:31):** `17.195.0` prošlo plnou striktní
   bránou – `RELEASE_OK total=173,22s`, `RELEASE_END_TO_END elapsed=209,13s`,
   `RELEASE_PERF_HISTORY_OK version=17.195.0 totalMs=173 224 records=12`,

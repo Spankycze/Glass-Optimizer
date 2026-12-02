@@ -4,36 +4,39 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 2. 12. 2026 15:31 po instalaci: Source `17.196.0`, VerifiedRelease
-  `17.195.0`, Installed `17.195.0.0`,
+- Live gate 2. 12. 2026 15:48 po instalaci: Source `17.197.0`, VerifiedRelease
+  `17.196.0`, Installed `17.196.0.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`. Brána běžela
-  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně. Vydání nese dávku 155
-  (prořezání nedosažitelných staging kopií runtime hosta), předchozí
-  `17.194.0`/`17.193.0`/`17.192.0` nesou dávky 154, 153 a 152.
-- Instalátor `17.195.0` má SHA256
-  `86E014AA57FD5BB1851BA4C4F0E0B6EC64D6D3C44050A7BEDDCAAFF6EECE459F`
-  (44,73 MB, shodná velikost i s `17.194.0`/`17.193.0`; `17.191.0` 45,37,
-  `17.190.0` 45,95, `17.188.0` 47,93 MB ⇒ za osm dávek **−3,20 MB**;
-  `--silent-install` přes běžnou UAC, `INSTALL_EXIT=0`). Markery:
-  `RELEASE_OK total=173,22s`, `RELEASE_END_TO_END elapsed=209,13s`,
-  `RELEASE_PERF_HISTORY_OK version=17.195.0 totalMs=173 224 records=12`,
-  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`, `NATIVE_CACHE_HIT`,
-  `RUNTIME_HOST_PUBLISH_OK cached=False`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
-  `RELEASE_FULL_SMOKE_OK`, `RELEASE_SCOPED_ROLLBACK_GATE_OK`,
-  `INSTALLER_FIXTURE_CLEANUP removed=True files=0`; v bráně CoreTests 24/24 a
-  QualityTests 43/43, před bránou změřeno zvlášť **116/116** a **43/43**.
-  Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe` `17.195.0.0`, HKLM
-  `DisplayVersion 17.195.0`, **73 DLL**, **0 souborů `.winmd`**,
-  `Spanky.NativeCore.dll` `1 316 864 B` / `8870B1BF…` beze změny a
-  149 399 971 B celkem.
-- **Úklid staging kopií hosta potvrzen na živém stroji (dávka 155):** start
-  instalované `17.195.0` vypsal
-  `STAGE_CLEANUP runtimeHostStagesPruned=32 runtimeHostStagesBytes=1458534088
-  runtimeHostStagesKept=0 current=17.195.0 elapsedMs=298` a
-  `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost` je od té doby **prázdný**
-  (0 adresářů / 0 souborů) – uvolněno **1,36 GB** za 298 ms mimo první
-  kreslení. `runtimeHostStagesKept=0` odpovídá realitě: aktuální verze se
-  nestageuje, host se spouští z instalačního adresáře.
+  **bez** `-SkipRuntimeTest`, tedy plně certifikovaně, a nesla dávku 156
+  (fat LTO v obou Rust cratech).
+- Instalátor `17.196.0` má SHA256
+  `1FEA5CDE6DD33C1C2115A48C2B215E673E69D15D18AEFCD67E0E0729CE84A119`
+  (46 883 798 B, −20 480 B proti `17.195.0`; trend `17.188.0` 47,93 MB ⇒
+  za devět dávek **−3,22 MB**), `--silent-install` přes běžnou UAC. Markery:
+  `RELEASE_OK total=190,27s`,
+  `RELEASE_PERF_HISTORY_OK version=17.196.0 totalMs=190 271 records=12`,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_PUBLISH_OK cached=False`,
+  `RELEASE_WINMD_PAYLOAD_TRIM removed=25 bytes=2363320`,
+  `RELEASE_SCOPED_ROLLBACK_GATE_OK`, `RELEASE_UI_SMOKE_BUNDLE_OK`,
+  `RELEASE_FULL_SMOKE_OK`, `INSTALLER_FIXTURE_CLEANUP removed=True files=0`;
+  v bráně CoreTests 24/24 a QualityTests 43/43, před bránou zvlášť změřeno
+  **116/116** a **43/43**. Read-back: EXE i host `17.196.0.0`
+  (274 944 B / 1 951 744 B), HKLM `DisplayVersion 17.196.0`, **73 DLL**,
+  **0 souborů `.winmd`**, `Spanky.NativeCore.dll` **1 296 896 B** /
+  `DB6755A7D3D363CE…` (byla o 19 968 B menší než u `17.195.0`) a celkem
+  **149 365 427 B** (−34 544 B).
+- **UI a RAM po fat LTO změřeny na instalované `17.196.0`:** elevovaný
+  `tools/NavigationMemoryBench/multi-section-benchmark.ps1` (12 cyklů × 20
+  sekcí, `pauseMs=105`) dal `actions=240 completed=240 uiaLost=0 stale=0
+  settle=0`, WS 299,91 → 345,02 MiB, privátní 220,06 → 257,72 MiB,
+  `processCpuMs=13468,8` při `wallMs=27040`. Klidový ocas po minimalizaci
+  stáhl WS na **17,88 MiB** (`idleCpuMs=218,75` za 90 s) a první obnovení
+  sekce trvalo **7 ms** – žádné zhoršení oproti `17.195.0`.
+- **Úklid staging kopií hosta (dávka 155) platí dál:** první start po
+  instalaci vypsal `STAGE_CLEANUP runtimeHostStagesPruned=32
+  runtimeHostStagesBytes=1458534088 runtimeHostStagesKept=0 elapsedMs=298`
+  a `%LOCALAPPDATA%\SpankyhoOptimizer\RuntimeHost` zůstává prázdný –
+  uvolněno **1,36 GB** mimo první kreslení.
 - **RAM v pozadí poprvé reálně klesla (dávka 153):** na instalované
   `17.193.0` se po minimalizaci v klidu spustí
   `WORKING_SET_BACKGROUND_TRIM beforeMiB=218,5 afterMiB=0,2 freedMiB=218,3`
@@ -388,17 +391,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.196.0 — rozpracované změny
+### 17.197.0 — rozpracované změny
 
-- **Dávky 154 a 155 jsou vydané, nainstalované a na živém stroji ověřené**
-  (`17.194.0`, `17.195.0`). Obsah změn je v `CHANGELOG.md`, provozní důkaz
-  (uvolněných 60,85 MB a 1,36 GB, počty souborů, časy) v `## Živý stav`.
-- **Další kandidáti inventury datových kořenů (zatím neověřeni):**
-  `%LOCALAPPDATA%\SpankyhoOptimizer\Installer` (45 souborů / 51 879 242 B,
-  adresář `12.2.2` z 8. 9. 2026) – v kódu na něj není jediný odkaz;
-  `C:\ProgramData\SpankyhoOptimizer\release-bridge` (50 238 422 B, kopi
-  instalátoru `17.188.0`) je záměrný most pro offline aktualizaci, který čte
-  `AppUpdateService.LocalBridgeRoot`, a proto se bez pokynu nemaže.
+- **Dávka 156 (fat LTO) je vydaná, nainstalovaná a živě ověřená jako
+  `17.196.0`.** Obsah a čísla jsou v `CHANGELOG.md`, provozní důkaz
+  (velikosti, 240/240 navigací, klidová WS) v `## Živý stav`.
+- **Otevřené zjištění z živého měření (zatím jen prozkoumáno, do kódu
+  se nesáhlo bez ověření):** po zavření hlavní appky zůstaly běžet dva
+  procesy `SpankyhoOptimizer.RuntimeHost.exe` (PPID `svchost`, start
+  15:47:53, WS 18,0 + 11,3 MiB). Buď je to záměrný headless režim, nebo
+  host nepřežívá řádný exit – probíhá cílený audit lifecycle (kdo hosta
+  startuje, jak se má ukončit, co říká deník).
+- **Inventura datových kořenů (uzavřeno):** `%LOCALAPPDATA%\SpankyhoOptimizer\Installer`
+  (45 souborů / 51 879 242 B, adresář `12.2.2` z 8. 9. 2026) neměl v kódu
+  jediný odkaz a aktuální build do něj nic nepíše ⇒ smazáno jednorázově,
+  bez nového úklidového kódu. `C:\ProgramData\SpankyhoOptimizer\release-bridge`
+  (50 238 422 B) je záměrný offline most, který čte
+  `AppUpdateService.LocalBridgeRoot` ⇒ ponecháno. `%LOCALAPPDATA%\SpankyhoOptimizer\Backups`
+  (339,82 MB) není produktový adresář – jsou v něm uživatelské PowerShell
+  profily, moduly a `.md` dokumenty ⇒ sahání do něj vyžaduje pokyn.
 
 - **Dávka 153 – podlaha útlumu pracovní sady 256 → 192 MiB, vydáno a nainstalováno jako `17.193.0`
   (`Services/MemoryPressureService.cs`):** nainstalovaná `17.192.0` drží v
