@@ -41,15 +41,15 @@ public sealed partial class MainWindow : Window
         {
             // A direct parent already owns the child; avoid scanning detached hosts.
             parent.Children.Remove(element);
-            _detachedNavigationOwners.Remove(element);
         }
         else
         {
-            // Detached cached elements are indexed by their previous host so reattach stays O(1).
-            if (_detachedNavigationOwners.TryGetValue(element, out var detachedHost))
+            // An unrealized host reports no visual parent, so the attach index names its owner.
+            if (_cachedElementAttachHosts.TryGetValue(element, out var detachedHost) &&
+                detachedHost.Children.Contains(element))
             {
                 detachedHost.Children.Remove(element);
-                _detachedNavigationOwners.Remove(element);
+                _cachedElementAttachHosts.Remove(element);
             }
             else if (element is FrameworkElement frameworkElement &&
                      frameworkElement.Parent is Panel logicalParent &&
@@ -59,7 +59,6 @@ public sealed partial class MainWindow : Window
                 // even after VisualTreeHelper reports no parent. Adding it again fails inside
                 // the WinUI list projection as 0x800F1000, so release that invisible owner.
                 logicalParent.Children.Remove(element);
-                _detachedNavigationOwners.Remove(element);
             }
             else
             {
@@ -111,11 +110,6 @@ public sealed partial class MainWindow : Window
         {
             visualParent.Children.Remove(element);
         }
-        else if (_detachedNavigationOwners.TryGetValue(element, out var indexedHost) &&
-                 !ReferenceEquals(indexedHost, host))
-        {
-            indexedHost.Children.Remove(element);
-        }
         else if (element is FrameworkElement frameworkElement &&
                  frameworkElement.Parent is Panel logicalParent &&
                  !ReferenceEquals(logicalParent, host))
@@ -133,8 +127,6 @@ public sealed partial class MainWindow : Window
                 break;
             }
         }
-
-        _detachedNavigationOwners.Remove(element);
 
         try
         {
@@ -268,7 +260,6 @@ public sealed partial class MainWindow : Window
             {
                 int index = host.Children.Count - 1;
                 var child = host.Children[index];
-                _detachedNavigationOwners.Remove(child);
                 _cachedElementAttachHosts.Remove(child);
                 host.Children.RemoveAt(index);
             }

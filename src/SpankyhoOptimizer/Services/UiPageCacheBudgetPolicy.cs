@@ -11,7 +11,11 @@ internal readonly record struct UiPageCacheBudgetEntry(string Section, DateTime 
 
 internal static class UiPageCacheBudgetPolicy
 {
-    internal const long PressureWorkingSetBytes = 256L * 1024 * 1024;
+    // Evicting cached page trees returns no working set to the OS (a 135 s idle
+    // trim released 1,78 MiB while 83 handles died), so trimming below this
+    // ceiling only buys rebuild CPU. Real OS pressure still trims everything via
+    // MemoryPressureService.
+    internal const long PressureWorkingSetBytes = 512L * 1024 * 1024;
     internal const int MaxHeavyPages = 5;
     internal const int MaxEvictionsPerNavigation = 2;
 

@@ -2,6 +2,32 @@
 
 ## 17.183.0
 
+- **Dávka 142 – navigace: rozpočet odpojených XAML stromů přestal platit CPU i RAM za nic.**
+  Práh `UiPageCacheBudgetPolicy.PressureWorkingSetBytes` byl 256 MiB, což instalovaná appka
+  překročí hned po první sekci, takže při procházení 20 sekcí cache každé druhé kliknutí
+  vyhodila a stránka se stavěla od nuly. Změřeno `tools/NavigationMemoryBench/multi-section-benchmark.ps1`
+  (30 cyklů × 20 sekcí, `PauseMs 105`, elevovaný runner, tentýž stroj za sebou,
+  `actions=600 lost=0 stale=0` na obou stranách): **129,2 ms CPU na akci → 71,0 ms**,
+  tedy **1,82× méně CPU**; podle sekcí Power Plan 241,7 → 60,4 ms, Personalizace
+  203,1 → 53,6 ms, GPU / Display 141,1 → 55,7 ms na návštěvu. Paměť není kompromis:
+  konečný working set **416,38 → 398,05 MiB** a růst **3,53 → 2,88 MiB na cyklus**,
+  protože studené překreslení alokuje nové nativní stromy. Práh se zvedá místo zpřísnění
+  proto, že uvolnění stromů paměť nevrátí: vlastní 90sekundový nečinnostní úklid sice
+  běží (`handly 1 705 → 1 622`), po 135 s nečinnosti ale working set klesl jen o
+  **1,78 MiB** (444,82 → 443,04) a soukromá zůstala na 359 MiB. Nových **512 MiB**
+  tedy rozpočet slouží jako strop, pod nímž se vyprazdňovalo bez užitku; cesta
+  skutečného tlaku `MemoryPressureService.IsElevated()` → `TrimUiPageCachesForMemoryPressure`
+  a 90s nečinnostní úklid na 3 stránky se nemění. Žádná změna Rustu ani ABI.
+- **Odstraněn mrtvý index vlastníka odpojených elementů.** `_detachedNavigationOwners`
+  měl tři čtecí větve a komentář slibující O(1) hledání, jenže se do něj nikde nezapisovalo
+  (grep v celém repozitáři vrátil pouze `Remove`/`TryGetValue`), takže každé napojení
+  minulo a spadlo buď na logického vlastníka, nebo do skenu fronty `_detachedNavigationHosts`.
+  Živý index `_cachedElementAttachHosts` z davky 134 se teď používá i v `AttachCachedElement`,
+  včetně guardu `Children.Contains`, a prázdný slovník i jeho mrtvá větev v `TryAddToPanel`
+  zmizely. Ochrana proti O(children) zápisu při odpojení zůstává zachovaná
+  (`QualityTests`: `Assert.DoesNotContain` nad cyklem `_detachedNavigationOwners[child] = host;`).
+  Ověřeno: CoreTests **116/116**, QualityTests **43/43**, Release build bez chyb.
+
 - **Záznam předání:** `17.182.0` prošel striktní bránou (`RELEASE_OK total=165,13 s`,
   `COMPACT_INSTALLER_RELEASE_OK compact=47,90MB`,
   `COMPACT_INSTALLER_SHA256 71ACBDF9513485821BD1B79FC3EE87D394A0C4FE80F7C338CDD62F8136D857C8`,

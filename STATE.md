@@ -335,6 +335,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ### 17.183.0 — rozpracované změny
 
+- **Dávka 142 (2. 12. 2026, Source 17.183.0, bez vydání):** rozpočet odpojených XAML
+  stromů přeprahnut z 256 MiB na 512 MiB, protože uvolnění cache paměť nevrátí
+  (135 s nečinnosti = −1,78 MiB) a thrash stál překreslování. Měřeno týmž strojem za sebou:
+  129,2 → 71,0 ms CPU na akci (1,82×), konečný WS 416,38 → 398,05 MiB. Zároveň odstraněn
+  mrtvý index `_detachedNavigationOwners` (nikdy se neplnil) ve prospěch živého
+  `_cachedElementAttachHosts`. CoreTests 116/116, QualityTests 43/43, žádné ABI.
 - **Dávka 141 (2. 12. 2026, vydáno jako 17.182.0, `22dad1a`):** Debloater po ověřeném odebrání používá
   jen vratný krok, podle volby uživatele „Jen vratné".
   `GTweakDebloatPostCleanupService` je `internal`, jediná mutace je
@@ -957,7 +963,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `_detachedNavigationHosts`) selhal – sondou potvrzeno, že poslední výjimka
   letěla z mého `AddElementToSubHost`. Chyběly dvě větve, které
   `AttachCachedElement` už dávno dělá: `VisualTreeHelper.GetParent` a index
-  `_detachedNavigationOwners` (host už může být z fronty vyčištěný, přesto drží
+  `_cachedElementAttachHosts` (host už může být z fronty vyčištěný, přesto drží
   logického vlastníka). Helper teď pokrývá vizuálního, indexovaného, logického i
   legacy vlastníka a nakonec `catch (COMException)` zapíše
   `SUBHOST_ADD_REJECTED` a zavolá `InvalidateStoragePageCache(true)`, takže

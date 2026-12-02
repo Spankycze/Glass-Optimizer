@@ -92,7 +92,6 @@ public sealed partial class MainWindow : Window
     private static readonly TimeSpan PowerHostIdleDetachDelay = TimeSpan.FromMilliseconds(1400);
     private int _inPlaceNavigationClears;
     private int _reusedNavigationHosts;
-    private readonly Dictionary<UIElement, StackPanel> _detachedNavigationOwners = new();
     // Last panel a cached element was successfully added to. An unrealized host reports neither
     // VisualTreeHelper nor Parent, so this index is the only way to release that owner before the
     // element is attached somewhere else.
