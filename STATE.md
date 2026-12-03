@@ -4,8 +4,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 3. 12. 2026 23:05: Source `17.235.0` připraven na bránu (dávka 191,
-  4 místa / 3 soubory). `RegistryBackupStore` nyní hájí poškozený backup
+- Live 3. 12. 2026 23:14: Dávka 191 vydána jako `17.235.0` a tichě
+  nainstalována; Source `17.236.0`. 4 místa / 3 soubory. `RegistryBackupStore` nyní hájí poškozený backup
   typovaně: base64/JSON/číselný decode i hive řádek vrátil syrovou
   `FormatException`/`ArgumentException` bez identity položky, dnes
   `InvalidDataException` s `Key`. `GpuDriverService.DownloadCoreAsync`
@@ -16,6 +16,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `[^1]`, `Thread.Sleep` na UI, culture `ToLower`, dělení `.Count`,
   powercfg hex, zbývající Base64, zip slip limity. Sonda `PROBE191_OK`
   32/32 (reflexe nad Debug Core, timeout reálně), Debug build 0/0.
+- Brána `17.235.0`: `RELEASE_OK total=195,76s`, 24/24 readonly CoreTests +
+  43/43 QualityTests, `NATIVE_CACHE_HIT` (DLL beze změny), compact instalátor
+  44,77 MB, SHA256 `E15BAA32D56F8FA346623DC31FFBE16631E3AFB7BCBCD4545CF749C0626961D9`.
+  Tichá instalace ověřena: HKLM `17.235.0`, EXE `17.235.0.0`; po bráně
+  CoreTests 116/116.
 - Live gate 3. 12. 2026 22:29: Source `17.235.0`, VerifiedRelease `17.234.0`,
   Installed `17.234.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`. Nasazena
   dávka tří potvrzených závad (3 soubory): DNS rollback padal na
@@ -539,7 +544,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.235.0 — dávka 17.235.0 hotová, čeká na bránu
+### 17.236.0 — dávka 17.235.0 vydána jako 17.235.0 a nainstalována
 - Dávka 17.235.0 (lov chyb, chybějící validace dat z druhé strany):
   čtyři opravená místa ve třech souborech. `RegistryBackupStore.
   DecodeOriginalSnapshot` nechal `Convert.FromBase64String`, `JsonSerializer`
