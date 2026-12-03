@@ -1,6 +1,342 @@
 # Changelog
 
+## 17.231.0
+
+- **Plánovač úloh nedává zastaralý snímek po podařené mutaci:** vyhodnocení
+  `SetEnabledAsync` i davkové `SetEnabledBatchAsync` drží vlajku
+  `dispatched`, takže i výjimka nebo zrušení při zpětném čtení COM volá
+  `InvalidateCache()`. Dřívější uložení stavu v workeru, jehož read-back
+  neproběhlo, nechalo cache tvrdit starou hodnotu až do TTL. Cesty úspěchu
+  i odmítnutí neplatné cesty se chovají beze změny.
+- **Mazání položek spouštění neslibuje smazané:** tři větve `DeleteAsync`
+  (registřík, složka, plánovaná úloha) invalidují cache v `finally`, i když
+  selže read-back po úspěšném smazání. Větev úloh invaliduje i inventuru
+  plánovače, aby se smazaná úloha neobjevovala v obou seznamech.
+- **Jméno feature pro DISM má plot:** `SetFeatureAsync` na hranici workeru
+  odmítá jméno delší než 128 znaků nebo s čímkoli mimo písmena, číslice,
+  tečku, pomlčku a podtržítko. Payload z workeru je nedůvěryhodný a jméno se
+  skládalo přímo do argumentové řádky; jde o stejnou disciplínu ověření
+  před privilegovaným COM jako u `SetTaskAsync`.
+- **Mutace PowerShell centra invalidují za každé situace:** instalace,
+  aktualizace i hromadná aktualizace zdrojů a ověření PSResourceGet volají
+  `InvalidateStatusCache()` (a u winget i cache dostupnosti klienta)
+  v `finally`. Externí `pwsh` může selhat nebo být zrušen až po zápisu;
+  čtecí místa zůstala bez invalidace, protože nic nemění.
+- **Instalace Spicetify marketplace nepodvodí stav:** invalidace stavové
+  cache se přesunula do `finally` úklidu stagingu, takže zrušený nebo
+  chybový běh instalátoru po částečném zápisu nenechá UI tvrdit starý stav.
+- **Obnova MTU je symetrická s aplikací:** `RestoreOriginalAsync` invaliduje
+  doporučení v `finally`; `ApplyAsync` už invalidoval v `catch`. Zrušení
+  read-backu po zapsané hodnotě už nenechá generovat doporučení z původní
+  metriky.
+- Reprodukční sonda potvrdila, že staré kódování nechává po odvolané mutaci
+  čerstvou `false` u jednotlivé i davkové operace plánovače a nový kód
+  správně zahodí cache; cesty úspěchu, neshody read-backu i odmítnutí
+  neplatné cesty zůstaly identické. Statické stráže drží `finally`
+  invalidace a plot jmen. Debug build 0 chyb, CoreTests 116/116.
+
+## 17.230.0
+
+- **Historie bez ztracených souběžných dávek:** přidání, obnova i sanitizující
+  čtení drží společný souborový zámek přes celý čtecí/zapisovací krok. Závěrečný
+  zápis obnovy již nepřepíše dávku přidanou další spolupracující instancí.
+  Zámek se nedrží přes samotné obnovy tweaků, takže jiná instance během
+  dlouhé obnovy nečeká 60 sekund a neselže; příznaky obnovení se slučují do
+  aktuálního obsahu souboru.
+- **Provozní deník bez ztracených řádků:** připsání a zkrácení sdílejí stejný
+  meziprocesní zámek. Kontrola limitu používá skutečnou délku po zápisu,
+  nikoli procesně lokální odhad ignorující další zapisovače.
+- **Zrušení načítání historie:** požadavek se propaguje jako zrušení, není
+  spolknut jako nečitelná/prázdná historie; zrušený čekatel nic nezapisuje.
+- **Aktuální výjimky doporučení:** dříve úspěšně načtený profil se nedrží navždy.
+  Nové výjimky i poškození souboru se projeví při dalším sestavení doporučení;
+  opravený profil opět funguje bez restartu.
+- **Schopnosti Windows se neztratí trvale:** neověřitelná odpověď WMI
+  (např. těsně po startu stroje) se již neverifikuje jako „chybí“. Takový
+  snímek se po 30 sekundách zkusí znovu; plně ověřený výsledek zůstává
+  cache bez opakování dotazů.
+- **Úklid starých stagingů hosta nepoškozuje běžící hosta:** před smazáním
+  se zkontroluje uzamčení každé souboru. Pokud host stále drží binárku,
+  celá složka zůstane beze změny dokud neskočí; dřívější rekurzivní mazání
+  z ní mezitím vytrhalo nepojaté knihovny.
+- Pět + tři závady ověřeny před/po na vlastních dočasných datech, dvou
+  nezávislých sadách statického stavu a skutečné souborové zámce. Kladné
+  kontroly pokrývají běžnou obnovu, cache, uložení preferencí a uvolnění
+  zámku po chybě/zrušení; stávající bezpečnostní smoke úklidu zůstává zelený.
+  Starší nespolupracující zapisovače ochrana nezahrnuje. Bez nových stálých
+  testů, živých systémových mutací či změn vzhledu; Debloater ponechán.
+
+- **Společná dávka 17.230.0 ověřena a nainstalována:** striktní brána
+  `RELEASE_OK total=210,02s`, celkem i s přípravami 262,60 s; 24/24 povinných
+  readonly CoreTests, 43/43 QualityTests, úplné UI/service/full smoke a po
+  bráně 116/116 CoreTests (334 ms). Instalátor SHA256
+  `1FA04B861607DB18C1AEC154B8A1A73FA186AE756DAF53BD0C38E6F37181E920`
+  (46 945 238 B) ověřen před běžnou UAC, instalace doběhla exit 0.
+  Read-back: EXE/Core/RuntimeHost `17.230.0.0`, HKLM `17.230.0`; nainstalované
+  hashe EXE `99B73FA9…B2EEBDD`, Core `BA99B218…8F0DCC`,
+  host `01D2AD15…C20A48F`. NativeCore `C8B39583…CFEC40E4`
+  (1 299 456 B) beze změny proti 17.229, zdroj automaticky posunut na 17.231.0.
+
+- **Společná dávka 17.229.0 ověřena a nainstalována:** osm skupin závad
+  v obnově snapshotů, ochraně preferencí, power fallbacku, startup cache a úklidu.
+  Striktní brána 207,43 s, celkem 267,71 s; 43/43 QualityTests, úplné
+  UI/service/full smoke a následně 116/116 CoreTests (341 ms).
+- Instalátor SHA256 `D87E3A3781BFE245B8FA612BE4B545857B42EA14B5BABE408BBB56DF7044144E`
+  ověřen před běžným UAC, instalace exit 0. EXE/Core/RuntimeHost `17.229.0.0`,
+  HKLM `17.229.0`; čtyři instalované hashe souhlasí se sestavenými soubory.
+  NativeCore beze změny, zdroj automaticky posunut na 17.230.0.
+- Chybové větve i platná obnova ověřeny izolovaně bez skutečných systémových
+  mutací; Win32 export pouze načten a nalezen, nevolán. Bez nových stálých
+  testů, změn vzhledu, Git commitu a vzdáleného publikování. Nejde o audit
+  všech chyb aplikace; Debloater zůstává až na konec.
+
+## 17.229.0
+
+- **Snapshoty: identita a neplatná data:** obnova odmítá cesty mimo vybranou
+  složku a odkazy; ID uvnitř dat musí souhlasit se složkou. Neúplné/null položky
+  již nesrážejí seznam historie, neplatný záznam nezakryje platné snapshoty.
+- **Zrušení obnovy:** zrušené načítání nebo dávka služeb/úloh už není obyčejnou
+  chybou, po které pokračuje další systémový zápis. Token se ověřuje mezi fázemi.
+- **Zachování preferencí KEEP:** obnova vybraných systémových částí nepřepisuje
+  aktuální uživatelské ochrany starým profilem; prázdný výběr nic nemění.
+- **Pravdivý výsledek obnovy:** chybějící tweaky a bezpečností zablokované služby
+  či úlohy se hlásí jako neobnovené, nikoli jako úplný úspěch.
+- **Plán napájení:** neplatné GUID zastaví vybranou obnovu ještě před mutacemi;
+  úspěch se potvrzuje zpětným čtením. Záložní Win32 import opravuje název exportu
+  na PowerSetActiveScheme místo neexistujícího PowerSetActiveSchemeManaged.
+- **Startup cache:** diskové čtení rozběhnuté před invalidací už nevrací ani
+  neukládá starý inventář po změně startupu.
+- **Bezpečný úklid cache:** rekurzivní výpis nepřechází přes adresářové odkazy;
+  kontrola samotného souboru dříve dovolila smazat obsah mimo kořen úklidu.
+- Osm skupin závad potvrzeno před opravou a ověřeno po opravě. Sondy používají
+  skutečné metody, náhrady systémových mutací a vlastní dočasné soubory/junction.
+  Win32 export ověřen pouze čtením. Bez živých změn power plánu, služeb, úloh,
+  startupu a preferencí; stálé testy a vzhled nerozšířeny, Debloater ponechán.
+
+- **Společná dávka 17.228.0 ověřena a nainstalována:** startup bez desktop.ini,
+  správné vyhodnocení předání shellu a zachování historie při zrušení obnovy.
+  Striktní brána 209,29 s, celkem 273,64 s; 43/43 QualityTests, úplné
+  UI/service/full smoke a následně 116/116 CoreTests (290 ms).
+- Instalátor SHA256 `2F0286196534DD7C3729329F6BC021D6D33F9A9EAF8BF06FB245ABF9F1976AA7`
+  ověřen před běžným UAC, instalace exit 0. EXE/Core/RuntimeHost `17.228.0.0`,
+  HKLM `17.228.0`; čtyři instalované hashe souhlasí se sestavenými.
+  NativeCore beze změny, zdroj automaticky posunut na 17.229.0.
+- Mutující chybové větve ověřeny izolovaně, nikoli změnami skutečného startupu,
+  registrů či prohlížeče. Síť mimo tuto dávku, Debloater ponechán nakonec.
+  Bez nových stálých testů, změn vzhledu, Git commitu a vzdáleného publikování.
+
+## 17.228.0
+
+- **Startup bez systémových metadat:** desktop.ini už není spouštěná aplikace
+  a nelze jej přesunout/odebrat přes starý inventář. Starší persistentní snímek
+  obsahující tuto položku se odmítne a inventář se načte znovu.
+- **Spouštění přes shell:** úspěšné předání odkazu či dokumentu existující aplikaci
+  již nehlásí chybu jen proto, že Windows nevrátil nový proces. Skutečné chyby
+  i chybějící proces při přímém spuštění zůstávají neúspěchem.
+- **Historie obnovy při zrušení:** ověřené návraty se zapíší i při zrušení dávky;
+  dosud nedotčené příznaky zůstanou zachovány. Po ověření jednotlivého návratu
+  pozdní zrušení nevynechá zápis historie. Samotné změny jsou nadále zrušitelné.
+- Tři chyby reprodukovány před opravou, po opravě ověřeny izolovanými skutečnými
+  metodami včetně částečné chyby obnovy a falešného výsledku shellu. Bez živých
+  změn Windows, nových stálých testů a změn vzhledu.
+
+- **Tři opravy NIC ve společné 17.227.0 ověřeny a nainstalovány:** souběh A/B,
+  jednoznačné ON a čerstvý souhrn. Striktní brána 157,55 s, celkem 204,77 s;
+  43/43 QualityTests, UI/service/full smoke a následně 116/116 CoreTests (209 ms).
+- Instalátor SHA256 `1624878F1DF373A96B5932C57EEAB33A166D8F92B292FBD1A0551E98106F0516`
+  ověřen před normálním UAC, instalace exit 0. EXE/Core/RuntimeHost `17.227.0.0`,
+  HKLM `17.227.0`; všechny čtyři instalované hashe souhlasí se sestavenými.
+  NativeCore beze změny, zdroj automaticky posunut na 17.228.0.
+- Ověření bez živých síťových mutací; stálé testy nerozšířeny, vzhled zachován.
+  Zámek nekoordinuje externí procesy a změny Windows; při změně trasy zůstává
+  odmítnutí obnovy s varováním. Starší instalační aktualizační scénář nebyl dostupný,
+  stávající varování analyzátorů zachována. Bez Git commitu a vzdáleného publikování.
+
+## 17.227.0
+
+- **NIC A/B bez prokládání mutací:** celá baseline, pokus, obnova a zpětné čtení
+  drží společný zámek s ostatními kartami a NIC profilem. Samostatný přepínač
+  drží zámek také přes ověření; vlastník jej při zápisu nezískává podruhé.
+  Čekání je omezené a zrušitelné, chybové větve jej uvolňují až po obnově.
+- **Jednoznačné zapnutí:** neurčitá hodnota typu Auto již není náhradou za ON.
+  Bez známé zapnuté hodnoty se operace odmítne před zápisem; Yes a režimy Flow
+  Control zůstávají podporované.
+- **Čerstvý síťový souhrn:** invalidované nebo zrušené čtení již nevrací starý
+  výsledek a neplní cache. Neúspěšný čekatel na NIC operaci neinvaliduje vlastníka.
+- Všechny tři chyby reprodukovány před opravou; po opravě izolovaně ověřeny
+  skutečné metody, fronta a UI obsluhy včetně chybové obnovy a zrušení.
+  Bez živých síťových mutací, nových stálých testů a změn vzhledu.
+
+- **Společná dávka 17.226.0 ověřena a nainstalována:** oprava identity NIC a čtyři
+  další síťové opravy níže. Striktní brána bez vynechání kontrol: 171,34 s,
+  včetně příprav 220,22 s; 43/43 QualityTests, UI/service/full smoke a následně
+  všech 116/116 CoreTests (217 ms). Zdroj automaticky posunut na 17.227.0.
+- Instalátor SHA256 `FB4902025C048CF94FF6C08971DF5889662DDAF3B46BA6CA022BF3B6518EA6FE`
+  ověřen před instalací přes běžné UAC, exit 0. EXE/Core/RuntimeHost `17.226.0.0`,
+  HKLM `17.226.0`; čtyři instalované binárky mají stejné hashe jako sestavené.
+  NativeCore nezměněn. Žádný Git commit ani vzdálené publikování.
+- Ověření neprovádělo živé síťové mutace. Scénář aktualizace ze staršího
+  instalátoru nebyl dostupný; stávající varování analyzátorů zůstávají.
+  Tehdy otevřená serializace A/B je řešena aktuální změnou výše; při změně trasy
+  může být obnova nadále odmítnuta s varováním, nikoli provedena na jiné NIC.
+
+## 17.226.0
+
+- **Dávka čtyř dalších funkčních oprav sítě:** jména NIC a vlastností se nepoužijí
+  jako masky; zápis/restart vyžadují přesný jediný objekt. Chrání to názvy s `[` či
+  `*` i obnovu přes RegistryKeyword. Kontrakt InputObject/DisplayValue potvrzen
+  čtením metadat skutečných cmdletů, bez jejich mutačního spuštění.
+- **Pozdní výsledky NIC:** invalidace zvýší generaci obou nativních cache.
+  Staré načítání je nesmí znovu naplnit ani se vrátit jako aktuální výsledek;
+  totéž platí ve fasádě před trvalým uložením a předáním UI.
+- **Zrušení pingu:** měřicí zámky zůstávají držené do doběhnutí již odeslaného
+  pingu. Dříve zrušené čekání uvolnilo výhradní měření, zatímco nativní ping
+  ještě běžel. Zrušení se nyní předá po doběhnutí právě probíhajícího vzorku.
+- **Zrušení na cache hitu:** souhrn NIC, capabilities a přechodové síťové stavy
+  respektují již zrušený token i s připravenou cache; nezahájí zbytečné načítání.
+- Vše reprodukováno před opravou a ověřeno po ní nad skutečnými metodami
+  s náhradami Windows/sítě. Stálé testy nerozšířeny, živá síť nezměněna.
+- Předchozí oprava identity adaptéru prošla branou 17.225.0 (168,62 s, celkem
+  219,17 s), instalátor `AD967391795992EBC0AC732B43C6ADB5F9631D621D733BB149F15726A688CEBD`.
+  Nebyla samostatně nainstalována: uživatel požádal o větší společnou dávku.
+
+## 17.225.0
+
+- **Identita síťového adaptéru:** přepnutí NIC již nevybírá aktivní adaptér
+  podruhé mezi čtením hodnot a zápisem. Izolovaná reprodukce před opravou
+  četla Ethernet a zapisovala Wi-Fi; nyní celá mutace i vlastní obnova drží
+  jednou vybraný adaptér.
+- Přepínače a A/B předávají adaptér původní karty. Kontrola probíhá až uvnitř
+  fronty mutací; jiný aktivní adaptér zápis zablokuje. Zpětné čtení jiné karty
+  není důkazem úspěchu ani obnovy. Chybějící identita zakáže ovládání.
+- Ověřeno izolovaně nad skutečnými metodami a obsluhami UI: změna trasy před
+  zápisem, zastaralá karta, odmítnutí obnovy na jiné kartě, neúspěšné zpětné
+  čtení, zrušení a běžný A/B návrat. Stávající A/B safety smoke prošel.
+  Bez zápisů do živé sítě a bez rozšiřování stálých testovacích sad.
+- Omezení: při změně aktivní karty mezi kroky A/B se obnova nepřesměruje;
+  aplikace oznámí neověřený původní stav. Celý A/B cyklus zatím nemá společný
+  zámek proti mutacím z jiných karet.
+
+- Záznam nasazení oprav MTU a NIC ve vydání **17.224.0** (3. 12. 2026).
+  Striktní brána: `RELEASE_OK total=169,40s`, celý průchod 209,38 s;
+  CoreTests 116/116 (235 ms), QualityTests 43/43 a UI/service/full smoke prošly.
+  Scénář upgradu ze staršího instalátoru nebyl spuštěn, protože nebyl dostupný.
+- Compact instalátor ověřen SHA256
+  `EF2FE2A62A9556D6A2848D6423B746BDF97AD883B0FCB6C0F3AEACD5ADBFC35B`,
+  instalace přes běžné UAC skončila 0. EXE/Core/RuntimeHost mají 17.224.0.0,
+  HKLM 17.224.0; čtyři nasazené binárky odpovídají hashům ověřeného publish.
+  Zdroj se automaticky posunul na 17.225.0; nejde o další sestavené vydání.
+- Bez testovacích změn živé sítě a bez rozšíření stálých testovacích sad.
+  Dočasná sonda odstraněna. Stávající varování analyzátorů přetrvávají.
+
+## 17.224.0
+
+- **Přepínače síťové karty:** neznámá, prázdná či nepodporovaná hodnota se již
+  nepovažuje za zapnutí. Nečitelný stav nedovolí mutaci ani falešné potvrzení
+  úspěchu; při chybě se UI nevrací ke staré hodnotě z vytvoření karty.
+- **A/B test NIC:** původní hodnota se čte znovu po potvrzení a obnovuje přesně,
+  ne jako ON/OFF. Flow Control „Rx Enabled“ se tak při obnově nemění na
+  „Rx & Tx Enabled“. Zpětné čtení vyžaduje původní text hodnoty i při obnově
+  po částečném selhání. Přepínač a A/B tlačítko jsou blokovány už během dialogu;
+  zrušení dialogu je opět odblokuje.
+- Izolované ověření skutečných obsluh s náhradami UI a síťových služeb prošlo:
+  neznámý stav, nečitelný výsledek, přesná obnova, částečné selhání, chybná
+  vrácená hodnota a souběh potvrzovacího dialogu. Prošel i původní A/B safety
+  smoke. Bez skutečných zápisů NIC a rozšíření stálých testovacích sad.
+
+- **Opravy MTU Optimizeru:** minimum IPv6 se kontroluje před zápisem IPv4;
+  zrušení se kontroluje také před nativním zápisem a po testu konektivity.
+  Automatická obnova zasahuje jen protokoly s pokusem o změnu, pokračuje i po
+  selhání obnovy druhého protokolu a úspěch vyžaduje zpětné čtení. Selhání obnovy
+  se předá společně s původní chybou; UI již bez důkazu netvrdí, že MTU obnovilo.
+- Ověřeno kompilací aplikace a Core v Release (0 chyb), CoreTests 116/116 (274 ms),
+  QualityTests 43/43 a izolovanou sondou skutečných produkčních metod s náhradou
+  síťových závislostí. Neplatné IPv6: 3 simulované zápisy před opravou → 0;
+  zrušení během kontroly konektivity: 2 → 0. Ověřena i částečná změna, selhání
+  zápisu obnovy, nesouhlas zpětného čtení, úspěch a shodná výchozí hodnota.
+  Bez změny živé sítě, nových testovacích souborů či případů ve stálých sadách.
+  Následná striktní brána i instalace 17.224.0 prošly; viz záznam výše.
+
+- **Ověřeno a nainstalováno 17.223.0 (3. 12. 2026, 14:08):** striktní brána
+  `RELEASE_OK total=161,83s`, celý průchod 201,13 s. CoreTests 116/116 (228 ms),
+  QualityTests 43/43, úplné UI/service/full smoke kontroly zachovány a úspěšné.
+- Úklid včetně výpisu po odstranění nechtěného průchodu TEMP: **21 621 → 544 ms**.
+  Souhrnný závěr včetně testů: **29 864 → 8 592 ms**; glass 7 167 ms, GitHub 419 ms,
+  crash 459 ms. Fixtura odstraněna, zbylé soubory 0, varování fáze se neopakovalo.
+  Výsledky jsou dva skutečné běhy stejné brány před/po opravě, ne příslib výkonu UI.
+- Compact instalátor ověřen proti checkpointu, poté nainstalován přes běžné UAC
+  (`--silent-install`, exit 0). SHA256
+  `5A589E0D03BFECDB032F01E8AC5ACF89BE14A02948ACE81207F0572513A0ACAC`.
+  EXE/Core/RuntimeHost mají 17.223.0.0, HKLM 17.223.0; všechny čtyři nasazené
+  binárky mají hash shodný s publish adresářem. Zdroj automaticky posunut na 17.224.0.
+- Přetrvávají stávající varování analyzátorů CA2201, CA2016, CsWinRT1032 a MA0009.
+  Žádný nový testovací soubor, diagnostické UI ani změna živých systémových nastavení.
+
+## 17.223.0
+
+- Opraven skutečný zdroj zpomalení závěru release brány: rekurzivní `Get-ChildItem`
+  nad již smazanou cestou interpretoval poslední část jako filtr a procházel okolní
+  TEMP. Po potvrzeném odstranění se teď vrací počet souborů nula bez enumerace;
+  zbylá fixtura se čte výhradně přes `-LiteralPath`. Mazání zůstává omezené na
+  vlastní fixturu, včetně původního opakování. Žádný smoke test ani timeout se nemění.
+- Příčina reprodukována v izolované fixtuře: starý příkaz našel soubor v sousední
+  složce, přestože požadovaná cesta neexistovala; doslovná cesta tam nevstoupila.
+  Kontrolní čtyři běhy mazání shodných 810 souborů (149 486 140 B) daly PowerShell
+  154,21/154,89 ms a .NET 98,57/97,22 ms. Přepis samotného mazání proto nebyl proveden.
+- Před opravou prošla striktní brána 17.222.0 (192,22 s, celkem 241,06 s):
+  glass 7 278 ms, GitHub 489 ms, crash 472 ms, úklid včetně výpisu 21 621 ms.
+  Instalace 17.222.0 potvrzena návratem 0, verzemi EXE/Core/hosta, HKLM i hashi;
+  SHA256 instalátoru `99CE7B7C0B07E08DB907BB268937AEE9917DF60F76205A693918014D2FD44C5E`.
+  Následná brána po opravě potvrdila úklid 544 ms (výsledek v předání 17.224.0);
+  nejde o tvrzení rychlejšího UI.
+
+## 17.222.0
+
+- Závěr release brány samostatně měří glass, GitHub a crash smoke i odstranění
+  instalační fixtury. Časy ukládá do stávající historie; původní souhrnná fáze,
+  pořadí testů, timeouty a podmínky úspěchu zůstávají beze změny. Jde o interní
+  měření brány, nikoli novou diagnostiku UI nebo doložené zrychlení aplikace.
+
+- **Předání 17.221.0 (3. 12. 2026, 13:43):** dávka 187 prošla nezměněnou
+  striktní bránou (`RELEASE_OK total=187,54s`, celkem s přípravami 256,31 s).
+  Povinné sady 24/24 a 43/43, UI/service bundle i full smoke prošly; následná
+  celá sada CoreTests dala 116/116 (228 ms). Zdroj brána posunula na 17.222.0.
+- Oficiální Compact instalátor se SHA256
+  `3A0BAE02D0C9DCBEFF3A380DEBD34037141C1B36587C9B8DB35F5EB10988142A`
+  ověřen proti checkpointu a nainstalován přes UAC (`--silent-install`, exit 0).
+  EXE, Core i RuntimeHost mají 17.221.0.0, HKLM hlásí 17.221.0. Zpětně potvrzena
+  shoda hashů nainstalovaného Core, NativeCore a RuntimeHostu s publish adresářem.
+- NativeCore SHA256 `C8B3958394B4C0C839077C496261323CC0348C7162BC39DF0DDF7A23CFEC40E4`,
+  RuntimeHost `73D8F55BD2AC807F8873E82AA2062D0D537116056173FE896E3105B607791280`.
+  ABI a podpisy exportů beze změny.
+- Omezení: chybové větve služeb a SFC neověřovány živou mutací. Existující
+  klasifikátor úloh a skrytý tray smoke prošly nad čerstvým Core (24 cyklů,
+  USER handles 3 → 3). Žádný nový testovací soubor ani případ přidán.
+- Brána oznámila zpomalení `crashdump-runtime-cleanup` na 35 586 ms proti
+  mediánu 9 104 ms; příčina zatím neověřena. Nezaměňovat za měření výkonu UI.
+
 ## 17.221.0
+
+- **Dávka 187 — poctivé chybové verdikty a bezpečné zpětné čtení:** RuntimeHost
+  při čtení XML uznává jen trojici prokazatelné absence, nikoli širší inventurní
+  množinu. Čištění starých watchdog úloh v C# i Rustu a existující mutační sonda
+  potvrzují odstranění přes XML. Komentáře nativních exportů již neslibují důkaz
+  odstranění pouhým návratem nuly; vadný řádek dávky nese HRESULT `0x80070057`,
+  zatímco smluvený návrat celé operace `87` zůstává beze změny.
+- Služba bez čitelného původního stavu se nemění. Neúspěšné zpětné čtení již
+  nevyvolá slepý kompenzační zápis ani nepravdivé hlášení o obnovení; prokázaná
+  absence služby dál zachovává kód `1060` pro dávkové přeskočení.
+- Chyby zařízení rozlišují CONFIGRET od Win32 a od nativních záporných sentinelů.
+  SFC s nenulovým návratem, včetně `1`, skončí hlášením neúplného výsledku, nikoli
+  potvrzením dokončení. Kontrakt IPC se nemění.
+- Tlačítko obnovy MTU je skryté do ověření důvěryhodnosti zálohy a sdílí tentýž
+  výsledek se stavovou větou; pozdní odpověď předchozí navigace se neuplatní.
+  Tray popup uchovává skutečnou příčinu selhání průhlednosti; nesoulad zpětného
+  čtení se již nevydává za Win32 chybu z posledního úspěšného volání.
+- Průběžné ověření: Release sestavení aplikace, `cargo check --all-targets
+  --locked` obou projektů, CoreTests **116/116**, QualityTests **43/43**.
+  Tyto sady samy nepokrývají všechny chybové větve. Živé změny služeb, sítě,
+  zařízení ani Appx nebyly provedeny; výkonnostní zlepšení netvrdíme.
 
 - **Předání `17.220.0` (3. 12. 2026, 09:44 SEČ):** striktní brána skončila
   `RELEASE_OK total=158,29s`, vestavěná verze `17.220.0`, kompilovaný zdroj

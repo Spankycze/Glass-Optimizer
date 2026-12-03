@@ -4,25 +4,32 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 09:44 (brána `RELEASE_OK total=158,29s`) po instalaci:
-  Source `17.221.0`, VerifiedRelease `17.220.0`, Installed `17.220.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `DisplayVersion = 17.220.0`,
-  jeden desktop instalátor `D36B425F…144D4FCF` (46 941 142 B), jehož hash byl
-  před spuštěním porovnán s `LAST_RELEASE_CHECKPOINT.json`. Dávka 186 měnila
-  Rust v `Spanky.NativeCore` i `Spanky.RuntimeHost`, proto žádný
-  `NATIVE_CACHE_HIT`: DLL je nově `A1880788…8086723C` / 1 299 456 B (předtím
-  `41289313…C8710EFA6`, tentýž objem) a host `2EF16424…43A1B37` / 1 955 328 B
-  (předtím `9A971FE3…C571DAA3` / 1 953 792 B); nainstalované soubory sedí přesně
-  na hash publishu z brány. V bráně 24/24 CoreTests, 43/43 QualityTests,
-  `RELEASE_FULL_SMOKE_OK` a `RELEASE_PERF_HISTORY_OK`; po bráně běžela celá sada
-  CoreTests a dala **116/116** (230 ms). Release kompilace má čtyři záměrná
-  varování (`TaskSchedulerComService.Part02.cs`
-  `:112/156/209` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
-  zrušení). Na instalovaném buildu byl čtením doověřen i odmítavý krok
-  „Vrátit původní“ nad rollback záznamem z dřívější verze; doklad markerů je v
-  `CHANGELOG.md` pod `## 17.221.0`. Instalované binárky leží v
-  `C:\Program Files\Spankyho Optimizer` (s mezerou), kdežto HKLM klíč i
-  ProgramData kořen jsou `SpankyhoOptimizer` (bez mezery).
+- Live gate 3. 12. 2026 20:16: Source `17.231.0`, VerifiedRelease `17.230.0`,
+  Installed `17.230.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+  Nasazena společná dávka osmi závad: historie dávek, provozní deník,
+  zrušení při čtení, výjimky doporučení, schopnosti Windows, stagingy hosta.
+  Jeden desktop instalátor má SHA256
+  `1FA04B861607DB18C1AEC154B8A1A73FA186AE756DAF53BD0C38E6F37181E920`
+  (46 945 238 B). Instalace přes běžné UAC skončila exitem 0; EXE, Core ani
+  host nemění veřejné API a NativeCore zůstává `C8B39583…CFEC40E4`.
+- Historie i deník drží meziprocesní zámek jen přes čtení/merge/zápis, dlouhá
+  obnova tweaků už nezablokuje ani neschválí cizí zapisovač po 60 s. Neověřitelná
+  WMI odpověď se opakuje po 30 s a staging běžícího hosta úklid nechá netknutý.
+- Striktní brána 17.230.0: `RELEASE_OK total=210,02s`, včetně příprav 262,60 s,
+  24/24 povinných readonly CoreTests, 43/43 QualityTests, úplné UI/service/full
+  smoke, `NATIVE_CACHE_HIT`. Po bráně CoreTests **116/116** (334 ms).
+- Nainstalované hashe: EXE `99B73FA9…B2EEBDD`, Core `BA99B218…8F0DCC`,
+  RuntimeHost `01D2AD15…C20A48F`, NativeCore `C8B39583…CFEC40E4`
+  (1 299 456 B) beze změny proti 17.229. EXE/Core/RuntimeHost mají verzi
+  `17.230.0.0`, HKLM `17.230.0`. Binárky jsou v `C:\Program Files\Spankyho Optimizer`,
+  HKLM klíč a ProgramData kořen jsou `SpankyhoOptimizer`.
+  Stávající varování CA2201, CA2016, CsWinRT1032 a MA0009 zůstávají.
+- Izolované reprodukce používají skutečné metody, náhrady systémových mutací
+  a vlastní dočasné soubory/junction. Ověřena i platná obnova všech částí,
+  platná historie a běžný úklid; nativní export pouze čten, nevolán.
+  Nejde o audit všech chyb ani živý test obnovy systémových nastavení.
+  Bez nových stálých testů či vzhledu, síť mimo dávku, Debloater až nakonec.
+  Cizí změny zachovány; žádný Git commit ani vzdálené publikování.
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
   instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
@@ -485,7 +492,110 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.221.0 — rozpracované změny
+### 17.231.0 — šest chyb cache po zlyhané mutaci opraveno, připraveno k bráně
+- Šest závad stejné rodiny reprodukováno a opraveno ve sedmi produkčních
+  souborech: vyhodnocení mutací plánovače úloh (jednotlivé i davkové) drží
+  vlajku `dispatched` a při výjimce či zrušení read-backu invaliduje cache;
+  `DeleteAsync` spouštění invaliduje ve `finally` ve třech větvích, včetně
+  inventury plánovače; `SetFeatureAsync` odmítá jméno feature mimo
+  identifikátor před DISM; instalace i aktualizace PowerShell centra a
+  PSResourceGet invalidují status (a winget dostupnost) ve `finally`;
+  marketplace Spicetify invaliduje i při zrušení/chybovém běhu; obnova MTU
+  je symetrická s aplikací.
+- Sonda: OLD kód věrně reprodukoval zastaralý `Enabled=false` po odvolané
+  mutaci u jednotlivé i davkové cesty, NEW správně zahodí cache; cesty
+  úspěchu, neshody read-backu i odmítnutí neplatné cesty beze změny
+  (parity S3–S5). Debug build 0 chyb 0 varování, CoreTests 116/116.
+- Cizí rozpracované dávky 17.222.0–17.230.0 (souběh historie, deník, WMI,
+  stagingy, NIC/MTU, native HRESULT verdikty) uloženy scopovými commity
+  před bránou; NativeCore DLL se tím může změnit.
+- Bez živých systémových mutací, bez stálých testů, bez zásahu do vzhledu.
+
+### 17.230.0 — dávka 17.230.0 vydána a nainstalována; evidence
+- Osm závad reprodukováno a opraveno v pěti produkčních souborech.
+  Historie dávek drží meziprocesní souborový zámek přes čtení/merge/zápis;
+  sanitizující čtení a novelizace sdílejí ochranu. Nová souběžná dávka se
+  neztratí. Zámek se ale už nedrží přes samotné obnovy tweaků – cizí zapisovač
+  během dlouhé obnovy nečeká 60 s a neselže; příznaky obnovení se pod zámkem
+  slučují do aktuálního obsahu souboru.
+- Provozní deník serializuje připsání i zkrácení napříč spolupracujícími instancemi.
+  Po zápisu čte skutečnou délku, takže nezanedbá růst od jiného zapisovače.
+- Čtení historie propaguje zrušení místo návratu prázdného nečitelného výsledku.
+  Doporučení načítá aktuální výjimky; stará úspěšná cache nesmí skrýt novou
+  výjimku ani později poškozený soubor. Formáty JSON/JSONL zůstávají stejné.
+- Neověřitelná odpověď WMI (návratová hodnota `null` z native sondy) již
+  nenavždy zamrzí jako „schopnost chybí“; neověřený snímek se opakuje nejdřív po 30 s,
+  plně ověřený zůstává cache bez dalších dotazů.
+- Úklid starých stagingů RuntimeHost nejdřív vyzkouší exclusive open každého
+  souboru; dokud běžící host drží binárku, celá složka zůstane beze změny.
+  Dřívější rekurzivní mazání z ní vytrhalo nepojaté závislosti.
+- Izolované před/po sondy skutečných metod prošly (tři soubory zdrojů, dvě
+  nezávislé sady statického stavu, skutečný FileShare.None ve vlastní TEMP).
+  Ověřeny čekající zápisy, zrušení bez změny dat, uvolnění při chybě, jednotlivá
+  obnova, opětovné použití odvozené cache, uložení/oprava preferencí, zotavení
+  schopností po obnově providera a ponechání uzamčeného stage. Stávající
+  DATA_ROOT_CLEANUP safety smoke zůstává zelený.
+- Dávka prošla striktní bránou `RELEASE_OK total=210,02s` (celkem 262,60 s),
+  24/24 + 43/43 + úplné smoke, po bráně 116/116 CoreTests (334 ms). Instalátor
+  `1FA04B86…E920` ověřen a nainstalován přes běžné UAC s exitem 0;
+  EXE/Core/RuntimeHost `17.230.0.0`, HKLM `17.230.0`, NativeCore beze změny.
+  Ochrana souběhu vyžaduje spolupracující zapisovače se stejným zámkem;
+  nepokrývá starší běžící verzi ani externí editor, který zámek ignoruje.
+- Bez živých systémových testovacích mutací, nových stálých testů či vzhledu.
+  Síť mimo dávku, Debloater až nakonec. Bez Git commitu a vzdáleného publikování.
+- Předchozí dokončená dávka:
+- Přepínače NIC již neinterpretují neznámý stav jako ON. Při nečitelném výsledku
+  nehlásí úspěch ani neobnovují staré zobrazení; neověřené mutace jsou blokovány.
+  A/B ukládá čerstvou přesnou původní hodnotu, obnovuje ji bez ztráty režimu
+  Flow Control (Rx-only/Tx-only) a vyžaduje přesný výsledek. Potvrzovací dialog
+  blokuje souběžné přepnutí; zrušení správně uvolní ovládání.
+- NIC ověřeno izolovaně nad skutečnými obsluhami a původním A/B safety smoke,
+  pouze s náhradami UI a sítě; bez mutací živého adaptéru a nových stálých testů.
+- `MtuOptimizerService`: validace IPv6 před první mutací, kontrola zrušení před
+  nativním zápisem, obnova pouze protokolů s pokusem o změnu. Selhání jedné obnovy
+  nezastaví druhou; úspěch vyžaduje zpětné čtení. Chyba obnovy se nezamlčí.
+  `MainWindow.PowerNetwork.Mtu`: odstraněno nepodložené tvrzení o úspěšné obnově.
+- Ověření: Release build aplikace i Core, 0 chyb; existujících 116/116 CoreTests
+  (274 ms) a 43/43 QualityTests. Izolovaná sonda skutečných metod s náhradou
+  síťových závislostí ověřila validaci, zrušení, částečný zápis, oba typy selhání
+  obnovy, pokračování obnovy IPv6 po chybě IPv4, úspěch a nulovou změnu.
+  Živé nastavení sítě nezměněno, stálé testovací sady nerozšířeny.
+- Dokončeno striktní bránou 169,40 s, plnými 116/116 CoreTests (235 ms), 43/43
+  QualityTests a UI/service/full smoke. Opravy MTU i NIC jsou v nainstalované
+  17.224.0; exit instalace 0, čtyři hashe a EXE/Core/host/HKLM verze potvrzeny.
+  Kompilace samotná za certifikaci vydávána nebyla. Další práce se má opět týkat
+  skutečných chyb aplikace, nikoli opakování dokončeného auditu release skriptů.
+- Dílčí stopky ve striktní bráně 17.222.0 ukázaly glass 7 278 ms, GitHub 489 ms,
+  crash 472 ms a úklid včetně výpisu 21 621 ms. Brána i následná instalace prošly.
+- Izolovaná reprodukce odhalila příčinu: `Get-ChildItem -Recurse` nad smazanou
+  cestou prochází nadřazenou složku a používá chybějící název jako filtr. Po
+  potvrzeném odstranění fixtury je nyní počet souborů nula bez enumerace; existující
+  zbytek se čte přes `-LiteralPath`. Stejně je ohraničeno i původní mazání.
+  Testy, timeouty a opakování zachovány. Opravený běh 17.223.0 potvrdil odstranění
+  fixtury i nulový počet zbylých souborů; chybné procházení okolního TEMP odpadlo.
+- **Dávka 187:** zúžen autorizační verdikt XML v RuntimeHostu, doplněno zpětné
+  čtení odstranění watchdog úloh a opraven HRESULT vadného řádku dávky. Worker
+  již nehádá původní stav služby ani nehlásí nepotvrzenou obnovu; CONFIGRET
+  neformátuje jako Win32 a neúplné SFC nevydává za dokončené. Obnova MTU je
+  viditelná jen pro důvěryhodnou zálohu; tray uchovává skutečnou příčinu chyby.
+- **Ověření 187:** Release build prošel; oba Rust projekty prošly `cargo check
+  --all-targets --locked`, CoreTests 116/116, QualityTests 43/43. Živé mutace
+  zakázaných nastavení neprovedeny. Nad čerstvým Core prošel existující klasifikátor
+  úloh a tray smoke 24 cyklů (USER handles 3 → 3); ověřeno zobrazení kódů
+  CONFIGRET 13 a sentinelů 0, -1 až -4. Striktní brána i instalace dokončeny,
+  hashové a verzové zpětné čtení potvrzeno. Zákaz živých mutací zůstává v platnosti.
+- **Rozbor závěrečné fáze pouze čtením (3. 12.):** `build-release.ps1:1296–1317`
+  měří společně glass/GitHub/crash smoke, čekání na procesy a odstranění fixtury.
+  Historie `artifacts/.cache/release-time-history.json` ukazuje 8 544 → 35 586 ms
+  mezi 17.220.0 a 17.221.0 (+27 042 ms). V `optimizer.log` je interval mezi
+  `FULL_SMOKE_OK` a `CRASH_DUMP_SMOKE_OK` 7 647 → 9 266 ms (+1 619 ms).
+  Jde o interval logových značek, ne přesné časování procesů; většinu nárůstu
+  tím nelze připsat samotným smoke testům. Reporty glass/GitHub potvrzují PASS
+  a testovací adresář `SpankyhoOptimizer-ReleaseGate-0330770f53484fd58aac4e0a5168255d`
+  už neexistuje. Tento běh navíc použil uživatelský TEMP místo SpankyDevCache;
+  souvislost se zpožděním tehdy nebyla prokázaná. Následné dílčí časování
+  a izolovaná reprodukce již příčinu potvrdily a oprava prošla bránou 17.223.0
+  (viz aktuální závěr výše). Původní nejistota je tím uzavřena.
 - **Dávka 186 (3. 12. 2026, 11 souborů, vydáno v `17.220.0`):** třída chyb „chybně
   popsaný error code“. Množina absence úloh žila ve třech kopiích, které se
   rozšly (`tasks.rs::is_absence`, `TaskSchedulerComService`,
