@@ -31,7 +31,7 @@ pub fn current_session_id() -> io::Result<u32> {
     let mut session = 0_u32;
     // SAFETY: Výstupní ukazatel směřuje na platnou místní proměnnou.
     unsafe { ProcessIdToSessionId(current_process_id(), &mut session) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     Ok(session)
 }
 
@@ -44,7 +44,7 @@ pub fn try_process_identity(process_id: u32) -> io::Result<Option<ProcessIdentit
     {
         Ok(handle) => OwnedHandle(handle),
         Err(error) if error.code().0 == 87 => return Ok(None),
-        Err(error) => return Err(io::Error::from_raw_os_error(error.code().0)),
+        Err(error) => return Err(crate::win32_error::io_error(error)),
     };
     let creation = process_creation_time(handle.0)?;
     let executable_path = process_executable_path(handle.0)?;
@@ -99,7 +99,7 @@ pub fn current_user_sid() -> io::Result<String> {
             &mut required,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+    .map_err(crate::win32_error::io_error)?;
     // SAFETY: GetTokenInformation naplnil platný TOKEN_USER v bufferu.
     let identity = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
     if identity.User.Sid.0.is_null() {
@@ -111,7 +111,7 @@ pub fn current_user_sid() -> io::Result<String> {
     let mut text = windows::core::PWSTR::null();
     // SAFETY: SID pochází z platného tokenu a text je writable lokální proměnná.
     unsafe { ConvertSidToStringSidW(identity.User.Sid, &mut text) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     // SAFETY: Při úspěchu ConvertSidToStringSidW vrátil alokaci LocalFree.
     let sid = unsafe { text.to_string() }.unwrap_or_default();
     unsafe { windows::Win32::Foundation::LocalFree(Some(HLOCAL(text.0.cast()))) };
@@ -132,7 +132,7 @@ pub fn is_elevated() -> io::Result<bool> {
             &mut returned,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+    .map_err(crate::win32_error::io_error)?;
     Ok(elevation.TokenIsElevated != 0)
 }
 
@@ -152,7 +152,7 @@ fn process_token(process: HANDLE) -> io::Result<OwnedHandle> {
     let mut token = HANDLE::default();
     // SAFETY: Handle patří aktuálnímu procesu a token je writable lokální proměnná.
     unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     Ok(OwnedHandle(token))
 }
 
@@ -163,7 +163,7 @@ fn process_creation_time(process: HANDLE) -> io::Result<windows::Win32::Foundati
     let mut user = windows::Win32::Foundation::FILETIME::default();
     // SAFETY: Handle má PROCESS_QUERY_LIMITED_INFORMATION a všechny výstupy jsou platné.
     unsafe { GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     Ok(creation)
 }
 
@@ -179,7 +179,7 @@ fn process_executable_path(process: HANDLE) -> io::Result<PathBuf> {
             &mut length,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+    .map_err(crate::win32_error::io_error)?;
     if length as usize > buffer.len() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

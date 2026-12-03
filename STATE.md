@@ -4,18 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 06:39 (brána `RELEASE_OK total=167,26s`) po instalaci:
-  Source `17.215.0`, VerifiedRelease `17.214.0`, Installed `17.214.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.214.0`,
+- Live gate 3. 12. 2026 07:05 (brána `RELEASE_OK total=169,54s`) po instalaci:
+  Source `17.216.0`, VerifiedRelease `17.215.0`, Installed `17.215.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.215.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `2EB2D4F5…3DE154EF` (46 937 046 B). Dávka 180 měnila
-  `Spanky.NativeCore`, proto se přepočítal hash knihovny na
-  `687C4116…2F8DC2D6` / 1 299 456 B (commitnuto) a RuntimeHost se rebuildoval
-  kvůli verzi (`RUNTIME_HOST_CACHE_MISS`, nainstalovaný `91F1589D…2947D6E7`
-  souhlasí s bránou). V bráně 24/24 CoreTests, 43/43
-  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (244 ms).
-  Tiskový manager je nadále zastavený, takže časový přínos opravené nativní
-  větve zůstává nezměřený bez živé změny služby.
+  instalátor `825F2F86…D42DB9CC` (46 932 950 B). Dávka 181 měnila jen
+  `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT` (DLL `687C4116…2F8DC2D6` /
+  1 299 456 B) a rebuild hosta 43,69 s; nainstalovaný host
+  `DE7DEF11…62AD4880` souhlasí s bránou. V bráně 24/24 CoreTests, 43/43
+  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (240 ms).
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
   zrušení). Proces aplikace ani hosta po instalaci neběží.
@@ -464,7 +461,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.215.0 — rozpracované změny
+### 17.216.0 — rozpracované změny
+- **`17.215.0` vydáno a nainstalováno (3. 12. 2026 07:03):** brána
+  `RELEASE_OK total=169,54s`, instalátor `825F2F86…D42DB9CC` / 46 932 950 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.215.0.0`,
+  HKLM `17.215.0`, nainstalovaný RuntimeHost `DE7DEF11…62AD4880` shodný s
+  bránou, `NATIVE_CACHE_HIT` (DLL `687C4116…2F8DC2D6` / 1 299 456 B beze
+  změny). Cíleně 116/116 CoreTests (240 ms), v bráně 24/24 a 43/43. Obsahem je
+  dávka 181 v dalším bodu.
+- **Dávka 181 (3. 12. 2026, `native/Spanky.RuntimeHost`, součástí `17.215.0`):** 27 míst v osmi
+  modulech stavělo `io::Error::from_raw_os_error(error.code().0)` z HRESULT,
+  proto `kind()` bylo vždy `Uncategorized`. Sonda přes
+  `atomic_file::write_bytes_atomic` proti cíli bez `FILE_SHARE_DELETE` dala
+  před opravou `raw=Some(-2147024891)`, po opravě `kind=PermissionDenied`,
+  `raw=Some(5)`. Přidán `win32_error.rs` (rozbalí jen facility `0x8007`),
+  `hardware_bridge` sdílí `win32_code` místo vlastní duplicity. Změna jen v
+  RuntimeHostu, ABI i `Spanky.NativeCore.dll` beze změny.
 - **`17.214.0` vydáno a nainstalováno (3. 12. 2026 06:37):** brána
   `RELEASE_OK total=167,26s`, instalátor `2EB2D4F5…3DE154EF` / 46 937 046 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.214.0.0`,

@@ -30,10 +30,9 @@ const CURRENT_SCHEMA_VERSION: i32 = 1;
 const METADATA_REFRESH: Duration = Duration::from_millis(200);
 const RENAME_ATTEMPTS: u32 = 3;
 const BACKOFF_MS: [u64; 3] = [40, 80, 0];
-const FACILITY_WIN32: u32 = 0x8007_0000;
-const ERROR_ACCESS_DENIED: u32 = 5;
-const ERROR_SHARING_VIOLATION: u32 = 32;
-const ERROR_LOCK_VIOLATION: u32 = 33;
+const ERROR_ACCESS_DENIED: i32 = 5;
+const ERROR_SHARING_VIOLATION: i32 = 32;
+const ERROR_LOCK_VIOLATION: i32 = 33;
 const BRIDGE_MUTEX_NAME: &str = r"Global\SpankyhoOptimizer.HardwareTelemetryBridge";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -541,16 +540,13 @@ fn is_retryable_move_error(error: &io::Error) -> bool {
         )
 }
 
-// MoveFileExW failures reach us through windows-rs as `HRESULT::from_win32`,
-// so a denial is 0x80070005 (-2147024891), never the bare Win32 number 5.
-// Without this unpacking the rename backoff could never engage.
-fn win32_error_code(error: &io::Error) -> Option<u32> {
-    let code = error.raw_os_error()? as u32;
-    Some(if code & 0xFFFF_0000 == FACILITY_WIN32 {
-        code & 0x0000_FFFF
-    } else {
-        code
-    })
+// Guard for errors that reach this classifier from outside `move_overwrite`:
+// a windows-rs failure carries `HRESULT::from_win32` (0x80070005, -2147024891),
+// so comparing bare Win32 numbers alone would miss it.
+fn win32_error_code(error: &io::Error) -> Option<i32> {
+    error
+        .raw_os_error()
+        .map(crate::win32_error::win32_code)
 }
 
 fn move_overwrite(temp: &Path, target: &Path) -> io::Result<()> {
@@ -572,7 +568,7 @@ fn move_overwrite(temp: &Path, target: &Path) -> io::Result<()> {
             MOVEFILE_REPLACE_EXISTING,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))
+    .map_err(crate::win32_error::io_error)
 }
 
 pub fn registration_value(runtime_host_path: &Path) -> Option<String> {

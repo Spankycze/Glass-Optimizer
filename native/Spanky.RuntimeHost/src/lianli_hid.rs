@@ -607,7 +607,7 @@ fn write_output_report(handle: HANDLE, report: &[u8]) -> io::Result<()> {
     // SAFETY: Handle je platný, wire je čitelná a written je writable lokální proměnná.
     let result = unsafe { WriteFile(handle, Some(wire.as_slice()), Some(&mut written), None) };
     if let Err(error) = result {
-        return Err(io::Error::from_raw_os_error(error.code().0));
+        return Err(crate::win32_error::io_error(error));
     }
     if written as usize != wire.len() {
         let code = last_error_code();
@@ -658,7 +658,7 @@ impl ControllerHandle {
                 None,
             )
         }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
         Ok(Self(handle))
     }
 }

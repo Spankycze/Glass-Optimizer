@@ -32,3 +32,4 @@ pub mod time;
 pub mod tray;
 pub mod watchdog;
 pub mod watchdog_runtime;
+pub mod win32_error;

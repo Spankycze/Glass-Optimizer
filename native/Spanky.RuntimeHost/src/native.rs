@@ -229,7 +229,7 @@ impl NativeCore {
                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
             )
         }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
         let loaded = (|| {
             let version = symbol::<NativeVersion>(module, "spanky_native_version")
                 .ok_or_else(|| missing("spanky_native_version"))?;

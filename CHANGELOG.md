@@ -1,6 +1,49 @@
 # Changelog
 
+## 17.216.0
+
+- **Předání `17.215.0` (3. 12. 2026, 07:03 SEČ):** striktní brána skončila
+  `RELEASE_OK total=169,54s`, vestavěná verze `17.215.0`, kompilovaný zdroj
+  `17.216.0`. V bráně proběhlo `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43` a `RELEASE_FULL_SMOKE_OK`.
+  `NATIVE_CACHE_HIT` potvrdil, že se `Spanky.NativeCore` neměnil – nainstalovaná
+  knihovna zůstává `687C4116E8F4C1C6A3AAD5E1C32773B1CE3DB6EA98DD884A29EDA63F2F8DC2D6`
+  / 1 299 456 B. RuntimeHost se rebuildoval (`RUNTIME_HOST_BUILD_OK 43,69s
+  version=17.215.0 sha256=DE7DEF11E07D6F920E04CD3ACE8F6CF240D8CDC4A33312F27BEB6FA762AD4880`).
+  Compact instalátor má SHA256
+  `825F2F869A83452BF5992EBA6E9A16D2ECEC6DDAE3E4C4666881D9F5D42DB9CC`
+  (46 932 950 B, `COMPACT_INSTALLER_RELEASE_OK compact=44,76MB`). Tichá
+  instalace
+  přes běžnou UAC vrátila exit 0 a read-back ukázal EXE, Core i RuntimeHost na
+  `17.215.0.0` a `HKLM DisplayVersion 17.215.0`; hash nainstalovaného
+  RuntimeHostu `DE7DEF11E07D6F92…` se rovná binárce změřené v bráně, tedy
+  oprava dávky 181 je v nasazené aplikaci prokázaná. Cílená sada `CoreTests`
+  zůstala `116/116` (240 ms).
+
 ## 17.215.0
+
+- **Dávka 181 — chyby z `windows` se do `io::Error` převáděly v podobě HRESULT
+  (3. 12. 2026):** 27 míst v osmi modulech `Spanky.RuntimeHost`
+  (`atomic_file`, `hardware_bridge`, `lianli_hid`, `native`, `pawnio`,
+  `process`, `sync`, `time`) stavělo `io::Error::from_raw_os_error(error.code().0)`,
+  jenže `error.code().0` je `HRESULT::from_win32`, nikoli Win32 číslo. Sonda
+  přes veřejné `atomic_file::write_bytes_atomic` proti destinaci držené bez
+  `FILE_SHARE_DELETE` to změřila: před opravou `kind=Uncategorized`,
+  `raw_os_error=Some(-2147024891)` a text „Přístup byl odepřen. (os error
+  -2147024891)“ — přesně ten nečitelný zápis, který dávka 179 viděla v
+  produkčním deníku. Po opravě `kind=PermissionDenied`, `raw_os_error=Some(5)`
+  a „(os error 5)“. Nový `win32_error.rs` rozbaluje jen facility `0x8007`,
+  skutečné COM statusy ponechává. Změna má i funkční důsledek: první větev
+  `is_retryable_move_error` (`kind() == PermissionDenied`) byla až doposud
+  mrtvá, fungovala jen záloha přes čísla. Naměřeno, že `std` z čísel dá
+  `2 → NotFound`, `5 → PermissionDenied`, ale `32/33 → Uncategorized` –
+  číselné větve proto zůstávají a lokální rozbalení v `hardware_bridge`
+  zůstává jako pojistka pro chyby z jiných zdrojů; duplicity `FACILITY_WIN32`
+  se tím zbavilo a konstanty přešly na `i32`. V `pawnio`, `process`, `sync`,
+  `time`, `native` a `lianli_hid` žádná klasifikace podle `kind()` zatím není,
+  takže tam oprava znamená především správný kód v hlášení. Exporty se
+  nemění, `Spanky.NativeCore.dll` zůstává `687C4116…2F8DC2D6` / 1 299 456 B.
+  23 míst předává funkci přímo, aby z toho nevzniklo nové varování Clippyho.
 
 - **Předání `17.214.0` (3. 12. 2026, 06:37 SEČ):** striktní brána skončila
   `RELEASE_OK total=167,26s`, vestavěná verze `17.214.0`, kompilovaný zdroj

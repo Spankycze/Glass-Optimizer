@@ -213,7 +213,7 @@ pub fn qpc_now() -> std::io::Result<i64> {
     let mut value = 0_i64;
     // SAFETY: Výstupní hodnota žije po celé dobu volání bez dalších ukazatelů.
     unsafe { QueryPerformanceCounter(&mut value) }
-        .map_err(|error| std::io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     Ok(value)
 }
 
@@ -221,7 +221,7 @@ pub fn qpc_frequency() -> std::io::Result<i64> {
     let mut value = 0_i64;
     // SAFETY: Výstupní hodnota žije po celou dobu volání bez dalších ukazatelů.
     unsafe { QueryPerformanceFrequency(&mut value) }
-        .map_err(|error| std::io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     (value > 0)
         .then_some(value)
         .ok_or_else(|| std::io::Error::other("QueryPerformanceFrequency vrátila nulu"))

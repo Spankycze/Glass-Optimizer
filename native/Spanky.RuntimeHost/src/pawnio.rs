@@ -54,7 +54,7 @@ impl PawnIo {
                 None,
             )
         }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
         let handle = OwnedHandle(handle);
         // SAFETY: Handle patří této instanci a vstupní buffer zůstává platný po celé synchronní IOCTL operaci.
         unsafe {
@@ -69,7 +69,7 @@ impl PawnIo {
                 None,
             )
         }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
         Ok(Self { handle })
     }
 
@@ -109,7 +109,7 @@ impl PawnIo {
                 None,
             )
         }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
 
         let returned = returned as usize;
         if returned > output_bytes.len() || !returned.is_multiple_of(8) {

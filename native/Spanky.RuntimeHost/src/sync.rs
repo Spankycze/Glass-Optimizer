@@ -78,7 +78,7 @@ pub fn acquire_path_file_lock(
                     return Ok(None);
                 }
             }
-            Err(error) => return Err(io::Error::from_raw_os_error(error.code().0)),
+            Err(error) => return Err(crate::win32_error::io_error(error)),
         }
     }
 }
@@ -87,7 +87,7 @@ pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<Nam
     let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: Název je null-terminated UTF-16; atributy nejsou potřeba.
     let handle = unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     // SAFETY: Handle pochází z CreateMutexW a zůstává platný až do zavření.
     let wait = unsafe { WaitForSingleObject(handle, timeout_ms) };
     match wait {
@@ -98,7 +98,7 @@ pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<Nam
         WAIT_TIMEOUT => {
             // SAFETY: Mutex nebyl získán, ale handle je stále vlastněn tímto kódem.
             unsafe { CloseHandle(handle) }
-                .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+                .map_err(crate::win32_error::io_error)?;
             Ok(None)
         }
         _ => {
@@ -117,7 +117,7 @@ pub fn acquire_named_mutex_cancellable(
     let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: Název je null-terminated UTF-16; atributy nejsou potřeba.
     let handle = unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) }
-        .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+        .map_err(crate::win32_error::io_error)?;
     let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
     loop {
         if cancellation.is_cancelled() {
@@ -165,7 +165,7 @@ pub fn acquire_named_mutex_world(
         WAIT_TIMEOUT => {
             // SAFETY: Mutex nebyl získán, ale handle je stále vlastněn tímto kódem.
             unsafe { CloseHandle(handle) }
-                .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+                .map_err(crate::win32_error::io_error)?;
             Ok(None)
         }
         _ => {
@@ -192,7 +192,7 @@ fn create_world_mutex(name: &str) -> io::Result<HANDLE> {
             None,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))?;
+    .map_err(crate::win32_error::io_error)?;
     let descriptor = OwnedSecurityDescriptor(descriptor);
     let attributes = SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -207,7 +207,7 @@ fn create_world_mutex(name: &str) -> io::Result<HANDLE> {
             unsafe { OpenMutexW(MUTEX_ALL_ACCESS, false, PCWSTR(wide.as_ptr())) }
                 .map_err(|open| io::Error::from_raw_os_error(open.code().0))
         }
-        Err(error) => Err(io::Error::from_raw_os_error(error.code().0)),
+        Err(error) => Err(crate::win32_error::io_error(error)),
     }
 }
 
@@ -238,7 +238,7 @@ impl NamedMutexGuard {
         let released = unsafe { ReleaseMutex(handle) };
         // SAFETY: Po uvolnění mutexu není potřeba držet jeho handle.
         let _ = unsafe { CloseHandle(handle) };
-        released.map_err(|error| io::Error::from_raw_os_error(error.code().0))
+        released.map_err(crate::win32_error::io_error)
     }
 }
 

@@ -133,7 +133,7 @@ fn replace_file(temp: &Path, target: &Path) -> io::Result<()> {
             None,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))
+    .map_err(crate::win32_error::io_error)
 }
 
 fn move_file(temp: &Path, target: &Path) -> io::Result<()> {
@@ -147,7 +147,7 @@ fn move_file(temp: &Path, target: &Path) -> io::Result<()> {
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     }
-    .map_err(|error| io::Error::from_raw_os_error(error.code().0))
+    .map_err(crate::win32_error::io_error)
 }
 
 fn wide(path: &Path) -> Vec<u16> {
