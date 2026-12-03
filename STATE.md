@@ -4,24 +4,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 20:16: Source `17.231.0`, VerifiedRelease `17.230.0`,
-  Installed `17.230.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
-  Nasazena společná dávka osmi závad: historie dávek, provozní deník,
-  zrušení při čtení, výjimky doporučení, schopnosti Windows, stagingy hosta.
+- Live gate 3. 12. 2026 20:48: Source `17.232.0`, VerifiedRelease `17.231.0`,
+  Installed `17.231.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+  Nasazena dávka šesti chyb rodiny „zastaralá cache po zlyhané mutaci“;
+  NativeCore zůstává `C8B39583…CFEC40E4` (1 299 456 B, `NATIVE_CACHE_HIT`).
   Jeden desktop instalátor má SHA256
-  `1FA04B861607DB18C1AEC154B8A1A73FA186AE756DAF53BD0C38E6F37181E920`
-  (46 945 238 B). Instalace přes běžné UAC skončila exitem 0; EXE, Core ani
-  host nemění veřejné API a NativeCore zůstává `C8B39583…CFEC40E4`.
+  `BBB9ADE65C0EF72A305727011588E915F9318ABCCF8D6E3B6C48C8ADE40A44FF`
+  (46 949 334 B). Instalace přes běžné UAC skončila exitem 0 a HKLM i EXE
+  hlásí `17.231.0`; scopové commity `c0905b0`, `684ab8e` před bránou zachovaly
+  cizí rozpracované dávky 17.222.0–17.230.0 včetně native verdiktů.
 - Historie i deník drží meziprocesní zámek jen přes čtení/merge/zápis, dlouhá
   obnova tweaků už nezablokuje ani neschválí cizí zapisovač po 60 s. Neověřitelná
   WMI odpověď se opakuje po 30 s a staging běžícího hosta úklid nechá netknutý.
-- Striktní brána 17.230.0: `RELEASE_OK total=210,02s`, včetně příprav 262,60 s,
+- Striktní brána 17.231.0: `RELEASE_OK total=227,19s`,
   24/24 povinných readonly CoreTests, 43/43 QualityTests, úplné UI/service/full
-  smoke, `NATIVE_CACHE_HIT`. Po bráně CoreTests **116/116** (334 ms).
-- Nainstalované hashe: EXE `99B73FA9…B2EEBDD`, Core `BA99B218…8F0DCC`,
-  RuntimeHost `01D2AD15…C20A48F`, NativeCore `C8B39583…CFEC40E4`
-  (1 299 456 B) beze změny proti 17.229. EXE/Core/RuntimeHost mají verzi
-  `17.230.0.0`, HKLM `17.230.0`. Binárky jsou v `C:\Program Files\Spankyho Optimizer`,
+  smoke, `NATIVE_CACHE_HIT`. Po bráně CoreTests **116/116** (372 ms).
+- Nainstalované hashe: EXE `DFBF1F54…B6B8`, Core `EAE3D7EB…1B8E`,
+  RuntimeHost `3648DBB3…3087`, NativeCore `C8B39583…CFEC40E4`
+  (1 299 456 B) beze změny proti 17.230. EXE/Core/RuntimeHost mají verzi
+  `17.231.0.0`, HKLM `17.231.0`. Binárky jsou v `C:\Program Files\Spankyho Optimizer`,
   HKLM klíč a ProgramData kořen jsou `SpankyhoOptimizer`.
   Stávající varování CA2201, CA2016, CsWinRT1032 a MA0009 zůstávají.
 - Izolované reprodukce používají skutečné metody, náhrady systémových mutací
@@ -492,7 +493,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.231.0 — šest chyb cache po zlyhané mutaci opraveno, připraveno k bráně
+### 17.232.0 — dávka 17.231.0 vydána a nainstalována; další lov chyb čeká
 - Šest závad stejné rodiny reprodukováno a opraveno ve sedmi produkčních
   souborech: vyhodnocení mutací plánovače úloh (jednotlivé i davkové) drží
   vlajku `dispatched` a při výjimce či zrušení read-backu invaliduje cache;
@@ -505,10 +506,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Sonda: OLD kód věrně reprodukoval zastaralý `Enabled=false` po odvolané
   mutaci u jednotlivé i davkové cesty, NEW správně zahodí cache; cesty
   úspěchu, neshody read-backu i odmítnutí neplatné cesty beze změny
-  (parity S3–S5). Debug build 0 chyb 0 varování, CoreTests 116/116.
+  (parity S3–S5). Statické stráže drží `finally` invalidace a plot jmen.
+- Dávka prošla striktní bránou `RELEASE_OK total=227,19s`, 24/24 + 43/43 +
+  úplné smoke, `NATIVE_CACHE_HIT`; po bráně 116/116 CoreTests (372 ms).
+  Instalátor `BBB9ADE6…A44FF` (46 949 334 B) ověřen a nainstalován přes
+  běžné UAC; HKLM `17.231.0`, EXE `17.231.0.0`, NativeCore beze změny.
 - Cizí rozpracované dávky 17.222.0–17.230.0 (souběh historie, deník, WMI,
   stagingy, NIC/MTU, native HRESULT verdikty) uloženy scopovými commity
-  před bránou; NativeCore DLL se tím může změnit.
+  `c0905b0`, `684ab8e` před bránou; strom 0 dirty, bez push.
 - Bez živých systémových mutací, bez stálých testů, bez zásahu do vzhledu.
 
 ### 17.230.0 — dávka 17.230.0 vydána a nainstalována; evidence
