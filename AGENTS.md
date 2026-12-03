@@ -115,3 +115,9 @@ Use matching Rust skills/rust-analyzer; scoped cargo check first, then relevant 
 ## SkillOpt
 Only for requested skill optimization: read .agents/skills/skillopt-sleep/SKILL.md, use shared Handoff with reviewed tasks, validate proposals before adoption. Preserve Rust skills; no secrets or unrelated history.
 <!-- /skillopt-integration -->
+
+<!-- UNSLOP-EGM-AUTO:START -->
+## Selective automatic UI and architecture routing
+- Auto-select `unslop` for substantial visual polish, generic AI-looking UI, typography, spacing, hierarchy or visual consistency, including Czech intent and typos. Prefer it over another design skill for that same polish phase; preserve approved UI style, functionality and existing scope. No unsolicited redesign or automatic bundled scripts.
+- Auto-select `egm` suitability check only for consequential architecture, major refactors, design review or specification/code drift. If host capability/isolation is unsupported or unverified, continue normal native review without additional agents or interruption; do not claim EGM executed. Native EGM workflow must retain its approval gates; no automatic full fan-out or extra paid calls. Do not install the OpenCode V1 adapter in V2/Windows.
+<!-- UNSLOP-EGM-AUTO:END -->
