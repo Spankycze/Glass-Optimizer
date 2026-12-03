@@ -7270,6 +7270,9 @@ pub unsafe extern "C" fn spanky_try_read_local_printer_usage(
         return 0;
     }
     const MAX_BYTES: u32 = 4 * 1024 * 1024;
+    // EnumPrintersW reports the sizing request as ERROR_INSUFFICIENT_BUFFER,
+    // and the binding hands it back in the 0x8007xxxx form.
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     let mut needed = 0u32;
     let mut returned = 0u32;
     let first = EnumPrintersW(
@@ -7289,7 +7292,7 @@ pub unsafe extern "C" fn spanky_try_read_local_printer_usage(
         || first
             .as_ref()
             .err()
-            .is_none_or(|error| error.code().0 != 122)
+            .is_none_or(|error| event_log::win32_code(error) != ERROR_INSUFFICIENT_BUFFER)
         || needed == 0
         || needed > MAX_BYTES
     {

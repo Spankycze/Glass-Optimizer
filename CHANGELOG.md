@@ -1,6 +1,55 @@
 # Changelog
 
+## 17.215.0
+
+- **Předání `17.214.0` (3. 12. 2026, 06:37 SEČ):** striktní brána skončila
+  `RELEASE_OK total=167,26s`, vestavěná verze `17.214.0`, kompilovaný zdroj
+  `17.215.0`. V bráně proběhlo `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43` a `RELEASE_FULL_SMOKE_OK`.
+  Nativní knihovna se přepočítala: `NATIVE_BUILD_OK 30,00s size=1269KB` s
+  `sha256=687C4116E8F4C1C6A3AAD5E1C32773B1CE3DB6EA98DD884A29EDA63F2F8DC2D6`
+  (1 299 456 B), což je i hash commitnuté
+  `src/SpankyhoOptimizer/Native/Spanky.NativeCore.dll`. RuntimeHost se
+  rebuildoval jen kvůli zvýšení verze (`RUNTIME_HOST_CACHE_MISS`),
+  `RUNTIME_HOST_BUILD_OK 40,44s version=17.214.0` s
+  `sha256=91F1589D7EA6AD5B77D242B9FF2D891804135781B509C2E8240D6A2A2947D6E7`.
+  Compact instalátor vznikl s `COMPACT_INSTALLER_RELEASE_OK compact=44,76MB`,
+  SHA256
+  `2EB2D4F55BF053C574162E96EC10797F62705DEF33CB64BE349685BC3DE154EF` a
+  46 937 046 B. Tichá instalace přes běžnou UAC vrátila exit 0 a read-back
+  ukázal `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` i
+  `SpankyhoOptimizer.RuntimeHost.exe` na `17.214.0.0` a `HKLM`
+  `DisplayVersion 17.214.0`. Nainstalovaný RuntimeHost i nativní knihovna mají
+  stejné hashe jako binárky změřené v bráně, tedy oprava dávky 180 je reálně
+  v nasazené aplikaci. Cílená sada `CoreTests` zůstala `116/116`. Tiskový
+  manager zůstává zastavený, takže přínos opravené nativní větve se nadále
+  nedá časově změřit bez živé změny služby.
+
 ## 17.214.0
+
+- **Dávka 180 — nativní dotaz na tiskové fronty byl nedosažitelný kód (3. 12. 2026):**
+  `spanky_try_read_local_printer_usage` v `native/Spanky.NativeCore/src/lib.rs`
+  si po velikostním dotazu `EnumPrintersW` ověřoval, že šlo o
+  `ERROR_INSUFFICIENT_BUFFER`, porovnáním `error.code().0 != 122`. Binding ale
+  Win32 chybu vrací v podobě `HRESULT::from_win32`, tedy `0x8007007A`, takže
+  podmínka platila za jakékoli situace a nativní větev vrátila `0`; AI sonda
+  `AiOptionalPrinterUsageProbe` tak pokaždé dopadla na řízený P/Invoke fallback
+  a obě enumeration proběhla dvakrát. Sonda ukázala skutečné tvary:
+  `Error::from_thread()` po `SetLastError(122)` dalo `0x8007007A` (stará
+  podmínka `vzdát se=true`, nová `pokračovat=true`) a živý
+  `EnumPrintersW` na tomto stroji vrátil `0x800706BA` (dekódováno 1722,
+  tiskový manager neběží). Oprava používá existující
+  `event_log::win32_code`, která sjednocuje syrový i `0x8007xxxx` tvar –
+  třetí kopie téhož poznatku v crateu zůstává, čtvrtá nepřibyla. Do zbytku
+  crateu i RuntimeHostu byl stejný omyl hledán mechanicky: `appx_inventory.rs`
+  porovnává `0` a opravdové COM `0x80000403`, `tasks.rs` má konstanty
+  `WIN32_FILE_NOT_FOUND`/`SCHED_E_NOT_FOUND` už v `HRESULT` podobě a
+  `tray.rs` volí `io::Error::last_os_error()` po `SetLastError(0)`, což syrové
+  číslo správně je. Podpis exportu se nemění, proto ani ABI bumper ne; mění se
+  hash nativní knihovny. Časový přínos nelze na tomto stroji změřit, protože
+  tiskový manager je zastavený a jeho spuštění je živá změna služby, zde
+  zakázaná – důkaz zůstává u tvaru chyby a u toho, že nativní větev vůbec
+  dochází ke slovu.
 
 - **Předání `17.213.0` (3. 12. 2026, 05:59 SEČ):** striktní brána skončila
   `RELEASE_OK total=177,03s`, vestavěná verze `17.213.0`, kompilovaný zdroj

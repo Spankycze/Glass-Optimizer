@@ -4,15 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 05:59 (brána `RELEASE_OK total=177,03s`) po instalaci:
-  Source `17.214.0`, VerifiedRelease `17.213.0`, Installed `17.213.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.213.0`,
+- Live gate 3. 12. 2026 06:39 (brána `RELEASE_OK total=167,26s`) po instalaci:
+  Source `17.215.0`, VerifiedRelease `17.214.0`, Installed `17.214.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.214.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `28CB91CB…6CAA767CA` (46 932 950 B). Dávka 179 měnila jen
-  `Spanky.RuntimeHost`, proto `RUNTIME_HOST_CACHE_MISS` (rebuild 50,16 s,
-  nainstalovaný `38E3CE44…FBA536D6` souhlasí s bránou); `Spanky.NativeCore.dll`
-  zůstává `AC741173…E2AC` / 1 297 920 B. V bráně 24/24 CoreTests, 43/43
-  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (274 ms).
+  instalátor `2EB2D4F5…3DE154EF` (46 937 046 B). Dávka 180 měnila
+  `Spanky.NativeCore`, proto se přepočítal hash knihovny na
+  `687C4116…2F8DC2D6` / 1 299 456 B (commitnuto) a RuntimeHost se rebuildoval
+  kvůli verzi (`RUNTIME_HOST_CACHE_MISS`, nainstalovaný `91F1589D…2947D6E7`
+  souhlasí s bránou). V bráně 24/24 CoreTests, 43/43
+  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (244 ms).
+  Tiskový manager je nadále zastavený, takže časový přínos opravené nativní
+  větve zůstává nezměřený bez živé změny služby.
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
   zrušení). Proces aplikace ani hosta po instalaci neběží.
@@ -461,7 +464,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.214.0 — rozpracované změny
+### 17.215.0 — rozpracované změny
+- **`17.214.0` vydáno a nainstalováno (3. 12. 2026 06:37):** brána
+  `RELEASE_OK total=167,26s`, instalátor `2EB2D4F5…3DE154EF` / 46 937 046 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.214.0.0`,
+  HKLM `17.214.0`. Nainstalovaný RuntimeHost `91F1589D…2947D6E7` i nativní
+  knihovna `687C4116…2F8DC2D6` / 1 299 456 B se rovnají hodnotám změřeným v
+  bráně, tedy oprava dávky 180 je v nasazené aplikaci prokázaná hashem.
+  `RUNTIME_HOST_CACHE_MISS` způsoby samo zvýšení verze (40,44 s). Cíleně
+  116/116 CoreTests (244 ms), v bráně 24/24, 43/43 a `RELEASE_FULL_SMOKE_OK`.
+- **Dávka 180 (3. 12. 2026, `native/Spanky.NativeCore/src/lib.rs`, součástí `17.214.0`):** velikostní
+  kontrola `EnumPrintersW` srovnávala `error.code().0 != 122`, jenže binding
+  vrací `0x8007007A`, tedy nativní větev tiskových front se vzdala vždy a
+  `AiOptionalPrinterUsageProbe` běžela přes řízený fallback. Sonda potvrdila
+  `Error::from_thread()` po `SetLastError(122)` = `0x8007007A` a živý
+  `EnumPrintersW` = `0x800706BA` (1722, tiskový manager vypnutý). Oprava sdílí
+  `event_log::win32_code`; zbylé sites (`appx_inventory`, `tasks`, `tray`)
+  auditovány na stejnou třídu – bez nálezu. Export ani ABI se nemění, hash
+  nativní knihovny ano.
 - **`17.213.0` vydáno a nainstalováno (3. 12. 2026 05:59):** brána
   `RELEASE_OK total=177,03s`, instalátor `28CB91CB…6CAA767CA` / 46 932 950 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.213.0.0`,
