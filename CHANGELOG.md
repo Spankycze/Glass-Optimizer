@@ -2,6 +2,20 @@
 
 ## 17.209.0
 
+- **Obnovitelné odebrání nesmí zmizet z dohledu (dávka 174,
+  `src/SpankyhoOptimizer/MainWindow.Tools.cs`):** seznam centra obnovy zobrazoval
+  jen `journal.Take(30)` a čerpal z pouhých 80 řádků deníku, takže odebrání
+  aplikace, po němž následovalo třicet jiných operací, ztratilo tlačítko
+  „Obnovit aplikaci“ – neprotože by obnova nebyla možná, ale protože se její řádek
+  už nevypsalo. Nový `SelectRestoreRows` drží okno 30 nejnovějších operací a
+  navíc připne nejnovější obnovitelné odebrání každého balíku, které do okna
+  nespadlo; připnutých řádků je nanejvýš 12, panel tedy neroste bez meze. Čtení
+  deníku jde z 80 na 200 řádků (to je i default čtečky), takže se zobrazí i starší
+  historie, a popisek sekce říká „Posledních 30 operací a obnovitelná odebrání“.
+  Podmínka obnovitelnosti přešla do `RestorableRemoval`, takže seznam i výběr
+ používují týž verdikt; žádné nové ovládací prvky ani diagnose do UI přidány nejsou.
+  Ověřeno kompilací, sadami 116/116 CoreTests a 43/43 QualityTests bez nového
+  případu a živými smoke centrem obnovy v bráně.
 - **Záznam předání (3. 12. 2026, 01:55):** `17.208.0` (dávka 172) prošlo plnou
   striktní bránou – `RELEASE_OK total=212,40s`,
   `RELEASE_PERF_HISTORY_OK version=17.208.0 totalMs=212395 records=12`,

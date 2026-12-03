@@ -195,7 +195,7 @@ public sealed partial class MainWindow
             int stage = _restoreSurfaceStage;
             if (stage == 0)
             {
-                surfaceHost.Children.Add(BuildSectionSurface("restore", "Historie změn", "Posledních 30 operací Optimizeru", history));
+                surfaceHost.Children.Add(BuildSectionSurface("restore", "Historie změn", "Posledních 30 operací a obnovitelná odebrání", history));
                 _restoreSurfaceStage = 1;
             }
             else if (stage == 1)
@@ -235,13 +235,50 @@ public sealed partial class MainWindow
     private static bool OwnedOperation(OperationJournalEntry entry) =>
         entry.Sid is not null && entry.Sid == OperationJournalService.CurrentUserSid;
 
+    // A removal that both succeeded and was read back is the only journal state
+    // with a known undo target; an interrupted or unverified one leaves the
+    // package state unknown.
+    private static bool RestorableRemoval(OperationJournalEntry entry) =>
+        entry.Area == "debloat" && entry.Action == "remove" && entry.State == "Verified" &&
+        entry.Target.Length > 0 && OwnedOperation(entry);
+
+    private const int RestoreHistoryWindowRows = 30;
+    private const int RestoreHistoryPinnedRows = 12;
+
+    // The list shows the newest operations, but an older restorable removal must
+    // not lose its button just because it fell out of that window. The newest
+    // row per such target is pinned in, bounded so a long journal cannot grow the
+    // panel without limit. Rows arrive newest first from the reader.
+    private static List<OperationJournalEntry> SelectRestoreRows(OperationJournalEntry[] journal)
+    {
+        var window = journal.Take(RestoreHistoryWindowRows).ToList();
+        if (journal.Length <= window.Count) return window;
+
+        var listedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in window)
+        {
+            if (entry.Area == "debloat" && entry.Action == "remove") listedTargets.Add(entry.Target);
+        }
+
+        var pinned = new List<OperationJournalEntry>();
+        foreach (var entry in journal.Skip(RestoreHistoryWindowRows))
+        {
+            if (pinned.Count >= RestoreHistoryPinnedRows) break;
+            if (!RestorableRemoval(entry) || !listedTargets.Add(entry.Target)) continue;
+            pinned.Add(entry);
+        }
+
+        if (pinned.Count == 0) return window;
+        return window.Concat(pinned).OrderByDescending(x => x.Time).ToList();
+    }
+
     private async Task LoadRestoreHistoryAsync(StackPanel history, StackPanel batchHost, CancellationToken token)
     {
         int generation = _navigationGeneration;
         try
         {
             var journalTask = Task.Run(async () =>
-                await OperationJournalReader.ReadRecentAsync(null, 80).ConfigureAwait(false), token);
+                await OperationJournalReader.ReadRecentAsync(null, 200).ConfigureAwait(false), token);
             var batchesTask = Task.Run(async () =>
                 await TweakBatchHistoryService.ReadRecentAsync(20).ConfigureAwait(false), token);
             await Task.WhenAll(journalTask, batchesTask).ConfigureAwait(false);
@@ -260,14 +297,10 @@ public sealed partial class MainWindow
                 !ReferenceEquals(_restoreHistoryHost, history) ||
                 !ReferenceEquals(_restoreBatchHost, batchHost)) return;
             history.Children.Clear();
-            // A removal that both succeeded and was read back is the only
-            // journal state with a known undo target; an interrupted or
-            // unverified one leaves the package state unknown.
             var undoOffered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var e in journal.Take(30))
+            foreach (var e in SelectRestoreRows(journal))
             {
-                bool undoable = e.Area == "debloat" && e.Action == "remove" && e.State == "Verified" &&
-                    e.Target.Length > 0 && OwnedOperation(e) && undoOffered.Add(e.Target);
+                bool undoable = RestorableRemoval(e) && undoOffered.Add(e.Target);
                 if (!undoable)
                 {
                     history.Children.Add(new TextBlock { Text = $"{e.Time:dd.MM HH:mm} • {e.Area} • {e.Target} • {e.State}", FontSize = 11.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });

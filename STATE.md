@@ -450,6 +450,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.209.0 — rozpracované změny
+- **Dávka 174 (3. 12. 2026, rozpracované, jen řízený kód):** centrum obnovy
+  zobrazovalo jen 30 nejnovějších řádků deníku a četlo jen 80, takže starší
+  ověřené odebrání ztratilo tlačítko „Obnovit aplikaci“ bez jakékoliv příčiny ve
+  stavu systému. `SelectRestoreRows` drží okno 30 operací a připne k němu
+  nejnovější obnovitelné odebrání každého balíku mimo okno, nanejvýš 12 řádků,
+  aby panel nerostl bez meze; čtení jde na 200 řádků a podmínka obnovitelnosti
+  přešla do `RestorableRemoval`, takže výpis i výběr sdílejí týž verdikt.
+  Popisek sekce odpovídá skutečnosti („Posledních 30 operací a obnovitelná
+  odebrání“), žádné nové ovládací prvky. `dotnet build` 0/0, 116/116 + 43/43.
 - **Dávka 172 (3. 12. 2026, vydáno v `17.208.0`, řízený kód + crate):** záložní záznam
   `RegistryBackupValue` nese `AppliedDword`, tedy DWORD, který aplikace sama
   přečetla zpět. `RestoreAsync` si ho vezme ze záznamu, pokud volající nic
@@ -482,10 +491,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   oznámí. `dotnet build` 0/0, 116/116 + 43/43, brána `191,64s`, instalátor
   `0ED16F0F…E2A6`, DLL beze změny, instalováno a čteno zpět (EXE i HKLM
   `17.207.0`).
-- **Zbylé otevřené body (záměrně, nechybí k nim důkaz):** Centrum obnovy vybírá
-  cíle z posledních 30 řádků deníku, tedy odpojit seznam obnovitelných položek od
-  tohoto okna je samostatná práce; `ProgramData\tweak-batches.json` nemá ID účtu,
-  ale davková obnova zasahuje jen HKCU volajícího, takže záměna účtů nehrozí.
+- **Zbylé otevřené body (záměrně, nechybí k nim důkaz):**
+  `ProgramData\tweak-batches.json` nemá ID účtu, ale davková obnova zasahuje jen
+  HKCU volajícího, takže záměna účtů nehrozí; řádky deníku seřazené před zavedením
+  `Sid` zůstávají bez tlačítka záměrně, protože bez dokladu o autoresovi se nedá
+  rozhodnout, komu patří.
 - **Dávka 170 (3. 12. 2026, vydáno v `17.206.0`, jen Rust + vývojářský nástroj):**
   `rust-doctor` nad crate dal na změněných řádcích 3 strukturní nálezy (délky
   souborů) a skóre 99; u `spanky_ui_page_cache_evictions` zůstal `unwrap`
