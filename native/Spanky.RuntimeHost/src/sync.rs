@@ -11,16 +11,17 @@ use crate::cancel::CancellationToken;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, LocalFree, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, WAIT_ABANDONED_0,
-    WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, LocalFree, ERROR_ACCESS_DENIED, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL,
+    WAIT_ABANDONED_0, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_ALWAYS,
+    SYNCHRONIZE,
 };
 use windows::Win32::System::Threading::{
-    CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, MUTEX_ALL_ACCESS,
+    CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZATION_ACCESS_RIGHTS,
 };
 
 pub struct PathFileGuard {
@@ -202,10 +203,22 @@ fn create_world_mutex(name: &str) -> io::Result<HANDLE> {
     // SAFETY: Název i deskriptor jsou null-terminated/platné až do návratu CreateMutexW.
     match unsafe { CreateMutexW(Some(&attributes), false, PCWSTR(wide.as_ptr())) } {
         Ok(handle) => Ok(handle),
-        Err(error) if error.code().0 == 5 => {
+        // `windows` oznamuje odmítnutí jako `0x80070005`, tedy syrové číslo se
+        // musí nejdřív rozbalit. Fallback žádá jen `SYNCHRONIZE`: cizí vlastník,
+        // který upře modifikační práva, nám čekání na mutex stejně dovolí a
+        // `MUTEX_ALL_ACCESS` by selhal i kdyby ochrana běžela.
+        Err(error)
+            if crate::win32_error::win32_code(error.code().0) as u32 == ERROR_ACCESS_DENIED.0 =>
+        {
             // SAFETY: Název je platný UTF-16; otevíráme pouze existující mutex.
-            unsafe { OpenMutexW(MUTEX_ALL_ACCESS, false, PCWSTR(wide.as_ptr())) }
-                .map_err(|open| io::Error::from_raw_os_error(open.code().0))
+            unsafe {
+                OpenMutexW(
+                    SYNCHRONIZATION_ACCESS_RIGHTS(SYNCHRONIZE.0),
+                    false,
+                    PCWSTR(wide.as_ptr()),
+                )
+            }
+            .map_err(crate::win32_error::io_error)
         }
         Err(error) => Err(crate::win32_error::io_error(error)),
     }

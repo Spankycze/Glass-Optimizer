@@ -2,7 +2,7 @@ use std::io;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use windows::core::PWSTR;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL};
+use windows::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, HANDLE, HLOCAL};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{
     GetTokenInformation, TokenElevation, TokenUser, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER,
@@ -43,7 +43,15 @@ pub fn try_process_identity(process_id: u32) -> io::Result<Option<ProcessIdentit
     let handle = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) }
     {
         Ok(handle) => OwnedHandle(handle),
-        Err(error) if error.code().0 == 87 => return Ok(None),
+        // Neexistující PID vrací `ERROR_INVALID_PARAMETER` (87), ale `windows`
+        // ho oznamuje jako `0x80070057`; bez rozbalení by tento odstup
+        // vypadl jako skutečná I/O chyba místo „proces zmizel“.
+        Err(error)
+            if crate::win32_error::win32_code(error.code().0) as u32
+                == ERROR_INVALID_PARAMETER.0 =>
+        {
+            return Ok(None);
+        }
         Err(error) => return Err(crate::win32_error::io_error(error)),
     };
     let creation = process_creation_time(handle.0)?;

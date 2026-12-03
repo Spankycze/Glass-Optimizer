@@ -4,18 +4,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 07:08 (brána `RELEASE_OK total=178,25s`) po instalaci:
-  Source `17.217.0`, VerifiedRelease `17.216.0`, Installed `17.216.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.216.0`,
+- Live gate 3. 12. 2026 07:26 (brána `RELEASE_OK total=178,50s`) po instalaci:
+  Source `17.218.0`, VerifiedRelease `17.217.0`, Installed `17.217.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.217.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `08E4E3BB…C9413F1A` (46 937 046 B). Dávka 182 měnila
-  `Spanky.NativeCore` ⇒ DLL je nově `41289313…C8710EFA6` / 1 299 456 B
-  (nainstalovaná i commitnutá shodná), host `0C1B8EC9…17144A4CB` / 1 954 304 B.
-  V bráně 24/24 CoreTests, 43/43
-  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (240 ms).
+  instalátor `0B96EF7F…2DD25F6` (46 937 046 B). Dávka 183 měnila jen
+  `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT`, DLL zůstává
+  `41289313…C8710EFA6` / 1 299 456 B (nainstalovaná i commitnutá shodná),
+  host je nově `CF418D56…9D759FB5` / 1 954 304 B a nainstalovaný se hashí
+  stejně jako publish z brány. V bráně 24/24 CoreTests, 43/43
+  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni cílená sada **92/92**
+  (137 ms), celkem **116/116**. Varování výkonu brána tentokrát netiskla.
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
-  zrušení). Proces aplikace ani hosta po instalaci neběží.
+  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 11928,
+  11936), hlavní aplikace neběží.
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
   instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
@@ -461,7 +464,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.217.0 — rozpracované změny
+### 17.218.0 — rozpracované změny
+- **`17.217.0` vydáno a nainstalováno (3. 12. 2026 07:23):** brána
+  `RELEASE_OK total=178,50s`, instalátor `0B96EF7F…2DD25F6` / 46 937 046 B
+  ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,
+  read-back EXE `17.217.0.0`, HKLM `17.217.0`, RuntimeHost `17.217.0.0` /
+  `CF418D56…9D759FB5`. `NATIVE_CACHE_HIT` ⇒ DLL `41289313…C8710EFA6` beze
+  změny. V bráně 24/24 a 43/43 plus `RELEASE_FULL_SMOKE_OK`, cíleně 92/92.
+  `RUNTIME_HOST_PUBLISH_OK cached=False` (47 302 ms) je důsledek změny zdroje
+  hosta, ne regrese.
+- **Dávka 183 (3. 12. 2026, `native/Spanky.RuntimeHost`, součástí `17.217.0`):** ochrana sběrnice
+  ISA/PCI se nikdy nevytvořila, protože `create_world_mutex` porovnával
+  odmítnutí s `5`, kdežto `windows` vrací `0x80070005`. Sonda s cizím vlastníkem
+  (DACL zakazuje modifikaci, povoluje čekání) dala před opravou
+  `acquire=err raw=Some(5) kind=PermissionDenied`, po opravě `acquire=guard`.
+  Fallback navíc žádal `MUTEX_ALL_ACCESS` (sonda: taky `5`), kdežto pro čekání
+  stačí `SYNCHRONIZE` (`WaitForSingleObject` = `WAIT_OBJECT_0`). Táž třída:
+  `try_process_identity` srovnával `OpenProcess` s `87` (sonda: syrové `87` =
+  `0x80070057`), tedy „proces zmizel“ padal jako I/O chyba. Bez nového ABI.
 - **`17.216.0` vydáno a nainstalováno (3. 12. 2026 07:08):** brána
   `RELEASE_OK total=178,25s` (end-to-end 248,06 s), instalátor
   `08E4E3BB…C9413F1A` / 46 937 046 B ověřen proti checkpointu, `--silent-install`

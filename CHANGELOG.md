@@ -1,6 +1,58 @@
 # Changelog
 
+## 17.218.0
+
+- **Předání `17.217.0` (3. 12. 2026, 07:23 SEČ):** striktní brána skončila
+  `RELEASE_OK total=178,50s`, vestavěná verze `17.217.0`, kompilovaný zdroj
+  `17.218.0` (`VERSION_BUMP_OK 17.217.0 -> 17.218.0`,
+  `BUILD_CHECKPOINT_OK kind=release`). Brána ověřila
+  `RELEASE_READONLY_CORE_GATE verified=24/24` a
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`; cílená bezpečnostní sada
+  běžela zvlášť a dala `92/92`, tedy celkem `116/116`. Žádné
+  `RELEASE_PERFORMANCE_REGRESSION` – po přešetření šumu u `17.216.0` první
+  čistý run.
+- **Mění se jen RuntimeHost, NativeCore zůstává:** `NATIVE_CACHE_HIT`,
+  `Spanky.NativeCore.dll` stále `41289313C1FA949F134F5DE2D4EFA959C50DEDB8825493FB9699247C8710EFA6`
+  / 1 299 456 B (nainstalovaná i commitnutá).
+  `SpankyhoOptimizer.RuntimeHost.exe` je `17.217.0.0` /
+  `CF418D5662583F5D4E080A43D34204B7DCF65F657CF97615BE69AFA09D759FB5` /
+  1 954 304 B (předtím `0C1B8EC9…17144A4CB`, tatáž délka). Publish hosta
+  počkal `RELEASE_HOST_PUBLISH_MS 47302` s `RUNTIME_HOST_PUBLISH_OK
+  cached=False`, protože tato dávka mění zdroj hosta – cache minula záměrně,
+  nejde o regressi.
+- Instalace proběhla stávajícím trvalým souhlasem přes SHA ověřený oficiální
+  Compact instalátor `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
+  SHA256 `0B96EF7F7DEAB647DF70A8184B472CB94DC5AB946E37884FE486CA2FE2DD25F6`
+  (46 937 046 B), ověřeno proti `LAST_RELEASE_CHECKPOINT.json` před spuštěním;
+  `Start-Process -Verb RunAs -Wait` vrátil exit `0`. Zpětné čtení:
+  `SpankyhoOptimizer.exe` FileVersion `17.217.0.0`, HKLM
+  `DisplayVersion = 17.217.0`, nasazený RuntimeHost se hashí přesně shoduje s
+  `artifacts\.cache\runtime-host-publish` i `app-publish` z brány.
+
 ## 17.217.0
+
+- **Dávka 183 — mrtvý fallback blokády sběrnice ISA/PCI (3. 12. 2026):**
+  `native/Spanky.RuntimeHost/src/sync.rs` otevíral existující mutex jen tehdy,
+  když se `CreateMutexW` stal chybovým kódem `5`. Knihovna `windows` ale
+  oznamuje odmítnutí jako `0x80070005`, tedy větev nikdy neběžela a ochrana
+  sběrnice se prostě nevytvořila: `sensors.rs:200` přešla přes
+  `.ok()??` na čtení **bez** zámky `Global\Access_PCI` a
+  `motherboard_sensors.rs:126` chybu rovnou šířila ven. Sonda na témž kódu
+  (cizí vlastník s DACL `D:(D;;0x000F0001;;;WD)(A;;0x00100000;;;WD)`, tedy
+  zakázané modifikační právo, povolené čekání) dala před opravou
+  `acquire=err raw=Some(5) kind=PermissionDenied`, po opravě `acquire=guard`.
+  Druhý defekt ve stejné větvi: fallback žádal `MUTEX_ALL_ACCESS`, což tentýž
+  vlastník taky upře (sonda `OpenMutexW(ALL_ACCESS) → 5`), kdežto
+  `SYNCHRONIZE` prošel a `WaitForSingleObject` vrátil `WAIT_OBJECT_0`. Proto
+  fallback žádá jen `SYNCHRONIZE` – guard potřebuje čekání, ne vlastnictví;
+  `Drop` guardu volá `ReleaseMutex` a jeho výsledek zahodí už na cestě přes `CreateMutexW`,
+  takže se nic nového nedědí. Táž třída se dohledala mechanickým skenem
+  (`code().0 == <malé číslo>`): `process.rs:46` porovnával `OpenProcess` s `87`
+  (sonda dala syrové `87` = `0x80070057` pro PID 0 i neexistující PID), tedy
+  „proces zmizel“ se jevil jako I/O chyba. `appx_inventory.rs:353`
+  (`0x80004003`), `tasks.rs` (konstanty `0x8007xxxx`) a `file_meta.rs`
+  (`GetLastError()`) zůstanou, jak jsou – tam jde o skutečné COM nebo syrová
+  čísla. Žádný vydaný export se nemění, tedy žádné ABI; mění se jen RuntimeHost.
 
 - **Předání `17.216.0` (3. 12. 2026, 07:08 SEČ):** striktní brána skončila
   `RELEASE_OK total=178,25s`, celkový end-to-end `248,06s` (včetně preflightu a
