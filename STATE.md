@@ -12,8 +12,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `Spanky.NativeCore.dll` se rebuildoval na `6AA55E31…9702` / 1 297 920 B
   (panicová cesta ven z výměnné closure). V bráně 24/24 CoreTests a
   43/43 QualityTests, mimo ni `cargo test --release` **175/175**. Živě
-  `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru, dvakrát
-  `--idle-cpu-smoke full10sMs=921,9`; 27 řádků `[ERR]`/`[WARN]` po instalaci
+  `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru; třikrát
+  `--idle-cpu-smoke full10sMs=921,9 / 921,9 / 781,2` ⇒ rozptyl odpovídá
+  `17.205.0` (953,1 / 812,5 / 781,2), žádná prokázaná regresa ani zlepšení;
+  27 řádků `[ERR]`/`[WARN]` po instalaci
   všech 27 z injektovaných smoků, procesy appky i hosté uzavřeny na 0.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
@@ -461,10 +463,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   doplnit assety existujícího release, protože `gh release view` píše na stderr
   a pod `Stop` z toho spadne dřív, než ověří tag; text release se zkracuje na
   nejnovější blok `CHANGELOG.md` (GitHub má strop 125 000 znaků).
-- **Kontrola klidového CPU (měřeno, bez zásahu):** `--idle-cpu-smoke` na
-  instalované `17.205.0` dal za sebou `full10sMs=953,1`, `812,5`, `781,2` proti
-  étalonu `671,9` z `17.198.0`; rozptyl stejné sestavy je 172 ms a řada klesá
-  ⇒ regrese neprokázána, zopakovat po delším chodu stroje.
+- **Kontrola klidového CPU (měřeno, bez zásahu, uzavřeno):**
+  `--idle-cpu-smoke` na instalované `17.205.0` dal za sebou `full10sMs=953,1`,
+  `812,5`, `781,2` proti étalonu `671,9` z `17.198.0`; na instalované
+  `17.206.0` po delším chodu stroje `921,9`, `921,9`, `781,2`. Rozsah obou
+  sestav se překrývá a rozlišení časovače je 15,6 ms ⇒ regresa ani zlepšení
+  prokázány nejsou, měřit znovu jen spolu se změnou zdroje.
 - **Nálezy z čtecí inventury Debloateru (3. 12. 2026, tým + vlastní ověření
   čtením; Debloater má prioritu až nakonec):** `RestoreAllAsync` volá
   `RestoreAsync(id, token)` bez očekávané aplikované hodnoty
