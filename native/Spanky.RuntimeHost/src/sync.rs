@@ -11,8 +11,9 @@ use crate::cancel::CancellationToken;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_ACCESS_DENIED, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL,
-    WAIT_ABANDONED_0, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, GetLastError, LocalFree, ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION,
+    ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, WAIT_ABANDONED_0,
+    WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
@@ -23,6 +24,23 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{
     CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZATION_ACCESS_RIGHTS,
 };
+
+/// Kódy, kdy je zámka jen dočasně obsazená: soupeř ji drží nebo v ní probíhá
+/// zápis. Jiná odmítnutí (oprávnění, cesta) opakovaným čekáním nezmizí.
+const FILE_BUSY_CODES: [u32; 2] = [ERROR_SHARING_VIOLATION.0, ERROR_LOCK_VIOLATION.0];
+
+/// Selhání čekání se nepozná z návratové hodnoty: `WaitForSingleObject`
+/// vrátí jen `WAIT_FAILED` a pravý důvod leží v `GetLastError()`. Bez
+/// přečtení by deník hlásil „(os error -1)“ místo skutečné příčiny.
+/// Volá se před `CloseHandle`, protože i uzavírání může přepsat poslední chybu.
+fn wait_failure() -> io::Error {
+    // SAFETY: Čte se bezprostředně po volání, které vrátilo WAIT_FAILED.
+    let code = unsafe { GetLastError() }.0;
+    if code == 0 {
+        return io::Error::from_raw_os_error(WAIT_FAILED.0 as i32);
+    }
+    io::Error::from_raw_os_error(code as i32)
+}
 
 pub struct PathFileGuard {
     _file: File,
@@ -65,7 +83,13 @@ pub fn acquire_path_file_lock(
                 let file = unsafe { File::from_raw_handle(handle.0) };
                 return Ok(Some(PathFileGuard { _file: file }));
             }
-            Err(error) if matches!(error.code().0, 32 | 33) => {
+            // `windows` oznamuje odmítnutí sdílení jako `0x80070020`/`0x80070021`,
+            // tedy syrové číslo se musí nejdřív rozbalit; jinak by 60sekundové
+            // čekání na uvolněnou zámku zůstalo mrtvé a majetkový deník by padl.
+            Err(error)
+                if FILE_BUSY_CODES
+                    .contains(&(crate::win32_error::win32_code(error.code().0) as u32)) =>
+            {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
                     return Err(io::Error::new(
@@ -103,9 +127,10 @@ pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<Nam
             Ok(None)
         }
         _ => {
+            let cause = wait_failure();
             // SAFETY: Čekání selhalo; handle musí být uzavřen.
             let _ = unsafe { CloseHandle(handle) };
-            Err(io::Error::from_raw_os_error(wait.0 as i32))
+            Err(cause)
         }
     }
 }
@@ -143,9 +168,10 @@ pub fn acquire_named_mutex_cancellable(
             }
             WAIT_TIMEOUT => {}
             _ => {
+                let cause = wait_failure();
                 // SAFETY: Čekání selhalo; handle musí být uzavřen.
                 let _ = unsafe { CloseHandle(handle) };
-                return Err(io::Error::from_raw_os_error(wait.0 as i32));
+                return Err(cause);
             }
         }
     }
@@ -170,9 +196,10 @@ pub fn acquire_named_mutex_world(
             Ok(None)
         }
         _ => {
+            let cause = wait_failure();
             // SAFETY: Čekání selhalo; handle musí být uzavřen.
             let _ = unsafe { CloseHandle(handle) };
-            Err(io::Error::from_raw_os_error(wait.0 as i32))
+            Err(cause)
         }
     }
 }

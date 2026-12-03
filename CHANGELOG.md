@@ -1,6 +1,57 @@
 # Changelog
 
+## 17.219.0
+
+- **Předání `17.218.0` (3. 12. 2026, 07:40 SEČ):** striktní brána skončila
+  `RELEASE_OK total=170,89s`, vestavěná verze `17.218.0`, kompilovaný zdroj
+  `17.219.0` (`VERSION_BUMP_OK 17.218.0 -> 17.219.0`). Brána ověřila
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43` a `RELEASE_FULL_SMOKE_OK`;
+  cílená bezpečnostní sada běžela zvlášť a dala `92/92` (143 ms), celkem
+  `116/116`. Druhý čistý run bez `RELEASE_PERFORMANCE_REGRESSION`.
+- **Mění se jen RuntimeHost:** `NATIVE_CACHE_HIT` ⇒
+  `Spanky.NativeCore.dll` stále `41289313C1FA949F134F5DE2D4EFA959C50DEDB8825493FB9699247C8710EFA6`
+  / 1 299 456 B. `SpankyhoOptimizer.RuntimeHost.exe` je
+  `4B1F9B4E3961481860257CD03C7546B750D52DD00EBA16D5260FD7F8D67E35E9` /
+  1 954 816 B (předtím `CF418D56…9D759FB5` / 1 954 304 B). Host se rebuildoval
+  `RUNTIME_HOST_BUILD_OK 45,11s` s `cached=False`, protože dávka 184 mění jeho
+  zdroj – nutný důsledek, ne regrese nástrojů.
+- Instalace stávajícím trvalým souhlasem: oficiální Compact instalátor
+  `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`, SHA256
+  `B2862EA1C1CFAB9CA86A5C0025F2185E161DABBCF194BCE738557C2A45553CD6`
+  (46 945 238 B), ověřen proti `LAST_RELEASE_CHECKPOINT.json` před spuštěním;
+  `Start-Process -Verb RunAs -Wait` vrátil exit `0`. Zpětné čtení:
+  `SpankyhoOptimizer.exe` `17.218.0.0`, HKLM `DisplayVersion = 17.218.0`,
+  nasazený RuntimeHost `17.218.0.0` se hashí přesně jako publish z brány.
+
 ## 17.218.0
+
+- **Dávka 184 — mrtvé čekání na zámek majetkového deníku (3. 12. 2026):**
+  `native/Spanky.RuntimeHost/src/sync.rs` se rozhodoval o opakování podle
+  `matches!(error.code().0, 32 | 33)`, kdežto `windows` vrací `0x80070020`
+  (sdílení) a `0x80070021` (zámek). Větev s 60sekundovým deadline a 50ms
+  krokem proto nikdy neběžela: `acquire_path_file_lock` vrátil chybu hned
+  a `adaptive_power/ownership.rs:25` (`apply_mode`, `restore_core`) z ní
+  udělaly tvrdé selhání zápisu `ai-power-ownership.json`, ačkoli soupeř
+  držel zámku jen na chvíli. Sonda volající skutečnou produkční funkci (držitel
+  `CreateFileW` s `FILE_SHARE_NONE` nad `<cesta>.lock`, zrušení po 400 ms)
+  dala před opravou `elapsed_ms=0 verdict=err raw=Some(32) kind=Other`,
+  po opravě `elapsed_ms=401 verdict=cancelled`; kontrolní krok téže sondy
+  nad uvolněnou zámkou dal `elapsed_ms=0 verdict=guard`, čekání tedy
+  neblokuje zbytečně.
+- **Druhý defekt ve třech místech témže souboru:** větve pro selhání
+  `WaitForSingleObject` stavěly `io::Error` z návratové hodnoty, což je vždy
+  `WAIT_FAILED` (`0xFFFFFFFF`). Sonda s již zavřeným tokenem: starý tvar dal
+  `OS Error -268435457 … (os error -1)` (MessageBufferResource na českém OS
+  neexistuje), nový `Neplatný popisovač. (os error 6)` – důvod se teď čte až
+  `GetLastError()` a to **před** `CloseHandle`, protože i uzavření handle
+  umí poslední chybu přepsat. `process.rs:88` navíc posílal HRESULT do
+  `from_raw_os_error` pro jinou než `ERROR_INSUFFICIENT_BUFFER` chybu, čímž
+  se čtení SID hlásilo se záporným číslem místo kódu.
+- Žádný vydaný export se nemění (RuntimeHost je vnitřní binárka), tedy žádné
+  ABI ani bumper crate; `cargo fast-check` čistý, 5/5 Rust testů, Clippy bez
+  nálezu v obou souborech, rustfmt upozorňuje jen na řádky z dávky 181
+  (nedotčeno).
 
 - **Předání `17.217.0` (3. 12. 2026, 07:23 SEČ):** striktní brána skončila
   `RELEASE_OK total=178,50s`, vestavěná verze `17.217.0`, kompilovaný zdroj

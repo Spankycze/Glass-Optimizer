@@ -4,20 +4,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 07:26 (brána `RELEASE_OK total=178,50s`) po instalaci:
-  Source `17.218.0`, VerifiedRelease `17.217.0`, Installed `17.217.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.217.0`,
+- Live gate 3. 12. 2026 07:40 (brána `RELEASE_OK total=170,89s`) po instalaci:
+  Source `17.219.0`, VerifiedRelease `17.218.0`, Installed `17.218.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.218.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `0B96EF7F…2DD25F6` (46 937 046 B). Dávka 183 měnila jen
+  instalátor `B2862EA1…45553CD6` (46 945 238 B). Dávka 184 měnila jen
   `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT`, DLL zůstává
   `41289313…C8710EFA6` / 1 299 456 B (nainstalovaná i commitnutá shodná),
-  host je nově `CF418D56…9D759FB5` / 1 954 304 B a nainstalovaný se hashí
-  stejně jako publish z brány. V bráně 24/24 CoreTests, 43/43
+  host je nově `4B1F9B4E…D67E35E9` / 1 954 816 B a nainstalovaný se hashí
+  stejně jako publish z brány (`RUNTIME_HOST_BUILD_OK 45,11s`, `cached=False`).
+  V bráně 24/24 CoreTests, 43/43
   QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni cílená sada **92/92**
-  (137 ms), celkem **116/116**. Varování výkonu brána tentokrát netiskla.
+  (143 ms), celkem **116/116**. Podruhé za sebou bez varování výkonu.
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
-  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 11928,
+  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 6844,
   11936), hlavní aplikace neběží.
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
@@ -464,7 +465,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.218.0 — rozpracované změny
+### 17.219.0 — rozpracované změny
+- **`17.218.0` vydáno a nainstalováno (3. 12. 2026 07:40):** brána
+  `RELEASE_OK total=170,89s`, instalátor `B2862EA1…45553CD6` / 46 945 238 B
+  ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,
+  read-back EXE `17.218.0.0`, HKLM `17.218.0`, RuntimeHost `17.218.0.0` /
+  `4B1F9B4E…D67E35E9` (1 954 816 B). `NATIVE_CACHE_HIT` ⇒ DLL
+  `41289313…C8710EFA6` beze změny. V bráně 24/24 a 43/43 plus
+  `RELEASE_FULL_SMOKE_OK`, cíleně 92/92 (143 ms).
+- **Dávka 184 (3. 12. 2026, `native/Spanky.RuntimeHost`, součástí `17.218.0`):** 60sekundové čekání
+  na zámku `ai-power-ownership.json.lock` bylo mrtvé, protože se opakování
+  rozhodovalo podle `32 | 33`, kdežto `windows` vrací `0x80070020`/`0x80070021`.
+  Sonda nad skutečnou `acquire_path_file_lock` (držitel s `FILE_SHARE_NONE`,
+  zrušení po 400 ms): před opravou `elapsed_ms=0 verdict=err raw=Some(32)`,
+  po opravě `elapsed_ms=401 verdict=cancelled`, nad uvolněnou zámkou
+  `elapsed_ms=0 verdict=guard`. Ve třech větvích `WaitForSingleObject` se
+  jako důvod používala návratová hodnota (`WAIT_FAILED` = `-1`); nyní se čte
+  `GetLastError()` před `CloseHandle` (sonda: `(os error 6)` = neplatný
+  handle). `process.rs:88` posílal HRESULT do `from_raw_os_error`. Bez ABI.
 - **`17.217.0` vydáno a nainstalováno (3. 12. 2026 07:23):** brána
   `RELEASE_OK total=178,50s`, instalátor `0B96EF7F…2DD25F6` / 46 937 046 B
   ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,

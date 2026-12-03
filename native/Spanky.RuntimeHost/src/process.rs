@@ -86,8 +86,9 @@ pub fn current_user_sid() -> io::Result<String> {
     let insufficient_buffer = status.as_ref().err().map(|error| error.code().0)
         == Some(HRESULT_ERROR_INSUFFICIENT_BUFFER);
     if !status.is_ok() && !insufficient_buffer {
-        return Err(io::Error::from_raw_os_error(
-            status.err().map_or(1, |error| error.code().0),
+        return Err(status.err().map_or_else(
+            || io::Error::from_raw_os_error(1),
+            crate::win32_error::io_error,
         ));
     }
     if required == 0 {
