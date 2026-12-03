@@ -493,7 +493,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.232.0 — dávka 17.231.0 vydána a nainstalována; další lov chyb čeká
+### 17.232.0 — rodina „zastaralá cache po dispatched mutaci“ dovezena do devíti souborů
+- Debloater: ztráta nebo zamítnutí odpovědi workeru i zrušení po dispatched
+  odebrání/obnovení nyní zahazují cache seznamu aplikací. Sonda (dočasné
+  fixtures pod TEMP, skutečné texty z HEAD vs. pracovní strom) reprodukovala
+  staré chování na třech cestách (nula invalidací) a potvrdila nové
+  (přesně jedna), včetně parity výsledných verdiktů a popisků a
+  nezměněných cest úspěchu a read-back neshody.
+- Stejná rodina doplněna statickými strážemi: vlajka `dispatched` u pauzy
+  Windows Update, `finally` invalidace plánů spotřeby (3×) a komprese
+  paměti, `finally` u nastavení TCP globálně, osm `finally` adaptivního
+  skenu v Part02 (plus invalidate před agregovaným vyhodením), tři
+  v Part03, jedna v kořenovém souboru, `finally` u opravy špatných tweaků
+  a invalidate BCD před verdiktem uvnitř smyčky.
+- Debug build 0/0; osm souborů dávky commitem `60a01a7`, cizí AGENTS.md
+  blokem `f17ce30`. Brána, záznam a instalace následují po `RELEASE_OK`.
+
+### 17.231.0 — dávka 17.231.0 vydána a nainstalována
 - Šest závad stejné rodiny reprodukováno a opraveno ve sedmi produkčních
   souborech: vyhodnocení mutací plánovače úloh (jednotlivé i davkové) drží
   vlajku `dispatched` a při výjimce či zrušení read-backu invaliduje cache;

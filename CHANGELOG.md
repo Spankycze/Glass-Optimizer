@@ -1,5 +1,38 @@
 # Changelog
 
+## 17.232.0
+
+- **Debloater prestává zastarale tvrdit seznam po zlyhané mutaci:** větve
+  `RemoveAsync` s nedospělou nebo zamítnutou odpovědí workeru a obě
+  větve `Interrupted` (zrušení při dispatched odebrání i obnovení) nyní
+  volají `InstalledAppService.InvalidateCache()`. Dřív se cache zahazovala
+  jen na cestě před ACK; ztráta IPC odpovědi přitom není důkaz, že
+  privilegovaná mutace neběžela. Sonda věrně reprodukovala staré
+  chování (nula invalidací při ztrátě odpovědi i při zrušení) a nové
+  (jedna invalidace, shodné verdikty i popisky).
+- **Pauza Windows Update z klienta invaliduje i po pozdější chybě:**
+  větve s workerem drží vlajku `dispatched` a jakákoli výjimka po
+  dispatched (i nesouhlas read-backu) zahodí stavovou cache, podobně jako
+  místní větev.
+- **Plány spotřeby a komprese paměti invalidují ve `finally`:**
+  `RestoreBalancedPowerPlanAsync`, `SetUsbSelectiveSuspendAsync` a
+  `SetCurrentPowerOptionAsync` volají `PowerPlanStateService.InvalidateCache()`
+  bez ohledu na to, která ochrana blokády, nástrojový zápis nebo read-back
+  selže; `SetMemoryCompressionAsync` invaliduje stav paměti ve `finally` a
+  při selhání nativního zápisu zahodí i vlastní cache procesů.
+- **Přepínače TCP globálně a adaptivní sken drží čerstvá data:**
+  nastavení `NetshGlobal` invaliduje `TcpGlobalStateService` ve `finally`;
+  devět metod `WindowsModernizerService` (Part02), tři v Part03 a
+  `ApplyAdaptiveRecommendedAsync` invalidují adaptivní sken ve `finally`,
+  `ClearFileDialogHistory` invaliduje před agregovaným vyhodením.
+- **Oprava špatných tweaků a BCD read-back:** `RepairBadTweaksAsync`
+  invaliduje po dispatched workeru i při chybě čtení;
+  `BcdEditStateService.Invalidate()` se nyní volá uvnitř smyčky ještě
+  před verdiktem, takže i odvolaný nebo proražený delete zůstane
+  v BCD cache promítnut.
+- Bez živých systémových mutací, bez stálých testů, bez zásahu do vzhledu;
+  dvanáct sáhnutí do devíti souborů, Debug build 0/0.
+
 ## 17.231.0
 
 - **Plánovač úloh nedává zastaralý snímek po podařené mutaci:** vyhodnocení
