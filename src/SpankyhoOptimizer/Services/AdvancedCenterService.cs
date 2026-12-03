@@ -84,17 +84,25 @@ public static class AdvancedCenterService
     {
         if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
         {
-            await WorkerClientService.RunAsync<WorkerAck>(
-                "windows-update-pause",
-                WorkerPayloads.Encode(new BooleanMutationRequest(pause)),
-                TimeSpan.FromSeconds(45),
-                token).ConfigureAwait(false);
-            InvalidateWindowsUpdateCaches();
-            WindowsUpdateCenterStatus clientVerified = NativeSystemProbeService.ReadWindowsUpdateStatus();
-            if (clientVerified.Paused != pause)
-                throw new InvalidOperationException(
-                    $"Windows Update pause read-back po workeru nesouhlasí. Požadováno={pause}, skutečnost={clientVerified.Paused}.");
-            return;
+            // A lost worker answer does not recall the dispatched pause change,
+            // so the caches must not keep vouching for the pre-dispatch state.
+            bool dispatched = false;
+            try
+            {
+                dispatched = true;
+                await WorkerClientService.RunAsync<WorkerAck>(
+                    "windows-update-pause",
+                    WorkerPayloads.Encode(new BooleanMutationRequest(pause)),
+                    TimeSpan.FromSeconds(45),
+                    token).ConfigureAwait(false);
+                InvalidateWindowsUpdateCaches();
+                WindowsUpdateCenterStatus clientVerified = NativeSystemProbeService.ReadWindowsUpdateStatus();
+                if (clientVerified.Paused != pause)
+                    throw new InvalidOperationException(
+                        $"Windows Update pause read-back po workeru nesouhlasí. Požadováno={pause}, skutečnost={clientVerified.Paused}.");
+                return;
+            }
+            catch { if (dispatched) InvalidateWindowsUpdateCaches(); throw; }
         }
 
         const string settingsPath = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";

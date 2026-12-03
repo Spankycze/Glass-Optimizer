@@ -17,25 +17,33 @@ public static partial class WindowsModernizerService
 {
     public static async Task RestoreNetworkAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        // The scan cache must stop vouching for the pre-restore state even when a
+        // dispatched worker call is lost or a mid-method tool failure aborts the
+        // remaining registry restores.
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-network-restore", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
-            InvalidateAdaptiveScanCache();
-            return;
-        }
+            if (ShouldBrokerPrivilegedMutation)
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-network-restore", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
+                return;
+            }
 
-        var b = LoadBackup();
-        foreach (var n in new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"}) RestoreReg("network."+n);
-        if (b.Values.TryGetValue("network.mtu", out var s) && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mtu))
-        {
-            // Restore on the adapter that was backed up; older backups without the name keep the previous fastest-active fallback.
-            string? backedUpAdapter = b.Values.GetValueOrDefault("network.mtu.adapter");
-            var all = NetworkInterface.GetAllNetworkInterfaces();
-            var nic = (!string.IsNullOrWhiteSpace(backedUpAdapter) ? all.FirstOrDefault(n=>n.Name.Equals(backedUpAdapter, StringComparison.OrdinalIgnoreCase)) : null)
-                ?? (string.IsNullOrWhiteSpace(backedUpAdapter) ? all.Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback && n.OperationalStatus==OperationalStatus.Up).OrderByDescending(n=>n.Speed).FirstOrDefault() : null);
-            if (nic != null) await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{nic.Name}\" mtu={mtu} store=persistent", token, true);
+            var b = LoadBackup();
+            foreach (var n in new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"}) RestoreReg("network."+n);
+            if (b.Values.TryGetValue("network.mtu", out var s) && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mtu))
+            {
+                // Restore on the adapter that was backed up; older backups without the name keep the previous fastest-active fallback.
+                string? backedUpAdapter = b.Values.GetValueOrDefault("network.mtu.adapter");
+                var all = NetworkInterface.GetAllNetworkInterfaces();
+                var nic = (!string.IsNullOrWhiteSpace(backedUpAdapter) ? all.FirstOrDefault(n=>n.Name.Equals(backedUpAdapter, StringComparison.OrdinalIgnoreCase)) : null)
+                    ?? (string.IsNullOrWhiteSpace(backedUpAdapter) ? all.Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback && n.OperationalStatus==OperationalStatus.Up).OrderByDescending(n=>n.Speed).FirstOrDefault() : null);
+                if (nic != null) await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{nic.Name}\" mtu={mtu} store=persistent", token, true);
+            }
         }
-        InvalidateAdaptiveScanCache();
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
     }
 
     public static async Task<string> AnalyzeFixedDrivesAsync(CancellationToken token)
@@ -113,8 +121,16 @@ public static partial class WindowsModernizerService
         foreach(var x in regs){ BackupReg(x.id,x.hive,x.path,x.name); SetDword(x.hive,x.path,x.name,x.value); }
         BackupReg("ui.accentInactive",RegistryHive.CurrentUser,@"Software\Microsoft\Windows\DWM","AccentColorInactive");
         DeleteValue(RegistryHive.CurrentUser,@"Software\Microsoft\Windows\DWM","AccentColorInactive");
-        await RestartExplorerAsync(token);
-        InvalidateAdaptiveScanCache();
+        // Explorer restart can fail or be canceled after the writes landed; the
+        // scan cache must not keep the pre-apply snapshot in that case.
+        try
+        {
+            await RestartExplorerAsync(token);
+        }
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
         if (!UiBaselineMatches())
             throw new InvalidOperationException("Windows UI baseline read-back nepotvrdil cílové nastavení.");
     }
@@ -123,8 +139,14 @@ public static partial class WindowsModernizerService
     {
         string[] ids={"ui.launchTo","ui.hideExt","ui.syncNotif","ui.trackDocs","ui.taskview","ui.widgets","ui.chat","ui.altTab","ui.snap","ui.endTask","ui.searchWeb","ui.searchHist","ui.searchMsa","ui.searchAad","ui.searchFeed","ui.searchLoc","ui.softLanding","ui.lockOverlay","ui.content338388","ui.content338389","ui.content353694","ui.content353696","ui.hover1","ui.hover2","ui.taskbarAnimations","ui.taskbarAlign","ui.taskbarLabels","ui.taskbarLabelsMulti","ui.taskbarSmall","ui.darkApps","ui.darkSystem","ui.transparency","ui.listAlpha","ui.listShadow","ui.previewDesktop","ui.thumbs","ui.thumbCache","ui.previewHandlers","ui.networkThumbsDb","ui.separateProcess","ui.colorPrev","ui.accentInactive"};
         foreach(var id in ids) RestoreReg(id);
-        await RestartExplorerAsync(token);
-        InvalidateAdaptiveScanCache();
+        try
+        {
+            await RestartExplorerAsync(token);
+        }
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
         string[] mismatched=ids.Where(id=>!RegistryBackupMatches(id)).ToArray();
         if(mismatched.Length>0)
             throw new InvalidOperationException("Windows UI restore read-back mismatch: "+string.Join(", ",mismatched));

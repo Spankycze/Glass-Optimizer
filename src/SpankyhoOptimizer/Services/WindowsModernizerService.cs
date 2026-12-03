@@ -225,18 +225,23 @@ public static partial class WindowsModernizerService
 
     public static async Task<IReadOnlyList<string>> ApplyAdaptiveRecommendedAsync(AdaptiveScanReport report, CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
-            return await WorkerClientService.RunAsync<string[]>(
-                "modernizer-adaptive",
-                WorkerPayloads.Encode(new ModernizerAdaptiveRequest(report)),
-                TimeSpan.FromMinutes(10),
-                token).ConfigureAwait(false);
-
-        var applied = new List<string>();
-        bool uiBaselineApplied = false;
-        foreach (AdaptiveTweakFinding finding in report.Findings.Where(x => x.SafeAutoApply && x.State == AdaptiveTweakState.Needed))
+        // Several findings write directly in this loop and the brokered worker
+        // may finish before its answer is lost; whenever the method leaves, the
+        // adaptive scan cache must stop serving the pre-apply report.
+        try
         {
-            token.ThrowIfCancellationRequested();
+            if (ShouldBrokerPrivilegedMutation)
+                return await WorkerClientService.RunAsync<string[]>(
+                    "modernizer-adaptive",
+                    WorkerPayloads.Encode(new ModernizerAdaptiveRequest(report)),
+                    TimeSpan.FromMinutes(10),
+                    token).ConfigureAwait(false);
+
+            var applied = new List<string>();
+            bool uiBaselineApplied = false;
+            foreach (AdaptiveTweakFinding finding in report.Findings.Where(x => x.SafeAutoApply && x.State == AdaptiveTweakState.Needed))
+            {
+                token.ThrowIfCancellationRequested();
             switch (finding.Id)
             {
                 case "ui.baseline":
@@ -303,8 +308,13 @@ public static partial class WindowsModernizerService
                     break;
             }
         }
-        InvalidateAdaptiveScanCache();
-        return applied;
+            InvalidateAdaptiveScanCache();
+            return applied;
+        }
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
     }
 
 

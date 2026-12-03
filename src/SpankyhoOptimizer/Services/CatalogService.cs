@@ -274,7 +274,7 @@ public static partial class CatalogService
     {
         return TweakFactory.Command(id, "network", "TCP/IP", name, "Nativní nastavení netsh int tcp.",
             async ct => string.Equals(await TcpGlobalStateService.GetValueForUiAsync(key, ct).ConfigureAwait(false), onValue, StringComparison.OrdinalIgnoreCase),
-            async (on, ct) => { var r = await ProcessRunner.RunAsync("netsh.exe", $"int tcp set global {key}={(on ? onValue : offValue)}", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false); if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut); TcpGlobalStateService.Invalidate(); }, recommended, TweakRisk.Safe, true);
+            async (on, ct) => { try { var r = await ProcessRunner.RunAsync("netsh.exe", $"int tcp set global {key}={(on ? onValue : offValue)}", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false); if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut); } finally { TcpGlobalStateService.Invalidate(); } }, recommended, TweakRisk.Safe, true);
     }
 
     private static List<TweakDefinition> ServiceTweaks()

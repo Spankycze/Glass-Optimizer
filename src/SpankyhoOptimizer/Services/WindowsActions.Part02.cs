@@ -88,27 +88,35 @@ public static partial class WindowsActions
     public static async Task RestoreBalancedPowerPlanAsync(CancellationToken token = default(CancellationToken))
     {
         const string balancedGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
-        await PowerPlanGuardService.DisableAsync(token);
-        // `/setactive SCHEME_BALANCED` is PowerSetActiveScheme with that GUID and the
-        // read-back is PowerGetActiveScheme, so the activation needs no process. A
-        // refusal or an older native core keeps the verified tool pair.
-        bool restored = RustNativeCore.TrySetActivePowerScheme(new Guid(balancedGuid)) &&
-            RustNativeCore.TryGetActivePowerScheme(out Guid active) &&
-            active.ToString("D").Equals(balancedGuid, StringComparison.OrdinalIgnoreCase);
-        if (!restored)
+        // A successful activation followed by a failed or canceled read-back must
+        // not keep serving the pre-switch plan; the invalidation therefore runs in
+        // a finally, not only on the verified path.
+        try
         {
-            var result = await PrivilegedProcessRunner.RunAsync(
-                "powercfg.exe", "/setactive SCHEME_BALANCED", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
-            if (!result.Success) throw new InvalidOperationException(result.StdErr + result.StdOut);
+            await PowerPlanGuardService.DisableAsync(token);
+            // `/setactive SCHEME_BALANCED` is PowerSetActiveScheme with that GUID and the
+            // read-back is PowerGetActiveScheme, so the activation needs no process. A
+            // refusal or an older native core keeps the verified tool pair.
+            bool restored = RustNativeCore.TrySetActivePowerScheme(new Guid(balancedGuid)) &&
+                RustNativeCore.TryGetActivePowerScheme(out Guid active) &&
+                active.ToString("D").Equals(balancedGuid, StringComparison.OrdinalIgnoreCase);
+            if (!restored)
+            {
+                var result = await PrivilegedProcessRunner.RunAsync(
+                    "powercfg.exe", "/setactive SCHEME_BALANCED", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
+                if (!result.Success) throw new InvalidOperationException(result.StdErr + result.StdOut);
 
-            var verify = await ProcessRunner.RunAsync(
-                "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
-            if (!verify.Success || !verify.StdOut.Contains(balancedGuid, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(
-                    "Balanced power plan read-back nepotvrdil aktivní výchozí plán. " + (verify.StdErr + verify.StdOut).Trim());
+                var verify = await ProcessRunner.RunAsync(
+                    "powercfg.exe", "/getactivescheme", TimeSpan.FromSeconds(10L), token).ConfigureAwait(false);
+                if (!verify.Success || !verify.StdOut.Contains(balancedGuid, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "Balanced power plan read-back nepotvrdil aktivní výchozí plán. " + (verify.StdErr + verify.StdOut).Trim());
+            }
         }
-
-        PowerPlanStateService.InvalidateCache();
+        finally
+        {
+            PowerPlanStateService.InvalidateCache();
+        }
     }
 
     public static async Task<string> GetMemoryCompressionAsync(CancellationToken token = default)
@@ -268,21 +276,37 @@ public static partial class WindowsActions
         await MemoryCompressionProviderGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            await Task.Run(() => SetMemoryCompressionNative(enabled, token), token).ConfigureAwait(false);
-            PersistentHardwareCacheService.WriteMachineStable(
-                MemoryCompressionPersistentKey,
-                new MemoryCompressionPersistentState(enabled));
-            lock (MemoryCompressionLock)
+            try
             {
-                _memoryCompressionCache = "Memory Compression: " + enabled;
-                _memoryCompressionCacheAt = DateTime.UtcNow;
+                await Task.Run(() => SetMemoryCompressionNative(enabled, token), token).ConfigureAwait(false);
+                PersistentHardwareCacheService.WriteMachineStable(
+                    MemoryCompressionPersistentKey,
+                    new MemoryCompressionPersistentState(enabled));
+                lock (MemoryCompressionLock)
+                {
+                    _memoryCompressionCache = "Memory Compression: " + enabled;
+                    _memoryCompressionCacheAt = DateTime.UtcNow;
+                }
+            }
+            catch
+            {
+                // A native write can fail halfway, leaving the machine state unknown;
+                // the stale display string must not survive it.
+                lock (MemoryCompressionLock)
+                {
+                    _memoryCompressionCache = null;
+                }
+                throw;
+            }
+            finally
+            {
+                MemoryStateService.Invalidate();
             }
         }
         finally
         {
             MemoryCompressionProviderGate.Release();
         }
-        MemoryStateService.Invalidate();
     }
 
     private static ManagementScope GetMemoryCompressionScope()
@@ -376,34 +400,50 @@ public static partial class WindowsActions
     public static async Task SetUsbSelectiveSuspendAsync(bool disabled, CancellationToken token = default)
     {
         var value = disabled ? 0 : 1;
-        if (!TryWriteCurrentAcValueNative(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value))
+        // The write is effective before the verification reads run; a failed or
+        // canceled read-back must not leave the plan cache serving the old value.
+        try
         {
-            var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {UsbPowerSubgroup} {UsbSelectiveSuspendSetting} {value}", TimeSpan.FromSeconds(15), token);
-            if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+            if (!TryWriteCurrentAcValueNative(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value))
+            {
+                var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {UsbPowerSubgroup} {UsbSelectiveSuspendSetting} {value}", TimeSpan.FromSeconds(15), token);
+                if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+            }
+            if (!TryReapplyActiveSchemeNative())
+            {
+                var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
+                if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+            }
+            await VerifyCurrentPowerOptionAsync(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value, token);
         }
-        if (!TryReapplyActiveSchemeNative())
+        finally
         {
-            var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
-            if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+            PowerPlanStateService.InvalidateCache();
         }
-        await VerifyCurrentPowerOptionAsync(UsbPowerSubgroup, UsbSelectiveSuspendSetting, value, token);
-        PowerPlanStateService.InvalidateCache();
     }
 
     public static async Task SetCurrentPowerOptionAsync(string subgroup, string setting, int value, CancellationToken token = default)
     {
-        if (!TryWriteCurrentAcValueNative(subgroup, setting, value))
+        // Symmetric with SetUsbSelectiveSuspendAsync: invalidate whatever the
+        // verification outcome was, because the AC value was already written.
+        try
         {
-            var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {subgroup} {setting} {value}", TimeSpan.FromSeconds(15), token);
-            if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+            if (!TryWriteCurrentAcValueNative(subgroup, setting, value))
+            {
+                var r = await PrivilegedProcessRunner.RunAsync("powercfg.exe", $"/setacvalueindex SCHEME_CURRENT {subgroup} {setting} {value}", TimeSpan.FromSeconds(15), token);
+                if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
+            }
+            if (!TryReapplyActiveSchemeNative())
+            {
+                var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
+                if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+            }
+            await VerifyCurrentPowerOptionAsync(subgroup, setting, value, token);
         }
-        if (!TryReapplyActiveSchemeNative())
+        finally
         {
-            var active = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/setactive SCHEME_CURRENT", TimeSpan.FromSeconds(15), token);
-            if (!active.Success) throw new InvalidOperationException(active.StdErr + active.StdOut);
+            PowerPlanStateService.InvalidateCache();
         }
-        await VerifyCurrentPowerOptionAsync(subgroup, setting, value, token);
-        PowerPlanStateService.InvalidateCache();
     }
 
     /// Writes one AC value of the active scheme through `PowerWriteACValueIndex`,

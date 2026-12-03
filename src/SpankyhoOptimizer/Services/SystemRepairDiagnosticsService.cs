@@ -611,8 +611,16 @@ public static class SystemRepairDiagnosticsService
     {
         if (!WorkerExecutionContext.IsWorker)
         {
-            await WorkerClientService.RunAsync<WorkerAck>("repair-bad-tweaks", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
-            InvalidateCache();
+            // A lost worker answer does not undo repairs the worker already
+            // applied; the scan cache must go either way.
+            try
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("repair-bad-tweaks", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+            }
+            finally
+            {
+                InvalidateCache();
+            }
             return;
         }
         await RepairBadTweaksLocalAsync(token).ConfigureAwait(false);
@@ -685,10 +693,13 @@ public static class SystemRepairDiagnosticsService
                     ? nativePresent
                     : System.Text.RegularExpressions.Regex.IsMatch(current,
                         @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+");
+            // The delete before this verdict is already committed to the BCD
+            // store, so the state cache must not keep vouching for the old one
+            // even when this or the next iteration aborts.
+            BcdEditStateService.Invalidate();
             if (stillPresent)
                 throw new InvalidOperationException("BCD read-back nepotvrdil odstranění " + name + ": " + bcd.StdErr + bcd.StdOut);
         }
-        BcdEditStateService.Invalidate();
 
         using (var boot = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Dfrg\BootOptimizeFunction", true))
             boot.SetValue("Enable", "Y", RegistryValueKind.String);

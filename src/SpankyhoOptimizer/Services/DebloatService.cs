@@ -114,6 +114,10 @@ public static class DebloatService
         catch (OperationCanceledException) when (token.IsCancellationRequested && !readbackPending)
         {
             started.Stop();
+            // Cancelling while the worker is still working does not recall the
+            // dispatched removal; the list cache has to stop vouching for it.
+            if (workerPending)
+                InstalledAppService.InvalidateCache();
             // Only cancellation before the acknowledged read-back phase is
             // an interrupted operation. An independent 15-second read-back
             // deadline must be journaled as Unverified, even when the user
@@ -132,6 +136,9 @@ public static class DebloatService
             // A missing/invalid worker acknowledgement (including IPC
             // timeout) is not proof that a privileged mutation never ran.
             // Likewise, failed read-back cannot prove the resulting state.
+            // The package list may already be a lie, so drop the cache exactly
+            // like the restore path does after its dispatch.
+            InstalledAppService.InvalidateCache();
             string phase = workerPending ? "odpověď workeru" : "kontrola po odebrání";
             LogService.Error("debloat", $"Unverified removal {app.PackageFullName} id={id}; phase={phase}", unknownError);
             try
@@ -252,6 +259,10 @@ public static class DebloatService
         catch (OperationCanceledException) when (token.IsCancellationRequested && !readbackPending)
         {
             started.Stop();
+            // A cancel during the worker call skips the post-dispatch
+            // invalidation below; drop the cache for the same reason.
+            if (workerPending)
+                InstalledAppService.InvalidateCache();
             try
             {
                 await OperationJournalService.WriteAsync(id, "debloat", "restore", app.PackageFullName,

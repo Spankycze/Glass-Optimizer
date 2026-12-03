@@ -144,12 +144,20 @@ public static partial class WindowsModernizerService
         BackupReg("filedlg.place3", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place3");
         BackupReg("filedlg.place4", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place4");
         string u = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place0", Path.Combine(u,"Desktop"));
-        SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place1", Path.Combine(u,"Downloads"));
-        SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place2", Path.Combine(u,"Projects"));
-        SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place3", Path.Combine(u,"Documents"));
-        SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place4", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}");
-        InvalidateAdaptiveScanCache();
+        // Any of the five writes can fail after its predecessors landed; the scan
+        // cache must reflect a partial profile, not the pre-apply one.
+        try
+        {
+            SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place0", Path.Combine(u,"Desktop"));
+            SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place1", Path.Combine(u,"Downloads"));
+            SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place2", Path.Combine(u,"Projects"));
+            SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place3", Path.Combine(u,"Documents"));
+            SetString(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Policies\Comdlg32\PlacesBar", "Place4", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}");
+        }
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
         var verify = ReadSnapshot();
         if (!verify.FileDialogProfileConfigured)
             throw new InvalidOperationException("File Dialog profil read-back nepotvrdil cílové rychlé položky.");
@@ -173,9 +181,11 @@ public static partial class WindowsModernizerService
             if (verify != null)
                 errors.Add(new InvalidOperationException($"Historie {n} po smazání stále existuje."));
         }
+        // A partially deleted history still changes what the scan reports, so the
+        // cache is dropped before the completeness verdict throws.
+        InvalidateAdaptiveScanCache();
         if (errors.Count > 0)
             throw new AggregateException("Historii Otevřít/Uložit se nepodařilo kompletně vyčistit.", errors);
-        InvalidateAdaptiveScanCache();
     }
 
     public static (int Stale, int Duplicates) ReadShellHandlerCounts()
@@ -239,38 +249,50 @@ public static partial class WindowsModernizerService
 
     public static async Task ApplyStartupProfileAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        // A lost worker answer or a failed task delete follows writes that may
+        // have landed; the scan cache must not keep vouching for them.
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-startup-apply", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
-            InvalidateAdaptiveScanCache();
-            return;
-        }
+            if (ShouldBrokerPrivilegedMutation)
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-startup-apply", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+                return;
+            }
 
-        BackupReg("startup.delay", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec");
-        SetDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", 0);
-        await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
-        InvalidateAdaptiveScanCache();
+            BackupReg("startup.delay", RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec");
+            SetDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", 0);
+            await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
+        }
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
     }
 
     public static async Task RestoreStartupProfileAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-startup-restore", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
-        }
-        else
-        {
-            RestoreReg("startup.delay");
-            var localBackup = LoadBackup();
-            await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
-            if (localBackup.Values.TryGetValue("run.Spotify", out var cmd))
+            if (ShouldBrokerPrivilegedMutation)
             {
-                using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-                if (cmd == null) k?.DeleteValue("Spotify", false); else k?.SetValue("Spotify", cmd, RegistryValueKind.String);
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-startup-restore", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+            }
+            else
+            {
+                RestoreReg("startup.delay");
+                var localBackup = LoadBackup();
+                await DeleteTaskAsync("WindowsModernizer - Spotify delayed", token);
+                if (localBackup.Values.TryGetValue("run.Spotify", out var cmd))
+                {
+                    using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                    if (cmd == null) k?.DeleteValue("Spotify", false); else k?.SetValue("Spotify", cmd, RegistryValueKind.String);
+                }
             }
         }
-
-        InvalidateAdaptiveScanCache();
+        finally
+        {
+            InvalidateAdaptiveScanCache();
+        }
         var b = LoadBackup();
         if (!RegistryBackupMatches("startup.delay"))
             throw new InvalidOperationException("Startup restore read-back nepotvrdil původní StartupDelayInMSec.");
@@ -286,35 +308,47 @@ public static partial class WindowsModernizerService
 
     public static async Task ApplySystemMaintenanceAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-maintenance-apply", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
-            InvalidateAdaptiveScanCache();
-            return;
-        }
+            if (ShouldBrokerPrivilegedMutation)
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-maintenance-apply", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+                return;
+            }
 
-        BackupReg("maint.disabled", RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled");
-        SetDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled", 0);
-        BackupSimple("svc.lltdio", QueryServiceStartMode("lltdio"));
-        await SetServiceStartModeNativeAsync("lltdio", "demand", token);
-        InvalidateAdaptiveScanCache();
+            BackupReg("maint.disabled", RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled");
+            SetDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled", 0);
+            BackupSimple("svc.lltdio", QueryServiceStartMode("lltdio"));
+            await SetServiceStartModeNativeAsync("lltdio", "demand", token);
+        }
+        finally
+        {
+            // The maintenance-disabled write and the lltdio change can land
+            // before a later step throws or a worker answer is lost.
+            InvalidateAdaptiveScanCache();
+        }
     }
 
     public static async Task RestoreSystemMaintenanceAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-maintenance-restore", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+            if (ShouldBrokerPrivilegedMutation)
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-maintenance-restore", timeout: TimeSpan.FromMinutes(2), token: token).ConfigureAwait(false);
+            }
+            else
+            {
+                RestoreReg("maint.disabled");
+                var localBackup = LoadBackup();
+                if (localBackup.Values.TryGetValue("svc.lltdio", out var mode) && !string.IsNullOrWhiteSpace(mode))
+                    await SetServiceStartModeNativeAsync("lltdio", ScMode(mode), token);
+            }
         }
-        else
+        finally
         {
-            RestoreReg("maint.disabled");
-            var localBackup = LoadBackup();
-            if (localBackup.Values.TryGetValue("svc.lltdio", out var mode) && !string.IsNullOrWhiteSpace(mode))
-                await SetServiceStartModeNativeAsync("lltdio", ScMode(mode), token);
+            InvalidateAdaptiveScanCache();
         }
-
-        InvalidateAdaptiveScanCache();
         var b = LoadBackup();
         if (!RegistryBackupMatches("maint.disabled"))
             throw new InvalidOperationException("System Maintenance restore read-back nepotvrdil původní MaintenanceDisabled.");
@@ -325,61 +359,73 @@ public static partial class WindowsModernizerService
 
     public static async Task ApplyVendorIdleAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-vendor-apply", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
-            InvalidateAdaptiveScanCache();
-            return;
-        }
-
-        foreach (var s in GetVendorServiceNames())
-        {
-            string old = QueryServiceStartMode(s);
-            if (!string.IsNullOrWhiteSpace(old))
+            if (ShouldBrokerPrivilegedMutation)
             {
-                BackupSimple("svc."+s, old);
-                await SetServiceStartModeNativeAsync(s, "demand", token);
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-vendor-apply", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
+                return;
             }
+
+            foreach (var s in GetVendorServiceNames())
+            {
+                string old = QueryServiceStartMode(s);
+                if (!string.IsNullOrWhiteSpace(old))
+                {
+                    BackupSimple("svc."+s, old);
+                    await SetServiceStartModeNativeAsync(s, "demand", token);
+                }
+            }
+            string arm = QueryServiceStartMode("ArmouryCrateDownloadTool");
+            if (!string.IsNullOrWhiteSpace(arm))
+            {
+                BackupSimple("svc.ArmouryCrateDownloadTool", arm);
+                await TryStopVendorServiceNativeAsync("ArmouryCrateDownloadTool", token);
+                await SetServiceStartModeNativeAsync("ArmouryCrateDownloadTool", "disabled", token);
+            }
+            bool? p508Enabled = ReadTaskEnabledState(@"\ASUS\P508PowerAgent_sdk");
+            BackupSimple("task.P508PowerAgent_sdk", TaskExists(@"\ASUS\P508PowerAgent_sdk") ? "1":"0");
+            BackupSimple("task.P508PowerAgent_sdk.enabled", p508Enabled.HasValue ? (p508Enabled.Value ? "1" : "0") : null);
+            await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", false, token);
         }
-        string arm = QueryServiceStartMode("ArmouryCrateDownloadTool");
-        if (!string.IsNullOrWhiteSpace(arm))
+        finally
         {
-            BackupSimple("svc.ArmouryCrateDownloadTool", arm);
-            await TryStopVendorServiceNativeAsync("ArmouryCrateDownloadTool", token);
-            await SetServiceStartModeNativeAsync("ArmouryCrateDownloadTool", "disabled", token);
+            // Service start-mode changes land one by one; a cancel in the middle
+            // leaves several of them applied and the scan cache stale.
+            InvalidateAdaptiveScanCache();
         }
-        bool? p508Enabled = ReadTaskEnabledState(@"\ASUS\P508PowerAgent_sdk");
-        BackupSimple("task.P508PowerAgent_sdk", TaskExists(@"\ASUS\P508PowerAgent_sdk") ? "1":"0");
-        BackupSimple("task.P508PowerAgent_sdk.enabled", p508Enabled.HasValue ? (p508Enabled.Value ? "1" : "0") : null);
-        await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", false, token);
-        InvalidateAdaptiveScanCache();
     }
 
     public static async Task RestoreVendorIdleAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>("modernizer-vendor-restore", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
+            if (ShouldBrokerPrivilegedMutation)
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("modernizer-vendor-restore", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
+            }
+            else
+            {
+                var localBackup = LoadBackup();
+                var localServiceKeys = localBackup.Values.Keys
+                    .Where(k => k.StartsWith("svc.", StringComparison.OrdinalIgnoreCase))
+                    .Select(k => k["svc.".Length..])
+                    .Where(IsVendorServiceName)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                foreach (var s in localServiceKeys)
+                    if (localBackup.Values.TryGetValue("svc."+s, out var m) && !string.IsNullOrWhiteSpace(m))
+                        await SetServiceStartModeNativeAsync(s, ScMode(m), token);
+                if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk.enabled", out var enabledBackup) && enabledBackup != null)
+                    await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", enabledBackup == "1", token);
+                else if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk", out var was) && was=="1")
+                    await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", true, token);
+            }
         }
-        else
+        finally
         {
-            var localBackup = LoadBackup();
-            var localServiceKeys = localBackup.Values.Keys
-                .Where(k => k.StartsWith("svc.", StringComparison.OrdinalIgnoreCase))
-                .Select(k => k["svc.".Length..])
-                .Where(IsVendorServiceName)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            foreach (var s in localServiceKeys)
-                if (localBackup.Values.TryGetValue("svc."+s, out var m) && !string.IsNullOrWhiteSpace(m))
-                    await SetServiceStartModeNativeAsync(s, ScMode(m), token);
-            if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk.enabled", out var enabledBackup) && enabledBackup != null)
-                await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", enabledBackup == "1", token);
-            else if (localBackup.Values.TryGetValue("task.P508PowerAgent_sdk", out var was) && was=="1")
-                await SetTaskEnabledAsync(@"\ASUS\P508PowerAgent_sdk", true, token);
+            InvalidateAdaptiveScanCache();
         }
-
-        InvalidateAdaptiveScanCache();
         var b = LoadBackup();
         var serviceKeys = b.Values.Keys
             .Where(k => k.StartsWith("svc.", StringComparison.OrdinalIgnoreCase))
@@ -402,54 +448,63 @@ public static partial class WindowsModernizerService
 
     public static async Task<int> OptimizeNetworkAsync(CancellationToken token)
     {
-        if (ShouldBrokerPrivilegedMutation)
-        {
-            int result = await WorkerClientService.RunAsync<int>("modernizer-network-optimize", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
-            InvalidateAdaptiveScanCache();
-            return result;
-        }
-
-        var nic = NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback && n.OperationalStatus==OperationalStatus.Up)
-            .OrderByDescending(n=>n.Speed).FirstOrDefault() ?? throw new InvalidOperationException("Aktivní síťový adaptér nebyl nalezen.");
-        string name = nic.Name;
-        int oldMtu = ReadActiveMtu() ?? 1500;
-        BackupSimple("network.mtu", oldMtu.ToString(CultureInfo.InvariantCulture));
-        BackupSimple("network.mtu.adapter", name);
-        string guid = nic.Id.Trim('{','}').ToLowerInvariant();
-        string classPath = FindNicClassPath(guid) ?? throw new InvalidOperationException("NIC class registry key nebyl nalezen.");
-        foreach (var n in new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"})
-        {
-            BackupReg("network."+n, RegistryHive.LocalMachine, classPath, n);
-            DeleteValue(RegistryHive.LocalMachine, classPath, n);
-        }
-        string gw = nic.GetIPProperties().GatewayAddresses.FirstOrDefault(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork)?.Address.ToString() ?? "1.1.1.1";
-        uint mtuInterfaceIndex = Ipv4InterfaceIndex(nic);
-        bool committed = false;
+        // RSS value deletions and a persistent MTU commit can precede a throw or
+        // a lost worker answer; whenever this method leaves, the scan cache goes.
         try
         {
-            foreach (int mtu in new[]{1500,1492,1488})
+            if (ShouldBrokerPrivilegedMutation)
             {
-                if (!await TrySetActiveMtuAsync(mtuInterfaceIndex, name, mtu, token))
-                    continue;
-                bool g = await ProbeDfMtuAsync(gw, mtu, token);
-                bool i = await ProbeDfMtuAsync("1.1.1.1", mtu, token);
-                if (g && i)
+                int result = await WorkerClientService.RunAsync<int>("modernizer-network-optimize", timeout: TimeSpan.FromMinutes(3), token: token).ConfigureAwait(false);
+                InvalidateAdaptiveScanCache();
+                return result;
+            }
+
+            var nic = NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback && n.OperationalStatus==OperationalStatus.Up)
+                .OrderByDescending(n=>n.Speed).FirstOrDefault() ?? throw new InvalidOperationException("Aktivní síťový adaptér nebyl nalezen.");
+            string name = nic.Name;
+            int oldMtu = ReadActiveMtu() ?? 1500;
+            BackupSimple("network.mtu", oldMtu.ToString(CultureInfo.InvariantCulture));
+            BackupSimple("network.mtu.adapter", name);
+            string guid = nic.Id.Trim('{','}').ToLowerInvariant();
+            string classPath = FindNicClassPath(guid) ?? throw new InvalidOperationException("NIC class registry key nebyl nalezen.");
+            foreach (var n in new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"})
+            {
+                BackupReg("network."+n, RegistryHive.LocalMachine, classPath, n);
+                DeleteValue(RegistryHive.LocalMachine, classPath, n);
+            }
+            string gw = nic.GetIPProperties().GatewayAddresses.FirstOrDefault(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork)?.Address.ToString() ?? "1.1.1.1";
+            uint mtuInterfaceIndex = Ipv4InterfaceIndex(nic);
+            bool committed = false;
+            try
+            {
+                foreach (int mtu in new[]{1500,1492,1488})
                 {
-                    await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=persistent", token);
-                    committed = true;
-                    InvalidateAdaptiveScanCache();
-                    return mtu;
+                    if (!await TrySetActiveMtuAsync(mtuInterfaceIndex, name, mtu, token))
+                        continue;
+                    bool g = await ProbeDfMtuAsync(gw, mtu, token);
+                    bool i = await ProbeDfMtuAsync("1.1.1.1", mtu, token);
+                    if (g && i)
+                    {
+                        await RunAsync("netsh.exe", $"interface ipv4 set subinterface \"{name}\" mtu={mtu} store=persistent", token);
+                        committed = true;
+                        InvalidateAdaptiveScanCache();
+                        return mtu;
+                    }
                 }
             }
+            finally
+            {
+                // Cancel/exception/no candidate: restore the original active MTU with a non-cancelled token.
+                if (!committed)
+                    await TrySetActiveMtuAsync(mtuInterfaceIndex, name, oldMtu, CancellationToken.None);
+            }
+            InvalidateAdaptiveScanCache();
+            return oldMtu;
         }
         finally
         {
-            // Cancel/exception/no candidate: restore the original active MTU with a non-cancelled token.
-            if (!committed)
-                await TrySetActiveMtuAsync(mtuInterfaceIndex, name, oldMtu, CancellationToken.None);
+            InvalidateAdaptiveScanCache();
         }
-        InvalidateAdaptiveScanCache();
-        return oldMtu;
     }
 
     private static uint Ipv4InterfaceIndex(NetworkInterface nic)
