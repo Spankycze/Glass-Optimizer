@@ -4,6 +4,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 3. 12. 2026 23:58: Dávka 192 nasazena do Source `17.236.0` (lov
+  chyb): 5 závad ve 6 souborech, 14 koerčních míst a 5 enum hlídání.
+  `Convert.ToInt32` nad syrovou registry hodnotou bez ochrany zabíjel
+  omezený security audit (`AiSecurityHardeningService.Read`, nativní i
+  managed cesta) ještě před zásahem, celý repair-scan i opravy
+  (`SystemRepairDiagnosticsService`, 10 míst) a fallback katalogu služeb
+  (`ServiceCatalogService.ScanManaged`). Nový sdílený
+  `RustNativeCore.TryCoerceDword` (invariantní kultura, wrap nepodepsaného
+  DWORDu, rozsah u QWORDu) vrací null; ai audit dosazuje sentinel
+  `NonNumericValue` (`int.MinValue`), zbytek ponechává přesně dosavadní
+  výchozí hodnoty. Druhá rodina: `Enum.TryParse` přijímá i číselný řetězec,
+  takže `RegistryHive` 123 v žurnálu došlo až na
+  `IndexOutOfRangeException` v rámci a `UiLanguage` 5 zůstal jako trvalá
+  předvolba — `RestoreReg`, `RegistryBackupMatches` a `LanguageService.Load`
+  nyní kontrolují `Enum.IsDefined`, `RestoreReg` navíc typovaně odmítá
+  `RegistryValueKind.Unknown`/`None` (hodnoty 0 a −1, které `IsDefined`
+  propouští) a nečitelný číselný payload místo tiché nuly. Debug build
+  0/0, CoreTests 116/116 před bránou, sonda `PROBE192_OK` (27 koerních
+  případů + 4 staré crash režimy + 5 enum pilířů).
 - Live 3. 12. 2026 23:14: Dávka 191 vydána jako `17.235.0` a tichě
   nainstalována; Source `17.236.0`. 4 místa / 3 soubory. `RegistryBackupStore` nyní hájí poškozený backup
   typovaně: base64/JSON/číselný decode i hive řádek vrátil syrovou
@@ -544,7 +563,54 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.236.0 — dávka 17.235.0 vydána jako 17.235.0 a nainstalována
+### 17.236.0 — dávka 192 v Source (nezveřejněna); dávka 17.235.0 vydána a nainstalována
+- Dávka 192 (lov chyb, dvě rodiny): 5 závad ve 6 souborech.
+  `Convert.ToInt32` nad syrovým objektem z registru mimo `try` byl
+  nedostupný pro tři produkční cesty — `AiSecurityHardeningService.Read`
+  (nativní i managed větev) ukončil omezený security audit dřív, než
+  cokoliv ztvrdil, a každý další cyklus dopadl stejně;
+  `SystemRepairDiagnosticsService` měl 10 takových míst (7 v prvním bloku
+  `ScanLocalAsync`, `ShippedWithReserves`, `NoAutoUpdate` a repair cesta
+  `NoAutoUpdate`), takže jeden binární zápis zahodil už nalezené nálezy i
+  zbývající kontroly; `ServiceCatalogService.ScanManaged` přišel o celý
+  fallback katalog služby kvůli jedinému cizímu klíči.
+- Sdílený helper `RustNativeCore.TryCoerceDword` je od nyní jediné místo,
+  kde se registry objekt mění na DWORD: int beze změny, uint bez wrapu
+  mimo podepsaný rozsah (`unchecked`, shodně s nativním dekodérem),
+  short/ushort/byte, long jen v rozsahu int, string invariantně s ořezem;
+  `byte[]`, `string[]`, hex, `DateTime` a mimo-range QWORD vrací null.
+  Žádné volající místo si nepřepisuje vlastní `catch` a žádná výchozí
+  hodnota se nezměnila.
+- Sentinel `NonNumericValue = int.MinValue` v ai security auditu je záměr,
+  ne náhoda: liší se od každé `Target.Value` (tři cíle chtějí 0, sedm 1 a
+  jeden 255), takže nečitelná politika znamená „nevyhovuje“ a ztvrdí se, a
+  liší se od každého sledovaného `AppliedValue`, takže ruční override
+  zůstává konzervativně zachován.
+- Druhá rodina, `Enum.TryParse` bez `Enum.IsDefined`: číselný řetězec je
+  dokumentovaně platný vstup, takže `RegistryHive` 123 z žurnálu prošel až
+  do rámce (`IndexOutOfRangeException`, změřeno) a `UiLanguage` 5 z
+  `ui-state.json` zůstal trvalá „předvolba“. `RestoreReg` a
+  `RegistryBackupMatches` kontrolují IsDefined; `RestoreReg` navíc typovaně
+  odmítá `RegistryValueKind.Unknown` (0) a `None` (−1), které IsDefined
+  propouští a `SetValue` nepíše, a nečitelný DWord/QWord payload místo
+  tiché nuly. Pojmenované členy (LocalMachine, CurrentUser, String až
+  QWord, Czech, English s ignoreCase) zůstávají přijaty — změřeno.
+- Refuted (ověřeno a ponecháno): `AudioEnhancementsTweakService` házi
+  záměrně `InvalidOperationException` na nepodporovaném typu efektu;
+  `InterruptLatencyService` a `GameReadyCompatibilityService` volají
+  native/Convert uvnitř per-device `try`; `WindowsActions.Part02.cs`
+  TamperProtection má full catch+log; `PerformanceProfilesService` je
+  try-wrapped a GUID zdroje jsou validované regexem;
+  `AiSystemResourceManagerService.Catalog` normalizuje neznámý start na
+  −1; `WinhanceUiService` čte výhradně Explorerem psané DWORDy;
+  `RegistryBackupStore.TargetIdentity` už `Enum.IsDefined` měl;
+  `MainWindow.Startup.cs` ukládá `object?` bez koerce;
+  zbylé `Convert.ToInt32` v repair service (2 místa) kryje `catch { }`.
+- Dočasná sonda `PROBE192_OK`: 27 koerních případů přes reflexi nad Debug
+  Core assembly (včetně cs-CZ lokály), 4 staré crash režimy
+  (`InvalidCastException` ×2, `FormatException`, `OverflowException`),
+  5 enum pilířů + numerické hodnoty `RegistryValueKind`/`RegistryHive`.
+  Debug build 0/0, CoreTests 116/116 před bránou.
 - Dávka 17.235.0 (lov chyb, chybějící validace dat z druhé strany):
   čtyři opravená místa ve třech souborech. `RegistryBackupStore.
   DecodeOriginalSnapshot` nechal `Convert.FromBase64String`, `JsonSerializer`

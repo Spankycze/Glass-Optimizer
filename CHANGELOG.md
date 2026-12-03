@@ -1,5 +1,53 @@
 # Changelog
 
+## 17.236.0
+
+- **Bezpečnostní audit nespadne na registrové hodnotě, která není číslo:**
+  `AiSecurityHardeningService.Read` volal `Convert.ToInt32` bez ochrany na
+  nativní i managed cestě. `REG_BINARY` nebo `REG_MULTI_SZ` u některé z
+  jedenácti sledovaných politik znamenal výjimku mimo `try` — audit skončil
+  dřív, než cokoli ztvrdil, a při dalším cyklu dopadl stejně. Nový
+  `RustNativeCore.TryCoerceDword` vrací pro takový typ null a čtecí místo
+  dosazuje sentinel `NonNumericValue`: hodnota, kterou nelze přečíst jako
+  DWORD, je vždy nevyhovující (tedy se ztvrdí) a nikdy se nerovná
+  sledovanému `AppliedValue` (ruční override proto zůstává zachován).
+- **Sken oprav přežije zaplacené tweaky:** deset míst v
+  `SystemRepairDiagnosticsService` (`ScanLocalAsync` a
+  `RepairBadTweaksLocalAsync`) převádělo devět jmenovaných hodnot —
+  `GameDvrFseBehaviorMode`,
+  `OverlayTestMode`, `EnableOverlay`, `ThumbnailAutorun`,
+  `ThumbnailWowAutorun`, `DisablePagingExecutive`, `SystemResponsiveness`,
+  `ShippedWithReserves` a `NoAutoUpdate` přes `Convert.ToInt32` nad syrovým
+  objektem z registru mimo `try`. Jedna binární hodnota zahodila už nalezené
+  nálezy a zbývající kontroly, v repair cestě zanechala poloviční stav.
+  Fallback je hodnota, kterou Windows používá při chybějící položce, takže
+  nad platnými DWORDy se výsledek vůbec nemění.
+- **Katalog služeb se nenechá zhatit jedním rozbitým klíčem:**
+  `ServiceCatalogService.ScanManaged` četl `Type` a `Start` přes
+  `Convert.ToInt32` v cyklu nad `HKLM\SYSTEM\CurrentControlSet\Services\*`
+  bez ochrany — instalační klíč s `Type` jako `REG_BINARY` znehodnotil
+  celou fallbackovou katalogovou službu, ne jen svou položku. Nečitelný
+  `Type` je nyní „neklasifikovatelná služba“ (padá jen daná položka) a
+  nečitelný `Start` dostává výchozí hodnotu Windows 3 (manuální).
+- **Číselný žurnál nedostane nedefinovaný hive ani typ hodnoty:**
+  `Enum.TryParse` dokumentovaně přijímá libovolný číselný řetězec, takže
+  poškozený `windows-modernizer-backup.json` mohl projít s `RegistryHive`
+  123 a spadnout až v rámci na `IndexOutOfRangeException` bez identity
+  záznamu, nebo zapsat hodnotu s typem `Unknown`/`None`. `RestoreReg`
+  i `RegistryBackupMatches` nyní kontrolují `Enum.IsDefined` a `RestoreReg`
+  odmítá typovaným `InvalidDataException` i `Unknown`/`None` a nečitelný
+  číselný payload — místo tichého zápisu nuly za původní hodnotu.
+- **Jazyk UI zůstane platný i po poškozeném stavovém souboru:**
+  `LanguageService.Load` bral výsledek `Enum.TryParse` bez `Enum.IsDefined`,
+  takže `Language: "5"` v `ui-state.json` zůstal navěky jako aktuální
+  jazyk, který není ani čeština, ani angličtina. Pouze pojmenovaný člen je
+  uložená předvolba; cokoliv jiného opět spolehlivě padá na detekci
+  systémového jazyka.
+- Společný koerční helper `RustNativeCore.TryCoerceDword` (invariantní
+  kultura, wrap nepodepsaného DWORDu, kontrola rozsahu u QWORDu) je jediné
+  místo, kde se registrový objekt mění na DWORD — žádný z volajících si
+  nepřepisuje vlastní `catch` a ani jeden nezměnil výchozí hodnotu.
+
 ## 17.235.0
 
 - **Poškozená záloha registry teď odpoví jako celá:**
