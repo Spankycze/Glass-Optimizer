@@ -4,6 +4,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live gate 3. 12. 2026 22:29: Source `17.235.0`, VerifiedRelease `17.234.0`,
+  Installed `17.234.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`. Nasazena
+  dávka tří potvrzených závad (3 soubory): DNS rollback padal na
+  `ToDictionary` přes duplicity FriendlyName adaptérů až po zápisech netsh,
+  `RestoreReg` s nechráněným hive/base64 abortil smyčku ~40 id obnovy
+  registry (nyní `RestoreRegBatch` s agregací), a `ReadStorage` vracel field
+  vně zámku → možný null z ne-nullable metody (závod OLD 45 674 null /
+  NEW 0). Rodiny ToDictionary, Min/Max, File.Copy, `\r` u Splitu,
+  Interlocked gate a mutace při iteraci uzavřeny skenem bez dalšího nálezu.
+  Striktní brána: `RELEASE_OK total=199,32s`, 24/24 + 43/43,
+  `NATIVE_CACHE_HIT`; po bráně CoreTests **116/116** (285 ms). NativeCore
+  beze změny `C8B39583…CFEC40E4` (1 299 456 B). Instalátor SHA256
+  `FA829E6076A099B32A9573F7C6A691C509B9D4A170B3ED55FBCDA8785B172E67`
+  (46 941 142 B), tichá instalace exit 0, HKLM `17.234.0`, EXE
+  `17.234.0.0` (MD5 `C43011CA…F442`), Core `82FC22C5…98BCFB13`. Před
+  bránou commity `8b834e0` (opravy) a `f1b1354` (dokumentace), sonda
+  `PROBE190_OK` 22/22, strom 0 dirty.
 - Live gate 3. 12. 2026 21:47: Source `17.234.0`, VerifiedRelease `17.233.0`,
   Installed `17.233.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
   Nasazena dávka šesti míst (4 soubory): dvojčtení `_appHealthCache` s
@@ -510,7 +527,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.234.0 — dávka 17.233.0 vydána a nainstalována; další lov chyb čeká
+### 17.235.0 — dávka 17.234.0 vydána a nainstalována; další lov chyb čeká
 - Dávka 17.234.0 (lov chyb): tři potvrzené závady. `RollbackAsync` ve
   `DnsProfileService` stavěl slovník `ToDictionary(x => x.Name)` přes jména
   adaptérů — Windows toleruje dva adaptéry se stejným FriendlyName
