@@ -3,6 +3,19 @@
 Only the newest public release stays on GitHub. The complete development history ships
 with the application (in-app changelog) and as the `CHANGELOG.md` asset of the release.
 
+## 17.210.0
+
+- A byte payload is now on the disk before the file is renamed. The atomic byte writer used
+  by the Google Drive token, the blocked-application lists, the workload forecast and the
+  journal snapshot lacked the durability barrier that both text writers already had, so a
+  power loss could keep a file whose contents never reached stable storage.
+- Rolling back a user configuration file is atomic instead of truncating the same file in
+  place. The previous bytes live only in memory and are zeroed right after the rollback, so
+  a crash halfway through the restore used to destroy the only copy. Either the old or the
+  new version survives, never a mixture.
+- Left as it is on purpose: the fan agent task XML (read by `schtasks /Create` immediately)
+  and the idempotent version stamps, where a short write only causes a repeated write.
+
 ## 17.209.0
 
 - The restore centre no longer hides a restorable app removal behind newer activity. The
