@@ -358,8 +358,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 - Nejbližší cíl: vyčkávat na konkrétní důkaz; mrtvá základna, read port ani
   klidové CPU nejsou úzké hrdlo (vše uzavřeno měřením). Oprava
-  `TaskSchedulerComService.Part02.cs:91` jede s příštím vydáním, Debloater
-  zůstává naposledy a jen čtením.
+  `TaskSchedulerComService.Part02.cs:91` je součástí vydaného `17.211.0`,
+  Debloater zůstává naposledy a jen čtením.
 - **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
   odebraný aktuálnímu uživateli (Appx). Odebrání `allUsers` je od
   dávky 159b živé: `RemoveSelectedDebloatAsync` se ptá na rozsah a
@@ -481,6 +481,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `--feature-profile-migration-smoke` `noStagingLeaks=true realUserFilesTouched=0`,
   `--powershell-profile-transaction-smoke` `rollback=true commit=true`.
   Trvanlivost je prokázána kódem a zpětným čtením, ne odpojením napájení.
+  Na instalovaném `17.211.0` běžela aplikace 45 s s **0× `[ERR]` a 0× `[WARN]`**
+  a v `ProgramData` nepřibyl žádný postranní soubor (zůstávají dva historické z
+  října a z `~RF` dočasné soubory Windows); deník vlastnictví AI se v klidu
+  nepřepisuje, takže tato větev zůstává ověřena jen kódem a sonami.
 - **`17.210.0` vydáno a nainstalováno (3. 12. 2026 02:43):** brána
   `RELEASE_OK total=214,33s`, instalátor `CDE8E71F…BC52` / 46 928 854 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.210.0.0`,
