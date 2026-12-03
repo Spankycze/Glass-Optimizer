@@ -4,15 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 01:58 (brána `RELEASE_OK total=212,40s`) po instalaci:
-  Source `17.209.0`, VerifiedRelease `17.208.0`, Installed `17.208.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.208.0`,
+- Live gate 3. 12. 2026 02:20 (brána `RELEASE_OK total=201,75s`) po instalaci:
+  Source `17.210.0`, VerifiedRelease `17.209.0`, Installed `17.209.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.209.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `C5C4A850…983E3` (46 928 854 B).
-  `Spanky.NativeCore.dll` je po rebuildu crateu `AC741173…E2AC` / 1 297 920 B
-  a Program Files drží tutéž hash. V bráně 24/24 CoreTests a 43/43 QualityTests,
-  mimo ni `dotnet build` hlavní appky 0 chyb / 0 varování a
-  `cargo test --release` **175/175**. Procesy appky i hosté uzavřeny na 0.
+  instalátor `BC585BDD…F5E3` (46 924 758 B). `Spanky.NativeCore.dll` zůstává
+  `AC741173…E2AC` / 1 297 920 B, dávka měnila jen řízený kód. V bráně
+  24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
+  `dotnet build` hlavní appky 0 chyb / 0 varování a CoreTests **116/116**.
+  Procesy appky i hosté uzavřeny na 0.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -449,8 +449,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.209.0 — rozpracované změny
-- **Dávka 174 (3. 12. 2026, rozpracované, jen řízený kód):** centrum obnovy
+### 17.210.0 — rozpracované změny
+- **Dávka 174 (3. 12. 2026, vydáno v `17.209.0`, jen řízený kód):** centrum obnovy
   zobrazovalo jen 30 nejnovějších řádků deníku a četlo jen 80, takže starší
   ověřené odebrání ztratilo tlačítko „Obnovit aplikaci“ bez jakékoliv příčiny ve
   stavu systému. `SelectRestoreRows` drží okno 30 operací a připne k němu
@@ -458,7 +458,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   aby panel nerostl bez meze; čtení jde na 200 řádků a podmínka obnovitelnosti
   přešla do `RestorableRemoval`, takže výpis i výběr sdílejí týž verdikt.
   Popisek sekce odpovídá skutečnosti („Posledních 30 operací a obnovitelná
-  odebrání“), žádné nové ovládací prvky. `dotnet build` 0/0, 116/116 + 43/43.
+  odebrání“), žádné nové ovládací prvky. Živý důkaz: deník má 3 193 řádků,
+  čtyři `debloat/remove` a oba `Verified` z nich leží až za třicátým řádkem,
+  takže dřív nenabízely obnovu žádná. `dotnet build` 0/0, 116/116 + 43/43, brána
+  `201,75s`, instalátor `BC585BDD…F5E3`, instalováno a čteno zpět (EXE, Core i
+  RuntimeHost `17.209.0.0`, HKLM `17.209.0`), DLL beze změny.
 - **Dávka 172 (3. 12. 2026, vydáno v `17.208.0`, řízený kód + crate):** záložní záznam
   `RegistryBackupValue` nese `AppliedDword`, tedy DWORD, který aplikace sama
   přečetla zpět. `RestoreAsync` si ho vezme ze záznamu, pokud volající nic

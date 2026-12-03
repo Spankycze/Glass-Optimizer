@@ -1,5 +1,35 @@
 # Changelog
 
+## 17.210.0
+
+- **Záznam předání (3. 12. 2026, 02:20):** `17.209.0` (dávka 174) prošlo plnou
+  striktní bránou – `RELEASE_OK total=201,75s`,
+  `RELEASE_PERF_HISTORY_OK version=17.209.0 totalMs=201750 records=12`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,75MB` (46 924 758 B),
+  `COMPACT_INSTALLER_SHA256 BC585BDD…F5E3` (vlastní `sha256sum` shoda),
+  `COMPACT_INSTALLER_OK version=17.209.0 ms=1340`, `RELEASE_MANIFEST_OK`,
+  `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`,
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=211 files=32 totalScanned=718`,
+  `COMPACT_BUNDLE_EMBEDDED_DLL_SHA256_OK version=17.209.0 entries=4`,
+  `RELEASE_FULL_SMOKE_OK`, `CRITICAL_LEAK_RELEASE_SMOKE_OK`,
+  `VERSION_BUMP_OK 17.209.0 -> 17.210.0`. Crate se nepřekládalo –
+  `NATIVE_CACHE_HIT` na DLL `AC741173…E2AC` / 1 297 920 B, dávka měnila jen
+  řízený kód. Mimo bránu `dotnet build` 0 chyb / 0 varování, CoreTests
+  **116/116** a QualityTests **43/43** beze změny počtů případů.
+- **Instalace a zpětné čtení:** oficiální Compact instalátor spuštěn
+  `--silent-install` přes normální správovské UAC. Read-back potvrzuje
+  `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` i
+  `SpankyhoOptimizer.RuntimeHost.exe` na `17.209.0.0`, HKLM
+  `DisplayVersion=17.209.0` a `Spanky.NativeCore.dll`
+  `AC741173…E2AC` / 1 297 920 B. Hosté z instalace běží na High IL, zavření
+  proto vyžádalo správcovský proces; po něm zůstalo 0 procesů.
+- **Živý důkaz samotné opravy (čtením, bez zásahu do systému):** deník má
+  3 193 řádků a čtyři záznamy `debloat/remove`, z nichž dva jsou `Verified`.
+  Oba leží až za třicátým řádkem, takže před touto dávkou nenabízely obnovu
+  vůbec; po ní se oba připnou do seznamu a zůstává jich nanejvýš dvanáct.
+
 ## 17.209.0
 
 - **Obnovitelné odebrání nesmí zmizet z dohledu (dávka 174,
