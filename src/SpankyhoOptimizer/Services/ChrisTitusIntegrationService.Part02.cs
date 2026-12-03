@@ -194,7 +194,25 @@ internal static partial class ChrisTitusIntegrationService
             Directory.CreateDirectory(extracted);
             await ZipFile.ExtractToDirectoryAsync(zip, extracted, overwriteFiles: true, token)
                 .ConfigureAwait(false);
-            string source = Directory.EnumerateDirectories(extracted).Single();
+            // The archive layout is not ours to assume: a package without a
+            // top-level directory, or one that carries two, escaped Single() as a
+            // bare "Sequence contains no elements" / "...more than one element"
+            // that named neither the archive nor the reason. Every other
+            // archive-shape failure in this method is a typed InvalidDataException
+            // identifying owner/repo@sha, so resolve the root the same way and
+            // accept a nested root only when it unambiguously carries the file.
+            string[] roots = Directory.EnumerateDirectories(extracted).ToArray();
+            if (roots.Length == 0)
+                throw new InvalidDataException(
+                    $"Archiv {owner}/{repo}@{ShortSha(sha)} neobsahuje žádný kořenový adresář.");
+            string source = roots.Length == 1
+                ? roots[0]
+                : roots.Where(root => File.Exists(Path.Combine(root, requiredRelativePath))).ToArray()
+                    is { Length: 1 } unique
+                    ? unique[0]
+                    : throw new InvalidDataException(
+                        $"Archiv {owner}/{repo}@{ShortSha(sha)} má {roots.Length} kořenových adresářů a žádný " +
+                        $"jednoznačně neobsahuje {requiredRelativePath}.");
             string required = Path.Combine(source, requiredRelativePath);
             if (!File.Exists(required))
                 throw new InvalidDataException($"Archiv {owner}/{repo}@{ShortSha(sha)} neobsahuje {requiredRelativePath}.");

@@ -262,10 +262,18 @@ internal static partial class NativeNicTuningService
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Green Ethernet lze tímto tlačítkem změnit pouze na ověřené Realtek Gaming 2.5GbE.");
 
-        var prop = ReadAdvancedProperties(name).SingleOrDefault(x =>
-            string.Equals(x.RegistryKeyword, "EnableGreenEthernet", StringComparison.OrdinalIgnoreCase));
-        if (prop == null)
-            throw new PlatformNotSupportedException("Driver neposkytuje jednoznačnou vlastnost EnableGreenEthernet.");
+        // Same one-and-only-one rule the read-only sibling above already applies:
+        // SingleOrDefault throws a bare "Sequence contains more than one element"
+        // when a driver (or a leftover key from a reinstalled package) exposes the
+        // keyword twice, so the ambiguity never reaches the typed answer below.
+        var greenEthernet = ReadAdvancedProperties(name)
+            .Where(x => string.Equals(x.RegistryKeyword, "EnableGreenEthernet", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (greenEthernet.Length != 1)
+            throw new PlatformNotSupportedException(greenEthernet.Length == 0
+                ? "Driver neposkytuje vlastnost EnableGreenEthernet."
+                : $"Driver poskytuje {greenEthernet.Length} vlastností s klíčem EnableGreenEthernet; nelze určit jednu.");
+        var prop = greenEthernet[0];
         if (prop.RegistryValues.SequenceEqual(["0"], StringComparer.Ordinal))
             return "Green Ethernet už je vypnutý. Nebyl proveden žádný zápis.";
         if (!prop.RegistryValues.SequenceEqual(["1"], StringComparer.Ordinal))
@@ -281,9 +289,11 @@ internal static partial class NativeNicTuningService
         // This operation uses -NoRestart; no adapter reset is requested.
         ApplyAdvancedPropertyWithCmdlet(name, prop.DisplayName, targetDisplay, token);
         InvalidateAdvancedPropertyCache();
-        var after = ReadAdvancedProperties(name).SingleOrDefault(x =>
-            string.Equals(x.RegistryKeyword, "EnableGreenEthernet", StringComparison.OrdinalIgnoreCase));
-        if (after == null || !after.RegistryValues.SequenceEqual(["0"], StringComparer.Ordinal))
+        var confirmed = ReadAdvancedProperties(name)
+            .Where(x => string.Equals(x.RegistryKeyword, "EnableGreenEthernet", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (confirmed.Length != 1 ||
+            !confirmed[0].RegistryValues.SequenceEqual(["0"], StringComparer.Ordinal))
             throw new InvalidOperationException("Ovladač nepotvrdil Green Ethernet=0. Restart adaptéru nebyl proveden.");
         try
         {

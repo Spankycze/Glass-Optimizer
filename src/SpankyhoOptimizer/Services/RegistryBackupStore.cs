@@ -465,8 +465,11 @@ public sealed partial class RegistryBackupStore
         try { original = Denormalize(kind, snapshot.Value); }
         // A DWORD row whose stored text is not a number used to escape here as a
         // bare FormatException naming no entry; the restore paths promise a
-        // typed, identifiable rejection of corrupt backup data.
-        catch (FormatException ex)
+        // typed, identifiable rejection of corrupt backup data. Overflow is the
+        // other half of that same defect: text that is numeric but outside the
+        // signed range throws OverflowException, not FormatException, so it left
+        // the decoder as an anonymous framework error on the write path.
+        catch (Exception ex) when (ex is FormatException or OverflowException)
         {
             throw new InvalidDataException(
                 "Záloha registry " + value.Key + ": uložená hodnota neodpovídá deklarovanému typu " + kind + ".", ex);
@@ -624,11 +627,38 @@ public sealed partial class RegistryBackupStore
         string text = value?.ToString() ?? string.Empty;
         return kind switch
         {
-            RegistryValueKind.DWord => int.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
-            RegistryValueKind.QWord => long.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
+            // The stored text is durable data that this process is not guaranteed
+            // to have written. int.Parse/long.Parse answer a numeric-but-out-of-range
+            // payload with OverflowException; decoding rejects it in the same typed
+            // way as a non-numeric payload so no restore path sees a bare framework
+            // overflow. Accepted range stays the signed one the writer produces.
+            RegistryValueKind.DWord => int.TryParse(text,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out int dword)
+                ? dword
+                : throw new FormatException("REG_DWORD backup payload is not a signed 32-bit decimal number."),
+            RegistryValueKind.QWord => long.TryParse(text,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out long qword)
+                ? qword
+                : throw new FormatException("REG_QWORD backup payload is not a signed 64-bit decimal number."),
             RegistryValueKind.Binary => Convert.FromBase64String(text),
-            RegistryValueKind.MultiString => (value is JsonElement { ValueKind: JsonValueKind.Array } jsonElement) ? ((object)(from x in jsonElement.EnumerateArray()
-                                                                                                                               select x.GetString() ?? string.Empty).ToArray()) : ((object)Array.Empty<string>()),
+            // A MULTI_SZ written by this application is always a JSON array, so an
+            // array is the only non-null shape that may decode. Anything else used to
+            // fall through to an empty string array, which let a torn or hand-edited
+            // record overwrite the current multi-string value with nothing and report
+            // the restore as successful - silent data loss instead of the typed
+            // rejection every other corrupt field gets. Absence still means the
+            // zero-length REG_MULTI_SZ it was read as.
+            RegistryValueKind.MultiString => value switch
+            {
+                null => Array.Empty<string>(),
+                JsonElement { ValueKind: JsonValueKind.Null } => Array.Empty<string>(),
+                JsonElement { ValueKind: JsonValueKind.Array } jsonElement =>
+                    (from x in jsonElement.EnumerateArray()
+                     select x.GetString() ?? string.Empty).ToArray(),
+                _ => throw new FormatException("REG_MULTI_SZ backup payload is not an array of strings.")
+            },
             _ => text,
         };
     }
