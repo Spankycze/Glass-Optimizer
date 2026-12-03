@@ -1,6 +1,52 @@
 # Changelog
 
+## 17.214.0
+
+- **Předání `17.213.0` (3. 12. 2026, 05:59 SEČ):** striktní brána skončila
+  `RELEASE_OK total=177,03s`, vestavěná verze `17.213.0`, kompilovaný zdroj
+  `17.214.0`. V bráně proběhlo `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  QualityTests `43/43` a `RELEASE_FULL_SMOKE_OK`; Compact instalátor vznikl s
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,76MB`, SHA256
+  `28CB91CB004899B1172CD76B81AD190503570A0F6BA4AF87C59097C6CAA767CA` a
+  46 932 950 B. Tichá instalace přes běžnou UAC vrátila exit 0 a read-back
+  ukázal `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` i
+  `SpankyhoOptimizer.RuntimeHost.exe` na `17.213.0.0` a `HKLM`
+  `DisplayVersion 17.213.0`. Nainstalovaný RuntimeHost má hash
+  `38E3CE441CBF75F6C4CE4CF7B4EFBC1B9C30D6794C6805688BF80F48FBA536D6`, tedy
+  totožný s binárkou změřenou v bráně (`RUNTIME_HOST_VERSION_GUARD_OK`).
+  Změna natives se dotkla jen RuntimeHostu: `RUNTIME_HOST_CACHE_MISS`
+  způsobilo 50,16s rebuild a čas `RELEASE_HOST_PUBLISH_MS 50399` proti
+  předchozím ~0,8s; `Spanky.NativeCore` zůstala `NATIVE_CACHE_HIT` na
+  `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
+  1 297 920 B. Cíleně změřeno i `116/116` CoreTests (274 ms). Živý takt bridge
+  neběží z uživatelské relace, proto důkaz zůstává u sondy a brány. Obsahem
+  vydání je dávka 179 v následující sekci.
+
 ## 17.213.0
+
+- **Dávka 179 — retry atomického přejmenování nativního hardwarového bridge byl mrtvý kód (3. 12. 2026):**
+  Produkční deník `hardware.log` obsahuje od 17. 11. do 3. 12. osmkrát
+  `HARDWARE_BRIDGE_SNAPSHOT_IO_RETRY failures=1` s původní příčinou
+  `HARDWARE_BRIDGE_SNAPSHOT_IO stage=atomic-move: Přístup byl odepřen.
+  (os error -2147024891)`. `is_retryable_move_error` v
+  `native/Spanky.RuntimeHost/src/hardware_bridge.rs` porovnávala
+  `raw_os_error()` s hodnoty 32 a 33 a jinak spoléhala na
+  `ErrorKind::PermissionDenied`. Selhání `MoveFileExW` ale přes windows-rs
+  přichází jako `HRESULT::from_win32`, tedy `-2147024891`
+  (`0x80070005`), a `std` z toho dá `ErrorKind::Uncategorized`. Cílená sonda v
+  dočasném adresáři strhla destinaci handlem bez `FILE_SHARE_DELETE` a
+  zavolala skutečné `MoveFileExW`: `GetLastError` vrátil 5, srovnávací běh bez
+  držitele rename povolil, staré pravidlo řeklo `retryable=false`, nové
+  `retryable=true`. Trojpokusový backoff 40/80 ms se tedy nikdy nedostal ke
+  slovu a každé pomíjivé odmítnutí stálo celý dvousekundový takt bridge a
+  zanechalo chybový záznam. Oprava rozbalí facility-Win32 `HRESULT` na
+  syrové Win32 číslo a kromě 32/33 považuje za opakovatelné i 5
+  (`ERROR_ACCESS_DENIED`); sdílení dočasného souboru zůstává záměrně jen
+  `FILE_SHARE_READ`, protože právě ono brání zveřejnit cizí nedopsaný temp.
+  Změna je pouze v interní funkci, žádný export ani ABI se nedotkla; brána hlásí
+  `NATIVE_CACHE_HIT` a nativní knihovna `Spanky.NativeCore` zůstává
+  `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
+  1 297 920 B, mění se jen binární RuntimeHost.
 
 - **Předání `17.212.0` (3. 12. 2026, 05:40 SEČ):** striktní brána skončila
   `RELEASE_OK` s `totalMs=158,250` a `outcome=OK`, vestavěná verze `17.212.0`,

@@ -30,6 +30,10 @@ const CURRENT_SCHEMA_VERSION: i32 = 1;
 const METADATA_REFRESH: Duration = Duration::from_millis(200);
 const RENAME_ATTEMPTS: u32 = 3;
 const BACKOFF_MS: [u64; 3] = [40, 80, 0];
+const FACILITY_WIN32: u32 = 0x8007_0000;
+const ERROR_ACCESS_DENIED: u32 = 5;
+const ERROR_SHARING_VIOLATION: u32 = 32;
+const ERROR_LOCK_VIOLATION: u32 = 33;
 const BRIDGE_MUTEX_NAME: &str = r"Global\SpankyhoOptimizer.HardwareTelemetryBridge";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -530,7 +534,23 @@ impl Default for SnapshotWriter {
 }
 
 fn is_retryable_move_error(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::PermissionDenied || matches!(error.raw_os_error(), Some(32 | 33))
+    error.kind() == io::ErrorKind::PermissionDenied
+        || matches!(
+            win32_error_code(error),
+            Some(ERROR_ACCESS_DENIED) | Some(ERROR_SHARING_VIOLATION) | Some(ERROR_LOCK_VIOLATION)
+        )
+}
+
+// MoveFileExW failures reach us through windows-rs as `HRESULT::from_win32`,
+// so a denial is 0x80070005 (-2147024891), never the bare Win32 number 5.
+// Without this unpacking the rename backoff could never engage.
+fn win32_error_code(error: &io::Error) -> Option<u32> {
+    let code = error.raw_os_error()? as u32;
+    Some(if code & 0xFFFF_0000 == FACILITY_WIN32 {
+        code & 0x0000_FFFF
+    } else {
+        code
+    })
 }
 
 fn move_overwrite(temp: &Path, target: &Path) -> io::Result<()> {

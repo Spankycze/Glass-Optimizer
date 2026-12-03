@@ -4,18 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 05:40 (brána `RELEASE_OK total=158,25s`) po instalaci:
-  Source `17.213.0`, VerifiedRelease `17.212.0`, Installed `17.212.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.212.0`,
+- Live gate 3. 12. 2026 05:59 (brána `RELEASE_OK total=177,03s`) po instalaci:
+  Source `17.214.0`, VerifiedRelease `17.213.0`, Installed `17.213.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.213.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `6FE318C4…8CFD` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
-  `AC741173…E2AC` / 1 297 920 B, dávka 178 měnila jen řízený kód. V bráně
-  24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
-  `dotnet build` hlavní aplikace 0 chyb a CoreTests **116/116**. Release
-  kompilace má po této dávce čtyři varování místo osmi – zbývající jsou
-  záměrná (`TaskSchedulerComService.Part02.cs:112/152/202` nese HResult,
-  `DebloatService.cs:206` musí dokončit read-back i po zrušení). Proces
-  aplikace ani hosta po instalaci neběží.
+  instalátor `28CB91CB…6CAA767CA` (46 932 950 B). Dávka 179 měnila jen
+  `Spanky.RuntimeHost`, proto `RUNTIME_HOST_CACHE_MISS` (rebuild 50,16 s,
+  nainstalovaný `38E3CE44…FBA536D6` souhlasí s bránou); `Spanky.NativeCore.dll`
+  zůstává `AC741173…E2AC` / 1 297 920 B. V bráně 24/24 CoreTests, 43/43
+  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (274 ms).
+  Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
+  :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
+  zrušení). Proces aplikace ani hosta po instalaci neběží.
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
   instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
@@ -461,12 +461,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.213.0 — rozpracované změny
+### 17.214.0 — rozpracované změny
+- **`17.213.0` vydáno a nainstalováno (3. 12. 2026 05:59):** brána
+  `RELEASE_OK total=177,03s`, instalátor `28CB91CB…6CAA767CA` / 46 932 950 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.213.0.0`,
+  HKLM `17.213.0`, nainstalovaný RuntimeHost `38E3CE44…FBA536D6` shodný s
+  bránou, `Spanky.NativeCore` beze změny (`NATIVE_CACHE_HIT`,
+  `AC741173…9598E2AC` / 1 297 920 B). Cíleně 116/116 CoreTests, v bráně
+  24/24 a 43/43. Obsahem je dávka 179 v dalším bodu.
+- **Dávka 179 (3. 12. 2026, `native/Spanky.RuntimeHost/src/hardware_bridge.rs`):**
+  osm produkčních záznamů `HARDWARE_BRIDGE_SNAPSHOT_IO_RETRY failures=1` s
+  příčinou `stage=atomic-move … (os error -2147024891)` mělo za následek
+  promarněný dvousekundový takt bridge. Klasifikátor `is_retryable_move_error`
+  čekal syrová Win32 čísla 32/33, jenže `MoveFileExW` vrací přes windows-rs
+  `HRESULT::from_win32` a `std` z něj dá `ErrorKind::Uncategorized`, tedy
+  trojpokusový backoff byl mrtvý kód. Sonda se skutečným odmítnutím
+  (destinace držená bez `FILE_SHARE_DELETE`) potvrdila `GetLastError=5`,
+  staré pravidlo `retryable=false`, nové `true`; bez držitele rename prošel.
+  Oprava rozbaluje facility-Win32 `HRESULT` a považuje 5/32/33 za opakovatelné.
+  Sdílení tempu zůstalo jen `FILE_SHARE_READ`, aby rename nemohl zveřejnit
+  cizí nedopsaný dočasný soubor. Žádný export ani ABI se nemění.
 - **`17.212.0` vydáno a nainstalováno (3. 12. 2026 05:40):** brána
   `RELEASE_OK total=158,25s`, instalátor `6FE318C4…8CFD` / 46 928 854 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.212.0.0`,
   HKLM `17.212.0`, native DLL beze změny. Na instalovaném buildu prošly
-  čtyři worker sondy exit 0. Následující dva body jsou obsah tohoto vydání.
+  čtyři worker sondy exit 0. Obsah vydání popisuje následující bod.
 - **Dávka 178 (3. 12. 2026, `WorkerHostService.cs`, jen řízený kód):** Release
   kompilace měla osm varování; čtyři opravena – tři zápisy do potrubí workera
   nešířily token (vlastní 40min uzávěrka je nedokázla přerušit) a
