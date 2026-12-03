@@ -4,15 +4,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 02:43 (brána `RELEASE_OK total=214,33s`) po instalaci:
-  Source `17.211.0`, VerifiedRelease `17.210.0`, Installed `17.210.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.210.0`,
+- Live gate 3. 12. 2026 05:14 (brána `RELEASE_OK total=167,25s`) po instalaci:
+  Source `17.212.0`, VerifiedRelease `17.211.0`, Installed `17.211.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.211.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `CDE8E71F…BC52` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
-  `AC741173…E2AC` / 1 297 920 B, dávka 176 měnila jen řízený kód. V bráně
+  instalátor `C1F67992…AE66A` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
+  `AC741173…E2AC` / 1 297 920 B, dávka 177 měnila jen řízený kód. V bráně
   24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
-  `dotnet build` hlavní aplikace 0 chyb / 0 varování a CoreTests **116/116**.
-  Proces aplikace ani hosta po instalaci neběží.
+  `dotnet build` hlavní aplikace 0 chyb a CoreTests **116/116** (8 varování
+  jen v nesouvisejících souborech `WorkerHostService.cs` a
+  `TaskSchedulerComService.Part02.cs`). Proces aplikace ani hosta po instalaci
+  neběží.
 - **GitHub (3. 12. 2026, 03:48 SEČ):** veřejně zůstává jediný release
   `v17.210.0` jako Latest s assety, jejichž velikost i hash se rovná místním
   souborům (instalátor `CDE8E71F…BC52`, 46 928 854 B; `CHANGELOG.md` 416 553 B;
@@ -456,7 +458,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.211.0 — rozpracované změny
+### 17.212.0 — rozpracované změny
+- **`17.211.0` vydáno a nainstalováno (3. 12. 2026 05:14):** brána
+  `RELEASE_OK total=167,25s`, instalátor `C1F67992…AE66A` / 46 928 854 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.211.0.0`,
+  HKLM `17.211.0`, native DLL beze změny. Následující bod je obsah tohoto
+  vydání.
 - **Dávka 177 (3. 12. 2026, 11 souborů, jen řízený kód):** deset ručních výměn
   souborů psalo dočasný soubor bez bariéry `Flush(true)` před přejmenováním,
   tedy táž třída vady jako u dávky 176 mimo dva pomocníky. Nový společný základ

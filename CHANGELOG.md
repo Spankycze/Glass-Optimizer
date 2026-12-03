@@ -1,5 +1,22 @@
 # Changelog
 
+## 17.212.0
+
+- **Předání `17.211.0` (3. 12. 2026, 05:14 SEČ):** striktní brána skončila
+  `RELEASE_OK` s `totalMs=167,250` a `outcome=OK`, vestavěná verze `17.211.0`,
+  kompilovaný zdroj `17.212.0`. V bráně proběhlo 24/24 CoreTests a 43/43
+  QualityTests bez selhání a `RELEASE_FULL_SMOKE_OK`. Kompaktní instalátor má
+  SHA256 `C1F6799257E4DEE234EEDE9B856692099C9C9924D916085FC118CABDC04AE66A` a
+  46 928 854 B (`COMPACT_INSTALLER_RELEASE_OK compact=44,75MB`); hash se rovná
+  kontrolnímu bodu brány i kopii na ploše. Tichá instalace přes běžnou UAC
+  vrátila exit 0. Zpětné čtení z `C:\Program Files\Spankyho Optimizer`:
+  `SpankyhoOptimizer.exe` (274 944 B), `SpankyhoOptimizer.Core.dll`
+  (4 942 336 B) i `SpankyhoOptimizer.RuntimeHost.exe` (1 953 280 B) mají
+  `FileVersion` `17.211.0.0`, `HKLM\...\Uninstall\SpankyhoOptimizer` hlásí
+  `DisplayVersion=17.211.0` a `Spanky.NativeCore.dll` zůstává
+  `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
+  1 297 920 B – dávka 177 měnila pouze řízený kód.
+
 ## 17.211.0
 
 - **Dávka 177 (3. 12. 2026, řízený kód, bez změny nativní knihovny):**
