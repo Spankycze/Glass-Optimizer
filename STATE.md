@@ -4,15 +4,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 20:48: Source `17.232.0`, VerifiedRelease `17.231.0`,
-  Installed `17.231.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
-  Nasazena dávka šesti chyb rodiny „zastaralá cache po zlyhané mutaci“;
-  NativeCore zůstává `C8B39583…CFEC40E4` (1 299 456 B, `NATIVE_CACHE_HIT`).
-  Jeden desktop instalátor má SHA256
-  `BBB9ADE65C0EF72A305727011588E915F9318ABCCF8D6E3B6C48C8ADE40A44FF`
-  (46 949 334 B). Instalace přes běžné UAC skončila exitem 0 a HKLM i EXE
-  hlásí `17.231.0`; scopové commity `c0905b0`, `684ab8e` před bránou zachovaly
-  cizí rozpracované dávky 17.222.0–17.230.0 včetně native verdiktů.
+- Live gate 3. 12. 2026 21:24: Source `17.233.0`, VerifiedRelease `17.232.0`,
+  Installed `17.232.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+  Nasazena dávka osmi závad rodiny „zastaralá cache po dispatched mutaci“
+  v devíti souborech (Debloater, pauza WU, plány spotřeby, komprese paměti,
+  TCP globálně, adaptivní sken, oprava tweaků, BCD); NativeCore zůstává
+  `C8B39583…CFEC40E4` (1 299 456 B, `NATIVE_CACHE_HIT`). Jeden desktop
+  instalátor má SHA256
+  `93BB44CE5F0B9493B6075CC254E34607A2543875840F67398AB38067B52D386C`
+  (46 941 142 B). Tichá instalace přes běžné UAC proběhla a HKLM i EXE
+  hlásí `17.232.0`; cizí blok v AGENTS.md byl před bránou uložen commitem
+  `f17ce30`, strom zůstal 0 dirty.
 - Historie i deník drží meziprocesní zámek jen přes čtení/merge/zápis, dlouhá
   obnova tweaků už nezablokuje ani neschválí cizí zapisovač po 60 s. Neověřitelná
   WMI odpověď se opakuje po 30 s a staging běžícího hosta úklid nechá netknutý.
@@ -493,7 +495,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.232.0 — rodina „zastaralá cache po dispatched mutaci“ dovezena do devíti souborů
+### 17.233.0 — dávka 17.232.0 vydána a nainstalována; další lov chyb čeká
 - Debloater: ztráta nebo zamítnutí odpovědi workeru i zrušení po dispatched
   odebrání/obnovení nyní zahazují cache seznamu aplikací. Sonda (dočasné
   fixtures pod TEMP, skutečné texty z HEAD vs. pracovní strom) reprodukovala
@@ -507,7 +509,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   v Part03, jedna v kořenovém souboru, `finally` u opravy špatných tweaků
   a invalidate BCD před verdiktem uvnitř smyčky.
 - Debug build 0/0; osm souborů dávky commitem `60a01a7`, cizí AGENTS.md
-  blokem `f17ce30`. Brána, záznam a instalace následují po `RELEASE_OK`.
+  blokem `f17ce30`, dokumenty `4ebed44`. Dávka prošla striktní bránou
+  `RELEASE_OK total=180,37s` (24/24 + 43/43 + úplné smoke,
+  `NATIVE_CACHE_HIT`); po bráně 116/116 CoreTests (299 ms). Instalátor
+  `93BB44CE…D386C` (46 941 142 B) ověřen oproti checkpointu a tichou
+  elevated instalací nasazen; EXE `17.232.0.0`, HKLM `17.232.0`,
+  NativeCore beze změny.
 
 ### 17.231.0 — dávka 17.231.0 vydána a nainstalována
 - Šest závad stejné rodiny reprodukováno a opraveno ve sedmi produkčních
