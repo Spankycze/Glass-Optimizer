@@ -480,7 +480,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   aplikovanou hodnotu neuchovává, takže oprava znamená doplnit ji do záznamu.
   Dále: `GTweakDebloatPostCleanupService` považuje i cizí DWORD `2` za svůj a píše
   nulu; Centrum obnovy nabízí tlačítko jen pro `Verified` z posledních 30 řádků;
-  balík `MicrosoftWindows.Client.WebExperience` dostane štítek `Optional`.
+  balík `MicrosoftWindows.Client.WebExperience` dostane štítek `Optional` a text
+  „Volitelná aplikace třetí strany“, protože klasifikace zkouší jen prefix
+  `Microsoft.` (`Services/InstalledAppService.cs:472–473`).
+- **Doplněk inventury Debloateru (3. 12. 2026, ověřeno čtením):**
+  `PublishCache` hlídá generaci uvnitř `CacheLock`
+  (`Services/InstalledAppService.cs:359`), ale diskový snapshot píše až za zámkem
+  bez její kontroly (`:369`) ⇒ po `InvalidateCache` může zůstat zastaralý.
+  Sloučení inventury grupuje podle `PackageName` a nechává první shodu
+  (`:476–477`), takže druhá identita se stejným jménem ale jiným
+  `PackageFullName` z listu zmizí. Deník zápisů nemá SID ani strukturovaný
+  rozsah (`Services/OperationJournalService.cs:10–11`), leží ve sdílené
+  `CommonApplicationData` a obnovení je záměrně vždy jen pro aktuálního uživatele
+  (`Services/WorkerPayloads.cs:10–12`) — tlačítko to v UI nenaznačí. Naopak
+  sedí: JSON escapuje `\n` i `\t` a poškozený řádek se přeskočí bez ztráty
+  zbytku historie, tedy poučení o nečitelném deníku z dávky 157 platí pro
+  deník AI ownership, ne pro Debloater.
 - **CI na GitHubu je strukturně mrtvá (ověřeno 3. 12. 2026, bez zásahu):**
   `.github/workflows/windows-build.yml` je jen na vývojové větvi, ale Actions
   hledají workflow na **výchozí** větvi. Výchozí `main` obsahuje pouze
