@@ -46,7 +46,7 @@ internal static partial class ChrisTitusIntegrationService
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                    File.WriteAllBytes(_path, _before);
+                    AtomicFileService.WriteAllBytesAtomic(_path, _before);
                 }
                 LogService.Info("integrations", "User configuration rollback completed");
             }

@@ -1,7 +1,51 @@
 # Changelog
 
+## 17.211.0
+
+- **Předání `17.210.0` (3. 12. 2026, 02:43 SEČ):** striktní brána skončila
+  `RELEASE_OK` s `totalMs=214,328` a `outcome=OK`, vestavěná verze `17.210.0`,
+  kompilovaný zdroj `17.211.0`. Kompaktní instalátor má SHA256
+  `CDE8E71F32E6D9F559FE127D81C873DBD75F27695FA5FA29BB98839A2091BC52` a
+  46 928 854 B; hash desktopí kopie se rovná hodnotě v bránovém kontrolním
+  bodu. Tichá instalace přes běžnou UAC vrátila exit 0. Zpětné čtení:
+  `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` (4 940 288 B) i
+  `SpankyhoOptimizer.RuntimeHost.exe` (1 953 280 B) mají `FileVersion`
+  `17.210.0.0`, `HKLM\...\Uninstall\SpankyhoOptimizer` hlásí
+  `DisplayVersion=17.210.0` a `Spanky.NativeCore.dll` zůstává
+  `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
+  1 297 920 B – dávka 176 měnila pouze řízený kód. Po instalaci neběží
+  žádný proces aplikace ani hosta.
+
 ## 17.210.0
 
+- **Byte zápis musí být na disku dřív, než přejmenuje (dávka 176,
+  `Services/AtomicFileService.cs`, `Services/ChrisTitusIntegrationService.Part02.cs`):**
+  obě textové cesty v `AtomicFileService` mají od začátku bariéru
+  `stream.Flush(true)` – tj. data leží v stabilním úložišti ve chvíli, kdy
+  `Replace` podrží novou verzi souboru. Cesta `WriteAllBytesAtomic` bariéru
+  neměla, ačkoli přes ni jde token z Google Drive, blokované seznamy
+  `AiSystemResourceManager`, predikce zátěže i snapshot deníku; výpadek
+  napájení tak mohl podržet soubor, jehož obsah se vůbec nedostal na disk.
+  Nově píše přes `FileStream` se stejným `FileMode.CreateNew` (sidecar s GUID
+  nesmí existovat) a `Flush(true)` před výměnou.
+- **Vrácení uživatelského configu nesmí přijít o vlastní podklad:**
+  `UserFileSnapshot.Dispose` obnovoval původní bajty příkazem
+  `File.WriteAllBytes(_path, _before)`, tedy přes ten samý inode – ořez a zápis,
+  při kterém pád uprostřed zničí jedinou kopii, protože snímek žije jen v
+  paměti a hned po `Dispose` se vynuluje. Nyní jde přes
+  `AtomicFileService.WriteAllBytesAtomic`, takže se buď podrží stará, nebo
+  nová verze, nikdy ne jejich směs.
+- **Co zůstalo záměrně:** `fan-agent-task.xml` je jen postranný soubor, který
+  `schtasks /Create` čte okamžitě, a razítka verze (`AgentVersionPath`,
+  `ExostenzaCleanupMarkerPath`, `RegistrationPath`) se chovají idempotentně –
+  jejich zkrácení způsobí akorát opakovaný zápis, ne ztrátu vratnosti.
+- **Důkaz, ne odhad:** reálný běh přes `--powershell-profile-transaction-smoke`
+  (`App.Cli.Integrations.cs:120`) skončil `EXIT=0` a v deníku je
+  `POWERSHELL_PROFILE_TRANSACTION_SMOKE_OK rollback=true commit=true
+  configRollback=true noNetwork=true` – tentýž test ověřuje, že se config
+  vrátí, že se commitnutá verze nevrátí a že se nepovedený nový soubor smaže.
+  `dotnet build` 0 chyb / 0 varování, CoreTests **116/116**, QualityTests
+  **43/43**, bez nového testovacího případu.
 - **Na GitHubu zůstává jen nejnovější vydání (dávka 175,
   `tools/Publish-GitHubRelease.ps1`):** publish skript dosud staré release
   nechal být, takže veřejná stránka nabízela 25 instalátorů a u každého

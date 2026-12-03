@@ -4,15 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 02:20 (brána `RELEASE_OK total=201,75s`) po instalaci:
-  Source `17.210.0`, VerifiedRelease `17.209.0`, Installed `17.209.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.209.0`,
+- Live gate 3. 12. 2026 02:43 (brána `RELEASE_OK total=214,33s`) po instalaci:
+  Source `17.211.0`, VerifiedRelease `17.210.0`, Installed `17.210.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.210.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `BC585BDD…F5E3` (46 924 758 B). `Spanky.NativeCore.dll` zůstává
-  `AC741173…E2AC` / 1 297 920 B, dávka měnila jen řízený kód. V bráně
+  instalátor `CDE8E71F…BC52` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
+  `AC741173…E2AC` / 1 297 920 B, dávka 176 měnila jen řízený kód. V bráně
   24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
   `dotnet build` hlavní appky 0 chyb / 0 varování a CoreTests **116/116**.
-  Procesy appky i hosté uzavřeny na 0.
+  Instalace i po ní běží na 0 procesech appky i hosta.
 - **GitHub (3. 12. 2026, večer):** veřejně zůstává jediný release
   `v17.209.0` jako Latest s assety, jejichž hash se rovná místním souborům, a
   jediný tag; 24 starších release a 33 vzdálených tagů odstraněno. Publish
@@ -455,7 +455,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.210.0 — rozpracované změny
+### 17.211.0 — rozpracované změny
+- **`17.210.0` vydáno a nainstalováno (3. 12. 2026 02:43):** brána
+  `RELEASE_OK total=214,33s`, instalátor `CDE8E71F…BC52` / 46 928 854 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.210.0.0`,
+  HKLM `17.210.0`, native DLL beze změny. Následující dva body jsou obsah
+  tohoto vydání.
+- **Dávka 176 (3. 12. 2026, `AtomicFileService.cs`,
+  `ChrisTitusIntegrationService.Part02.cs`):** oba textové zápisové pomocníci
+  mají bariéru `Flush(true)` před `Replace`, byte cesta `WriteAllBytesAtomic`
+  ji neměla – a tou se ukládá token z Google Drive, blokované seznamy,
+  predikce zátěže i snapshot deníku. Nově píše přes `FileStream`
+  (`FileMode.CreateNew`) a `Flush(true)`. Druhý nález: `UserFileSnapshot.Dispose`
+  vracel původní bajty uživatelova configu přímo přes `File.WriteAllBytes(_path, …)`,
+  tedy ořezem téhož inode, přičemž snímek žije jen v paměti a hned po
+  `Dispose` se vynuluje – pád uprostřed by zničil jedinou kopii. Cesta vede
+  přes atomický zapisovač. `--powershell-profile-transaction-smoke` EXIT=0
+  (`rollback=true commit=true configRollback=true`), build 0/0, 116/116 + 43/43.
+  Záměrně bez změny: `fan-agent-task.xml` (ihned čte `schtasks`) a idempotentní
+  razítka `AgentVersionPath` / `ExostenzaCleanupMarkerPath` / `RegistrationPath`.
 - **Dávka 175 (3. 12. 2026, `tools/Publish-GitHubRelease.ps1`, bez změny aplikace):**
   GitHub nosil 25 release se starými `README.md`/`CHANGELOG.md` assety. Publish
   skript nyní po ověření assetů maže vše mimo `-KeepReleases` nejnovějších

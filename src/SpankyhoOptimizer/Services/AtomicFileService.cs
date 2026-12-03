@@ -78,7 +78,13 @@ public static class AtomicFileService
         string temp = path + ".tmp." + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllBytes(temp, bytes);
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                       65536, FileOptions.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                // Same durability barrier as the text writers: Flush(true) commits bytes before the rename.
+                stream.Flush(true);
+            }
             Replace(temp, path);
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch { } }
