@@ -6,8 +6,8 @@
   `RELEASE_OK` s `totalMs=214,328` a `outcome=OK`, vestavěná verze `17.210.0`,
   kompilovaný zdroj `17.211.0`. Kompaktní instalátor má SHA256
   `CDE8E71F32E6D9F559FE127D81C873DBD75F27695FA5FA29BB98839A2091BC52` a
-  46 928 854 B; hash desktopí kopie se rovná hodnotě v bránovém kontrolním
-  bodu. Tichá instalace přes běžnou UAC vrátila exit 0. Zpětné čtení:
+  46 928 854 B; jeho hash se rovná hodnotě kontrolního bodu brány i kopii na
+  ploše. Tichá instalace přes běžnou UAC vrátila exit 0. Zpětné čtení:
   `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.Core.dll` (4 940 288 B) i
   `SpankyhoOptimizer.RuntimeHost.exe` (1 953 280 B) mají `FileVersion`
   `17.210.0.0`, `HKLM\...\Uninstall\SpankyhoOptimizer` hlásí

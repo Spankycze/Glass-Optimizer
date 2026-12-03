@@ -11,14 +11,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   instalátor `CDE8E71F…BC52` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
   `AC741173…E2AC` / 1 297 920 B, dávka 176 měnila jen řízený kód. V bráně
   24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
-  `dotnet build` hlavní appky 0 chyb / 0 varování a CoreTests **116/116**.
-  Instalace i po ní běží na 0 procesech appky i hosta.
-- **GitHub (3. 12. 2026, večer):** veřejně zůstává jediný release
-  `v17.209.0` jako Latest s assety, jejichž hash se rovná místním souborům, a
-  jediný tag; 24 starších release a 33 vzdálených tagů odstraněno. Publish
-  skript umí superseded verze mazat sám (`-KeepReleases 1`, `-DeleteOldTags`).
-  Na `main` je anglický changelog 17.206.0–17.209.0 (commit `912e3c7`),
-  lokální tagy starších vydání zůstávají jako možnost obnovy.
+  `dotnet build` hlavní aplikace 0 chyb / 0 varování a CoreTests **116/116**.
+  Proces aplikace ani hosta po instalaci neběží.
+- **GitHub (3. 12. 2026, 03:48 SEČ):** veřejně zůstává jediný release
+  `v17.210.0` jako Latest s assety, jejichž velikost i hash se rovná místním
+  souborům (instalátor `CDE8E71F…BC52`, 46 928 854 B; `CHANGELOG.md` 416 553 B;
+  `README.md` 5 329 B), a jediný tag `v17.210.0`. Publish skript odstranil
+  předchozí `v17.209.0` i s jeho tagem (`kept=1 pruned=1`). Na `main` je
+  anglický souhrn 17.206.0–17.210.0 (commit `1c9009c`), lokální tagy starších
+  vydání zůstávají jako možnost obnovy.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
