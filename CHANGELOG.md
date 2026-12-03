@@ -1,5 +1,29 @@
 # Changelog
 
+## 17.220.0
+
+- **Předání `17.219.0` (3. 12. 2026, 08:08 SEČ):** striktní brána skončila
+  `RELEASE_OK total=185,38s`, vestavěná verze `17.219.0`, kompilovaný zdroj
+  `17.220.0` (`VERSION_BUMP_OK 17.219.0 -> 17.220.0`). Brána ověřila
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43` a `RELEASE_FULL_SMOKE_OK`;
+  cílená bezpečnostní sada běžela zvlášť a dala `92/92` (172 ms), celkem
+  `116/116`.
+- **Mění se jen RuntimeHost:** `NATIVE_CACHE_HIT` ⇒
+  `Spanky.NativeCore.dll` stále `41289313C1FA949F134F5DE2D4EFA959C50DEDB8825493FB9699247C8710EFA6`
+  / 1 299 456 B. `SpankyhoOptimizer.RuntimeHost.exe` je nově
+  `9A971FE3FC952559C524E40250D0AF491AC2F7512E3E08062137D2CAC571DAA3` /
+  1 953 792 B (předtím `4B1F9B4E…D67E35E9` / 1 954 816 B);
+  `RUNTIME_HOST_BUILD_OK 48,83s`.
+- Instalace stávajícím trvalým souhlasem: oficiální Compact instalátor
+  `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`, SHA256
+  `3C75A368EBE9FEA9F8887FA8D6AF5C0DFE06FF86F1F80F379FB1248C80B1DE50`
+  (46 941 142 B), ověřen proti `LAST_RELEASE_CHECKPOINT.json` před spuštěním;
+  `Start-Process -Verb RunAs -Wait` vrátil exit `0`. Zpětné čtení z
+  `C:\Program Files\Spankyho Optimizer`: `SpankyhoOptimizer.exe` i
+  `SpankyhoOptimizer.Core.dll` `17.219.0.0`, HKLM `DisplayVersion = 17.219.0`,
+  nasazený RuntimeHost `17.219.0.0` s hashem přesně jako publish z brány.
+
 ## 17.219.0
 
 - **Dávka 185 — mutex, jehož vlastník upřel modifikační práva (3. 12. 2026):**

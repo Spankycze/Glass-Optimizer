@@ -4,22 +4,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 07:40 (brána `RELEASE_OK total=170,89s`) po instalaci:
-  Source `17.219.0`, VerifiedRelease `17.218.0`, Installed `17.218.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.218.0`,
+- Live gate 3. 12. 2026 08:08 (brána `RELEASE_OK total=185,38s`) po instalaci:
+  Source `17.220.0`, VerifiedRelease `17.219.0`, Installed `17.219.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.219.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `B2862EA1…45553CD6` (46 945 238 B). Dávka 184 měnila jen
+  instalátor `3C75A368…80B1DE50` (46 941 142 B). Dávka 185 měnila jen
   `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT`, DLL zůstává
   `41289313…C8710EFA6` / 1 299 456 B (nainstalovaná i commitnutá shodná),
-  host je nově `4B1F9B4E…D67E35E9` / 1 954 816 B a nainstalovaný se hashí
-  stejně jako publish z brány (`RUNTIME_HOST_BUILD_OK 45,11s`, `cached=False`).
-  V bráně 24/24 CoreTests, 43/43
+  host je nově `9A971FE3…C571DAA3` / 1 953 792 B (předtím `4B1F9B4E…D67E35E9`)
+  a nainstalovaný se hashí stejně jako publish z brány
+  (`RUNTIME_HOST_BUILD_OK 48,83s`). V bráně 24/24 CoreTests, 43/43
   QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni cílená sada **92/92**
-  (143 ms), celkem **116/116**. Podruhé za sebou bez varování výkonu.
+  (172 ms), celkem **116/116**. Bez varování výkonu (`RELEASE_PERF_HISTORY_OK`).
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
-  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 6844,
-  11936), hlavní aplikace neběží.
+  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 11220,
+  12120), hlavní aplikace neběží. Instalované binárky leží v
+  `C:\Program Files\Spankyho Optimizer` (s mezerou), kdežto HKLM klíč i
+  ProgramData kořen jsou `SpankyhoOptimizer` (bez mezery).
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
   instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
@@ -465,8 +467,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.219.0 — rozpracované změny
-- **Dávka 185 (3. 12. 2026, `native/Spanky.RuntimeHost/src/sync.rs`, rozpracováno):**
+### 17.220.0 — rozpracované změny
+- **`17.219.0` vydáno a nainstalováno (3. 12. 2026 08:08):** brána
+  `RELEASE_OK total=185,38s`, instalátor `3C75A368…80B1DE50` / 46 941 142 B
+  ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,
+  read-back EXE i Core `17.219.0.0`, HKLM `17.219.0`, RuntimeHost
+  `9A971FE3…C571DAA3` / 1 953 792 B. `NATIVE_CACHE_HIT` ⇒ DLL
+  `41289313…C8710EFA6` beze změny. V bráně 24/24 a 43/43 plus
+  `RELEASE_FULL_SMOKE_OK`, cíleně 92/92 (172 ms).
+- **Dávka 185 (3. 12. 2026, `native/Spanky.RuntimeHost/src/sync.rs`, součástí `17.219.0`):**
   `acquire_named_mutex` a `acquire_named_mutex_cancellable` žádaly přes
   `CreateMutexW` i `MUTEX_ALL_ACCESS`, takže na mutexu s DACL bez modifikačních
   práv selhaly na `0x80070005` (os error 5) místo aby počkaly — čekání vyžaduje
