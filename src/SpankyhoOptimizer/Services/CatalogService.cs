@@ -207,8 +207,16 @@ public static partial class CatalogService
     {
         return TweakFactory.Command(id, section, group, name, "Windows Feature: " + feature + ".", async (CancellationToken ct) => await WindowsFeatureStateService.IsDisabledAsync(feature, ct).ConfigureAwait(false), async delegate (bool on, CancellationToken ct)
         {
-            await WorkerClientService.RunAsync<WorkerAck>("feature-set", WorkerPayloads.Encode(new FeatureRequest(feature, on)), TimeSpan.FromMinutes(7), ct).ConfigureAwait(false);
-            WindowsFeatureStateService.Invalidate();
+            try
+            {
+                await WorkerClientService.RunAsync<WorkerAck>("feature-set", WorkerPayloads.Encode(new FeatureRequest(feature, on)), TimeSpan.FromMinutes(7), ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                // A lost, timed-out or badly-acked worker answer does not prove
+                // DISM never ran; stop vouching for the cached feature state.
+                WindowsFeatureStateService.Invalidate();
+            }
         }, recommended, TweakRisk.Advanced, restart: true, "Střední", warning, lazyDetect: true);
     }
 

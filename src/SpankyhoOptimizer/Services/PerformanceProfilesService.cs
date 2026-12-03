@@ -518,6 +518,14 @@ public static partial class PerformanceProfilesService
                 }
                 throw;
             }
+            finally
+            {
+                // The rollback path switches the active scheme back and deletes
+                // the created plan, then throws without ever reaching the
+                // success invalidation; every exit must stop vouching for
+                // cached power readings.
+                PowerPlanStateService.InvalidateCache();
+            }
         }, TimeSpan.FromSeconds(90), token);
     }
 

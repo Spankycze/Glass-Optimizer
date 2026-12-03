@@ -23,6 +23,7 @@ public static class AdvancedCenterService
     private static DateTime _appHealthCacheAt;
     private static readonly object WingetHealthGate = new();
     private static AppHealthCheck? _wingetHealthCache;
+    private static DateTime _wingetHealthCacheAt;
     private static Task<AppHealthCheck>? _wingetHealthInFlight;
     private static StorageAdvancedStatus? _storageCache;
     private static DateTime _storageCacheAt;
@@ -216,7 +217,10 @@ public static class AdvancedCenterService
 
     public static async Task<IReadOnlyList<AppHealthCheck>> GetAppHealthAsync(CancellationToken token = default)
     {
-        if (_appHealthCache != null && DateTime.UtcNow - _appHealthCacheAt < TimeSpan.FromSeconds(30)) return _appHealthCache;
+        // Single read: the invalidator nulls the field outside any lock, so a
+        // second read here could return null from a non-nullable Task result.
+        IReadOnlyList<AppHealthCheck>? cachedHealth = _appHealthCache;
+        if (cachedHealth != null && DateTime.UtcNow - _appHealthCacheAt < TimeSpan.FromSeconds(30)) return cachedHealth;
         var list = new List<AppHealthCheck>();
         string exe = Path.Combine(AppContext.BaseDirectory, "SpankyhoOptimizer.exe");
         list.Add(new("Optimizer executable", File.Exists(exe), File.Exists(exe) ? exe : "Soubor chybí"));
@@ -239,7 +243,7 @@ public static class AdvancedCenterService
         list.Add(new("Windows Update services", wu.Services.Contains("wuauserv=Running", StringComparison.OrdinalIgnoreCase), wu.Services));
         _appHealthCache = list;
         _appHealthCacheAt = DateTime.UtcNow;
-        return _appHealthCache;
+        return list;
     }
 
     public static async Task<StorageAdvancedStatus> GetStorageAdvancedAsync(CancellationToken token = default)
@@ -291,7 +295,11 @@ public static class AdvancedCenterService
         Task<AppHealthCheck> task;
         lock (WingetHealthGate)
         {
-            if (_wingetHealthCache != null) return _wingetHealthCache;
+            // A failed winget probe must not be vouched for forever; successes
+            // stay cached until an explicit invalidation.
+            AppHealthCheck? winget = _wingetHealthCache;
+            if (winget != null && (winget.Ok ||
+                DateTime.UtcNow - _wingetHealthCacheAt < TimeSpan.FromSeconds(30))) return winget;
             if (_wingetHealthInFlight == null)
             {
                 var created = ProbeWingetHealthAsync();
@@ -315,6 +323,7 @@ public static class AdvancedCenterService
             lock (WingetHealthGate)
             {
                 _wingetHealthCache = result;
+                _wingetHealthCacheAt = DateTime.UtcNow;
                 if (ReferenceEquals(_wingetHealthInFlight, created))
                     _wingetHealthInFlight = null;
             }

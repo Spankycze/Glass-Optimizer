@@ -152,13 +152,23 @@ public static class SystemStateSnapshotService
             {
                 try
                 {
-                    token.ThrowIfCancellationRequested();
-                    var serviceErrors = await WorkerClientService.RunAsync<string[]>("service-set-batch",
-                        WorkerPayloads.Encode(new ServiceBatchRequest(serviceChanges.ToArray())), TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
-                    errors.AddRange(serviceErrors);
+                    try
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var serviceErrors = await WorkerClientService.RunAsync<string[]>("service-set-batch",
+                            WorkerPayloads.Encode(new ServiceBatchRequest(serviceChanges.ToArray())), TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
+                        errors.AddRange(serviceErrors);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception ex) { errors.Add("Služby: " + ex.Message); }
                 }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception ex) { errors.Add("Služby: " + ex.Message); }
+                finally
+                {
+                    // Even a lost or timed-out worker answer can mean the batch
+                    // already reached the service controller; the cached startup
+                    // and service inventory must stop vouching for old values.
+                    StartupManagerService.InvalidateCache(invalidateTaskScheduler: false);
+                }
             }
         }
         token.ThrowIfCancellationRequested();
@@ -193,6 +203,12 @@ public static class SystemStateSnapshotService
                     errors.Add("Zpětné čtení nepotvrdilo obnovení plánu napájení.");
             }
             catch (Exception ex) { errors.Add("Plán napájení: " + ex.Message); }
+            finally
+            {
+                // The success path used to leave the cached plan readings from
+                // before the switch; the power pages then showed a stale scheme.
+                PowerPlanStateService.InvalidateCache();
+            }
         }
         // KEEP preferences are not one of the selected snapshot components.
         // Preserve the user's current protections, even for an older snapshot.
