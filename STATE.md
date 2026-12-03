@@ -4,6 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 00:15: Dávka 193 připravena ke bráně `17.237.0` (lov
+  chyb, rodina „tvar dat, který aplikace nevytvořila“): 5 závad ve
+  4 souborech. `Single()` nad kořeny rozbaleného archivu,
+  `SingleOrDefault()` nad dvojnásobnou vlastností ovladače (2 místa),
+  `OverflowException` mimo `catch (FormatException)` u dekodéru zálohy
+  registry, tichá `MultiString`→prázdné pole vedoucí k destruktivní
+  obnově a `GetProperty("IDS")[0]` nad odpovědí NVIDIA bez ohledu na
+  tvar. Debug build 0/0, sonda `PROBE193_OK` 61 kontrol, CoreTests
+  116/116 před bránou.
 - Live 3. 12. 2026 23:46: Dávka 192 vydána jako `17.236.0` a tichě
   nainstalována; Source `17.237.0`. 5 závad ve 6 souborech, 14 koerčních míst a 5 enum hlídání.
   `Convert.ToInt32` nad syrovou registry hodnotou bez ochrany zabíjel
@@ -570,6 +579,64 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.237.0 — dávka 17.236.0 vydána jako 17.236.0 a nainstalována
+- Dávka 193 (lov chyb, „předpokládaný tvar cizích dat“): 5 závad ve
+  4 souborech. `ChrisTitusIntegrationService.StageImmutableRepoAsync` bral
+  kořen rozbaleného archivu přes `EnumerateDirectories(...).Single()` —
+  balíček bez kořene nebo se dvěma dal rámcovou
+  `InvalidOperationException` („Sequence contains no/…more than one
+  element“) bez jména archivu a bez důvodu, zatímco pět ostatních
+  tvarových selhání téže metody vrací typovanou `InvalidDataException` s
+  `owner/repo@sha`. Nyní: 0 kořenů → typovaná chyba; 1 kořen jako dřív;
+  z N kořenů vyhovuje jen ten jedinečný nesoucí požadovaný soubor, jinak
+  typovaná chyba s jejich počtem.
+- `NativeNicTuningService.DisableRealtekGreenEthernetNoRestart` volal
+  `SingleOrDefault()` na vlastnosti s klíčem `EnableGreenEthernet` dvakrát
+  (před zásahem i při zpětném přečtení). Dvojnásobný klíč (varianta
+  ovladače, pozůstatek po reinstallu) způsobil rámcovou
+  `InvalidOperationException` místo vlastní hlášky, ačkoli totéž čtení o
+  ~30 řádků výš řeší `matches.Length != 1`. Oba místa nyní počítají
+  a rozlišují 0 vs N; zpětné přečtení navíc vyžaduje přesně `["0"]`.
+- `RegistryBackupStore.Denormalize` u DWORD/QWORD používal
+  `int.Parse`/`long.Parse` a volající `DecodeOriginalSnapshot` chytal jen
+  `FormatException`. Měřeno: `OverflowException` není
+  `FormatException`, tedy unikl typovaný kontrakt — a to i u produkčního
+  zápisu `4294967295`/`-2147483648` tvarů. Parse nyní běží přes
+  `TryParse(NumberStyles.Integer, InvariantCulture)` s `FormatException`
+  se jménem typu payloadu a `catch` je `is FormatException or
+  OverflowException`.
+- Tichá ztráta dat: `MultiString` větev `Denormalize` z jakéhokoli
+  ne-pole udělala prázdné pole. S `PlanExistingValueRestore(false, null)`
+  (= `RestoreOriginal`, ověřeno v
+  `RegistryBackupStore.ExistingValueRestore.cs:20-29`) pak
+  `key.SetValue(name, original!, kind)` zapsal nula položek přes skutečný
+  seznam a obnova hlásila úspěch. Nyní se pole `[]` a JSON `null`
+  (význam nulového `REG_MULTI_SZ`) ponechávají, ostatní tvary
+  (`"corrupt"`, `5`, `{}`, `true`) typovaně padají.
+- `GpuDriverService.CheckOfficialAsync` četl `GetProperty("IDS")[0]`
+  bez ohledu na tvar odpovědi: `null`/chybějící/prázdné `IDS` dalo
+  `KeyNotFoundException`/`InvalidOperationException`/
+  `IndexOutOfRangeException`, které GPU Driver Center vypíše uživateli
+  (`MainWindow.GpuDriverCenter.Part02.cs:356-399`), a prázdná verze se
+  dosadila jako vydání. Nové ověření tvaru vrací `null` →
+  „automatická kontrola není dostupná“, nic se neukládá do cache
+  a opakování může uspět.
+- Refuted (ověřeno, ponecháno): `ArchiveSafetyService` validuje absolutní
+  i `..` cesty, rezervovaná jména a odkazy `tar -tf` i `-tvf` a počítá
+  položky; `GTweakPortCatalog.*Transaction.cs` má všech sedm decodérů
+  typovaných; `WinUtilServicePolicy.cs:55-95` volá `int.TryParse` s
+  výchozími hodnotami; `FanProfileService` normalizuje délku pole na 4;
+  regex v `GTweakToolsetService` má 2s budget a lineární vzory;
+  `SemaphoreSlim` release je všude v `finally`; navigace se re-dispečují
+  přes `DispatcherQueue.TryEnqueue`; `TryAddToPanel` zůstává 480/480.
+- Dočasná sonda `PROBE193_OK` (61 kontrol, `%TEMP%\spanky-193`, smazána po
+  dávce): A skutečné stromy rozbaleného archivu (0/1/2-jednoznačný/
+  2-nejednoznačný/chybějící soubor, staré `Single()` vs nový blok),
+  B dvojí vlastnost ovladače, C reflexe nad `SpankyhoOptimizer.Core.dll`
+  (vztahy výjimek, 4× DWORD + QWORD round-trip přes `Normalize`→JSON→
+  `Denormalize`, MULTI_SZ `[]`/dvě položky/`null` zachovány, 4 poškozené
+  tvary zamítnuty, BINARY/STRING/EXPAND_SZ beze změny, 3× end-to-end
+  `DecodeOriginalSnapshot` s `InvalidDataException` a identitou záznamu),
+  D sedm tvarů NVIDIA odpovědi. Debug build 0/0, CoreTests 116/116.
 - Dávka 192 (lov chyb, dvě rodiny): 5 závad ve 6 souborech.
   `Convert.ToInt32` nad syrovým objektem z registru mimo `try` byl
   nedostupný pro tři produkční cesty — `AiSecurityHardeningService.Read`

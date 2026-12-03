@@ -1,5 +1,53 @@
 # Changelog
 
+## 17.237.0
+
+- **Archiv z GitHubu neztratí kořen ani důvod:**
+  `ChrisTitusIntegrationService.StageImmutableRepoAsync` bral adresář, ze
+  kterého se staví verzovaný snapshot, přes
+  `Directory.EnumerateDirectories(extracted).Single()`. Balíček bez kořenového
+  adresáře nebo se dvěma skončil jako rámcová `InvalidOperationException`
+  („Sequence contains no elements", resp. „…more than one element"), která
+  nepojmenovala nic — ani archiv, ani důvod. Ostatní porušení tvaru archivu
+  v téže metodě odpovídají typovaným `InvalidDataException` s `owner/repo@sha`
+  na pěti místech. Nyní se kořen volí z jednoho výčtu: jeden se vezme jako
+  dřív, z více vyhovuje jen ten, který skutečně obsahuje požadovaný soubor, a
+  nejednoznačnost je typovaná chyba s počtem kořenů.
+- **Dvě registry vlastnosti téhož ovladače nejsou pád:**
+  `NativeNicTuningService.DisableRealtekGreenEthernetNoRestart` hledal klíč
+  `EnableGreenEthernet` přes `SingleOrDefault()` dvakrát — před zásahem i pro
+  zpětné přečtení. Ovladač, který klíč vydá dvakrát (varianta od výrobce
+  počítače nebo pozůstatek po reinstallu balíčku), způsobil rámcovou
+  `InvalidOperationException` místo explicitní odpovědi, kterou vlastní text
+  chyby už sliboval („jednoznačnou vlastnost"). Stejné čtení přitom o
+  třicet řádků výš řeší `matches.Length != 1` — opsané místo se rošlo.
+- **Přetečení rozsahu u zálohy registry neunikne typovanému zamítnutí:**
+  `RegistryBackupStore.Denormalize` dekoval DWORD a QWORD přes
+  `int.Parse`/`long.Parse` a volající `catch` lovil jen `FormatException`.
+  Text, který je sice číslo, ale přesahuje podepsaný rozsah, letí
+  `OverflowException` — tedy mimo oba chytané tvary, bez identity záznamu a
+  přímo před zápisem do registru. Odblokováno obojí: parsování s kontrolou
+  rozsahu a chytání šířené o přetečení.
+- **Rozbitý záznam víceřádkové hodnoty už nic nepřepíše:**
+  pro `REG_MULTI_SZ` `Denormalize` vracel prázdné pole pokaždé, když uložený
+  obsah nebyl pole — tedy i u utrženého nebo ručně opraveného řádku.
+  `PlanExistingValueRestore(false, null)` na to odpoví `RestoreOriginal` a
+  `key.SetValue` pak zapsal nula položek místo skutečného seznamu a hlásil
+  úspěch. To je tichá ztráta dat na cestě, jejíž komentář výslovně zakazuje
+  považovat částečný výsledek za zdárnou obnovu. Prázdné pole zůstává
+  platným výsledkem pro pole `[]` a pro chybějící hodnotu (význam nulového
+  `REG_MULTI_SZ`), ostatní tvary se zamítají typovaně.
+- **Oficiální ovladač odpoví i tehdy, když NVIDIA nic nevrátila:**
+  `GpuDriverService.CheckOfficialAsync` četl `GetProperty("IDS")[0]` bez
+  ohledu na tvar odpovědi. Prázdné pole, `null`, chybějící `IDS` nebo
+  číselná verze daly `IndexOutOfRangeException`, `KeyNotFoundException`
+  resp. `InvalidOperationException`; GPU Driver Center je vypíše uživateli
+  jako cizojazyčné rámcové hlášky do dialogu, místo toho, aby vrátil
+  odpověď „automatická kontrola pro tento model není dostupná", kterou už
+  tři větve téže metody znají. Prázdná verze se navíc dosadila jako
+  skutečné vydání. Ověření tvaru odpovědi nyní vrací `null` bez uložení do
+  cache, takže další pokus může uspět.
+
 ## 17.236.0
 
 - **Bezpečnostní audit nespadne na registrové hodnotě, která není číslo:**
