@@ -119,8 +119,15 @@ public static partial class GpuDriverService
     private static async Task<string> DownloadCoreAsync(DriverReleaseInfo release, IProgress<DriverDownloadProgress>? progress, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(release.DownloadUrl)) throw new InvalidOperationException("Pro tento zdroj není k dispozici přímý download.");
+        // A malformed row in the upstream listing must answer with the same
+        // "no direct download" contract as the empty-URL guard above, not with
+        // a raw UriFormatException thrown before the first HTTP call — and
+        // before the cache directory is even created.
+        if (!Uri.TryCreate(release.DownloadUrl, UriKind.Absolute, out var releaseUri) ||
+            (releaseUri.Scheme != Uri.UriSchemeHttps && releaseUri.Scheme != Uri.UriSchemeHttp))
+            throw new InvalidOperationException("Pro tento zdroj není k dispozici přímý download.");
         Directory.CreateDirectory(CacheDir);
-        string ext = Path.GetExtension(new Uri(release.DownloadUrl).AbsolutePath);
+        string ext = Path.GetExtension(releaseUri.AbsolutePath);
         if (string.IsNullOrWhiteSpace(ext)) ext = ".bin";
         string safeSource = TrySanitizeSource(release.Source);
         string basePath = Path.Combine(CacheDir, $"{safeSource}_{release.Version}{ext}");

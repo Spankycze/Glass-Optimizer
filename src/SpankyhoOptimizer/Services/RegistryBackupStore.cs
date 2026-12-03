@@ -441,15 +441,37 @@ public sealed partial class RegistryBackupStore
         if (value.KeyExisted == false || string.IsNullOrWhiteSpace(value.ValueBase64))
             throw new InvalidDataException(
                 "Záloha původní registry hodnoty je neúplná.");
-        var snapshot = JsonSerializer.Deserialize<SerializableRegistryValue>(
-            Convert.FromBase64String(value.ValueBase64))
-            ?? throw new InvalidDataException("Registry záloha obsahuje neplatná data.");
+        SerializableRegistryValue? snapshot;
+        try
+        {
+            snapshot = JsonSerializer.Deserialize<SerializableRegistryValue>(
+                Convert.FromBase64String(value.ValueBase64));
+        }
+        // Same contract as below: a torn or hand-edited backup line is rejected
+        // as typed, identifiable corrupt data, never as a raw decoder exception.
+        catch (Exception ex) when (ex is FormatException or JsonException)
+        {
+            throw new InvalidDataException(
+                "Záloha registry " + value.Key + ": encoded původní hodnotu nelze dekódovat.", ex);
+        }
+        if (snapshot is null)
+            throw new InvalidDataException("Registry záloha obsahuje neplatná data.");
         if (!Enum.TryParse(snapshot.Kind, out RegistryValueKind kind) ||
             !Enum.IsDefined(kind) ||
             kind is RegistryValueKind.None or RegistryValueKind.Unknown ||
             snapshot.Kind != value.Kind)
             throw new InvalidDataException("Záloha má neplatný registry datový typ.");
-        return (kind, Denormalize(kind, snapshot.Value));
+        object? original;
+        try { original = Denormalize(kind, snapshot.Value); }
+        // A DWORD row whose stored text is not a number used to escape here as a
+        // bare FormatException naming no entry; the restore paths promise a
+        // typed, identifiable rejection of corrupt backup data.
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException(
+                "Záloha registry " + value.Key + ": uložená hodnota neodpovídá deklarovanému typu " + kind + ".", ex);
+        }
+        return (kind, original);
     }
 
     public async Task<bool> RestoreAsync(string id, CancellationToken token = default,
@@ -485,8 +507,16 @@ public sealed partial class RegistryBackupStore
             // corrupted original-value metadata must fail before writes.
             var (kind, original) = DecodeOriginalSnapshot(value);
 
+            // The hive string is durable on-disk data, exactly like the Kind the
+            // strict decoder above just rejected raw for: an unknown or numeric
+            // value must answer as corrupt-backup data, not as a bare
+            // ArgumentException from OpenBaseKey's caller.
+            if (!Enum.TryParse<RegistryHive>(value.Hive, ignoreCase: true, out var backupHive) ||
+                !Enum.IsDefined(backupHive))
+                throw new InvalidDataException(
+                    "Záloha registry " + value.Key + ": záznam hive je neplatný; položka nebyla obnovena.");
             using RegistryKey root = RegistryKey.OpenBaseKey(
-                Enum.Parse<RegistryHive>(value.Hive), RegistryView.Registry64);
+                backupHive, RegistryView.Registry64);
             if (!value.Existed)
                 return RestoreOriginallyMissingValue(root, value, expectedAppliedDword);
 

@@ -52,6 +52,36 @@ public static class GTweakToolsetService
         if (output.Length <= 0) throw new InvalidOperationException("Stažený soubor je prázdný.");
         return destination;
     }
+    // urlPattern and filePattern arrive from the shipped toolset JSON asset.
+    // One malformed expression must skip that tool's automatic link instead of
+    // throwing ArgumentException out of the download, and a pathologically
+    // backtracking one must not hang on megabyte pages, so every catalog match
+    // carries its own time budget.
+    private static readonly TimeSpan CatalogPatternBudget = TimeSpan.FromSeconds(2);
+
+    private static Regex? CompileCatalogPattern(string? pattern, string tool)
+    {
+        if (string.IsNullOrWhiteSpace(pattern)) return null;
+        try { return new Regex(pattern, RegexOptions.IgnoreCase, CatalogPatternBudget); }
+        catch (ArgumentException)
+        {
+            LogService.Info("gtweak", $"Toolset {tool}: vzor pro automatický odkaz je neplatný regulární výraz; používám fallback.");
+            return null;
+        }
+    }
+
+    private static bool CatalogMatch(Regex pattern, string input, out Match match)
+    {
+        try { match = pattern.Match(input); return match.Success; }
+        catch (RegexMatchTimeoutException) { match = Match.Empty; return false; }
+    }
+
+    private static bool CatalogIsMatch(Regex pattern, string input)
+    {
+        try { return pattern.IsMatch(input); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
     private static async Task<Uri> ResolveDownloadUriAsync(GTweakToolsetItem item, CancellationToken token)
     {
         if (item.Group.Equals("github", StringComparison.OrdinalIgnoreCase))
@@ -63,17 +93,15 @@ public static class GTweakToolsetService
         if (!Uri.TryCreate(item.DownloadPath, UriKind.Absolute, out var page))
             throw new InvalidOperationException("Neplatná download adresa.");
         string html = await Http.GetStringAsync(page, token).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(item.UrlPattern))
+        if (CompileCatalogPattern(item.UrlPattern, item.Name) is { } urlRegex &&
+            CatalogMatch(urlRegex, html, out var m) &&
+            Uri.TryCreate(System.Net.WebUtility.HtmlDecode(m.Value), UriKind.Absolute, out var matched)) return matched;
+        if (CompileCatalogPattern(item.FilePattern, item.Name) is { } fileRegex)
         {
-            var m = Regex.Match(html, item.UrlPattern, RegexOptions.IgnoreCase);
-            if (m.Success && Uri.TryCreate(System.Net.WebUtility.HtmlDecode(m.Value), UriKind.Absolute, out var matched)) return matched;
-        }
-        if (!string.IsNullOrWhiteSpace(item.FilePattern))
-        {
-            foreach (Match m in Regex.Matches(html, @"https?://[^""'<>\s]+", RegexOptions.IgnoreCase))
+            foreach (Match cm in Regex.Matches(html, @"https?://[^""'<>\s]+", RegexOptions.IgnoreCase))
             {
-                string candidate = System.Net.WebUtility.HtmlDecode(m.Value.Replace("\\/", "/"));
-                if (Regex.IsMatch(candidate, item.FilePattern, RegexOptions.IgnoreCase) && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)) return uri;
+                string candidate = System.Net.WebUtility.HtmlDecode(cm.Value.Replace("\\/", "/"));
+                if (CatalogIsMatch(fileRegex, candidate) && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)) return uri;
             }
         }
         throw new InvalidOperationException("Automatický download link se nepodařilo zjistit. Použij tlačítko Zdroj.");
@@ -87,11 +115,11 @@ public static class GTweakToolsetService
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false));
         if (!doc.RootElement.TryGetProperty("assets", out var assets)) throw new InvalidOperationException("GitHub release nemá assets.");
-        Regex? pattern = string.IsNullOrWhiteSpace(item.FilePattern) ? null : new Regex(item.FilePattern, RegexOptions.IgnoreCase);
+        Regex? pattern = CompileCatalogPattern(item.FilePattern, item.Name);
         foreach (var asset in assets.EnumerateArray())
         {
             string name = Get(asset, "name");
-            if (pattern != null && !pattern.IsMatch(name)) continue;
+            if (pattern != null && !CatalogIsMatch(pattern, name)) continue;
             string url = Get(asset, "browser_download_url");
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) return uri;
         }
