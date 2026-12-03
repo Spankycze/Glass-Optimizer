@@ -24,10 +24,20 @@ public static partial class PowerShellCenterService
             "$m=Get-Module -ListAvailable -Name '" + safe + "' | Sort-Object Version -Descending | Select-Object -First 1\n" +
             "if(-not $m){ throw 'Modul po instalaci nebyl nalezen.' }\n" +
             "\"$($m.Name) $($m.Version)\"";
-        string result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(8), token).ConfigureAwait(false);
-        if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
-            InvalidateWinGetClientAvailabilityCache();
-        InvalidateStatusCache();
+        string result;
+        try
+        {
+            result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(8), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Install-PSResource may have completed before a later read-back
+            // line throws or the token cancels; stale version caches must not
+            // survive a mutation that already happened.
+            if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
+                InvalidateWinGetClientAvailabilityCache();
+            InvalidateStatusCache();
+        }
         return result;
     }
 
@@ -49,10 +59,17 @@ public static partial class PowerShellCenterService
             "$m=Get-Module -ListAvailable -Name '" + safe + "' | Sort-Object Version -Descending | Select-Object -First 1\n" +
             "if(-not $m){ throw 'Modul po instalaci/aktualizaci nebyl nalezen.' }\n" +
             "\"$($m.Name) $($m.Version)\"";
-        string result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(8), token).ConfigureAwait(false);
-        if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
-            InvalidateWinGetClientAvailabilityCache();
-        InvalidateStatusCache();
+        string result;
+        try
+        {
+            result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(8), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
+                InvalidateWinGetClientAvailabilityCache();
+            InvalidateStatusCache();
+        }
         return result;
     }
 
@@ -85,9 +102,19 @@ foreach($name in $names){
 if($errors.Count){ throw ('Managed resource update failed: ' + ($errors -join '; ')) }
 $out -join [Environment]::NewLine
 """;
-        string result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(12), token).ConfigureAwait(false);
-        InvalidateWinGetClientAvailabilityCache();
-        InvalidateStatusCache();
+        string result;
+        try
+        {
+            result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(12), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            // The batch script keeps going after a per-module failure and
+            // throws only at the end, yet earlier modules were already
+            // updated on disk; cancel mid-run has the same effect.
+            InvalidateWinGetClientAvailabilityCache();
+            InvalidateStatusCache();
+        }
         return result;
     }
 

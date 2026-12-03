@@ -223,6 +223,7 @@ public static class MtuOptimizerService
 
     private static async Task SetInterfaceMtuAsync(uint index, ushort family, int mtu, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (index == 0) throw new InvalidOperationException("Native IP interface index is unavailable.");
         if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
         {
@@ -451,30 +452,39 @@ public static class MtuOptimizerService
         var current = GetAdapterByName(snapshot.AdapterName)
             ?? throw new InvalidOperationException($"Adaptér '{snapshot.AdapterName}' už není aktivní.");
 
-        if (snapshot.Ipv4Mtu > 0)
+        try
         {
-            if (TryReadNlMtu(current.Ipv4InterfaceIndex, AfInet, out int nowIpv4) && nowIpv4 == snapshot.Ipv4Mtu)
-                LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv4 value={snapshot.Ipv4Mtu} reason=already-original");
-            else
-                await SetInterfaceMtuAsync(current.Ipv4InterfaceIndex, AfInet, snapshot.Ipv4Mtu, token).ConfigureAwait(false);
-        }
+            if (snapshot.Ipv4Mtu > 0)
+            {
+                if (TryReadNlMtu(current.Ipv4InterfaceIndex, AfInet, out int nowIpv4) && nowIpv4 == snapshot.Ipv4Mtu)
+                    LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv4 value={snapshot.Ipv4Mtu} reason=already-original");
+                else
+                    await SetInterfaceMtuAsync(current.Ipv4InterfaceIndex, AfInet, snapshot.Ipv4Mtu, token).ConfigureAwait(false);
+            }
 
-        bool restoreIpv6 = snapshot.Ipv6Mtu >= 1280;
-        if (restoreIpv6)
+            bool restoreIpv6 = snapshot.Ipv6Mtu >= 1280;
+            if (restoreIpv6)
+            {
+                if (TryReadNlMtu(current.Ipv6InterfaceIndex, AfInet6, out int nowIpv6) && nowIpv6 == snapshot.Ipv6Mtu)
+                    LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv6 value={snapshot.Ipv6Mtu} reason=already-original");
+                else
+                    await SetInterfaceMtuAsync(current.Ipv6InterfaceIndex, AfInet6, snapshot.Ipv6Mtu, token).ConfigureAwait(false);
+            }
+
+            var after = await ReadBackAsync(current, snapshot.Ipv4Mtu, restoreIpv6 ? snapshot.Ipv6Mtu : null, token).ConfigureAwait(false);
+            if (after.Ipv4Mtu != snapshot.Ipv4Mtu || (restoreIpv6 && after.Ipv6Mtu != snapshot.Ipv6Mtu))
+                throw new InvalidOperationException("Read-back nepotvrdil obnovený původní MTU stav.");
+
+            LogService.Info("network", $"MTU_RESTORE_OK adapter={after.Name} ipv4={after.Ipv4Mtu} ipv6={after.Ipv6Mtu}");
+            return after;
+        }
+        finally
         {
-            if (TryReadNlMtu(current.Ipv6InterfaceIndex, AfInet6, out int nowIpv6) && nowIpv6 == snapshot.Ipv6Mtu)
-                LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv6 value={snapshot.Ipv6Mtu} reason=already-original");
-            else
-                await SetInterfaceMtuAsync(current.Ipv6InterfaceIndex, AfInet6, snapshot.Ipv6Mtu, token).ConfigureAwait(false);
+            // A failed second-family write or a canceled read-back can follow a
+            // restore that already landed; ApplyAsync invalidates in its catch,
+            // restore must not keep the old recommendation after live changes.
+            InvalidateRecommendationCache();
         }
-
-        var after = await ReadBackAsync(current, snapshot.Ipv4Mtu, restoreIpv6 ? snapshot.Ipv6Mtu : null, token).ConfigureAwait(false);
-        if (after.Ipv4Mtu != snapshot.Ipv4Mtu || (restoreIpv6 && after.Ipv6Mtu != snapshot.Ipv6Mtu))
-            throw new InvalidOperationException("Read-back nepotvrdil obnovený původní MTU stav.");
-
-        InvalidateRecommendationCache();
-        LogService.Info("network", $"MTU_RESTORE_OK adapter={after.Name} ipv4={after.Ipv4Mtu} ipv6={after.Ipv6Mtu}");
-        return after;
     }
 
     public static async Task<MtuAdapterInfo> ApplyAsync(
@@ -484,6 +494,8 @@ public static class MtuOptimizerService
     {
         if (mtu < 576 || mtu > 9000)
             throw new ArgumentOutOfRangeException(nameof(mtu), "MTU musí být v rozsahu 576–9000.");
+        if (applyIpv6 && mtu < 1280)
+            throw new ArgumentOutOfRangeException(nameof(mtu), "IPv6 MTU nesmí být nižší než 1280.");
 
         var before = await GetActiveAdapterAsync(token).ConfigureAwait(false);
         if (!TryReadNlMtu(before.Ipv4InterfaceIndex, AfInet, out int baselineIpv4))
@@ -498,18 +510,41 @@ public static class MtuOptimizerService
         string name = before.Name;
         string[] dnsBefore = ReadDnsFingerprint(name);
         bool hadConnectivity = await CanReachInternetAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        bool ipv4MayHaveChanged = false;
+        bool ipv6MayHaveChanged = false;
 
         async Task RollbackAsync()
         {
+            if (!ipv4MayHaveChanged && !ipv6MayHaveChanged) return;
+            var errors = new List<Exception>();
+            // A write may have succeeded before its acknowledgement failed. Restore
+            // every attempted family, even if restoring the other family fails.
+            foreach (var (index, family, baseline, attempted) in new[]
+            {
+                (before.Ipv4InterfaceIndex, AfInet, baselineIpv4, ipv4MayHaveChanged),
+                (before.Ipv6InterfaceIndex, AfInet6, baselineIpv6, ipv6MayHaveChanged)
+            })
+            {
+                if (!attempted) continue;
+                try
+                {
+                    await SetInterfaceMtuAsync(index, family, baseline, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex) { errors.Add(ex); }
+            }
             try
             {
-                if (baselineIpv4 > 0 && baselineIpv4 != mtu)
-                    await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, baselineIpv4, CancellationToken.None).ConfigureAwait(false);
-                if (applyIpv6 && baselineIpv6 >= 1280 && baselineIpv6 != mtu)
-                    await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, baselineIpv6, CancellationToken.None).ConfigureAwait(false);
-                LogService.Info("network", $"MTU_AUTO_ROLLBACK_OK adapter={name} ipv4={baselineIpv4} ipv6={baselineIpv6}");
+                var restored = await ReadBackAsync(before, baselineIpv4,
+                    ipv6MayHaveChanged ? baselineIpv6 : null, CancellationToken.None).ConfigureAwait(false);
+                if (restored.Ipv4Mtu != baselineIpv4 ||
+                    (ipv6MayHaveChanged && restored.Ipv6Mtu != baselineIpv6))
+                    throw new InvalidOperationException("Read-back nepotvrdil automatické obnovení původního MTU.");
             }
-            catch (Exception ex) { LogService.Error("network", "MTU auto rollback failed", ex); }
+            catch (Exception ex) { errors.Add(ex); }
+            if (errors.Count > 0)
+                throw new AggregateException("Automatické obnovení původního MTU se nepodařilo ověřit.", errors);
+            LogService.Info("network", $"MTU_AUTO_ROLLBACK_OK adapter={name} ipv4={baselineIpv4} ipv6={baselineIpv6}");
         }
 
         try
@@ -517,16 +552,22 @@ public static class MtuOptimizerService
             if (baselineIpv4 == mtu)
                 LogService.Info("network", $"MTU_APPLY_SKIPPED adapter={before.Name} family=ipv4 value={mtu} reason=already-target");
             else
+            {
+                token.ThrowIfCancellationRequested();
+                ipv4MayHaveChanged = true;
                 await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, mtu, token).ConfigureAwait(false);
+            }
 
             if (applyIpv6)
             {
-                if (mtu < 1280)
-                    throw new ArgumentOutOfRangeException(nameof(mtu), "IPv6 MTU nesmí být nižší než 1280.");
                 if (baselineIpv6 == mtu)
                     LogService.Info("network", $"MTU_APPLY_SKIPPED adapter={before.Name} family=ipv6 value={mtu} reason=already-target");
                 else
+                {
+                    token.ThrowIfCancellationRequested();
+                    ipv6MayHaveChanged = true;
                     await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, mtu, token).ConfigureAwait(false);
+                }
             }
 
             var after = await ReadBackAsync(before, mtu, applyIpv6 ? mtu : null, token).ConfigureAwait(false);
@@ -552,9 +593,17 @@ public static class MtuOptimizerService
             LogService.Info("network", $"MTU_APPLY_OK adapter={after.Name} ipv4={after.Ipv4Mtu} ipv6={after.Ipv6Mtu} dnsInvariant=unchanged connectivity={(hadConnectivity ? "verified" : "baseline-offline")}");
             return after;
         }
-        catch
+        catch (Exception applyError)
         {
-            await RollbackAsync().ConfigureAwait(false);
+            InvalidateRecommendationCache();
+            try { await RollbackAsync().ConfigureAwait(false); }
+            catch (Exception rollbackError)
+            {
+                LogService.Error("network", "MTU auto rollback failed", rollbackError);
+                throw new AggregateException(
+                    "Změna MTU selhala a obnovení původního stavu není potvrzeno. Zkontrolujte aktuální MTU adaptéru.",
+                    applyError, rollbackError);
+            }
             throw;
         }
     }

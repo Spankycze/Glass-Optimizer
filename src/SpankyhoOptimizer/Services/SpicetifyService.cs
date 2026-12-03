@@ -342,12 +342,15 @@ public static partial class SpicetifyService
         catch (Exception ex) { return new ProcessResult(1, string.Empty, ex.Message); }
         finally
         {
+            // A canceled or nonzero-exit installer run may still have written
+            // the marketplace before dying; drop the status cache unconditionally
+            // so the next read reflects what the process actually left behind.
+            InvalidateStatusCache();
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
             catch (Exception ex) { LogService.Info("spicetify", "Marketplace staging cleanup: " + ex.Message); }
         }
         if (!install.Success) return install;
 
-        InvalidateStatusCache();
         SpicetifyStatus afterInstall = await GetStatusAsync(token).ConfigureAwait(false);
         if (!afterInstall.MarketplaceInstalled)
         {

@@ -66,8 +66,8 @@ internal static class WorkerMutationService
         bool alreadyInRequestedState = request.Enable ? device.ProblemCode == 0 : device.ProblemCode == 22;
         if (alreadyInRequestedState) return Task.FromResult(new WorkerAck());
         if (!RustNativeCore.TrySetIntelBluetoothDeviceState(id, request.Enable, out int error))
-            throw new System.ComponentModel.Win32Exception(error,
-                $"NativeCore Intel Bluetooth PnP mutation failed (CM={error})");
+            throw new InvalidOperationException(
+                $"Intel Bluetooth: {DescribeDeviceMutationFailure(error)}");
 
         IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? readback = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth", CancellationToken.None);
         SpankyhoOptimizer.Models.DeviceInfo? actual = readback?.FirstOrDefault(item =>
@@ -103,8 +103,8 @@ internal static class WorkerMutationService
         if (disconnected == null || !disconnected.Contains(id, StringComparer.OrdinalIgnoreCase))
             throw new InvalidOperationException("USB/HID removal target is not confirmed in the fresh disconnected inventory");
         if (!RustNativeCore.TryRemoveDisconnectedUsbHidDevice(id, out int error))
-            throw new System.ComponentModel.Win32Exception(error,
-                $"NativeCore disconnected USB/HID removal failed (CM={error})");
+            throw new InvalidOperationException(
+                $"Odebrání odpojeného USB/HID: {DescribeDeviceMutationFailure(error)}");
 
         IReadOnlyList<string>? readback = RustNativeCore.TryGetDisconnectedUsbHidDeviceIds();
         if (readback == null || readback.Contains(id, StringComparer.OrdinalIgnoreCase))
@@ -112,19 +112,45 @@ internal static class WorkerMutationService
         return Task.FromResult(new WorkerAck());
     }
 
+    // CONFIGRET is not a Win32 error. Zero also means unavailable/refused in
+    // this facade, rather than proof that the requested mutation succeeded.
+    private static string DescribeDeviceMutationFailure(int code) => code switch
+    {
+        0 => "nativní operace není dostupná nebo cíl nebyl potvrzen (kód 0).",
+        -1 => "nativní operace odmítla neplatný vstup (kód -1).",
+        -2 => "nativní operace nemohla otevřít inventuru zařízení (kód -2).",
+        -3 => "inventuru nelze jednoznačně přiřadit k zařízení (kód -3).",
+        -4 => "cílové zařízení nebylo nalezeno (kód -4).",
+        _ => $"Configuration Manager odmítl operaci (CONFIGRET=0x{unchecked((uint)code):X8})."
+    };
+
     public static Task<WorkerAck> SetServiceAsync(ServiceChangeRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (request.StartType == 4 && !ServiceSafetyService.CanDisable(request.Name))
             throw new InvalidOperationException(ServiceSafetyService.ExplainBlock(request.Name));
-        int original = ServiceSafetyService.ReadStartType(request.Name) ?? 3;
+        int? original = ServiceSafetyService.ReadStartType(request.Name);
+        if (original is null)
+        {
+            // Preserve the batch's proven-missing-service (1060) handling
+            // without attempting a write merely to obtain an error code.
+            if (!RustNativeCore.TryQueryServiceConfig(request.Name, out _, out _, out int readError) && readError != 0)
+                throw new System.ComponentModel.Win32Exception(readError,
+                    $"{request.Name}: původní stav služby nelze ověřit; změna nebyla provedena.");
+            throw new InvalidOperationException($"{request.Name}: původní stav služby nelze ověřit; změna nebyla provedena.");
+        }
         if (!NativeCore.ChangeServiceStartType(request.Name, request.StartType, out int error))
             throw new System.ComponentModel.Win32Exception(error, $"{request.Name}: změnu se nepodařilo použít. Win32 chyba {error}.");
-        int actual = ServiceSafetyService.ReadStartType(request.Name) ?? -1;
+        int? actual = ServiceSafetyService.ReadStartType(request.Name);
         if (actual != request.StartType)
         {
-            NativeCore.ChangeServiceStartType(request.Name, (uint)original, out _);
-            throw new InvalidOperationException($"{request.Name}: read-back nepotvrdil změnu; původní stav byl obnoven.");
+            // Do not overwrite an unreadable or concurrently changed state.
+            // A compensating write would have no evidence of still owning it.
+            ServiceCatalogService.InvalidateCache();
+            string recovery = actual == original
+                ? "původní stav je potvrzen"
+                : "aktuální stav není potvrzen jako náš zápis; automatická obnova nebyla provedena";
+            throw new InvalidOperationException($"{request.Name}: read-back nepotvrdil změnu; {recovery}.");
         }
         ServiceCatalogService.InvalidateCache();
         return Task.FromResult(new WorkerAck());
@@ -216,6 +242,15 @@ internal static class WorkerMutationService
 
     public static async Task<WorkerAck> SetFeatureAsync(FeatureRequest request, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        // Worker payloads are untrusted and the name is interpolated straight
+        // into the dism argument line: a space or quote would append or steer
+        // DISM switches instead of selecting a feature. Only a bare identifier
+        // may pass, the same recheck discipline SetTaskAsync applies to COM.
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 128 ||
+            !request.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            throw new InvalidOperationException(
+                "Windows Feature name is not a bare identifier; operation blocked.");
         string args = request.Disable
             ? $"/Online /Disable-Feature /FeatureName:{request.Name} /NoRestart /English"
             : $"/Online /Enable-Feature /FeatureName:{request.Name} /All /NoRestart /English";
@@ -249,7 +284,10 @@ internal static class WorkerMutationService
     public static async Task<WorkerAck> RunSfcAsync(CancellationToken token)
     {
         var r = await ProcessRunner.RunAsync("sfc.exe", "/scannow", TimeSpan.FromMinutes(30), token);
-        if (!r.Success && r.ExitCode != 1) throw new InvalidOperationException(r.StdErr + r.StdOut);
+        if (!r.Success)
+            throw new InvalidOperationException(
+                $"SFC nepotvrdil úspěšné dokončení (exit {r.ExitCode}); výsledek kontroly nebo opravy je neúplný. " +
+                r.StdErr + r.StdOut);
         return new WorkerAck();
     }
 

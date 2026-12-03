@@ -566,9 +566,22 @@ $m=Get-Module Microsoft.PowerShell.PSResourceGet
 if(-not $m -or -not $m.Version){ throw 'PSResourceGet nehlásil verzi po instalaci.' }
 "PSResourceGet $($m.Version)"
 """;
-        string result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
-        InvalidateStatusCache();
+        string result = await RunPwshTextGuardedAsync(script, TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
         return result;
+    }
+
+    // A pwsh mutation may finish before a later read-back line throws or the
+    // token cancels; the caches must not keep serving pre-mutation state.
+    private static async Task<string> RunPwshTextGuardedAsync(string script, TimeSpan timeout, CancellationToken token)
+    {
+        try
+        {
+            return await RunPwshTextAsync(script, timeout, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            InvalidateStatusCache();
+        }
     }
 
     private static async Task<string?> TryGetInstalledPSResourceGetVersionInProcessAsync(CancellationToken token)

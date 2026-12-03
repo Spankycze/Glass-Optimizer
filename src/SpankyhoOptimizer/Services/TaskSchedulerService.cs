@@ -28,27 +28,37 @@ public sealed class TaskSchedulerService
     public async Task SetEnabledAsync(string path, bool enabled, CancellationToken token = default)
     {
         EnsureTaskMutationAllowed(path, enabled);
-        if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
+        bool dispatched = false;
+        try
         {
-            await WorkerClientService.RunAsync<WorkerAck>(
-                "task-set",
-                WorkerPayloads.Encode(new TaskStateChangeRequest(path, enabled)),
-                TimeSpan.FromSeconds(45),
-                token).ConfigureAwait(false);
+            dispatched = true;
+            if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
+            {
+                await WorkerClientService.RunAsync<WorkerAck>(
+                    "task-set",
+                    WorkerPayloads.Encode(new TaskStateChangeRequest(path, enabled)),
+                    TimeSpan.FromSeconds(45),
+                    token).ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.Run(() => TaskSchedulerComService.SetEnabled(path, enabled, token), token).ConfigureAwait(false);
+            }
+            TaskRuntimeState verified = await Task.Run(() => TaskSchedulerComService.GetRuntimeState(path, token), CancellationToken.None)
+                .WaitAsync(token).ConfigureAwait(false);
+            if (verified.Enabled != enabled)
+                throw new InvalidOperationException($"Task Scheduler read-back nepotvrdil stav {path}. Požadováno={enabled}, skutečnost={verified.Enabled}.");
+            LogService.Info("tasks", $"Task state changed and verified via COM/worker: {path}, enabled={enabled}");
+            UpdateCachedStates(new[] { (path, enabled) });
         }
-        else
+        catch
         {
-            await Task.Run(() => TaskSchedulerComService.SetEnabled(path, enabled, token), token).ConfigureAwait(false);
+            // Once the change reached the scheduler, every later failure (canceled
+            // or failed read-back included) must invalidate both caches; otherwise
+            // the UI serves the pre-mutation Enabled state for the whole TTL.
+            if (dispatched) InvalidateCache();
+            throw;
         }
-        TaskRuntimeState verified = await Task.Run(() => TaskSchedulerComService.GetRuntimeState(path, token), CancellationToken.None)
-            .WaitAsync(token).ConfigureAwait(false);
-        if (verified.Enabled != enabled)
-        {
-            InvalidateCache();
-            throw new InvalidOperationException($"Task Scheduler read-back nepotvrdil stav {path}. Požadováno={enabled}, skutečnost={verified.Enabled}.");
-        }
-        LogService.Info("tasks", $"Task state changed and verified via COM/worker: {path}, enabled={enabled}");
-        UpdateCachedStates(new[] { (path, enabled) });
     }
     public async Task<string[]> SetEnabledBatchAsync(IReadOnlyList<(string Path, bool Enabled)> changes, CancellationToken token = default)
     {
@@ -56,45 +66,60 @@ public sealed class TaskSchedulerService
         // mutable list; changes after admission must never affect this batch.
         var approved = PrepareTaskMutationBatch(changes);
         if (approved.Length == 0) return Array.Empty<string>();
+        bool dispatched = false;
         string[] result;
-        if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
+        try
         {
-            var payload = new TaskStateBatchRequest(approved.Select(x => new TaskStateChangeRequest(x.Path, x.Enabled)).ToArray());
-            result = await WorkerClientService.RunAsync<string[]>(
-                "task-set-batch",
-                WorkerPayloads.Encode(payload),
-                TimeSpan.FromMinutes(2),
-                token).ConfigureAwait(false);
-        }
-        else
-        {
-            result = await Task.Run(() => TaskSchedulerComService.SetEnabledBatch(approved, token), CancellationToken.None)
-                .WaitAsync(token).ConfigureAwait(false);
-        }
-        if (result.Length == 0 && approved.Length > 0)
-        {
-            var paths = approved.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var states = await Task.Run(() => TaskSchedulerComService.GetRuntimeStates(paths, token), CancellationToken.None)
-                .WaitAsync(token).ConfigureAwait(false);
-            var verifyErrors = approved
-                .Where(x => !states.TryGetValue(x.Path, out var state) || state.Enabled != x.Enabled)
-                .Select(x => $"{x.Path}: read-back nepotvrdil stav {x.Enabled}.")
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            if (verifyErrors.Length == 0)
-                UpdateCachedStates(approved);
+            dispatched = true;
+            if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator())
+            {
+                var payload = new TaskStateBatchRequest(approved.Select(x => new TaskStateChangeRequest(x.Path, x.Enabled)).ToArray());
+                result = await WorkerClientService.RunAsync<string[]>(
+                    "task-set-batch",
+                    WorkerPayloads.Encode(payload),
+                    TimeSpan.FromMinutes(2),
+                    token).ConfigureAwait(false);
+            }
+            else
+            {
+                result = await Task.Run(() => TaskSchedulerComService.SetEnabledBatch(approved, token), CancellationToken.None)
+                    .WaitAsync(token).ConfigureAwait(false);
+            }
+            if (result.Length == 0)
+            {
+                var paths = approved.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var states = await Task.Run(() => TaskSchedulerComService.GetRuntimeStates(paths, token), CancellationToken.None)
+                    .WaitAsync(token).ConfigureAwait(false);
+                var verifyErrors = approved
+                    .Where(x => !states.TryGetValue(x.Path, out var state) || state.Enabled != x.Enabled)
+                    .Select(x => $"{x.Path}: read-back nepotvrdil stav {x.Enabled}.")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                if (verifyErrors.Length == 0)
+                {
+                    UpdateCachedStates(approved);
+                }
+                else
+                {
+                    InvalidateCache();
+                    result = verifyErrors;
+                }
+            }
             else
             {
                 InvalidateCache();
-                result = verifyErrors;
             }
+            LogService.Info("tasks", $"Task batch changed and read-back checked: requested={approved.Length} errors={result.Length}");
+            return result;
         }
-        else if (result.Length != 0)
+        catch
         {
-            InvalidateCache();
+            // Same rule as the single change: a dispatched batch may be partially
+            // applied before the worker call or the read-back throws or is
+            // canceled, and both caches must stop serving the old states.
+            if (dispatched) InvalidateCache();
+            throw;
         }
-        LogService.Info("tasks", $"Task batch changed and read-back checked: requested={approved.Length} errors={result.Length}");
-        return result;
     }
 
     public async Task<bool> GetEnabledAsync(string path, CancellationToken token = default)
