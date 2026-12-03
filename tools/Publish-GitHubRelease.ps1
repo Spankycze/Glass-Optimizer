@@ -1,11 +1,15 @@
 # Publishes the Compact installer, README.md and CHANGELOG.md; extra assets require explicit pruning.
+# After a verified publish only the newest releases stay on GitHub: stale installers and their
+# README/CHANGELOG assets are retired so the public page cannot offer an outdated build.
 param(
     [Parameter(Mandatory = $true)][string]$Tag,
     [string]$Repository = 'Spankycze/Glass-Optimizer',
     [string]$InstallerPath = '',
     [string]$ChangelogPath = '',
     [string]$ReadmePath = '',
-    [switch]$PruneUnexpectedAssets
+    [switch]$PruneUnexpectedAssets,
+    [int]$KeepReleases = 1,
+    [switch]$DeleteOldTags
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,6 +60,16 @@ function New-ReleaseNotesFile {
     $path = Join-Path ([IO.Path]::GetTempPath()) "spanky-release-notes-$Tag.md"
     [IO.File]::WriteAllText($path, $body, [Text.UTF8Encoding]::new($false))
     return $path
+}
+
+function Get-ReleaseVersionKey {
+    # Ordered by version, not publish time: an unparsable or stray tag must never
+    # outrank the newest real build and get it deleted.
+    param([string]$TagName)
+    if ($TagName -match '^v?(\d+)\.(\d+)\.(\d+)$') {
+        return [version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+    }
+    return [version]::new(0, 0, 0)
 }
 
 if ([IO.Path]::GetFileName($InstallerPath) -cne 'Glass_Optimizer_Setup_Compact.exe') {
@@ -129,4 +143,35 @@ if ($PruneUnexpectedAssets -and ($actual -join '|') -ne (($expected | Sort-Objec
 }
 
 $hash = (Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash
-Write-Output "RELEASE_ASSETS_OK tag=$Tag installer=$hash files=$($actual -join ',')"
+
+$pruned = 0
+$pruneFailed = ''
+if ($KeepReleases -gt 0) {
+    $listJson = Invoke-GhProbe -Arguments @('release', 'list', '--repo', $Repository, '--limit', '200',
+        '--json', 'tagName,publishedAt')
+    if ($listJson.ExitCode -ne 0) {
+        throw "RELEASE_LIST_FAILED :: $($listJson.Output)"
+    }
+    $all = @($listJson.Output | ConvertFrom-Json |
+        Sort-Object @{ Expression = { Get-ReleaseVersionKey -TagName $_.tagName }; Descending = $true },
+                    @{ Expression = { $_.publishedAt }; Descending = $true })
+    if (@($all | Where-Object { $_.tagName -eq $Tag }).Count -ne 1) {
+        throw "RELEASE_TARGET_MISSING_FROM_LIST: $Tag"
+    }
+    $keepNames = @(@($all | Select-Object -First $KeepReleases | ForEach-Object tagName)) + $Tag
+    foreach ($old in @($all | Where-Object { $_.tagName -notin $keepNames })) {
+        $deleteArgs = @('release', 'delete', $old.tagName, '--repo', $Repository, '--yes')
+        if ($DeleteOldTags) { $deleteArgs += '--cleanup-tag' }
+        $deleted = Invoke-GhProbe -Arguments $deleteArgs
+        if ($deleted.ExitCode -ne 0) {
+            $pruneFailed = "$pruneFailed $($old.tagName)=$($deleted.Output -replace '\s+', ' ')"
+            continue
+        }
+        $pruned++
+    }
+}
+
+Write-Output "RELEASE_ASSETS_OK tag=$Tag installer=$hash files=$($actual -join ',') kept=$KeepReleases pruned=$pruned"
+if ($pruneFailed) {
+    throw "RELEASE_PRUNE_FAILED:$pruneFailed"
+}

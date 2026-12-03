@@ -2,6 +2,35 @@
 
 ## 17.210.0
 
+- **Na GitHubu zůstává jen nejnovější vydání (dávka 175,
+  `tools/Publish-GitHubRelease.ps1`):** publish skript dosud staré release
+  nechal být, takže veřejná stránka nabízela 25 instalátorů a u každého
+  `README.md` a `CHANGELOG.md` z doby jeho vzniku. Nově skript po ověření
+  vlastních assetů smaže vše mimo `-KeepReleases` nejnovějších (výchozí 1) a
+  volitelně i jejich tagy (`-DeleteOldTags`). Pořadí se řadí podle verze z tagu,
+  ne podle času publikování – naslepo vytvořený release bez verze by jinak
+  sesadil skutečně nejnovější sestavení; tag, který verzi nedává, končí na
+  nule a je odstraněn první. Publish cílového tagu se nemaže nikdy a selhání
+  jednotlivého mazání hlásí `RELEASE_PRUNE_FAILED` i s textem od `gh`, aby
+  zbytek seznamu zůstal nedotčen.
+- **Doklad (reálný běh, ne jen čtení kódu):** `gh release delete` v `gh`
+  2.106.0 flag `--delete-tag` nezná – správně je `--cleanup-tag`. Ověřeno
+  dočasným release `prune-selftest`, který GitHub označil za *Latest*: skript
+  hlásí `RELEASE_ASSETS_OK tag=v17.209.0 installer=BC585BDD…F5E3
+  files=Glass_Optimizer_Setup_Compact.exe,CHANGELOG.md,README.md kept=1
+  pruned=1` a po něm zůstává jeden release (`17.209.0` jako Latest) a jeden tag.
+  Vzdálených release i tagů ubylo 24, respektive 33; jejich mapping zůstal
+  lokálně (tagy se dají kdykoli znovu nahrat).
+- **Živý deník po `17.209.0` je čistý:** všech 16 řádků
+  `Corrupt state quarantined` nese `JsonException: fixture`, 4×
+  `Unobserved task exception` nese `InvalidOperationException: synthetic` a
+  `Overview data failed` (36×), `Saved feature preferences unavailable` (64×),
+  `Saved exclusions unavailable` (20×) i `State read failed; original file
+  preserved` (4×) padnou výhradně do minut, ve kterých běží smoke. Pouze
+  `RUNTIME_READY_INVALID_ISOLATED_MARKER_PATH` (6×) má vlastní příčinu:
+  `Test-OptimizerRuntimeReadyIsolation.ps1` záměrně podává cizí cestu markeru
+  (`SpankyhoOptimizer-NotAllowed-…`) a `App.cs` ji správně odmítne. Žádná
+  reálná produkční vada se nenašla, proto žádná změna aplikace.
 - **Záznam předání (3. 12. 2026, 02:20):** `17.209.0` (dávka 174) prošlo plnou
   striktní bránou – `RELEASE_OK total=201,75s`,
   `RELEASE_PERF_HISTORY_OK version=17.209.0 totalMs=201750 records=12`,

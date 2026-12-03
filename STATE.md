@@ -13,6 +13,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
   `dotnet build` hlavní appky 0 chyb / 0 varování a CoreTests **116/116**.
   Procesy appky i hosté uzavřeny na 0.
+- **GitHub (3. 12. 2026, večer):** veřejně zůstává jediný release
+  `v17.209.0` jako Latest s assety, jejichž hash se rovná místním souborům, a
+  jediný tag; 24 starších release a 33 vzdálených tagů odstraněno. Publish
+  skript umí superseded verze mazat sám (`-KeepReleases 1`, `-DeleteOldTags`).
+  Na `main` je anglický changelog 17.206.0–17.209.0 (commit `912e3c7`),
+  lokální tagy starších vydání zůstávají jako možnost obnovy.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -450,6 +456,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.210.0 — rozpracované změny
+- **Dávka 175 (3. 12. 2026, `tools/Publish-GitHubRelease.ps1`, bez změny aplikace):**
+  GitHub nosil 25 release se starými `README.md`/`CHANGELOG.md` assety. Publish
+  skript nyní po ověření assetů maže vše mimo `-KeepReleases` nejnovějších
+  (výchozí 1) a s `-DeleteOldTags` i jejich tagy; pořadí jde podle verze z tagu,
+  ne podle času publikování, jinak dočasný release bez verze sesadí
+  nejnovější sestavení. Cíl se nemaže nikdy, selhání tiskne `RELEASE_PRUNE_FAILED`
+  s textem od `gh`. Poučen: `gh release delete` nezná `--delete-tag`, správně je
+  `--cleanup-tag`. Ověřeno dočasným release `prune-selftest` →
+  `kept=1 pruned=1`, na vzdáleném repozitáři zůstává `v17.209.0` jako Latest a
+  jediný tag; 24 starších release a 33 tagů smazáno, lokální tagy zachovány.
+  Veřejný `main` měl changelog z 17.20.0 – nahrazen anglickým přehledem
+  17.206.0–17.209.0 (commit `912e3c7`).
+- **Živý deník po `17.209.0` prostudován, žádná vada:** všechny `Corrupt state
+  quarantined` nesou `JsonException: fixture`, `Unobserved task exception`
+  `InvalidOperationException: synthetic` a ostatní chybové markery padají do
+  minut se smoke. `RUNTIME_READY_INVALID_ISOLATED_MARKER_PATH` mimo ně je
+  záměrný zápis `Test-OptimizerRuntimeReadyIsolation.ps1` s cizí cestou markeru,
+  který `App.cs:350` správně odmítne.
 - **Dávka 174 (3. 12. 2026, vydáno v `17.209.0`, jen řízený kód):** centrum obnovy
   zobrazovalo jen 30 nejnovějších řádků deníku a četlo jen 80, takže starší
   ověřené odebrání ztratilo tlačítko „Obnovit aplikaci“ bez jakékoliv příčiny ve
