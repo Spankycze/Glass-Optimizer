@@ -44,18 +44,26 @@ function Invoke-GhProbe {
     }
 }
 function New-ReleaseNotesFile {
-    # GitHub cuts a release body at 125 000 characters, so publish only the newest
-    # changelog block; the complete CHANGELOG.md stays available as a release asset.
+    # GitHub cuts a release body at 125 000 characters, so publish only the changelog
+    # block of THIS tag; the complete CHANGELOG.md stays available as a release asset.
+    # The newest block is the handoff record of the NEXT unreleased build, so taking
+    # it made every public page advertise a version that was never published.
     param([string]$ChangelogPath, [string]$Tag)
     $lines = [IO.File]::ReadAllLines($ChangelogPath)
-    $start = -1
-    $stop = $lines.Count
+    $wanted = '## ' + $Tag.TrimStart('v', 'V')
+    $starts = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        if (-not $lines[$i].StartsWith('## ')) { continue }
-        if ($start -lt 0) { $start = $i } else { $stop = $i; break }
+        if ($lines[$i].StartsWith('## ')) { $starts += $i }
     }
-    $body = if ($start -lt 0) { "Glass Optimizer $Tag" }
-    else { ($lines[$start..($stop - 1)] -join [Environment]::NewLine) }
+    $pick = 0
+    for ($i = 0; $i -lt $starts.Count; $i++) {
+        if ($lines[$starts[$i]].TrimEnd() -eq $wanted) { $pick = $i; break }
+    }
+    $body = if ($starts.Count -eq 0) { "Glass Optimizer $Tag" }
+    elseif ($pick + 1 -lt $starts.Count) {
+        ($lines[$starts[$pick]..($starts[$pick + 1] - 1)] -join [Environment]::NewLine)
+    }
+    else { ($lines[$starts[$pick]..($lines.Count - 1)] -join [Environment]::NewLine) }
     if ($body.Length -gt 120000) { $body = $body.Substring(0, 120000) }
     $path = Join-Path ([IO.Path]::GetTempPath()) "spanky-release-notes-$Tag.md"
     [IO.File]::WriteAllText($path, $body, [Text.UTF8Encoding]::new($false))

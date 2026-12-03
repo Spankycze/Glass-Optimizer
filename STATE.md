@@ -15,13 +15,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   jen v nesouvisejících souborech `WorkerHostService.cs` a
   `TaskSchedulerComService.Part02.cs`). Proces aplikace ani hosta po instalaci
   neběží.
-- **GitHub (3. 12. 2026, 03:48 SEČ):** veřejně zůstává jediný release
-  `v17.210.0` jako Latest s assety, jejichž velikost i hash se rovná místním
-  souborům (instalátor `CDE8E71F…BC52`, 46 928 854 B; `CHANGELOG.md` 416 553 B;
-  `README.md` 5 329 B), a jediný tag `v17.210.0`. Publish skript odstranil
-  předchozí `v17.209.0` i s jeho tagem (`kept=1 pruned=1`). Na `main` je
-  anglický souhrn 17.206.0–17.210.0 (commit `1c9009c`), lokální tagy starších
-  vydání zůstávají jako možnost obnovy.
+- **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
+  `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
+  instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
+  bránou i instalací, dále `CHANGELOG.md` 421 311 B a `README.md` 5 329 B;
+  publish oznámil `kept=1 pruned=1` – `v17.210.0` i jeho tag jsou smazány.
+  Zároveň opraven výběr textu release: `New-ReleaseNotesFile` už nebere
+  nejnovější blok changelogu (po zápisu předání to byl blok `17.212.0`), ale
+  blok podle verze z tagu. Na `main` je anglický souhrn 17.206.0–17.210.0
+  (commit `1c9009c`), lokální tagy starších vydání zůstávají jako obnova.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -464,6 +466,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.211.0.0`,
   HKLM `17.211.0`, native DLL beze změny. Následující bod je obsah tohoto
   vydání.
+- **`17.211.0` zveřejněno (3. 12. 2026 05:25):** tag `v17.211.0` na
+  `e4c6491`, `RELEASE_ASSETS_OK … kept=1 pruned=1`, na GitHubu jediný release
+  jako Latest s digestem instalátoru `c1f6799257…4ae66a`. Opraven
+  `New-ReleaseNotesFile`: text release se volí podle verze z tagu, ne jako
+  nejnovější blok changelogu, jinak stránky vydání inzerují verzí příští.
 - **Dávka 177 (3. 12. 2026, 11 souborů, jen řízený kód):** deset ručních výměn
   souborů psalo dočasný soubor bez bariéry `Flush(true)` před přejmenováním,
   tedy táž třída vady jako u dávky 176 mimo dva pomocníky. Nový společný základ

@@ -16,6 +16,23 @@
   `DisplayVersion=17.211.0` a `Spanky.NativeCore.dll` zůstává
   `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
   1 297 920 B – dávka 177 měnila pouze řízený kód.
+- **Zveřejněno (3. 12. 2026, 05:25 SEČ, `tools/Publish-GitHubRelease.ps1`):**
+  na GitHubu je jediný release `v17.211.0` označený jako Latest, tag ukazuje na
+  záznamové commit `e4c6491`. Vrácené `RELEASE_ASSETS_OK` potvrzuje asset
+  `Glass_Optimizer_Setup_Compact.exe` se digest
+  `sha256:c1f6799257e4dee234eede9b856692099c9c9924d916085fc118cabdc04ae66a` –
+  tedy týmž souborem, jenž brána sestavila a instalace nainstalovala – dále
+  `CHANGELOG.md` (421 311 B) a `README.md` (5 329 B); `kept=1 pruned=1`, starý
+  `v17.210.0` i jeho tag jsou pryč.
+- **Oprava poznámek vydavače (3. 12. 2026, `tools/Publish-GitHubRelease.ps1`):**
+  skript bral jako text release vždy **nejnovější** blok changelogu, ale tím je
+  po zápisu předání blok `17.212.0` – doposud zveřejněný `v17.210.0` se tedy
+  veřejně hlásil hlavičkou `## 17.211.0`, tedy verzí, která nikdy zveřejněna
+  nebyla. Nově `New-ReleaseNotesFile` vybírá blok podle verze z tagu a teprve
+  bez shody padá zpět na nejnovější blok. Ověřeno přímo na funkcí extrahované
+  z souboru: `v17.211.0` → hlavička `## 17.211.0` bez stop bloku `17.212.0`,
+  neexistující `v17.999.999` → chování původní; na publikovaném release je
+  první řádek `## 17.211.0`.
 
 ## 17.211.0
 
