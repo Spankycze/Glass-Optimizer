@@ -1,5 +1,35 @@
 # Changelog
 
+## 17.234.0
+
+- **Rollback DNS už nepadá na dvou stejných jménech adaptérů:**
+  `DnsProfileService.RollbackAsync` stavěl read-back slovník
+  `ToDictionary(x => x.Name, OrdinalIgnoreCase)` přes všechna rozhraní.
+  Windows legálně připouští dva adaptéry se stejným FriendlyName (dvě
+  „Ethernet“), a pak uprostřed read-backu — už po zápisech netsh — vyletěl
+  `ArgumentException` a DNS zůstala napůl obnovená bez dalšího zpracování.
+  Nyní se duplicity srážejí `GroupBy` first-wins; pro unikátní jména se
+  chování nemění.
+- **Jeden poškozený záznam nesmí zastavit zbytek obnovy registry:**
+  `RestoreReg` v `WindowsModernizerService.Part03` četl hive přes
+  `Enum.Parse` s přímým indexem a binární hodnoty přes syrové
+  `Convert.FromBase64String`. Poškozený nebo zkrácený backup abortil smyčku
+  ~40 id při obnově UI baseline i síťových nastavení — zbytek položek
+  zůstal neobnovený a jeho chyby skryté. Hive se nyní ověřuje
+  `Enum.TryParse` s typovanou `InvalidDataException` i identifikací id,
+  Formát base64 se balí do stejné typované chyby, a nové
+  `RestoreRegBatch` zkusí všechna id a selhání raportuje najednou.
+- **Storage sonda už nemůže vrátit null z ne-nullable metody:**
+  `NativeSystemProbeService.ReadStorage` vracel po uvolnění zámku znovu
+  přečtené `_storageProbeCache`; souběžná invalidace (PnP/teploty)
+  mezitím pole nulovala a `SystemInsightService` pak narazil na NRE na
+  `native.Count`. Vrací lokální `committed` uchopené uvnitř zámku.
+- **Ověření:** dočasná sonda pod TEMP s fixtures OLD (blob HEAD) proti
+  pracovnímu stromu — závod s invalidačním vláknem dal na starém tvaru
+  45 674 null návratů, na novém nula; duplicate-mirror slovník i abort
+  vs. batch obnova ověřeny behaviorálně, plus 13 statických strážích.
+  `PROBE190_OK` 22/22; Debug build 0 varování 0 chyb.
+
 ## 17.233.0
 
 - **Přehled už nesmí občas vrátit prázdnou nabídku:** `GetAppHealthAsync`

@@ -511,6 +511,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.234.0 — dávka 17.233.0 vydána a nainstalována; další lov chyb čeká
+- Dávka 17.234.0 (lov chyb): tři potvrzené závady. `RollbackAsync` ve
+  `DnsProfileService` stavěl slovník `ToDictionary(x => x.Name)` přes jména
+  adaptérů — Windows toleruje dva adaptéry se stejným FriendlyName
+  (dvě „Ethernet“), takže po zápisu netsh uprostřed read-backu padal
+  `ArgumentException` a DNS zůstala napůl obnovená. Nyní GroupBy
+  first-wins.
+- `RestoreReg` v `WindowsModernizerService.Part03` použil nechráněný
+  `Enum.Parse` přes direct indexer pro hive a syrové
+  `Convert.FromBase64String` pro binární hodnoty: jeden poškozený záznam
+  žurnálu abortila smyčku ~40 id (parciální obnova, zbytek chyb skrytý).
+  Nyní `Enum.TryParse` + typovaný `InvalidDataException` s identifikací id,
+  zabalený Format base64 a nově `RestoreRegBatch`, který zkusí všechna id
+  a chyby raportuje souhrnně (network i UI obnova).
+- `NativeSystemProbeService.ReadStorage` vracel po uvolnění zámku znovu
+  přečtené `_storageProbeCache` — souběžná invalidace mu mohla vrátit
+  `null` z ne-nullable metody (`native.Count` v `SystemInsightService`
+  = NRE ve storage view). Návrat lokální `committed`.
+- Dočasná sonda pod TEMP: behaviorální fixtures OLD (blob HEAD) vs. NEW
+  (závod s invalidačním vláknem — OLD 45 674 null návratů, NEW 0;
+  duplicity jmen adaptérů; abort vs. batch obnova) plus 13 statických
+  strážích na skutečné texty obou verzí. `PROBE190_OK`, 22/22.
+  Debug build 0/0.
 - `GetAppHealthAsync` četl `_appHealthCache` dvakrát bez zámku, zatímco
   `InvalidateWindowsUpdateCaches()` nuluje pole vně zámku → metoda mohla
   vrátit `null` navzdory ne-nullable podpisu (NRE u volajících). Sonda
