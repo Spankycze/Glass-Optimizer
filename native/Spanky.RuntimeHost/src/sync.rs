@@ -108,12 +108,41 @@ pub fn acquire_path_file_lock(
     }
 }
 
-pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<NamedMutexGuard>> {
+/// `CreateMutexW` žádá `MUTEX_ALL_ACCESS`. Objekt, jehož vlastník zakázal
+/// modifikační práva, proto vrátil `ERROR_ACCESS_DENIED` (`0x80070005`), ačkoli
+/// na čekání stačí `SYNCHRONIZE`. Fallback otevírá existující mutex jen s
+/// právem k čekání; chybějící objekt (`ERROR_FILE_NOT_FOUND`) zůstává chyba.
+fn create_or_open_mutex(
+    name: &str,
+    attributes: Option<&SECURITY_ATTRIBUTES>,
+) -> io::Result<HANDLE> {
     let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-    // SAFETY: Název je null-terminated UTF-16; atributy nejsou potřeba.
-    let handle = unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) }
-        .map_err(crate::win32_error::io_error)?;
-    // SAFETY: Handle pochází z CreateMutexW a zůstává platný až do zavření.
+    let attributes = attributes.map(|attributes| attributes as *const SECURITY_ATTRIBUTES);
+    // SAFETY: Název je null-terminated UTF-16; atributy buď nejsou, nebo platí do návratu.
+    match unsafe { CreateMutexW(attributes, false, PCWSTR(wide.as_ptr())) } {
+        Ok(handle) => Ok(handle),
+        // `windows` oznamuje odmítnutí jako `0x80070005`, tedy syrové číslo se
+        // musí nejdřív rozbalit.
+        Err(error)
+            if crate::win32_error::win32_code(error.code().0) as u32 == ERROR_ACCESS_DENIED.0 =>
+        {
+            // SAFETY: Název je platný UTF-16; otevíráme pouze existující mutex.
+            unsafe {
+                OpenMutexW(
+                    SYNCHRONIZATION_ACCESS_RIGHTS(SYNCHRONIZE.0),
+                    false,
+                    PCWSTR(wide.as_ptr()),
+                )
+            }
+            .map_err(crate::win32_error::io_error)
+        }
+        Err(error) => Err(crate::win32_error::io_error(error)),
+    }
+}
+
+pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<NamedMutexGuard>> {
+    let handle = create_or_open_mutex(name, None)?;
+    // SAFETY: Handle pochází z CreateMutexW/OpenMutexW a zůstává platný až do zavření.
     let wait = unsafe { WaitForSingleObject(handle, timeout_ms) };
     match wait {
         WAIT_OBJECT_0 | WAIT_ABANDONED_0 => Ok(Some(NamedMutexGuard {
@@ -140,10 +169,7 @@ pub fn acquire_named_mutex_cancellable(
     timeout_ms: u32,
     cancellation: &CancellationToken,
 ) -> io::Result<Option<NamedMutexGuard>> {
-    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-    // SAFETY: Název je null-terminated UTF-16; atributy nejsou potřeba.
-    let handle = unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) }
-        .map_err(crate::win32_error::io_error)?;
+    let handle = create_or_open_mutex(name, None)?;
     let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
     loop {
         if cancellation.is_cancelled() {
@@ -205,7 +231,6 @@ pub fn acquire_named_mutex_world(
 }
 
 fn create_world_mutex(name: &str) -> io::Result<HANDLE> {
-    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
     let sddl: Vec<u16> = "D:(A;;GA;;;WD)"
         .encode_utf16()
         .chain(std::iter::once(0))
@@ -227,28 +252,10 @@ fn create_world_mutex(name: &str) -> io::Result<HANDLE> {
         lpSecurityDescriptor: descriptor.0 .0,
         bInheritHandle: false.into(),
     };
-    // SAFETY: Název i deskriptor jsou null-terminated/platné až do návratu CreateMutexW.
-    match unsafe { CreateMutexW(Some(&attributes), false, PCWSTR(wide.as_ptr())) } {
-        Ok(handle) => Ok(handle),
-        // `windows` oznamuje odmítnutí jako `0x80070005`, tedy syrové číslo se
-        // musí nejdřív rozbalit. Fallback žádá jen `SYNCHRONIZE`: cizí vlastník,
-        // který upře modifikační práva, nám čekání na mutex stejně dovolí a
-        // `MUTEX_ALL_ACCESS` by selhal i kdyby ochrana běžela.
-        Err(error)
-            if crate::win32_error::win32_code(error.code().0) as u32 == ERROR_ACCESS_DENIED.0 =>
-        {
-            // SAFETY: Název je platný UTF-16; otevíráme pouze existující mutex.
-            unsafe {
-                OpenMutexW(
-                    SYNCHRONIZATION_ACCESS_RIGHTS(SYNCHRONIZE.0),
-                    false,
-                    PCWSTR(wide.as_ptr()),
-                )
-            }
-            .map_err(crate::win32_error::io_error)
-        }
-        Err(error) => Err(crate::win32_error::io_error(error)),
-    }
+    // Fallback na `SYNCHRONIZE` je součást `create_or_open_mutex`: cizí vlastník,
+    // který upře modifikační práva, nám čekání na mutex stejně dovolí a
+    // `MUTEX_ALL_ACCESS` by selhal i kdyby ochrana běžela.
+    create_or_open_mutex(name, Some(&attributes))
 }
 
 struct OwnedSecurityDescriptor(PSECURITY_DESCRIPTOR);

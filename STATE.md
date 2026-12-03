@@ -466,6 +466,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.219.0 — rozpracované změny
+- **Dávka 185 (3. 12. 2026, `native/Spanky.RuntimeHost/src/sync.rs`, rozpracováno):**
+  `acquire_named_mutex` a `acquire_named_mutex_cancellable` žádaly přes
+  `CreateMutexW` i `MUTEX_ALL_ACCESS`, takže na mutexu s DACL bez modifikačních
+  práv selhaly na `0x80070005` (os error 5) místo aby počkaly — čekání vyžaduje
+  jen `SYNCHRONIZE`. Nově sdílejí soukromý `create_or_open_mutex` s fallbackem
+  `OpenMutexW(SYNCHRONIZE)`; dávka 183 takový fallback dala jen
+  `create_world_mutex`. Sonda: před `err raw=Some(5)` pro obě větve, po
+  `guard`/`guard`/`guard`, kontrola bez DACL `guard`, držený mutex i po opravě
+  `elapsed_ms=317 verdict=none`. Bez nového ABI, mění se jen RuntimeHost, DLL
+  `41289313…C8710EFA6` beze změny.
 - **`17.218.0` vydáno a nainstalováno (3. 12. 2026 07:40):** brána
   `RELEASE_OK total=170,89s`, instalátor `B2862EA1…45553CD6` / 46 945 238 B
   ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,

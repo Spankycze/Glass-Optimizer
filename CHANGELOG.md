@@ -2,6 +2,34 @@
 
 ## 17.219.0
 
+- **Dávka 185 — mutex, jehož vlastník upřel modifikační práva (3. 12. 2026):**
+  `acquire_named_mutex` a `acquire_named_mutex_cancellable` v
+  `native/Spanky.RuntimeHost/src/sync.rs` volaly jen `CreateMutexW`, který žádá
+  `MUTEX_ALL_ACCESS`. Na už existujícím objektu s DACL bez modifikačních práv
+  proto obě větve vrátily `0x80070005`, ačkoli čekání stačí `SYNCHRONIZE`.
+  Volající (`hardware_bridge.rs:132`, `fan_profile.rs:166`, `fan_agent.rs:1451`,
+  `watchdog_runtime.rs:60`) skončili na „Přístup byl odepřen. (os error 5)“
+  místo aby na zámku počkali. Dávka 183 přidala fallback pouze do
+  `create_world_mutex`. Nyní obě cesty sdílejí `create_or_open_mutex`: po
+  `ERROR_ACCESS_DENIED` se otevře existující mutex jen s právem k čekání,
+  chybějící objekt zůstává chyba.
+- **Důkaz sondou nad skutečnými funkcemi (tři fáze):** před opravou
+  `D185 hostile plain=err raw=Some(5) kind=PermissionDenied cancellable=err
+  raw=Some(5) world=guard`, po opravě `D185 hostile plain=guard
+  cancellable=guard world=guard`. Kontrola bez DACL zůstala `guard`/`guard`
+  a kontrola se stále chová: oprava nezměnila chování ke drženému mutexu
+  (`elapsed_ms=317 verdict=none`, před opravou `308 verdict=none`). Hostinný DACL: SDDL
+  `D:(D;;0x000F0001;;;WD)(A;;0x00100000;;;WD)` nasazené
+  `SetKernelObjectSecurity`. Sonda zároveň vyvrátila mýtus `bInitialOwner`:
+  na existujícím objektu vlastnictví nedá, vlastník se musí projevit
+  `WaitForSingleObject` (první pokus dal falešné `elapsed_ms=0 verdict=guard`).
+- **Rozsah změny:** `create_or_open_mutex` je soukromá funkce, podpis žádného
+  vydaného exportu se nemění ⇒ žádné nové ABI. Mění se jen zdroj RuntimeHost,
+  tedy se rebuilduje `SpankyhoOptimizer.RuntimeHost.exe`;
+  `Spanky.NativeCore.dll` zůstává. `cargo clippy --lib` hlásí nula varování v
+  `sync.rs`, `rustfmt --check` ukazuje pouze dvě dříve existující místa, která
+  jsem se nedotýkal.
+
 - **Předání `17.218.0` (3. 12. 2026, 07:40 SEČ):** striktní brána skončila
   `RELEASE_OK total=170,89s`, vestavěná verze `17.218.0`, kompilovaný zdroj
   `17.219.0` (`VERSION_BUMP_OK 17.218.0 -> 17.219.0`). Brána ověřila
