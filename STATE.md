@@ -4,14 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 07:05 (brána `RELEASE_OK total=169,54s`) po instalaci:
-  Source `17.216.0`, VerifiedRelease `17.215.0`, Installed `17.215.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.215.0`,
+- Live gate 3. 12. 2026 07:08 (brána `RELEASE_OK total=178,25s`) po instalaci:
+  Source `17.217.0`, VerifiedRelease `17.216.0`, Installed `17.216.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.216.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `825F2F86…D42DB9CC` (46 932 950 B). Dávka 181 měnila jen
-  `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT` (DLL `687C4116…2F8DC2D6` /
-  1 299 456 B) a rebuild hosta 43,69 s; nainstalovaný host
-  `DE7DEF11…62AD4880` souhlasí s bránou. V bráně 24/24 CoreTests, 43/43
+  instalátor `08E4E3BB…C9413F1A` (46 937 046 B). Dávka 182 měnila
+  `Spanky.NativeCore` ⇒ DLL je nově `41289313…C8710EFA6` / 1 299 456 B
+  (nainstalovaná i commitnutá shodná), host `0C1B8EC9…17144A4CB` / 1 954 304 B.
+  V bráně 24/24 CoreTests, 43/43
   QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni CoreTests **116/116** (240 ms).
   Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
   :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
@@ -461,7 +461,22 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.216.0 — rozpracované změny
+### 17.217.0 — rozpracované změny
+- **`17.216.0` vydáno a nainstalováno (3. 12. 2026 07:08):** brána
+  `RELEASE_OK total=178,25s` (end-to-end 248,06 s), instalátor
+  `08E4E3BB…C9413F1A` / 46 937 046 B ověřen proti checkpointu, `--silent-install`
+  přes UAC, read-back EXE `17.216.0.0`, HKLM `17.216.0`, RuntimeHost
+  `17.216.0.0` / `0C1B8EC9…17144A4CB`. Dávka 182 měnila NativeCore ⇒ DLL
+  přepočtena na `41289313…C8710EFA6` / 1 299 456 B a nasazená knihovna se hashí
+  shodně se stromem. V bráně 24/24 a 43/43 plus `RELEASE_FULL_SMOKE_OK`.
+  Varování `smoke-service-bundle current=12,640ms` přešetřeno na témže buildu
+  (6 767 / 5 170 ms, historie 5 680 – 8 391 ms) ⇒ šum měření, ne regrese.
+- **Dávka 182 (3. 12. 2026, `native/Spanky.NativeCore`, součástí `17.216.0`):** Tři kopie
+  rozbalení `0x8007xxxx` sloučeny na jedinou – `archive_tree::win32_code`
+  i `service_error_code` delegují na `event_log::win32_code`. Srovnání se
+  nemění, 175/175 Rust, žádné ABI, jen přepočet hash DLL. Sken hranice ABI:
+  `firewall::set_all` vrací záměrně `0x8007_001F`, `file_meta::read` počítá z
+  `GetLastError()` a C# nesrovnává nativní kód s Win32 číslem.
 - **`17.215.0` vydáno a nainstalováno (3. 12. 2026 07:03):** brána
   `RELEASE_OK total=169,54s`, instalátor `825F2F86…D42DB9CC` / 46 932 950 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.215.0.0`,

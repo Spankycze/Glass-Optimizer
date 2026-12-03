@@ -3917,12 +3917,7 @@ pub unsafe extern "C" fn spanky_get_task_xml_batch_utf16(
 }
 
 fn service_error_code(error: windows::core::Error) -> i32 {
-    let code = error.code().0;
-    if (code as u32) & 0xFFFF_0000 == 0x8007_0000 {
-        code & 0xFFFF
-    } else {
-        code
-    }
+    event_log::win32_code(&error) as i32
 }
 
 /// A process-wide SCM connect handle, reused by the per-service reads.

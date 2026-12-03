@@ -1,6 +1,57 @@
 # Changelog
 
+## 17.217.0
+
+- **Předání `17.216.0` (3. 12. 2026, 07:08 SEČ):** striktní brána skončila
+  `RELEASE_OK total=178,25s`, celkový end-to-end `248,06s` (včetně preflightu a
+  instalátorového UI), vestavěná verze `17.216.0`, kompilovaný zdroj `17.217.0`
+  (`VERSION_BUMP_OK`, `BUILD_CHECKPOINT_OK kind=release`). Brána ověřila
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43` a `RELEASE_FULL_SMOKE_OK`.
+  Protože dávka 182 mění zdroje `Spanky.NativeCore`, přepočítala se knihovna:
+  nainstalovaná i commitnutá `Spanky.NativeCore.dll` je nyní
+  `41289313C1FA949F134F5DE2D4EFA959C50DEDB8825493FB9699247C8710EFA6` /
+  1 299 456 B (předtím `687C4116E8F4C1C6…` / tatáž délka).
+  `SpankyhoOptimizer.RuntimeHost.exe` je `17.216.0.0` /
+  `0C1B8EC9600470CDD95140080FA5AB31FF6CB2B742B6C8B5CCA4DFE17144A4CB` /
+  1 954 304 B.
+- **Varování brány je šum měření, ne regrese:** brána tiskla
+  `RELEASE_PERFORMANCE_REGRESSION smoke-service-bundle current=12,640ms
+  median=6,143ms limit=10,143ms`. Historie
+  `artifacts\.cache\release-time-history.json` má za 11 předchozích runů hodnoty
+  5 680 – 8 391 ms; `smoke-ui-bundle` zůstal obvyklý (25 647 ms) a celkový čas
+  178 246 ms je v pásmu. Tentýž spouštěcí výstup (`--release-service-smoke` z
+  `artifacts\.cache\app-publish`) byl změřen znovu: 6 767 ms a 5 170 ms, tedy
+  uvnitř pásma. Změna dávky 182 je jen aritmetické rozbalení chybového kódu bez
+  nového I/O, takže 6,5 s přidat nemůže. Závěr: vyřízeno jako vyšetřený šum,
+  žádná oprava.
+- Instalace proběhla stávajícím trvalým souhlasem přes SHA ověřený oficiální
+  Compact instalátor `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`,
+  SHA256 `08E4E3BB08E07810EA3AB123C344AE95C343E33E7CD55DE13F1E67AFC9413F1A`
+  (46 937 046 B), ověřeno proti `LAST_RELEASE_CHECKPOINT.json` před spuštěním.
+  Zpětné čtení: `SpankyhoOptimizer.exe` FileVersion `17.216.0.0`, HKLM
+  `DisplayVersion = 17.216.0`, hash nasazené nativní knihovny shodný s buildem
+  brány i se zdrojovým stromem.
+
 ## 17.216.0
+
+- **Dávka 182 — jedina normalizace HRESULT v NativeCore (3. 12. 2026):** crate
+  měl tři kopie téhož rozbalení `0x8007xxxx` na Win32 číslo –
+  `event_log::win32_code` (už `pub(crate)`, používají ji `ntfs_compression`,
+  `powershell_modules` a `lib`), soukromou kopii v `archive_tree` a
+  `service_error_code` v `lib.rs`. `archive_tree` i `service_error_code` nyní
+  delegují na `event_log::win32_code`; srovnání zůstává stejná, protože
+  poměry `(code as u32) & 0xFFFF_0000 == 0x8007_0000` i návrat
+  `code & 0xFFFF` jsou identické a u skutečných COM statusů obě verze vrací
+  původní bits (`as u32 as i32` je ztrátově nevratná jen mimo tento obor).
+  Ověřeno existující sadou 175/175 Rust testů, `cargo fast-check` bez chyb.
+  Žádný export se nemění, tedy žádné ABI ani bumper crate verze; mění se jen
+  hash nativní knihovny. Stejná trojitá lokalita se kontrolovala i na hranici
+  ABI: `firewall::set_all` záměrně vrací `0x8007_001F` a `file_meta::read`
+  počítá kód z `GetLastError()` (syrové číslo, správně), řídící strana
+  `SpankyhoOptimizer` nesrovnává nativní kód s Win32 číslem – mechanickým
+  skenem porovnání `errorCode == <konstanta>` v `src/SpankyhoOptimizer`
+  nenalezeno žádné.
 
 - **Předání `17.215.0` (3. 12. 2026, 07:03 SEČ):** striktní brána skončila
   `RELEASE_OK total=169,54s`, vestavěná verze `17.215.0`, kompilovaný zdroj

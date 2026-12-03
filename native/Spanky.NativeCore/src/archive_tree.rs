@@ -7,6 +7,7 @@ use windows::Win32::Storage::FileSystem::{
 use crate::dir_walk::{
     as_pcwstr, encode, entry_name, is_dot_entry, join, pattern_for, MAX_DEPTH, SEPARATOR,
 };
+use crate::event_log::win32_code;
 
 const MAX_ENTRIES: u32 = 30_000;
 const MAX_TOTAL_BYTES: u64 = 12 * 1024 * 1024 * 1024;
@@ -17,15 +18,6 @@ pub const DIRECTORY_REJECTED: i32 = 2;
 pub const FILE_REJECTED: i32 = 3;
 pub const TOO_MANY_ENTRIES: i32 = 4;
 pub const TOTAL_TOO_LARGE: i32 = 5;
-
-fn win32_code(error: &windows::core::Error) -> u32 {
-    let raw = error.code().0 as u32;
-    if raw & 0xFFFF_0000 == 0x8007_0000 {
-        raw & 0x0000_FFFF
-    } else {
-        raw
-    }
-}
 
 fn attributes(path: &str) -> Option<u32> {
     let value = unsafe { GetFileAttributesW(as_pcwstr(&encode(path))) };
