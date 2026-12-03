@@ -4,8 +4,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 3. 12. 2026 23:58: Dávka 192 nasazena do Source `17.236.0` (lov
-  chyb): 5 závad ve 6 souborech, 14 koerčních míst a 5 enum hlídání.
+- Live 3. 12. 2026 23:46: Dávka 192 vydána jako `17.236.0` a tichě
+  nainstalována; Source `17.237.0`. 5 závad ve 6 souborech, 14 koerčních míst a 5 enum hlídání.
   `Convert.ToInt32` nad syrovou registry hodnotou bez ochrany zabíjel
   omezený security audit (`AiSecurityHardeningService.Read`, nativní i
   managed cesta) ještě před zásahem, celý repair-scan i opravy
@@ -35,6 +35,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `[^1]`, `Thread.Sleep` na UI, culture `ToLower`, dělení `.Count`,
   powercfg hex, zbývající Base64, zip slip limity. Sonda `PROBE191_OK`
   32/32 (reflexe nad Debug Core, timeout reálně), Debug build 0/0.
+- Brána `17.236.0`: `RELEASE_OK total=208,34s`, 24/24 readonly CoreTests +
+  43/43 QualityTests, `NATIVE_CACHE_HIT` (DLL beze změny
+  `C8B3958394B4C0C8…CFEC40E4` / 1 299 456 B), compact instalátor 44,76 MB,
+  SHA256 `4634CB91FFC42F24F7658A7A5957E6036488CA965B16A4256DD93F82615AC356`
+  (46 937 046 B). Tichá instalace ověřena: HKLM `17.236.0`, EXE
+  `17.236.0.0`, exit 0; po bráně CoreTests 116/116 (Release, 368 ms).
 - Brána `17.235.0`: `RELEASE_OK total=195,76s`, 24/24 readonly CoreTests +
   43/43 QualityTests, `NATIVE_CACHE_HIT` (DLL beze změny), compact instalátor
   44,77 MB, SHA256 `E15BAA32D56F8FA346623DC31FFBE16631E3AFB7BCBCD4545CF749C0626961D9`.
@@ -563,7 +569,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.236.0 — dávka 192 v Source (nezveřejněna); dávka 17.235.0 vydána a nainstalována
+### 17.237.0 — dávka 17.236.0 vydána jako 17.236.0 a nainstalována
 - Dávka 192 (lov chyb, dvě rodiny): 5 závad ve 6 souborech.
   `Convert.ToInt32` nad syrovým objektem z registru mimo `try` byl
   nedostupný pro tři produkční cesty — `AiSecurityHardeningService.Read`
