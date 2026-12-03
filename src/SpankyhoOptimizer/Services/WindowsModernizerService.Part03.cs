@@ -457,7 +457,12 @@ public static partial class WindowsModernizerService
     // A missing or malformed hive record used to reach Enum.Parse and bare indexer
     // lookups, so one corrupt journal entry aborted the whole sibling loop with a raw
     // KeyNotFound/FormatException; the decoded payload failure is now typed too.
-    private static void RestoreReg(string id){lock(Gate){var st=LoadBackup();if(!st.Values.TryGetValue(id+".path",out var p)||!st.Values.TryGetValue(id+".name",out var n)||p==null||n==null)return;if(!Enum.TryParse(st.Values.GetValueOrDefault(id+".hive"),true,out RegistryHive h))throw new InvalidDataException("Registry backup "+id+": záznam hive chybí nebo je neplatný; položka nebyla obnovena.");using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);if(st.Values.GetValueOrDefault(id+".exists")!="1"){k.DeleteValue(n,false);return;}RegistryValueKind kind=Enum.TryParse(st.Values.GetValueOrDefault(id+".kind"),out RegistryValueKind parsed)?parsed:RegistryValueKind.String;string raw=st.Values.GetValueOrDefault(id+".value")??"";object value;try{value=kind switch{RegistryValueKind.DWord=>int.TryParse(raw,out var i)?i:0,RegistryValueKind.QWord=>long.TryParse(raw,out var l)?l:0L,RegistryValueKind.Binary=>Convert.FromBase64String(raw),_=>raw};}catch(FormatException ex){throw new InvalidDataException("Registry backup "+id+": uloženou hodnotu nelze dekódovat jako "+kind+".",ex);}k.SetValue(n,value,kind);}}
+    // Enum.TryParse accepts any numeric text as a member of the enum, so a damaged
+    // journal could name an undefined RegistryHive or RegistryValueKind and reach
+    // the framework as ArgumentOutOfRangeException/ArgumentException instead of the
+    // typed journal error. A numeric payload that no longer parses is likewise not
+    // a value we may write: the old silent zero replaced the original data.
+    private static void RestoreReg(string id){lock(Gate){var st=LoadBackup();if(!st.Values.TryGetValue(id+".path",out var p)||!st.Values.TryGetValue(id+".name",out var n)||p==null||n==null)return;if(!Enum.TryParse(st.Values.GetValueOrDefault(id+".hive"),true,out RegistryHive h)||!Enum.IsDefined(h))throw new InvalidDataException("Registry backup "+id+": záznam hive chybí nebo je neplatný; položka nebyla obnovena.");using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);if(st.Values.GetValueOrDefault(id+".exists")!="1"){k.DeleteValue(n,false);return;}string kindText=st.Values.GetValueOrDefault(id+".kind");RegistryValueKind kind=string.IsNullOrEmpty(kindText)?RegistryValueKind.String:!Enum.TryParse(kindText,out RegistryValueKind parsed)||!Enum.IsDefined(parsed)||parsed is RegistryValueKind.Unknown or RegistryValueKind.None?throw new InvalidDataException("Registry backup "+id+": záznam typu hodnoty je neplatný; položka nebyla obnovena."):parsed;string raw=st.Values.GetValueOrDefault(id+".value")??"";object value;try{value=kind switch{RegistryValueKind.DWord=>int.TryParse(raw,out var i)?i:throw new FormatException("REG_DWORD payload is not a decimal number"),RegistryValueKind.QWord=>long.TryParse(raw,out var l)?l:throw new FormatException("REG_QWORD payload is not a decimal number"),RegistryValueKind.Binary=>Convert.FromBase64String(raw),_=>raw};}catch(FormatException ex){throw new InvalidDataException("Registry backup "+id+": uloženou hodnotu nelze dekódovat jako "+kind+".",ex);}k.SetValue(n,value,kind);}}
     // One bad journal entry must not hide the remaining restores: every id is
     // attempted and the failures are reported together afterwards.
     private static void RestoreRegBatch(IEnumerable<string> ids)
@@ -474,7 +479,7 @@ public static partial class WindowsModernizerService
     {
         var st=LoadBackup();
         if(!st.Values.TryGetValue(id+".path",out var p)||!st.Values.TryGetValue(id+".name",out var n)||p==null||n==null) return true;
-        if(!Enum.TryParse(st.Values.GetValueOrDefault(id+".hive"),out RegistryHive h)) return false;
+        if(!Enum.TryParse(st.Values.GetValueOrDefault(id+".hive"),out RegistryHive h)||!Enum.IsDefined(h)) return false;
         using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);
         using var k=b.OpenSubKey(p);
         bool exists=k?.GetValueNames().Contains(n,StringComparer.OrdinalIgnoreCase)==true;

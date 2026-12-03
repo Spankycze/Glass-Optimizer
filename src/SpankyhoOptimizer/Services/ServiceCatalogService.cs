@@ -203,9 +203,14 @@ public sealed class ServiceCatalogService
             token.ThrowIfCancellationRequested();
             using RegistryKey? key = root.OpenSubKey(name);
             if (key == null) continue;
-            int type = Convert.ToInt32(key.GetValue("Type", 0));
-            if ((type & 0x10) == 0 && (type & 0x20) == 0) continue;
-            int startType = Convert.ToInt32(key.GetValue("Start", 3));
+            // Service subkeys are writable by installers, so Type/Start can be
+            // REG_BINARY or REG_MULTI_SZ. A conversion exception here escaped the
+            // whole fallback catalog and left the Services page empty; an entry
+            // whose Type cannot be read is not classifiable and drops alone, and
+            // an unreadable Start keeps the Windows default (3 = manual).
+            int? type = RustNativeCore.TryCoerceDword(key.GetValue("Type", 0));
+            if (type is null || (type.Value & 0x10) == 0 && (type.Value & 0x20) == 0) continue;
+            int startType = RustNativeCore.TryCoerceDword(key.GetValue("Start", 3)) ?? 3;
             string displayName = key.GetValue("DisplayName")?.ToString() ?? name;
             string imagePath = key.GetValue("ImagePath")?.ToString() ?? string.Empty;
             list.Add(new ServiceInfo(name, displayName, startType, imagePath));

@@ -21,6 +21,14 @@ public sealed class AiSecurityHardeningService
     private sealed record Ownership(string Id, bool OriginalExists, int OriginalValue, int AppliedValue,
         bool Managed, bool Suppressed, int ManualOverrides);
 
+    // A security value that exists but is not stored as a number (REG_BINARY
+    // written by an installer, REG_MULTI_SZ patch) is never evidence of
+    // compliance. This sentinel differs from every Target.Value above, so the
+    // guard re-hardens it, and from any tracked AppliedValue, so an existing
+    // ownership record keeps its manual-override protection instead of being
+    // restored blind. No real DWORD policy value is int.MinValue.
+    private const int NonNumericValue = int.MinValue;
+
     private static readonly Target[] Targets =
     {
         new("sec.uac", RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", 1),
@@ -175,12 +183,14 @@ public sealed class AiSecurityHardeningService
         RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
             target.Hive, RegistryView.Registry64, target.Path, target.Name);
         if (reading is { } answer)
-            return answer.Present ? (true, Convert.ToInt32(answer.Value)) : (false, 0);
+            return answer.Present
+                ? (true, RustNativeCore.TryCoerceDword(answer.Value) ?? NonNumericValue)
+                : (false, 0);
         using RegistryKey root = RegistryKey.OpenBaseKey(target.Hive, RegistryView.Registry64);
         using RegistryKey? key = root.OpenSubKey(target.Path);
         if (key == null || !key.GetValueNames().Contains(target.Name, StringComparer.OrdinalIgnoreCase))
             return (false, 0);
-        return (true, Convert.ToInt32(key.GetValue(target.Name, 0)));
+        return (true, RustNativeCore.TryCoerceDword(key.GetValue(target.Name, 0)) ?? NonNumericValue);
     }
 
     private static void Write(Target target, int value)

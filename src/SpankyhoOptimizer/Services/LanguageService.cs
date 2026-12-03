@@ -34,7 +34,11 @@ public static class LanguageService
     private static UiLanguage Load()
     {
         string? value = UiStateService.Load().Language;
-        return Enum.TryParse(value, ignoreCase: true, out UiLanguage language)
+        // Enum.TryParse accepts any numeric text as an enum member, so a state
+        // file edited or damaged outside the app could pin Current to a value
+        // that is neither Czech nor English; only a named member is a stored
+        // preference and anything else falls back to system detection.
+        return Enum.TryParse(value, ignoreCase: true, out UiLanguage language) && Enum.IsDefined(language)
             ? language
             : DetectSystemLanguage();
     }

@@ -384,29 +384,34 @@ public static class SystemRepairDiagnosticsService
         if (string.Equals(registry.BootOptimizeEnable?.ToString(), "N", StringComparison.OrdinalIgnoreCase))
             issues.Add("BootOptimizeFunction disabled");
 
-        if (Convert.ToInt32(registry.GameDvrFseBehaviorMode ?? -1) == 2)
+        // Every read below coerces instead of converting: a patched tweak can be
+        // REG_BINARY or REG_MULTI_SZ, and an unhandled conversion here would
+        // cancel the whole scan after the issues already found. The fallback is
+        // the value Windows itself uses when the entry is absent, so an
+        // unreadable type is judged exactly like a missing one.
+        if ((RustNativeCore.TryCoerceDword(registry.GameDvrFseBehaviorMode) ?? -1) == 2)
             issues.Add("Fullscreen Optimization compatibility override");
 
-        if (Convert.ToInt32(registry.OverlayTestMode ?? 0) == 5 ||
-            Convert.ToInt32(registry.EnableOverlay ?? 1) == 0)
+        if ((RustNativeCore.TryCoerceDword(registry.OverlayTestMode) ?? 0) == 5 ||
+            (RustNativeCore.TryCoerceDword(registry.EnableOverlay) ?? 1) == 0)
             issues.Add("MPO disabled override");
 
         if (registry.TdrDelay != null)
             issues.Add("TdrDelay legacy GPU timeout override");
 
-        if (Convert.ToInt32(registry.ThumbnailAutorun ?? 3) != 0)
+        if ((RustNativeCore.TryCoerceDword(registry.ThumbnailAutorun) ?? 3) != 0)
             issues.Add("Thumbnail cache auto-clean enabled");
-        if (Convert.ToInt32(registry.ThumbnailWowAutorun ?? 3) != 0)
+        if ((RustNativeCore.TryCoerceDword(registry.ThumbnailWowAutorun) ?? 3) != 0)
             issues.Add("Thumbnail cache auto-clean enabled");
 
         if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
             mmcssStart == (uint)ServiceStartMode.Disabled)
             issues.Add("MMCSS service disabled");
 
-        if (Convert.ToInt32(registry.DisablePagingExecutive ?? 0) != 0)
+        if ((RustNativeCore.TryCoerceDword(registry.DisablePagingExecutive) ?? 0) != 0)
             issues.Add("DisablePagingExecutive legacy tweak");
 
-        int responsiveness = Convert.ToInt32(registry.SystemResponsiveness ?? 20);
+        int responsiveness = RustNativeCore.TryCoerceDword(registry.SystemResponsiveness) ?? 20;
         if (responsiveness != 20)
             issues.Add("SystemResponsiveness legacy override=" + responsiveness);
 
@@ -450,13 +455,13 @@ public static class SystemRepairDiagnosticsService
                 issues.Add(serviceName + " service disabled");
         }
 
-        if (Convert.ToInt32(registry.ShippedWithReserves ?? 1) == 0)
+        if ((RustNativeCore.TryCoerceDword(registry.ShippedWithReserves) ?? 1) == 0)
             issues.Add("Reserved Storage disabled");
 
         string? raw = registry.PauseUpdatesExpiryTime?.ToString();
         if (DateTime.TryParse(raw, out DateTime expiry) && expiry.ToUniversalTime() > DateTime.UtcNow.AddYears(9))
             issues.Add("Windows Update paused for years");
-        if (Convert.ToInt32(registry.NoAutoUpdate ?? 0) == 1)
+        if ((RustNativeCore.TryCoerceDword(registry.NoAutoUpdate) ?? 0) == 1)
             issues.Add("Windows Update NoAutoUpdate legacy policy");
 
         try
@@ -805,7 +810,7 @@ public static class SystemRepairDiagnosticsService
         }
         using (var au = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", writable: true))
         {
-            if (Convert.ToInt32(au?.GetValue("NoAutoUpdate") ?? 0) == 1)
+            if ((RustNativeCore.TryCoerceDword(au?.GetValue("NoAutoUpdate")) ?? 0) == 1)
                 au?.DeleteValue("NoAutoUpdate", false);
         }
 

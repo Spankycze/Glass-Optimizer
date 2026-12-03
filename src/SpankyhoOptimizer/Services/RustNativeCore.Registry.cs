@@ -20,6 +20,49 @@ public static partial class RustNativeCore
     internal readonly record struct RegistryValuesSnapshot(
         bool KeyPresent, IReadOnlyList<RegistryValueReading> Values);
 
+    /// <summary>
+    /// Reads the DWORD meaning out of a registry value object, whether it came
+    /// from the native decoder or from <see cref="RegistryKey.GetValue"/>.
+    /// Returns null when the stored type cannot carry a DWORD (REG_BINARY,
+    /// REG_MULTI_SZ, out-of-range REG_QWORD, non-numeric REG_SZ), which lets the
+    /// caller apply its own documented fallback instead of throwing and losing
+    /// every remaining item in the batch. The native reader widens REG_WORD to
+    /// <see cref="short"/> and REG_QWORD to <see cref="long"/>; REG_DWORD is
+    /// signed <see cref="int"/>, so the unsigned wraps here exactly as the
+    /// decoder's unchecked conversion does.
+    /// </summary>
+    internal static int? TryCoerceDword(object? raw)
+    {
+        switch (raw)
+        {
+            case null:
+                return null;
+            case int signed:
+                return signed;
+            case uint unsigned:
+                return unchecked((int)unsigned);
+            case long wide:
+                return wide is >= int.MinValue and <= int.MaxValue ? (int)wide : null;
+            case ulong wideUnsigned:
+                return wideUnsigned <= int.MaxValue ? (int)wideUnsigned : null;
+            case short word:
+                return word;
+            case ushort wordUnsigned:
+                return wordUnsigned;
+            case byte single:
+                return single;
+            case string text:
+                string trimmed = text.Trim();
+                if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+                    return parsed;
+                if (uint.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint parsedUnsigned))
+                    return unchecked((int)parsedUnsigned);
+                return null;
+            default:
+                return null;
+        }
+    }
+
     /// Reads selected values through one native key open, preserving request
     /// order. A missing key yields confirmed absent values; a null answer means
     /// no verdict and leaves the caller's managed reader in charge.
