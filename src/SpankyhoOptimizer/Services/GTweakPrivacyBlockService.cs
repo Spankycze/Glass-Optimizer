@@ -52,9 +52,24 @@ internal static class GTweakPrivacyBlockService
 
         var info = new FileInfo(HostsPath);
         if (info.Exists && info.IsReadOnly) info.IsReadOnly = false;
-        string temp = HostsPath + ".spanky.tmp";
-        await File.WriteAllTextAsync(temp, result, new UTF8Encoding(false), token).ConfigureAwait(false);
-        File.Move(temp, HostsPath, true);
+        // A fixed sibling name lets another principal pre-create a link or a
+        // stale copy there; this elevated writer would follow it and rename the
+        // result over the hosts file. Unpredictable CREATE_NEW staging plus the
+        // durability barrier keeps the only copy of the hosts file intact.
+        string temp = HostsPath + ".spanky-" + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await AtomicFileService.WriteDurableTempAsync(temp, result, token).ConfigureAwait(false);
+            File.Move(temp, HostsPath, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+            // Earlier builds staged under one fixed name, so a crashed writer
+            // left it behind in the system directory; clear only our own name.
+            try { File.Delete(HostsPath + ".spanky.tmp"); } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static string RemoveMarkedBlock(string text)

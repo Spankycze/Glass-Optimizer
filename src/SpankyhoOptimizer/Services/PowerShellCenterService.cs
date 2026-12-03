@@ -499,7 +499,10 @@ if($c){
         string temporary = path + ".spanky-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllLines(temporary, compact, new UTF8Encoding(false));
+            // WriteAllLines equivalent: Environment.NewLine between entries,
+            // UTF-8 without BOM, but durable before the rename below.
+            AtomicFileService.WriteDurableTemp(temporary,
+                string.Join(Environment.NewLine, compact));
             current.Refresh();
             if (current.Length != length || current.LastWriteTimeUtc != timestamp) return 0;
             File.Move(temporary, path, overwrite: true);

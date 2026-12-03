@@ -154,7 +154,8 @@ public static partial class WindowsDefaultGuardService
         string candidate = path + "." + Guid.NewGuid().ToString("N") + ".new";
         try
         {
-            File.WriteAllText(candidate, JsonSerializer.Serialize(after.OrderBy(x => x).ToArray()));
+            AtomicFileService.WriteDurableTemp(candidate,
+                JsonSerializer.Serialize(after.OrderBy(x => x).ToArray()));
             File.Move(candidate, path, overwrite: true);
             if (!ReadApprovalsForWrite(path).SetEquals(after))
                 throw new IOException("Společné schválení registrů se nepodařilo uložit.");
@@ -178,7 +179,8 @@ public static partial class WindowsDefaultGuardService
         string candidate = path + "." + Guid.NewGuid().ToString("N") + ".new";
         try
         {
-            File.WriteAllText(candidate, JsonSerializer.Serialize(after.OrderBy(x => x).ToArray()));
+            AtomicFileService.WriteDurableTemp(candidate,
+                JsonSerializer.Serialize(after.OrderBy(x => x).ToArray()));
             File.Move(candidate, path, overwrite: true);
             if (!ReadApprovalsForWrite(path).SetEquals(after))
                 throw new IOException("Schválení automatických oprav se nepodařilo bezpečně uložit.");

@@ -457,6 +457,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.211.0 — rozpracované změny
+- **Dávka 177 (3. 12. 2026, 11 souborů, jen řízený kód):** deset ručních výměn
+  souborů psalo dočasný soubor bez bariéry `Flush(true)` před přejmenováním,
+  tedy táž třída vady jako u dávky 176 mimo dva pomocníky. Nový společný základ
+  `AtomicFileService.WriteDurableTemp`/`WriteDurableTempAsync` (text i bajty,
+  `FileMode.CreateNew`) zaveden v nastavení běhové doby AI, deníku vlastnictví AI
+  (obě větve), snímku pro vrácení DNS, obou cestách schválení strážce, migraci
+  profilu funkcí, nastavení animací, kompaktaci historie PSReadLine, ochranném
+  skriptu power plánu a souboru hosts. Druhý nález: pevné stavební názvy –
+  živě doloženo soubory `drivers\etc\hosts.spanky.tmp` (828 B, 27. 10.) a
+  `ProgramData\...\ai-smart-model.json.tmp` (213 B, 3. 10.). Snímky telemetrie,
+  politika WinUtil a stažené binárky zůstaly záměrně bez změny (regenerovatelné,
+  nebo tiková cesta). Důkazy: build 0 chyb, 116/116, 43/43, `--atomic-file-smoke`
+  nově `durableStaging=true stagingCreateNewGuard=true`,
+  `--windows-default-guard-smoke` `consentWrites=8/8 liveRegistryWrites=0`,
+  `--feature-profile-migration-smoke` `noStagingLeaks=true realUserFilesTouched=0`,
+  `--powershell-profile-transaction-smoke` `rollback=true commit=true`.
+  Trvanlivost je prokázána kódem a zpětným čtením, ne odpojením napájení.
 - **`17.210.0` vydáno a nainstalováno (3. 12. 2026 02:43):** brána
   `RELEASE_OK total=214,33s`, instalátor `CDE8E71F…BC52` / 46 928 854 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.210.0.0`,

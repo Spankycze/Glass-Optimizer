@@ -90,6 +90,38 @@ public static class AtomicFileService
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch { } }
     }
 
+    private static readonly UTF8Encoding NoBomUtf8 = new(false);
+
+    // Callers that keep their own swap rule (create-new vs overwrite, or a
+    // read-back/validation between the write and the swap) still need the same
+    // pre-swap barrier as the atomic writers: without Flush(true) a power loss
+    // can rename a zero-length file over the only copy of the data.
+    internal static void WriteDurableTemp(string temp, byte[] bytes)
+    {
+        using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        stream.Write(bytes, 0, bytes.Length);
+        stream.Flush(flushToDisk: true);
+    }
+
+    internal static void WriteDurableTemp(string temp, string content)
+        => WriteDurableTemp(temp, NoBomUtf8.GetBytes(content));
+
+    internal static async Task WriteDurableTempAsync(string temp, byte[] bytes, CancellationToken token = default)
+    {
+        await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
+                       FileShare.None, 65536, FileOptions.Asynchronous))
+        {
+            await stream.WriteAsync(bytes, token).ConfigureAwait(false);
+            await stream.FlushAsync(token).ConfigureAwait(false);
+#pragma warning disable CA1849 // Intentional durability barrier before the caller's rename.
+            stream.Flush(true);
+#pragma warning restore CA1849
+        }
+    }
+
+    internal static Task WriteDurableTempAsync(string temp, string content, CancellationToken token = default)
+        => WriteDurableTempAsync(temp, NoBomUtf8.GetBytes(content), token);
+
     internal static async Task<string> RunAtomicReplacementSmokeAsync()
     {
         string directory = Path.Combine(Path.GetTempPath(),
@@ -134,6 +166,21 @@ public static class AtomicFileService
                 throw new InvalidOperationException(
                     "Atomic byte replacement lost its payload or left a sidecar behind.");
 
+            // Callers that keep their own swap rule stage through the durable
+            // writers: CREATE_NEW must refuse a pre-existing path and the bytes
+            // that survive must be exactly what the rename will publish.
+            string stagedText = Path.Combine(directory, "staged-text");
+            WriteDurableTemp(stagedText, "STAGED");
+            bool createNewRefused;
+            try { WriteDurableTemp(stagedText, "SECOND"); createNewRefused = false; }
+            catch (IOException) { createNewRefused = true; }
+            string stagedAsync = Path.Combine(directory, "staged-async");
+            await WriteDurableTempAsync(stagedAsync, "{\"stage\":1}").ConfigureAwait(false);
+            if (!createNewRefused || File.ReadAllText(stagedText) != "STAGED" ||
+                File.ReadAllText(stagedAsync) != "{\"stage\":1}")
+                throw new InvalidOperationException(
+                    "Durable staging reused an existing sidecar or altered its payload.");
+
             // Several independent callers (GUI + RuntimeHost) may publish the
             // same status file. Each must own its temp file without ever
             // renaming, deleting or overwriting another caller's sidecar.
@@ -152,7 +199,8 @@ public static class AtomicFileService
                 Directory.GetFiles(directory, "health-fixture.json.tmp.*").Length != 0)
                 throw new InvalidOperationException("Atomic concurrent writes lost a complete result or damaged a sidecar.");
             return "ATOMIC_REPLACEMENT_SMOKE_OK sync=true async=true legacyBackupPreserved=true " +
-                "concurrentWriters=8 staleTempReclaimed=true liveTempPreserved=true bytesAtomic=true";
+                "concurrentWriters=8 staleTempReclaimed=true liveTempPreserved=true bytesAtomic=true " +
+                "durableStaging=true stagingCreateNewGuard=true";
         }
         finally
         {

@@ -668,7 +668,7 @@ public static class UserFeatureProfileService
             "." + Path.GetFileName(destination) + ".migration-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllText(staged, contents);
+            AtomicFileService.WriteDurableTemp(staged, contents);
             // Never overwrite a profile created by another process.
             File.Move(staged, destination, overwrite: false);
             UserFeatureProfile persisted =

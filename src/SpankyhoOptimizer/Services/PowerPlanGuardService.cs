@@ -307,14 +307,8 @@ exit /b 1
         string temp = BuildGuardScriptStagePath(directory, Path.GetRandomFileName());
         try
         {
-            byte[] contents = Encoding.UTF8.GetBytes(desired);
-            await using (var staged = new FileStream(
-                temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                4096, FileOptions.Asynchronous))
-            {
-                await staged.WriteAsync(contents, token).ConfigureAwait(false);
-                await staged.FlushAsync(token).ConfigureAwait(false);
-            }
+            await AtomicFileService.WriteDurableTempAsync(
+                temp, Encoding.UTF8.GetBytes(desired), token).ConfigureAwait(false);
 
             token.ThrowIfCancellationRequested();
             EnsureSafeGuardScriptDestination(directory);

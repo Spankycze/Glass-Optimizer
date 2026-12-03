@@ -44,7 +44,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             Directory.CreateDirectory(Path.GetDirectoryName(JournalPath)!);
             byte[] journalBytes = SerializeBoundedJournalBytes(
                 new Journal(_owned, _feedback, _references));
-            await File.WriteAllBytesAsync(temp, journalBytes, token)
+            await AtomicFileService.WriteDurableTempAsync(temp, journalBytes, token)
                 .ConfigureAwait(false);
             // Cross-Host lease is authoritative for compliant RuntimeHosts.
             // Detect even noncompliant external changes before replacement;

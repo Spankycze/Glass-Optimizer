@@ -230,29 +230,42 @@ public sealed partial class AiSystemResourceManagerService
             // An unchanged periodic tick does not need any filesystem
             // metadata probe; create directories only for real writes.
             Directory.CreateDirectory(StateDirectory);
-            string temp = ItemStatePath + ".tmp";
-            if (writeAhead)
+            // Unique sidecar: a fixed name in the writable state directory could
+            // be pre-created by another principal or left stale by a crash, and
+            // both would then decide where the ownership journal comes from.
+            string temp = ItemStatePath + ".tmp." + Guid.NewGuid().ToString("N");
+            try
             {
-                // Flush the intent to disk before issuing Stop/Disable.
-                // Atomic same-volume rename makes a torn temp irrelevant.
-                // Persist EXACTLY the JSON already compared against the
-                // durable checkpoint; no second serializer pass or risk of
-                // a mismatched UTF-8 payload under mutable journal rows.
-                byte[] bytes = AiWriteAheadSerializationPolicy.EncodeJournalJson(json);
-                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write,
-                           FileShare.None, 4096, FileOptions.WriteThrough))
+                if (writeAhead)
                 {
-                    stream.Write(bytes);
-                    stream.Flush(flushToDisk: true);
+                    // Flush the intent to disk before issuing Stop/Disable.
+                    // Atomic same-volume rename makes a torn temp irrelevant.
+                    // Persist EXACTLY the JSON already compared against the
+                    // durable checkpoint; no second serializer pass or risk of
+                    // a mismatched UTF-8 payload under mutable journal rows.
+                    byte[] bytes = AiWriteAheadSerializationPolicy.EncodeJournalJson(json);
+                    using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write,
+                               FileShare.None, 4096, FileOptions.WriteThrough))
+                    {
+                        stream.Write(bytes);
+                        stream.Flush(flushToDisk: true);
+                    }
                 }
+                else
+                    AtomicFileService.WriteDurableTemp(temp, json);
+                // First-install must CREATE, never overwrite a journal another
+                // agent wrote after our initial absence check. A collision
+                // fails closed instead of destroying its ownership evidence.
+                AiJournalSnapshotReadPolicy.CommitSnapshot(
+                    temp, ItemStatePath, _journalInitiallyAbsent);
             }
-            else
-                File.WriteAllText(temp, json);
-            // First-install must CREATE, never overwrite a journal another
-            // agent wrote after our initial absence check. A collision
-            // fails closed instead of destroying its ownership evidence.
-            AiJournalSnapshotReadPolicy.CommitSnapshot(
-                temp, ItemStatePath, _journalInitiallyAbsent);
+            finally
+            {
+                // A unique sidecar cannot self-heal by being reused, so a failed
+                // swap must not pile it up. The former fixed name is ours to reclaim.
+                try { File.Delete(temp); } catch { }
+                try { File.Delete(ItemStatePath + ".tmp"); } catch { }
+            }
             _journalInitiallyAbsent = false;
             _lastPersistJson = json;
             _lastDurableJournalValues = _items.Values.ToArray();

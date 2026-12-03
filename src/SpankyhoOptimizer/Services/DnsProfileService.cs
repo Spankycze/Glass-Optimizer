@@ -497,7 +497,7 @@ internal static class DnsProfileService
         string pending = path + "." + Guid.NewGuid().ToString("N") + ".new";
         try
         {
-            await File.WriteAllTextAsync(pending, json, token)
+            await AtomicFileService.WriteDurableTempAsync(pending, json, token)
                 .ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             File.Move(pending, path, overwrite: true);

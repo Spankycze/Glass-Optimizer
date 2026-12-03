@@ -2,6 +2,55 @@
 
 ## 17.211.0
 
+- **Dávka 177 (3. 12. 2026, řízený kód, bez změny nativní knihovny):**
+  inventura ručních výměn souborů ukázala, že deseti místům chyběla bariéra
+  `Flush(true)` mezi zápisem dočasného souboru a jeho přejmenováním přes
+  původní soubor – tedy táž třída vady, kterou dávka 176 našla u textových
+  pomocníků. Bez bariéry může výpadek napájení přejmenovat prázdnou nebo
+  nedokončenou kopii souboru, který je jedinou kopií uživatelského nastavení
+  či dokladu pro vrácení změny. Nový společný základ je
+  `AtomicFileService.WriteDurableTemp` a `WriteDurableTempAsync` (text i bajty,
+  UTF-8 bez BOM, `FileMode.CreateNew`); zachováno zůstalo pravidlo každého
+  volatele, protože u řady cest mezi zápisem a výměnou běží čtecí kontrola nebo
+  podmíněné přepsání. Opravená místa: nastavení běhové doby AI, deník
+  vlastnictví změn AI (obě větve), snímek pro vrácení profilu DNS, soubor
+  schválení strážce výchozích nastavení (obě dvě cesty), migrace profilu
+  funkcí, nastavení animací rozhraní, kompaktace historie PSReadLine,
+  ochranný skript power plánu a soubor hosts.
+- **Druhý nález téhož auditu – předvídatelné stavební cesty:** zápis do
+  `hosts` používal stále tentýž název `hosts.spanky.tmp` ve systémovém
+  adresáři a deník vlastnictví AI `ItemStatePath + ".tmp"`. Živý důkaz
+  neověřitelného úklidu: v `C:\Windows\System32\drivers\etc` leží
+  `hosts.spanky.tmp` (828 B z 27. 10. 2026) a v `C:\ProgramData\SpankyhoOptimizer`
+  `ai-smart-model.json.tmp` (213 B z 3. 10. 2026) – pozůstatky starších staveb,
+  které žádný výměnný mechanismus neuvolňuje. Obě cesty nyní píší do
+  nepředvídatelného sourozeneckého souboru a po výměně smažou svou dřívější
+  pevnou příponu; název `ai-smart-model.json.tmp` zůstává na disku, protože ho
+  už žádná současná zapisovací cesta nevytváří.
+- **Záměrně bez změny (s důvodem):** snímky hardwarové telemetrie
+  (`hardware-snapshot.json.tmp`, pevný název) se přepisují každý tik a
+  `Flush(true)` by platilo za každý z nich; jde o regenerovatelnou čtecí cache
+  živých čítačů, ne o doklad pro vrácení změny. Dále bez zásahu: deklarativní
+  politika WinUtil a stažené binární podsoubory (Zoicware, aktualizace aplikace)
+  – obojí je znovu stažitelné; rotace deníků v `LogService` – append-only data.
+- **Důkazy:** `dotnet build -c Release` 0 chyb (8 varování jen v nesouvisejících
+  souborech `WorkerHostService.cs` a `TaskSchedulerComService.Part02.cs`,
+  tj. stávající základna), CoreTests **116/116**, QualityTests **43/43**.
+  Cílené sondy na instalovaném i novém kódu: `--atomic-file-smoke` s novými
+  značkami `durableStaging=true stagingCreateNewGuard=true`,
+  `--windows-default-guard-smoke` s `consentWrites=8/8` a
+  `liveRegistryWrites=0`, `--feature-profile-migration-smoke` s
+  `noStagingLeaks=true realUserFilesTouched=0` a
+  `--powershell-profile-transaction-smoke` s `rollback=true commit=true
+  configRollback=true`, všechny exit 0 a bez zásahu do živého systému.
+- **Přiznané meze:** samotnou trvanlivost nelze ověřit bez fyzického odpojení
+  napájení, proto je prokázána přítomností bariéry v kódu a zpětným čtením
+  každé dotčené cesty; žádné tvrzení o úspoře času ani paměti – bariéra
+  naopak zápis o milisekundy prodlužuje, což u těchto cest (nejsou v tikové
+  smyčce) změření nepožadujeme. Úklid `hosts.spanky.tmp` proběhne při
+  příštím skutečném přepínání bloku, neživé testování souboru hosts je
+  zakázáno.
+
 - **Předání `17.210.0` (3. 12. 2026, 02:43 SEČ):** striktní brána skončila
   `RELEASE_OK` s `totalMs=214,328` a `outcome=OK`, vestavěná verze `17.210.0`,
   kompilovaný zdroj `17.211.0`. Kompaktní instalátor má SHA256

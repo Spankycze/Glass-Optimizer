@@ -410,7 +410,7 @@ public sealed partial class AiSystemResourceManagerService
         string temp = ConfigPath + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllBytes(temp,
+            AtomicFileService.WriteDurableTemp(temp,
                 JsonSerializer.SerializeToUtf8Bytes(config, IndentedJsonOptions));
             File.Move(temp, ConfigPath, true);
         }

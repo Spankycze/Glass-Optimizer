@@ -61,7 +61,7 @@ public static class UiMotionSettingsService
         try
         {
             string expected = enabled ? "1" : "0";
-            File.WriteAllText(temp, expected);
+            AtomicFileService.WriteDurableTemp(temp, expected);
             File.Move(temp, targetPath, overwrite: true);
             string actual = File.ReadAllText(targetPath).Trim();
             if (!string.Equals(actual, expected, StringComparison.Ordinal))
