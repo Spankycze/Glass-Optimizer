@@ -4,6 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 3. 12. 2026 23:05: Source `17.235.0` připraven na bránu (dávka 191,
+  4 místa / 3 soubory). `RegistryBackupStore` nyní hájí poškozený backup
+  typovaně: base64/JSON/číselný decode i hive řádek vrátil syrovou
+  `FormatException`/`ArgumentException` bez identity položky, dnes
+  `InvalidDataException` s `Key`. `GpuDriverService.DownloadCoreAsync`
+  odmítá malformed URL ještě před `CreateDirectory` (dřív
+  `UriFormatException`). `GTweakToolsetService` kompiluje katalogové regex
+  se 2s budgetem; rozbitný vzor jen přeskočí automatický odkaz.
+  Refuted rodiny: `Enum.Parse` mimo to, Split indexy, `int/double.Parse`,
+  `[^1]`, `Thread.Sleep` na UI, culture `ToLower`, dělení `.Count`,
+  powercfg hex, zbývající Base64, zip slip limity. Sonda `PROBE191_OK`
+  32/32 (reflexe nad Debug Core, timeout reálně), Debug build 0/0.
 - Live gate 3. 12. 2026 22:29: Source `17.235.0`, VerifiedRelease `17.234.0`,
   Installed `17.234.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`. Nasazena
   dávka tří potvrzených závad (3 soubory): DNS rollback padal na
@@ -527,7 +539,40 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.235.0 — dávka 17.234.0 vydána a nainstalována; další lov chyb čeká
+### 17.235.0 — dávka 17.235.0 hotová, čeká na bránu
+- Dávka 17.235.0 (lov chyb, chybějící validace dat z druhé strany):
+  čtyři opravená místa ve třech souborech. `RegistryBackupStore.
+  DecodeOriginalSnapshot` nechal `Convert.FromBase64String`, `JsonSerializer`
+  a `int/long.Parse` uniknout jako syrový `FormatException`/`JsonException`
+  bez identity položky — poškozený řádek `registry-backups.json` dnes volá
+  `InvalidDataException` s `Key` záznamu.
+- `RegistryBackupStore.RestoreAsync` volal `Enum.Parse<RegistryHive>` přes
+  trvanlivý string hive; neplatný či číselný řetězec padl jako
+  `ArgumentException` uvnitř obnovy. Nyní `TryParse` + `Enum.IsDefined` s
+  typovanou hláškou (stejný kontrakt jako validace Kind).
+- `GpuDriverService.DownloadCoreAsync` budoval `new Uri` z řetězce staženého
+  ze sítě — malformed `DownloadUrl` znamenala `UriFormatException`
+  před první requestem i před vytvořením cache. Nyní `Uri.TryCreate` +
+  schéma http/https, stejná hláška jako pro prázdné URL.
+- `GTweakToolsetService` kompiloval regex vzory z dodávaného
+  `GTweakToolsetStore.json` bez ochrany a bez match timeoutu — rozbitný
+  vzor by vyletěl z `DownloadAsync`, pathologický se mohl zavěsit na
+  velkém HTML. Nyní `CompileCatalogPattern` se 2s rozpočtem; selhání
+  vzoru jen přeskočí automatický odkaz.
+- Refuted (uzavřeno bez nálezu): `Enum.Parse` mimo toto místo v produkci
+  není; `Split(...)[N]` jen [0] nebo hájené Contains; `int/double.Parse`
+  všech 8 míst s InvariantCulture a předchozí validací; GTweak receipt
+  dekodéry validují před parse; `[^1]` na UI kolekcích hájená Count;
+  `Thread.Sleep` jen na pool cestách (`CreateRestorePointAsync` v
+  `Task.Run`); culture-dependent `ToLower()/ToUpper()` žádný; dělení
+  `.Count` hájeno; powercfg hex regex `0x[0-9a-fA-F]+` parseuje
+  `Convert.ToUInt32(…,16)` bezpečně; Base64 zbývající místa jsou
+  embednutá data nebo v `try`; ChrisTitus zip má bomb-limit a `Single()`
+  hájen cleanup v finally.
+- Dočasná sonda `PROBE191_OK` 32/32 (16 strukturálních + 16 behaviorálních
+  přes reflexi nad Debug Core assembly; katastrofický regex reálně
+  ukončen timeoutem; `DecodeOriginalSnapshot` vrací typované
+  `InvalidDataException` se jménem položky).
 - Dávka 17.234.0 (lov chyb): tři potvrzené závady. `RollbackAsync` ve
   `DnsProfileService` stavěl slovník `ToDictionary(x => x.Name)` přes jména
   adaptérů — Windows toleruje dva adaptéry se stejným FriendlyName

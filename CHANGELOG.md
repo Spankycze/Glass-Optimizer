@@ -1,5 +1,36 @@
 # Changelog
 
+## 17.235.0
+
+- **Poškozená záloha registry teď odpoví jako celá:**
+  `RegistryBackupStore.DecodeOriginalSnapshot` dekodoval base64 payload i
+  číselnou hodnotu přes `Convert.FromBase64String`, `JsonSerializer` a
+  `int.Parse` bez ochrany — jeden ručně poškozený řádek v
+  `registry-backups.json` unikl jako syrový `FormatException` bez identity
+  položky. Nyní oba kroky hlásí `InvalidDataException` s `Key` záznamu,
+  stejně jako dříve typ hive.
+- **Obnova registry nepadá na neplatném hive:** `RestoreAsync` volal
+  `Enum.Parse<RegistryHive>(value.Hive)` přímo — neplatný nebo číselný
+  řetězec v trvanlivém záznamu padl jako `ArgumentException` až uvnitř
+  obnovy. Nyní `TryParse` + `Enum.IsDefined` s `InvalidDataException`
+  pojmenovanou podle id položky; chování nad platnými daty se nemění.
+- **Špatný řádek nabídky ovladačů už neshodí stahování:**
+  `GpuDriverService.DownloadCoreAsync` budoval `new Uri(release.DownloadUrl)`
+  z řetězce staženého ze sítě bez kontroly — malformed URL znamenala
+  `UriFormatException` před první HTTP requestem a dokonce i před
+  vytvořením cache adresáře. Nyní `Uri.TryCreate` s kontrolou schématu
+  http/https a stejnou českou hláškou jako pro prázdné URL.
+- **Katalog GTweak nástrojů snese vlastní regex:** `GTweakToolsetService`
+  kompiloval `urlPattern`/`filePattern` z dodávaného JSON assetu bez
+  ochrany a bez limitu — jeden rozbitný vzor by vyletěl z `DownloadAsync`
+  a jeden pathologický by se mohl zavěsit na megabajtovém HTML. Nyní
+  `CompileCatalogPattern` se dvousekundovým rozpočtem; neplatný nebo
+  vypršený vzor jen přeskočí automatický odkaz (fallback Zdroj zůstává).
+- **Ověření:** dispoziční sonda `PROBE191_OK` (16 strukturálních +
+  16 behaviorálních přes reflexi na sestaveném Core; katastrofický regex
+  `((a+)+$)` skutečně ukončen timeoutem), Debug build 0/0, plná release
+  brána níže.
+
 ## 17.234.0
 
 - **Rollback DNS už nepadá na dvou stejných jménech adaptérů:**
