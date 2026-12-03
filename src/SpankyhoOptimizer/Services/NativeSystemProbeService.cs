@@ -283,8 +283,12 @@ public static partial class NativeSystemProbeService
                 trim));
         }
         long mergeMs = phase.ElapsedMilliseconds - mergeStartMs;
-        lock (ProbeCacheLock) { _storageProbeCache = result.ToArray(); _storageProbeAt = DateTime.UtcNow; }
-        return _storageProbeCache;
+        var committed = result.ToArray();
+        // Return the local, not the field: an invalidation landing between the
+        // lock release and a field re-read would hand null out of a
+        // non-nullable ReadStorage and the storage page dereferences it.
+        lock (ProbeCacheLock) { _storageProbeCache = committed; _storageProbeAt = DateTime.UtcNow; }
+        return committed;
     }
 
     private static Dictionary<uint, double?> ReadStorageTemperatures()

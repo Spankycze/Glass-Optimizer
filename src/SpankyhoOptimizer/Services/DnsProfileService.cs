@@ -451,8 +451,13 @@ internal static class DnsProfileService
 
         // Static snapshots must match after rollback. DHCP snapshots intentionally skip
         // exact server comparison because the lease can legitimately return different resolvers.
+        // Windows happily ships two adapters under one FriendlyName (two "Ethernet" lanes
+        // are common), so first-wins grouping is used here; a bare ToDictionary would throw
+        // ArgumentException in the middle of the rollback, after netsh already wrote
+        // adapters, leaving DNS half-restored with no error path past the duplicate.
         var currentAdapters = NetworkInterface.GetAllNetworkInterfaces()
-            .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         foreach (var adapter in snapshot.Adapters)
         {
             string[] expected = adapter.Servers.Where(x => !string.IsNullOrWhiteSpace(x))

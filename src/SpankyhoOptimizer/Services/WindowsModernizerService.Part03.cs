@@ -29,7 +29,7 @@ public static partial class WindowsModernizerService
             }
 
             var b = LoadBackup();
-            foreach (var n in new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"}) RestoreReg("network."+n);
+            RestoreRegBatch(new[]{"*RssBaseProcGroup","*RssBaseProcNumber","*RSSMaxProcGroup","*RssMaxProcNumber"}.Select(n=>"network."+n));
             if (b.Values.TryGetValue("network.mtu", out var s) && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mtu))
             {
                 // Restore on the adapter that was backed up; older backups without the name keep the previous fastest-active fallback.
@@ -138,7 +138,7 @@ public static partial class WindowsModernizerService
     public static async Task RestoreUiBaselineAsync(CancellationToken token)
     {
         string[] ids={"ui.launchTo","ui.hideExt","ui.syncNotif","ui.trackDocs","ui.taskview","ui.widgets","ui.chat","ui.altTab","ui.snap","ui.endTask","ui.searchWeb","ui.searchHist","ui.searchMsa","ui.searchAad","ui.searchFeed","ui.searchLoc","ui.softLanding","ui.lockOverlay","ui.content338388","ui.content338389","ui.content353694","ui.content353696","ui.hover1","ui.hover2","ui.taskbarAnimations","ui.taskbarAlign","ui.taskbarLabels","ui.taskbarLabelsMulti","ui.taskbarSmall","ui.darkApps","ui.darkSystem","ui.transparency","ui.listAlpha","ui.listShadow","ui.previewDesktop","ui.thumbs","ui.thumbCache","ui.previewHandlers","ui.networkThumbsDb","ui.separateProcess","ui.colorPrev","ui.accentInactive"};
-        foreach(var id in ids) RestoreReg(id);
+        RestoreRegBatch(ids);
         try
         {
             await RestartExplorerAsync(token);
@@ -454,7 +454,22 @@ public static partial class WindowsModernizerService
     private static void SetString(RegistryHive h,string p,string n,string v){using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);k.SetValue(n,v,RegistryValueKind.String);}
     private static void DeleteValue(RegistryHive h,string p,string n){using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.OpenSubKey(p,true);k?.DeleteValue(n,false);}
     private static void BackupReg(string id,RegistryHive h,string p,string n){lock(Gate){var st=LoadBackup();if(st.Values.ContainsKey(id+".exists"))return;using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.OpenSubKey(p);bool ex=k?.GetValueNames().Contains(n,StringComparer.OrdinalIgnoreCase)==true;st.Values[id+".hive"]=h.ToString();st.Values[id+".path"]=p;st.Values[id+".name"]=n;st.Values[id+".exists"]=ex?"1":"0";if(ex){object? value=k!.GetValue(n,null,RegistryValueOptions.DoNotExpandEnvironmentNames);RegistryValueKind kind=k.GetValueKind(n);st.Values[id+".kind"]=kind.ToString();st.Values[id+".value"]=kind==RegistryValueKind.Binary&&value is byte[] bytes?Convert.ToBase64String(bytes):value?.ToString();}SaveBackup(st);}}
-    private static void RestoreReg(string id){lock(Gate){var st=LoadBackup();if(!st.Values.TryGetValue(id+".path",out var p)||!st.Values.TryGetValue(id+".name",out var n)||p==null||n==null)return;var h=Enum.Parse<RegistryHive>(st.Values[id+".hive"]!);using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);if(st.Values[id+".exists"]!="1"){k.DeleteValue(n,false);return;}RegistryValueKind kind=Enum.TryParse(st.Values.GetValueOrDefault(id+".kind"),out RegistryValueKind parsed)?parsed:RegistryValueKind.String;string raw=st.Values.GetValueOrDefault(id+".value")??"";object value=kind switch{RegistryValueKind.DWord=>int.TryParse(raw,out var i)?i:0,RegistryValueKind.QWord=>long.TryParse(raw,out var l)?l:0L,RegistryValueKind.Binary=>Convert.FromBase64String(raw),_=>raw};k.SetValue(n,value,kind);}}
+    // A missing or malformed hive record used to reach Enum.Parse and bare indexer
+    // lookups, so one corrupt journal entry aborted the whole sibling loop with a raw
+    // KeyNotFound/FormatException; the decoded payload failure is now typed too.
+    private static void RestoreReg(string id){lock(Gate){var st=LoadBackup();if(!st.Values.TryGetValue(id+".path",out var p)||!st.Values.TryGetValue(id+".name",out var n)||p==null||n==null)return;if(!Enum.TryParse(st.Values.GetValueOrDefault(id+".hive"),true,out RegistryHive h))throw new InvalidDataException("Registry backup "+id+": záznam hive chybí nebo je neplatný; položka nebyla obnovena.");using var b=RegistryKey.OpenBaseKey(h,RegistryView.Registry64);using var k=b.CreateSubKey(p,true);if(st.Values.GetValueOrDefault(id+".exists")!="1"){k.DeleteValue(n,false);return;}RegistryValueKind kind=Enum.TryParse(st.Values.GetValueOrDefault(id+".kind"),out RegistryValueKind parsed)?parsed:RegistryValueKind.String;string raw=st.Values.GetValueOrDefault(id+".value")??"";object value;try{value=kind switch{RegistryValueKind.DWord=>int.TryParse(raw,out var i)?i:0,RegistryValueKind.QWord=>long.TryParse(raw,out var l)?l:0L,RegistryValueKind.Binary=>Convert.FromBase64String(raw),_=>raw};}catch(FormatException ex){throw new InvalidDataException("Registry backup "+id+": uloženou hodnotu nelze dekódovat jako "+kind+".",ex);}k.SetValue(n,value,kind);}}
+    // One bad journal entry must not hide the remaining restores: every id is
+    // attempted and the failures are reported together afterwards.
+    private static void RestoreRegBatch(IEnumerable<string> ids)
+    {
+        List<string>? failed=null;
+        foreach(string id in ids)
+        {
+            try{RestoreReg(id);}
+            catch(Exception ex){(failed??=new List<string>()).Add(id+": "+ex.Message);}
+        }
+        if(failed!=null)throw new InvalidOperationException("Obnova registry z backupu selhala u "+failed.Count+" položek: "+string.Join(" | ",failed));
+    }
     private static bool RegistryBackupMatches(string id)
     {
         var st=LoadBackup();
