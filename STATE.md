@@ -4,14 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 00:40 (brána `RELEASE_OK total=220,73s`) po instalaci:
-  Source `17.207.0`, VerifiedRelease `17.206.0`, Installed `17.206.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.206.0`,
+- Live gate 3. 12. 2026 01:25 (brána `RELEASE_OK total=191,64s`) po instalaci:
+  Source `17.208.0`, VerifiedRelease `17.207.0`, Installed `17.207.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.207.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `D1D3D9FA…6B1D` (46 904 278 B) s exitem 0;
-  `Spanky.NativeCore.dll` se rebuildoval na `6AA55E31…9702` / 1 297 920 B
-  (panicová cesta ven z výměnné closure). V bráně 24/24 CoreTests a
-  43/43 QualityTests, mimo ni `cargo test --release` **175/175**. Živě
+  instalátor `0ED16F0F…E2A6` (46 912 470 B) s exitem 0;
+  `Spanky.NativeCore.dll` zůstává `6AA55E31…9702` / 1 297 920 B
+  (`NATIVE_CACHE_HIT`, dávka měnila jen řízený kód, proto `cargo test --release`
+  **175/175** nese nárok z předchozího buildu téhož DLL). V bráně 24/24 CoreTests a
+  43/43 QualityTests, mimo ni `dotnet build` hlavní appky 0 chyb / 0 varování. Živě
   `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru; třikrát
   `--idle-cpu-smoke full10sMs=921,9 / 921,9 / 781,2` ⇒ rozptyl odpovídá
   `17.205.0` (953,1 / 812,5 / 781,2), žádná prokázaná regresa ani zlepšení;
@@ -453,7 +454,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.207.0 — rozpracované změny
+### 17.208.0 — rozpracované změny
+- **Dávka 171 (3. 12. 2026, vydáno v `17.207.0`, jen řízený kód):**
+  `GTweakDebloatPostCleanupService.Describe` považoval každý nenulový DWORD
+  zásady `AllowNewsAndInterests` za svůj a přepsal ji nulou; nyní `0` drží
+  Optimizer, `1` je dokumentovaná výchozí hodnota Windows a jakákoliv jiná
+  hodnota je `ForeignSetting` – zásada se nepřepíše a výsledek odebrání to
+  oznámí. `dotnet build` 0/0, 116/116 + 43/43, brána `191,64s`, instalátor
+  `0ED16F0F…E2A6`, DLL beze změny, instalováno a čteno zpět (EXE i HKLM
+  `17.207.0`).
+- **Otevřené u Debloateru (priorita až nakonec, zatím jen čtením):**
+  hromadné „Obnovit registry“ stále nenavrátí jím vytvořený klíč, protože
+  záložní záznam `RegistryBackupValue` neuchovává aplikovanou hodnotu a centrální
+  writer DWORDů neexistuje (zápisy jsou rozeseté po desítkách služeb) ⇒ oprava
+  chce návrh, kde si zápis sám nahlásí, co zapsal, ne odhadem z historie.
+  Dále: deník nemá SID ani strukturovaný rozsah, inventura sloučí shodné
+  `PackageName` a zahodí druhou identitu, disková cache inventury se píše venku
+  ze zámku bez kontroly generace.
 - **Dávka 170 (3. 12. 2026, vydáno v `17.206.0`, jen Rust + vývojářský nástroj):**
   `rust-doctor` nad crate dal na změněných řádcích 3 strukturní nálezy (délky
   souborů) a skóre 99; u `spanky_ui_page_cache_evictions` zůstal `unwrap`

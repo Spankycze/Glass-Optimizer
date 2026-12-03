@@ -1,5 +1,34 @@
 # Changelog
 
+## 17.208.0
+
+- **Záznam předání (3. 12. 2026, 01:25):** `17.207.0` (dávka 171) prošlo plnou
+  striktní bránou – `RELEASE_OK total=191,64s`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,74MB` (46 912 470 B),
+  `COMPACT_INSTALLER_SHA256 0ED16F0F…E2A6` (vlastní `certutil` shoda),
+  `INSTALLER_OK version=17.207.0 ms=1894`, `RELEASE_MANIFEST_OK`,
+  `INSTALLER_ERROR_UI_REGRESSIONS_OK count=65`,
+  `NATIVE_DLL_SYSTEM32_GUARD_OK imports=211 files=32 totalScanned=718`,
+  `COMPACT_BUNDLE_EMBEDDED_DLL_SHA256_OK version=17.207.0 entries=4`.
+  Rust crate se nepřekládalo – `NATIVE_CACHE_HIT`, `Spanky.NativeCore.dll` zůstává
+  `6AA55E31…9702` / 1 297 920 B, protože dávka měnila jen řízený kód.
+  Mimo bránu `dotnet build` hlavní appky: 0 chyb, 0 varování; CoreTests **116/116**
+  a QualityTests **43/43** beze změny počtů případů.
+- **Instalace a zpětné čtení:** oficiální Compact instalátor spuštěn
+  `--silent-install` přes normální správovské UAC, exit 0;
+  `SpankyhoOptimizer.exe` FileVersion `17.207.0.0`,
+  `HKLM\...\Uninstall\SpankyhoOptimizer` `DisplayVersion=17.207.0`,
+  DLL v Program Files odpovídá hashi z brány. Instalace sama spustí naplánovanou
+  úlohu `SpankyhoOptimizer-FanAgent` (hláška plánuje, ne chyba), procesy appky
+  zůstávají mimo měření zavřené.
+- **Obsah vydání:** krok `Dsh` v Debloateru už nepřepíše cizí zásadu – rozhodovací
+  tabulka rozlišuje `0` (drží Optimizer, vrací Centrum obnovy), `1` (dokumentovaná
+  výchozí hodnota Windows, smí se změnit) a cokoliv jiného (cizí vlastník, zásada
+  se ponechá a výsledek odebrání to řekne). Žádný živý zápis do registru se pro
+  ověření nespouštěl; chování je ověřeno kompilací, existujícími sadami a bránou.
+
 ## 17.207.0
 
 - **Krok Dsh pozná cizí zásadu (dávka 171, `Services/GTweakDebloatPostCleanupService.cs`):**
