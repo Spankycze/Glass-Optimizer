@@ -25,7 +25,6 @@ public static class SafePresetProfileService
     private static string FilePath =>
         Path.Combine(LogService.Root, "safe-preset-profile.json");
     private static readonly object Gate = new();
-    private static SafePresetProfile? Cache;
 
     // Profile parsing isolated from the real settings location for safe testing.
     private static SafePresetProfile ReadProfileFromPath(string path)
@@ -137,10 +136,10 @@ public static class SafePresetProfileService
     {
         lock (Gate)
         {
-            // Retry only while untrusted, so manually repairing an invalid
-            // file can restore recommendations without restarting the GUI.
-            if (Cache != null && !Cache.IsUntrusted) return Cache;
-            return Cache = ReadProfileFromPath(FilePath);
+            // Recommendations must use the current exclusions, including edits
+            // by another process and corruption after an earlier valid read.
+            // This small profile is read once per recommendation plan, not per tweak.
+            return ReadProfileFromPath(FilePath);
         }
     }
     public static void Save(IEnumerable<string> excludedTweakIds)
@@ -149,10 +148,12 @@ public static class SafePresetProfileService
             excludedTweakIds.Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
             DateTime.UtcNow);
-        Directory.CreateDirectory(LogService.Root);
-        AtomicFileService.WriteText(FilePath,
-            JsonSerializer.Serialize(value, IndentedJson));
-        lock (Gate) Cache = value;
+        lock (Gate)
+        {
+            Directory.CreateDirectory(LogService.Root);
+            AtomicFileService.WriteText(FilePath,
+                JsonSerializer.Serialize(value, IndentedJson));
+        }
     }
 
 }

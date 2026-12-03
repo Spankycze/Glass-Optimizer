@@ -68,8 +68,9 @@ public static class DataRootCleanupService
     // Older builds staged a whole self-contained host per version here; the
     // resolver only ever looks for the running assembly version, so any other
     // staged version can no longer be launched. A host still running keeps its
-    // own files locked, so its directory survives the delete instead of being
-    // torn out from under it.
+    // own files locked: every staged file is probed for an exclusive open
+    // BEFORE anything is removed, because a recursive delete walks and deletes
+    // the unlocked siblings first and would leave the live host half-empty.
     internal static (int Directories, long Bytes, int Kept) PruneUnreachableRuntimeHostStages()
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -81,7 +82,7 @@ public static class DataRootCleanupService
         string root, string currentVersion)
     {
         long started = Stopwatch.GetTimestamp();
-        int directories = 0, kept = 0;
+        int directories = 0, kept = 0, inUse = 0;
         long bytes = 0;
         try
         {
@@ -102,8 +103,29 @@ public static class DataRootCleanupService
                         continue;
 
                     long staged = 0;
+                    bool locked = false;
                     foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                    {
                         staged += new FileInfo(file).Length;
+                        // A running host maps its own binaries; an exclusive
+                        // open detects that without changing the file. Every
+                        // file must be checked BEFORE deleting because the
+                        // recursive delete would remove unlocked siblings of
+                        // a locked binary first and tear the stage apart.
+                        try
+                        {
+                            using var probe = new FileStream(file, FileMode.Open,
+                                FileAccess.Read, FileShare.None);
+                        }
+                        catch (IOException) { locked = true; break; }
+                        catch (UnauthorizedAccessException) { locked = true; break; }
+                    }
+                    if (locked)
+                    {
+                        inUse++;
+                        LogService.Info("startup", $"STAGE_CLEANUP_KEEP runtimeHostStageInUse={dir}");
+                        continue;
+                    }
 
                     Directory.Delete(dir, recursive: true);
                     directories++;
@@ -113,11 +135,12 @@ public static class DataRootCleanupService
                 catch (UnauthorizedAccessException) { }
             }
 
-            if (directories > 0)
+            if (directories > 0 || inUse > 0)
             {
                 LogService.Info("startup",
                     $"STAGE_CLEANUP runtimeHostStagesPruned={directories} " +
                     $"runtimeHostStagesBytes={bytes} runtimeHostStagesKept={kept} " +
+                    $"runtimeHostStagesInUse={inUse} " +
                     $"current={currentVersion} " +
                     $"elapsedMs={(long)(Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency}");
             }
@@ -139,7 +162,15 @@ public static class DataRootCleanupService
             if (!Directory.Exists(legacy) || !Directory.Exists(current) || IsReparsePoint(legacy))
                 return (0, 0, 0, 0);
 
-            foreach (string file in Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories))
+            // Checking only the leaf file misses junctions in its parents:
+            // recursive enumeration must never enter linked directories.
+            var enumeration = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false
+            };
+            foreach (string file in Directory.EnumerateFiles(legacy, "*", enumeration))
             {
                 try
                 {
@@ -163,7 +194,7 @@ public static class DataRootCleanupService
 
             // Deepest first, and never recursively: a directory that still holds a
             // reachable legacy file survives the emptiness check.
-            var candidates = new List<string>(Directory.EnumerateDirectories(legacy, "*", SearchOption.AllDirectories));
+            var candidates = new List<string>(Directory.EnumerateDirectories(legacy, "*", enumeration));
             candidates.Sort((a, b) => b.Length.CompareTo(a.Length));
             foreach (string dir in candidates)
             {

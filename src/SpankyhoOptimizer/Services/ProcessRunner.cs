@@ -211,7 +211,9 @@ public static class ProcessRunner
                 startInfo.Verb = verb;
 
             using Process? started = Process.Start(startInfo);
-            return started != null;
+            // ShellExecute can hand a URL/document to an existing application
+            // without returning a new process handle. Failure still throws.
+            return started != null || useShellExecute;
         }
         catch (Exception ex)
         {

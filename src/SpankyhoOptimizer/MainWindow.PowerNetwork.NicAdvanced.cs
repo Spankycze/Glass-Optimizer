@@ -17,13 +17,16 @@ public sealed partial class MainWindow
         string title, string description, string[] aliases, bool? recommendedOn = null, bool allowAbTest = false)
     {
         string current = CapabilityValue(caps, title);
-        if (current.Equals("Unsupported", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(current, "Unsupported", StringComparison.OrdinalIgnoreCase))
         {
             LogService.Info("network", $"NIC capability hidden-unsupported={title}");
             return;
         }
 
-        bool isOn = NicCapabilityIsOn(current);
+        string cardAdapterName = caps.TryGetValue("Adapter", out string? adapterName)
+            ? adapterName ?? string.Empty : string.Empty;
+        bool hasAdapterIdentity = !string.IsNullOrWhiteSpace(cardAdapterName);
+        bool? isOn = NicCapabilityIsOn(current);
 
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -44,18 +47,18 @@ public sealed partial class MainWindow
 
         var stateText = new TextBlock
         {
-            Text = isOn ? "ON" : "OFF",
+            Text = isOn.HasValue ? (isOn.Value ? "ON" : "OFF") : "Neznámý",
             HorizontalAlignment = HorizontalAlignment.Center,
             FontWeight = FontWeights.SemiBold,
-            Foreground = isOn ? SuccessBrush() : TextSecondaryBrush()
+            Foreground = isOn == true ? SuccessBrush() : TextSecondaryBrush()
         };
         var switchTrack = new Border
         {
             Width = 44,
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            Background = isOn ? UnifiedToggleOnTrack() : UnifiedToggleOffTrack(),
-            BorderBrush = isOn
+            Background = isOn == true ? UnifiedToggleOnTrack() : UnifiedToggleOffTrack(),
+            BorderBrush = isOn == true
                 ? ThemeColor(158, 116, 207, 250)
                 : ThemeColor(96, 130, 171, 209),
             BorderThickness = new Thickness(1)
@@ -66,7 +69,7 @@ public sealed partial class MainWindow
             Height = 18,
             CornerRadius = new CornerRadius(9),
             Background = ThemeColor(252, 252, 255),
-            HorizontalAlignment = isOn ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            HorizontalAlignment = isOn == true ? HorizontalAlignment.Right : HorizontalAlignment.Left,
             Margin = new Thickness(1)
         };
         var switchVisual = new Grid { Width = 44, Height = 22 };
@@ -96,36 +99,48 @@ public sealed partial class MainWindow
         EnsureAccessibleButton(switchButton, title);
 
         bool busy = false;
-        bool currentState = isOn;
+        bool? currentState = isOn;
+        Button? abTestButton = null;
 
-        void SetToggleState(bool value)
+        void UpdateActionAvailability()
+        {
+            switchButton.IsEnabled = !busy && hasAdapterIdentity && currentState.HasValue;
+            if (abTestButton != null) abTestButton.IsEnabled = !busy && hasAdapterIdentity && currentState.HasValue;
+        }
+
+        void SetToggleState(bool? value)
         {
             currentState = value;
-            switchTrack.Background = value ? UnifiedToggleOnTrack() : UnifiedToggleOffTrack();
-            switchTrack.BorderBrush = value
+            switchTrack.Background = value == true ? UnifiedToggleOnTrack() : UnifiedToggleOffTrack();
+            switchTrack.BorderBrush = value == true
                 ? ThemeColor(158, 116, 207, 250)
                 : ThemeColor(96, 130, 171, 209);
-            switchKnob.HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            stateText.Text = value ? "ON" : "OFF";
-            stateText.Foreground = value ? SuccessBrush() : TextSecondaryBrush();
+            switchKnob.HorizontalAlignment = !value.HasValue ? HorizontalAlignment.Center
+                : value.Value ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            stateText.Text = value.HasValue ? (value.Value ? "ON" : "OFF") : "Neznámý";
+            stateText.Foreground = value == true ? SuccessBrush() : TextSecondaryBrush();
+            UpdateActionAvailability();
         }
 
         async Task ApplyToggleAsync(bool requested)
         {
+            PerformanceProfilesService.NicWorkflowLease? workflow = null;
             try
             {
                 switchButton.IsEnabled = false;
                 detail.Text = requested ? "Zapínám a ověřuji skutečný stav…" : "Vypínám a ověřuji skutečný stav…";
                 LogService.Info("network", $"NIC_TOGGLE_CLICK name={title} requested={requested}");
-                string result = await PerformanceProfilesService.SetNicAdvancedToggleAsync(aliases, requested);
+                workflow = await PerformanceProfilesService.BeginNicWorkflowAsync();
+                string result = await workflow.SetToggleAsync(aliases, requested, cardAdapterName);
                 PerformanceProfilesService.InvalidateNicCache();
 
                 var freshCaps = await PerformanceProfilesService.GetNicCapabilitiesAsync();
-                string freshValue = CapabilityValue(freshCaps, title);
-                bool actual = NicCapabilityIsOn(freshValue);
+                string freshValue = ReadNicCapabilityForAdapter(freshCaps, title, cardAdapterName);
+                bool? actual = NicCapabilityIsOn(freshValue);
+                current = freshValue;
                 SetToggleState(actual);
 
-                if (actual != requested)
+                if (!actual.HasValue || actual.Value != requested)
                     throw new InvalidOperationException($"{title}: driver změnu nepotvrdil ({freshValue}).");
 
                 detail.Text = $"Aktuální: {freshValue} • {recommendation} Důvod: {description}";
@@ -135,34 +150,44 @@ public sealed partial class MainWindow
             catch (Exception ex)
             {
                 LogService.Error("network", $"Advanced NIC toggle failed: {title}", ex);
+                if (workflow == null)
+                {
+                    // A failed waiter must not invalidate the active owner's snapshot.
+                    SetToggleState(null);
+                    detail.Text = "Změnu síťové karty se nepodařilo zahájit: " + ex.Message;
+                    ShowActionFeedback(title, ActionFeedbackKind.Failed, detail.Text);
+                    return;
+                }
                 PerformanceProfilesService.InvalidateNicCache();
                 try
                 {
                     var freshCaps = await PerformanceProfilesService.GetNicCapabilitiesAsync();
-                    string freshValue = CapabilityValue(freshCaps, title);
+                    string freshValue = ReadNicCapabilityForAdapter(freshCaps, title, cardAdapterName);
+                    current = freshValue;
                     SetToggleState(NicCapabilityIsOn(freshValue));
                     detail.Text = $"Aktuální: {freshValue} • změna se nepodařila: {ex.Message}";
                 }
                 catch
                 {
-                    SetToggleState(isOn);
-                    detail.Text = "Změna se nepodařila: " + ex.Message;
+                    SetToggleState(null);
+                    detail.Text = "Stav síťové karty nelze ověřit. Změna se nepodařila: " + ex.Message;
                 }
                 ShowActionFeedback(title, ActionFeedbackKind.Failed, ex.Message);
             }
             finally
             {
-                switchButton.IsEnabled = true;
+                workflow?.Dispose();
                 busy = false;
+                UpdateActionAvailability();
             }
         }
 
         switchButton.Click += (_, _) =>
         {
-            if (busy) return;
-            bool requested = !currentState;
-            SetToggleState(requested);
+            if (busy || !hasAdapterIdentity || !currentState.HasValue) return;
+            bool requested = !currentState.Value;
             busy = true;
+            SetToggleState(requested);
             SafeTaskService.Forget(ApplyToggleAsync(requested), "network", "Advanced NIC toggle " + title);
         };
 
@@ -171,20 +196,34 @@ public sealed partial class MainWindow
         rightActions.Children.Add(stateText);
         if (allowAbTest)
         {
-            rightActions.Children.Add(QuickButton("A/B test", async () =>
+            abTestButton = QuickButton("A/B test", async () =>
             {
-                if (busy) return;
-                bool original = currentState;
+                if (busy || !hasAdapterIdentity || !currentState.HasValue) return;
+                bool original = currentState.Value;
+                string originalValue = current;
                 var mutation = new NicAbMutationGuard();
-                if (!await ShowStyledConfirmAsync(
-                    "NIC A/B test",
-                    $"{title}\n\nOptimizer změří baseline, přepne pouze tuto vlastnost, restartuje síťový adaptér a změří latency/jitter/loss znovu. Pokud výsledek nebude lepší, původní hodnota se automaticky obnoví.",
-                    "Spustit test", "Zrušit", "Síť může na několik sekund vypadnout.")) return;
-
+                PerformanceProfilesService.NicWorkflowLease? workflow = null;
                 busy = true;
-                switchButton.IsEnabled = false;
+                UpdateActionAvailability();
                 try
                 {
+                    if (!await ShowStyledConfirmAsync(
+                        "NIC A/B test",
+                        $"{title}\n\nOptimizer změří baseline, přepne pouze tuto vlastnost, restartuje síťový adaptér a změří latency/jitter/loss znovu. Pokud výsledek nebude lepší, původní hodnota se automaticky obnoví.",
+                        "Spustit test", "Zrušit", "Síť může na několik sekund vypadnout.")) return;
+
+                    // Own the NIC gate across baseline, trial and recovery, not only
+                    // individual writes. Another card/profile must not skew the test.
+                    workflow = await PerformanceProfilesService.BeginNicWorkflowAsync();
+                    // Capture the exact, fresh driver value after confirmation: an ON
+                    // boolean loses Rx-only/Tx-only Flow Control modes during restore.
+                    PerformanceProfilesService.InvalidateNicCache();
+                    var baselineCaps = await PerformanceProfilesService.GetNicCapabilitiesAsync();
+                    originalValue = ReadNicCapabilityForAdapter(baselineCaps, title, cardAdapterName);
+                    original = NicCapabilityIsOn(originalValue)
+                        ?? throw new InvalidOperationException($"{title}: původní stav ovladače nelze ověřit ({originalValue}).");
+                    current = originalValue;
+                    SetToggleState(original);
                     detail.Text = "A/B: měřím baseline…";
                     NetworkDiagnosticsService.Invalidate();
                     var baseline = await NetworkDiagnosticsService.MeasureAsync(samples: 10);
@@ -195,7 +234,7 @@ public sealed partial class MainWindow
                     bool trialValue = !original;
                     detail.Text = $"A/B: přepínám na {(trialValue ? "ON" : "OFF")}…";
                     await mutation.ApplyTrialAsync(async () =>
-                        { await PerformanceProfilesService.SetNicAdvancedToggleAsync(aliases, trialValue); });
+                        { await workflow.SetToggleAsync(aliases, trialValue, cardAdapterName); });
                     PerformanceProfilesService.InvalidateNicCache();
                     NetworkDiagnosticsService.Invalidate();
                     await Task.Delay(800);
@@ -214,20 +253,20 @@ public sealed partial class MainWindow
                     {
                         detail.Text = "A/B: test nebyl lepší, obnovuji původní stav…";
                         await mutation.RestoreAsync(async () =>
-                            { await PerformanceProfilesService.SetNicAdvancedToggleAsync(aliases, original); });
+                            { await workflow!.SetValueAsync(aliases, originalValue, cardAdapterName); });
                         PerformanceProfilesService.InvalidateNicCache();
                     }
 
                     NetworkDiagnosticsService.Invalidate();
                     var fresh = await PerformanceProfilesService.GetNicCapabilitiesAsync();
-                    string freshValue = CapabilityValue(fresh, title);
-                    if (string.IsNullOrWhiteSpace(freshValue) ||
-                        freshValue.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
-                        freshValue.Equals("Unsupported", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException($"{title}: NIC driver read-back is unavailable.");
-                    bool actual = NicCapabilityIsOn(freshValue);
+                    string freshValue = ReadNicCapabilityForAdapter(fresh, title, cardAdapterName);
+                    bool actual = NicCapabilityIsOn(freshValue)
+                        ?? throw new InvalidOperationException($"{title}: stav ovladače nelze ověřit ({freshValue}).");
+                    if (!improved && !string.Equals(freshValue, originalValue, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"{title}: ovladač nepotvrdil původní hodnotu {originalValue} ({freshValue}).");
                     mutation.ConfirmReadback(actual, expected: improved ? !original : original,
                         restoredOriginal: !improved);
+                    current = freshValue;
                     SetToggleState(actual);
 
                     string result = improved
@@ -239,13 +278,20 @@ public sealed partial class MainWindow
                 }
                 catch (Exception ex)
                 {
+                    if (workflow == null)
+                    {
+                        SetToggleState(null);
+                        detail.Text = "A/B test se nepodařilo zahájit: " + ex.Message;
+                        ShowActionFeedback(title + " A/B", ActionFeedbackKind.Failed, detail.Text);
+                        return;
+                    }
                     Exception? rollbackError = null;
                     if (mutation.MayHaveChanged)
                     {
                         try
                         {
                             await mutation.RestoreAsync(async () =>
-                                { await PerformanceProfilesService.SetNicAdvancedToggleAsync(aliases, original); });
+                                { await workflow!.SetValueAsync(aliases, originalValue, cardAdapterName); });
                         }
                         catch (Exception restoreEx)
                         {
@@ -260,14 +306,12 @@ public sealed partial class MainWindow
                     try
                     {
                         var verifiedCaps = await PerformanceProfilesService.GetNicCapabilitiesAsync();
-                        string verifiedValue = CapabilityValue(verifiedCaps, title);
-                        if (string.IsNullOrWhiteSpace(verifiedValue) ||
-                            verifiedValue.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
-                            verifiedValue.Equals("Unsupported", StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidOperationException("Driver value cannot be verified.");
-                        bool verifiedOn = NicCapabilityIsOn(verifiedValue);
+                        string verifiedValue = ReadNicCapabilityForAdapter(verifiedCaps, title, cardAdapterName);
+                        bool verifiedOn = NicCapabilityIsOn(verifiedValue)
+                            ?? throw new InvalidOperationException("Stav ovladače nelze ověřit.");
+                        current = verifiedValue;
                         SetToggleState(verifiedOn);
-                        if (verifiedOn == original)
+                        if (string.Equals(verifiedValue, originalValue, StringComparison.OrdinalIgnoreCase))
                         {
                             mutation.ConfirmReadback(verifiedOn, original, restoredOriginal: true);
                             readbackResult = "Původní stav ověřen.";
@@ -278,6 +322,7 @@ public sealed partial class MainWindow
                     catch (Exception readbackEx)
                     {
                         LogService.Error("network", "NIC A/B recovery read-back failed: " + title, readbackEx);
+                        SetToggleState(null);
                         readbackResult = "VAROVÁNÍ: stav síťové karty nelze ověřit.";
                     }
                     if (rollbackError != null)
@@ -287,11 +332,14 @@ public sealed partial class MainWindow
                 }
                 finally
                 {
-                    switchButton.IsEnabled = true;
+                    workflow?.Dispose();
                     busy = false;
+                    UpdateActionAvailability();
                 }
-            }));
+            });
+            rightActions.Children.Add(abTestButton);
         }
+        SetToggleState(isOn);
 
         Grid.SetColumn(rightActions, 1);
         row.Children.Add(rightActions);
@@ -322,10 +370,21 @@ public sealed partial class MainWindow
         host.Children.Add(BuildOptimizationAdvisorRow(title, current, recommended, reason, kind));
     }
 
-    private static bool NicCapabilityIsOn(string value) =>
-        !value.Contains("Disabled", StringComparison.OrdinalIgnoreCase) &&
-        !value.Equals("Off", StringComparison.OrdinalIgnoreCase) &&
-        !value.Equals("No", StringComparison.OrdinalIgnoreCase);
+    private static string ReadNicCapabilityForAdapter(IReadOnlyDictionary<string, string> caps, string title, string adapterName)
+    {
+        if (string.IsNullOrWhiteSpace(adapterName) ||
+            !caps.TryGetValue("Adapter", out string? actual) ||
+            !string.Equals(actual, adapterName, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Aktivní síťový adaptér se změnil; stav původní karty nelze potvrdit. Obnovte stránku Síť.");
+        return CapabilityValue(caps, title);
+    }
+
+    private static bool? NicCapabilityIsOn(string? value) => value?.Trim().ToUpperInvariant() switch
+    {
+        "DISABLED" or "OFF" or "NO" => false,
+        "ENABLED" or "ON" or "YES" or "RX ENABLED" or "TX ENABLED" or "RX & TX ENABLED" => true,
+        _ => null
+    };
 
     // NIC property mutations may succeed at driver level and then throw during
     // verification. Mark the attempt *before* awaiting, and retain that state

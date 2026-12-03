@@ -43,6 +43,7 @@ public static class OperationJournalService
         try
         {
             Directory.CreateDirectory(LogService.Root);
+            using var fileLease = await AiPowerOwnershipFileGate.AcquireAsync(JournalPath, token);
             await using var stream = new FileStream(JournalPath, FileMode.OpenOrCreate, FileAccess.Write,
                 FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
             KnownLength = stream.Length;
@@ -60,10 +61,12 @@ public static class OperationJournalService
         try
         {
             Directory.CreateDirectory(LogService.Root);
-            if (KnownLength < 0)
-                KnownLength = File.Exists(JournalPath) ? new FileInfo(JournalPath).Length : 0;
+            // The process-local semaphore cannot protect append versus trim in
+            // another instance. Keep one file lease through the entire transaction.
+            using var fileLease = await AiPowerOwnershipFileGate.AcquireAsync(JournalPath, token);
             await File.AppendAllTextAsync(JournalPath, line, System.Text.Encoding.UTF8, token);
-            KnownLength += System.Text.Encoding.UTF8.GetByteCount(line);
+            // Other instances may have appended or trimmed since our last write.
+            KnownLength = new FileInfo(JournalPath).Length;
             await TrimIfNeededAsync(token);
         }
         finally { Gate.Release(); }

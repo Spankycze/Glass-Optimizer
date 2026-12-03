@@ -38,6 +38,7 @@ internal static class NetworkTransitionStateService
 
     internal static Task<NetworkTransitionState> GetAsync(CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         lock (Gate)
         {
             if (_cache != null && DateTime.UtcNow - _cacheAt < CacheTtl)

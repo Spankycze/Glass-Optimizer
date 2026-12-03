@@ -14,7 +14,7 @@ internal static partial class NativeNicTuningService
 {
     private static void SetRscStateCore(string name, bool ipv4, bool ipv6, CancellationToken token = default)
     {
-        RunNicMutationCommand("$ErrorActionPreference='Stop'; Set-NetAdapterRsc -Name " + PsQuote(name) +
+        RunNicMutationCommand("$ErrorActionPreference='Stop'; Set-NetAdapterRsc -Name " + PsLiteralPattern(name) +
             " -IPv4Enabled $" + ipv4.ToString().ToLowerInvariant() +
             " -IPv6Enabled $" + ipv6.ToString().ToLowerInvariant() + " -ErrorAction Stop", 20000, token);
         InvalidateAdvancedPropertyCache();
@@ -257,11 +257,13 @@ internal static partial class NativeNicTuningService
     private static string _advancedPropertyCacheAdapter = string.Empty;
     private static DateTime _advancedPropertyCacheAt;
     private static List<NicProperty>? _advancedPropertyCache;
+    private static int _advancedPropertyCacheGeneration;
 
     private static readonly object CapabilityCacheLock = new();
     private static string _capabilityCacheAdapter = string.Empty;
     private static DateTime _capabilityCacheAt;
     private static IReadOnlyDictionary<string, string>? _capabilityCache;
+    private static int _capabilityCacheGeneration;
 
     // Link settings come from one NativeCore row, so the three readers that ask
     // for RSS, RSC and Selective Suspend share it instead of each paying for the
@@ -302,12 +304,14 @@ internal static partial class NativeNicTuningService
     {
         lock (AdvancedPropertyCacheLock)
         {
+            _advancedPropertyCacheGeneration++;
             _advancedPropertyCache = null;
             _advancedPropertyCacheAdapter = string.Empty;
             _advancedPropertyCacheAt = default;
         }
         lock (CapabilityCacheLock)
         {
+            _capabilityCacheGeneration++;
             _capabilityCache = null;
             _capabilityCacheAdapter = string.Empty;
             _capabilityCacheAt = default;
@@ -322,8 +326,10 @@ internal static partial class NativeNicTuningService
 
     private static List<NicProperty> ReadAdvancedProperties(string name)
     {
+        int generation;
         lock (AdvancedPropertyCacheLock)
         {
+            generation = _advancedPropertyCacheGeneration;
             if (_advancedPropertyCache != null &&
                 string.Equals(_advancedPropertyCacheAdapter, name, StringComparison.OrdinalIgnoreCase) &&
                 DateTime.UtcNow - _advancedPropertyCacheAt <= AdvancedPropertyCacheTtl)
@@ -337,6 +343,8 @@ internal static partial class NativeNicTuningService
 
         lock (AdvancedPropertyCacheLock)
         {
+            if (generation != _advancedPropertyCacheGeneration)
+                throw new InvalidOperationException("Stav síťové karty se během načítání změnil; opakujte načtení.");
             _advancedPropertyCache = list;
             _advancedPropertyCacheAdapter = name;
             _advancedPropertyCacheAt = DateTime.UtcNow;

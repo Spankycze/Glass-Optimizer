@@ -167,6 +167,9 @@ public static partial class StartupManagerService
             if (!Directory.Exists(sourceFolder)) return;
             foreach (string file in Directory.EnumerateFiles(sourceFolder))
             {
+                // Explorer folder metadata is not a startup command.
+                if (Path.GetFileName(file).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 string name = Path.GetFileNameWithoutExtension(file);
                 result.Add(new StartupEntry(
                     $"folder|{file}", name, file, RegistryHive.CurrentUser, folder, enabled,
@@ -348,6 +351,7 @@ public static partial class StartupManagerService
                 ? root : Path.Combine(root, "SpankyhoDisabled");
             string? actualParent = Path.GetDirectoryName(Path.GetFullPath(sourceId));
             return !string.IsNullOrWhiteSpace(Path.GetFileName(sourceId)) &&
+                !Path.GetFileName(sourceId).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) &&
                 actualParent is not null &&
                 actualParent.Equals(expectedParent, StringComparison.OrdinalIgnoreCase);
         }

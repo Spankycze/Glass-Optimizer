@@ -1025,10 +1025,10 @@ public static partial class PerformanceProfilesService
             bool asked = RustNativeCore.TryRegisterTaskFromXml(PrincipalTaskName, systemXml, out int principalCode);
             if (asked && principalCode == 0)
             {
-                RustNativeCore.TryDeleteTask(PrincipalTaskName, out int probeDeleteCode);
-                if (probeDeleteCode != 0)
+                if (!RustNativeCore.TryDeleteTask(PrincipalTaskName, out int probeDeleteCode) ||
+                    probeDeleteCode != 0 || TaskSchedulerComService.TryGetTaskXml(PrincipalTaskName) is not null)
                     throw new InvalidOperationException(
-                        $"Sondovací SYSTEM úloha šla smazat jen s 0x{probeDeleteCode:X8}.");
+                        $"Odstranění sondovací SYSTEM úlohy nebylo potvrzeno (0x{probeDeleteCode:X8}).");
             }
             principalEvidence = asked
                 ? $"systemPrincipal=0x{(uint)principalCode:X8}" + (principalCode == 0 ? " cleaned=ok" : " refused")
@@ -1069,7 +1069,7 @@ public static partial class PerformanceProfilesService
         string? cleanupError = null;
         if (!RustNativeCore.TryDeleteTask(TaskName, out int deleteCode) || deleteCode != 0)
             cleanupError = $"DeleteTask vrátil 0x{deleteCode:X8}.";
-        else if (RustNativeCore.TryGetTaskState(TaskName, out bool stillRegistered, out _) && stillRegistered)
+        else if (TaskSchedulerComService.TryGetTaskXml(TaskName) is not null)
             cleanupError = "Ověřovací úloha po odstranění stále existuje.";
         if (probeFailure is not null) throw probeFailure;
         if (cleanupError is not null) throw new InvalidOperationException(cleanupError);

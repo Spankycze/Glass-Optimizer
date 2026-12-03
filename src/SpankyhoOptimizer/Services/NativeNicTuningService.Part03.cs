@@ -15,6 +15,9 @@ internal static partial class NativeNicTuningService
 {
     private static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
 
+    private static string PsLiteralPattern(string value) =>
+        "([System.Management.Automation.WildcardPattern]::Escape(" + PsQuote(value) + "))";
+
     private static string RunNicMutationCommand(string script, int timeoutMs, CancellationToken token = default) => RunNicCommandCore(script, timeoutMs, token, true);
 
     private static string RunNicCommandCore(string script, int timeoutMs, CancellationToken token, bool waitForMutationSettlement)
@@ -64,16 +67,21 @@ internal static partial class NativeNicTuningService
     {
         if (string.IsNullOrWhiteSpace(adapterName) || string.IsNullOrWhiteSpace(displayName))
             throw new InvalidOperationException("Missing adapter or property name.");
-        RunNicMutationCommand("$ErrorActionPreference='Stop'; Set-NetAdapterAdvancedProperty -Name " + PsQuote(adapterName) +
-            " -DisplayName " + PsQuote(displayName) + " -DisplayValue " + PsQuote(displayValue) +
+        RunNicMutationCommand("$ErrorActionPreference='Stop'; $p=Get-NetAdapterAdvancedProperty -Name " + PsLiteralPattern(adapterName) +
+            " -AllProperties -ErrorAction Stop | Where-Object { $_.Name -eq " + PsQuote(adapterName) +
+            " -and $_.DisplayName -eq " + PsQuote(displayName) +
+            " }; if (@($p).Count -ne 1) { throw 'NIC property identity is ambiguous or missing' }; " +
+            "Set-NetAdapterAdvancedProperty -InputObject $p -DisplayValue " + PsQuote(displayValue) +
             " -NoRestart -ErrorAction Stop", 15000, token);
     }
 
     private static void RestartAdapterWithCmdlet(string adapterName, CancellationToken token = default)
     {
         FaultInjectionService.ThrowIfInjected("network.adapter-restart");
-        RunNicMutationCommand("$ErrorActionPreference='Stop'; Restart-NetAdapter -Name " + PsQuote(adapterName) +
-            " -Confirm:$false -ErrorAction Stop", 20000, token);
+        RunNicMutationCommand("$ErrorActionPreference='Stop'; $a=Get-NetAdapter -Name " + PsLiteralPattern(adapterName) +
+            " -ErrorAction Stop | Where-Object { $_.Name -eq " + PsQuote(adapterName) +
+            " }; if (@($a).Count -ne 1) { throw 'NIC adapter identity is ambiguous or missing' }; " +
+            "Restart-NetAdapter -InputObject $a -Confirm:$false -ErrorAction Stop", 20000, token);
     }
 
     private static void ApplyRegistryValue(string path, string value, CancellationToken token = default) => ApplyRegistryValues(path, new[] { value }, token);
@@ -88,8 +96,9 @@ internal static partial class NativeNicTuningService
         if (string.IsNullOrWhiteSpace(adapterName) || string.IsNullOrWhiteSpace(keyword) || values.Count == 0)
             throw new InvalidOperationException("NIC snapshot is missing adapter, keyword or registry values.");
         // Match exact identity: driver keywords often contain literal wildcard characters.
-        string script = "$ErrorActionPreference='Stop'; $p=Get-NetAdapterAdvancedProperty -Name " + PsQuote(adapterName) +
-            " -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq " + PsQuote(keyword) +
+        string script = "$ErrorActionPreference='Stop'; $p=Get-NetAdapterAdvancedProperty -Name " + PsLiteralPattern(adapterName) +
+            " -AllProperties -ErrorAction Stop | Where-Object { $_.Name -eq " + PsQuote(adapterName) +
+            " -and $_.RegistryKeyword -eq " + PsQuote(keyword) +
             " }; if (@($p).Count -ne 1) { throw 'NIC property identity is ambiguous or missing' }; " +
             "Set-NetAdapterAdvancedProperty -InputObject $p -RegistryValue @(" + string.Join(",", values.Select(PsQuote)) +
             ") -NoRestart -ErrorAction Stop";
@@ -124,8 +133,10 @@ internal static partial class NativeNicTuningService
             throw new InvalidOperationException("NativeCore nevrátil aktivní adaptér aktivní trasy.");
         long adapterMs = total.ElapsedMilliseconds;
 
+        int generation;
         lock (CapabilityCacheLock)
         {
+            generation = _capabilityCacheGeneration;
             if (_capabilityCache != null &&
                 string.Equals(_capabilityCacheAdapter, name, StringComparison.OrdinalIgnoreCase) &&
                 DateTime.UtcNow - _capabilityCacheAt <= AdvancedPropertyCacheTtl)
@@ -182,6 +193,8 @@ internal static partial class NativeNicTuningService
 
         lock (CapabilityCacheLock)
         {
+            if (generation != _capabilityCacheGeneration)
+                throw new InvalidOperationException("Stav síťové karty se během načítání změnil; opakujte načtení.");
             _capabilityCache = snapshot;
             _capabilityCacheAdapter = name;
             _capabilityCacheAt = DateTime.UtcNow;
@@ -246,13 +259,13 @@ internal static partial class NativeNicTuningService
     {
         RunNicMutationCommand("$ErrorActionPreference='Stop'; " +
             (enabled ? "Enable-NetAdapterRss" : "Disable-NetAdapterRss") +
-            " -Name " + PsQuote(name) + " -NoRestart -ErrorAction Stop", 20000, token);
+            " -Name " + PsLiteralPattern(name) + " -NoRestart -ErrorAction Stop", 20000, token);
         InvalidateAdvancedPropertyCache();
     }
 
     private static void SetSelectiveSuspend(string name, bool enabled, CancellationToken token)
     {
-        RunNicMutationCommand("$ErrorActionPreference='Stop'; Set-NetAdapterPowerManagement -Name " + PsQuote(name) +
+        RunNicMutationCommand("$ErrorActionPreference='Stop'; Set-NetAdapterPowerManagement -Name " + PsLiteralPattern(name) +
             " -SelectiveSuspend " + (enabled ? "Enabled" : "Disabled") + " -NoRestart -ErrorAction Stop", 20000, token);
         InvalidateAdvancedPropertyCache();
     }

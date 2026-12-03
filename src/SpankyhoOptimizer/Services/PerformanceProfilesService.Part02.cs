@@ -486,8 +486,11 @@ public static partial class PerformanceProfilesService
 
     public static Task<string> GetNicPerformanceSummaryAsync(CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
+        int generation;
         lock (NicCacheLock)
         {
+            generation = _nicCapabilityGeneration;
             if (_nicSummaryCache != null && DateTime.UtcNow - _nicSummaryAt < TimeSpan.FromSeconds(30))
                 return Task.FromResult(_nicSummaryCache);
         }
@@ -505,7 +508,14 @@ public static partial class PerformanceProfilesService
                 : string.Join(Environment.NewLine, active.Select(x =>
                     $"{x.Name} | {x.Name} | {(x.Speed > 0 ? FormatLinkSpeed((long)Math.Min(x.Speed, (ulong)long.MaxValue)) : "neznámá rychlost")}"));
         }
-        lock (NicCacheLock) { _nicSummaryCache = summary; _nicSummaryAt = DateTime.UtcNow; }
+        token.ThrowIfCancellationRequested();
+        lock (NicCacheLock)
+        {
+            if (generation != _nicCapabilityGeneration)
+                throw new InvalidOperationException("Stav síťové karty se během načítání změnil; opakujte načtení.");
+            _nicSummaryCache = summary;
+            _nicSummaryAt = DateTime.UtcNow;
+        }
         return Task.FromResult(summary);
     }
 
@@ -535,11 +545,51 @@ public static partial class PerformanceProfilesService
 
     private static Task<string> RunNicMutationAsync(Func<CancellationToken, string> mutation,
         TimeSpan timeout, CancellationToken token)
-        => OperationCoordinator.RunExclusiveAsync("nic-mutation", ct => Task.Run(() =>
+        => OperationCoordinator.RunExclusiveAsync("nic-mutation",
+            ct => ExecuteNicMutationAsync(mutation, ct), timeout, token);
+
+    private static Task<string> ExecuteNicMutationAsync(Func<CancellationToken, string> mutation,
+        CancellationToken token) => Task.Run(() =>
         {
-            try { return mutation(ct); }
+            token.ThrowIfCancellationRequested();
+            try { return mutation(token); }
             finally { InvalidateNicCache(); }
-        }), timeout, token);
+        });
+
+    internal static async Task<NicWorkflowLease> BeginNicWorkflowAsync(CancellationToken token = default)
+        => new(await OperationCoordinator.AcquireExclusiveAsync("nic-mutation",
+            TimeSpan.FromSeconds(90), token).ConfigureAwait(false));
+
+    // Only the owner uses these methods: reacquiring nic-mutation here would
+    // deadlock. Keep the lease until final read-back AND any recovery complete.
+    internal sealed class NicWorkflowLease(IDisposable gate) : IDisposable
+    {
+        private IDisposable? _gate = gate;
+
+        internal Task<string> SetToggleAsync(string[] names, bool enabled, string adapterName,
+            CancellationToken token = default)
+            => RunAsync(ct => NativeNicTuningService.SetPropertyEnabled(names, enabled,
+                adapterName ?? string.Empty, ct), token);
+
+        internal Task<string> SetValueAsync(string[] names, string value, string adapterName,
+            CancellationToken token = default)
+            => RunAsync(ct => NativeNicTuningService.SetProperty(names, value,
+                adapterName ?? string.Empty, ct), token);
+
+        private async Task<string> RunAsync(Func<CancellationToken, string> mutation, CancellationToken token)
+        {
+            ObjectDisposedException.ThrowIf(_gate == null, this);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(85));
+            try { return await ExecuteNicMutationAsync(mutation, deadline.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && deadline.IsCancellationRequested)
+            {
+                throw new TimeoutException("Operace nic-mutation překročila limit 85s.");
+            }
+        }
+
+        public void Dispose() => Interlocked.Exchange(ref _gate, null)?.Dispose();
+    }
 
     public static Task<string> ApplyNicPerformanceProfileAsync(CancellationToken token = default)
         => RunNicMutationAsync(NativeNicTuningService.ApplyPerformanceProfile, TimeSpan.FromSeconds(90), token);
@@ -547,8 +597,21 @@ public static partial class PerformanceProfilesService
     public static Task<string> SetNicAdvancedToggleAsync(string[] names, bool enabled, CancellationToken token = default)
         => RunNicMutationAsync(ct => NativeNicTuningService.SetPropertyEnabled(names, enabled, ct), TimeSpan.FromSeconds(85), token);
 
+    public static Task<string> SetNicAdvancedValueAsync(string[] names, string value, CancellationToken token = default)
+        => RunNicMutationAsync(ct => NativeNicTuningService.SetProperty(names, value, ct), TimeSpan.FromSeconds(85), token);
+
+    // Validate the card's adapter inside the mutation gate, not before queuing.
+    public static Task<string> SetNicAdvancedToggleForAdapterAsync(string[] names, bool enabled, string adapterName, CancellationToken token = default)
+        => RunNicMutationAsync(ct => NativeNicTuningService.SetPropertyEnabled(names, enabled,
+            adapterName ?? string.Empty, ct), TimeSpan.FromSeconds(85), token);
+
+    public static Task<string> SetNicAdvancedValueForAdapterAsync(string[] names, string value, string adapterName, CancellationToken token = default)
+        => RunNicMutationAsync(ct => NativeNicTuningService.SetProperty(names, value,
+            adapterName ?? string.Empty, ct), TimeSpan.FromSeconds(85), token);
+
     public static Task<IReadOnlyDictionary<string, string>> GetNicCapabilitiesAsync(CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         Task<IReadOnlyDictionary<string, string>> shared;
         lock (NicCacheLock)
         {
@@ -605,13 +668,12 @@ public static partial class PerformanceProfilesService
             var value = await Task.Run(() => NativeNicTuningService.ReadCapabilities(CancellationToken.None)).ConfigureAwait(false);
             lock (NicCacheLock)
             {
-                if (generation == _nicCapabilityGeneration)
-                {
-                    _nicCapabilityCache = value;
-                    _nicCapabilityAt = DateTime.UtcNow;
-                    var persisted = new Dictionary<string, string>(value, StringComparer.OrdinalIgnoreCase);
-                    PersistentHardwareCacheService.WriteMachineStable(NicCapabilityPersistentKey, persisted);
-                }
+                if (generation != _nicCapabilityGeneration)
+                    throw new InvalidOperationException("Stav síťové karty se během načítání změnil; opakujte načtení.");
+                _nicCapabilityCache = value;
+                _nicCapabilityAt = DateTime.UtcNow;
+                var persisted = new Dictionary<string, string>(value, StringComparer.OrdinalIgnoreCase);
+                PersistentHardwareCacheService.WriteMachineStable(NicCapabilityPersistentKey, persisted);
             }
             return value;
         }

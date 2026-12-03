@@ -26,6 +26,9 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap
         };
         _networkMtuStatus = status;
+        var restoreButton = QuickButton("Vrátit původní", () => RestoreOriginalMtuAsync(status));
+        restoreButton.Visibility = Visibility.Collapsed;
+        status.Tag = restoreButton;
         body.Children.Add(status);
         var packetHost = new Grid { MinHeight = 62 };
         body.Children.Add(packetHost);
@@ -62,8 +65,7 @@ public sealed partial class MainWindow
             var primary = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             primary.Children.Add(PrimaryQuickButton("Najít nejlepší MTU", () => AutoOptimizeMtuAsync(status)));
             primary.Children.Add(QuickButton("Obnovit stav", () => RefreshMtuStatusAsync(status)));
-            if (MtuOptimizerService.HasRollbackSnapshot)
-                primary.Children.Add(QuickButton("Vrátit původní", () => RestoreOriginalMtuAsync(status)));
+            primary.Children.Add(restoreButton);
             controlsHost.Children.Add(primary);
 
             var presets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
@@ -108,20 +110,25 @@ public sealed partial class MainWindow
     private async Task RefreshMtuStatusAsync(TextBlock status, int generation = -1)
     {
         if (generation < 0) generation = _navigationGeneration;
+        if (status.Tag is Button restoreButton) restoreButton.Visibility = Visibility.Collapsed;
         try
         {
             var adapter = await MtuOptimizerService.GetActiveAdapterAsync(_loadCts?.Token ?? _windowLifetimeCts.Token);
-            if (_section != "network") return;
+            if (_section != "network" || generation != _navigationGeneration ||
+                !ReferenceEquals(_networkMtuStatus, status)) return;
             string ipv6Mtu = adapter.Ipv6Mtu > 0 ? adapter.Ipv6Mtu.ToString() : "N/A";
             // "uložen" may only be said about a record the service would really write back:
             // a legacy snapshot without the source marker is refused by RestoreOriginalAsync,
             // so the sentence has to name that state instead of promising a restore.
-            string rollbackState = !MtuOptimizerService.HasRollbackSnapshot
-                ? "zatím neuložen"
-                : await MtuOptimizerService.RollbackSnapshotIsTrustedAsync(
-                        _loadCts?.Token ?? _windowLifetimeCts.Token)
-                    ? "uložen"
-                    : "uložen ze starší verze, obnovení je blokováno";
+            bool hasRollback = MtuOptimizerService.HasRollbackSnapshot;
+            bool trustedRollback = hasRollback && await MtuOptimizerService.RollbackSnapshotIsTrustedAsync(
+                _loadCts?.Token ?? _windowLifetimeCts.Token);
+            if (_section != "network" || generation != _navigationGeneration ||
+                !ReferenceEquals(_networkMtuStatus, status)) return;
+            if (status.Tag is Button verifiedRestoreButton)
+                verifiedRestoreButton.Visibility = trustedRollback ? Visibility.Visible : Visibility.Collapsed;
+            string rollbackState = !hasRollback ? "zatím neuložen" : trustedRollback
+                ? "uložen" : "uložen ze starší verze, obnovení je blokováno";
             status.Text = $"{adapter.Name} • {adapter.Description} • IPv4 MTU {adapter.Ipv4Mtu} • IPv6 MTU {ipv6Mtu}" +
                           (string.IsNullOrWhiteSpace(adapter.Gateway) ? "" : $" • Gateway {adapter.Gateway}") +
                           $" • Původní stav: {rollbackState}";
@@ -232,7 +239,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             LogService.Error("network", "MTU apply failed", ex);
-            string rollbackDetail = "Změna selhala; původní MTU bylo automaticky obnoveno. " + ex.Message;
+            string rollbackDetail = "Změnu MTU se nepodařilo dokončit. " + ex.Message;
             status.Text = rollbackDetail;
             ShowActionFeedback("MTU", ActionFeedbackKind.Failed, rollbackDetail);
             await ShowMessageAsync("MTU Optimizer", rollbackDetail);

@@ -12,6 +12,16 @@
         "url": "https://learn.microsoft.com/api/mcp",
         "timeout": 60000,
         "pool": true
+      },
+      "roslyn": {
+        "codemode": true,
+        "command": [
+          "C:\\Program Files\\dotnet\\dotnet.exe",
+          "V:\\Apps\\Qoder-Extensions\\mcpRoslyn\\bin\\framework-dependent\\mcpRoslyn.dll"
+        ],
+        "protocol": "legacy",
+        "type": "local",
+        "disabled": false
       }
     }
   },

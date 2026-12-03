@@ -49,70 +49,154 @@ public static class SystemStateSnapshotService
             if (maxCount <= 0 || !Directory.Exists(Root))
                 return Array.Empty<OptimizerSystemSnapshot>();
 
-            var files = Directory.EnumerateFiles(Root, "snapshot.json", SearchOption.AllDirectories)
-                .Select(path => new
-                {
-                    Path = path,
-                    LastWriteUtc = File.GetLastWriteTimeUtc(path)
-                })
-                .OrderByDescending(x => x.LastWriteUtc)
-                .Take(maxCount)
-                .Select(x => x.Path)
-                .ToArray();
-
-            return files
-                .Select(path =>
-                {
-                    try { return JsonSerializer.Deserialize<OptimizerSystemSnapshot>(File.ReadAllText(path)); }
-                    catch { return null; }
-                })
-                .Where(x => x != null)
-                .Cast<OptimizerSystemSnapshot>()
-                .OrderByDescending(x => x.Created)
-                .ToArray();
-        }
-        catch { return Array.Empty<OptimizerSystemSnapshot>(); }
-    }
-    public static async Task<string[]> RestoreAsync(string id, SnapshotRestoreOptions options, CancellationToken token = default)
-    {
-        string file = Path.Combine(Root, id, "snapshot.json"); if (!File.Exists(file)) return new[] { "Snapshot nebyl nalezen." };
-        var snap = JsonSerializer.Deserialize<OptimizerSystemSnapshot>(await File.ReadAllTextAsync(file, token)) ?? throw new InvalidDataException("Snapshot JSON je neplatný.");
-        var errors = new List<string>();
-        if (options.Tweaks)
-        {
-            var map = BuildAllTweaks().ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase); var selected = new List<TweakDefinition>();
-            foreach (var s in snap.Tweaks) if (map.TryGetValue(s.Id, out var t)) { try { t.Current = await t.DetectAsync(token); t.IsLoaded = true; t.Pending = s.Value; if (t.IsDirty) selected.Add(t); } catch (Exception ex) { errors.Add(t.Name + ": " + ex.Message); } }
-            if (selected.Count > 0) errors.AddRange(await new TweakEngine().ApplyAsync(selected, token));
-        }
-        if (options.Services)
-        {
-            var serviceChanges = snap.Services
-                .Where(s => s.StartType != 4 || ServiceSafetyService.CanDisable(s.Name))
-                .Select(s => new ServiceChangeRequest(s.Name, (uint)s.StartType)).ToArray();
-            if (serviceChanges.Length > 0)
+            var snapshots = new List<OptimizerSystemSnapshot>();
+            foreach (string directory in Directory.EnumerateDirectories(Root))
             {
                 try
                 {
+                    string id = Path.GetFileName(directory);
+                    string file = GetSnapshotFile(id);
+                    if (File.Exists(file))
+                        snapshots.Add(DeserializeSnapshot(File.ReadAllText(file), id));
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException)
+                {
+                    // One invalid entry must not hide the remaining snapshots.
+                }
+            }
+            return snapshots.OrderByDescending(x => x.Created).Take(maxCount).ToArray();
+        }
+        catch { return Array.Empty<OptimizerSystemSnapshot>(); }
+    }
+    private static string GetSnapshotFile(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id is "." or ".." ||
+            id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            id.EndsWith('.') || id.EndsWith(' ') || Path.IsPathRooted(id))
+            throw new InvalidDataException("Identifikátor snapshotu není platný název složky.");
+
+        string directory = Path.Combine(Root, id);
+        string file = Path.Combine(directory, "snapshot.json");
+        foreach (string path in new[] { Root, directory, file })
+        {
+            if ((Directory.Exists(path) || File.Exists(path)) &&
+                (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Snapshot nesmí odkazovat mimo vlastní složku.");
+        }
+        return file;
+    }
+
+    private static OptimizerSystemSnapshot DeserializeSnapshot(string json, string id)
+    {
+        var snap = JsonSerializer.Deserialize<OptimizerSystemSnapshot>(json);
+        if (snap is null || !string.Equals(snap.Id, id, StringComparison.Ordinal) ||
+            snap.Tweaks is null || snap.Services is null || snap.Tasks is null ||
+            snap.KeepFeatures is null ||
+            snap.Tweaks.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id)) ||
+            snap.Services.Any(x => x is null || string.IsNullOrWhiteSpace(x.Name) || x.StartType is < 0 or > 4) ||
+            snap.Tasks.Any(x => x is null || string.IsNullOrWhiteSpace(x.Path)))
+            throw new InvalidDataException("Snapshot má neplatná data nebo nesouhlasí s vybranou složkou.");
+        return snap;
+    }
+
+    public static async Task<string[]> RestoreAsync(string id, SnapshotRestoreOptions options, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!options.Tweaks && !options.Services && !options.Tasks && !options.Power)
+            return new[] { "Není vybrána žádná část snapshotu k obnovení." };
+        string file = GetSnapshotFile(id);
+        if (!File.Exists(file)) return new[] { "Snapshot nebyl nalezen." };
+        var snap = DeserializeSnapshot(await File.ReadAllTextAsync(file, token), id);
+        Guid plan = Guid.Empty;
+        if (options.Power && (!Guid.TryParse(snap.PowerPlan, out plan) || plan == Guid.Empty))
+            return new[] { "Snapshot neobsahuje platný plán napájení; obnova nebyla zahájena." };
+
+        var errors = new List<string>();
+        if (options.Tweaks)
+        {
+            var map = BuildAllTweaks().ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+            var selected = new List<TweakDefinition>();
+            foreach (var s in snap.Tweaks)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!map.TryGetValue(s.Id, out var t))
+                {
+                    errors.Add(s.Id + ": definice tweaku nebyla nalezena, položka nebyla obnovena.");
+                    continue;
+                }
+                try
+                {
+                    t.Current = await t.DetectAsync(token);
+                    t.IsLoaded = true;
+                    t.Pending = s.Value;
+                    if (t.IsDirty) selected.Add(t);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex) { errors.Add(t.Name + ": " + ex.Message); }
+            }
+            token.ThrowIfCancellationRequested();
+            if (selected.Count > 0) errors.AddRange(await new TweakEngine().ApplyAsync(selected, token));
+        }
+        token.ThrowIfCancellationRequested();
+        if (options.Services)
+        {
+            var serviceChanges = new List<ServiceChangeRequest>();
+            foreach (var s in snap.Services)
+            {
+                if (s.StartType == 4 && !ServiceSafetyService.CanDisable(s.Name))
+                    errors.Add(s.Name + ": bezpečnostní pravidla nepovolují vypnutí služby, položka nebyla obnovena.");
+                else
+                    serviceChanges.Add(new ServiceChangeRequest(s.Name, (uint)s.StartType));
+            }
+            if (serviceChanges.Count > 0)
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
                     var serviceErrors = await WorkerClientService.RunAsync<string[]>("service-set-batch",
-                        WorkerPayloads.Encode(new ServiceBatchRequest(serviceChanges)), TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
+                        WorkerPayloads.Encode(new ServiceBatchRequest(serviceChanges.ToArray())), TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
                     errors.AddRange(serviceErrors);
                 }
-                catch (Exception ex) { errors.Add("Services batch: " + ex.Message); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex) { errors.Add("Služby: " + ex.Message); }
             }
         }
+        token.ThrowIfCancellationRequested();
         if (options.Tasks)
         {
-            var taskChanges = snap.Tasks
-                .Where(s => s.Enabled || TaskSafetyService.CanDisable(s.Path))
-                .Select(s => (s.Path, s.Enabled)).ToArray();
-            if (taskChanges.Length > 0)
+            var taskChanges = new List<(string Path, bool Enabled)>();
+            foreach (var s in snap.Tasks)
             {
-                try { errors.AddRange(await new TaskSchedulerService().SetEnabledBatchAsync(taskChanges, token)); }
-                catch (Exception ex) { errors.Add("Tasks batch: " + ex.Message); }
+                if (!s.Enabled && !TaskSafetyService.CanDisable(s.Path))
+                    errors.Add(s.Path + ": bezpečnostní pravidla nepovolují vypnutí úlohy, položka nebyla obnovena.");
+                else
+                    taskChanges.Add((s.Path, s.Enabled));
+            }
+            if (taskChanges.Count > 0)
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    errors.AddRange(await new TaskSchedulerService().SetEnabledBatchAsync(taskChanges.ToArray(), token));
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex) { errors.Add("Plánované úlohy: " + ex.Message); }
             }
         }
-        if (options.Power && Guid.TryParse(snap.PowerPlan, out var plan)) { try { NativeCore.SetActivePowerScheme(plan); } catch (Exception ex) { errors.Add("Power plan: " + ex.Message); } }
-        UserFeatureProfileService.Save(snap.KeepFeatures); return errors.ToArray();
+        token.ThrowIfCancellationRequested();
+        if (options.Power)
+        {
+            try
+            {
+                NativeCore.SetActivePowerScheme(plan);
+                if (NativeCore.GetActivePowerScheme() != plan)
+                    errors.Add("Zpětné čtení nepotvrdilo obnovení plánu napájení.");
+            }
+            catch (Exception ex) { errors.Add("Plán napájení: " + ex.Message); }
+        }
+        // KEEP preferences are not one of the selected snapshot components.
+        // Preserve the user's current protections, even for an older snapshot.
+        return errors.ToArray();
     }
     public static List<TweakDefinition> BuildAllTweaks()
     {

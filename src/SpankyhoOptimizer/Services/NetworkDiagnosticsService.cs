@@ -176,15 +176,19 @@ public static class NetworkDiagnosticsService
     private static async Task<(bool Success, uint RoundTripMs)> MeasureSampleAsync(
         string target, CancellationToken token)
     {
-        // IcmpSendEcho is synchronous; WaitAsync keeps caller cancellation prompt.
+        // Keep the measurement permits until the dispatched ping actually settles.
+        // Cancelling only a WaitAsync released them while IcmpSendEcho still ran,
+        // allowing supposedly exclusive benchmarks to overlap on the wire.
         bool nativeSuccess = false;
         uint nativeRoundTripMs = 0;
         bool native = await Task.Run(() => RustNativeCore.TryIcmpEcho(
-            target, 500, out nativeSuccess, out nativeRoundTripMs), token).WaitAsync(token).ConfigureAwait(false);
+            target, 500, out nativeSuccess, out nativeRoundTripMs), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         if (native) return (nativeSuccess, nativeRoundTripMs);
 
         using var ping = new Ping();
-        var reply = await ping.SendPingAsync(target, 500).WaitAsync(token).ConfigureAwait(false);
+        var reply = await ping.SendPingAsync(target, 500).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         return (reply.Status == IPStatus.Success, (uint)reply.RoundtripTime);
     }
 

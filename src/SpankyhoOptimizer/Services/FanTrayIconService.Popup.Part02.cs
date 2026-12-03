@@ -79,7 +79,8 @@ public sealed partial class FanTrayIconService
         if (SetWindowRgn(_popupWindow, region, false) == 0)
         {
             _ = DeleteObject(region);
-            throw new InvalidOperationException("Unable to apply rounded tray popup clipping region.");
+            throw new InvalidOperationException(
+                $"SetWindowRgn returned zero for tray popup {_popupWindow} ({width}x{height}); clipping was not applied.");
         }
         // SetWindowRgn takes ownership of the region on success.
         _popupVisible = SetWindowPos(_popupWindow, new IntPtr(-1), x, y,
@@ -124,12 +125,11 @@ public sealed partial class FanTrayIconService
         // the layered alpha. Destroy the disposable hover window, report a
         // bounded warning, and let the existing one-minute retry rebuild it.
         // Fan safety/control is entirely unaffected by a decorative failure.
-        if (!ApplyVerifiedHoverAlpha(_popupWindow, TrayGlassOpacity))
+        if (!ApplyVerifiedHoverAlpha(_popupWindow, TrayGlassOpacity, out Exception? alphaError))
         {
-            int win32Error = Marshal.GetLastWin32Error();
             DisposeHoverPopup();
-            throw new System.ComponentModel.Win32Exception(win32Error,
-                "Native tray glass opacity could not be applied and verified.");
+            throw new InvalidOperationException(
+                "Native tray glass opacity could not be applied and verified.", alphaError);
         }
     }
 
@@ -154,12 +154,19 @@ public sealed partial class FanTrayIconService
             _ = TryAcknowledgeHoverRefreshSlot(ref _popupRefreshQueued, generation);
     }
 
-    private static bool ApplyVerifiedHoverAlpha(IntPtr hwnd, byte opacity)
+    private static bool ApplyVerifiedHoverAlpha(IntPtr hwnd, byte opacity, out Exception? error)
     {
+        error = null;
         if (!SetLayeredWindowAttributes(hwnd, 0, opacity, LwaAlpha))
-            return false;
-        return GetLayeredWindowAttributes(hwnd, out _, out byte actual, out uint flags) &&
-            actual == opacity && (flags & LwaAlpha) != 0;
+            error = new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "SetLayeredWindowAttributes failed.");
+        else if (!GetLayeredWindowAttributes(hwnd, out _, out byte actual, out uint flags))
+            error = new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "GetLayeredWindowAttributes failed.");
+        else if (actual != opacity || (flags & LwaAlpha) == 0)
+            error = new InvalidOperationException(
+                $"Tray opacity read-back mismatch: expected={opacity}, actual={actual}, flags=0x{flags:X}.");
+        return error is null;
     }
 
     // Hidden HWND test: checks the real Windows compositor API rather than
@@ -180,14 +187,14 @@ public sealed partial class FanTrayIconService
                     Marshal.GetLastWin32Error(), "Unable to create hidden layered HWND.");
             try
             {
-                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity))
+                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity, out Exception? alphaError))
                     throw new InvalidOperationException(
-                        "Tray glass alpha is not confirmed by the native compositor.");
+                        "Tray glass alpha is not confirmed by the native compositor.", alphaError);
                 // Check an immediate second update: layered attributes must
                 // remain set, with no window recreation or visual flashing.
-                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity))
+                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity, out alphaError))
                     throw new InvalidOperationException(
-                        "Tray glass alpha was lost on repeated native update.");
+                        "Tray glass alpha was lost on repeated native update.", alphaError);
             }
             finally { _ = DestroyWindow(window); }
         }

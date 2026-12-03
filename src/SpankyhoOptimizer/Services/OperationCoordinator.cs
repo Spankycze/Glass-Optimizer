@@ -58,6 +58,25 @@ public static class OperationCoordinator
         }
     }
 
+    // A multi-step UI workflow must keep the same gate through measurement,
+    // mutations and recovery. Awaiting acquisition does not move its UI work
+    // into a thread-pool callback, unlike RunExclusiveAsync.
+    internal static async Task<IDisposable> AcquireExclusiveAsync(string key, TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var gate = Gates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        if (!await gate.WaitAsync(timeout, cancellationToken).ConfigureAwait(false))
+            throw new TimeoutException($"Čekání na operaci {key} překročilo limit {timeout.TotalSeconds:0}s.");
+        return new GateLease(gate);
+    }
+
+    private sealed class GateLease(SemaphoreSlim gate) : IDisposable
+    {
+        private SemaphoreSlim? _gate = gate;
+        public void Dispose() => Interlocked.Exchange(ref _gate, null)?.Release();
+    }
+
     internal static async Task<string> RunQueueDeadlineSmokeAsync()
     {
         string key = "operation-queue-smoke-" + Guid.NewGuid().ToString("N");

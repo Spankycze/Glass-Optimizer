@@ -334,10 +334,10 @@ public static partial class FanProfileService
         {
             try
             {
-                // `schtasks /Delete /F` is one RemoveTask call, and an already
-                // absent task answers as removed. A refusal still runs the tool,
-                // whose result this best-effort cleanup discards anyway.
-                if (RustNativeCore.TryDeleteTask(taskName, out int deleteCode) && deleteCode == 0)
+                // The native delete folds the wide read-absence set into zero.
+                // Only the narrow XML absence verdict confirms cleanup.
+                if (RustNativeCore.TryDeleteTask(taskName, out int deleteCode) && deleteCode == 0 &&
+                    TaskSchedulerComService.TryGetTaskXml(taskName) is null)
                     continue;
 
                 _ = await ProcessRunner.RunAsync(

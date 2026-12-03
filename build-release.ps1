@@ -1294,25 +1294,40 @@ if(-not $SkipRuntimeTest){
     Write-Host 'RELEASE_FULL_SMOKE_OK'
   }
   Mark-ReleasePhase 'full-smoke'
+  $glassStabilityTimer=[Diagnostics.Stopwatch]::StartNew()
   $glassStabilitySmoke=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--glass-stability-smoke' -PassThru
   if(-not $glassStabilitySmoke.WaitForExit(30000)){$glassStabilitySmoke.Kill();throw 'Glass stability smoke timed out'}
   if($glassStabilitySmoke.ExitCode -ne 0){throw "Glass stability smoke failed: $($glassStabilitySmoke.ExitCode); see ProgramData/SpankyhoOptimizer/glass-stability-smoke.json"}
+  Record-ReleaseSmokeDuration 'glass-stability' $glassStabilityTimer
   Write-Host 'GLASS_STABILITY_RELEASE_SMOKE_OK focusPolicy=true closedCompletionIgnored=true'
+  $githubIntegrationTimer=[Diagnostics.Stopwatch]::StartNew()
   $githubIntegrationSmoke=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--github-integration-smoke' -PassThru
   if(-not $githubIntegrationSmoke.WaitForExit(60000)){$githubIntegrationSmoke.Kill();throw 'GitHub integration smoke timed out'}
   if($githubIntegrationSmoke.ExitCode -ne 0){throw "GitHub integration smoke failed: $($githubIntegrationSmoke.ExitCode)"}
+  Record-ReleaseSmokeDuration 'github-integration' $githubIntegrationTimer
   Write-Host 'GITHUB_INTEGRATION_RELEASE_SMOKE_OK dataConsumer=true nativeMissingService=true sourceIdentity=true'
+  $crashDumpTimer=[Diagnostics.Stopwatch]::StartNew()
   $crashDumpSmoke=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--crash-dump-smoke' -Wait -PassThru
   if($crashDumpSmoke.ExitCode -ne 0){throw "Crash dump smoke failed: $($crashDumpSmoke.ExitCode)"}
+  Record-ReleaseSmokeDuration 'crash-dump' $crashDumpTimer
   Write-Host 'CRASH_DUMP_SMOKE_OK'
   Write-Host 'PROVIDER_DEGRADATION_SMOKE_OK (covered by service bundle)'
-  Remove-Item $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+  $fixtureCleanupTimer=[Diagnostics.Stopwatch]::StartNew()
+  Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
   if(Test-Path -LiteralPath $testRoot){
     Start-Sleep -Milliseconds 500
-    Remove-Item $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Write-Host ('INSTALLER_FIXTURE_CLEANUP removed='+(-not (Test-Path -LiteralPath $testRoot))+
-    ' files='+@(Get-ChildItem $testRoot -Recurse -Force -File -ErrorAction SilentlyContinue).Count)
+  $fixtureRemoved=-not (Test-Path -LiteralPath $testRoot)
+  # A missing -Path with -Recurse searches its parent using the leaf as a filter.
+  # Never enumerate the surrounding TEMP after the fixture was already removed.
+  $fixtureFiles=if($fixtureRemoved){0}else{
+    @(Get-ChildItem -LiteralPath $testRoot -Recurse -Force -File -ErrorAction SilentlyContinue).Count
+  }
+  Write-Host ('INSTALLER_FIXTURE_CLEANUP removed='+$fixtureRemoved+' files='+$fixtureFiles)
+  $fixtureCleanupTimer.Stop()
+  $releasePhaseMs['fixture-cleanup']=[math]::Round($fixtureCleanupTimer.Elapsed.TotalMilliseconds)
+  Write-Host ('RELEASE_FIXTURE_CLEANUP_TIMING elapsedMs={0}' -f $releasePhaseMs['fixture-cleanup'])
   Write-Host 'RUNTIME_SMOKE_OK'
   Mark-ReleasePhase 'crashdump-runtime-cleanup'
 }

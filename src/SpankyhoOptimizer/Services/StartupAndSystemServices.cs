@@ -279,15 +279,23 @@ public static partial class StartupManagerService
 
     public static IReadOnlyList<StartupEntry>? TryGetFreshSnapshot()
     {
+        int generation;
         lock (CacheLock)
+        {
             if (_cache != null && DateTime.UtcNow - _cacheAt < TimeSpan.FromMinutes(2))
                 return _cache;
+            generation = _cacheGeneration;
+        }
 
         var persisted = TryReadPersistentSnapshot();
         if (persisted != null)
         {
             lock (CacheLock)
             {
+                // Disk hydration may have overlapped a startup mutation.
+                // Reject the old result, not just its cache publication.
+                if (generation != _cacheGeneration)
+                    return null;
                 SeedPublisherCacheFromSnapshot(persisted);
                 _cache = persisted;
                 _cacheAt = DateTime.UtcNow;
@@ -408,8 +416,17 @@ public static partial class StartupManagerService
             TaskSchedulerService.InvalidateCache();
     }
 
-    private static StartupEntry[]? TryReadPersistentSnapshot() =>
-        UserScopedCacheService.TryRead<StartupEntry[]>(PersistentSnapshotKey, PersistentSnapshotTtl, out var value) ? value : null;
+    private static StartupEntry[]? TryReadPersistentSnapshot()
+    {
+        if (!UserScopedCacheService.TryRead<StartupEntry[]>(PersistentSnapshotKey, PersistentSnapshotTtl, out var value) || value is null)
+            return null;
+        // Older inventories included Explorer metadata as toggleable entries.
+        // Reload rather than showing those entries until the cache expires.
+        return value.Any(item =>
+            string.Equals(item.SourceKind, "StartupFolder", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(Path.GetFileName(item.SourceId), "desktop.ini", StringComparison.OrdinalIgnoreCase))
+            ? null : value;
+    }
 
     private static void SeedPublisherCacheFromSnapshot(IEnumerable<StartupEntry> items)
     {

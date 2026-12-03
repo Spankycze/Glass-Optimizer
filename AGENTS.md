@@ -88,31 +88,30 @@ Původní úplný historický soubor: `%USERPROFILE%\.config\opencode\agent-hist
 <!-- /local-shared-memory-v1 -->
 
 <!-- devcore-all-project-skill-language-v1 -->
-## Czech skill routing (all coding agents)
-Accept Czech, including typos and missing diacritics. Infer Czech intent from swapped, missing, repeated and mistyped letters, broken word boundaries and inflection; preserve original input, code and paths. Resolve only confident skill matches, and abstain when ambiguous. Automatically select relevant installed skills by semantic intent and canonical skill IDs, regardless of request language; use only necessary skills and preserve their original instructions. Reply in Czech unless asked otherwise. Preserve technical names, commands, code, tool evidence, model settings and existing project safeguards; no translation model, forced output shortening or extra delegation. <!-- devcore-policy-lock -->
+## Czech skill routing
+Infer confident Czech intent, including typos, inflections, mixed/missing accents and broken word boundaries. Select only relevant canonical skill IDs automatically; abstain if ambiguous. Reply in Czech unless requested otherwise; preserve source text, code, identifiers, paths, commands, evidence, model settings and safeguards. No translation model, forced shortening or unnecessary delegation. <!-- devcore-policy-lock -->
 <!-- /devcore-all-project-skill-language-v1 -->
 
 <!-- devcore-all-project-skill-maintenance-v1 -->
 ## Skill maintenance
-Apply approved skill, MCP, agent and routing maintenance across every user project, including RAM Guard and Spankyho Optimizer. Preserve native editor features and project-specific safeguards; do not change application behavior, providers or model preferences as part of skill maintenance. Do not restore removed ECC, Claude Code skills, Impeccable, Animation Handbook or Diablo Research integrations. Use DeepSeek-specific skills only with a confirmed DeepSeek model. Keep Lacuna unchanged. Prefer automatic intent-based selection and avoid unnecessary delegation.
+Apply approved skill/MCP/agent maintenance across all projects, including RAM Guard and Spankyho Optimizer; preserve app behavior, native editor features, models/providers and project safeguards. Do not restore removed integrations (ECC, Claude Code skills, Impeccable, Animation Handbook, Diablo Research, Caveman, Heliowap, Agency Agents, Token Saver, AGZ Rust, Docs.rs MCP, OpenCode Plus/Themes/Workbench). Keep Lacuna unchanged. Use ds-* only in OpenCode/Rune, GG Coder, PandaCode or DeepAI Code with confirmed DeepSeek. Select by intent without unnecessary delegation.
 <!-- /devcore-all-project-skill-maintenance-v1 -->
 
-Treat Czech with, without, or with mixed diacritics as equally valid normal input. Recognize misspellings and broken word boundaries; preserve original text, code, filenames and paths. Infer only confident intent; never require corrected spelling.
 Use craft-anything for authorized software analysis when relevant; do not restore superseded reverse-engineering skills.
 
-Automatically retrieve relevant memory before substantive project work using Get-AIMemoryContext.ps1 in %LOCALAPPDATA%\AI Memory Tools, passing -Query from the task and -ProjectRoot only if outside the current workspace; explicit canonical -ProjectName if known. Use -Shared only when relevant. Read exact source lines as needed; do not ask the user to search, load unrelated notes, or call another AI.
+Before substantive work call Get-AIMemoryContext.ps1 in %LOCALAPPDATA%\AI Memory Tools with -Query <task>; -ProjectRoot only outside workspace, canonical -ProjectName if known, -Shared only when relevant. Read scoped evidence; no unrelated notes or extra AI calls.
 
 <!-- automation-default-v1 -->
-Prefer automatic, intent-driven workflows by default across all projects and editors: discover relevant context, select only necessary tools and skills, run safe checks and scoped repairs, resume deferred operations, and persist verified project memory without requiring manual clicks or slash commands. Reuse native hooks and existing tooling before adding services. Avoid extra model calls, polling loops and duplicate work. Preserve model/provider preferences, explicit safety confirmations for destructive or irreversible actions, editor guards, backups and rollback; never treat automation as expanded authorization.
+Automate relevant context retrieval, skill/tool selection, scoped checks and repairs, authorized continuation and verified memory commits. Prefer native tools/hooks; avoid duplicate work, extra model calls and polling. Preserve model/provider/effort, approvals, editor guards, backups and rollback. Never expand authorization or resume paused/cancelled goals without permission.
 <!-- /automation-default-v1 -->
 
-After verified changes, automatically commit merged project memory with Commit-AIMemory.ps1 -ProjectName <name> -ExpectedHash <read SHA256> -DraftPath <draft>. It verifies the save, index and deduplicated backup together. On CONFLICT reread and merge, never force overwrite. Use Save-AIMemory.ps1 -Read for the read-time hash; no extra backup command after a successful commit.
+After substantive verified changes, merge durable facts into a UTF-8 draft outside vault. Use Save-AIMemory.ps1 -Read for SHA256, then Commit-AIMemory.ps1 -ProjectName <name> -ExpectedHash <read SHA256> -DraftPath <draft>. On CONFLICT reread/merge; never force. Commit verifies index and deduplicated backup; no extra backup.
 
 ## Rust validation workflow
-For Rust changes use existing Rust skills and rust-analyzer when available. Run targeted cargo check first, then targeted Clippy and nextest (or cargo test for doctests/unsupported targets). Use rust-doctor on demand for changed Rust code, cargo shear or machete for dependency review, and cargo hack/geiger/audit only when relevant. Never auto-remove dependencies or unsafe blocks. Use hyperfine/samply for measured regressions, cargo bloat for size, and PGO only with representative workloads. Keep Kache as the sole active compiler wrapper; preserve project target/linker/release settings. Do not start background watchers or run full test suites for trivial edits. Cranelift is experimental, opt-in and not for release builds.
+Use matching Rust skills/rust-analyzer; scoped cargo check first, then relevant Clippy/nextest (cargo test for doctests/unsupported targets). Rust Doctor for substantive review, Shear/Machete for dependencies, Hack/Geiger/Audit when relevant. Never auto-remove dependencies or unsafe blocks. Use Hyperfine/Samply for measured regressions, Cargo Bloat for size, PGO only with representative workloads. Keep Kache sole compiler wrapper and project target/linker/release settings. No default watchers, cargo clean, full suites or release Cranelift; experimental Cranelift opt-in only.
 
 
 <!-- skillopt-integration -->
 ## SkillOpt
-When asked to optimize agent skills, read `.agents/skills/skillopt-sleep/SKILL.md` and use the shared SkillOpt Handoff engine. Preserve Caveman and Rust skills. Use reviewed tasks, validate proposals before adoption, and do not send secrets or unrelated session history.
+Only for requested skill optimization: read .agents/skills/skillopt-sleep/SKILL.md, use shared Handoff with reviewed tasks, validate proposals before adoption. Preserve Rust skills; no secrets or unrelated history.
 <!-- /skillopt-integration -->

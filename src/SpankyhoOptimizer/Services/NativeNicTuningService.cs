@@ -125,10 +125,15 @@ internal static partial class NativeNicTuningService
     }
 
     public static string SetPropertyEnabled(string[] names, bool enabled, CancellationToken token)
+        => SetPropertyEnabled(names, enabled, null, token);
+
+    public static string SetPropertyEnabled(string[] names, bool enabled, string? expectedAdapterName, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen primární aktivní adaptér.");
         string adapterName = adapter.Name;
+        EnsureExpectedAdapter(adapterName, expectedAdapterName);
+        InvalidateAdvancedPropertyCache();
         var prop = FindProperty(ReadAdvancedProperties(adapterName), names);
         if (prop == null)
             throw new PlatformNotSupportedException($"Aktivní NIC driver vlastnost '{string.Join(" / ", names)}' nepodporuje.");
@@ -137,10 +142,9 @@ internal static partial class NativeNicTuningService
             ? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx & Tx Enabled", StringComparison.OrdinalIgnoreCase))
                 ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
                 ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("On", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x =>
-                    !x.Contains("Disabled", StringComparison.OrdinalIgnoreCase) &&
-                    !x.Equals("Off", StringComparison.OrdinalIgnoreCase) &&
-                    !x.Equals("No", StringComparison.OrdinalIgnoreCase))
+                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Yes", StringComparison.OrdinalIgnoreCase))
+                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx Enabled", StringComparison.OrdinalIgnoreCase))
+                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Tx Enabled", StringComparison.OrdinalIgnoreCase))
             : prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
                 ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Off", StringComparison.OrdinalIgnoreCase))
                 ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("No", StringComparison.OrdinalIgnoreCase));
@@ -148,14 +152,31 @@ internal static partial class NativeNicTuningService
         if (string.IsNullOrWhiteSpace(target))
             throw new InvalidOperationException($"Driver nenabízí {(enabled ? "zapnutou" : "vypnutou")} hodnotu pro {prop.DisplayName}.");
 
-        return SetProperty(names, target, token);
+        // Do not resolve the active route again after reading this driver's values.
+        return SetPropertyOnAdapter(adapterName, names, target, token);
+    }
+
+    private static void EnsureExpectedAdapter(string actual, string? expected)
+    {
+        if (expected != null && (string.IsNullOrWhiteSpace(expected) ||
+            !string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Aktivní síťový adaptér se změnil; obnovte stránku Síť. Jiný adaptér nebyl změněn.");
     }
 
     public static string SetProperty(string[] names, string value, CancellationToken token)
+        => SetProperty(names, value, null, token);
+
+    public static string SetProperty(string[] names, string value, string? expectedAdapterName, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var adapter = FindConnectedPrimaryAdapter() ?? throw new InvalidOperationException("Nebyl nalezen adaptér aktivní trasy.");
-        string adapterName = adapter.Name;
+        EnsureExpectedAdapter(adapter.Name, expectedAdapterName);
+        return SetPropertyOnAdapter(adapter.Name, names, value, token);
+    }
+
+    private static string SetPropertyOnAdapter(string adapterName, string[] names, string value, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         InvalidateAdvancedPropertyCache();
         var prop = FindProperty(ReadAdvancedProperties(adapterName), names)
             ?? throw new PlatformNotSupportedException("Driver nepodporuje: " + string.Join(" / ", names));
