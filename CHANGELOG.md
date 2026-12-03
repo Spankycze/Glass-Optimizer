@@ -1,5 +1,35 @@
 # Changelog
 
+## 17.233.0
+
+- **Přehled už nesmí občas vrátit prázdnou nabídku:** `GetAppHealthAsync`
+  četl `_appHealthCache` dvakrát bez zámku, zatímco
+  `InvalidateWindowsUpdateCaches()` pole nuluje vně zámku. Mezi kontrolou
+  a návratem zasáhla souběžná invalidace a metoda vrátila `null` navzdory
+  ne-nullable podpisu — volající pak narazil na NRE. Hodnota se nyní
+  zachytává do lokální proměnné a vrátí se přímo čerstvý seznam.
+  Stress sonda reprodukovala na starém tvaru 3 045 null návratů, na
+  novém nula.
+- **Zlyhaný průzkum winget se nedrží navěky:** selhání i úspěch se
+  ukládaly do `_wingetHealthCache` bez časového razítka, takže dočasně
+  nedostupný `winget` zůstal v přehledu natrvalo. Selhání expiruje po
+  30 sekundách, úspěch zůstává cacheovaný.
+- **Feature-set už netvrdí stav po ztracené odpovědi workeru:**
+  `CatalogService.FeatureOff` invalidoval `WindowsFeatureStateService`
+  jen při úspěšném ACK. Ztracená, zamítnutá či timeoutovaná odpověď
+  ale neprokazuje, že DISM neběžel — invalidace je nyní v `finally`.
+- **Obnova snapshotu invaliduje services i power plan:**
+  `SystemStateSnapshotService.RestoreAsync` dosud nevolal žádnou
+  invalidaci (volající UI resetuje jen cache stránky restore). Větev
+  `service-set-batch` nyní kryje i cestu selhání přes `finally`
+  (`StartupManagerService.InvalidateCache(false)`) a přepnutí aktivního
+  plánu invalidateje `PowerPlanStateService` bez ohledu na výsledek.
+- **Rollback performance profilu už nenechá zastaralý plán:** při
+  výjimce po aktivaci nového plánu catch přepnul schéma zpět a smazal
+  vytvořený plán, ale `throw` obešel invalidaci suksesové cesty. Celý
+  blok je obalený `finally { PowerPlanStateService.InvalidateCache(); }`,
+  který je s úspěšnou cestou idempotentní.
+
 ## 17.232.0
 
 - **Debloater prestává zastarale tvrdit seznam po zlyhané mutaci:** větve

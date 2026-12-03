@@ -495,7 +495,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.233.0 — dávka 17.232.0 vydána a nainstalována; další lov chyb čeká
+### 17.233.0 — opraveno dvojesté čtení přehledu a pět cache po dispatched mutaci
+- `GetAppHealthAsync` četl `_appHealthCache` dvakrát bez zámku, zatímco
+  `InvalidateWindowsUpdateCaches()` nuluje pole vně zámku → metoda mohla
+  vrátit `null` navzdory ne-nullable podpisu (NRE u volajících). Sonda
+  naměřila na starém tvaru 3 045 null návratů ve stress smyčce, na
+  novém nula. Selhání průzkumu winget se navíc cachelovalo bez TTL —
+  selhání nyní expiruje po 30 s, úspěch zůstává.
+- Rodina „cache po dispatched mutaci" dorovnána na pěti zbylých místech:
+  `feature-set` (CatalogService) a `service-set-batch` při obnově
+  snapshotu invalidují i po ztraceném/timeoutovaném ACK (try/finally),
+  obnova snapshotu invaliduje po přepnutí power plánu (i při výjimce),
+  rollback performance profilu invaliduje před `throw` přes `finally`,
+  a `SystemStateSnapshotService.RestoreAsync` měl doposud nula invalidací
+  — volající UI clearinguje jen cache stránky restore.
+- Dočasná sonda pod TEMP: behaviorální fixtures OLD (blob HEAD) vs. NEW
+  (pracovní strom) pro závod i TTL i finally-dispatch (sčítač invalidací),
+  plus deset statických strážích na skutečné texty obou verzí.
+  `PROBE189_OK`, 17/17.
+- Původní kotva (dávka 17.232.0 vydána a nainstalována):
 - Debloater: ztráta nebo zamítnutí odpovědi workeru i zrušení po dispatched
   odebrání/obnovení nyní zahazují cache seznamu aplikací. Sonda (dočasné
   fixtures pod TEMP, skutečné texty z HEAD vs. pracovní strom) reprodukovala
