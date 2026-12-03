@@ -129,12 +129,24 @@ internal static class GTweakDebloatPostCleanupService
     {
         if (!present) return (false, false, false);
         if (kind != RegistryValueKind.DWord) return (true, false, true);
-        // DWORD 1 is the documented Windows default and stays ours to change; only
-        // a value this step cannot name as a DWORD counts as somebody else's.
+        // DWORD 1 is the documented Windows default and stays ours to change; any
+        // other number was written by somebody this step cannot describe, so it
+        // counts as theirs. Only a value this step cannot name as a DWORD, or a
+        // number outside 0 and 1, is somebody else's.
         return value switch
         {
-            int number => number == 0 ? (true, true, false) : (true, false, false),
-            uint unsigned => unsigned == 0u ? (true, true, false) : (true, false, false),
+            int number => number switch
+            {
+                0 => (true, true, false),
+                1 => (true, false, false),
+                _ => (true, false, true),
+            },
+            uint unsigned => unsigned switch
+            {
+                0u => (true, true, false),
+                1u => (true, false, false),
+                _ => (true, false, true),
+            },
             _ => (true, false, true)
         };
     }

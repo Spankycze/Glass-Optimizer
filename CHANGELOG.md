@@ -2,6 +2,16 @@
 
 ## 17.207.0
 
+- **Krok Dsh pozná cizí zásadu (dávka 171, `Services/GTweakDebloatPostCleanupService.cs`):**
+  `Describe` dosud považoval **každou** nenulovou DWORD hodnotu
+  `AllowNewsAndInterests` za svou, takže plán skončil na `BlockNow` a krok přepsal
+  libovolnou cizí hodnotu (2, 3, zásada nastavená jinou GPO nebo správcem) nulou,
+  ačkoli komentář vedle plánu sliboval opak. Nyní rozlišuje tři stavy: `0` drží
+  Optimizer a vrátí ji Centrum obnovy, `1` je dokumentovaná výchozí hodnota Windows
+  a smí se změnit, cokoliv jiného je `ForeignSetting` – zásada se nepřepíše a
+  výsledek odebrání to oznámí. Změna je pouze v rozhodovací tabulce, žádný živý
+  zápis do registru se pro ověření nespouští; ověřeno kompilací a existujícími
+  sadami 116/116 CoreTests a 43/43 QualityTests bez nového testovacího případu.
 - **Záznam předání (3. 12. 2026, 00:40):** `17.206.0` (dávka 170) prošlo plnou
   striktní bránou – `RELEASE_OK total=220,73s`,
   `RELEASE_PERF_HISTORY_OK version=17.206.0 totalMs=220728 records=12`,
