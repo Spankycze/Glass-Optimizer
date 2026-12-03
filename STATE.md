@@ -4,17 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 05:14 (brána `RELEASE_OK total=167,25s`) po instalaci:
-  Source `17.212.0`, VerifiedRelease `17.211.0`, Installed `17.211.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.211.0`,
+- Live gate 3. 12. 2026 05:40 (brána `RELEASE_OK total=158,25s`) po instalaci:
+  Source `17.213.0`, VerifiedRelease `17.212.0`, Installed `17.212.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.212.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `C1F67992…AE66A` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
-  `AC741173…E2AC` / 1 297 920 B, dávka 177 měnila jen řízený kód. V bráně
+  instalátor `6FE318C4…8CFD` (46 928 854 B). `Spanky.NativeCore.dll` zůstává
+  `AC741173…E2AC` / 1 297 920 B, dávka 178 měnila jen řízený kód. V bráně
   24/24 CoreTests, 43/43 QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni
-  `dotnet build` hlavní aplikace 0 chyb a CoreTests **116/116** (8 varování
-  jen v nesouvisejících souborech `WorkerHostService.cs` a
-  `TaskSchedulerComService.Part02.cs`). Proces aplikace ani hosta po instalaci
-  neběží.
+  `dotnet build` hlavní aplikace 0 chyb a CoreTests **116/116**. Release
+  kompilace má po této dávce čtyři varování místo osmi – zbývající jsou
+  záměrná (`TaskSchedulerComService.Part02.cs:112/152/202` nese HResult,
+  `DebloatService.cs:206` musí dokončit read-back i po zrušení). Proces
+  aplikace ani hosta po instalaci neběží.
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
   `v17.211.0` jako Latest; tag míří na záznamový commit `e4c6491`. Asset
   instalátoru má digest `c1f6799257…4ae66a` (46 928 854 B), tedy shodný s
@@ -460,7 +461,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.212.0 — rozpracované změny
+### 17.213.0 — rozpracované změny
+- **`17.212.0` vydáno a nainstalováno (3. 12. 2026 05:40):** brána
+  `RELEASE_OK total=158,25s`, instalátor `6FE318C4…8CFD` / 46 928 854 B,
+  `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.212.0.0`,
+  HKLM `17.212.0`, native DLL beze změny. Na instalovaném buildu prošly
+  čtyři worker sondy exit 0. Následující dva body jsou obsah tohoto vydání.
 - **Dávka 178 (3. 12. 2026, `WorkerHostService.cs`, jen řízený kód):** Release
   kompilace měla osm varování; čtyři opravena – tři zápisy do potrubí workera
   nešířily token (vlastní 40min uzávěrka je nedokázla přerušit) a

@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.213.0
+
+- **Předání `17.212.0` (3. 12. 2026, 05:40 SEČ):** striktní brána skončila
+  `RELEASE_OK` s `totalMs=158,250` a `outcome=OK`, vestavěná verze `17.212.0`,
+  kompilovaný zdroj `17.213.0`. V bráně proběhlo `RELEASE_READONLY_CORE_GATE
+  verified=24/24`, QualityTests 43/43 bez selhání a `RELEASE_FULL_SMOKE_OK`;
+  Compact instalátor vznikl s `COMPACT_INSTALLER_RELEASE_OK compact=44,75MB`.
+  Jeho SHA256 je `6FE318C44FF13244E348BE396C8F84AB1D92301E79173266427A3980B1478CFD`
+  a 46 928 854 B – shoda pro kontrolní bod brány, `artifacts\release` i kopii na
+  ploše. Tichá instalace přes běžnou UAC vrátila exit 0, `HKLM\...\Uninstall\
+  SpankyhoOptimizer` hlásí `DisplayVersion=17.212.0` a zpětné čtení z
+  `C:\Program Files\Spankyho Optimizer` dává `SpankyhoOptimizer.exe`
+  (274 944 B), `SpankyhoOptimizer.Core.dll` (4 942 336 B) i
+  `SpankyhoOptimizer.RuntimeHost.exe` (1 953 280 B) s `FileVersion`
+  `17.212.0.0`; `Spanky.NativeCore.dll` zůstává
+  `AC7411739F56115D64932CF903BCC3290B1254F5531662AF3CBAB9619598E2AC` /
+  1 297 920 B, davka 178 měnila jen řízený kód.
+- **Sondy na instalovaném buildu (3. 12. 2026, 05:44 SEČ):**
+  `--worker-stream-smoke`, `--process-callback-smoke`, `--process-timeout-smoke`
+  a `--process-cancel-smoke` skončily všechny exit 0 a po běhu nezůstal
+  žádný proces aplikace.
+
 ## 17.212.0
 
 - **Dávka 178 (3. 12. 2026, 1 soubor, jen řízený kód):** Release kompilace
