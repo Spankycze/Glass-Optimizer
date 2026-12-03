@@ -4,20 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 01:25 (brána `RELEASE_OK total=191,64s`) po instalaci:
-  Source `17.208.0`, VerifiedRelease `17.207.0`, Installed `17.207.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.207.0`,
+- Live gate 3. 12. 2026 01:58 (brána `RELEASE_OK total=212,40s`) po instalaci:
+  Source `17.209.0`, VerifiedRelease `17.208.0`, Installed `17.208.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.208.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `0ED16F0F…E2A6` (46 912 470 B) s exitem 0;
-  Instalované `Spanky.NativeCore.dll` zůstává `6AA55E31…9702` / 1 297 920 B;
-  zdrojové se po dávce 172 rebuildovalo na `AC741173…E2AC` (táž velikost) a k
-  uživateli se dostane až s instalací tohoto vydání. V bráně 24/24 CoreTests a
-  43/43 QualityTests, mimo ni `dotnet build` hlavní appky 0 chyb / 0 varování. Živě
-  `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru; třikrát
-  `--idle-cpu-smoke full10sMs=921,9 / 921,9 / 781,2` ⇒ rozptyl odpovídá
-  `17.205.0` (953,1 / 812,5 / 781,2), žádná prokázaná regresa ani zlepšení;
-  27 řádků `[ERR]`/`[WARN]` po instalaci
-  všech 27 z injektovaných smoků, procesy appky i hosté uzavřeny na 0.
+  instalátor `C5C4A850…983E3` (46 928 854 B).
+  `Spanky.NativeCore.dll` je po rebuildu crateu `AC741173…E2AC` / 1 297 920 B
+  a Program Files drží tutéž hash. V bráně 24/24 CoreTests a 43/43 QualityTests,
+  mimo ni `dotnet build` hlavní appky 0 chyb / 0 varování a
+  `cargo test --release` **175/175**. Procesy appky i hosté uzavřeny na 0.
 - **Živě ověřeno na instalované `17.198.0` (historický snímek):**
   `FanAgent/fan-agent-health.json` zapsaný instalovaným buildem drží
   `Version 17.198.0` a PascalCase klíče (`EffectiveClockMHz`, `CpuTempC`,
@@ -454,8 +449,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.208.0 — rozpracované změny
-- **Dávka 172 (3. 12. 2026, rozpracované, řízený kód + crate):** záložní záznam
+### 17.209.0 — rozpracované změny
+- **Dávka 172 (3. 12. 2026, vydáno v `17.208.0`, řízený kód + crate):** záložní záznam
   `RegistryBackupValue` nese `AppliedDword`, tedy DWORD, který aplikace sama
   přečetla zpět. `RestoreAsync` si ho vezme ze záznamu, pokud volající nic
   nesdělí (`expectedAppliedDword ??= value.AppliedDword`), takže i hromadné
@@ -476,7 +471,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `operation-journal.jsonl` v `CommonApplicationData` má `Sid` a Centrum obnovy
   nabízí vrácení jen pro řádek tohoto účtu – řádek bez ID účtu zůstává vypsán bez
   tlačítka. Crate rebuild: `cargo test --release` **175/175**, DLL
-  `AC741173…E2AC` / 1 297 920 B, `dotnet build` 0/0, 116/116 + 43/43.
+  `AC741173…E2AC` / 1 297 920 B, `dotnet build` 0/0, 116/116 + 43/43, brána
+  `212,40s`, instalátor `C5C4A850…983E3`, instalováno a čteno zpět (EXE i HKLM
+  `17.208.0`).
 - **Dávka 171 (3. 12. 2026, vydáno v `17.207.0`, jen řízený kód):**
   `GTweakDebloatPostCleanupService.Describe` považoval každý nenulový DWORD
   zásady `AllowNewsAndInterests` za svůj a přepsal ji nulou; nyní `0` drží
