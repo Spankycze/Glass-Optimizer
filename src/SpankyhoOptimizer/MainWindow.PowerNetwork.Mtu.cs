@@ -113,9 +113,18 @@ public sealed partial class MainWindow
             var adapter = await MtuOptimizerService.GetActiveAdapterAsync(_loadCts?.Token ?? _windowLifetimeCts.Token);
             if (_section != "network") return;
             string ipv6Mtu = adapter.Ipv6Mtu > 0 ? adapter.Ipv6Mtu.ToString() : "N/A";
+            // "uložen" may only be said about a record the service would really write back:
+            // a legacy snapshot without the source marker is refused by RestoreOriginalAsync,
+            // so the sentence has to name that state instead of promising a restore.
+            string rollbackState = !MtuOptimizerService.HasRollbackSnapshot
+                ? "zatím neuložen"
+                : await MtuOptimizerService.RollbackSnapshotIsTrustedAsync(
+                        _loadCts?.Token ?? _windowLifetimeCts.Token)
+                    ? "uložen"
+                    : "uložen ze starší verze, obnovení je blokováno";
             status.Text = $"{adapter.Name} • {adapter.Description} • IPv4 MTU {adapter.Ipv4Mtu} • IPv6 MTU {ipv6Mtu}" +
                           (string.IsNullOrWhiteSpace(adapter.Gateway) ? "" : $" • Gateway {adapter.Gateway}") +
-                          $" • Původní stav: {(MtuOptimizerService.HasRollbackSnapshot ? "uložen" : "zatím neuložen")}";
+                          $" • Původní stav: {rollbackState}";
             status.Foreground = TextSecondaryBrush();
         }
         catch (OperationCanceledException) { }

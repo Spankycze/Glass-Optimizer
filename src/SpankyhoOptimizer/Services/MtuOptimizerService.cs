@@ -28,7 +28,25 @@ public sealed record MtuProbeResult(
     bool Conclusive,
     string Detail);
 
-internal sealed record MtuRollbackSnapshot(DateTime CapturedAtUtc, string AdapterName, int Ipv4Mtu, int Ipv6Mtu);
+// The rollback file outlives the build that wrote it, and the two MTU readers in this
+// service answer with different numbers for one interface (1492 in the IP interface row,
+// 1488 in the adapter snapshot on an encapped link, measured on this host). A record
+// written before the interface-row rule cannot be told apart from a genuine snapshot
+// baseline by its values alone, and writing that number back would lower the live MTU
+// permanently. `ValueSource` names the API the numbers came from; the empty value is the
+// legacy shape. The member is additive, so an older build still deserializes a file
+// written here (System.Text.Json skips the unknown name) and this build still reads a
+// file written there - the format stays reversible in both directions.
+internal sealed record MtuRollbackSnapshot(DateTime CapturedAtUtc, string AdapterName, int Ipv4Mtu, int Ipv6Mtu)
+{
+    internal const string InterfaceRowSource = "ip-interface-row";
+    public string ValueSource { get; init; } = string.Empty;
+    // Derived from ValueSource, so it is not written to the file: a second field for
+    // the same fact could contradict the first one after a format change.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasTrustedSource =>
+        string.Equals(ValueSource, InterfaceRowSource, StringComparison.Ordinal);
+}
 
 public static class MtuOptimizerService
 {
@@ -44,12 +62,64 @@ public static class MtuOptimizerService
     private static readonly TimeSpan RecommendationCacheTtl = TimeSpan.FromMinutes(10);
     public static bool HasRollbackSnapshot => File.Exists(RollbackPath);
 
-    private static bool IsUsable((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast) nic)
+    // Whether the stored record is one `RestoreOriginalAsync` would actually write back.
+    // The network section states "původní stav: uložen", so it has to distinguish a
+    // baseline this build trusts from a legacy record without the source marker, which is
+    // refused below; only the marker is inspected and the file is never rewritten here.
+    public static async Task<bool> RollbackSnapshotIsTrustedAsync(CancellationToken token)
     {
-        if (!nic.IsUp || nic.Type is 24 or 131) return false;
-        string text = (nic.Name + " " + nic.Description).ToLowerInvariant();
+        try
+        {
+            if (!File.Exists(RollbackPath)) return false;
+            string json = await File.ReadAllTextAsync(RollbackPath, token).ConfigureAwait(false);
+            var snapshot = JsonSerializer.Deserialize<MtuRollbackSnapshot>(json);
+            return snapshot is not null && snapshot.HasTrustedSource;
+        }
+        catch (OperationCanceledException) { throw; }
+        // An unreadable or malformed record is not a restore the UI may promise.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    // The one eligibility rule, asked by the interactive path here and by the
+    // privileged worker (`WorkerMutationService.SetInterfaceMtuAsync`). Before this
+    // merge the section offered an adapter that the worker refused: the UI predicate
+    // ignored the link speed while the worker required `Speed > 0`, so an adapter that
+    // reported no capacity produced a rejected write instead of no candidate.
+    // `Status == 1` in the worker snapshot and `IsUp` in the MTU snapshot are the same
+    // `OperStatus` field, and `Speed` is `TransmitLinkSpeed` in both native writers, so
+    // the comparison is exact; only the description column is missing from the worker
+    // snapshot, which is why it passes null and the rule stays a superset of its guard.
+    internal static bool IsEligibleMtuAdapter(
+        string name, string? description, uint type, bool isUp, ulong speed)
+    {
+        if (!isUp || speed == 0 || type is 24 or 131) return false;
+        string text = (name + " " + description).ToLowerInvariant();
         string[] blocked = { "vpn", "tap", "tun", "hyper-v", "virtual", "loopback", "wireguard", "wintun", "wfp", "lightweight filter", "filter-", "vethernet", "bluetooth" };
         return !blocked.Any(text.Contains);
+    }
+
+    private static bool IsUsable((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast) nic) =>
+        IsEligibleMtuAdapter(nic.Name, nic.Description, nic.Type, nic.IsUp, nic.Speed);
+
+    // Windows stores the MTU this service writes in the IP interface row (NlMtu,
+    // read by spanky_try_get_interface_mtus and written by spanky_try_set_interface_mtu).
+    // The adapter snapshot column is the link MTU from GetAdaptersAddresses, a
+    // different API that can report a different number for the same interface
+    // (1492 in the interface row versus 1488 in the snapshot on an encapped
+    // link). Every decision therefore reads the interface row; comparing or
+    // storing the snapshot value would report an accepted change as a failure and
+    // the compensating write would lower the live MTU permanently.
+    private static bool TryReadNlMtu(uint interfaceIndex, ushort family, out int mtu)
+    {
+        mtu = 0;
+        if (interfaceIndex == 0) return false;
+        if (!RustNativeCore.TryGetInterfaceMtu(interfaceIndex, family, out uint native)) return false;
+        if (native > int.MaxValue) return false;
+        mtu = (int)native;
+        return mtu > 0;
     }
 
     private static MtuAdapterInfo? ToInfo((string Name, string Description, uint Type, bool IsUp, ulong Speed, uint Mtu, uint Ipv4Index, uint Ipv6Index, string? Gateway, string[] Dns, uint Ipv6UnicastCount, string[] Ipv4Unicast) nic)
@@ -57,6 +127,8 @@ public static class MtuOptimizerService
         try
         {
             uint ipv4Index = nic.Ipv4Index, ipv6Index = nic.Ipv6Index;
+            // Snapshot column is the display fallback only; Apply/Restore/ReadBack
+            // consult TryReadNlMtu so a foreign API value never drives a write.
             int ipv4 = nic.Mtu <= int.MaxValue ? (int)nic.Mtu : 0;
             int ipv6 = 0;
             if (RustNativeCore.TryGetInterfaceMtu(ipv4Index, AfInet, out uint nativeV4) && nativeV4 is >= 576 and <= 9000)
@@ -127,10 +199,21 @@ public static class MtuOptimizerService
         {
             token.ThrowIfCancellationRequested();
             await Task.Delay(delay, token).ConfigureAwait(false);
-            last = GetAdapterByName(before.Name);
-            if (last == null) continue;
-            bool ipv4Ok = last.Ipv4Mtu == expectedIpv4;
-            bool ipv6Ok = !expectedIpv6.HasValue || last.Ipv6Mtu == expectedIpv6.Value;
+            MtuAdapterInfo? current = GetAdapterByName(before.Name);
+            if (current == null) continue;
+            uint ipv4Index = current.Ipv4InterfaceIndex != 0 ? current.Ipv4InterfaceIndex : before.Ipv4InterfaceIndex;
+            uint ipv6Index = current.Ipv6InterfaceIndex != 0 ? current.Ipv6InterfaceIndex : before.Ipv6InterfaceIndex;
+            // An unreadable interface row stays 0, which makes the caller report an
+            // unconfirmed change instead of accepting the snapshot column.
+            TryReadNlMtu(ipv4Index, AfInet, out int nowIpv4);
+            TryReadNlMtu(ipv6Index, AfInet6, out int nowIpv6);
+            last = current with
+            {
+                Ipv4Mtu = nowIpv4,
+                Ipv6Mtu = expectedIpv6.HasValue ? nowIpv6 : current.Ipv6Mtu
+            };
+            bool ipv4Ok = nowIpv4 == expectedIpv4;
+            bool ipv6Ok = !expectedIpv6.HasValue || nowIpv6 == expectedIpv6.Value;
             if (ipv4Ok && ipv6Ok) return last;
         }
 
@@ -314,7 +397,11 @@ public static class MtuOptimizerService
         catch (Exception) when (!token.IsCancellationRequested) { return false; }
     }
 
-    private static async Task EnsureRollbackSnapshotAsync(MtuAdapterInfo adapter, CancellationToken token)
+    private static async Task EnsureRollbackSnapshotAsync(
+        MtuAdapterInfo adapter,
+        int baselineIpv4Mtu,
+        int baselineIpv6Mtu,
+        CancellationToken token)
     {
         Directory.CreateDirectory(LogService.Root);
         if (File.Exists(RollbackPath))
@@ -323,13 +410,20 @@ public static class MtuOptimizerService
             {
                 string existingJson = await File.ReadAllTextAsync(RollbackPath, token).ConfigureAwait(false);
                 var existing = JsonSerializer.Deserialize<MtuRollbackSnapshot>(existingJson);
-                if (existing != null && existing.AdapterName.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase))
+                // Same adapter AND a baseline whose source this build can name: a legacy
+                // record without the marker is replaced by the interface-row value below
+                // instead of silently keeping an unverifiable number as the rollback target.
+                if (existing != null && existing.HasTrustedSource &&
+                    existing.AdapterName.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase))
                     return;
             }
             catch { }
         }
 
-        var snapshot = new MtuRollbackSnapshot(DateTime.UtcNow, adapter.Name, adapter.Ipv4Mtu, adapter.Ipv6Mtu);
+        // The rollback baseline is the interface-row value, never the display
+        // fallback, because RestoreOriginalAsync writes this number back.
+        var snapshot = new MtuRollbackSnapshot(DateTime.UtcNow, adapter.Name, baselineIpv4Mtu, baselineIpv6Mtu)
+        { ValueSource = MtuRollbackSnapshot.InterfaceRowSource };
         await AtomicFileService.WriteTextAsync(
             RollbackPath,
             JsonSerializer.Serialize(snapshot, IndentedJson),
@@ -345,18 +439,33 @@ public static class MtuOptimizerService
         var snapshot = JsonSerializer.Deserialize<MtuRollbackSnapshot>(json)
             ?? throw new InvalidOperationException("MTU rollback snapshot je neplatný.");
 
+        // A record from the build that stored the display value cannot be trusted as a
+        // write target: 1488 is a legal link MTU and a legal interface-row value, so the
+        // honest and the stale baseline are indistinguishable by their numbers alone.
+        // Refusing is the only outcome that cannot lower a live MTU; the next apply reads
+        // the interface row and rewrites the record with the marker, so restore works again.
+        if (!snapshot.HasTrustedSource)
+            throw new InvalidOperationException(
+                "Záznam původního MTU neobsahuje značku zdroje hodnoty, pochází z dřívější verze. Obnovení se z bezpečnostních důvodů neprovede; nové zjištění nejlepšího MTU přečte základ ze stejného API, jaké zapisuje, a záznam přepíše.");
+
         var current = GetAdapterByName(snapshot.AdapterName)
             ?? throw new InvalidOperationException($"Adaptér '{snapshot.AdapterName}' už není aktivní.");
 
         if (snapshot.Ipv4Mtu > 0)
         {
-            await SetInterfaceMtuAsync(current.Ipv4InterfaceIndex, AfInet, snapshot.Ipv4Mtu, token).ConfigureAwait(false);
+            if (TryReadNlMtu(current.Ipv4InterfaceIndex, AfInet, out int nowIpv4) && nowIpv4 == snapshot.Ipv4Mtu)
+                LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv4 value={snapshot.Ipv4Mtu} reason=already-original");
+            else
+                await SetInterfaceMtuAsync(current.Ipv4InterfaceIndex, AfInet, snapshot.Ipv4Mtu, token).ConfigureAwait(false);
         }
 
         bool restoreIpv6 = snapshot.Ipv6Mtu >= 1280;
         if (restoreIpv6)
         {
-            await SetInterfaceMtuAsync(current.Ipv6InterfaceIndex, AfInet6, snapshot.Ipv6Mtu, token).ConfigureAwait(false);
+            if (TryReadNlMtu(current.Ipv6InterfaceIndex, AfInet6, out int nowIpv6) && nowIpv6 == snapshot.Ipv6Mtu)
+                LogService.Info("network", $"MTU_RESTORE_SKIPPED adapter={current.Name} family=ipv6 value={snapshot.Ipv6Mtu} reason=already-original");
+            else
+                await SetInterfaceMtuAsync(current.Ipv6InterfaceIndex, AfInet6, snapshot.Ipv6Mtu, token).ConfigureAwait(false);
         }
 
         var after = await ReadBackAsync(current, snapshot.Ipv4Mtu, restoreIpv6 ? snapshot.Ipv6Mtu : null, token).ConfigureAwait(false);
@@ -377,7 +486,15 @@ public static class MtuOptimizerService
             throw new ArgumentOutOfRangeException(nameof(mtu), "MTU musí být v rozsahu 576–9000.");
 
         var before = await GetActiveAdapterAsync(token).ConfigureAwait(false);
-        await EnsureRollbackSnapshotAsync(before, token).ConfigureAwait(false);
+        if (!TryReadNlMtu(before.Ipv4InterfaceIndex, AfInet, out int baselineIpv4))
+            throw new InvalidOperationException(
+                "Současné IPv4 MTU nelze přečíst z IP interface row; zásah se z bezpečnostních důvodů neprovede.");
+        bool haveIpv6Baseline = TryReadNlMtu(before.Ipv6InterfaceIndex, AfInet6, out int baselineIpv6);
+        if (applyIpv6 && !haveIpv6Baseline)
+            throw new InvalidOperationException(
+                "Současné IPv6 MTU nelze přečíst z IP interface row; zásah se z bezpečnostních důvodů neprovede.");
+
+        await EnsureRollbackSnapshotAsync(before, baselineIpv4, baselineIpv6, token).ConfigureAwait(false);
         string name = before.Name;
         string[] dnsBefore = ReadDnsFingerprint(name);
         bool hadConnectivity = await CanReachInternetAsync(token).ConfigureAwait(false);
@@ -386,24 +503,30 @@ public static class MtuOptimizerService
         {
             try
             {
-                if (before.Ipv4Mtu > 0)
-                    await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, before.Ipv4Mtu, CancellationToken.None).ConfigureAwait(false);
-                if (applyIpv6 && before.Ipv6Mtu >= 1280)
-                    await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, before.Ipv6Mtu, CancellationToken.None).ConfigureAwait(false);
-                LogService.Info("network", $"MTU_AUTO_ROLLBACK_OK adapter={name} ipv4={before.Ipv4Mtu} ipv6={before.Ipv6Mtu}");
+                if (baselineIpv4 > 0 && baselineIpv4 != mtu)
+                    await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, baselineIpv4, CancellationToken.None).ConfigureAwait(false);
+                if (applyIpv6 && baselineIpv6 >= 1280 && baselineIpv6 != mtu)
+                    await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, baselineIpv6, CancellationToken.None).ConfigureAwait(false);
+                LogService.Info("network", $"MTU_AUTO_ROLLBACK_OK adapter={name} ipv4={baselineIpv4} ipv6={baselineIpv6}");
             }
             catch (Exception ex) { LogService.Error("network", "MTU auto rollback failed", ex); }
         }
 
         try
         {
-            await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, mtu, token).ConfigureAwait(false);
+            if (baselineIpv4 == mtu)
+                LogService.Info("network", $"MTU_APPLY_SKIPPED adapter={before.Name} family=ipv4 value={mtu} reason=already-target");
+            else
+                await SetInterfaceMtuAsync(before.Ipv4InterfaceIndex, AfInet, mtu, token).ConfigureAwait(false);
 
             if (applyIpv6)
             {
                 if (mtu < 1280)
                     throw new ArgumentOutOfRangeException(nameof(mtu), "IPv6 MTU nesmí být nižší než 1280.");
-                await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, mtu, token).ConfigureAwait(false);
+                if (baselineIpv6 == mtu)
+                    LogService.Info("network", $"MTU_APPLY_SKIPPED adapter={before.Name} family=ipv6 value={mtu} reason=already-target");
+                else
+                    await SetInterfaceMtuAsync(before.Ipv6InterfaceIndex, AfInet6, mtu, token).ConfigureAwait(false);
             }
 
             var after = await ReadBackAsync(before, mtu, applyIpv6 ? mtu : null, token).ConfigureAwait(false);

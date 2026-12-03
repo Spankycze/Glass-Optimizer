@@ -81,7 +81,15 @@ pub fn read(path: &str) -> (i32, Option<Metadata>, u32) {
             0,
         );
     };
-    (INDETERMINATE, None, error.code().0 as u32)
+    // Same field, same shape: the failed open above writes the bare `GetLastError`
+    // number and the documented contract of `spanky_get_file_metadata` promises a
+    // raw Win32 code, but `windows` reports this failure as `HRESULT::from_win32`
+    // (0x80070005). Left as `error.code()` the one column would mix both spellings.
+    (
+        INDETERMINATE,
+        None,
+        crate::event_log::win32_code(&error),
+    )
 }
 
 fn filetime(value: &windows::Win32::Foundation::FILETIME) -> u64 {

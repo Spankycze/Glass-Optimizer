@@ -36,10 +36,17 @@ const FILE_BUSY_CODES: [u32; 2] = [ERROR_SHARING_VIOLATION.0, ERROR_LOCK_VIOLATI
 fn wait_failure() -> io::Error {
     // SAFETY: Čte se bezprostředně po volání, které vrátilo WAIT_FAILED.
     let code = unsafe { GetLastError() }.0;
-    if code == 0 {
-        return io::Error::from_raw_os_error(WAIT_FAILED.0 as i32);
+    if code != 0 {
+        return io::Error::from_raw_os_error(code as i32);
     }
-    io::Error::from_raw_os_error(code as i32)
+    // `WAIT_FAILED` je návratová hodnota čekání (0xFFFFFFFF), ne Win32 chybové
+    // číslo. Vetočit ji jako `from_raw_os_error` dalo text „(os error -1)“, který
+    // nemá příčinu ani význam. Když API nezanechalo žádný důvod, deník musí
+    // nést aspoň fakt, že selhalo čekání, a hodnotu `GetLastError()`.
+    io::Error::new(
+        io::ErrorKind::Other,
+        format!("WAIT_FAILED (return 0x{:08X}, GetLastError = {code})", WAIT_FAILED.0),
+    )
 }
 
 pub struct PathFileGuard {

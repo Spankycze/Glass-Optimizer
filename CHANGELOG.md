@@ -1,5 +1,53 @@
 # Changelog
 
+## 17.221.0
+
+- **Předání `17.220.0` (3. 12. 2026, 09:44 SEČ):** striktní brána skončila
+  `RELEASE_OK total=158,29s`, vestavěná verze `17.220.0`, kompilovaný zdroj
+  `17.221.0` (`VERSION_BUMP_OK 17.220.0 -> 17.221.0`). Brána ověřila
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `RELEASE_FULL_SMOKE_OK` a
+  `RELEASE_PERF_HISTORY_OK`. Celá sada CoreTests běžela zvlášť po bráně a dala
+  **116/116** (230 ms). Release kompilace má čtyři záměrná varování:
+  `TaskSchedulerComService.Part02.cs:112/156/209` (CA2201, zápis nese HResult)
+  a `DebloatService.cs:206` (CA2016, read-back musí dokončit i po zrušení).
+- **Obě nativní knihovny se mění, žádný `NATIVE_CACHE_HIT`:** na rozdíl od
+  dávky 185 zde `NATIVE_BUILD_OK 29,91s` dalo `Spanky.NativeCore.dll`
+  `A1880788A251A8C7ED5EEE0B973CE36676A90C3DBEA2A0772B40065B8086723C` /
+  1 299 456 B (předtím `41289313…C8710EFA6`, tentýž objem) a
+  `RUNTIME_HOST_BUILD_OK 41,22s` dalo hosta
+  `2EF16424F14E0CFBC145F5FCA65D99561EE930AAA42E96F6545000D0343A1B37` /
+  1 955 328 B (předtím `9A971FE3…C571DAA3` / 1 953 792 B). Nová ABI brána
+  potřeba není: dávka 186 mění jen interní predikáty a skládání hodnot u
+  vydaných exportů, `spanky_native_version()` zůstává `0x000D8200`.
+- Instalace stávajícím trvalým souhlasem: oficiální Compact instalátor
+  `C:\Users\spnka\Desktop\Glass_Optimizer_Setup_Compact.exe`, SHA256
+  `D36B425F2EC2B1066357EA66EB2FE634AC8BDAED7F8CD0493E4C903D144D4FCF`
+  (46 941 142 B), ověřen proti `LAST_RELEASE_CHECKPOINT.json` před spuštěním;
+  `--silent-install` přes běžnou UAC vrátil exit `0`. Zpětné čtení z
+  `C:\Program Files\Spankyho Optimizer`: `SpankyhoOptimizer.exe` (274 944 B) i
+  `SpankyhoOptimizer.Core.dll` (4 947 456 B) mají `17.220.0.0`, HKLM
+  `DisplayVersion = 17.220.0` a nasazená DLL i host sedí přesně na hash publishu
+  z brány. Po instalaci běží dva hosté (`HARDWARE_BRIDGE_READY
+  version=17.220.0`), hlavní aplikace neběží.
+- **Živě doověřeno na instalovaném buildu (3. 12. 2026 09:50 SEČ, bez zásahu do
+  systému):** `MtuOptimizerService.RollbackSnapshotIsTrustedAsync` vrací nad
+  záznamem `mtu-rollback.json` z dřívější verze `False` a `RestoreOriginalAsync`
+  na něj odpoví `InvalidOperationException` hláškou o chybějící značce zdroje.
+  Odmítnutí padne dřív, než se adaptér vůbec načte, tedy před jakýmkoli zápisem;
+  hash souboru (`33487E2F…316BB2AF4`, 125 B) i živé MTU (`netsh`: Ethernet 1492)
+  zůstaly po obou pokusech nedotčené. Stejný read-back prokázal kulatý test
+  serializace: nový tvar zapíše `"ValueSource": "ip-interface-row"` a po
+  přečtení dá `HasTrustedSource = true`, starší tvar bez klíče dává `false` ⇒
+  formát zůstává čitelný oběma směry.
+- **Nedokryté:** skutečné přepsání rollback záznamu optimem změřeno nebylo, živý
+  zápis MTU je trvale zakázaný. Místo něj platí předchozí dva odstavce a markery
+  z brány: `TASK_ASYNC_PERSISTENT_SMOKE_OK readers=8 callerMs=0
+  extraComScans=0` (dávka přes `GetRuntimeStates` bez COM fallbacku),
+  `MTU_READBACK_SMOKE_OK adapter=Ethernet ipv4=1492 ipv6=1488` (read-back ze
+  stejného API jako zápis), `MTU_PROBE_SMOKE_OK current=1492 recommended=1492
+  conclusive=True` a `AI_TASK_VERIFIED_HOLD_SMOKE_OK … writes=0`.
+
 ## 17.220.0
 
 - **Předání `17.219.0` (3. 12. 2026, 08:08 SEČ):** striktní brána skončila
@@ -23,6 +71,81 @@
   `C:\Program Files\Spankyho Optimizer`: `SpankyhoOptimizer.exe` i
   `SpankyhoOptimizer.Core.dll` `17.219.0.0`, HKLM `DisplayVersion = 17.219.0`,
   nasazený RuntimeHost `17.219.0.0` s hashem přesně jako publish z brány.
+- **Dávka 186 — třída chyb „chybně popsaný error code“ (3. 12. 2026):** audit
+  `0x8007xxxx` proti syrovým Win32 číslům došel k pěti místům. Množina „úloha
+  neexistuje“ žila ve třech kopiích, které se rozšly:
+  `native/Spanky.NativeCore/src/tasks.rs` (`is_absence`) znala
+  `0x80070002`/`0x80070490`/`0x80041325`, `TaskSchedulerComService` znala
+  `0x80070002`/`0x80070003`/`0x8004130F` a třetí kopii v
+  `native/Spanky.RuntimeHost/src/native.rs` nesl konstantu `0x8004130F` pod
+  názvem `TASK_NOT_FOUND`. `spanky_get_task_runtime_list` přenáší syrové
+  HRESULTy plánovače, takže řádek mimo řízenou množinu zahodí celou davku na
+  živé COM. Dále: `process_runner.rs` skládal návrat `ShellExecuteW` (≤32 jsou
+  `SE_ERR_*`) do `from_raw_os_error`, tedy `0` dalo „(os error 0)“ = text
+  úspěchu; `file_meta.rs` psal do jednoho sloupce dvakrát jiný tvar kódu
+  (syrové `GetLastError` proti HRESULTu) proti kontraktu `lib.rs:1600`;
+  `sync.rs` označoval `WAIT_FAILED` (návrat `0xFFFFFFFF`) za chybový kód;
+  komentář v `ai_evidence.rs` mluvil o 32bit Windows, kde jde o vlastnost
+  `u32` tick pole.
+- **Změřeno, ne odhadnuto:** davka `spanky_get_task_runtime_list` nad 30
+  cestami (28 z výrobní tabulky + 2 umělé absence), třikrát za sebou, buffer
+  předem zaplněný sentinelom `0xAA`: `rc=0`, 20× `0x00000000`, 10×
+  `0x80070002`. `0x80070490` ani `0x80041325` se neobjevily nikdy, proto je
+  sjednocení množiny **pojistka pro jiné instalace**, ne odstranění současné
+  ztráty. Jediný kód, který davku skutečně zahodí, je `0x8007007B`
+  (`ERROR_INVALID_NAME`) u cesty s koncovým lomítkem — to zůstává záměr (pad
+  na živý COM), výrobní tabulka ani deník `ai-optional-task-ownership.json`
+  takový tvar nemá.
+- **Rozdělení množiny, protože jedna predikáta držela i mazání:**
+  `IsMissingTaskError` byla současně klasifikátor čtení i předpoklad „už to
+  neexistuje“ pro `IsKnownAbsentTaskException`, který chytá
+  `DeleteRegisteredTaskIfPresent` a `DeleteIfExists`, a přes
+  `TryGetTaskXml`/`TryGetTaskXmlBatch` byla vstupem deštruktivního preflightu
+  `PowerPlanGuardService.DisableAsync` — ten bere `null` jako „není
+  registrována“ a guard skript maže vždy. Rozšíření na pět kódů by při obecném
+  `ERROR_NOT_FOUND` smazalo skript a nechalo úlohu žít = tichá ztráta ochrany.
+  Nyní **čtecí** množina pěti kódů (`0x80070490` a `0x80041325` označené
+  `read only`, značí jen „řádek nejde do inventáře“) a **mazací /
+  autorizační** `IsProvablyAbsentTaskError` přesně po trojici
+  `{0x80070002, 0x80070003, 0x8004130F}` = původně vydané chování.
+  `RunTaskMissingVsUnreadable190Smoke` drží obě strany dělení (čtení uvnitř,
+  mazání vně, `0x80070005` vně obou) a `DeleteRegisteredTaskIfPresent` s
+  `0x80070490` musí hodit.
+- **MTU: rozhodování jen přes `NlMtu`, rollback nese zdroj.** Naživo tři čísla
+  pro týž adaptér: `NlMtu` IPv4 **1492**, `NlMtu` IPv6 **1488**, sloupec
+  snapshotu z `GetAdaptersAddresses` **1488** a `Get-NetAdapter.MtuSize`
+  **1500**. Zápis i read-back jdou přes IP interface row, ale baseline se
+  počítal ze snapshotu — `C:\ProgramData\SpankyhoOptimizer\mtu-rollback.json`
+  z 23. 9. drží `1488/1488`, takže obnova by IPv4 snížila o 4 B.
+  `MtuRollbackSnapshot` má přídavný člen `ValueSource = "ip-interface-row"`
+  (formát je vratný oběma směry, starý build neznámé jméno přeskočí),
+  `RestoreOriginalAsync` bez značky **odmítne** a `RollbackSnapshotIsTrustedAsync`
+  z toho věty „Původní stav: uložen ze starší verze, obnovení je blokováno“.
+  Zápis i obnova přeskočí rodinu, jejíž baseline už cíl nosí
+  (`MTU_APPLY_SKIPPED`, `MTU_RESTORE_SKIPPED`). Způsobilost adaptérů má jednu
+  predikátu `IsEligibleMtuAdapter` pro UI i priviligovaného workera a worker
+  navíc ověří popis z druhé snapshoty; na tomto stroji sluč mění nula
+  rozhodnutí (`name=Ethernet type=6 up=1 speed=2500000000 mtu=1488`,
+  `oldUI=True newShared=True oldWorker=True`).
+- **Vědomá změna chování navenuk (podmínka revize, bez nové ABI brány):**
+  `native/Spanky.RuntimeHost/src/startup_registration.rs:192-208` teď po
+  verdiktu „není registrováno“ pokračuje v registraci, ale
+  `TASK_CREATE_OR_UPDATE` aplikuje výhradně na vlastní název
+  `SpankyhoOptimizer-FanAgent`; `delete_task` folduje na úspěch jen tři vlastní
+  legacy watchdog názvy a `ai_system.rs:1703` zůstává tvrdé zamítnutí. Cizí
+  úloha se tím nikdy nepřepíše, vlastní se resetuje z uživatelského vypnutí.
+- **Ověření:** `dotnet build -c Release --no-incremental` bez chyb (10
+  předexistujících varování), CoreTests **116/116**, QualityTests **43/43**,
+  `cargo check --all-targets` čistě v obou crates (spanky-native-core 13.94.0,
+  spanky-runtime-host 17.155.0). Dělení predikát i vratnost rollback formátu
+  dokázala reflektivní sonda mimo repozitář nad sestaveným
+  `SpankyhoOptimizer.Core.dll` (sedm kódů × tři pohledy,
+  `RunTaskMissingVsUnreadable190Smoke = True`). Žádný nový testovací soubor,
+  žádná změna podpisu exportu. Naživu nezměřeno: `DisableAsync` s
+  `0x80070490` od skutečného plánovače, worker IPC cesta a věta v UI — kryje
+  to brána a čtení po instalaci. Na rozdíl od davky 185 se **mění
+  `Spanky.NativeCore.dll`** (`tasks.rs`, `file_meta.rs`); brána ji rebuilduje
+  přes `build-native.ps1 -StrictHash`.
 
 ## 17.219.0
 

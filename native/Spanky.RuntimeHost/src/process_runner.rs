@@ -17,6 +17,11 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GetLastError, HINSTANCE, HWND};
 use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows::Win32::UI::Shell::{
+    SE_ERR_ACCESSDENIED, SE_ERR_ASSOCINCOMPLETE, SE_ERR_DDEBUSY, SE_ERR_DDEFAIL,
+    SE_ERR_DDETIMEOUT, SE_ERR_DLLNOTFOUND, SE_ERR_FNF, SE_ERR_NOASSOC, SE_ERR_OOM, SE_ERR_PNF,
+    SE_ERR_SHARE,
+};
 
 use crate::cancel::CancellationToken;
 use crate::logging;
@@ -421,6 +426,65 @@ pub fn start_detached_with_options(path: &Path, options: DetachedOptions<'_>) ->
     start_detached_impl(path, options)
 }
 
+/// `ShellExecuteW` does not fail with Win32 error codes: only a return value above
+/// 32 means the shell started something, and everything up to 32 is one of the
+/// `SE_ERR_*` constants from shellapi.h. Handing that number to
+/// `io::Error::from_raw_os_error` therefore printed "(os error 0)" - the text of
+/// success - for a call that carried no code at all, and "(os error 2)" where the
+/// shell actually meant `SE_ERR_FNF`. The kinds stay the ones callers already
+/// match on (missing object and path keep `NotFound`), so only the cause the
+/// journal carries changes.
+fn shell_execute_failure(value: usize) -> io::Error {
+    let (kind, reason) = match value as u32 {
+        SE_ERR_FNF => (
+            io::ErrorKind::NotFound,
+            "SE_ERR_FNF: the shell object was not found",
+        ),
+        SE_ERR_PNF => (
+            io::ErrorKind::NotFound,
+            "SE_ERR_PNF: the shell path was not found",
+        ),
+        SE_ERR_ACCESSDENIED => (
+            io::ErrorKind::PermissionDenied,
+            "SE_ERR_ACCESSDENIED: the shell refused this verb",
+        ),
+        SE_ERR_OOM => (
+            io::ErrorKind::OutOfMemory,
+            "SE_ERR_OOM: the shell ran out of memory",
+        ),
+        SE_ERR_DLLNOTFOUND => (
+            io::ErrorKind::NotFound,
+            "SE_ERR_DLLNOTFOUND: a shell extension DLL is missing",
+        ),
+        SE_ERR_SHARE => (
+            io::ErrorKind::Other,
+            "SE_ERR_SHARE: a sharing violation blocked the shell",
+        ),
+        SE_ERR_ASSOCINCOMPLETE => (
+            io::ErrorKind::InvalidInput,
+            "SE_ERR_ASSOCINCOMPLETE: the file association is incomplete",
+        ),
+        SE_ERR_DDETIMEOUT => (
+            io::ErrorKind::TimedOut,
+            "SE_ERR_DDETIMEOUT: the DDE conversation timed out",
+        ),
+        SE_ERR_DDEFAIL => (io::ErrorKind::Other, "SE_ERR_DDEFAIL: the DDE conversation failed"),
+        SE_ERR_DDEBUSY => (
+            io::ErrorKind::WouldBlock,
+            "SE_ERR_DDEBUSY: the DDE target is busy",
+        ),
+        SE_ERR_NOASSOC => (
+            io::ErrorKind::InvalidInput,
+            "SE_ERR_NOASSOC: no application is associated with the object",
+        ),
+        _ => (
+            io::ErrorKind::Other,
+            "ShellExecuteW returned a value outside the SE_ERR_* table",
+        ),
+    };
+    io::Error::new(kind, format!("{reason} (ShellExecuteW return {value})"))
+}
+
 fn shell_execute(
     path: &Path,
     arguments: Option<&str>,
@@ -457,7 +521,7 @@ fn shell_execute(
     };
     let value = result.0 as usize;
     if value <= 32 {
-        let error = io::Error::from_raw_os_error(value as i32);
+        let error = shell_execute_failure(value);
         logging::error(
             "process",
             format!(

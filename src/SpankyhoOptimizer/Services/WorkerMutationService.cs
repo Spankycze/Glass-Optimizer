@@ -19,10 +19,26 @@ internal static class WorkerMutationService
             request.AdapterName.Any(char.IsControl))
             throw new InvalidOperationException("Interface MTU request is outside the approved bounds.");
         var adapters = RustNativeCore.TryGetNetworkAdapterSnapshot();
-        var target = adapters?.FirstOrDefault(x => x.Status == 1 && x.Type is not 24 and not 131 && x.Speed > 0 &&
+        // Same predicate the MTU section applies, so the worker can never refuse an
+        // adapter the UI just offered. The name blocklist is added here, never removed,
+        // and `Status == 1` / `Speed > 0` keep their measured meaning from the UI side.
+        var target = adapters?.FirstOrDefault(x => MtuOptimizerService.IsEligibleMtuAdapter(
+                x.Name, null, x.Type, x.Status == 1, x.Speed) &&
             string.Equals(x.Name, request.AdapterName, StringComparison.OrdinalIgnoreCase) &&
             (request.Family == 2 ? x.Ipv4Index : x.Ipv6Index) == request.InterfaceIndex);
         if (target == null) throw new InvalidOperationException("MTU target is no longer an eligible active adapter.");
+        // The worker snapshot has no description column, so the text part of the blocklist
+        // only ever saw the name here. The published MTU snapshot does carry it, so the
+        // adapter is checked against that row too: it has to be eligible in BOTH snapshots.
+        // A missing row or an unavailable snapshot adds no refusal - only a description the
+        // shared predicate rejects does, which is the case the UI already rejects.
+        var described = RustNativeCore.TryGetMtuAdapterSnapshot()?.FirstOrDefault(x =>
+            string.Equals(x.Name, request.AdapterName, StringComparison.OrdinalIgnoreCase) &&
+            (request.Family == 2 ? x.Ipv4Index : x.Ipv6Index) == request.InterfaceIndex);
+        if (described is not null && !MtuOptimizerService.IsEligibleMtuAdapter(
+                described.Value.Name, described.Value.Description,
+                described.Value.Type, described.Value.IsUp, described.Value.Speed))
+            throw new InvalidOperationException("MTU target is no longer an eligible active adapter.");
         if (!RustNativeCore.TrySetInterfaceMtu(request.InterfaceIndex, request.Family, request.Mtu))
             throw new InvalidOperationException("NativeCore IP interface MTU update failed.");
         return Task.FromResult(new WorkerAck());

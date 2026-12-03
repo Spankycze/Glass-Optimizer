@@ -145,10 +145,14 @@ internal static partial class TaskSchedulerComService
         // destructive, so the typed slot must give the identical definition and
         // the identical verdict split: null only for an absence the COM session
         // would have ignored, every other refusal still raised as its HRESULT.
+        // The COM fallback below answers with `IsKnownAbsentTaskException`, i.e. the
+        // narrow delete/authorization trio, so the native row has to be judged by the
+        // same trio - the wider inventory-read set would turn a `0x80070490` into a
+        // silently missing definition and let a guard script be removed.
         if (RustNativeCore.TryGetTaskXml(path, out int hresult, out string? native))
         {
             if (native is not null) return native;
-            if (IsMissingTaskError(hresult)) return null;
+            if (IsProvablyAbsentTaskError(hresult)) return null;
             throw new COMException(
                 "Task Scheduler nevrátil definici úlohy.", hresult);
         }
@@ -198,7 +202,10 @@ internal static partial class TaskSchedulerComService
                 answers[index] = row.Xml;
                 continue;
             }
-            if (IsMissingTaskError(row.Hresult)) continue;
+            // Same narrow trio as the single-name path above: this batch feeds
+            // `EnsureGuardTasksMayBeDeleted`, so a row may only disappear from the
+            // answer when the removal itself was provably refused as "not registered".
+            if (IsProvablyAbsentTaskError(row.Hresult)) continue;
             throw new COMException(
                 "Task Scheduler nevrátil definici úlohy.", row.Hresult);
         }

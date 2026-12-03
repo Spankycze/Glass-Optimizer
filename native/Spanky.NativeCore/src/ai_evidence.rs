@@ -24,8 +24,11 @@ pub extern "C" fn spanky_ai_input_idle_is_confirmed(
     {
         return 0;
     }
-    // Normal 32-bit Windows uptime wrap stays supported up to 24h of real
-    // inactivity; an ambiguous huge delta is not proof the user left.
+    // `GetLastInputInfo` reports `dwTime` as a 32-bit tick counter on every
+    // Windows edition - x86 and x64 alike - so it wraps after roughly 49.7 days
+    // of uptime. The subtraction is deliberately wrapping to stay correct across
+    // that counter wrap; the 24h ceiling is what stops an ambiguous huge delta
+    // from being read as proof the user left.
     let elapsed = now_tick.wrapping_sub(last_input_tick);
     i32::from(elapsed <= MAX_TRUSTED_IDLE_MS && elapsed as f64 >= threshold_ms)
 }

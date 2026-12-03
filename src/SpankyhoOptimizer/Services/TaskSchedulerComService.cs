@@ -15,9 +15,35 @@ internal static partial class TaskSchedulerComService
 {
     private const int TaskEnumHidden = 1;
 
-    // Scheduler HRESULTs for an actual absent task/folder. Access-denied or
-    // corrupted task definitions are NOT evidence of an uninstalled task.
+    // READ inventory: the five not-found statuses the scheduler really answers for an
+    // unregistered folder, task or object, measured or documented in this repository
+    // (`native/Spanky.NativeCore/src/tasks.rs`, `is_absence`, and the CHANGELOG entry
+    // for 17.108.0, which measured `0x80070002` on `GetTask`/`DeleteTask`/`GetFolder`).
+    // The batch rows carry raw scheduler HRESULTs, so a code missing here throws the
+    // whole batched read back onto live COM (`TryNativeRuntimeStates`), which costs a
+    // connection per name for no new information.
+    // This set is deliberately WIDER than the answer a caller may act on: it may only
+    // ever mean "the row stays out of the inventory". Nothing destructive reads it -
+    // deletion, guard replacement and mutation authorization use
+    // `IsProvablyAbsentTaskError`, because a scheduler that answers the generic
+    // `ERROR_NOT_FOUND`/`SCHED_E_TASK_NOT_FOUND` can be answering about something else
+    // than the task (an unreached folder, a stale collection entry) and a removal that
+    // was never proven must not read as "already gone".
     internal static bool IsMissingTaskError(int hresult) =>
+        hresult == unchecked((int)0x80070002) || // ERROR_FILE_NOT_FOUND - measured answer of GetTask/DeleteTask
+        hresult == unchecked((int)0x80070003) || // ERROR_PATH_NOT_FOUND - the folder is not registered
+        hresult == unchecked((int)0x80070490) || // ERROR_NOT_FOUND / SCHED_E_NOT_FOUND - read only
+        hresult == unchecked((int)0x8004130F) || // SCHED_E_UNKNOWN_OBJECT
+        hresult == unchecked((int)0x80041325);   // SCHED_E_TASK_NOT_FOUND - read only
+
+    // DELETE / MUTATION AUTHORIZATION: the three codes this repository shipped before
+    // the read set was widened, and the only ones a destructive or authorizing decision
+    // may treat as "the task is provably not registered". `0x80070005` (access denied),
+    // a malformed definition, an RPC or service failure - and now also the generic
+    // `0x80070490`/`0x80041325` - propagate instead, so `PowerPlanGuard` keeps its
+    // script when the schedule was not actually removed and a guard task whose absence
+    // is not provable is never overwritten as if it were missing.
+    internal static bool IsProvablyAbsentTaskError(int hresult) =>
         hresult == unchecked((int)0x80070002) || // ERROR_FILE_NOT_FOUND
         hresult == unchecked((int)0x80070003) || // ERROR_PATH_NOT_FOUND
         hresult == unchecked((int)0x8004130F);   // SCHED_E_UNKNOWN_OBJECT
@@ -27,7 +53,7 @@ internal static partial class TaskSchedulerComService
     // must not delete its script if the schedule could not be removed.
     internal static bool IsKnownAbsentTaskException(Exception error) =>
         error is System.IO.FileNotFoundException or System.IO.DirectoryNotFoundException ||
-        error is COMException com && IsMissingTaskError(com.HResult);
+        error is COMException com && IsProvablyAbsentTaskError(com.HResult);
 
     // Separate lookup, mutation and resource-release from live COM so the
     // absence/failure distinction is verifiable without touching Windows.
@@ -148,9 +174,49 @@ internal static partial class TaskSchedulerComService
                 () => existing, () => deletes++, _ => released++) ||
             deletes != 1 || released != 1)
             return false;
+        // The inventory read and the destructive decision use deliberately different
+        // sets, and this is the place that pins the split down: the generic
+        // ERROR_NOT_FOUND / SCHED_E_TASK_NOT_FOUND answers may only drop a row from the
+        // inventory, never authorize a removal. Access denied stays outside both.
+        const int errorNotFound = unchecked((int)0x80070490);      // ERROR_NOT_FOUND
+        const int schedTaskNotFound = unchecked((int)0x80041325);  // SCHED_E_TASK_NOT_FOUND
+        const int accessDenied = unchecked((int)0x80070005);
+        // CA2201: the COMException objects below are never raised at a caller - they are
+        // the synthetic scheduler answer this compiled check classifies, exactly like the
+        // UnauthorizedAccessException cases above.
+#pragma warning disable CA2201
+        if (!IsMissingTaskError(errorNotFound) || !IsMissingTaskError(schedTaskNotFound) ||
+            IsProvablyAbsentTaskError(errorNotFound) ||
+            IsProvablyAbsentTaskError(schedTaskNotFound) ||
+            IsProvablyAbsentTaskError(accessDenied) ||
+            IsKnownAbsentTaskException(new COMException(null, errorNotFound)) ||
+            IsKnownAbsentTaskException(new COMException(null, schedTaskNotFound)))
+            return false;
+        // A refusal the delete path cannot prove must surface both from the lookup and
+        // from the removal itself, and must never read as "already gone".
+        bool lookupRefused = false;
+        try
+        {
+            _ = DeleteRegisteredTaskIfPresent(
+                () => throw new COMException("synthetic generic not-found", errorNotFound),
+                () => deletes++, _ => released++);
+        }
+        catch (COMException) { lookupRefused = true; }
+        bool deleteRefused = false;
+        try
+        {
+            _ = DeleteRegisteredTaskIfPresent(
+                () => new object(),
+                () => throw new COMException("synthetic generic not-found", errorNotFound),
+                _ => released++);
+        }
+        catch (COMException) { deleteRefused = true; }
+#pragma warning restore CA2201
+        if (!lookupRefused || !deleteRefused || deletes != 1 || released != 2)
+            return false;
         // Real COM HRESULT classification is separately tested with
         // synthetic COMException objects in CoreTests, not in Release code.
-        return !IsMissingTaskError(unchecked((int)0x80070005)) &&
+        return !IsMissingTaskError(accessDenied) &&
                IsMissingTaskError(unchecked((int)0x8004130F)) &&
                IsKnownAbsentTaskException(new System.IO.FileNotFoundException()) &&
                !IsKnownAbsentTaskException(new UnauthorizedAccessException());
@@ -189,11 +255,19 @@ internal static partial class TaskSchedulerComService
         if (batch is null || batch.Count != paths.Count) return false;
         foreach ((int status, bool enabled, bool running, double next, double last) row in batch)
         {
+            // Not every refusal is an absence. A path the scheduler rejects as
+            // ERROR_INVALID_NAME (`0x8007007B`, e.g. a trailing backslash) is neither a
+            // not-found code nor a proof that the task is missing, so it stays outside
+            // the read set and discards the whole batch here; the live COM reader below
+            // then answers per name. That is the intended behaviour, not a hole: the
+            // batch only wins when every row is a success or a known absence.
             if (row.status != 0 && !IsMissingTaskError(row.status)) return false;
         }
         for (int index = 0; index < batch.Count; index++)
         {
             (int status, bool enabled, bool running, double next, double last) = batch[index];
+            // A known absence is simply not published, exactly like the FileNotFoundException
+            // and DirectoryNotFoundException branches in the COM loop below.
             if (status != 0) continue;
             result[paths[index]] = new TaskRuntimeState(
                 enabled, running, NativeRunTimeUtc(next), NativeRunTimeUtc(last));

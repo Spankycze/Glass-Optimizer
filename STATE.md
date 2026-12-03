@@ -4,22 +4,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live gate 3. 12. 2026 08:08 (brána `RELEASE_OK total=185,38s`) po instalaci:
-  Source `17.220.0`, VerifiedRelease `17.219.0`, Installed `17.219.0.0` (EXE,
-  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.219.0`,
-  `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
-  instalátor `3C75A368…80B1DE50` (46 941 142 B). Dávka 185 měnila jen
-  `Spanky.RuntimeHost` ⇒ `NATIVE_CACHE_HIT`, DLL zůstává
-  `41289313…C8710EFA6` / 1 299 456 B (nainstalovaná i commitnutá shodná),
-  host je nově `9A971FE3…C571DAA3` / 1 953 792 B (předtím `4B1F9B4E…D67E35E9`)
-  a nainstalovaný se hashí stejně jako publish z brány
-  (`RUNTIME_HOST_BUILD_OK 48,83s`). V bráně 24/24 CoreTests, 43/43
-  QualityTests a `RELEASE_FULL_SMOKE_OK`, mimo ni cílená sada **92/92**
-  (172 ms), celkem **116/116**. Bez varování výkonu (`RELEASE_PERF_HISTORY_OK`).
-  Release kompilace má čtyři záměrná varování (`TaskSchedulerComService.Part02.cs
-  :112/152/202` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
-  zrušení). Po instalaci běží dva `SpankyhoOptimizer.RuntimeHost` (PID 11220,
-  12120), hlavní aplikace neběží. Instalované binárky leží v
+- Live gate 3. 12. 2026 09:44 (brána `RELEASE_OK total=158,29s`) po instalaci:
+  Source `17.221.0`, VerifiedRelease `17.220.0`, Installed `17.220.0.0` (EXE,
+  Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `DisplayVersion = 17.220.0`,
+  jeden desktop instalátor `D36B425F…144D4FCF` (46 941 142 B), jehož hash byl
+  před spuštěním porovnán s `LAST_RELEASE_CHECKPOINT.json`. Dávka 186 měnila
+  Rust v `Spanky.NativeCore` i `Spanky.RuntimeHost`, proto žádný
+  `NATIVE_CACHE_HIT`: DLL je nově `A1880788…8086723C` / 1 299 456 B (předtím
+  `41289313…C8710EFA6`, tentýž objem) a host `2EF16424…43A1B37` / 1 955 328 B
+  (předtím `9A971FE3…C571DAA3` / 1 953 792 B); nainstalované soubory sedí přesně
+  na hash publishu z brány. V bráně 24/24 CoreTests, 43/43 QualityTests,
+  `RELEASE_FULL_SMOKE_OK` a `RELEASE_PERF_HISTORY_OK`; po bráně běžela celá sada
+  CoreTests a dala **116/116** (230 ms). Release kompilace má čtyři záměrná
+  varování (`TaskSchedulerComService.Part02.cs`
+  `:112/156/209` nese HResult, `DebloatService.cs:206` musí dokončit read-back i po
+  zrušení). Na instalovaném buildu byl čtením doověřen i odmítavý krok
+  „Vrátit původní“ nad rollback záznamem z dřívější verze; doklad markerů je v
+  `CHANGELOG.md` pod `## 17.221.0`. Instalované binárky leží v
   `C:\Program Files\Spankyho Optimizer` (s mezerou), kdežto HKLM klíč i
   ProgramData kořen jsou `SpankyhoOptimizer` (bez mezery).
 - **GitHub (3. 12. 2026, 05:25 SEČ):** veřejně zůstává jediný release
@@ -365,8 +366,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- Nejbližší cíl: vyčkávat na konkrétní důkaz; mrtvá základna, read port ani
-  klidové CPU nejsou úzké hrdlo (vše uzavřeno měřením). Oprava
+- **Dáno: `17.220.0` prošla striktní bránou (`RELEASE_OK total=158,29s`) a je
+  nainstalovaná.** Zpětné čtení sedí (EXE i Core `17.220.0.0`, HKLM `17.220.0`,
+  DLL `A1880788…8086723C`, host `2EF16424…43A1B37`) a všechny tři body, které
+  statická revize ani sonda nemohly změřit, jsou doplněny: (a) davkový
+  `GetRuntimeStates` nad směsí registrovaných a neexistujících názvů běží bez
+  fallbacku na COM (`TASK_ASYNC_PERSISTENT_SMOKE_OK readers=8 callerMs=0
+  extraComScans=0`), (b) `mtu-rollback.json` zůstal na místě a instalovaný build
+  nad ním „Vrátit původní“ skutečně odmítl (`InvalidOperationException`; hash
+  souboru i živé MTU se během obou pokusů nezměnily), (c) read-back MTU proběhl
+  ze stejného API jako zápis (`MTU_READBACK_SMOKE_OK adapter=Ethernet
+  ipv4=1492 ipv6=1488`, `MTU_PROBE_SMOKE_OK current=1492 recommended=1492
+  conclusive=True`). Nedokryté zůstává jen živé přepsání rollback záznamu
+  optimem, protože zápis MTU do adaptéru je trvale zakázaný; nahrazuje ho
+  kulatý test serializace nad `MtuRollbackSnapshot` přes reflexi.
+- **Nejbližší akce: další dávka nad dalším důvodem k opravě.** Ukotvení
+  `### 17.221.0` sedí na `SpankyVersion` a blok `## 17.221.0` v CHANGELOGu už
+  existuje, takže preflight další brány má co číst.
+- Nejbližší cíl po dávce: vyčkávat na konkrétní důkaz; mrtvá základna, read port
+  ani klidové CPU nejsou úzké hrdlo (vše uzavřeno měřením). Oprava
   `TaskSchedulerComService.Part02.cs:91` je součástí vydaného `17.211.0`,
   Debloater zůstává naposledy a jen čtením.
 - **Debloater – co záměrně zůstalo:** vrácení aplikace funguje pro balík
@@ -467,7 +485,51 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.220.0 — rozpracované změny
+### 17.221.0 — rozpracované změny
+- **Dávka 186 (3. 12. 2026, 11 souborů, vydáno v `17.220.0`):** třída chyb „chybně
+  popsaný error code“. Množina absence úloh žila ve třech kopiích, které se
+  rozšly (`tasks.rs::is_absence`, `TaskSchedulerComService`,
+  `RuntimeHost/src/native.rs` s `0x8004130F` pod názvem `TASK_NOT_FOUND`), a
+  davkový čtenář přenáší syrové HRESULTy plánovače ⇒ cizí kód zahodí celou
+  davku na živé COM. `ShellExecuteW` návrat ≤32 jsou `SE_ERR_*` ne Win32 kódy
+  (`0` dalo text úspěchu), `file_meta.rs` míchal do jednoho sloupce syrové
+  `GetLastError` i HRESULT proti kontraktu `lib.rs:1600`, `sync.rs` bral
+  `WAIT_FAILED` (`0xFFFFFFFF`) jako chybový kód a komentář v `ai_evidence.rs`
+  mluvil o 32bit Windows místo o vlastnosti `u32` tick pole.
+- **Změřeno, ne odhadnuto:** davka nad 30 cestami třikrát za sebou vrátila jen
+  `0x00000000` (20) a `0x80070002` (10); `0x80070490` ani `0x80041325` nikdy,
+  tedy sjednocení je pojistka pro jiné instalace, ne odstraněná současná ztráta.
+  Jediné reálné zahození davky je `0x8007007B` (cesta s koncovým lomítkem) a to
+  zůstává záměr.
+- **Rozděleno, protože jedna predikáta držela i mazání:** čtecí pět kódů
+  (`IsMissingTaskError`) oproti mazací/autorizační trojici
+  (`IsProvablyAbsentTaskError` = původně vydaná množina) —
+  `PowerPlanGuardService.DisableAsync` bere `null` z XML preflightu jako „není
+  registrována“ a guard skript maže vždy. Dělení drží assertion v
+  `RunTaskMissingVsUnreadable190Smoke`, ověřené reflektivní sondou nad
+  sestaveným `SpankyhoOptimizer.Core.dll`.
+- **MTU:** pro týž adaptér `NlMtu` IPv4 1492, IPv6 1488, snapshot
+  `GetAdaptersAddresses` 1488 a `Get-NetAdapter.MtuSize` 1500; baseline i
+  read-back teď jdou pouze přes IP interface row, `MtuRollbackSnapshot` nese
+  `ValueSource`, nedůvěryhodný záznam obnovu **odmítne** a UI to řekne větou,
+  zápis i obnova přeskočí rodinu, která už cíl nosí, a způsobilost má jedinou
+  predikátu pro UI i workera (worker navíc kontroluje popis z druhé snapshoty).
+- **Stav ověření davky 186:** `dotnet build -c Release --no-incremental` bez
+  chyb, CoreTests 116/116, QualityTests 43/43, `cargo check --all-targets`
+  čistě v obou crates; žádný nový testovací soubor, žádná změna podpisu exportu
+  ⇒ bez nového ABI bumperu. Na rozdíl od davky 185 se **mění
+  `Spanky.NativeCore.dll`** (`tasks.rs`, `file_meta.rs`), rebuilduje ji brána.
+  Naživu dozměřeno na instalovaném buildu jen čtením: odmítnutí obnovy nad
+  záznamem bez `ValueSource` a hash souboru i živého MTU před a po pokusu.
+  Stále nezměřeno: `DisableAsync` s `0x80070490`, worker IPC cesta, věta v UI.
+- **`17.220.0` vydáno a nainstalováno (3. 12. 2026 09:44):** brána
+  `RELEASE_OK total=158,29s`, instalátor `D36B425F…144D4FCF` / 46 941 142 B
+  ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,
+  read-back EXE (274 944 B) i Core (4 947 456 B) `17.220.0.0`, HKLM
+  `DisplayVersion = 17.220.0`, DLL `A1880788…8086723C` / 1 299 456 B a host
+  `2EF16424…43A1B37` / 1 955 328 B oba přesně jako publish z brány. V bráně
+  24/24 a 43/43 plus `RELEASE_FULL_SMOKE_OK` a `RELEASE_PERF_HISTORY_OK`, po
+  bráně celých CoreTests **116/116** (230 ms).
 - **`17.219.0` vydáno a nainstalováno (3. 12. 2026 08:08):** brána
   `RELEASE_OK total=185,38s`, instalátor `3C75A368…80B1DE50` / 46 941 142 B
   ověřen proti checkpointu, `--silent-install` přes UAC vrátil exit `0`,
