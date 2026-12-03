@@ -4,15 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 00:15: Dávka 193 připravena ke bráně `17.237.0` (lov
-  chyb, rodina „tvar dat, který aplikace nevytvořila“): 5 závad ve
-  4 souborech. `Single()` nad kořeny rozbaleného archivu,
-  `SingleOrDefault()` nad dvojnásobnou vlastností ovladače (2 místa),
-  `OverflowException` mimo `catch (FormatException)` u dekodéru zálohy
-  registry, tichá `MultiString`→prázdné pole vedoucí k destruktivní
-  obnově a `GetProperty("IDS")[0]` nad odpovědí NVIDIA bez ohledu na
-  tvar. Debug build 0/0, sonda `PROBE193_OK` 61 kontrol, CoreTests
-  116/116 před bránou.
+- Live 4. 12. 2026 00:25: Dávka 193 vydána jako `17.237.0` a tichě
+  nainstalována; Source `17.238.0`. Lov chyb, rodina „předpokládaný tvar
+  cizích dat“: 5 závad ve 4 souborech. `Single()` nad kořeny rozbaleného
+  archivu, `SingleOrDefault()` nad dvojnásobnou vlastností ovladače
+  (2 místa), `OverflowException` mimo `catch (FormatException)` u dekodéru
+  zálohy registry, tiché `MultiString`→prázdné pole vedoucí k destruktivní
+  obnově a `GetProperty("IDS")[0]` nad odpovědí NVIDIA bez ohledu na tvar.
+  Debug build 0/0, sonda `PROBE193_OK` 61 kontrol, CoreTests 116/116 před
+  bránou i po ní.
 - Live 3. 12. 2026 23:46: Dávka 192 vydána jako `17.236.0` a tichě
   nainstalována; Source `17.237.0`. 5 závad ve 6 souborech, 14 koerčních míst a 5 enum hlídání.
   `Convert.ToInt32` nad syrovou registry hodnotou bez ochrany zabíjel
@@ -44,6 +44,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `[^1]`, `Thread.Sleep` na UI, culture `ToLower`, dělení `.Count`,
   powercfg hex, zbývající Base64, zip slip limity. Sonda `PROBE191_OK`
   32/32 (reflexe nad Debug Core, timeout reálně), Debug build 0/0.
+- Brána `17.237.0`: `RELEASE_OK total=194,44s` (end-to-end 243,41 s),
+  24/24 readonly CoreTests + 43/43 QualityTests, `NATIVE_CACHE_HIT`
+  (DLL beze změny `C8B3958394B4C0C8…` / 1 299 456 B), compact instalátor
+  44,77 MB (46 941 142 B), SHA256
+  `1C4F8C7B05FE79D8DE58F87A2853802B11675A4487321D4E93C5690FBC3DCE24`
+  ověřeno `certutil`. Tichá instalace exit 0: HKLM `17.237.0`, EXE
+  `17.237.0.0`; po bráně CoreTests 116/116 (Debug, 368 ms).
 - Brána `17.236.0`: `RELEASE_OK total=208,34s`, 24/24 readonly CoreTests +
   43/43 QualityTests, `NATIVE_CACHE_HIT` (DLL beze změny
   `C8B3958394B4C0C8…CFEC40E4` / 1 299 456 B), compact instalátor 44,76 MB,
@@ -578,7 +585,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.237.0 — dávka 17.236.0 vydána jako 17.236.0 a nainstalována
+### 17.238.0 — dávka 17.237.0 vydána jako 17.237.0 a nainstalována
 - Dávka 193 (lov chyb, „předpokládaný tvar cizích dat“): 5 závad ve
   4 souborech. `ChrisTitusIntegrationService.StageImmutableRepoAsync` bral
   kořen rozbaleného archivu přes `EnumerateDirectories(...).Single()` —
