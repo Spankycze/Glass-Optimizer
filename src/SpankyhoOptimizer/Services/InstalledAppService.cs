@@ -365,8 +365,11 @@ public static class InstalledAppService
                 _detailCache = result;
                 _detailCacheAt = now;
             }
+            // The durable copy has to follow the same generation check as the
+            // in-memory one. Written after the lock, an old inventory flight
+            // could land last and leave the next start reading stale apps.
+            UserScopedCacheService.Write(PersistentSummaryKey, summary);
         }
-        UserScopedCacheService.Write(PersistentSummaryKey, summary);
     }
 
     public static bool SummaryNeedsBackgroundRefresh
@@ -469,11 +472,15 @@ public static class InstalledAppService
             var protectedApp = IsProtectedPackageName(name);
             var category = Classify(name, protectedApp);
             var recommended = !protectedApp && RecommendedNames.Contains(name);
-            var risk = protectedApp ? DebloatRisk.Protected : recommended ? DebloatRisk.Safe : name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ? DebloatRisk.Advanced : DebloatRisk.Optional;
+            var risk = protectedApp ? DebloatRisk.Protected : recommended ? DebloatRisk.Safe : IsMicrosoftPackageName(name) ? DebloatRisk.Advanced : DebloatRisk.Optional;
             string reason = protectedApp ? "Kritická součást Windows — odstranění je blokované." : recommended ? "Volitelná aplikace běžně nepotřebná pro základní funkce Windows." : risk == DebloatRisk.Advanced ? "Microsoft balík mimo Recommended — před odstraněním zkontroluj použití." : "Volitelná aplikace třetí strany.";
             result.Add(new InstalledAppInfo(name, info.FullName, info.FamilyName, display, publisher, logo, recommended, category, risk, protectedApp, reason));
         }
-        var final = result.GroupBy(x => x.PackageName, StringComparer.OrdinalIgnoreCase)
+        // The row identity is the full package name, which is what the removal
+        // list and its keep-selection are keyed by. Collapsing on the package
+        // name hid a second architecture or version of the same app, and the
+        // removal dialog could not offer what the inventory had dropped.
+        var final = result.GroupBy(x => x.PackageFullName, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First()).OrderBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
 
         if (includeLogos && persistentLogos != null && currentPackageFullNames != null)
@@ -999,6 +1006,13 @@ public static class InstalledAppService
         return score;
     }
 
+    // Two publisher namespaces belong to Windows itself. Kept identical to the
+    // native grouping rule so the fallback cannot label a shell component as
+    // third-party software the native core files under Microsoft extras.
+    private static bool IsMicrosoftPackageName(string name) =>
+        name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("MicrosoftWindows.", StringComparison.OrdinalIgnoreCase);
+
     private static DebloatCategory Classify(string name, bool protectedApp)
     {
         if (protectedApp) return DebloatCategory.System;
@@ -1008,7 +1022,7 @@ public static class InstalledAppService
         if (name.Contains("Zune", StringComparison.OrdinalIgnoreCase) || name.Contains("Clipchamp", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Media;
         if (name.Contains("Teams", StringComparison.OrdinalIgnoreCase) || name.Contains("People", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Communication;
         if (name.Contains("DevHome", StringComparison.OrdinalIgnoreCase) || name.Contains("PowerAutomate", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.Tools;
-        if (name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)) return DebloatCategory.MicrosoftExtras;
+        if (IsMicrosoftPackageName(name)) return DebloatCategory.MicrosoftExtras;
         return DebloatCategory.ThirdParty;
     }
 }

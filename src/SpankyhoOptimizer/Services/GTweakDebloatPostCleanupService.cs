@@ -79,6 +79,11 @@ internal static class GTweakDebloatPostCleanupService
             ReofferBackupId, RegistryHive.LocalMachine, ReofferKey, ReofferValue, token)
             .ConfigureAwait(false);
         await Task.Run(WriteReofferBlock, token).ConfigureAwait(false);
+        // WriteReofferBlock read the zero back from Windows, so the backup record
+        // can now name the value this step owns. Centrum obnovy refuses to remove
+        // the policy if anything else has since written a different number.
+        await TweakFactory.Backups.RecordAppliedDwordAsync(
+            ReofferBackupId, 0, token).ConfigureAwait(false);
         return "Blokováno opakované nabízení widgetů; vrátí Centrum obnovy.";
     }
 

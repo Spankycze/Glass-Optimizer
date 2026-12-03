@@ -23,6 +23,47 @@
   DLL v Program Files odpovídá hashi z brány. Instalace sama spustí naplánovanou
   úlohu `SpankyhoOptimizer-FanAgent` (hláška plánuje, ne chyba), procesy appky
   zůstávají mimo měření zavřené.
+- **Obnova registru zná svého vlastníka (dávka 172, `RegistryBackupValue.cs`,
+  `RegistryBackupStore.cs`, `TweakFactory.cs`, `GTweakPortCatalog.CabcTransaction.cs`,
+  `GTweakDebloatPostCleanupService.cs`):** záložní záznam měl původní hodnotu, ale
+  ne to, co do klíče zapsal Optimizer. Hromadné „Vrátit registry" proto u původně
+  neexistující hodnoty nedokázalo prokázat, že ji vytvořil Optimizer, takže
+  vytvořený řádek v klíči zůstal; u původně existující hodnoty naopak přepsalo i
+  cizí změnu, protože plán dostal „bez důkazu" od historického volajícího. Záznam
+  nese `AppliedDword` – DWORD, který zápis po sobě ověřil – a `RestoreAsync` z něj
+  výchozí očekávání vezme (`expectedAppliedDword ??= value.AppliedDword`).
+  Zdroj hodnoty je vždy doklad, ne hádání: dávkové zálohování přebírá
+  `RegistryEnabledValue`, což je tentýž údaj, jehož shodu ověřuje
+  `WriteAheadTransactionService` a `RegistryAtomicSnapshot`; `TweakFactory.Dword`,
+  CABC (`1`, resp. `0` jen na Windows 11) a zásada `Dsh` (`0`) hlásí vlastní
+  literal přes `RecordAppliedDwordAsync` poté, co Windows hodnotu četbou potvrdil.
+  Starší záznam bez pole se pole dozví při dalším zálohování téhož tweaku.
+  Sonda nad dočasným souborem (žádný zápis do Windows, čtení neexistujících
+  klíčů HKCU): dávkové uložení zapíše `1`, jednotlivé uložení pole ponechá
+  prázdné, další dávka doplní `5` do starého záznamu a vedlejší záznam se
+  nezmění, nahlášená ověřená hodnota přepíše na `7` a znovu načtený soubor
+  vrací `AppliedDword` přes zdrojově generovaný JSON.
+- **Inventura aplikací nesmí ztratit ani přidat řádek (dávka 172,
+  `InstalledAppService.cs`):** trvanlivý odkaz se psal až za zámkem, takže
+  starší běh inventury mohl po přepnutí generace zapsat zastaralý seznam na disk
+  a příští start načetl staré aplikace. Zápis jde uvnitř stejného zámku jako
+  generační kontrola. Deduplikace řadila podle `PackageName`, čímž skryla druhou
+  architekturu nebo verzi téhož balíčku; řádek teď odpovídá `PackageFullName`,
+  tedy identitě, podle níž odstraňování i výsledek „ponechám" počítají.
+- **`MicrosoftWindows.*` už není aplikace třetí strany (dávka 172,
+  `InstalledAppService.cs`, `native/Spanky.NativeCore/src/grouping.rs`):**
+  skupiny i štítek rizika znají jen předponu `Microsoft.`, takže
+  `MicrosoftWindows.Client.WebExperience` mělo štítek „Volitelná aplikace třetí
+  strany" a kategorii Third-party, ačkoli jde o součást shellu Windows.
+  Pravidlo je doplněno ve stejné podobě v nativním jádře i ve spravovaném
+  fallbacku; `MicrosoftCorporation.` zůstává cizí vydavatel (test na Minecraft).
+- **Sdílený deník pozná, kdo operaci provedl (dávka 172,
+  `OperationJournalService.cs`, `MainWindow.Tools.cs`):** deník leží v
+  `ProgramData`, tedy mimo hranici uživatele, a Centrum obnovy z něj nabízelo
+  vrácení i pro cizí účet. Každý řádek teď nese SID jednajícího účtu a
+  nabídnout se dá jen ten vlastní; řádky bez SID (zapsané dříve) se pořád počítají
+  jako historie, ale žádnou změnu neprovádějí.
+
 - **Obsah vydání:** krok `Dsh` v Debloateru už nepřepíše cizí zásadu – rozhodovací
   tabulka rozlišuje `0` (drží Optimizer, vrací Centrum obnovy), `1` (dokumentovaná
   výchozí hodnota Windows, smí se změnit) a cokoliv jiného (cizí vlastník, zásada

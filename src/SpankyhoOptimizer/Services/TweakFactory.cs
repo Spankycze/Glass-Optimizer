@@ -80,7 +80,7 @@ public static partial class TweakFactory
                 on,
                 // First ON only. Never recapture while disabling a tweak.
                 token => backupStore.SaveOriginalAsync(id, hive, path, valueName, token),
-                token =>
+                async token =>
                 {
                     token.ThrowIfCancellationRequested();
                     if (RegistryBatchScope.IsActive)
@@ -98,8 +98,11 @@ public static partial class TweakFactory
                         if (!DwordEnabled(target, valueName, enabledValue))
                             throw new System.IO.IOException("Windows nepotvrdil DWORD tweak " + id);
                     }
+                    // The number Windows just read back is the ownership proof a
+                    // later bulk restore needs; the backup may predate this field.
+                    await backupStore.RecordAppliedDwordAsync(id, enabledValue, token)
+                        .ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
-                    return Task.CompletedTask;
                 },
                 // OFF restores EXACTLY the saved original kind/value/absence.
                 // A missing backup is an error, not permission to invent a

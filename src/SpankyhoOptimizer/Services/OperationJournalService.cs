@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace SpankyhoOptimizer.Services;
 
 public sealed record OperationJournalEntry(DateTimeOffset Time, string Id, string Area, string Action,
-    string Target, string State, string? Detail);
+    string Target, string State, string? Detail, string? Sid = null);
 
 public static class OperationJournalService
 {
@@ -16,6 +16,24 @@ public static class OperationJournalService
     private const int TrimKeepLines = 2500;
     private static long KnownLength = -1;
     private static string JournalPath => Path.Combine(LogService.Root, "operation-journal.jsonl");
+
+    // The journal lives in ProgramData, so every account of the machine shares
+    // one file. An undo has to know whose operation it was returning.
+    internal static string? CurrentUserSid { get; } = ReadCurrentUserSid();
+
+    private static string? ReadCurrentUserSid()
+    {
+        try
+        {
+            return System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
+        }
+        catch (Exception)
+        {
+            // No identity means no attributed row, which the restore surface
+            // treats as nothing to undo rather than guessing an owner.
+            return null;
+        }
+    }
 
     public static async Task WarmAsync(CancellationToken token = default)
     {
@@ -35,7 +53,8 @@ public static class OperationJournalService
     public static async Task WriteAsync(string id, string area, string action, string target, string state,
         string? detail = null, CancellationToken token = default)
     {
-        var entry = new OperationJournalEntry(DateTimeOffset.Now, id, area, action, target, state, detail);
+        var entry = new OperationJournalEntry(DateTimeOffset.Now, id, area, action, target, state, detail,
+            CurrentUserSid);
         string line = JsonSerializer.Serialize(entry, OptimizerJsonContext.Default.OperationJournalEntry) + Environment.NewLine;
         await Gate.WaitAsync(token);
         try

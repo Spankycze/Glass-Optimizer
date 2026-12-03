@@ -84,7 +84,7 @@ internal static partial class GTweakPortCatalog
                     RegistryHive.LocalMachine, CabcRegistryPath, "CABCOption", token)
                     .ConfigureAwait(false);
             },
-            token =>
+            async token =>
             {
                 token.ThrowIfCancellationRequested();
                 using RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
@@ -108,8 +108,15 @@ internal static partial class GTweakPortCatalog
                 if (windows11 && (key.GetValueKind("CABCOption") != RegistryValueKind.DWord ||
                                   Convert.ToInt64(key.GetValue("CABCOption", -1)) != 0))
                     throw new IOException("Windows nepotvrdil hodnotu CABCOption=0.");
+                // Only a value Windows just confirmed becomes this tweak's; the
+                // CABCOption record stays without an applied value on Windows 10,
+                // where this step never writes it.
+                await TweakFactory.Backups
+                    .RecordAppliedDwordAsync(CabcBackupIds[0], 1, token).ConfigureAwait(false);
+                if (windows11)
+                    await TweakFactory.Backups
+                        .RecordAppliedDwordAsync(CabcBackupIds[1], 0, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                return Task.CompletedTask;
             },
             (i, token) => TweakFactory.Backups.RestoreAsync(CabcBackupIds[i], token),
             ct);

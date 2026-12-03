@@ -229,6 +229,12 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { }
     }
 
+    // The journal sits in ProgramData and carries every account of the machine.
+    // Only a row this user wrote can be undone from this window; a row without an
+    // account (written before the stamp existed) stays listed but offers nothing.
+    private static bool OwnedOperation(OperationJournalEntry entry) =>
+        entry.Sid is not null && entry.Sid == OperationJournalService.CurrentUserSid;
+
     private async Task LoadRestoreHistoryAsync(StackPanel history, StackPanel batchHost, CancellationToken token)
     {
         int generation = _navigationGeneration;
@@ -261,7 +267,7 @@ public sealed partial class MainWindow
             foreach (var e in journal.Take(30))
             {
                 bool undoable = e.Area == "debloat" && e.Action == "remove" && e.State == "Verified" &&
-                    e.Target.Length > 0 && undoOffered.Add(e.Target);
+                    e.Target.Length > 0 && OwnedOperation(e) && undoOffered.Add(e.Target);
                 if (!undoable)
                 {
                     history.Children.Add(new TextBlock { Text = $"{e.Time:dd.MM HH:mm} • {e.Area} • {e.Target} • {e.State}", FontSize = 11.5, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap });

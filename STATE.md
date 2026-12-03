@@ -9,9 +9,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   Core i `SpankyhoOptimizer.RuntimeHost.exe`), HKLM `17.207.0`,
   `ReleaseEvidenceStatus=VERIFIED_CHECKPOINT_DESKTOP_HASH`, jeden desktop
   instalátor `0ED16F0F…E2A6` (46 912 470 B) s exitem 0;
-  `Spanky.NativeCore.dll` zůstává `6AA55E31…9702` / 1 297 920 B
-  (`NATIVE_CACHE_HIT`, dávka měnila jen řízený kód, proto `cargo test --release`
-  **175/175** nese nárok z předchozího buildu téhož DLL). V bráně 24/24 CoreTests a
+  Instalované `Spanky.NativeCore.dll` zůstává `6AA55E31…9702` / 1 297 920 B;
+  zdrojové se po dávce 172 rebuildovalo na `AC741173…E2AC` (táž velikost) a k
+  uživateli se dostane až s instalací tohoto vydání. V bráně 24/24 CoreTests a
   43/43 QualityTests, mimo ni `dotnet build` hlavní appky 0 chyb / 0 varování. Živě
   `GPU_DETECTION_SMOKE_OK` s reálným názvem adaptéru; třikrát
   `--idle-cpu-smoke full10sMs=921,9 / 921,9 / 781,2` ⇒ rozptyl odpovídá
@@ -455,6 +455,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.208.0 — rozpracované změny
+- **Dávka 172 (3. 12. 2026, rozpracované, řízený kód + crate):** záložní záznam
+  `RegistryBackupValue` nese `AppliedDword`, tedy DWORD, který aplikace sama
+  přečetla zpět. `RestoreAsync` si ho vezme ze záznamu, pokud volající nic
+  nesdělí (`expectedAppliedDword ??= value.AppliedDword`), takže i hromadné
+  „Obnovit registry“ pozná cizí zásah a jím vytvořený klíč nemaže. Dávkový úchop
+  `SaveOriginalBatchAsync` doplní číslo z `TweakDefinition.RegistryEnabledValue`
+  (smlouva, kterou write path ověřuje – `WriteAheadTransactionService.cs:350`,
+  `RegistryAtomicSnapshot.cs:91`, `TweakEngine.cs:43`) a starý záznam si ho doplní
+  sám při dalším apply; `TweakFactory.Dword`, CABC transakce a `WriteReofferBlock`
+  hlásí přečtenou hodnotu přes `RecordAppliedDwordAsync`. Bez zásahu do registru
+  ověřeno dočasnou reflexní sondou v `%TEMP%` (smazána): dávkový save uloží `1`,
+  jednotlivý save ponechá `null`, další dávka doplní `5` do starého záznamu a
+  souseda nechá na `1`, nahlášená hodnota přepíše na ověřených `7` a nové čtení
+  vidí totéž. Inventura aplikací: trvalá cache se píše uvnitř `CacheLock` pod
+  touž kontrolou generace, grupace jde přes `PackageFullName` (druhá architektura
+  či verze nezmizí z odstraňovacího dialogu) a `MicrosoftWindows.` je první strana
+  i v nativním `grouping::package_category`, tedy `WebExperience` má štítek od
+  Microsoftu; `MicrosoftCorporation.Minecraft` zůstává kategorie 5. Deník
+  `operation-journal.jsonl` v `CommonApplicationData` má `Sid` a Centrum obnovy
+  nabízí vrácení jen pro řádek tohoto účtu – řádek bez ID účtu zůstává vypsán bez
+  tlačítka. Crate rebuild: `cargo test --release` **175/175**, DLL
+  `AC741173…E2AC` / 1 297 920 B, `dotnet build` 0/0, 116/116 + 43/43.
 - **Dávka 171 (3. 12. 2026, vydáno v `17.207.0`, jen řízený kód):**
   `GTweakDebloatPostCleanupService.Describe` považoval každý nenulový DWORD
   zásady `AllowNewsAndInterests` za svůj a přepsal ji nulou; nyní `0` drží
@@ -463,14 +485,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   oznámí. `dotnet build` 0/0, 116/116 + 43/43, brána `191,64s`, instalátor
   `0ED16F0F…E2A6`, DLL beze změny, instalováno a čteno zpět (EXE i HKLM
   `17.207.0`).
-- **Otevřené u Debloateru (priorita až nakonec, zatím jen čtením):**
-  hromadné „Obnovit registry“ stále nenavrátí jím vytvořený klíč, protože
-  záložní záznam `RegistryBackupValue` neuchovává aplikovanou hodnotu a centrální
-  writer DWORDů neexistuje (zápisy jsou rozeseté po desítkách služeb) ⇒ oprava
-  chce návrh, kde si zápis sám nahlásí, co zapsal, ne odhadem z historie.
-  Dále: deník nemá SID ani strukturovaný rozsah, inventura sloučí shodné
-  `PackageName` a zahodí druhou identitu, disková cache inventury se píše venku
-  ze zámku bez kontroly generace.
+- **Zbylé otevřené body (záměrně, nechybí k nim důkaz):** Centrum obnovy vybírá
+  cíle z posledních 30 řádků deníku, tedy odpojit seznam obnovitelných položek od
+  tohoto okna je samostatná práce; `ProgramData\tweak-batches.json` nemá ID účtu,
+  ale davková obnova zasahuje jen HKCU volajícího, takže záměna účtů nehrozí.
 - **Dávka 170 (3. 12. 2026, vydáno v `17.206.0`, jen Rust + vývojářský nástroj):**
   `rust-doctor` nad crate dal na změněných řádcích 3 strukturní nálezy (délky
   souborů) a skóre 99; u `spanky_ui_page_cache_evictions` zůstal `unwrap`
@@ -486,33 +504,6 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `17.206.0` po delším chodu stroje `921,9`, `921,9`, `781,2`. Rozsah obou
   sestav se překrývá a rozlišení časovače je 15,6 ms ⇒ regresa ani zlepšení
   prokázány nejsou, měřit znovu jen spolu se změnou zdroje.
-- **Nálezy z čtecí inventury Debloateru (3. 12. 2026, tým + vlastní ověření
-  čtením; Debloater má prioritu až nakonec):** `RestoreAllAsync` volá
-  `RestoreAsync(id, token)` bez očekávané aplikované hodnoty
-  (`Services/RegistryBackupStore.cs:516`), `MatchesExpectedAppliedDword` vrací pro
-  `null` `null` (`Services/RegistryBackupStore.RestoreOriginalKey.cs:52–53`) a plán
-  pro dříve neexistující klíč vyžaduje `valueMatchesExpected == true`
-  (`:38–42`) ⇒ hromadné „Obnovit registry“ nenavrátí politiku, kterou Optimizer
-  sám vytvořil. Jde o fail-closed chování, ne o tichou chybu: záložní záznam
-  aplikovanou hodnotu neuchovává, takže oprava znamená doplnit ji do záznamu.
-  Dále: `GTweakDebloatPostCleanupService` považuje i cizí DWORD `2` za svůj a píše
-  nulu; Centrum obnovy nabízí tlačítko jen pro `Verified` z posledních 30 řádků;
-  balík `MicrosoftWindows.Client.WebExperience` dostane štítek `Optional` a text
-  „Volitelná aplikace třetí strany“, protože klasifikace zkouší jen prefix
-  `Microsoft.` (`Services/InstalledAppService.cs:472–473`).
-- **Doplněk inventury Debloateru (3. 12. 2026, ověřeno čtením):**
-  `PublishCache` hlídá generaci uvnitř `CacheLock`
-  (`Services/InstalledAppService.cs:359`), ale diskový snapshot píše až za zámkem
-  bez její kontroly (`:369`) ⇒ po `InvalidateCache` může zůstat zastaralý.
-  Sloučení inventury grupuje podle `PackageName` a nechává první shodu
-  (`:476–477`), takže druhá identita se stejným jménem ale jiným
-  `PackageFullName` z listu zmizí. Deník zápisů nemá SID ani strukturovaný
-  rozsah (`Services/OperationJournalService.cs:10–11`), leží ve sdílené
-  `CommonApplicationData` a obnovení je záměrně vždy jen pro aktuálního uživatele
-  (`Services/WorkerPayloads.cs:10–12`) — tlačítko to v UI nenaznačí. Naopak
-  sedí: JSON escapuje `\n` i `\t` a poškozený řádek se přeskočí bez ztráty
-  zbytku historie, tedy poučení o nečitelném deníku z dávky 157 platí pro
-  deník AI ownership, ne pro Debloater.
 - **CI na GitHubu je strukturně mrtvá (ověřeno 3. 12. 2026, bez zásahu):**
   `.github/workflows/windows-build.yml` je jen na vývojové větvi, ale Actions
   hledají workflow na **výchozí** větvi. Výchozí `main` obsahuje pouze

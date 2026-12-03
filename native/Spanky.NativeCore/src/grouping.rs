@@ -59,7 +59,11 @@ pub fn package_category(name: &str) -> i32 {
             return *category;
         }
     }
-    if folded.starts_with("MICROSOFT.") {
+    // Both first-party publisher namespaces ship Windows shell components; a
+    // name such as MicrosoftWindows.Client.WebExperience is not third-party
+    // software. MicrosoftCorporation stays out: it is the store publisher ID of
+    // unrelated vendors such as Mojang.
+    if folded.starts_with("MICROSOFT.") || folded.starts_with("MICROSOFTWINDOWS.") {
         return 0;
     }
     5
@@ -166,6 +170,7 @@ mod tests {
     #[test]
     fn package_group_order_and_prefix() {
         assert_eq!(package_category("Microsoft.BingNews"), 0);
+        assert_eq!(package_category("MicrosoftWindows.Client.WebExperience"), 0);
         assert_eq!(package_category("MicrosoftCorporation.Minecraft"), 5);
         assert_eq!(package_category("Microsoft.ZuneMusic"), 1);
         assert_eq!(

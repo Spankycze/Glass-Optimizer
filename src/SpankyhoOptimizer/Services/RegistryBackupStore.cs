@@ -77,13 +77,34 @@ public sealed partial class RegistryBackupStore
             long loadMs = perf.ElapsedMilliseconds;
             ValidateBackupBatchIdentities(items, dictionary);
             var missing = items.Where(x => !dictionary.ContainsKey(x.Id)).ToArray();
+            // A record captured before this field existed cannot prove which
+            // DWORD the app wrote, so a re-apply fills the field from the same
+            // declared value the write path verifies afterwards.
+            var backfilled = new Dictionary<string, RegistryBackupValue>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tweak in items)
+            {
+                int? applied = AppliedDwordOf(tweak);
+                if (applied is null ||
+                    !dictionary.TryGetValue(tweak.Id, out RegistryBackupValue? stored) ||
+                    stored.AppliedDword is not null) continue;
+                backfilled[tweak.Id] = stored with { AppliedDword = applied };
+            }
             if (missing.Length == 0)
             {
-                LogService.Info("performance", $"REG_BACKUP_HIT items={items.Length} loadMs={loadMs} totalMs={perf.ElapsedMilliseconds}");
+                if (backfilled.Count > 0)
+                {
+                    await PersistAsync(dictionary, backfilled, token).ConfigureAwait(false);
+                    LogService.Info("performance", $"REG_BACKUP_APPLIED_FILLED entries={backfilled.Count}");
+                }
+                else
+                {
+                    LogService.Info("performance", $"REG_BACKUP_HIT items={items.Length} loadMs={loadMs} totalMs={perf.ElapsedMilliseconds}");
+                }
                 return;
             }
 
             var pending = new Dictionary<string, RegistryBackupValue>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in backfilled) pending[entry.Key] = entry.Value;
             foreach (var group in missing.GroupBy(x => (Hive: x.RegistryHive!.Value, Path: x.RegistryPath!)))
             {
                 // The native point read answers existence, type and data with one
@@ -140,7 +161,8 @@ public sealed partial class RegistryBackupStore
                             }
                         }
                         pending[tweak.Id] = new RegistryBackupValue(tweak.Id, group.Key.Hive.ToString(),
-                            group.Key.Path, valueName, existed, kind, valueBase, keyExists);
+                            group.Key.Path, valueName, existed, kind, valueBase, keyExists,
+                            AppliedDword: AppliedDwordOf(tweak));
                     }
                 }
                 finally
@@ -235,6 +257,38 @@ public sealed partial class RegistryBackupStore
             await SerializeBackupsAsync(persisted, token).ConfigureAwait(false),
             token).ConfigureAwait(false);
         foreach (var entry in pending) dictionary[entry.Key] = entry.Value;
+    }
+
+    // The declared enabled value is the number the write path verifies after
+    // storing it, so it names the value this app owns. Anything outside the
+    // DWORD range is not a claim this store can check.
+    private static int? AppliedDwordOf(TweakDefinition tweak)
+    {
+        if (tweak.RegistryEnabledValue is not long declared) return null;
+        return declared is >= int.MinValue and <= int.MaxValue
+            ? unchecked((int)declared)
+            : null;
+    }
+
+    // For a writer that builds its own DWORD: it reports the number it verified,
+    // and the record only ever gains that fact for the ID it already describes.
+    public async Task RecordAppliedDwordAsync(
+        string id, int appliedDword, CancellationToken token = default)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            Dictionary<string, RegistryBackupValue> dictionary = await LoadAsync();
+            if (!dictionary.TryGetValue(id, out RegistryBackupValue? stored) ||
+                stored.AppliedDword == appliedDword) return;
+            var updated = stored with { AppliedDword = appliedDword };
+            await PersistAsync(dictionary,
+                new Dictionary<string, RegistryBackupValue>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [id] = updated
+                }, token).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     // One query answers existence, type and data here, where the managed reader
@@ -420,6 +474,11 @@ public sealed partial class RegistryBackupStore
                 ValidateBackupTargetIdentity(id, expectedHive.Value,
                     expectedPath, expectedValueName, value);
             }
+            // A caller that knows what it wrote wins; otherwise the durable
+            // record carries the applied DWORD, so "Vrátit registry" gets the
+            // same ownership proof as a single-tweak revert instead of
+            // restoring over a value another program wrote.
+            expectedAppliedDword ??= value.AppliedDword;
             token.ThrowIfCancellationRequested();
 
             // Use the same strict decoder as read-only crash recovery;
