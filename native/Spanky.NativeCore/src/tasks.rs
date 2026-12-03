@@ -472,19 +472,10 @@ pub unsafe fn register_from_xml(name: *const u16, xml: *const u16) -> i32 {
     })
 }
 
-/// Removes one task. `0` also covers "already gone", which the callers treat as
-/// success the same way `schtasks /Delete /F` does: a name the scheduler never
-/// registered and a name under a folder it does not have both answer a not-found
-/// code, and neither leaves anything for the caller to clean up.
-///
-/// The fold uses [`is_absence`], the read superset. Two of its codes
-/// (`ERROR_PATH_NOT_FOUND`, `SCHED_E_UNKNOWN_OBJECT`) joined that set in this batch
-/// and therefore newly answer `0` here instead of a raw refusal; both belong to the
-/// narrower trio the managed delete path (`IsProvablyAbsentTaskError`) has always
-/// accepted as provable absence, so no managed caller is authorized by a code it
-/// would not have removed for. `SCHED_E_NOT_FOUND` and `SCHED_E_TASK_NOT_FOUND` were
-/// already folded here before this batch and stay folded: this is the released export
-/// behavior, and changing it would alter what a published export answers.
+/// Removes one task. For compatibility, `0` also covers the whole read-absence
+/// set from [`is_absence`], including generic not-found statuses that do not
+/// prove the task is absent. Callers requiring confirmed removal must read back
+/// through the narrower XML absence verdict; zero alone is not that proof.
 pub unsafe fn delete(name: *const u16) -> i32 {
     let Some(name) = crate::read_bounded_utf16(name, 260) else {
         return 87;
@@ -502,17 +493,10 @@ pub unsafe fn delete(name: *const u16) -> i32 {
     }
 }
 
-/// Reads one task as `bit0` registered and `bit1` enabled. The scheduler answers
-/// a name it never registered with a not-found code, which is the absence the
-/// caller needs to tell apart from a refused read; `None` is only the latter.
-///
-/// "Not registered" here is [`is_absence`] again, the read superset: `SCHED_E_NOT_FOUND`
-/// and `SCHED_E_TASK_NOT_FOUND` already answered `0` before this batch and stay, and the
-/// two codes the batch added answer `0` now instead of the "no verdict" the caller used
-/// to get. No managed caller authorizes a removal or an overwrite from this bit: the
-/// readers either fall through to the COM path when it answers unregistered
-/// (`TaskSchedulerComService.GetEnabled`) or fail closed, and the destructive decisions
-/// are made on the XML verdict through `IsProvablyAbsentTaskError` instead.
+/// Reads one task as `bit0` registered and `bit1` enabled. `None` means no
+/// verdict. Zero uses the wide inventory-read absence set, not proof suitable
+/// for authorizing an overwrite or confirming removal. Such callers must use
+/// an XML read with the narrow provable-absence classification instead.
 pub unsafe fn state(name: *const u16) -> Option<i32> {
     let name = crate::read_bounded_utf16(name, 260)?;
     let (folder_path, leaf) = split_name(&name)?;
@@ -655,7 +639,8 @@ pub unsafe fn runtime_rows(
     let mut folders: Vec<(String, windows::core::Result<ITaskFolder>)> = Vec::new();
     for (index, name) in names.iter().enumerate() {
         let Some((folder_path, leaf)) = split_name(name) else {
-            write_row(out, index, 87, 0, 0.0, 0.0);
+            // Rows carry HRESULTs, unlike the call-level Win32 argument code.
+            write_row(out, index, 0x8007_0057_u32 as i32, 0, 0.0, 0.0);
             continue;
         };
         if !folders.iter().any(|(cached, _)| cached == folder_path) {

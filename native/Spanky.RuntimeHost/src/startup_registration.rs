@@ -485,7 +485,12 @@ fn cleanup_legacy_watchdog_tasks(
             return;
         }
         if native.delete_task(name) == 0 {
-            continue;
+            match native.get_task_xml(name) {
+                TaskXmlRead::Missing => continue,
+                TaskXmlRead::Found(_) => {}
+                // Do not retry a mutation when its read-back is unverifiable.
+                TaskXmlRead::Refused(_) | TaskXmlRead::NoVerdict => continue,
+            }
         }
         let _ = runner.run(
             "schtasks.exe",

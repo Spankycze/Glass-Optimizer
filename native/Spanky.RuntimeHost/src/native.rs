@@ -721,36 +721,16 @@ fn decode_utf8(bytes: &[u8]) -> io::Result<String> {
     })
 }
 
-/// The five not-found statuses the READ side accepts: the same set as
-/// `native/Spanky.NativeCore/src/tasks.rs` (`is_absence`) and the managed inventory
-/// reader `src/SpankyhoOptimizer/Services/TaskSchedulerComService.cs`
-/// (`IsMissingTaskError`). `spanky_get_task_xml_utf16` forwards the raw scheduler HRESULT
-/// of the failed read, so a code listed here and not there turns an unregistered task into
-/// a refusal in one layer and into absence in another.
-///
-/// This is NOT the set a managed removal is authorized by: the destructive managed paths
-/// use the narrower `IsProvablyAbsentTaskError` trio. Here the verdict only decides
-/// whether the host may (re)register its OWN task name
-/// (`startup_registration.rs`, `SpankyhoOptimizer-FanAgent`): a `Found` definition is kept
-/// untouched only when it already carries this executable, `--fan-agent`, `RestartOnFailure`
-/// and `LogonTrigger`, and any other answer - absent, unreadable folder or a foreign
-/// definition under that same name - is replaced, which is what the caller does for a name
-/// it owns. Access denied and every service or XML failure stay outside the set: a read
-/// that was refused says nothing about registration.
+/// XML absence can authorize task registration, so only the same provable
+/// absence trio as managed `IsProvablyAbsentTaskError` is accepted here.
+/// Generic ERROR_NOT_FOUND and SCHED_E_TASK_NOT_FOUND remain refusals: unlike
+/// the wider inventory-read set, an unreadable definition must not authorize
+/// overwriting a task, even under our own task name.
 fn is_missing_task_hresult(value: i32) -> bool {
     const FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
     const PATH_NOT_FOUND: i32 = 0x8007_0003_u32 as i32;
-    const SCHED_E_NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
     const SCHED_E_UNKNOWN_OBJECT: i32 = 0x8004_130F_u32 as i32;
-    const SCHED_E_TASK_NOT_FOUND: i32 = 0x8004_1325_u32 as i32;
-    matches!(
-        value,
-        FILE_NOT_FOUND
-            | PATH_NOT_FOUND
-            | SCHED_E_NOT_FOUND
-            | SCHED_E_UNKNOWN_OBJECT
-            | SCHED_E_TASK_NOT_FOUND
-    )
+    matches!(value, FILE_NOT_FOUND | PATH_NOT_FOUND | SCHED_E_UNKNOWN_OBJECT)
 }
 
 fn verdict(value: i32) -> io::Result<bool> {

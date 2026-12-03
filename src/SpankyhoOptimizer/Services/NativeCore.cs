@@ -29,7 +29,7 @@ public static class NativeCore
     private static extern uint PowerGetActiveScheme(nint root, out nint guid);
 
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [DllImport("powrprof.dll", SetLastError = true)]
+    [DllImport("powrprof.dll", EntryPoint = "PowerSetActiveScheme", SetLastError = true)]
     private static extern uint PowerSetActiveSchemeManaged(nint root, ref Guid guid);
 
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
