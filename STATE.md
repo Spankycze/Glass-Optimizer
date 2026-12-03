@@ -461,6 +461,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.212.0 — rozpracované změny
+- **Dávka 178 (3. 12. 2026, `WorkerHostService.cs`, jen řízený kód):** Release
+  kompilace měla osm varování; čtyři opravena – tři zápisy do potrubí workera
+  nešířily token (vlastní 40min uzávěrka je nedokázla přerušit) a
+  `TryWriteFailure` zbytečně volalo přetížení `Serialize(object, Type)`.
+  Zbývající čtyři jsou záměrná: `CA2201` `112/152/202` (vrácené rozhodnutí,
+  `COMException` nese HResult) a `CA2016` `DebloatService.cs:206` (read-back
+  musí doběhnout i po zrušení; ověření by vyžadovalo živou registraci balíčku,
+  která je zakázána). Ověřeno: 116/116, 43/43, sondy
+  `--worker-stream-smoke` / `--process-callback-smoke` /
+  `--process-timeout-smoke` / `--process-cancel-smoke` exit 0.
 - **`17.211.0` vydáno a nainstalováno (3. 12. 2026 05:14):** brána
   `RELEASE_OK total=167,25s`, instalátor `C1F67992…AE66A` / 46 928 854 B,
   `--silent-install` exit 0, read-back EXE/Core/RuntimeHost `17.211.0.0`,

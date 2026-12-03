@@ -62,7 +62,7 @@ internal static class WorkerHostService
             string payload = JsonSerializer.Serialize(new WorkerFailure(
                 ex.InnerException is { } inner && !string.IsNullOrWhiteSpace(inner.Message)
                     ? ex.Message + " " + inner.Message
-                    : ex.Message), typeof(WorkerFailure));
+                    : ex.Message));
             try
             {
                 File.WriteAllText(path, payload);
@@ -159,11 +159,11 @@ internal static class WorkerHostService
 
     private static async Task<WorkerAck> RunStreamSmokeAsync(CancellationToken token)
     {
-        await Console.Out.WriteLineAsync("STREAM_OUT_1").ConfigureAwait(false);
+        await Console.Out.WriteLineAsync("STREAM_OUT_1", token).ConfigureAwait(false);
         await Task.Delay(80, token).ConfigureAwait(false);
-        await Console.Error.WriteLineAsync("STREAM_ERR_1").ConfigureAwait(false);
+        await Console.Error.WriteLineAsync("STREAM_ERR_1", token).ConfigureAwait(false);
         await Task.Delay(80, token).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync("STREAM_OUT_2").ConfigureAwait(false);
+        await Console.Out.WriteLineAsync("STREAM_OUT_2", token).ConfigureAwait(false);
         return new WorkerAck();
     }
 

@@ -2,6 +2,33 @@
 
 ## 17.212.0
 
+- **Dávka 178 (3. 12. 2026, 1 soubor, jen řízený kód):** Release kompilace
+  hlavní aplikace ukázala osm míst s varováním analyzátoru. Čtyři opravena v
+  `WorkerHostService.cs`: tři zápisy do výstupu workera
+  (`Console.Out`/`Console.Error.WriteLineAsync`) zahazovaly token, takže
+  vlastní čtyřicetiminutowá uzávěrka workera je nedokázla přerušit – pokud
+  rodičovský proces přestal rouru číst, zápis visel bez možnosti zrušení a
+  `Task.Delay` mezi nimi zrušitelné bylo. Nově se token přeposílá; `stream`
+  akce i nadále tiskne `STREAM_OUT_1`, `STREAM_ERR_1`, `STREAM_OUT_2` ve
+  stejném pořadí. Čtvrté místo je zbytečné volání přetížení
+  `JsonSerializer.Serialize(object, Type)` v `TryWriteFailure` – obecné
+  přetížení dává nad `internal sealed record WorkerFailure(string WorkerError)`
+  stejné bajty a čtecí strana (`WorkerClientService.cs:111`) kontroluje
+  vlastnost `WorkerError`.
+- **Záměrně ponecháno (s důvodem):** tři `CA2201` ve
+  `TaskSchedulerComService.Part02.cs` (`112/152/202`) jsou vrácená rozhodnutí
+  z dřívší davky – `COMException` nese konkrétní HResult pro volajícího.
+  `CA2016` v `DebloatService.cs:206` zůstává schválně: read-back po obnovení
+  balíčku musí doběhnout i při zrušení operace, aby se vynuloval
+  `readbackPending` a výsledek se zapsal; takovou změnu nelze ověřit bez
+  živého odběru/registrace balíčku, což uživatel výslovně zakázal.
+- **Důkaz:** po změně zbývají v Release kompilaci právě tato čtyři místa
+  (`DebloatService.cs:206`, `TaskSchedulerComService.Part02.cs:112/152/202`),
+  `dotnet build` Debug 0 chyb, CoreTests **116/116** (241 ms),
+  QualityTests **43/43** (3 s) a čtyři stávající sondy na kompilovaném EXE
+  s exit 0: `--worker-stream-smoke`, `--process-callback-smoke`,
+  `--process-timeout-smoke`, `--process-cancel-smoke`. Nový testovací
+  případ nepřidán.
 - **Předání `17.211.0` (3. 12. 2026, 05:14 SEČ):** striktní brána skončila
   `RELEASE_OK` s `totalMs=167,250` a `outcome=OK`, vestavěná verze `17.211.0`,
   kompilovaný zdroj `17.212.0`. V bráně proběhlo 24/24 CoreTests a 43/43
