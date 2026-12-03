@@ -4,6 +4,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live gate 3. 12. 2026 21:47: Source `17.234.0`, VerifiedRelease `17.233.0`,
+  Installed `17.233.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
+  Nasazena dávka šesti míst (4 soubory): dvojčtení `_appHealthCache` s
+  reálným null návratem (sonda 3 045× OLD / 0× NEW), křehké winget selhání
+  bez TTL, `feature-set` a `service-set-batch` invalidující jen na happy
+  path, obnova snapshotu bez jakékoli invalidace služeb a power plánu a
+  rollback performance profilu obcházející invalidaci přes `throw`.
+  Striktní brána: `RELEASE_OK total=204,63s`, 24/24 + 43/43,
+  `NATIVE_CACHE_HIT`; po bráně CoreTests **116/116** (316 ms). NativeCore
+  beze změny `C8B39583…CFEC40E4` (1 299 456 B). Instalátor SHA256
+  `0BE7CD927D7C5F5998D8365271491BB434C0473787C09BE0F77B12A658FDAE1C`
+  (46 941 142 B), tichá instalace exit 0, HKLM `17.233.0`, EXE
+  `17.233.0.0` (`4CBCD0DF…88C08`), Core `000E1E5C…0BE93`, host
+  `094CF32A…5EE61`. Před bránou commity `57b8363` (opravy) a `7775e10`
+  (dokumentace), strom 0 dirty.
 - Live gate 3. 12. 2026 21:24: Source `17.233.0`, VerifiedRelease `17.232.0`,
   Installed `17.232.0.0`, důkaz `VERIFIED_CHECKPOINT_DESKTOP_HASH`.
   Nasazena dávka osmi závad rodiny „zastaralá cache po dispatched mutaci“
@@ -495,7 +510,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.233.0 — opraveno dvojesté čtení přehledu a pět cache po dispatched mutaci
+### 17.234.0 — dávka 17.233.0 vydána a nainstalována; další lov chyb čeká
 - `GetAppHealthAsync` četl `_appHealthCache` dvakrát bez zámku, zatímco
   `InvalidateWindowsUpdateCaches()` nuluje pole vně zámku → metoda mohla
   vrátit `null` navzdory ne-nullable podpisu (NRE u volajících). Sonda
