@@ -4,16 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 20:12: Source `17.254.0`, ověřené vydání `17.253.0`,
-  instalováno `17.253.0.0`. Dávka 210 je připravená v devíti souborech a **brána
-  ještě neběží**: ověřování hodnot power plánu se přepnulo z podřetce `powercfg`
-  výstupu na číselné srovnání řádku `AC Power Setting Index` (podřetec lhal —
-  pro `HIBERNATEIDLE=0` prošel i `expected=1`), chyba čtení aktivního plánu,
-  nezdařený rollback i selhání zápisu deníku mají vlastní markery,
-  `TryReadPlanAcValueNative` odmítne hodnotu nad `int.MaxValue`, boost se značí
-  `-1` a instalátor při aktualizaci čeká na PID aplikace, ne na vlastní popup.
-  Ověřeno `cargo check` RC=0, 23/23 nativně, 116/116 CoreTests, 43/43
-  QualityTests, smoky 7,46 s.
+- Live 4. 12. 2026 20:18: Dávka 210 vydala a nainstalovala `17.254.0`; Source
+  `17.255.0`. Brána `RELEASE_OK total=160,26s`, instalátor
+  `E0BE265B…4F6AC0F0` (44,83 MB), `INSTALL_EXIT=0`, read-back EXE `17.254.0.0`
+  a HKLM `17.254.0`, `Spanky.NativeCore.dll` beze změny, host 1 992 704 B se
+  třemi novými markery. Ověřování hodnot power plánu se přepnulo z podřetce
+  `powercfg` výstupu na číselné srovnání řádku `AC Power Setting Index`
+  (podřetec lhal — pro `HIBERNATEIDLE=0` prošel i `expected=1`); nahradit dotaz
+  parametrem `/getacvalue` nelze, `powercfg` na 26300 ho nemá. Chyba čtení
+  aktivního plánu, nezdařený rollback i selhání zápisu deníku mají vlastní
+  markery, `TryReadPlanAcValueNative` odmítá hodnotu nad `int.MaxValue`,
+  boost se značí `-1` a instalátor při aktualizaci čeká na PID aplikace.
+  Živě bez `[ERR]`, čtyři AC `Never` ověřeny na `0x00000000`.
 - Live 4. 12. 2026 19:45: Dávka 209 vydala a nainstalovala `17.253.0`; Source
   `17.254.0`. Brána `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
   instalátor `8D4890F1…A2FCA66B` (47 010 774 B), `INSTALL_EXIT=0`, read-back
@@ -735,7 +737,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.254.0 — dávka 210: ověřování přestalo tvrdit, co se nestalo
+### 17.255.0 — dávka 210: 17.254.0 vydáno a nainstalováno
 - **Podřetec `powercfg` lhal.** `VerifyPowerValueFallbackAsync` porovnával
   `Contains("0x…")` na výstupu `/qh`, který obsahuje i minimum, maximum a krok.
   Na živém stroji pro `SUB_SLEEP HIBERNATEIDLE` s hodnotou `0` prošel i
@@ -755,9 +757,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Aktualizace:** instalátor dostává PID aplikace (`--automatic-update-popup-source=`),
   ne PID popupu, který sám čeká na instalátor ⇒ `WaitForUpdateSourceExit()`
   mrhala 2,5 s a pak aplikaci zabila. Řádek adaptéru přestal tisknout název dvakrát.
-- **Ověřeno:** `cargo check` RC=0, `cargo test --lib` 23/23, CoreTests 116/116,
-  QualityTests 43/43, smoky 3,13 s + 3,86 s (7,46 s). Devět souborů rozpracováno,
-  brána dosud neběží.
+- **Vydáno a nainstalováno:** brána `RELEASE_OK total=160,26s`,
+  `VERSION_BUMP_OK 17.254.0 -> 17.255.0`, instalátor
+  `E0BE265B…4F6AC0F0` (44,83 MB), `INSTALL_EXIT=0`, read-back EXE `17.254.0.0`
+  a HKLM `17.254.0`, `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781E…A861FB`), host 1 992 704 B s všechny třemi novými markery
+  nalezenými přímo v nainstalovaném souboru. Živě: `power.log` bez `[ERR]`,
+  `POWER_SNAPSHOT_FRESH ms=6,8` a `ms=20,6 source=native-core`, čtyři AC
+  `Never` ověřeni číslem na `0x00000000`.
+- **Ověřeno před bránou:** `cargo check` RC=0, `cargo test --lib` 23/23,
+  CoreTests 116/116, QualityTests 43/43, smoky 3,13 s + 3,86 s (7,46 s).
 - **Zamítnuto s důvodem:** rozdělení zámků guardu a `ownership` (hodnoty přicházejí
   z profilu v argumentech úlohy ⇒ konvergují), povinná Authenticode kontrola
   staženého instalátoru (naše stavby nepodepisujeme ⇒ aktualizace by přestala
