@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.253.0
+- Dávka 208 vydána a nainstalována jako `17.252.0`. Brána
+  `RELEASE_OK total=191,43s` (celý průchod `248,91 s`),
+  `RELEASE_READONLY_CORE_GATE verified=24/24`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, `NATIVE_CACHE_HIT`,
+  instalátor `77B3BD84D0F2AC28C78A00DE4A0A68B3C2D998D8BF9ED69FC00FF184154CE4BB`
+  (47 010 774 B). Tichá instalace skončila `INSTALL_EXIT=0`, read-back EXE
+  `17.252.0.0` a HKLM `17.252.0`.
+- Oprava je v nainstalovaném hostovi prokazatelně: `SpankyhoOptimizer.RuntimeHost.exe`
+  narostl z 1 988 608 B na 1 989 120 B a obsahuje marker
+  `AI_POWER_RESTORE_ROW_UNPARSEABLE`. `Spanky.NativeCore.dll` zůstala beze
+  změny (1 303 040 B, `1770781E…A861FB`), protože deník ovládá host.
+- Živý důkaz: host po instalaci přepsal `ai-power-ownership.json` (7 řádků,
+  všechny klíče kanonicky malými písmeny, 2 potlačené ruční zásahy) a v
+  `power.log` ani `runtime-host.log` není od 19:10 jediná chyba.
+
 ## 17.252.0
 - Dávka 208: deník vlastnictví AI pák má jeden tvar klíče pro oba zapisovatele.
   Správce `AdaptivePowerRuntimeService` skládal klíč řádku přesně z řetězce

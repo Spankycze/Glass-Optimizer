@@ -4,6 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 19:15: Dávka 208 vydala a nainstalovala `17.252.0`; Source
+  `17.253.0`. Brána `RELEASE_OK total=191,43s` (celý průchod `248,91 s`,
+  `VERSION_BUMP_OK 17.252.0 -> 17.253.0`), 24/24 readonly core, 43/43
+  architektura, `NATIVE_CACHE_HIT`, instalátor
+  `77B3BD84D0F2AC28C78A00DE4A0A68B3C2D998D8BF9ED69FC00FF184154CE4BB`
+  (47 010 774 B), `INSTALL_EXIT=0`. Read-back: EXE `17.252.0.0`, HKLM
+  `17.252.0`, `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781E…A861FB`, shodná se zdrojovou kopií),
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 989 120 B (předtím 1 988 608 B) a
+  v něm nalezen ASCII marker `AI_POWER_RESTORE_ROW_UNPARSEABLE` — oprava je
+  tedy v nainstalovaném hostovi, ne jen ve zdrojích. Host od 19:10:59 běží a
+  v 19:12:43 přepsal deník: 7 řádků, všechny klíče malými písmeny, 2 potlačené.
+  Od 19:10 nula `[ERR]` v `power.log` i `runtime-host.log`.
 - Live 4. 12. 2026 18:55: Dávka 207 vydala a nainstalovala `17.251.0`; Source
   `17.252.0`. Brána `RELEASE_OK total=178,75s` (koncově 234,72 s), instalátor
   `701CCDCE4A47EA69EEB47BB33589C34351B8F1462BBEFE403512432D699E5680`
@@ -703,7 +716,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.252.0 — dávka 208: deník vlastnictví má jeden tvar klíče
+### 17.253.0 — dávka 208: 17.252.0 vydáno a nainstalováno
 - **Dvojí klíč stejné páky deník znehybnil.** `MutateAiSettingAsync` skládala
   klíč z syrového řetězce `ActivePowerScheme`, rustový `ownership_key` ho
   vždy zmenšuje. Rozdílné písmena znamenala dva řádky na jednu páku a
@@ -727,13 +740,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Důsledek na živém stroji:** deník má 7 řádků, všechny kanonické, žádná
   dvojice zatím nevznikla; oprava je pojistka proti příštímu zápisu z druhé
   strany.
-- **Vydáno:** brána `RELEASE_OK total=178,75s` (celý průchod `234,72 s`,
-  `VERSION_BUMP_OK 17.251.0 -> 17.252.0`), instalátor
-  `701CCDCE…699E5680` / 47 006 678 B, `CoreTests` **116/116**,
-  `QualityTests` **43/43**, `cargo fast-test` 22/22, clippy 0 varování.
-  Nainstalováno: EXE `17.251.0.0`, HKLM `17.251.0`,
-  `SpankyhoOptimizer.RuntimeHost.exe` 1 988 608 B z 18:45 (tedy s opravou),
-  `Spanky.NativeCore.dll` beze změny. Po instalaci nula ERR.
+- **Vydáno:** brána `RELEASE_OK total=191,43s` (celý průchod `248,91 s`,
+  `VERSION_BUMP_OK 17.252.0 -> 17.253.0`), instalátor
+  `77B3BD84…154CE4BB` / 47 010 774 B, `CoreTests` **116/116**,
+  `QualityTests` **43/43** před bránou i po bumpu kotvy, `cargo fast-test`
+  23/23, clippy 0 varování. Nainstalováno: EXE `17.252.0.0`, HKLM `17.252.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 989 120 B s markerem
+  `AI_POWER_RESTORE_ROW_UNPARSEABLE`, `Spanky.NativeCore.dll` beze změny.
+  Po instalaci nula ERR.
 - **Důsledek na živém stroji:** `power.log` měl dnes **106 ticků s panikou**
   (`06:00–08:28`, `entered unreachable code: catalog name has a profile
   value` — `unreachable!()` na řádku 388 starého `ownership.rs`, kde první
