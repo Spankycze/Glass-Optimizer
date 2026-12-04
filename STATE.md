@@ -691,7 +691,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 
-### 17.247.0 — dávka 203: AI Smart přežije verdikt mimo ABI
+### 17.248.0 — dávka 204: 17.247.0 vydáno a nainstalováno
+- **Vydáno a nainstalováno (4. 12. 2026, `f7023e4`):** brána
+  `RELEASE_OK total=154,85s`, end-to-end 206,92 s, `RELEASE_FULL_SMOKE_OK`,
+  24/24 readonly v bráně, Quality 43/43, instalátor
+  `641F4EFE5AAAD693289B0427782FDD595F48DB3960B8D480F7716A6EC5A6835A`, read-back
+  EXE/host/Core **17.247.0.0**, HKLM **17.247.0**, NativeCore.dll beze změny
+  (`1770781E…61FB` / 1 303 040 B).
 - **Dávka 203 (4. 12. 2026):** sedm paniců `require_native` a čtyři decodéry
   mimo rozsah kódů v `native/Spanky.RuntimeHost/src/ai_smart.rs` nahrazeny
   vynecháním ticku a neutrálním verdiktem. Důvod: po panicu se `runtime.run`

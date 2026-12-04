@@ -22,6 +22,20 @@
   Ověřeno `cargo check` (0 chyb), `cargo clippy --lib` (žádné varování v
   `ai_smart.rs`), `cargo fmt -- --check` (žádný diff v `ai_smart.rs`) a
   `cargo test --lib` **21/21**.
+- **Brána 17.247.0: `RELEASE_OK total=154,85s`, end-to-end 206,92s.** Dále
+  `RELEASE_FULL_SMOKE_OK`, `RELEASE_READONLY_SERVICE_POLICY_OK elapsedMs=299`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`, CoreTests 24/24 přímo v
+  bráně, `NATIVE_CACHE_HIT` (NativeCore se letos měnit nemuselo) a
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.247.0`.
+- **Vydáno a nainstalováno 4. 12. 2026 v 10:19 SEČ:** Compact instalátor
+  `641F4EFE5AAAD693289B0427782FDD595F48DB3960B8D480F7716A6EC5A6835A`
+  (46 998 486 B, 44,80 MB, `--silent-install` pod běžným UAC, exit 0).
+  Read-back: `SpankyhoOptimizer.exe` **17.247.0.0**,
+  `SpankyhoOptimizer.RuntimeHost.exe` **17.247.0.0** (1 983 488 B),
+  `SpankyhoOptimizer.Core.dll` **17.247.0.0**, HKLM `DisplayVersion`
+  **17.247.0**, `Spanky.NativeCore.dll`
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB` /
+  1 303 040 B beze změny. Živý stav: `SourceVersion 17.248.0`.
 
 ## 17.246.0
 
