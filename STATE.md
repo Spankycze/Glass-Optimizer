@@ -692,6 +692,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 
 ### 17.248.0 — dávka 204: 17.247.0 vydáno a nainstalováno
+- **Živě ověřeno na instalované 17.247.0 (4. 12., 10:21–11:18):** v
+  `power.log` je dnes 106 řádků „Adaptive runtime power tick panicked",
+  poslední v 08:28:06 z běhu před opravou; od startu hosta po instalaci **0**.
+  Vrstva přitom pracuje – `ai-power-ownership.json` se přepsal v 11:17:40 a
+  drží `Managed=true`, `Suppressed=false` pro boost 4 i dec-time 1→4. Regrese
+  z dávek 199–200 je uzavřená měřením, ne jen kompilací.
 - **Vydáno a nainstalováno (4. 12. 2026, `f7023e4`):** brána
   `RELEASE_OK total=154,85s`, end-to-end 206,92 s, `RELEASE_FULL_SMOKE_OK`,
   24/24 readonly v bráně, Quality 43/43, instalátor
