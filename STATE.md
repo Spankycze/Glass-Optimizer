@@ -4,14 +4,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 18:40: Dávka 207 (obnova AI pák, strop deníku, čitelné
-  chyby) je připravená ve zdrojích `17.251.0` a čeká na bránu;
-  `cargo fast-test` 22/22, clippy 0 varování. Dávka 206 vydala a
-  nainstalovala `17.250.0`. Brána `RELEASE_OK total=161,81s` (celý průchod 208,32 s),
-  instalátor `BF805EAC9B19FAA8FBCEAF3547053AD152EB6C4728125BF2C0D3C3D541296676`,
-  po instalaci EXE `17.250.0.0` a HKLM `17.250.0`; `NATIVE` bez vestavěné
-  verze, 1 303 040 B, SHA256 `1770781E…A861FB` (beze změny oproti 17.249.0).
-  Na nainstalovaném buildu proběhl `--update-retention-smoke`:
+- Live 4. 12. 2026 18:55: Dávka 207 vydala a nainstalovala `17.251.0`; Source
+  `17.252.0`. Brána `RELEASE_OK total=178,75s` (koncově 234,72 s), instalátor
+  `701CCDCE4A47EA69EEB47BB33589C34351B8F1462BBEFE403512432D699E5680`
+  (47 006 678 B), po instalaci EXE `17.251.0.0` a HKLM `17.251.0`.
+  `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781E…A861FB`), `SpankyhoOptimizer.RuntimeHost.exe` nově
+  1 988 608 B z 18:45, tedy oprava obnovy pák je v nainstalovaném buildu.
+  Po instalaci (`18:47+`) nula ERR v `power.log` i `runtime-host.log`.
+- Live 4. 12. 2026 18:20: Dávka 206 vydala a nainstalovala `17.250.0`
+  (brána `RELEASE_OK total=161,81s`, instalátor
+  `BF805EAC…41296676`). Na nainstalovaném buildu proběhl `--update-retention-smoke`:
   `UPDATE_GITHUB_CACHE_SMOKE_OK newer=1 current=1 rejected=5 network=0` a
   `UPDATE_RETENTION_SMOKE_OK version=17.250.0`, v deníku žádné ERR.
 - Live 4. 12. 2026 10:03: Dávka 202 vydala a nainstalovala `17.246.0`; Source
@@ -700,7 +703,29 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.251.0 — dávka 207: obnova AI pák musí dojít do konce
+### 17.252.0 — dávka 207: 17.251.0 vydáno a nainstalováno
+- **Vydáno:** brána `RELEASE_OK total=178,75s` (celý průchod `234,72 s`,
+  `VERSION_BUMP_OK 17.251.0 -> 17.252.0`), instalátor
+  `701CCDCE…699E5680` / 47 006 678 B, `CoreTests` **116/116**,
+  `QualityTests` **43/43**, `cargo fast-test` 22/22, clippy 0 varování.
+  Nainstalováno: EXE `17.251.0.0`, HKLM `17.251.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 988 608 B z 18:45 (tedy s opravou),
+  `Spanky.NativeCore.dll` beze změny. Po instalaci nula ERR.
+- **Důsledek na živém stroji:** `power.log` měl dnes **106 ticků s panikou**
+  (`06:00–08:28`, `entered unreachable code: catalog name has a profile
+  value` — `unreachable!()` na řádku 388 starého `ownership.rs`, kde první
+  sloupec tabulky je GUID, ne jméno). Od opravy **žádná ERR** v `power.log`
+  ani `runtime-host.log`; adaptivní vrstva běží.
+- **Živý deník vlastnictví po instalaci:** 7 záznamů, 5 řízených, 2 potlačené
+  a obě neškodné — `0cc5b647` je zpět na základu 100 (0x64), `06cadf0e`
+  se ve schématu nevyskytuje. Žádný sirotčí AI zápis.
+- **Ukončené opakování:** `shutdown nemůže bezpečně obnovit vlastněné
+  prostředky` se zapsalo 15× dne 1. 12. a 21× dne 2. 12., od té doby
+  **0×**.
+- **Měřeno a ponecháno bez zásahu:** `POWER_SNAPSHOT_FRESH` za 1 507 vzorků
+  p50 **19,1 ms**, p90 **28,6 ms**, p99 **36,2 ms**, max **49,9 ms** — už z
+  `native-core`, k limitu `AI_TICK_TIMEOUT` 60 s má daleko.
+- **Původní nálezy dávky 207 (opravené v `17.251.0`):**
 - **Předchozí „Další krok” je opravený a změřený.** `restore_all`
   v `ownership.rs` ukončila celou obnovu při první nedostupné páce, takže
   zbytek zůstal navždy zapsaný v režimu AI. Teď běží každý řádek izolovaně,
