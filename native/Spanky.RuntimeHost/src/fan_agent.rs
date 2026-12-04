@@ -57,6 +57,9 @@ const INITIAL_TRAY_RETRY: Duration = Duration::from_secs(5);
 const TOOLTIP_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
 const RESTART_DELAY: Duration = Duration::from_millis(350);
+/// Kolikrát za život procesu obnovit smyčku po panicu. Horní mez musí zůstat:
+/// deterministická panika by jinak spawnila restartovací bouř procesů.
+const AGENT_LOOP_PANIC_RESTARTS: u32 = 3;
 
 type ErrorLog = Option<(String, Instant)>;
 
@@ -1488,85 +1491,110 @@ pub fn run_agent(
     } else {
         FAN_AGENT_MUTEX_NAME
     };
-    let Some(mutex) = sync::acquire_named_mutex(mutex_name, 0)? else {
-        return Ok(());
-    };
-    if cancellation.is_cancelled() {
-        return Ok(());
-    }
 
-    let runtime_result = catch_unwind(AssertUnwindSafe(|| {
-        AgentRuntime::new(Arc::clone(&native), ai_only)
-    }));
-    let mut runtime = match runtime_result {
-        Ok(runtime) => runtime,
-        Err(payload) => {
-            let detail = logging::panic_detail_boxed(&payload);
+    // Po panicu uvnitř `runtime.run` zůstane `restart_requested` nepravdivé,
+    // takže původní kód vrátil chybu a proces skončil. Agenta tu startuje jen
+    // úloha s logon triggerem (`--fan-watchdog` úloha neexistuje a HKCU Run pro
+    // něj nezůstává), tedy po pádu celá vrstva mlčela až do dalšího přihlášení –
+    // důkaz: status JSON z 3. 10. při běžícím hostu. Paniku bereme jako žádost o
+    // restart, ale počtem omezenou, aby deterministická chyba nezpůsobila
+    // restartovací bouř procesů.
+    let mut panic_restarts = 0u32;
+    loop {
+        let Some(mutex) = sync::acquire_named_mutex(mutex_name, 0)? else {
+            return Ok(());
+        };
+        if cancellation.is_cancelled() {
+            return Ok(());
+        }
+
+        let runtime_result = catch_unwind(AssertUnwindSafe(|| {
+            AgentRuntime::new(Arc::clone(&native), ai_only)
+        }));
+        let mut runtime = match runtime_result {
+            Ok(runtime) => runtime,
+            Err(payload) => {
+                let detail = logging::panic_detail_boxed(&payload);
+                logging::error(
+                    "runtime-host",
+                    format!("Fan/AI agent initialization panicked: {detail}"),
+                    None,
+                );
+                let _ = mutex.release();
+                return Err(io::Error::other(format!(
+                    "Fan/AI agent initialization panicked: {detail}"
+                )));
+            }
+        };
+
+        let run_result = catch_unwind(AssertUnwindSafe(|| runtime.run(cancellation)));
+        let mut restart_from_panic = false;
+        let (restart_requested, mut first_error) = match run_result {
+            Ok(Ok(restart)) => (restart, None),
+            Ok(Err(error)) => (false, Some(error)),
+            Err(payload) => {
+                let detail = logging::panic_detail_boxed(&payload);
+                logging::error(
+                    "runtime-host",
+                    format!("Fan/AI agent loop panicked: {detail}"),
+                    None,
+                );
+                panic_restarts += 1;
+                restart_from_panic =
+                    panic_restarts <= AGENT_LOOP_PANIC_RESTARTS && !cancellation.is_cancelled();
+                (
+                    false,
+                    Some(io::Error::other(format!(
+                        "Fan/AI agent loop panicked: {detail}"
+                    ))),
+                )
+            }
+        };
+
+        let cleanup_result = runtime.shutdown();
+        if let Err(error) = &cleanup_result {
+            logging::error("runtime-host", "Fan/AI agent cleanup failed", Some(error));
+            if first_error.is_none() {
+                first_error = Some(io::Error::new(error.kind(), error.to_string()));
+            }
+        }
+        let release_result = mutex.release();
+        if let Err(error) = &release_result {
             logging::error(
                 "runtime-host",
-                format!("Fan/AI agent initialization panicked: {detail}"),
-                None,
+                "Fan/AI singleton mutex release failed",
+                Some(error),
             );
-            return Err(io::Error::other(format!(
-                "Fan/AI agent initialization panicked: {detail}"
-            )));
+            if first_error.is_none() {
+                first_error = Some(io::Error::new(error.kind(), error.to_string()));
+            }
         }
-    };
 
-    let run_result = catch_unwind(AssertUnwindSafe(|| runtime.run(cancellation)));
-    let (restart_requested, mut first_error) = match run_result {
-        Ok(Ok(restart)) => (restart, None),
-        Ok(Err(error)) => (false, Some(error)),
-        Err(payload) => {
-            let detail = logging::panic_detail_boxed(&payload);
-            logging::error(
+        // Obnova smyčky má stejnou podmínku jako transparentní restart: nejdřív
+        // musí být odpojená pozadí Writers a uvolněný singleton mutex. Zpoždění
+        // se záměrně neruší, patří k již schválené transakci.
+        if restart_from_panic && cleanup_result.is_ok() && release_result.is_ok() {
+            logging::info(
                 "runtime-host",
-                format!("Fan/AI agent loop panicked: {detail}"),
-                None,
+                format!("AGENT_LOOP_RESTARTED panics={panic_restarts}"),
             );
-            (
-                false,
-                Some(io::Error::other(format!(
-                    "Fan/AI agent loop panicked: {detail}"
-                ))),
-            )
+            std::thread::sleep(RESTART_DELAY);
+            continue;
         }
-    };
 
-    let cleanup_result = runtime.shutdown();
-    if let Err(error) = &cleanup_result {
-        logging::error("runtime-host", "Fan/AI agent cleanup failed", Some(error));
-        if first_error.is_none() {
-            first_error = Some(io::Error::new(error.kind(), error.to_string()));
+        if !ai_only {
+            remove_agent_files();
         }
-    }
-    let release_result = mutex.release();
-    if let Err(error) = &release_result {
-        logging::error(
-            "runtime-host",
-            "Fan/AI singleton mutex release failed",
-            Some(error),
-        );
-        if first_error.is_none() {
-            first_error = Some(io::Error::new(error.kind(), error.to_string()));
+
+        if restart_requested && !ai_only && cleanup_result.is_ok() && release_result.is_ok() {
+            std::thread::sleep(RESTART_DELAY);
+            watchdog_runtime::start_agent_if_needed(&native);
         }
-    }
 
-    if !ai_only {
-        remove_agent_files();
-    }
-
-    // A restart is safe only after both background writers and the singleton
-    // mutex have been fully drained/released. The short delay is deliberately
-    // not cancellable: it belongs to the already-approved restart transaction.
-    if restart_requested && !ai_only && cleanup_result.is_ok() && release_result.is_ok() {
-        std::thread::sleep(RESTART_DELAY);
-        watchdog_runtime::start_agent_if_needed(&native);
-    }
-
-    match first_error {
-        Some(error) => Err(error),
-        None => Ok(()),
+        return match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        };
     }
 }
 

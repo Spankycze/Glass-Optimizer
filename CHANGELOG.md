@@ -1,5 +1,21 @@
 # Changelog
 
+## 17.248.0
+- `run_agent` v `native/Spanky.RuntimeHost/src/fan_agent.rs` obnoví vlastní
+  smyčku po panicu, nejvýše třikrát za život procesu (`AGENT_LOOP_PANIC_RESTARTS`),
+  a to až poté, co `shutdown()` uvolnil pozadí writery a singleton mutex.
+  Původní chování: `catch_unwind` kolem `runtime.run` při panicu vrátil chybu s
+  `restart_requested = false`, proces skončil a na tomto stroji ho už nikdo
+  nevrátil — `SpankyhoOptimizer-FanAgent` úloha má pouze logon trigger,
+  `--fan-watchdog` úloha neexistuje a v HKCU Run žádná hodnota pro AI agenta
+  nezůstává (ověřeno `Get-ScheduledTask`, 4. 12.). Přesně to odpovídá týdennímu
+  tichu vrstvy, které zaznamenala dávka 200 (status JSON z 3. 10. při běhu
+  hosta). Horní mez zabraňuje restartovací bouři u deterministické chyby.
+- Deník nese `AGENT_LOOP_RESTARTED panics=N`, aby byl restart dohledatelný;
+  žádné nové UI diagnostiky, žádné změny ABI ani exportů.
+- Ověřeno: `cargo check` 0 chyb (2,97 s), `cargo clippy` bez nového nálezu v
+  změněném úseku, `cargo test --lib` **21/21**, `cargo fmt --check` beze změny
+  oproti předchozímu stavu.
 ## 17.247.0
 
 - **Neplatný verdikt NativeCore už nezabije AI Smart smyčku.** `ai_smart.rs`
