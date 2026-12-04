@@ -4,6 +4,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 08:05: Dávka 198 vydána jako `17.243.0` a tichě
+  nainstalována; Source `17.244.0`. Brána `RELEASE_OK total=105,05s`
+  (celý průchod 193,82 s, `NATIVE_BUILD_OK` ⇒ NativeCore se rebuildoval),
+  43/43 quality, 24/24 readonly core, 116/116 CoreTests, `cargo test --lib`
+  16/16 v RuntimeHostu a 179/179 v NativeCore. Instalátor
+  `C26F2A493C3F3FF4F0A7FAF5C9C408A1F3F28839A7269C4E165954E033519DA6`
+  (SHA256 overeno `certutil` na disku), po elevované tiché instalaci HKLM
+  `17.243.0` a EXE `17.243.0.0`. Na nainstalované stavbě prošla
+  `--drift-watchdog-smoke` (exit 0) včetně nového bodu bundlu
+  `ADAPTIVE_RAMP_TARGETS_SMOKE_OK idle=(14,15,1) balanced=(10,15,4)
+  performance=(6,10,6) notebookPerformance=(21,15,6) floorPreserved=True`,
+  tedy shoda řízeného C# zrcadla s rustovou tabulkou náběhové rampy.
+  Dosud nepozorováno: živý tick `ADAPTIVE_POWER mode=… inc=… check=… dec=…`
+  (host startoval ~1 min po instalaci) a service smoke bundl pod `-SkipRuntimeTest`
+  bránou neprošel – ten běží až bez tohoto přepínače.
 - Live 4. 12. 2026 06:40: Dávka 197 vydána jako `17.241.0`, **instalace čeká na
   potvrzení**; Source `17.242.0`. Brána `RELEASE_OK total=37,04s`
   (`NATIVE_CACHE_HIT`, `RUNTIME_HOST_CACHE_HIT`, `App changed -> publish`
@@ -665,7 +680,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.243.0 — dávka 198: zátěžové páky AI (náběhová rampa), připraveno na bráně
+### 17.244.0 — zdroj po vydání 17.243.0, zatím bez nové práce
+- Kotva musí sedět na `SpankyVersion` (`17.244.0`), jinak preflight brány padne
+  ještě před buildem. Obsah dalšího davkového bloku doplní, až práce vznikne.
+
+### 17.243.0 — dávka 198: zátěžové páky AI (náběhová rampa), vydáno a nainstalováno
 - Dávka 198 (4. 12. 2026): adaptivní vrstva přepínala jen EPP a Boost, tedy
   *jak moc* si CPU řekne, ne *jak rychle a kdy* ho Windows přepnou. Nová
   `AdaptivePowerProfile::ramp_targets` (čistá funkce režimu, zrcadlově
@@ -700,8 +719,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (`ADAPTIVE_RAMP_TARGETS_SMOKE`, count 29 → 30), který brána vyhodnocuje
   podle exit kódu – nové `CoreTests` tlačítko se nepřidávalo, protože
   `AGENTS.md` zmrazuje allowlist na devět zdrojů / 116 testů.
-- Dluh: brána, release 17.243.0, elevovaná tichá instalace, read-back,
-  record commit.
+- Dluh splacen: brána `RELEASE_OK total=105,05s`, release 17.243.0, elevovaná
+  tichá instalace, read-back HKLM `17.243.0` / EXE `17.243.0.0` a živá sonda
+  `ADAPTIVE_RAMP_TARGETS_SMOKE_OK` na nainstalované stavbě. Živý tick
+  `ADAPTIVE_POWER mode=… inc=… check=… dec=…` zatím zachycen nebyl (host teprve
+  nastartoval), record commit je tento zásah.
 
 ### 17.242.0 — dávka 197 vydána jako 17.241.0, 17.242.0 vydána a nainstalována
 - Dávka 197 (17.241.0, 4. 12. 2026): viz „Živý stav" nahoře – hlídání power

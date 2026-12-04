@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.244.0
+
+- Zatím žádné nové změny oproti 17.243.0: blok níže byl sestaven, vydán a
+  nainstalován jako `17.243.0` (brána `RELEASE_OK total=105,05s`, instalátor
+  `C26F2A49…519DA6`, HKLM i EXE `17.243.0`). `SpankyVersion` po bráně přeskočil
+  na `17.244.0`, kotvy zde musí sedět na tuto hodnotu, jinak preflight
+  `Bundled_changelog_latest_heading_matches_release_version` padne.
+
 ## 17.243.0
 
 - **Paniky v hosti konečně řeknou příčinu:** patnáct míst v `fan_agent.rs`,
@@ -47,7 +55,7 @@
   v NativeCore, CoreTests 116/116, QualityTests 43/43. Managed zrcadlo tabulky
   běží jako další bod stávajícího service smoke bundlu
   (`ADAPTIVE_RAMP_TARGETS_SMOKE`), který brána vyhodnocuje podle exit kódu –
-  tedy bez nového testovacího souboru, jak vyžaduje pravidlový rámec
+  tedy bez nového testovacího souboru, jak vyžaduje dohodnutý rámec
   „CoreTests zůstává devět zdrojů / 116 testů". `cargo check` i build
   aplikace bez chyb a varování.
 
