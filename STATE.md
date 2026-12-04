@@ -4,6 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 02:50: Dávka 195 vydána jako `17.239.0` a tichě
+  nainstalována; Source `17.240.0`. Lov chyb, tři ověřené závady ve
+  čtyřech souborech: přechodný výpadek nativního exportu přepsal nuly
+  naučený model forecastu AI zátěže i na disku, odinstalační skript
+  zastavoval procesy podle jména (zabil i cizí kopii mimo instalaci a
+  přehlédl `RestartAgent.exe`) a dva generované PowerShell skripty se
+  zapisovaly bez UTF-8 BOM, přestože je spouští `powershell.exe` 5.1
+  (dekóduje v cp1250). Brána `RELEASE_OK total=220,94s` (24/24 + 43/43
+  + InstallerUiTests 70/70 + úplné smoke), `NATIVE_CACHE_HIT`
+  (NativeCore beze změny), instalátor `176C1863…56E07A` (46 953 430 B).
+  Zpětné čtení: EXE `17.239.0.0`, HKLM `17.239.0`,
+  ProductVersion `17.239.0+b16f315`, odinstalační skript na disku má
+  BOM a neobsahuje `Get-Process -Name`.
 - Live 4. 12. 2026 01:20: Dávka 194 vydána jako `17.238.0` a tichě
   nainstalována; Source `17.239.0`. Lov chyb v instalátoru, rodina
   „odinstalace neumí, co instalace nadělala“: 5 závad ve 3 souborech.
@@ -492,12 +505,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Nejbližší akce (po dávce 194): další dávka nad dalším důvodem k
-  opravě.** Ukotvení `### 17.239.0` sedí na `SpankyVersion`, ale blok
-  `## 17.239.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
+- **Nejbližší akce (po dávce 195): další dávka nad dalším důvodem k
+  opravě.** Ukotvení `### 17.240.0` sedí na `SpankyVersion`, ale blok
+  `## 17.240.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
   první, takže se musí napsat před dalším puštěním. Rodina „odinstalace
-  neumí, co instalace nadělala“ je z velké části vybraná; zbývá živé
-  ověření end-to-end odinstalace, které je mimo povolený rozsah.
+  neumí, co instalace nadělala“ je vybraná; zbývá živé end-to-end
+  ověření odinstalace a živý běh `power-plan-guard.cmd` s reálnými
+  hodnotami, obojí mimo povolený rozsah.
 - **Dáno: `17.220.0` prošla striktní bránou (`RELEASE_OK total=158,29s`) a je
   nainstalovaná.** Zpětné čtení sedí (EXE i Core `17.220.0.0`, HKLM `17.220.0`,
   DLL `A1880788…8086723C`, host `2EF16424…43A1B37`) a všechny tři body, které
@@ -617,7 +631,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.239.0 — dávka 195 (lov chyb) v průběhu; dávka 194 vydána jako 17.238.0 a nainstalována
+### 17.240.0 — dávka 195 vydána jako 17.239.0 a nainstalována
 - Dávka 195 (lov chyb, tři ověřené závady ve čtyřech souborech):
   (1) `AiWorkloadForecastService.Persist()` i `UseManagedFallback()`
   přiřazovaly výstup `TryReadAiWorkloadForecastState` i když vrátil
@@ -666,6 +680,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   Cesta do odinstalačního skriptu je escapována `Replace("'","''")`
   a `rmdir` kryje kontrola jména složky. `EscapePs` v `SpicetifyService`
   funguje správně. MTU čte `NlMtu` nativně, tedy stejným API jako zápis.
+  Brána `RELEASE_OK total=220,94s` (24/24 core, 43/43 quality,
+  InstallerUiTests `count=70 passed=True failures=0`, úplné smoke,
+  `NATIVE_CACHE_HIT` ⇒ NativeCore beze změny). Zdrojový commit
+  `b16f315`. Instalátor
+  `176C18636DFDD182B8D2C4E1ECB5766C91F783DE8A2D43EAE93FD5E33E56E07A`
+  (46 953 430 B) nasazen tichou elevated instalací; EXE `17.239.0.0`,
+  HKLM `17.239.0`, ProductVersion `17.239.0+b16f315`, `RestartAgent.exe`
+  i `Spanky.NativeCore.dll` na místě. Ověření na nainstalovaném stroji:
+  `Uninstall-SpankyhoOptimizer.ps1` má 6 356 B, BOM ano, 85 CRLF,
+  neobsahuje `Get-Process -Name`, obsahuje `$spankyInstallPrefix`
+  a dva nestandardní znaky přežily zápis i čtení.
 - Dávka 194 (lov chyb, rodina „odinstalace neumí, co instalace nadělala“):
   5 závad ve 3 souborech, všechny v instalátoru a jeho skriptu.
   (1) `InstallerPrerequisites.HasDesktopRuntime10` hledal
