@@ -561,14 +561,15 @@ internal sealed partial class InstallerWindow : Window
 
 	private void RefreshDependencies()
 	{
-		bool dotnet = Program.HasDotNet10(out string? desktopVersion);
+		bool dotnet = Program.HasRequiredDotNet(out string? installedRuntime);
 		bool webview = InstallerPrerequisites.HasWebView2(out string? webviewVersion);
 		SetDependency(_dotNetCard, _dotNetDot, _dotNetState, dotnet,
-			dotnet ? ".NET Desktop Runtime 10: " + desktopVersion : ".NET Desktop 10 se doinstaluje");
+			dotnet ? Program.RequiredRuntimeLabel + ": " + installedRuntime :
+				Program.RequiredRuntimeLabel + " se doinstaluje");
 		SetDependency(_winAppCard, _winAppDot, _winAppState, ready: true,
 			"Windows App SDK: součástí aplikace");
-		AppendLiveLog(dotnet ? ".NET Desktop 10 připraven: " + desktopVersion :
-			".NET Desktop 10 bude doinstalován, pokud chybí.");
+		AppendLiveLog(dotnet ? Program.RequiredRuntimeLabel + " připraven: " + installedRuntime :
+			Program.RequiredRuntimeLabel + " bude doinstalován, pokud chybí.");
 		AppendLiveLog(webview ? "WebView2 připraven: " + webviewVersion :
 			"Microsoft WebView2 bude doinstalován, pokud chybí.");
 		AppendLiveLog("Windows App SDK je součástí instalovaného balíčku.");
@@ -699,7 +700,7 @@ internal sealed partial class InstallerWindow : Window
 
 	private async Task EnsurePrerequisites()
 	{
-		AppendLiveLog("Kontroluji .NET Desktop 10, Microsoft WebView2 a Windows App SDK.");
+		AppendLiveLog("Kontroluji " + Program.RequiredRuntimeLabel + ", Microsoft WebView2 a Windows App SDK.");
 		await Program.EnsureRuntimePrerequisitesAsync(
 			(percentage, message) => SetProgress(percentage, "ZÁVISLOSTI", message),
 			(kind, message) =>
@@ -709,7 +710,7 @@ internal sealed partial class InstallerWindow : Window
 				{
 					case "dotnet":
 						SetDependency(_dotNetCard, _dotNetDot, _dotNetState,
-							message.StartsWith(".NET Desktop 10:", StringComparison.Ordinal), message);
+							message.StartsWith(Program.RequiredRuntimeLabel + ":", StringComparison.Ordinal), message);
 						break;
 					case "webview2":
 						break;

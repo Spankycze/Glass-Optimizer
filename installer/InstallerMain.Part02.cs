@@ -199,7 +199,7 @@ internal static partial class Program
 			}
 			if (args.Length != 0 && string.Equals(args[0], "--detect-dotnet", StringComparison.OrdinalIgnoreCase))
 			{
-				return (!HasDotNet10(out version)) ? 30 : 0;
+				return (!HasRequiredDotNet(out version)) ? 30 : 0;
 			}
 			if (args.Length > 0 && string.Equals(args[0], "--test-backup-retention-policy", StringComparison.OrdinalIgnoreCase))
 			{

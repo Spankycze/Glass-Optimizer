@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Windows;
@@ -318,16 +319,106 @@ internal static class Entry
             }
             return Task.CompletedTask;
           });
-          await Test("installer prerequisite does not mistake plain dotnet runtime for desktop",w=>{
+          await Test("installer prerequisite accepts only the framework the payload loads",w=>{
             string root=Path.Combine(Path.GetTempPath(),"spanky-prereq-"+Guid.NewGuid().ToString("N"));
             try {
+              Require(InstallerPrerequisites.RequiredRuntimeFramework=="Microsoft.NETCore.App",
+                  "installer checks a framework the WinUI payload never loads");
+              Directory.CreateDirectory(Path.Combine(root,"shared","Microsoft.WindowsDesktop.App","11.0.0"));
+              Require(!InstallerPrerequisites.HasRequiredDotNetRuntime(out _,root),"desktop package without the base runtime was accepted");
               Directory.CreateDirectory(Path.Combine(root,"shared","Microsoft.NETCore.App","10.0.12"));
-              Require(!InstallerPrerequisites.HasDesktopRuntime10(out _,root),"plain dotnet runtime incorrectly accepted");
-              Directory.CreateDirectory(Path.Combine(root,"shared","Microsoft.WindowsDesktop.App","9.0.13"));
-              Require(!InstallerPrerequisites.HasDesktopRuntime10(out _,root),"desktop 9 incorrectly accepted");
-              Directory.CreateDirectory(Path.Combine(root,"shared","Microsoft.WindowsDesktop.App","10.0.12"));
-              Require(InstallerPrerequisites.HasDesktopRuntime10(out var version,root) && version=="10.0.12","desktop 10 not accepted");
-            } finally { Directory.Delete(root,true); }
+              Require(!InstallerPrerequisites.HasRequiredDotNetRuntime(out _,root),"runtime major older than the payload was accepted");
+              Directory.CreateDirectory(Path.Combine(root,"shared","Microsoft.NETCore.App","11.0.3"));
+              Require(InstallerPrerequisites.HasRequiredDotNetRuntime(out var version,root)&&version=="11.0.3","base runtime 11 not accepted");
+              string newer=Path.Combine(Path.GetTempPath(),"spanky-prereq-"+Guid.NewGuid().ToString("N"));
+              try {
+                Directory.CreateDirectory(Path.Combine(newer,"shared","Microsoft.NETCore.App","12.0.0"));
+                Require(!InstallerPrerequisites.HasRequiredDotNetRuntime(out _,newer),
+                    "runtime major newer than the target was accepted; default roll-forward never crosses a major");
+              } finally { try { Directory.Delete(newer,true); } catch { } }
+            } finally { try { Directory.Delete(root,true); } catch { } }
+            return Task.CompletedTask;
+          });
+          await Test("pinned runtime download matches the prerequisite and stays verifiable",w=>{
+            Require(Environment.Version.Major==InstallerPrerequisites.RequiredRuntimeMajor,
+                "installer assembly runs on a different runtime major than it requires");
+            Require(Version.TryParse(Program.DotNetRuntimeVersion,out var pinned)&&
+                pinned.Major==InstallerPrerequisites.RequiredRuntimeMajor,
+                "pinned .NET download is not the required major");
+            Require(Program.DotNetUrl.StartsWith("https://builds.dotnet.microsoft.com/dotnet/Runtime/"+
+                Program.DotNetRuntimeVersion+"/",StringComparison.Ordinal)&&
+                Program.DotNetUrl.EndsWith("dotnet-runtime-"+Program.DotNetRuntimeVersion+"-win-x64.exe",StringComparison.Ordinal),
+                "download url does not carry the pinned version");
+            Require(Program.DotNetSha512.Length==128&&Program.DotNetSha512.All(Uri.IsHexDigit),
+                "downloaded runtime has no SHA512 checksum to verify");
+            return Task.CompletedTask;
+          });
+          await Test("uninstall script removes every artifact the installation creates",w=>{
+            string script=Program.BuildUninstallScript(Program.DefaultDirectory);
+            foreach(string link in Program.InstalledShortcutNames.Concat(Program.LegacyShortcutNames))
+                Require(script.Contains(Program.PowerShellLiteral(link),StringComparison.Ordinal),
+                    "shortcut outlives the uninstall: "+link);
+            foreach(string root in Program.AutorunRootPaths)
+                Require(script.Contains(Program.PowerShellLiteral(root),StringComparison.Ordinal),
+                    "autorun root outlives the uninstall: "+root);
+            Require(Program.AutorunRootPaths.Count(r=>r.EndsWith("\\Run",StringComparison.Ordinal))==2&&
+                Program.AutorunRootPaths.Count(r=>r.EndsWith("\\RunOnce",StringComparison.Ordinal))==2,
+                "autorun cleanup does not cover both registry views");
+            foreach(string value in Program.AutorunValueNames)
+                Require(script.Contains(Program.PowerShellLiteral(value),StringComparison.Ordinal),
+                    "autorun value outlives the uninstall: "+value);
+            Require(script.Contains(Program.PowerShellLiteral(Program.DisabledStartupContainerName),StringComparison.Ordinal)&&
+                script.Contains("New-ItemProperty",StringComparison.Ordinal),
+                "third-party entries disabled by the app are never handed back");
+            Require(script.Contains("[Environment]::GetFolderPath('CommonPrograms')",StringComparison.Ordinal)&&
+                script.Contains("[Environment]::GetFolderPath('CommonStartup')",StringComparison.Ordinal),
+                "start menu or file autostart residue is not cleaned");
+            Require(script.Contains(Program.PowerShellLiteral(Path.GetFileName(Program.DefaultDirectory)),StringComparison.Ordinal),
+                "install directory guard is not derived from the install path");
+            Require(script.IndexOf("rmdir /s /q",StringComparison.Ordinal)>script.IndexOf("$spankyLinks",StringComparison.Ordinal),
+                "install directory removal must run after the residue cleanup");
+            return Task.CompletedTask;
+          });
+          await Test("uninstall hands parked autostart shortcuts back without losing user edits",w=>{
+            string root=Path.Combine(Path.GetTempPath(),"spanky-park-"+Guid.NewGuid().ToString("N"));
+            try {
+              string kept=Path.Combine(root,"Startup");
+              string clean=Path.Combine(root,"Common Startup");
+              string fake=Path.Combine(root,"Program Files","Spankyho Optimizer");
+              foreach(string folder in new[]{kept,clean,fake}) Directory.CreateDirectory(folder);
+              Directory.CreateDirectory(Path.Combine(kept,Program.DisabledStartupContainerName));
+              Directory.CreateDirectory(Path.Combine(clean,Program.DisabledStartupContainerName));
+              File.WriteAllText(Path.Combine(kept,"foreign.lnk"),"user copy");
+              string nl=Environment.NewLine;
+              string setup="$ErrorActionPreference='Stop'"+nl+
+                  "$resolved = '"+fake+"'"+nl+
+                  "$sh = New-Object -ComObject WScript.Shell"+nl+
+                  "function New-ParkLnk($path,$target) { $s=$sh.CreateShortcut($path); $s.TargetPath=$target; $s.Save() }"+nl+
+                  "New-ParkLnk '"+Path.Combine(kept,Program.DisabledStartupContainerName)+"\\foreign.lnk' 'notepad.exe'"+nl+
+                  "New-ParkLnk '"+Path.Combine(kept,Program.DisabledStartupContainerName)+"\\own.lnk' ($resolved+'\\SpankyhoOptimizer.exe')"+nl+
+                  "New-ParkLnk '"+Path.Combine(clean,Program.DisabledStartupContainerName)+"\\foreign.lnk' 'notepad.exe'"+nl;
+              string script=Path.Combine(root,"restore.ps1");
+              File.WriteAllText(script,setup+Program.BuildStartupFolderCleanupBlock(
+                  new[]{kept,clean}.Select(Program.PowerShellLiteral)));
+              using var process=Process.Start(new ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\""){
+                  UseShellExecute=false,CreateNoWindow=true,
+                  RedirectStandardOutput=true,RedirectStandardError=true})
+                  ?? throw new Exception("restore block did not start");
+              string error=process.StandardError.ReadToEnd();
+              Require(process.WaitForExit(60000),"restore block did not finish");
+              Require(process.ExitCode==0,"restore block failed: "+error);
+              Require(File.ReadAllText(Path.Combine(kept,"foreign.lnk"))=="user copy",
+                  "parked entry overwrote a newer user entry");
+              Require(File.Exists(Path.Combine(kept,Program.DisabledStartupContainerName,"foreign.lnk")),
+                  "conflicting parked entry was destroyed instead of kept for review");
+              Require(!File.Exists(Path.Combine(kept,Program.DisabledStartupContainerName,"own.lnk")),
+                  "our own parked shortcut was handed back to a deleted executable");
+              Require(File.Exists(Path.Combine(clean,"foreign.lnk")),
+                  "restorable shortcut in the second folder was lost");
+              Require(!Directory.Exists(Path.Combine(clean,Program.DisabledStartupContainerName)),
+                  "fully restored park folder survived the uninstall");
+            } finally { try { Directory.Delete(root,true); } catch { } }
             return Task.CompletedTask;
           });
           await Test("compact 712x486 glass window retains frameless geometry",w=>{

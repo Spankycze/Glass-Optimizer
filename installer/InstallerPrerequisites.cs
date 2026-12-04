@@ -4,30 +4,39 @@ using Microsoft.Win32;
 
 namespace SpankyhoOptimizer.ModernSetup;
 
-// Detect only actual runtime dependencies used by the published, x64,
-// framework-dependent main application. Do not confuse .NETCore.App
-// with WindowsDesktop.App or download WinAppSDK when bundled self-contained.
+// Detect only the framework the published payload actually loads. The main
+// application is a framework-dependent WinUI 3 build: its runtimeconfig requests
+// Microsoft.NETCore.App and the payload carries the Windows App SDK natively, so
+// Microsoft.WindowsDesktop.App is never resolved. The default roll-forward policy
+// stays inside one major version, therefore the exact major is the contract.
 internal static class InstallerPrerequisites
 {
     internal const string WebView2ClientId = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
+    // Single source of truth for the prerequisite check, the pinned download and
+    // the installer UI text. The regression suite compares it with the runtime
+    // this assembly executes on, so a target framework bump cannot leave the
+    // installer accepting an older runtime that cannot start the app.
+    internal const int RequiredRuntimeMajor = 11;
+    internal const string RequiredRuntimeFramework = "Microsoft.NETCore.App";
+
     internal static bool IsSupportedWindows(bool is64Bit, int build) =>
         OperatingSystem.IsWindows() && is64Bit && build >= 19041;
 
-    internal static bool HasDesktopRuntime10(out string? version, string? dotnetRoot = null)
+    internal static bool HasRequiredDotNetRuntime(out string? version, string? dotnetRoot = null)
     {
         version = null;
         try
         {
             dotnetRoot ??= Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
-            var shared = Path.Combine(dotnetRoot, "shared", "Microsoft.WindowsDesktop.App");
+            var shared = Path.Combine(dotnetRoot, "shared", RequiredRuntimeFramework);
             if (!Directory.Exists(shared)) return false;
             Version? best = null;
             foreach (string dir in Directory.EnumerateDirectories(shared))
             {
                 if (Version.TryParse(Path.GetFileName(dir), out var installed) &&
-                    installed.Major == 10 && installed.Build >= 0 &&
+                    installed.Major == RequiredRuntimeMajor && installed.Build >= 0 &&
                     (best == null || installed > best))
                     best = installed;
             }

@@ -108,6 +108,43 @@ internal static partial class Program
 		}
 	}
 
+	// Single source of truth for what the installation leaves on the machine. The
+	// generated uninstall script is built from these arrays, so a renamed shortcut
+	// or a new autorun value can no longer survive an uninstall unnoticed.
+	internal static readonly string[] InstalledShortcutNames = { "Glass Optimizer.lnk" };
+
+	// Shortcuts written by older builds; the link name changed with the product
+	// rename while the uninstall script still removed only the old name.
+	internal static readonly string[] LegacyShortcutNames = { "Spankyho Optimizer.lnk" };
+
+	// HKCU autorun values the installed application registers while it runs
+	// (BackgroundUpdateService, FanProfileService). They point into the install
+	// directory, so after an uninstall Windows would retry a missing executable
+	// at every sign-in.
+	internal static readonly string[] AutorunValueNames =
+	{
+		"GlassOptimizerBackgroundUpdate",
+		"Glass Optimizer AI Agent",
+		"Spankyho Fan Agent",
+		"Spankyho Fan Watchdog"
+	};
+
+	// The startup manager disables foreign autostart entries by moving them into
+	// a reversible SpankyhoDisabled subkey / subfolder. Uninstall must hand them
+	// back, otherwise the user's other applications stay disabled forever.
+	internal const string DisabledStartupContainerName = "SpankyhoDisabled";
+
+	// The startup manager reads and parks entries in both registry views, so the
+	// uninstall has to walk both: the 64-bit Run/RunOnce and their WOW6432Node
+	// counterparts, which is where a 32-bit application's autostart lives.
+	internal static readonly string[] AutorunRootPaths =
+	{
+		@"HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+		@"HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
+		@"HKCU:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+		@"HKCU:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce"
+	};
+
 	internal static void FinishInstall(string target, bool desktop)
 	{
 		HardenDataRootAclIfRealInstall(target);
@@ -118,10 +155,15 @@ internal static partial class Program
 		}
 		string text2 = Path.Combine(target, "Uninstall-SpankyhoOptimizer.ps1");
 		File.WriteAllText(text2, BuildUninstallScript(target), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-		CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Glass Optimizer.lnk"), text);
-		if (desktop)
+		foreach (string linkName in InstalledShortcutNames)
 		{
-			CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Glass Optimizer.lnk"), text);
+			CreateShortcut(Path.Combine(Environment.GetFolderPath(
+				Environment.SpecialFolder.CommonPrograms), linkName), text);
+			if (desktop)
+			{
+				CreateShortcut(Path.Combine(Environment.GetFolderPath(
+					Environment.SpecialFolder.CommonDesktopDirectory), linkName), text);
+			}
 		}
 		MigrateObsoleteDataDirectories();
 		CleanupObsoleteUninstallEntries();
@@ -332,10 +374,104 @@ internal static partial class Program
 		val.Save();
 	}
 
-	private static string BuildUninstallScript(string target)
+	internal static string PowerShellLiteral(string value) =>
+		"'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+	// Element expressions are inserted verbatim into a PowerShell array literal, so
+	// a caller passes either already-quoted paths or native [Environment] calls.
+	internal static string PowerShellArray(IEnumerable<string> elementExpressions) =>
+		"@(" + string.Join(",", elementExpressions) + ")";
+
+	// The PowerShell uninstall script uses CRLF regardless of the source file's
+	// own line endings.
+	internal const string UninstallEol = "\r\n";
+
+	// The uninstall has to undo exactly what the installation created, so every
+	// block is generated from the constants above. Each block is built by its own
+	// method so the disposable probe and the UI tests can run or inspect it without
+	// launching a real uninstall.
+	internal static string BuildShortcutCleanupBlock(IEnumerable<string> shortcutNames) =>
+		string.Join(UninstallEol,
+			"$spankyLinks = " + PowerShellArray(shortcutNames.Select(PowerShellLiteral)),
+			"foreach ($folder in @([Environment]::GetFolderPath('CommonDesktopDirectory'),[Environment]::GetFolderPath('CommonPrograms'))) {",
+			"    foreach ($link in $spankyLinks) { Remove-Item -LiteralPath ([IO.Path]::Combine($folder,$link)) -Force -ErrorAction SilentlyContinue }",
+			"}",
+			"");
+
+	// Restores the reversible SpankyhoDisabled parking entries the startup manager
+	// created for OTHER applications, then removes our own autorun values. A parked
+	// value is handed back only when the live key has no value of that name, so a
+	// user edit made after disabling is never overwritten. Entries that still point
+	// into the install directory (including our own disabled ones) are dropped
+	// instead of restored, because that executable is being deleted. $resolved (the
+	// normalized install directory) is defined by the script preamble.
+	internal static string BuildAutorunCleanupBlock(IEnumerable<string> runRootExpressions) =>
+		string.Join(UninstallEol,
+			"$spankyAutorunValues = " + PowerShellArray(AutorunValueNames.Select(PowerShellLiteral)),
+			"foreach ($run in " + PowerShellArray(runRootExpressions) + ") {",
+			"    try {",
+			"        $parkedRun = [IO.Path]::Combine($run, " + PowerShellLiteral(DisabledStartupContainerName) + ")",
+			"        if (Test-Path -LiteralPath $parkedRun) {",
+			"            $parkedKey = Get-Item -LiteralPath $parkedRun",
+			"            foreach ($name in @($parkedKey.GetValueNames())) {",
+			"                $data = $parkedKey.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)",
+			"                $ours = ($spankyAutorunValues -contains $name) -or ([string]$data).IndexOf($resolved, [StringComparison]::OrdinalIgnoreCase) -ge 0",
+			"                if ($ours) { Remove-ItemProperty -LiteralPath $parkedRun -Name $name -Force -ErrorAction SilentlyContinue; continue }",
+			"                $runKey = Get-Item -LiteralPath $run -ErrorAction SilentlyContinue",
+			"                if ($runKey -and (@($runKey.GetValueNames()) -contains $name)) { continue }",
+			"                $kind = 'String'",
+			"                try { $kind = [string]$parkedKey.GetValueKind($name) } catch { }",
+			"                if (@('String','ExpandString','MultiString','DWord','QWord','Binary') -notcontains $kind) { $kind = 'String' }",
+			"                New-ItemProperty -LiteralPath $run -Name $name -PropertyType $kind -Value $data -Force | Out-Null",
+			"                Remove-ItemProperty -LiteralPath $parkedRun -Name $name -Force -ErrorAction SilentlyContinue",
+			"            }",
+			"            $left = Get-Item -LiteralPath $parkedRun -ErrorAction SilentlyContinue",
+			"            if ($left -and @($left.GetValueNames()).Count -eq 0) { Remove-Item -LiteralPath $parkedRun -Recurse -Force -ErrorAction SilentlyContinue }",
+			"        }",
+			"    } catch { }",
+			"    foreach ($value in $spankyAutorunValues) { Remove-ItemProperty -LiteralPath $run -Name $value -Force -ErrorAction SilentlyContinue }",
+			"}",
+			"");
+
+	// File-system autostart is parked the same reversible way. A shortcut whose
+	// target lives in the install directory is ours, so it is dropped rather than
+	// restored. The park folder is removed only when it is empty, so a shortcut the
+	// user put back by hand (a name collision) is never overwritten or destroyed.
+	internal static string BuildStartupFolderCleanupBlock(IEnumerable<string> folderExpressions) =>
+		string.Join(UninstallEol,
+			"foreach ($folder in " + PowerShellArray(folderExpressions) + ") {",
+			"    try {",
+			"        $parkedFolder = [IO.Path]::Combine($folder, " + PowerShellLiteral(DisabledStartupContainerName) + ")",
+			"        if ([IO.Directory]::Exists($parkedFolder)) {",
+			"            $linkShell = $null",
+			"            foreach ($file in @([IO.Directory]::GetFiles($parkedFolder))) {",
+			"                $destination = [IO.Path]::Combine($folder, [IO.Path]::GetFileName($file))",
+			"                try {",
+			"                    if ($file.EndsWith('.lnk', [StringComparison]::OrdinalIgnoreCase)) {",
+			"                        if (-not $linkShell) { $linkShell = New-Object -ComObject WScript.Shell }",
+			"                        $target = $linkShell.CreateShortcut($file).TargetPath",
+			"                        if ($target -and $target.IndexOf($resolved, [StringComparison]::OrdinalIgnoreCase) -ge 0) { [IO.File]::Delete($file); continue }",
+			"                    }",
+			"                    if (-not [IO.File]::Exists($destination)) { [IO.File]::Move($file, $destination) }",
+			"                } catch { }",
+			"            }",
+			"            if ($linkShell) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($linkShell) }",
+			"            if (@([IO.Directory]::GetFileSystemEntries($parkedFolder)).Count -eq 0) { [IO.Directory]::Delete($parkedFolder) }",
+			"        }",
+			"    } catch { }",
+			"}",
+			"");
+
+	internal static string[] StartupFolderExpressions => new[]
+	{
+		"[Environment]::GetFolderPath('Startup')",
+		"[Environment]::GetFolderPath('CommonStartup')"
+	};
+
+	internal static string BuildUninstallScript(string target)
 	{
 		string text = target.Replace("'", "''");
-		return "param([switch]$Silent)\r\n$ErrorActionPreference = 'Stop'\r\n$installDir = '" + text + "'\r\n$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)\r\nif (-not $isAdmin) {\r\n    $extra = if ($Silent) { ' -Silent' } else { '' }\r\n    $a = '-NoProfile -ExecutionPolicy Bypass -File \"' + $PSCommandPath + '\"' + $extra\r\n    $p = Start-Process powershell.exe -Verb RunAs -ArgumentList $a -Wait -PassThru\r\n    exit $p.ExitCode\r\n}\r\n$resolved = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar)\r\nif ([IO.Path]::GetFileName($resolved) -ne 'Spankyho Optimizer') { throw 'Bezpečnostní kontrola cesty odinstalace selhala.' }\r\nif (-not $Silent) {\r\n    Add-Type -AssemblyName PresentationFramework\r\n    if ([Windows.MessageBox]::Show('Opravdu odinstalovat Spankyho Optimizer?', 'Odinstalace', 'YesNo', 'Question') -ne 'Yes') { exit 0 }\r\n}\r\n$names = @('SpankyhoOptimizer','SpankyhoOptimizer.RuntimeHost')\r\nGet-Process -Name $names -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\nfor ($i = 0; $i -lt 50; $i++) { if (-not (Get-Process -Name $names -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }\r\n$tasks = @('\\SpankyhoOptimizer-PowerPlanGuard','\\SpankyhoOptimizer-PowerPlanGuard-Boot','\\SpankyhoOptimizer-FanAgent','\\SpankyhoOptimizer-FanAgent-Watchdog','\\SpankyhoOptimizer-HardwareTelemetryBridge','\\SpankyhoOptimizer-RuntimeHost-Watchdog','\\SpankyhoOptimizer-RuntimeHost-Watchdog-User')\r\nforeach ($task in $tasks) { & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null }\r\nRemove-Item -LiteralPath ([IO.Path]::Combine([Environment]::GetFolderPath('CommonDesktopDirectory'),'Spankyho Optimizer.lnk')) -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath ([IO.Path]::Combine([Environment]::GetFolderPath('CommonPrograms'),'Spankyho Optimizer.lnk')) -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SpankyhoOptimizer' -Recurse -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{D37F4278-6135-4A1B-9A9D-0D59B44B0D21}_is1' -Recurse -Force -ErrorAction SilentlyContinue\r\n$quoted = '\"' + $resolved + '\"'\r\nStart-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c timeout /t 2 /nobreak >nul & rmdir /s /q ' + $quoted)\r\n";
+		return "param([switch]$Silent)\r\n$ErrorActionPreference = 'Stop'\r\n$installDir = '" + text + "'\r\n$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)\r\nif (-not $isAdmin) {\r\n    $extra = if ($Silent) { ' -Silent' } else { '' }\r\n    $a = '-NoProfile -ExecutionPolicy Bypass -File \"' + $PSCommandPath + '\"' + $extra\r\n    $p = Start-Process powershell.exe -Verb RunAs -ArgumentList $a -Wait -PassThru\r\n    exit $p.ExitCode\r\n}\r\n$resolved = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar)\r\nif ([IO.Path]::GetFileName($resolved) -ne " + PowerShellLiteral(Path.GetFileName(DefaultDirectory)) + ") { throw 'Bezpečnostní kontrola cesty odinstalace selhala.' }\r\nif (-not $Silent) {\r\n    Add-Type -AssemblyName PresentationFramework\r\n    if ([Windows.MessageBox]::Show('Opravdu odinstalovat Glass Optimizer?', 'Odinstalace', 'YesNo', 'Question') -ne 'Yes') { exit 0 }\r\n}\r\n$names = @('SpankyhoOptimizer','SpankyhoOptimizer.RuntimeHost')\r\nGet-Process -Name $names -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\nfor ($i = 0; $i -lt 50; $i++) { if (-not (Get-Process -Name $names -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }\r\n$tasks = @('\\SpankyhoOptimizer-PowerPlanGuard','\\SpankyhoOptimizer-PowerPlanGuard-Boot','\\SpankyhoOptimizer-FanAgent','\\SpankyhoOptimizer-FanAgent-Watchdog','\\SpankyhoOptimizer-HardwareTelemetryBridge','\\SpankyhoOptimizer-RuntimeHost-Watchdog','\\SpankyhoOptimizer-RuntimeHost-Watchdog-User')\r\nforeach ($task in $tasks) { & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null }" + UninstallEol + BuildShortcutCleanupBlock(InstalledShortcutNames.Concat(LegacyShortcutNames)) + BuildAutorunCleanupBlock(AutorunRootPaths.Select(PowerShellLiteral)) + BuildStartupFolderCleanupBlock(StartupFolderExpressions) + "Remove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SpankyhoOptimizer' -Recurse -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{D37F4278-6135-4A1B-9A9D-0D59B44B0D21}_is1' -Recurse -Force -ErrorAction SilentlyContinue\r\n$quoted = '\"' + $resolved + '\"'\r\nStart-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c timeout /t 2 /nobreak >nul & rmdir /s /q ' + $quoted)\r\n";
 	}
 
     private static readonly object SetupLogGate = new();

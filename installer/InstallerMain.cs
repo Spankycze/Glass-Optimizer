@@ -24,12 +24,21 @@ internal static partial class Program
     internal static readonly string DisplayVersion = typeof(Program).Assembly.GetName().Version is Version v
         ? $"{v.Major}.{v.Minor}" : "0.0";
 
-	// .NET Desktop Runtime includes Microsoft.NETCore.App. The plain .NET
-	// Runtime does not include the WindowsDesktop.App framework used by UI apps.
-	// Pinned official Microsoft 10.0.12 x64 release with SHA-512 from releases.json.
-	internal const string DotNetUrl = "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.12/windowsdesktop-runtime-10.0.12-win-x64.exe";
+	// The payload is framework-dependent on Microsoft.NETCore.App at the major kept
+	// in InstallerPrerequisites.RequiredRuntimeMajor. The plain .NET Runtime is that
+	// dependency; the WindowsDesktop installer would add a framework the installed
+	// application never resolves and still leave the required one missing.
+	// Pinned official Microsoft x64 release of that major; the SHA-512 was measured
+	// from the downloaded binary (32 924 288 bytes, builds.dotnet.microsoft.com).
+	internal const string DotNetRuntimeVersion = "11.0.0";
 
-	internal const string DotNetSha512 = "0b907e9312867172a4eb82f4b5ab3f7c2d25e27d8349546d77eeb5d5b8cbecab9ebebfed189b13e9669dc578d892756c548366da539d47b3ddac5efcb7ae72fe";
+	// The segment name in the Microsoft download tree ("Runtime"), not the
+	// framework identifier; the test pins its major to RequiredRuntimeMajor.
+	internal static string DotNetUrl =>
+		"https://builds.dotnet.microsoft.com/dotnet/Runtime/" + DotNetRuntimeVersion +
+		"/dotnet-runtime-" + DotNetRuntimeVersion + "-win-x64.exe";
+
+	internal const string DotNetSha512 = "748f5d9613c5de1b41d2eb65021c629671c23ee4e3bb5073131516387d6b5cea656cd22a605055da3a8df2b67704b0d1dd3d3ca8a9c4d8a0c22a63431c028a41";
 
 	internal const string WebView2Url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 

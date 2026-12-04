@@ -70,8 +70,13 @@ internal static partial class Program
 		return (FrameworkElement)XamlReader.Load(reader);
 	}
 
-	internal static bool HasDotNet10(out string? version) =>
-		InstallerPrerequisites.HasDesktopRuntime10(out version);
+	internal static bool HasRequiredDotNet(out string? version) =>
+		InstallerPrerequisites.HasRequiredDotNetRuntime(out version);
+
+	// Displayed in the dependency card and the live log; derived from the single
+	// required major so the wording cannot outlive a framework bump.
+	internal static string RequiredRuntimeLabel =>
+		".NET Runtime " + InstallerPrerequisites.RequiredRuntimeMajor;
 
 	// A corrupted server response must never consume unlimited disk space.
 	internal const long MaxDependencyDownloadBytes = 250L * 1024 * 1024;
@@ -174,18 +179,19 @@ internal static partial class Program
 		onStatus?.Invoke("windows", "Windows x64: připraveno");
 		bool runtimeRestartRequired = false;
 		bool webviewRestartRequired = false;
-		if (!HasDotNet10(out var desktopVersion))
+		if (!HasRequiredDotNet(out var runtimeVersion))
 		{
-			string file = Path.Combine(Path.GetTempPath(), "spanky-desktop10-" +
+			string file = Path.Combine(Path.GetTempPath(), "spanky-dotnet" +
+				InstallerPrerequisites.RequiredRuntimeMajor + "-" +
 				Guid.NewGuid().ToString("N") + ".exe");
 			try
 			{
-				onStatus?.Invoke("dotnet", "Stahuji .NET Desktop Runtime 10 x64…");
+				onStatus?.Invoke("dotnet", "Stahuji " + RequiredRuntimeLabel + " x64…");
 				await DownloadAsync(DotNetUrl, file,
-					p => progress?.Invoke(5 + p / 5, "Stahuji .NET Desktop Runtime 10…"));
+					p => progress?.Invoke(5 + p / 5, "Stahuji " + RequiredRuntimeLabel + "…"));
 				VerifySha512(file, DotNetSha512);
-				onStatus?.Invoke("dotnet", "Instaluji .NET Desktop Runtime 10…");
-				progress?.Invoke(26, "Instaluji .NET Desktop Runtime 10…");
+				onStatus?.Invoke("dotnet", "Instaluji " + RequiredRuntimeLabel + "…");
+				progress?.Invoke(26, "Instaluji " + RequiredRuntimeLabel + "…");
 				int runtimeExit = await RunPackageAsync(file, "/install /quiet /norestart");
 				if (runtimeExit == 1641 || runtimeExit == 3010)
 				{
@@ -197,11 +203,11 @@ internal static partial class Program
 			{
 				try { File.Delete(file); } catch { }
 			}
-			if (!HasDotNet10(out desktopVersion))
+			if (!HasRequiredDotNet(out runtimeVersion))
 				throw new InvalidOperationException(
-					(runtimeRestartRequired ? "Instalace .NET vyžaduje restart Windows. Poté spusť instalátor znovu." : ".NET Desktop Runtime 10 po instalaci nebyl nalezen. Zkus instalaci znovu."));
+					(runtimeRestartRequired ? "Instalace .NET vyžaduje restart Windows. Poté spusť instalátor znovu." : RequiredRuntimeLabel + " po instalaci nebyl nalezen. Zkus instalaci znovu."));
 		}
-		onStatus?.Invoke("dotnet", ".NET Desktop 10: " + desktopVersion);
+		onStatus?.Invoke("dotnet", RequiredRuntimeLabel + ": " + runtimeVersion);
 
 		if (!InstallerPrerequisites.HasWebView2(out var webviewVersion))
 		{
