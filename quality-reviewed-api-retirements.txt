@@ -656,3 +656,7 @@ T|SpankyhoOptimizer.Services.RuntimeHostStartupPolicy|base=System.Object|if=
 # The guard is now a mode of the installed host; only the status log path stays public.
 M|SpankyhoOptimizer.Services.PowerPlanGuardService|get_GuardScriptPath|System.String||Public, Static, HideBySig, SpecialName
 P|SpankyhoOptimizer.Services.PowerPlanGuardService|GuardScriptPath|System.String|
+C|SpankyhoOptimizer.Services.OperationJournalEntry|.ctor|void|System.DateTimeOffset,System.String,System.String,System.String,System.String,System.String,System.String|Public, HideBySig, SpecialName, RTSpecialName
+C|SpankyhoOptimizer.Services.RegistryBackupValue|.ctor|void|System.String,System.String,System.String,System.String,System.Boolean,System.String,System.String,System.Nullable<System.Boolean>|Public, HideBySig, SpecialName, RTSpecialName
+M|SpankyhoOptimizer.Services.OperationJournalEntry|Deconstruct|System.Void|out:System.DateTimeOffset&,out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.String&|Public, HideBySig
+M|SpankyhoOptimizer.Services.RegistryBackupValue|Deconstruct|System.Void|out:System.String&,out:System.String&,out:System.String&,out:System.String&,out:System.Boolean&,out:System.String&,out:System.String&,out:System.Nullable<System.Boolean>&|Public, HideBySig

@@ -4,6 +4,26 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 06:40: Dávka 197 vydána jako `17.241.0`, **instalace čeká na
+  potvrzení**; Source `17.242.0`. Brána `RELEASE_OK total=37,04s`
+  (`NATIVE_CACHE_HIT`, `RUNTIME_HOST_CACHE_HIT`, `App changed -> publish`
+  19 555 ms ⇒ zrychlené jen proto, že podstavné source hashe sedí na předchozí
+  plný běh; ten prošel všemi fázemi až po `RELEASE_MANIFEST_OK`). 43/43 quality,
+  24/24 readonly core, po bráně 116/116 CoreTests, cargo 22/22, PARITY
+  `ABI 0x000D8300 … TOTAL_DIFFERENCES 0`. Instalátor
+  `1881E86EDB5E3C9ED7714110DED747F50A3CC3CC9C55A34D10AFF21BF569B7CB`
+  (46 969 814 B, 44,79 MB) leží na Ploše, NativeCore
+  `695390E4A0EF883EF3EED4E4E301CE2944B3CDEDAE3EC4ED41C4EDF1D468B6C5`
+  (1 303 040 B). `api-compat-gate.ps1` po doplnění 4 záznamů do
+  `quality-reviewed-api-retirements.txt` hlásí
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=616 added=150`; ony čtyři
+  drifty (`.ctor` a `Deconstruct` pro `OperationJournalEntry` a
+  `RegistryBackupValue`) pocházejí z dávek `23b81af` a `684ab8e`, ne z této.
+  Lokální update bridge záměrně publikován nebyl
+  (`LOCAL_UPDATE_BRIDGE_SKIPPED`): data root je od zpevnění zapisovatelný jen
+  administrátorem a publikace i tichá instalace patří do jednoho elevated kroku.
+  Živý manifest tam proto stále nabízí `17.184.0` – bez rizika,
+  `AppUpdateService.IsNewerVersion` pouští jen `remote > installed`.
 - Live 4. 12. 2026 04:06: Dávka 196 vydána jako `17.240.0` a tichě
   nainstalována; Source `17.241.0`. Lov chyb, tři ověřené závady ve třech
   souborech: výměna upstream snapshotu neuvolnila starý `previous`
@@ -645,7 +665,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.241.0 — dávka 196 vydána jako 17.240.0 a nainstalována
+### 17.242.0 — dávka 197 vydána jako 17.241.0, instalace čeká na potvrzení
+- Dávka 197 (17.241.0, 4. 12. 2026): viz „Živý stav" nahoře – hlídání power
+  plánu v RuntimeHostu, migrační brána starých `cmd` úkolů, oprava času,
+  HRESULT třídič, Event Log read, ztracené hlídání po upgradu a předčasný
+  prefetch update bridge.
 - Dávka 197 (připravena na bráně, 4. 12. 2026 05:20 UTC+1): hlídání power
   plánu přešlo do RuntimeHostu (`--power-plan-guard`, 607 řádků
   `power_plan_guard.rs`), takže v `ProgramData` žádný `.cmd` zbavitelný

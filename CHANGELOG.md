@@ -1,5 +1,17 @@
 # Changelog
 
+## 17.242.0
+
+- **Účet API po starších dávkách: čtyři změněné podpisy musely do ledgeru:**
+  `api-compat-gate.ps1` hlásil `API_COMPAT_BREAK unreviewed=4` na `.ctor` a
+  `Deconstruct` recordů `OperationJournalEntry` a `RegistryBackupValue`.
+  Odešly se při rozšíření záznamů (přídavná `AppliedDword` a další pole),
+  tedy v dávkách `23b81af` a `684ab8e`, jen nikdy nedostaly záznam o revizi.
+  Připsány byly čtyři přesné řádky baseline (CRLF, bez duplicit), brána znovu
+  `API_COMPAT_OK unreviewed=0 reviewedRetirements=616 added=150 entries=6093`.
+  Žádný člen se kvůli tomu nesměl vrátit ani zakapslovat: jde o interní
+  sestavení aplikace, ne o veřejnou knihovnu.
+
 ## 17.241.0
 
 - **Hlídání power plánu je režim RuntimeHostu, soubor `power-plan-guard.cmd`
