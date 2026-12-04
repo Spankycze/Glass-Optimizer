@@ -695,6 +695,42 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 
+### 17.246.0 — dávka 201: vydavatelská infrastruktura a oprava záznamu 17.245.0
+- Dávka 201 (4. 12. 2026): zaznamenána cizí práce ve stavebních skriptech
+  (`3d6fdb9`) – Kache jako `RUSTC_WRAPPER` pro oba crates, trvalý Cargo cíl
+  release hosta mimo mažený publish adresář, `CARGO_TARGET_DIR` se vrací v
+  `finally` na původní hodnotu místo vymazání, `NPM_CONFIG_CACHE` a
+  `UV_CACHE_DIR` na globální uživatelské cache. Žádné ABI, export ani UI.
+- Opraven už vydaný zápis 17.245.0 (`0726dfb`): absence
+  `ADAPTIVE_SELF_HEAL` v `power.log` nic nedokazuje, protože `logging::info`
+  zahazuje INFO horkého modulu `power`, a citované razítko statusu ze 3. 10.
+  patřilo odstavené kopii v `%PROGRAMDATA%`. Živý status jde do
+  `%LOCALAPPDATA%\SpankyhoOptimizer\FanAgent\adaptive-power-runtime.json`.
+- Změřeno a ověřeno po opravě self-healu, bez další změny kódu: 106 řádků
+  `tick panicked` od 06:42:30 do 08:28:06 a nula po restartu hosta; živý status
+  se obnovuje průběžně (48 klíčů, `Mode=Balanced`, `Epp=20`, `Boost=4`);
+  čtyři AC Never na aktivním plánu `0edf4e96-…` potvrzeny jako
+  `0x00000000` (`DISKIDLE`, `VIDEOIDLE`, `STANDBYIDLE`, `HIBERNATEIDLE`);
+  klid hosta 0,36 % jádra a 6,32 MiB proti baseline 0,46 % a 6,42 MiB, tedy
+  nově běžící léčicí smyčka (po 30 s) zátěž nezvedla.
+- Koriguji vlastní měření téhož dne: tvrzení, že „5 z 14 položek self-heal
+  katalogu v plánu není", neplatí. `powercfg /query <scheme> <subgroup>` vytiskne
+  na tomto Windows shodně **6 procesorových nastavení u každého plánu včetně
+  vestavěné Rovnováhy**, pro `36687f9e`, `be337238`, `40fbefc7`, `4d2b0152`,
+  `d8edeb9b` a `06cadf0e` vrátí jen hlavičku plánu a `powercfg /dump` GUIDy
+  neobsahuje vůbec. Výčet přes powercfg tedy nemůže dokázat nepřítomnost.
+- Skutečný důkaz nese deník `ai-power-ownership.json` (4. 12. 08:43 UTC):
+  `Managed=true` pro EPP 20, boost 4, dec-policy 1→0, perf-check 15 a dec-time
+  1→4, a `set_verified_power` vyžaduje zápis s rovností read-back. Živý status
+  hlásí `VerifiedPowerSettingTransitionsThisSession: 30`. Páky tedy fungují.
+- Uzavřeno bez změny: `mutate_setting` na nečitelné hodnotě vrací `Ok(false)`
+  (ownership.rs:176-178), takže tick nekončí chybou, jen páku přeskočí.
+  Zastaralý `Suppressed=True` u `core-min` a `06cadf0e` je pouze štítek deníku:
+  `spanky_ai_power_mutation_due` je OR, takže potlačený boost nemůže blokovat
+  přechod EPP, a při příštím skutečném zápisu se řádek obnoví sám.
+- **Další krok:** po `RELEASE_OK` doplnit do tohoto bloku skutečné výsledky
+  brány, nainstalovat ověřený Compact instalátor a read-back HKLM/EXE/host/DLL.
+
 ### 17.245.0 — dávka 200: self-heal přestal padat a AI se nepřepne do ticha
 - Dávka 200 (4. 12. 2026): `ensure_base_settings` počítala cíl jako
   `fixed.unwrap_or(match name { … _ => unreachable!(…) })`. `unwrap_or`

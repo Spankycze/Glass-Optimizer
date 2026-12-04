@@ -1,5 +1,46 @@
 # Changelog
 
+## 17.246.0
+
+- **Rust buildy mají Kache jako jediný wrapper.** `build-native.ps1` i
+  `build-runtime-host.ps1` dřív nastavovaly `RUSTC_WRAPPER` pouze z
+  `SPANKY_SCCACHE`, takže release cesty šly bez inkrementálního cache. Teď
+  se přednostně najde `kache.exe` na `PATH` a teprve bez něj se padá zpět na
+  sccache.
+- **Cargo cíl release hosta přežívá mezi release.** `build-release.ps1` ho dosud
+  skládal do `…\runtime-host-publish\target`, který brána před buildem smaže,
+  takže se každé vydání recompilovaly odvislosti od nuly. Nově míří na
+  `%LOCALAPPDATA%\SpankyDevCache\SpankyhoOptimizer\RuntimeHostReleaseTarget`,
+  tedy stále mimo publish adresář, ale trvale. Izolace vůči sdílenému dev cíli,
+  kterému může držet načtené binárky zdrojový smoke, zůstává.
+- **`CARGO_TARGET_DIR` se vrací, nemaže.** `build-runtime-host.ps1` po buildu
+  promennou smazal (`Remove-Item Env:\`), čímž zničil i hodnotu, kterou do
+  procesu vložil volající. Stávající hodnota se teď čte před buildem a
+  obnovuje v `finally`, takže ani selhání `cargo build` nenechá do brány
+  proteklou cizí cílovou složku.
+- **Cache nástrojů sdílené s globálními instalacemi.** `dev-perf-env.ps1`
+  ukazuje `NPM_CONFIG_CACHE` a `UV_CACHE_DIR` na uživatelské cache místo
+  adresářů pod `SpankyDevCache`, aby se balíčky nestahovaly dvakrát.
+- **Zápis 17.245.0 má opravené důkazy.** Jeho dvě tvrzení se po změření na
+  živém stroji ukázala neplatná (absence `ADAPTIVE_SELF_HEAL` nic nedokazuje,
+  protože `power` je horký modul, a citované časové razítko patřilo odstavené
+  kopii statusu v `%PROGRAMDATA%`); oprava je v odstavci 17.245.0 výše.
+- **Výčet power nastavení přes `powercfg` se na tomto Windows nedá použít jako
+  důkaz nepřítomnosti.** Dočasně jsem tvrdil, že část náběhových pák není v
+  aktivním plánu a self-heal je proto bez účinku. `powercfg /query <scheme>
+  <subgroup>` tu vytiskne shodně jen 6 procesorových nastavení u *každého* plánu
+  včetně vestavěné Rovnováhy, pro EPP `36687f9e`, boost `be337238`, dec-policy
+  `40fbefc7`, perf-check `4d2b0152`, dec-time `d8edeb9b` a inc-threshold
+  `06cadf0e` vrátí jen hlavičku plánu, a `powercfg /dump` GUIDy neobsahuje.
+  Skutečný stav drží deník `ai-power-ownership.json`: `Managed=true` pro EPP 20,
+  boost 4, dec-policy 1→0, perf-check 15 a dec-time 1→4, kdežto
+  `set_verified_power` (ownership.rs:110) vyžaduje zápis s rovností read-back, a
+  živý status hlásí `VerifiedPowerSettingTransitionsThisSession: 30`. Páky tedy
+  fungují; tvrzení jsem nikam nepředal jako vlastnost produktu a opravuji je i v
+  pracovním postupu.
+- **Žádná změna produktu:** žádné ABI, žádný export, žádný UI zásah. Jde o
+  vydavatelskou infrastrukturu a opravu záznamu.
+
 ## 17.245.0
 
 - **Příčina minutových panik adaptivního ticku: `unwrap_or` vyhodnocuje svůj
