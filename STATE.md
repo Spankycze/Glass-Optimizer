@@ -602,13 +602,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Nejbližší akce (po dávce 196): další dávka nad dalším důvodem k
-  opravě.** Ukotvení `### 17.241.0` sedí na `SpankyVersion`, ale blok
-  `## 17.241.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
-  první, takže se musí napsat před dalším puštěním. Rodina „odinstalace
-  neumí, co instalace nadělala“ je vybraná; zbývá živé end-to-end
-  ověření odinstalace a živý běh `power-plan-guard.cmd` s reálnými
-  hodnotami, obojí mimo povolený rozsah.
+- **Nejbližší akce (po dávce 209): další dávka nad dalším důvodem k
+  opravě.** Ukotvení `### 17.254.0` sedí na `SpankyVersion` a nejnovější blok
+  `## 17.254.0` v CHANGELOGu existuje, takže preflight další brány má co číst.
+  Rodina „odinstalace neumí, co instalace nadělala“ je vybraná; zbývá živé
+  end-to-end ověření odinstalace a živý běh guardu s reálnými hodnotami, obojí
+  mimo povolený rozsah.
+- **CI je od 4. 12. 2026 zelené** – detail v položce `CI na GitHubu` níže.
 - **Dáno: `17.220.0` prošla striktní bránou (`RELEASE_OK total=158,29s`) a je
   nainstalovaná.** Zpětné čtení sedí (EXE i Core `17.220.0.0`, HKLM `17.220.0`,
   DLL `A1880788…8086723C`, host `2EF16424…43A1B37`) a všechny tři body, které
@@ -623,9 +623,6 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   conclusive=True`). Nedokryté zůstává jen živé přepsání rollback záznamu
   optimem, protože zápis MTU do adaptéru je trvale zakázaný; nahrazuje ho
   kulatý test serializace nad `MtuRollbackSnapshot` přes reflexi.
-- **Nejbližší akce: další dávka nad dalším důvodem k opravě.** Ukotvení
-  `### 17.221.0` sedí na `SpankyVersion` a blok `## 17.221.0` v CHANGELOGu už
-  existuje, takže preflight další brány má co číst.
 - Nejbližší cíl po dávce: vyčkávat na konkrétní důkaz; mrtvá základna, read port
   ani klidové CPU nejsou úzké hrdlo (vše uzavřeno měřením). Oprava
   `TaskSchedulerComService.Part02.cs:91` je součástí vydaného `17.211.0`,
@@ -1910,14 +1907,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `17.206.0` po delším chodu stroje `921,9`, `921,9`, `781,2`. Rozsah obou
   sestav se překrývá a rozlišení časovače je 15,6 ms ⇒ regresa ani zlepšení
   prokázány nejsou, měřit znovu jen spolu se změnou zdroje.
-- **CI na GitHubu je strukturně mrtvá (ověřeno 3. 12. 2026, bez zásahu):**
-  `.github/workflows/windows-build.yml` je jen na vývojové větvi, ale Actions
-  hledají workflow na **výchozí** větvi. Výchozí `main` obsahuje pouze
-  `CHANGELOG.md`, `README.md`, `screenshots` a s vývojovou linií nemá společného
-  předka (`git merge-base` vrací prázdný výstup), tedy ani `src`, který workflow
-  kompiluje. `gh workflow run` proto odpovídá „not found on the default branch“ a
-  repozitář má **0 běhů**. Funkční CI by vyžádala přesunout workflow a `src` na
-  `main` nebo změnit výchozí větev — obojí je rozhodnutí zadavatele.
+- **CI na GitHubu opravena a zelená (4. 12. 2026, `e68e7d9`):** původní stav byl
+  strukturně mrtvý — `.github/workflows/windows-build.yml` existoval jen na
+  vývojové větvi, ale spouštěč `on: push` bez filtru větví se vyhodnocuje z
+  odbavené reference, takže jediná `main` bez `src` nic nespustila
+  (`gh run list` byl prázdný, `gh workflow run` odpovídal „not found on the
+  default branch“). Oprava: `branches: [main, 'publish/*']` a nový krok
+  `Detect Windows application sources`, který testem
+  `src/SpankyhoOptimizer/SpankyhoOptimizer.csproj` nastaví výstup `app`; Install
+  .NET SDK, Restore, Compile i balení mají podmínku na `app == 'true'`. Docs-only
+  `main` proto projde jako rychlý no-op bez strhnutí buildu. Výsledek: beh
+  `47401040069` na `publish/17.2.0-production` dokončen `conclusion=success`
+  (checkout → detekce `app=true` → .NET 11 SDK → restore → kompilace), log hlásí
+  8 varování analyzátoru (4 místa × 2 průchody): `CA2016`
+  `DebloatService.cs:213` a `CA2201` `TaskSchedulerComService.Part02.cs:112,156,209`.
 - **Dávka 169 (2. 12. 2026, vydáno v `17.205.0`, diff `39 2` kromě dokumentů):**
   skalární audit 471 exportů proti 482 deklaracím dal jeden latentní defekt —
   `spanky_gpu_telemetry_build` šířil `u8` flag přes `uint`, takže hodnota 256 se
