@@ -16,7 +16,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   výčet čte znovu a hlásí přeživší GUIDy. Zeleno 23/23, 116/116, 43/43; čtyři
   AC `Never` stále `0x00000000`, tedy živý plán se neměnil. K tomu audit
   rozhraní FFI: šest míst, kde selhání nebo zkrácená data mlčela jako zdravý stav,
-  všech šest opraveno a ověřeno 23/23, 116/116, 43/43. Čeká brána.
+  všech šest opraveno a ověřeno 23/23, 116/116, 43/43. Brána
+  `RELEASE_OK total=158,21s`, instalátor `9E752CA2…36A4650C` (47 014 870 B),
+  `INSTALL_EXIT=0`, read-back EXE `17.256.0.0` a HKLM `17.256.0`, DLL beze změny,
+  host 1 996 288 B s novými značkami. Po instalaci čtyři AC `Never` stále
+  `0x00000000`, `perf-inc-time` `0x00000001` a čtyřicet posledních řádků
+  `power.log` bez `[ERR]` i bez planého markeru.
 - Live 4. 12. 2026 21:40: Dávka 211 vydala a nainstalovala `17.255.0`; Source
   `17.256.0`. Brána `RELEASE_OK total=160,30s`, instalátor
   `5D6D9098…81BC7D5`, `INSTALL_EXIT=0`, read-back EXE `17.255.0.0` a HKLM
@@ -763,9 +768,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.256.0 — dávka 212: čtyři odložené vady zavřeny najednou, čeká na bránu
-- **Dávka 212 (připraveno, nevydáno):** strážce měl nově i `perf-dec-time`,
-  ale živý důkaz ho zamítl — deník vlastníka drží `Original=1`, `Applied=4` a
+### 17.257.0 — dávka 212: 17.256.0 vydáno a nainstalováno
+- **Dávka 212 — vydáno a nainstalováno jako `17.256.0`:** strážce měl nově i
+  `perf-dec-time`, ale živý důkaz ho zamítl — deník vlastníka drží
+  `Original=1`, `Applied=4` a
   plán měl `0x00000006`, tedy režimový cíl. Konstanta by buď přepsala základ
   uživatele, nebo by bila s hostem, takže položka je zpět ven a v tabulce zůstává
   jen `perf-inc-time` s naměřeným `0x00000001`. Ověřeno: `cargo test --lib`

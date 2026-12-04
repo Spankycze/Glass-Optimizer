@@ -1,5 +1,22 @@
 # Changelog
 
+## 17.257.0
+- Dávka 212 vydána a nainstalována jako `17.256.0`. Brána
+  `RELEASE_OK total=158,21s`, `VERSION_BUMP_OK 17.256.0 -> 17.257.0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor
+  `9E752CA271B7DF5239DCBF22A0958822F7F027671AE25A20E6C7487236A4650C`
+  (47 014 870 B), `INSTALL_EXIT=0`.
+- Read-back: EXE `17.256.0.0`, HKLM `17.256.0`,
+  `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB` —
+  změna je jen v hostovi), `SpankyhoOptimizer.RuntimeHost.exe` 1 996 288 B
+  (předtím 1 994 752 B) a značky `AI_POWER_RESTORE_ACTIVATE_FAILED` i
+  `perf-inc-time` nalezeny přímo v nainstalovanovi.
+- Živý důkaz po instalaci: čtyři požadované AC hodnoty drží `Never`
+  (`disk`, `display`, `sleep`, `hibernate` na `0x00000000`) a `perf-inc-time`
+  je `0x00000001`, tedy strážce nic neposunul. Posledních čtyřicet řádků
+  `power.log` bez jediné `[ERR]` a bez planého markeru.
+
 ## 17.256.0
 - Dávka 212: čtyři dosud odkládané vady zavřeny najednou.
 - Strážce power plánu získal pátou chráněnou hodnotu, `perf-inc-time`
