@@ -366,9 +366,18 @@ public sealed partial class App : Application
                 return Task.CompletedTask;
             });
 
+            // Managed zrcadlo rustové náběhové rampy: tabulka se udržuje ručně na
+            // obou stranách, proto musí být součástí brány, ne jen ruční sondy.
+            await RunAsync("ADAPTIVE_RAMP_TARGETS_SMOKE", () =>
+            {
+                LogService.Info("release-smoke",
+                    AdaptivePowerRuntimeService.RunAdaptiveRampTargetsSmoke());
+                return Task.CompletedTask;
+            });
+
             // Passive RuntimeHost resource sampler was removed. This bundle
             // still verifies the functional services and their safe readbacks.
-            LogService.Info("release-smoke", "RELEASE_SERVICE_SMOKE_BUNDLE_OK count=29");
+            LogService.Info("release-smoke", "RELEASE_SERVICE_SMOKE_BUNDLE_OK count=30");
             return 0;
         }
         catch (Exception ex)

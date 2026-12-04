@@ -114,7 +114,7 @@ if(-not $?){throw 'App/installer/tray visual brand guard failed'}
 # touching staging, the installed app or any publish destination.
 $qualityProject=Join-Path $root 'tools\Spankyho.QualityTests\Spankyho.QualityTests.csproj'
 $coreTestProject=Join-Path $root 'tools\CoreTests\CoreTests.csproj'
-$readOnlyCoreFilter='FullyQualifiedName~FanStartupIsolationTests|FullyQualifiedName~FanAgentRegistrationCadence1439Tests|FullyQualifiedName~FanAgentTaskPolicyTests|FullyQualifiedName~FanProfileAtomicSave1438Tests|FullyQualifiedName~RegistryBatchScope|FullyQualifiedName~AdaptivePowerRampTargetsTests'
+$readOnlyCoreFilter='FullyQualifiedName~FanStartupIsolationTests|FullyQualifiedName~FanAgentRegistrationCadence1439Tests|FullyQualifiedName~FanAgentTaskPolicyTests|FullyQualifiedName~FanProfileAtomicSave1438Tests|FullyQualifiedName~RegistryBatchScope'
 # A dotnet test filter that matches ZERO tests can exit successfully. Count
 # TRX results explicitly, with per-run unique names to avoid stale evidence.
 $gateReports=Join-Path $root 'artifacts\.cache\release-unit-gates'
@@ -139,7 +139,7 @@ try {
   Write-Host 'RELEASE_SOURCE_ARCHITECTURE_GATE_OK'
   & dotnet test $coreTestProject -c Release --no-restore --filter $readOnlyCoreFilter --nologo -v:q --logger "trx;LogFileName=$coreReport"
   if($LASTEXITCODE -ne 0){throw 'RELEASE_READONLY_CORE_GATE_FAILED'}
-  Assert-ReleaseUnitResults $coreReport 25 'RELEASE_READONLY_CORE_GATE'
+  Assert-ReleaseUnitResults $coreReport 24 'RELEASE_READONLY_CORE_GATE'
   Write-Host 'RELEASE_READONLY_CORE_GATE_OK'
 } finally {
   Remove-Item -LiteralPath $qualityReport,$coreReport -Force -ErrorAction SilentlyContinue

@@ -43,11 +43,13 @@
   přes „chybí ⇒ přeskoč". Současné hodnoty: EPP 12, krok 15 ms, práh 10,
   poklesový práh 8, Boost 4.
 - **Testy:** dva Rust unit testy nad tabulkou a mezními hodnotami
-  (`ramp_targets_*`), jeden nový `CoreTests` test zapojený do read-only brány
-  a minimální počet testů v bráně zvýšen z 24 na 25, aby se nový test skutečně
-  vynutil. `cargo test --lib adaptive_power::profile` 2/2,
-  `dotnet test --filter AdaptivePowerRampTargetsTests` 1/1,
-  `cargo check` i build aplikace bez chyb a varování.
+  (`ramp_targets_*`); `cargo test --lib` 16/16 v RuntimeHostu, 179/179
+  v NativeCore, CoreTests 116/116, QualityTests 43/43. Managed zrcadlo tabulky
+  běží jako další bod stávajícího service smoke bundlu
+  (`ADAPTIVE_RAMP_TARGETS_SMOKE`), který brána vyhodnocuje podle exit kódu –
+  tedy bez nového testovacího souboru, jak vyžaduje pravidlový rámec
+  „CoreTests zůstává devět zdrojů / 116 testů". `cargo check` i build
+  aplikace bez chyb a varování.
 
 ## 17.242.0
 

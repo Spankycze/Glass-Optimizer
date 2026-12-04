@@ -30,7 +30,6 @@
     <Compile Include="PowerPlanInventoryRowSafety207Tests.cs" />
     <Compile Include="DuplicatePowerPlanCleanupPreflight203Tests.cs" />
     <Compile Include="PerformanceApplyPowerPreflight204Tests.cs" />
-    <Compile Include="AdaptivePowerRampTargetsTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SpankyhoOptimizer.Core\SpankyhoOptimizer.Core.csproj" />

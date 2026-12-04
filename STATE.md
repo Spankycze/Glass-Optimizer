@@ -661,7 +661,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Žádné nové diagnostiky v UI, změny živého power plánu, registrů, služeb,
   NIC/DNS/MTU/RSS/TCP, firewallu, driverů, prohlížečů ani RAM cleanupu.
 - Čtyři AC `Never` ponechat beze změny.
-- CoreTests zůstávají 10 zdrojů/117 testů, QualityTests 43; strict bránu neobcházet.
+- CoreTests zůstávají 9 zdrojů/116 testů, QualityTests 43; strict bránu neobcházet.
 
 ## WORK_PROGRESS
 
@@ -682,12 +682,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   a rozsynchrónizoval by A/B/A ladění EPP. Bez nového ABI: mění se jen
   vnitřní logika a hodnoty uvnitř vydaných exportů.
 - Ověřeno: `cargo check` exit 0, `cargo test --lib adaptive_power::profile`
-  2/2, build aplikace 0 varování/0 chyb, `dotnet test --filter
-  AdaptivePowerRampTargetsTests` 1/1, živé čtení `PowerReadACValueIndex`
+  2/2, build aplikace v Release 0 varování/0 chyb, smoke
+  `RunAdaptiveRampTargetsSmoke` vrátil při spuštění `…_SMOKE_OK`, živé čtení
+  `PowerReadACValueIndex`
   vrátilo pro `d8edeb9b-…` i `984cf492-…` hodnotu 1 (exit 0) na aktivním plánu
   `0edf4e96-…`, ač v jeho registru žádný explicitní klíč nemají – zápis tedy
-  neprojde cestou „chybí ⇒ přeskoč". Read-only filtr brány rozšířen o nový test
-  a minimum zvýšeno 24 → 25.
+  neprojde cestou „chybí ⇒ přeskoč".
 - Dávka 198 (stejný zásah, diagnostika): patnáct míst v `fan_agent.rs`,
   `tray.rs`, `hardware_bridge.rs` a `latest_only_lane.rs` zahazovalo payload
   paniky a do deníku psalo jen „… panicked". Protože deduplikace chyb jde za
@@ -695,7 +695,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   opakování té první. `panic_detail` a `panic_report` (původní lokální funkce
   `latest_only_lane.rs`) přesly do `logging.rs` a volání se sjednotila.
 - Ověřeno navíc: `cargo test --lib` 16/16 v RuntimeHostu a 179/179 v NativeCore,
-  QualityTests 43/43, CoreTests 117/117 (Release, 336 ms).
+  QualityTests 43/43, CoreTests 116/116 (Release, 325 ms). Managed zrcadlo
+  rampy je nově bodem stávajícího service smoke bundlu
+  (`ADAPTIVE_RAMP_TARGETS_SMOKE`, count 29 → 30), který brána vyhodnocuje
+  podle exit kódu – nové `CoreTests` tlačítko se nepřidávalo, protože
+  `AGENTS.md` zmrazuje allowlist na devět zdrojů / 116 testů.
 - Dluh: brána, release 17.243.0, elevovaná tichá instalace, read-back,
   record commit.
 
