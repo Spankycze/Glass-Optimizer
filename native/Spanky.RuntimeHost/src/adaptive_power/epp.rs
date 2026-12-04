@@ -29,6 +29,8 @@ const REFERENCE_EPP: i32 = 20;
 const CANDIDATE_EPP: i32 = 12;
 const SAMPLES_PER_WINDOW: usize = 6;
 const MAX_INVALID_SAMPLES: u8 = 10;
+/// Kolik dočasných výkyvů práce snesí rozjetý pokus, než ho zahodíme.
+const MAX_GATE_BLIPS: u8 = 6;
 const MAX_REASON_TEXT: usize = 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
@@ -1464,6 +1466,7 @@ pub(crate) struct AdaptivePowerEppTuner {
     trial_started: i64,
     last_sample: i64,
     invalid_samples: u8,
+    gate_blips: u8,
     phase_window_retries: u8,
     trial_window_retries: u8,
     baseline: Vec<Sample>,
@@ -1510,6 +1513,7 @@ impl AdaptivePowerEppTuner {
             trial_started: 0,
             last_sample: 0,
             invalid_samples: 0,
+            gate_blips: 0,
             phase_window_retries: 0,
             trial_window_retries: 0,
             baseline: Vec::new(),
@@ -1621,6 +1625,14 @@ impl AdaptivePowerEppTuner {
         }
         if functions.opportunity_gate(flags, cpu_percent, temperature_c) != 1 {
             self.preflight_first = None;
+            if self.phase.is_some() && self.gate_blips < MAX_GATE_BLIPS {
+                // Krátké přepnutí režimu nebo výstřel CPU jsou na tomto stroji
+                // běžné; bez tolerance by pokus potřeboval ~110 s naprosto
+                // nerušené práce. Vzorky se sbírají jen při průchodu bránou,
+                // takže i tak všech osmnáct pochází ze srovnatelného okna.
+                self.gate_blips = self.gate_blips.saturating_add(1);
+                return REFERENCE_EPP;
+            }
             self.abort_trial(functions, "workload/mode/temperature changed");
             return REFERENCE_EPP;
         }
@@ -1740,16 +1752,19 @@ impl AdaptivePowerEppTuner {
                 Ok(value) => value,
                 Err(_) => return REFERENCE_EPP,
             };
-            let trial_started = match qpc_now() {
-                Ok(value) if value > 0 => value,
-                _ => return REFERENCE_EPP,
-            };
             self.lease = Some(lease);
             self.phase = Some(Phase::A1);
             self.plan = current_plan.to_owned();
-            self.trial_started = trial_started;
+            // Musíme použít čas načtený výše ve stejném ticku. Politika
+            // pokusu považuje jakýkoli rozdíl mimo `previous <= now <= previous
+            // + 360 s` za timeout, takže vlastní novější čtení hodin zde dalo
+            // `trial_started > now` a první kontrola trial ukončila s nulovým
+            // počtem vzorků. Učení EPP tak nikdy nedoběhlo, i když byl stroj
+            // naprosto stabilní.
+            self.trial_started = monotonic_now;
             self.last_sample = 0;
             self.invalid_samples = 0;
+            self.gate_blips = 0;
             self.phase_window_retries = 0;
             self.trial_window_retries = 0;
             self.baseline.clear();
@@ -2068,6 +2083,7 @@ impl AdaptivePowerEppTuner {
         self.trial_started = 0;
         self.last_sample = 0;
         self.invalid_samples = 0;
+        self.gate_blips = 0;
         self.phase_window_retries = 0;
         self.trial_window_retries = 0;
         self.baseline.clear();
