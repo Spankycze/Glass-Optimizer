@@ -34,6 +34,40 @@ if(-not $changelogVersion.Success -or $changelogVersion.Groups[1].Value -cne $so
   throw "Release preflight: newest CHANGELOG.md version must be $sourceVersion."
 }
 Write-Host "RELEASE_PROGRESS_VERSION_PREFLIGHT_OK version=$sourceVersion"
+# The local update bridge lives in the hardened data root, which the product
+# itself makes administrator-writable only. That is the intended security
+# posture, so the release must discover it before spending minutes compiling an
+# installer it then cannot publish - not after RELEASE_MANIFEST_OK.
+function Get-LocalUpdateBridgeRoots{
+  $programDataRoot=$env:ProgramData
+  if([string]::IsNullOrWhiteSpace($programDataRoot)){
+    $programDataRoot=[Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
+  }
+  if([string]::IsNullOrWhiteSpace($programDataRoot)){throw 'ProgramData/CommonApplicationData path unavailable.'}
+  $localUpdateRoot=Join-Path $programDataRoot 'SpankyhoOptimizer'
+  return @{ Update=$localUpdateRoot; Bridge=(Join-Path $localUpdateRoot 'release-bridge') }
+}
+function Test-LocalUpdateBridgeWritable([string]$bridgeRoot,[string]$updateRoot){
+  # A throwaway file in each directory proves create+overwrite+delete rights on
+  # exactly the paths the publish step needs, without touching a live artifact.
+  foreach($dir in @($bridgeRoot,$updateRoot)){
+    $probe=Join-Path $dir ('.release-bridge-probe-'+[Guid]::NewGuid().ToString('N')+'.tmp')
+    try{
+      New-Item $dir -ItemType Directory -Force | Out-Null
+      Set-Content -LiteralPath $probe 'probe' -Encoding ascii -ErrorAction Stop
+      Remove-Item -LiteralPath $probe -Force -ErrorAction Stop
+    } catch { return $false }
+  }
+  return $true
+}
+$bridgeRoots=$null
+if($PublishLocalUpdateBridge){
+  $bridgeRoots=Get-LocalUpdateBridgeRoots
+  if(-not(Test-LocalUpdateBridgeWritable $bridgeRoots.Bridge $bridgeRoots.Update)){
+    throw ("Release preflight: LOCAL_UPDATE_BRIDGE_NOT_WRITABLE root={0}; the data root is administrator-only by design, so run the release elevated or omit -PublishLocalUpdateBridge." -f $bridgeRoots.Update)
+  }
+  Write-Host "RELEASE_UPDATE_BRIDGE_WRITABLE_OK root=$($bridgeRoots.Bridge)"
+}
 # A sub-second source-only guard prevents future build workflow regressions:
 # no default app shutdown, no double-compilation wrapper and no missing Core ref.
 $devCycleGuard=Join-Path $root 'dev-cycle.ps1'
@@ -1384,16 +1418,22 @@ Assert-ReleaseStillCurrent 'before-update-bridge'
 if($PublishLocalUpdateBridge){
 # Explicitly requested local bridge, never a side-effect of compiling.
 # Keep only the newest verified compact installer and publish a SHA-256-trusted file:// manifest.
-$programDataRoot=$env:ProgramData
-if([string]::IsNullOrWhiteSpace($programDataRoot)){
-  $programDataRoot=[Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
-}
-if([string]::IsNullOrWhiteSpace($programDataRoot)){throw 'ProgramData/CommonApplicationData path unavailable.'}
-$localUpdateRoot=Join-Path $programDataRoot 'SpankyhoOptimizer'
-$localBridgeRoot=Join-Path $localUpdateRoot 'release-bridge'
+$localUpdateRoot=$bridgeRoots.Update
+$localBridgeRoot=$bridgeRoots.Bridge
 New-Item $localBridgeRoot -ItemType Directory -Force | Out-Null
 $bridgeInstaller=Join-Path $localBridgeRoot ([IO.Path]::GetFileName($compactFinal))
-Copy-Item $compactFinal $bridgeInstaller -Force
+# Publish atomically. A direct overwrite leaves the live manifest pointing at a
+# half-written installer if the copy is interrupted, so the bytes land in a
+# sibling temporary name first and are renamed only after their own hash checks.
+$bridgeStage=Join-Path $localBridgeRoot ('.'+[IO.Path]::GetFileName($bridgeInstaller)+'.staging.tmp')
+try{
+  Copy-Item $compactFinal $bridgeStage -Force
+  $stagedHash=(Get-FileHash $bridgeStage -Algorithm SHA256).Hash
+  if($stagedHash -ne $compactHash){throw "Local update bridge payload hash mismatch: staged=$stagedHash expected=$compactHash"}
+  Move-Item -LiteralPath $bridgeStage -Destination $bridgeInstaller -Force
+} finally {
+  Remove-Item -LiteralPath $bridgeStage -Force -ErrorAction SilentlyContinue
+}
 $bridgeInstallerUrl=[Uri]::new($bridgeInstaller).AbsoluteUri
 $bridgeManifest=[ordered]@{
   Version=$releaseVersion
@@ -1404,9 +1444,20 @@ $bridgeManifest=[ordered]@{
   SignatureAlgorithm='LOCAL-SHA256'
 }
 $bridgeManifestPath=Join-Path $localUpdateRoot 'local-update-manifest.json'
-$bridgeManifest | ConvertTo-Json -Depth 3 | Set-Content $bridgeManifestPath -Encoding UTF8
+# Same rule for the two text artifacts: the running application reads both, so
+# neither may ever be observed while it is still being written.
+function Set-FileAtomically([string]$path,[string]$text){
+  $stage="$path.staging.tmp"
+  try{
+    Set-Content -LiteralPath $stage $text -Encoding UTF8
+    Move-Item -LiteralPath $stage -Destination $path -Force
+  } finally {
+    Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+  }
+}
+Set-FileAtomically $bridgeManifestPath ($bridgeManifest | ConvertTo-Json -Depth 3)
 $bridgeSource=[Uri]::new($bridgeManifestPath).AbsoluteUri
-Set-Content (Join-Path $localUpdateRoot 'update-source.txt') $bridgeSource -Encoding UTF8
+Set-FileAtomically (Join-Path $localUpdateRoot 'update-source.txt') $bridgeSource
 Get-ChildItem $localBridgeRoot -File -ErrorAction SilentlyContinue |
   Where-Object { $_.Name -like 'Spankyho_Optimizer_V*_Setup_Compact.exe' -or $_.Name -eq 'Glass_Optimizer_Setup_Compact.exe' } |
   Where-Object { -not [string]::Equals($_.FullName,$bridgeInstaller,[StringComparison]::OrdinalIgnoreCase) } |

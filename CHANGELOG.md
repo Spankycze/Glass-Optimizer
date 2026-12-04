@@ -103,6 +103,23 @@
   `unverifiable`. Očekávání převedeno na nová slova a zároveň zpřísněno:
   brana teď vyžaduje i `issues.Count == 0 && unverifiable.Count == 0`, takže
   rozlišení „nezjištěno" od „potvrzený drift" nesmí zmizet.
+- **Oprava: brána zveřejňovala lokální update bridge do chráněného data
+  rootu:** `build-release.ps1` s přepínačem `-PublishLocalUpdateBridge` zkopíroval
+  instalátor do `%ProgramData%\SpankyhoOptimizer\release-bridge` jako běžný
+  uživatel, jenže data root zpevňuje instalátor na práva pouze pro
+  administrátora. Brána proto spadla na `Access to the path … is denied` až po
+  kompletním buildu a vydání release tím skončilo za `RELEASE_MANIFEST_OK`.
+  Nyní sonda ověří zakládání, přepis a mazání v obou cílových adresářích hned v
+  preflightu a neúspěch oznámí jako `LOCAL_UPDATE_BRIDGE_NOT_WRITABLE`
+  (release pak buď běží elevovaně, nebo se přepínač vynechá). Měří se u
+  reálného stavu stroje: sonda vrátila `False`, dokud data root zůstával
+  zamčený. Součástí je atomická publikace – instalátor i `local-update-manifest.json`
+  a `update-source.txt` se zapisují do dočasné sousední cesty, instalátor se
+  pojmenuje až po vlastní kontrole SHA-256, takže běžící aplikace nikdy nevidí
+  půlku souboru. Zjistilo se i to, že bridge byl posledních ~50 release
+  zastaralý (manifest nabízel `17.184.0`); žádnou škodu to ale nezpůsobilo,
+  protože `AppUpdateService.IsNewerVersion` nabízí jen `remote > installed`,
+  tedy sestupná výzva k aktualizaci nevznikla.
 - **Živě ověřeno na reálném stroji (4. 12. 2026, 04:45 UTC):** přes produkční
   cestu (registrace úkolu → `RunNowAsync` → read-back) skončil host s
   `EXIT=0`, jedním novým záznamem
