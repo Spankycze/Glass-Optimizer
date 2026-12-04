@@ -867,23 +867,21 @@ fn decode_registry_cell(cell: &str) -> io::Result<Option<String>> {
     if cell == "~" {
         return Ok(Some(String::new()));
     }
-    let mut output = String::with_capacity(cell.len());
-    let mut chars = cell.chars();
-    while let Some(character) = chars.next() {
-        if character != '^' {
-            output.push(character);
-            continue;
+    // This export marks an escaped value with exactly one leading caret and
+    // otherwise writes the text as it is, because the producer already folds
+    // tab, CR and LF into spaces. Treating a caret anywhere else as an escape
+    // code rejected every path that legitimately contains one and, worse,
+    // rewrote a literal "^I" inside a real ImagePath into a tab.
+    if let Some(rest) = cell.strip_prefix('^') {
+        if rest.is_empty() {
+            return Err(invalid("Service registry payload má osamělý escape"));
         }
-        output.push(match chars.next() {
-            Some('^') => '^',
-            Some('I') => '\t',
-            Some('J') => '\n',
-            Some('M') => '\r',
-            Some('Z') => '\u{1a}',
-            _ => return Err(invalid("Service registry payload má neplatný escape")),
-        });
+        return Ok(Some(rest.to_string()));
     }
-    Ok(Some(output))
+    if cell.contains(['\t', '\r', '\n']) {
+        return Err(invalid("Service registry payload má nestištěný znak"));
+    }
+    Ok(Some(cell.to_string()))
 }
 
 fn decode_registry_number<T: std::str::FromStr>(cell: &str) -> io::Result<Option<T>> {
@@ -3337,5 +3335,25 @@ mod tests {
         .expect("driver row must parse");
         assert_eq!(row.enum_count, Some(3));
         assert_eq!(row.service_dll, None);
+    }
+
+    // A single leading caret is the whole escape scheme, so a caret elsewhere
+    // in a path is ordinary text and must survive unchanged.
+    #[test]
+    fn service_registry_cells_keep_a_literal_caret_and_sigil() {
+        let row = parse_service_registry(
+            "weird",
+            b"weird\t^-leading.sys\t1\t3\t-\tC:\\Windows\\System32^I\\w.dll\n",
+        )
+        .expect("escaped row must parse");
+        assert_eq!(row.image_path.as_deref(), Some("-leading.sys"));
+        assert_eq!(
+            row.service_dll.as_deref(),
+            Some("C:\\Windows\\System32^I\\w.dll")
+        );
+
+        let row = parse_service_registry("blank", b"blank\t~\t1\t3\t0\t-\n")
+            .expect("empty image path must parse");
+        assert_eq!(row.image_path.as_deref(), Some(""));
     }
 }

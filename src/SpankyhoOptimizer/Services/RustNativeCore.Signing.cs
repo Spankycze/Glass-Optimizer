@@ -909,17 +909,29 @@ public static partial class RustNativeCore
             if (!text.EndsWith('\n') || text.Count(x => x == '\n') != 1) return null;
             string[] cells = text[..^1].Split('\t');
             if (cells.Length != 6 || cells[0] != service) return null;
+            // The row is emitted in the documented order: name, ImagePath,
+            // Type, Start, Enum\Count, Parameters\ServiceDll. Reading the last
+            // two cells as one another makes every DWORD look like a path and
+            // every path like a DWORD, so the field-presence check below
+            // rejected the row and the managed chain re-read the whole key.
             if (!TryReadServiceRegistryCell(cells[1], out string? imagePath) ||
-                !TryReadServiceRegistryCell(cells[4], out string? serviceDll) ||
                 !TryReadServiceRegistryNumber(cells[2], out int? type) ||
                 !TryReadServiceRegistryNumber(cells[3], out int? start) ||
-                !TryReadServiceRegistryNumber(cells[5], out int? enumCount))
+                !TryReadServiceRegistryNumber(cells[4], out int? enumCount) ||
+                !TryReadServiceRegistryCell(cells[5], out string? serviceDll))
                 return null;
-            if (((fields & ServiceRegistryFields.ImagePath) == 0) != (imagePath == null) ||
-                ((fields & ServiceRegistryFields.Type) == 0) != (type == null) ||
-                ((fields & ServiceRegistryFields.Start) == 0) != (start == null) ||
-                ((fields & ServiceRegistryFields.EnumCount) == 0) != (enumCount == null) ||
-                ((fields & ServiceRegistryFields.ServiceDll) == 0) != (serviceDll == null))
+            // A column may only carry data when its bit was requested. The
+            // reverse is not required: an absent value is a real answer, and
+            // on this machine 728 of 776 service keys lack either the Enum or
+            // the Parameters subkey, so demanding that every requested field
+            // answered discarded the row and made the caller re-read the key
+            // it had just paid for. Callers still guard the fields they need,
+            // and a value stored in another form comes back absent, not wrong.
+            if (((fields & ServiceRegistryFields.ImagePath) == 0 && imagePath != null) ||
+                ((fields & ServiceRegistryFields.Type) == 0 && type != null) ||
+                ((fields & ServiceRegistryFields.Start) == 0 && start != null) ||
+                ((fields & ServiceRegistryFields.EnumCount) == 0 && enumCount != null) ||
+                ((fields & ServiceRegistryFields.ServiceDll) == 0 && serviceDll != null))
                 return null;
             return new ServiceRegistryRow(service, imagePath, type, start, enumCount, serviceDll);
         }
