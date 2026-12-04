@@ -798,6 +798,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.263.0 — dávka 217: 17.262.0 vydáno, nepodepsané DWORD buňky
+- **Dávka 218 (k vydání jako 17.263.0):** `ai_system.rs` nově
+  `is_passive_observation` ⇒ `health.blocked` skrývá 81 pasivních řádků
+  sledování, na živém deníku 150 → 69. Žádná nová pravomoc, jen shoda
+  dvou zápisníků téhož pole. Ověřeno: host 27/27, clippy čistý,
+  přímým výpočtem nad `ai-system-runtime-items.json`.
+
 - **Vydáno a nainstalováno jako `17.262.0`:** brána
   `RELEASE_OK total=171,66s`, instalátor `317BBF54…EF17F404` (47 023 062 B),
   EXE i host `17.262.0.0`, HKLM `17.262.0`,

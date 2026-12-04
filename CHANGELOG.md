@@ -1,6 +1,16 @@
 # Changelog
 
 ## 17.263.0
+- Dávka 218: host `update_health_counts` počítal `Blokováno` jako každý neprázdný
+  `BlockedReason`, kdežto appka skrývá read-only inventuru přes
+  `AiOptionalFeatureSummaryPolicy.CountsAsBlocked` (nativní
+  `spanky_ai_counts_as_blocked`). Tentýž údaj tak psaly dva procesy různým
+  pravidlem: živý deník měl 150 „blokovaných“, z toho 81 jen pasivní
+  sledování volitelných funkcí. Host nyní uplatňuje týchž osm podmínek
+  (`is_passive_observation`); na stejném deníku vychází 69 skutečných vet.
+  Změna je jen ve výpisu stavu, žádná nová pravomoc k zásahu do Windows.
+  Host `cargo test --lib` 27/27 (přibyl kontrolní test pasivní řádky) a
+  `cargo clippy --all-targets` bez hlášení.
 - Dávka 217 vydána a nainstalována jako `17.262.0` (nepodepsané DWORD buňky).
   Brána `RELEASE_OK total=171,66s`, `VERSION_BUMP_OK 17.262.0 -> 17.263.0`,
   instalátor `317BBF54D44EA4F987ECC28DC7B100AA7093A6B36A55E127B9F9F0F7EF17F404`

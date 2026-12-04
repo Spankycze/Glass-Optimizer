@@ -166,6 +166,22 @@ const MAX_PHASE_SECONDS: i64 = 30 * 60;
 const MAX_SAMPLE_SILENCE_SECONDS: i64 = 5 * 60;
 const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const DRIVER_MAX_HOLD_SECONDS: i64 = 24 * 60 * 60;
+
+// Both processes publish the same `Blocked` health field from the same journal,
+// so the host must hide read-only optional-feature inventory exactly like the
+// managed `AiOptionalFeatureSummaryPolicy.CountsAsBlocked` rule (backed by
+// `spanky_ai_counts_as_blocked`) does; otherwise the panel reports every
+// inventory row as a veto and contradicts its own list.
+fn is_passive_observation(item: &AiSystemRuntimeItemState) -> bool {
+    item.feature_observation_samples > 0
+        && !item.managed
+        && !item.sleeping
+        && item.rollbacks == 0
+        && item.verification_samples == 0
+        && item.kind == "service"
+        && item.last_action == "none"
+        && item.blocked_reason.starts_with("Sledování [")
+}
 const TASK_MIN_NEXT_RUN_SECONDS: i64 = 30 * 60;
 const TASK_MIN_LAST_RUN_AGE_SECONDS: i64 = 2 * 60 * 60;
 
@@ -588,7 +604,7 @@ impl AiSystemResourceManagerService {
         self.health.blocked = self
             .items
             .iter()
-            .filter(|item| !item.blocked_reason.is_empty())
+            .filter(|item| !item.blocked_reason.is_empty() && !is_passive_observation(item))
             .count() as i32;
         self.health.service_managed = self
             .items
@@ -3318,7 +3334,45 @@ impl AiSystemResourceManagerService {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_service_registry;
+    use super::{is_passive_observation, parse_service_registry, AiSystemRuntimeItemState};
+
+    fn passive_row() -> AiSystemRuntimeItemState {
+        AiSystemRuntimeItemState {
+            kind: "service".to_string(),
+            id: "wsecesvc".to_string(),
+            blocked_reason: "Sledování [Multimédia]: služba neběží; dlouhodobé vzorky".to_string(),
+            last_action: "none".to_string(),
+            feature_observation_samples: 45,
+            ..AiSystemRuntimeItemState::default()
+        }
+    }
+
+    // Read-only inventory must not inflate the same health field the managed
+    // writer already hides; any real ownership or action signal must keep it.
+    #[test]
+    fn passive_feature_inventory_is_not_counted_as_a_block() {
+        assert!(is_passive_observation(&passive_row()));
+
+        for (name, mutate) in [
+            ("no samples", {
+                let m: fn(&mut AiSystemRuntimeItemState) = |r| r.feature_observation_samples = 0;
+                m
+            }),
+            ("managed", |r| r.managed = true),
+            ("sleeping", |r| r.sleeping = true),
+            ("rollback", |r| r.rollbacks = 1),
+            ("trial samples", |r| r.verification_samples = 3),
+            ("task kind", |r| r.kind = "task".to_string()),
+            ("action taken", |r| r.last_action = "stopped".to_string()),
+            ("real veto", |r| {
+                r.blocked_reason = "ImagePath není přímo v System32".to_string()
+            }),
+        ] {
+            let mut row = passive_row();
+            mutate(&mut row);
+            assert!(!is_passive_observation(&row), "{name} must stay blocked");
+        }
+    }
 
     // The producer emits `name, ImagePath, Type, Start, Enum\Count,
     // Parameters\ServiceDll`; a swapped read silently blocks every candidate.
