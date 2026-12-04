@@ -1,6 +1,36 @@
 # Changelog
 
 ## 17.253.0
+- Dávka 209: obnova AI pák přestala mlčet. `restore_core` i
+  `RestoreAllAiSettingsCoreAsync` dovedly řádek, jehož živou hodnotu nelze
+  přečíst (uživatel smazal plán nebo `ACSettingIndex`), k tichému `continue`.
+  Páka zůstala vedená jako držená a bez jediné stopy nebylo zjistit, proč se
+  nevrátila. Obě strany teď zapisují do stávajícího kanálu `power` se
+  shodnými markery `AI_POWER_RESTORE_ROW_UNREADABLE` a
+  `AI_POWER_RESTORE_ROW_UNPARSEABLE`; řízení toku se nemění, řádek zůstává
+  držený a neovlivňuje součet chyb.
+- Rust dostal marker pro nepřiřaditelný identifikátor plánu v dávce 208,
+  managed strana ho neměla vůbec. Teď obě rozlišují „nejde oslovit“ od
+  „nejde přečíst“.
+- Audit sdílených formátů, tedy stejné třídy chyby, jakou způsobila dávka 208:
+  mechanické porovnání množin klíčů pro všech deset souborů, které zapisuje i
+  čte obě strany, dopadlo shodně. `adaptive-power-runtime.json` 48/48,
+  `fan-agent-health.json` 25/25, `fan-profile.json` 30/30,
+  `hardware-telemetry-bridge.json` 13/13, `ai-verified-epp.json` 6/6,
+  `ai-system-runtime.json` 12/12, `ai-system-runtime-items.json` 50/50,
+  `ai-system-runtime-health.json` 24/24, `ai-system-actions.json` 5/5,
+  `ai-system-smoothness.json` 13/13. Shodují se i kořeny cest:
+  `program_data_root()` je tentýž adresář jako `LogService.Root` i
+  `StateDirectory` a `ai-smart-model.json` má na obou stranách stejnou
+  přednost aktuálního uživatelského záznamu před starým ProgramData.
+- Protokol srdce fan agentu drží: zápis i čtení `fan-agent-heartbeat.txt` je
+  `PID|UTC-O` s 28 znaky včetně sedmi desetinných, jen tisknutelná ASCII,
+  jeden oddělovač, strop 96 B, omezení stáří na čase souboru i na čase
+  hlášeném a ověření identity procesu. Host proto nemůže mylně považovat
+  živého agenta za mrtvého.
+- Čtyři hodnoty `Never` zůstávají i po přesunu stráže plánu do Rustu:
+  `power_plan_guard.rs` střeží disk, displej, uspání i hibernaci jako
+  `Source::Fixed(0)`.
 - Dávka 208 vydána a nainstalována jako `17.252.0`. Brána
   `RELEASE_OK total=191,43s` (celý průchod `248,91 s`),
   `RELEASE_READONLY_CORE_GATE verified=24/24`,
@@ -5538,7 +5568,7 @@
   bere `\\` jako `/` a prázdný port za dvojtečkou znamená výchozí port
   schématu; `int.TryParse` selže-li, řádek přežívá na výchozím portu
   protokolu; `StringComparer.OrdinalIgnoreCase` skládá znak za znak, kdežto
-  Rust `to_lowercase()` může řetězec prodloužit, proto klíč składa 1:1.
+  Rust `to_lowercase()` může řetězec prodloužit, proto klíč skládá 1:1.
 - Crate `13.18.0`, ABI `0x000D3A00`, `Spanky.NativeCore.dll`
   `F33D900620A3C478D6E96BF3A4CAB97D5A2F61CD1D3A5B292BF3D177BFC70F0B` / 749 056 B.
   Žádná změna ve vzhledu ani v UI.

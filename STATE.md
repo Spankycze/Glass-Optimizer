@@ -4,6 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 19:40: Dávka 209 připravena ke bráně. Source `17.253.0`,
+  ověřené vydání `17.252.0`, instalováno `17.252.0.0`. Změna: obě strany
+  obnovy AI pák hlásí nepřečtený a nepřiřaditelný řádek do kanálu `power`
+  místo tichého vynechání. Audit deseti souborů zapisovaných oběma stranami
+  prokázal shodu klíčů i cest, heartbeat protokol sedí, čtyři `Never` zůstávají.
+  `cargo check` bez varování, `CoreTests` 116/116, `Spanky.NativeCore.dll`
+  beze změny.
+
 - Live 4. 12. 2026 19:15: Dávka 208 vydala a nainstalovala `17.252.0`; Source
   `17.253.0`. Brána `RELEASE_OK total=191,43s` (celý průchod `248,91 s`,
   `VERSION_BUMP_OK 17.252.0 -> 17.253.0`), 24/24 readonly core, 43/43
@@ -716,7 +724,29 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.253.0 — dávka 208: 17.252.0 vydáno a nainstalováno
+### 17.253.0 — dávka 209: obnova pák už nezmlčí nepřečtený řádek
+- **Tiché vynechání při obnově.** `restore_core` vrací `Ok(false)` a managed
+  `RestoreAllAiSettingsCoreAsync` jde na `continue`, když živou hodnotu páky
+  nelze přečíst (smazaný plán nebo `ACSettingIndex`). Řádek zůstane
+  `managed` bez jediné stopy. Přidané markery `AI_POWER_RESTORE_ROW_UNREADABLE`
+  a na managed straně i `AI_POWER_RESTORE_ROW_UNPARSEABLE` jdou do
+  stávajícího kanálu `power`; tok řízení ani součet chyb se nemění.
+- **Audit sdílených formátů uzavřen měřením, ne odhadem.** Deset souborů,
+  které zapisuje i čte obě strany, má shodné množiny klíčů
+  (`adaptive-power-runtime.json` 48/48, `fan-agent-health.json` 25/25,
+  `fan-profile.json` 30/30, `hardware-telemetry-bridge.json` 13/13,
+  `ai-verified-epp.json` 6/6, `ai-system-runtime.json` 12/12,
+  `ai-system-runtime-items.json` 50/50, `ai-system-runtime-health.json` 24/24,
+  `ai-system-actions.json` 5/5, `ai-system-smoothness.json` 13/13) a shodné
+  kořeny cest. `fan-agent-heartbeat.txt` má protokol shodný
+  (`PID|UTC-O`, 28 znaků, ASCII, jeden oddělovač, strop 96 B, oba časy,
+  identita procesu). Čtyři `Never` střeží `power_plan_guard.rs` i po přesunu
+  do Rustu jako `Source::Fixed(0)`.
+- **Měření:** `cargo check` hotový za 3,66 s bez varování, `build-fast.ps1`
+  `BUILD_CHECKPOINT_OK built=17.253.0` za 48,68 s, `CoreTests` **116/116**,
+  `Spanky.NativeCore.dll` beze změny (`1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB`),
+  protože deník ovládá `Spanky.RuntimeHost`.
+#### Dávka 208 — vydáno a nainstalováno jako `17.252.0`
 - **Dvojí klíč stejné páky deník znehybnil.** `MutateAiSettingAsync` skládala
   klíč z syrového řetězce `ActivePowerScheme`, rustový `ownership_key` ho
   vždy zmenšuje. Rozdílné písmena znamenala dva řádky na jednu páku a

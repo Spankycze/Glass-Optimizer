@@ -231,7 +231,19 @@ public sealed partial class AdaptivePowerRuntimeService
             {
                 token.ThrowIfCancellationRequested();
                 var row = pair.Value;
-                if (!TryReadAcSetting(row.Guid, row.Setting, out int current)) continue;
+                if (!TryReadAcSetting(row.Guid, row.Setting, out int current))
+                {
+                    // Není čtena za běhu: jen rozliší, proč selhalo, aby řádek
+                    // nezůstal držený bez stopy. Chování se mění jen o zápis do
+                    // stávajícího kanálu, continue zůstává stejné.
+                    bool addressable = Guid.TryParse(row.Guid, out _) &&
+                        Guid.TryParse(row.Setting, out _);
+                    LogService.Error("power", (addressable
+                        ? "AI_POWER_RESTORE_ROW_UNREADABLE key="
+                        : "AI_POWER_RESTORE_ROW_UNPARSEABLE key=") + pair.Key +
+                        " ponecháno v režimu AI", null);
+                    continue;
+                }
                 if (current == row.Original)
                     rows[pair.Key] = row with { Managed = false };
                 else if (current != row.Applied)

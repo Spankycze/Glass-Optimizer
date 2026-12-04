@@ -323,6 +323,14 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
                 return Ok(false);
             };
             let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
+                // Hodnota nebo plán fyzicky neexistují (uživatel je smazal), takže
+                // se nemá do čeho vracet. Páka zůstává vedená jako držená a bez
+                // záznamu by byla nevysvětlitelná – proto marker, ne změna sémantiky.
+                logging::error(
+                    "power",
+                    format!("AI_POWER_RESTORE_ROW_UNREADABLE key={key} ponecháno v režimu AI"),
+                    None,
+                );
                 return Ok(false);
             };
             match decide_restore(current, &row) {
