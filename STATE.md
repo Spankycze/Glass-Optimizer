@@ -776,7 +776,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.260.0 — dávka 214: 17.259.0 vydáno, učení EPP přežívá tick a snáší výkyvy
+### 17.261.0 — dávka 215: 17.260.0 vydáno, okno po změně práce se opakuje
+- **Dávka 215 — vydáno a nainstalováno jako `17.260.0`:** brána
+  `RELEASE_OK total=174,82s`, instalátor `A475D694…45BE6F22`, EXE i HKLM
+  `17.260.0`, host `17.260.0.0`, `Spanky.NativeCore.dll` nové
+  `15285EF7…AB84144` / 1 302 016 B (podpis exportu neměněný, mění se jen
+  politika opakování).
+- **Dávka 215 — další skutečná překážka učení:** deník 22:33:39Z hlásí
+  `noisy or incomplete window: Workload changed within window`, tedy pokus
+  už přežil tick i výkyvy brány, ale zahodila ho jednorázová změna práce
+  uvnitř jednoho okna. `spanky_ai_epp_window_can_retry` pro kód 13 vracel
+  neopakovatelné. Svozeno na 2 opakování fáze a 3 pokusu, strop 360 s i
+  rozpočet zůstávají; termostat, neplatný vzorek a změna plánu se dál
+  neopakují. Změna je jen v NativeCore, podpis exportu neměněný ⇒ bez nové
+  ABI brány, ale DLL dostává nový hash.
 - **Dávka 214 — vydáno a nainstalováno jako `17.259.0`:** brána
   `RELEASE_OK total=177,31s`, instalátor `243B0EE8…D40DBF85` (47 023 062 B),
   EXE i HKLM `17.259.0`, host `878C2AA9…990EC1B7` / 1 995 776 B (výstavba

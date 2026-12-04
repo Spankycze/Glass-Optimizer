@@ -1,6 +1,31 @@
 # Changelog
 
+## 17.261.0
+- Dávka 215 vydána a nainstalována jako `17.260.0` (opakování okna po změně
+  práce). Brána `RELEASE_OK total=174,82s`,
+  `VERSION_BUMP_OK 17.260.0 -> 17.261.0`, instalátor
+  `A475D694D785082E095FD433F3D7408881A7CF341455EF415F92F58545BE6F22`.
+  Read-back: EXE `17.260.0.0`, HKLM `17.260.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.260.0.0`.
+  `Spanky.NativeCore.dll` se změnil podle očekávání: 1 302 016 B,
+  `15285EF7D0F972B9E47C59507EF39C733575E4B36D30EAC73C3F23B57AB84144`
+  (předtím 1 303 040 B / `1770781E…FBA861FB`).
+  Testy: 116/116 CoreTests, 43/43 QualityTests, `cargo test` NativeCore
+  179/179 před bránou.
+
 ## 17.260.0
+- Dávka 215: změna práce uvnitř jednoho měřicího okna už pokus nezahodí.
+  `spanky_ai_epp_window_can_retry` považoval za opakovatelné jen důvody
+  „Measurements too noisy", „Insufficient observation window" a
+  „Duplicate/out-of-order/gapped measurements". Kód 13
+  „Workload changed within window" dovnitř neprošel, takže i jednorázové
+  přepnutí aplikace uprostřed okna ukončilo celou A/B/A (`Trial interrupted:
+  noisy or incomplete window: Workload changed within window`) a po
+  prodlevě 300 s to opakovalo znovu. Živý důkaz: 22:33:39Z. Oprava vyhodí jen
+  dané okno a zopakuje jeho sběr ve stejné fázi se stejnou hodnotou
+  EPP; rozpočet zůstává 2 opakování na fázi a 3 na pokus, tvrdý strop pokusu
+  360 s se nemění, takže lease není držen déle. Termostatický problém,
+  neplatný vzorek ani změna plánu zůstávají neopakovatelné.
 - Dávka 214 vydána a nainstalována jako `17.259.0` (doplnění tolerance výkyvů
   práce k opravě pořadí hodin). Brána `RELEASE_OK total=177,31s`,
   `VERSION_BUMP_OK 17.259.0 -> 17.260.0`, instalátor
