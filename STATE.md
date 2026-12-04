@@ -4,6 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 18:20: Dávka 206 vydala a nainstalovala `17.250.0`; Source
+  `17.251.0`. Brána `RELEASE_OK total=161,81s` (celý průchod 208,32 s),
+  instalátor `BF805EAC9B19FAA8FBCEAF3547053AD152EB6C4728125BF2C0D3C3D541296676`,
+  po instalaci EXE `17.250.0.0` a HKLM `17.250.0`; `NATIVE` bez vestavěné
+  verze, 1 303 040 B, SHA256 `1770781E…A861FB` (beze změny oproti 17.249.0).
+  Na nainstalovaném buildu proběhl `--update-retention-smoke`:
+  `UPDATE_GITHUB_CACHE_SMOKE_OK newer=1 current=1 rejected=5 network=0` a
+  `UPDATE_RETENTION_SMOKE_OK version=17.250.0`, v deníku žádné ERR.
 - Live 4. 12. 2026 10:03: Dávka 202 vydala a nainstalovala `17.246.0`; Source
   `17.247.0`. Brána `RELEASE_OK total=120,03s` (celý průchod 167,16 s),
   `RELEASE_FULL_SMOKE_OK`, 43/43 quality, 116/116 CoreTests (24 v bráně + 92
@@ -690,7 +698,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.250.0 — dávka 206: aktualizace musí fungovat i bez GitHubu
+### 17.251.0 — dávka 206: aktualizace musí fungovat i bez GitHubu
 - **Zjištěno čtením deníku, ne výkladem:** osm chyb `403 (Forbidden)` v
   `update.log` nepocházelo z `api.github.com`, ale z `forums.guru3d.com`
   (`GpuDriverService.CheckExostenzaAsync`, `HttpRequestException` z
@@ -716,8 +724,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `X-RateLimit-Remaining` (naměřeno 37 → 36 a 35 → 34), tedy nešetří nic.
   Podepsaný manifest jako zdroj mimo API nelze vydávat: soukromý klíč
   v repozitáři není a `tools/Publish-GitHubRelease.ps1` cizí asset maže.
-- **Další krok:** brána, release `17.250.0`, instalace a publikování; pak
-  se pouští nálezy auditu AI vrstvy, závažnost nejvýše: chybný index
+- **Vydáno a ověřeno na nainstalovaném buildu:** brána `RELEASE_OK total=161,81s`,
+  `--update-retention-smoke` v `17.250.0` zapsal
+  `UPDATE_GITHUB_CACHE_SMOKE_OK newer=1 current=1 rejected=5 network=0` a
+  `UPDATE_RETENTION_SMOKE_OK version=17.250.0` bez jediné ERR; reálný cache
+  soubor po smoke obsahuje vrácený `17.249.0` s publikovaným digestem, ne
+  syntetickou hodnotu.
+- **Další krok:** nálezy auditu AI vrstvy, závažnost nejvýše: chybný index
   v `ai_performance.rs:124`, předčasný konec restore v `ownership.rs:284`
   a čtení deníku bez limitu velikosti v `ownership.rs:72`.
 
