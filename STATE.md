@@ -4,6 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 (dávka 194, ještě nevydáno): lov chyb v instalátoru,
+  rodina „odinstalace neumí, co instalace nadělala“. 5 závad ve
+  3 souborech: detekce i stažená dependences mířila na
+  `Microsoft.WindowsDesktop.App` 10 přesto, že balíček je
+  framework-dependent na `Microsoft.NETCore.App` 11; odinstalační skript
+  mazel jen starý název zástupce, ignoroval čtyři hodnoty autopouštění
+  které aplikace zapisuje, nechal navždy vypnutá cizí autopouštění v
+  úložišti `SpankyhoDisabled` (registry oba pohledy i složky Startup) a
+  odvozoval strážce cesty od tvrdého řetězce místo `DefaultDirectory`.
+  Debug build 0/0, regresní sada instalátoru 65 → 68 testů / 0 chyb,
+  vygenerovaný skript má 0 chyb parseru pod pwsh 7 i powershell 5.1,
+  sonda návratu autopouštění `PROBE_OK` na vlastním dočasném klíči.
+  Zbývá: commit, brána, vydání, instalace, CoreTests po bráně.
 - Live 4. 12. 2026 00:25: Dávka 193 vydána jako `17.237.0` a tichě
   nainstalována; Source `17.238.0`. Lov chyb, rodina „předpokládaný tvar
   cizích dat“: 5 závad ve 4 souborech. `Single()` nad kořeny rozbaleného
@@ -466,6 +479,11 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
+- **Nejbližší akce (dávka 194): odevzdat fixy a dokumenty scopovanými
+  commity, pak pustit `build-release.ps1` pod pwsh 7. Ukotvení
+  `### 17.238.0` sedí na `SpankyVersion` a blok `## 17.238.0` v CHANGELOGu
+  existuje, takže preflight brány má co číst. Následuje zápis po bráně,
+  record commit, ověřená tichá instalace a CoreTests.**
 - **Dáno: `17.220.0` prošla striktní bránou (`RELEASE_OK total=158,29s`) a je
   nainstalovaná.** Zpětné čtení sedí (EXE i Core `17.220.0.0`, HKLM `17.220.0`,
   DLL `A1880788…8086723C`, host `2EF16424…43A1B37`) a všechny tři body, které
@@ -585,7 +603,50 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.238.0 — dávka 17.237.0 vydána jako 17.237.0 a nainstalována
+### 17.238.0 — dávka 194 připravena, brána ještě neběhela
+- Dávka 194 (lov chyb, rodina „odinstalace neumí, co instalace nadělala“):
+  5 závad ve 3 souborech, všechny v instalátoru a jeho skriptu.
+  (1) `InstallerPrerequisites.HasDesktopRuntime10` hledal
+  `Microsoft.WindowsDesktop.App` 10 a `DotNetUrl` táhl
+  `windowsdesktop-runtime-10.0.12-win-x64.exe` (60 032 984 B), zatímco
+  `src/SpankyhoOptimizer/SpankyhoOptimizer.csproj` má
+  `SelfContained=false` + `WindowsAppSDKSelfContained=true` — balíček
+  tedy resolvuje jen `Microsoft.NETCore.App` a to ve major 11.
+  Falešně pozitivní výsledek (Desktop 10, žádný base 11) umožnil
+  „úspěšnou“ instalaci aplikace, která naskočit nemůže; falešně negativní
+  (base 11 bez Desktop 10) stahoval zbytečný balík.
+  Nyní `HasRequiredDotNetRuntime(out version, dotnetRoot)` nad
+  `RequiredRuntimeFramework`/`RequiredRuntimeMajor`, pin
+  `DotNetRuntimeVersion = 11.0.0` a měřený `DotNetSha512`
+  (32 924 288 B). Detekce, odstavení i text UI odvozen z jedné
+  konstanty `RequiredRuntimeLabel`.
+  (2) `FinishInstall` vytvořil `Glass Optimizer.lnk`, odinstalační skript
+  mazal jen `Spankyho Optimizer.lnk` ⇒ po odinstalaci zůstali dva mrtví
+  zástupci. Jména jsou konstanty `InstalledShortcutNames`/
+  `LegacyShortcutNames` a skript se z nich skládá.
+  (3) Skript nevěděl nic o autopouštění, které aplikace zapisuje:
+  `GlassOptimizerBackgroundUpdate`, `Glass Optimizer AI Agent`,
+  `Spankyho Fan Agent`, `Spankyho Fan Watchdog` v
+  `HKCU\...\Run` ⇒ Windows je zkoušel spouštět po každém přihlášení.
+  (4) Vratné úložiště vypnutých cizích položek `SpankyhoDisabled`
+  (registry oba pohledy, `Run` i `RunOnce`, složky Startup i
+  CommonStartup) zůstalo po odinstalaci ležet ⇒ uživatel měl trvale
+  vypnuté aplikace, které nikdy nevypínal. Nové bloky úložiště vybírají:
+  syrová data přes `DoNotExpandEnvironmentNames`, druh hodnoty se
+  zachovává (`GetValueKind` jen nad povolenou množinou), položka uživatele
+  se nepřepíše, položka mířící do odinstalovaného adresáře se zahodí,
+  prázdné úložiště se smaže a COM objekt se uvolní.
+  (5) Strážce cesty porovnával tvrdě `'Spankyho Optimizer'` místo
+  `Path.GetFileName(DefaultDirectory)`.
+  Ověření: Debug build 0/0 (`InstallerUiTests`, `SpankyInstaller`),
+  regresní sada 65 → 68 testů / 0 chyb / `passed=True` / EXIT=0,
+  vygenerovaný skript má 0 chyb parseru pod pwsh 7 i powershell 5.1,
+  behaviorální sonda návratu autopouštění proběhla na vlastním dočasném
+  klíči a dočasných složkách (`AUTORUN_BLOCK_EXIT 0`,
+  `AUTORUN_RESTORE_BEHAVIOUR_OK`, `PROBE_KEY_CLEANED`, `PROBE_OK`).
+  Nedokryté: kompletní end-to-end odinstalace živé instalace (mutace
+  systému) — procesová, úlohová a `rmdir` část drží jen parser a
+  jednotkové assertiony.
 - Dávka 193 (lov chyb, „předpokládaný tvar cizích dat“): 5 závad ve
   4 souborech. `ChrisTitusIntegrationService.StageImmutableRepoAsync` bral
   kořen rozbaleného archivu přes `EnumerateDirectories(...).Single()` —

@@ -1,5 +1,58 @@
 # Changelog
 
+## 17.238.0
+
+- **Instalátor kontroluje a stahuje přesně tu složku, kterou balíček
+  skutečně načítá:** `InstallerPrerequisites.HasDesktopRuntime10` hledal
+  `Microsoft.WindowsDesktop.App` ve verzi 10 a `DotNetUrl` ukazoval na
+  `windowsdesktop-runtime-10.0.12-win-x64.exe`. Hlavní aplikace je
+  framework-dependent WinUI 3: její `runtimeconfig.json` vyžaduje
+  `Microsoft.NETCore.App` 11 a Windows App SDK nese balíček vlastní
+  (self-contained), takže se `WindowsDesktop.App` nikdy nerezolvuje.
+  Důsledek ve dvou směrech: stroj, který měl Desktop Runtime 10, ale
+  neměl `Microsoft.NETCore.App` 11, kontrolou prošel, nainstaloval se
+  balíček, který aplikace nikdy nerezolvuje, a po dokončení aplikace
+  nenaskočila. Obráceně: stroj s .NET 11 bez Desktop 10 vypadal jako
+  „požadavek nesplněn“ a stáhl zbytečných 60 032 984 B. Nyní
+  `HasRequiredDotNetRuntime` zjišťuje `RequiredRuntimeFramework`
+  o `RequiredRuntimeMajor` (11), `DotNetUrl` je odvozen od
+  `DotNetRuntimeVersion` a `DotNetSha512` je overitelný SHA-512 staženého
+  binárního balíčku (32 924 288 B).
+- **Odinstalace smaže i zástupce, který instalátor skutečně vytvořil:**
+  `FinishInstall` zapisuje `Glass Optimizer.lnk`, vygenerovaný
+  `Uninstall-SpankyhoOptimizer.ps1` ale mazal jen `Spankyho Optimizer.lnk`
+  ze starších verzí — oba názvy se rozšly v davce, která produkt
+  přejmenovala. Po odinstalaci zůstali dva mrtví zástupci, kteří spouštěli
+  smazaný adresář. Jména jsou teď jedna konstanta
+  (`InstalledShortcutNames` + `LegacyShortcutNames`) a skript se skládá z
+  jejích hodnot.
+- **Hodnoty autopouštění aplikace už nepřežijí odinstalaci:** aplikace za
+  chodu zapisuje do `HKCU\...\Run` hodnoty
+  `GlassOptimizerBackgroundUpdate`, `Glass Optimizer AI Agent`,
+  `Spankyho Fan Agent` a `Spankyho Fan Watchdog` (důkaz: hodnoty jsou
+  živé v registrech nainstalované aplikace a odinstalační skript o nich
+  nic nevěděl). Windows by je zkoušel spustit při každém přihlášení, i
+  když cílový spouštěč už neexistuje. Skript je teď maže z `Run` i
+  `RunOnce` a v obou registry pohledech.
+- **Vypnutá cizí autopouštění se vrací zpět:** manažer startování cizí
+  položky nevymazává, ale přesune je do vratného úložiště
+  `SpankyhoDisabled` (registry i složky Startup). To po odinstalaci zůstalo
+  ležet a uživatel měl trvale vypnuté aplikace, které nikdy nevypínal.
+  Skript úložiště vybírá: položku, kterou uživatel mezitím vytvořil pod
+  stejným názvem, nepřepisuje, položku mířící do odinstalovaného adresáře
+  zahodí a prázdné úložiště smaže. Chování je ověřeno spuštěným skriptem na
+  vlastním dočasném klíči a dočasných složkách.
+- **Strážce cesty odinstalace vychází z instalační cesty:** skript tvrdě
+  porovnával `'Spankyho Optimizer'`; jakmile by se výchozí cíl změnil,
+  odinstalace by spadla na „Bezpečnostní kontrola cesty odinstalace
+  selhala.“ a/nebo by mazala jiný adresář. Nyní se název odvozuje od
+  `Path.GetFileName(DefaultDirectory)`.
+- **Regresní sada instalátoru 65 → 68:** nové testy drží kontrakt
+  požadované složky (včetně toho, že starší ani novší major se nesmí
+  přijmout), vazbu mezi pinem stažení a detekcí, úplnost odinstalačního
+  skriptu nad všemi vytvořenými názvy a chování návratu úložných položek.
+  Vygenerovaný skript navíc prochází parserem PowerShellu 5.1 i 7.
+
 ## 17.237.0
 
 - **Archiv z GitHubu neztratí kořen ani důvod:**
