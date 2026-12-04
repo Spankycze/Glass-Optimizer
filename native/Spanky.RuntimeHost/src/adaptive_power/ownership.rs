@@ -69,6 +69,19 @@ fn ownership_key(scheme: &PowerGuid, setting: &str) -> String {
 
 fn load_ownership() -> io::Result<OwnershipJournal> {
     let path = ownership_path();
+    // Limit se kontroluje před čtením: bez toho si celý obsah bez ohledu na
+    // velikost natáhne do paměti a teprve pak se zamítne.
+    let declared_len = match fs::metadata(&path) {
+        Ok(meta) => meta.len(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(OwnershipJournal::new()),
+        Err(error) => return Err(error),
+    };
+    if declared_len > MAX_OWNERSHIP_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "AI power ownership snapshot překračuje limit",
+        ));
+    }
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(OwnershipJournal::new()),
@@ -251,6 +264,25 @@ fn mutate_setting(
     Ok(true)
 }
 
+/// Rozhodnutí pro jednu páku po přečtení živé hodnoty. `restore_core` musí
+/// umět selhání jedné páky izolovat, proto je rozhodnutí čisté a bez I/O.
+#[derive(PartialEq, Eq, Debug)]
+enum RestoreDecision {
+    Release,
+    Suppress,
+    WriteOriginal,
+}
+
+fn decide_restore(current: i32, row: &OwnershipRecord) -> RestoreDecision {
+    if current == row.original {
+        RestoreDecision::Release
+    } else if current != row.applied {
+        RestoreDecision::Suppress
+    } else {
+        RestoreDecision::WriteOriginal
+    }
+}
+
 fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Result<()> {
     let mut rows = load_ownership()?;
     let keys = rows
@@ -258,40 +290,79 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
         .filter(|(_, row)| row.managed)
         .map(|(key, _)| key.clone())
         .collect::<Vec<_>>();
+    let total = keys.len();
     let mut changed_schemes = BTreeSet::new();
+    let mut failed = 0_usize;
+    let mut first_error: Option<io::Error> = None;
     for key in keys {
         cancellation
             .run(|| ())
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
         let mut row = rows.get(&key).expect("key collected from rows").clone();
-        let Ok(scheme) = PowerGuid::parse(&row.guid) else {
-            continue;
+        let step: io::Result<bool> = (|| {
+            let Ok(scheme) = PowerGuid::parse(&row.guid) else {
+                return Ok(false);
+            };
+            let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
+                return Ok(false);
+            };
+            match decide_restore(current, &row) {
+                RestoreDecision::Release => row.managed = false,
+                RestoreDecision::Suppress => {
+                    row.managed = false;
+                    row.suppressed = true;
+                    logging::error(
+                        "power",
+                        format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
+                        None,
+                    );
+                }
+                RestoreDecision::WriteOriginal => {
+                    set_verified_power(native, &scheme, &row.setting, row.original)?;
+                    row.managed = false;
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })();
+        let changed = match step {
+            Ok(changed) => changed,
+            Err(error) => {
+                // Jedna nedostupná páka (smazaný plán, odmítnutý zápis) nesmí
+                // nechat zbytek navždy po aplikovaném AI režimu.
+                failed += 1;
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+                logging::error(
+                    "power",
+                    format!("AI_POWER_RESTORE_ROW_FAILED key={key} ponecháno v režimu AI"),
+                    None,
+                );
+                continue;
+            }
         };
-        let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
-            continue;
-        };
-        if current == row.original {
-            row.managed = false;
-        } else if current != row.applied {
-            row.managed = false;
-            row.suppressed = true;
-            logging::error(
-                "power",
-                format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
-                None,
-            );
-        } else {
-            set_verified_power(native, &scheme, &row.setting, row.original)?;
-            row.managed = false;
+        if changed {
             changed_schemes.insert(row.guid.clone());
         }
         rows.insert(key, row);
-        save_ownership(&rows)?;
+        if let Err(error) = save_ownership(&rows) {
+            failed += 1;
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
     }
     if let Some(active) = active_spanky_scheme(native)? {
         if changed_schemes.contains(&active.to_string()) {
             activate_scheme(native, &active)?;
         }
+    }
+    if let Some(error) = first_error {
+        return Err(io::Error::new(
+            error.kind(),
+            format!("Obnova AI pák je neúplná ({failed}/{total}): {error}"),
+        ));
     }
     Ok(())
 }
@@ -527,5 +598,23 @@ mod tests {
         let recorded = row(20, 20, true, false);
         assert!(!back_on_plan_base(20, &recorded));
         assert!(is_manual_override(35, &recorded, false));
+    }
+
+    #[test]
+    fn restore_decision_covers_every_live_journal_shape() {
+        // Živé tvary z `ai-power-ownership.json`: návrat na základ, cizí
+        // hodnota a stav po AI zápisu, který se musí skutečně zapsat zpět.
+        assert_eq!(
+            decide_restore(100, &row(100, 25, true, false)),
+            RestoreDecision::Release
+        );
+        assert_eq!(
+            decide_restore(50, &row(100, 25, true, false)),
+            RestoreDecision::Suppress
+        );
+        assert_eq!(
+            decide_restore(25, &row(100, 25, true, false)),
+            RestoreDecision::WriteOriginal
+        );
     }
 }

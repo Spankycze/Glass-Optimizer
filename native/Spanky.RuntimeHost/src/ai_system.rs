@@ -646,12 +646,12 @@ impl AiSystemResourceManagerService {
 
     fn query_service_config(&self, name: &str) -> io::Result<(u32, u32)> {
         let abi = self.abi()?;
-        let name = wide(name);
+        let packed = wide(name);
         let mut service_type = 0_u32;
         let mut start = 0_u32;
         let mut error = 0_i32;
         let ok = unsafe {
-            (abi.query_service_config)(name.as_ptr(), &mut service_type, &mut start, &mut error)
+            (abi.query_service_config)(packed.as_ptr(), &mut service_type, &mut start, &mut error)
         };
         if ok == 0 || error != 0 {
             return Err(io::Error::other(format!(
@@ -663,9 +663,9 @@ impl AiSystemResourceManagerService {
 
     fn service_dependents(&self, name: &str) -> io::Result<Vec<u32>> {
         let abi = self.abi()?;
-        let name = wide(name);
+        let packed = wide(name);
         let payload = read_utf8_snapshot(
-            |buffer, capacity| unsafe { (abi.service_dependents)(name.as_ptr(), buffer, capacity) },
+            |buffer, capacity| unsafe { (abi.service_dependents)(packed.as_ptr(), buffer, capacity) },
             4 * 1024 * 1024,
         )?;
         parse_service_dependents(&payload)
@@ -700,8 +700,8 @@ impl AiSystemResourceManagerService {
 
     fn set_task_enabled(&self, path: &str, enabled: bool) -> io::Result<()> {
         let abi = self.abi()?;
-        let path = wide(path);
-        let code = unsafe { (abi.set_task_enabled)(path.as_ptr(), i32::from(enabled)) };
+        let packed = wide(path);
+        let code = unsafe { (abi.set_task_enabled)(packed.as_ptr(), i32::from(enabled)) };
         if code != 0 {
             return Err(io::Error::other(format!(
                 "Task Scheduler odmítl změnu Enabled={enabled} pro {path:?}: {code:#010x}"

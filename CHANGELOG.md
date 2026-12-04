@@ -1,5 +1,35 @@
 # Changelog
 
+## 17.251.0
+- Dávka 207: obnova AI pák neskončí v polovině. `restore_all` procházel
+  řízené páky v jednom cyklu a jakákoli nedostupná páka (zámek plánu,
+  odmítnutí accessu) ukončila celou obnovu `?` propagací. Zbytek pák
+  přitom zůstal zapsaný v režimu AI a deník je nikdy nedal ven, takže
+  uživatel ztratil kontrolu nad vlastním plánem. Každý řádek teď běží
+  izolovaně: chyba jednoho se sčítá, loguje jako
+  `AI_POWER_RESTORE_ROW_FAILED` a cyklus pokračuje. Návrat se chová jako
+  celek — pokud alespoň jeden řádek selhal, vrací se chyba
+  „Obnova AI pák je neúplná (chybějící/celkem)”. Deník přesto obsahuje
+  všechny doposud zapsané obnovy.
+- Rozhodnutí o obnově je čistá funkce, ne řada `if`. Nové
+  `decide_restore` rozeznává tři stavy: návrat na základ plánu uvolňuje
+  vlastnictví, cizí hodnota mezi tím vlastní vlastnictví potlačí a teprve
+  hodnota přesně rovná zápisu AI zapíše původní hodnotu zpět. Test
+  `restore_decision_covers_every_live_journal_shape` kontroluje všechny
+  tři tvary, které deník na reálném stroji skutečně obsahuje.
+- Snímek vlastnictví má strop ještě před načtením. `load_ownership`
+  kontroloval velikost až po `fs::read`, takže poškozený nebo úmyslně
+  nafouknutý soubor se nejdřív celý natáhl do paměti a teprve pak zamítl.
+  Nyní se velikost ověřuje z `fs::metadata` a načítání se vůbec
+  nezačne; kontrola po přečtení zůstává jako pojistka proti útoku
+  mezerou mezi zjištěním velikosti a čtením.
+- Chybové texty znovu říkají, co se nepovedlo. Dvě místa v `ai_system.rs`
+  tiskla `{:?}` nad UTF-16 vektorem místo jména služby či cesty úlohy,
+  takže řádek v deníku obsahoval tolik čísel, jak bylo dlouhé jméno,
+  a nic užitečného. Popisovač se teď pojí se čitelným řetězcem a stejné
+  pojmenování `packed` používají i sousední funkce; `blocked_reason` má
+  znovu výpovědní hodnotu.
+
 ## 17.250.0
 - Dávka 206: kontrola aktualizací neselže, když GitHub neodpoví.
   `CheckOfficialGithubAsync` ukládá naposledy ověřený release (verzi, URL

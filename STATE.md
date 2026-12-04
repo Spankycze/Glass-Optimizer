@@ -4,8 +4,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 18:20: Dávka 206 vydala a nainstalovala `17.250.0`; Source
-  `17.251.0`. Brána `RELEASE_OK total=161,81s` (celý průchod 208,32 s),
+- Live 4. 12. 2026 18:40: Dávka 207 (obnova AI pák, strop deníku, čitelné
+  chyby) je připravená ve zdrojích `17.251.0` a čeká na bránu;
+  `cargo fast-test` 22/22, clippy 0 varování. Dávka 206 vydala a
+  nainstalovala `17.250.0`. Brána `RELEASE_OK total=161,81s` (celý průchod 208,32 s),
   instalátor `BF805EAC9B19FAA8FBCEAF3547053AD152EB6C4728125BF2C0D3C3D541296676`,
   po instalaci EXE `17.250.0.0` a HKLM `17.250.0`; `NATIVE` bez vestavěné
   verze, 1 303 040 B, SHA256 `1770781E…A861FB` (beze změny oproti 17.249.0).
@@ -698,7 +700,52 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.251.0 — dávka 206: aktualizace musí fungovat i bez GitHubu
+### 17.251.0 — dávka 207: obnova AI pák musí dojít do konce
+- **Předchozí „Další krok” je opravený a změřený.** `restore_all`
+  v `ownership.rs` ukončila celou obnovu při první nedostupné páce, takže
+  zbytek zůstal navždy zapsaný v režimu AI. Teď běží každý řádek izolovaně,
+  chyba se sčítá a značí `AI_POWER_RESTORE_ROW_FAILED`, celek vrátí
+  „Obnova AI pák je neúplná (chybějící/celkem)”. Žádný volající text chyby
+  nerozlišuje (grep přes `adaptive_power/*.rs`).
+- **Rozhodnutí čisté a otestované:** `decide_restore` vrací
+  `Release` / `Suppress` / `WriteOriginal` podle trojice
+  `current`–`original`–`applied`. Test
+  `restore_decision_covers_every_live_journal_shape` probírá všechny tvary,
+  které deník na stroji má: `row(original=100, applied=25)` s hodnotami
+  100 / 50 / 25.
+- **`load_ownership` měl strop až po načtení,** tedy zbytečnou spotřebu
+  před zamítnutím. Velikost se ověřuje z `fs::metadata` před `fs::read`,
+  pojistka po přečtení zůstává (mezera mezi metadata a čtením).
+- **Dva chybové texty v `ai_system.rs` tiskly `Vec<u16>` místo jména**
+  (`query_service_config`, `set_task_enabled`), třetí popisovač sjednocen.
+  Latentní: na žádném ze čtyř rotovaných `ai-system*.log` se věta s polem
+  neobjevila, tedy žádný uživatel ji zatím nečetl.
+- **Měření kódu:** `cargo fast-test` **22/22**, `cargo clippy --lib
+  --all-targets` **0 varování**, `cargo fmt --check` stejně diffů jako
+  `HEAD` (2 předexistující řádky v `ownership.rs`, `ai_system.rs` bez diffu).
+- **Ověření dávky 200 na živém stroji:** `power.log` měl dnes
+  **106 ticků s panikou** (`06:00–08:28`, `entered unreachable code:
+  catalog name has a profile value` — `unreachable!()` v tabulce pák,
+  kde první sloupec je GUID, ne jméno). Od instalace, která ji opravila,
+  už **žádná ERR** v `power.log` ani `runtime-host.log`; adaptivní vrstva
+  běží. Deník `PANIC_SITE` hlásí `ownership.rs:388`/staršího buildu.
+- **Zamítnuto s důvodem, ne odhadem:** 121 z 175 exportů NativeCore nemá
+  `catch_unwind`, z toho 20 má konstrukci schopnou panic (indexování
+  cizím indexem) — ale ve 2 krash reportech a 3 týdnech logů není jediné
+  `0xC0000409`; tick vrstvu chrání host. `fan_curve.rs` NaN → 500 je
+  záměrná parita s managed vrstvou, `ai_performance.rs:124` index 3 je
+  `WorkloadCpuPercent` (facáda `RustNativeCore.cs:1310`), ne chyba.
+- **Žádná produkční ERR po 08:28:** zbylá hlášení dnes jsou injektovaná
+  fixtura (`fixture: history offline`, `synthetic`, `ui-state.corrupt-*`)
+  a 255 záznamů `AI_RUNTIME_HARDENED` pochází ze smoke, ne z provozu —
+  `AiScriptFreshness` je 10 minut, tudíž se runtime skript rebuilduje
+  při každém smoke běhu.
+- **Další krok:** zbytek briefu „AI funkce” bez měřitelného dopadu je
+  uzavřen; zbývá Debloater (až nakonec, jen čtením) a případné zkrácení
+  `AI_TICK_TIMEOUT` 60 s, pokud se ukáže tick, který se limitu reálně
+  blíží.
+
+### 17.250.0 — dávka 206: aktualizace musí fungovat i bez GitHubu
 - **Zjištěno čtením deníku, ne výkladem:** osm chyb `403 (Forbidden)` v
   `update.log` nepocházelo z `api.github.com`, ale z `forums.guru3d.com`
   (`GpuDriverService.CheckExostenzaAsync`, `HttpRequestException` z
