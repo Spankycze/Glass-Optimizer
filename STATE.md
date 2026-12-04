@@ -777,6 +777,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.261.0 — dávka 215: 17.260.0 vydáno, okno po změně práce se opakuje
+- **Dávka 216 — `4eb51fa` + `705320f`, ve vydání 17.261.0:** oba konzumenti
+  řádku služby byli rozporuplní s producentem. Řízená čtečka zaměňovala
+  `Enum\Count` a `Parameters\ServiceDll` a navíc požadovala, aby každá
+  vyžádaná položka existovala; změřeno na 776 klíčích (48 s oběma, 333 bez
+  obou) ⇒ žádný klíč nedostal verdikt a katalog zaplatil nativní i řízené
+  čtení. Host rozebíral `^` kdekoli jako escape kód, producer značí jen
+  jedno `^` na začátku ⇒ cesty s `^` zahozeny, doslovné `^I` v `ImagePath`
+  přepsáno na tabulátor. Oprava jen na konzumentech, ABI a DLL beze změny.
+  Zároveň `705320f`: uzavřená brána EPP pokus jen pozastaví (dřív 6 „blipů“
+  ≈ 18 s a pak zahozen); pokus i nadále svírá `TrialLimit` 360 s a rozestup
+  vzorků posoudí nativní pravidlo srovnatelnosti okna. Měřeno: host 26/26,
+  CoreTests 116/116, QualityTests 43/43, sonda proti reálné DLL vrací
+  `Type=32 Start=2 Dll=dps.dll` resp. `Enum=1` bez řízeného dotčení.
 - **Dávka 215 — vydáno a nainstalováno jako `17.260.0`:** brána
   `RELEASE_OK total=174,82s`, instalátor `A475D694…45BE6F22`, EXE i HKLM
   `17.260.0`, host `17.260.0.0`, `Spanky.NativeCore.dll` nové

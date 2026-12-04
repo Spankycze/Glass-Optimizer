@@ -12,6 +12,20 @@
   (předtím 1 303 040 B / `1770781E…FBA861FB`).
   Testy: 116/116 CoreTests, 43/43 QualityTests, `cargo test` NativeCore
   179/179 před bránou.
+- **Dávka 216 — obsah tohoto vydání:** AI katalog dosud ani na jedné straně
+  nepoužil nativní řádek služby. Řízená čtečka četla `Enum\Count` z sloupce
+  `Parameters\ServiceDll` a naopak, a navíc odmítla jakkoli vyžádanou položku,
+  kterou registr oprávněně neobsahuje. Z 776 služeb jich obě volitelné
+  položky má jen 48, 333 žádnou, tedy všech 776 vrátilo „žádný verdikt“ a
+  volající si přečetl totéž řízeně podruhé. Rust host navíc považoval `^`
+  kdekoli uvnitř hodnoty za escape kód, ačkoli producent značí escapovanou
+  hodnotu právě jedním `^` na začátku: cesta s `^` kandidáta zahodila a
+  doslovné `^I` uvnitř `ImagePath` přepsala na tabulátor. Obojí opraveno jen
+  na straně konzumenta, podpis exportu i DLL se nemění. Dále pokus EPP
+  nereaguje na krátké zavření brány jako na chybu práce — brána jen
+  pozastaví, celek omezuje `TrialLimit` 360 s a rozestup posoudí nativní
+  pravidlo srovnatelnosti okna. Cíleně: host 26/26 (`cargo test`),
+  116/116 CoreTests, 43/43 QualityTests.
 
 ## 17.260.0
 - Dávka 215: změna práce uvnitř jednoho měřicího okna už pokus nezahodí.
