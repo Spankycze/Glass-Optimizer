@@ -1,5 +1,26 @@
 # Changelog
 
+## 17.258.0
+- Dávka 213 vydána a nainstalována jako `17.257.0`. Brána
+  `RELEASE_OK total=172,25s`, `VERSION_BUMP_OK 17.257.0 -> 17.258.0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor
+  `756EE5962DEB783065E2A75D42FCC2716CDFE0FC81C2054E81AC351E0AE0C6F2`
+  (47 014 870 B), `INSTALL_EXIT=0`.
+- Read-back: EXE `17.257.0.0`, HKLM `17.257.0`,
+  `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB`),
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 996 288 B
+  (`715976B673AFB7347022BE7180974B440BA3FE74611E6F55C6C7C1708C9233B2`).
+  Velikost hosta je shodná s předchozí dávkou náhodou; doklad je hash, který
+  sedí přesně na čerstvě postavenou binárku z `artifacts` a její čas výstavby
+  (21:32) je až po opravě zdrojů (21:28).
+- Testy: v bráně 24/24, cíleně 116/116 CoreTests, 43/43 QualityTests,
+  `cargo test --lib` 24/24, `cargo clippy --all-targets` bez varování.
+- Živý důkaz po instalaci: čtyři požadované AC hodnoty drží `Never`
+  (`disk`, `display`, `sleep`, `hibernate` na `0x00000000`). `perf-inc-time`
+  je skryté nastavení, tedy `powercfg /query` je nevypíše a `0x00000001`
+  potvrzuje až `powercfg /qh` — hodnota sedí na to, co stráž zapisuje.
+
 ## 17.257.0
 - Dávka 213: cílený audit času, ticků a periodických bran v pěti souborech.
   Pět kandidátů, tři opraveny, dva zamítnuty s důvodem v kódu.

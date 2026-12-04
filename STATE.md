@@ -4,6 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 21:37: Dávka 213 vydána a nainstalována jako `17.257.0`
+  (zdroj `17.258.0`). Cílený audit času a ticků našel pět kandidátů: tři
+  opraveny (trvalá nula QPC frekvence, věčně stojící `utc_now()` při hodinách
+  před rokem 1970, dvě logovací brány bez větve pro skok hodin dozadu), dva
+  zamítnuty s důvodem v kódu (stabilizátor zátěže se spraví sám, `None` token
+  při zápisu deníku vlastnictví je zdokumentovaná invarianta). Brána
+  `RELEASE_OK total=172,25s`, 24/24 + 116/116 + 43/43, `cargo test --lib`
+  24/24, `cargo clippy` bez varování, čtyři AC `Never` stále `0x00000000`.
 - Live 4. 12. 2026 23:05: Dávka 212 zavřela čtyři body, které jsem 211 nechal
   ležet, a jeden z nich živý důkaz zamítl. Strážce power plánu si vzal
   `perf-inc-time` (základ 1, naměřeno `0x00000001`), ale `perf-dec-time` v
@@ -768,7 +776,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.257.0 — dávka 213: audit času a ticků, tři opraveny, dva zamítnuty
+### 17.258.0 — dávka 213: 17.257.0 vydáno a nainstalováno
+- **Dávka 213 — vydáno a nainstalováno jako `17.257.0`:** brána
+  `RELEASE_OK total=172,25s`, instalátor
+  `756EE596…0AE0C6F2` (47 014 870 B), `INSTALL_EXIT=0`, EXE i HKLM
+  `17.257.0`, host `715976B6…8C9233B2` / 1 996 288 B (shoda velikosti s
+  předchozí dávkou je náhoda, hash sedí na čerstvý build),
+  `Spanky.NativeCore.dll` beze změny. 24/24 v bráně, 116/116 cíleně,
+  43/43 kvalita, `cargo test --lib` 24/24.
 - **Dávka 213 — vrozené ticho místo chyby:** `qpc_frequency()` se brala jednou
   v `new()` a `unwrap_or(0)` z dočasného selhání udělal trvalý stav, protože
   `spanky_ai_power_refresh_due` s frekvencí 0 vrací legální „ne“ — 30s
