@@ -854,7 +854,12 @@ fn parse_service_registry(expected_name: &str, payload: &[u8]) -> io::Result<Ser
         name: cells[0].to_string(),
         image_path: decode_registry_cell(cells[1])?,
         service_type: decode_registry_number(cells[2])?,
-        start: decode_registry_number(cells[3])?,
+        // Registry DWORDs are unsigned, so a value above 2^31 is legal content
+        // rather than a malformed row. Reading `Start` straight into an i32
+        // refused it and lost the whole row, so the number is parsed as the
+        // producer wrote it and then reinterpreted the way Win32 hands a
+        // DWORD to a caller expecting a signed LONG.
+        start: decode_registry_number::<u32>(cells[3])?.map(|value| value as i32),
         enum_count: decode_registry_number(cells[4])?,
         service_dll: decode_registry_cell(cells[5])?,
     })
@@ -3355,5 +3360,9 @@ mod tests {
         let row = parse_service_registry("blank", b"blank\t~\t1\t3\t0\t-\n")
             .expect("empty image path must parse");
         assert_eq!(row.image_path.as_deref(), Some(""));
+
+        let row = parse_service_registry("high", b"high\tC:\\x.sys\t16\t4294967295\t-\t-\n")
+            .expect("unsigned Start must parse");
+        assert_eq!(row.start, Some(-1));
     }
 }

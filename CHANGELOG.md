@@ -1,6 +1,25 @@
 # Changelog
 
 ## 17.262.0
+- Dávka 217: číselné buňky řádku služby a výsledku NTFS komprimace se přestaly
+  číst jako podepsané. Registr i `last_error` produkují nepodepsaný DWORD, a
+  proto každá hodnota od `0x80000000` výš dosud zahodila celý řádek. U NTFS
+  sweepu to byl nejhorší možný okamžik — selhání `FSCTL_SET_COMPRESSION` vrací
+  HRESULT tvaru `0x8007xxxx`, řízená vrstva vydala `false` a volající spustil
+  `compact.exe` znovu nad entries, které NativeCore už stihl zkomprimovat.
+  Obě strany (C# `TryReadServiceRegistryNumber`, `ParseNtfsCompressionRow` i
+  Rust host `parse_service_registry`) nyní čtou `u32` a podepsanou hodnotu
+  vracejí dvou doplňkovým převodem, tedy stejně jako Win32 LONG volajícímu.
+  Podpisy exportů se neměnily, `Spanky.NativeCore.dll` zůstává bez zásahu.
+- Změřen dluh ověření dávky 216: 23 služeb hlásících
+  `Service registry payload má neplatné číslo` má v nainstalované DLL řádky
+  `Type=16|32`, `Start=2|3|4`, `Enum\Count=-` — všech šest buněk dnešní
+  dekodér přijme. Sken 776 klíčů `SYSTEM\CurrentControlSet\Services` našel
+  0 hodnot `Start` mimo 0 až 4, takže verdikt nemůže dnes vzniknout.
+  Časové razítko bloku (`CooldownUntilUtc` 10:27 UTC) je ~12 h před opravou a
+  host vyhodnotí jednoho kandidáta za tick jen v klidovém okně
+  (`safe_window`: CPU pod prahem, reálná nečinnost), proto soubor stále
+  obsahuje zastrálý důvod. Úbytek `Blocked` je nutné potvrdit v klidu stroje.
 - Dávka 216 vydána a nainstalována jako `17.261.0` (řádek služby konečně
   odpovídá na obou stranách, zavřená brána EPP pokus jen pozastaví).
   Brána `RELEASE_OK total=191,88s`, `VERSION_BUMP_OK 17.261.0 -> 17.262.0`,

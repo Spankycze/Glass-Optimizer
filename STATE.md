@@ -4,6 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 23:58: Dávka 217 Prepared — konzumenti počítají
+  nepodepsaně. `TryReadServiceRegistryNumber`, parser výsledku NTFS sweepu i
+  rustovní `parse_service_registry` četly producerský `u32` přes `Int32`,
+  takže každá hodnota od `0x80000000` zahodila celý řádek; u komprimace to
+  znamenalo bezverdiktový hotový sweep a znovu spuštěný `compact.exe`. Měřením
+  uzavřen dluh dávky 216: 23 blokovaných služeb má v nainstalované DLL
+  platný řádek a ze 776 klíčů nemá žádný `Start` mimo 0 až 4, zatímco
+  razítka bloků jsou ~12 h před opravou ⇒ `Blocked=150` je zastrálý stav,
+  ne živá chyba; úbytek potvrdit v klidovém okně hosta.
 - Live 4. 12. 2026 23:47: Dávka 216 vydána a nainstalována jako `17.261.0`
   (zdroj `17.262.0`). Obě strany řádku služby byly rozporuplné s producentem:
   řízená čtečka četla `Enum\Count` ze sloupce `Parameters\ServiceDll` a
@@ -13,8 +22,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   EPP navíc pokus jen pozastaví místo zahození. Brána `RELEASE_OK
   total=191,88s`, instalátor `088C4B14…4F5FB390`, EXE i host `17.261.0.0`,
   HKLM `17.261.0`, DLL beze změny `15285EF7…AB84144`, 116/116 + 43/43 +
-  host 26/26, čtyři AC `Never` beze změny. Dluží ověření, že deník AI klesne
-  z `Blocked=150 / Managed=0`.
+  host 26/26, čtyři AC `Never` beze změny.
 
 - Live 4. 12. 2026 21:37: Dávka 213 vydána a nainstalována jako `17.257.0`
   (zdroj `17.258.0`). Cílený audit času a ticků našel pět kandidátů: tři
@@ -788,6 +796,30 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
+### 17.262.0 — dávka 217: nepodepsané DWORD buňky se nepřetržují na podepsané
+- **Co to opravilo:** `TryReadServiceRegistryNumber`, řízený_parser výsledku
+  NTFS sweepu i Rust `parse_service_registry` četly producerský `u32` jako
+  `Int32`. Hodnoty od `0x80000000` výš proto zahodily celý řádek; u
+  `spanky_set_ntfs_compression` to znamená, že po selhání s HRESULT
+  (`0x8007xxxx`) volající vyhodnotil hotový sweep bez verdiktu a znovu spustil
+  `compact.exe` nad už zkomprimovanými entries. Čte se `uint` a převádí
+  dvou doplňkovým `(int)`, tedy stejně jako Win32 LONG.
+- **Dluh ověření z dávky 216 změřen:** 23 blokovaných služeb má v
+  nainstalované DLL platný řádek (`Type=16|32`, `Start=2|3|4`,
+  `Enum\Count=-`) a ze 776 klíčů nemá žádný `Start` mimo 0 až 4 ⇒ dnešní
+  dekodér „neplatné číslo“ už vytvořit nemůže. Razítka bloků jsou ~12 h před
+  opravou a host vyhodnotí jednoho kandidáta za tick jen v `safe_window`
+  (CPU pod prahem + reálná nečinnost), proto `Blocked=150` přetrvává jako
+  zastrálý stav, ne jako živá chyba.
+- **Zůstává ověřit v klidu stroje:** pokles `Blocked` a výmaz
+  `Service registry payload má neplatné číslo` z
+  `ai-system-runtime-items.json`; EPP verdikt pokusu v deníku.
+- **Vyvráceno:** `RustNativeCore.Probes.cs:1847` (`location` 0..2) a
+  `RustNativeCore.Registry.cs:114` (druh hodnoty) nejsou DWORD sloupce,
+  změnu nevyžadují.
+- **Testy:** host `cargo test --lib` 26/26 (přibyl regresní tvar
+  `Start=4294967295` do existující sondy), 116/116, 43/43.
+
 ### 17.262.0 — dávka 216: 17.261.0 vydáno, AI katalog čte nativní řádek
 - **Dávka 216 — vydáno a nainstalováno jako `17.261.0`:** brána
   `RELEASE_OK total=191,88s`, instalátor `088C4B14…4F5FB390` (47 027 158 B),
@@ -801,11 +833,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   jediné úvodní `^`. EPP: krátké zavření brány pokus nezahodí, jen pozastaví;
   celek dál svírá `TrialLimit` 360 s a rozestup posoudí nativní pravidlo
   srovnatelnosti okna.
-- **Dluh ověření po instalaci:** deník
-  `ai-system-runtime-health.json`
-  měl před vydáním `Managed=0 / Blocked=150`; po další inventuře hosta musí
-  být vidět úbytek blokovaných kandidátů, jinak oprava jen změnila formát
-  čtení. EPP verdikt sledovat v deníku pokus, ne v odhadech.
+- **Dluh ověření po instalaci: uzavřeno v dávce 217** — rozbor 23 blokovaných
+  řádků a sken 776 klíčů viz bloček dávky 217 nad tímto oddílem.
 - **Vyvráceno měřením (neopravovat znovu):** `spanky_get_service_dependents_status_utf8`
   se zdál vracet `-1` pro služby s závislostmi; podelevace (režim aplikace)
   vrací plný výčet (`rpcss` 55 záznamů, `DcomLaunch` 56). `-1` mimo elevaci

@@ -1052,13 +1052,18 @@ public static partial class RustNativeCore
         return true;
     }
 
+    // Registry DWORDs are unsigned, so the whole 0..4294967295 range is legal
+    // content. Parsing as Int32 rejected anything above 2^31 and threw the
+    // entire row away, which is exactly the silent fallback this export exists
+    // to avoid; the value is reinterpreted with the same two's complement the
+    // Win32 API hands to callers reading it as a signed LONG.
     private static bool TryReadServiceRegistryNumber(string cell, out int? value)
     {
         if (cell == "-") { value = null; return true; }
-        if (!int.TryParse(cell, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+        if (!uint.TryParse(cell, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out uint parsed))
         { value = null; return false; }
-        value = parsed;
+        value = unchecked((int)parsed);
         return true;
     }
 
@@ -1174,10 +1179,17 @@ public static partial class RustNativeCore
                 !TryParseUsageCell(cells[2], out long already) ||
                 !TryParseUsageCell(cells[3], out long skipped) ||
                 !TryParseUsageCell(cells[4], out long failed) ||
-                !int.TryParse(cells[5], System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out int lastError))
+                // The producer carries a Win32/HRESULT code in a u32, and the
+                // failure path of a real sweep is exactly when that code is
+                // non-zero. Parsing it as Int32 refused every value from
+                // 0x80000000 up, so the completed sweep was thrown away and the
+                // caller fell back to compact.exe after NativeCore had already
+                // compressed the entries.
+                !uint.TryParse(cells[5], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out uint lastErrorValue))
                 return false;
 
+            int lastError = unchecked((int)lastErrorValue);
             sweep = new NtfsCompressionSweep(entries, applied, already, skipped, failed, lastError);
             return true;
         }
