@@ -692,6 +692,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 
 ### 17.248.0 — dávka 204: 17.247.0 vydáno a nainstalováno
+- **Veřejný release synchronizován (4. 12., 17:14):** tag `v17.247.0` na
+  record commitu `f0df0d7`, `git push` sem. `tools/Publish-GitHubRelease.ps1`
+ požaduje tag: bez něj skončí `RELEASE_LOOKUP_FAILED_OR_TAG_MISSING`, protože
+  release vytváří až po ověření existence tagu. Výsledek
+  `RELEASE_ASSETS_OK kept=1 pruned=1`, na GitHubu zůstal jediný release
+  `17.247.0` (assets instalátor `641F4EFE…A6835A`, CHANGELOG, README) a jediný
+  tag; `releases/latest` už vrací 17.247.0, tedy instalovaná verze nehlásí
+  aktualizaci.
 - **Živě ověřeno na instalované 17.247.0 (4. 12., 10:21–11:18):** v
   `power.log` je dnes 106 řádků „Adaptive runtime power tick panicked",
   poslední v 08:28:06 z běhu před opravou; od startu hosta po instalaci **0**.
