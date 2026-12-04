@@ -342,12 +342,12 @@ internal static class Entry
           await Test("pinned runtime download matches the prerequisite and stays verifiable",w=>{
             Require(Environment.Version.Major==InstallerPrerequisites.RequiredRuntimeMajor,
                 "installer assembly runs on a different runtime major than it requires");
-            Require(Version.TryParse(Program.DotNetRuntimeVersion,out var pinned)&&
+            Require(Version.TryParse(Program.DotNetRuntimeRelease,out var pinned)&&
                 pinned.Major==InstallerPrerequisites.RequiredRuntimeMajor,
                 "pinned .NET download is not the required major");
             Require(Program.DotNetUrl.StartsWith("https://builds.dotnet.microsoft.com/dotnet/Runtime/"+
-                Program.DotNetRuntimeVersion+"/",StringComparison.Ordinal)&&
-                Program.DotNetUrl.EndsWith("dotnet-runtime-"+Program.DotNetRuntimeVersion+"-win-x64.exe",StringComparison.Ordinal),
+                Program.DotNetRuntimeRelease+"/",StringComparison.Ordinal)&&
+                Program.DotNetUrl.EndsWith("dotnet-runtime-"+Program.DotNetRuntimeRelease+"-win-x64.exe",StringComparison.Ordinal),
                 "download url does not carry the pinned version");
             Require(Program.DotNetSha512.Length==128&&Program.DotNetSha512.All(Uri.IsHexDigit),
                 "downloaded runtime has no SHA512 checksum to verify");

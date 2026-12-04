@@ -16,8 +16,12 @@
   „požadavek nesplněn“ a stáhl zbytečných 60 032 984 B. Nyní
   `HasRequiredDotNetRuntime` zjišťuje `RequiredRuntimeFramework`
   o `RequiredRuntimeMajor` (11), `DotNetUrl` je odvozen od
-  `DotNetRuntimeVersion` a `DotNetSha512` je overitelný SHA-512 staženého
-  binárního balíčku (32 924 288 B).
+  `DotNetRuntimeRelease` a `DotNetSha512` je overitelný SHA-512 staženého
+  binárního balíčku (32 924 288 B). Jméno konstanty záměrně neobsahuje
+  „Version“: brána zakazuje v `InstallerMain.cs` jakýkoli řetězec
+  `Version = <tři čísla>`, aby se verze instalátoru nemohla rozcházet s
+  `Directory.Build.props`, a pin cizího balíčku je jiný fakt. Poprvé to
+  bránu zastavilo právě tady.
 - **Odinstalace smaže i zástupce, který instalátor skutečně vytvořil:**
   `FinishInstall` zapisuje `Glass Optimizer.lnk`, vygenerovaný
   `Uninstall-SpankyhoOptimizer.ps1` ale mazal jen `Spankyho Optimizer.lnk`

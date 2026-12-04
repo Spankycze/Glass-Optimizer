@@ -30,13 +30,16 @@ internal static partial class Program
 	// application never resolves and still leave the required one missing.
 	// Pinned official Microsoft x64 release of that major; the SHA-512 was measured
 	// from the downloaded binary (32 924 288 bytes, builds.dotnet.microsoft.com).
-	internal const string DotNetRuntimeVersion = "11.0.0";
+	// Named "Release", not "Version": the release gate forbids any
+	// `Version = "d.d.d"` literal in this file so the installer cannot drift from
+	// Directory.Build.props, and the third-party package pin is a different fact.
+	internal const string DotNetRuntimeRelease = "11.0.0";
 
 	// The segment name in the Microsoft download tree ("Runtime"), not the
 	// framework identifier; the test pins its major to RequiredRuntimeMajor.
 	internal static string DotNetUrl =>
-		"https://builds.dotnet.microsoft.com/dotnet/Runtime/" + DotNetRuntimeVersion +
-		"/dotnet-runtime-" + DotNetRuntimeVersion + "-win-x64.exe";
+		"https://builds.dotnet.microsoft.com/dotnet/Runtime/" + DotNetRuntimeRelease +
+		"/dotnet-runtime-" + DotNetRuntimeRelease + "-win-x64.exe";
 
 	internal const string DotNetSha512 = "748f5d9613c5de1b41d2eb65021c629671c23ee4e3bb5073131516387d6b5cea656cd22a605055da3a8df2b67704b0d1dd3d3ca8a9c4d8a0c22a63431c028a41";
 

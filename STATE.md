@@ -617,8 +617,10 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (base 11 bez Desktop 10) stahoval zbytečný balík.
   Nyní `HasRequiredDotNetRuntime(out version, dotnetRoot)` nad
   `RequiredRuntimeFramework`/`RequiredRuntimeMajor`, pin
-  `DotNetRuntimeVersion = 11.0.0` a měřený `DotNetSha512`
-  (32 924 288 B). Detekce, odstavení i text UI odvozen z jedné
+  `DotNetRuntimeRelease = 11.0.0` a měřený `DotNetSha512`
+  (32 924 288 B). Jméno konstanty neslo původně „Version“, což zastavilo
+  bránu (`installer hardcodes Version`); konstanta se přejmenovala,
+  protože brána se zeslabovat nesmí. Detekce, odstavení i text UI odvozen z jedné
   konstanty `RequiredRuntimeLabel`.
   (2) `FinishInstall` vytvořil `Glass Optimizer.lnk`, odinstalační skript
   mazal jen `Spankyho Optimizer.lnk` ⇒ po odinstalaci zůstali dva mrtví
