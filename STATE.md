@@ -695,7 +695,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 
-### 17.246.0 — dávka 201: vydavatelská infrastruktura a oprava záznamu 17.245.0
+### 17.247.0 — dávka 202: 17.246.0 vydáno a nainstalováno
 - Dávka 201 (4. 12. 2026): zaznamenána cizí práce ve stavebních skriptech
   (`3d6fdb9`) – Kache jako `RUSTC_WRAPPER` pro oba crates, trvalý Cargo cíl
   release hosta mimo mažený publish adresář, `CARGO_TARGET_DIR` se vrací v
@@ -737,8 +737,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   Zastaralý `Suppressed=True` u `core-min` a `06cadf0e` je pouze štítek deníku:
   `spanky_ai_power_mutation_due` je OR, takže potlačený boost nemůže blokovat
   přechod EPP, a při příštím skutečném zápisu se řádek obnoví sám.
-- **Další krok:** po `RELEASE_OK` doplnit do tohoto bloku skutečné výsledky
-  brány, nainstalovat ověřený Compact instalátor a read-back HKLM/EXE/host/DLL.
+- **Dávka 202 (4. 12. 2026, `f7145cb`):** brána padla na `--full-smoke` exit 51,
+  protože smoke z dávky 197 (`0656869`) obsahoval dva asserte, které nemohly
+  projít nikdy — viz `## 17.246.0` v CHANGELOGu. Opraveny, kompilace 0 chyb.
+- **Vydáno a nainstalováno:** `RELEASE_OK total=120,03s`, end-to-end 167,16s,
+  `RELEASE_FULL_SMOKE_OK`, CoreTests 116/116 (24 v bráně + 92 cíleně),
+  Quality 43/43, instalátor
+  `838A82C540646933A8CDE1BA924A2D1021F90CE2717ADBB8A7F5D75BBA3D04BC`, read-back
+  EXE/host/Core **17.246.0.0**, HKLM **17.246.0**, NativeCore.dll
+  `1770781E…61FB` / 1 303 040 B.
+- **Další krok:** Debloater je poslední na řadě a jen pro čtení. Jinak vybrat
+  další měřitelné místo (žádná nová diagnostika do UI, žádné živé změny systému).
 
 ### 17.245.0 — dávka 200: self-heal přestal padat a AI se nepřepne do ticha
 - Dávka 200 (4. 12. 2026): `ensure_base_settings` počítala cíl jako

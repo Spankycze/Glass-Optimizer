@@ -58,8 +58,24 @@
   živý status hlásí `VerifiedPowerSettingTransitionsThisSession: 30`. Páky tedy
   fungují; tvrzení jsem nikam nepředal jako vlastnost produktu a opravuji je i v
   pracovním postupu.
-- **Žádná změna produktu:** žádné ABI, žádný export, žádný UI zásah. Jde o
-  vydavatelskou infrastrukturu a opravu záznamu.
+- **Žádná změna chování produktu:** žádné ABI, žádný export, žádný UI zásah.
+  Jde o vydavatelskou infrastrukturu, opravu záznamu a opravu release smoke;
+  ochranné pravidlo pro stráž power plánu ani registrované argumenty se nemění.
+- **Brána 17.246.0: `RELEASE_OK total=120,03s`, end-to-end 167,16s.**
+  `RELEASE_FULL_SMOKE_OK` tedy poprvé, co tento smoke v betonu drží; dále
+  `RELEASE_READONLY_SERVICE_POLICY_OK elapsedMs=310`, CoreTests **116/116**
+  (24/24 přímo v bráně, 92 power-plan regulí cíleně), Quality **43/43**,
+  `NATIVE_CACHE_HIT`, `RUNTIME_HOST_CACHE_HIT` a
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.246.0`.
+- **Vydáno a nainstalováno 4. 12. 2026 v 10:03 SEČ:** Compact instalátor
+  `838A82C540646933A8CDE1BA924A2D1021F90CE2717ADBB8A7F5D75BBA3D04BC` (44,82 MB,
+  `--silent-install` pod běžným UAC, exit 0). Read-back:
+  `SpankyhoOptimizer.exe` **17.246.0.0**, `SpankyhoOptimizer.RuntimeHost.exe`
+  **17.246.0.0**, `SpankyhoOptimizer.Core.dll` **17.246.0.0**, HKLM
+  `DisplayVersion` **17.246.0**, `Spanky.NativeCore.dll`
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB` /
+  1 303 040 B. Živý stav: `SourceVersion 17.247.0`,
+  `ReleaseEvidenceStatus VERIFIED_CHECKPOINT_DESKTOP_HASH`.
 
 ## 17.245.0
 
