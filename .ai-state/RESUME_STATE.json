@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-12-04T05:29:22.1216923Z",
-  "sourceVersion": "17.242.0",
+  "updatedUtc": "2026-12-04T05:41:21.7318377Z",
+  "sourceVersion": "17.243.0",
   "installedVersion": "17.240.0+1bc5fa1414427ad36494e3fdb513615102da70c0",
   "currentTask": null,
   "taskStatus": "none",
-  "summary": "Latest successful release checkpoint for v17.241.0.",
-  "nextAction": "Continue from current source v17.242.0 and the latest user request.",
+  "summary": "Latest successful release checkpoint for v17.242.0.",
+  "nextAction": "Continue from current source v17.243.0 and the latest user request.",
   "done": [
     "Build checkpoint updated automatically."
   ],
