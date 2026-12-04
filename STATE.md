@@ -830,6 +830,35 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   jakémkoli rozdílu ⇒ stav se napraví v dalším passu volitelných funkcí.
   `OBS_MAX_GAP` 30 min > `OBS_SAMPLE_INTERVAL` 10 min ⇒ řetěz šesti vzorků je
   dosažitelný, ne mrtvý kód; podmínkou je souvislý běh appky (nejen hosta).
+- **Živý důkaz (5. 12., 23:24Z, instalovaný 17.262.0):** `ai-system-runtime.json`
+  má `Enabled/ServicesEnabled/ScheduledTasksEnabled/OptionalDevicesEnabled=true`,
+  přesto health `Managed=0`, `Blocked=150` (všech 150 řádků), `Restored=0` a
+  `LastAction=none`. Host žije (health i smoothness se přepisují každou minutu),
+  ale `ai-system-runtime-items.json` se nepřepsal od 23:57:50 ⇒ stav se nemění.
+- **Zdokumentováno, není veto:** `LastError` řádek z `ai_system.rs:161` se píše jen
+  jako informace (`:3203-3209`); průchod službami a úlohami pokračuje. Matoucí je,
+  že bývá neprázdný, i když nic neselhalo.
+- **Skutečná nekonzistence ve výpisu:** `update_health_counts` (`ai_system.rs:588`)
+  počítá `blocked = !blocked_reason.is_empty()`, kdežto appka používá
+  `AiOptionalFeatureSummaryPolicy.CountsAsBlocked` → nativní
+  `spanky_ai_counts_as_blocked` (`ai_maintenance.rs:345`), která **vynechává**
+  pasivní inventuru (`is_passive_observation`, `:334`) a kategorie
+  `unavailable`/`unreadable`. Oba procesy tedy zapisují tentýž údaj různým
+  pravidlem ⇒ UI ukazuje 150 blokovaných místo reálných nálezů.
+- **Budoucí razítka mají vysvětlení i důkaz, že se sama napraví:** přímé volání
+  `spanky_ai_observation_next` z `Spanky.NativeCore.dll` s přesně těmito hodnotami
+  vrátí reset (`first=last=now`, `samples=1`); se zdravou minulostí vrátí
+  `samples=46`. Žádný soubor na disku nemá budoucí čas, tedy šlo o jednorázový
+  drift hodin v minulosti, který host od té doby jen věrně přepisuje.
+- **Příčina „AI nikdy nejdne“ nalezena (HKCU Run + `Program.cs:24`):**
+  autostart je `"C:\Program Files\Spankyho Optimizer\SpankyhoOptimizer.exe"
+  --background-update` a tato větev skončí `return` hned po kontrole aktualizací,
+  tedy **dřív, než se vytvoří `AiSystemResourceManagerService`**. Sledování
+  volitelných funkcí (`ObserveOptionalFeature`, `Services.cs:62`) tak žije jen
+  po dobu otevřeného UI, kdežto host (`--ai-agent`) ho nedělá — důkazy o
+  dlouhodobé nečinnosti se proto nesčítají a `samples` zaostává.
+  Změna startovacího chování vyžaduje rozhodnutí uživatele (resident proces),
+  proto se zatím měří a dokumentuje, ne mění.
 - **GitHub po úklidu:** jediný release `v17.262.0` s instalátorem
   `317BBF54…EF17F404`, `CHANGELOG.md` a `README.md`; starší release i tag pryč.
 - **Vyvráceno:** `RustNativeCore.Probes.cs:1847` (`location` 0..2) a
