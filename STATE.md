@@ -690,7 +690,38 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.250.0 — dávka 205: 17.249.0 vydáno a nainstalováno
+### 17.250.0 — dávka 206: aktualizace musí fungovat i bez GitHubu
+- **Zjištěno čtením deníku, ne výkladem:** osm chyb `403 (Forbidden)` v
+  `update.log` nepocházelo z `api.github.com`, ale z `forums.guru3d.com`
+  (`GpuDriverService.CheckExostenzaAsync`, `HttpRequestException` z
+  `GetStringAsync`). Kontrola Optimizeru samotného probíhala úspěšně; chyba
+  jen ukončila zbytek řetězce upozornění a při každém spuštění zapsala ERR.
+- **Opraveno:** nedostupná stránka = „nelze zjistit“ s desetimínutovým
+  záporným cache v `DriverReleaseCacheService`; `CheckOfficialGithubAsync`
+  ukládá naposledy ověřený release do `github-release-cache.json` a při
+  dopravním selhání se vrací z něj (max. 30 dní, znovu přes
+  `IsGithubManifest`); zrušení kontrolu už nevytváří falešné ERR.
+  Chybný *tvar* odpovědi se záměrně z cache nebere.
+- **Měření naživo:** `--update-smoke` zapsal reálný `17.249.0` s digestem
+  `1E42B3C5…AF6DAF`; se záměrně nedostupným API se vrátil tentýž manifest,
+  deník obsahoval jen `GITHUB_RELEASE_CACHE_USED` + `GITHUB_RELEASE_CHECK_FALLBACK_CACHE`,
+  žádná ERR. `--gpu-driver-smoke` prochází (`exostenza=621.47 | direct=yes`).
+- **Nové důkazy bez nové sítě jsou v existujícím smoke** `RunRetentionSmoke`
+  (`UPDATE_GITHUB_CACHE_SMOKE_OK newer=1 current=1 rejected=5 network=0`),
+  žádný nový testovací soubor ani případ mimo povolenou základnu.
+  `CoreTests` **116/116**, `Spankyho.QualityTests` **43/43**, Release build
+  **0 chyb** (zbývají 4 zdůvodněné nálezy analyzátoru v Core).
+- **Rozhodnutí na základě měření:** ETag na `releases/latest` jako obrana
+  proti limitu zkoušena a zahozena — odpověď `304` stále snižuje
+  `X-RateLimit-Remaining` (naměřeno 37 → 36 a 35 → 34), tedy nešetří nic.
+  Podepsaný manifest jako zdroj mimo API nelze vydávat: soukromý klíč
+  v repozitáři není a `tools/Publish-GitHubRelease.ps1` cizí asset maže.
+- **Další krok:** brána, release `17.250.0`, instalace a publikování; pak
+  se pouští nálezy auditu AI vrstvy, závažnost nejvýše: chybný index
+  v `ai_performance.rs:124`, předčasný konec restore v `ownership.rs:284`
+  a čtení deníku bez limitu velikosti v `ownership.rs:72`.
+
+### 17.249.0 — dávka 205: 17.249.0 vydáno a nainstalováno
 - **Clippy vyčištěn (4. 12., 17:30):** `cargo clippy --all-targets` pro
   `spanky-runtime-host` hlásí 0 varování (předtím 28, z toho 22 strojově
   opravitelných). `cargo test --lib` **21/21**, `cargo fmt --check` na všech

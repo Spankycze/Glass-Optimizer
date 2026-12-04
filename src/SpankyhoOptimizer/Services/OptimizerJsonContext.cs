@@ -7,6 +7,7 @@ namespace SpankyhoOptimizer.Services;
 [JsonSerializable(typeof(OperationJournalEntry))]
 [JsonSerializable(typeof(List<TweakBatchRecord>))]
 [JsonSerializable(typeof(AppUpdateManifest))]
+[JsonSerializable(typeof(GithubReleaseCache))]
 [JsonSerializable(typeof(SectionFailureState))]
 [JsonSerializable(typeof(StartupState))]
 internal partial class OptimizerJsonContext : JsonSerializerContext

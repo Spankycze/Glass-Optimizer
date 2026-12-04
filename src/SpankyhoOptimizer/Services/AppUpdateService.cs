@@ -14,6 +14,7 @@ namespace SpankyhoOptimizer.Services;
 
 public sealed record AppUpdateManifest(string Version, string Url, string Sha256, string? Changelog, string? Signature = null, string? SignatureAlgorithm = null);
 public sealed record AppUpdateCheck(bool Configured, bool Available, string CurrentVersion, AppUpdateManifest? Manifest, string Message);
+internal sealed record GithubReleaseCache(DateTimeOffset FetchedUtc, AppUpdateManifest Manifest);
 public sealed record AppUpdateDownloadProgress(long Received, long? Total)
 {
     public int Percent => Total.GetValueOrDefault() > 0
@@ -26,6 +27,11 @@ public static class AppUpdateService
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(10) };
     private const string GithubApiUrl = "https://api.github.com/repos/Spankycze/Glass-Optimizer/releases/latest";
     private const string GithubInstallerName = "Glass_Optimizer_Setup_Compact.exe";
+    // GitHub counts every unauthenticated API call against a per-address budget
+    // that this machine shares with its own tooling. When it is spent, the newest
+    // release verified earlier must still be offered instead of losing it.
+    private static string GithubReleaseCachePath => Path.Combine(LogService.Root, "github-release-cache.json");
+    private static readonly TimeSpan GithubReleaseCacheMaxAge = TimeSpan.FromDays(30);
     private static string SourceFile => Path.Combine(LogService.Root, "update-source.txt");
     private static string UpdatesRoot => Path.Combine(LogService.Root, "updates");
     private static string LocalBridgeManifestPath => Path.Combine(LogService.Root, "local-update-manifest.json");
@@ -136,14 +142,79 @@ public static class AppUpdateService
                 root.TryGetProperty("body", out JsonElement body) ? body.GetString() : null,
                 installerUrl,
                 "GITHUB-ASSET-SHA256");
+            SaveGithubReleaseCache(manifest);
             bool available = IsNewerVersion(manifest.Version, CurrentVersion);
             return new(true, available, CurrentVersion, manifest,
                 available ? $"Dostupná oficiální verze {RuntimeVersionInfo.PublicVersion(version)} z GitHubu." : "Používáš aktuální verzi.");
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Closing the window is not a failed update check; reporting it as
+            // one used to put a bogus error into the log on every shutdown.
+            return new(false, false, CurrentVersion, null, "Kontrola aktualizace byla zrušena.");
+        }
         catch (Exception ex)
         {
+            // Only an unreachable GitHub may be answered from the cache. A
+            // response this code cannot read must stay an error, or a changed
+            // release contract would hide behind a stale answer for weeks.
+            AppUpdateCheck? cached = IsTransportFailure(ex) ? TryGithubReleaseCheckFromCache() : null;
+            if (cached != null)
+            {
+                LogService.Info("update", $"GITHUB_RELEASE_CHECK_FALLBACK_CACHE reason={ex.GetType().Name}");
+                return cached;
+            }
             LogService.Error("update", "GitHub update check failed", ex);
             return new(false, false, CurrentVersion, null, "Kontrola GitHub aktualizace selhala: " + ex.Message);
+        }
+    }
+
+    private static bool IsTransportFailure(Exception ex) =>
+        ex is HttpRequestException or TimeoutException or OperationCanceledException
+            or System.Net.Sockets.SocketException;
+
+    private static void SaveGithubReleaseCache(AppUpdateManifest manifest) =>
+        WriteGithubReleaseCache(new GithubReleaseCache(DateTimeOffset.UtcNow, manifest));
+
+    private static void WriteGithubReleaseCache(GithubReleaseCache cache)
+    {
+        try
+        {
+            AtomicFileService.WriteText(GithubReleaseCachePath,
+                JsonSerializer.Serialize(cache, OptimizerJsonContext.Default.GithubReleaseCache));
+        }
+        catch (Exception ex)
+        {
+            // The live answer is already in hand; losing the offline copy may
+            // hurt a later run but must never invalidate this one.
+            LogService.Error("update", "GitHub release cache save failed", ex);
+        }
+    }
+
+    internal static AppUpdateCheck? TryGithubReleaseCheckFromCache()
+    {
+        try
+        {
+            GithubReleaseCache cache = SelfHealingJsonService.ReadOrDefault(
+                GithubReleaseCachePath, static () => null!,
+                OptimizerJsonContext.Default.GithubReleaseCache, "update");
+            if (cache?.Manifest == null) return null;
+            TimeSpan age = DateTimeOffset.UtcNow - cache.FetchedUtc;
+            if (age < TimeSpan.Zero || age > GithubReleaseCacheMaxAge) return null;
+            AppUpdateManifest manifest = cache.Manifest;
+            // Re-run the whole official-release binding, not just the shape of the
+            // file: a cached manifest is only as good as the rule that accepted it.
+            if (!IsGithubManifest(manifest) || !Version.TryParse(manifest.Version, out _)) return null;
+            bool available = IsNewerVersion(manifest.Version, CurrentVersion);
+            LogService.Info("update",
+                $"GITHUB_RELEASE_CACHE_USED ageMinutes={(int)Math.Round(age.TotalMinutes)} version={manifest.Version} available={available}");
+            return new(true, available, CurrentVersion, manifest,
+                available ? $"Dostupná oficiální verze {RuntimeVersionInfo.PublicVersion(manifest.Version)} z GitHubu." : "Používáš aktuální verzi.");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("update", "GitHub release cache check failed", ex);
+            return null;
         }
     }
 
@@ -361,6 +432,71 @@ public static class AppUpdateService
         return "UPDATE_DOWNLOAD_PATH_SMOKE_OK accepted=1 rejected=8 writes=0";
     }
 
+    // The cached release is what the updater falls back to when GitHub stops
+    // answering, so both directions are proven here without any network call:
+    // a newer official release is still offered and a doctored file never is.
+    internal static string RunGithubReleaseCacheSmoke()
+    {
+        string? previous = File.Exists(GithubReleaseCachePath) ? File.ReadAllText(GithubReleaseCachePath) : null;
+        try
+        {
+            static string OfficialUrl(string version) =>
+                $"https://github.com/Spankycze/Glass-Optimizer/releases/download/v{version}/{GithubInstallerName}";
+            static AppUpdateManifest GitHubRelease(string version)
+            {
+                string url = OfficialUrl(version);
+                return new AppUpdateManifest(version, url, new string('a', 64), null, url, "GITHUB-ASSET-SHA256");
+            }
+            string Serialize(GithubReleaseCache cache) =>
+                JsonSerializer.Serialize(cache, OptimizerJsonContext.Default.GithubReleaseCache);
+
+            File.WriteAllText(GithubReleaseCachePath,
+                Serialize(new GithubReleaseCache(DateTimeOffset.UtcNow, GitHubRelease("99.0.0"))));
+            AppUpdateCheck? newer = TryGithubReleaseCheckFromCache();
+            if (newer == null || !newer.Available || newer.Manifest?.Version != "99.0.0")
+                throw new InvalidOperationException("Newer cached GitHub release was not offered.");
+
+            File.WriteAllText(GithubReleaseCachePath,
+                Serialize(new GithubReleaseCache(DateTimeOffset.UtcNow, GitHubRelease(CurrentVersion))));
+            AppUpdateCheck? same = TryGithubReleaseCheckFromCache();
+            if (same == null || same.Available)
+                throw new InvalidOperationException("Installed version was offered as an update.");
+
+            string foreign = "https://example.com/" + GithubInstallerName;
+            AppUpdateManifest[] tampered =
+            {
+                GitHubRelease("99.0.1") with { Sha256 = "not-a-digest" },
+                new("99.0.2", foreign, new string('a', 64), null, foreign, "GITHUB-ASSET-SHA256"),
+                GitHubRelease("99.0.3") with { Signature = null },
+                GitHubRelease("99.0.4") with { SignatureAlgorithm = "RSA-PSS-SHA256" },
+            };
+            foreach (AppUpdateManifest manifest in tampered)
+            {
+                File.WriteAllText(GithubReleaseCachePath,
+                    Serialize(new GithubReleaseCache(DateTimeOffset.UtcNow, manifest)));
+                if (TryGithubReleaseCheckFromCache() != null)
+                    throw new InvalidOperationException(
+                        "Tampered GitHub release cache was accepted: " + manifest.Version);
+            }
+
+            File.WriteAllText(GithubReleaseCachePath, Serialize(new GithubReleaseCache(
+                DateTimeOffset.UtcNow - GithubReleaseCacheMaxAge - TimeSpan.FromDays(2), GitHubRelease("99.0.5"))));
+            if (TryGithubReleaseCheckFromCache() != null)
+                throw new InvalidOperationException("Expired GitHub release cache was accepted.");
+
+            return "UPDATE_GITHUB_CACHE_SMOKE_OK newer=1 current=1 rejected=5 network=0";
+        }
+        finally
+        {
+            try
+            {
+                if (previous == null) { if (File.Exists(GithubReleaseCachePath)) File.Delete(GithubReleaseCachePath); }
+                else File.WriteAllText(GithubReleaseCachePath, previous);
+            }
+            catch { }
+        }
+    }
+
     private static void PruneDownloads(string? preservePath = null)
     {
         try
@@ -402,6 +538,7 @@ public static class AppUpdateService
     internal static void RunRetentionSmoke()
     {
         LogService.Info("update", RunDownloadPathSafetySmoke());
+        LogService.Info("update", RunGithubReleaseCacheSmoke());
         Directory.CreateDirectory(UpdatesRoot);
         string id = Guid.NewGuid().ToString("N");
         string oldExe = Path.Combine(UpdatesRoot, $"smoke-old-{id}.exe");

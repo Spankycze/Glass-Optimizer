@@ -1,5 +1,47 @@
 # Changelog
 
+## 17.250.0
+- Dávka 206: kontrola aktualizací neselže, když GitHub neodpoví.
+  `CheckOfficialGithubAsync` ukládá naposledy ověřený release (verzi, URL
+  installeru, SHA-256 a text changelogu) atomárně přes `AtomicFileService`
+  do `github-release-cache.json`. Když se API neozve nebo odpoví chybným
+  stavem (`HttpRequestException`, timeout, `SocketException`), vrací se
+  tento ověřený výsledek místo hlášky o selhání, takže upozornění i
+  automatická aktualizace fungují dál. Stáří je omezeno na 30 dní a manifest
+  se znovu projde pravidlem `IsGithubManifest`, tedy týmiž kontrolami
+  původu, shody tagu s verzí a délky digestu, které ho pustily původně.
+  Chyba ve *formě* odpovědi (`InvalidDataException`) chybou zůstává — změna
+  kontraktu se nesmí schovat za zastaralou cache.
+- Zavření okna se konečně chová jako zrušení. `OperationCanceledException`
+  z `CheckDesktopUpdateNotificationsAsync` spadla do obecného
+  `catch (Exception)`, a proto každé vypnutí appky zanechalo v deníku chybu
+  kontroly aktualizací, ke které nedošlo. Teď má vlastní zachycení a
+  žádný ERR nezapisuje.
+- Zablokovaná stránka Guru3D už nepřeruší řetězec upozornění.
+  `CheckExostenzaAsync` pouštěl `HttpRequestException` do celé
+  `CheckDesktopUpdateNotificationsAsync`; osm chyb `403 (Forbidden)` v
+  deníku pocházelo z CDN, která návštěvy dočasně blokuje, a ne z GitHubu.
+  Nedostupná stránka se teď chová jako „nelze zjistit": prázdný výsledek se
+  uloží do `DriverReleaseCacheService` s desetiminutovou platností, takže
+  další spuštění CDN nevytěžávají, a `--gpu-driver-smoke`, centrum
+  ovladačů i náhled Exostenzy s prázdnou hodnotou počítají už dříve.
+- Ověřeno naživo: `--update-smoke` zapsal reálný release `17.249.0`
+  s digestem `1E42B3C5…AF6DAF`, který se shoduje s hashem vydaného
+  instalátoru. Při dočasně záměrně nedostupné adrese API se vrátil týž
+  ověřený manifest a deník obsahoval jen `GITHUB_RELEASE_CACHE_USED`
+  a `GITHUB_RELEASE_CHECK_FALLBACK_CACHE`, žádnou chybu. `--gpu-driver-smoke`
+  po změně prochází s `exostenza=621.47 | direct=yes`.
+- Cache se testuje bez sítě: do `RunRetentionSmoke`, který už je součástí
+  brány, přibyl ověřovací řádek `UPDATE_GITHUB_CACHE_SMOKE_OK
+  newer=1 current=1 rejected=5 network=0` — novější verze se nabídne,
+  instalovaná ne, a pět podob najednou se zamítne: cizí host, zkrácený
+  digest, chybějící podpis, cizí podpisový algoritmus a stáří přes 30 dní.
+  `CoreTests` **116/116**, `Spankyho.QualityTests` **43/43**, Release build
+  **0 chyb**; zůstávají čtyři zdůvodněné nálezy analyzátoru
+  v `SpankyhoOptimizer.Core`.
+- Žádná změna ABI, exportů ani veřejného povrchu C#, proto žádný záznam
+  v `quality-reviewed-api-retirements.txt`.
+
 ## 17.249.0
 - Dávka 205: úklid varování bez změny chování. `cargo clippy --all-targets` pro
   `spanky-runtime-host` hlásí **0 varování** (předtím 28); `Spanky.NativeCore`

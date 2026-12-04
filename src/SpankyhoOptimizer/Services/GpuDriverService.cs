@@ -254,14 +254,38 @@ public static partial class GpuDriverService
     {
         const string cacheKey = "exostenza:latest";
         if (DriverReleaseCacheService.TryGet(cacheKey, out var cached)) return cached;
-        string html = await Http.GetStringAsync(ExostenzaThreadUrl, token);
-        var vm = Regex.Match(html, @"Latest release:</u>\s*RTX\s*(\d{3}\.\d{2})\s*Exostenza", RegexOptions.IgnoreCase);
-        if (!vm.Success) vm = Regex.Match(html, @"Exostenza Edition[^<]*RTX\s*(\d{3}\.\d{2})", RegexOptions.IgnoreCase);
-        string version = vm.Success ? vm.Groups[1].Value : "?";
-        var pm = Regex.Match(html, @"href=""([^""]*post-\d+)""[^>]*>To download click here", RegexOptions.IgnoreCase);
-        string details = pm.Success ? MakeAbsoluteGuru3d(pm.Groups[1].Value) : ExostenzaThreadUrl;
-        return DriverReleaseCacheService.Set(cacheKey, new DriverReleaseInfo("Exostenza Edition", version, string.Empty, details, true,
-            "Community de-bloated NVIDIA package z Guru3D. Není podporovaný NVIDIA."));
+        DriverReleaseInfo? release;
+        try
+        {
+            string html = await Http.GetStringAsync(ExostenzaThreadUrl, token);
+            var vm = Regex.Match(html, @"Latest release:</u>\s*RTX\s*(\d{3}\.\d{2})\s*Exostenza", RegexOptions.IgnoreCase);
+            if (!vm.Success) vm = Regex.Match(html, @"Exostenza Edition[^<]*RTX\s*(\d{3}\.\d{2})", RegexOptions.IgnoreCase);
+            string version = vm.Success ? vm.Groups[1].Value : "?";
+            var pm = Regex.Match(html, @"href=""([^""]*post-\d+)""[^>]*>To download click here", RegexOptions.IgnoreCase);
+            string details = pm.Success ? MakeAbsoluteGuru3d(pm.Groups[1].Value) : ExostenzaThreadUrl;
+            release = new DriverReleaseInfo("Exostenza Edition", version, string.Empty, details, true,
+                "Community de-bloated NVIDIA package z Guru3D. Není podporovaný NVIDIA.");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex)
+        {
+            // Guru3D sits behind a CDN that blocks visits transiently. A blocked
+            // page is an unavailable third-party source, not an application
+            // failure, and the cache keeps the next start from hammering it.
+            LogService.Info("drivers", $"EXOSTENZA_SOURCE_UNAVAILABLE {ex.Message}");
+            release = null;
+        }
+        catch (OperationCanceledException ex)
+        {
+            // HttpClient signals its own timeout this way; the thread is just as
+            // unavailable then, and the wait must not be repeated per navigation.
+            LogService.Info("drivers", $"EXOSTENZA_SOURCE_TIMEOUT {ex.Message}");
+            release = null;
+        }
+        return DriverReleaseCacheService.Set(cacheKey, release);
     }
 
     private static string MakeAbsoluteGuru3d(string href)
