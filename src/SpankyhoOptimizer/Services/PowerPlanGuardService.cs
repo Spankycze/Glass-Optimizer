@@ -53,6 +53,13 @@ public static partial class PowerPlanGuardService
     // Read the Exec action through the same six values the host parses.
     private const int GuardArgumentCount = 6;
 
+    // The switch run the RETIRED guard task carried, kept only so the fallback of
+    // the migration gate can still recognise it. Folded case, because cmd.exe
+    // accepts /d - unlike the host flag above, which is matched exactly.
+    private static readonly Regex GuardCmdSwitches = new(
+        @"\A[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     // The host appends indefinitely. A UI status refresh must NOT read
     // all prior history or trust a partial final record as a successful run.
     internal const int GuardStatusTailLimitBytes = 16 * 1024;

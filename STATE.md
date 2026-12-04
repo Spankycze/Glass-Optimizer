@@ -663,6 +663,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   heartbeat handoff a session politika mimo Session 0. Živě:
   `EXIT=0`, `OK guid=0edf4e96… repaired=0 attempt=1`, 126 ms,
   `AC_VALUES_UNCHANGED`, 7× `time` + 2× host guard + 17× `power_guard`.
+  Navazující oprava týž den: migrace na reálném stroji by skončila předčasně,
+  protože `EnsureGuardTasksMayBeReplaced` znal jen hostní akci a starou
+  `cmd.exe /D /S /C ""…power-plan-guard.cmd" <guid> …"` pokládal za cizí úkol.
+  Nový export `spanky_guard_legacy_cmd_owned_guid_utf16` (vlastní brána
+  `GuardLegacyCmdAbi = 0x000D8300`, verze jádra 0x000D8200 → 0x000D8300, crate
+  13.95.0, +266 řádků `power_guard.rs`) překládá i tuto podobu se
+  spravovaným fallbackem. `IsGuardTaskMigratable` (přepis i mazání) přijímá obě
+  generace, kdežto `IsOwnedGuardTaskXml`, `TaskXmlMatches` a
+  `EnsureGuardTaskMayBeRun` zůstávají jen pro hosta, aby starý skript nikdy
+  nesměl běžet jako LocalSystem ani se tvářil jako funkční hlídání; plán se
+  napříč generacemi čte `TryReadGuardTaskGuidAnyGeneration`, takže čištění
+  duplicít power plánů nadále neblokuje. Ověřeno: PARITY
+  `ABI 0x000D8300 … TOTAL_DIFFERENCES 0` na 30 textových a 7 XML případech,
+  cargo 22/22, CoreTests 116/116 a elevované čtení skutečných úloh
+  `IsGuardTaskMigratable=True` / `guid=0edf4e96-2df5-46e6-843d-aca5b93e0861` /
+  `IsOwnedGuardTaskXml=False` / `TaskXmlMatches=False`. Součástí je oprava
+  statické brany `tools/verify-network-transition-batch.ps1`, která po
+  přejmenování `transitionUnknown` na `unverifiable` čekala zaniklý literál a
+  shodila bránu dřív, než cokoli změřila.
 - Dávka 196 (lov chyb, tři ověřené závady ve třech souborech):
   (1) `UpstreamSourceUpdateService.DownloadSnapshotAsync` po
   úspěšné výměně nezahodil `previous`; uvolnil ho až začátek příští

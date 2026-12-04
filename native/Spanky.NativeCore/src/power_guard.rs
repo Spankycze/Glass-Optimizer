@@ -36,6 +36,7 @@ const AMPERSAND: u16 = 0x26;
 const PERCENT: u16 = 0x25;
 const BANG: u16 = 0x21;
 const HYPHEN: u16 = 0x2D;
+const SLASH: u16 = 0x2F;
 const LESS: u16 = 0x3C;
 const GREATER: u16 = 0x3E;
 const CARET: u16 = 0x5E;
@@ -257,6 +258,133 @@ pub(crate) fn owned_exec_guid(
     Some(Some(guid.to_vec()))
 }
 
+/// `[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+`: the fixed switch run every released CMD
+/// guard task carried. The letters are folded, because `cmd.exe` accepts `/d`
+/// and the retired managed rule matched them with `RegexOptions.IgnoreCase` -
+/// the opposite of the mode flag above, which is matched exactly because only
+/// the application's own spelling can be ours.
+fn cmd_switch_run(text: &[u16]) -> Option<usize> {
+    let mut at = ascii_space_run(text, 0);
+    for letter in [b'D' as u16, b'S' as u16, b'C' as u16] {
+        if at + 1 >= text.len() || text[at] != SLASH || ascii_fold(text[at + 1]) != Some(letter) {
+            return None;
+        }
+        // Each switch is followed by at least one space, including the last:
+        // without a payload there is nothing that could be ours.
+        at = ascii_space_run_required(text, at + 2)?;
+    }
+    Some(at)
+}
+
+/// Trailing whitespace only, which is what `string.TrimEnd()` means after the
+/// outer CMD quote has been dropped.
+fn trim_end_units(text: &[u16]) -> &[u16] {
+    let mut end = text.len();
+    while end > 0 && is_whitespace(text[end - 1]) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// The same ownership question for the guard shape that earlier releases
+/// registered: `cmd.exe /D /S /C ""<our script>" <guid> <ten scalars>"`.
+///
+/// Without this answer the migration to the host is impossible, because every
+/// upgraded machine still carries the retired tasks: `schtasks /Create /F` and
+/// `/Delete` are both destructive, so they require proof that the task is ours,
+/// and a name alone is shared with anything else on the machine that writes a
+/// `cmd.exe` task. The proof is no weaker than the host one - it demands the
+/// trusted system `cmd.exe` as the command, our script path as the very first
+/// thing the shell runs, and no free-form text after it. What it grants is
+/// narrower: the right to replace or delete, never the right to run, because a
+/// script any administrator could rewrite must not be launched as LocalSystem by
+/// the current application.
+///
+/// `trusted_cmd` and `script` are identity texts supplied by the caller, so
+/// non-ASCII in them means this file cannot fold them and declines; a non-ASCII
+/// unit in the scanned XML only ever answers `false`, exactly as the managed
+/// `OrdinalIgnoreCase` comparison does for an ASCII needle.
+pub(crate) fn legacy_cmd_owned_guid(
+    command: &[u16],
+    trusted_cmd: &[u16],
+    arguments: &[u16],
+    script: &[u16],
+) -> Option<Option<Vec<u16>>> {
+    if script.is_empty() || !all_ascii(script) || !all_ascii(trusted_cmd) {
+        return None;
+    }
+    if !equals_ascii_units(command, trusted_cmd)? {
+        return Some(None);
+    }
+    let Some(mut at) = cmd_switch_run(arguments) else {
+        return Some(None);
+    };
+    // `schtasks /TR` can keep an outer quote around the whole shell command, so
+    // the payload may open with a doubled quote. Both spellings still have to run
+    // our script first.
+    let outer_quote = at + 1 < arguments.len()
+        && arguments[at] == QUOTE
+        && arguments[at + 1] == QUOTE;
+    if outer_quote {
+        at += 1;
+    }
+    // The quoted script must be the first command, not a path mentioned later: a
+    // path in the argument position is not an executed command.
+    if at >= arguments.len()
+        || arguments[at] != QUOTE
+        || !ascii_units_equal_at(arguments, at + 1, script)
+        || at + 2 + script.len() > arguments.len()
+        || arguments[at + 1 + script.len()] != QUOTE
+    {
+        return Some(None);
+    }
+    let mut payload = &arguments[at + 2 + script.len()..];
+    // The managed rule demanded a separator before the first value and at least
+    // one unit after it, before any trimming.
+    if payload.len() < 2 || !matches!(payload[0], SPACE | TAB) {
+        return Some(None);
+    }
+    payload = trim_units(payload, true);
+    if outer_quote {
+        if payload.last() != Some(&QUOTE) {
+            return Some(None);
+        }
+        payload = trim_end_units(&payload[..payload.len() - 1]);
+    }
+    if payload.is_empty() || has_shell_meta(payload) {
+        return Some(None);
+    }
+    // One GUID and at most ten profile scalars: the retired create arguments
+    // emitted each value twice, once decimal and once as eight hex digits.
+    let mut parts = [&[][..]; 11];
+    let mut part_count = 0usize;
+    for part in payload
+        .split(|unit| *unit == SPACE || *unit == TAB)
+        .filter(|part| !part.is_empty())
+    {
+        if part_count == parts.len() {
+            return Some(None);
+        }
+        parts[part_count] = part;
+        part_count += 1;
+    }
+    if part_count == 0 {
+        return Some(None);
+    }
+    let Some(guid) = guid_exact(parts[0]) else {
+        return Some(None);
+    };
+    // Every remaining parameter is a decimal or hexadecimal scalar; free-form
+    // shell text is not something our own generator ever emitted.
+    if parts[1..part_count]
+        .iter()
+        .any(|part| part.is_empty() || !part.iter().all(|&unit| is_ascii_hex(unit)))
+    {
+        return Some(None);
+    }
+    Some(Some(guid.to_vec()))
+}
+
 /// The status line the guard appends after a run: `[stamp] OK guid=…
 /// repaired=… attempt=…`, anchored at both ends and case sensitive, which is
 /// how the managed regex was compiled. Nothing here declines: the pattern is
@@ -440,6 +568,144 @@ mod tests {
         );
         assert_eq!(
             owned(&format!("{FLAG} {} 16 5 10 8 20", GUID.replace('-', "%"))),
+            Some(None)
+        );
+    }
+
+    const CMD: &str = "C:\\WINDOWS\\system32\\cmd.exe";
+
+    /// The retired generator emitted each profile value twice, once decimal and
+    /// once as eight hex digits, because a batch file could not convert.
+    fn legacy_arguments(separator: &str, outer_quote: bool) -> String {
+        let open = if outer_quote { "\"\"" } else { "\"" };
+        let close = if outer_quote { "\"" } else { "" };
+        format!(
+            "/D{sep}/S{sep}/C{sep}{open}{SCRIPT}\" {GUID}{sep}20{sep}00000014{sep}100{sep}00000064\
+             {sep}10{sep}0000000a{sep}8{sep}00000008{sep}15{sep}0000000f{close}",
+            sep = separator,
+        )
+    }
+
+    fn legacy(command: &str, arguments: &str) -> Option<Option<String>> {
+        legacy_cmd_owned_guid(
+            &units(command),
+            &units(CMD),
+            &units(arguments),
+            &units(SCRIPT),
+        )
+        .map(|answer| answer.map(|guid| String::from_utf16(&guid).unwrap()))
+    }
+
+    #[test]
+    fn the_retired_cmd_task_is_ours_so_it_can_be_migrated() {
+        // Both spellings `schtasks` produces, on both separators, and upper-case
+        // switches, which `cmd.exe` also accepts as `/d`.
+        assert_eq!(legacy(CMD, &legacy_arguments(" ", true)), Some(Some(GUID.to_lowercase())));
+        assert_eq!(
+            legacy(CMD, &legacy_arguments(" ", false)),
+            Some(Some(GUID.to_lowercase()))
+        );
+        assert_eq!(
+            legacy(CMD, &legacy_arguments("\t", true)),
+            Some(Some(GUID.to_lowercase()))
+        );
+        assert_eq!(
+            legacy(CMD, &legacy_arguments(" ", true).to_uppercase()),
+            Some(Some(GUID.to_lowercase()))
+        );
+        // The command name is matched ignore-case too, and the surrounding quotes
+        // were already removed by the managed XML reader.
+        assert_eq!(
+            legacy("c:\\windows\\system32\\CMD.EXE", &legacy_arguments(" ", true)),
+            Some(Some(GUID.to_lowercase()))
+        );
+    }
+
+    #[test]
+    fn only_the_script_run_first_counts_as_our_retired_task() {
+        // A different vendor's script through the same cmd.exe.
+        assert_eq!(
+            legacy(CMD, &legacy_arguments(" ", true).replace(SCRIPT, "C:\\Other\\task.cmd")),
+            Some(None)
+        );
+        // Our path merely mentioned later, while the shell runs something else:
+        // a path in the argument position is not an executed command.
+        assert_eq!(
+            legacy(
+                CMD,
+                &format!("/D /S /C \"C:\\Other\\task.cmd\" \"{}\"", SCRIPT)
+            ),
+            Some(None)
+        );
+        // Not cmd.exe at all, and no switch run.
+        assert_eq!(legacy(HOST, &legacy_arguments(" ", true)), Some(None));
+        assert_eq!(legacy(CMD, &format!("\"{SCRIPT}\" {GUID} 20")), Some(None));
+    }
+
+    #[test]
+    fn the_retired_payload_stays_a_scalar_run() {
+        // A second shell command, or any expansion, is not our generated run.
+        assert_eq!(
+            legacy(CMD, &format!("{} & del x", legacy_arguments(" ", true))),
+            Some(None)
+        );
+        // Free-form text where a decimal or hexadecimal scalar belongs.
+        assert_eq!(
+            legacy(CMD, &legacy_arguments(" ", true).replace("00000014", "0x14")),
+            Some(None)
+        );
+        // The retired generator emitted at most ten values after the GUID.
+        assert_eq!(
+            legacy(CMD, &format!("{} 16", legacy_arguments(" ", true))),
+            Some(None)
+        );
+        // Nothing after the script, and an unbalanced outer quote.
+        assert_eq!(legacy(CMD, "/D /S /C \"\""), Some(None));
+        assert_eq!(
+            legacy(CMD, &legacy_arguments(" ", true).replacen('"', "", 1)),
+            Some(None)
+        );
+    }
+
+    #[test]
+    fn an_identity_text_this_file_cannot_fold_declines() {
+        // The scanned XML may hold anything, but a trusted path or script outside
+        // ASCII is not this rule's to compare: the managed caller keeps it.
+        assert_eq!(
+            legacy_cmd_owned_guid(&units(CMD), &units("C:\\Ű:\\cmd.exe"), &[], &units(SCRIPT)),
+            None
+        );
+        assert_eq!(
+            legacy_cmd_owned_guid(
+                &units(CMD),
+                &units(CMD),
+                &units(&legacy_arguments(" ", true)),
+                &units("C:\\ProgramData\\Ű\\power-plan-guard.cmd")
+            ),
+            None
+        );
+        assert_eq!(
+            legacy_cmd_owned_guid(&units(CMD), &units(CMD), &units(""), &[]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_host_and_retired_proofs_do_not_answer_for_each_other() {
+        // The host proof rejects the CMD task, and the retired proof rejects the
+        // host task: widening one must not silently widen the other.
+        assert_eq!(owned(&guard_arguments(" ")), Some(Some(GUID.to_lowercase())));
+        assert_eq!(
+            legacy(CMD, &guard_arguments(" ")),
+            Some(None)
+        );
+        assert_eq!(
+            legacy_cmd_owned_guid(
+                &units(HOST),
+                &units(HOST),
+                &units(&guard_arguments(" ")),
+                &units(FLAG)
+            ),
             Some(None)
         );
     }

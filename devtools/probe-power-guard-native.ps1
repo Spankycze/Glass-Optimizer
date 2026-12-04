@@ -74,6 +74,12 @@ public static class PowerGuardProbe
         [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
         uint capacity);
 
+    [DllImport(Dll, EntryPoint = "spanky_guard_legacy_cmd_owned_guid_utf16", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int LegacyExport(
+        string command, string trustedCmd, string arguments, string script,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
+        uint capacity);
+
     [DllImport(Dll, EntryPoint = "spanky_guard_status_line_is_successful", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int StatusExport(string line, string expectedGuid, int complete);
 
@@ -120,8 +126,47 @@ public static class PowerGuardProbe
         return true;
     }
 
+    // Mirrors TryReadLegacyGuardTaskGuid's managed fallback exactly, which is the
+    // rule the retired generator's task satisfied: cmd.exe, the fixed switch run,
+    // our script as the first thing the shell runs, then one GUID and at most ten
+    // decimal/hexagonal scalars. Case folded, because cmd.exe accepts /d.
+    private static readonly Regex LegacySwitchRule = new(
+        @"\A[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool LegacyOracle(string command, string arguments, string script, out string guid)
+    {
+        guid = string.Empty;
+        if (!string.Equals(command, _legacyCmd, StringComparison.OrdinalIgnoreCase)) return false;
+        var switches = LegacySwitchRule.Match(arguments);
+        if (!switches.Success) return false;
+        string execution = arguments[switches.Length..];
+        bool outerQuote = execution.StartsWith("\"\"", StringComparison.Ordinal);
+        if (outerQuote) execution = execution[1..];
+        string quoted = "\"" + script + "\"";
+        if (!execution.StartsWith(quoted, StringComparison.OrdinalIgnoreCase)) return false;
+        string remainder = execution[quoted.Length..];
+        if (remainder.Length < 2 || remainder[0] is not (' ' or '\t')) return false;
+        remainder = remainder.Trim();
+        if (outerQuote)
+        {
+            if (!remainder.EndsWith('"')) return false;
+            remainder = remainder[..^1].TrimEnd();
+        }
+        if (remainder.Length == 0 || remainder.IndexOfAny(
+                new[] { '\r', '\n', '&', '|', '<', '>', '^', '%', '!', '"' }) >= 0) return false;
+        var parts = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length is < 1 or > 11 || !Guid.TryParseExact(parts[0], "D", out var parsed)) return false;
+        if (parts.Skip(1).Any(part => part.Length == 0 ||
+            part.Any(ch => !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')))))
+            return false;
+        guid = parsed.ToString("D");
+        return true;
+    }
+
     private static bool StatusOracle(string line, bool complete, string expectedGuid)
     {
+
         if (!complete || string.IsNullOrWhiteSpace(line) ||
             !Guid.TryParseExact(expectedGuid, "D", out var expected) ||
             expected == Guid.Empty)
@@ -191,12 +236,21 @@ public static class PowerGuardProbe
     private static Assembly _core;
     private static MethodInfo _execFacade, _statusFacade, _bcdFacade;
     private static MethodInfo _statusWired, _execXmlWired;
-    private static string _flag, _host, _legacyCmd;
+    private static MethodInfo _legacyFacade, _legacyXmlWired, _migratableWired;
+    private static string _flag, _host, _legacyCmd, _legacyScript;
 
     private static (bool Answered, bool Owned, string Guid) AskExec(string command, string arguments, string flag)
     {
         object[] a = { command, _host, arguments, flag, false, null };
         bool answered = (bool)_execFacade.Invoke(null, a);
+        return (answered, answered && (bool)a[4], answered ? (string)a[5] : null);
+    }
+
+    private static (bool Answered, bool Owned, string Guid) AskLegacy(
+        string command, string arguments, string script)
+    {
+        object[] a = { command, _legacyCmd, arguments, script, false, null };
+        bool answered = (bool)_legacyFacade.Invoke(null, a);
         return (answered, answered && (bool)a[4], answered ? (string)a[5] : null);
     }
 
@@ -239,6 +293,18 @@ public static class PowerGuardProbe
         _host = (string)guard.GetMethod("GuardHostPath", All).Invoke(null, null)
             ?? throw new InvalidOperationException("GuardHostPath vraci null; sonda potrebuje duveryhodnou cestu hosta.");
         _legacyCmd = System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        // The migration gate must exist on both sides, or the probe would compare
+        // an oracle against nothing.
+        _legacyFacade = facade.GetMethod("TryReadLegacyGuardExecOwnership", All)
+            ?? throw new InvalidOperationException("TryReadLegacyGuardExecOwnership chybi");
+        _legacyXmlWired = guard.GetMethod("TryReadLegacyGuardTaskGuid", All)
+            ?? throw new InvalidOperationException("TryReadLegacyGuardTaskGuid chybi");
+        _migratableWired = guard.GetMethod("IsGuardTaskMigratable", All)
+            ?? throw new InvalidOperationException("IsGuardTaskMigratable chybi");
+        _legacyScript = (string)guard.GetProperty("LegacyGuardScriptPath", All).GetValue(null)
+            ?? throw new InvalidOperationException("LegacyGuardScriptPath vraci null.");
+        Line("MIGRACE IsGuardTaskMigratable / TryReadLegacyGuardTaskGuid(XML) / TryReadLegacyGuardExecOwnership");
+        Line("LEGACY_SCRIPT " + Show(_legacyScript));
         // The oracle hardcodes the production pattern, so it is only an oracle
         // while the production constant still spells the switch this way.
         if (_flag != "--power-plan-guard")
@@ -395,6 +461,128 @@ public static class PowerGuardProbe
             }
         });
         Report("E1-XML", xmlTally, 7);
+
+        // ---------- E4: migracni brana (retired cmd tvar) ----------
+        // The retired task must be recognised here, because this is the only gate
+        // that lets an upgraded machine replace its own old guard.
+        var e4 = new Tally();
+        string RetiredArgs(string guid, string tail, bool outerQuote, string script) =>
+            "/D /S /C " + (outerQuote ? "\"\"" : "\"") + script + "\" " + guid +
+            (tail.Length == 0 ? "" : " " + tail) + (outerQuote ? "\"" : "");
+        const string DEC_HEX = "20 00000014 100 00000064 10 0000000a 8 00000008 15 0000000f";
+        var e4Cases = new List<(string Label, string Command, string Arguments, string Script)>
+        {
+            ("registrace ze ziveho stroje", _legacyCmd, RetiredArgs("0edf4e96-2df5-46e6-843d-aca5b93e0861", DEC_HEX, true, _legacyScript), _legacyScript),
+            ("bez vnejsi uvozovky", _legacyCmd, RetiredArgs(GUID, DEC_HEX, false, _legacyScript), _legacyScript),
+            ("prepinace malymi", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, _legacyScript).Replace("/D /S /C", "/d /s /c"), _legacyScript),
+            ("command velkymi pismeny", _legacyCmd.ToUpperInvariant(), RetiredArgs(GUID, DEC_HEX, true, _legacyScript), _legacyScript),
+            ("tabulator oddeluje hodnoty", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, _legacyScript).Replace("100 00000064", "100\t00000064"), _legacyScript),
+            ("vedouci mezery pred spousteci", _legacyCmd, "  " + RetiredArgs(GUID, DEC_HEX, true, _legacyScript), _legacyScript),
+            ("jen GUID bez hodnot", _legacyCmd, RetiredArgs(GUID, "", true, _legacyScript), _legacyScript),
+            ("hodnota navysovic", _legacyCmd, RetiredArgs(GUID, "20 00000014 100 00000064 10 0000000a 8 00000008 15 0000000f 99", true, _legacyScript), _legacyScript),
+            ("hodnota s x", _legacyCmd, RetiredArgs(GUID, DEC_HEX.Replace("00000014", "0x14"), true, _legacyScript), _legacyScript),
+            ("druhy prikaz", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, _legacyScript) + " & del x\"", _legacyScript),
+            ("redirect pred ukoncovaci uvozovkou", _legacyCmd, RetiredArgs(GUID, DEC_HEX + " > log.txt", true, _legacyScript), _legacyScript),
+            ("env expanze", _legacyCmd, RetiredArgs(GUID, DEC_HEX.Replace("100", "%V%"), true, _legacyScript), _legacyScript),
+            ("cizi script na prvnim miste", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, "C:\\OtherVendor\\other-task.cmd"), _legacyScript),
+            ("nasi cesta az za cizim prikazem", _legacyCmd, "/D /S /C \"C:\\Other\\task.cmd\" \"" + _legacyScript + "\" " + GUID, _legacyScript),
+            ("bez prepinacu", _legacyCmd, "\"" + _legacyScript + "\" " + GUID + " " + DEC_HEX, _legacyScript),
+            ("chybejici oddelovaci mezera", _legacyCmd, "/D /S /C" + _legacyScript, _legacyScript),
+            ("host misto cmd.exe", _host, RetiredArgs(GUID, DEC_HEX, true, _legacyScript), _legacyScript),
+            ("host flag misto skriptu", _legacyCmd, _flag + " " + GUID + " 20 100 10 8 15", _legacyScript),
+            ("GUID velkymi pismeny", _legacyCmd, RetiredArgs(GUID.ToUpperInvariant(), DEC_HEX, true, _legacyScript), _legacyScript),
+            ("GUID v zavorkach", _legacyCmd, RetiredArgs("{" + GUID + "}", DEC_HEX, true, _legacyScript), _legacyScript),
+            ("GUID bez pomlcek", _legacyCmd, RetiredArgs(GUID.Replace("-", ""), DEC_HEX, true, _legacyScript), _legacyScript),
+            ("nul GUID", _legacyCmd, RetiredArgs("00000000-0000-0000-0000-000000000000", "0 0", true, _legacyScript), _legacyScript),
+            ("mimo ASCII pred /D", _legacyCmd, "\u00a0" + RetiredArgs(GUID, DEC_HEX, true, _legacyScript), _legacyScript),
+            ("mimo ASCII mezi /C a skriptem", _legacyCmd, "/D /S /C \u00a0\"" + _legacyScript + "\" " + GUID, _legacyScript),
+            ("CR uvnitr payloadu", _legacyCmd, RetiredArgs(GUID, DEC_HEX.Replace("100", "10\r0"), true, _legacyScript), _legacyScript),
+            ("skript mimo ASCII", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, "C:\\ProgramData\\\u016e\\power-plan-guard.cmd"), "C:\\ProgramData\\\u016e\\power-plan-guard.cmd"),
+            ("prazdny script", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, ""), ""),
+            ("mimo ASCII v cesti commandu", _legacyCmd + "\uD800", RetiredArgs(GUID, DEC_HEX, true, _legacyScript), _legacyScript),
+            ("nul v payloadu", _legacyCmd, RetiredArgs(GUID, DEC_HEX, true, _legacyScript).Replace("100", "10\00"), _legacyScript),
+            ("chybejici ukoncovaci uvozovka", _legacyCmd, "/D /S /C \"\"" + _legacyScript + "\" " + GUID + " 20", _legacyScript),
+        };
+        Section("E4", delegate
+        {
+            foreach (var c in e4Cases)
+            {
+                LastInput = c.Arguments;
+                bool oracleOwned = LegacyOracle(c.Command, c.Arguments, _legacyScript, out string oracleGuid);
+                string oracle = Pair(oracleOwned, oracleGuid);
+
+                string rawText = null;
+                if (c.Arguments.Contains('\0') || c.Command.Contains('\0') || c.Script.Contains('\0'))
+                {
+                    e4.NullSkips++;
+                }
+                else
+                {
+                    char[] buffer = new char[37];
+                    int raw = LegacyExport(c.Command, _legacyCmd, c.Arguments, c.Script, buffer, (uint)buffer.Length);
+                    if (raw < 0) e4.DeclinedExport++;
+                    else rawText = Pair(raw == 1, new string(buffer, 0, 36));
+                }
+
+                var ask = AskLegacy(c.Command, c.Arguments, c.Script);
+                string wired = ask.Answered ? Pair(ask.Owned, ask.Guid) : null;
+                if (!ask.Answered) e4.DeclinedFacade++;
+                string finalAnswer = ask.Answered ? wired : oracle;
+                if (wired != null && wired != oracle)
+                    Diff(e4, "E4-FACADE", c.Label, c.Arguments, oracle, rawText, wired);
+                if (finalAnswer != oracle)
+                    Diff(e4, "E4-PROD", c.Label, c.Arguments, oracle, rawText, finalAnswer);
+                e4.Compared++;
+                if (rawText != null && rawText != oracle)
+                    Diff(e4, "E4-EXPORT", c.Label, c.Arguments, oracle, rawText, wired);
+            }
+        });
+        Report("E4", e4, e4Cases.Count);
+
+        // XML konce do konce: migration gate musi priznat oba tvary a soucasna
+        // generace musi zustat odmitnuta jako "neni nas soucasny strazce".
+        var e4Xml = new Tally();
+        Section("E4-XML", delegate
+        {
+            string TaskXml(string command, string arguments) =>
+                "<Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+                "<RegistrationInfo><Description>\"" + GUID + "\"</Description></RegistrationInfo>" +
+                "<Triggers/><Principals><Principal id=\"Author\"><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+                "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy></Settings>" +
+                "<Actions Context=\"Authorizations\"><Exec><Command>" + Escape(command) +
+                "</Command><Arguments>" + Escape(arguments) + "</Arguments></Exec></Actions></Task>";
+
+            var fixtures = new List<(string Xml, bool Legacy, string Guid, bool Migratable, bool Current)>
+            {
+                (TaskXml(_legacyCmd, RetiredArgs("0edf4e96-2df5-46e6-843d-aca5b93e0861", DEC_HEX, true, _legacyScript)),
+                    true, "0edf4e96-2df5-46e6-843d-aca5b93e0861", true, false),
+                (TaskXml(_legacyCmd, RetiredArgs(GUID, DEC_HEX, false, _legacyScript)), true, GUID, true, false),
+                (TaskXml(_legacyCmd.ToUpperInvariant(), RetiredArgs(GUID, DEC_HEX, true, _legacyScript)), true, GUID, true, false),
+                (TaskXml(_legacyCmd, RetiredArgs(GUID, DEC_HEX, true, "C:\\Other\\task.cmd")), false, "", false, false),
+                (TaskXml(_host, Owned(GUID)), false, "", true, true),
+                (TaskXml(_legacyCmd, "/D /S /C \"\"" + _legacyScript + "\" " + GUID + " & del x\""), false, "", false, false),
+                ("<Task><Triggers/></Task>", false, "", false, false),
+            };
+            foreach (var f in fixtures)
+            {
+                LastInput = f.Xml;
+                object[] a = { f.Xml, string.Empty };
+                bool legacy = (bool)_legacyXmlWired.Invoke(null, a);
+                string guid = (string)a[1];
+                bool migratable = (bool)_migratableWired.Invoke(null, new object[] { f.Xml });
+                object[] b = { f.Xml, string.Empty };
+                bool current = (bool)_execXmlWired.Invoke(null, b);
+                e4Xml.Compared++;
+                if (legacy != f.Legacy || guid != f.Guid || migratable != f.Migratable ||
+                    current != f.Current)
+                {
+                    Diff(e4Xml, "E4-XML", "uloha", f.Xml,
+                        Pair(f.Legacy, f.Guid) + "/migr=" + f.Migratable + "/cur=" + f.Current,
+                        Pair(legacy, guid) + "/migr=" + migratable + "/cur=" + current, null);
+                }
+            }
+        });
+        Report("E4-XML", e4Xml, 7);
 
         // ---------- E2: stavovy radek straze ----------
         var e2 = new Tally();
@@ -574,7 +762,8 @@ public static class PowerGuardProbe
         long facadeMs = sw.ElapsedMilliseconds;
         Line($"TIMING oracle={oracleMs}ms export={exportMs}ms facade={facadeMs}ms (2000 volani)");
 
-        int total = e1.Diff + e1Sweep.Diff + xmlTally.Diff + e2.Diff + e2Sweep.Diff + e3.Diff + e3Sweep.Diff;
+        int total = e1.Diff + e1Sweep.Diff + xmlTally.Diff + e4.Diff + e4Xml.Diff +
+                    e2.Diff + e2Sweep.Diff + e3.Diff + e3Sweep.Diff;
         Line("TOTAL_DIFFERENCES " + total);
         return Out.ToString();
     }
@@ -594,8 +783,11 @@ Write-Output $output
 $markers = @(
     'ABI 0x[0-9A-F]{8}',
     'WIRED IsSuccessfulGuardStatusLine',
+    'MIGRACE IsGuardTaskMigratable',
     'E1 srovnano=\d+ korpus=\d+ diffs=0',
     'E1-XML srovnano=7 korpus=7 diffs=0',
+    'E4 srovnano=\d+ korpus=\d+ diffs=0',
+    'E4-XML srovnano=7 korpus=7 diffs=0',
     'E1_SWEEP jednotek=65536 tvaru=2 srovnano=\d+ bez_rozdilu=True',
     'E2 srovnano=\d+ korpus=\d+ diffs=0',
     'E2_SWEEP jednotek=65536 srovnano=\d+ bez_rozdilu=True',

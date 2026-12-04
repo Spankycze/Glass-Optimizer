@@ -1531,7 +1531,7 @@ pub unsafe extern "C" fn spanky_authenticode_signer_utf8(
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D8200
+    0x000D8300
 }
 
 /// Reads a bounded log tail as LTL1 count/length records; `-1` means no verdict.
@@ -3485,6 +3485,59 @@ pub unsafe extern "C" fn spanky_guard_exec_owned_guid_utf16(
         return -1;
     };
     match power_guard::owned_exec_guid(&command, &host, &arguments, &flag) {
+        None => -1,
+        Some(None) => 0,
+        Some(Some(guid)) => {
+            std::ptr::copy_nonoverlapping(guid.as_ptr(), out_guid, guid.len());
+            *out_guid.add(36) = 0;
+            1
+        }
+    }
+}
+
+/// Decides whether a registered task is the guard shape that *earlier* releases
+/// of this application created: `cmd.exe /D /S /C ""<our script>" <guid> …"`.
+///
+/// This is the migration gate. Without it every upgraded machine keeps a task the
+/// current application cannot replace, because `/Create /F` and `/Delete` are both
+/// destructive and both demand proof that the task is ours. The proof is as strict
+/// as the host one, and it grants less: the right to replace or delete, never the
+/// right to run, since the script was writable by anyone with local administrator
+/// rights and the task runs as LocalSystem.
+///
+/// `command` and `arguments` are the `<Exec>` values read from the registered XML,
+/// `trusted_cmd` is the system `cmd.exe` the caller treats as trusted and `script`
+/// is the retired guard script path, unquoted.
+///
+/// `1` writes the canonical lowercase `D`-format GUID, thirty-six units plus a
+/// terminator, and means the action is ours; `0` means it is not ours; `-1` means
+/// no verdict - a trusted path or script outside ASCII, or an unreadable text - and
+/// the caller keeps its own rule.
+///
+/// # Safety
+/// The four inputs must be null or point to readable, NUL-terminated UTF-16 of at
+/// most 32767 units, and `out_guid` must be writable for `capacity` units.
+#[no_mangle]
+pub unsafe extern "C" fn spanky_guard_legacy_cmd_owned_guid_utf16(
+    command: *const u16,
+    trusted_cmd: *const u16,
+    arguments: *const u16,
+    script: *const u16,
+    out_guid: *mut u16,
+    capacity: u32,
+) -> i32 {
+    if out_guid.is_null() || capacity < 37 {
+        return -1;
+    }
+    let (Some(command), Some(cmd_path), Some(arguments), Some(script)) = (
+        read_bounded_utf16_units(command, 32_767),
+        read_bounded_utf16_units(trusted_cmd, 32_767),
+        read_bounded_utf16_units(arguments, 32_767),
+        read_bounded_utf16_units(script, 32_767),
+    ) else {
+        return -1;
+    };
+    match power_guard::legacy_cmd_owned_guid(&command, &cmd_path, &arguments, &script) {
         None => -1,
         Some(None) => 0,
         Some(Some(guid)) => {

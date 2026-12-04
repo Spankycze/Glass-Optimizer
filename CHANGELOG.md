@@ -70,6 +70,39 @@
   Neexistence je teď brána jako drift a hlídání se zaregistruje – ale jen pro
   právě aktivní plán, aby záměrně nezapnuté boot-time aktivace nepřepsalo volbu
   uživatele.
+- **Přechod ze staré generace hlídání nesmí stroj zamrzet:** nová generace
+  pozná vlastní úkol jen podle akce na ověřeného hosta, jenže reálné stroje
+  mají v plánovači ještě starou podobu
+  `cmd.exe /D /S /C ""C:\ProgramData\SpankyhoOptimizer\power-plan-guard.cmd" <guid> …"`.
+  Ta počítala jako „cizí nebo neočekávaná definice", takže
+  `EnsureGuardTasksMayBeReplaced` zablokoval `schtasks /Create` a upgrade by stroj
+  nechal v půlce; stejně by `ResolveConsistentGuardTaskGuid` zablokoval čištění
+  duplicít power plánů, protože starý úkol plán stále chránil. Proto přibyl export
+  `spanky_guard_legacy_cmd_owned_guid_utf16` s vlastní bránou
+  `GuardLegacyCmdAbi = 0x000D8300` (`spanky_native_version` 0x000D8200 →
+  0x000D8300, crate `spanky-native-core` 13.94.0 → 13.95.0) a spravovaným
+  fallbackem pro starší jádro. Přijímá `cmd.exe` z `Environment.SystemDirectory`,
+  trojici spínačů `/D /S /C` (libovolná velikost písmena, tabulátor jako
+  oddělovač), náš skript bezpodmínečně na prvním místě a za ním GUID plus
+  nejvýš 11 skalárů bez shell metaznáků; obě rozepsání vnější uvozovky
+  (`""…"` i bez ní) jsou platná. Odmítnuté zůstávají stejné hrany jako u
+  dřívějšího pravidla: cizí skript, naše cesta až za cizím příkazem, druhý
+  příkaz přes `&`, `0x14`, 12. hodnota, NUL znak, ne-ASCII text a
+  nevyvážená uvozovka.
+- **Prevzetí je právo úkol přepsat či smazat, nikdy právo ho spustit:**
+  `IsGuardTaskMigratable` (přepis i mazání) akceptuje obě generace, zatímco
+  `IsOwnedGuardTaskXml`, `TaskXmlMatches` a `EnsureGuardTaskMayBeRun` zůstaly
+  jen pro hosta. Důvod je přesně ten, proč `.cmd` mizí: skript ležel ve složce,
+  kam má zápis lokální administrátor, a spustit ho jako LocalSystem by
+  znamenalo spustit cizí kód. Starý úkol se proto po migraci nahradí, ne
+  ponechá jako „funkční hlídání", a plán se zjišťuje
+  `TryReadGuardTaskGuidAnyGeneration` přes obě generace.
+- **Oprava: statická brana přepisu čekala jména z minulého refaktoringu:**
+  `tools/verify-network-transition-batch.ps1` ověřovala literál
+  `transitionUnknown = true`, ale davka 197 sloučila stav do kolekce
+  `unverifiable`. Očekávání převedeno na nová slova a zároveň zpřísněno:
+  brana teď vyžaduje i `issues.Count == 0 && unverifiable.Count == 0`, takže
+  rozlišení „nezjištěno" od „potvrzený drift" nesmí zmizet.
 - **Živě ověřeno na reálném stroji (4. 12. 2026, 04:45 UTC):** přes produkční
   cestu (registrace úkolu → `RunNowAsync` → read-back) skončil host s
   `EXIT=0`, jedním novým záznamem
@@ -77,6 +110,17 @@
   se správnou hodinovou minutou, 126 ms a `AC_VALUES_UNCHANGED` (18 AC hodnot před i
   po), status log 17 071 → 17 169 B. Cílové testy: 7× `time`, 2×
   `power_plan_guard` (host), 17× `power_guard` (NativeCore).
+- **Migrační brána ověřena nad skutečnými úkoly (4. 12. 2026, elevovaně, jen
+  pro čtení):** oba žijící úkoly `\SpankyhoOptimizer-PowerPlanGuard` i `-Boot`
+  měly uloženou přesně podobu
+  `/D /S /C ""C:\ProgramData\SpankyhoOptimizer\power-plan-guard.cmd" 0edf4e96-2df5-46e6-843d-aca5b93e0861 20 00000014 100 00000064 10 0000000a 8 00000008 15 0000000f"`
+  a produkční cesty na nich vrácely `IsGuardTaskMigratable = True` s
+  `guid=0edf4e96-…`, tedy `REPLACE_ALLOWED=ano` a
+  `RESOLVED_GUID=0edf4e96-…`, zatímco `IsOwnedGuardTaskXml = False` a
+  `TaskXmlMatches = False` – cizí úkol nadále zůstává odmítnut. PARITY sonda
+  hlásí `ABI 0x000D8300 … TOTAL_DIFFERENCES 0 … PROBE_POWER_GUARD_OK` na 30
+  textových a 7 XML případech (spravovaná oracle × export × propojená cesta),
+  `cargo test` 22/22, `dotnet test tools/CoreTests` 116/116.
 
 ## 17.240.0
 

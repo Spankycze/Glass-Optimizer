@@ -24,7 +24,8 @@ if($service.Contains('var teredoTask = ProcessRunner.RunAsync(') -or
     throw 'Old network transition five-process fan-out returned'
 }
 if(!$repair.Contains('transition.Combined.StdOut') -or
-    !$repair.Contains('transitionUnknown = true') -or
+    !$repair.Contains('unverifiable.Add("IPv6 transition/privacy")') -or
+    !$repair.Contains('issues.Count == 0 && unverifiable.Count == 0') -or
     !$repair.Contains('string status = healthy ? "Clean" : issues.Count > 0 ? "Needs repair" : "Unknown"')){
     throw 'Repair diagnosis must distinguish unknown from confirmed drift'
 }

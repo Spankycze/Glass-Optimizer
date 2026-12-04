@@ -730,6 +730,14 @@ public static partial class RustNativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int spanky_guard_exec_owned_guid_utf16(
+        string command, string trustedHost, string arguments, string flag,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
+        uint capacity);
+
+    // The same question for the guard generation that ran a staged script through
+    // cmd.exe, so an upgraded machine's task can be recognised and replaced.
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int spanky_guard_legacy_cmd_owned_guid_utf16(
         string command, string trustedCmd, string arguments, string script,
         [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
         uint capacity);

@@ -1159,6 +1159,39 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return false; }
     }
 
+    // A new operation, so a new bracket: the retired proof is a different
+    // structural rule (a shell switch run and a quoted script), not a new meaning
+    // of the four texts the host proof already reads.
+    private const uint GuardLegacyCmdAbi = 0x000D8300;
+
+    // Answers whether a registered task is the guard as earlier releases created
+    // it. This is the migration gate: without it the retired tasks on every
+    // upgraded machine stay unreplaceable, because replacing and deleting both
+    // require proof that the task is ours.
+    internal static bool TryReadLegacyGuardExecOwnership(
+        string? command, string? trustedCmd, string? arguments, string? legacyScript,
+        out bool owned, out string? guid)
+    {
+        owned = false;
+        guid = null;
+        if (!CanAskAbout(GuardLegacyCmdAbi, command, trustedCmd, arguments, legacyScript))
+            return false;
+        char[] buffer = new char[37];
+        try
+        {
+            int verdict = spanky_guard_legacy_cmd_owned_guid_utf16(
+                command!, trustedCmd!, arguments!, legacyScript!, buffer, (uint)buffer.Length);
+            if (verdict < 0) return false;
+            if (verdict == 0) return true;
+            owned = true;
+            guid = new string(buffer, 0, 36);
+            return true;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        catch (DllNotFoundException) { _available = false; return false; }
+        catch (BadImageFormatException) { _available = false; return false; }
+    }
+
     internal static bool TryReadGuardStatusLineIsSuccessful(
         string? line, string? expectedGuid, bool complete, out bool successful)
     {
