@@ -768,7 +768,25 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.257.0 — dávka 212: 17.256.0 vydáno a nainstalováno
+### 17.257.0 — dávka 213: audit času a ticků, tři opraveny, dva zamítnuty
+- **Dávka 213 — vrozené ticho místo chyby:** `qpc_frequency()` se brala jednou
+  v `new()` a `unwrap_or(0)` z dočasného selhání udělal trvalý stav, protože
+  `spanky_ai_power_refresh_due` s frekvencí 0 vrací legální „ne“ — 30s
+  read-back i samooprava základu by nikdy neběhly a bez logu. Hodnotu teď host
+  zotaví při prvním úspěšném `qpc_now()` v táku. `DotNetDateTime::utc_now()`
+  přes `unwrap_or_default()` z předepochových hodin udělal věčně tutéž
+  konstantu 1970-01-01, tedy čas stál a všechny uplynulé doby vyšly nulo;
+  jde teď přes `from_system_time` a má vlastní test. Dvě logovací brány
+  (`CPU_RUNTIME`, `AUTO65_COOLING_LIMIT`) převedeny na `power_wall_clock_due`,
+  aby měly větev pro skok hodin dozadu jako zbytek souboru.
+- **Dávka 213 — zamítnuto se zdokumentovaným důvodem:** stabilizátor zátěže
+  nezamrzá navždy, `update_distinct` má větev s resetem pro krok alespoň minutu;
+  a `CancellationToken.None` při zápisu deníku vlastnictví v kompenzaci je
+  záměr, protože přerušený zápis by zničil jediný autoritativní zdroj pro
+  vypnutí a pro strážce při přihlášení.
+- **Dávka 213 — ověřeno:** `cargo test --lib` 24/24 (nový test předepochových
+  hodin), `cargo clippy --all-targets` bez varování, změna je jen v hostovi,
+  tedy `Spanky.NativeCore.dll` a žádné ABI se nedotýká.
 - **Dávka 212 — vydáno a nainstalováno jako `17.256.0`:** strážce měl nově i
   `perf-dec-time`, ale živý důkaz ho zamítl — deník vlastníka drží
   `Original=1`, `Applied=4` a

@@ -1,6 +1,35 @@
 # Changelog
 
 ## 17.257.0
+- Dávka 213: cílený audit času, ticků a periodických bran v pěti souborech.
+  Pět kandidátů, tři opraveny, dva zamítnuty s důvodem v kódu.
+- `qpc_frequency()` se volala jednou v `new()` a `unwrap_or(0)` z dočasného
+  selhání udělal trvalý stav: `spanky_ai_power_refresh_due` s frekvencí 0
+  vrací `0`, tedy legální „ne“ — 30s read-back ověřování a samooprava
+  čtrnácti základních nastavení by se už nikdy nespustily a bez jediné
+  logovací řádky. Host frekvenci zotaví při prvním úspěšném `qpc_now()`
+  v táku a při dalším selhání chybu propaguje najevo.
+- `DotNetDateTime::utc_now()` počítal přes `duration_since(UNIX_EPOCH)`
+  s `unwrap_or_default()`. Jsou-li hodiny před rokem 1970 (mrtvé CMOS,
+  obnovený snapshot), vrátil vždy tutéž platně vypadající konstantu
+  `1970-01-01`, čas tedy stál: každá uplynulá doba vyšla nulo, logy i vzorky
+  ztichly a stráž `(timestamp.ticks() > 0)` v `parse_heartbeat` ji pustila
+  dál. Nově jde přes `from_system_time`, který umí i záporný posun, takže
+  hodiny zůstávají pravé a jdou dopředu. Přidán test, který to dokládá.
+- Dvě zbývající logovací brány (`CPU_RUNTIME`, `AUTO65_COOLING_LIMIT`)
+  počítaly prostý rozdíl stěnových časů bez větve pro skok dozadu, kdežto
+  zbytek souboru používá `power_wall_clock_due`. Po korekci hodin se rozdíl
+  stal záporným a termická stopa zmizela po celou dobu korekce.
+- Zamítnuto: stabilizátor zátěže prý po záporném skoku hodin zamrzne
+  navždy. Opak je pravda — `update_distinct` má větev s resetem pro krok
+  alespoň 1 minutu, takže menší krok se spraví sám a větší obnoví stav
+  okamžitě. Dále zamítnut `CancellationToken.None` při zápisu deníku
+  vlastnictví v kompenzaci: je to zdokumentovaná invarianta, protože
+  přerušený zápis by připravil o jediný autoritativní zdroj pro vypnutí
+  a pro strážce při přihlášení.
+- Testy: `cargo test --lib` 24/24 (přibyl test předepochových hodin),
+  `cargo clippy --all-targets` 0 varování. Na spravované C# straně žádná změna
+  nemusela být.
 - Dávka 212 vydána a nainstalována jako `17.256.0`. Brána
   `RELEASE_OK total=158,21s`, `VERSION_BUMP_OK 17.256.0 -> 17.257.0`,
   `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor

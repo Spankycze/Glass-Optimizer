@@ -21,16 +21,13 @@ impl DotNetDateTime {
     }
 
     pub fn utc_now() -> Self {
-        let duration = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        let seconds =
-            i64::try_from(duration.as_secs().saturating_mul(10_000_000)).unwrap_or(i64::MAX);
-        Self(
-            TICKS_AT_UNIX_EPOCH
-                .saturating_add(seconds)
-                .saturating_add(i64::from(duration.subsec_nanos() / 100)),
-        )
+        // `duration_since(UNIX_EPOCH)` selže, jsou-li hodiny před rokem 1970
+        // (mrtvé CMOS, obnovený snapshot VM). Původní `unwrap_or_default` z toho
+        // udělal platnou konstantu 1970-01-01, která se už nikdy neposunula:
+        // každá uplynulá doba vyšla nulo, logy i vzorky ztichly a srdeční akce
+        // prošly strážním `ticks() > 0`. `from_system_time` umí i záporný posun,
+        // tedy hodiny zůstávají pravé a jdou dopředu.
+        DotNetDateTime::from_system_time(SystemTime::now()).unwrap_or(Self(0))
     }
 
     pub fn ticks(self) -> i64 {
@@ -283,6 +280,19 @@ mod tests {
         assert_eq!(value.to_string(), KNOWN_TEXT);
         assert_eq!(DotNetDateTime::parse(KNOWN_TEXT), Some(value));
         assert_eq!(DotNetDateTime::parse_roundtrip_utc(KNOWN_TEXT), Some(value));
+    }
+
+    /// Mrtvé CMOS nebo obnovený snapshot dají hodiny před rokem 1970. Cesta,
+    /// kterou nyní používá i `utc_now()`, musí vrátit rostoucí ticky, ne nulu.
+    #[test]
+    fn a_pre_epoch_clock_still_maps_to_advancing_ticks() {
+        let before = UNIX_EPOCH - std::time::Duration::from_secs(400 * 86_400);
+        let value = DotNetDateTime::from_system_time(before).expect("stále v rozsahu .NET");
+        assert!(value.ticks() > 0);
+        assert!(value < DotNetDateTime::UNIX_EPOCH);
+        let later = DotNetDateTime::from_system_time(before + std::time::Duration::from_secs(1))
+            .expect("stále v rozsahu .NET");
+        assert_eq!(later.ticks() - value.ticks(), TICKS_PER_SECOND);
     }
 
     /// The 100-hour/100-minute regression: a wrong field divisor still prints a

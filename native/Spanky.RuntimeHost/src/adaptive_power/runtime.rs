@@ -446,6 +446,14 @@ impl AdaptivePowerRuntimeService {
             RuntimeMode::Unknown
         };
         let now_stamp = qpc_now()?;
+        // QPC frekvence se brala jednou v `new()` a `unwrap_or(0)` z dočasného
+        // selhání udělal trvalý stav: `power_refresh_due` s frekvencí 0 vrací
+        // legální „ne“, takže 30s ověřování ani samooprava základu by už nikdy
+        // neběhly a bez jediné logovací řádky. QPC právě odpověděl, tedy
+        // frekvenci zkusíme znovu; při dalším selhání chybu hlásíme najevo.
+        if self.frequency == 0 {
+            self.frequency = qpc_frequency()?;
+        }
         let verify_due = self.native.power_refresh_due(
             self.last_apply_stamp,
             now_stamp,
@@ -711,7 +719,16 @@ impl AdaptivePowerRuntimeService {
         self.maybe_write_status(&status)?;
 
         let log_now = DotNetDateTime::utc_now();
-        if log_now.ticks() - self.last_log_utc.ticks() > STATUS_RETRY_TICKS {
+        // Obě brány dosud počítaly prostý rozdíl stěnových časů, kdežto zbytek
+        // souboru používá `power_wall_clock_due`. Zadní skok hodin (korekce NTP,
+        // ruční oprava data) dal záporný rozdíl a stopa ztichla po celou dobu
+        // korekce; helper má pro `now < previous` větev „ihned“.
+        if self.native.power_wall_clock_due(
+            log_now.ticks(),
+            self.last_log_utc.ticks(),
+            STATUS_RETRY_TICKS,
+            false,
+        )? {
             logging::info(
                 "hardware",
                 format!(
@@ -732,7 +749,12 @@ impl AdaptivePowerRuntimeService {
                 .celsius
                 .is_some_and(|temperature| temperature >= 68.0)
             && fan_rpms.is_some_and(|rpms| rpms.iter().copied().max().unwrap_or(0) >= 1850)
-            && log_now.ticks() - self.last_cooling_limit_log_utc.ticks() > 2 * 60 * TICKS_PER_SECOND
+            && self.native.power_wall_clock_due(
+                log_now.ticks(),
+                self.last_cooling_limit_log_utc.ticks(),
+                2 * 60 * TICKS_PER_SECOND,
+                false,
+            )?
         {
             let max_fan = fan_rpms
                 .expect("checked above")
