@@ -4,6 +4,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 04:06: Dávka 196 vydána jako `17.240.0` a tichě
+  nainstalována; Source `17.241.0`. Lov chyb, tři ověřené závady ve třech
+  souborech: výměna upstream snapshotu neuvolnila starý `previous`
+  (naměřeno 91 991 KB přes šest zdrojů, jeden ze zdroje, který už v tabulce
+  není), read-back DNS ověřoval jen množinu resolverů a ne pořadí, které
+  zápis i UI slibují, a úklid runtime stage rekurzně vstupoval do
+  adresářových odkazů. Brána `RELEASE_OK total=193,44s` (24/24 core,
+  43/43 quality, InstallerUiTests `count=70 passed=true failures=0`,
+  úplné smoke, `NATIVE_CACHE_HIT` ⇒ NativeCore beze změny), po bráně
+  116/116 CoreTests. Instalátor
+  `25E8FF536BBB76872230F2AAE6EE4A1294D884B24714B9007C5FAF9A395E943C`
+  (46 957 526 B) nasazen tichou elevated instalací. Zpětné čtení: EXE
+  `17.240.0.0`, HKLM `17.240.0`, ProductVersion `17.240.0+1bc5fa1`,
+  `RestartAgent.exe` na místě a odinstalační skript má BOM.
 - Live 4. 12. 2026 02:50: Dávka 195 vydána jako `17.239.0` a tichě
   nainstalována; Source `17.240.0`. Lov chyb, tři ověřené závady ve
   čtyřech souborech: přechodný výpadek nativního exportu přepsal nuly
@@ -505,9 +519,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Nejbližší akce (po dávce 195): další dávka nad dalším důvodem k
-  opravě.** Ukotvení `### 17.240.0` sedí na `SpankyVersion`, ale blok
-  `## 17.240.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
+- **Nejbližší akce (po dávce 196): další dávka nad dalším důvodem k
+  opravě.** Ukotvení `### 17.241.0` sedí na `SpankyVersion`, ale blok
+  `## 17.241.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
   první, takže se musí napsat před dalším puštěním. Rodina „odinstalace
   neumí, co instalace nadělala“ je vybraná; zbývá živé end-to-end
   ověření odinstalace a živý běh `power-plan-guard.cmd` s reálnými
@@ -631,7 +645,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.240.0 — dávka 196 v přípravě (lov chyb, tři ověřené závady)
+### 17.241.0 — dávka 196 vydána jako 17.240.0 a nainstalována
 - Dávka 196 (lov chyb, tři ověřené závady ve třech souborech):
   (1) `UpstreamSourceUpdateService.DownloadSnapshotAsync` po
   úspěšné výměně nezahodil `previous`; uvolnil ho až začátek příští
@@ -668,6 +682,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `--dns-readback-guard-smoke` → `… targetedReadback=8`.
 - `dotnet build src/SpankyhoOptimizer/SpankyhoOptimizer.csproj -c Release`
   Počet chyb: 0, 10 existujících warningů.
+  Brána `RELEASE_OK total=193,44s` (`RELEASE_END_TO_END elapsed=249,05s`):
+  24/24 core, 43/43 quality, InstallerUiTests `count=70 passed=true
+  failures=0`, `RUNTIME_SMOKE_OK`, `NATIVE_CACHE_HIT` ⇒ NativeCore beze
+  změny (`C8B39583…40E4` / 1 299 456 B). Zdrojový commit `1bc5fa1`.
+  Instalátor
+  `25E8FF536BBB76872230F2AAE6EE4A1294D884B24714B9007C5FAF9A395E943C`
+  (46 957 526 B, 44,78 MB) nasazen tichou elevated instalací
+  (`--silent-install`, `INSTALLER_EXIT=0`). Zpětné čtení: EXE
+  `17.240.0.0`, ProductVersion `17.240.0+1bc5fa1`, HKLM `17.240.0`
+  (`Glass Optimizer`), `RestartAgent.exe` přítomen, odinstalační skript
+  6 356 B s BOM. Testy se po bráně obnovují přímo:
+  `dotnet test tools/CoreTests/CoreTests.csproj -c Release` dal
+  `Neúspěšné: 0, Úspěšných: 116`. Tři cílené smoky běží mimo bránu;
+  jejich OK řádky jsou v deníku z 4. 12. před jejím puštěním.
 - Dávka 195 (vydána jako 17.239.0; detail a čísla jsou v CHANGELOGu):
   (1) `AiWorkloadForecastService.Persist()` i `UseManagedFallback()`
   přiřazovaly výstup `TryReadAiWorkloadForecastState` i když vrátil
