@@ -251,11 +251,22 @@ fn run_probe(shared: Arc<Shared>, generation: u64, queued_ticks: i64) {
     let _reset = RunningReset {
         shared: Arc::clone(&shared),
     };
-    let result = catch_unwind(AssertUnwindSafe(|| {
+    let result = match catch_unwind(AssertUnwindSafe(|| {
         probe(&shared, generation, queued_ticks)
-    }))
-    .unwrap_or_else(|_| Err(()))
-    .unwrap_or_default();
+    })) {
+        Ok(inner) => inner.unwrap_or_default(),
+        // Navenek se panika chová jako nedokončená sonda, ale musí zůstat
+        // v deníku i se svým důvodem: bez něj není zjistit, jestli selhalo
+        // měření, nebo se rozpadla samotná logika.
+        Err(payload) => {
+            crate::logging::panic_report(
+                "ai-system",
+                "AI scheduler evidence probe panicked",
+                &payload,
+            );
+            ProbeResult::default()
+        }
+    };
 
     let mut state = shared
         .state

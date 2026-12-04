@@ -187,7 +187,7 @@ impl TrayHandle {
                 .map_err(|payload| {
                     io::Error::other(format!(
                         "Fan tray thread panicked: {}",
-                        crate::logging::panic_detail(&payload)
+                        crate::logging::panic_detail_boxed(&payload)
                     ))
                 })?;
         }
@@ -715,7 +715,7 @@ impl TrayCore {
                     "Fan tray context menu panicked",
                     &io::Error::other(format!(
                         "Native context menu tracking failed: {}",
-                        crate::logging::panic_detail(&payload)
+                        crate::logging::panic_detail_boxed(&payload)
                     )),
                 ),
             }
@@ -1138,8 +1138,14 @@ impl TrayCore {
             return 1;
         }
         if message == WM_PAINT {
-            if let Err(_) = catch_unwind(AssertUnwindSafe(|| self.draw_hover_popup(hwnd))) {
-                self.record_hover_failure("Fan tray hover paint failed", None);
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| self.draw_hover_popup(hwnd))) {
+                // Důvod paniky jde do textu zprávy: deduplikace i čtenář
+                // deníku pracují s ním, ne s pouhým „paint failed".
+                let detail = crate::logging::panic_detail_boxed(&payload);
+                self.record_hover_failure(
+                    &format!("Fan tray hover paint panicked: {detail}"),
+                    None,
+                );
             }
             return 0;
         }

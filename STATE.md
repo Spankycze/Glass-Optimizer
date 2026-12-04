@@ -680,9 +680,29 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.244.0 — zdroj po vydání 17.243.0, zatím bez nové práce
-- Kotva musí sedět na `SpankyVersion` (`17.244.0`), jinak preflight brány padne
-  ještě před buildem. Obsah dalšího davkového bloku doplní, až práce vznikne.
+### 17.244.0 — dávka 199: panic diagnostika už neoslepuje, host hlásí místo
+- Dávka 199 (4. 12. 2026): `catch_unwind` vrací `Box<dyn Any + Send>` a
+  `panic_detail(&payload)` se koercí na `&dyn Any` nad boxem, ne nad obsahem,
+  takže `downcast_ref` nalezne `Box<…>` a každá panika skončila jako
+  „non-string panic payload". `panic_detail` je teď soukromý, volá se
+  `panic_detail_boxed`, který box rozbalí; regresní test drží obě větve.
+- Čtyři místa paniku zahodila úplně: `scheduler_evidence::run_probe` mapoval
+  paniku sondy na `Err(())` (= „sonda nedokončena") a `WM_PAINT` hover popupu
+  volal `record_hover_failure` bez důvodu; dvě rozhodnutí v
+  `update_ai_guards_and_submit` končila na `unwrap_or(false)`, tedy jako
+  trvalé tiché odmítání experimentů. Chování zůstává bezpečné, příčina se teď
+  pokaždé zapíše. `logging::init` navíc zaznamenává `PANIC_SITE
+  <soubor>:<řádek>` jednou za místo, protože do stderr bezkonzolového hosta
+  se nikdo nedívá.
+- Živý nález, dosud neopravený: `Adaptive runtime power tick panicked`
+  každých 60 s od 06:42 (75× v `optimizer.log` i `power.log`), tedy od
+  instalace `17.242.0`. Adaptivní vrstva v terénu nepřepisuje EPP, Boost ani
+  rampu. V `tick` žádný `.expect()` není mimo platný guard, takže zdroj leží
+  hlouběji; příčinu i místo ukáže až toto vydání.
+- Ověřeno: `cargo test --lib` 18/18 (přidány 2), `cargo clippy --lib` bez
+  nového nálezu ve změněných souborech, QualityTests 43/43. Bez změny ABI.
+- Dluh: brána, release 17.244.0, elevovaná tichá instalace, přečtení živé
+  příčiny paniky, record commit.
 
 ### 17.243.0 — dávka 198: zátěžové páky AI (náběhová rampa), vydáno a nainstalováno
 - Dávka 198 (4. 12. 2026): adaptivní vrstva přepínala jen EPP a Boost, tedy

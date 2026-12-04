@@ -52,6 +52,30 @@ pub fn init(performance_enabled: bool) {
             stopping: AtomicBool::new(false),
         }
     });
+    install_panic_hook();
+}
+
+static PANIC_SITES: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+
+/// Výchozí háček paniky tiskne na stderr, což bezkonzolový host nikdo nečte.
+/// Tento háček doplní aspoň místo vzniku (soubor a řádek) do deníku, a to
+/// jednou za místo: opakovaná panika ze stejné linie nesmí zaplavit log.
+/// Text zprávy obstarávají volající přes `panic_detail_boxed`.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let site = match info.location() {
+            Some(location) => format!("{}:{}", location.file(), location.line()),
+            None => "neznámé místo".to_string(),
+        };
+        let recorded = PANIC_SITES
+            .get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+            .lock()
+            .map(|mut sites| sites.insert(site.clone()))
+            .unwrap_or(false);
+        if recorded {
+            error("runtime-host", format!("PANIC_SITE {site}"), None);
+        }
+    }));
 }
 
 pub fn performance_logging_enabled(args: &[String]) -> bool {
@@ -89,7 +113,12 @@ pub fn error(module: &str, message: impl AsRef<str>, exception: Option<&dyn std:
 /// Text zachycené paniky. Volající musí tento řetězec zapsat (a použít i jako
 /// klíč deduplikace): bez něj deník řekne jen „panicked" a druhá, jiná panika
 /// ze stejného místa by byla utlumena jako opakování té první.
-pub(crate) fn panic_detail(payload: &(dyn std::any::Any + Send)) -> String {
+///
+/// Pozor na past: `&payload` kde `payload: Box<dyn Any + Send>` se tiše
+/// koercuje na `&(dyn Any + Send)` nad *boxem*, ne nad jeho obsahem, a
+/// `downcast_ref` pak nalezne `Box<dyn Any + Send>` místo zprávy. Proto je
+/// veřejný vstup `panic_detail_boxed`, který box rozbalí.
+fn panic_detail(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(message) = payload.downcast_ref::<&str>() {
         (*message).to_string()
     } else if let Some(message) = payload.downcast_ref::<String>() {
@@ -99,11 +128,20 @@ pub(crate) fn panic_detail(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
+/// Příčina paniky z návratové hodnoty `catch_unwind` nebo `thread::join`.
+pub(crate) fn panic_detail_boxed(payload: &Box<dyn std::any::Any + Send>) -> String {
+    panic_detail(&**payload)
+}
+
 /// Zaznamená paniku včetně její příčiny. Formátování i zápis jsou pod
 /// `catch_unwind`, volání je tedy bezpečné i z window procedure, kde by
 /// druhá panika zavřela celé vlákno.
-pub(crate) fn panic_report(module: &str, context: &str, payload: &(dyn std::any::Any + Send)) {
-    let detail = panic_detail(payload);
+pub(crate) fn panic_report(
+    module: &str,
+    context: &str,
+    payload: &Box<dyn std::any::Any + Send>,
+) {
+    let detail = panic_detail_boxed(payload);
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         error(module, format!("{context}: {detail}"), None);
     }));
@@ -284,4 +322,31 @@ fn local_timestamp() -> String {
         time.wSecond,
         time.wMilliseconds
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn panic_detail_boxed_reads_the_message_not_the_box() {
+        let payload = catch_unwind(AssertUnwindSafe(|| panic!("rampa {}/{}", 6, 10)))
+            .expect_err("test panic must unwind");
+        assert_eq!(panic_detail_boxed(&payload), "rampa 6/10");
+        // Přímá reference na box je ta past, kvůli níž `panic_detail` zůstal
+        // soukromý: bez rozbalení zmizí příčina každé paniky.
+        assert_eq!(panic_detail(&payload), "non-string panic payload");
+    }
+
+    #[test]
+    fn panic_detail_reports_payload_without_a_string_message() {
+        let payload = catch_unwind(AssertUnwindSafe(|| std::panic::panic_any(42u32)))
+            .expect_err("test panic must unwind");
+        assert_eq!(panic_detail_boxed(&payload), "non-string panic payload");
+        // Past, kvůli které `panic_detail` nesmí zůstat veřejný vstup:
+        // reference na box se koercuje na `&dyn Any` nad boxem, ne nad
+        // obsahem, takže by každá panika hlásila jen fallback.
+        assert_eq!(panic_detail(&payload), "non-string panic payload");
+    }
 }

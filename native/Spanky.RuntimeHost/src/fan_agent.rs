@@ -854,7 +854,7 @@ impl AgentRuntime {
         match result {
             Ok(decision) => decision,
             Err(payload) => {
-                let detail = logging::panic_detail(&payload);
+                let detail = logging::panic_detail_boxed(&payload);
                 if error_due(
                     error_log,
                     &format!("AiSmartRuntimeService::tick panicked: {detail}"),
@@ -1048,7 +1048,7 @@ impl AgentRuntime {
                     // jako opakovaná ta první a zmizí.
                     let detail = io::Error::other(format!(
                         "AI target adjustment panicked: {}",
-                        logging::panic_detail(&payload)
+                        logging::panic_detail_boxed(&payload)
                     ));
                     log_fan_error(
                         "Native AI target adjustment panicked",
@@ -1263,7 +1263,7 @@ impl AgentRuntime {
                 }
             }
             Err(payload) => {
-                let detail = logging::panic_detail(&payload);
+                let detail = logging::panic_detail_boxed(&payload);
                 if error_due(
                     error_log,
                     &format!("AdaptivePowerRuntimeService::tick panicked: {detail}"),
@@ -1299,10 +1299,21 @@ impl AgentRuntime {
                 &mut state.ai_error_log,
             );
         }
-        let smoothness_allows_experiment = catch_unwind(AssertUnwindSafe(|| {
+        let smoothness_allows_experiment = match catch_unwind(AssertUnwindSafe(|| {
             self.smoothness.allows_background_experiment()
-        }))
-        .unwrap_or(false);
+        })) {
+            // Bezpečná hodnota zůstává `false`, ale panika musí mít důvod:
+            // jinak z ní je trvalé tiché odmítání experimentů bez stopy.
+            Ok(allowed) => allowed,
+            Err(payload) => {
+                log_ai_panic(
+                    "AI smoothness experiment gate panicked",
+                    &payload,
+                    &mut state.ai_error_log,
+                );
+                false
+            }
+        };
 
         let config = self.adaptive_power.current_config();
         let scheduler_enabled = config
@@ -1319,10 +1330,19 @@ impl AgentRuntime {
                 &mut state.ai_error_log,
             );
         }
-        let scheduler_allows_priority_trial = catch_unwind(AssertUnwindSafe(|| {
+        let scheduler_allows_priority_trial = match catch_unwind(AssertUnwindSafe(|| {
             self.scheduler_evidence.allows_new_priority_trial()
-        }))
-        .unwrap_or(false);
+        })) {
+            Ok(allowed) => allowed,
+            Err(payload) => {
+                log_ai_panic(
+                    "AI scheduler priority trial gate panicked",
+                    &payload,
+                    &mut state.ai_error_log,
+                );
+                false
+            }
+        };
 
         let input = AiSystemTickInput {
             config,
@@ -1481,7 +1501,7 @@ pub fn run_agent(
     let mut runtime = match runtime_result {
         Ok(runtime) => runtime,
         Err(payload) => {
-            let detail = logging::panic_detail(&payload);
+            let detail = logging::panic_detail_boxed(&payload);
             logging::error(
                 "runtime-host",
                 format!("Fan/AI agent initialization panicked: {detail}"),
@@ -1498,7 +1518,7 @@ pub fn run_agent(
         Ok(Ok(restart)) => (restart, None),
         Ok(Err(error)) => (false, Some(error)),
         Err(payload) => {
-            let detail = logging::panic_detail(&payload);
+            let detail = logging::panic_detail_boxed(&payload);
             logging::error(
                 "runtime-host",
                 format!("Fan/AI agent loop panicked: {detail}"),
@@ -1792,10 +1812,10 @@ fn log_fan_error(message: &str, error: &io::Error, error_log: &mut ErrorLog) {
 
 fn log_ai_panic(
     message: &str,
-    payload: &(dyn std::any::Any + Send),
+    payload: &Box<dyn std::any::Any + Send>,
     error_log: &mut ErrorLog,
 ) {
-    let line = format!("{message}: {}", logging::panic_detail(payload));
+    let line = format!("{message}: {}", logging::panic_detail_boxed(payload));
     if error_due(error_log, &line, Instant::now(), AI_ERROR_INTERVAL) {
         logging::error("ai-system", line, None);
     }

@@ -2,11 +2,37 @@
 
 ## 17.244.0
 
-- Zatím žádné nové změny oproti 17.243.0: blok níže byl sestaven, vydán a
-  nainstalován jako `17.243.0` (brána `RELEASE_OK total=105,05s`, instalátor
-  `C26F2A49…519DA6`, HKLM i EXE `17.243.0`). `SpankyVersion` po bráně přeskočil
-  na `17.244.0`, kotvy zde musí sedět na tuto hodnotu, jinak preflight
-  `Bundled_changelog_latest_heading_matches_release_version` padne.
+- **Diagnostika panik z 17.243.0 se sama oslepila: reference na box není
+  payload.** `catch_unwind` vrací `Box<dyn Any + Send>` a `&payload` se tiše
+  koercuje na `&(dyn Any + Send)` nad samotným boxem, ne nad jeho obsahem.
+  `downcast_ref::<&str>()` i `downcast_ref::<String>()` pak míjejí a každá
+  panika hlásí jen „non-string panic payload". Přesně to ukázal živý deník:
+  `Adaptive runtime power tick panicked: non-string panic payload`. Nový
+  `panic_detail_boxed` box nejdřív rozbalí a `panic_detail` zůstal soukromý,
+  aby se past nedala opakovat. Dva regression testy drží obojí: rozbalený box
+  vynese text paniky, reference na box vynese fallback.
+- **Čtyři místa paniku zahodila úplně:** `scheduler_evidence::run_probe`
+  mapoval paniku sondy na `Err(())`, tedy na „nedokončené měření“ – AI se
+  chovala, že důkaz není, aniž by se dalo poznat, že selhala logika.
+  `WM_PAINT` hover popupu volal `record_hover_failure` bez důvodu a dvě
+  rozhodnutí v `update_ai_guards_and_submit` (`allows_background_experiment`,
+  `allows_new_priority_trial`) končila na `unwrap_or(false)`, tedy jako
+  trvalé tiché odmítání experimentů. Chování zůstává bezpečné, ale příčina se
+  teď pokaždé zapíše.
+- **Host má panic hook do deníku:** do stderr bezkonzolového procesu se nikdo
+  nedívá, takže místo vzniku paniky nešlo zjistit. `logging::init` nyní
+  zaznamenává `PANIC_SITE <soubor>:<řádek>`, a to jednou za místo, aby
+  opakovaná minutová panika nevytlačila ostatní obsah logu.
+- **Nález ze živého systému, dosud nevyřešený:** `Adaptive runtime power
+  tick panicked` běží od 06:42, tedy od instalace `17.242.0`, každých 60 s
+  (75 záznamů v `optimizer.log` i `power.log`). Adaptivní vrstva proto v
+  terénu nepřepisuje nic – ani EPP, ani Boost, ani novou náběhovou rampu.
+  Všechny `.expect()` v `tick` kryje podmínka, která v danou chvíli platí,
+  takže zdroj leží hlouběji v nativních voláních; příčinu ukáže až toto vydání.
+- **Testy:** `cargo test --lib` 18/18 v RuntimeHostu (dříve 16/16, přidány dva
+  regression testy na panic payload), `cargo clippy --lib` bez nového nálezu
+  ve změněných souborech. Bez změny ABI: mění se jen interní diagnostika
+  hosta, žádné rozhraní.
 
 ## 17.243.0
 

@@ -117,7 +117,7 @@ pub fn run(cancellation: CancellationToken) -> io::Result<bool> {
         .map_err(|payload| {
             io::Error::other(format!(
                 "Hardware bridge worker panicked: {}",
-                crate::logging::panic_detail(&payload)
+                crate::logging::panic_detail_boxed(&payload)
             ))
         })?
 }
