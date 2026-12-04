@@ -710,6 +710,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   (47 010 774 B), ověřen proti `SETUP_SHA256` před `--silent-install`.
   Read-back: EXE/host/Core `17.249.0.0`, HKLM `DisplayVersion=17.249.0`,
   `Spanky.NativeCore.dll` `1770781EA887AF32…` / 1 303 040 B beze změny.
+- **Živě na instalované 17.249.0 (4. 12., 17:48–17:49):** spuštění i čistého
+  uzavření appky, 50 nových řádků deníku v `C:\ProgramData\SpankyhoOptimizer`,
+  z toho **0 ERR a 0 WARN**.
 - **Varování brány (ne blokace):** `RELEASE_PERFORMANCE_REGRESSION
   current=167 953 ms median=108 278 ms limit=162 417 ms`. Naposledy 17.248.0
   šlo 180,77 s a 17.247.0 120,03 s, tedy medián právě rostl z předchozích
