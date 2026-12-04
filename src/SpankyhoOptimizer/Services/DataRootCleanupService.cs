@@ -89,6 +89,20 @@ public static class DataRootCleanupService
             if (!Directory.Exists(root) || IsReparsePoint(root))
                 return (0, 0, 0);
 
+            // Same rule the legacy prune documents below: recursive enumeration
+            // must never enter a linked directory. Walking a junction here would
+            // exclusive-open files the stage does not own (which pins the whole
+            // stage as "in use" and stops it ever being pruned) and would add
+            // their sizes to the bytes reported as reclaimed.
+            var stageFiles = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                // Keep the previous error behaviour: an inaccessible subtree is a
+                // reason to leave the stage alone, not a reason to delete it.
+                IgnoreInaccessible = false
+            };
+
             foreach (string dir in Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly))
             {
                 try
@@ -104,7 +118,7 @@ public static class DataRootCleanupService
 
                     long staged = 0;
                     bool locked = false;
-                    foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                    foreach (string file in Directory.EnumerateFiles(dir, "*", stageFiles))
                     {
                         staged += new FileInfo(file).Length;
                         // A running host maps its own binaries; an exclusive
@@ -313,19 +327,47 @@ public static class DataRootCleanupService
             File.WriteAllText(Path.Combine(staleStage, "host.exe"), "stale");
             File.WriteAllText(Path.Combine(staleStage, "y", "dep.dll"), "stale dependency");
 
+            // A stage must never be walked through a linked directory: the files
+            // behind the link are not this stage's to lock-probe or to count, and
+            // one busy foreign file would pin the whole stage as "in use" forever.
+            string outsideStage = Path.Combine(root, "stage-outside");
+            Directory.CreateDirectory(outsideStage);
+            File.WriteAllText(Path.Combine(outsideStage, "user-file.dll"), new string('x', 4096));
+            string linkedStage = Path.Combine(stageRoot, "14.0.1");
+            Directory.CreateDirectory(linkedStage);
+            File.WriteAllText(Path.Combine(linkedStage, "host.exe"), "linked");
+            bool stageLinkTested = false;
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(linkedStage, "link"), outsideStage);
+                stageLinkTested = true;
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+            catch (PlatformNotSupportedException) { }
+
             var staged = PruneRuntimeHostStages(stageRoot, "17.195.0");
             bool stageIdempotent = PruneRuntimeHostStages(stageRoot, "17.195.0") == (0, 0L, 1);
             bool stageAbsent = PruneRuntimeHostStages(Path.Combine(root, "no-such-stage"), "17.195.0") == (0, 0L, 0);
             bool stageKept = Directory.Exists(stageRoot) && Directory.Exists(currentStage) &&
                 !Directory.Exists(staleStage) &&
                 File.ReadAllText(Path.Combine(currentStage, "host.exe")) == "current";
-            if (staged.Directories != 1 || staged.Kept != 1 || staged.Bytes <= 0 ||
+            // 5 + 16 bytes of stale stage content, plus 6 bytes when the linked
+            // stage was pruned. Never the 4096 bytes that live behind the link.
+            bool stageBytesBounded = staged.Bytes == (stageLinkTested ? 27L : 21L);
+            bool stageForeignIntact = !stageLinkTested ||
+                Directory.Exists(outsideStage) &&
+                File.ReadAllText(Path.Combine(outsideStage, "user-file.dll")).Length == 4096;
+            if (staged.Directories != (stageLinkTested ? 2 : 1) || staged.Kept != 1 ||
+                staged.Bytes <= 0 || !stageBytesBounded || !stageForeignIntact ||
                 !stageIdempotent || !stageAbsent || !stageKept)
             {
                 throw new InvalidOperationException(
                     $"Staged runtime host pruning was not bounded dirs={staged.Directories} " +
                     $"kept={staged.Kept} bytes={staged.Bytes} idempotent={stageIdempotent} " +
-                    $"absentRootNoOp={stageAbsent} currentStageKept={stageKept}");
+                    $"absentRootNoOp={stageAbsent} currentStageKept={stageKept} " +
+                    $"linkTested={stageLinkTested} bytesBounded={stageBytesBounded} " +
+                    $"foreignIntact={stageForeignIntact}");
             }
 
             return "DATA_ROOT_CLEANUP_SAFETY_SMOKE_OK emptyLegacyRemoved=true " +
@@ -333,7 +375,8 @@ public static class DataRootCleanupService
                    "markerOnlyPreserved=true canonicalPreserved=true " +
                    "rootRecursiveDeletes=0 realUserFilesTouched=0 unreachableDupesPruned=true " +
                    $"reachableLegacyFilesPreserved={preservedReachable} " +
-                   "stagedRuntimeHostsPruned=true currentStagePreserved=true";
+                   "stagedRuntimeHostsPruned=true currentStagePreserved=true " +
+                   $"stagedLinkSkipped={stageLinkTested}";
         }
         finally
         {

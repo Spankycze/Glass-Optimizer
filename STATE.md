@@ -631,8 +631,44 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.240.0 — dávka 195 vydána jako 17.239.0 a nainstalována
-- Dávka 195 (lov chyb, tři ověřené závady ve čtyřech souborech):
+### 17.240.0 — dávka 196 v přípravě (lov chyb, tři ověřené závady)
+- Dávka 196 (lov chyb, tři ověřené závady ve třech souborech):
+  (1) `UpstreamSourceUpdateService.DownloadSnapshotAsync` po
+  úspěšné výměně nezahodil `previous`; uvolnil ho až začátek příští
+  výměny. `RecoverInterruptedSnapshotSwap` přitom `previous` čte jen
+  tehdy, když `current` chybí. Naměřeno: 6 adresářů `previous`
+  = 91 991 KB (≈89,8 MiB), `winhance/previous` ze 7. 10. 2026,
+  `removewindowsai/previous` ze 29. 10. 2026 a tento zdroj už není v
+  `CoreSources`, tedy neměl ho kdo smazat. Výměna je nyní
+  `CommitSnapshotSwap`, která `previous` uvolní po aktivaci nové
+  revize; krizové okno mezi přejmenováními i obnova po neúspěchu
+  zůstávají.
+  (2) `DnsProfileService` ověřovalo zápis jen jako množinu
+  (`expected.All(current.Contains)`), zatímco zápis i UI slibují
+  pořadí (`set dnsserver address=` = primární,
+  `add dnsserver index=N` = další, „Primární DNS: …"). Prohozená
+  dvojice proto prošla jako úspěch. Nové
+  `ResolversMatchExpectedOrder` (sourozené jen po rodinách, do kterých
+  zásah smí sahat) ovládá ověření apply i rollback.
+  (3) `PruneRuntimeHostStages` rekurzně vyčítal stage přes
+  `SearchOption.AllDirectories`, což na .NET 11 vstupuje do
+  adresářových odkazů (sonda: `stage/link/precious.txt` se objeví ve
+  výčtu). Cizí soubor za odkazem se tak mohl exkluzivně zamknout,
+  započítat mezi „uvolněné" bajty a jeden zaneprázdněný cizí soubor
+  by stage navěky označil za „in use". Výčet nyní používá
+  `EnumerationOptions` s `AttributesToSkip = ReparsePoint` a
+  `IgnoreInaccessible = false`, tj. pravidlo, které tentýž soubor
+  (`PruneUnreachableFiles`) i `ArchiveSafetyService` výslovně kážou.
+- Cílené smoky (build `Release`, exit 0 + ověřeno v deníku, ne jen
+  exitem): `--data-root-cleanup-safety-smoke` →
+  `DATA_ROOT_CLEANUP_SAFETY_SMOKE_OK … stagedLinkSkipped=True` (odkaz
+  se skutečně vytvořil, tedy důkaz proběhl),
+  `--upstream-snapshot-recovery-smoke` →
+  `… supersededPreviousReclaimed=true failedSwapRestoredCurrent=true`,
+  `--dns-readback-guard-smoke` → `… targetedReadback=8`.
+- `dotnet build src/SpankyhoOptimizer/SpankyhoOptimizer.csproj -c Release`
+  Počet chyb: 0, 10 existujících warningů.
+- Dávka 195 (vydána jako 17.239.0; detail a čísla jsou v CHANGELOGu):
   (1) `AiWorkloadForecastService.Persist()` i `UseManagedFallback()`
   přiřazovaly výstup `TryReadAiWorkloadForecastState` i když vrátil
   `false`. Wrapper ale při neúspěchu vrací vynulované pole, takže

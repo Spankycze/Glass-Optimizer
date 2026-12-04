@@ -1,5 +1,56 @@
 # Changelog
 
+## 17.240.0
+
+- **Přepsaná revize zdrojů nesmí zůstat na disku jako „známě dobrá":**
+  `UpstreamSourceUpdateService.DownloadSnapshotAsync` smazal
+  adresář `previous` až na začátku příští výměny, takže po úspěšném
+  přepnutí zůstala celá stará revize ležet bez užitku. Přestože
+  `RecoverInterruptedSnapshotSwap` čte `previous` jen tehdy, když
+  `current` chybí, tato již nepoužitelná kopie zůstávala kandidátem
+  na obnovu i týdny stará. Naměřeno na reálném stroji: 6 adresářů
+  `previous` = 91 991 KB (≈89,8 MiB), z toho `winhance/previous`
+  ze 7. 10. 2026 a `removewindowsai/previous` ze 29. 10. 2026 — tento
+  zdroj už není v seznamu `CoreSources`, takže ho neměl kdo smazat.
+  Výměna byla vytažena do `CommitSnapshotSwap`, která po
+  zaktivování nové revize `previous` uvolní; krizové okno mezi
+  oběma přejmenováními je stále chráněné a neúspěšná výměna vrací
+  starý `current` na místo. Smoke `RunInterruptedSnapshotRecoverySmoke`
+  nyní ověřuje obojí (vyčištěný `previous` i obnovu po nezdařené
+  aktivaci).
+- **Read-back DNS musí potvrdit i pořadí, ne jen množinu:**
+  Zápis nastavuje prioritu vědomě — `set dnsserver address=` je
+  primární resolver a `add dnsserver index=N` řadí další — a UI slibuje
+  „Nastavuji → Primární DNS: X • Sekundární DNS: Y". Ověření po zápisu
+  ale zjišťovalo jen `expected.All(current.Contains)`, tedy že obě
+  adresy nějak existují. Prohozená dvojice (typicky po zásahu DHCP
+  nebo jiného nástroje) proto prošla jako úspěch a uživatel dostal
+  opak toho, co aplikace napsala. Nové `ResolversMatchExpectedOrder`
+  porovnává sekvenčně pouze rodiny, do kterých zásah smí sahat, takže
+  cizí rodina (např. IPv6, kterou plán neměnil) stále neruší výsledek
+  a chybějící či nadbytečný resolver se chová jako dřív. Stejná díra
+  byla i v ověření rollbacku, kde snapshot drží pořadí přesně tak,
+  jak ho zápis zadal. `RunReadbackGuardSmoke` nyní odmítá
+  prohozenou dvojici i prohozenou dvojici vedle cizí rodiny.
+- **Úklid staged hosta nesmí vstoupit do odkazu:**
+  `PruneRuntimeHostStages` enumeruje obsah každé staged verze
+  rekurzivně, aby změřil uvolněné bajty a exkluzivním otevřením
+  ověřil, že host běží. Použil přitom `SearchOption.AllDirectories`,
+  což na .NET 11 do adresářových odkazů vstupuje (doloženo sondou:
+  `stage/link/precious.txt` se ve výčtu objeví). Soubor za odkazem
+  pak aplikace zamkla cizímu procesu, započítala jeho velikost mezi
+  „uvolněné" a jediný zaneprázdněný cizí soubor by celý stage navěky
+  označil za „in use" — tedy přesně opak toho, čemu úklid slouží.
+  Pravidlo ve stejném souboru (`PruneUnreachableFiles`) i
+  pravidlo v `ArchiveSafetyService` přitom výslovně zakazují rekurzi
+  přes reparse pointy; jen tato větev ho nedodržela. Výčet nyní
+  používá `EnumerationOptions` s `AttributesToSkip = ReparsePoint` a
+  `IgnoreInaccessible = false`, takže se chování při nedostupné
+  větvi nemění. Smoke `RunRecognitionSmoke` staví stage s odkazem na
+  cizí adresář a trvá na tom, že cizí soubor zůstane nedotčený a
+  nezapočítaný; na systému bez oprávnění tvořit symbolické odkazy se
+  tato část oznámí jako `stagedLinkSkipped=false`.
+
 ## 17.239.0
 
 - **Chybné čtení nativního exportu nesmí smazat naučený model:**

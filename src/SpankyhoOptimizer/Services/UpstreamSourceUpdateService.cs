@@ -109,8 +109,40 @@ public static class UpstreamSourceUpdateService
             catch (InvalidDataException) { invalidRejected = true; }
             if (!invalidRejected || Directory.Exists(current) || !Directory.Exists(previous))
                 throw new InvalidOperationException("Unverified recovery snapshot was promoted or deleted.");
+
+            // A committed swap must reclaim the superseded revision, including a
+            // stale 'previous' left behind by an earlier interrupted cycle.
+            TryDeleteDirectory(previous);
+            Directory.CreateDirectory(current);
+            File.WriteAllText(Path.Combine(current, ".spanky-source-commit"), new string('b', 40));
+            File.WriteAllText(Path.Combine(current, "settings.ps1"), "older-committed-data");
+            Directory.CreateDirectory(previous);
+            File.WriteAllText(Path.Combine(previous, "settings.ps1"), "stale-previous-data");
+            string next = Path.Combine(root, "next");
+            Directory.CreateDirectory(next);
+            File.WriteAllText(Path.Combine(next, ".spanky-source-commit"), new string('c', 40));
+            File.WriteAllText(Path.Combine(next, "settings.ps1"), "newer-data");
+            CommitSnapshotSwap(root);
+            if (Directory.Exists(previous) || Directory.Exists(next) ||
+                File.ReadAllText(Path.Combine(current, "settings.ps1")) != "newer-data" ||
+                File.ReadAllText(Path.Combine(current, ".spanky-source-commit")) != new string('c', 40))
+                throw new InvalidOperationException(
+                    "Committed upstream snapshot swap kept the superseded revision.");
+
+            // A swap that cannot activate 'next' must leave the old revision
+            // exactly where it was instead of reporting a completed update.
+            File.WriteAllText(Path.Combine(current, "settings.ps1"), "known-good-data");
+            bool swapFailed = false;
+            try { CommitSnapshotSwap(root); }
+            catch (DirectoryNotFoundException) { swapFailed = true; }
+            if (!swapFailed || !Directory.Exists(current) || Directory.Exists(previous) ||
+                File.ReadAllText(Path.Combine(current, "settings.ps1")) != "known-good-data")
+                throw new InvalidOperationException(
+                    "Failed upstream snapshot swap did not restore the previous current state.");
+
             return "UPSTREAM_SNAPSHOT_RECOVERY_SMOKE_OK restoredCurrent=true " +
-                   "existingCurrentPreserved=true invalidPreviousPreserved=true networkCalls=0";
+                   "existingCurrentPreserved=true invalidPreviousPreserved=true " +
+                   "supersededPreviousReclaimed=true failedSwapRestoredCurrent=true networkCalls=0";
         }
         finally { TryDeleteDirectory(root); }
     }
@@ -329,8 +361,6 @@ public static class UpstreamSourceUpdateService
         string zip = Path.Combine(dir, "snapshot.zip");
         string staging = Path.Combine(dir, "staging");
         string next = Path.Combine(dir, "next");
-        string current = Path.Combine(dir, "current");
-        string previous = Path.Combine(dir, "previous");
 
         try
         {
@@ -389,26 +419,7 @@ public static class UpstreamSourceUpdateService
 
             token.ThrowIfCancellationRequested();
             AtomicWriteAllText(Path.Combine(next, ".spanky-source-commit"), commit);
-            // Prepare everything before touching the known-good snapshot. If the final swap fails,
-            // restore the old current directory so a cancelled/failed update cannot corrupt cache state.
-            TryDeleteDirectory(previous);
-            bool currentMoved = false;
-            try
-            {
-                if (Directory.Exists(current))
-                {
-                    Directory.Move(current, previous);
-                    currentMoved = true;
-                }
-
-                Directory.Move(next, current);
-            }
-            catch
-            {
-                if (!Directory.Exists(current) && currentMoved && Directory.Exists(previous))
-                    Directory.Move(previous, current);
-                throw;
-            }
+            CommitSnapshotSwap(dir);
         }
         finally
         {
@@ -416,6 +427,42 @@ public static class UpstreamSourceUpdateService
             TryDeleteDirectory(staging);
             TryDeleteDirectory(next);
         }
+    }
+
+    // Prepare everything before touching the known-good snapshot. If the final
+    // swap fails, restore the old current directory so a cancelled/failed update
+    // cannot corrupt cache state. Once the new revision is activated the
+    // superseded copy is reclaimed in the same call: recovery promotes
+    // 'previous' only while 'current' is missing, so after a committed swap no
+    // code path reads it again, yet it kept the whole previous revision on disk
+    // (tens of MiB per source) until the next update happened to delete it.
+    internal static void CommitSnapshotSwap(string directory)
+    {
+        string next = Path.Combine(directory, "next");
+        string current = Path.Combine(directory, "current");
+        string previous = Path.Combine(directory, "previous");
+
+        TryDeleteDirectory(previous);
+        bool currentMoved = false;
+        try
+        {
+            if (Directory.Exists(current))
+            {
+                Directory.Move(current, previous);
+                currentMoved = true;
+            }
+
+            Directory.Move(next, current);
+        }
+        catch
+        {
+            if (!Directory.Exists(current) && currentMoved && Directory.Exists(previous))
+                Directory.Move(previous, current);
+            throw;
+        }
+
+        if (currentMoved)
+            TryDeleteDirectory(previous);
     }
 
     private static void ValidateSnapshotZip(string path)

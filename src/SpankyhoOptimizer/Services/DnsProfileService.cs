@@ -71,6 +71,35 @@ internal static class DnsProfileService
             .ToArray();
     }
 
+    // Resolver priority is part of what the write path promises: 'set dnsserver
+    // address=' installs the primary and 'add dnsserver index=N' appends the
+    // rest, and the UI states "Primární DNS: …". A set-membership read-back
+    // therefore accepted a swapped pair, reporting success for a configuration
+    // whose first DNS query actually goes to another resolver. Only the families
+    // the plan touches take part in the comparison, exactly like the leak check.
+    internal static bool ResolversMatchExpectedOrder(
+        IReadOnlyList<string> expected, string[] current)
+    {
+        var families = new HashSet<AddressFamily>();
+        foreach (string value in expected)
+            if (IPAddress.TryParse(value, out var wanted)) families.Add(wanted.AddressFamily);
+        if (families.Count == 0) return expected.Count == 0;
+
+        var actual = new List<string>(expected.Count + 1);
+        foreach (string value in current)
+        {
+            if (string.IsNullOrWhiteSpace(value) || !IPAddress.TryParse(value, out var ip)) continue;
+            if (!families.Contains(ip.AddressFamily)) continue;
+            if (!actual.Contains(value, StringComparer.OrdinalIgnoreCase)) actual.Add(value);
+        }
+        if (actual.Count != expected.Count) return false;
+        for (int i = 0; i < actual.Count; i++)
+        {
+            if (!string.Equals(actual[i], expected[i], StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
     // Verify the same adapters that were actually modified, not whichever
     // adapters happen to be active by the time netsh/flushdns has finished.
     // An adapter disappearing must never produce a false successful apply.
@@ -93,7 +122,7 @@ internal static class DnsProfileService
         {
             if (!observed.TryGetValue(adapterName, out string[]? current))
                 throw new InvalidOperationException("DNS read-back: původní adaptér zmizel: " + adapterName);
-            if (!expectedResolvers.All(x => current.Contains(x, StringComparer.OrdinalIgnoreCase)))
+            if (!ResolversMatchExpectedOrder(expectedResolvers, current))
                 throw new InvalidOperationException(
                     $"Read-back nepotvrdil DNS na adaptéru {adapterName}. Aktuálně: {string.Join(", ", current)}");
             string[] unexpected = FindUnexpectedResolvers(expectedResolvers, current);
@@ -163,6 +192,22 @@ internal static class DnsProfileService
         RejectReadback(["Ethernet"], [new DnsAdapterSnapshot("Ethernet", leaked)]);
         RejectReadback(["Ethernet"], [ethernet, ethernet]);
         RejectReadback([], [ethernet]);
+
+        // Priority order is part of the verified contract: the same set with a
+        // swapped primary, and the same swap beside an untouched family, must not
+        // be reported as a successful apply.
+        RejectReadback(["Ethernet"], [new DnsAdapterSnapshot("Ethernet", ["9.9.9.9", "1.1.1.1"])]);
+        RejectReadback(["Ethernet"], [new DnsAdapterSnapshot("Ethernet",
+            ["9.9.9.9", "1.1.1.1", "2606:4700:4700:0:0:0:0:1111"])]);
+        // An address family the plan never touches stays outside the comparison,
+        // so a correct IPv4 pair beside a foreign IPv6 resolver still verifies.
+        string[] foreignFamily = ["1.1.1.1", "9.9.9.9", "2606:4700:4700:0:0:0:0:1111"];
+        string[] orderVerified = VerifyAppliedAdapterReadback(["Ethernet"], expected,
+            [new DnsAdapterSnapshot("Ethernet", foreignFamily)]);
+        if (orderVerified.Length != 1 ||
+            FindUnexpectedResolvers(expected, foreignFamily).Length != 0 ||
+            ResolversMatchExpectedOrder(expected, ["9.9.9.9", "1.1.1.1"]))
+            throw new InvalidOperationException("DNS read-back order verification lost its family scope.");
 
         // Rollback preflight is entirely in-memory: never call netsh, save a
         // real snapshot, or enumerate/change live network adapters in tests.
@@ -234,7 +279,7 @@ internal static class DnsProfileService
         {
             try { File.Delete(temp); } catch (IOException) { }
         }
-        return "DNS_READBACK_GUARD_SMOKE_OK preApplyValidation=7 targetedReadback=6 " +
+        return "DNS_READBACK_GUARD_SMOKE_OK preApplyValidation=7 targetedReadback=8 " +
             "rollbackPreflight=9 atomicFileCancelAndCommit=true networkWrites=0";
     }
 
@@ -469,7 +514,7 @@ internal static class DnsProfileService
                 .Select(x => x.ToString())
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (!expected.All(x => current.Contains(x, StringComparer.OrdinalIgnoreCase)))
+            if (!ResolversMatchExpectedOrder(expected, current))
                 throw new InvalidOperationException(
                     $"DNS rollback read-back nepotvrdil snapshot na adaptéru {adapter.Name}. Aktuálně: {string.Join(", ", current)}");
             string[] unexpected = FindUnexpectedResolvers(expected, current);
