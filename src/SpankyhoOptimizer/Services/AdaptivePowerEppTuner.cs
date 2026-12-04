@@ -16,9 +16,6 @@ internal sealed class AdaptivePowerEppTuner
 {
     internal const int ReferenceEpp = 20;
     internal const int CandidateEpp = 12;
-    // Short mode/CPU excursions are normal on a workstation; without a bounded
-    // tolerance the A/B/A needs ~110 s of completely undisturbed work.
-    internal const int MaxGateBlips = 6;
     private const string LeaseOwner = "power-epp-aba";
     private static readonly TimeSpan TrialLimit = TimeSpan.FromMinutes(6);
     private static readonly TimeSpan SampleGap = TimeSpan.FromSeconds(5);
@@ -30,7 +27,6 @@ internal sealed class AdaptivePowerEppTuner
     private long _trialStartStamp;
     private long _lastSampleStamp;
     private int _invalidSamples;
-    private int _gateBlips;
     private int _phaseWindowRetries;
     private int _trialWindowRetries;
     private AiSystemPerformanceSample? _preflightFirst;
@@ -72,13 +68,14 @@ internal sealed class AdaptivePowerEppTuner
                 cpuPercent, temperatureC, planActive, stableBalancedMode, cooldownActive, _phase.Length != 0) != 1)
         {
             _preflightFirst = null;
-            if (_phase.Length != 0 && _gateBlips < MaxGateBlips)
+            if (_phase.Length != 0)
             {
-                // Samples are only collected while the gate passes, so all 18
-                // still come from comparable windows. TrialLimit bounds the
-                // whole attempt, so a paused trial can never hold the lease
-                // longer than a running one.
-                _gateBlips++;
+                // A closed gate only pauses the trial. Short mode/CPU excursions
+                // are normal on a workstation, and the whole attempt stays bounded
+                // by TrialLimit, so a paused trial can never hold the exclusive
+                // lease longer than a running one. Any spacing break this causes
+                // inside the current window is judged by the native comparability
+                // rule, which resamples the phase within its retry budget.
                 return ReferenceEpp;
             }
             AbortTrial("workload/mode/temperature changed");
@@ -203,7 +200,6 @@ internal sealed class AdaptivePowerEppTuner
             _trialStartStamp = Stopwatch.GetTimestamp();
             _lastSampleStamp = 0;
             _invalidSamples = 0;
-            _gateBlips = 0;
             _phaseWindowRetries = 0;
             _trialWindowRetries = 0;
         }
@@ -402,7 +398,6 @@ internal sealed class AdaptivePowerEppTuner
         _candidate.Clear();
         _reference.Clear();
         _invalidSamples = 0;
-        _gateBlips = 0;
         _phaseWindowRetries = 0;
         _trialWindowRetries = 0;
         _plan = "";

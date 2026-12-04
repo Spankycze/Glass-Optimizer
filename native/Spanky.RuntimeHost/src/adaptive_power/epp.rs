@@ -29,8 +29,6 @@ const REFERENCE_EPP: i32 = 20;
 const CANDIDATE_EPP: i32 = 12;
 const SAMPLES_PER_WINDOW: usize = 6;
 const MAX_INVALID_SAMPLES: u8 = 10;
-/// Kolik dočasných výkyvů práce snesí rozjetý pokus, než ho zahodíme.
-const MAX_GATE_BLIPS: u8 = 6;
 const MAX_REASON_TEXT: usize = 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
@@ -1466,7 +1464,6 @@ pub(crate) struct AdaptivePowerEppTuner {
     trial_started: i64,
     last_sample: i64,
     invalid_samples: u8,
-    gate_blips: u8,
     phase_window_retries: u8,
     trial_window_retries: u8,
     baseline: Vec<Sample>,
@@ -1513,7 +1510,6 @@ impl AdaptivePowerEppTuner {
             trial_started: 0,
             last_sample: 0,
             invalid_samples: 0,
-            gate_blips: 0,
             phase_window_retries: 0,
             trial_window_retries: 0,
             baseline: Vec::new(),
@@ -1625,12 +1621,13 @@ impl AdaptivePowerEppTuner {
         }
         if functions.opportunity_gate(flags, cpu_percent, temperature_c) != 1 {
             self.preflight_first = None;
-            if self.phase.is_some() && self.gate_blips < MAX_GATE_BLIPS {
-                // Krátké přepnutí režimu nebo výstřel CPU jsou na tomto stroji
-                // běžné; bez tolerance by pokus potřeboval ~110 s naprosto
-                // nerušené práce. Vzorky se sbírají jen při průchodu bránou,
-                // takže i tak všech osmnáct pochází ze srovnatelného okna.
-                self.gate_blips = self.gate_blips.saturating_add(1);
+            if self.phase.is_some() {
+                // Krátké přepnutí režimu nebo výstel CPU jsou na tomto stroji
+                // běžné. Uzavřená brána pokus jen pozastaví: celkový pokus zůstává
+                // omezen TrialLimit, takže pozastavený pokus nemůže držet výhradní
+                // zámek déle než běžící. Rozestup vzorků, který tím vznikne, posoudí
+                // nativní pravidlo srovnatelnosti okna a okno v rámci své rezervy
+                // zopakuje.
                 return REFERENCE_EPP;
             }
             self.abort_trial(functions, "workload/mode/temperature changed");
@@ -1764,7 +1761,6 @@ impl AdaptivePowerEppTuner {
             self.trial_started = monotonic_now;
             self.last_sample = 0;
             self.invalid_samples = 0;
-            self.gate_blips = 0;
             self.phase_window_retries = 0;
             self.trial_window_retries = 0;
             self.baseline.clear();
@@ -2083,7 +2079,6 @@ impl AdaptivePowerEppTuner {
         self.trial_started = 0;
         self.last_sample = 0;
         self.invalid_samples = 0;
-        self.gate_blips = 0;
         self.phase_window_retries = 0;
         self.trial_window_retries = 0;
         self.baseline.clear();

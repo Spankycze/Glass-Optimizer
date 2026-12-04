@@ -855,8 +855,8 @@ fn parse_service_registry(expected_name: &str, payload: &[u8]) -> io::Result<Ser
         image_path: decode_registry_cell(cells[1])?,
         service_type: decode_registry_number(cells[2])?,
         start: decode_registry_number(cells[3])?,
-        service_dll: decode_registry_cell(cells[4])?,
-        enum_count: decode_registry_number(cells[5])?,
+        enum_count: decode_registry_number(cells[4])?,
+        service_dll: decode_registry_cell(cells[5])?,
     })
 }
 
@@ -3313,4 +3313,29 @@ impl AiSystemResourceManagerService {
     }
 }
 
-// __CONTINUE__
+#[cfg(test)]
+mod tests {
+    use super::parse_service_registry;
+
+    // The producer emits `name, ImagePath, Type, Start, Enum\Count,
+    // Parameters\ServiceDll`; a swapped read silently blocks every candidate.
+    #[test]
+    fn service_registry_columns_match_the_native_export() {
+        let row = parse_service_registry(
+            "DPS",
+            b"DPS\tC:\\WINDOWS\\system32\\svchost.exe\t16\t3\t-\tC:\\WINDOWS\\system32\\dps.dll\n",
+        )
+        .expect("service row must parse");
+        assert_eq!(row.service_type, Some(16));
+        assert_eq!(row.enum_count, None);
+        assert_eq!(row.service_dll.as_deref(), Some("C:\\WINDOWS\\system32\\dps.dll"));
+
+        let row = parse_service_registry(
+            "nvlddmkm",
+            b"nvlddmkm\tSystem32\\drivers\\nvlddmkm.sys\t1\t2\t3\t-\n",
+        )
+        .expect("driver row must parse");
+        assert_eq!(row.enum_count, Some(3));
+        assert_eq!(row.service_dll, None);
+    }
+}
