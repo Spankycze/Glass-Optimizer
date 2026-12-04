@@ -74,6 +74,11 @@ pub unsafe extern "C" fn spanky_ai_epp_window_can_retry(
             eq_units_str(blocker, "Measurements too noisy")
                 || eq_units_str(blocker, "Insufficient observation window")
                 || eq_units_str(blocker, "Duplicate/out-of-order/gapped measurements")
+                // Přepnutí aplikace uvnitř okna okno znehodnotí, ale neznehodnotí
+                // celý pokus: stále měříme ve stejné fázi a se stejnou hodnotou
+                // EPP. Bez opakování by i ten nejkratší Alt-Tab zahodil celou
+                // A/B/A a učení se na reálném stroji neskončilo nikdy.
+                || eq_units_str(blocker, "Workload changed within window")
         }
         None => false,
     };
