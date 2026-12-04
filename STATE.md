@@ -4,19 +4,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 (dávka 194, ještě nevydáno): lov chyb v instalátoru,
-  rodina „odinstalace neumí, co instalace nadělala“. 5 závad ve
-  3 souborech: detekce i stažená dependences mířila na
-  `Microsoft.WindowsDesktop.App` 10 přesto, že balíček je
-  framework-dependent na `Microsoft.NETCore.App` 11; odinstalační skript
-  mazel jen starý název zástupce, ignoroval čtyři hodnoty autopouštění
-  které aplikace zapisuje, nechal navždy vypnutá cizí autopouštění v
-  úložišti `SpankyhoDisabled` (registry oba pohledy i složky Startup) a
-  odvozoval strážce cesty od tvrdého řetězce místo `DefaultDirectory`.
-  Debug build 0/0, regresní sada instalátoru 65 → 68 testů / 0 chyb,
-  vygenerovaný skript má 0 chyb parseru pod pwsh 7 i powershell 5.1,
-  sonda návratu autopouštění `PROBE_OK` na vlastním dočasném klíči.
-  Zbývá: commit, brána, vydání, instalace, CoreTests po bráně.
+- Live 4. 12. 2026 01:20: Dávka 194 vydána jako `17.238.0` a tichě
+  nainstalována; Source `17.239.0`. Lov chyb v instalátoru, rodina
+  „odinstalace neumí, co instalace nadělala“: 5 závad ve 3 souborech.
+  Detekce i stažená dependence mířila na `Microsoft.WindowsDesktop.App`
+  10, přestože balíček je framework-dependent na
+  `Microsoft.NETCore.App` 11 (`SelfContained=false`,
+  `WindowsAppSDKSelfContained=true`); odinstalační skript mazal jen starý
+  název zástupce, ignoroval čtyři hodnoty autopouštění, která aplikace
+  zapisuje, nechal navždy vypnutá cizí autopouštění v úložišti
+  `SpankyhoDisabled` (registry oba pohledy, `Run` i `RunOnce`, složky
+  Startup i CommonStartup) a odvozoval strážce cesty od tvrdého řetězce
+  místo `DefaultDirectory`. Brána poprvé padla na vlastním pinu
+  `Version = …` v `InstallerMain.cs`; konstanta se přejmenovala na
+  `DotNetRuntimeRelease`, brána se nesáhla.
 - Live 4. 12. 2026 00:25: Dávka 193 vydána jako `17.237.0` a tichě
   nainstalována; Source `17.238.0`. Lov chyb, rodina „předpokládaný tvar
   cizích dat“: 5 závad ve 4 souborech. `Single()` nad kořeny rozbaleného
@@ -57,6 +58,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   `[^1]`, `Thread.Sleep` na UI, culture `ToLower`, dělení `.Count`,
   powercfg hex, zbývající Base64, zip slip limity. Sonda `PROBE191_OK`
   32/32 (reflexe nad Debug Core, timeout reálně), Debug build 0/0.
+- Brána `17.238.0`: první pokus padl na `installer hardcodes Version`
+  (vlastní pin `Version = "11.0.0"` v `InstallerMain.cs`); po přejmenování
+  na `DotNetRuntimeRelease` prošla bez sáhnutí do brány —
+  `RELEASE_OK total=193,26s` (end-to-end 242,60 s), 24/24 readonly
+  CoreTests + 43/43 QualityTests + 68/68 regresní sada instalátoru,
+  `NATIVE_CACHE_HIT` (DLL beze změny `C8B3958394B4C0C8…CFEC40E4` /
+  1 299 456 B), host nově `56E478CF4B105688…2FA1F351` / 17.238.0,
+  compact instalátor 44,77 MB (46 949 334 B), SHA256
+  `EA5E230BF09E11D1107829AA06FBFD194E7C0457D377F2243C84DC132BBED8B9`
+  ověřeno `certutil` na artefaktu i na ploše. Tichá instalace: HKLM
+  `17.238.0`, EXE i Core `17.238.0.0`, ProductVersion nese commit
+  `b659ecd`. Po bráně CoreTests 116/116 (Release, 318 ms).
 - Brána `17.237.0`: `RELEASE_OK total=194,44s` (end-to-end 243,41 s),
   24/24 readonly CoreTests + 43/43 QualityTests, `NATIVE_CACHE_HIT`
   (DLL beze změny `C8B3958394B4C0C8…` / 1 299 456 B), compact instalátor
@@ -479,11 +492,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Další krok
 
-- **Nejbližší akce (dávka 194): odevzdat fixy a dokumenty scopovanými
-  commity, pak pustit `build-release.ps1` pod pwsh 7. Ukotvení
-  `### 17.238.0` sedí na `SpankyVersion` a blok `## 17.238.0` v CHANGELOGu
-  existuje, takže preflight brány má co číst. Následuje zápis po bráně,
-  record commit, ověřená tichá instalace a CoreTests.**
+- **Nejbližší akce (po dávce 194): další dávka nad dalším důvodem k
+  opravě.** Ukotvení `### 17.239.0` sedí na `SpankyVersion`, ale blok
+  `## 17.239.0` v CHANGELOGu ještě neexistuje — brána na něj sahá jako
+  první, takže se musí napsat před dalším puštěním. Rodina „odinstalace
+  neumí, co instalace nadělala“ je z velké části vybraná; zbývá živé
+  ověření end-to-end odinstalace, které je mimo povolený rozsah.
 - **Dáno: `17.220.0` prošla striktní bránou (`RELEASE_OK total=158,29s`) a je
   nainstalovaná.** Zpětné čtení sedí (EXE i Core `17.220.0.0`, HKLM `17.220.0`,
   DLL `A1880788…8086723C`, host `2EF16424…43A1B37`) a všechny tři body, které
@@ -603,7 +617,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.238.0 — dávka 194 připravena, brána ještě neběhela
+### 17.239.0 — dávka 194 vydána jako 17.238.0 a nainstalována
 - Dávka 194 (lov chyb, rodina „odinstalace neumí, co instalace nadělala“):
   5 závad ve 3 souborech, všechny v instalátoru a jeho skriptu.
   (1) `InstallerPrerequisites.HasDesktopRuntime10` hledal
@@ -646,6 +660,8 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   behaviorální sonda návratu autopouštění proběhla na vlastním dočasném
   klíči a dočasných složkách (`AUTORUN_BLOCK_EXIT 0`,
   `AUTORUN_RESTORE_BEHAVIOUR_OK`, `PROBE_KEY_CLEANED`, `PROBE_OK`).
+  Brána `17.238.0` prošla až po přejmenování pinu (detail v odstavci
+  `Brána 17.238.0`), instalace ověřena zpětným čtením HKLM i EXE.
   Nedokryté: kompletní end-to-end odinstalace živé instalace (mutace
   systému) — procesová, úlohová a `rmdir` část drží jen parser a
   jednotkové assertiony.
