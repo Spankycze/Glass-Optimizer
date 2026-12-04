@@ -938,7 +938,13 @@ public static partial class PerformanceProfilesService
         value = -1;
         if (!TryResolvePowerGuid(subgroup, aliases, out Guid sub)) return false;
         if (!TryResolvePowerGuid(setting, aliases, out Guid set)) return false;
-        if (!RustNativeCore.TryReadAcPowerValueIndex(scheme, sub, set, out uint read)) return false;
+        if (!RustNativeCore.TryReadAcPowerValueIndex(scheme, sub, set, out uint read) ||
+            read > int.MaxValue)
+        {
+            // 0xffffffff je platný uint, ale jako záporné číslo by se uložilo do
+            // rollbacku a powercfg by takovou hodnotu odmítl.
+            return false;
+        }
         value = (int)read;
         return true;
     }
@@ -1091,8 +1097,14 @@ public static partial class PerformanceProfilesService
     {
         var r = await ProcessRunner.RunAsync("powercfg.exe", $"/qh {guid} {subgroup} {setting}", TimeSpan.FromSeconds(12), token).ConfigureAwait(false);
         if (!r.Success) throw new InvalidOperationException("Nelze ověřit power setting " + setting + ".");
-        string expectedHex = "0x" + expectedDecimal.ToString("x8");
-        return r.StdOut.Contains(expectedHex, StringComparison.OrdinalIgnoreCase);
+        // /qh kromě hodnoty tiskne i minimum, maximum a krok, takže podřetec
+        // 0x00000000 nebo 0x00000001 sedí vždy a neúspěšný zápis se tváří
+        // ověřeně. Na řádku s indexem je jediná AC hodnota, proto se srovnává
+        // číslem; výstup bez tohoto řádku je neověřené nastavení, ne shoda.
+        Match fallbackValue = Regex.Match(r.StdOut,
+            @"AC Power Setting Index\s*:\s*(0x[0-9a-fA-F]{1,8})", RegexOptions.IgnoreCase);
+        return fallbackValue.Success &&
+            Convert.ToInt32(fallbackValue.Groups[1].Value, 16) == expectedDecimal;
     }
 
     private static readonly object PowerAliasCacheLock = new();

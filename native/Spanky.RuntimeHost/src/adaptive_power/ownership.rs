@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::profile::{AdaptivePowerProfile, AdaptiveRampTargets};
@@ -46,13 +47,43 @@ pub(super) fn read_ac_setting(
     Ok(i32::try_from(value).ok())
 }
 
+/// Chyba čtení aktivního plánu se navenek chová jako „není náš“, ale pro
+/// deset volajících je to jiná příčina. Značka se proto tiskne jen na
+/// hraně přechodu: trvalé odmítnutí přístupu by jinak zaplavilo kanál v
+/// každém druhém ticku.
+static ACTIVE_SCHEME_FAULT_REPORTED: AtomicBool = AtomicBool::new(false);
+
+fn report_active_scheme_fault(stage: &str, error: &io::Error) {
+    if ACTIVE_SCHEME_FAULT_REPORTED
+        .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
+        .is_ok()
+    {
+        logging::error(
+            "power",
+            format!("AI_POWER_ACTIVE_SCHEME_UNREADABLE stage={stage} {error}"),
+            None,
+        );
+    }
+}
+
 pub(super) fn active_spanky_scheme(native: &NativeCore) -> io::Result<Option<PowerGuid>> {
-    let Some(scheme) = native.get_active_power_scheme().ok().flatten() else {
-        return Ok(None);
+    let scheme = match native.get_active_power_scheme() {
+        Ok(Some(scheme)) => scheme,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            report_active_scheme_fault("scheme", &error);
+            return Ok(None);
+        }
     };
-    let Some(name) = native.get_active_power_scheme_name().ok().flatten() else {
-        return Ok(None);
+    let name = match native.get_active_power_scheme_name() {
+        Ok(Some(name)) => name,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            report_active_scheme_fault("name", &error);
+            return Ok(None);
+        }
     };
+    ACTIVE_SCHEME_FAULT_REPORTED.store(false, Ordering::Relaxed);
     Ok(name
         .to_lowercase()
         .contains("spankyho performance")
@@ -253,10 +284,27 @@ fn mutate_setting(
         }
         let journal = save_ownership(&rows);
         if let Err(rollback_error) = rollback {
-            return Err(io::Error::new(
-                error.kind(),
-                format!("{error}; rollback selhal: {rollback_error}"),
-            ));
+            // Deník se vrátil na původní záznam, ale živá hodnota ne. Příští
+            // `decide_restore` z toho odvodí cizí zásah, takže bez této značky
+            // by se vlastní nezdařený rollback tvářil jako zásah uživatele.
+            logging::error(
+                "power",
+                format!("AI_POWER_ROLLBACK_FAILED key={key} deník={}", match &journal {
+                    Ok(()) => "zapsan".to_string(),
+                    Err(journal_error) => format!("nezapsan: {journal_error}"),
+                }),
+                None,
+            );
+            return Err(match journal {
+                Ok(()) => io::Error::new(
+                    error.kind(),
+                    format!("{error}; rollback selhal: {rollback_error}"),
+                ),
+                Err(journal_error) => io::Error::new(
+                    error.kind(),
+                    format!("{error}; rollback selhal: {rollback_error}; deník: {journal_error}"),
+                ),
+            });
         }
         journal?;
         return Err(error);
@@ -374,12 +422,20 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
                 changed_schemes.insert(found.to_string());
             }
         }
-        rows.insert(key, row);
+        rows.insert(key.clone(), row);
         if let Err(error) = save_ownership(&rows) {
             failed += 1;
             if first_error.is_none() {
                 first_error = Some(error);
             }
+            // Bez značky by řádek zůstal držený a součet `failed/total` by
+            // nesl pouze text první chyby z jiné páky – klíč by se nikam
+            // nedostal a obnovu pak nelze dohledat.
+            logging::error(
+                "power",
+                format!("AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key={key} ponecháno v režimu AI"),
+                None,
+            );
         }
     }
     if let Some(active) = active_spanky_scheme(native)? {

@@ -419,7 +419,11 @@ public sealed partial class AdaptivePowerRuntimeService
                         // when the other setting has a manual-override guard.
                         bool actualEppReadable =
                             TryReadAcSetting(activeGuid, EppSetting, out int appliedEpp);
-                        TryReadAcSetting(activeGuid, BoostSetting, out int appliedBoost);
+                        bool boostReadable =
+                            TryReadAcSetting(activeGuid, BoostSetting, out int appliedBoost);
+                        // Nula je platná hodnota boostu, ne selhání čtení. S
+                        // neznámou se značí -1, shodný sentinel jako u EPP níže.
+                        if (!boostReadable) appliedBoost = -1;
                         targetEppConfirmed = actualEppReadable && appliedEpp == values.Epp;
                         nativeTransitionVerified = desired != _mode && targetEppConfirmed;
                         LogService.Info(

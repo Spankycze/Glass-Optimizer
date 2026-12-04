@@ -516,7 +516,7 @@ public static partial class PerformanceProfilesService
             summary = active.Length == 0
                 ? "Nebyl nalezen aktivní síťový adaptér."
                 : string.Join(Environment.NewLine, active.Select(x =>
-                    $"{x.Name} | {x.Name} | {(x.Speed > 0 ? FormatLinkSpeed((long)Math.Min(x.Speed, (ulong)long.MaxValue)) : "neznámá rychlost")}"));
+                    $"{x.Name} | {(x.Speed > 0 ? FormatLinkSpeed((long)Math.Min(x.Speed, (ulong)long.MaxValue)) : "neznámá rychlost")}"));
         }
         token.ThrowIfCancellationRequested();
         lock (NicCacheLock)

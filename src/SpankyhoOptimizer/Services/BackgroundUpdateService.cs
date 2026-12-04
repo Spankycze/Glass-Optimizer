@@ -63,6 +63,7 @@ public static class BackgroundUpdateService
             };
             popupStart.ArgumentList.Add("--automatic-update-popup");
             popupStart.ArgumentList.Add("--automatic-update-popup-manifest=" + encodedManifest);
+            popupStart.ArgumentList.Add("--automatic-update-popup-source=" + Environment.ProcessId);
             using Process? popup = Process.Start(popupStart);
             if (popup == null) throw new InvalidOperationException("Automatic update popup could not be started.");
             using var popupWait = CancellationTokenSource.CreateLinkedTokenSource(token);

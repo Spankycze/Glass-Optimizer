@@ -59,7 +59,8 @@ public sealed partial class MainWindow
     private void ShowAppUpdateDesktopNotification(AppUpdateManifest manifest, int stackIndex)
         => SafeTaskService.Forget(RunAutomaticAppUpdatePopupAsync(manifest, stackIndex), "update", "Automatic application update");
 
-    internal static async Task<bool> RunAutomaticAppUpdatePopupAsync(AppUpdateManifest manifest, int stackIndex = 0)
+    internal static async Task<bool> RunAutomaticAppUpdatePopupAsync(
+        AppUpdateManifest manifest, int stackIndex = 0, int updateSourcePid = 0)
     {
         using var updateMutex = new Mutex(false, @"Local\GlassOptimizerAutomaticUpdatePopup");
         bool ownsMutex;
@@ -101,7 +102,7 @@ public sealed partial class MainWindow
                       {
                            installToken.ThrowIfCancellationRequested();
                            installProgress.Report(new DesktopUpdateProgress(50, "Spouštím tichou instalaci…"));
-                           using var installer = AppUpdateService.LaunchInstallerForUpdate(path, manifest.Sha256, silent: true);
+                           using var installer = AppUpdateService.LaunchInstallerForUpdate(path, manifest.Sha256, silent: true, updateSourcePid);
                            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
                            try
                            {

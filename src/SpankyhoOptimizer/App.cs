@@ -171,7 +171,13 @@ public sealed partial class App : Application
                 Environment.Exit(2);
                 return;
             }
-            bool completed = await MainWindow.RunAutomaticAppUpdatePopupAsync(manifest);
+            // PID procesu, který popup pustil: instalátor má nechat doběhnout
+            // aplikaci držící soubory, ne popup, který sám čeká na instalátor.
+            int popupSourcePid = 0;
+            string? sourceArgument = Array.Find(cli, x => x.StartsWith("--automatic-update-popup-source=", StringComparison.Ordinal));
+            if (sourceArgument != null)
+                int.TryParse(sourceArgument["--automatic-update-popup-source=".Length..], out popupSourcePid);
+            bool completed = await MainWindow.RunAutomaticAppUpdatePopupAsync(manifest, 0, popupSourcePid);
             Environment.Exit(completed ? 0 : 1);
             return;
         }

@@ -478,10 +478,16 @@ public sealed partial class AdaptivePowerRuntimeService
         }, token);
     }
 
+    // Chyba registru a „aktivní plán není náš“ mají stejný návratový tvar, ale
+    // patnáct volajících se na ně ptá jinak. Značka se tiskne jen na hraně
+    // přechodu, jinak by trvalý stav zaplavil kanál v každém ticku.
+    private static int _activeSchemeFaultReported;
+
     private static bool TryGetActiveSpankyScheme(out string? activeGuid)
     {
         activeGuid = null;
         const string root = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
+        bool faulted = false;
 
         try
         {
@@ -495,10 +501,17 @@ public sealed partial class AdaptivePowerRuntimeService
             string name = active?.GetValue("FriendlyName")?.ToString() ?? string.Empty;
             return name.Contains("Spankyho Performance", StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex)
         {
+            faulted = true;
             activeGuid = null;
+            if (Interlocked.Exchange(ref _activeSchemeFaultReported, 1) == 0)
+                LogService.Error("power", "AI_POWER_ACTIVE_SCHEME_UNREADABLE " + ex.Message, ex);
             return false;
+        }
+        finally
+        {
+            if (!faulted) Interlocked.Exchange(ref _activeSchemeFaultReported, 0);
         }
     }
 

@@ -20,6 +20,48 @@
   a 2 potlačené. Marker `UNREADABLE` zatím nepadl, protože žádná páka nemá
   smazaný cíl — jde o pojistku, ne o opravu probíhající chyby.
 
+- Dávka 210: ověřování hodnot power plánu přestalo lhát.
+  `VerifyPowerValueFallbackAsync` porovnával podřetec výstupu `powercfg /qh`,
+  který kromě hodnoty tiskne i minimum, maximum a krok. Na živém stroji se pro
+  `SUB_SLEEP HIBERNATEIDLE` s hodnotou `0` tvářilo jako ověřené i `expected=1`
+  (důkaz: `exp=1 old=True new=False`). Teď se čte pouze řádek
+  `AC Power Setting Index` a srovnává číslem; výstup bez něho je neověřené
+  nastavení, nikoli náhodná shoda. Pokus nahradit dotaz parametrem
+  `/getacvalue` byl zamítnut ještě před kompilací — `powercfg` na 26300 žádný
+  `GETACVALUE` nemá (`/?` uvádí jen `SETACVALUEINDEX`, dotaz vrátí
+  `Invalid Parameters`, RC=1) a volání by házelo místo verdiktu.
+- `TryReadPlanAcValueNative` vrací neúspěch i pro `read > int.MaxValue`;
+  jako `int` by se `0xffffffff` uložilo do rollbacku záporně a `powercfg` by
+  takovou hodnotu odmítl.
+- Aktivní plán: chyba čtení a „není náš“ mají tutý návratový tvar, což patnácti
+  managed a deseti nativním volajícím splývá obě příčiny. Obě strany teď tisknou
+  `AI_POWER_ACTIVE_SCHEME_UNREADABLE` hraničně (`stage=scheme|name`, resp.
+  zpráva výjimky), aby trvalý stav zaplavil kanál v každém ticku; řízení toku se
+  nemění a po úspěšném čtení se značka resetuje.
+- `mutate_setting`: nezdařený rollback dosud ztrácel chybu deníku, takže
+  příští `decide_restore` odvodil cizí zásah. Přibývá
+  `AI_POWER_ROLLBACK_FAILED key=… deník=zapsan|nezapsan: …` a text výjimky nese
+  i chyvu deníku.
+- `restore_core`: selhání zápisu deníku u konkrétní páky označuje
+  `AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key=… ponecháno v režimu AI`; dosud
+  nesoučet `failed/total` uváděl jen první chybu z jiné páky a klíč se nikam
+  nedostal.
+- Aktualizace: instalátor dostává PID aplikace, která popup pustila
+  (`--automatic-update-popup-source=`), ne PID samotného popupu. Popup čeká na
+  instalátor a instalátor `WaitForUpdateSourceExit()` čekal na popup, tedy
+  2,5 s marně a pak aplikaci zabil. Bez argumentu se chová jako dřív.
+- `PerformanceProfilesService.Part02`: řádek aktivního adaptéru tiskl
+  `{Název} | {Název} | {rychlost}`, teď `{Název} | {rychlost}`.
+- Ověřeno: `cargo check` bez hlášení, `cargo test --lib` 23/23, CoreTests
+  116/116, QualityTests 43/43, `build-test.ps1` smoky 3,13 s a 3,86 s
+  (celkem 7,46 s). Zamítnuto s důvodem: rozdělení zámků guardu a `ownership`
+  (hodnoty přicházejí z profilu v argumentech úlohy, tedy konvergují),
+  povinná Authenticode kontrola staženého instalátoru (naše stavby nepodepisujeme,
+  aktualizace by přestala fungovat), `metricDue` wall clock (jen tlumení logu),
+  `CA2201` výjimky s HRESULT (záměrný přenašeč kódu), `CA2016` v
+  `DebloatService.cs:213` (ekvivalentní deadline) a mrtvé pole
+  `LastInstalledVersion` (odstranění ohroží deserializaci stávajícího stavu).
+
 ## 17.253.0
 - Dávka 209: obnova AI pák přestala mlčet. `restore_core` i
   `RestoreAllAiSettingsCoreAsync` dovedly řádek, jehož živou hodnotu nelze

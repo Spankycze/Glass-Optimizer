@@ -4,6 +4,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 20:12: Source `17.254.0`, ověřené vydání `17.253.0`,
+  instalováno `17.253.0.0`. Dávka 210 je připravená v devíti souborech a **brána
+  ještě neběží**: ověřování hodnot power plánu se přepnulo z podřetce `powercfg`
+  výstupu na číselné srovnání řádku `AC Power Setting Index` (podřetec lhal —
+  pro `HIBERNATEIDLE=0` prošel i `expected=1`), chyba čtení aktivního plánu,
+  nezdařený rollback i selhání zápisu deníku mají vlastní markery,
+  `TryReadPlanAcValueNative` odmítne hodnotu nad `int.MaxValue`, boost se značí
+  `-1` a instalátor při aktualizaci čeká na PID aplikace, ne na vlastní popup.
+  Ověřeno `cargo check` RC=0, 23/23 nativně, 116/116 CoreTests, 43/43
+  QualityTests, smoky 7,46 s.
 - Live 4. 12. 2026 19:45: Dávka 209 vydala a nainstalovala `17.253.0`; Source
   `17.254.0`. Brána `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
   instalátor `8D4890F1…A2FCA66B` (47 010 774 B), `INSTALL_EXIT=0`, read-back
@@ -725,7 +735,37 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.254.0 — dávka 209: 17.253.0 vydáno a nainstalováno
+### 17.254.0 — dávka 210: ověřování přestalo tvrdit, co se nestalo
+- **Podřetec `powercfg` lhal.** `VerifyPowerValueFallbackAsync` porovnával
+  `Contains("0x…")` na výstupu `/qh`, který obsahuje i minimum, maximum a krok.
+  Na živém stroji pro `SUB_SLEEP HIBERNATEIDLE` s hodnotou `0` prošel i
+  `expected=1` (důkaz `exp=1 old=True new=False`). Teď se čte jen řádek
+  `AC Power Setting Index` a srovnává číslem; bez něho je výsledek neověřený.
+  Nahradit dotaz parametrem `/getacvalue` nelze — `powercfg` na 26300 ho nemá
+  (`/?` zná jen `SETACVALUEINDEX`, dotaz = `Invalid Parameters`, RC=1), volání
+  by házelo místo verdiktu.
+- **Splývající příčiny.** Chyba čtení aktivního plánu a „není náš“ mají tutý
+  návrat, a to pro 15 managed a 10 nativních volajících. Obě strany hraničně
+  tisknou `AI_POWER_ACTIVE_SCHEME_UNREADABLE` (`stage=scheme|name`), řízení toku
+  beze změny. Nezdařený rollback dosud ztrácel chybu deníku ⇒
+  `AI_POWER_ROLLBACK_FAILED key=… deník=…`; selhání zápisu deníku u konkrétní
+  páky ⇒ `AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key=…`, protože `failed/total`
+  nesl jen první chybu z jiné páky. `TryReadPlanAcValueNative` odmítne
+  `read > int.MaxValue`. Boost se při nečitelné hodnotě značí `-1`, ne `0`.
+- **Aktualizace:** instalátor dostává PID aplikace (`--automatic-update-popup-source=`),
+  ne PID popupu, který sám čeká na instalátor ⇒ `WaitForUpdateSourceExit()`
+  mrhala 2,5 s a pak aplikaci zabila. Řádek adaptéru přestal tisknout název dvakrát.
+- **Ověřeno:** `cargo check` RC=0, `cargo test --lib` 23/23, CoreTests 116/116,
+  QualityTests 43/43, smoky 3,13 s + 3,86 s (7,46 s). Devět souborů rozpracováno,
+  brána dosud neběží.
+- **Zamítnuto s důvodem:** rozdělení zámků guardu a `ownership` (hodnoty přicházejí
+  z profilu v argumentech úlohy ⇒ konvergují), povinná Authenticode kontrola
+  staženého instalátoru (naše stavby nepodepisujeme ⇒ aktualizace by přestala
+  fungovat), `metricDue` wall clock (jen tlumení logu), `CA2201` s HRESULT
+  (záměrný přenašeč kódu), `CA2016` v `DebloatService.cs:213` (ekvivalentní
+  deadline), mrtvé pole `LastInstalledVersion` (ohrožení deserializace stavu).
+
+Předchozí stav (dávka 209, 17.253.0 vydáno a nainstalováno):
 - **Vydáno:** brána `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
   `VERSION_BUMP_OK 17.253.0 -> 17.254.0`, instalátor
   `8D4890F1…A2FCA66B` / 47 010 774 B, `INSTALL_EXIT=0`, read-back EXE
