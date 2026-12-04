@@ -690,7 +690,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.249.0 — dávka 205: Rust host bez varování, C# bez CsWinRT1032
+### 17.250.0 — dávka 205: 17.249.0 vydáno a nainstalováno
 - **Clippy vyčištěn (4. 12., 17:30):** `cargo clippy --all-targets` pro
   `spanky-runtime-host` hlásí 0 varování (předtím 28, z toho 22 strojově
   opravitelných). `cargo test --lib` **21/21**, `cargo fmt --check` na všech
@@ -702,7 +702,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Release build appky 0 varování** po náhradě collection expression za pole u
   `IReadOnlyList<T>` parametrů. Žádná změna ABI, exportů ani veřejného C API,
   žádné nové UI diagnostiky.
-- Další krok: striktní brána `17.249.0` a instalace ověřená read-back.
+- **Vydáno a nainstalováno (4. 12., 18:05):** brána `RELEASE_OK total=167,95s`,
+  celý průchod `RELEASE_END_TO_END elapsed=216,15s`, `RELEASE_FULL_SMOKE_OK`,
+  `RELEASE_SOURCE_ARCHITECTURE_GATE verified=43/43`,
+  `RUNTIME_HOST_VERSION_GUARD_OK 17.249.0`, `NATIVE_CACHE_HIT`, instalátor
+  `1E42B3C5B9AE955B4B3D69AC554778C923271EFC81F2E423D29029B1CFAF6DAF`
+  (47 010 774 B), ověřen proti `SETUP_SHA256` před `--silent-install`.
+  Read-back: EXE/host/Core `17.249.0.0`, HKLM `DisplayVersion=17.249.0`,
+  `Spanky.NativeCore.dll` `1770781EA887AF32…` / 1 303 040 B beze změny.
+- **Varování brány (ne blokace):** `RELEASE_PERFORMANCE_REGRESSION
+  current=167 953 ms median=108 278 ms limit=162 417 ms`. Naposledy 17.248.0
+  šlo 180,77 s a 17.247.0 120,03 s, tedy medián právě rostl z předchozích
+  pomalejších průchodů; žádná nová fáze se nepřidávala.
 
 ### 17.248.0 — dávka 204: 17.247.0 vydáno a nainstalováno
 - **Veřejný release synchronizován (4. 12., 17:14):** tag `v17.247.0` na
