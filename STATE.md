@@ -703,7 +703,30 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.252.0 — dávka 207: 17.251.0 vydáno a nainstalováno
+### 17.252.0 — dávka 208: deník vlastnictví má jeden tvar klíče
+- **Dvojí klíč stejné páky deník znehybnil.** `MutateAiSettingAsync` skládala
+  klíč z syrového řetězce `ActivePowerScheme`, rustový `ownership_key` ho
+  vždy zmenšuje. Rozdílné písmena znamenala dva řádky na jednu páku a
+  `load_ownership` pak celý snímek zamítne jako duplicitní — adaptivní vrstva
+  by se mlčky vypnula. `OwnershipKey` sjednocuje při zápisu,
+  `LoadAiPowerAsync` je vždy lhostejný k písmenům a
+  `CanonicalizeOwnershipKeys` odpustí jen shodné řádky.
+- **Potlačený ruční zásah se dal přepsat.** Vyhledání `activeGuid + "|" +
+  BoostSetting` bylo citlivé na písmena, takže cizí zápis téže páky znamenal
+  „žádný řádek” a AI boost přepsala přes opak uživatele.
+- **Nepřečtený plán zůstal po AI potichu.** `restore_core` při
+  `PowerGuid::parse` selhání (tvar `{…}` z `powercfg`) řádek přeskočil,
+  nechal `managed` a neřekl nic. Nově `AI_POWER_RESTORE_ROW_UNPARSEABLE`.
+- **Aktivace se po obnově nevyvolala.** `changed_schemes` držela syrový text
+  ze souboru proti kanonickému `active.to_string()` —managed verze to řešila
+  `OrdinalIgnoreCase`, port to ztratil. Sada se teď plní kanonicky.
+- **Měření:** `cargo fast-test` **23/23** (nový
+  `restored_scheme_id_matches_the_active_scheme_text`), `cargo clippy --lib
+  --all-targets` **0 varování**, `cargo fmt --check` stejné předexistující
+  dify jako `HEAD`, `CoreTests` **116/116**, `QualityTests` **43/43**.
+- **Důsledek na živém stroji:** deník má 7 řádků, všechny kanonické, žádná
+  dvojice zatím nevznikla; oprava je pojistka proti příštímu zápisu z druhé
+  strany.
 - **Vydáno:** brána `RELEASE_OK total=178,75s` (celý průchod `234,72 s`,
   `VERSION_BUMP_OK 17.251.0 -> 17.252.0`), instalátor
   `701CCDCE…699E5680` / 47 006 678 B, `CoreTests` **116/116**,

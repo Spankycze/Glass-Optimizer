@@ -68,16 +68,41 @@ public sealed partial class AdaptivePowerRuntimeService
     private static string AiPowerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SpankyhoOptimizer", "ai-power-ownership.json");
 
+    // The Rust host keys the same snapshot lowercased. Case has to be ignored on
+    // both sides or a differently cased row reads as "no previous override" and
+    // the AI writes over a value the user owns.
     private static async Task<Dictionary<string, AiPowerOwnership>> LoadAiPowerAsync(CancellationToken token)
     {
         if (!File.Exists(AiPowerPath)) return new(StringComparer.OrdinalIgnoreCase);
         // Corruption must fail closed: never overwrite unknown originals.
-        return JsonSerializer.Deserialize<Dictionary<string, AiPowerOwnership>>(
+        var loaded = JsonSerializer.Deserialize<Dictionary<string, AiPowerOwnership>>(
             await File.ReadAllTextAsync(AiPowerPath, token).ConfigureAwait(false))
             ?? throw new InvalidOperationException("AI power ownership snapshot invalid");
+        return new(loaded, StringComparer.OrdinalIgnoreCase);
     }
     private static Task SaveAiPowerAsync(Dictionary<string, AiPowerOwnership> rows, CancellationToken token) =>
-        AtomicFileService.WriteTextAsync(AiPowerPath, JsonSerializer.Serialize(rows), token);
+        AtomicFileService.WriteTextAsync(
+            AiPowerPath, JsonSerializer.Serialize(CanonicalizeOwnershipKeys(rows)), token);
+
+    private static Dictionary<string, AiPowerOwnership> CanonicalizeOwnershipKeys(
+        Dictionary<string, AiPowerOwnership> rows)
+    {
+        var canonical = new Dictionary<string, AiPowerOwnership>(rows.Count, StringComparer.Ordinal);
+        foreach (var row in rows.Values)
+        {
+            string key = OwnershipKey(row.Guid, row.Setting);
+            // Two rows for one setting with different originals cannot be merged
+            // without guessing, and the host refuses to read such a snapshot.
+            if (canonical.TryGetValue(key, out var existing) && existing != row)
+                throw new InvalidOperationException(
+                    "AI power ownership snapshot obsahuje stejnou páku dvakrát");
+            canonical[key] = row;
+        }
+        return canonical;
+    }
+
+    private static string OwnershipKey(string guid, string setting) =>
+        (guid + "|" + setting).ToLowerInvariant();
 
     private static async Task SetVerifiedPowerAsync(string guid, string setting, int value, CancellationToken token)
     {
@@ -122,7 +147,7 @@ public sealed partial class AdaptivePowerRuntimeService
             if (!TryReadAcSetting(guid, setting, out int current))
                 return false; // missing setting has no verifiable original
             var rows = await LoadAiPowerAsync(token).ConfigureAwait(false);
-            string key = guid + "|" + setting;
+            string key = OwnershipKey(guid, setting);
             rows.TryGetValue(key, out var previous);
             bool autonomousEpp = aiEppControlEnabled &&
                 string.Equals(setting, EppSetting, StringComparison.OrdinalIgnoreCase);

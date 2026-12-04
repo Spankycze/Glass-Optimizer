@@ -396,7 +396,7 @@ public sealed partial class AdaptivePowerRuntimeService
                 // target. Other power settings (Boost, base settings) continue
                 // to respect independently saved manual overrides.
                 var ownership = await LoadAiPowerAsync(token).ConfigureAwait(false);
-                bool suppressBoost = ownership.TryGetValue(activeGuid + "|" + BoostSetting, out var boostRow) &&
+                bool suppressBoost = ownership.TryGetValue(OwnershipKey(activeGuid, BoostSetting), out var boostRow) &&
                     boostRow.Suppressed;
                 if (ShouldAttemptPowerMutation(eppKnown, currentEpp, values.Epp,
                         aiEppControlEnabled: true, boostKnown, currentBoost, values.Boost, suppressBoost) &&

@@ -283,6 +283,13 @@ fn decide_restore(current: i32, row: &OwnershipRecord) -> RestoreDecision {
     }
 }
 
+/// Plán, do kterého se má po obnově vracet aktivace. Syrový řetězec ze souboru
+/// se pro to použít nedá: `Display` kanonizuje velikost písmen, takže by uložení
+/// `GUID{...}` nebo `A1B2…` nikdy neodpovědělo `active.to_string()`.
+fn restore_scheme_id(stored: &str) -> Option<PowerGuid> {
+    PowerGuid::parse(stored).ok()
+}
+
 fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Result<()> {
     let mut rows = load_ownership()?;
     let keys = rows
@@ -299,8 +306,20 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
             .run(|| ())
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
         let mut row = rows.get(&key).expect("key collected from rows").clone();
+        // Kanonický identifikátor držíme mimo closure, protože se jmenuje i sada
+        // plánů k opětovné aktivaci. Řádek, jehož plán nelze přečíst, zůstává v
+        // režimu AI a musí o tom být záznam – jinak je AI vypnutá a páka navždy
+        // po ní.
+        let scheme = restore_scheme_id(&row.guid);
+        if scheme.is_none() {
+            logging::error(
+                "power",
+                format!("AI_POWER_RESTORE_ROW_UNPARSEABLE key={key} ponecháno v režimu AI"),
+                None,
+            );
+        }
         let step: io::Result<bool> = (|| {
-            let Ok(scheme) = PowerGuid::parse(&row.guid) else {
+            let Some(scheme) = scheme else {
                 return Ok(false);
             };
             let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
@@ -342,8 +361,10 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
                 continue;
             }
         };
-        if changed {
-            changed_schemes.insert(row.guid.clone());
+        if let Some(found) = scheme {
+            if changed {
+                changed_schemes.insert(found.to_string());
+            }
         }
         rows.insert(key, row);
         if let Err(error) = save_ownership(&rows) {
@@ -616,5 +637,17 @@ mod tests {
             decide_restore(25, &row(100, 25, true, false)),
             RestoreDecision::WriteOriginal
         );
+    }
+
+    #[test]
+    fn restored_scheme_id_matches_the_active_scheme_text() {
+        // Sada pro opětovnou aktivaci se porovnává s `active.to_string()`, takže
+        // musí z kanonického tvaru vyjít i základ zapsaný velkými písmeny.
+        let upper = "0EDF4E96-2DF5-46E6-843D-ACA5B93E0861";
+        let parsed = restore_scheme_id(upper).expect("velké písmeny zůstává GUID");
+        assert_eq!(parsed.to_string(), upper.to_lowercase());
+        // Tvar s kulatými závorkami, jak tiskne `powercfg`, nelze použít; řádek
+        // musí zůstat nedotčený a musí o něm být záznam, ne tichá ztráta.
+        assert!(restore_scheme_id(&format!("{{{upper}}}")).is_none());
     }
 }

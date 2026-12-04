@@ -1,5 +1,30 @@
 # Changelog
 
+## 17.252.0
+- Dávka 208: deník vlastnictví AI pák má jeden tvar klíče pro oba zapisovatele.
+  Správce `AdaptivePowerRuntimeService` skládal klíč řádku přesně z řetězce
+  registru (`ActivePowerScheme` + `|` + nastavení), rustový host totéž
+  nastavení ukládá vždy malými písmeny. Jedna páka se tak mohla rozdělit na
+  dva řádky a `load_ownership` v tom vidí poškozený snímek: od té chvíle
+  odmítne číst vlastní deník a celá adaptivní vrstva se mlčky vypne, dokud
+  soubor někdo nesmaže. Nový `OwnershipKey` sjednocuje klíč při zápisu a
+  `LoadAiPowerAsync` vrací slovník lhostejný k velikosti písmen.
+- Ruční zásah se přestal respektovat jen proto, že byl zapsán jinak.
+  Původní slovník byl při existujícím souboru citlivý na velikost písmen,
+  takže řádek s `Suppressed` zapsaný druhým zápisem vyhledání minulo a AI
+  přepsala boost, o kterém deník říkal, že ho drží uživatel.
+- Obnova nezapomene na páku, jejíž plán nepoznala. `restore_core` řádek s
+  GUIDem ve tvaru výstupu `powercfg` (s kulatými závorkami) jen přeskočil,
+  nechal ho `managed` a o ničem neinformoval: AI byla vypnutá a páka zůstala
+  navždy po ní. Teď o tom existuje záznam `AI_POWER_RESTORE_ROW_UNPARSEABLE`.
+- Sada plánů pro návrat aktivace se počítá z kanonického identifikátoru.
+  Dřív se do ní vkládal syrový text ze souboru, takže položka s GUIDem
+  velkými písmeny nikdy neodpověděla `active.to_string()` a plán se po
+  obnově neznovu neaktivoval — Windows dál držel hodnoty AI i po jejím
+  vypnutí. Správcovská verze tento krok dělala lhostejným na velikost písmen
+  a port to ztratil. Test `restored_scheme_id_matches_the_active_scheme_text`
+  drží obojí: velká písmena se přečtou, závorkový tvar ne.
+
 ## 17.251.0
 - Dávka 207: obnova AI pák neskončí v polovině. `restore_all` procházel
   řízené páky v jednom cyklu a jakákoli nedostupná páka (zámek plánu,
