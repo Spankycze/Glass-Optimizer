@@ -4,6 +4,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 10:03: Dávka 202 vydala a nainstalovala `17.246.0`; Source
+  `17.247.0`. Brána `RELEASE_OK total=120,03s` (celý průchod 167,16 s),
+  `RELEASE_FULL_SMOKE_OK`, 43/43 quality, 116/116 CoreTests (24 v bráně + 92
+  cíleně), `NATIVE_CACHE_HIT` i `RUNTIME_HOST_CACHE_HIT`, instalátor
+  `838A82C540646933A8CDE1BA924A2D1021F90CE2717ADBB8A7F5D75BBA3D04BC`, read-back
+  EXE/host/Core `17.246.0.0` a HKLM `17.246.0`. Důvod, proč brána předtím padla:
+  release smoke stráže power plánu zavedený v dávce 197 obsahoval dvě assertace,
+  které nemohly projít nikdy – testoval vlastnictví na syntetické cestě, zatímco
+  produkt o vlastnictví rozhoduje proti nainstalovanému hostovi.
 - Live 4. 12. 2026 08:20: Dávka 199 vydána jako `17.244.0` a tichě
   nainstalována; Source `17.245.0`. Brána `RELEASE_OK total=111,51s`,
   43/43 quality, 24/24 readonly core, 116/116 CoreTests, `cargo test --lib`
@@ -33,25 +42,12 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   Dosud nepozorováno: živý tick `ADAPTIVE_POWER mode=… inc=… check=… dec=…`
   (host startoval ~1 min po instalaci) a service smoke bundl pod `-SkipRuntimeTest`
   bránou neprošel – ten běží až bez tohoto přepínače.
-- Live 4. 12. 2026 06:40: Dávka 197 vydána jako `17.241.0`, **instalace čeká na
-  potvrzení**; Source `17.242.0`. Brána `RELEASE_OK total=37,04s`
-  (`NATIVE_CACHE_HIT`, `RUNTIME_HOST_CACHE_HIT`, `App changed -> publish`
-  19 555 ms ⇒ zrychlené jen proto, že podstavné source hashe sedí na předchozí
-  plný běh; ten prošel všemi fázemi až po `RELEASE_MANIFEST_OK`). 43/43 quality,
-  24/24 readonly core, po bráně 116/116 CoreTests, cargo 22/22, PARITY
-  `ABI 0x000D8300 … TOTAL_DIFFERENCES 0`. Instalátor
-  `1881E86EDB5E3C9ED7714110DED747F50A3CC3CC9C55A34D10AFF21BF569B7CB`
-  (46 969 814 B, 44,79 MB) leží na Ploše, NativeCore
-  `695390E4A0EF883EF3EED4E4E301CE2944B3CDEDAE3EC4ED41C4EDF1D468B6C5`
-  (1 303 040 B). `api-compat-gate.ps1` po doplnění 4 záznamů do
-  `quality-reviewed-api-retirements.txt` hlásí
-  `API_COMPAT_OK unreviewed=0 reviewedRetirements=616 added=150`; ony čtyři
-  drifty (`.ctor` a `Deconstruct` pro `OperationJournalEntry` a
-  `RegistryBackupValue`) pocházejí z dávek `23b81af` a `684ab8e`, ne z této.
-  Lokální update bridge záměrně publikován nebyl
-  (`LOCAL_UPDATE_BRIDGE_SKIPPED`): data root je od zpevnění zapisovatelný jen
-  administrátorem a publikace i tichá instalace patří do jednoho elevated kroku.
-  Živý manifest tam proto stále nabízí `17.184.0` – bez rizika,
+- Live 4. 12. 2026 06:40: Dávka 197 vydána jako `17.241.0`, Source `17.242.0`.
+  Brána `RELEASE_OK total=37,04s` zrychlená jen proto, že podstavné source hashe
+  sedí na předchozí plný běh. Trvale platné zůstává: `api-compat-gate.ps1` hlásí
+  `API_COMPAT_OK unreviewed=0` (4 drifty z dávek `23b81af`/`684ab8e` doplněny),
+  lokální update bridge se záměrně nepublikuje (`LOCAL_UPDATE_BRIDGE_SKIPPED` –
+  data root je po zpevnění zapisovatelný jen administrátorem) a
   `AppUpdateService.IsNewerVersion` pouští jen `remote > installed`.
 - Live 4. 12. 2026 04:06: Dávka 196 vydána jako `17.240.0` a tichě
   nainstalována; Source `17.241.0`. Lov chyb, tři ověřené závady ve třech
