@@ -126,12 +126,17 @@ public sealed partial class AdaptivePowerRuntimeService
             rows.TryGetValue(key, out var previous);
             bool autonomousEpp = aiEppControlEnabled &&
                 string.Equals(setting, EppSetting, StringComparison.OrdinalIgnoreCase);
-            if (previous?.Suppressed == true && !autonomousEpp) return false;
-            if (previous?.Managed == true && current != previous.Applied && !autonomousEpp)
+            // Stejný pravidlo jako rustový `mutate_setting`: návrat na základ
+            // plánu (boot/logon guard nebo vypínací restore) není ruční zásah,
+            // jinak by se AI po každém restartu Windows vypnula sama.
+            if (previous is { Suppressed: true } && !autonomousEpp &&
+                !(current == previous.Original && current != previous.Applied)) return false;
+            if (previous is { Managed: true } && current != previous.Applied &&
+                current != previous.Original && !autonomousEpp)
             {
                 rows[key] = previous with { Managed = false, Suppressed = true };
                 await SaveAiPowerAsync(rows, token).ConfigureAwait(false);
-                LogService.Info("power", "AI_POWER_MANUAL_OVERRIDE preserved " + key);
+                LogService.Error("power", "AI_POWER_MANUAL_OVERRIDE suppressed " + key, null);
                 return false;
             }
             if (current == value) return false;
@@ -207,7 +212,7 @@ public sealed partial class AdaptivePowerRuntimeService
                 else if (current != row.Applied)
                 {
                     rows[pair.Key] = row with { Managed = false, Suppressed = true };
-                    LogService.Info("power", "AI_POWER_MANUAL_OVERRIDE preserved " + pair.Key);
+                    LogService.Error("power", "AI_POWER_MANUAL_OVERRIDE suppressed " + pair.Key, null);
                 }
                 else
                 {

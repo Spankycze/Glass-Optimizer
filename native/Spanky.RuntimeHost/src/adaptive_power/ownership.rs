@@ -150,6 +150,22 @@ fn activate_scheme(native: &NativeCore, scheme: &PowerGuid) -> io::Result<()> {
     Ok(())
 }
 
+/// Zda hodnota najela zpět na základ plánu, tedy na to, co v plánu bylo
+/// dřív, než sáhla AI. `power-plan-guard` přesně tuto hodnotu vrací pokaždé,
+/// kdy plán opravuje při startu nebo přihlášení; `restore_all` ji vrací při
+/// vypínání. Pokud by se to považovalo za ruční zásah, AI by se po každém
+/// restartu Windows trvale vypnula sama.
+fn back_on_plan_base(current: i32, row: &OwnershipRecord) -> bool {
+    current == row.original && current != row.applied
+}
+
+/// Ruční zásah je hodnota, kterou AI nezapsala a kterou nevrátil ani základ
+/// plánu. Automatická EPP páka se posuzuje zvlášť: tu režim přepíná průběžně
+/// a cizí hodnota na ní znamená jen to, že ji někdo jiný drží.
+fn is_manual_override(current: i32, row: &OwnershipRecord, autonomous_epp: bool) -> bool {
+    !autonomous_epp && current != row.applied && !back_on_plan_base(current, row)
+}
+
 fn mutate_setting(
     native: &NativeCore,
     scheme: &PowerGuid,
@@ -164,19 +180,32 @@ fn mutate_setting(
     let key = ownership_key(scheme, setting);
     let previous = rows.get(&key).cloned();
     let autonomous_epp = autonomous_epp && setting.eq_ignore_ascii_case(EPP_SETTING);
-    if previous.as_ref().is_some_and(|row| row.suppressed) && !autonomous_epp {
+    let returned_to_base = previous
+        .as_ref()
+        .is_some_and(|row| back_on_plan_base(current, row));
+    if previous.as_ref().is_some_and(|row| row.suppressed)
+        && !autonomous_epp
+        && !returned_to_base
+    {
         return Ok(false);
     }
-    if previous.as_ref().is_some_and(|row| row.managed)
-        && current != previous.as_ref().expect("checked").applied
-        && !autonomous_epp
+    if previous
+        .as_ref()
+        .is_some_and(|row| row.managed && is_manual_override(current, row, autonomous_epp))
     {
         let mut row = previous.expect("checked");
         row.managed = false;
         row.suppressed = true;
         rows.insert(key.clone(), row);
         save_ownership(&rows)?;
-        logging::info("power", format!("AI_POWER_MANUAL_OVERRIDE preserved {key}"));
+        // `error`, ne `info`: `power` je horký modul a v produkčním režimu se
+        // jeho INFO zahazuje. Trvalé vypnutí páky přitom musí být vidět –
+        // bez toho se AI odmlčí a navenek vypadá, že jen nic nemusí měnit.
+        logging::error(
+            "power",
+            format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
+            None,
+        );
         return Ok(false);
     }
     if current == value {
@@ -246,7 +275,11 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
         } else if current != row.applied {
             row.managed = false;
             row.suppressed = true;
-            logging::info("power", format!("AI_POWER_MANUAL_OVERRIDE preserved {key}"));
+            logging::error(
+                "power",
+                format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
+                None,
+            );
         } else {
             set_verified_power(native, &scheme, &row.setting, row.original)?;
             row.managed = false;
@@ -319,6 +352,24 @@ pub(super) fn apply_mode(
     result
 }
 
+/// Odkud self-heal bere cílovou hodnotu. Původně to byl `Option<i32>` plus
+/// `unwrap_or(match name …)`, jenže `unwrap_or` vyhodnocuje svůj argument
+/// vždy, i když je hodnota `Some` – takže pro každý pevný záznam (`cpu-min`,
+/// `cpu-max`, `cppc`, `cpu-idle`, `cooling`, `core-max`, `perf-inc-policy`,
+/// `perf-inc-time`) běžel `_ => unreachable!()` a celá adaptivní vrstva
+/// skončila panicem v každém ticku. Výčet nechá kompilátoru na výběr ze
+/// všech cílů, takže na nepopsanou větev se už nedá dosáhnout.
+#[derive(Clone, Copy)]
+enum BaseTarget {
+    Fixed(i32),
+    CoreMin,
+    DecPolicy,
+    DecThreshold,
+    IncThreshold,
+    PerfCheck,
+    DecTime,
+}
+
 pub(super) fn ensure_base_settings(
     native: &NativeCore,
     expected: &PowerGuid,
@@ -330,63 +381,95 @@ pub(super) fn ensure_base_settings(
     if active_spanky_scheme(native)?.as_ref() != Some(expected) {
         return Ok(0);
     }
-    let settings: [(&str, Option<i32>, &str); 14] = [
-        ("893dee8e-2bef-41e0-89c6-b55d0929964c", Some(5), "cpu-min"),
-        ("bc5038f7-23e0-4960-96da-33abaf5935ec", Some(100), "cpu-max"),
-        ("8baa4a8a-14c6-4451-8e8b-14bdbd197537", Some(1), "cppc"),
-        ("5d76a2ca-e8c0-402f-a133-2158492d58ad", Some(0), "cpu-idle"),
-        ("94d3a615-a899-4ac5-ae2b-e4d8f634367f", Some(1), "cooling"),
-        ("0cc5b647-c1df-4637-891a-dec35c318583", None, "core-min"),
+    let settings: [(&str, BaseTarget, &str); 14] = [
+        (
+            "893dee8e-2bef-41e0-89c6-b55d0929964c",
+            BaseTarget::Fixed(5),
+            "cpu-min",
+        ),
+        (
+            "bc5038f7-23e0-4960-96da-33abaf5935ec",
+            BaseTarget::Fixed(100),
+            "cpu-max",
+        ),
+        (
+            "8baa4a8a-14c6-4451-8e8b-14bdbd197537",
+            BaseTarget::Fixed(1),
+            "cppc",
+        ),
+        (
+            "5d76a2ca-e8c0-402f-a133-2158492d58ad",
+            BaseTarget::Fixed(0),
+            "cpu-idle",
+        ),
+        (
+            "94d3a615-a899-4ac5-ae2b-e4d8f634367f",
+            BaseTarget::Fixed(1),
+            "cooling",
+        ),
+        (
+            "0cc5b647-c1df-4637-891a-dec35c318583",
+            BaseTarget::CoreMin,
+            "core-min",
+        ),
         (
             "ea062031-0e34-4ff1-9b6d-eb1059334028",
-            Some(100),
+            BaseTarget::Fixed(100),
             "core-max",
         ),
         (
             "465e1f50-b610-473a-ab58-00d1077dc418",
-            Some(2),
+            BaseTarget::Fixed(2),
             "perf-inc-policy",
         ),
         (
             "40fbefc7-2e9d-4d25-a185-0cfd8574bac6",
-            None,
+            BaseTarget::DecPolicy,
             "perf-dec-policy",
         ),
         (
             "06cadf0e-64ed-448a-8927-ce7bf90eb35d",
-            None,
+            BaseTarget::IncThreshold,
             "perf-inc-threshold",
         ),
         (
             "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6",
-            None,
+            BaseTarget::DecThreshold,
             "perf-dec-threshold",
         ),
-        ("4d2b0152-7d5c-498b-88e2-34345392a2c5", None, "perf-check"),
+        (
+            "4d2b0152-7d5c-498b-88e2-34345392a2c5",
+            BaseTarget::PerfCheck,
+            "perf-check",
+        ),
         (
             "984cf492-3bed-4488-a8f9-4286c97bf5aa",
-            Some(1),
+            BaseTarget::Fixed(1),
             "perf-inc-time",
         ),
-        ("d8edeb9b-95cf-4f95-a73c-b061973693c8", None, "perf-dec-time"),
+        (
+            "d8edeb9b-95cf-4f95-a73c-b061973693c8",
+            BaseTarget::DecTime,
+            "perf-dec-time",
+        ),
     ];
     let mut repaired = 0;
-    for (setting, fixed, name) in settings {
+    for (setting, target, name) in settings {
         cancellation
             .run(|| ())
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
-        let desired = fixed.unwrap_or(match name {
-            "core-min" => profile.core_min,
-            "perf-dec-policy" => profile.dec_policy,
+        let desired = match target {
+            BaseTarget::Fixed(value) => value,
+            BaseTarget::CoreMin => profile.core_min,
+            BaseTarget::DecPolicy => profile.dec_policy,
             // Náběhové páky se léčí na cíle aktuálního režimu, ne na základ
             // profilu: jinak by self-heal každých pár minut smazal to, čeho
             // docílilo přepnutí režimu, a roztočil plán mezi dvěma hodnotami.
-            "perf-inc-threshold" => ramp.inc_threshold,
-            "perf-check" => ramp.perf_check_ms,
-            "perf-dec-time" => ramp.dec_time,
-            "perf-dec-threshold" => profile.dec_threshold,
-            _ => unreachable!("catalog name has a profile value"),
-        });
+            BaseTarget::IncThreshold => ramp.inc_threshold,
+            BaseTarget::PerfCheck => ramp.perf_check_ms,
+            BaseTarget::DecTime => ramp.dec_time,
+            BaseTarget::DecThreshold => profile.dec_threshold,
+        };
         if mutate_setting(native, expected, setting, desired, false)? {
             repaired += 1;
             logging::info(
@@ -402,4 +485,47 @@ pub(super) fn ensure_base_settings(
         activate_scheme(native, expected)?;
     }
     Ok(repaired)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(original: i32, applied: i32, managed: bool, suppressed: bool) -> OwnershipRecord {
+        OwnershipRecord {
+            guid: String::new(),
+            setting: String::new(),
+            original,
+            applied,
+            managed,
+            suppressed,
+        }
+    }
+
+    #[test]
+    fn returning_to_plan_base_is_not_a_manual_override() {
+        // Živý tvar deníku: základ plánu 100, AI aplikovala 25. Guard při
+        // startu či přihlášení vrací 100 zpět – to není uživatel.
+        let recorded = row(100, 25, true, false);
+        assert!(back_on_plan_base(100, &recorded));
+        assert!(!is_manual_override(100, &recorded, false));
+        assert!(!is_manual_override(25, &recorded, false));
+        assert!(is_manual_override(50, &recorded, false));
+    }
+
+    #[test]
+    fn automatic_epp_never_reports_manual_override() {
+        let recorded = row(20, 26, true, false);
+        assert!(is_manual_override(50, &recorded, false));
+        assert!(!is_manual_override(50, &recorded, true));
+    }
+
+    #[test]
+    fn base_equal_to_applied_value_cannot_disguise_a_foreign_write() {
+        // Když se základ a zápis AI rovnají, „návrat na základ“ nedává smysl:
+        // cizí hodnota musí zůstat rozpoznána jako zásah.
+        let recorded = row(20, 20, true, false);
+        assert!(!back_on_plan_base(20, &recorded));
+        assert!(is_manual_override(35, &recorded, false));
+    }
 }

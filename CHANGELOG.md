@@ -1,5 +1,46 @@
 # Changelog
 
+## 17.245.0
+
+- **Příčina minutových panik adaptivního ticku: `unwrap_or` vyhodnocuje svůj
+  argument vždy.** `ensure_base_settings` držela cíl položky jako `Option<i32>`
+  a cíl počítala přes `fixed.unwrap_or(match name { … _ => unreachable!(…) })`.
+  Pro řádek s pevnou hodnotou je `fixed` `Some`, jenže Rust vyhodnotí argument
+  `unwrap_or` i přesto – a tamní `unreachable!()` odpálí paniku. Stalo se už v
+  první položce katalogu (`cpu-min` je pevná pětka), tedy pokaždé, co se větev
+  self-healu provedla. Katalog je teď typovaný výčet `BaseTarget`
+  (`Fixed(hodnota)` versus pojmenovaný cíl profilu či režimu), takže se na
+  nepopsanou větev nedá dosáhnout a úplnost hlídá kompilátor. Chyba je ve
+  kódu od portu orchestrace do Rustu (`a9a84d5`, zdroj 17.155.0); živě se
+  projevila od 06:42 dnes, kdy běžící host poprvé prošel podmínkou
+  `power_managed && tuner_plan_active && active == plan`.
+- **Co panika stála:** self-heal opsal nule – v `power.log` od 12. 11. není
+  jediný `ADAPTIVE_SELF_HEAL`, status JSON `adaptive-power-runtime.json` má
+  čas 3. 10. 08:38 (zápis `maybe_write_status` leží za panikou) a chladicí logika
+  `AUTO65_COOLING_LIMIT` se nikdy nedostala na řadu. Stav se navíc neobnovil – ukazatel
+  `last_base_heal_stamp`, takže panika opakovaně padala každých 60 s (94×).
+- **Koriguji tvrzení z 17.244.0:** „adaptivní vrstva nepřepisuje nic" bylo
+  mylné. `apply_mode` (EPP, Boost, práh, kontrolní krok, hold) běží v ticku
+  *před* větvi self-healu, takže přepnutí režimu fungovalo. Neplatilo to od
+  okamžiku, kdy se panika přestala chytat jako chyba – a INFO hlášky o tom v
+  produkčním režimu nejsou, protože `power` je horký modul.
+- **AI se po restartu Windows vypnula sama:** `mutate_setting` považovala
+  jakékoli `current != applied` za ruční zásah a páku trvale potlačila. Jenže
+  přesně to dělá `power-plan-guard` při startu a přihlášení a `restore_all` při
+  vypínání – vracejí základ plánu. Živý deník to má černé na bílém:
+  `core-min` má `Original=100 Applied=25 Suppressed=True` a v plánu je
+  skutečně 100. Nové pravidlo: návrat na základ plánu (`current == original`)
+  ruční zásah není, potlačení se zruší a páka se znovu ujme; vlastní hodnota
+  uživatele (`50`) se potlačí pořád. Stejné pravidlo zrcadlově v řízené
+  `AdaptivePowerRuntimeService.Runtime.cs`.
+- **Potlačení je konečně vidět:** `AI_POWER_MANUAL_OVERRIDE` se psal jako INFO
+  do horkého modulu, tedy do produkčního logu se nikdy nedostal. Teď je to
+  `error` a text říká `suppressed`, aby odpovídal stavu záznamu.
+- **Ověřeno:** `cargo test --lib` 21/21 (tři nové predikativní testy na
+  `is_manual_override`/`back_on_plan_base` nad živými tvary deníku),
+  `cargo clippy --lib` bez nálezu ve změněných souborech, QualityTests 43/43,
+  build hlavního projektu Release. Bez změny ABI.
+
 ## 17.244.0
 
 - **Diagnostika panik z 17.243.0 se sama oslepila: reference na box není

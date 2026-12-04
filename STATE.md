@@ -4,6 +4,20 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 08:20: Dávka 199 vydána jako `17.244.0` a tichě
+  nainstalována; Source `17.245.0`. Brána `RELEASE_OK total=111,51s`,
+  43/43 quality, 24/24 readonly core, 116/116 CoreTests, `cargo test --lib`
+  18/18, host `17.244.0`
+  (SHA256 `C910B7CC1A31040572EC810000EB0696BE5403CC27E5924491E17170693C2931`),
+  instalátor `73AD08174D706FAF92E701FB39B5B83C7DDB7F3808CDDD246EA3D756F76B87D8`,
+  po instalaci HKLM `17.244.0` a EXE `17.244.0.0`. Nový panic hook okamžitě
+  dal, co předchozí vydání slibovalo: `PANIC_SITE
+  src\adaptive_power\ownership.rs:388` a příčinu `entered unreachable code:
+  catalog name has a profile value`. Eager `unwrap_or` tak po třech týdnech
+  zabíjelo self-heal, zápis statusu i chladicí logiku; opravuje dávka 200.
+  Současně živý deník odhalil, že tři z pěti pák (náběhový práh, kontrolní
+  krok, minimum parkování jader) má AI trvale potlačené, protože si svůj
+  vlastní boot-guard zahrála za ruční zásah.
 - Live 4. 12. 2026 08:05: Dávka 198 vydána jako `17.243.0` a tichě
   nainstalována; Source `17.244.0`. Brána `RELEASE_OK total=105,05s`
   (celý průchod 193,82 s, `NATIVE_BUILD_OK` ⇒ NativeCore se rebuildoval),
@@ -680,6 +694,37 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
+
+### 17.245.0 — dávka 200: self-heal přestal padat a AI se nepřepne do ticha
+- Dávka 200 (4. 12. 2026): `ensure_base_settings` počítala cíl jako
+  `fixed.unwrap_or(match name { … _ => unreachable!(…) })`. `unwrap_or`
+  vyhodnocuje argument vždy, takže i pro `Some(5)` v první položce katalogu
+  běžel `unreachable!()` a tick upnul panicem. Katalog je teď výčet
+  `BaseTarget` (`Fixed` versus cíl profilu/režimu), takže nepopsaná větev
+  nevznikne. Chyba je ve kódu od `a9a84d5` (zdroj 17.155.0); živě se projevila
+  od 06:42, co host poprvé prošel podmínkou `power_managed &&
+  tuner_plan_active && active == plan` – 94 panik v `power.log` i
+  `optimizer.log`, nula `ADAPTIVE_SELF_HEAL` od 12. 11., status JSON
+  `adaptive-power-runtime.json` ze 3. 10., `AUTO65_COOLING_LIMIT` nikdy.
+- Druhá, závažnější větev týž den: `mutate_setting` považovala každé
+  `current != applied` za ruční zásah a páku *trvale* potlačila. Přesně to
+  ale dělá vlastní `power-plan-guard` při startu/přihlášení a `restore_all`
+  při vypnutí – vracejí základ plánu. Živý deník: `core-min`
+  `Original=100 Applied=25 Suppressed=True`, v plánu je 100. Návrat na
+  základ (`current == original`) proto už override není a potlačení se zruší;
+  cizí hodnota (např. 50) se potlačí stále. Zrcadlově v
+  `AdaptivePowerRuntimeService.Runtime.cs`, tedy i pro řízenou cestu.
+- `AI_POWER_MANUAL_OVERRIDE` se psal jako INFO do horkého modulu `power`,
+  takže se do produkčního logu nikdy nedostal – AI se odmlčila bez stopy.
+  Oba zápisové body (Rust i C#) jsou teď `error` a říkají `suppressed`.
+- Koriguji dávku 199: „adaptivní vrstva nepřepisuje nic" neplatilo –
+  `apply_mode` (EPP, Boost, práh, krok, hold) běží před větví self-healu,
+  takže přepnutí režimu fungovalo. Mrtvé bylo všechno, co běželo za ním.
+- Ověřeno: `cargo test --lib` 21/21 (3 predikativní testy nad živými tvary
+  deníku), `cargo clippy --lib` bez nálezu ve změněných souborech,
+  QualityTests 43/43, Release build hlavního projektu. Bez změny ABI.
+- Dluh: brána, release 17.245.0, elevovaná tichá instalace, živé ověření,
+  že paniky skončily a potlačené páky se ujely znovu, record commit.
 ### 17.244.0 — dávka 199: panic diagnostika už neoslepuje, host hlásí místo
 - Dávka 199 (4. 12. 2026): `catch_unwind` vrací `Box<dyn Any + Send>` a
   `panic_detail(&payload)` se koercí na `&dyn Any` nad boxem, ne nad obsahem,
@@ -701,8 +746,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   hlouběji; příčinu i místo ukáže až toto vydání.
 - Ověřeno: `cargo test --lib` 18/18 (přidány 2), `cargo clippy --lib` bez
   nového nálezu ve změněných souborech, QualityTests 43/43. Bez změny ABI.
-- Dluh: brána, release 17.244.0, elevovaná tichá instalace, přečtení živé
-  příčiny paniky, record commit.
+- Dluh splacen: brána `RELEASE_OK total=111,51s`, 43/43 quality, 24/24
+  readonly core, `RUNTIME_HOST_BUILD_OK 57,46s` (verze hosta `17.244.0`,
+  SHA256 `C910B7CC1A31040572EC810000EB0696BE5403CC27E5924491E17170693C2931`),
+  instalátor `73AD08174D706FAF92E701FB39B5B83C7DDB7F3808CDDD246EA3D756F76B87D8`
+  (44,81 MB), po elevované tiché instalaci HKLM `17.244.0` a EXE `17.244.0.0`.
+  Hook svůj úkol splnil: do logu psal
+  `PANIC_SITE src\adaptive_power\ownership.rs:388` a
+  `Adaptive runtime power tick panicked: internal error: entered unreachable
+  code: catalog name has a profile value`. Příčina i důsledek uzavřeny v
+  dávce 200 níže.
+
 
 ### 17.243.0 — dávka 198: zátěžové páky AI (náběhová rampa), vydáno a nainstalováno
 - Dávka 198 (4. 12. 2026): adaptivní vrstva přepínala jen EPP a Boost, tedy
