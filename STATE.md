@@ -4,6 +4,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 5. 12. 2026 00:35: Dávka 218 vydána a nainstalována jako `17.263.0`
+  (zdroj `17.264.0`). Host i appka teď hlásí `Blokováno` týmž pravidlem:
+  pasivní inventura volitelných funkcí se nepočítá jako veto, na živém deníku
+  150 → 69. Brána 176,07 s, instalátor `1038A9D6…0EA48B90`, EXE i host
+  `17.263.0.0`, HKLM `17.263.0`, DLL beze změny, 116/116 + 43/43 + host 27/27.
+  Změna nic v Windows nemění; `Managed` zůstává 0, příčina je v autostartu
+  (viz WORK_PROGRESS).
+
 - Live 5. 12. 2026 00:03: Dávka 217 vydána a nainstalována jako `17.262.0`
   (zdroj `17.263.0`). Konzumenti četli producerský `u32` přes `Int32`,
   takže hodnota od `0x80000000` zahodila celý řádek — u NTFS sweepu to bylo
@@ -796,6 +804,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - CoreTests zůstávají 9 zdrojů/116 testů, QualityTests 43; strict bránu neobcházet.
 
 ## WORK_PROGRESS
+
+### 17.264.0 — dávka 218: 17.263.0 vydáno, shoda počtu blokovaných
+- **Vydáno a nainstalováno jako `17.263.0`:** brána `RELEASE_OK total=176,07s`,
+  instalátor `1038A9D6…0EA48B90` (47 023 062 B), EXE i host `17.263.0.0`,
+  HKLM `17.263.0`, `Spanky.NativeCore.dll` beze změny
+  `15285EF7…AB84144` / 1 302 016 B, 116/116 + 43/43, host 27/27, clippy čistý.
+  Živě: `Blocked` kleslo z 150 na 69 (`UpdatedUtc=2026-12-04T23:34:11Z`).
+- **Další krok (není hotovo):** důkazy o nečinnosti služeb hromádkuje jen UI
+  appka, autostart běží `--background-update` a skončí dřív než pipeline
+  (`Program.cs:24`); host má `QueryServiceStatus`, takže sledování může převzít.
+  Rozhodnutí o resident procesu nechává na uživateli.
 
 ### 17.263.0 — dávka 217: 17.262.0 vydáno, nepodepsané DWORD buňky
 - **Dávka 218 (k vydání jako 17.263.0):** `ai_system.rs` nově

@@ -1,5 +1,17 @@
 # Changelog
 
+## 17.264.0
+- Dávka 218 vydána a nainstalována jako `17.263.0` (shoda počtu blokovaných).
+  Brána `RELEASE_OK total=176,07s`, `VERSION_BUMP_OK 17.263.0 -> 17.264.0`,
+  instalátor `1038A9D63045E527ED4875D58A191B7C51E1031AC62ED7A71C6C91B60EA48B90`
+  (47 023 062 B). Read-back: EXE i `SpankyhoOptimizer.RuntimeHost.exe`
+  `17.263.0.0`, HKLM `17.263.0`, `Spanky.NativeCore.dll` beze změny
+  1 302 016 B / `15285EF7D0F972B9E47C59507EF39C733575E4B36D30EAC73C3F23B57AB84144`.
+  Testy: host `cargo test --lib` 27/27, `cargo clippy --all-targets` bez hlášení,
+  116/116 CoreTests a 43/43 QualityTests v bráně.
+  Živě potvrzeno po instalaci: `ai-system-runtime-health.json`
+  `UpdatedUtc=2026-12-04T23:34:11Z`, `Blocked=69` (předtím 150),
+  `Managed=0`, `Restored=0` — změnily se jen dvaadvacet řádků inventury.
 ## 17.263.0
 - Dávka 218: host `update_health_counts` počítal `Blokováno` jako každý neprázdný
   `BlockedReason`, kdežto appka skrývá read-only inventuru přes
