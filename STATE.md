@@ -817,9 +817,21 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   opravou a host vyhodnotí jednoho kandidáta za tick jen v `safe_window`
   (CPU pod prahem + reálná nečinnost), proto `Blocked=150` přetrvává jako
   zastrálý stav, ne jako živá chyba.
-- **Zůstává ověřit v klidu stroje:** pokles `Blocked` a výmaz
-  `Service registry payload má neplatné číslo` z
-  `ai-system-runtime-items.json`; EPP verdikt pokusu v deníku.
+- **Doplněk měřením (6. 12., 22:57Z):** host žije a zapisuje (nejnovější
+  `CooldownUntilUtc` 23:12:50Z = čas zápisu + 15 min podle `block_candidate`),
+  ale 21 řádků s „neplatné číslo“ drží razítka z 10:29Z ⇒ od opravy nebyly
+  znovu vyzkoušeny. `safe_window` (`ai_system.rs:2448`) chce najednou CPU ≤ `MAX_QUIET_LOAD`
+  = 5 %, `real_idle` a hladkost; při auditu bylo `RealIdle=false`
+  s `Blocker=grep 5,9 %` (vlastní nástroj agenta brání průchodu).
+- **Budoucí `Feature*` razítka uzavřena přímým voláním DLL, ne úvahou:**
+  `spanky_ai_observation_next` dostane-li budoucí stav, vrátí `first=last=now`,
+  `samples=1`; se zdravou minulostí vrátí `last=now`, `samples=46`. Budoucí
+  hodnotu tedy nemůže vyrobit a `spanky_ai_probe_must_refresh` vrací 1 při
+  jakémkoli rozdílu ⇒ stav se napraví v dalším passu volitelných funkcí.
+  `OBS_MAX_GAP` 30 min > `OBS_SAMPLE_INTERVAL` 10 min ⇒ řetěz šesti vzorků je
+  dosažitelný, ne mrtvý kód; podmínkou je souvislý běh appky (nejen hosta).
+- **GitHub po úklidu:** jediný release `v17.262.0` s instalátorem
+  `317BBF54…EF17F404`, `CHANGELOG.md` a `README.md`; starší release i tag pryč.
 - **Vyvráceno:** `RustNativeCore.Probes.cs:1847` (`location` 0..2) a
   `RustNativeCore.Registry.cs:114` (druh hodnoty) nejsou DWORD sloupce,
   změnu nevyžadují.
