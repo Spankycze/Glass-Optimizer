@@ -168,7 +168,7 @@ public sealed class SourceArchitectureTests
         // VSTest may return exit code 0 for a filter that selects no tests.
         // Every release must verify the minimum actual TRX pass count.
         Assert.Contains("Assert-ReleaseUnitResults $qualityReport 43", release, StringComparison.Ordinal);
-        Assert.Contains("Assert-ReleaseUnitResults $coreReport 24", release, StringComparison.Ordinal);
+        Assert.Contains("Assert-ReleaseUnitResults $coreReport 25", release, StringComparison.Ordinal);
         Assert.Contains("if(-not(Test-Path -LiteralPath $path))", release, StringComparison.Ordinal);
     }
 

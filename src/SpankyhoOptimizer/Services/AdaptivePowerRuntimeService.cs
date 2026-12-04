@@ -63,6 +63,13 @@ public sealed partial class AdaptivePowerRuntimeService
     private const string CpuSubgroup = "54533251-82be-4824-96c1-47b60b740d00";
     private const string EppSetting = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
     private const string BoostSetting = "be337238-0d82-4146-a960-4f3749d470c7";
+    // Náběhová rampa: práh, od kterého Windows zvyšují takt, délka kroku, v němž
+    // se zatížení přepočítává, a počet kroků pod poklesovým prahem, které musí
+    // uběhnout, než se takt skutečně sníží. Bez nich zůstane EPP samo: Windows
+    // sice chtějí být agresivnější, ale i tak přepínají takt jen po svých krocích.
+    private const string PerfIncThresholdSetting = "06cadf0e-64ed-448a-8927-ce7bf90eb35d";
+    private const string PerfCheckSetting = "4d2b0152-7d5c-498b-88e2-34345392a2c5";
+    private const string PerfDecTimeSetting = "d8edeb9b-95cf-4f95-a73c-b061973693c8";
     public static string StatusPath => AdaptivePowerRuntimePathPolicy.WritablePath;
     private static readonly AdaptiveRuntimeStatusReadCache<AdaptivePowerRuntimeStatus> StatusReadCache =
         new(AdaptivePowerRuntimePathPolicy.WritablePath, AdaptivePowerRuntimePathPolicy.LegacyPath);
@@ -356,6 +363,10 @@ public sealed partial class AdaptivePowerRuntimeService
             stableBalancedMode: eppBalancedStable).ConfigureAwait(false);
         bool adaptiveTransition = desired == RuntimeMode.Balanced &&
             tunerPlanActive && actualTunerEpp != learnedEpp;
+        // Režimové náběhové cíle se počítají jednou za tick a používají je obě
+        // cesty – mutace při přepnutí režimu i self-heal – aby self-heal léčil
+        // tutéž cílovou hodnotu a nebojoval s právě přepnutým režimem.
+        AdaptiveRampTargets ramp = RampTargetsFor(desired);
 
         if (powerManaged && (desired != _mode || verifyDue || adaptiveTransition) &&
             tunerPlanActive)
@@ -395,7 +406,8 @@ public sealed partial class AdaptivePowerRuntimeService
                     // Even a failed transaction may have touched a power
                     // value before rollback; never reuse its old readback.
                     schemeMayHaveChanged = true;
-                    bool applied = await ApplyAsync(activeGuid, values.Epp, values.Boost, token)
+                    bool applied = await ApplyAsync(
+                        activeGuid, values.Epp, values.Boost, ramp, token)
                         .ConfigureAwait(false);
                     // After any attempted transaction, the pre-write reading
                     // can no longer prove the current mode. Failed writes may
@@ -412,7 +424,7 @@ public sealed partial class AdaptivePowerRuntimeService
                         nativeTransitionVerified = desired != _mode && targetEppConfirmed;
                         LogService.Info(
                             "power",
-                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} blocker={_lastBlocker}");
+                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} inc={ramp.IncThreshold} check={ramp.PerfCheckMs} dec={ramp.DecTime} blocker={_lastBlocker}");
                     }
                 }
             }
@@ -449,7 +461,7 @@ public sealed partial class AdaptivePowerRuntimeService
             string.Equals(confirmedHealGuid, tunerGuid, StringComparison.OrdinalIgnoreCase))
         {
             long baseHealStart = Stopwatch.GetTimestamp();
-            int repairedSettings = await EnsureBaseSettingsAsync(tunerGuid!, token).ConfigureAwait(false);
+            int repairedSettings = await EnsureBaseSettingsAsync(tunerGuid!, ramp, token).ConfigureAwait(false);
             double baseHealMs = Stopwatch.GetElapsedTime(baseHealStart).TotalMilliseconds;
             if (baseHealMs >= 200)
                 LogService.Info("power", $"ADAPTIVE_BASE_HEAL_SLOW ms={baseHealMs:F1} repaired={repairedSettings}");

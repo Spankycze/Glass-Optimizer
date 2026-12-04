@@ -184,14 +184,11 @@ fn worker_loop<T: Send + 'static>(
             Ok(Ok(())) => {}
             Ok(Err(error)) => log_action_error(&error),
             Err(payload) => {
-                let detail = panic_detail(&payload);
-                let _ = catch_unwind(AssertUnwindSafe(|| {
-                    logging::error(
-                        "runtime-host",
-                        format!("LatestOnlyLane action panicked: {detail}"),
-                        None,
-                    );
-                }));
+                logging::panic_report(
+                    "runtime-host",
+                    "LatestOnlyLane action panicked",
+                    &payload,
+                );
             }
         }
 
@@ -211,16 +208,6 @@ fn log_action_error(error: &io::Error) {
             Some(error),
         );
     }));
-}
-
-fn panic_detail(payload: &(dyn std::any::Any + Send)) -> String {
-    if let Some(message) = payload.downcast_ref::<&str>() {
-        (*message).to_string()
-    } else if let Some(message) = payload.downcast_ref::<String>() {
-        message.clone()
-    } else {
-        "non-string panic payload".to_string()
-    }
 }
 
 fn lock_state<T>(shared: &LaneShared<T>) -> MutexGuard<'_, LaneState<T>> {

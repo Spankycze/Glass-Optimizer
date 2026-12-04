@@ -114,7 +114,12 @@ pub fn run(cancellation: CancellationToken) -> io::Result<bool> {
         .name("Spanky Hardware Bridge Mutex Owner".to_string())
         .spawn(move || run_on_mutex_owner(cancellation))?
         .join()
-        .map_err(|_| io::Error::other("Hardware bridge worker panicked"))?
+        .map_err(|payload| {
+            io::Error::other(format!(
+                "Hardware bridge worker panicked: {}",
+                crate::logging::panic_detail(&payload)
+            ))
+        })?
 }
 
 fn run_on_mutex_owner(cancellation: CancellationToken) -> io::Result<bool> {

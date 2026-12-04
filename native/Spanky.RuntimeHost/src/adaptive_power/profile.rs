@@ -6,6 +6,7 @@ use windows::Win32::System::Registry::{
     RegGetValueW, HKEY_LOCAL_MACHINE, REG_VALUE_TYPE, RRF_RT_REG_SZ,
 };
 
+use crate::adaptive_power_types::RuntimeMode;
 use crate::native::NativeCore;
 
 #[derive(Clone, Debug)]
@@ -15,6 +16,21 @@ pub(crate) struct AdaptivePowerProfile {
     pub(crate) dec_threshold: i32,
     pub(crate) dec_policy: i32,
     pub(crate) perf_check_ms: i32,
+}
+
+/// Náběhové páky výkonu pro jeden zátěžový režim. Windows zjišťuje zatížení a
+/// přepíná taktové stavy jen v těchto krocích, takže mají na odezvu větší dopad
+/// než samotné EPP:
+/// * `inc_threshold` – od kolika procent zatížení se výkon zvyšuje,
+/// * `perf_check_ms` – jak často se zatížení vůbec přepočítává,
+/// * `dec_time` – kolik těch kontrol musí být pod prahem, než se výkon sníží.
+///   Vypršení tohoto okna drží takt přes krátké mezery v zatížení, a právě ono
+///   brání mikro-zásekám po každém rámci.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct AdaptiveRampTargets {
+    pub(crate) inc_threshold: i32,
+    pub(crate) perf_check_ms: i32,
+    pub(crate) dec_time: i32,
 }
 
 impl AdaptivePowerProfile {
@@ -44,6 +60,35 @@ impl AdaptivePowerProfile {
             dec_threshold,
             dec_policy: 1,
             perf_check_ms,
+        }
+    }
+
+    /// Režimové náběhové páky. V klidu se výkon snižuje hned po první kontrole
+    /// (šetří) a náběhový práh zůstává vysoký; pod zátěží naopak klesá práh i
+    /// interval kontrol, aby boost naskočil dřív, než si uživatel stihne všimnout
+    /// zaváhání. Doba držení taktu se násobí délkou kroku, aby setrvačnost
+    /// zůstala přibližně 60 ms i při kratším intervalu – jinak by agresivnější
+    /// režim paradoxně zkracoval i hold.
+    pub(crate) fn ramp_targets(&self, mode: RuntimeMode) -> AdaptiveRampTargets {
+        let (inc_threshold, perf_check_ms, dec_time) = match mode {
+            RuntimeMode::Idle => (
+                self.inc_threshold.saturating_add(4).min(30),
+                self.perf_check_ms,
+                1,
+            ),
+            RuntimeMode::Performance => (
+                (self.inc_threshold - 4).max(6),
+                (self.perf_check_ms - 5).max(10),
+                6,
+            ),
+            RuntimeMode::Unknown | RuntimeMode::Balanced => {
+                (self.inc_threshold, self.perf_check_ms, 4)
+            }
+        };
+        AdaptiveRampTargets {
+            inc_threshold,
+            perf_check_ms,
+            dec_time,
         }
     }
 }
@@ -182,4 +227,83 @@ fn intel_hybrid_model(token: &str) -> bool {
     bytes[0] == b'1'
         && (b'2'..=b'9').contains(&bytes[1])
         && bytes[2..].iter().all(u8::is_ascii_digit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile(inc_threshold: i32, perf_check_ms: i32) -> AdaptivePowerProfile {
+        AdaptivePowerProfile {
+            core_min: 100,
+            inc_threshold,
+            dec_threshold: 8,
+            dec_policy: 1,
+            perf_check_ms,
+        }
+    }
+
+    fn targets(inc_threshold: i32, perf_check_ms: i32, dec_time: i32) -> AdaptiveRampTargets {
+        AdaptiveRampTargets {
+            inc_threshold,
+            perf_check_ms,
+            dec_time,
+        }
+    }
+
+    #[test]
+    fn ramp_targets_map_every_mode_to_its_declared_steps() {
+        let desktop = profile(10, 15);
+        assert_eq!(
+            desktop.ramp_targets(RuntimeMode::Idle),
+            targets(14, 15, 1)
+        );
+        assert_eq!(
+            desktop.ramp_targets(RuntimeMode::Balanced),
+            targets(10, 15, 4)
+        );
+        assert_eq!(
+            desktop.ramp_targets(RuntimeMode::Unknown),
+            targets(10, 15, 4)
+        );
+        assert_eq!(
+            desktop.ramp_targets(RuntimeMode::Performance),
+            targets(6, 10, 6)
+        );
+        // Notebook: delší kontrolní krok, proto i agresivní režim musí zůstat nad
+        // Windows minimem 10 ms a nad spodní mezí prahu.
+        let notebook = profile(25, 20);
+        assert_eq!(notebook.ramp_targets(RuntimeMode::Idle), targets(29, 20, 1));
+        assert_eq!(
+            notebook.ramp_targets(RuntimeMode::Performance),
+            targets(21, 15, 6)
+        );
+    }
+
+    #[test]
+    fn ramp_targets_never_cross_the_windows_limits_or_the_hold_window() {
+        for (inc, check) in [(6, 10), (10, 15), (15, 15), (25, 20)] {
+            let profile = profile(inc, check);
+            for mode in [
+                RuntimeMode::Unknown,
+                RuntimeMode::Idle,
+                RuntimeMode::Balanced,
+                RuntimeMode::Performance,
+            ] {
+                let ramp = profile.ramp_targets(mode);
+                assert!((6..=30).contains(&ramp.inc_threshold), "práh {inc}/{ramp:?}");
+                assert!(
+                    (10..=100).contains(&ramp.perf_check_ms),
+                    "krok {check}/{ramp:?}"
+                );
+                assert!((1..=100).contains(&ramp.dec_time), "držení {ramp:?}");
+                if mode != RuntimeMode::Idle {
+                    // Okno držení taktu musí zůstat v řádu desítek milisekund:
+                    // kratší způsobuje mikro-zásekky, delší zbytečně žere energii.
+                    let hold_ms = ramp.perf_check_ms * ramp.dec_time;
+                    assert!((40..=150).contains(&hold_ms), "hold {mode:?} = {hold_ms}");
+                }
+            }
+        }
+    }
 }

@@ -607,7 +607,11 @@ pub unsafe extern "C" fn spanky_ai_power_choose_mode(
 #[no_mangle]
 pub extern "C" fn spanky_ai_power_mode_values(mode: i32) -> i32 {
     match mode {
-        1 => 30 | (3 << 8),
+        // Klid: EPP 26 (ne 30) a boost 4 (ne 3). Režim se přepíná až po ticku,
+        // takže první sekundu po návratu uživatele stále platí klidová hodnota;
+        // agresivnější režim zesíleného výkonu přitom v pravém klidu nic
+        // ne stojí, protože boost se žádá jen při zátěži.
+        1 => 26 | (4 << 8),
         3 => 12 | (4 << 8),
         _ => 20 | (4 << 8),
     }

@@ -288,7 +288,78 @@ public sealed partial class AdaptivePowerRuntimeService
     private static (int Epp, int Boost) GetModeValues(RuntimeMode mode) =>
         RustNativeCore.PowerModeValues((int)mode);
 
-    // Shared catalog avoids allocating a new 12-entry tuple array per self-heal pass.
+    // Cíle náběhové rampy pro jeden zátěžový režim. Čistá funkce základního
+    // profilu a režimu, bez přístupu k systému – proto ji lze porovnat se stejnou
+    // funkcí na straně rustového hostitele (adaptive_power::profile::ramp_targets).
+    internal readonly record struct AdaptiveRampTargets(int IncThreshold, int PerfCheckMs, int DecTime);
+
+    // Rust počítá dec_time v násobcích perf_check_ms, takže setrvačnost držení
+    // taktu zůstává kolem 60 ms i při kratším kroku. Kdyby se škálovala jen
+    // hodnota prahu, agresivnější režim by zároveň zkrátil i hold a získal bychom
+    // přesně opačný efekt: takt by padal hned po prvním volném rámci.
+    private static AdaptiveRampTargets ComputeRampTargets(
+        int baseIncThreshold, int basePerfCheckMs, RuntimeMode mode)
+    {
+        // Součet a rozdíl vedeme v longu, aby se chování nelišilo ani při
+        // extrémních hodnotách profilu (Rust používá saturating aritmetiku).
+        return mode switch
+        {
+            RuntimeMode.Idle => new(
+                (int)Math.Min((long)baseIncThreshold + 4, 30),
+                basePerfCheckMs,
+                1),
+            RuntimeMode.Performance => new(
+                (int)Math.Max((long)baseIncThreshold - 4, 6),
+                (int)Math.Max((long)basePerfCheckMs - 5, 10),
+                6),
+            _ => new(baseIncThreshold, basePerfCheckMs, 4),
+        };
+    }
+
+    internal static string RunAdaptiveRampTargetsSmoke()
+    {
+        // Základ desktopového profilu Ryzen 7000/9000: práh 10, krok 15 ms.
+        var idle = ComputeRampTargets(10, 15, RuntimeMode.Idle);
+        var balanced = ComputeRampTargets(10, 15, RuntimeMode.Balanced);
+        var unknown = ComputeRampTargets(10, 15, RuntimeMode.Unknown);
+        var performance = ComputeRampTargets(10, 15, RuntimeMode.Performance);
+        var notebook = ComputeRampTargets(25, 20, RuntimeMode.Performance);
+        var tinyStep = ComputeRampTargets(6, 10, RuntimeMode.Performance);
+        if (idle != new AdaptiveRampTargets(14, 15, 1) ||
+            balanced != new AdaptiveRampTargets(10, 15, 4) ||
+            unknown != balanced ||
+            performance != new AdaptiveRampTargets(6, 10, 6) ||
+            notebook != new AdaptiveRampTargets(21, 15, 6) ||
+            tinyStep != new AdaptiveRampTargets(6, 10, 6))
+            throw new InvalidOperationException("Adaptive ramp target mapping regression.");
+        // Okno držení taktu musí zůstat v řádu desítek milisekund bez ohledu na
+        // režim, jinak by kratší kontrolní krok způsobil mikro-zásekky.
+        double idleHold = idle.PerfCheckMs * idle.DecTime;
+        double balancedHold = balanced.PerfCheckMs * balanced.DecTime;
+        double performanceHold = performance.PerfCheckMs * performance.DecTime;
+        if (idleHold > 25 || balancedHold is < 40 or > 100 || performanceHold is < 40 or > 100)
+            throw new InvalidOperationException("Adaptive ramp clock-hold window regression.");
+        return $"ADAPTIVE_RAMP_TARGETS_SMOKE_OK idle={idle} balanced={balanced} " +
+            $"performance={performance} notebookPerformance={notebook} " +
+            $"floorPreserved={tinyStep == performance} " +
+            $"holdMs={idleHold:F0}/{balancedHold:F0}/{performanceHold:F0}";
+    }
+
+    // Základ profilu zjišťuje hardware (přítomnost baterie, identifikace CPU).
+    // Rust hostitel ho načítá jednou při startu, proto je cached i zde – a
+    // hlavně: cíle rampy i self-heal musí vycházet ze stejného snapshotu, jinak
+    // by dvě cesty léčily různé hodnoty a vzájemně si odporovaly.
+    private static readonly Lazy<PerformanceProfilesService.AdaptivePowerProfile> AdaptiveProfileSnapshot =
+        new(PerformanceProfilesService.GetAdaptivePowerProfile,
+            LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static AdaptiveRampTargets RampTargetsFor(RuntimeMode mode)
+    {
+        var profile = AdaptiveProfileSnapshot.Value;
+        return ComputeRampTargets(profile.IncThreshold, profile.PerfCheckMs, mode);
+    }
+
+    // Shared catalog avoids allocating a new 14-entry tuple array per self-heal pass.
     private static readonly (string Setting, int? Value, string Name)[] BasePowerSettings =
         {
             ("893dee8e-2bef-41e0-89c6-b55d0929964c", 5, "cpu-min"),
@@ -302,12 +373,18 @@ public sealed partial class AdaptivePowerRuntimeService
             ("40fbefc7-2e9d-4d25-a185-0cfd8574bac6", null, "perf-dec-policy"),
             ("06cadf0e-64ed-448a-8927-ce7bf90eb35d", null, "perf-inc-threshold"),
             ("12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", null, "perf-dec-threshold"),
-            ("4d2b0152-7d5c-498b-88e2-34345392a2c5", null, "perf-check")
+            ("4d2b0152-7d5c-498b-88e2-34345392a2c5", null, "perf-check"),
+            // Windows vyžadují za sebou jdoucí kroky nad prahem, než takt zvednou.
+            // Jedna kontrola je nejrychlejší možný náběh; diktuje ho stejně
+            // inc_threshold, takže kratší čas zvýšení nic neroztočí.
+            ("984cf492-3bed-4488-a8f9-4286c97bf5aa", 1, "perf-inc-time"),
+            ("d8edeb9b-95cf-4f95-a73c-b061973693c8", null, "perf-dec-time")
         };
 
-    private static async Task<int> EnsureBaseSettingsAsync(string guid, CancellationToken token)
+    private static async Task<int> EnsureBaseSettingsAsync(
+        string guid, AdaptiveRampTargets ramp, CancellationToken token)
     {
-        // The entire 12-setting self-heal, ownership journal and final plan
+        // The entire 14-setting self-heal, ownership journal and final plan
         // refresh must be one exclusive transaction. Otherwise the UI or
         // another RuntimeHost could restore EPP/Boost halfway through it.
         return await RunBasePowerRepairTransactionAsync(
@@ -315,7 +392,7 @@ public sealed partial class AdaptivePowerRuntimeService
             async ct =>
             {
                 int repaired = 0;
-                var adaptive = PerformanceProfilesService.GetAdaptivePowerProfile();
+                var adaptive = AdaptiveProfileSnapshot.Value;
                 foreach (var item in BasePowerSettings)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -323,9 +400,14 @@ public sealed partial class AdaptivePowerRuntimeService
                     {
                         "core-min" => adaptive.CoreMin,
                         "perf-dec-policy" => adaptive.DecPolicy,
-                        "perf-inc-threshold" => adaptive.IncThreshold,
+                        // Náběhové páky se léčí na cíle aktuálního režimu, ne na
+                        // základ profilu: jinak by self-heal každých pár minut
+                        // smazal, čeho docílilo přepnutí režimu, a roztočil plán
+                        // mezi dvěma hodnotami.
+                        "perf-inc-threshold" => ramp.IncThreshold,
                         "perf-dec-threshold" => adaptive.DecThreshold,
-                        "perf-check" => adaptive.PerfCheckMs,
+                        "perf-check" => ramp.PerfCheckMs,
+                        "perf-dec-time" => ramp.DecTime,
                         _ => item.Value.GetValueOrDefault()
                     };
                     if (TryReadAcSetting(guid, item.Setting, out int current) &&

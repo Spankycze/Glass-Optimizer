@@ -661,11 +661,45 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - Žádné nové diagnostiky v UI, změny živého power plánu, registrů, služeb,
   NIC/DNS/MTU/RSS/TCP, firewallu, driverů, prohlížečů ani RAM cleanupu.
 - Čtyři AC `Never` ponechat beze změny.
-- CoreTests zůstávají 9 zdrojů/116 testů, QualityTests 43; strict bránu neobcházet.
+- CoreTests zůstávají 10 zdrojů/117 testů, QualityTests 43; strict bránu neobcházet.
 
 ## WORK_PROGRESS
 
-### 17.242.0 — dávka 197 vydána jako 17.241.0, instalace čeká na potvrzení
+### 17.243.0 — dávka 198: zátěžové páky AI (náběhová rampa), připraveno na bráně
+- Dávka 198 (4. 12. 2026): adaptivní vrstva přepínala jen EPP a Boost, tedy
+  *jak moc* si CPU řekne, ne *jak rychle a kdy* ho Windows přepnou. Nová
+  `AdaptivePowerProfile::ramp_targets` (čistá funkce režimu, zrcadlově
+  `AdaptiveRampTargets`/`ComputeRampTargets` v C#) dává každému režimu vlastní
+  práh zvýšení výkonu `06cadf0e-…`, kontrolní krok `4d2b0152-…` a dobu držení
+  taktu `d8edeb9b-…`; `apply_mode` jich pět zapisuje v jedné transakci
+  (EPP, Boost, práh, krok, hold), takže režim nikdy nezůstane přepnutý
+  napůl. Katalog self-heal `ensure_base_settings` vzrostl v obou jazykcích
+  z 12 na 14 položek (`984cf492-…` pevně 1, `d8edeb9b-…` dle režimu) a léčí
+  nyní cíl aktuálního režimu, ne základ – jinak by každých 30 s smazal
+  výsledek přepnutí. Klidová hodnota `1 => 26 | (4 << 8)` místo `30 | (3 << 8)`.
+  Redundantní `clamp_performance_epp` odstraněn: sahal po neexistujícím poli,
+  na noteboocích je zbytečný (`choose_mode` má `thermal_votes ≥ 2` ⇒ vyvážený)
+  a rozsynchrónizoval by A/B/A ladění EPP. Bez nového ABI: mění se jen
+  vnitřní logika a hodnoty uvnitř vydaných exportů.
+- Ověřeno: `cargo check` exit 0, `cargo test --lib adaptive_power::profile`
+  2/2, build aplikace 0 varování/0 chyb, `dotnet test --filter
+  AdaptivePowerRampTargetsTests` 1/1, živé čtení `PowerReadACValueIndex`
+  vrátilo pro `d8edeb9b-…` i `984cf492-…` hodnotu 1 (exit 0) na aktivním plánu
+  `0edf4e96-…`, ač v jeho registru žádný explicitní klíč nemají – zápis tedy
+  neprojde cestou „chybí ⇒ přeskoč". Read-only filtr brány rozšířen o nový test
+  a minimum zvýšeno 24 → 25.
+- Dávka 198 (stejný zásah, diagnostika): patnáct míst v `fan_agent.rs`,
+  `tray.rs`, `hardware_bridge.rs` a `latest_only_lane.rs` zahazovalo payload
+  paniky a do deníku psalo jen „… panicked". Protože deduplikace chyb jde za
+  textem zprávy, druhá a jiná panika ze stejného místa byla utlumena jako
+  opakování té první. `panic_detail` a `panic_report` (původní lokální funkce
+  `latest_only_lane.rs`) přesly do `logging.rs` a volání se sjednotila.
+- Ověřeno navíc: `cargo test --lib` 16/16 v RuntimeHostu a 179/179 v NativeCore,
+  QualityTests 43/43, CoreTests 117/117 (Release, 336 ms).
+- Dluh: brána, release 17.243.0, elevovaná tichá instalace, read-back,
+  record commit.
+
+### 17.242.0 — dávka 197 vydána jako 17.241.0, 17.242.0 vydána a nainstalována
 - Dávka 197 (17.241.0, 4. 12. 2026): viz „Živý stav" nahoře – hlídání power
   plánu v RuntimeHostu, migrační brána starých `cmd` úkolů, oprava času,
   HRESULT třídič, Event Log read, ztracené hlídání po upgradu a předčasný

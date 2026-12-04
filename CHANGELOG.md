@@ -1,5 +1,54 @@
 # Changelog
 
+## 17.243.0
+
+- **Paniky v hosti konečně řeknou příčinu:** patnáct míst v `fan_agent.rs`,
+  `tray.rs`, `hardware_bridge.rs` a `latest_only_lane.rs` zahazovalo payload
+  `catch_unwind` a do deníku psalo jen „… panicked". To má dva důsledky:
+  (1) deník nedokáže rozlišit dvě různé paniky ze stejného místa, protože
+  deduplikace chyb jde za textem zprávy – druhá, nová panika vypadala jako
+  opakování té první a zmizela; (2) `io::Error` z `join()`u vláknového workeru
+  nesl jen obecný text, takže volající viděl „worker panicked" bez důvodu.
+  Pomocné funkce `panic_detail` a `panic_report` (doteď lokální v
+  `latest_only_lane.rs`) přesly do `logging.rs` a volání sjednotila; zápis je
+  i nadále pod `catch_unwind`, aby se panika z window procedure neopakovala.
+- **Adaptivní vrstva měla málo pák: přidána náběhová rampa (dávka 198):**
+  AI dosud přepínala jen EPP a Boost. To stačí na to, *jak moc* si procesor
+  řekne, ne na to, *jak často a kdy* ho Windows přepnou – a právě tam vznikají
+  mikro-zásekky. Režim nyní mění i tři náběhové páky podskupiny
+  `54533251-82be-4824-96c1-47b60b740d00`: práh zvýšení výkonu
+  `06cadf0e-…`, délku kontrolního kroku `4d2b0152-…` a nově i dobu držení taktu
+  `d8edeb9b-…` (počet za sebou jdoucích kroků pod poklesovým prahem). Cíle
+  počítá `AdaptivePowerProfile::ramp_targets`: klid vyšší práh a okamžitý pokles
+  (šetří), vyvážený režim základ, výkon nižší práh i kratší krok, ale držení
+  taktu šestinásobné, aby se kratším krokem nezkrátila i setrvačnost
+  (vždy ~60 ms). Vše pět v jedné transakci – polovičně přepnutý režim
+  (krátký krok + pozdní hold) je přesně ta trhanost, proti níž rampa stojí.
+- **Klidový režim je agresivnější, protože nic nestojí:** `1 => 26 | (4 << 8)`
+  místo `30 | (3 << 8)`. Režim se přepíná až po ticku, takže první sekundu po
+  návratu uživatele stále platí klidová hodnota; boost se žádá jen při zátěži,
+  takže agresivnější klidovou hodnotu nic ne stojí.
+- **Self-heal léčí cíle aktuálního režimu, ne základ profilu:** katalog
+  `ensure_base_settings` rostl z 12 na 14 položek (`984cf492-…` čas zvýšení
+  pevně 1, `d8edeb9b-…` čas snížení dle režimu). Bez toho by každých 30 s
+  smazal výsledek přepnutí režimu a roztočil plán mezi dvěma hodnotami.
+- **Odstraněn mrtvý `clamp_performance_epp`:** sahal po poli, které v profilu
+  není, a na noteboocích je zbytečný – tepelnou ochranu už dělá `choose_mode`
+  (`thermal_votes ≥ 2` ⇒ zpět na vyvážený režim). Navíc by rozsynchrónizoval
+  A/B/A ladění EPP, které porovnává čtenou hodnotu s referenční: podražená
+  hodnota by se nikdy neshodovala a pokus by skončil timeoutem.
+- **Živě ověřeno, že nové páky existují:** `PowerReadACValueIndex` na aktivním
+  plánu `0edf4e96-…` vrátilo pro `d8edeb9b-…` i `984cf492-…` hodnotu 1 (exit 0),
+  ač v registru plánu žádný explicitní klíč nemají – cesta zápisu tedy neprochází
+  přes „chybí ⇒ přeskoč". Současné hodnoty: EPP 12, krok 15 ms, práh 10,
+  poklesový práh 8, Boost 4.
+- **Testy:** dva Rust unit testy nad tabulkou a mezními hodnotami
+  (`ramp_targets_*`), jeden nový `CoreTests` test zapojený do read-only brány
+  a minimální počet testů v bráně zvýšen z 24 na 25, aby se nový test skutečně
+  vynutil. `cargo test --lib adaptive_power::profile` 2/2,
+  `dotnet test --filter AdaptivePowerRampTargetsTests` 1/1,
+  `cargo check` i build aplikace bez chyb a varování.
+
 ## 17.242.0
 
 - **Účet API po starších dávkách: čtyři změněné podpisy musely do ledgeru:**

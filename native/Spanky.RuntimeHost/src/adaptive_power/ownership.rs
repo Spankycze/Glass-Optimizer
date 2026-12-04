@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::time::Duration;
 
-use super::profile::AdaptivePowerProfile;
+use super::profile::{AdaptivePowerProfile, AdaptiveRampTargets};
 use crate::adaptive_power_types::{OwnershipJournal, OwnershipRecord, PowerGuid};
 use crate::atomic_file;
 use crate::cancel::{CancellationToken, Cancelled};
@@ -15,7 +15,14 @@ use crate::sync::{self, PathFileGuard};
 pub(super) const CPU_SUBGROUP: &str = "54533251-82be-4824-96c1-47b60b740d00";
 pub(super) const EPP_SETTING: &str = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
 pub(super) const BOOST_SETTING: &str = "be337238-0d82-4146-a960-4f3749d470c7";
-const MAX_OWNERSHIP_BYTES: u64 = 4 * 1024 * 1024;
+/// Práh, od kterého Windows začínají zvyšovat takt, a délka kroku, v němž se
+/// zatížení přepočítává. Spolu s dobou držení taktu tvoří náběhovou rampu.
+pub(super) const PERF_INC_THRESHOLD_SETTING: &str = "06cadf0e-64ed-448a-8927-ce7bf90eb35d";
+pub(super) const PERF_CHECK_SETTING: &str = "4d2b0152-7d5c-498b-88e2-34345392a2c5";
+/// Počet po za sebou jdoucích krocích pod poklesovým prahem, než se takt skutečně
+/// sníží. Windows ho udávají v násobcích `PERF_CHECK_SETTING`, ne v milisekundách.
+pub(super) const PERF_DEC_TIME_SETTING: &str = "d8edeb9b-95cf-4f95-a73c-b061973693c8";
+pub(super) const MAX_OWNERSHIP_BYTES: u64 = 4 * 1024 * 1024;
 
 fn ownership_path() -> std::path::PathBuf {
     paths::program_data_root().join("ai-power-ownership.json")
@@ -266,6 +273,7 @@ pub(super) fn apply_mode(
     expected: &PowerGuid,
     epp: i32,
     boost: i32,
+    ramp: &AdaptiveRampTargets,
     cancellation: &CancellationToken,
 ) -> io::Result<bool> {
     let _guard = acquire_ownership(cancellation)?;
@@ -273,8 +281,20 @@ pub(super) fn apply_mode(
         if active_spanky_scheme(native)?.as_ref() != Some(expected) {
             return Ok(false);
         }
+        // Všechny páky se musí přepnout v jedné transakci: jinak by režim zůstal
+        // polovičně (například krátký kontrolní krok se zpožděným držením taktu =
+        // nejrychlejší možný pokles taktu, tedy přesně ta trhanost).
         let changed = mutate_setting(native, expected, EPP_SETTING, epp, true)?
-            | mutate_setting(native, expected, BOOST_SETTING, boost, false)?;
+            | mutate_setting(native, expected, BOOST_SETTING, boost, false)?
+            | mutate_setting(
+                native,
+                expected,
+                PERF_INC_THRESHOLD_SETTING,
+                ramp.inc_threshold,
+                false,
+            )?
+            | mutate_setting(native, expected, PERF_CHECK_SETTING, ramp.perf_check_ms, false)?
+            | mutate_setting(native, expected, PERF_DEC_TIME_SETTING, ramp.dec_time, false)?;
         if !changed {
             return Ok(false);
         }
@@ -303,13 +323,14 @@ pub(super) fn ensure_base_settings(
     native: &NativeCore,
     expected: &PowerGuid,
     profile: &AdaptivePowerProfile,
+    ramp: &AdaptiveRampTargets,
     cancellation: &CancellationToken,
 ) -> io::Result<i32> {
     let _guard = acquire_ownership(cancellation)?;
     if active_spanky_scheme(native)?.as_ref() != Some(expected) {
         return Ok(0);
     }
-    let settings: [(&str, Option<i32>, &str); 12] = [
+    let settings: [(&str, Option<i32>, &str); 14] = [
         ("893dee8e-2bef-41e0-89c6-b55d0929964c", Some(5), "cpu-min"),
         ("bc5038f7-23e0-4960-96da-33abaf5935ec", Some(100), "cpu-max"),
         ("8baa4a8a-14c6-4451-8e8b-14bdbd197537", Some(1), "cppc"),
@@ -342,6 +363,12 @@ pub(super) fn ensure_base_settings(
             "perf-dec-threshold",
         ),
         ("4d2b0152-7d5c-498b-88e2-34345392a2c5", None, "perf-check"),
+        (
+            "984cf492-3bed-4488-a8f9-4286c97bf5aa",
+            Some(1),
+            "perf-inc-time",
+        ),
+        ("d8edeb9b-95cf-4f95-a73c-b061973693c8", None, "perf-dec-time"),
     ];
     let mut repaired = 0;
     for (setting, fixed, name) in settings {
@@ -351,9 +378,13 @@ pub(super) fn ensure_base_settings(
         let desired = fixed.unwrap_or(match name {
             "core-min" => profile.core_min,
             "perf-dec-policy" => profile.dec_policy,
-            "perf-inc-threshold" => profile.inc_threshold,
+            // Náběhové páky se léčí na cíle aktuálního režimu, ne na základ
+            // profilu: jinak by self-heal každých pár minut smazal to, čeho
+            // docílilo přepnutí režimu, a roztočil plán mezi dvěma hodnotami.
+            "perf-inc-threshold" => ramp.inc_threshold,
+            "perf-check" => ramp.perf_check_ms,
+            "perf-dec-time" => ramp.dec_time,
             "perf-dec-threshold" => profile.dec_threshold,
-            "perf-check" => profile.perf_check_ms,
             _ => unreachable!("catalog name has a profile value"),
         });
         if mutate_setting(native, expected, setting, desired, false)? {

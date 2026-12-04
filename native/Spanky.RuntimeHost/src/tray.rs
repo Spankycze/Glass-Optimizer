@@ -128,8 +128,12 @@ impl TrayHandle {
                             Some(&error),
                         );
                     }
-                    Err(_) => {
-                        crate::logging::error("lianli", "Fan tray message loop panicked", None);
+                    Err(payload) => {
+                        crate::logging::panic_report(
+                            "lianli",
+                            "Fan tray message loop panicked",
+                            &payload,
+                        );
                     }
                 }
             })
@@ -180,7 +184,12 @@ impl TrayHandle {
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
-                .map_err(|_| io::Error::other("Fan tray thread panicked."))?;
+                .map_err(|payload| {
+                    io::Error::other(format!(
+                        "Fan tray thread panicked: {}",
+                        crate::logging::panic_detail(&payload)
+                    ))
+                })?;
         }
         Ok(())
     }
@@ -702,9 +711,12 @@ impl TrayCore {
                 Ok(Ok(Some(command))) => self.send_command(command),
                 Ok(Ok(None)) => {}
                 Ok(Err(error)) => log_error("Fan tray context menu unavailable", &error),
-                Err(_) => log_error(
+                Err(payload) => log_error(
                     "Fan tray context menu panicked",
-                    &io::Error::other("Native context menu tracking failed."),
+                    &io::Error::other(format!(
+                        "Native context menu tracking failed: {}",
+                        crate::logging::panic_detail(&payload)
+                    )),
                 ),
             }
             return 0;
@@ -2087,10 +2099,8 @@ unsafe fn dispose_tray_core(core: *mut TrayCore) {
         // SAFETY: Ukazatel pochází z živého Box<TrayCore> a teardown běží jednou.
         (*core).dispose();
     }));
-    if result.is_err() {
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            crate::logging::error("lianli", "Fan tray cleanup panicked", None);
-        }));
+    if let Err(payload) = result {
+        crate::logging::panic_report("lianli", "Fan tray cleanup panicked", &payload);
     }
     // SAFETY: WM_QUIT musí dostat owner vlákno; opakované zaslání je neškodné.
     unsafe {
@@ -2142,10 +2152,12 @@ unsafe extern "system" fn window_proc(
     process_deferred_tray_messages(hwnd);
     match result {
         Ok(result) => result,
-        Err(_) => {
-            let _ = catch_unwind(AssertUnwindSafe(|| {
-                crate::logging::error("lianli", "Fan tray window procedure panicked", None);
-            }));
+        Err(payload) => {
+            crate::logging::panic_report(
+                "lianli",
+                "Fan tray window procedure panicked",
+                &payload,
+            );
             0
         }
     }
@@ -2247,10 +2259,12 @@ fn process_deferred_tray_messages(hwnd: isize) {
             // SAFETY: Core je živý a žádný další WndProc neběží během tohoto zpracování.
             (*core).handle_window_message(message.message, message.w_param, message.l_param)
         }));
-        if result.is_err() {
-            let _ = catch_unwind(AssertUnwindSafe(|| {
-                crate::logging::error("lianli", "Deferred fan tray callback panicked", None);
-            }));
+        if let Err(payload) = result {
+            crate::logging::panic_report(
+                "lianli",
+                "Deferred fan tray callback panicked",
+                &payload,
+            );
         }
     }
 }

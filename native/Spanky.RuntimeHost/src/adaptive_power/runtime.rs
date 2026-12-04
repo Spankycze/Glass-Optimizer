@@ -470,6 +470,10 @@ impl AdaptivePowerRuntimeService {
         let mut scheme_may_have_changed = false;
         let mut transition_boost_known = false;
         let mut transition_boost = -1;
+        // Režimové náběhové cíle se počítají jednou za tick a používají je obě
+        // cesty – mutace při přepnutí režimu i self-heal – aby léčil tutéž
+        // cílovou hodnotu a nebojoval s právě přepnutým režimem.
+        let ramp = self.profile.ramp_targets(desired);
 
         if power_managed
             && (desired != self.mode || verify_due || adaptive_transition)
@@ -509,6 +513,7 @@ impl AdaptivePowerRuntimeService {
                         active_guid,
                         target_epp,
                         target_boost,
+                        &ramp,
                         cancellation,
                     )?;
                     if applied {
@@ -522,9 +527,12 @@ impl AdaptivePowerRuntimeService {
                         logging::info(
                             "power",
                             format!(
-                                "ADAPTIVE_POWER mode={} load={load:.1}% raw={raw_load:.1}% game={} epp={applied_epp} boost={applied_boost} blocker={}",
+                                "ADAPTIVE_POWER mode={} load={load:.1}% raw={raw_load:.1}% game={} epp={applied_epp} boost={applied_boost} inc={} check={} dec={} blocker={}",
                                 desired.name(),
                                 process_sample.game_active,
+                                ramp.inc_threshold,
+                                ramp.perf_check_ms,
+                                ramp.dec_time,
                                 self.last_blocker
                             ),
                         );
@@ -570,6 +578,7 @@ impl AdaptivePowerRuntimeService {
                 &self.native,
                 plan.as_ref().expect("tuner plan active"),
                 &self.profile,
+                &ramp,
                 cancellation,
             )?;
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;

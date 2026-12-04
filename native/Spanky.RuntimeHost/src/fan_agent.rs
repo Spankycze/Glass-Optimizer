@@ -634,11 +634,11 @@ impl AgentRuntime {
                         return;
                     }
                 }
-                Err(_) => {
-                    logging::error(
+                Err(payload) => {
+                    logging::panic_report(
                         "lianli",
-                        format!("Fan agent apply attempt {} panicked", attempt + 1),
-                        None,
+                        &format!("Fan agent apply attempt {} panicked", attempt + 1),
+                        &payload,
                     );
                     if attempt + 1 < PROFILE_APPLY_ATTEMPTS
                         && cancellation.sleep(PROFILE_APPLY_BACKOFF) == WaitOutcome::Cancelled
@@ -853,14 +853,19 @@ impl AgentRuntime {
         }));
         match result {
             Ok(decision) => decision,
-            Err(_) => {
+            Err(payload) => {
+                let detail = logging::panic_detail(&payload);
                 if error_due(
                     error_log,
-                    "AiSmartRuntimeService::tick panicked",
+                    &format!("AiSmartRuntimeService::tick panicked: {detail}"),
                     Instant::now(),
                     AI_ERROR_INTERVAL,
                 ) {
-                    logging::error("ai-system", "AI Smart runtime tick panicked", None);
+                    logging::error(
+                        "ai-system",
+                        format!("AI Smart runtime tick panicked: {detail}"),
+                        None,
+                    );
                 }
                 previous.clone()
             }
@@ -1037,10 +1042,17 @@ impl AgentRuntime {
                     );
                     base_rpm
                 }
-                Err(_) => {
+                Err(payload) => {
+                    // Deduplikace `log_fan_error` jde za textem chyby, proto musí
+                    // důvod paniky sedět v ní – jinak druhá, jiná panika vypadá
+                    // jako opakovaná ta první a zmizí.
+                    let detail = io::Error::other(format!(
+                        "AI target adjustment panicked: {}",
+                        logging::panic_detail(&payload)
+                    ));
                     log_fan_error(
                         "Native AI target adjustment panicked",
-                        &io::Error::other("AI target adjustment panicked"),
+                        &detail,
                         &mut state.fan_error_log,
                     );
                     base_rpm
@@ -1250,14 +1262,19 @@ impl AgentRuntime {
                     logging::error("power", "Adaptive runtime power tick failed", Some(&error));
                 }
             }
-            Err(_) => {
+            Err(payload) => {
+                let detail = logging::panic_detail(&payload);
                 if error_due(
                     error_log,
-                    "AdaptivePowerRuntimeService::tick panicked",
+                    &format!("AdaptivePowerRuntimeService::tick panicked: {detail}"),
                     Instant::now(),
                     POWER_ERROR_INTERVAL,
                 ) {
-                    logging::error("power", "Adaptive runtime power tick panicked", None);
+                    logging::error(
+                        "power",
+                        format!("Adaptive runtime power tick panicked: {detail}"),
+                        None,
+                    );
                 }
             }
         }
@@ -1272,12 +1289,15 @@ impl AgentRuntime {
         };
         let game_active = self.adaptive_power.game_active();
 
-        let smoothness_sample = catch_unwind(AssertUnwindSafe(|| {
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
             self.smoothness.sample_if_due(load_percent, game_active)
-        }));
-        if smoothness_sample.is_err() {
+        })) {
             self.smoothness.stop_sampling();
-            log_ai_panic("AI smoothness sampling panicked", &mut state.ai_error_log);
+            log_ai_panic(
+                "AI smoothness sampling panicked",
+                &payload,
+                &mut state.ai_error_log,
+            );
         }
         let smoothness_allows_experiment = catch_unwind(AssertUnwindSafe(|| {
             self.smoothness.allows_background_experiment()
@@ -1288,14 +1308,14 @@ impl AgentRuntime {
         let scheduler_enabled = config
             .as_ref()
             .is_some_and(|config| config.enabled && config.self_optimization_enabled);
-        if catch_unwind(AssertUnwindSafe(|| {
+        let scheduler_queued = catch_unwind(AssertUnwindSafe(|| {
             self.scheduler_evidence
                 .queue_if_due(scheduler_enabled, load_percent, game_active)
-        }))
-        .is_err()
-        {
+        }));
+        if let Err(payload) = scheduler_queued {
             log_ai_panic(
                 "AI scheduler evidence queue panicked",
+                &payload,
                 &mut state.ai_error_log,
             );
         }
@@ -1460,9 +1480,16 @@ pub fn run_agent(
     }));
     let mut runtime = match runtime_result {
         Ok(runtime) => runtime,
-        Err(_) => {
-            logging::error("runtime-host", "Fan/AI agent initialization panicked", None);
-            return Err(io::Error::other("Fan/AI agent initialization panicked"));
+        Err(payload) => {
+            let detail = logging::panic_detail(&payload);
+            logging::error(
+                "runtime-host",
+                format!("Fan/AI agent initialization panicked: {detail}"),
+                None,
+            );
+            return Err(io::Error::other(format!(
+                "Fan/AI agent initialization panicked: {detail}"
+            )));
         }
     };
 
@@ -1470,9 +1497,19 @@ pub fn run_agent(
     let (restart_requested, mut first_error) = match run_result {
         Ok(Ok(restart)) => (restart, None),
         Ok(Err(error)) => (false, Some(error)),
-        Err(_) => {
-            logging::error("runtime-host", "Fan/AI agent loop panicked", None);
-            (false, Some(io::Error::other("Fan/AI agent loop panicked")))
+        Err(payload) => {
+            let detail = logging::panic_detail(&payload);
+            logging::error(
+                "runtime-host",
+                format!("Fan/AI agent loop panicked: {detail}"),
+                None,
+            );
+            (
+                false,
+                Some(io::Error::other(format!(
+                    "Fan/AI agent loop panicked: {detail}"
+                ))),
+            )
         }
     };
 
@@ -1753,9 +1790,14 @@ fn log_fan_error(message: &str, error: &io::Error, error_log: &mut ErrorLog) {
     }
 }
 
-fn log_ai_panic(message: &str, error_log: &mut ErrorLog) {
-    if error_due(error_log, message, Instant::now(), AI_ERROR_INTERVAL) {
-        logging::error("ai-system", message, None);
+fn log_ai_panic(
+    message: &str,
+    payload: &(dyn std::any::Any + Send),
+    error_log: &mut ErrorLog,
+) {
+    let line = format!("{message}: {}", logging::panic_detail(payload));
+    if error_due(error_log, &line, Instant::now(), AI_ERROR_INTERVAL) {
+        logging::error("ai-system", line, None);
     }
 }
 

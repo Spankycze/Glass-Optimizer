@@ -48,6 +48,8 @@ public sealed partial class AdaptivePowerRuntimeService
                     "06cadf0e-64ed-448a-8927-ce7bf90eb35d" => "CPU increase threshold",
                     "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6" => "CPU decrease threshold",
                     "4d2b0152-7d5c-498b-88e2-34345392a2c5" => "CPU perf check",
+                    "984cf492-3bed-4488-a8f9-4286c97bf5aa" => "CPU increase time",
+                    "d8edeb9b-95cf-4f95-a73c-b061973693c8" => "CPU decrease time",
                     _ => "CPU " + item.Setting[..8]
                 };
                 result.Add(new(name, item.Original, actual));
@@ -342,15 +344,25 @@ public sealed partial class AdaptivePowerRuntimeService
             "unchangedEpp=skip unreadableFailClosed=true";
     }
 
-    private static Task<bool> ApplyAsync(string guid, int epp, int boost, CancellationToken token) =>
+    private static Task<bool> ApplyAsync(
+        string guid, int epp, int boost, AdaptiveRampTargets ramp, CancellationToken token) =>
         RunPlanScopedPowerMutationAsync(
             AiPowerPath, guid,
             () => TryGetActiveSpankyScheme(out string? active) ? active : null,
             async ct =>
             {
+                // All ramp levers switch in one transaction. A half-applied mode
+                // (short check step with a late clock hold) is exactly the
+                // micro-stutter the ramp exists to remove.
                 bool changed = await MutateAiSettingAsync(
                     guid, EppSetting, epp, ct, aiEppControlEnabled: true).ConfigureAwait(false);
                 changed |= await MutateAiSettingAsync(guid, BoostSetting, boost, ct).ConfigureAwait(false);
+                changed |= await MutateAiSettingAsync(
+                    guid, PerfIncThresholdSetting, ramp.IncThreshold, ct).ConfigureAwait(false);
+                changed |= await MutateAiSettingAsync(
+                    guid, PerfCheckSetting, ramp.PerfCheckMs, ct).ConfigureAwait(false);
+                changed |= await MutateAiSettingAsync(
+                    guid, PerfDecTimeSetting, ramp.DecTime, ct).ConfigureAwait(false);
                 return changed;
             },
             async ct =>

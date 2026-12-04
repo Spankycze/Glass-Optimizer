@@ -133,6 +133,7 @@ public sealed partial class App : Application
                 LogService.Info(HardwareTelemetryBridgeService.RunBridgeRecoveryTaskSmoke());
                 LogService.Info(AiSmartRuntimeService.RunAverageRpmNoAllocationSmoke());
                 LogService.Info(AdaptivePowerRuntimeService.RunEppStatusReadPolicySmoke());
+                LogService.Info(AdaptivePowerRuntimeService.RunAdaptiveRampTargetsSmoke());
                 LogService.Info(FanProfileService.RunFanCurveAllocationSmoke());
                 LogService.Info(AdaptivePowerRuntimeService.RunProcessNameReuseSmoke());
                 LogService.Info(AiSelfOptimizationService.RunSameProcessHealthReuseSmoke());

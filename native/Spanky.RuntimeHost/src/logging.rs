@@ -86,6 +86,29 @@ pub fn error(module: &str, message: impl AsRef<str>, exception: Option<&dyn std:
     logger.enqueue(module, "ERR", message.as_ref(), exception, true);
 }
 
+/// Text zachycené paniky. Volající musí tento řetězec zapsat (a použít i jako
+/// klíč deduplikace): bez něj deník řekne jen „panicked" a druhá, jiná panika
+/// ze stejného místa by byla utlumena jako opakování té první.
+pub(crate) fn panic_detail(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "non-string panic payload".to_string()
+    }
+}
+
+/// Zaznamená paniku včetně její příčiny. Formátování i zápis jsou pod
+/// `catch_unwind`, volání je tedy bezpečné i z window procedure, kde by
+/// druhá panika zavřela celé vlákno.
+pub(crate) fn panic_report(module: &str, context: &str, payload: &(dyn std::any::Any + Send)) {
+    let detail = panic_detail(payload);
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        error(module, format!("{context}: {detail}"), None);
+    }));
+}
+
 pub fn shutdown() {
     let Some(logger) = LOGGER.get() else {
         return;
