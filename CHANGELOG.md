@@ -1,6 +1,65 @@
 # Changelog
 
+## 17.260.0
+- Dávka 214 vydána a nainstalována jako `17.259.0` (doplnění tolerance výkyvů
+  práce k opravě pořadí hodin). Brána `RELEASE_OK total=177,31s`,
+  `VERSION_BUMP_OK 17.259.0 -> 17.260.0`, instalátor
+  `243B0EE83AA9AE838E52DDD40F1398182C2F47ECEAA9DA71302F8906D40DBF85`
+  (47 023 062 B). Read-back: EXE `17.259.0.0`, HKLM `17.259.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 995 776 B
+  (`878C2AA9BAD88903F4DE0CE82FAD165A8DE8F1961EFDCA5B746EFCAF990EC1B7`,
+  výstavba 22:18), `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB`).
+  Testy: 24/24 v bráně, 116/116 CoreTests, 43/43 QualityTests,
+  `cargo clippy --all-targets` bez varování, `dotnet build -c Release` bez
+  chyb.
+
+## 17.259.0
+- Dávka 214 vydána a nainstalována jako `17.258.0`. Brána
+  `RELEASE_OK total=173,13s`, `VERSION_BUMP_OK 17.258.0 -> 17.259.0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor
+  `00AAE102B155FDB089D27BE04026C7FBAED8674F3C961F7A80CEA4DA5666C14D`
+  (47 018 966 B). Read-back: EXE `17.258.0.0`, HKLM `17.258.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 995 776 B
+  (`6162FD1A44CEB10C2B36BD018D750C400FB6A67BE6D7DF480B22876E8E95277B`),
+  `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB`).
+  Testy: v bráně 24/24, cíleně 116/116 CoreTests, 43/43 QualityTests,
+  `cargo test --lib` 24/24, `cargo clippy --all-targets` bez varování.
+- Živý důkaz opravy hodin: poprvé stav přežil tick a `EppEvidence` nesl
+  `EPP A/B/A: A1` (22:07:44), tedy rozjetý pokus. Před fixem se pokus zrušil
+  vždy v ticku svého vzniku, takže tato hodnota nebyla pozorovatelná.
+- Dávka 214 přidává omezenou odolnost vůči výkyvům práce, protože živé měření
+  ukázalo druhý skutečný blokátor: režim engine přepnul Balanced → Performance
+  dvakrát za 90 s a každé přepnutí pokus zahodilo. Místo okamžitého zahození
+  snesie rozjetý pokus nejvýš šest neúspěchů brány (`MAX_GATE_BLIPS`), během
+  nichž se nezbírají vzorky a EPP se vrací na základ 20. Všech 18 vzorků
+  tedy stále pochází z okna, která bránou prošla, a strop celého pokusu zůstává
+  360 s (`ai_epp_timing` dotaz 0), takže lease není držen déle než dosud.
+  Stejná tolerance je zrcadlově i ve twinovi `AdaptivePowerEppTuner.cs`
+  (`MaxGateBlips`), aby se obě implementace nerozešly. Bez nového ABI.
+
 ## 17.258.0
+- Dávka 214 — učení EPP se na tomto stroji nikdy nedokončilo, a to
+  deterministicky. `AdaptivePowerEppTuner::tick` načal monotonický čas
+  (`monotonic_now`) před předzkuškou a startem pokusu, ale `trial_started` si
+  nechal přečíst až o deset řádků později ve stejném ticku. Kontrola
+  `trial_timeout` má větev `now < previous`, která znamená „hodiny se vrátily,
+  pokus zahodit“, takže první kontrola vyhlásila timeout vždy, v ticku vzniku
+  pokusu a s nulovým počtem vzorků. Deník `ai-verified-epp.json` to dokládá
+  řetězcem `Trial interrupted early: plan changed, trial timed out or lease
+  lost`; slovo `early` dá pouze `early_abort` s `baseline < 6`, tedy nic jiného
+  než tentýž tick. Startovaly tak jen předzkušky, nikdy ne A/B/A, a EPP zůstalo
+  trvale na základu 20.
+- Oprava: `trial_started` přebírá již načtený `monotonic_now` a druhé čtení
+  QPC i jeho větev selhání mizí. Řád je nyní shodný s druhou implementací
+  `AdaptivePowerEppTuner.cs`, která `Stopwatch.GetTimestamp()` čte až po
+  `_trialStartStamp`, takže se jí ta samá chyba nedotkla. Bez změny ABI, bez
+  nového exportu, bez zásahu do živého plánu.
+- Rozpočet pokusu po opravě: `SAMPLES_PER_WINDOW = 6` ve třech fázích, vzorky
+  nejdéle po 5 s (`ai_epp_timing` dotaz 1), tick smyčky po 3 s
+  (`loop_delay`), tedy nejméně ~108 s proti stropu 360 s. Prodleva po tomto
+  typu přerušení je 300 s (`epp_cooldown`), takže opakování běží každé 3 minuty.
 - Dávka 213 vydána a nainstalována jako `17.257.0`. Brána
   `RELEASE_OK total=172,25s`, `VERSION_BUMP_OK 17.257.0 -> 17.258.0`,
   `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor

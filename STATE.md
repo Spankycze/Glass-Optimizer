@@ -776,7 +776,39 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.258.0 — dávka 213: 17.257.0 vydáno a nainstalováno
+### 17.260.0 — dávka 214: 17.259.0 vydáno, učení EPP přežívá tick a snáší výkyvy
+- **Dávka 214 — vydáno a nainstalováno jako `17.259.0`:** brána
+  `RELEASE_OK total=177,31s`, instalátor `243B0EE8…D40DBF85` (47 023 062 B),
+  EXE i HKLM `17.259.0`, host `878C2AA9…990EC1B7` / 1 995 776 B (výstavba
+  22:18), `Spanky.NativeCore.dll` beze změny. Cíleně 116/116 a 43/43.
+- **Dávka 214 — vydáno a nainstalováno jako `17.258.0`:** brána
+  `RELEASE_OK total=173,13s`, instalátor `00AAE102…A5666C14D` (47 018 966 B),
+  EXE i HKLM `17.258.0`, host `6162FD1A…8E95277B` / 1 995 776 B (nová binárka,
+  velikost i hash se oproti 17.257.0 liší), `Spanky.NativeCore.dll` beze změny.
+  24/24 v bráně, 116/116 cíleně, 43/43 kvalita, `cargo test --lib` 24/24,
+  clippy bez varování.
+- **Dávka 214 — živý důkaz:** poprvé `EppEvidence = „EPP A/B/A: A1"` přežil
+  mezi ticky (22:07:44). Před fixem byl tento stav nepozorovatelný.
+- **Dávka 214 — druhý blokátor byl skutečný, ne chybný:** režim engine přepnul
+  Balanced → Performance dvakrát za 90 s a každé přepnutí pokus zahodilo.
+  Přidána proto omezená tolerance: `MAX_GATE_BLIPS = 6` (Rust) a
+  `MaxGateBlips = 6` (twin), během výkyvu se nesbírá a EPP jde na základ 20.
+  Strop pokusu 360 s zůstává, tedy lease se nedrží déle než dřív.
+- **Dávka 214 — příčina, proč se EPP nikdy nenaučilo:** `tick()` v
+  `native/Spanky.RuntimeHost/src/adaptive_power/epp.rs` načal `monotonic_now`
+  před předzkuškou, ale `trial_started` si přečetl až po startu pokusu ve
+  stejném ticku. `ai_epp_timing` dotaz 0 bere `now < previous` jako timeout,
+  proto každý pokus skončil přerušením s nulovými vzorky — deník to dokládá
+  řetězcem `Trial interrupted early: …`, kde `early` umí dát jen `baseline < 6`.
+  Oprava je jen o pořadí: `trial_started = monotonic_now`, takže uběhlo i jedno
+  čtení QPC a jeho větev selhání. Bez ABI, bez nového exportu, bez zásahu do
+  živého plánu.
+- **Dávka 214 — rozpočet po opravě:** 3 fáze × 6 vzorků, vzorky po ≥5 s, tick
+  smyčky po 3 s ⇒ nejméně ~108 s proti stropu 360 s; prodleva po přerušení je
+  300 s, tedy opakování každé 3 minuty. Druhá implementace
+  `AdaptivePowerEppTuner.cs` čte čas až po `_trialStartStamp`, proto se jí ta
+  samá chyba nedotkla; třída se ale v produkci nikde nevytváří, živá je jen
+  cesta hosta.
 - **Dávka 213 — vydáno a nainstalováno jako `17.257.0`:** brána
   `RELEASE_OK total=172,25s`, instalátor
   `756EE596…0AE0C6F2` (47 014 870 B), `INSTALL_EXIT=0`, EXE i HKLM
