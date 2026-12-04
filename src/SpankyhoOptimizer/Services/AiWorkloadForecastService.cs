@@ -189,12 +189,15 @@ internal sealed class AiWorkloadForecastService
                 }
                 else
                 {
+                    // A failed export says only that this handle cannot give
+                    // its accumulator back right now. The managed mirror still
+                    // holds the model that was loaded and last synced, so drop
+                    // the handle and keep those values dirty instead of
+                    // writing zeroes over weeks of learned quiet hours.
                     _native.Dispose();
                     _native = null;
-                    _active = new double[Buckets];
-                    _game = new double[Buckets];
-                    _count = new int[Buckets];
                     _statistics = null;
+                    return;
                 }
             }
             AtomicFileService.WriteAllBytesAtomic(_path,
@@ -238,16 +241,16 @@ internal sealed class AiWorkloadForecastService
     {
         _statistics = null;
         if (_native is null) return;
-        if (!RustNativeCore.TryReadAiWorkloadForecastState(
+        if (RustNativeCore.TryReadAiWorkloadForecastState(
                 _native, out double[] active, out double[] game, out int[] count))
         {
-            active = new double[Buckets];
-            game = new double[Buckets];
-            count = new int[Buckets];
+            _active = active;
+            _game = game;
+            _count = count;
         }
-        _active = active;
-        _game = game;
-        _count = count;
+        // The wrapper zero-initialises its out parameters, so a failed export
+        // must not be assigned: the retained managed model is older at worst,
+        // while the zeroes would silently delete every learned bucket.
         _native.Dispose();
         _native = null;
     }

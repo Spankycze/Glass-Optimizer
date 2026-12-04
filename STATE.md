@@ -617,7 +617,55 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.239.0 — dávka 194 vydána jako 17.238.0 a nainstalována
+### 17.239.0 — dávka 195 (lov chyb) v průběhu; dávka 194 vydána jako 17.238.0 a nainstalována
+- Dávka 195 (lov chyb, tři ověřené závady ve čtyřech souborech):
+  (1) `AiWorkloadForecastService.Persist()` i `UseManagedFallback()`
+  přiřazovaly výstup `TryReadAiWorkloadForecastState` i když vrátil
+  `false`. Wrapper ale při neúspěchu vrací vynulované pole, takže
+  dočasná nedostupnost exportu smazala naučený model v paměti a vzápětí
+  i na disku. Nyní se při `false` přiřazuje jen řízená kopie, `_dirty`
+  zůstává a nativní handle se zahodí.
+  (2) Odinstalační skript zastavoval procesy podle jména
+  (`$names = @('SpankyhoOptimizer','SpankyhoOptimizer.RuntimeHost')`):
+  zabil i kopii spuštěnou mimo cílovou složku a přehlédl
+  `RestartAgent.exe`, který v instalační složce leží ⇒ instalace zůstala
+  celá na disku, jen bez odinstalačního záznamu. Nové
+  `BuildProcessStopBlock()` vybírá PID podle `Path` pod `$resolved` +
+  oddělovačem a čeká max 5 s.
+  (3) Odinstalační skript i `RemoveWindowsAi.runtime.ps1` se psaly bez
+  UTF-8 BOM, zatímco je spouští `powershell.exe` 5.1 (soubor bez BOM
+  dekóduje v ANSI, na tomto hosti cp1250). Naměřeno: místo
+  `…,200,…,237` přišlo `66,101,122,112,101,258,136,…,258,173`.
+  Oba zapisovače nyní emitují BOM.
+- Trvalé regression testy v `tests/InstallerUiTests/Program.cs`:
+  `uninstall stops only the executables it is deleting` (fixtures
+  `SpankyhoOptimizer.exe`, `SpankyhoOptimizer.RuntimeHost.exe`,
+  `RestartAgent.exe` uvnitř cílové složky a `devbuild\SpankyhoOptimizer.exe`
+  vně, kopie `cmd.exe`; běh pod `powershell.exe -File`, dále statická
+  stráž proti návratu pravidla `-Name`) a
+  `uninstall script reaches the Windows PowerShell that runs it intact`
+  (ne-ASCII znak ve skriptu, BOM `EF BB BF`, `Parser::ParseFile`
+  pod 5.1 musí dát `PS51_PARSE_OK`). `dotnet InstallerUiTests.dll`
+  EXIT=0, count 70, passed True, failures 0.
+- Zamítnuto měřením, ne odhadem: rodina LF oproti CRLF v generovaném
+  `power-plan-guard.cmd`. Soubor je na disku čistě LF (6 274 B, 0 CRLF)
+  a `IsExpectedGuardScriptContent` obě podoby akceptuje. A/B na
+  věrné kopii se zachovanou strukturou (neutralizované jen
+  `/setactive` a `/setacvalueindex`) dalo shodný výsledek:
+  1× `OK … attempt=1`, exit 0, LF i CRLF. Čtyři `OK` řádky za sebou
+  v produkčním deníku jsou čtyři samostatná vyvolání, ne opakované
+  tělo smyčky. Syntetická maketa, která se chovala jinak, byla
+  artefaktem makety, ne důkazem.
+- Uzavřeno bez nálezu: jediné `async void` v kódu je
+  `InstallerWindow.Restored.cs:699 InstallClick` — požadovaná signatura
+  WPF handleru, `RunInstallAsync` má kompletní `try/catch` a chybovou
+  plochu. Zapisování `.ps1` mimo dvě opravená místa:
+  `SpicetifyService` používá `new UTF8Encoding(true)`, stažený
+  `marketplace-install.ps1` se píše syrovými bajty a
+  `ChrisTitusIntegrationService` běží pod `pwsh` (UTF-8 implicitně).
+  Cesta do odinstalačního skriptu je escapována `Replace("'","''")`
+  a `rmdir` kryje kontrola jména složky. `EscapePs` v `SpicetifyService`
+  funguje správně. MTU čte `NlMtu` nativně, tedy stejným API jako zápis.
 - Dávka 194 (lov chyb, rodina „odinstalace neumí, co instalace nadělala“):
   5 závad ve 3 souborech, všechny v instalátoru a jeho skriptu.
   (1) `InstallerPrerequisites.HasDesktopRuntime10` hledal

@@ -24,6 +24,12 @@ public static class ZoicwareToolsService
     private const string TrustedInstallerWaitNeedle = "$R.WaitForExit()";
     private const string TrustedInstallerNativeGuardMarker = "# [Spanky] TrustedInstaller upstream-native lifecycle guard accepted";
 
+    // PowerShellRunner executes the generated script with Windows PowerShell 5.1,
+    // which reads a byte-order-mark-less file in the ANSI codepage. The mark is
+    // the only thing that keeps the upstream non-ASCII text intact at run time.
+    private static readonly System.Text.UTF8Encoding PowerShellScriptEncoding =
+        new(encoderShouldEmitUTF8Identifier: true);
+
     private static readonly HashSet<string> AiOptions = new(StringComparer.OrdinalIgnoreCase)
     {
         "DisableRegKeys", "PreventAIPackageReinstall", "DisableCopilotPolicies", "RemoveAppxPackages",
@@ -160,7 +166,13 @@ public static class ZoicwareToolsService
             }
 
             string temp = runtime + ".new";
-            await File.WriteAllTextAsync(temp, hardened, token).ConfigureAwait(false);
+            // PowerShellRunner executes this file with Windows PowerShell 5.1,
+            // which decodes a byte-order-mark-less script in the ANSI codepage.
+            // ReadAllText already normalised the upstream text (it detects the
+            // upstream BOM itself), so the copy we publish must carry the mark
+            // or every non-ASCII character in it - the upstream copyright
+            // symbol, option names, messages - arrives mangled at run time.
+            await File.WriteAllTextAsync(temp, hardened, PowerShellScriptEncoding, token).ConfigureAwait(false);
             File.Move(temp, runtime, true);
             File.SetLastWriteTimeUtc(runtime, File.GetLastWriteTimeUtc(sourceScript));
             LogService.Info("ai", $"AI_RUNTIME_HARDENED timeoutSec={TrustedInstallerChildTimeoutMs / 1000} sourceBytes={text.Length} runtimeBytes={hardened.Length}");

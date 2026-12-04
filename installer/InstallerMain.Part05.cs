@@ -154,7 +154,12 @@ internal static partial class Program
 			throw new FileNotFoundException("Po instalaci nebyla nalezena aplikace.", text);
 		}
 		string text2 = Path.Combine(target, "Uninstall-SpankyhoOptimizer.ps1");
-		File.WriteAllText(text2, BuildUninstallScript(target), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+		// The byte-order mark is what makes the file agree with the UTF-8 bytes
+		// this method writes: without it the registered uninstall reported its
+		// Czech path-guard message through the ANSI codepage, and an install
+		// directory outside the ASCII range resolved to a path other than the
+		// one being deleted.
+		File.WriteAllText(text2, BuildUninstallScript(target), UninstallScriptEncoding);
 		foreach (string linkName in InstalledShortcutNames)
 		{
 			CreateShortcut(Path.Combine(Environment.GetFolderPath(
@@ -386,6 +391,15 @@ internal static partial class Program
 	// own line endings.
 	internal const string UninstallEol = "\r\n";
 
+	// The uninstall script is executed by Windows PowerShell 5.1 through the
+	// registered UninstallString, and 5.1 only treats a file as UTF-8 when the
+	// byte-order mark is present. Without the mark every non-ASCII character is
+	// decoded through the ANSI codepage instead: the Czech path-guard message
+	// reaches the user garbled, and an install directory outside the ASCII range
+	// becomes a different path than the one being removed.
+	internal static readonly UTF8Encoding UninstallScriptEncoding =
+		new(encoderShouldEmitUTF8Identifier: true);
+
 	// The uninstall has to undo exactly what the installation created, so every
 	// block is generated from the constants above. Each block is built by its own
 	// method so the disposable probe and the UI tests can run or inspect it without
@@ -468,10 +482,36 @@ internal static partial class Program
 		"[Environment]::GetFolderPath('CommonStartup')"
 	};
 
+	// The uninstall may only stop the executables it is about to delete. Matching
+	// by process base name alone also force-kills a developer build or a portable
+	// copy running outside the install directory, which can tear a live registry
+	// transaction in the middle of an apply, and it misses payload helpers that
+	// carry another name (the WindowsAppSDK restart agent ships in the same
+	// folder). The script has already verified it runs elevated, so every payload
+	// process exposes its module path and the install-directory prefix is the only
+	// rule needed; an unreadable path means the process is not ours to kill.
+	internal static string BuildProcessStopBlock() =>
+		string.Join(UninstallEol,
+			"$spankyInstallPrefix = $resolved + [IO.Path]::DirectorySeparatorChar",
+			"$spankyPids = @()",
+			"foreach ($proc in @(Get-Process)) {",
+			"    $procPath = $null",
+			"    try { $procPath = $proc.Path } catch { $procPath = $null }",
+			"    if ($procPath -and $procPath.StartsWith($spankyInstallPrefix, [StringComparison]::OrdinalIgnoreCase)) { $spankyPids += $proc.Id }",
+			"}",
+			"foreach ($spankyPid in $spankyPids) { Stop-Process -Id $spankyPid -Force -ErrorAction SilentlyContinue }",
+			"for ($i = 0; $i -lt 50; $i++) {",
+			"    $spankyAlive = $false",
+			"    foreach ($spankyPid in $spankyPids) { if (Get-Process -Id $spankyPid -ErrorAction SilentlyContinue) { $spankyAlive = $true } }",
+			"    if (-not $spankyAlive) { break }",
+			"    Start-Sleep -Milliseconds 100",
+			"}",
+			"");
+
 	internal static string BuildUninstallScript(string target)
 	{
 		string text = target.Replace("'", "''");
-		return "param([switch]$Silent)\r\n$ErrorActionPreference = 'Stop'\r\n$installDir = '" + text + "'\r\n$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)\r\nif (-not $isAdmin) {\r\n    $extra = if ($Silent) { ' -Silent' } else { '' }\r\n    $a = '-NoProfile -ExecutionPolicy Bypass -File \"' + $PSCommandPath + '\"' + $extra\r\n    $p = Start-Process powershell.exe -Verb RunAs -ArgumentList $a -Wait -PassThru\r\n    exit $p.ExitCode\r\n}\r\n$resolved = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar)\r\nif ([IO.Path]::GetFileName($resolved) -ne " + PowerShellLiteral(Path.GetFileName(DefaultDirectory)) + ") { throw 'Bezpečnostní kontrola cesty odinstalace selhala.' }\r\nif (-not $Silent) {\r\n    Add-Type -AssemblyName PresentationFramework\r\n    if ([Windows.MessageBox]::Show('Opravdu odinstalovat Glass Optimizer?', 'Odinstalace', 'YesNo', 'Question') -ne 'Yes') { exit 0 }\r\n}\r\n$names = @('SpankyhoOptimizer','SpankyhoOptimizer.RuntimeHost')\r\nGet-Process -Name $names -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\nfor ($i = 0; $i -lt 50; $i++) { if (-not (Get-Process -Name $names -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 100 }\r\n$tasks = @('\\SpankyhoOptimizer-PowerPlanGuard','\\SpankyhoOptimizer-PowerPlanGuard-Boot','\\SpankyhoOptimizer-FanAgent','\\SpankyhoOptimizer-FanAgent-Watchdog','\\SpankyhoOptimizer-HardwareTelemetryBridge','\\SpankyhoOptimizer-RuntimeHost-Watchdog','\\SpankyhoOptimizer-RuntimeHost-Watchdog-User')\r\nforeach ($task in $tasks) { & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null }" + UninstallEol + BuildShortcutCleanupBlock(InstalledShortcutNames.Concat(LegacyShortcutNames)) + BuildAutorunCleanupBlock(AutorunRootPaths.Select(PowerShellLiteral)) + BuildStartupFolderCleanupBlock(StartupFolderExpressions) + "Remove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SpankyhoOptimizer' -Recurse -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{D37F4278-6135-4A1B-9A9D-0D59B44B0D21}_is1' -Recurse -Force -ErrorAction SilentlyContinue\r\n$quoted = '\"' + $resolved + '\"'\r\nStart-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c timeout /t 2 /nobreak >nul & rmdir /s /q ' + $quoted)\r\n";
+		return "param([switch]$Silent)\r\n$ErrorActionPreference = 'Stop'\r\n$installDir = '" + text + "'\r\n$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)\r\nif (-not $isAdmin) {\r\n    $extra = if ($Silent) { ' -Silent' } else { '' }\r\n    $a = '-NoProfile -ExecutionPolicy Bypass -File \"' + $PSCommandPath + '\"' + $extra\r\n    $p = Start-Process powershell.exe -Verb RunAs -ArgumentList $a -Wait -PassThru\r\n    exit $p.ExitCode\r\n}\r\n$resolved = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar)\r\nif ([IO.Path]::GetFileName($resolved) -ne " + PowerShellLiteral(Path.GetFileName(DefaultDirectory)) + ") { throw 'Bezpečnostní kontrola cesty odinstalace selhala.' }\r\nif (-not $Silent) {\r\n    Add-Type -AssemblyName PresentationFramework\r\n    if ([Windows.MessageBox]::Show('Opravdu odinstalovat Glass Optimizer?', 'Odinstalace', 'YesNo', 'Question') -ne 'Yes') { exit 0 }\r\n}" + UninstallEol + BuildProcessStopBlock() + "$tasks = @('\\SpankyhoOptimizer-PowerPlanGuard','\\SpankyhoOptimizer-PowerPlanGuard-Boot','\\SpankyhoOptimizer-FanAgent','\\SpankyhoOptimizer-FanAgent-Watchdog','\\SpankyhoOptimizer-HardwareTelemetryBridge','\\SpankyhoOptimizer-RuntimeHost-Watchdog','\\SpankyhoOptimizer-RuntimeHost-Watchdog-User')\r\nforeach ($task in $tasks) { & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null }" + UninstallEol + BuildShortcutCleanupBlock(InstalledShortcutNames.Concat(LegacyShortcutNames)) + BuildAutorunCleanupBlock(AutorunRootPaths.Select(PowerShellLiteral)) + BuildStartupFolderCleanupBlock(StartupFolderExpressions) + "Remove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SpankyhoOptimizer' -Recurse -Force -ErrorAction SilentlyContinue\r\nRemove-Item -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{D37F4278-6135-4A1B-9A9D-0D59B44B0D21}_is1' -Recurse -Force -ErrorAction SilentlyContinue\r\n$quoted = '\"' + $resolved + '\"'\r\nStart-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c timeout /t 2 /nobreak >nul & rmdir /s /q ' + $quoted)\r\n";
 	}
 
     private static readonly object SetupLogGate = new();

@@ -1,5 +1,44 @@
 # Changelog
 
+## 17.239.0
+
+- **Chybné čtení nativního exportu nesmí smazat naučený model:**
+  `AiWorkloadForecastService.Persist()` volal
+  `RustNativeCore.TryReadAiWorkloadForecastState`, který při neúspěchu
+  vrátí `false` a svá výstupní pole vynuluje. Větev pro `false` ale
+  hodnoty i tak přiřadila a vzápětí zapsala soubor, takže přechodný
+  výpadek exportu (obsazený handle, zrušená operace) zničil
+  týdny naučených tichých hodin nejen v paměti, ale trvale na disku.
+  `UseManagedFallback()` měl tutéž chybu. Nyní obě místa při `false`
+  ponechají řízenou kopii modelu, nechají `_dirty` platit a jen
+  zahodí nativní handle; další cyklus model buď znovu načte, nebo
+  teprve zapisuje po skutečně úspěšném čtení.
+- **Odinstalace zastavuje procesy podle cesty, ne podle jména:**
+  vygenerovaný `Uninstall-SpankyhoOptimizer.ps1` končil u
+  `Get-Process -Name $names`, kde
+  `$names = @('SpankyhoOptimizer','SpankyhoOptimizer.RuntimeHost')`.
+  Důsledek byl dvousměrný: zabit byl i proces, který v cílové složce
+  vůbec neleží (vývojářský nebo přenosný build spuštěný jinde, a to i
+  ve chvíli, kdy právě zapisuje registry), a naopak přehlédnuté
+  dodávané pomocné procesy (`RestartAgent.exe`) nechaly celou instalaci
+  ležet jen bez registrovaného odinstalačního záznamu. Nový
+  `BuildProcessStopBlock()` sbírá PID podle `Path` pod
+  `$resolved` + oddělovačem, čeká na ukončení nejvýš 5 s a jméno
+  už se nikde nevyskytuje. Falsifikační sonda na starém pravidle:
+  `RestartAgent.exe` zůstal naživu, cizí `devbuild\SpankyhoOptimizer.exe`
+  zabit byl.
+- **Skripty pro Windows PowerShell 5.1 musí nést UTF-8 BOM:**
+  odinstalační skript i skript spuštěný při běhu,
+  `RemoveWindowsAi.runtime.ps1`, se zapisovaly bez BOM, zatímco je
+  spouští `powershell.exe` (5.1), který soubor bez BOM dekóduje
+  v ANSI kódové stránce — na tomto hosti cp1250. Naměřeno: místo
+  `…,200,…,237` přišlo `66,101,122,112,101,258,136,…,258,173`,
+  tedy jedno písmeno rozpadlé na dva znaky. Česká ochranná hláška
+  cesty je pak nečitelná a hlavně se rozpadne cesta instalace
+  obsahující nestandardní znak, takže kontrola selže jinak, než
+  zamýšlí, a `rmdir` nemaže nic. Oba zapisovače nyní emitují
+  `UTF8Encoding(encoderShouldEmitUTF8Identifier: true)`.
+
 ## 17.238.0
 
 - **Instalátor kontroluje a stahuje přesně tu složku, kterou balíček

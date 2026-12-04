@@ -379,6 +379,95 @@ internal static class Entry
                 "install directory removal must run after the residue cleanup");
             return Task.CompletedTask;
           });
+          await Test("uninstall stops only the executables it is deleting",w=>{
+            string root=Path.Combine(Path.GetTempPath(),"spanky-kill-"+Guid.NewGuid().ToString("N"));
+            string installed=Path.Combine(root,"Program Files","Spankyho Optimizer");
+            string dev=Path.Combine(root,"devbuild");
+            var pids=new List<int>();
+            try {
+              Directory.CreateDirectory(installed); Directory.CreateDirectory(dev);
+              string cmd=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"cmd.exe");
+              var targets=new List<string>{
+                Path.Combine(installed,"SpankyhoOptimizer.exe"),
+                Path.Combine(installed,"SpankyhoOptimizer.RuntimeHost.exe"),
+                Path.Combine(installed,"RestartAgent.exe"),
+                Path.Combine(dev,"SpankyhoOptimizer.exe") };
+              foreach(string exe in targets){
+                File.Copy(cmd,exe,overwrite:true);
+                var proc=Process.Start(new ProcessStartInfo(exe){UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden})
+                    ?? throw new Exception("fixture process did not start: "+exe);
+                pids.Add(proc.Id);
+              }
+              Thread.Sleep(800);
+              string block=Path.Combine(root,"stop.ps1");
+              File.WriteAllText(block,"$ErrorActionPreference='Stop'"+Environment.NewLine+
+                  "$resolved = '"+installed.Replace("'","''")+"'"+Environment.NewLine+
+                  Program.BuildProcessStopBlock(),Program.UninstallScriptEncoding);
+              using(var run=Process.Start(new ProcessStartInfo("powershell.exe",
+                  "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+block+"\""){
+                    UseShellExecute=false,CreateNoWindow=true,
+                    RedirectStandardOutput=true,RedirectStandardError=true})
+                    ?? throw new Exception("process stop block did not start")){
+                string error=run.StandardError.ReadToEnd();
+                Require(run.WaitForExit(60000),"process stop block did not finish");
+                Require(run.ExitCode==0,"process stop block failed: "+error);
+              }
+              Thread.Sleep(700);
+              for(int i=0;i<targets.Count;i++){
+                bool alive;
+                try { alive=!Process.GetProcessById(pids[i]).HasExited; } catch { alive=false; }
+                bool ours=i<3;
+                Require(alive!=ours,(ours?"payload process survived the uninstall: ":"copy outside the install directory was killed: ")+targets[i]);
+              }
+              string full=Program.BuildUninstallScript(Program.DefaultDirectory);
+              Require(!full.Contains("Get-Process -Name",StringComparison.Ordinal),
+                  "uninstall matches processes by base name again");
+              Require(full.Contains("$spankyInstallPrefix",StringComparison.Ordinal),
+                  "uninstall no longer limits the stop to the install directory");
+            } finally {
+              foreach(int pid in pids){
+                try { var p=Process.GetProcessById(pid); p.Kill(true); p.WaitForExit(5000); } catch { }
+              }
+              for(int attempt=0;attempt<10;attempt++){
+                try { if(Directory.Exists(root)) Directory.Delete(root,true); break; } catch { Thread.Sleep(300); }
+              }
+            }
+            return Task.CompletedTask;
+          });
+          await Test("uninstall script reaches the Windows PowerShell that runs it intact",w=>{
+            string root=Path.Combine(Path.GetTempPath(),"spanky-ps51-"+Guid.NewGuid().ToString("N"));
+            try {
+              Directory.CreateDirectory(root);
+              string script=Program.BuildUninstallScript(Program.DefaultDirectory);
+              Require(script.Any(c=>'\u007F'<c),"uninstall script lost its localised messages");
+              string target=Path.Combine(root,"Uninstall-SpankyhoOptimizer.ps1");
+              File.WriteAllText(target,script,Program.UninstallScriptEncoding);
+              byte[] head=File.ReadAllBytes(target);
+              Require(head.Length>=3&&head[0]==0xEF&&head[1]==0xBB&&head[2]==0xBF,
+                  "mark-less script file makes Windows PowerShell 5.1 decode the uninstall in the ANSI codepage");
+              string checker=Path.Combine(root,"check.ps1");
+              File.WriteAllText(checker,
+                  "$ErrorActionPreference='Stop'"+Environment.NewLine+
+                  "$errors=$null"+Environment.NewLine+
+                  "$null=[System.Management.Automation.Language.Parser]::ParseFile($env:SPANKEY_PS_TARGET,[ref]$null,[ref]$errors)"+Environment.NewLine+
+                  "if($errors -and $errors.Count){ Write-Output ('PS51_PARSE_ERROR line '+$errors[0].Extent.StartLineNumber+': '+$errors[0].Message) }"+Environment.NewLine+
+                  "else { Write-Output 'PS51_PARSE_OK' }"+Environment.NewLine);
+              var psi=new ProcessStartInfo("powershell.exe",
+                  "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+checker+"\""){
+                    UseShellExecute=false,CreateNoWindow=true,
+                    RedirectStandardOutput=true,RedirectStandardError=true};
+              psi.EnvironmentVariables["SPANKEY_PS_TARGET"]=target;
+              using(var run=Process.Start(psi) ?? throw new Exception("ps51 checker did not start")){
+                string text=run.StandardOutput.ReadToEnd();
+                string error=run.StandardError.ReadToEnd();
+                Require(run.WaitForExit(120000),"ps51 checker did not finish");
+                Require(text.Contains("PS51_PARSE_OK",StringComparison.Ordinal),
+                    "generated uninstall script is not valid for the shell that executes it: "+
+                    text.Trim()+" "+error.Trim());
+              }
+            } finally { try { Directory.Delete(root,true); } catch { } }
+            return Task.CompletedTask;
+          });
           await Test("uninstall hands parked autostart shortcuts back without losing user edits",w=>{
             string root=Path.Combine(Path.GetTempPath(),"spanky-park-"+Guid.NewGuid().ToString("N"));
             try {
