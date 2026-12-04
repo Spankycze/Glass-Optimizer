@@ -4,6 +4,18 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 23:47: Dávka 216 vydána a nainstalována jako `17.261.0`
+  (zdroj `17.262.0`). Obě strany řádku služby byly rozporuplné s producentem:
+  řízená čtečka četla `Enum\Count` ze sloupce `Parameters\ServiceDll` a
+  naopak a požadovala existenci každé vyžádané položky, čemuž žádný z 776
+  klíčů vyhověl; rustovní host považoval `^` kdekoli za escape kód, i když
+  producent značí escapovanou hodnotu jediným úvodním `^`. Zavřené měřítko
+  EPP navíc pokus jen pozastaví místo zahození. Brána `RELEASE_OK
+  total=191,88s`, instalátor `088C4B14…4F5FB390`, EXE i host `17.261.0.0`,
+  HKLM `17.261.0`, DLL beze změny `15285EF7…AB84144`, 116/116 + 43/43 +
+  host 26/26, čtyři AC `Never` beze změny. Dluží ověření, že deník AI klesne
+  z `Blocked=150 / Managed=0`.
+
 - Live 4. 12. 2026 21:37: Dávka 213 vydána a nainstalována jako `17.257.0`
   (zdroj `17.258.0`). Cílený audit času a ticků našel pět kandidátů: tři
   opraveny (trvalá nula QPC frekvence, věčně stojící `utc_now()` při hodinách
@@ -776,6 +788,31 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
+### 17.262.0 — dávka 216: 17.261.0 vydáno, AI katalog čte nativní řádek
+- **Dávka 216 — vydáno a nainstalováno jako `17.261.0`:** brána
+  `RELEASE_OK total=191,88s`, instalátor `088C4B14…4F5FB390` (47 027 158 B),
+  EXE i host `17.261.0.0`, HKLM `17.261.0`,
+  `Spanky.NativeCore.dll` beze změny `15285EF7…AB84144` / 1 302 016 B.
+  Cíleně 116/116, 43/43, host 26/26.
+- **Co to opravilo:** řízená čtečka zaměňovala `Enum\Count` a
+  `Parameters\ServiceDll` a odmítala oprávněně absentní položku ⇒ ze 776
+  klíčů vrátila verdikt pro nula z nich a katalog platil nativní i řízené
+  čtení. Rust host rozebíral `^` kdekoli jako escape kód, producer značí jen
+  jediné úvodní `^`. EPP: krátké zavření brány pokus nezahodí, jen pozastaví;
+  celek dál svírá `TrialLimit` 360 s a rozestup posoudí nativní pravidlo
+  srovnatelnosti okna.
+- **Dluh ověření po instalaci:** deník
+  `ai-system-runtime-health.json`
+  měl před vydáním `Managed=0 / Blocked=150`; po další inventuře hosta musí
+  být vidět úbytek blokovaných kandidátů, jinak oprava jen změnila formát
+  čtení. EPP verdikt sledovat v deníku pokus, ne v odhadech.
+- **Vyvráceno měřením (neopravovat znovu):** `spanky_get_service_dependents_status_utf8`
+  se zdál vracet `-1` pro služby s závislostmi; podelevace (režim aplikace)
+  vrací plný výčet (`rpcss` 55 záznamů, `DcomLaunch` 56). `-1` mimo elevaci
+  je správné fail-closed chování.
+- **Další kandidáti stejné třídy, zatím bez nálezu:** modernizer stav (5
+  sloupců), snapshot pevných objemů, `AiSystemRuntimeHealth` (23 pojmenovaných
+  polí) — pořadí souhlasí s producentem.
 ### 17.261.0 — dávka 215: 17.260.0 vydáno, okno po změně práce se opakuje
 - **Dávka 216 — `4eb51fa` + `705320f`, ve vydání 17.261.0:** oba konzumenti
   řádku služby byli rozporuplní s producentem. Řízená čtečka zaměňovala

@@ -1,5 +1,20 @@
 # Changelog
 
+## 17.262.0
+- Dávka 216 vydána a nainstalována jako `17.261.0` (řádek služby konečně
+  odpovídá na obou stranách, zavřená brána EPP pokus jen pozastaví).
+  Brána `RELEASE_OK total=191,88s`, `VERSION_BUMP_OK 17.261.0 -> 17.262.0`,
+  instalátor `088C4B14561F371CD16A6ED020382D3A0D044E07D0DAA9250476F2774F5FB390`
+  (47 027 158 B).
+  Read-back: EXE `17.261.0.0`, HKLM `17.261.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.261.0.0`.
+  `Spanky.NativeCore.dll` beze změny: 1 302 016 B,
+  `15285EF7D0F972B9E47C59507EF39C733575E4B36D30EAC73C3F23B57AB84144` — obě
+  opravy jsou výhradně na straně konzumentů, podpis exportu zůstal.
+  Testy: 116/116 CoreTests, 43/43 QualityTests, `cargo test`
+  Spanky.RuntimeHost 26/26 (přibyla regresní sonda na pořadí sloupců a na
+  escape formát buněk).
+
 ## 17.261.0
 - Dávka 215 vydána a nainstalována jako `17.260.0` (opakování okna po změně
   práce). Brána `RELEASE_OK total=174,82s`,
