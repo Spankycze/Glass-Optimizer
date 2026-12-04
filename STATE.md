@@ -4,16 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 21:10: Dávka 211 je v rozpracovaném zdroji `17.255.0`,
-  zatím nevydána. Osm míst, kde se chyba tvářila jako zdravý stav: `--update-smoke`
+- Live 4. 12. 2026 21:40: Dávka 211 vydala a nainstalovala `17.255.0`; Source
+  `17.256.0`. Brána `RELEASE_OK total=160,30s`, instalátor
+  `5D6D9098…81BC7D5`, `INSTALL_EXIT=0`, read-back EXE `17.255.0.0` a HKLM
+  `17.255.0`, `Spanky.NativeCore.dll` beze změny, host 1 994 752 B se třemi
+  novými markery. Osm míst, kde se chyba tvářila jako zdravý stav: `--update-smoke`
   hlásil „žádná novější verze" jako selhání (teď `UPDATE_SMOKE_OK`, exit 0,
   živě změřeno), `BatteryFlag = 255` se počítal jako desktop, prázdný výčet
   `PowerEnumerate` jako „plán smazán", odepřený přístup v `explicit_ac_value`
   jako „plán dědí", ztracený deník při neúspěšném rollbacku, read-back
   bez horní hranice, polykaná výjimka registru, `i32::try_from` nad
   `int.MaxValue` a odmítnutá identita přední oblasti ukončily AI tick
-  bez značky. Ověřeno `cargo check` bez varování, 23/23, 116/116, 43/43,
-  smoky 3,76 s + 4,37 s.
+  bez značky. Po instalaci pět řádků logu bez `[ERR]` a bez planého markeru,
+  čtyři AC `Never` na `0x00000000`.
 - Live 4. 12. 2026 20:18: Dávka 210 vydala a nainstalovala `17.254.0`. Brána
   `RELEASE_OK total=160,26s`, instalátor `E0BE265B…4F6AC0F0` (44,83 MB),
   `INSTALL_EXIT=0`, read-back EXE `17.254.0.0` a HKLM `17.254.0`,
@@ -747,7 +750,14 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.255.0 — dávka 211: další splývání příčin v AI power cestách
+### 17.256.0 — dávka 211: 17.255.0 vydáno a nainstalováno
+- **Vydáno a nainstalováno:** brána `RELEASE_OK total=160,30s`,
+  `VERSION_BUMP_OK 17.255.0 -> 17.256.0`, instalátor
+  `5D6D9098…81BC7D5` (47 018 966 B), `INSTALL_EXIT=0`, read-back EXE
+  `17.255.0.0` a HKLM `17.255.0`, DLL beze změny, host 1 994 752 B se všemi
+  třemi novými markery nalezenými v nainstalovaném souboru. Po instalaci pět
+  řádků `power.log` bez `[ERR]` a bez planého markeru; čtyři AC `Never`
+  ověřeny číslem na `0x00000000`.
 - **`--update-smoke` lhal o vlastním zdraví.** „Žádná novější verze" byla
   selhání (exit 44), i když kontrola dorazila na zdroj a porovnala verze.
   Teď `UPDATE_SMOKE_OK | newer=false | current=…` s exitem 0; selhání zůstává

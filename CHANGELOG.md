@@ -1,5 +1,27 @@
 # Changelog
 
+## 17.256.0
+- Dávka 211 vydána a nainstalována jako `17.255.0`. Brána
+  `RELEASE_OK total=160,30s`, `VERSION_BUMP_OK 17.255.0 -> 17.256.0`,
+  `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor
+  `5D6D90982A27B388332B42607309187B08B483ED3D53E607BA354306881BC7D5`
+  (47 018 966 B), `INSTALL_EXIT=0`.
+- Read-back: EXE `17.255.0.0`, HKLM `17.255.0`,
+  `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB` —
+  změna je jen v hostovi), `SpankyhoOptimizer.RuntimeHost.exe` 1 994 752 B
+  (předtím 1 992 704 B) a všechny tři nové markery
+  `AI_POWER_SETTING_OUT_OF_RANGE`, `AI_FOREGROUND_IDENTITY_UNREADABLE`,
+  `AI_POWER_PROFILE_BATTERY_UNKNOWN` nalezeny přímo v nainstalovaném hostovi,
+  tedy doručeny.
+- Živý důkaz po instalaci: pět nových řádků `power.log`, žádná `[ERR]` a
+  žádný planý marker — hraniční značky mlčí na zdravém stroji, jak mají.
+  `POWER_SNAPSHOT_FRESH ms=7,1 source=native-core`,
+  `POWER_ADAPTIVE_PROFILE_SMOKE_OK epp=20 coreMin=100 inc=10 dec=8`.
+  Ověřeno číselným primitivem, že čtyři požadované AC hodnoty zůstaly
+  `Never`: `SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`, `SUB_SLEEP STANDBYIDLE`
+  i `SUB_SLEEP HIBERNATEIDLE` mají `0x00000000`.
+
 ## 17.255.0
 - Dávka 210 vydána a nainstalována jako `17.254.0`. Brána
   `RELEASE_OK total=160,26s`, `VERSION_BUMP_OK 17.254.0 -> 17.255.0`,
