@@ -14,11 +14,24 @@
   kódu od portu orchestrace do Rustu (`a9a84d5`, zdroj 17.155.0); živě se
   projevila od 06:42 dnes, kdy běžící host poprvé prošel podmínkou
   `power_managed && tuner_plan_active && active == plan`.
-- **Co panika stála:** self-heal opsal nule – v `power.log` od 12. 11. není
-  jediný `ADAPTIVE_SELF_HEAL`, status JSON `adaptive-power-runtime.json` má
-  čas 3. 10. 08:38 (zápis `maybe_write_status` leží za panikou) a chladicí logika
-  `AUTO65_COOLING_LIMIT` se nikdy nedostala na řadu. Stav se navíc neobnovil – ukazatel
-  `last_base_heal_stamp`, takže panika opakovaně padala každých 60 s (94×).
+- **Co panika stála:** tick skončil dřív, než se sestavil status a než se
+  dostala na řadu chladicí logika `AUTO65_COOLING_LIMIT` (zápis
+  `maybe_write_status` leží za panikou). Ukazatel `last_base_heal_stamp` se
+  neaktualizoval, takže padalo každých 60 s: v `power.log` je 106 řádků
+  `tick panicked` od 06:42:30 do 08:28:06, potom instalace hosta restartovala a
+  nových řádků je nula.
+- **Koriguji důkazy tohoto zápisu po ověření na živém stroji.** Dřívější
+  tvrzení o nich neplatilo:
+  - Absence `ADAPTIVE_SELF_HEAL` v logu nic nedokazuje – `logging::info`
+    zahazuje INFO horkého modulu `power`, pokud není zapnutý performance režim
+    (`logging.rs:100`), tedy nula řádků by byla i při funkčním self-healu.
+  - Čas 3. 10. 08:38 patří odstavené kopii
+    `%PROGRAMDATA%\SpankyhoOptimizer\adaptive-power-runtime.json` (62 dní
+    stáří). Živý zápis jde do
+    `%LOCALAPPDATA%\SpankyhoOptimizer\FanAgent\adaptive-power-runtime.json`
+    (`paths.rs:76`) a po opravě se obnovuje průběžně (stáří 6 s při kontrole).
+  Funkčním důkazem, že tick dochází za dřívější panic místo, je právě tohle
+  obnovování plus nula nových panic řádků po restartu hosta.
 - **Koriguji tvrzení z 17.244.0:** „adaptivní vrstva nepřepisuje nic" bylo
   mylné. `apply_mode` (EPP, Boost, práh, kontrolní krok, hold) běží v ticku
   *před* větvi self-healu, takže přepnutí režimu fungovalo. Neplatilo to od
