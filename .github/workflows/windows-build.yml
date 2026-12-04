@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'publish/*']
   pull_request:
   workflow_dispatch:
 
@@ -20,16 +20,30 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Detect Windows application sources
+        id: sources
+        shell: pwsh
+        run: |
+          $project = 'src/SpankyhoOptimizer/SpankyhoOptimizer.csproj'
+          $found = Test-Path -LiteralPath $project
+          "app=$($found.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          if (-not $found) {
+            "Zdroje aplikace chybí – větev slouží jen pro dokumentaci." |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
       - name: Install .NET 11 SDK
+        if: steps.sources.outputs.app == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
       - name: Restore Windows application
+        if: steps.sources.outputs.app == 'true'
         run: dotnet restore src/SpankyhoOptimizer/SpankyhoOptimizer.csproj --runtime win-x64
       - name: Compile Windows application
+        if: steps.sources.outputs.app == 'true'
         run: dotnet build src/SpankyhoOptimizer/SpankyhoOptimizer.csproj --configuration Release --no-restore --runtime win-x64 -p:PublishReadyToRun=false -p:ContinuousIntegrationBuild=true
       - name: Package compiled application (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.sources.outputs.app == 'true'
         shell: pwsh
         run: |
           $output = 'src/SpankyhoOptimizer/bin/Release/net11.0-windows10.0.26100.0/win-x64'
