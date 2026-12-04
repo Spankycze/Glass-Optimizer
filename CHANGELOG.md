@@ -1,6 +1,61 @@
 # Changelog
 
 ## 17.256.0
+- Dávka 212: čtyři dosud odkládané vady zavřeny najednou.
+- Strážce power plánu získal pátou chráněnou hodnotu, `perf-inc-time`
+  (`984cf492-…`) s pevnou hodnotou 1, až za čtyřmi `Never` časovači, protože
+  smyčka končí při prvním odmítnutí. Skutečný živý read-back prokázal, že
+  jde o posílení, ne o změnu: `0x00000001`.
+- `perf-dec-time` (`d8edeb9b-…`) do strážce záměrně nepatří a byl opět vyřazen.
+  Deník vlastnictví ji drží jako AI páku se základem `Original=1` a režimovým
+  cílem `Applied=4`, kdežto živý plán měl `0x00000006` — cíl výkonového
+  režimu. Konstanta ve strážci by buď přepsala uživatelův základ, nebo by
+  bila s hostem. Ohlídána tedy zůstává pouze hodnota, kterou aplikace sama
+  garantuje jako základ plánu.
+- Obnova AI pák už neztratí důvod. Když se po částečné obnově nepovede
+  zpětná aktivace plánu, původní souhrn `neúplná (n/m)` zůstává hlavní
+  výjimkou a příčina aktivace se přidává jako další věta; nový marker
+  `AI_POWER_RESTORE_ACTIVATE_FAILED` hlásí, že stroj zůstal v režimu AI.
+- `RunPowerMutationWithRollbackAsync` už nesmaže příčinu. Povede-li se
+  kompenzace, původní výjimka se šíří beze změny; selže-li i ona, vzniká
+  `InvalidOperationException` s oběma texty a s původní výjimkou jako
+  `InnerException`, tedy kompenzace původní příčinu nenahradí.
+- Úklid duplicitních plánů se vrací s důkazem, ne s nadějí. Po odstranění se
+  plán znovu vyčíslí a výsledek hlásí přeživší GUIDy, ověřený počet a stav
+  aktivního plánu; pokud výčet po úklidu selže, text to řekne nahlas místo
+  tichého „bez problémů hotovo“.
+- Audit rozhraní FFI a validací (čtením zdroje, ne odhadem) našel šest míst,
+  kde se selhání nebo zkrácená data tvářila jako zdravý stav:
+  - `TryReadPagefileUsage` hlídal oříznutí podmínkou `length >= buffer.Length`,
+    ale jádro ořezává na `capacity - 1`, tedy ochrana byla mrtvá a zkrácený výčet
+    stránkovacích souborů se předal jako kompletní. Mez se nyní kontroluje u
+    největší možné délky; dosáhne-li jí, aplikace raději neřekne nic.
+  - Dekodér `REG_MULTI_SZ` spojoval buňky naivním `Split("^Z")`, čímž
+    spolehl na to, že se `^Z` v obsahu neobjeví. Escapování ale zdvojuje kárku,
+    takže prvek s textem `^Z` koduje na `^^Z` a naivní rozdělení ho přeřízne:
+    ze tří hodnot byly čtyři a z `^Z` se staly `^` a prázdný řádek. Nový
+    rozdělovač spotřebovává `^` vždy jako pár, takže oddělí jen skutečnou
+    dvojici. Ověřeno sondou: staré dělení 4 díly (`prvni`, `^`, prázdné,
+    `druhy`), nové 3 díly se zachovaným vnitřním prázdným prvkem.
+  - Odebrání položky Tento počítač končilo tichým `return`, když se nadřazený
+    podklíč nepodařilo otevřít pro zápis. Čtením nalezený podklíč ale
+    zamítnutý zápis není „nemáte co odebrat“ — položka zůstala na místě a
+    hláška tvrdila opak. Nyní se oba případy rozlišují a odmítnutí hází.
+  - Registrace úlohy FanAgentu vracela úspěch jen na nulovém HRESULTu. Kontrola
+    přítomnosti se vytáhla do jednoho čtenáře a uplatňuje se i po zápisu,
+    takže neúspěšná registrace padá na existující cestu přes `schtasks`.
+  - `REG_LINK` se vracel jako hex text, kdežto `RegistryKey.GetValue` pro něj
+    dává `null`. Hodnota se nyní vrací jako žádná, aby srovnání nesčítalo data,
+    které .NET nikdy nedodá.
+  - Dávkový export pro zapínání úloh vrací kromě počtu řádků i kód 87 pro
+    zamítnuté argumenty. Buffer pojme dvojnásobek řádků, takže 87 se do něj
+    vejde a nevyřízená paměť by se četla jako verdikty. Přidána horní mez.
+- Ověřeno po všech deseti zásazích: Build `0 upozornění / 0 chyb` (50,63s),
+  `cargo test --lib` 23/23, `CoreTests` 116/116, `QualityTests` 43/43,
+  `--startup-smoke 3,74s`, `--section-smoke 4,13s`. Čtyři požadované AC
+  `Never` zůstávají na živém plánu `0x00000000` a `perf-inc-time` na
+  `0x00000001`, tedy žádná změna nastavení Windows bez pokynu.
+
 - Dávka 211 vydána a nainstalována jako `17.255.0`. Brána
   `RELEASE_OK total=160,30s`, `VERSION_BUMP_OK 17.255.0 -> 17.256.0`,
   `COMPACT_INSTALLER_RELEASE_OK compact=44,84MB`, instalátor

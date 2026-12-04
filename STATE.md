@@ -4,6 +4,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
+- Live 4. 12. 2026 23:05: Dávka 212 zavřela čtyři body, které jsem 211 nechal
+  ležet, a jeden z nich živý důkaz zamítl. Strážce power plánu si vzal
+  `perf-inc-time` (základ 1, naměřeno `0x00000001`), ale `perf-dec-time` v
+  tabulce zůstat nemohl: deník vlastníka ji vede jako AI páku se základem
+  `Original=1` a režimovým cílem, živý plán měl `0x00000006` — konstanta ve
+  strážci by buď přepsala uživatelův plán, nebo by bila s hostem. Zbývají tři
+  opravy příčin: obnova AI pák drží souhrn `neúplná (n/m)` i když zpětná
+  aktivace plánu selže (`AI_POWER_RESTORE_ACTIVATE_FAILED`), rollback wrapper
+  už nenahradí původní výjimku vlastní, a úklid duplicitních plánu po zápisu
+  výčet čte znovu a hlásí přeživší GUIDy. Zeleno 23/23, 116/116, 43/43; čtyři
+  AC `Never` stále `0x00000000`, tedy živý plán se neměnil. K tomu audit
+  rozhraní FFI: šest míst, kde selhání nebo zkrácená data mlčela jako zdravý stav,
+  všech šest opraveno a ověřeno 23/23, 116/116, 43/43. Čeká brána.
 - Live 4. 12. 2026 21:40: Dávka 211 vydala a nainstalovala `17.255.0`; Source
   `17.256.0`. Brána `RELEASE_OK total=160,30s`, instalátor
   `5D6D9098…81BC7D5`, `INSTALL_EXIT=0`, read-back EXE `17.255.0.0` a HKLM
@@ -750,8 +763,28 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.256.0 — dávka 211: 17.255.0 vydáno a nainstalováno
-- **Vydáno a nainstalováno:** brána `RELEASE_OK total=160,30s`,
+### 17.256.0 — dávka 212: čtyři odložené vady zavřeny najednou, čeká na bránu
+- **Dávka 212 (připraveno, nevydáno):** strážce měl nově i `perf-dec-time`,
+  ale živý důkaz ho zamítl — deník vlastníka drží `Original=1`, `Applied=4` a
+  plán měl `0x00000006`, tedy režimový cíl. Konstanta by buď přepsala základ
+  uživatele, nebo by bila s hostem, takže položka je zpět ven a v tabulce zůstává
+  jen `perf-inc-time` s naměřeným `0x00000001`. Ověřeno: `cargo test --lib`
+  23/23, `CoreTests` 116/116, `QualityTests` 43/43, smoky 3,74s a 4,13s,
+  čtyři AC `Never` stále `0x00000000` — živý plán se neměnil.
+- **Zbylé tři z dávky 211:** obnova AI pák nesmí přijít o souhrn
+  `neúplná (n/m)`, rollback wrapper v `RunPowerMutationWithRollbackAsync`
+  nesmí nahradit příčinu kompenzací, a úklid duplicitních plánu musí po zápisu
+  přečíst výčet znovu a hlásit přeživší GUIDy.
+- **Audit rozhraní FFI a validací (6 míst, všechny opraveny):** mrtvá ochrana
+  proti ořeznutí u výčtu stránkovacích souborů (jádro ořezává na `capacity-1`,
+  test `length >= capacity` nemohl nastat); naivní `Split("^Z")` u
+  `REG_MULTI_SZ`, které přeřízlo prvek obsahující kárku a velké Z — sondou
+  změřeno 4 mylné díly místo 3; tichý `return` při odebrání položky Tento
+  počítač, jenž zaměňoval „nelze zapsat“ s „nemáte co odebrat“; registrace
+  FanAgentu bez zpětného čtení; `REG_LINK` jako hex text místo `null`, což je
+  tvar, který dává `RegistryKey.GetValue`; a chybějící horní mez u dávkového
+  exportu, kde kód 87 pro zamítnuté argumenty splyne s počtem řádků.
+- **Dávka 211 — vydáno a nainstalováno:** brána `RELEASE_OK total=160,30s`,
   `VERSION_BUMP_OK 17.255.0 -> 17.256.0`, instalátor
   `5D6D9098…81BC7D5` (47 018 966 B), `INSTALL_EXIT=0`, read-back EXE
   `17.255.0.0` a HKLM `17.255.0`, DLL beze změny, host 1 994 752 B se všemi

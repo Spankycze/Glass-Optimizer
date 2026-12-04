@@ -379,6 +379,18 @@ public static partial class FanProfileService
 """;
     }
 
+    // Stejný čtenář slouží před registrací i po ní: nulový HRESULT neznamená,
+    // že úloha v plánu je — po zápisu se musí vrátit tentýž znak.
+    private static bool FanAgentTaskPresent(string taskPath, string exe)
+    {
+        string? xml = TaskSchedulerComService.TryGetTaskXml(taskPath);
+        return !string.IsNullOrWhiteSpace(xml) &&
+            xml.Contains(Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase) &&
+            xml.Contains("--fan-agent", StringComparison.OrdinalIgnoreCase) &&
+            xml.Contains("RestartOnFailure", StringComparison.OrdinalIgnoreCase) &&
+            xml.Contains("LogonTrigger", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task<bool> EnsureFanAgentTaskRegisteredBestEffortAsync(string exe)
     {
         try
@@ -386,12 +398,7 @@ public static partial class FanProfileService
             string sid = WindowsIdentity.GetCurrent().User?.Value ?? string.Empty;
             if (sid.Length == 0) return false;
             string taskPath = @"\" + AgentTaskName;
-            string? existing = TaskSchedulerComService.TryGetTaskXml(taskPath);
-            if (!string.IsNullOrWhiteSpace(existing) &&
-                existing.Contains(Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase) &&
-                existing.Contains("--fan-agent", StringComparison.OrdinalIgnoreCase) &&
-                existing.Contains("RestartOnFailure", StringComparison.OrdinalIgnoreCase) &&
-                existing.Contains("LogonTrigger", StringComparison.OrdinalIgnoreCase))
+            if (FanAgentTaskPresent(taskPath, exe))
                 return true;
 
             string taskXml = BuildFanAgentTaskXml(exe, sid);
@@ -399,7 +406,8 @@ public static partial class FanProfileService
             // temp file and no process. A refused or unsupported call still runs
             // `schtasks /Create /F /XML`, which reads that file today.
             if (RustNativeCore.TryRegisterTaskFromXml(AgentTaskName, taskXml, out int registerCode) &&
-                registerCode == 0)
+                registerCode == 0 &&
+                FanAgentTaskPresent(taskPath, exe))
                 return true;
 
             Directory.CreateDirectory(StateDirectory);

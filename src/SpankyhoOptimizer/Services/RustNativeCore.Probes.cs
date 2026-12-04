@@ -1246,7 +1246,10 @@ public static partial class RustNativeCore
                 rows, (nuint)capacity);
             // Zero rows cannot describe a batch, and a negative answer is either an
             // argument the native side will not judge or an unreachable scheduler.
-            if (written <= 0) return null;
+            // Horní mez patří taky: ten samý export vrací 87 jako „odmítnuté
+            // argumenty" a buffer pojme dvojnásobek řádků, takže 87 se do něj
+            // vejde a nevyřízená paměť by se četla jako verdikty.
+            if (written <= 0 || written > changes.Count) return null;
             var verdicts = new List<(int, int, int)>(written);
             for (int row = 0; row < written; row++)
             {
@@ -1588,8 +1591,13 @@ public static partial class RustNativeCore
         try
         {
             var buffer = new char[4096];
+            // Jádro ořízne nejvýš na `capacity - 1`, takže původní test
+            // `length >= buffer.Length` nemohl nastat nikdy a zkrácený výčet
+            // tvářil se jako kompletní. Mez se tedy kontroluje u největší
+            // možné délky: dosáhl-li odpověď na horní mez, nelze prokázat
+            // úplnost a raději nic neříkáme.
             if (spanky_try_read_pagefile_usage(buffer, (uint)buffer.Length, out uint length) == 0 ||
-                length >= buffer.Length)
+                length >= buffer.Length - 1)
                 return false;
             summary = new string(buffer, 0, (int)length);
             return true;

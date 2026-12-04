@@ -490,7 +490,41 @@ public static partial class PerformanceProfilesService
                         ": " + (del.StdErr + " " + del.StdOut).Trim());
                 removed++;
             }
-            return $"Odstraněno duplicit: {removed}. Zachovaný plán: {keep}. Aktivní plán nebyl změněn.";
+            // Návratový kód nástroje nedokáže tvrdit, že plán zmizel:
+            // PowerDeleteScheme může vrátit úspěch a ponechán zůstává i plán,
+            // který správce právě používá. Bez zpětného výčtu hláška počítá
+            // požadavky, ne odstranění, a věta o nezměněném aktivním plánu by
+            // byla nepodložená.
+            var after = RustNativeCore.TryGetPowerSchemeSnapshot();
+            string confirmation;
+            if (after is null)
+            {
+                confirmation =
+                    $"Zaniklo duplicit: {removed}. Výčet po úklidu selhal, tedy nic z toho není ověřeno.";
+            }
+            else
+            {
+                var present = new HashSet<string>(
+                    after.Select(x => x.Guid.ToString("D")), StringComparer.OrdinalIgnoreCase);
+                var survivors = plan.DeleteGuids.Where(guid => present.Contains(guid)).ToArray();
+                int confirmed = removed - survivors.Length;
+                // Položky výčtu jsou hodnotové tuplice, proto se počet aktivních
+                // zjišťuje délkou pole – `FirstOrDefault(...) is null` by se
+                // na hodnotový typ nikdy neplatilo a maskovalo by to chybějící
+                // aktivní plán.
+                var activeSchemes = after.Where(x => x.Active).ToArray();
+                string activeState = activeSchemes.Length != 1
+                    ? $"výčet vrátil {activeSchemes.Length} aktivních plánů"
+                    : string.Equals(activeSchemes[0].Guid.ToString("D"), plan.ActiveGuid,
+                          StringComparison.OrdinalIgnoreCase)
+                        ? "aktivní plán nebyl změněn"
+                        : $"POZOR, aktivní plán je nyní {activeSchemes[0].Guid:D}";
+                confirmation = survivors.Length == 0
+                    ? $"Ověřeně odstraněno duplicit: {confirmed}. Zachovaný plán: {keep}. {activeState}."
+                    : $"Odstraněno ověřeně {confirmed} z {removed}, stále na místě: " +
+                      string.Join(", ", survivors) + $". Zachovaný plán: {keep}. {activeState}.";
+            }
+            return confirmation;
         }, TimeSpan.FromSeconds(45), token);
     }
 

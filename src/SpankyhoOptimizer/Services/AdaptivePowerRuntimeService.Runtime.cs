@@ -501,10 +501,22 @@ public sealed partial class AdaptivePowerRuntimeService
         return RunAiPowerTransactionAsync(ownershipPath, async ct =>
         {
             try { return await operation(ct).ConfigureAwait(false); }
-            catch
+            catch (Exception failure)
             {
                 using var compensation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                await rollback(compensation.Token).ConfigureAwait(false);
+                try
+                {
+                    await rollback(compensation.Token).ConfigureAwait(false);
+                }
+                catch (Exception compensationFailure)
+                {
+                    // Bez původní příčiny by volající viděl jen nezdařený návrat
+                    // a dovozoval by, že zápis vůbec neproběhl – tedy že plán je
+                    // čistý. Původní výjimka zůstává InnerException.
+                    throw new InvalidOperationException(
+                        $"Výkonová mutace selhala a nepodařil se ani její návrat: {failure.Message}; {compensationFailure.Message}",
+                        failure);
+                }
                 throw;
             }
         }, token);

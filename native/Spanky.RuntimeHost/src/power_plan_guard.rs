@@ -90,7 +90,7 @@ struct Setting {
 /// The full table the guard owns, in the order the script applied it. The order
 /// is not cosmetic: `if errorlevel 1 exit /b 3` stopped at the first refusal, so
 /// a plan that fails an early setting never reaches the later ones.
-const SETTINGS: [Setting; 18] = [
+const SETTINGS: [Setting; 19] = [
     Setting {
         subgroup: CPU_SUBGROUP,
         guid: "893dee8e-2bef-41e0-89c6-b55d0929964c",
@@ -199,6 +199,22 @@ const SETTINGS: [Setting; 18] = [
         label: "hibernate",
         source: Source::Fixed(0),
     },
+    // Náběhová doba musí následovat až za čtyřmi `Never` časovači: smyčka končí
+    // při prvním odmítnutí (`Outcome::Failed => EXIT_SETTING_FAILED`), takže
+    // jakékoli selhání musí nastat až poté, co je chráněný stav zapsán.
+    // Hodnota není odhad: `ensure_base_settings` léčí `perf-inc-time` na 1 a
+    // `powercfg /qh` ukázal na živém plánu shodnou hodnotu `0x00000001`, tedy
+    // zásah je posílení, ne změna.
+    Setting {
+        subgroup: CPU_SUBGROUP,
+        guid: "984cf492-3bed-4488-a8f9-4286c97bf5aa",
+        label: "perf-inc-time",
+        source: Source::Fixed(1),
+    },
+    // `perf-dec-time` (d8edeb9b) tu záměrně není. Deník vlastnictví ji má jako
+    // AI páku (`Managed` se základem `Original=1`), takže strážce nemůže psát
+    // konstantu: buď by přepsal uživatelův základ, nebo by kolidoval s režimovým
+    // cílem, který si host sám léčí podle profilu.
 ];
 
 /// One guard request: which plan to keep, and the profile values that plan's
@@ -583,7 +599,23 @@ mod tests {
         labels.sort_unstable();
         labels.dedup();
         assert_eq!(labels.len(), unique, "guard štítky se opakují");
-        assert_eq!(SETTINGS.len(), 18);
+        assert_eq!(SETTINGS.len(), 19);
+        // Čtyři chráněné `Never` časovače musí zůstat před náběhovou dobou:
+        // smyčka se při prvním odmítnutí zastaví a nesmí se stát, že by selhání
+        // novější položky zabránilo zápisu požadovaného stavu.
+        let order: Vec<&str> = SETTINGS.iter().map(|setting| setting.label).collect();
+        let last_never = order
+            .iter()
+            .rposition(|label| matches!(*label, "disk" | "display" | "sleep" | "hibernate"))
+            .expect("časovače Never jsou v tabulce");
+        let first_ramp = order
+            .iter()
+            .position(|label| *label == "perf-inc-time")
+            .expect("náběhová doba je v tabulce");
+        assert!(
+            last_never < first_ramp,
+            "náběhová doba předchází chráněné časovače: {order:?}"
+        );
         for setting in SETTINGS {
             assert!(
                 PowerGuid::parse(setting.subgroup).is_ok(),

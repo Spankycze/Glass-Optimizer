@@ -265,6 +265,37 @@ public static partial class RustNativeCore
         _ => null,
     };
 
+    /// Splits a `REG_MULTI_SZ` payload on the `^Z` joiner without confusing it
+    /// with escaped content. A plain `Split` reads `^^` and the following
+    /// character independently, so an element whose text really contains a caret
+    /// before a capital Z encodes to `^^Z`, and `Split` cuts inside it: one value
+    /// becomes two, `"^Z"` turns into `"^"` and `""`, and a comparison or a
+    /// rollback then diffs data Windows never held. Because `^` always opens a
+    /// two-character pair here, the pair is consumed as a unit and only the
+    /// `^Z` pair itself separates cells.
+    private static string[] SplitMultiCell(string cell)
+    {
+        if (cell.IndexOf('^') < 0) return new[] { cell };
+        var parts = new List<string>();
+        int start = 0;
+        for (int i = 0; i < cell.Length; i++)
+        {
+            if (cell[i] != '^' || i + 1 >= cell.Length) continue;
+            if (cell[i + 1] == 'Z')
+            {
+                parts.Add(cell[start..i]);
+                i++;
+                start = i + 1;
+            }
+            else
+            {
+                i++;
+            }
+        }
+        parts.Add(cell[start..]);
+        return parts.ToArray();
+    }
+
     internal readonly record struct InstalledAppRow(
         string Name,
         string FullName,
@@ -427,13 +458,18 @@ public static partial class RustNativeCore
         {
             case 1:
             case 2:
-            case 6:
                 value = DecodeCell(cell) ?? string.Empty;
+                return true;
+            // SYMBOLIC_LINK_VALUE nese cíl odkazu, ale RegistryKey.GetValue ho
+            // vrací jako null, tedy žádnou hodnotu. Hex text by se tvářil jako
+            // načtený obsah a srovnání nebo rollback by počítal s daty, která
+            // .NET nikdy nedá.
+            case 6:
                 return true;
             case 7:
                 if (cell == "-") return true;
                 if (cell == "~") { value = Array.Empty<string>(); return true; }
-                string[] parts = cell.Split("^Z", StringSplitOptions.None);
+                string[] parts = SplitMultiCell(cell);
                 var texts = new string[parts.Length];
                 for (int i = 0; i < parts.Length; i++)
                     texts[i] = DecodeCell(parts[i]) ?? string.Empty;

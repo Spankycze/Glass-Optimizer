@@ -463,16 +463,36 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
             );
         }
     }
+    // Nezdařená opětovná aktivace se nesmí vrátit přes `?`: vynechala by
+    // součet `failed/total` i text první pákové chyby, takže volající viděl
+    // jedinou příčinu místo pěti a nevěděl, že obnova byla neúplná.
+    let mut activation_error: Option<io::Error> = None;
     if let Some(active) = active_spanky_scheme(native)? {
         if changed_schemes.contains(&active.to_string()) {
-            activate_scheme(native, &active)?;
+            if let Err(error) = activate_scheme(native, &active) {
+                logging::error(
+                    "power",
+                    format!(
+                        "AI_POWER_RESTORE_ACTIVATE_FAILED scheme={active} ponecháno v režimu AI"
+                    ),
+                    None,
+                );
+                activation_error = Some(error);
+            }
         }
     }
     if let Some(error) = first_error {
+        let activation = match activation_error {
+            Some(extra) => format!("; opětovná aktivace plánu selhala: {extra}"),
+            None => String::new(),
+        };
         return Err(io::Error::new(
             error.kind(),
-            format!("Obnova AI pák je neúplná ({failed}/{total}): {error}"),
+            format!("Obnova AI pák je neúplná ({failed}/{total}): {error}{activation}"),
         ));
+    }
+    if let Some(error) = activation_error {
+        return Err(error);
     }
     Ok(())
 }

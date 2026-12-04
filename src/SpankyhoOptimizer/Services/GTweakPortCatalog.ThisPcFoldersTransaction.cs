@@ -110,9 +110,18 @@ internal static partial class GTweakPortCatalog
             token.ThrowIfCancellationRequested();
             using RegistryKey root = RegistryKey.OpenBaseKey(
                 RegistryHive.LocalMachine, RegistryView.Registry64);
+            using RegistryKey? witness = root.OpenSubKey(
+                ThisPcNamespacePath, writable: false);
+            if (witness is null) return;
             using RegistryKey? parent = root.OpenSubKey(
                 ThisPcNamespacePath, writable: true);
-            if (parent is null) return;
+            // Podklíč se čtením nalezen, ale pro zápis otevřít nejde, není
+            // „nemáte co odebrat": je to odmítnutí, po kterém položka dál
+            // existuje, a tichý návrat by hlásil odebráno.
+            if (parent is null)
+                throw new UnauthorizedAccessException(
+                    "Nadřazené místo Tento počítač nelze otevřít pro zápis, " +
+                    "položka tedy zůstala na místě.");
 
             using (RegistryKey? entry = parent.OpenSubKey(clsid, writable: false))
             {
