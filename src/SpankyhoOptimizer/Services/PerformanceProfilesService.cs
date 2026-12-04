@@ -683,6 +683,13 @@ public static partial class PerformanceProfilesService
         var mismatches = new List<(string Subgroup, string Setting, int Expected)>();
         using RegistryKey? powerSettings = Registry.LocalMachine.OpenSubKey(PowerSettingsRoot);
         using RegistryKey? schemeKey = Registry.LocalMachine.OpenSubKey($@"{PowerSchemesRoot}\{guid}");
+        // Nečitelný výčet nastavení není totéž jako „žádné nastavení zde není".
+        // Bez tohoto zastavení by každá položka skončila jako „nepodporovaná“,
+        // seznam neshod zůstal prázdný a volající ohlásil ověřeno bez jediné
+        // kontroly.
+        if (powerSettings == null)
+            throw new InvalidOperationException(
+                "Nelze otevřít výčet nastavení napájení; read-back hodnot proběhl bez ověření.");
 
         foreach (var item in items)
         {

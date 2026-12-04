@@ -7,6 +7,7 @@ use windows::Win32::System::Registry::{
 };
 
 use crate::adaptive_power_types::RuntimeMode;
+use crate::logging;
 use crate::native::NativeCore;
 
 #[derive(Clone, Debug)]
@@ -37,7 +38,20 @@ impl AdaptivePowerProfile {
     pub(crate) fn load(native: &NativeCore) -> Self {
         let cpu_name = read_cpu_name();
         let vendor = cpu_vendor(&cpu_name);
-        let mobile = native.has_system_battery().unwrap_or(false);
+        // Prázdné zavolání na „Žádná baterie" by z notebooku udělalo desktopový
+        // profil (core_min 100 místo 10) bez jediné stopy. Profil se i tak
+        // rozhoduje pro desktop, ale fallback je pojmenovaný.
+        let mobile = match native.has_system_battery() {
+            Ok(mobile) => mobile,
+            Err(error) => {
+                logging::error(
+                    "power",
+                    format!("AI_POWER_PROFILE_BATTERY_UNKNOWN profil=desktop {error}"),
+                    None,
+                );
+                false
+            }
+        };
         let architecture = native
             .cpu_architecture(&cpu_name, &vendor)
             .ok()

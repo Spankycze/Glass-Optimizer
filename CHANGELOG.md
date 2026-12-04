@@ -20,6 +20,52 @@
   Ověřeno novým číselným primitivem, že čtyři požadované AC hodnoty zůstaly
   `Never`: `SUB_DISK DISKIDLE`, `SUB_VIDEO VIDEOIDLE`, `SUB_SLEEP STANDBYIDLE`
   i `SUB_SLEEP HIBERNATEIDLE` mají `0x00000000`.
+- Dávka 211: `--update-smoke` hlásil „žádná novější verze" jako selhání
+  (exit 44), i když kontrola dorazila na zdroj a porovnala verze. Nyní
+  končí `UPDATE_SMOKE_OK | newer=false | current=…` s exitem 0; selhání
+  zůstává jen pro nenastavený zdroj, nedostupný manifest a neúspěšné
+  stažení. Živě změřeno na zdroji 17.255.0: `EXIT=0`.
+- `GetSystemPowerStatus` vrací `BatteryFlag = 255`, když stav nelze zjistit.
+  Dosud se 255 počítal jako „desktop", tedy `core_min = 100` místo 10.
+  `has_system_battery` teď vrací chybu pro 0 i pro 255; profil zůstává
+  desktop, ale s hranovací značkou `AI_POWER_PROFILE_BATTERY_UNKNOWN`.
+- `PowerEnumerate` odmítl už na první položce a vrátil prázdný výčet, což
+  strážce četl jako „plán byl smazán" a zapsal `reason=plan-missing` pro
+  plán, který je na místě. Prázdný výčet je teď chyba, ne absence.
+- `explicit_ac_value` pokládal odepřený přístup i jinou chybu registru za
+  „přepětí není, plán dědí". Volající pak zapsal override, který plán
+  nikdy neměl, a označil ho za opravu. Jedině `ERROR_FILE_NOT_FOUND`
+  znamená dědění; hodnota mimo `REG_DWORD` o čtyřech bajtech se teď
+  zamítá místo tichého přeskočení.
+- Při selhání AI zápisu se deník nevrátil, pokud se nepodařilo vrátit ani
+  živou hodnotu. Řádek zůstal `Managed` s `Applied`, které nikdy nesedělo,
+  a příští obnova z toho odvodila ruku uživatele a AI se vypnula. `catch`
+  v `MutateAiSettingAsync` teď vždy vrátí deník a `AI_POWER_MUTATE_FAILED`
+  nese obě příčiny zvlášť (`navrat=…`, `denik=…`).
+- Read-back z registru neměl horní hranici: stejný uložený DWORD se jeví
+  jako `-1` a `powercfg` by `-1` při obnově odmítl. Odtud `read < 0` se
+  zamítá, stejně jako nativní větev.
+- Nečitelný výčet nastavení napájení skončil jako „žádné nastavení zde
+  není", takže každá položka byla „nepodporovaná", seznam neshod zůstal
+  prázdný a volající ohlásil ověřeno bez jediné kontroly. Nyní to vrhá.
+- `read_ac_setting` sloučil DWORD nad `i32::MAX` s „přepětí nemá override";
+  páka se pak neovládá a v deníku se neobjeví. Hranovací značka
+  `AI_POWER_SETTING_OUT_OF_RANGE` to odlišuje bez změny toku řízení.
+- Čtení identity přední oblasti se polykalo: odmítnutí i „žádné okno"
+  daly tutéž nulu, strážce shody prohlásil přední oblast za změněnou a
+  `tick` vrátil `Ok(())` dřív, než napsal status. Trvale odmítající API
+  tedy vypnulo AI motor bez jediné značky. Nová hraniční značka je
+  `AI_FOREGROUND_IDENTITY_UNREADABLE`; „skutečně žádné okno" zůstává
+  zdravý stav bez značky.
+- Ověřeno: `cargo check` bez varování, `cargo test --lib` 23/23,
+  `build-test.ps1` 0 upozornění / 0 chyb, `--startup-smoke 3,76 s`,
+  `--section-smoke 4,37 s`, CoreTests 116/116, QualityTests 43/43.
+- Zamyšleno a odloženo s důvodem: strážcovská tabulka `SETTINGS` nemá
+  `perf-dec-time` (`d8edeb9b-…`), který AI ovládá — doplnění by vyžadovalo
+  sedmé pole kontraktu `Request` (nová ABI brána) a hlavně zápis do živého
+  plánu s výchozí hodnotou, kterou nemám doloženou. Bez ní by „oprava"
+  mohla zapsat špatně. Také `activate_scheme` a úklid duplicit plánů reportují výsledek bez zpětného čtení; ponecháno, protože obě cesty
+  už jednou čtou aktivní plán a riziko tichého omylu tam není.
 
 ## 17.254.0
 - Dávka 209 vydána a nainstalována jako `17.253.0`. Brána

@@ -34,6 +34,12 @@ fn acquire_ownership(cancellation: &CancellationToken) -> io::Result<PathFileGua
         .ok_or_else(|| io::Error::new(io::ErrorKind::Interrupted, Cancelled))
 }
 
+/// Hodnota mimo rozsah `i32` se navenek tváří jako absence, ale důsledek je
+/// jiný: páku nikdo neovládl a v deníku se nikdy neobjeví. Značka je jen na
+/// hraně přechodu, aby trvale neošetřitelná položka neopakovala text každý
+/// druhý tick.
+static OUT_OF_RANGE_REPORTED: AtomicBool = AtomicBool::new(false);
+
 pub(super) fn read_ac_setting(
     native: &NativeCore,
     scheme: &PowerGuid,
@@ -42,9 +48,28 @@ pub(super) fn read_ac_setting(
     let subgroup = PowerGuid::parse(CPU_SUBGROUP)?;
     let setting = PowerGuid::parse(setting)?;
     let Some(value) = native.read_ac_power_value(scheme, &subgroup, &setting)? else {
+        OUT_OF_RANGE_REPORTED.store(false, Ordering::Relaxed);
         return Ok(None);
     };
-    Ok(i32::try_from(value).ok())
+    match i32::try_from(value) {
+        Ok(read) => {
+            OUT_OF_RANGE_REPORTED.store(false, Ordering::Relaxed);
+            Ok(Some(read))
+        }
+        Err(_) => {
+            if OUT_OF_RANGE_REPORTED
+                .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                logging::error(
+                    "power",
+                    format!("AI_POWER_SETTING_OUT_OF_RANGE setting={setting} hodnota=0x{value:08X}"),
+                    None,
+                );
+            }
+            Ok(None)
+        }
+    }
 }
 
 /// Chyba čtení aktivního plánu se navenek chová jako „není náš“, ale pro

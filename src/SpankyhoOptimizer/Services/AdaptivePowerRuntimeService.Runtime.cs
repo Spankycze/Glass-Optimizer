@@ -178,12 +178,44 @@ public sealed partial class AdaptivePowerRuntimeService
                 await SetVerifiedPowerAsync(guid, setting, value, token).ConfigureAwait(false);
                 return true;
             }
-            catch
+            catch (Exception failure)
             {
                 using var rollback = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-                await SetVerifiedPowerAsync(guid, setting, current, rollback.Token).ConfigureAwait(false);
-                if (previous == null) rows.Remove(key); else rows[key] = previous;
-                await SaveAiPowerAsync(rows, rollback.Token).ConfigureAwait(false);
+                string? rollbackError = null;
+                string? journalError = null;
+                try
+                {
+                    await SetVerifiedPowerAsync(guid, setting, current, rollback.Token).ConfigureAwait(false);
+                }
+                catch (Exception compensation)
+                {
+                    rollbackError = compensation.Message;
+                }
+                // Deník se musí vrátit i když se nepodařilo vrátit živou hodnotu.
+                // Jinak řádek zůstává Managed s Applied, které nikdy nesedělo, a
+                // příští obnova z toho odvodí ruku uživatele a AI vypne.
+                try
+                {
+                    if (previous == null) rows.Remove(key); else rows[key] = previous;
+                    await SaveAiPowerAsync(rows, rollback.Token).ConfigureAwait(false);
+                }
+                catch (Exception journal)
+                {
+                    journalError = journal.Message;
+                }
+                LogService.Error("power",
+                    $"AI_POWER_MUTATE_FAILED key={key} value={value} puvodni={current} " +
+                    (rollbackError == null ? "navrat=hodnota " : $"navrat=selhal: {rollbackError}; ") +
+                    (journalError == null ? "denik=vrcen" : $"denik=nezvrcen: {journalError}"),
+                    failure);
+                if (rollbackError != null || journalError != null)
+                {
+                    throw new InvalidOperationException(
+                        $"AI zápis {setting} selhal: {failure.Message}; " +
+                        (rollbackError != null ? $"návrat hodnoty selhal: {rollbackError}; " : string.Empty) +
+                        (journalError != null ? $"návrat deníku selhal: {journalError}" : string.Empty),
+                        failure);
+                }
                 throw;
             }
     }
@@ -483,6 +515,11 @@ public sealed partial class AdaptivePowerRuntimeService
     // přechodu, jinak by trvalý stav zaplavil kanál v každém ticku.
     private static int _activeSchemeFaultReported;
 
+    // Stejný důvod jako u aktivního plánu: selhání registru a chybějící
+    // přepětí se vracejí jako `false`, ale příští obnova z toho odvodí jiný
+    // závěr.
+    private static int _acSettingFaultReported;
+
     private static bool TryGetActiveSpankyScheme(out string? activeGuid)
     {
         activeGuid = null;
@@ -525,6 +562,7 @@ public sealed partial class AdaptivePowerRuntimeService
             nativeValue <= int.MaxValue)
         {
             value = (int)nativeValue;
+            Interlocked.Exchange(ref _acSettingFaultReported, 0);
             return true;
         }
 
@@ -533,12 +571,25 @@ public sealed partial class AdaptivePowerRuntimeService
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
                 $@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{guid}\{CpuSubgroup}\{setting}");
             object? raw = key?.GetValue("ACSettingIndex");
+            // Registrová odpověď dorazila, tedy i absence je čistý výsledek:
+            // značka se musí smazat, aby příští skutečné selhání bylo slyšet.
+            Interlocked.Exchange(ref _acSettingFaultReported, 0);
             if (raw == null) return false;
-            value = Convert.ToInt32(raw);
+            int read = Convert.ToInt32(raw);
+            // Stejná horní hranice jako u nativní větve: ten samý uložený DWORD
+            // se v registru jeví jako -1 a powercfg by -1 při obnově odmítl.
+            if (read < 0) return false;
+            value = read;
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            // Výjimka není totéž jako „přepětí v plánu nemá": volající dostane
+            // stejnou odpověď, ale bez této značky zůstane nečitelný registr
+            // vysvětlen jako „tuhle páku nikdo neřídí". Hraniční značka,
+            // protože se čtení opakuje každý tick.
+            if (Interlocked.Exchange(ref _acSettingFaultReported, 1) == 0)
+                LogService.Error("power", "AI_POWER_AC_SETTING_UNREADABLE " + ex.Message, ex);
             return false;
         }
     }

@@ -208,7 +208,16 @@ public sealed partial class App : Application
             try
             {
                 var check = await AppUpdateService.CheckAsync();
-                if (!check.Configured || !check.Available || check.Manifest == null) throw new InvalidOperationException(check.Message);
+                if (!check.Configured) throw new InvalidOperationException(check.Message);
+                // „Žádná novější verze“ je zdravý výsledek, ne selhání: kontrola
+                // dorazila na zdroj a porovnala verze. Selhání je jen nenastavený
+                // zdroj, nedostupný manifest nebo neúspěšné stažení.
+                if (!check.Available || check.Manifest == null)
+                {
+                    LogService.Info($"UPDATE_SMOKE_OK | newer=false | current={check.CurrentVersion}");
+                    Environment.Exit(0);
+                    return true;
+                }
                 string path = await AppUpdateService.DownloadAsync(check.Manifest);
                 if (!File.Exists(path)) throw new FileNotFoundException("Stažený installer nebyl nalezen.", path);
                 LogService.Info($"UPDATE_SMOKE_OK | version={check.Manifest.Version} | file={Path.GetFileName(path)}");

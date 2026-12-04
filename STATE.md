@@ -4,14 +4,24 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 20:18: Dávka 210 vydala a nainstalovala `17.254.0`; Source
-  `17.255.0`. Brána `RELEASE_OK total=160,26s`, instalátor
-  `E0BE265B…4F6AC0F0` (44,83 MB), `INSTALL_EXIT=0`, read-back EXE `17.254.0.0`
-  a HKLM `17.254.0`, `Spanky.NativeCore.dll` beze změny, host 1 992 704 B se
-  třemi novými markery. Ověřování hodnot power plánu se přepnulo z podřetce
-  `powercfg` výstupu na číselné srovnání řádku `AC Power Setting Index`
-  (podřetec lhal — pro `HIBERNATEIDLE=0` prošel i `expected=1`); nahradit dotaz
-  parametrem `/getacvalue` nelze, `powercfg` na 26300 ho nemá. Chyba čtení
+- Live 4. 12. 2026 21:10: Dávka 211 je v rozpracovaném zdroji `17.255.0`,
+  zatím nevydána. Osm míst, kde se chyba tvářila jako zdravý stav: `--update-smoke`
+  hlásil „žádná novější verze" jako selhání (teď `UPDATE_SMOKE_OK`, exit 0,
+  živě změřeno), `BatteryFlag = 255` se počítal jako desktop, prázdný výčet
+  `PowerEnumerate` jako „plán smazán", odepřený přístup v `explicit_ac_value`
+  jako „plán dědí", ztracený deník při neúspěšném rollbacku, read-back
+  bez horní hranice, polykaná výjimka registru, `i32::try_from` nad
+  `int.MaxValue` a odmítnutá identita přední oblasti ukončily AI tick
+  bez značky. Ověřeno `cargo check` bez varování, 23/23, 116/116, 43/43,
+  smoky 3,76 s + 4,37 s.
+- Live 4. 12. 2026 20:18: Dávka 210 vydala a nainstalovala `17.254.0`. Brána
+  `RELEASE_OK total=160,26s`, instalátor `E0BE265B…4F6AC0F0` (44,83 MB),
+  `INSTALL_EXIT=0`, read-back EXE `17.254.0.0` a HKLM `17.254.0`,
+  `Spanky.NativeCore.dll` beze změny, host 1 992 704 B se třemi novými
+  markery. Ověřování hodnot power plánu se přepnulo z podřetce `powercfg`
+  výstupu na číselné srovnání řádku `AC Power Setting Index` (podřetec lhal —
+  pro `HIBERNATEIDLE=0` prošel i `expected=1`); nahradit dotaz parametrem
+  `/getacvalue` nelze, `powercfg` na 26300 ho nemá. Chyba čtení
   aktivního plánu, nezdařený rollback i selhání zápisu deníku mají vlastní
   markery, `TryReadPlanAcValueNative` odmítá hodnotu nad `int.MaxValue`,
   boost se značí `-1` a instalátor při aktualizaci čeká na PID aplikace.
@@ -737,7 +747,50 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.255.0 — dávka 210: 17.254.0 vydáno a nainstalováno
+### 17.255.0 — dávka 211: další splývání příčin v AI power cestách
+- **`--update-smoke` lhal o vlastním zdraví.** „Žádná novější verze" byla
+  selhání (exit 44), i když kontrola dorazila na zdroj a porovnala verze.
+  Teď `UPDATE_SMOKE_OK | newer=false | current=…` s exitem 0; selhání zůstává
+  jen pro nenastavený zdroj, nedostupný manifest a neúspěšné stažení.
+  Živě změřeno, `EXIT=0`.
+- **Tři nové důvody, které se tvářily jako zdravý stav.** `BatteryFlag = 255`
+  (stav nelze zjistit) se počítal jako desktop ⇒ `core_min` 100 místo 10;
+  prázdný výčet `PowerEnumerate` se četl jako „plán byl smazán" ⇒ strážec
+  zapsal `reason=plan-missing` pro plán, který je na místě; a odepřený přístup
+  v `explicit_ac_value` se četl jako „přepětí není, plán dědí" ⇒ zápis
+  override, který plán nikdy neměl, označený za opravu. Každá ze tří cest má
+  hraniční značku v kanálu `power` (`AI_POWER_PROFILE_BATTERY_UNKNOWN` a dvě
+  chyby místo absence); `ERROR_FILE_NOT_FOUND` zůstává jediná absence a token
+  `REG_DWORD` o čtyřech bajtech se zamítá.
+- **Deník se ztratil spolu s hodnotou.** Při selhání AI zápisu se deník
+  vracel jen tehdy, když se podařilo vrátit i živou hodnotu. Řádek zůstal
+  `Managed` s `Applied`, které nikdy nesedělo, a příští obnova z toho odvodila
+  ruku uživatele ⇒ AI se vypnula. `catch` v `MutateAiSettingAsync` teď vrátí
+  deník vždy a `AI_POWER_MUTATE_FAILED` nese obě příčiny zvlášť.
+- **Dvě nuly, dva významy.** Read-back z registru neměl horní hranici,
+  zatímco nativní větev ji má: týž uložený DWORD se jeví jako `-1` a `powercfg`
+  by `-1` při obnově odmítl. A nečitelný výčet nastavení napájení skončil jako
+  „žádné nastavení zde není" — každá položka byla „nepodporovaná", seznam
+  neshod zůstal prázdný a volající ohlásil ověřeno bez jediné kontroly.
+- **Dvě místo, kde se chyba polykala v Rustu.** `read_ac_setting` sloučil
+  DWORD nad `i32::MAX` s „přepětí nemá override" ⇒ páka se ovládá bez deníku
+  (`AI_POWER_SETTING_OUT_OF_RANGE`). A odmítnuté čtení identity přední oblasti
+  dalo tutouž nulu jako „žádné okno" ⇒ strážce shody prohlásil přední oblast
+  za změněnou a `tick` vrátil `Ok(())` dřív, než napsal status; trvale
+  odmítající API tak vypnulo AI motor bez značky (`AI_FOREGROUND_IDENTITY_UNREADABLE`).
+- **Ověřeno:** `cargo check` bez varování, `cargo test --lib` 23/23,
+  `build-test.ps1` 0 upozornění / 0 chyb, smoky 3,76 s + 4,37 s, CoreTests
+  116/116, QualityTests 43/43.
+- **Odloženo s důvodem:** `perf-dec-time` (`d8edeb9b-…`) chybí ve strážcovské
+  tabulce `SETTINGS` — doplnění by vyžadovalo sedmé pole kontraktu `Request`
+  (nová ABI brána) a hlavně zápis do živého plánu s výchozí hodnotou, kterou
+  nemám doloženou. Zpětné čtení po `activate_scheme` a po úklidu duplicit
+  plánů: obě cesty už jednou čtou aktivní plán, riziko tichého omylu tam není.
+
+Dávka 210 (vydala a nainstalovala `17.254.0`, brána `RELEASE_OK total=160,26s`,
+instalátor `E0BE265B…4F6AC0F0`, read-back EXE `17.254.0.0` / HKLM `17.254.0`,
+DLL beze změny, host 1 992 704 B se třemi novými markery nalezenými v
+nainstalovaném souboru):
 - **Podřetec `powercfg` lhal.** `VerifyPowerValueFallbackAsync` porovnával
   `Contains("0x…")` na výstupu `/qh`, který obsahuje i minimum, maximum a krok.
   Na živém stroji pro `SUB_SLEEP HIBERNATEIDLE` s hodnotou `0` prošel i
@@ -748,8 +801,7 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   by házelo místo verdiktu.
 - **Splývající příčiny.** Chyba čtení aktivního plánu a „není náš“ mají tutý
   návrat, a to pro 15 managed a 10 nativních volajících. Obě strany hraničně
-  tisknou `AI_POWER_ACTIVE_SCHEME_UNREADABLE` (`stage=scheme|name`), řízení toku
-  beze změny. Nezdařený rollback dosud ztrácel chybu deníku ⇒
+  tisknou `AI_POWER_ACTIVE_SCHEME_UNREADABLE` (`stage=scheme|name`), řízení toku beze změny. Nezdařený rollback dosud ztrácel chybu deníku ⇒
   `AI_POWER_ROLLBACK_FAILED key=… deník=…`; selhání zápisu deníku u konkrétní
   páky ⇒ `AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key=…`, protože `failed/total`
   nesl jen první chybu z jiné páky. `TryReadPlanAcValueNative` odmítne
@@ -757,16 +809,9 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Aktualizace:** instalátor dostává PID aplikace (`--automatic-update-popup-source=`),
   ne PID popupu, který sám čeká na instalátor ⇒ `WaitForUpdateSourceExit()`
   mrhala 2,5 s a pak aplikaci zabila. Řádek adaptéru přestal tisknout název dvakrát.
-- **Vydáno a nainstalováno:** brána `RELEASE_OK total=160,26s`,
-  `VERSION_BUMP_OK 17.254.0 -> 17.255.0`, instalátor
-  `E0BE265B…4F6AC0F0` (44,83 MB), `INSTALL_EXIT=0`, read-back EXE `17.254.0.0`
-  a HKLM `17.254.0`, `Spanky.NativeCore.dll` beze změny (1 303 040 B,
-  `1770781E…A861FB`), host 1 992 704 B s všechny třemi novými markery
-  nalezenými přímo v nainstalovaném souboru. Živě: `power.log` bez `[ERR]`,
-  `POWER_SNAPSHOT_FRESH ms=6,8` a `ms=20,6 source=native-core`, čtyři AC
-  `Never` ověřeni číslem na `0x00000000`.
-- **Ověřeno před bránou:** `cargo check` RC=0, `cargo test --lib` 23/23,
-  CoreTests 116/116, QualityTests 43/43, smoky 3,13 s + 3,86 s (7,46 s).
+- **Živě po instalaci:** `power.log` bez `[ERR]`, `POWER_SNAPSHOT_FRESH ms=6,8`
+  a `ms=20,6 source=native-core`, čtyři AC `Never` ověřeni číslem na
+  `0x00000000`.
 - **Zamítnuto s důvodem:** rozdělení zámků guardu a `ownership` (hodnoty přicházejí
   z profilu v argumentech úlohy ⇒ konvergují), povinná Authenticode kontrola
   staženého instalátoru (naše stavby nepodepisujeme ⇒ aktualizace by přestala

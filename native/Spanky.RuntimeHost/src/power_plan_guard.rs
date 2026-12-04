@@ -29,7 +29,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
     RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
     KEY_WOW64_64KEY, REG_DWORD, REG_VALUE_TYPE,
@@ -514,8 +514,17 @@ fn explicit_ac_value(
         )
     };
     if status != ERROR_SUCCESS {
-        // The plan has no explicit override for this setting; it inherits.
-        return Ok(None);
+        // Jedině „klíč neexistuje" znamená, že plán override nemá a dědí.
+        // Odepřený přístup nebo jiná chyba registru se „děděním" tvářit nesmí:
+        // volající by na základě nich zapsal explicitní override, který plán
+        // nikdy neměl, a pak ho označil za opravu.
+        if status == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        return Err(io::Error::other(format!(
+            "RegOpenKeyExW vrátil 0x{:08X} pro {subgroup}\\{setting}",
+            status.0
+        )));
     }
     let mut bytes = [0_u8; 4];
     let mut kind = REG_VALUE_TYPE::default();
@@ -535,8 +544,22 @@ fn explicit_ac_value(
     // SAFETY: Handle patří tomuto otevření a dál se nepoužívá; zavření se nesmí
     // stát jedinou cestou ven, proto následuje až po přečtení `status`.
     let _ = unsafe { RegCloseKey(key) };
-    if status != ERROR_SUCCESS || kind.0 != REG_DWORD.0 || size != 4 {
-        return Ok(None);
+    if status != ERROR_SUCCESS {
+        if status == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        return Err(io::Error::other(format!(
+            "RegQueryValueExW vrátil 0x{:08X} pro {subgroup}\\{setting}",
+            status.0
+        )));
+    }
+    if kind.0 != REG_DWORD.0 || size != 4 {
+        // Hodnota jiného typu nebo délky se nedá porovnat, tedy ani prohlásit,
+        // že plán má správně. Tiché „dědí" by vedlo ke zbytečnému přepisu.
+        return Err(io::Error::other(format!(
+            "ACSettingIndex má typ {} a délku {size}, očekáván REG_DWORD o 4 bajtech",
+            kind.0
+        )));
     }
     Ok(Some(u32::from_le_bytes(bytes)))
 }

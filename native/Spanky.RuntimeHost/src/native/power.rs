@@ -435,6 +435,16 @@ impl NativeCore {
         let text = read_utf8_snapshot(|buffer, capacity| unsafe {
             (self.power.scheme_snapshot)(buffer, capacity)
         })?;
+        // Windows nikdy nevypíše prázdný seznam: vlastní schémata existují vždy.
+        // Prázdný výčet tedy znamená, že `PowerEnumerate` odmítl odpovědět už na
+        // první položce, a „neznámý výčet" se nesmí tvářit jako „plán byl
+        // smazán" – strážce by pak zapsal `reason=plan-missing` pro plán, který
+        // je na místě.
+        if text.trim().is_empty() {
+            return Err(io::Error::other(
+                "NativeCore nevrátil žádný power plán; výčet selhal",
+            ));
+        }
         Ok(text.lines().any(|row| {
             row.split('\t')
                 .next()
@@ -816,8 +826,13 @@ impl NativeCore {
         // SAFETY: Export zapisuje jediný bajt do platné místní proměnné.
         let readable = unsafe { (self.power.system_power_status)(&mut flag) };
         match readable {
-            0 => Ok(false),
-            1 => Ok(flag != 128 && flag != 255),
+            0 => Err(io::Error::other(
+                "NativeCore nečetl stav napájení; nelze rozlišit notebook od desktopu",
+            )),
+            1 if flag == 255 => Err(io::Error::other(
+                "GetSystemPowerStatus vrací BatteryFlag 255, tedy neznámý stav",
+            )),
+            1 => Ok(flag != 128),
             _ => Err(io::Error::other("NativeCore nevrátil platný stav baterie")),
         }
     }

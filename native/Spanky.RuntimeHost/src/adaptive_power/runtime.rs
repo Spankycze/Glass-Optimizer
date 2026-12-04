@@ -1,4 +1,5 @@
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,35 @@ const REFRESH_INTERVAL_TICKS: i64 = 30 * TICKS_PER_SECOND;
 const STATUS_RETRY_TICKS: i64 = 30 * TICKS_PER_SECOND;
 const STATUS_ERROR_LOG_TICKS: i64 = 5 * 60 * TICKS_PER_SECOND;
 const SAMPLE_METRIC_INTERVAL_TICKS: i64 = 60 * TICKS_PER_SECOND;
+
+/// Odmítnuté čtení přední oblasti se dosud chovalo jako „žádné aktivní okno".
+/// Shoda pak vyšla neshodná, `tick` vrátil `Ok(())` ještě než napsal status, a
+/// AI motor se celý vypnul bez jediné značky – zatímco „skutečně žádné okno"
+/// je zdravý stav. Značka se tiskne jen na hraně přechodu, aby odpojená
+/// relace nezaplavila kanál každý druhý tick.
+static FOREGROUND_FAULT_REPORTED: AtomicBool = AtomicBool::new(false);
+
+fn foreground_identity(native: &NativeCore) -> ForegroundIdentity {
+    match native.read_foreground_identity() {
+        Ok(identity) => {
+            FOREGROUND_FAULT_REPORTED.store(false, Ordering::Relaxed);
+            identity.unwrap_or_default()
+        }
+        Err(error) => {
+            if FOREGROUND_FAULT_REPORTED
+                .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                logging::error(
+                    "power",
+                    format!("AI_FOREGROUND_IDENTITY_UNREADABLE {error}"),
+                    None,
+                );
+            }
+            ForegroundIdentity::default()
+        }
+    }
+}
 
 #[derive(Default)]
 struct SampleMetrics {
@@ -239,12 +269,7 @@ impl AdaptivePowerRuntimeService {
             telemetry.load_percent,
             self.workload == AiWorkloadClass::Idle && user_input_idle,
         )?;
-        let foreground = self
-            .native
-            .read_foreground_identity()
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let foreground = foreground_identity(&self.native);
         let had_process_baseline = self.last_process_sample_utc != DotNetDateTime::MIN_VALUE;
         let reuse = self.native.adaptive_can_reuse(
             self.last_process_sample_utc.ticks(),
@@ -262,12 +287,7 @@ impl AdaptivePowerRuntimeService {
         } else {
             let sample =
                 self.sample_process_load(foreground.process_id, snapshot_now, cancellation)?;
-            let after = self
-                .native
-                .read_foreground_identity()
-                .ok()
-                .flatten()
-                .unwrap_or_default();
+            let after = foreground_identity(&self.native);
             if !self
                 .native
                 .adaptive_same_foreground(
