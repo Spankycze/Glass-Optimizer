@@ -4,15 +4,16 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 23:58: Dávka 217 Prepared — konzumenti počítají
-  nepodepsaně. `TryReadServiceRegistryNumber`, parser výsledku NTFS sweepu i
-  rustovní `parse_service_registry` četly producerský `u32` přes `Int32`,
-  takže každá hodnota od `0x80000000` zahodila celý řádek; u komprimace to
-  znamenalo bezverdiktový hotový sweep a znovu spuštěný `compact.exe`. Měřením
-  uzavřen dluh dávky 216: 23 blokovaných služeb má v nainstalované DLL
-  platný řádek a ze 776 klíčů nemá žádný `Start` mimo 0 až 4, zatímco
-  razítka bloků jsou ~12 h před opravou ⇒ `Blocked=150` je zastrálý stav,
-  ne živá chyba; úbytek potvrdit v klidovém okně hosta.
+- Live 5. 12. 2026 00:03: Dávka 217 vydána a nainstalována jako `17.262.0`
+  (zdroj `17.263.0`). Konzumenti četli producerský `u32` přes `Int32`,
+  takže hodnota od `0x80000000` zahodila celý řádek — u NTFS sweepu to bylo
+  přesně po selhání s HRESULT, kdy volající spustil `compact.exe` znovu nad
+  už zkomprimovanými entries. Brána `RELEASE_OK total=171,66s`, instalátor
+  `317BBF54…EF17F404`, EXE i host `17.262.0.0`, HKLM `17.262.0`,
+  DLL beze změny `15285EF7…AB84144`, 116/116 + 43/43 + host 26/26, čtyři AC
+  `Never` beze změny, `CPMINCORES` živě `0x64`. Měřením uzavřen dluh 216 i
+  inventura 28 úloh; nová stopa je nesoulad EPP deníku (`Applied=12`) s
+  per-plánovým klíčem (`AC=20`).
 - Live 4. 12. 2026 23:47: Dávka 216 vydána a nainstalována jako `17.261.0`
   (zdroj `17.262.0`). Obě strany řádku služby byly rozporuplné s producentem:
   řízená čtečka četla `Enum\Count` ze sloupce `Parameters\ServiceDll` a
@@ -796,8 +797,13 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.262.0 — dávka 217: nepodepsané DWORD buňky se nepřetržují na podepsané
-- **Co to opravilo:** `TryReadServiceRegistryNumber`, řízený_parser výsledku
+### 17.263.0 — dávka 217: 17.262.0 vydáno, nepodepsané DWORD buňky
+- **Vydáno a nainstalováno jako `17.262.0`:** brána
+  `RELEASE_OK total=171,66s`, instalátor `317BBF54…EF17F404` (47 023 062 B),
+  EXE i host `17.262.0.0`, HKLM `17.262.0`,
+  `Spanky.NativeCore.dll` beze změny `15285EF7…AB84144` / 1 302 016 B.
+  Cíleně 116/116, 43/43, host 26/26, čtyři AC `Never` beze změny.
+- **Co to opravilo:** `TryReadServiceRegistryNumber`, řízený parser výsledku
   NTFS sweepu i Rust `parse_service_registry` četly producerský `u32` jako
   `Int32`. Hodnoty od `0x80000000` výš proto zahodily celý řádek; u
   `spanky_set_ntfs_compression` to znamená, že po selhání s HRESULT
@@ -817,6 +823,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 - **Vyvráceno:** `RustNativeCore.Probes.cs:1847` (`location` 0..2) a
   `RustNativeCore.Registry.cs:114` (druh hodnoty) nejsou DWORD sloupce,
   změnu nevyžadují.
+- **Inventura úloh (28 kandidátů) potvrzuje hosta:** 15 úloh je v živém
+  plánovači `Disabled` (`WinSAT`, `UsbCeip`, `Consolidator`, `DmClient*`,
+  `MapsToastTask`, `QueueReporting`, `AnalyzeSystem`, `ThemesSyncedImageDownload`,
+  `PcaPatchDbTask`, `StartupAppTask`, `MareBackup`, `BootstrapUsageDataReporting`,
+  `UsageDataReporting`, `MapsUpdateTask`, `DmClientOnScenarioDownload`) a 8
+  neexistuje (`AitAgent`, `BthSQM`, `KernelCeipTask` a další) ⇒ „task není
+  povolená“ a „Task Scheduler odmítl čtení“ jsou správné verdikty, ne chyba.
+- **Snapshot svazků ponechán:** producent řádky filtruje sám, řízené
+  přeskakování je tedy nedosažitelné; zamítnuto proto, že
+  `AiStorageGuardianService` nemá řízený fallback a `null` by zbavil strážce
+  všech svazků.
+- **Nová/openovaná stopa:** deník `ai-power-ownership.json` hlásí pro EPP
+  `36687f9e…` `Managed=true`, `Original=20`, `Applied=12`, ale per-plánový
+  klíč `…\User\PowerSchemes\0edf4e96…\54533251…\36687f9e…` má `ACSettingIndex=20`
+  a `powercfg /query` EPP v aktivním plánu nevyčísluje (Attributes=1).
+  `CPMINCORES` je vivo na `0x64` = 100 ⇒ požadované CoreMin drží. Zjistit,
+  zda zápis EPP skončil v jiném plánu, nebo jen nebyl persistován.
 - **Testy:** host `cargo test --lib` 26/26 (přibyl regresní tvar
   `Start=4294967295` do existující sondy), 116/116, 43/43.
 

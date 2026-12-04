@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.263.0
+- Dávka 217 vydána a nainstalována jako `17.262.0` (nepodepsané DWORD buňky).
+  Brána `RELEASE_OK total=171,66s`, `VERSION_BUMP_OK 17.262.0 -> 17.263.0`,
+  instalátor `317BBF54D44EA4F987ECC28DC7B100AA7093A6B36A55E127B9F9F0F7EF17F404`
+  (47 023 062 B). Read-back: EXE `17.262.0.0`,
+  `SpankyhoOptimizer.RuntimeHost.exe` `17.262.0.0`, HKLM `17.262.0`.
+  `Spanky.NativeCore.dll` beze změny: 1 302 016 B,
+  `15285EF7D0F972B9E47C59507EF39C733575E4B36D30EAC73C3F23B57AB84144` —
+  oprava žije jen na straně konzumentů, podpis exportu zůstal.
+  Testy: host `cargo test --lib` 26/26, 116/116 CoreTests, 43/43 QualityTests.
+- Měření, která tento release podpírají: 23 blokovaných služeb má v
+  nainstalované DLL platný šestibuněčný řádek; sken 776 klíčů
+  `SYSTEM\CurrentControlSet\Services` našel nula hodnot `Start` mimo 0 až 4;
+  Inventura 28 úloh potvrdila, že 15 je reálně `Disabled` a 8 v naplánovaných
+  úlohách neexistuje, tedy verdikty hosta jsou správné, ne zkreslené.
+- Uzavřeno bez zásahu: `TryGetFixedVolumeSnapshot` i
+  `TryGetFixedVolumeMetadata` sice řádek po řádku přeskakují, ale producent
+  filtruje nevyhovující svazky sám (`GetDriveTypeW`, `GetVolumeInformationW`,
+  `total == 0`, `available > total`), takže jediná cesta ke zahozenému řádku
+  je poškozená dáta. Zamítnuto, protože `AiStorageGuardianService` nemá
+  řízený fallback a vrácení `null` by strážce úložiště zbavilo všech svazků
+  místo jednoho.
+
 ## 17.262.0
 - Dávka 217: číselné buňky řádku služby a výsledku NTFS komprimace se přestaly
   číst jako podepsané. Registr i `last_error` produkují nepodepsaný DWORD, a
