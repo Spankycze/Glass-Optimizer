@@ -121,3 +121,7 @@ Only for requested skill optimization: read .agents/skills/skillopt-sleep/SKILL.
 - Auto-select `unslop` for substantial visual polish, generic AI-looking UI, typography, spacing, hierarchy or visual consistency, including Czech intent and typos. Prefer it over another design skill for that same polish phase; preserve approved UI style, functionality and existing scope. No unsolicited redesign or automatic bundled scripts.
 - Auto-select `egm` suitability check only for consequential architecture, major refactors, design review or specification/code drift. If host capability/isolation is unsupported or unverified, continue normal native review without additional agents or interruption; do not claim EGM executed. Native EGM workflow must retain its approval gates; no automatic full fan-out or extra paid calls. Do not install the OpenCode V1 adapter in V2/Windows.
 <!-- UNSLOP-EGM-AUTO:END -->
+
+<!-- python-uv-first-v1 -->
+Prefer uv for Python packages and environments: uv sync/add/run for uv-managed projects; uv pip install --python <existing interpreter> for compatible environments; uvx for one-off CLI tools. Preserve lockfiles and existing environments. Use python -m pip only for explicit compatibility needs; never replace pip executables or change Python versions implicitly.
+<!-- /python-uv-first-v1 -->
