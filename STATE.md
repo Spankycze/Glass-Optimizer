@@ -4,13 +4,17 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## Živý stav
 
-- Live 4. 12. 2026 19:40: Dávka 209 připravena ke bráně. Source `17.253.0`,
-  ověřené vydání `17.252.0`, instalováno `17.252.0.0`. Změna: obě strany
-  obnovy AI pák hlásí nepřečtený a nepřiřaditelný řádek do kanálu `power`
-  místo tichého vynechání. Audit deseti souborů zapisovaných oběma stranami
-  prokázal shodu klíčů i cest, heartbeat protokol sedí, čtyři `Never` zůstávají.
-  `cargo check` bez varování, `CoreTests` 116/116, `Spanky.NativeCore.dll`
-  beze změny.
+- Live 4. 12. 2026 19:45: Dávka 209 vydala a nainstalovala `17.253.0`; Source
+  `17.254.0`. Brána `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
+  instalátor `8D4890F1…A2FCA66B` (47 010 774 B), `INSTALL_EXIT=0`, read-back
+  EXE `17.253.0.0` a HKLM `17.253.0`. `Spanky.NativeCore.dll` beze změny
+  (1 303 040 B, `1770781E…A861FB`), `SpankyhoOptimizer.RuntimeHost.exe`
+  1 989 632 B a oba markery obnovy v něm nalezeny. Obě strany hlásí
+  nepřečtený i nepřiřaditelný řádek obnovy do kanálu `power` místo ticha;
+  audit deseti sdílených souborů prokázal shodu klíčů i cest, heartbeat
+  protokol sedí, čtyři `Never` střeží `power_plan_guard.rs`. Po instalaci
+  31 nových řádků `power.log` bez chyby, deník má 7 řádků, 5 držených,
+  2 potlačené.
 
 - Live 4. 12. 2026 19:15: Dávka 208 vydala a nainstalovala `17.252.0`; Source
   `17.253.0`. Brána `RELEASE_OK total=191,43s` (celý průchod `248,91 s`,
@@ -724,7 +728,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
-### 17.253.0 — dávka 209: obnova pák už nezmlčí nepřečtený řádek
+### 17.254.0 — dávka 209: 17.253.0 vydáno a nainstalováno
+- **Vydáno:** brána `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
+  `VERSION_BUMP_OK 17.253.0 -> 17.254.0`, instalátor
+  `8D4890F1…A2FCA66B` / 47 010 774 B, `INSTALL_EXIT=0`, read-back EXE
+  `17.253.0.0` a HKLM `17.253.0`, `Spanky.NativeCore.dll` beze změny,
+  `SpankyhoOptimizer.RuntimeHost.exe` 1 989 632 B (předtím 1 989 120 B) s oběma
+  markery `AI_POWER_RESTORE_ROW_UNREADABLE` a `AI_POWER_RESTORE_ROW_UNPARSEABLE`
+  nalezenými přímo v nainstalovaném hostovi. Po instalaci 31 nových řádků
+  `power.log` bez jediné chyby, deník vlastnictví 7 řádků kanonicky.
 - **Tiché vynechání při obnově.** `restore_core` vrací `Ok(false)` a managed
   `RestoreAllAiSettingsCoreAsync` jde na `continue`, když živou hodnotu páky
   nelze přečíst (smazaný plán nebo `ACSettingIndex`). Řádek zůstane

@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.254.0
+- Dávka 209 vydána a nainstalována jako `17.253.0`. Brána
+  `RELEASE_OK total=162,49s` (celý průchod `207,83 s`),
+  `VERSION_BUMP_OK 17.253.0 -> 17.254.0`, `BUILD_CHECKPOINT_OK kind=release`,
+  `RELEASE_PERF_HISTORY_OK records=12`, instalátor
+  `8D4890F1170BF981055FCB004E0B02F9826CFC086CD49FBD3CEA5637A2FCA66B`
+  (47 010 774 B), `DESKTOP_COMPACT_SETUP_OK`.
+- Tichá instalace skončila `INSTALL_EXIT=0`. Read-back: EXE `17.253.0.0`,
+  HKLM `17.253.0`, `Spanky.NativeCore.dll` beze změny (1 303 040 B,
+  `1770781EA887AF32DE44CC7B88A35F334F5F9EDF87B66534B6D98AD0FBA861FB`) —
+  deník ovládá host. `SpankyhoOptimizer.RuntimeHost.exe` narostl z
+  1 989 120 B na 1 989 632 B a oba markery
+  `AI_POWER_RESTORE_ROW_UNREADABLE` i `AI_POWER_RESTORE_ROW_UNPARSEABLE`
+  jsou v nainstalovaném hostovi nalezené, tedy doručené, ne jen ve zdrojích.
+- Živý důkaz po instalaci: `power.log` 31 nových řádků, z toho nula `[ERR]`,
+  poslední tick `POWER_SNAPSHOT_FRESH ms=20,3 source=native-core`; deník
+  vlastnictví má 7 řádků, všechny klíče kanonicky malými písmeny, 5 držených
+  a 2 potlačené. Marker `UNREADABLE` zatím nepadl, protože žádná páka nemá
+  smazaný cíl — jde o pojistku, ne o opravu probíhající chyby.
+
 ## 17.253.0
 - Dávka 209: obnova AI pák přestala mlčet. `restore_core` i
   `RestoreAllAiSettingsCoreAsync` dovedly řádek, jehož živou hodnotu nelze
