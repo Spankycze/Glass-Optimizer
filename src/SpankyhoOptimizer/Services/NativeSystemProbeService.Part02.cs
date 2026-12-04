@@ -254,6 +254,14 @@ public static partial class NativeSystemProbeService
         return result;
     }
 
+    // The error channel probe looks back over at most this many events, and an
+    // unreadable or sanitized channel is not the same answer as an empty one.
+    // Both engines therefore yield either no verdict (native) or the unknown
+    // sentinel (managed) instead of reporting a failure as "no errors", and a
+    // probe that stopped at the limit reports it as a limit, not a count.
+    internal const int UpdateErrorProbeLimit = 80;
+    internal const int UpdateErrorCountUnknown = -1;
+
     private static (int Count, string LastError) ReadWindowsUpdateErrors()
     {
         var native = RustNativeCore.TryGetWindowsUpdateErrors();
@@ -271,13 +279,13 @@ public static partial class NativeSystemProbeService
                 "*[System[(Level=2)]]")
             { ReverseDirection = true };
             using var reader = new EventLogReader(query);
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < UpdateErrorProbeLimit; i++)
             {
                 using var ev = reader.ReadEvent(); if (ev == null) break;
                 count++; if (last.Length == 0) last = ev.FormatDescription() ?? string.Empty;
             }
         }
-        catch { }
+        catch { return (UpdateErrorCountUnknown, string.Empty); }
         return (count, last);
     }
 

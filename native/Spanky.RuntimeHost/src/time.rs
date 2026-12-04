@@ -61,8 +61,11 @@ impl DotNetDateTime {
         let days_since_unix = self.0.div_euclid(TICKS_PER_DAY) - 719_162;
         let ticks_in_day = self.0.rem_euclid(TICKS_PER_DAY);
         let (year, month, day) = civil_from_days(days_since_unix);
-        let hour = ticks_in_day / 3_600_000_000_000;
-        let minute = ticks_in_day / 60_000_000_000 % 60;
+        // One tick is 100 ns, so an hour is 36_000_000_000 and a minute
+        // 600_000_000 of them. `ticks_in_day` spans a whole day, so only the
+        // hour is a plain division; the smaller fields still wrap at 60.
+        let hour = ticks_in_day / 36_000_000_000;
+        let minute = ticks_in_day / 600_000_000 % 60;
         let second = ticks_in_day / 10_000_000 % 60;
         let fraction = ticks_in_day % 10_000_000;
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{fraction:07}Z")
@@ -139,8 +142,8 @@ impl DotNetDateTime {
         }
         let local_ticks = (days + 719_162)
             .checked_mul(TICKS_PER_DAY)?
-            .checked_add(i64::from(hour) * 3_600_000_000_000)?
-            .checked_add(i64::from(minute) * 60_000_000_000)?
+            .checked_add(i64::from(hour) * 36_000_000_000)?
+            .checked_add(i64::from(minute) * 600_000_000)?
             .checked_add(i64::from(second) * 10_000_000)?
             .checked_add(fraction)?;
         Self::from_ticks(local_ticks.checked_sub(offset_seconds.checked_mul(10_000_000)?)?)
@@ -254,4 +257,183 @@ fn civil_from_days(days_since_unix: i64) -> (i32, u32, u32) {
     let month = month_prime + if month_prime < 10 { 3 } else { -9 };
     year += i64::from(month <= 2);
     (year as i32, month as u32, day as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A timestamp the fan agent really wrote: the `O` format of
+    /// `DateTime.UtcNow`, which is the spelling the cross-process heartbeat and
+    /// the guard status log must both reproduce and read back unchanged.
+    const KNOWN_TICKS: i64 = 639_319_551_997_338_421;
+    const KNOWN_TEXT: &str = "2026-12-04T04:26:39.7338421Z";
+
+    fn ticks(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> i64 {
+        let days = (days_from_civil(year, month, day) + 719_162) * TICKS_PER_DAY;
+        days + i64::from(hour) * 36_000_000_000
+            + i64::from(minute) * 600_000_000
+            + i64::from(second) * 10_000_000
+    }
+
+    #[test]
+    fn a_known_instant_formats_and_parses_to_the_same_ticks() {
+        let value = DotNetDateTime::from_ticks(KNOWN_TICKS).expect("in range");
+        assert_eq!(value.to_roundtrip(), KNOWN_TEXT);
+        assert_eq!(value.to_string(), KNOWN_TEXT);
+        assert_eq!(DotNetDateTime::parse(KNOWN_TEXT), Some(value));
+        assert_eq!(DotNetDateTime::parse_roundtrip_utc(KNOWN_TEXT), Some(value));
+    }
+
+    /// The 100-hour/100-minute regression: a wrong field divisor still prints a
+    /// plausible-looking string, so only a full sweep over the day catches it.
+    #[test]
+    fn every_hour_minute_and_second_of_a_day_round_trips() {
+        for hour in 0..24 {
+            for minute in 0..60 {
+                for second in [0_u32, 1, 59] {
+                    let value =
+                        DotNetDateTime::from_ticks(ticks(2026, 12, 4, hour, minute, second))
+                            .expect("in range");
+                    let text = value.to_roundtrip();
+                    assert_eq!(
+                        DotNetDateTime::parse(&text),
+                        Some(value),
+                        "hour {hour} minute {minute} second {second} formatted as {text}"
+                    );
+                    let bytes = text.as_bytes();
+                    assert_eq!(&bytes[11..13], format!("{hour:02}").as_bytes());
+                    assert_eq!(&bytes[14..16], format!("{minute:02}").as_bytes());
+                    assert_eq!(&bytes[17..19], format!("{second:02}").as_bytes());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn day_month_year_and_tick_boundaries_format_as_dotnet_does() {
+        let cases = [
+            (DotNetDateTime::MIN_VALUE, "0001-01-01T00:00:00.0000000Z"),
+            (DotNetDateTime::UNIX_EPOCH, "1970-01-01T00:00:00.0000000Z"),
+            (
+                DotNetDateTime::from_ticks(ticks(2024, 2, 29, 23, 59, 59)).expect("leap day"),
+                "2024-02-29T23:59:59.0000000Z",
+            ),
+            (
+                DotNetDateTime::from_ticks(MAX_TICKS).expect("max"),
+                "9999-12-31T23:59:59.9999999Z",
+            ),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(value.to_roundtrip(), expected);
+            assert_eq!(DotNetDateTime::parse(expected), Some(value));
+        }
+        assert_eq!(DotNetDateTime::from_ticks(MAX_TICKS + 1), None);
+        assert_eq!(DotNetDateTime::from_ticks(-1), None);
+    }
+
+    #[test]
+    fn fractional_precision_and_utc_offsets_are_normalized() {
+        // Shorter fractions are tenths/hundredths, not microseconds, and a
+        // non-UTC offset shifts the ticks before the value is compared.
+        let base = DotNetDateTime::from_ticks(KNOWN_TICKS).expect("in range");
+        assert_eq!(
+            DotNetDateTime::parse("2026-12-04T04:26:39.7Z"),
+            DotNetDateTime::from_ticks(KNOWN_TICKS - 338_421)
+        );
+        assert_eq!(
+            DotNetDateTime::parse("2026-12-04T04:26:39Z"),
+            DotNetDateTime::from_ticks(KNOWN_TICKS - 7_338_421)
+        );
+        assert_eq!(
+            DotNetDateTime::parse("2026-12-04T05:26:39.7338421+01:00"),
+            Some(base)
+        );
+        assert_eq!(
+            DotNetDateTime::parse("2026-12-03T23:26:39.7338421-05:00"),
+            Some(base)
+        );
+        // `parse_roundtrip_utc` is the heartbeat spelling: full precision and Z.
+        assert_eq!(
+            DotNetDateTime::parse_roundtrip_utc("2026-12-04T05:26:39.7338421+01:00"),
+            None
+        );
+    }
+
+    #[test]
+    fn malformed_heartbeat_and_journal_text_is_refused_not_guessed() {
+        for text in [
+            "",
+            "2026-12-04",
+            "2026-12-04T04:26:39",
+            "2026-12-4T04:26:39.0000000Z",
+            "2026/12/04T04:26:39.7338421Z",
+            "2026-12-04 04:26:39.7338421Z",
+            "2026-12-04T04:26:39.73384211Z",
+            "2026-12-04T24:26:39.7338421Z",
+            "2026-12-04T04:60:39.7338421Z",
+            "2026-12-04T04:26:60.7338421Z",
+            "2026-02-30T04:26:39.7338421Z",
+            "2026-13-01T04:26:39.7338421Z",
+            "2026-12-04T04:26:39.7338421",
+            "2026-12-04T04:26:39.7338421ZZ",
+            "2026-12-04T04:26:39.7338421+0100",
+        ] {
+            assert_eq!(DotNetDateTime::parse(text), None, "accepted {text:?}");
+        }
+        // 2024 is a leap year, 2026 and 1900 are not.
+        assert!(DotNetDateTime::parse("2024-02-29T00:00:00.0000000Z").is_some());
+        assert!(DotNetDateTime::parse("1900-02-29T00:00:00.0000000Z").is_none());
+    }
+
+    #[test]
+    fn heartbeat_payloads_carry_only_the_documented_process_id_and_utc_form() {
+        let payload = format!("4242|{KNOWN_TEXT}");
+        assert_eq!(
+            parse_heartbeat(payload.as_bytes()),
+            Some((
+                4242,
+                DotNetDateTime::from_ticks(KNOWN_TICKS).expect("in range")
+            ))
+        );
+        for bad in [
+            "",
+            "4242",
+            "|{KNOWN_TEXT}",
+            "0|{KNOWN_TEXT}",
+            "-1|{KNOWN_TEXT}",
+            "4242|2026-12-04T04:26:39Z",
+            "4242|{KNOWN_TEXT}|extra",
+            "42 42|{KNOWN_TEXT}",
+            "4242|{KNOWN_TEXT}\n",
+            "4242\x00|{KNOWN_TEXT}",
+        ] {
+            let bytes = bad.replace("{KNOWN_TEXT}", KNOWN_TEXT);
+            assert_eq!(parse_heartbeat(bytes.as_bytes()), None, "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn saturating_arithmetic_stays_inside_the_dotnet_range() {
+        assert_eq!(
+            DotNetDateTime::MIN_VALUE.saturating_add_seconds(-10),
+            DotNetDateTime::MIN_VALUE
+        );
+        assert_eq!(
+            DotNetDateTime::from_ticks(MAX_TICKS)
+                .expect("max")
+                .saturating_add_seconds(10),
+            DotNetDateTime::from_ticks(MAX_TICKS).expect("max")
+        );
+        assert_eq!(
+            base_plus_seconds(KNOWN_TICKS, 3_600),
+            DotNetDateTime::from_ticks(KNOWN_TICKS + 3_600 * TICKS_PER_SECOND).expect("in range")
+        );
+    }
+
+    fn base_plus_seconds(ticks: i64, seconds: i64) -> DotNetDateTime {
+        DotNetDateTime::from_ticks(ticks)
+            .expect("in range")
+            .saturating_add_seconds(seconds)
+    }
 }

@@ -205,8 +205,18 @@ public sealed partial class App : Application
                 guarded = await PowerPlanGuardService.TryGetConfiguredGuidAsync(cts.Token);
                 if (!string.Equals(snapshot.ActiveGuid, guarded, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Power Plan guard recreate smoke failed.");
-                if (!File.Exists(PowerPlanGuardService.GuardScriptPath))
-                    throw new InvalidOperationException("Power Plan guard script po recreate chybí.");
+                // Every reason is reported, not just the first: a null path means
+                // no installed host to trust, and a stale version means the task
+                // would launch a binary that cannot run the guard mode. The version
+                // text comes from the same reader the gate uses, never a second one.
+                string? verifiedHost = PowerPlanGuardService.GuardHostPath();
+                bool hostPresent = verifiedHost is not null && File.Exists(verifiedHost);
+                string hostVersionText = string.Empty;
+                bool hostCurrent = hostPresent
+                    && PowerPlanGuardService.IsGuardHostVersionCurrent(verifiedHost!, out hostVersionText);
+                if (!hostPresent || !hostCurrent)
+                    throw new InvalidOperationException(
+                        $"Power Plan guard host po recreate není ověřen path={verifiedHost ?? "<none>"} version={hostVersionText}.");
 
                 long guardRunCursor = await PowerPlanGuardService.RunNowAsync(
                     snapshot.ActiveGuid, cts.Token);

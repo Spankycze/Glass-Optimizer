@@ -646,6 +646,23 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 ### 17.241.0 — dávka 196 vydána jako 17.240.0 a nainstalována
+- Dávka 197 (připravena na bráně, 4. 12. 2026 05:20 UTC+1): hlídání power
+  plánu přešlo do RuntimeHostu (`--power-plan-guard`, 607 řádků
+  `power_plan_guard.rs`), takže v `ProgramData` žádný `.cmd` zbavitelný
+  zůstává jen jako pozůstatek k úklidu. Při migraci vyšly najevo čtyři
+  dřívější závady: (1) `time.rs` dělil hodiny a minuty ticky 100× větší
+  konstantou, takže zápis i čtení ISO času lhalo a `is_heartbeat_fresh`
+  mimo první minutu hodiny zahazovalo živý heartbeat agenta;
+  (2) `get_active_power_scheme`, `set_active_power_scheme` a
+  `read_ac_power_value` v hosti braly HRESULT jako verdikt `0/1`, čímž byla
+  celá host orchestrace `apply_mode`/`ensure_base_settings` od dovozu
+  `a9a84d5` mrtvá; (3) `read_windows_update_errors` vydávalo zkrácený výčet
+  kanálu za odpověď; (4) `PerformanceProfilesService` po zmizelém úkolu
+  plán vůbec nezajistilo. Koexistence obou engines ověřena: stejný
+  deník i `<deník>.lock` zámek, stejné `Local\…SingleInstance` mutexy,
+  heartbeat handoff a session politika mimo Session 0. Živě:
+  `EXIT=0`, `OK guid=0edf4e96… repaired=0 attempt=1`, 126 ms,
+  `AC_VALUES_UNCHANGED`, 7× `time` + 2× host guard + 17× `power_guard`.
 - Dávka 196 (lov chyb, tři ověřené závady ve třech souborech):
   (1) `UpstreamSourceUpdateService.DownloadSnapshotAsync` po
   úspěšné výměně nezahodil `previous`; uvolnil ho až začátek příští

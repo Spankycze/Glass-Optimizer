@@ -6,12 +6,13 @@ using System.Security.Principal;
 namespace SpankyhoOptimizer.Services;
 
 // ProgramData is machine-wide and is consumed by elevated/SYSTEM components:
-// the power-plan guard script executed by a SYSTEM task, AI ownership journals
-// and the local update bridge. The default ProgramData ACL grants BUILTIN\Users
-// write access, which would let any local user replace the guard script or an
-// update payload. Keep users read-only; SYSTEM and Administrators retain full
-// control. Changing the root DACL updates normally inherited children; only an
-// explicitly ACL'd guard script is reset separately.
+// the RuntimeHost power-plan guard appends its status log here, AI ownership
+// journals live beside it and the local update bridge writes through it. The
+// default ProgramData ACL grants BUILTIN\Users write access, which would let any
+// local user forge a guard verdict or an update payload. Keep users read-only;
+// SYSTEM and Administrators retain full control. Changing the root DACL updates
+// normally inherited children; only an explicitly ACL'd guard status log is
+// reset separately.
 internal static class DataRootSecurityService
 {
     internal static bool EnsureHardenedAcl()
@@ -20,7 +21,7 @@ internal static class DataRootSecurityService
         {
             Directory.CreateDirectory(LogService.Root);
             if (!UsersCanWrite(LogService.Root) &&
-                (!File.Exists(GuardScriptPath) || SystemCanRead(GuardScriptPath)))
+                (!File.Exists(GuardStatusLogPath) || SystemCanRead(GuardStatusLogPath)))
                 return true;
 
             var security = new DirectorySecurity();
@@ -36,14 +37,15 @@ internal static class DataRootSecurityService
                 return false;
             }
 
-            // A script created by an older build can carry an explicit ACL that
-            // does not inherit the hardened root. Reset only this one file.
-            if (File.Exists(GuardScriptPath) && !SystemCanRead(GuardScriptPath))
+            // A log created by an older build can carry an explicit ACL that does
+            // not inherit the hardened root, and then SYSTEM cannot append its
+            // verdict. Reset only this one file.
+            if (File.Exists(GuardStatusLogPath) && !SystemCanRead(GuardStatusLogPath))
             {
                 var fileSecurity = new FileSecurity();
                 fileSecurity.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
-                new FileInfo(GuardScriptPath).SetAccessControl(fileSecurity);
-                if (!SystemCanRead(GuardScriptPath))
+                new FileInfo(GuardStatusLogPath).SetAccessControl(fileSecurity);
+                if (!SystemCanRead(GuardStatusLogPath))
                 {
                     LogService.Error("security", "DATA_ROOT_GUARD_ACL_UNREADABLE");
                     return false;
@@ -71,7 +73,7 @@ internal static class DataRootSecurityService
             AccessControlType.Allow));
     }
 
-    private static string GuardScriptPath => Path.Combine(LogService.Root, "power-plan-guard.cmd");
+    private static string GuardStatusLogPath => Path.Combine(LogService.Root, "power-plan-guard-status.log");
 
     private static bool UsersCanWrite(string path)
     {

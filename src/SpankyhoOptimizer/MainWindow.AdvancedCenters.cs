@@ -144,7 +144,7 @@ public sealed partial class MainWindow
                 body.Children.Clear();
                 body.Children.Add(InsightRow("RESTART", s.RebootPending ? "Čeká restart" : "Není vyžadován"));
                 body.Children.Add(InsightRow("SLUŽBY", s.Services));
-                body.Children.Add(InsightRow("CHYBY", s.RecentErrorCount == 0 ? "Bez nedávných chyb" : s.RecentErrorCount + " nedávných chyb"));
+                body.Children.Add(InsightRow("CHYBY", FormatRecentUpdateErrors(s.RecentErrorCount)));
                 body.Children.Add(InsightRow("ODCHYLKY NASTAVENÍ", drift == null
                     ? "Zatím nekontrolováno"
                     : TweakDriftWatchdogService.FormatDriftSummary(drift)));
@@ -192,6 +192,17 @@ public sealed partial class MainWindow
                 _updateStatusLoadPending = false;
         }
     }
+    // The Windows Update error channel is a bounded look-back, so two answers
+    // must not be read as a plain count: no answer at all (an unreadable or
+    // sanitized channel) and a saturated probe that stopped at the limit.
+    private static string FormatRecentUpdateErrors(int recentErrorCount) => recentErrorCount switch
+    {
+        < 0 => "Stav chyb se nepodařilo ověřit",
+        0 => "Bez nedávných chyb",
+        NativeSystemProbeService.UpdateErrorProbeLimit => "80+ nedávných chyb",
+        _ => recentErrorCount + " nedávných chyb",
+    };
+
     private Task BuildStorageAdvancedAsync(CancellationToken token)
     {
         var body = new StackPanel { Spacing = 7 };

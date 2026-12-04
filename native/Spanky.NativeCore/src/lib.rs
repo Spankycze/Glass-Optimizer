@@ -3445,15 +3445,21 @@ unsafe fn read_utf16_or_empty(value: *const u16) -> Option<Vec<u16>> {
 /// Decides which registered Task Scheduler action belongs to this optimizer's
 /// power plan guard, and hands back the GUID the guard uses as its own identity.
 ///
-/// The names of the two guard tasks are shared with anything else on the
-/// machine that registers a `cmd.exe` task, so this answer is what allows or
-/// blocks replacing and deleting them; a second engine deciding it would be a
-/// second chance to remove a stranger's task.
+/// The names of the two guard tasks are shared with anything else on the machine
+/// that registers a RuntimeHost task, so this answer is what allows or blocks
+/// replacing and deleting them; a second engine deciding it would be a second
+/// chance to remove a stranger's task.
+///
+/// `command` and `arguments` are the `<Exec>` values read from the registered
+/// XML, `trusted_host` is the RuntimeHost path the caller intends to register and
+/// `flag` the mode switch that identifies a guard run - the guard has lived both
+/// as a `cmd.exe` task running a script and as this binary, and the parameter
+/// order has stayed the same across that change.
 ///
 /// `1` writes the canonical lowercase `D`-format GUID, thirty-six units plus a
 /// terminator, and means the action is ours; `0` means it is not ours; `-1`
-/// means no verdict - a script path outside ASCII or an unreadable text - and
-/// the caller keeps its own rule.
+/// means no verdict - a host path or flag outside ASCII, or an unreadable text -
+/// and the caller keeps its own rule.
 ///
 /// # Safety
 /// The four inputs must be null or point to readable, NUL-terminated UTF-16 of
@@ -3461,24 +3467,24 @@ unsafe fn read_utf16_or_empty(value: *const u16) -> Option<Vec<u16>> {
 #[no_mangle]
 pub unsafe extern "C" fn spanky_guard_exec_owned_guid_utf16(
     command: *const u16,
-    trusted_cmd: *const u16,
+    trusted_host: *const u16,
     arguments: *const u16,
-    script: *const u16,
+    flag: *const u16,
     out_guid: *mut u16,
     capacity: u32,
 ) -> i32 {
     if out_guid.is_null() || capacity < 37 {
         return -1;
     }
-    let (Some(command), Some(trusted), Some(arguments), Some(script)) = (
+    let (Some(command), Some(host), Some(arguments), Some(flag)) = (
         read_bounded_utf16_units(command, 32_767),
-        read_bounded_utf16_units(trusted_cmd, 32_767),
+        read_bounded_utf16_units(trusted_host, 32_767),
         read_bounded_utf16_units(arguments, 32_767),
-        read_bounded_utf16_units(script, 32_767),
+        read_bounded_utf16_units(flag, 32_767),
     ) else {
         return -1;
     };
-    match power_guard::owned_exec_guid(&command, &trusted, &arguments, &script) {
+    match power_guard::owned_exec_guid(&command, &host, &arguments, &flag) {
         None => -1,
         Some(None) => 0,
         Some(Some(guid)) => {

@@ -12,7 +12,9 @@ use spanky_runtime_host::args::{Mode, Options};
 use spanky_runtime_host::cancel::CancellationToken;
 use spanky_runtime_host::logging;
 use spanky_runtime_host::native::NativeCore;
-use spanky_runtime_host::{fan_agent, hardware_bridge, policy, process, watchdog_runtime};
+use spanky_runtime_host::{
+    fan_agent, hardware_bridge, policy, power_plan_guard, process, watchdog_runtime,
+};
 
 static CONSOLE_TOKEN: OnceLock<CancellationToken> = OnceLock::new();
 
@@ -52,6 +54,14 @@ fn run() -> i32 {
             return 1;
         }
     };
+    // The power plan guard runs at boot and at logon, including in Session 0
+    // where the agent policy deliberately keeps the fan/AI loops off: the plan
+    // has to be repaired before any user session can notice it. Dispatching it
+    // here, before `should_run_native`, is what lets it exit with its own code
+    // instead of silently returning 0.
+    if matches!(options.mode, Mode::PowerPlanGuard) {
+        return power_plan_guard::run(&args, &native, &CancellationToken::new());
+    }
     let session_id = match process::current_session_id() {
         Ok(session_id) => session_id as i32,
         Err(error) => {
@@ -110,6 +120,7 @@ fn run() -> i32 {
         | Mode::CsharpProbe
         | Mode::RustPolicyBenchmark
         | Mode::CsharpPolicyBenchmark => unreachable!("probe modes returned above"),
+        Mode::PowerPlanGuard => unreachable!("power plan guard returned above"),
     };
     match result {
         Ok(code) => code,

@@ -93,45 +93,44 @@ public static partial class PowerPlanGuardService
                    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
     }
 
-    // Synthetic release smoke for staging-path and reparse-point policy.
-    // Does not touch ProgramData, files, Windows tasks or privileges.
-    internal static bool RunGuardScriptStage199Smoke()
+    // Pure release smoke for the installed-host admission. It writes nothing and
+    // touches no task or privilege: a system binary stands in for a stale host
+    // because its FileVersion can never be the version this build emits.
+    internal static bool RunGuardHost198Smoke()
     {
-        EnsureSafeGuardScriptAttributes(FileAttributes.Directory, null);
-        EnsureSafeGuardScriptAttributes(FileAttributes.Directory, FileAttributes.Normal);
-        bool rejected = false;
-        try
-        {
-            EnsureSafeGuardScriptAttributes(
-                FileAttributes.Directory | FileAttributes.ReparsePoint,
-                FileAttributes.Normal);
-        }
-        catch (InvalidOperationException) { rejected = true; }
-        bool fileRejected = false;
-        try
-        {
-            EnsureSafeGuardScriptAttributes(
-                FileAttributes.Directory, FileAttributes.ReparsePoint);
-        }
-        catch (InvalidOperationException) { fileRejected = true; }
-        const string testDirectory = @"C:\GuardSynthetic";
-        string stage = BuildGuardScriptStagePath(testDirectory, "a1b2");
-        return rejected && fileRejected &&
-               string.Equals(
-                   Path.GetDirectoryName(stage), testDirectory,
-                   StringComparison.OrdinalIgnoreCase) &&
-               stage.EndsWith("power-plan-guard-a1b2.tmp", StringComparison.Ordinal) &&
-               !stage.EndsWith("power-plan-guard.cmd.new", StringComparison.Ordinal);
-    }
-
-    // Pure release smoke for guard CMD integrity: no disk or task access.
-    internal static bool RunGuardScript198Smoke()
-    {
-        byte[] valid = Encoding.UTF8.GetBytes(BuildGuardScript().Replace("\r\n", "\n"));
-        byte[] altered = Encoding.UTF8.GetBytes(BuildGuardScript() + "\nrem different");
-        return IsExpectedGuardScriptContent(valid) &&
-               !IsExpectedGuardScriptContent(altered) &&
-               !IsExpectedGuardScriptContent(Array.Empty<byte>());
+        string? host = GuardHostPath();
+        if (host is null) return false;
+        if (!host.EndsWith("SpankyhoOptimizer.RuntimeHost.exe", StringComparison.OrdinalIgnoreCase) ||
+            !host.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                StringComparison.OrdinalIgnoreCase))
+            return false;
+        // A per-user staged or temporary copy must never be a SYSTEM task target:
+        // its owner could replace the binary the guard runs with.
+        string staged = RuntimeHostStagePath.GetDirectory(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            RuntimeHostStagePath.CurrentVersion);
+        if (HardwareTelemetryBridgeService.IsTrustedSourcePath(staged) ||
+            HardwareTelemetryBridgeService.IsTrustedSourcePath(
+                Path.Combine(Path.GetTempPath(), "SpankyhoOptimizer.RuntimeHost.exe")) ||
+            HardwareTelemetryBridgeService.IsTrustedSourcePath(
+                Path.Combine(Environment.GetFolderPath(
+                    Environment.SpecialFolder.ProgramFiles), "OtherVendor",
+                    "SpankyhoOptimizer.RuntimeHost.exe")))
+            return false;
+        if (IsGuardHostVersionCurrent(
+                Path.Combine(Environment.SystemDirectory, "cmd.exe"), out _))
+            return false;
+        if (IsGuardHostVersionCurrent(
+                Path.Combine(Path.GetTempPath(), "spanky-absent-host-smoke.exe"), out _))
+            return false;
+        // The path rule must fail closed for a directory and for a missing file
+        // instead of treating either as an executable host.
+        bool directoryRejected = false, missingRejected = false;
+        try { EnsureGuardHostPathSafe(Environment.GetFolderPath(Environment.SpecialFolder.Windows)); }
+        catch (InvalidOperationException) { directoryRejected = true; }
+        try { EnsureGuardHostPathSafe(Path.Combine(Path.GetTempPath(), "spanky-absent-host-smoke.exe")); }
+        catch (InvalidOperationException) { missingRejected = true; }
+        return directoryRejected && missingRejected;
     }
 
     // Compiled, in-memory release smoke: a historical OK is not evidence
@@ -313,7 +312,8 @@ public static partial class PowerPlanGuardService
     internal static bool RunGuardDefinition200Smoke()
     {
         const string guid = "11111111-2222-3333-4444-555555555555";
-        string command = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        string? command = GuardHostPath();
+        if (command is null) return false;
         XElement task = new("Task",
             new XElement("Triggers",
                 new XElement("LogonTrigger", new XElement("Delay", "PT30S"))),
@@ -325,8 +325,8 @@ public static partial class PowerPlanGuardService
             new XElement("Actions",
                 new XElement("Exec",
                     new XElement("Command", command),
-                    new XElement("Arguments", "/D /S /C \"" +
-                        GuardScriptPath + "\" " + guid))));
+                    new XElement("Arguments", GuardHostFlag + " " + guid +
+                        " 20 100 10 8 15"))));
         string valid = task.ToString(SaveOptions.DisableFormatting);
         if (!GuardTaskDefinitionMatches(valid, guid, boot: false)) return false;
         task.Element("Triggers")!.Element("LogonTrigger")!
@@ -347,6 +347,8 @@ public static partial class PowerPlanGuardService
     internal static bool RunGuardScope201Smoke()
     {
         const string guid = "11111111-2222-3333-4444-555555555555";
+        string? host = GuardHostPath();
+        if (host is null) return false;
         XElement task = new("Task",
             new XElement("Triggers",
                 new XElement("LogonTrigger",
@@ -357,10 +359,9 @@ public static partial class PowerPlanGuardService
                     new XElement("LogonType", "ServiceAccount"),
                     new XElement("RunLevel", "HighestAvailable"))),
             new XElement("Actions", new XElement("Exec",
-                new XElement("Command",
-                    Path.Combine(Environment.SystemDirectory, "cmd.exe")),
+                new XElement("Command", host),
                 new XElement("Arguments",
-                    "/D /S /C \"" + GuardScriptPath + "\" " + guid))));
+                    GuardHostFlag + " " + guid + " 20 100 10 8 15"))));
         if (!GuardTaskDefinitionMatches(
             task.ToString(SaveOptions.DisableFormatting), guid, boot: false))
             return false;
@@ -379,9 +380,18 @@ public static partial class PowerPlanGuardService
     internal static void RunArgumentSmoke()
     {
         const string guid = "11111111-2222-3333-4444-555555555555";
-        string args = BuildCreateArguments(guid, boot: false);
-        string bootArgs = BuildCreateArguments(guid, boot: true);
-        string script = BuildGuardScript();
+        const string host = @"C:\Synthetic\Spankyho Optimizer\SpankyhoOptimizer.RuntimeHost.exe";
+        // Distinctive values, including a performance check no branch hardcodes:
+        // the CMD guard once silently reused a literal 15 ms for every profile.
+        var profile = new PerformanceProfilesService.AdaptivePowerProfile(
+            "Synthetic CPU", "Generic", "x64", Mobile: false, LogicalProcessors: 16,
+            Epp: 23, Boost: 4, CoreMin: 31, IncThreshold: 37, DecThreshold: 41,
+            IncPolicy: 2, DecPolicy: 1, PerfCheckMs: 43);
+
+        string args = BuildCreateArguments(guid, host, boot: false, profile);
+        string bootArgs = BuildCreateArguments(guid, host, boot: true, profile);
+        string expectedLogon = $"\"{host}\" {GuardHostFlag} {guid} 23 31 37 41 43";
+        string expectedQuoted = "\"" + expectedLogon.Replace("\"", "\\\"") + "\"";
 
         var missing = new System.Collections.Generic.List<string>();
         if (!args.Contains(TaskName, StringComparison.Ordinal)) missing.Add("task-name");
@@ -392,48 +402,61 @@ public static partial class PowerPlanGuardService
         if (!bootArgs.Contains("/DELAY 0000:15", StringComparison.OrdinalIgnoreCase)) missing.Add("boot-delay");
         if (!args.Contains("/RU SYSTEM", StringComparison.OrdinalIgnoreCase)) missing.Add("run-as-system");
         if (!args.Contains("/RL HIGHEST", StringComparison.OrdinalIgnoreCase)) missing.Add("highest");
-        if (!args.Contains("power-plan-guard.cmd", StringComparison.OrdinalIgnoreCase)) missing.Add("cmd-file");
-        if (!args.Contains(guid, StringComparison.OrdinalIgnoreCase)) missing.Add("guid");
-        if (!args.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase)) missing.Add("cmd-exe");
-        if (!script.Contains("call :ensure SUB_DISK DISKIDLE 0 00000000 disk", StringComparison.Ordinal)) missing.Add("disk");
-        if (!script.Contains("call :ensure SUB_VIDEO VIDEOIDLE 0 00000000 display", StringComparison.Ordinal)) missing.Add("display");
-        if (!script.Contains("call :ensure SUB_SLEEP STANDBYIDLE 0 00000000 sleep", StringComparison.Ordinal)) missing.Add("sleep");
-        if (!script.Contains("call :ensure SUB_SLEEP HIBERNATEIDLE 0 00000000 hibernate", StringComparison.Ordinal)) missing.Add("hibernate");
-        if (!script.Contains("/setactive %GUID%", StringComparison.OrdinalIgnoreCase)) missing.Add("setactive");
-        if (!script.Contains("/getactivescheme", StringComparison.OrdinalIgnoreCase)) missing.Add("active-readback");
-        if (!script.Contains("for /L %%I in (1,1,3)", StringComparison.OrdinalIgnoreCase)) missing.Add("retry");
-        if (!script.Contains("power-plan-guard-status.log", StringComparison.OrdinalIgnoreCase)) missing.Add("status-log");
-        foreach (string argument in new[] { "EPP", "EPPHEX", "COREMIN", "COREMINHEX", "INCTH", "INCTHHEX", "DECTH", "DECTHHEX", "PERFCHECK", "PERFCHECKHEX" })
-        {
-            if (!script.Contains($"if not defined {argument} exit /b 1", StringComparison.Ordinal))
-                missing.Add("required-" + argument);
-        }
-        int writeIndex = script.IndexOf("/setacvalueindex %GUID%", StringComparison.Ordinal);
-        int repairIndex = writeIndex < 0 ? -1 : script.IndexOf("set /a REPAIRED+=1", writeIndex + 1, StringComparison.Ordinal);
-        int mismatchIndex = repairIndex < 0 ? -1 : script.IndexOf("reason=readback-mismatch", repairIndex + 1, StringComparison.Ordinal);
-        if (writeIndex < 0 || repairIndex <= writeIndex || mismatchIndex <= repairIndex)
-            missing.Add("setting-readback-before-repair");
-        // CMD exposes positional parameters 10 and 11 only after shifting.
-        // Without these captures, the boot/logon task silently hardcodes the
-        // performance check interval (15 ms) even for mobile profiles (20 ms).
-        if (!script.Contains("set \"PERFCHECK=%~9\"", StringComparison.Ordinal) ||
-            !script.Contains("set \"PERFCHECKHEX=%~9\"", StringComparison.Ordinal) ||
-            script.Split("shift /8", StringSplitOptions.None).Length != 3)
-            missing.Add("perf-check-arguments-10-11");
-        if (!script.Contains("%PERFCHECK% %PERFCHECKHEX% perf-check", StringComparison.Ordinal) ||
-            script.Contains("15 0000000f perf-check", StringComparison.Ordinal))
-            missing.Add("perf-check-not-hardcoded");
-        if (!args.Contains(
-            $"{PerformanceProfilesService.GetAdaptivePowerProfile().PerfCheckMs} {PerformanceProfilesService.GetAdaptivePowerProfile().PerfCheckMs:x8}",
-            StringComparison.OrdinalIgnoreCase))
-            missing.Add("scheduler-perf-check-forwarding");
+        if (!args.Contains(expectedQuoted, StringComparison.Ordinal)) missing.Add("host-command");
+        if (args.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase) ||
+            args.Contains("/D /S /C", StringComparison.OrdinalIgnoreCase) ||
+            args.Contains("power-plan-guard.cmd", StringComparison.OrdinalIgnoreCase))
+            missing.Add("shell-layer-returned");
+        // The host parses exactly six decimal values; the flag must appear once
+        // and as the whole first token, or the host rejects the request instead
+        // of falling through to another mode.
+        if (args.CountToken(GuardHostFlag) != 1) missing.Add("payload-shape");
+        // Read the registered string back through the ownership rule the way the
+        // probe shows schtasks stores it: command and arguments split on the
+        // quoted token. This pair is what drifted for the CMD guard.
+        string registeredXml = new XElement("Task",
+            new XElement("Actions", new XElement("Exec",
+                new XElement("Command", host),
+                new XElement("Arguments", expectedLogon[(host.Length + 3)..]))))
+            .ToString(SaveOptions.DisableFormatting);
+        string shellXml = new XElement("Task",
+            new XElement("Actions", new XElement("Exec",
+                new XElement("Command", host),
+                new XElement("Arguments",
+                    "/D /S /C \"" + GuardHostFlag + " " + guid + " 23 31 37 41 43\""))))
+            .ToString(SaveOptions.DisableFormatting);
+        if (!TaskXmlMatches(registeredXml, guid) ||
+            TaskXmlMatches(registeredXml, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") ||
+            TaskXmlMatches(shellXml, guid))
+            missing.Add("registered-command-not-owned");
+        if (!IsGuardHostFlagFirst(expectedLogon)) missing.Add("flag-not-first");
 
         if (missing.Count != 0)
             throw new InvalidOperationException(
-                "Power Plan guard argument/script smoke failed: " + string.Join(",", missing) +
-                " | args=" + args.Replace(Environment.NewLine, " ") +
-                " | script=" + script.Replace(Environment.NewLine, " | "));
+                "Power Plan guard argument smoke failed: " + string.Join(",", missing) +
+                " | args=" + args.Replace(Environment.NewLine, " "));
 
-        LogService.Info("POWER_PLAN_GUARD_ARGUMENT_SMOKE_OK criticalNever=4 backend=cmd");
+        LogService.Info("POWER_PLAN_GUARD_ARGUMENT_SMOKE_OK criticalNever=4 backend=runtime-host");
+    }
+
+    // The guard mode must be the whole first token of the argument string, which
+    // is what makes an old host that ignores it fail closed instead of starting
+    // the fan agent as LocalSystem.
+    private static bool IsGuardHostFlagFirst(string taskCommand)
+    {
+        int flagAt = taskCommand.IndexOf(GuardHostFlag, StringComparison.Ordinal);
+        if (flagAt < 0 || !taskCommand[..flagAt].All(char.IsWhiteSpace)) return false;
+        int after = flagAt + GuardHostFlag.Length;
+        return after == taskCommand.Length || taskCommand[after] is ' ' or '\t';
+    }
+
+    private static int CountToken(this string text, string token)
+    {
+        int count = 0;
+        for (int at = text.IndexOf(token, StringComparison.Ordinal);
+             at >= 0;
+             at = text.IndexOf(token, at + token.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 }

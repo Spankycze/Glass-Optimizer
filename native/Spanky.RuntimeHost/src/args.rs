@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
+    PowerPlanGuard,
     NativeProbe,
     CsharpProbe,
     RustPolicyBenchmark,
@@ -20,7 +21,12 @@ pub struct Options {
 
 impl Options {
     pub fn parse(args: &[String]) -> Self {
-        let mode = if has_arg(args, "--startup-probe") {
+        // Checked before the other modes: the guard carries a GUID and five
+        // numbers, and a mode that starts the fan agent instead of repairing a
+        // power plan would run as LocalSystem.
+        let mode = if has_arg(args, crate::power_plan_guard::FLAG) {
+            Mode::PowerPlanGuard
+        } else if has_arg(args, "--startup-probe") {
             Mode::NativeProbe
         } else if has_arg(args, "--startup-probe-csharp") {
             Mode::CsharpProbe

@@ -258,7 +258,10 @@ pub unsafe fn read_windows_update_errors() -> Option<(u32, String)> {
     }
     let _ = unsafe { EvtClose(metadata) };
     let _ = unsafe { EvtClose(result_set) };
-    if count == 0 && !complete {
+    // A truncated enumeration is not a count. Reporting the events read before
+    // the failure would answer "how many errors" with a smaller number, exactly
+    // like the managed reader that reports an unknown state when it throws.
+    if !complete {
         None
     } else {
         Some((count, last_error))

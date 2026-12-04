@@ -122,21 +122,6 @@ fn ascii_space_run_required(text: &[u16], at: usize) -> Option<usize> {
     (ended > at).then_some(ended)
 }
 
-/// A three-unit ASCII switch spelled `/X`, matched ignore-case the way
-/// `RegexOptions.IgnoreCase | CultureInvariant` matches it: the letters fold
-/// inside ASCII and nothing at or above U+0080 folds onto one of them.
-fn ascii_switch(text: &[u16], at: usize, letter: u8) -> Option<usize> {
-    let next = at.checked_add(2)?;
-    if text.get(at) != Some(&(b'/' as u16)) {
-        return None;
-    }
-    let here = *text.get(at + 1)?;
-    if (here | 0x20) != letter as u16 || here >= 0x0080 {
-        return None;
-    }
-    Some(next)
-}
-
 /// The caller has already established that `needle` is ASCII.
 fn ascii_units_equal_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
     at <= text.len()
@@ -145,6 +130,14 @@ fn ascii_units_equal_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
             .iter()
             .zip(needle)
             .all(|(&here, &want)| ascii_fold(here) == ascii_fold(want))
+}
+
+/// Unit-for-unit equality, no case folding: the caller has already established
+/// that `needle` is ASCII, so this is the exact spelling test.
+fn ascii_units_exact_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
+    at <= text.len()
+        && needle.len() <= text.len() - at
+        && text[at..at + needle.len()] == *needle
 }
 
 fn equals_ascii_units(text: &[u16], needle: &[u16]) -> Option<bool> {
@@ -157,33 +150,26 @@ fn equals_ascii_units(text: &[u16], needle: &[u16]) -> Option<bool> {
     Some(text.len() == needle.len() && ascii_units_equal_at(text, 0, needle))
 }
 
-/// `\A[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+` - returns where the guard payload begins,
-/// which is where the managed rule sliced the arguments.
-fn guard_switch_run(text: &[u16]) -> Option<usize> {
-    let mut at = ascii_space_run(text, 0);
-    at = ascii_switch(text, at, b'd')?;
-    at = ascii_space_run_required(text, at)?;
-    at = ascii_switch(text, at, b's')?;
-    at = ascii_space_run_required(text, at)?;
-    at = ascii_switch(text, at, b'c')?;
-    ascii_space_run_required(text, at)
-}
-
-/// `execution.StartsWith("\"" + script + "\"", OrdinalIgnoreCase)` for the
-/// needle the caller holds. A script path outside ASCII is a decline rather
-/// than a guess: the only way the guard's own path leaves ASCII is a relocated
-/// `ProgramData`, and refusing keeps the managed rule in charge of it.
-fn quoted_script_run(text: &[u16], script: &[u16]) -> Option<usize> {
-    if !all_ascii(script) {
+/// `[ \t]*--power-plan-guard[ \t]+` - where the guard's own parameters begin,
+/// which is where the managed rule slices the arguments.
+///
+/// The letters must match exactly, unlike the old `/D /S /C` run, which folded
+/// case because `cmd.exe` accepts `/d`. The proof answers "may this action be
+/// replaced because it is ours", and only the spelling the application emits is
+/// ours: the managed rule is a case-sensitive `RegexOptions.CultureInvariant`
+/// pattern, so folding here would let the core claim a task the managed reader
+/// denies. The host binary itself still accepts a case variant (an argument is
+/// not an identity), which is why a variant loses replacement rights rather than
+/// protection semantics.
+fn guard_flag_run(text: &[u16], flag: &[u16]) -> Option<usize> {
+    if flag.is_empty() || !all_ascii(flag) {
         return None;
     }
-    let quoted_len = script.len() + 2;
-    if text.len() < quoted_len {
-        return Some(0);
+    let at = ascii_space_run(text, 0);
+    if !ascii_units_exact_at(text, at, flag) {
+        return None;
     }
-    let matches =
-        text[0] == QUOTE && text[quoted_len - 1] == QUOTE && ascii_units_equal_at(text, 1, script);
-    Some(if matches { quoted_len } else { 0 })
+    ascii_space_run_required(text, at + flag.len())
 }
 
 fn trim_units(text: &[u16], both_ends: bool) -> &[u16] {
@@ -200,14 +186,6 @@ fn trim_units(text: &[u16], both_ends: bool) -> &[u16] {
     &text[start..end]
 }
 
-fn trim_end_units(text: &[u16]) -> &[u16] {
-    let mut end = text.len();
-    while end > 0 && is_whitespace(text[end - 1]) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
 /// The shell metacharacters the managed rule rejects anywhere in the payload.
 fn has_shell_meta(text: &[u16]) -> bool {
     text.iter().any(|&unit| {
@@ -221,45 +199,33 @@ fn has_shell_meta(text: &[u16]) -> bool {
 /// `Some(Some(guid))` when the action is ours, `Some(None)` when it is not, and
 /// `None` when this file cannot read one of the texts it was handed.
 ///
-/// `command` and `script` arrive exactly as the managed caller prepared them:
+/// `command` and `arguments` arrive exactly as the managed caller prepared them:
 /// the `<Command>` value already trimmed of surrounding whitespace and of the
-/// quotes around it, the script path without the quotes the rule adds itself.
+/// quotes around it. `trusted_host` is the RuntimeHost path the caller intends to
+/// register, and `flag` the mode switch that makes a run the power plan guard
+/// rather than the fan agent.
 pub(crate) fn owned_exec_guid(
     command: &[u16],
-    trusted_cmd: &[u16],
+    trusted_host: &[u16],
     arguments: &[u16],
-    script: &[u16],
+    flag: &[u16],
 ) -> Option<Option<Vec<u16>>> {
-    if !equals_ascii_units(command, trusted_cmd)? {
+    if flag.is_empty() || !all_ascii(flag) {
+        // A mode flag outside ASCII is not this rule's to interpret; the managed
+        // caller keeps that case.
+        return None;
+    }
+    if !equals_ascii_units(command, trusted_host)? {
         return Some(None);
     }
-    let Some(payload_at) = guard_switch_run(arguments) else {
+    let Some(payload_at) = guard_flag_run(arguments, flag) else {
         return Some(None);
     };
-    let mut execution = &arguments[payload_at..];
-    let outer_quote = execution.starts_with(&[QUOTE; 2]);
-    if outer_quote {
-        execution = &execution[1..];
-    }
-    let quoted_len = quoted_script_run(execution, script)?;
-    if quoted_len == 0 {
-        return Some(None);
-    }
-    let remainder = &execution[quoted_len..];
-    if remainder.len() < 2 || !matches!(remainder[0], SPACE | TAB) {
-        return Some(None);
-    }
-    let mut remainder = trim_units(&remainder[1..], true);
-    if outer_quote {
-        if remainder.last() != Some(&QUOTE) {
-            return Some(None);
-        }
-        remainder = trim_end_units(&remainder[..remainder.len() - 1]);
-    }
+    let remainder = trim_units(&arguments[payload_at..], true);
     if remainder.is_empty() || has_shell_meta(remainder) {
         return Some(None);
     }
-    let mut parts = [&[][..]; 11];
+    let mut parts = [&[][..]; 6];
     let mut part_count = 0usize;
     for part in remainder
         .split(|unit| *unit == SPACE || *unit == TAB)
@@ -271,18 +237,21 @@ pub(crate) fn owned_exec_guid(
         parts[part_count] = part;
         part_count += 1;
     }
-    if part_count == 0 {
+    if part_count != parts.len() {
+        // The guard's contract is one GUID and exactly five profile scalars: a
+        // shorter run cannot state them, a longer one is somebody else's command
+        // that only starts like ours.
         return Some(None);
     }
     let Some(guid) = guid_exact(parts[0]) else {
         return Some(None);
     };
-    // The extra parameters BuildCreateArguments writes are numeric or
-    // hexadecimal scalars; free-form shell text is not ours.
-    if parts[1..part_count].iter().any(|part| {
-        part.iter()
-            .any(|&unit| !(is_ascii_digit(unit) || is_ascii_hex(unit)))
-    }) {
+    // Every remaining parameter is a decimal profile value. Free-form text, and
+    // the hexadecimal duplicates the CMD guard needed, are not ours.
+    if parts[1..]
+        .iter()
+        .any(|part| part.is_empty() || !part.iter().all(|&unit| is_ascii_digit(unit)))
+    {
         return Some(None);
     }
     Some(Some(guid.to_vec()))
@@ -405,96 +374,122 @@ mod tests {
         text.encode_utf16().collect()
     }
 
-    const CMD: &str = "C:\\WINDOWS\\system32\\cmd.exe";
+    const HOST: &str = "C:\\Program Files\\Spankyho Optimizer\\SpankyhoOptimizer.RuntimeHost.exe";
     const SCRIPT: &str = "C:\\ProgramData\\SpankyhoOptimizer\\power-plan-guard.cmd";
+    const FLAG: &str = "--power-plan-guard";
     const GUID: &str = "12345678-1234-5678-1234-567812345678";
 
     fn owned(arguments: &str) -> Option<Option<String>> {
-        owned_exec_guid(&units(CMD), &units(CMD), &units(arguments), &units(SCRIPT))
+        owned_exec_guid(&units(HOST), &units(HOST), &units(arguments), &units(FLAG))
             .map(|answer| answer.map(|guid| String::from_utf16(&guid).unwrap()))
+    }
+
+    /// One full scheduled run: the mode flag plus the six values the guard reads.
+    fn guard_arguments(separator: &str) -> String {
+        format!("{FLAG}{separator}{GUID}{separator}16{separator}5{separator}10{separator}8{separator}20")
     }
 
     #[test]
     fn the_guard_payload_is_ours_and_reports_the_guid() {
-        let arguments = format!("/D /S /C \"\"{SCRIPT}\" {GUID} 16 00000010 5 00000005\"");
-        assert_eq!(owned(&arguments), Some(Some(GUID.to_lowercase())));
+        assert_eq!(owned(&guard_arguments(" ")), Some(Some(GUID.to_lowercase())));
     }
 
     #[test]
-    fn the_unquoted_form_answers_too() {
-        let arguments = format!("/D /S /C \"{SCRIPT}\" {GUID}");
-        assert_eq!(owned(&arguments), Some(Some(GUID.to_lowercase())));
-    }
-
-    #[test]
-    fn a_second_shell_command_is_not_ours() {
-        let arguments = format!("/D /S /C \"{SCRIPT}\" {GUID} & del x");
-        assert_eq!(owned(&arguments), Some(None));
-    }
-
-    #[test]
-    fn a_foreign_or_renamed_script_is_not_ours() {
-        assert_eq!(owned("/D /S /C \"other.cmd\" {GUID}"), Some(None));
+    fn tabs_and_leading_spacing_are_still_the_same_run() {
         assert_eq!(
-            owned(
-                "/D /S /C \"C:\\ProgramData\\SpankyhoOptimizer\\other.cmd\" 12345678-1234-5678-1234-567812345678"
-            ),
-            Some(None)
-        );
-    }
-
-    #[test]
-    fn the_switch_run_must_be_the_managed_spacing() {
-        assert_eq!(owned(&format!("/D /S/C \"{SCRIPT}\" {GUID}")), Some(None));
-        assert_eq!(
-            owned(&format!("  /d\t/S\t/C\t\"{SCRIPT}\" {GUID}")),
+            owned(&format!("  {}", guard_arguments("\t"))),
             Some(Some(GUID.to_lowercase()))
         );
     }
 
     #[test]
-    fn the_outer_quote_form_needs_the_quote_it_closes() {
-        // Doubled opening quote means the payload is quoted at the end too; a
-        // management task that lost the closing quote is not readable as ours.
-        let arguments = format!("/D /S /C \"\"{SCRIPT}\" {GUID} 16");
-        assert_eq!(owned(&arguments), Some(None));
-    }
-
-    #[test]
-    fn parameters_beyond_eleven_are_not_ours() {
-        let mut arguments = format!("/D /S /C \"{SCRIPT}\" {GUID}");
-        for index in 0..11 {
-            arguments.push_str(&format!(" {index:x}"));
-        }
-        assert_eq!(owned(&arguments), Some(None));
-    }
-
-    #[test]
-    fn free_form_text_instead_of_hex_scalars_is_not_ours() {
+    fn the_mode_flag_is_matched_exactly_and_never_as_a_prefix() {
+        // The managed proof is a case-sensitive pattern and only the spelling the
+        // application emits is ours, so a case variant must not win the right to
+        // replace the task. The host binary itself still recognises it.
+        assert_eq!(owned(&guard_arguments(" ").to_uppercase()), Some(None));
+        // A longer switch that only starts with the flag is a different mode.
         assert_eq!(
-            owned(&format!("/D /S /C \"{SCRIPT}\" {GUID} nope")),
+            owned(&format!("--power-plan-guard-x {GUID} 16 5 10 8 20")),
+            Some(None)
+        );
+        // And a flag without the separating space has no parameters at all.
+        assert_eq!(owned(&format!("{FLAG}{GUID} 16 5 10 8 20")), Some(None));
+    }
+
+    #[test]
+    fn a_foreign_command_or_the_retired_cmd_task_is_not_ours() {
+        assert_eq!(
+            owned_exec_guid(
+                &units(SCRIPT),
+                &units(HOST),
+                &units(&guard_arguments(" ")),
+                &units(FLAG)
+            ),
+            Some(None)
+        );
+        assert_eq!(owned("/D /S /C \"\"{SCRIPT}\""), Some(None));
+        assert_eq!(owned(&format!("\"{HOST}\" {GUID} 16 5 10 8 20")), Some(None));
+    }
+
+    #[test]
+    fn shell_meta_and_a_second_command_are_not_ours() {
+        assert_eq!(
+            owned(&format!("{} & del x", guard_arguments(" "))),
+            Some(None)
+        );
+        assert_eq!(
+            owned(&format!("{FLAG} {} 16 5 10 8 20", GUID.replace('-', "%"))),
             Some(None)
         );
     }
 
     #[test]
-    fn a_script_path_outside_ascii_declines_instead_of_answering() {
-        let answer = owned_exec_guid(
-            &units(CMD),
-            &units(CMD),
-            &units("/D /S /C \"x\""),
-            &units("C:\\ProgramData\u{a0}\\guard.cmd"),
+    fn the_parameter_run_is_exactly_six_values() {
+        assert_eq!(owned(FLAG), Some(None));
+        assert_eq!(
+            owned(&format!("{FLAG} {GUID} 16 5 10 8")),
+            Some(None),
+            "a missing profile value is not a guard run"
         );
-        assert_eq!(answer, None);
+        assert_eq!(
+            owned(&format!("{FLAG} {GUID} 16 5 10 8 20 25")),
+            Some(None),
+            "an extra parameter is somebody else's command"
+        );
     }
 
     #[test]
-    fn the_outer_quote_trailing_whitespace_is_the_managed_trim_set() {
-        // `Trim()` runs before the closing quote is dropped, so the no-break
-        // space only disappears because the table behind it is
-        // `char.IsWhiteSpace` and not `[ \t]`.
-        let arguments = format!("/D /S /C \"\"{SCRIPT}\" {GUID}\u{a0}\" ");
-        assert_eq!(owned(&arguments), Some(Some(GUID.to_lowercase())));
+    fn parameters_beyond_the_contract_must_be_decimal() {
+        // The CMD guard passed hexadecimal duplicates of every value; the native
+        // contract states each value once, so hex letters are no longer ours.
+        assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 20")), Some(Some(GUID.to_lowercase())));
+        assert_eq!(owned(&format!("{FLAG} {GUID} 1f 5 10 8 20")), Some(None));
+        assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 -20")), Some(None));
+        assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 \"\"")), Some(None));
+    }
+
+    #[test]
+    fn a_guid_shape_that_is_not_a_guid_is_not_ours() {
+        assert_eq!(owned(&format!("{FLAG} not-a-guid 16 5 10 8 20")), Some(None));
+        assert_eq!(owned(&format!("{FLAG} {GUID}x 16 5 10 8 20")), Some(None));
+    }
+
+    #[test]
+    fn a_host_path_or_flag_outside_ascii_declines_instead_of_answering() {
+        assert_eq!(
+            owned_exec_guid(
+                &units("C:\\ProgramData\u{a0}\\RuntimeHost.exe"),
+                &units("C:\\ProgramData\u{a0}\\RuntimeHost.exe"),
+                &units(&guard_arguments(" ")),
+                &units(FLAG)
+            ),
+            None
+        );
+        assert_eq!(
+            owned_exec_guid(&units(HOST), &units(HOST), &units(&guard_arguments(" ")), &units("--guard\u{a0}")),
+            None
+        );
     }
 
     #[test]

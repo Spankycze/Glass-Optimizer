@@ -9,18 +9,24 @@ $ErrorActionPreference = 'Stop'
 #
 # Jednotkou parity je jeden verdikt (a u vlastnictví úlohy i vracený GUID) nad
 # týmiž texty. Nad týmiž vstupy běží:
-#   Oracle  = managed pravidla přesně tak, jak stála před portem;
+#   Oracle  = managed pravidla přesně tak, jak stojí v produkci;
 #   Wired   = produkční cesta (PowerPlanGuardService.IsSuccessfulGuardStatusLine,
 #             PowerPlanGuardService.TryReadOwnedGuardTaskGuid přes XML a
 #             RustNativeCore Try-read wrappery s nedotčeným managed fallbackem);
 #   Export  = syrová C funkce jádra (1/0/-1, GUID do UTF-16 bufferu).
-# Wrapper odmítá null a NUL uvnitř textu, jádro odmítá cestu skriptu mimo
-# ASCII a prázdné jméno nastavení; každý takový vstup musí skončit u téhož
-# verdiktu jako oracle, ne u nového.
+# Wrapper odmítá null a NUL uvnitř textu, jádro odmítá text přepínače mimo ASCII
+# a prázdné jméno nastavení; každý takový vstup musí skončit u téhož verdiktu
+# jako oracle, ne u nového.
+#
+# Dávka 197: akcí úlohy je nainstalovaný RuntimeHost s přepínačem
+# --power-plan-guard, ne stažený .cmd volaný přes cmd.exe. <Command> je
+# důvěryhodná cesta hosta a <Arguments> přepínač plus šest hodnot (GUID a pět
+# decimálních profilových čísel). Pravidlo je proto jednodušší a přesnější:
+# žádná vnější uvozovka, žádný druhý příkaz, žádná hex duplicatura hodnot.
 #
 # Sweepy (65 536 BMP jednotek na pozici): znak bezprostředně za jménem BCD
-# nastavení a před ním, znak uvnitř razítka stavového řádku, znak na pozici
-# písmene přepínače /D a znak mezi uvozeným skriptem a GUID. Na první pozici
+# nastavení a před ním, znak uvnitř razítka stavového řádku, znak uvnitř jména
+# přepínače a znak mezi přepínačem a GUID. Na první pozici
 # bylo původně podezření, že se tabulka regexu \s rozchází s char.IsWhiteSpace
 # (U+2028, U+2029): sonda to vyvrátila -- \s je [\f\n\r\t\v\x85\p{Z}] a \p{Z}
 # oba oddělovače řádků obsahuje, obě tabulky jsou týž množinový seznam.
@@ -64,7 +70,7 @@ public static class PowerGuardProbe
 
     [DllImport(Dll, EntryPoint = "spanky_guard_exec_owned_guid_utf16", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int ExecExport(
-        string command, string trustedCmd, string arguments, string script,
+        string command, string trustedHost, string arguments, string flag,
         [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 5)] char[] output,
         uint capacity);
 
@@ -79,9 +85,13 @@ public static class PowerGuardProbe
 
     // ----- Oracles: managed pravidla presne tak, jak stala pred portem. -----
 
-    private static readonly Regex SwitchesRule = new(
-        @"\A[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // The production ownership rule, spelled the way PowerPlanGuardService
+    // compiles it: the guard switch opens the argument run and at least one
+    // ASCII space separates it from the values. Case sensitive on purpose --
+    // only the spelling the application emits may win the right to replace a task.
+    private static readonly Regex FlagRule = new(
+        @"\A[ \t]*--power-plan-guard(?:[ \t]|\z)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex SuccessRule = new(
         @"\A\[[^\]\r\n]{1,100}\] OK guid=(?<guid>[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}) repaired=[0-9]{1,10} attempt=[1-3]\z",
@@ -89,32 +99,23 @@ public static class PowerGuardProbe
 
     private static readonly Dictionary<string, Regex> BcdRules = new();
 
-    private static bool ExecOracle(string command, string trustedCmd, string arguments, string script, out string guid)
+    // Mirrors TryReadOwnedGuardTaskGuid's managed fallback exactly: trusted host
+    // path, the switch, then one GUID and exactly five decimal profile values.
+    // The switch text is the production constant, so a row that hands the core a
+    // different `flag` argument only proves the core declines it.
+    private static bool ExecOracle(string command, string trustedHost, string arguments, out string guid)
     {
         guid = string.Empty;
-        if (!string.Equals(command, trustedCmd, StringComparison.OrdinalIgnoreCase)) return false;
-        var switches = SwitchesRule.Match(arguments);
+        if (!string.Equals(command, trustedHost, StringComparison.OrdinalIgnoreCase)) return false;
+        var switches = FlagRule.Match(arguments);
         if (!switches.Success) return false;
-        string execution = arguments[switches.Length..];
-        bool outerQuote = execution.StartsWith("\"\"", StringComparison.Ordinal);
-        if (outerQuote) execution = execution[1..];
-        string needle = "\"" + script + "\"";
-        if (!execution.StartsWith(needle, StringComparison.OrdinalIgnoreCase)) return false;
-        string remainder = execution[needle.Length..];
-        if (remainder.Length < 2 || remainder[0] is not (' ' or '\t')) return false;
-        remainder = remainder.Trim();
-        if (outerQuote)
-        {
-            if (!remainder.EndsWith('"')) return false;
-            remainder = remainder[..^1].TrimEnd();
-        }
+        string remainder = arguments[switches.Length..].Trim();
         if (remainder.Length == 0 || remainder.IndexOfAny(
                 new[] { '\r', '\n', '&', '|', '<', '>', '^', '%', '!', '"' }) >= 0) return false;
         var parts = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length is < 1 or > 11 || !Guid.TryParseExact(parts[0], "D", out var parsed)) return false;
+        if (parts.Length != 6 || !Guid.TryParseExact(parts[0], "D", out var parsed)) return false;
         if (parts.Skip(1).Any(part => part.Length == 0 ||
-            part.Any(ch => !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')))))
-            return false;
+            part.Any(ch => ch < '0' || ch > '9'))) return false;
         guid = parsed.ToString("D");
         return true;
     }
@@ -190,11 +191,11 @@ public static class PowerGuardProbe
     private static Assembly _core;
     private static MethodInfo _execFacade, _statusFacade, _bcdFacade;
     private static MethodInfo _statusWired, _execXmlWired;
-    private static string _script, _cmd;
+    private static string _flag, _host, _legacyCmd;
 
-    private static (bool Answered, bool Owned, string Guid) AskExec(string command, string arguments, string script)
+    private static (bool Answered, bool Owned, string Guid) AskExec(string command, string arguments, string flag)
     {
-        object[] a = { command, _cmd, arguments, script, false, null };
+        object[] a = { command, _host, arguments, flag, false, null };
         bool answered = (bool)_execFacade.Invoke(null, a);
         return (answered, answered && (bool)a[4], answered ? (string)a[5] : null);
     }
@@ -234,79 +235,91 @@ public static class PowerGuardProbe
             ?? throw new InvalidOperationException("IsSuccessfulGuardStatusLine chybi");
         _execXmlWired = guard.GetMethod("TryReadOwnedGuardTaskGuid", All)
             ?? throw new InvalidOperationException("TryReadOwnedGuardTaskGuid chybi");
-        _script = (string)guard.GetProperty("GuardScriptPath", All).GetValue(null);
-        _cmd = System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        _flag = (string)guard.GetField("GuardHostFlag", All).GetValue(null);
+        _host = (string)guard.GetMethod("GuardHostPath", All).Invoke(null, null)
+            ?? throw new InvalidOperationException("GuardHostPath vraci null; sonda potrebuje duveryhodnou cestu hosta.");
+        _legacyCmd = System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        // The oracle hardcodes the production pattern, so it is only an oracle
+        // while the production constant still spells the switch this way.
+        if (_flag != "--power-plan-guard")
+            throw new InvalidOperationException("Ocekan prepinac --power-plan-guard, produkce maze " + Show(_flag));
         Line("WIRED IsSuccessfulGuardStatusLine / TryReadOwnedGuardTaskGuid(XML) / 3x facade Try");
-        Line("SKRIPT " + Show(_script));
+        Line("HOST " + Show(_host));
 
         const string GUID = "12345678-1234-5678-1234-567812345678";
-        const string TAIL = "16 00000010 5 00000005 30 0000001e 70 00000046 5000 00001388";
+        // The guard's own contract: one GUID and five decimal profile values.
+        const string TAIL = "16 5 10 8 20";
+        // What the retired CMD task carried, kept as a negative fixture only.
+        const string LEGACY_SCRIPT = "C:\\ProgramData\\SpankyhoOptimizer\\power-plan-guard.cmd";
 
-        string Owned(string guid, string tail = TAIL) => "/D /S /C \"\"" + _script + "\" " + guid + " " + tail + "\"";
+        string Owned(string guid, string tail = TAIL) => _flag + " " + guid + " " + tail;
+        string Retired(string guid) => "/D /S /C \"\"" + LEGACY_SCRIPT + "\" " + guid +
+            " 16 00000010 5 00000005 30 0000001e 70 00000046 5000 00001388";
 
         // ---------- E1: vlastnictvi akce Exec ----------
         var e1 = new Tally();
-        var e1Cases = new List<(string Label, string Command, string Arguments, string Script)>
+        var e1Cases = new List<(string Label, string Command, string Arguments, string Flag)>
         {
-            ("produkcn-i tvar", _cmd, Owned(GUID), _script),
-            ("velka pismena v prepinaci", _cmd, Owned(GUID).Replace("/D /S /C", "/d /s /c"), _script),
-            ("tabulatory mezi prepinaci", _cmd, "/D\t/S\t/C\t" + Owned(GUID)["/D /S /C ".Length..], _script),
-            ("jedna uvodni uvozovka", _cmd, "/D /S /C \"" + _script + "\" " + GUID + "\"", _script),
-            ("skript bez uvozovek", _cmd, "/D /S /C " + _script + " " + GUID, _script),
-            ("cizi skript", _cmd, "/D /S /C \"\"C:\\other\\guard.cmd\" " + GUID + "\"", _script),
-            ("renameovany skript", _cmd, "/D /S /C \"\"" + _script.Replace("power-plan-guard", "power-plan-guardx") + "\" " + GUID + "\"", _script),
-            ("skript velkymi pismeny", _cmd, "/D /S /C \"\"" + _script.ToUpperInvariant() + "\" " + GUID + "\"", _script),
-            ("druhy prikaz v payloadu", _cmd, "/D /S /C \"\"" + _script + "\" " + GUID + " 16\" & del x\"", _script),
-            ("redirect", _cmd, "/D /S /C \"\"" + _script + "\" " + GUID + " 16 > log.txt\"", _script),
-            ("env expanze", _cmd, "/D /S /C \"\"" + _script + "\" %GUID% 16\"", _script),
-            ("bez parametru", _cmd, "/D /S /C \"\"" + _script + "\" \"", _script),
-            ("jen mezera za skriptem", _cmd, "/D /S /C \"\"" + _script + "\" \"", _script),
-            ("mimo ASCII v ceste skriptu", _cmd, Owned(GUID), _script.Replace("ProgramData", "Program\u00a0Data")),
-            ("mimo ASCII v payloadu", _cmd, "/D /S /C \"\"" + _script + "\"\u010c " + GUID + "\"", _script),
-            ("GUID velkymi pismeny", _cmd, Owned(GUID.ToUpperInvariant()), _script),
-            ("GUID v zavorkach", _cmd, Owned("{" + GUID + "}"), _script),
-            ("guid bez oddelovniku", _cmd, Owned(GUID.Replace("-", "")), _script),
-            ("prazdny guid", _cmd, Owned("00000000-0000-0000-0000-000000000000"), _script),
-            ("dvanact parametru", _cmd, Owned(GUID, TAIL + " 1"), _script),
-            ("jedenact parametru", _cmd, Owned(GUID, TAIL + " 0"), _script),
-            ("nic hex scalar", _cmd, Owned(GUID, "16 00000010 volne"), _script),
-            ("cislo s lomitkem", _cmd, Owned(GUID, "16/0"), _script),
-            ("prazdny arguments", _cmd, "", _script),
-            ("jen prepinace", _cmd, "/D /S /C ", _script),
-            ("command velkymi pismeny", _cmd.ToUpperInvariant(), Owned(GUID), _script),
-            ("command v uvozovkach", "\"" + _cmd + "\"", Owned(GUID), _script),
-            ("cizi command", "C:\\WINDOWS\\system32\\cmd.exe.bak", Owned(GUID), _script),
-            ("power shell misto cmd", "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", Owned(GUID), _script),
-            ("GUID na treti pozici", _cmd, "/D /S /C \"\"" + _script + "\" 16 " + GUID + "\"", _script),
-            ("\u00a0 za skriptem pred guid", _cmd, "/D /S /C \"\"" + _script + "\"\u00a0" + GUID + "\"", _script),
-            ("\u00a0 na konci payloadu", _cmd, "/D /S /C \"\"" + _script + "\" " + GUID + "\u00a0\"", _script),
-            ("CR uvnitr payloadu", _cmd, "/D /S /C \"\"" + _script + "\" " + GUID + "\r16\"", _script),
-            ("samotny surrogat v ceste", _cmd, "/D /S /C \"\"" + _script + "\uD800\" " + GUID + "\"", _script),
-            ("nul v payloadu", _cmd, "/D /S /C \"\"" + _script + "\" \0" + GUID, _script),
-            ("dlouhy payload", _cmd, Owned(GUID) + new string('x', 40000), _script),
+            ("produkcn-i tvar", _host, Owned(GUID), _flag),
+            ("prepinac velkymi pismeny v arguments", _host, Owned(GUID).Replace(_flag, _flag.ToUpperInvariant()), _flag),
+            ("prepinac o jednu pomlicku delsi", _host, "---power-plan-guard " + GUID + " " + TAIL, _flag),
+            ("tabulatory mezi hodnotami", _host, Owned(GUID).Replace(" ", "\t"), _flag),
+            ("vodici mezery pred prepinacem", _host, "  " + Owned(GUID), _flag),
+            ("prepinac jako predpona jineho rezimu", _host, _flag + "-x " + GUID + " " + TAIL, _flag),
+            ("bez oddelovaci mezery za prepinacem", _host, _flag + GUID + " " + TAIL, _flag),
+            ("prepinac bez parametru", _host, _flag, _flag),
+            ("prepinac a jen mezera", _host, _flag + " ", _flag),
+            ("jiny rezim pred prepinacem", _host, "--startup-probe " + Owned(GUID), _flag),
+            ("command velkymi pismeny", _host.ToUpperInvariant(), Owned(GUID), _flag),
+            ("command v uvozovkach", "\"" + _host + "\"", Owned(GUID), _flag),
+            ("cizi command", "C:\\Program Files\\Other Vendor\\OtherHost.exe", Owned(GUID), _flag),
+            ("cmd misto hosta", _legacyCmd, Owned(GUID), _flag),
+            ("retired cmd tvar akce", _legacyCmd, Retired(GUID), _flag),
+            ("druhy prikaz v payloadu", _host, Owned(GUID) + " & del x", _flag),
+            ("redirect", _host, Owned(GUID, TAIL + " > log.txt"), _flag),
+            ("env expanze", _host, _flag + " %" + GUID + "% " + TAIL, _flag),
+            ("uvozovka v payloadu", _host, _flag + " \"" + GUID + "\" " + TAIL, _flag),
+            ("sedm hodnot", _host, Owned(GUID, TAIL + " 1"), _flag),
+            ("pet hodnot", _host, Owned(GUID, "16 5 10 8"), _flag),
+            ("nula jako hodnota", _host, Owned("00000000-0000-0000-0000-000000000000", "0 0 0 0 0"), _flag),
+            ("nic hex scalar", _host, Owned(GUID, "1f 5 10 8 20"), _flag),
+            ("cislo s lomitkem", _host, Owned(GUID, "16/0 5 10 8 20"), _flag),
+            ("zaporne cislo", _host, Owned(GUID, "16 -5 10 8 20"), _flag),
+            ("prazdny arguments", _host, "", _flag),
+            ("GUID velkymi pismeny", _host, Owned(GUID.ToUpperInvariant()), _flag),
+            ("GUID v zavorkach", _host, Owned("{" + GUID + "}"), _flag),
+            ("guid bez oddelovniku", _host, Owned(GUID.Replace("-", "")), _flag),
+            ("mimo ASCII pred prepinacem", _host, "\u00a0" + Owned(GUID), _flag),
+            ("mimo ASCII za prepinacem", _host, _flag + "\u00a0" + GUID + " " + TAIL, _flag),
+            ("mimo ASCII na konci payloadu", _host, Owned(GUID) + "\u00a0", _flag),
+            ("CR uvnitr payloadu", _host, _flag + " " + GUID + " 16\r5 10 8 20", _flag),
+            ("samotny surrogat v cesti commandu", _host + "\uD800", Owned(GUID), _flag),
+            ("nul v payloadu", _host, _flag + " \0" + GUID + " " + TAIL, _flag),
+            ("text prepinace mimo ASCII", _host, Owned(GUID), "--guard\u00a0"),
+            ("dlouhy payload", _host, Owned(GUID) + " " + new string('x', 40000), _flag),
         };
         Section("E1", delegate
         {
             foreach (var c in e1Cases)
             {
                 LastInput = c.Arguments;
-                bool oracleOwned = ExecOracle(c.Command, _cmd, c.Arguments, c.Script, out string oracleGuid);
+                bool oracleOwned = ExecOracle(c.Command, _host, c.Arguments, out string oracleGuid);
                 string oracle = Pair(oracleOwned, oracleGuid);
 
                 string rawText = null;
-                if (c.Arguments.Contains('\0') || c.Command.Contains('\0') || c.Script.Contains('\0'))
+                if (c.Arguments.Contains('\0') || c.Command.Contains('\0') || c.Flag.Contains('\0'))
                 {
                     e1.NullSkips++;
                 }
                 else
                 {
                     char[] buffer = new char[37];
-                    int raw = ExecExport(c.Command, _cmd, c.Arguments, c.Script, buffer, (uint)buffer.Length);
+                    int raw = ExecExport(c.Command, _host, c.Arguments, c.Flag, buffer, (uint)buffer.Length);
                     if (raw < 0) e1.DeclinedExport++;
                     else rawText = Pair(raw == 1, new string(buffer, 0, 36));
                 }
 
-                var ask = AskExec(c.Command, c.Arguments, c.Script);
+                var ask = AskExec(c.Command, c.Arguments, c.Flag);
                 string wired = ask.Answered ? Pair(ask.Owned, ask.Guid) : null;
                 if (!ask.Answered) e1.DeclinedFacade++;
                 // Produkční cesta s odmítnutím musí dopadnout jako oracle.
@@ -322,12 +335,12 @@ public static class PowerGuardProbe
         });
         Report("E1", e1, e1Cases.Count);
 
-        // Sweep: BMP jednotka na pozici prepinace /D a mezi skriptem a GUID.
+        // Sweep: BMP jednotka uvnitř jména přepínače a mezi přepínačem a GUID.
         var e1Sweep = new Tally();
         Section("E1-SWEEP", delegate
         {
-            string[] shapes = { "/{0} /S /C \"\"" + _script + "\" " + GUID + "\"",
-                                "/D /S /C \"\"" + _script + "\"{0}" + GUID + "\"" };
+            string[] shapes = { "--p{0}wer-plan-guard " + GUID + " " + TAIL,
+                                _flag + "{0}" + GUID + " " + TAIL };
             for (int u = 0; u <= 0xFFFF; u++)
             {
                 char unit = (char)u;
@@ -335,11 +348,11 @@ public static class PowerGuardProbe
                 {
                     string arguments = shapes[s].Replace("{0}", unit.ToString());
                     LastInput = arguments;
-                    bool oracleOwned = ExecOracle(_cmd, _cmd, arguments, _script, out string oracleGuid);
+                    bool oracleOwned = ExecOracle(_host, _host, arguments, out string oracleGuid);
                     string oracle = Pair(oracleOwned, oracleGuid);
                     if (unit == '\0') { e1Sweep.NullSkips++; continue; }
                     char[] buffer = new char[37];
-                    int raw = ExecExport(_cmd, _cmd, arguments, _script, buffer, (uint)buffer.Length);
+                    int raw = ExecExport(_host, _host, arguments, _flag, buffer, (uint)buffer.Length);
                     if (raw >= 0 && Pair(raw == 1, new string(buffer, 0, 36)) != oracle)
                         Diff(e1Sweep, "E1-SWEEP", $"tvar{s} u={u}", arguments, oracle, raw.ToString(), null);
                     e1Sweep.Compared++;
@@ -362,13 +375,13 @@ public static class PowerGuardProbe
 
             foreach (var fixture in new[]
             {
-                (TaskXml(_cmd, Owned(GUID)), true, GUID),
-                (TaskXml(_cmd.ToUpperInvariant(), Owned(GUID)), true, GUID),
-                (TaskXml("C:\\other\\cmd.exe", Owned(GUID)), false, ""),
-                (TaskXml(_cmd, "/D /S /C \"\"" + _script + "\" " + GUID + " & del x\""), false, ""),
-                (TaskXml(_cmd, "/C \"" + _script + "\" " + GUID), false, ""),
-                (TaskXml(_cmd, Owned(GUID.ToUpperInvariant())), true, GUID),
-                (TaskXml(_cmd, Owned("00000000-0000-0000-0000-000000000000")), true, "00000000-0000-0000-0000-000000000000"),
+                (TaskXml(_host, Owned(GUID)), true, GUID),
+                (TaskXml(_host.ToUpperInvariant(), Owned(GUID)), true, GUID),
+                (TaskXml("C:\\Program Files\\Other Vendor\\OtherHost.exe", Owned(GUID)), false, ""),
+                (TaskXml(_host, Owned(GUID) + " & del x"), false, ""),
+                (TaskXml(_legacyCmd, Retired(GUID)), false, ""),
+                (TaskXml(_host, Owned(GUID.ToUpperInvariant())), true, GUID),
+                (TaskXml(_host, Owned("00000000-0000-0000-0000-000000000000")), true, "00000000-0000-0000-0000-000000000000"),
             })
             {
                 LastInput = fixture.Item1;
@@ -554,7 +567,7 @@ public static class PowerGuardProbe
         long oracleMs = sw.ElapsedMilliseconds;
         sw.Restart();
         var probeBuffer = new char[37];
-        for (int i = 0; i < 2000; i++) ExecExport(_cmd, _cmd, Owned(GUID), _script, probeBuffer, 37);
+        for (int i = 0; i < 2000; i++) ExecExport(_host, _host, Owned(GUID), _flag, probeBuffer, 37);
         long exportMs = sw.ElapsedMilliseconds;
         sw.Restart();
         for (int i = 0; i < 2000; i++) AskStatus(StampOk(GUID), GUID, true);

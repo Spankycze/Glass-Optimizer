@@ -1129,22 +1129,25 @@ public static partial class RustNativeCore
     // which registered Task Scheduler action is its own (the gate that lets a
     // task be replaced or deleted at all), which line of its own status log
     // proves a completed run, and whether a BCD value it was asked to delete is
-    // still in the read-back. The guard script text and the create arguments
-    // stay managed - they are product, not a decision.
+    // still in the read-back. The host path, the flag text and the create
+    // arguments stay managed - they are product, not a decision.
     private const uint PowerGuardGatesAbi = 0x000D4200;
 
+    // The arity and types are unchanged from the CMD-era gate, so this keeps the
+    // existing ABI bracket; only the meaning of the last two texts moved from
+    // "system cmd.exe" plus "guard script" to "installed host" plus "mode flag".
     internal static bool TryReadGuardExecOwnership(
-        string? command, string? trustedCmd, string? arguments, string? script,
+        string? command, string? trustedHost, string? arguments, string? flag,
         out bool owned, out string? guid)
     {
         owned = false;
         guid = null;
-        if (!CanAskAbout(PowerGuardGatesAbi, command, trustedCmd, arguments, script)) return false;
+        if (!CanAskAbout(PowerGuardGatesAbi, command, trustedHost, arguments, flag)) return false;
         char[] buffer = new char[37];
         try
         {
             int verdict = spanky_guard_exec_owned_guid_utf16(
-                command!, trustedCmd!, arguments!, script!, buffer, (uint)buffer.Length);
+                command!, trustedHost!, arguments!, flag!, buffer, (uint)buffer.Length);
             if (verdict < 0) return false;
             if (verdict == 0) return true;
             owned = true;

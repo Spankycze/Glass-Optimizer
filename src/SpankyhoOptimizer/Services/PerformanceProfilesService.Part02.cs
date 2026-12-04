@@ -442,9 +442,19 @@ public static partial class PerformanceProfilesService
 
             string keep = plan.KeepGuid
                 ?? throw new InvalidOperationException("Nelze určit napájecí plán k zachování.");
+            // A guard that points elsewhere must be re-pointed, and a guard that
+            // vanished must come back: an upgrade can leave the plan unprotected,
+            // and this is the only automatic path that runs after it. Absence is
+            // drift, not an opt-out — nothing persists a "guard disabled" choice,
+            // and DisableAsync deletes the tasks, so no state distinguishes the two.
+            // Registering only for the ACTIVE plan: arming a boot-time activation
+            // of a scheme that is not running would hijack the user's choice.
             string? guarded = await PowerPlanGuardService.TryGetConfiguredGuidAsync(ct);
-            if (!string.IsNullOrWhiteSpace(guarded) &&
-                !string.Equals(guarded, keep, StringComparison.OrdinalIgnoreCase))
+            bool guardMustMove = !string.IsNullOrWhiteSpace(guarded) &&
+                !string.Equals(guarded, keep, StringComparison.OrdinalIgnoreCase);
+            bool guardMissing = string.IsNullOrWhiteSpace(guarded) &&
+                string.Equals(keep, plan.ActiveGuid, StringComparison.OrdinalIgnoreCase);
+            if (guardMustMove || guardMissing)
                 await PowerPlanGuardService.EnsureAsync(keep, ct);
 
             int removed = 0;

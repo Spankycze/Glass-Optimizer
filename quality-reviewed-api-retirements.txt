@@ -651,3 +651,8 @@ T|SpankyhoOptimizer.Services.FanPlatformHealthService|base=System.Object|if=
 T|SpankyhoOptimizer.Services.FanPlatformHealth|base=System.Object|if=System.IEquatable<SpankyhoOptimizer.Services.FanPlatformHealth>
 T|SpankyhoOptimizer.Services.RealtimeReconnectPolicy|base=System.Object|if=
 T|SpankyhoOptimizer.Services.RuntimeHostStartupPolicy|base=System.Object|if=
+# Power plan guard moved into RuntimeHost (2026-12-04): the staged .cmd script and its
+# public path are gone, so no caller can point a scheduled task at a writable script.
+# The guard is now a mode of the installed host; only the status log path stays public.
+M|SpankyhoOptimizer.Services.PowerPlanGuardService|get_GuardScriptPath|System.String||Public, Static, HideBySig, SpecialName
+P|SpankyhoOptimizer.Services.PowerPlanGuardService|GuardScriptPath|System.String|

@@ -1,5 +1,83 @@
 # Changelog
 
+## 17.241.0
+
+- **Hlídání power plánu je režim RuntimeHostu, soubor `power-plan-guard.cmd`
+  zmizel:** oba plánované úkoly (`\SpankyhoOptimizer-PowerPlanGuard` a
+  `-Boot`) nyní spouštějí nainstalovaný `SpankyhoOptimizer.RuntimeHost.exe` s
+  příznakem `--power-plan-guard` a šesti hodnotami
+  `<guid> <epp> <core-min> <inc> <dec> <perf-check>`. Důvod je bezpečnostní:
+  SYSTEM úkol spouštěl skript v `C:\ProgramData\SpankyhoOptimizer`, kam má
+  zápis běžný lokální uživatel, a `DataRootSecurityService` to mohlo srovnat až
+  po registraci. Nový `power_plan_guard.rs` (607 řádků) čte a píše jen skrze
+  ověřené NativeCore exporty, před zápisem ověří, že plán Windows ještě zná
+  (`spanky_get_power_scheme_snapshot_utf8`), a aktivaci opakuje maximálně
+  3× se 2sekundovým odstupem; chybové kódy `1..4` rozlišují neplatný požadavek,
+  chybějící plán, nepovedenou mutaci a neshodu aktivního plánu. Registrace
+  odmítne běžet, pokud nainstalovaný host nezná příznak
+  (`IsGuardHostVersionCurrent`), jinak by starý host spustil fan/AI agenta jako
+  LocalSystem. ABI se nemění: export `spanky_guard_exec_owned_guid_utf16` má
+  pořád čtyři texty a výstup `1/0/-1`, jen posledním dvěma parametrům se
+  přeložil význam (`trusted_cmd` → `trusted_host`, `script` → `flag`); čtečky
+  deníku zachovávají stejnou gramatiku záznamu, takže staré i nové zápisy
+  projdou touž regularizací. Zbytky `.cmd`/`.ps1` z předchozích instalací
+  maže úklid, `DataRootSecurityService` místo skriptu zpevňuje status log.
+- **Oprava: formát času v hosti násobil hodiny a minuty dělitelem 100× větší:**
+  `time.rs` dělil `ticks_in_day` číslem `3_600_000_000_000` (místo
+  `36_000_000_000`) a `60_000_000_000` (místo `600_000_000`), takže
+  `2026-12-04T04:26:39,7338421Z` se zapsalo jako `00:02:39.7338421` a zpět
+  se-parsovalo na jiný okamžik. Není to jen kosmetika: ze stejné funkce čte
+  heartbeat fan agenta `watchdog::is_heartbeat_fresh`, který mimo první minutu
+  každé hodiny tvrdil, že živý agent nežije, a watchdog proto znovu startoval
+  `--fan-agent`. Stejně zkreslené byly časy v AI deníku i ve status logu
+  hlídání. Opraveno oba směry a přichyceno sedmi testy, které projdou celých
+  24×60 hodin a minut a srovnají výstup s `DateTime.ToString("O")`.
+- **Oprava: tři wrappery v hosti četly HRESULT jako verdikt `0/1`:**
+  `get_active_power_scheme`, `set_active_power_scheme` a `read_ac_power_value`
+  chovaly `0` jako „nic nenalezeno" a `1` jako úspěch. Nativní exporty ale
+  vracejí `PowerGetActiveScheme`/`PowerSetActiveScheme`/`PowerReadACValueIndex`,
+  kde `0` je úspěch; řídicí vrstva `RustNativeCore.*` testuje stejné `== 0`.
+  Důsledek: `active_spanky_scheme` vrátil `None` vždy, celá orchestrace
+  `apply_mode` / `ensure_base_settings` / `restore_all` v hosti byla od dovozu
+  `a9a84d5` mrtvá a moc nad power plánem držel výhradně managed engine.
+  Absence nastavení se teď rozlišuje jen od `0x80070002` a `0x80070490`
+  (windows-rs skládá Win32 chyby do `0x8007xxxx`), ostatní kódy zůstávají chyba,
+  takže odmítnuté čtení se nesmí tvářit jako „nastavení neexistuje".
+- **Ověřeno, že oba engines nemůžou plán přetahovat:** host i aplikace sdílejí
+  deník `ai-power-ownership.json` pod týmž meziprocesovým zámkem
+  (`<deník>.lock`, `FileShare.None`, 60 s / 50 ms retry, kódy `0x80070020`/
+  `0x80070021`), drží stejný `Local\SpankyhoOptimizer.FanAgent.SingleInstance`
+  (resp. `.AiAgent.`) mutex a před startem agenta se oba ptají na čerstvost
+  heartbeatu, který akceptuje jméno aplikace i hosta. Session politika
+  (`spanky_runtime_host_should_run_in_session`) navíc nechává agenty běžet jen
+  mimo Session 0, tedy právě v jedné interaktivní relaci.
+- **Oprava: zkrácené čtení kanálu Event Logu se vydávalo za odpověď:**
+  `read_windows_update_errors` vracelo spočítaný podíl i po selhání enumerace,
+  takže UI mohlo ohlásit „Bez nedávných chyb" místo „neověřeno". Nyní
+  nekompletní výčet nemá verdikt; managed strana má sentinel
+  `UpdateErrorCountUnknown = -1` a limit sondy `80` je konstanta, kterou UI
+  zobrazí jako „80+ nedávných chyb".
+- **Oprava: diagnostika opravů schovávala nepovedené dotazy:** čtyři place
+  `catch { }` ve `SystemRepairDiagnosticsService` (memory compression,
+  SvcHostSplitThresholdInKB, IPv6 transition, inventura úloh) mlčky počítaly
+  výsledek jako čistý. Selhání teď sbírají jménoprovideru a stav je
+  „Nepodařilo se ověřit: …", tedy `healthy = false`, nikoli „Bez nalezeného
+  driftu".
+- **Oprava: po upgradu zůstal plán bez hlídání:**
+  `PerformanceProfilesService` při zachování plánu přesunulo hlídání jen tehdy,
+  když už nějaké existovalo a mířilo jinam. Pokud úkol zmizel (odinstalace,
+  cizí cleanup), plán zůstal nezajištěný a žádná automatická cesta ho nevrátila.
+  Neexistence je teď brána jako drift a hlídání se zaregistruje – ale jen pro
+  právě aktivní plán, aby záměrně nezapnuté boot-time aktivace nepřepsalo volbu
+  uživatele.
+- **Živě ověřeno na reálném stroji (4. 12. 2026, 04:45 UTC):** přes produkční
+  cestu (registrace úkolu → `RunNowAsync` → read-back) skončil host s
+  `EXIT=0`, jedním novým záznamem
+  `[2026-12-04T04:45:06.1092012Z] OK guid=0edf4e96-2df5-46e6-843d-aca5b93e0861 repaired=0 attempt=1`
+  se správnou hodinovou minutou, 126 ms a `AC_VALUES_UNCHANGED` (18 AC hodnot před i
+  po), status log 17 071 → 17 169 B. Cílové testy: 7× `time`, 2×
+  `power_plan_guard` (host), 17× `power_guard` (NativeCore).
+
 ## 17.240.0
 
 - **Přepsaná revize zdrojů nesmí zůstat na disku jako „známě dobrá":**

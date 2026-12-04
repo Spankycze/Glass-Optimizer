@@ -129,8 +129,11 @@ fn set_verified_power(
 }
 
 fn activate_scheme(native: &NativeCore, scheme: &PowerGuid) -> io::Result<()> {
-    if !native.set_active_power_scheme(scheme)? {
-        return Err(io::Error::other("Aktivace power plánu selhala"));
+    let code = native.set_active_power_scheme(scheme)?;
+    if code != 0 {
+        return Err(io::Error::other(format!(
+            "Aktivace power plánu selhala kódem {code}"
+        )));
     }
     if native.get_active_power_scheme()? != Some(*scheme) {
         return Err(io::Error::other(

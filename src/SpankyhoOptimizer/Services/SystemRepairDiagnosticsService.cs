@@ -343,7 +343,10 @@ public static class SystemRepairDiagnosticsService
     private static async Task<RepairDiagnostic> CheckBadTweaksAsync(CancellationToken token)
     {
         var issues = new List<string>();
-        bool transitionUnknown = false;
+        // A probe that could not answer is not a clean result. Every provider
+        // below records its name here instead of swallowing the failure, so an
+        // unavailable source yields "Unknown" rather than a false "Clean".
+        var unverifiable = new List<string>();
 
         // Start independent read-only providers once, while evaluating cheap
         // registry flags. They overlap WMI, BCD, netsh and TaskScheduler COM
@@ -435,7 +438,11 @@ public static class SystemRepairDiagnosticsService
                 issues.Add("Memory Compression disabled");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception ex)
+        {
+            unverifiable.Add("Memory compression");
+            LogService.Info("repair", "Read-only memory compression query unavailable: " + ex.Message);
+        }
 
         try
         {
@@ -446,7 +453,11 @@ public static class SystemRepairDiagnosticsService
                 issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception ex)
+        {
+            unverifiable.Add("SvcHostSplitThresholdInKB");
+            LogService.Info("repair", "Read-only memory size comparison unavailable: " + ex.Message);
+        }
 
         foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
         {
@@ -471,7 +482,7 @@ public static class SystemRepairDiagnosticsService
             // output; a failed query is unknown, never silently treated as clean.
             string combined = transition.Combined.StdOut;
             if (!transition.Combined.Success || string.IsNullOrWhiteSpace(combined))
-                transitionUnknown = true;
+                unverifiable.Add("IPv6 transition/privacy");
             else if (RustNativeCore.TryReadIpv6TransitionDisabled(combined, out bool nativeDisabled)
                          ? nativeDisabled
                          : System.Text.RegularExpressions.Regex.IsMatch(combined,
@@ -481,7 +492,7 @@ public static class SystemRepairDiagnosticsService
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            transitionUnknown = true;
+            unverifiable.Add("IPv6 transition/privacy");
             LogService.Info("repair", "Read-only IPv6 transition query unavailable: " + ex.Message);
         }
 
@@ -492,11 +503,15 @@ public static class SystemRepairDiagnosticsService
                 issues.Add("Disabled maintenance task: " + task.Path);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception ex)
+        {
+            unverifiable.Add("Naplánované údržby");
+            LogService.Info("repair", "Read-only maintenance task inventory unavailable: " + ex.Message);
+        }
 
-        bool healthy = issues.Count == 0 && !transitionUnknown;
+        bool healthy = issues.Count == 0 && unverifiable.Count == 0;
         string actual = issues.Count > 0 ? string.Join(" • ", issues) :
-            transitionUnknown ? "Stav IPv6 transition/privacy se nepodařilo ověřit" :
+            unverifiable.Count > 0 ? "Nepodařilo se ověřit: " + string.Join(" • ", unverifiable) :
             "Bez nalezeného driftu";
         string status = healthy ? "Clean" : issues.Count > 0 ? "Needs repair" : "Unknown";
         return new("Škodlivé / zastaralé úpravy", status, healthy,

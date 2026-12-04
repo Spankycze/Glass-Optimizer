@@ -12,28 +12,10 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class PowerPlanGuardService
 {
-    // Fail closed on file/directory reparse points, unreadable or unbounded
-    // scripts. Keep this synchronous and small inside the already background
-    // COM callback, just before calling IRegisteredTask.Run on that handle.
-    private static void EnsureGuardScriptOnDiskMayBeRun()
-    {
-        string path = GuardScriptPath;
-        string directory = Path.GetDirectoryName(path)
-            ?? throw new InvalidOperationException("Power Plan guard script nemá platnou cestu.");
-        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 ||
-            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidOperationException(
-                "Power Plan guard script nebo složka je přesměrovaná; spuštění bylo zablokováno.");
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
-        if (stream.Length <= 0 || stream.Length > GuardScriptMaxBytes)
-            throw new InvalidOperationException(
-                "Power Plan guard script má neočekávanou velikost; spuštění bylo zablokováno.");
-        byte[] actual = new byte[(int)stream.Length];
-        stream.ReadExactly(actual);
-        EnsureGuardScriptContentMayBeRun(actual);
-    }
-
+    // Running the scheduled task is privileged: the host binary must still be
+    // the trusted, current one when IRegisteredTask.Run is called, not only when
+    // the task was registered. EnsureGuardHostMayBeRun is synchronous and small
+    // enough for the already backgrounded COM callback.
     public static async Task<long> RunNowAsync(
         string expectedGuid, CancellationToken token = default)
     {
@@ -47,23 +29,24 @@ public static partial class PowerPlanGuardService
             xml =>
             {
                 EnsureGuardTaskMayBeRun(xml, normalized);
-                EnsureGuardScriptOnDiskMayBeRun();
+                EnsureGuardHostMayBeRun();
             },
             token), token).ConfigureAwait(false);
         return statusCursor;
     }
 
     // A registered task name is not proof that the task still belongs to
-    // this optimizer. Only a single actual Exec action invoking OUR script
-    // through the trusted system cmd.exe may be deleted as Power Plan guard.
+    // this optimizer. Only a single actual Exec action invoking OUR installed
+    // RuntimeHost with the guard flag may be deleted as Power Plan guard.
     // Do not accept strings found in XML description/metadata/other actions.
     internal static bool IsOwnedGuardTaskXml(string? xml) =>
         TryReadOwnedGuardTaskGuid(xml, out _);
 
-    // A path merely mentioned in a CMD argument is not proof of ownership:
-    // /C must directly execute the quoted absolute guard script as the FIRST
-    // command. Accept the schtasks outer-quote form too, but never a second
-    // shell command, redirection, expansion, or arbitrary argument text.
+    // A path merely mentioned in an argument is not proof of ownership: the
+    // Exec command must BE the trusted installed host and its arguments must
+    // start with the guard flag, followed by exactly the six values the host
+    // parses. Never accept a second command, redirection, expansion or
+    // arbitrary argument text.
     // Return the GUID from this verified action only (never Description/XML).
 
     // Task XML is parsed only with DTD and external resolvers disabled and a
@@ -106,7 +89,7 @@ public static partial class PowerPlanGuardService
                 argumentsNodes[0].Name.Namespace != root.Name.Namespace)
                 return false;
 
-            string trustedCmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            string trustedHost = GuardHostPath() ?? string.Empty;
             string command = commands[0].Value.Trim().Trim('"');
             string arguments = argumentsNodes[0].Value;
             // The core reads the same four texts the rule below slices apart.
@@ -114,47 +97,33 @@ public static partial class PowerPlanGuardService
             // the single one under a single Actions node is refused before any
             // text is compared.
             if (RustNativeCore.TryReadGuardExecOwnership(
-                    command, trustedCmd, arguments, GuardScriptPath,
+                    command, trustedHost, arguments, GuardHostFlag,
                     out bool nativeOwned, out string? nativeGuid))
             {
                 guid = nativeOwned ? nativeGuid! : string.Empty;
                 return nativeOwned;
             }
-            if (!string.Equals(command, trustedCmd, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(command, trustedHost, StringComparison.OrdinalIgnoreCase) ||
+                trustedHost.Length == 0)
                 return false;
 
-            var switches = GuardCmdSwitches.Match(arguments);
+            var switches = GuardHostSwitches.Match(arguments);
             if (!switches.Success) return false;
-            string execution = arguments[switches.Length..];
-            // schtasks may retain an outer CMD quote around the quoted script
-            // and its parameters. Both forms must still begin with OUR script.
-            bool outerQuote = execution.StartsWith("\"\"", StringComparison.Ordinal);
-            if (outerQuote) execution = execution[1..];
-            string script = "\"" + GuardScriptPath + "\"";
-            if (!execution.StartsWith(script, StringComparison.OrdinalIgnoreCase))
-                return false;
-            string remainder = execution[script.Length..];
-            if (remainder.Length < 2 || remainder[0] is not (' ' or '\t'))
-                return false;
-            remainder = remainder.Trim();
-            if (outerQuote)
-            {
-                if (!remainder.EndsWith('"')) return false;
-                remainder = remainder[..^1].TrimEnd();
-            }
+            string remainder = arguments[switches.Length..].Trim();
+            // No shell sits in front of the host any more, so a quote or any
+            // other metacharacter here is not our command but an attempt to
+            // look like one.
             if (remainder.Length == 0 || remainder.IndexOfAny(
                     ['\r', '\n', '&', '|', '<', '>', '^', '%', '!', '"']) >= 0)
                 return false;
             var parts = remainder.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length is < 1 or > 11 ||
+            if (parts.Length != GuardArgumentCount ||
                 !Guid.TryParseExact(parts[0], "D", out var parsed))
                 return false;
-            // Additional parameters generated by BuildCreateArguments are
-            // nonnegative numeric/hex scalars, never free-form shell text.
+            // The five scalars generated by BuildCreateArguments are decimal,
+            // nonnegative and bounded by the host itself - never free-form text.
             if (parts.Skip(1).Any(part => part.Length == 0 ||
-                part.Any(ch => !((ch >= '0' && ch <= '9') ||
-                                 (ch >= 'a' && ch <= 'f') ||
-                                 (ch >= 'A' && ch <= 'F')))))
+                part.Any(ch => ch < '0' || ch > '9')))
                 return false;
             guid = parsed.ToString("D");
             return true;
@@ -193,24 +162,44 @@ public static partial class PowerPlanGuardService
     // Fully synthetic: no COM, schtasks, powercfg, file or registry writes.
     internal static bool RunOwnedGuardTask191Smoke()
     {
-        string validXml = new XElement("Task",
+        const string expectedGuid = "11111111-2222-3333-4444-555555555555";
+        string? host = GuardHostPath();
+        if (host is null) return false;
+        string TaskFor(string command, string arguments) => new XElement("Task",
             new XElement("Actions",
                 new XElement("Exec",
-                    new XElement("Command",
-                        Path.Combine(Environment.SystemDirectory, "cmd.exe")),
-                    new XElement("Arguments",
-                        "/D /S /C \"" + GuardScriptPath + "\" 11111111-2222-3333-4444-555555555555"))))
+                    new XElement("Command", command),
+                    new XElement("Arguments", arguments))))
             .ToString(SaveOptions.DisableFormatting);
-        string foreignXml = new XElement("Task",
-            new XElement("Actions",
-                new XElement("Exec",
-                    new XElement("Command",
-                        Path.Combine(Environment.SystemDirectory, "cmd.exe")),
-                    new XElement("Arguments",
-                        "/D /S /C \"C:\\OtherVendor\\other-task.cmd\""))))
-            .ToString(SaveOptions.DisableFormatting);
+        string validXml = TaskFor(host,
+            GuardHostFlag + " " + expectedGuid + " 20 100 10 8 15");
+        string foreignXml = TaskFor(host,
+            GuardHostFlag + " C:\\OtherVendor\\other-task.cmd");
         if (!IsOwnedGuardTaskXml(validXml) || IsOwnedGuardTaskXml(foreignXml) ||
             IsOwnedGuardTaskXml(null))
+            return false;
+        // The same flag behind a different first argument, and a flag that only
+        // starts like ours: the mode must be the whole first token.
+        string shiftedXml = TaskFor(host,
+            "--startup-probe " + GuardHostFlag + " " + expectedGuid + " 20 100 10 8 15");
+        string prefixedXml = TaskFor(host,
+            GuardHostFlag + "-extra " + expectedGuid + " 20 100 10 8 15");
+        string hexXml = TaskFor(host,
+            GuardHostFlag + " " + expectedGuid + " 14 0000000e 64 00000040 0a 08 0f");
+        string otherBinaryXml = TaskFor(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            GuardHostFlag + " " + expectedGuid + " 20 100 10 8 15");
+        if (IsOwnedGuardTaskXml(shiftedXml) || IsOwnedGuardTaskXml(prefixedXml) ||
+            IsOwnedGuardTaskXml(hexXml) || IsOwnedGuardTaskXml(otherBinaryXml))
+            return false;
+        // The old CMD admission accepted 1..11 parameters; the host parses exactly
+        // six, so a seventh is another command wearing our flag.
+        if (IsOwnedGuardTaskXml(TaskFor(host,
+                GuardHostFlag + " " + expectedGuid + " 20 100 10 8 15 99")) ||
+            IsOwnedGuardTaskXml(TaskFor(host,
+                GuardHostFlag + " " + expectedGuid + " 20 100 10 8")))
+            return false;
+        if (TryReadOwnedGuardTaskGuid(validXml, out string readGuid) &&
+            !string.Equals(readGuid, expectedGuid, StringComparison.Ordinal))
             return false;
         EnsureGuardTasksMayBeDeleted(validXml, validXml);
         EnsureGuardTasksMayBeDeleted(null, validXml);
@@ -232,17 +221,12 @@ public static partial class PowerPlanGuardService
             return false;
         }
         catch (InvalidOperationException) { }
-        string echoedXml = new XElement("Task",
-            new XElement("Actions",
-                new XElement("Exec",
-                    new XElement("Command", Path.Combine(Environment.SystemDirectory, "cmd.exe")),
-                    new XElement("Arguments",
-                        "/D /S /C echo \"" + GuardScriptPath +
-                        "\" 11111111-2222-3333-4444-555555555555"))))
-            .ToString(SaveOptions.DisableFormatting);
+        // A quoted path in the argument position is not an Exec command: the
+        // substring admission used to answer "owned" for exactly this shape.
+        string echoedXml = TaskFor(host,
+            GuardHostFlag + " \"" + host + "\" " + expectedGuid + " 20 100 10 8 15");
         // Compiled executable policy smoke: the old substring admission
         // accepted echo spoofing; /Run previously checked only the task name.
-        const string expectedGuid = "11111111-2222-3333-4444-555555555555";
         EnsureGuardTaskMayBeRun(validXml, expectedGuid);
         bool runRejectedForeign = false, runRejectedWrongPlan = false;
         try { EnsureGuardTaskMayBeRun(echoedXml, expectedGuid); }
@@ -294,8 +278,7 @@ public static partial class PowerPlanGuardService
                !TaskXmlMatches(validXml, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") &&
                RunGuardStatus196Smoke() &&
                RunGuardStatus197Smoke() &&
-               RunGuardScript198Smoke() &&
-               RunGuardScriptStage199Smoke() &&
+               RunGuardHost198Smoke() &&
                RunGuardDefinition200Smoke() &&
                RunGuardScope201Smoke() &&
                RunGuardGuidConsistency202Smoke();
@@ -322,10 +305,10 @@ public static partial class PowerPlanGuardService
             () => TaskSchedulerComService.DeleteIfExists(
                 BootTaskName, IsOwnedGuardTaskXml), token).ConfigureAwait(false);
         if (removedLogon || removedBoot) LogService.Info("power", "Power plan Boot/Logon guard removed.");
-        try { if (File.Exists(GuardScriptPath)) File.Delete(GuardScriptPath); }
-        catch (Exception ex) { LogService.Error("power", "Power plan guard script cleanup failed", ex); }
-        try { if (File.Exists(LegacyGuardScriptPath)) File.Delete(LegacyGuardScriptPath); }
-        catch (Exception ex) { LogService.Error("power", "Legacy PowerShell guard cleanup failed", ex); }
+        // The tasks are gone, so nothing can execute the staged CMD any more.
+        // Removing it is what closes the window in which a rebuilt task with the
+        // same shared name could have reused it.
+        RemoveLegacyGuardArtifacts();
     }
 
     // A partially registered guard can contain only its Boot task. Never
@@ -358,12 +341,13 @@ public static partial class PowerPlanGuardService
     // Synthetic smoke: no COM, actual task, power plan or filesystem access.
     internal static bool RunGuardGuidConsistency202Smoke()
     {
+        string? host = GuardHostPath();
+        if (host is null) return false;
         string XmlFor(string guid) => new XElement("Task",
             new XElement("Actions", new XElement("Exec",
-                new XElement("Command",
-                    Path.Combine(Environment.SystemDirectory, "cmd.exe")),
+                new XElement("Command", host),
                 new XElement("Arguments",
-                    "/D /S /C \"" + GuardScriptPath + "\" " + guid))))
+                    GuardHostFlag + " " + guid + " 20 100 10 8 15"))))
             .ToString(SaveOptions.DisableFormatting);
         const string first = "11111111-2222-3333-4444-555555555555";
         const string second = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";

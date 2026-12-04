@@ -20,6 +20,7 @@ pub mod native;
 pub mod paths;
 pub mod pawnio;
 pub mod policy;
+pub mod power_plan_guard;
 pub mod process;
 pub mod process_runner;
 pub mod scheduler_evidence;
