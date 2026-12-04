@@ -2,6 +2,26 @@
 
 ## 17.246.0
 
+- **Opraven release smoke stráže power plánu, který nemohl nikdy projít.** Průchod
+  bránou 17.246.0 padl na `--full-smoke` s kódem 51 („Power Plan guard argument
+  smoke failed: registered-command-not-owned,flag-not-first", `App.Cli.Ui.cs:524`
+  chytá výjimku a `Environment.Exit(51)`). Dávka 197 (`0656869`) smoke přepsala pro
+  backend `runtime-host` a zavedla v něm dvě assertace, které si protiřečí:
+  1. vlastnictví registrované úlohy se rozhoduje proti **důvěryhodné
+     nainstalované** cestě hosta (`TryReadOwnedGuardTaskGuid`,
+     `PowerPlanGuardService.Part02.cs:113-151` čte `GuardHostPath()`), ale smoke
+     stavěl `<Command>` z `C:\Synthetic\Spankyho Optimizer\…`. Syntetická cesta
+     nunca nemůže být uznána jako naše, takže kontrola selhala vždy.
+  2. `IsGuardHostFlagFirst` vyžaduje, aby režimový přepínač byl celý první token,
+     ale dostával `expectedLogon` — tedy uvozenou cestu **+** přepínač. Před
+     přepínačem je text, ne mezera, takže kontrola selhala vždy.
+- **Oprava je jen v assertech, ne v ochraně.** Smoke teď bere `GuardHostPath()`
+  (přesně tu cestu, kterou `BuildCreateArguments(guid, boot)` registruje) a obě
+  pravidla aplikuje na `expectedArguments`, tedy zbytek za prvním tokenem, jak ho
+  `schtasks` uloží do `<Arguments>`. Bez nainstalovaného hosta smoke padá s
+  výslovným textem místo aby důkaz tiše přeskočil — produkt bez něj registraci
+  odmítá také. Žádná změna ochranného pravidla, žádná změna registrovaných
+  argumentů, žádné ABI.
 - **Rust buildy mají Kache jako jediný wrapper.** `build-native.ps1` i
   `build-runtime-host.ps1` dřív nastavovaly `RUSTC_WRAPPER` pouze z
   `SPANKY_SCCACHE`, takže release cesty šly bez inkrementálního cache. Teď

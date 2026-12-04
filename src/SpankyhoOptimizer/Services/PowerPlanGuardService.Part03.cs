@@ -380,7 +380,13 @@ public static partial class PowerPlanGuardService
     internal static void RunArgumentSmoke()
     {
         const string guid = "11111111-2222-3333-4444-555555555555";
-        const string host = @"C:\Synthetic\Spankyho Optimizer\SpankyhoOptimizer.RuntimeHost.exe";
+        // Ownership is decided against the trusted installed host, so the smoke
+        // must read back the very path the product registers; a synthetic path is
+        // not trusted and would never be admitted as ours. Without an installed
+        // host the product refuses to register the task at all, which is equally
+        // release-blocking, so this fails rather than skipping the proof.
+        string host = GuardHostPath() ?? throw new InvalidOperationException(
+            "Power Plan guard argument smoke requires the installed RuntimeHost in Program Files.");
         // Distinctive values, including a performance check no branch hardcodes:
         // the CMD guard once silently reused a literal 15 ms for every profile.
         var profile = new PerformanceProfilesService.AdaptivePowerProfile(
@@ -391,6 +397,10 @@ public static partial class PowerPlanGuardService
         string args = BuildCreateArguments(guid, host, boot: false, profile);
         string bootArgs = BuildCreateArguments(guid, host, boot: true, profile);
         string expectedLogon = $"\"{host}\" {GuardHostFlag} {guid} 23 31 37 41 43";
+        // schtasks stores the quoted first token as <Command> and everything after
+        // it as <Arguments>; only that remainder is what the host sees, so both
+        // the ownership rule and the flag position are judged on it.
+        string expectedArguments = expectedLogon[(host.Length + 3)..];
         string expectedQuoted = "\"" + expectedLogon.Replace("\"", "\\\"") + "\"";
 
         var missing = new System.Collections.Generic.List<string>();
@@ -417,7 +427,7 @@ public static partial class PowerPlanGuardService
         string registeredXml = new XElement("Task",
             new XElement("Actions", new XElement("Exec",
                 new XElement("Command", host),
-                new XElement("Arguments", expectedLogon[(host.Length + 3)..]))))
+                new XElement("Arguments", expectedArguments))))
             .ToString(SaveOptions.DisableFormatting);
         string shellXml = new XElement("Task",
             new XElement("Actions", new XElement("Exec",
@@ -429,7 +439,7 @@ public static partial class PowerPlanGuardService
             TaskXmlMatches(registeredXml, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") ||
             TaskXmlMatches(shellXml, guid))
             missing.Add("registered-command-not-owned");
-        if (!IsGuardHostFlagFirst(expectedLogon)) missing.Add("flag-not-first");
+        if (!IsGuardHostFlagFirst(expectedArguments)) missing.Add("flag-not-first");
 
         if (missing.Count != 0)
             throw new InvalidOperationException(

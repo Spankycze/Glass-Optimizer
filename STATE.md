@@ -701,6 +701,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
   release hosta mimo mažený publish adresář, `CARGO_TARGET_DIR` se vrací v
   `finally` na původní hodnotu místo vymazání, `NPM_CONFIG_CACHE` a
   `UV_CACHE_DIR` na globální uživatelské cache. Žádné ABI, export ani UI.
+- Brána 17.246.0 padla na `--full-smoke` exit 51: `POWER_PLAN_GUARD_ARGUMENT_SMOKE`
+  z dávky 197 (`0656869`) si protiřečil ve dvou assertech. Vlastnictví úlohy se
+  rozhoduje proti důvěryhodné nainstalované cestě (`GuardHostPath()`), ale smoke
+  stavěl `<Command>` z `C:\Synthetic\…`, a `IsGuardHostFlagFirst` dostával celý
+  příkaz včetně uvozené cesty, nikoli samotné argumenty. Obojí selhalo vždy.
+  Opraveno (`73c50c5`+) – smoke bere `GuardHostPath()` a pravidla aplikuje na
+  `expectedArguments`; bez nainstalovaného hosta padá s jasným textem, protože
+  produkt bez něj registraci odmítá také. Žádná změna ochranného pravidla ani
+  registrovaných argumentů, žádné ABI.
 - Opraven už vydaný zápis 17.245.0 (`0726dfb`): absence
   `ADAPTIVE_SELF_HEAL` v `power.log` nic nedokazuje, protože `logging::info`
   zahazuje INFO horkého modulu `power`, a citované razítko statusu ze 3. 10.

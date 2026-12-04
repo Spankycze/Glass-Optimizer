@@ -99,8 +99,8 @@ public static partial class PowerPlanGuardService
         return BuildCreateArguments(parsed.ToString("D"), host, boot, adaptive);
     }
 
-    // The shape alone, without any installed-host assumption, so the release
-    // smoke can verify it on a synthetic path.
+    // The shape alone, with the host path supplied by the caller, so the release
+    // smoke can verify the registered string without touching the live task.
     internal static string BuildCreateArguments(
         string normalizedGuid, string hostPath, bool boot,
         PerformanceProfilesService.AdaptivePowerProfile adaptive)
