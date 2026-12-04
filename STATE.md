@@ -691,7 +691,15 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 ## WORK_PROGRESS
 
 
-### 17.247.0 — dávka 202: 17.246.0 vydáno a nainstalováno
+### 17.247.0 — dávka 203: AI Smart přežije verdikt mimo ABI
+- **Dávka 203 (4. 12. 2026):** sedm paniců `require_native` a čtyři decodéry
+  mimo rozsah kódů v `native/Spanky.RuntimeHost/src/ai_smart.rs` nahrazeny
+  vynecháním ticku a neutrálním verdiktem. Důvod: po panicu se `runtime.run`
+  už nerestartuje (`restart_requested` zůstane `false`), takže jediná verze-skew
+  umlčí AI vrstvu na celou dobu běhu hosta.
+- **Ověření:** `cargo check` 0 chyb, `cargo clippy --lib` bez varování v
+  `ai_smart.rs`, `cargo fmt -- --check` bez diffu v `ai_smart.rs`,
+  `cargo test --lib` 21/21. Žádné ABI, žádný export, žádný UI zásah.
 - Dávka 201 (4. 12. 2026): zaznamenána cizí práce ve stavebních skriptech
   (`3d6fdb9`) – Kache jako `RUSTC_WRAPPER` pro oba crates, trvalý Cargo cíl
   release hosta mimo mažený publish adresář, `CARGO_TARGET_DIR` se vrací v

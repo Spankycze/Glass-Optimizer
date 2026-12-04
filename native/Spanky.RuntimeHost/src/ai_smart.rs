@@ -1,9 +1,10 @@
 //! Produkční parity `AiSmartRuntimeService`: model, stav a rozhodování zůstávají
 //! v nativním C ABI, tento modul vlastní jen řízení ticku, texty a atomický JSON.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Read};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::de::{self, MapAccess, Visitor};
 use serde::ser::SerializeMap;
@@ -162,7 +163,7 @@ impl AiWorkloadClass {
             2 => Self::Background,
             3 => Self::Interactive,
             4 => Self::Game,
-            _ => panic!("NativeCore Smart vrátilo neplatný workload {code}."),
+            _ => Self::Unknown,
         }
     }
 }
@@ -212,13 +213,12 @@ impl SmartDateTime {
     }
 
     fn from_abi(ticks: i64, kind: i32) -> Self {
-        let value = DotNetDateTime::from_ticks(ticks)
-            .unwrap_or_else(|| panic!("NativeCore Smart vrátilo neplatné DateTime ticky {ticks}."));
+        let value = DotNetDateTime::from_ticks(ticks).unwrap_or(Self::MIN_VALUE.value);
         let kind = match kind {
             0 => DateTimeKind::Unspecified,
             1 => DateTimeKind::Utc,
             2 => DateTimeKind::Local,
-            _ => panic!("NativeCore Smart vrátilo neplatný DateTimeKind {kind}."),
+            _ => DateTimeKind::Unspecified,
         };
         Self { value, kind }
     }
@@ -843,11 +843,13 @@ impl AiSmartRuntimeService {
             idle: i32::from(real_idle),
             ..SmartInput::default()
         };
-        let result = require_native(
+        let Some(result) = native_or_none(
             self.native
                 .smart_tick(&mut state, &mut input, Some(blocker)),
             "Smart tick",
-        );
+        ) else {
+            return self.degraded_decision(workload, now);
+        };
         self.absorb_state(state);
         let game_phase = phase_text(result.phase);
 
@@ -901,6 +903,30 @@ impl AiSmartRuntimeService {
         }
     }
 
+    /// Rozhodnutí pro tick, ve kterém NativeCore vrací verdikt mimo ABI: drží
+    /// naposledy známý stav a navenek se chová jako vypnutá vrstva, tedy žádná
+    /// změna režimu ani biasu.
+    fn degraded_decision(
+        &mut self,
+        workload: AiWorkloadClass,
+        now: SmartDateTime,
+    ) -> AiSmartRuntimeDecision {
+        AiSmartRuntimeDecision {
+            enabled: false,
+            mode: "OFF".to_owned(),
+            game_phase: "None".to_owned(),
+            anomaly_score: 0.0,
+            confidence: 0.0,
+            predicted_temp_10s: 0.0,
+            prediction: "Rozhodnutí AI Smart není k dispozici.".to_owned(),
+            learned_baseline: self.baseline_text(workload, now),
+            last_action: self.last_action.text().to_owned(),
+            fan_rpm_bias: 0,
+            prefer_performance: false,
+            prefer_idle: false,
+        }
+    }
+
     /// Aplikuje bias a bezpečnostní strop přes stejný NativeCore export jako C#.
     pub fn adjust_auto65_target(&self, base_rpm: i32, decision: &AiSmartRuntimeDecision) -> i32 {
         self.native.smart_adjust_target(
@@ -927,11 +953,12 @@ impl AiSmartRuntimeService {
     }
 
     fn baseline_eligible(&self, samples: i32, updated: i64, now: SmartDateTime) -> bool {
-        require_native(
+        native_or_none(
             self.native
                 .smart_baseline_eligible(samples, updated, now.ticks()),
             "Smart baseline eligibility",
         )
+        .unwrap_or(false)
     }
 
     fn workload_baseline_fresh(
@@ -1076,7 +1103,7 @@ impl AiSmartRuntimeService {
         game_phase: i32,
         now: SmartDateTime,
     ) {
-        let action = require_native(
+        let Some(Some(code)) = native_or_none(
             self.native.smart_action(
                 anomaly,
                 fan_bias,
@@ -1090,15 +1117,14 @@ impl AiSmartRuntimeService {
                 now.ticks(),
             ),
             "Smart action",
-        );
-        let Some(code) = action else {
+        ) else {
             return;
         };
         let action = ActionCode::from_code(code);
         self.last_action = action;
         self.last_action_utc = now;
 
-        if require_native(
+        if native_or_none(
             self.native.smart_log_due(
                 Some(action.text()),
                 Some(&self.last_logged_action),
@@ -1106,7 +1132,9 @@ impl AiSmartRuntimeService {
                 now.ticks(),
             ),
             "Smart log cadence",
-        ) {
+        )
+        .unwrap_or(false)
+        {
             self.last_logged_action = action.text().to_owned();
             self.last_action_log_utc = now;
             logging::info(
@@ -1127,7 +1155,7 @@ impl AiSmartRuntimeService {
         now: SmartDateTime,
         force_due: bool,
     ) {
-        if !require_native(
+        if !native_or_none(
             self.native.smart_persist_due(
                 self.model_dirty,
                 self.last_persist_failure_utc.ticks(),
@@ -1137,7 +1165,9 @@ impl AiSmartRuntimeService {
                 force_due,
             ),
             "Smart persist cadence",
-        ) {
+        )
+        .unwrap_or(false)
+        {
             return;
         }
 
@@ -1162,8 +1192,30 @@ impl AiSmartRuntimeService {
     }
 }
 
-fn require_native<T>(result: io::Result<T>, operation: &str) -> T {
-    result.unwrap_or_else(|error| panic!("NativeCore {operation} selhalo: {error}"))
+static NATIVE_VERDICT_FAILURES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+
+/// Původní `require_native` panikoval, jenže po panicu se AI smyčka už nerestartuje
+/// (`restart_requested` zůstane false) a úklid pak selže — jeden cizí verdikt
+/// tudíž umlčí celou vrstvu. Neočekávaná hodnota proto tick jen vynechá;
+/// hláší se jednou za operaci, aby trvalý version skew nezaplavil deník.
+fn native_or_none<T>(result: io::Result<T>, operation: &'static str) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            let reported = NATIVE_VERDICT_FAILURES
+                .get_or_init(|| Mutex::new(HashSet::new()))
+                .lock()
+                .is_ok_and(|mut seen| seen.insert(operation));
+            if reported {
+                logging::error(
+                    "hardware",
+                    format!("AI_SMART_NATIVE_VERDICT_FAILED {operation}: {error}"),
+                    None,
+                );
+            }
+            None
+        }
+    }
 }
 
 fn smart_baseline_eq(left: SmartBaseline, right: SmartBaseline) -> bool {
@@ -1206,10 +1258,12 @@ fn sanitize_model(
     if let Some(workloads) = model.workloads {
         let mut accepted = WorkloadBaselines::default();
         for (key, baseline) in workloads.0 {
-            let workload = AiWorkloadClass::from_code(require_native(
-                native.smart_workload_key(Some(&key)),
-                "Smart workload key",
-            ));
+            let Some(code) =
+                native_or_none(native.smart_workload_key(Some(&key)), "Smart workload key")
+            else {
+                continue;
+            };
+            let workload = AiWorkloadClass::from_code(code);
             if workload == AiWorkloadClass::Unknown {
                 continue;
             }
@@ -1270,7 +1324,7 @@ fn phase_text(code: i32) -> &'static str {
         3 => "Menu/AFK",
         4 => "Light",
         5 => "Detected",
-        _ => panic!("NativeCore Smart vrátilo neplatnou fázi {code}."),
+        _ => "None",
     }
 }
 
@@ -1283,7 +1337,7 @@ fn mode_text(code: i32) -> &'static str {
         4 => "Watch",
         5 => "BackgroundEfficient",
         6 => "Adaptive",
-        _ => panic!("NativeCore Smart vrátilo neplatný režim {code}."),
+        _ => "OFF",
     }
 }
 
@@ -1293,7 +1347,7 @@ fn direction_text(code: i32) -> &'static str {
         1 => "teplota rychle roste",
         2 => "teplota roste",
         3 => "teplota klesá",
-        _ => panic!("NativeCore Smart vrátilo neplatný směr {code}."),
+        _ => "teplota je stabilní",
     }
 }
 
@@ -1303,10 +1357,13 @@ fn build_prediction(
     game_phase: &str,
     numbers: &CurrentCultureNumbers,
 ) -> String {
-    let direction = direction_text(require_native(
-        native.smart_direction(result.trend),
-        "Smart trend direction",
-    ));
+    let direction = direction_text(
+        native_or_none(
+            native.smart_direction(result.trend),
+            "Smart trend direction",
+        )
+        .unwrap_or(0),
+    );
     let mut text = if result.temperature_available == 0 {
         format!(
             "CPU teplota nedostupná • modelový odhad {} °C → 10 s {}",

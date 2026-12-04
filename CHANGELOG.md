@@ -1,5 +1,28 @@
 # Changelog
 
+## 17.247.0
+
+- **Neplatný verdikt NativeCore už nezabije AI Smart smyčku.** `ai_smart.rs`
+  skládalo rozhodování přes `require_native`, které při výsledku mimo
+  dokumentovaný rozsah kódů panikovalo; totéž dělaly decodéry `workload`,
+  `phase`, `mode`, `direction` a `SmartDateTime::from_abi`. Panic uvnitř
+  `runtime.run` sice zachytí `catch_unwind` (`fan_agent.rs:1516`), ale
+  `restart_requested` zůstane `false` – agent se už nerestartuje. Přesně ten
+  řetěz deník z 2. 12. ukazuje: „AI system runtime shutdown failed",
+  „Fan/AI agent cleanup failed", „Runtime host terminated unexpectedly".
+  Nesoulad verzí DLL a hosta tedy AI vrstvu umlčí natrvalo, což je tentýž
+  mechanismus, jímž dávka 199–200 umlčila self-heal.
+- **Nové chování:** takový tick se vynechá a vrátí degrádované rozhodnutí
+  (`enabled=false`, režim `OFF`, bias 0), tedy žádný nahodilý zásah do chlazení.
+  Decodéry jsou teď totalní – kód mimo rozsah znamená neutrální hodnotu
+  (`Unknown`, `None`, `OFF`, „teplota je stabilní", `DateTime.MinValue`).
+  Selhání operace se hlásí jednou za operaci (`AI_SMART_NATIVE_VERDICT_FAILED`),
+  aby trvalý version skew nezaplavil deník.
+- **Žádná změna ABI, exportů ani UI:** mění se jen rozhodování uvnitř hosta.
+  Ověřeno `cargo check` (0 chyb), `cargo clippy --lib` (žádné varování v
+  `ai_smart.rs`), `cargo fmt -- --check` (žádný diff v `ai_smart.rs`) a
+  `cargo test --lib` **21/21**.
+
 ## 17.246.0
 
 - **Opraven release smoke stráže power plánu, který nemohl nikdy projít.** Průchod
