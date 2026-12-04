@@ -2,7 +2,7 @@ param([switch]$Debug,[string]$Version,[string]$OutputDir,[string]$TargetDir)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'dev-perf-env.ps1')
-if($env:SPANKY_SCCACHE){$env:RUSTC_WRAPPER=$env:SPANKY_SCCACHE}
+$rustKache=Get-Command kache.exe -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1; if($rustKache){$env:RUSTC_WRAPPER=$rustKache.Source}elseif($env:SPANKY_SCCACHE){$env:RUSTC_WRAPPER=$env:SPANKY_SCCACHE}
 $crate=Join-Path $root 'native\Spanky.RuntimeHost'
 $manifest=Join-Path $crate 'Cargo.toml'
 $mode=if($Debug){'debug'}else{'release'}
@@ -18,11 +18,7 @@ $env:SPANKY_VERSION=$Version
 # Isolated release builds keep cargo output out of the shared dev target dir
 # that a source smoke process may keep loaded; restore the env afterwards
 # because this script runs in-process during the release gate.
-$setTargetDir=$false
-if(-not [string]::IsNullOrWhiteSpace($TargetDir)){
-  $env:CARGO_TARGET_DIR=$TargetDir
-  $setTargetDir=$true
-}
+$setTargetDir=-not [string]::IsNullOrWhiteSpace($TargetDir)
 $cargo=Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
 if(-not(Test-Path $cargo)){throw 'Rust cargo not found. Install rustup first.'}
 $vswhere='C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
@@ -32,9 +28,14 @@ $devcmd=Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
 $profileArg=if($Debug){''}else{' --release'}
 $cmd='call "'+$devcmd+'" -arch=x64 -host_arch=x64 >nul && "'+$cargo+'" build --locked --bin SpankyhoOptimizer_RuntimeHost --manifest-path "'+$manifest+'"'+$profileArg
 $sw=[Diagnostics.Stopwatch]::StartNew()
-& "$env:SystemRoot\System32\cmd.exe" /d /s /c $cmd
-if($LASTEXITCODE -ne 0){throw "Rust RuntimeHost build failed: $LASTEXITCODE"}
-if($setTargetDir){Remove-Item Env:\CARGO_TARGET_DIR -ErrorAction SilentlyContinue}
+$previousTargetDir=[Environment]::GetEnvironmentVariable('CARGO_TARGET_DIR','Process')
+try {
+  if($setTargetDir){$env:CARGO_TARGET_DIR=$TargetDir}
+  & "$env:SystemRoot\System32\cmd.exe" /d /s /c $cmd
+  if($LASTEXITCODE -ne 0){throw "Rust RuntimeHost build failed: $LASTEXITCODE"}
+} finally {
+  if($setTargetDir){[Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR',$previousTargetDir,'Process')}
+}
 # Cargo writes to CARGO_TARGET_DIR\<profile> when -TargetDir redirects the
 # build; the renamed exe lands in -OutputDir when given, else next to cargo.
 $cargoDir=if($setTargetDir){Join-Path $TargetDir $mode}else{Join-Path $crate ('target\'+$mode)}

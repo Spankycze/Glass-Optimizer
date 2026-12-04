@@ -18,8 +18,9 @@ $env:Path=$machine+';'+$user
 $cacheRoot=Join-Path $env:LOCALAPPDATA 'SpankyDevCache'
 $env:SPANKY_DEV_DRIVE_ACTIVE=$env:SystemDrive
 New-Item -ItemType Directory -Force $cacheRoot | Out-Null
-$env:NPM_CONFIG_CACHE=Join-Path $cacheRoot 'npm'
-$env:UV_CACHE_DIR=Join-Path $cacheRoot 'uv'
+# Use the same package caches as the global npm and uv installations.
+$env:NPM_CONFIG_CACHE=Join-Path $env:LOCALAPPDATA 'npm-cache'
+$env:UV_CACHE_DIR=Join-Path $env:LOCALAPPDATA 'uv\cache'
 foreach($scopedToolCacheDirectory in @($env:NPM_CONFIG_CACHE,$env:UV_CACHE_DIR)){
   New-Item -ItemType Directory -Force $scopedToolCacheDirectory | Out-Null
 }

@@ -883,6 +883,7 @@ if($publishedWinmd.Count -gt 0){
 # change republishes the host without forcing a full GUI publish. The final
 # binary version guard below still covers the appCache copy in both paths.
 $runtimeHostOut=Join-Path $cache 'runtime-host-publish'
+$runtimeHostCargoTarget=Join-Path $env:LOCALAPPDATA 'SpankyDevCache\SpankyhoOptimizer\RuntimeHostReleaseTarget'
 $runtimeHostState=Join-Path $cache 'runtime-host-source.sha256'
 $runtimeHostManifest=Join-Path $runtimeHostOut 'runtime-host-artifacts.sha256.json'
 $publishedNative=Join-Path $root 'src\SpankyhoOptimizer\Native\Spanky.NativeCore.dll'
@@ -928,10 +929,9 @@ $hostPublishSw=[Diagnostics.Stopwatch]::StartNew()
 if($runtimeHostChanged){
   Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
   New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
-  # Cargo builds into the isolated release target dir, never the shared dev
-  # target that a source smoke process may keep loaded. sccache keeps repeated
-  # builds cheap.
-  & (Join-Path $root 'build-runtime-host.ps1') -Version $releaseVersion -OutputDir $runtimeHostOut -TargetDir (Join-Path $runtimeHostOut 'target') | Out-Host
+  # Keep the isolated release Cargo target on C: outside the disposable publish
+  # directory. Cargo and Kache can reuse dependencies across verified releases.
+  & (Join-Path $root 'build-runtime-host.ps1') -Version $releaseVersion -OutputDir $runtimeHostOut -TargetDir $runtimeHostCargoTarget | Out-Host
   if($LASTEXITCODE -ne 0){throw 'Runtime host cargo build failed.'}
   $hostExe=Join-Path $runtimeHostOut 'SpankyhoOptimizer.RuntimeHost.exe'
   if(-not(Test-Path -LiteralPath $hostExe)){throw 'Runtime host artifact missing: SpankyhoOptimizer.RuntimeHost.exe'}
