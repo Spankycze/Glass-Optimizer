@@ -377,7 +377,7 @@ fn locale_text(kind: u32) -> Vec<u16> {
     // SAFETY: Buffer má právě vrácenou kapacitu včetně ukončovací nuly.
     let written = unsafe { GetLocaleInfoEx(PCWSTR::null(), kind, Some(&mut output)) };
     if written <= 0 || written as usize > output.len() {
-        output.truncate(0);
+        output.clear();
     } else {
         output.truncate(written as usize);
     }
@@ -1984,9 +1984,7 @@ fn calculate_hover_position(anchor: Rect, work: Rect, width: i32, height: i32) -
     } else if i64::from(anchor.left) >= i64::from(work.right) {
         x = i64::from(anchor.left) - i64::from(width) - GAP;
         y = i64::from(center.1) - i64::from(height / 2);
-    } else if i64::from(anchor.bottom) <= i64::from(work.top) {
-        y = i64::from(anchor.bottom) + GAP;
-    } else if y < i64::from(work.top) + MARGIN {
+    } else if i64::from(anchor.bottom) <= i64::from(work.top) || y < i64::from(work.top) + MARGIN {
         y = i64::from(anchor.bottom) + GAP;
     }
 

@@ -561,11 +561,13 @@ fn decode_json_text(bytes: &[u8]) -> io::Result<String> {
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> io::Result<String> {
     let payload = &bytes[2..];
-    if payload.len() % 2 != 0 {
+    if !payload.len().is_multiple_of(2) {
         return Err(invalid("AI runtime UTF-16 JSON has an odd byte length"));
     }
     let units = payload
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             if little_endian {
                 u16::from_le_bytes([pair[0], pair[1]])
@@ -579,11 +581,11 @@ fn decode_utf16(bytes: &[u8], little_endian: bool) -> io::Result<String> {
 
 fn decode_utf32(bytes: &[u8], little_endian: bool) -> io::Result<String> {
     let payload = &bytes[4..];
-    if payload.len() % 4 != 0 {
+    if !payload.len().is_multiple_of(4) {
         return Err(invalid("AI runtime UTF-32 JSON has an invalid byte length"));
     }
     let mut text = String::with_capacity(payload.len() / 4);
-    for chunk in payload.chunks_exact(4) {
+    for chunk in payload.as_chunks::<4>().0 {
         let value = if little_endian {
             u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
         } else {

@@ -993,6 +993,10 @@ impl AgentRuntime {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "kontext jednoho regulačního ticku; struktura by jen přesouvala stejná pole"
+    )]
     fn control_auto65(
         &self,
         profile: &FanProfile,
@@ -1092,7 +1096,7 @@ impl AgentRuntime {
         state.target_mode_rpm = target_rpm;
 
         let materially_changed = rpm_change_is_material(state.last_applied_rpm[0], target_rpm);
-        let stale = state.last_apply[0].map_or(true, |last| rpm_refresh_is_due(last, now));
+        let stale = state.last_apply[0].is_none_or(|last| rpm_refresh_is_due(last, now));
         if materially_changed || stale {
             match lianli_hid::set_all_fan_rpm(&self.native, target_rpm) {
                 Ok(()) => {
@@ -1202,8 +1206,7 @@ impl AgentRuntime {
                 }
             };
             let materially_changed = rpm_change_is_material(state.last_applied_rpm[channel], rpm);
-            let stale =
-                state.last_apply[channel].map_or(true, |last| rpm_refresh_is_due(last, now));
+            let stale = state.last_apply[channel].is_none_or(|last| rpm_refresh_is_due(last, now));
             if !materially_changed && !stale {
                 continue;
             }
@@ -1374,9 +1377,9 @@ impl AgentRuntime {
         };
         let now = Instant::now();
         let due = state.last_tooltip_state != Some(tray_state)
-            || state.last_tooltip_update.map_or(true, |last| {
-                now.saturating_duration_since(last) >= TOOLTIP_INTERVAL
-            });
+            || state
+                .last_tooltip_update
+                .is_none_or(|last| now.saturating_duration_since(last) >= TOOLTIP_INTERVAL);
         if !due {
             return;
         }
@@ -1409,6 +1412,10 @@ impl AgentRuntime {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "položky odpovídají polím publikovaného health snapshotu; obal by jen duplikoval totéž"
+    )]
     fn publish_health(
         &mut self,
         profile: &FanProfile,
@@ -1818,7 +1825,7 @@ fn clip_text(value: &str, maximum_chars: usize) -> String {
 }
 
 fn error_due(log: &mut ErrorLog, message: &str, now: Instant, interval: Duration) -> bool {
-    let due = log.as_ref().map_or(true, |(previous, last)| {
+    let due = log.as_ref().is_none_or(|(previous, last)| {
         previous != message || now.saturating_duration_since(*last) >= interval
     });
     if due {

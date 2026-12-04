@@ -65,19 +65,10 @@ struct Evidence {
     high_resolution_timer_available: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct ProbeResult {
     evidence: Evidence,
     complete: bool,
-}
-
-impl Default for ProbeResult {
-    fn default() -> Self {
-        Self {
-            evidence: Evidence::default(),
-            complete: false,
-        }
-    }
 }
 
 #[derive(Default)]

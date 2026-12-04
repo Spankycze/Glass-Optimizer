@@ -144,9 +144,7 @@ fn probe_it87(pawn: &PawnIo, _profile: BoardProfile) -> io::Result<Option<u16>> 
         }
         Ok(Some(first))
     })();
-    if let Err(error) = config.finish() {
-        return Err(error);
-    }
+    config.finish()?;
     if !restored.get() {
         return Err(io::Error::other(
             "Nepodařilo se obnovit původní SuperIO konfiguraci",

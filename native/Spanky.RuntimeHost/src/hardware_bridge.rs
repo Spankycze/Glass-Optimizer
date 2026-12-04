@@ -303,7 +303,7 @@ pub fn try_read_fresh(
     let marker = fs::metadata(paths::fan_agent_file("fan-agent-health.json"))
         .and_then(|metadata| metadata.modified())
         .ok()
-        .and_then(|modified| DotNetDateTime::from_system_time(modified));
+        .and_then(DotNetDateTime::from_system_time);
     let Some(marker) = marker else {
         return Ok(None);
     };

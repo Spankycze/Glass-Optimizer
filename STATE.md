@@ -690,6 +690,19 @@ Sloučený stavový dokument. Historické detaily jsou v CHANGELOG.md.
 
 ## WORK_PROGRESS
 
+### 17.249.0 — dávka 205: Rust host bez varování, C# bez CsWinRT1032
+- **Clippy vyčištěn (4. 12., 17:30):** `cargo clippy --all-targets` pro
+  `spanky-runtime-host` hlásí 0 varování (předtím 28, z toho 22 strojově
+  opravitelných). `cargo test --lib` **21/21**, `cargo fmt --check` na všech
+  mých místech čistý, `Spanky.NativeCore` zůstává bez nálezu.
+- **Účet 116/116 pro 17.248.0 dopsán:** 24 readonly politik v bráně + **92/92**
+  cíleně (`PowerPlanInventoryRowSafety207Tests`,
+  `DuplicatePowerPlanCleanupPreflight203Tests`,
+  `PerformanceApplyPowerPreflight204Tests`, 184 ms).
+- **Release build appky 0 varování** po náhradě collection expression za pole u
+  `IReadOnlyList<T>` parametrů. Žádná změna ABI, exportů ani veřejného C API,
+  žádné nové UI diagnostiky.
+- Další krok: striktní brána `17.249.0` a instalace ověřená read-back.
 
 ### 17.248.0 — dávka 204: 17.247.0 vydáno a nainstalováno
 - **Veřejný release synchronizován (4. 12., 17:14):** tag `v17.247.0` na

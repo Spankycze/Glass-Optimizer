@@ -43,10 +43,10 @@ fn wait_failure() -> io::Error {
     // číslo. Vetočit ji jako `from_raw_os_error` dalo text „(os error -1)“, který
     // nemá příčinu ani význam. Když API nezanechalo žádný důvod, deník musí
     // nést aspoň fakt, že selhalo čekání, a hodnotu `GetLastError()`.
-    io::Error::new(
-        io::ErrorKind::Other,
-        format!("WAIT_FAILED (return 0x{:08X}, GetLastError = {code})", WAIT_FAILED.0),
-    )
+    io::Error::other(format!(
+        "WAIT_FAILED (return 0x{:08X}, GetLastError = {code})",
+        WAIT_FAILED.0
+    ))
 }
 
 pub struct PathFileGuard {

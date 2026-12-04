@@ -84,9 +84,9 @@ public sealed partial class MainWindow
             !AreStartupInventoriesEquivalent(original, original) ||
             AreStartupInventoriesEquivalent(null, original) ||
             AreStartupInventoriesEquivalent(original, Array.Empty<StartupEntry>()) ||
-            AreStartupInventoriesEquivalent(original, [entry with { Enabled = false }]) ||
-            AreStartupInventoriesEquivalent(original, [entry with { Command = "new.exe" }]) ||
-            AreStartupInventoriesEquivalent(original, [entry with { CanToggle = false }]))
+            AreStartupInventoriesEquivalent(original, new[] { entry with { Enabled = false } }) ||
+            AreStartupInventoriesEquivalent(original, new[] { entry with { Command = "new.exe" } }) ||
+            AreStartupInventoriesEquivalent(original, new[] { entry with { CanToggle = false } }))
             throw new InvalidOperationException("Startup refresh policy failed to detect inventory drift.");
         LogService.Info("startup",
             "STARTUP_HYDRATION_POLICY_SMOKE_OK unchanged=skip enabledChange=rerender commandChange=rerender canToggleChange=rerender");

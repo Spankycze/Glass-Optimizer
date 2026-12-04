@@ -351,14 +351,13 @@ impl ExperimentLease {
         let root = paths::local_app_data_root();
         fs::create_dir_all(&root)?;
         let path = root.join("ai-experiment-global.lock");
-        let file = OpenOptions::new()
+        let mut file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
+            .truncate(true)
             .share_mode(0)
             .open(path)?;
-        let mut file = file;
-        file.set_len(0)?;
         writeln!(file, "pid={}", std::process::id())?;
         file.flush()?;
         Ok(Self { _file: file })
@@ -655,10 +654,9 @@ impl AiSystemResourceManagerService {
             (abi.query_service_config)(name.as_ptr(), &mut service_type, &mut start, &mut error)
         };
         if ok == 0 || error != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("NativeCore nemohl číst konfiguraci služby {name:?} (HRESULT {error})"),
-            ));
+            return Err(io::Error::other(format!(
+                "NativeCore nemohl číst konfiguraci služby {name:?} (HRESULT {error})"
+            )));
         }
         Ok((service_type, start))
     }
@@ -687,13 +685,10 @@ impl AiSystemResourceManagerService {
             )
         };
         if status != 0 || row.status != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!(
-                    "Task Scheduler odmítl čtení {path:?} (status {status}, row {})",
-                    row.status
-                ),
-            ));
+            return Err(io::Error::other(format!(
+                "Task Scheduler odmítl čtení {path:?} (status {status}, row {})",
+                row.status
+            )));
         }
         Ok(TaskObservation {
             enabled: row.flags & 1 != 0,
@@ -708,10 +703,9 @@ impl AiSystemResourceManagerService {
         let path = wide(path);
         let code = unsafe { (abi.set_task_enabled)(path.as_ptr(), i32::from(enabled)) };
         if code != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("Task Scheduler odmítl změnu Enabled={enabled} pro {path:?}: {code:#010x}"),
-            ));
+            return Err(io::Error::other(format!(
+                "Task Scheduler odmítl změnu Enabled={enabled} pro {path:?}: {code:#010x}"
+            )));
         }
         Ok(())
     }
@@ -748,6 +742,10 @@ impl AiSystemResourceManagerService {
         Ok(classify_feedback(result, false))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "osm naměřených vstupů jedné A/B/reference evaluace; struktura by byla vrstva navíc"
+    )]
     fn feedback_aba(
         &self,
         baseline: f64,
@@ -1220,10 +1218,10 @@ fn split_executable(value: &str) -> Option<(String, Option<String>)> {
     if value.is_empty() {
         return None;
     }
-    if value.starts_with('"') {
-        let end = value[1..].find('"')? + 1;
-        let executable = value[1..end].to_string();
-        let rest = value[end + 1..].trim();
+    if let Some(inner) = value.strip_prefix('"') {
+        let close = inner.find('"')?;
+        let executable = inner[..close].to_string();
+        let rest = inner[close + 1..].trim();
         return Some((executable, (!rest.is_empty()).then(|| rest.to_string())));
     }
     if value.chars().any(char::is_whitespace) {
@@ -1314,7 +1312,7 @@ fn validate_driver_provenance(row: &ServiceRegistryRow) -> Result<(), String> {
     if row.service_type != Some(1) {
         return Err("driver nemá kernel driver type".to_string());
     }
-    if !matches!(row.start, Some(2 | 3 | 4)) {
+    if !matches!(row.start, Some(2..=4)) {
         return Err("driver má nepodporovaný Start".to_string());
     }
     if row.service_dll.is_some() {
@@ -1483,9 +1481,7 @@ fn parse_task_xml_tags(xml: &str) -> Result<Vec<XmlTag>, String> {
             }
             root_seen = true;
         }
-        let content_start;
         let mut quote = None;
-        let self_closing;
         while cursor < bytes.len() {
             let byte = bytes[cursor];
             if let Some(active) = quote {
@@ -1506,8 +1502,8 @@ fn parse_task_xml_tags(xml: &str) -> Result<Vec<XmlTag>, String> {
             return Err("nedokončený XML tag".to_string());
         }
         let trimmed = &xml[cursor.saturating_sub(1)..cursor];
-        self_closing = trimmed == "/";
-        content_start = cursor + 1;
+        let self_closing = trimmed == "/";
+        let content_start = cursor + 1;
         let index = tags.len();
         tags.push(XmlTag {
             name: name.clone(),
@@ -1600,9 +1596,11 @@ fn task_trigger_block_reason(
         }
         schedulable += 1;
     }
-    (schedulable > 0)
-        .then_some(None)
-        .unwrap_or_else(|| Some("task nemá povolený předvídatelný trigger".to_string()))
+    if schedulable > 0 {
+        None
+    } else {
+        Some("task nemá povolený předvídatelný trigger".to_string())
+    }
 }
 
 impl AiSystemResourceManagerService {
@@ -1704,10 +1702,9 @@ impl AiSystemResourceManagerService {
                 return Err(invalid("task není registrovaný"));
             }
             crate::native::TaskXmlRead::Refused(code) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    format!("Task Scheduler odmítl XML tasku {path:?}: {code:#010x}"),
-                ));
+                return Err(io::Error::other(format!(
+                    "Task Scheduler odmítl XML tasku {path:?}: {code:#010x}"
+                )));
             }
             crate::native::TaskXmlRead::NoVerdict => {
                 return Err(invalid("XML tasku nemá verdikt"));

@@ -56,9 +56,9 @@ public sealed partial class MainWindow
         if (!AreDebloatSummariesEquivalent(first, equal) ||
             !AreDebloatSummariesEquivalent(first, first) ||
             AreDebloatSummariesEquivalent(first, Array.Empty<InstalledAppInfo>()) ||
-            AreDebloatSummariesEquivalent(first, [sample with { Publisher = "Changed publisher" }]) ||
-            AreDebloatSummariesEquivalent(first, [sample with { Recommended = true }]) ||
-            AreDebloatSummariesEquivalent(first, [sample with { Protected = true }]))
+            AreDebloatSummariesEquivalent(first, new[] { sample with { Publisher = "Changed publisher" } }) ||
+            AreDebloatSummariesEquivalent(first, new[] { sample with { Recommended = true } }) ||
+            AreDebloatSummariesEquivalent(first, new[] { sample with { Protected = true } }))
             throw new InvalidOperationException("Debloat summary equality missed metadata/selection drift.");
         var row = new DebloatRowViewModel(sample, keep: true, (_, _) => { });
         if (row.Remove || row.StateText != "PONECHAT")

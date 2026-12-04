@@ -1,5 +1,36 @@
 # Changelog
 
+## 17.249.0
+- Dávka 205: úklid varování bez změny chování. `cargo clippy --all-targets` pro
+  `spanky-runtime-host` hlásí **0 varování** (předtím 28); `Spanky.NativeCore`
+  zůstával čistý. Strokově opravených 22 nálezů: `io::Error::other` místo
+  `Error::new(ErrorKind::Other, ...)` (5 míst), `is_none_or` místo
+  `map_or(true, ...)` (4), `is_multiple_of` a `as_chunks::<N>()` v dekodérech
+  UTF-16/UTF-32, `matches!(row.start, Some(2..=4))`, `strip_prefix('"')` v
+  `split_executable`, odvozený `Default` pro `ProbeResult`,
+  `and_then(DotNetDateTime::from_system_time)` místo zbytečné uzávěrky a
+  `output.clear()` místo `truncate(0)`.
+- Tři místa, kde by slučování parametrů jen přidalo vrstvu, mají
+  `#[expect(clippy::too_many_arguments, reason = ...)]`: `feedback_aba` (osm
+  naměřených vstupů jedné A/B/reference evaluace), `control_auto65` (kontext
+  jednoho regulačního ticku) a `publish_health` (pole publikovaného health
+  snapshotu).
+- `ExperimentLease::try_acquire` otevírá lease s `.truncate(true)` a
+  repetitivní `set_len(0)` zmizelo, protože `CREATE_ALWAYS` soubor vyprázdní.
+  Obsah `pid=...` i výhradní `share_mode(0)` se nemění. V
+  `calculate_hover_position` se dvě větve se stejným tělem sloučily přes `||`
+  v původním pořadí podmínek; v `parse_task_xml_tags` zůstaly oba pozdní `let`
+  vázány přímo u hodnot.
+- C#: všech šest collection expression cílených na parametr
+  `IReadOnlyList<InstalledAppInfo>` a `IReadOnlyList<StartupEntry>` nahrazeno
+  polem `new[] { ... }` v `MainWindow.Debloat.cs` a `MainWindow.Startup.cs`;
+  Release build appky má **0 varování**.
+- Ověřeno: `cargo test --lib` **21/21**, `cargo fmt --check` na všech mých
+  místech čistý (zbývající hlášené rozdíly jsou starší a nedotčené), cílené
+  power-plan testy **92/92** (184 ms), Release build `SpankyhoOptimizer`
+  0 varování. Žádná změna ABI, exportů ani veřejného C API povrchu, proto
+  žádný záznam v `quality-reviewed-api-retirements.txt`.
+
 ## 17.248.0
 - `run_agent` v `native/Spanky.RuntimeHost/src/fan_agent.rs` obnoví vlastní
   smyčku po panicu, nejvýše třikrát za život procesu (`AGENT_LOOP_PANIC_RESTARTS`),

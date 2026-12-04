@@ -355,7 +355,7 @@ fn read_identity() -> io::Result<CpuIdentity> {
             "Windows nevrátil žádný aktivní logický procesor",
         ));
     }
-    let thermal_features = (leaf0.eax >= 6).then(|| cpuid(6, 0).eax).unwrap_or(0);
+    let thermal_features = if leaf0.eax >= 6 { cpuid(6, 0).eax } else { 0 };
     let name = cpuid_brand_name().unwrap_or_else(|| {
         if vendor.is_empty() {
             format!("CPU rodiny {family}, model {model}")
