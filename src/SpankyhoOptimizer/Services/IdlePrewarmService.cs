@@ -58,9 +58,9 @@ public static class IdlePrewarmService
             token.ThrowIfCancellationRequested();
             bool appsHydrated = InstalledAppService.TryGetDisplaySnapshot() is not null;
 
-            // Keep heavy inventory providers on-demand, but warm cheap apply infrastructure
-            // after the first interactive seconds so the first Apply/Recommended click avoids JIT/file-cache cost.
-            await Task.Delay(3500, token).ConfigureAwait(false);
+            // Keep heavy inventory providers on-demand, and defer apply-infra + catalog warmup
+            // past the initial 6 s startup window so first-paint CPU/threads/WS stay lean.
+            await Task.Delay(5200, token).ConfigureAwait(false);
             long applyInfraMs = await WarmApplyInfrastructureAsync(token).ConfigureAwait(false);
 
             // Task Scheduler COM inventory stays strictly on-demand; prewarming it caused

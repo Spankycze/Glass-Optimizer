@@ -115,13 +115,21 @@ public static class ContextMenuService
         bool before = ClassicMenuEnabledAt(path);
         try
         {
-            if (enabled) Registry.CurrentUser.CreateSubKey(path + @"\InprocServer32")?.SetValue(null, "", RegistryValueKind.String);
+            if (enabled)
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(path + @"\InprocServer32");
+                key?.SetValue(null, "", RegistryValueKind.String);
+            }
             else Registry.CurrentUser.DeleteSubKeyTree(path, false);
             if (ClassicMenuEnabledAt(path) != enabled) throw new InvalidOperationException("Read-back klasického kontextového menu nesouhlasí.");
         }
         catch
         {
-            if (before) Registry.CurrentUser.CreateSubKey(path + @"\InprocServer32")?.SetValue(null, "", RegistryValueKind.String);
+            if (before)
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(path + @"\InprocServer32");
+                key?.SetValue(null, "", RegistryValueKind.String);
+            }
             else Registry.CurrentUser.DeleteSubKeyTree(path, false);
             throw;
         }

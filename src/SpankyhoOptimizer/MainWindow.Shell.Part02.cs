@@ -387,6 +387,8 @@ public sealed partial class MainWindow
             SetCategoryButtonVisualState(current, active: true, resetMotion: false);
 
         _activeCategory = key;
+        if (previous != null && current != null)
+            AnimateSidebarLiquidGlide(previous, current);
         // The sidebar uses only built-in Button hover state, no persistent
         // compositor animations. Native StopAnimation/Scale/Opacity calls are
         // occasionally 60+ ms on a busy compositor and stalled GPU navigation
@@ -434,7 +436,10 @@ public sealed partial class MainWindow
 
     private static Brush SidebarButtonBorder(bool active)
         => !_darkTheme ? BorderThemeBrush() : active
-            ? (_sidebarActiveBorder ??= GlassBlueEdgeBrush())
+            ? (_sidebarActiveBorder ??= BuildLiquidFresnelRimBrush(
+                Windows.UI.Color.FromArgb(172, 206, 240, 255),
+                Windows.UI.Color.FromArgb(84, 96, 186, 248),
+                Windows.UI.Color.FromArgb(38, 42, 110, 178)))
             : (_sidebarInactiveBorder ??= ThemeColor(0,0,0,0));
 
     private void EnsureActionBarInitialized()
@@ -460,10 +465,10 @@ public sealed partial class MainWindow
         {
             Visibility = Visibility.Collapsed,
             Margin = new Thickness(28, 0, 28, 16),
-            Padding = new Thickness(14,8,8,8),
-            CornerRadius = new CornerRadius(16),
-            Background = _darkTheme ? GlassPanelBrush() : SurfaceElevatedBrush(),
-            BorderBrush = _darkTheme ? GlassEdgeBrush() : BorderThemeBrush(),
+            Padding = new Thickness(16, 9, 10, 9),
+            CornerRadius = new CornerRadius(18),
+            Background = _darkTheme ? GlassSurfaceElevatedBrush() : SurfaceElevatedBrush(),
+            BorderBrush = _darkTheme ? GlassBlueEdgeBrush() : BorderThemeBrush(),
             BorderThickness = new Thickness(1)
         };
         var grid = new Grid();

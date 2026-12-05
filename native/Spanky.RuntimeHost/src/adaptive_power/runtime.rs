@@ -101,7 +101,7 @@ impl SampleMetrics {
         let max_threads = self.max_threads;
         *self = Self::default();
         format!(
-            "Sběr procesů {scans}× (cache {cache}×): průměr {mean_ms:.2} ms,              vlákna průměr {mean_threads:.1}, max {max_threads}; max {max_ms:.2} ms;              procesů průměr {mean_processes:.1}, max {max_processes}; CPU okno {}, pokrytí {}",
+            "Sběr procesů {scans}× (cache {cache}×): průměr {mean_ms:.2} ms, vlákna průměr {mean_threads:.1}, max {max_threads}; max {max_ms:.2} ms; procesů průměr {mean_processes:.1}, max {max_processes}; CPU okno {}, pokrytí {}",
             if comparable { "ověřené" } else { "nový základ" },
             if representative { "dostatečné" } else { "neúplné" },
         )
@@ -519,11 +519,13 @@ impl AdaptivePowerRuntimeService {
             transition_boost = current_boost.unwrap_or(-1);
             let mut target_epp_confirmed = tuner_epp_known && current_epp == target_epp;
             let mut native_transition_verified = false;
+            let mode_changing = desired != self.mode;
             if (tuner_epp_known && current_epp != target_epp)
                 || (transition_boost_known && transition_boost != target_boost)
+                || mode_changing
             {
                 let suppress_boost = is_setting_suppressed(active_guid, BOOST_SETTING)?;
-                if self.native.power_mutation_due(
+                let epp_or_boost_due = self.native.power_mutation_due(
                     tuner_epp_known,
                     current_epp,
                     target_epp,
@@ -532,10 +534,11 @@ impl AdaptivePowerRuntimeService {
                     transition_boost,
                     target_boost,
                     suppress_boost,
-                )? && active_spanky_scheme(&self.native)?.as_ref() == Some(active_guid)
+                )?;
+                if (epp_or_boost_due || mode_changing)
+                    && active_spanky_scheme(&self.native)?.as_ref() == Some(active_guid)
                 {
                     scheme_may_have_changed = true;
-                    target_epp_confirmed = false;
                     let applied = apply_mode(
                         &self.native,
                         active_guid,
@@ -551,19 +554,22 @@ impl AdaptivePowerRuntimeService {
                             read_ac_setting(&self.native, active_guid, BOOST_SETTING)?
                                 .unwrap_or(-1);
                         target_epp_confirmed = applied_epp == target_epp;
-                        native_transition_verified = desired != self.mode && target_epp_confirmed;
+                        native_transition_verified = mode_changing && target_epp_confirmed;
                         logging::info(
                             "power",
                             format!(
-                                "ADAPTIVE_POWER mode={} load={load:.1}% raw={raw_load:.1}% game={} epp={applied_epp} boost={applied_boost} inc={} check={} dec={} blocker={}",
+                                "ADAPTIVE_POWER mode={} load={load:.1}% raw={raw_load:.1}% game={} epp={applied_epp} boost={applied_boost} inc={} check={} dec={} coreMin={} blocker={}",
                                 desired.name(),
                                 process_sample.game_active,
                                 ramp.inc_threshold,
                                 ramp.perf_check_ms,
                                 ramp.dec_time,
+                                ramp.core_min,
                                 self.last_blocker
                             ),
                         );
+                    } else if epp_or_boost_due {
+                        target_epp_confirmed = false;
                     }
                 }
             }

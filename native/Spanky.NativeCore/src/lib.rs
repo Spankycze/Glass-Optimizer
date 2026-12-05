@@ -286,15 +286,16 @@ unsafe fn enumerate_physical_disks() -> String {
         if !(8..=64 * 1024).contains(&required) {
             continue;
         }
-        let mut detail = vec![0u8; required as usize];
-        *(detail.as_mut_ptr().cast::<u32>()) = 8;
+        let words = (required as usize).div_ceil(4);
+        let mut detail_words = vec![0u32; words];
+        detail_words[0] = 8;
         // Windows 10.0.26300 answers ERROR_INVALID_USER_BUFFER when a devnode is
         // supplied here, so the devnode is located from the parsed instance id instead.
         if SetupDiGetDeviceInterfaceDetailW(
             set,
             &interface,
             Some(
-                detail
+                detail_words
                     .as_mut_ptr()
                     .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
             ),
@@ -306,7 +307,11 @@ unsafe fn enumerate_physical_disks() -> String {
         {
             continue;
         }
-        let Some(path) = interface_detail_path(&detail) else {
+        let detail = std::slice::from_raw_parts(
+            detail_words.as_ptr().cast::<u8>(),
+            (required as usize).min(detail_words.len() * 4),
+        );
+        let Some(path) = interface_detail_path(detail) else {
             continue;
         };
         let instance = disk_instance_id(&path);
@@ -684,9 +689,14 @@ unsafe fn driver_registry_string(key: HKEY, name: PCWSTR, scratch: &mut Vec<u8>)
     if taken < 2 || !taken.is_multiple_of(2) {
         return String::new();
     }
-    let wide = std::slice::from_raw_parts(scratch.as_ptr().cast::<u16>(), taken / 2);
-    let end = wide.iter().position(|x| *x == 0).unwrap_or(wide.len());
-    clean_field(String::from_utf16_lossy(&wide[..end]))
+    let units: Vec<u16> = scratch[..taken]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| u16::from_le_bytes(pair))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    clean_field(String::from_utf16_lossy(&units))
 }
 
 unsafe fn driver_registry_filetime(key: HKEY) -> u64 {
@@ -1199,13 +1209,14 @@ unsafe fn hid_controller_path(vendor_id: u16, product_id: u16) -> Option<String>
         if !(8..=64 * 1024).contains(&required) {
             continue;
         }
-        let mut detail = vec![0u8; required as usize];
-        *(detail.as_mut_ptr().cast::<u32>()) = 8;
+        let words = (required as usize).div_ceil(4);
+        let mut detail_words = vec![0u32; words];
+        detail_words[0] = 8;
         if SetupDiGetDeviceInterfaceDetailW(
             set,
             &interface,
             Some(
-                detail
+                detail_words
                     .as_mut_ptr()
                     .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
             ),
@@ -1217,7 +1228,11 @@ unsafe fn hid_controller_path(vendor_id: u16, product_id: u16) -> Option<String>
         {
             continue;
         }
-        let Some(path) = interface_detail_path(&detail) else {
+        let detail = std::slice::from_raw_parts(
+            detail_words.as_ptr().cast::<u8>(),
+            (required as usize).min(detail_words.len() * 4),
+        );
+        let Some(path) = interface_detail_path(detail) else {
             continue;
         };
         let wide_path: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
@@ -2382,8 +2397,8 @@ static DISK_PDH: std::sync::OnceLock<std::sync::Mutex<Option<DiskPdhState>>> =
 struct GpuPdhState {
     query: PDH_HQUERY,
     counter: PDH_HCOUNTER,
-    /// Reused across samples; the array only ever grows to the widest row set.
-    buffer: Vec<u8>,
+    /// Reused across samples; `u64` storage guarantees alignment for `PDH_FMT_COUNTERVALUE_ITEM_W`.
+    buffer: Vec<u64>,
 }
 
 unsafe impl Send for GpuPdhState {}
@@ -2521,7 +2536,7 @@ fn utf16_contains_ascii(haystack: &[u16], needle: &[u8]) -> bool {
 /// `percent` must point to writable, aligned `f64` storage.
 #[no_mangle]
 pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
-    if percent.is_null() {
+    if percent.is_null() || !percent.is_aligned() {
         return 0;
     }
     let lock = GPU_PDH.get_or_init(|| std::sync::Mutex::new(None));
@@ -2565,8 +2580,18 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
     {
         return 0;
     }
-    state.buffer.resize(bytes as usize, 0);
-    let mut available = bytes;
+    let words = (bytes as usize).div_ceil(std::mem::size_of::<u64>());
+    if state.buffer.len() < words {
+        if state
+            .buffer
+            .try_reserve(words - state.buffer.len())
+            .is_err()
+        {
+            return 0;
+        }
+        state.buffer.resize(words, 0);
+    }
+    let mut available = (state.buffer.len() * std::mem::size_of::<u64>()) as u32;
     if PdhGetFormattedCounterArrayW(
         state.counter,
         PDH_FMT_DOUBLE,
@@ -2579,6 +2604,7 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
                 .cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
         ),
     ) != PDH_SUCCESS
+        || available as usize > state.buffer.len() * std::mem::size_of::<u64>()
     {
         return 0;
     }
@@ -2590,20 +2616,24 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
         state.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
         count as usize,
     );
+    let start = state.buffer.as_ptr() as usize;
+    let end = start + available as usize;
     let mut best: Option<f64> = None;
     for item in items {
         let value = item.FmtValue.Anonymous.doubleValue;
         if item.FmtValue.CStatus > 1 || !value.is_finite() || !(0.0..=100.0).contains(&value) {
             continue;
         }
-        let mut length = 0usize;
-        while !item.szName.0.is_null() && *item.szName.0.add(length) != 0 && length < 1024 {
-            length += 1;
-        }
-        if item.szName.0.is_null() || length >= 1024 {
+        let address = item.szName.0 as usize;
+        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
+        {
             continue;
         }
-        let units = std::slice::from_raw_parts(item.szName.0, length);
+        let names = std::slice::from_raw_parts(item.szName.0, ((end - address) / 2).min(1024));
+        let Some(length) = names.iter().position(|&unit| unit == 0) else {
+            continue;
+        };
+        let units = &names[..length];
         if !utf16_contains_ascii(units, b"engtype_3d")
             && !utf16_contains_ascii(units, b"engtype_compute")
         {
@@ -2731,54 +2761,77 @@ pub unsafe extern "C" fn spanky_try_read_logical_cpu_peak(
         state.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
         count as usize,
     );
-    let mut best: Option<(String, f64)> = None;
+    let start = state.buffer.as_ptr() as usize;
+    let end = start + available as usize;
+    let mut best: Option<(&[u16], f64)> = None;
     for item in items {
         let value = item.FmtValue.Anonymous.doubleValue;
         if item.FmtValue.CStatus > 1 || !value.is_finite() || !(0.0..=100.0).contains(&value) {
             continue;
         }
-        if best.as_ref().is_some_and(|(_, current)| value <= *current) {
+        if best.is_some_and(|(_, current)| value <= current) {
             continue;
         }
-        let start = state.buffer.as_ptr() as usize;
-        let end = start + available as usize;
         let address = item.szName.0 as usize;
-        if !item.szName.0.is_aligned() || address < start || address >= end {
+        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
+        {
             continue;
         }
         let names = std::slice::from_raw_parts(item.szName.0, ((end - address) / 2).min(1024));
         let Some(length) = names.iter().position(|&unit| unit == 0) else {
             continue;
         };
-        if length == 0 {
+        let units = &names[..length];
+        if !is_valid_logical_cpu_name(units) {
             continue;
         }
-        let text = String::from_utf16_lossy(&names[..length]);
-        let valid_name = if let Some((group, logical)) = text.split_once(',') {
-            group.parse::<i32>().is_ok_and(|v| v >= 0)
-                && logical.parse::<i32>().is_ok_and(|v| v >= 0)
-        } else {
-            text.parse::<i32>().is_ok_and(|v| v >= 0)
-        };
-        if !valid_name {
-            continue;
-        }
-        if best.as_ref().is_none_or(|(_, current)| value > *current) {
-            best = Some((text, value));
+        if best.is_none_or(|(_, current)| value > current) {
+            best = Some((units, value));
         }
     }
-    let Some((text, value)) = best else {
+    let Some((units, value)) = best else {
         return 0;
     };
-    let encoded = text.as_bytes();
-    let required = encoded.len() + 1;
+    let required = units.len() + 1;
     if name.is_null() || capacity < required {
         return required;
     }
-    std::ptr::copy_nonoverlapping(encoded.as_ptr(), name, encoded.len());
-    *name.add(encoded.len()) = 0;
+    for (index, &unit) in units.iter().enumerate() {
+        *name.add(index) = unit as u8;
+    }
+    *name.add(units.len()) = 0;
     *percent = value;
     required
+}
+
+fn is_valid_non_negative_i32_utf16(units: &[u16]) -> bool {
+    if units.is_empty() {
+        return false;
+    }
+    let mut acc: i32 = 0;
+    for &unit in units {
+        if !(u16::from(b'0')..=u16::from(b'9')).contains(&unit) {
+            return false;
+        }
+        let digit = i32::from((unit - u16::from(b'0')) as u8);
+        let Some(next) = acc.checked_mul(10).and_then(|v| v.checked_add(digit)) else {
+            return false;
+        };
+        acc = next;
+    }
+    true
+}
+
+fn is_valid_logical_cpu_name(units: &[u16]) -> bool {
+    if units.is_empty() {
+        return false;
+    }
+    if let Some(comma) = units.iter().position(|&unit| unit == u16::from(b',')) {
+        is_valid_non_negative_i32_utf16(&units[..comma])
+            && is_valid_non_negative_i32_utf16(&units[comma + 1..])
+    } else {
+        is_valid_non_negative_i32_utf16(units)
+    }
 }
 
 #[no_mangle]
@@ -4422,21 +4475,21 @@ unsafe extern "C" fn spanky_try_read_service_registry_string(
     {
         return 0;
     }
-    let mut bytes = vec![0u8; byte_len as usize];
+    let mut wide = vec![0u16; (byte_len as usize) / 2];
     if RegQueryValueExW(
         key,
         value_name,
         None,
         Some(&mut kind),
-        Some(bytes.as_mut_ptr()),
+        Some(wide.as_mut_ptr().cast::<u8>()),
         Some(&mut byte_len),
     ) != ERROR_SUCCESS
         || (kind != REG_SZ && kind != REG_EXPAND_SZ)
     {
         return 0;
     }
-    let units = (byte_len as usize) / 2;
-    let wide = std::slice::from_raw_parts(bytes.as_ptr().cast::<u16>(), units);
+    let units = ((byte_len as usize) / 2).min(wide.len());
+    let wide = &wide[..units];
     let Some(end) = wide.iter().position(|value| *value == 0) else {
         return 0;
     };
@@ -6511,16 +6564,20 @@ pub(crate) unsafe fn write_process_snapshot(
     } else {
         None
     };
-    let mut output = String::new();
-    if let Some(rows) = system_rows {
-        for row in rows {
+    let mut output = match (&system_rows, &load_summary) {
+        (Some(snapshot), None) => String::with_capacity(snapshot.rows.len().saturating_mul(48)),
+        _ => String::new(),
+    };
+    if let Some(snapshot) = system_rows {
+        for row in &snapshot.rows {
             let cpu_read = row.creation_time != 0;
+            let name = &snapshot.names[row.name_start..row.name_start + row.name_len];
             if !append_process_counter_row(
                 &mut output,
                 include_counters,
                 ProcessCounterRow {
                     pid: row.pid,
-                    name: &row.name,
+                    name,
                     working_set: row.working_set,
                     cpu_ticks: row.cpu_ticks,
                     thread_count: row.thread_count,
@@ -6623,23 +6680,6 @@ pub(crate) unsafe fn write_process_snapshot(
                 // process handle solely to collect unused CPU ticks.
                 if (include_counters != 2 && include_counters != 4) || !memory_read {
                     if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
-                        if !memory_read && system_counters.is_none() {
-                            let mut counters = PROCESS_MEMORY_COUNTERS {
-                                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
-                                ..Default::default()
-                            };
-                            memory_read = GetProcessMemoryInfo(
-                                handle,
-                                &mut counters,
-                                std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
-                            )
-                            .is_ok();
-                            if memory_read {
-                                working_set = counters.WorkingSetSize as u64;
-                                private_bytes = counters.PagefileUsage as u64;
-                                private_read = true;
-                            }
-                        }
                         if !memory_read {
                             let mut counters = PROCESS_MEMORY_COUNTERS {
                                 cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
@@ -7039,11 +7079,30 @@ struct SystemProcessCounters {
 
 struct SystemProcessSnapshotRow {
     pid: u32,
-    name: String,
+    name_start: usize,
+    name_len: usize,
     working_set: u64,
     thread_count: u32,
     cpu_ticks: u64,
     creation_time: u64,
+}
+
+struct SystemProcessSnapshot {
+    rows: Vec<SystemProcessSnapshotRow>,
+    names: String,
+}
+
+fn push_utf16_lossy(dst: &mut String, units: &[u16]) {
+    if units.iter().all(|&u| u < 0x80) {
+        dst.reserve(units.len());
+        for &u in units {
+            dst.push(u as u8 as char);
+        }
+        return;
+    }
+    for decoded in char::decode_utf16(units.iter().copied()) {
+        dst.push(decoded.unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
 }
 
 // Reserved1 carries CreateTime/UserTime/KernelTime; the layout is validated at runtime.
@@ -7158,7 +7217,7 @@ where
                 let start = entry.ImageName.Buffer.0 as usize;
                 let end = start.checked_add(entry.ImageName.Length as usize)?;
                 let buffer_end = (base as usize).checked_add(length)?;
-                start >= base as usize && end <= buffer_end
+                entry.ImageName.Buffer.0.is_aligned() && start >= base as usize && end <= buffer_end
             };
             if entry.ImageName.Length % 2 != 0 || !name_in_buffer {
                 return None;
@@ -7179,8 +7238,9 @@ where
     }
 }
 
-fn query_system_process_snapshot() -> Option<Vec<SystemProcessSnapshotRow>> {
-    let mut rows = Vec::new();
+fn query_system_process_snapshot() -> Option<SystemProcessSnapshot> {
+    let mut rows = Vec::with_capacity(256);
+    let mut names = String::with_capacity(6144);
     let current_pid = std::process::id();
     let mut current_timing = None;
     let mut valid = true;
@@ -7211,15 +7271,19 @@ fn query_system_process_snapshot() -> Option<Vec<SystemProcessSnapshotRow>> {
         }
         // SAFETY: the query helper validated the UTF-16 buffer for this entry.
         let units = unsafe { std::slice::from_raw_parts(entry.ImageName.Buffer.0, name_length) };
-        let name = String::from_utf16_lossy(process_image_stem(units));
-        if name.is_empty() {
+        let stem = process_image_stem(units);
+        let name_start = names.len();
+        push_utf16_lossy(&mut names, stem);
+        let name_len = names.len() - name_start;
+        if name_len == 0 {
             valid = false;
             return;
         }
         let (creation, user, kernel) = timing;
         rows.push(SystemProcessSnapshotRow {
             pid,
-            name,
+            name_start,
+            name_len,
             working_set: entry.WorkingSetSize as u64,
             thread_count: entry.NumberOfThreads,
             cpu_ticks: user.saturating_add(kernel),
@@ -7229,84 +7293,26 @@ fn query_system_process_snapshot() -> Option<Vec<SystemProcessSnapshotRow>> {
     if !valid || !system_process_timing_is_current(current_timing) {
         return None;
     }
-    Some(rows)
+    Some(SystemProcessSnapshot { rows, names })
 }
 
 // SystemProcessInformation exposes resident working-set and thread counters in
 // one read-only kernel snapshot, avoiding per-process access restrictions.
 fn query_system_process_counters() -> Option<std::collections::HashMap<u32, SystemProcessCounters>>
 {
-    use windows::Wdk::System::SystemInformation::{
-        NtQuerySystemInformation, SystemProcessInformation,
-    };
-    use windows::Win32::Foundation::NTSTATUS;
-
-    static BUFFER_BYTES: std::sync::atomic::AtomicUsize =
-        std::sync::atomic::AtomicUsize::new(256 * 1024);
-    let mut bytes = BUFFER_BYTES
-        .load(std::sync::atomic::Ordering::Relaxed)
-        .clamp(64 * 1024, 64 * 1024 * 1024);
-    loop {
-        if bytes > 64 * 1024 * 1024 {
-            return None;
+    let mut result = std::collections::HashMap::with_capacity(256);
+    visit_system_process_information(|entry| {
+        let pid = entry.UniqueProcessId.0 as usize;
+        if pid > 0 && pid <= u32::MAX as usize {
+            result.insert(
+                pid as u32,
+                SystemProcessCounters {
+                    working_set: entry.WorkingSetSize as u64,
+                },
+            );
         }
-        let mut buffer = vec![
-            std::mem::MaybeUninit::<u64>::uninit();
-            bytes.div_ceil(std::mem::size_of::<u64>())
-        ];
-        let mut returned = 0u32;
-        // SAFETY: NtQuerySystemInformation initializes the returned prefix; only that prefix is read below.
-        let status = unsafe {
-            NtQuerySystemInformation(
-                SystemProcessInformation,
-                buffer.as_mut_ptr().cast(),
-                (buffer.len() * std::mem::size_of::<u64>()) as u32,
-                &mut returned,
-            )
-        };
-        if status == NTSTATUS(0xC0000004u32 as i32) {
-            let required = (returned as usize).max(bytes.saturating_mul(2));
-            BUFFER_BYTES.fetch_max(required, std::sync::atomic::Ordering::Relaxed);
-            bytes = required;
-            continue;
-        }
-        if status.0 < 0 || returned as usize > buffer.len() * 8 {
-            return None;
-        }
-
-        let base = buffer.as_ptr().cast::<u8>();
-        let length = returned as usize;
-        let mut offset = 0usize;
-        let mut result = std::collections::HashMap::new();
-        loop {
-            let remaining = length.checked_sub(offset)?;
-            if remaining < std::mem::size_of::<SYSTEM_PROCESS_INFORMATION>() {
-                return None;
-            }
-            let entry = unsafe { &*base.add(offset).cast::<SYSTEM_PROCESS_INFORMATION>() };
-            let pid = entry.UniqueProcessId.0 as usize;
-            if pid > 0 && pid <= u32::MAX as usize {
-                result.insert(
-                    pid as u32,
-                    SystemProcessCounters {
-                        working_set: entry.WorkingSetSize as u64,
-                    },
-                );
-            }
-            let next = entry.NextEntryOffset as usize;
-            if next == 0 {
-                break;
-            }
-            if next < std::mem::size_of::<SYSTEM_PROCESS_INFORMATION>()
-                || next > remaining
-                || !next.is_multiple_of(8)
-            {
-                return None;
-            }
-            offset = offset.checked_add(next)?;
-        }
-        return Some(result);
-    }
+    })?;
+    Some(result)
 }
 
 /// Reads local printer queues and their current job counts without changing
@@ -7790,9 +7796,14 @@ unsafe fn reg_value_string(key: HKEY, name: PCWSTR, scratch: &mut Vec<u8>) -> Op
     if taken == 0 {
         return Some(String::new());
     }
-    let wide = std::slice::from_raw_parts(scratch.as_ptr().cast::<u16>(), taken / 2);
-    let end = wide.iter().position(|x| *x == 0).unwrap_or(wide.len());
-    Some(clean_field(String::from_utf16_lossy(&wide[..end])))
+    let units: Vec<u16> = scratch[..taken]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| u16::from_le_bytes(pair))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    Some(clean_field(String::from_utf16_lossy(&units)))
 }
 
 unsafe fn reg_value_dword(key: HKEY, name: PCWSTR) -> Option<u32> {
@@ -9634,7 +9645,7 @@ fn verdict(answer: Option<bool>) -> i32 {
 
 #[cfg(test)]
 mod text_argument_tests {
-    use super::bounded_utf16_or_empty;
+    use super::{bounded_utf16_or_empty, is_valid_logical_cpu_name, push_utf16_lossy};
 
     /// A managed caller that writes `device.Class ?? string.Empty` hands over a
     /// null pointer, and the rule it calls must see the empty text it would
@@ -9646,5 +9657,37 @@ mod text_argument_tests {
         let text: Vec<u16> = "Display".encode_utf16().chain(std::iter::once(0)).collect();
         let present = unsafe { bounded_utf16_or_empty(text.as_ptr(), 255) };
         assert_eq!(present.as_deref(), Some("Display"));
+    }
+
+    #[test]
+    fn logical_cpu_name_validation_matches_pdh_group_and_index_rules() {
+        let to_u16 = |s: &str| -> Vec<u16> { s.encode_utf16().collect() };
+        assert!(is_valid_logical_cpu_name(&to_u16("0")));
+        assert!(is_valid_logical_cpu_name(&to_u16("0,15")));
+        assert!(is_valid_logical_cpu_name(&to_u16("1,31")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("_Total")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("0,_Total")));
+        assert!(!is_valid_logical_cpu_name(&to_u16(",0")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("0,")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("-1")));
+        assert!(!is_valid_logical_cpu_name(&to_u16("999999999999")));
+    }
+
+    #[test]
+    fn push_utf16_lossy_handles_ascii_unicode_and_unpaired_surrogates() {
+        let mut out = String::new();
+        let ascii: Vec<u16> = "svchost".encode_utf16().collect();
+        push_utf16_lossy(&mut out, &ascii);
+        assert_eq!(out, "svchost");
+
+        out.clear();
+        let unicode: Vec<u16> = "Přehled".encode_utf16().collect();
+        push_utf16_lossy(&mut out, &unicode);
+        assert_eq!(out, "Přehled");
+
+        out.clear();
+        push_utf16_lossy(&mut out, &[b'A' as u16, 0xD800, b'B' as u16]);
+        assert_eq!(out, "A\u{FFFD}B");
     }
 }

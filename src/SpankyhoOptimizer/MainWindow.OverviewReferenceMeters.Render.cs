@@ -126,14 +126,13 @@ public sealed partial class MainWindow
             var stack = new StackPanel { Spacing = 4 };
             values[j]=ReferenceText("—", 19, colors[j],true);
             stack.Children.Add(values[j]);
-            stack.Children.Add(ReferenceText(labels[j],10.5,ReferenceColor(167,194,219)));
+            stack.Children.Add(ReferenceText(labels[j],10.5,ReferenceColor(194,216,238)));
             var ticks = new Grid { ColumnSpacing = 2, Height = 10 };
             for(int k=0;k<7;k++)ticks.ColumnDefinitions.Add(new ColumnDefinition());
             _referenceTempBlocks[j]=new Border[7];
             for(int k=0;k<7;k++){
-                var cell=new Border { Background=colors[j],Opacity=.12,
-                    BorderThickness=new Thickness(.5),BorderBrush=ReferenceColor(25,62,92),
-                    CornerRadius=new CornerRadius(2) };
+                var cell=new Border { Background=colors[j],Opacity=.16,
+                    CornerRadius=new CornerRadius(2.5) };
                 _referenceTempBlocks[j][k]=cell;Grid.SetColumn(cell,k);ticks.Children.Add(cell);
             }
             stack.Children.Add(ticks); Grid.SetColumn(stack,j);grid.Children.Add(stack);
@@ -489,8 +488,8 @@ public sealed partial class MainWindow
         Grid.SetColumn(_referenceCpuPlotHost,2);
         display.Children.Add(_referenceCpuPlotHost);
         Grid.SetRow(display,1);root.Children.Add(display);
-        var xCaption=ReferenceText("Posledních 60 sekund",10.5,ReferenceColor(136,163,199));
-        xCaption.Margin = new Thickness(111,0,0,0);
+        var xCaption=ReferenceText("Posledních 60 sekund",10.5,ReferenceColor(172,198,226));
+        xCaption.Margin = new Thickness(138,0,0,0);
         Grid.SetRow(xCaption,2);root.Children.Add(xCaption);
         var card=ReferenceCard(root,168,ReferenceCpuAccent());
         card.Tag="ReferenceOverviewMainChart";

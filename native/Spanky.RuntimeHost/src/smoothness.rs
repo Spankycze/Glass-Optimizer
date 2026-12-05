@@ -10,6 +10,7 @@ use crate::paths::program_data_root;
 use crate::time::{DotNetDateTime, TICKS_PER_SECOND};
 
 const SAMPLE_INTERVAL_TICKS: i64 = 30 * TICKS_PER_SECOND;
+const RELAXED_SAMPLE_INTERVAL_TICKS: i64 = 45 * TICKS_PER_SECOND;
 const RECOVERY_COOLDOWN_TICKS: i64 = 120 * TICKS_PER_SECOND;
 const PERSIST_INTERVAL_TICKS: i64 = 90 * TICKS_PER_SECOND;
 const CURRENT_MAX_AGE_TICKS: i64 = 120 * TICKS_PER_SECOND;
@@ -135,6 +136,7 @@ pub struct AiSystemSmoothnessGuardService {
     sustained_disk_latency_samples: i32,
     stable_normal_samples: i32,
     last_pressure_ticks: i64,
+    last_game_active: bool,
     stopped: bool,
 }
 
@@ -158,6 +160,7 @@ impl AiSystemSmoothnessGuardService {
             sustained_disk_latency_samples: 0,
             stable_normal_samples: 0,
             last_pressure_ticks: 0,
+            last_game_active: false,
             stopped: false,
         }
     }
@@ -180,9 +183,19 @@ impl AiSystemSmoothnessGuardService {
             return;
         };
 
+        let game_transition = self.last_sample_utc.is_some() && self.last_game_active != game_active;
         if let Some(previous) = self.last_sample_utc {
             let gap = now.ticks() - previous.ticks();
-            if (0..SAMPLE_INTERVAL_TICKS).contains(&gap) {
+            let interval = adaptive_sample_interval_ticks(
+                game_active,
+                &self.last_state,
+                self.stable_normal_samples,
+                cpu_load_percent,
+                self.sustained_logical_core_samples > 0
+                    || self.sustained_disk_busy_samples > 0
+                    || self.sustained_disk_latency_samples > 0,
+            );
+            if !game_transition && (0..interval).contains(&gap) {
                 return;
             }
             // SAFETY: Export přijímá pouze hodnoty .NET ticků a nemá ukazatele.
@@ -193,12 +206,14 @@ impl AiSystemSmoothnessGuardService {
                 self.reset_pressure_streaks(now.ticks());
             } else if reset != 0 {
                 self.last_sample_utc = Some(now);
+                self.last_game_active = game_active;
                 self.publish_unavailable(now, game_active);
                 return;
             }
         }
 
         self.last_sample_utc = Some(now);
+        self.last_game_active = game_active;
         if let Err(error) = self.sample_valid(now, cpu_load_percent, game_active, exports) {
             crate::logging::error(
                 "ai-system",
@@ -284,7 +299,8 @@ impl AiSystemSmoothnessGuardService {
             (fresh == 1).then_some(health)
         } else {
             let age = now.ticks().checked_sub(health.updated_utc.ticks())?;
-            (health.updated_utc.ticks() != 0 && age <= CURRENT_MAX_AGE_TICKS).then_some(health)
+            (health.updated_utc.ticks() != 0 && (0..=CURRENT_MAX_AGE_TICKS).contains(&age))
+                .then_some(health)
         }
     }
 
@@ -337,31 +353,41 @@ impl AiSystemSmoothnessGuardService {
             return Err(invalid_evidence("logical-core pressure streak"));
         }
 
-        let (disk_busy, disk_latency_ms) = read_disk_pdh(exports);
-        self.sustained_disk_busy_samples =
-            if !game_active && disk_busy.is_some_and(|busy| (80.0..=100.0).contains(&busy)) {
-                (self.sustained_disk_busy_samples + 1).min(MAX_SUSTAINED_SAMPLES)
+        // Při aktivní hře NativeCore vyhodnocuje stav jako Gaming před kontrolou
+        // disku a experimenty jsou zakázané; přeskočením PDH diskového dotazu
+        // eliminujeme zbytečnou režii měření během hraní.
+        let (disk_busy, disk_latency_ms) = if game_active {
+            self.sustained_disk_busy_samples = 0;
+            self.sustained_disk_latency_samples = 0;
+            (None, None)
+        } else {
+            let (busy, latency_ms) = read_disk_pdh(exports);
+            self.sustained_disk_busy_samples =
+                if busy.is_some_and(|value| (80.0..=100.0).contains(&value)) {
+                    (self.sustained_disk_busy_samples + 1).min(MAX_SUSTAINED_SAMPLES)
+                } else {
+                    0
+                };
+
+            // SAFETY: Export přijímá jen hodnoty a příznaky přítomnosti nullable polí.
+            let latency_pressure = unsafe {
+                (exports.disk_latency_pressure)(
+                    0,
+                    u8::from(busy.is_some()),
+                    busy.unwrap_or(0.0),
+                    u8::from(latency_ms.is_some()),
+                    latency_ms.unwrap_or(0.0),
+                )
+            };
+            if !(0..=1).contains(&latency_pressure) {
+                return Err(invalid_evidence("disk latency policy"));
+            }
+            self.sustained_disk_latency_samples = if latency_pressure == 1 {
+                (self.sustained_disk_latency_samples + 1).min(MAX_SUSTAINED_SAMPLES)
             } else {
                 0
             };
-
-        // SAFETY: Export přijímá jen hodnoty a příznaky přítomnosti nullable polí.
-        let latency_pressure = unsafe {
-            (exports.disk_latency_pressure)(
-                u8::from(game_active),
-                u8::from(disk_busy.is_some()),
-                disk_busy.unwrap_or(0.0),
-                u8::from(disk_latency_ms.is_some()),
-                disk_latency_ms.unwrap_or(0.0),
-            )
-        };
-        if !(0..=1).contains(&latency_pressure) {
-            return Err(invalid_evidence("disk latency policy"));
-        }
-        self.sustained_disk_latency_samples = if latency_pressure == 1 {
-            (self.sustained_disk_latency_samples + 1).min(MAX_SUSTAINED_SAMPLES)
-        } else {
-            0
+            (busy, latency_ms)
         };
 
         let free_gib = available_physical as f64 / 1_073_741_824.0;
@@ -614,6 +640,27 @@ fn invalid_evidence(subject: &str) -> io::Error {
     )
 }
 
+fn adaptive_sample_interval_ticks(
+    game_active: bool,
+    last_state: &str,
+    stable_normal_samples: i32,
+    cpu_load_percent: f64,
+    sustained_pressure: bool,
+) -> i64 {
+    if game_active {
+        return RELAXED_SAMPLE_INTERVAL_TICKS;
+    }
+    if last_state == "Normal"
+        && stable_normal_samples >= QUIET_SAMPLES_REQUIRED
+        && !sustained_pressure
+        && cpu_load_percent.is_finite()
+        && cpu_load_percent < 15.0
+    {
+        return RELAXED_SAMPLE_INTERVAL_TICKS;
+    }
+    SAMPLE_INTERVAL_TICKS
+}
+
 fn round_to_even(value: f64, digits: u32) -> f64 {
     if !value.is_finite() || digits > 15 {
         return value;
@@ -632,4 +679,33 @@ fn round_to_even(value: f64, digits: u32) -> f64 {
         lower + 1.0
     };
     rounded / factor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_sample_interval_relaxes_during_game_and_quiet_normal() {
+        assert_eq!(
+            adaptive_sample_interval_ticks(true, "Gaming", 0, 55.0, false),
+            RELAXED_SAMPLE_INTERVAL_TICKS
+        );
+        assert_eq!(
+            adaptive_sample_interval_ticks(false, "Normal", QUIET_SAMPLES_REQUIRED, 8.0, false),
+            RELAXED_SAMPLE_INTERVAL_TICKS
+        );
+        assert_eq!(
+            adaptive_sample_interval_ticks(false, "Normal", QUIET_SAMPLES_REQUIRED, 25.0, false),
+            SAMPLE_INTERVAL_TICKS
+        );
+        assert_eq!(
+            adaptive_sample_interval_ticks(false, "Normal", 1, 5.0, false),
+            SAMPLE_INTERVAL_TICKS
+        );
+        assert_eq!(
+            adaptive_sample_interval_ticks(false, "Normal", QUIET_SAMPLES_REQUIRED, 5.0, true),
+            SAMPLE_INTERVAL_TICKS
+        );
+    }
 }

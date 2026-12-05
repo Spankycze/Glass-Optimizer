@@ -15,10 +15,13 @@ public sealed partial class MainWindow
     // redraw messages and should never run for every intermediate XAML layout.
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _roundedGlassResizeTimer;
 
+    private IntPtr GetCachedWindowHandle() =>
+        _windowHandle != IntPtr.Zero ? _windowHandle : (_windowHandle = WindowNative.GetWindowHandle(this));
+
     // The window silhouette is native. No perimeter canvas, stroke or gradient is drawn.
     private void ApplyNativeGlassWindowShape()
     {
-        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        IntPtr hwnd = GetCachedWindowHandle();
         _nativeGlassBorderSuppressed = NativeTitleBarService.TryApplyGlassBorder(hwnd, _darkTheme, out int borderError);
         if (!_nativeGlassBorderSuppressed)
         {
@@ -32,7 +35,7 @@ public sealed partial class MainWindow
                     try
                     {
                         if (_windowLifetimeCts.IsCancellationRequested || _nativeGlassBorderSuppressed) return;
-                        var activeHwnd = WindowNative.GetWindowHandle(this);
+                        var activeHwnd = GetCachedWindowHandle();
                         _nativeGlassBorderSuppressed = NativeTitleBarService.TryApplyGlassBorder(
                             activeHwnd, _darkTheme, out int retryError);
                         LogService.Info("window",
@@ -135,7 +138,7 @@ public sealed partial class MainWindow
         var signature = (w, h, scale, enabled);
         if (_rimNativeSignature == signature) return;
         _rimNativeSignature = signature; // Native call can synchronously send sizing messages.
-        if (!NativeTitleBarService.TrySetRoundedGlassRegion(WindowNative.GetWindowHandle(this), enabled, 25 * scale, out int error))
+        if (!NativeTitleBarService.TrySetRoundedGlassRegion(GetCachedWindowHandle(), enabled, 25 * scale, out int error))
         {
             _rimNativeSignature = null;
             LogService.Info("window", $"GLASS_WINDOW_REGION_FAILED error={error}");

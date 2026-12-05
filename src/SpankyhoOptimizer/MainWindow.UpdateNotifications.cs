@@ -29,7 +29,7 @@ public sealed partial class MainWindow
             windowToken.ThrowIfCancellationRequested();
             if (appUpdate.Available && appUpdate.Manifest != null)
             {
-                ShowAppUpdateDesktopNotification(appUpdate.Manifest, stackIndex++);
+                ShowTopUpdaterPill(appUpdate.Manifest);
             }
 
             await Task.Delay(350, windowToken);

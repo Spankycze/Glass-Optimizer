@@ -213,11 +213,8 @@ pub fn set_tree(root: &str, compress: bool, cancel: *const i32) -> Option<String
             sweep.last_error = unsafe { GetLastError() }.0;
             continue;
         };
-        let mut first = true;
         loop {
-            if first {
-                first = false;
-            } else if !is_dot_entry(&find.cFileName) {
+            if !is_dot_entry(&find.cFileName) {
                 let flags = find.dwFileAttributes;
                 let is_link = flags & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
                 let is_dir = flags & FILE_ATTRIBUTE_DIRECTORY.0 != 0;

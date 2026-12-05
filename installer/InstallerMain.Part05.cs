@@ -41,7 +41,9 @@ internal static partial class Program
 
 	private static bool TryStartRegisteredFanAgentTask()
 	{
-		using Process? process = Process.Start(new ProcessStartInfo("schtasks.exe")
+		string schtasksExe = Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.System), "schtasks.exe");
+		using Process? process = Process.Start(new ProcessStartInfo(schtasksExe)
 		{
 			UseShellExecute = false,
 			CreateNoWindow = true,
@@ -75,7 +77,9 @@ internal static partial class Program
 				Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
 				"SpankyhoOptimizer");
 			Directory.CreateDirectory(root);
-			using Process? process = Process.Start(new ProcessStartInfo("icacls.exe")
+			string icaclsExe = Path.Combine(
+				Environment.GetFolderPath(Environment.SpecialFolder.System), "icacls.exe");
+			using Process? process = Process.Start(new ProcessStartInfo(icaclsExe)
 			{
 				UseShellExecute = false,
 				CreateNoWindow = true,

@@ -78,7 +78,7 @@ internal static class GpuNvapiUsageService
             }
 
             NvInitialize? initialize = Resolve<NvInitialize>(query, 0x0150E828);
-            _unload = Resolve<NvUnload>(query, 0xD22BDD7E);
+            NvUnload? unload = Resolve<NvUnload>(query, 0xD22BDD7E);
             NvEnumPhysicalGpus? enumerate = Resolve<NvEnumPhysicalGpus>(query, 0xE5AC921F);
             _getDynamicPstates = Resolve<NvDynamicPstates>(query, 0x60DED2ED);
             _getThermalSettings = Resolve<NvThermalSettings>(query, 0xE3640A56);
@@ -94,6 +94,7 @@ internal static class GpuNvapiUsageService
                 ResetNative();
                 return false;
             }
+            _unload = unload;
 
             nint list = Marshal.AllocHGlobal(IntPtr.Size * 64);
             try

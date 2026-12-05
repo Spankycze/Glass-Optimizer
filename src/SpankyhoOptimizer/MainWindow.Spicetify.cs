@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -370,8 +371,16 @@ public sealed partial class MainWindow
     private static void UpdateSpotifyInstallProgress(string line, ProgressBar progress, TextBlock statusText)
     {
         string text = line.Trim();
-        var match = Regex.Match(text, @"(?<!\d)(100|[1-9]?\d)%");
-        if (match.Success && double.TryParse(match.Groups[1].Value, out double pct)) { progress.IsIndeterminate = false; progress.Value = Math.Clamp(pct, 0, 100); }
+        var match = Regex.Match(text, @"(?<!\d)(100|[1-9]?\d(?:[.,]\d+)?)%", RegexOptions.None, TimeSpan.FromMilliseconds(200));
+        if (match.Success && double.TryParse(
+                match.Groups[1].Value.Replace(',', '.'),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double pct))
+        {
+            progress.IsIndeterminate = false;
+            progress.Value = Math.Clamp(pct, 0, 100);
+        }
         else if (text.Contains("Downloading", StringComparison.OrdinalIgnoreCase) || text.Contains("Stahov", StringComparison.OrdinalIgnoreCase)) progress.IsIndeterminate = true;
         else if (text.Contains("Starting package install", StringComparison.OrdinalIgnoreCase) || text.Contains("Installing", StringComparison.OrdinalIgnoreCase) || text.Contains("Instal", StringComparison.OrdinalIgnoreCase)) { progress.IsIndeterminate = false; progress.Value = Math.Max(progress.Value, 75); }
         if (text.Length > 160) text = text[..160] + "…";

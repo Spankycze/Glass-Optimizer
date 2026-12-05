@@ -90,9 +90,11 @@ public static partial class PerformanceProfilesService
         }
         else if (arch is "AMD Ryzen 3000/5000")
         {
-            // Slightly less performance-biased at idle while keeping 100% max state
-            // and Efficient Aggressive boost under real load.
-            epp = 20; coreMin = 100; incThreshold = 10; decThreshold = 8; perfCheck = 15;
+            // Zen 2/3 (např. Ryzen 7 3700X, 2× CCX po 4 jádrech): 50 % coreMin drží
+            // celý první CCX odparkovaný bez latence a nechává druhý CCX spát v C6
+            // pro vyšší 1T PB2 boost (ve hrách jej rampa odparkuje na 100 %).
+            // Vyšší prahy 20/12 % brání zbytečnému Rocket boostu na šum na pozadí.
+            epp = 20; coreMin = 50; incThreshold = 20; decThreshold = 12; perfCheck = 15;
         }
         else if (arch == "Intel Hybrid")
         {
@@ -252,7 +254,7 @@ public static partial class PerformanceProfilesService
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {CoreParkIncTime} 1", "Core Parking increase time", "1 interval"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {CoreParkDecTime} 10", "Core Parking decrease time", "10 intervals"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintUnpark} 100", "Latency hint unpark", "100 %"),
-                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintEpp} 0", "Latency hint EPP", "0"),
+                    ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintEpp} 10", "Latency hint EPP", "10"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {LatencyHintPerf} 100", "Latency hint performance", "100 %"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {PerfDutyCycling} 0", "Processor duty cycling", "Disabled"),
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {IdleDisable} 0", "CPU idle states", "Enabled"),
@@ -370,7 +372,7 @@ public static partial class PerformanceProfilesService
                     (CpuSubgroup, CoreParkIncTime, 1),
                     (CpuSubgroup, CoreParkDecTime, 10),
                     (CpuSubgroup, LatencyHintUnpark, 100),
-                    (CpuSubgroup, LatencyHintEpp, 0),
+                    (CpuSubgroup, LatencyHintEpp, 10),
                     (CpuSubgroup, LatencyHintPerf, 100),
                     (CpuSubgroup, PerfDutyCycling, 0),
                     (CpuSubgroup, IdleDisable, 0),

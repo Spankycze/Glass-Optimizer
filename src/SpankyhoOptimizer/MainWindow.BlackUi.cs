@@ -89,40 +89,8 @@ public sealed partial class MainWindow
         HeroTextPanel.Children.Add(PageTitle);
         HeroTextPanel.Children.Add(PageSubtitle);
 
-        var body = new Grid { Margin = new Thickness(26, _darkTheme ? 41 : 36, 20, 15), ColumnSpacing = 20 };
-        body.ColumnDefinitions.Add(new ColumnDefinition());
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var body = new Grid { Margin = new Thickness(26, _darkTheme ? 41 : 36, 20, 15) };
         body.Children.Add(HeroTextPanel);
-
-        var statusRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 9,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        statusRow.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = ThemeColor(91, 226, 138) });
-        statusRow.Children.Add(new TextBlock
-        {
-            Text = "Optimizer připraven",
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextPrimaryBrush(),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        var statusPill = new Border
-        {
-            CornerRadius = new CornerRadius(18),
-            Padding = new Thickness(14, 7, 14, 7),
-            Background = _darkTheme
-                ? GlassGradient(Windows.UI.Color.FromArgb(62, 34, 96, 138), Windows.UI.Color.FromArgb(38, 14, 46, 72))
-                : OverviewLiquidInset(),
-            BorderBrush = _darkTheme ? GlassBlueEdgeBrush() : OverviewLiquidEdge(),
-            BorderThickness = new Thickness(1),
-            Child = statusRow,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(statusPill, 1);
-        body.Children.Add(statusPill);
         var frame = new Border { Background = UseGlassChrome ? ThemeColor(0,0,0,0) : SurfaceAltBrush(), Child = body, IsHitTestVisible = false };
         _heroImageFrame = frame;
         var root = new Grid(); root.Children.Add(frame);

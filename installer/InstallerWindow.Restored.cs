@@ -510,7 +510,7 @@ internal sealed partial class InstallerWindow : Window
 			if (!File.Exists(exe))
 				throw new FileNotFoundException("SpankyhoOptimizer.exe nebyl po instalaci nalezen.", exe);
 
-			Process? process = Process.Start(new ProcessStartInfo(exe)
+			using Process? process = Process.Start(new ProcessStartInfo(exe)
 			{
 				WorkingDirectory = _installedTarget,
 				UseShellExecute = true
@@ -534,7 +534,16 @@ internal sealed partial class InstallerWindow : Window
 	private void OpenInstalledFolder()
 	{
 		if (string.IsNullOrWhiteSpace(_installedTarget) || !Directory.Exists(_installedTarget)) return;
-		Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _installedTarget + "\"") { UseShellExecute = true });
+		try
+		{
+			string explorerExe = Path.Combine(
+				Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+			using Process? _ = Process.Start(new ProcessStartInfo(explorerExe, "\"" + _installedTarget + "\"") { UseShellExecute = true });
+		}
+		catch (Exception ex)
+		{
+			Program.Log("OPEN FOLDER ERROR " + ex);
+		}
 	}
 
 	private void OnClosing(object? sender, CancelEventArgs e)

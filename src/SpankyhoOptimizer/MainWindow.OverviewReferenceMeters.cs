@@ -330,7 +330,7 @@ public sealed partial class MainWindow
             "GPU" => "Načítám grafiku…",
             _ => "Aktivita disku"
         };
-        var secondary = ReferenceText(description, 10.5, ReferenceColor(173, 196, 226));
+        var secondary = ReferenceText(description, 10.5, ReferenceColor(196, 218, 240));
         secondary.Margin = new Thickness(0, 0, 0, 5);
         Grid.SetRow(secondary, 2); root.Children.Add(secondary);
 
@@ -451,21 +451,22 @@ public sealed partial class MainWindow
         };
         Grid.SetColumn(plot, 1); content.Children.Add(plot);
         root.Children.Add(content);
-        _referenceNetworkDetail = ReferenceText("↓ —  ↑ —", 10.5, ReferenceColor(173,196,226));
+        _referenceNetworkDetail = ReferenceText("↓ —  ↑ —", 10.5, ReferenceColor(196, 218, 240));
         root.Children.Add(_referenceNetworkDetail);
         var track = new Grid { ColumnSpacing = 2, Height = 14 };
         for (int i=0;i<22;i++)track.ColumnDefinitions.Add(new ColumnDefinition());
         _referenceNetworkBlocks = new Border[22];
-        var networkBorderBrush = ReferenceColor(22,69,110);
+        var networkBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(
+            92, accent.Color.R, accent.Color.G, accent.Color.B));
         for(int i=0;i<22;i++){
             var block = new Border { CornerRadius = new CornerRadius(2),
                 Background = accent, BorderBrush = networkBorderBrush,
-                BorderThickness = new Thickness(.85), Opacity = .27 };
+                BorderThickness = new Thickness(.6), Opacity = .24 };
             Grid.SetColumn(block,i);track.Children.Add(block);
             _referenceNetworkBlocks[i] = block;
         }
         root.Children.Add(track);
-        _referenceNetworkFoot = ReferenceText("Načítám adaptér…", 10.5, ReferenceColor(146,213,218));
+        _referenceNetworkFoot = ReferenceText("Načítám adaptér…", 10.5, ReferenceColor(170, 226, 232));
         root.Children.Add(_referenceNetworkFoot);
         var card = ReferenceCard(root, accent: accent);
         card.Tag = "ReferenceOverviewMeter:Network";

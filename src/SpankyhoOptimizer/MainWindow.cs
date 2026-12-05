@@ -328,7 +328,10 @@ Closed += (_, _) =>
         var phase = Stopwatch.StartNew();
         try
         {
-            AppWindow appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
+            AppWindow appWindow = _cachedCaptionAppWindow ??
+                AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(
+                    _windowHandle != IntPtr.Zero ? _windowHandle : WindowNative.GetWindowHandle(this)));
+            _cachedCaptionAppWindow = appWindow;
             long getMs = phase.ElapsedMilliseconds;
             appWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
             long iconMs = phase.ElapsedMilliseconds;
@@ -419,7 +422,7 @@ Closed += (_, _) =>
         var sw = Stopwatch.StartNew();
         try
         {
-            IntPtr hwnd = WindowNative.GetWindowHandle(this);
+            IntPtr hwnd = _windowHandle != IntPtr.Zero ? _windowHandle : WindowNative.GetWindowHandle(this);
             AppWindow appWindow = _cachedCaptionAppWindow ??
                 AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd));
             _cachedCaptionAppWindow = appWindow;

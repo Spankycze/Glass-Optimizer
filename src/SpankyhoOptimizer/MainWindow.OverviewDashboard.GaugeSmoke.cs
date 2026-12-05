@@ -167,7 +167,7 @@ public sealed partial class MainWindow
         if (_gpuGauge.LastAppearance != 4 || _gpuGauge.StatusText.Text != "NEDOSTUPNÉ")
             throw new InvalidOperationException("Missing telemetry state was not shown.");
         if (_gpuGauge.Samples.Count != 0 || _gpuGauge.Sparkline.Points.Count != 0 ||
-            _gpuGauge.SparkFill?.Points.Count != 0 || _gpuGauge.ValueText.Text != "N/A")
+            _gpuGauge.SparkFill?.Points.Count != 0 || _gpuGauge.ValueText.Text != "—")
             throw new InvalidOperationException("Unavailable GPU left stale samples or visible sparkline.");
         VerifySegmentLevel(_gpuGauge, 0, "gpu-unavailable");
         AnimateGauge(_gpuGauge, 40);

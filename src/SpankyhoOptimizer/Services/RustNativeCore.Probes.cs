@@ -1001,10 +1001,12 @@ public static partial class RustNativeCore
         }
         if (encoded.Count > 4096 * 261 * 2) return null;
 
-        nint names = Marshal.AllocHGlobal(encoded.Count);
-        nint rows = Marshal.AllocHGlobal(paths.Count * TaskRuntimeRowBytes);
+        nint names = 0;
+        nint rows = 0;
         try
         {
+            names = Marshal.AllocHGlobal(encoded.Count);
+            rows = Marshal.AllocHGlobal(paths.Count * TaskRuntimeRowBytes);
             Marshal.Copy(encoded.ToArray(), 0, names, encoded.Count);
             if (spanky_get_task_runtime_list(
                     names, encoded.Count / 2, paths.Count, rows,
@@ -1029,8 +1031,8 @@ public static partial class RustNativeCore
         catch (BadImageFormatException) { _available = false; return null; }
         finally
         {
-            Marshal.FreeHGlobal(names);
-            Marshal.FreeHGlobal(rows);
+            if (rows != 0) Marshal.FreeHGlobal(rows);
+            if (names != 0) Marshal.FreeHGlobal(names);
         }
     }
 
@@ -1079,7 +1081,7 @@ public static partial class RustNativeCore
                 if (written < -1)
                 {
                     required = -written;
-                    if (required > _taskXmlHint) _taskXmlHint = (int)required;
+                    if (required > _taskXmlHint && required <= MaxTaskXmlBytes) _taskXmlHint = (int)required;
                     Marshal.FreeHGlobal(buffer);
                     buffer = 0;
                     continue;
@@ -1151,7 +1153,7 @@ public static partial class RustNativeCore
                 if (code < -1)
                 {
                     required = -code;
-                    if (required > _taskXmlBatchHint) _taskXmlBatchHint = (int)required;
+                    if (required > _taskXmlBatchHint && required <= MaxTaskXmlBatchBytes) _taskXmlBatchHint = (int)required;
                     Marshal.FreeHGlobal(rows);
                     rows = 0;
                     continue;
@@ -1230,14 +1232,18 @@ public static partial class RustNativeCore
 
         byte[] names = encoded.ToArray();
         var cancelBox = new int[1];
-        GCHandle namesHandle = GCHandle.Alloc(names, GCHandleType.Pinned);
-        GCHandle wantedHandle = GCHandle.Alloc(wanted, GCHandleType.Pinned);
-        GCHandle cancelHandle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+        GCHandle namesHandle = default;
+        GCHandle wantedHandle = default;
+        GCHandle cancelHandle = default;
         int capacity = changes.Count * TaskEnableRowBytes * 2;
-        nint rows = Marshal.AllocHGlobal(capacity);
+        nint rows = 0;
         CancellationTokenRegistration registration = default;
         try
         {
+            namesHandle = GCHandle.Alloc(names, GCHandleType.Pinned);
+            wantedHandle = GCHandle.Alloc(wanted, GCHandleType.Pinned);
+            cancelHandle = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+            rows = Marshal.AllocHGlobal(capacity);
             if (token.CanBeCanceled)
                 registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
             int written = spanky_set_task_enabled_checked(
@@ -1270,7 +1276,7 @@ public static partial class RustNativeCore
             if (namesHandle.IsAllocated) namesHandle.Free();
             if (wantedHandle.IsAllocated) wantedHandle.Free();
             if (cancelHandle.IsAllocated) cancelHandle.Free();
-            Marshal.FreeHGlobal(rows);
+            if (rows != 0) Marshal.FreeHGlobal(rows);
         }
     }
 

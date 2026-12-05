@@ -55,6 +55,14 @@ public sealed partial class App : Application
             return true;
         }
 
+        if (HasArg(cli, "--top-updater-smoke") && _window is MainWindow topUpdaterMw)
+        {
+            await Task.Delay(350);
+            await topUpdaterMw.RunTopUpdaterPreviewSmokeAsync(captureScreenshots: HasArg(cli, "--capture"));
+            Environment.Exit(0);
+            return true;
+        }
+
         if (HasArg(cli, "--dialog-lifecycle-smoke") && _window is MainWindow dialogMw)
         {
             await Task.Delay(250);

@@ -372,6 +372,14 @@ public sealed partial class MainWindow
     private void CleanupWindowResources()
     {
         StopRoundedGlassResizeTimer();
+        StopTopUpdaterScramble();
+        if (_topUpdaterFillStoryboard != null)
+        {
+            _topUpdaterFillStoryboard.Stop();
+            _topUpdaterFillStoryboard = null;
+        }
+        _topUpdaterMatrixBitmap = null;
+        _sidebarLiquidLens = null;
         if (_pageScrollSettleTimer != null)
         {
             _pageScrollSettleTimer.Stop();

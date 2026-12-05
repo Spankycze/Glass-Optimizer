@@ -1,6 +1,247 @@
 # Changelog
 
+## 17.272.0
+- Komplexní hloubková optimalizace napříč aplikací (výkon a systémové prostředky,
+  `AI Performance Engine`, automatický `Power Plan` pro Ryzen 7 3700X / X570 /
+  RTX 3060 Ti / Windows 11):
+  1. **Výkon a systémové prostředky (`Spanky.NativeCore`, WinUI 3 UI):**
+     zero-allocation PDH CPU peak (`spanky_try_read_logical_cpu_peak`), plochá
+     arena procesových názvů a sjednocený `NtQuerySystemInformation` průchod s
+     ověřením zarovnání `ImageName.Buffer` v `lib.rs`; oprava úniku WinRT COM
+     `CompositionScopedBatch` a race condition v `MainWindow.Motion.cs`;
+     kompletní úklid updater timeru/storyboardu/bitmapy a sidebar lens v
+     `MainWindow.Lifecycle.cs`; odložení těžké fáze `IdlePrewarmService` (5,2 s)
+     mimo kritické startovní okno; znovupoužití nacachovaného `AppWindow` a
+     `HWND` v `MainWindow`.
+  2. **AI Performance Engine (`Spanky.RuntimeHost`):** kompaktní atomický zápis
+     health souboru s fingerprintem a 60s heartbeatem (`ai_system.rs`,
+     `ai_system_types.rs` — konec zápisů každých 1,5 s); Schmitt-trigger
+     hysteréze tichého okna (`<= 18 %` vstup, `18–24 %` držení, `> 24 %` /
+     `>= 35 %` exit) + 45s post-game hold; adaptivní cooldown strukturálně
+     blokovaných kandidátů (120 min místo 15 min), zero-allocation `item_index`
+     a podmíněný `dirty` zápis; adaptivní intervaly `smoothness.rs` (45 s při
+     hře a klidném `Normal`, přeskočení disk PDH při hře) a `fan_agent.rs`
+     (metadata cache pro `fan-profile.json`, adaptivní `loop_delay` při
+     zachování 1s tepelné ochrany `>= 70 °C` a adaptivní AI dispatch).
+  3. **Automatický Power Plan (`Spankyho Performance`, parita C# i Rust):**
+     dynamické core parking pro Zen 2 2×CCX (`CPMINCORES` 25 % Idle / 50 %
+     Balanced / 100 % Performance), vyladěné prahy boostu proti idle šumu
+     (`PERFINCTHRESHOLD` 35 % / 20 % / 10 %, `PERFDECTHRESHOLD` 12 %,
+     `PERFCHECK` 30 ms v Idle, `PERFDECTIME` 3 v Balanced, `LATENCYHINTEPP` 10)
+     a oprava chyby neaplikované rampy při změně režimu se shodným EPP/Boost.
+     Zachován jediný plán, bez trvalého EPP 0 a všechny 4 AC `Never` časovače.
+
+## 17.271.0
+- Výrazné zlepšení účinnosti `AI System Runtime` v Rust `Spanky.RuntimeHost`
+  (`native/Spanky.RuntimeHost/src/ai_system.rs`):
+  1. Oprava `split_executable` pro standardní neuvozovkované `System32` služby
+     s argumenty (`C:\WINDOWS\System32\svchost.exe -k ...`) při zachování
+     fail-closed odmítnutí nejednoznačných cest s mezerou v adresáři — odemčeno
+     14 legitimních `svchost` služeb z allowlistu (včetně běžící `DPS`,
+     `WdiSystemHost`, `WdiServiceHost`, `MapsBroker`, `GraphicsPerfSvc`).
+  2. Realistické `safe_window` (`MAX_QUIET_LOAD` 5 % → 18 %, bez tvrdé blokace
+     na `real_idle` při klidném ne-herním desktopu) a zachování rozběhnuté
+     baseline přes krátké přechodné CPU špičky (reset jen při hře nebo vypnutí).
+  3. Měřitelný RAM benefit (`MIN_RAM_BENEFIT_MIB` 128 → 16 MiB) uznávaný při
+     A/B/A ověřování, pokud nenastane CPU regrese.
+  4. Rychlejší hledání akceschopných kandidátů v `discover_one` (přeskočí až 8
+     blokovaných/cooldown položek za tick, stále nejvýše 1 mutace na tick).
+
+## 17.270.0
+- Globální Liquid Glass polish pro všechny sekce aplikace:
+  1. Centrální skleněné tokeny (`MainWindow.Glass21.cs`): 3-stop diagonální
+     Fresnelovy skleněné okraje (`GlassEdgeBrush`, `GlassBlueEdgeBrush`), bohatší
+     hloubka hlaviček a vyvýšených panelů (`GlassSurfaceElevatedBrush`,
+     `GlassHeroSurfaceBrush`) a čitelnější skleněný hover/stisk.
+  2. Tlačítka a plovoucí lišta (`MainWindow.MaterialButtons.cs`,
+     `MainWindow.Shell.Part02.cs`): diagonální Fresnelovy okraje na primárních i
+     sekundárních tlačítkách napříč všemi sekcemi a zaoblená skleněná `ActionBar`.
+  3. Karty tweaků (`MainWindow.TweakCards.cs`): skleněné čipy ikon se zaoblením
+     a Fresnelovým okrajem, zaoblené řádky v ne-kompaktním režimu.
+
+## 17.269.0
+- Liquid Glass GPU animace inspirované `MasterKPG/rust-glass` přes nativní
+  `Microsoft.UI.Composition` (respektují nastavení animací, 0 % zátěž v klidu):
+  1. Klouzavá skleněná pilulka v levém menu (`AnimateSidebarLiquidGlide` v
+     `MainWindow.Motion.cs`, napojení v `MainWindow.Shell.Part02.cs`): sdílená
+     průsvitná skleněná kapka s Fresnelovým okrajem se při přepnutí sekce
+     pružinově přelije ze staré na novou položku bez zásahu do layoutu tlačítek.
+  2. Pravá GPU pružina (`SpringVector3NaturalMotionAnimation`) pro vstup dialogů
+     a vynoření horního updater pillu (`AnimateLiquidPillEntrance`), plus plynulý
+     přechod ukazatele průběhu v `MainWindow.TopUpdaterBar.cs`.
+  3. Optická čočka na přepínačích (`AnimateLiquidToggleLens` v
+     `MainWindow.ToggleStyle.cs`) při přepnutí a směrový Fresnelův okraj na
+     aktivní položce menu i horním updater pillu.
+
+## 17.268.0
+- Horní Dark Glass dot-matrix updater a vizuální vylepšení Přehledu:
+  1. Horní updater pill (`MainWindow.TopUpdaterBar.cs`, `MainWindow.UpdateNotifications.cs`,
+     `MainWindow.HeroDragRegion.cs`, `MainWindow.OverviewDashboard.Gauge.cs`,
+     `MainWindow.Glass21.cs`): vycentrovaná Dark Glass dot-matrix pilulka v horní
+     liště zobrazená pouze při dostupné aktualizaci, české texty (`Aktualizace`,
+     `Aktualizuji` s ukazatelem průběhu a procenty, scramble animace `Restartuji...`),
+     passthrough drag region pro spolehlivé klikání.
+  2. Hlavička a karty Přehledu (`MainWindow.BlackUi.cs`,
+     `MainWindow.OverviewReferenceMeters.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`,
+     `MainWindow.OverviewDashboard.Gauge.cs`, `MainWindow.OverviewDashboard.cs`,
+     karta historie změn): odstraněn pravý odznak `Optimizer připraven`,
+     sjednoceny skleněné segmenty karet `Síť` a `Teplota / Stav systému`, klidnější
+     `—` místo `N/A`, vyšší kontrast sekundárních popisků, zarovnání `Posledních 60 sekund`
+     a čistší formát karet `Stav optimizeru` a historie změn.
+- Dávka 222 vydána a nainstalována jako `17.267.0` (zarovnání `Vec<u32>` v
+  `Spanky.NativeCore/src/lib.rs`, únik GC pinů v `RustNativeCore.Signing.cs`,
+  `using` na `Process` a plné systémové cesty v 6 C# souborech, doplnění
+  inženýrských zásad do `AGENTS.md`; Dark Glass UI beze změny).
+  Brána `RELEASE_OK total=183,49s` (end-to-end `276,32s`),
+  `VERSION_BUMP_OK 17.267.0 -> 17.268.0`, instalátor
+  `45D25612B224C61F65D5D0AC38B50491FCE8436BA9AD9FCB3D5A0123E03FFCEE`
+  (47 035 350 B), `INSTALL_EXIT=0`, EXE/Core/host `17.267.0.0`, HKLM `17.267.0`,
+  `Spanky.NativeCore.dll` přebudována (`445D03A1…`, 1 303 040 B). Testy:
+  NativeCore 179/179 + clippy 0, CoreTests 116/116, QualityTests 43/43. Živě:
+  `LastError=""`, `Blocked=69`, čtyři AC `Never` beze změny (`0x00000000`).
+
+## 17.267.0
+- Dávka 222 (k vydání jako `17.267.0`): opravy zarovnání v `Spanky.NativeCore`,
+  úniků GC pinů a `Process` handlů, PATH hardening v C# službách a doplnění
+  inženýrských pravidel v `AGENTS.md` (vzhled UI beze změny):
+  1. NativeCore (`lib.rs`): nahrazen nezarovnaný `Vec<u8>` + `*(ptr.cast::<u32>()) = 8`
+     v obou `SetupDiGetDeviceInterfaceDetailW` smyčkách zarovnaným `Vec<u32>`
+     (odstranění UB pro Rust dereferenci i Win32 `SP_DEVICE_INTERFACE_DETAIL_DATA_W`).
+  2. C# FFI (`RustNativeCore.Signing.cs`): `GCHandle.Alloc(..., Pinned)` v
+     `TrySetNtfsCompression` a `TrySweepTempFiles` přesunuty dovnitř `try` s
+     `IsAllocated` guardem ve `finally` (prevence úniku GC pinů).
+  3. C# bezpečnost a handle (`MainWindow.PowerShellPage.cs`,
+     `ContextMenuNativeActions.cs`, `WindowsModernizerService.Part03.cs`,
+     `WindowsActions.cs`, `GTweakMaintenanceService.cs`,
+     `NativeNicTuningService.Part03.cs`): `using` na `Process.Start` a plné
+     systémové cesty pro `pwsh.exe`, `explorer.exe` a `powershell.exe` (prevence
+     úniku `Process` handlů a PATH hijackingu).
+  4. Pravidla projektu (`AGENTS.md`): doplněny ověřené inženýrské zásady pro
+     elevované nástroje, nativní paměť/handly, Rust zarovnání a `InvariantCulture`,
+     při výslovném zachování schváleného Dark Glass UI.
+  Ověřeno: NativeCore `cargo test --lib` 179/179 + clippy 0, CoreTests 116/116,
+  QualityTests 43/43.
+- Dávka 221 vydána a nainstalována jako `17.266.0` (12 opravených souborů:
+  8 v C# službách/UI/instalátoru + 4 v `native/Spanky.NativeCore`).
+  Brána `RELEASE_OK total=172,20s` (end-to-end `266,68s`),
+  `VERSION_BUMP_OK 17.266.0 -> 17.267.0`, instalátor
+  `843DC339A5DFF516F95337D947899572943268B31C57C32C7EEB1A62A4185C89`
+  (47 035 350 B), `INSTALL_EXIT=0`, EXE/Core/host `17.266.0.0`, HKLM `17.266.0`,
+  `Spanky.NativeCore.dll` přebudována na 1 303 040 B / `71B21348…089420C80`.
+  Testy: RuntimeHost 31/31 + clippy 0, NativeCore 179/179 + clippy 0,
+  116/116 CoreTests, 43/43 QualityTests. Živě: `ai-system-runtime-health.json`
+  aktualizován v `04:11:11` (`LastError=""`, `Blocked=69`, `Managed=0`), čtyři
+  AC `Never` beze změny (`0x00000000`).
+
+## 17.266.0
+- Dávka 221 (k vydání jako `17.266.0`): 12 opravených souborů z paralelního
+  auditu C# služeb/instalátoru a `native/Spanky.NativeCore`:
+  1. NativeCore (`dir_walk.rs`, `ntfs_compression.rs`): odstraněn chybný
+     příznak `first` ve smyčce `FindFirstFileW`/`FindNextFileW`, který dříve
+     vždy přeskočil první vrácenou položku.
+  2. NativeCore (`icmp_echo.rs`): v `send_v6` okamžitý návrat při chybě
+     `Icmp6SendEcho2` mimo `ERROR_IO_PENDING`, `drop(handle)` před
+     `CloseHandle(event)` a `timeout_ms.saturating_add(250)`.
+  3. NativeCore (`lib.rs`): `GpuPdhState.buffer` změněn na `Vec<u64>` +
+     kontroly zarovnání/hranic v `spanky_try_read_gpu_pdh`, bezpečné UTF-16
+     čtení přes `as_chunks::<2>()` v `driver_registry_string`/`reg_value_string`,
+     `Vec<u16>` + clamp délky v `spanky_try_read_service_registry_string`,
+     odstraněn duplicitní blok `GetProcessMemoryInfo` v `write_process_snapshot`
+     (ABI beze změny).
+  4. C# služby a UI (`GpuPdhUsageService.cs`, `GpuNvapiUsageService.cs`,
+     `RustNativeCore.Probes.cs`, `LianLiSlInfinityService.cs`,
+     `DesktopStatusNotificationWindow.cs`): vynulování `_buffer`/`_bufferCapacity`
+     po `FreeHGlobal` proti double-free, uložení `_unload` až po úspěšném
+     `NvAPI_Initialize`, `try/finally` s guardy kolem `AllocHGlobal`/`GCHandle`
+     a horní limit pro `_taskXmlHint`/`_taskXmlBatchHint`, `break` + kontrola
+     rozsahu `required` v `SetupDiEnumDeviceInterfaces`, spuštění `_autoHide`
+     i ve fallback větvi `ShowWithoutActivation()`.
+  5. Instalátor (`InstallerMain.Part03.cs`, `InstallerMain.Part05.cs`,
+     `InstallerWindow.Restored.cs`): plné cesty v `System32`/`Windows` pro
+     `powershell.exe`, `schtasks.exe`, `icacls.exe` a `explorer.exe`, `using`
+     na `Process` a `try/catch` s logováním v `OpenInstalledFolder`.
+  Ověřeno před bránou: RuntimeHost 31/31 + clippy 0, NativeCore 179/179 +
+  clippy 0, CoreTests 116/116, QualityTests 43/43, installer build 0 chyb/0 varování.
+- Dávka 220 vydána a nainstalována jako `17.265.0` (pasivní AI sledování v
+  RuntimeHostu + opravy v `ContextMenuService.cs` a `PayloadArchive.cs`).
+  Brána `RELEASE_OK total=168,11s`, `VERSION_BUMP_OK 17.265.0 -> 17.266.0`,
+  instalátor `31924E7920D35D77D9C37CCDC3133C838F3C1F41447A9053AB3C75C13712202A`
+  (47 035 350 B), `INSTALL_EXIT=0`, EXE/Core/host `17.265.0.0`, HKLM `17.265.0`,
+  `Spanky.NativeCore.dll` beze změny `15285EF7…`. Testy: host 31/31 + clippy 0,
+  116/116 CoreTests, 43/43 QualityTests. Živě: `ai-system-runtime-items.json`
+  aktualizován s 107 čerstvě pozorovanými službami bez otevřeného UI,
+  `LastError=""`, `Blocked=69`, čtyři AC `Never` beze změny (`0x00000000`).
+
+## 17.265.0
+- Dávka 220 (k vydání jako `17.265.0`): zlepšení AI pasivního sledování + opravy
+  v C# službách a instalátoru:
+  1. RuntimeHost (`ai_system.rs`): převzato periodické read-only pasivní
+     sledování 81 volitelných Windows funkcí a AI kandidátů každých 10 minut
+     mimo hraní (`spanky_get_service_status_snapshot_utf8` + nativní politiky
+     `spanky_ai_observation_next`, `spanky_ai_probe_must_refresh`,
+     `spanky_ai_has_long_stopped_observation`). Dlouhodobé důkazy o nečinnosti
+     služeb se tak sbírají nepřetržitě i bez otevřeného UI, bez nového procesu
+     a bez jakýchkoli mutací Windows; zároveň se automaticky léčí starší
+     budoucí `Feature*` razítka.
+  2. Kontextové menu (`ContextMenuService.cs`): opraven únik dvou `RegistryKey`
+     handlů v `SetClassicMenuAt` (větev zápisu i rollbacku nyní používá `using`).
+  3. Instalátor (`PayloadArchive.cs`): parsování `expectedFiles` a
+     `expectedBytes` v manifestu používá `NumberStyles.None` a
+     `CultureInfo.InvariantCulture`.
+  Ověřeno: host `cargo test --lib` 31/31, `cargo clippy --all-targets -- -D warnings`
+  čistý, CoreTests 116/116, QualityTests 43/43.
+- Dávka 219 vydána a nainstalována jako `17.264.0` (10 oprav napříč aplikací:
+  5 v Rust RuntimeHostu + 5 v C# UI/službách). Brána `RELEASE_OK total=136,05s`,
+  `VERSION_BUMP_OK 17.264.0 -> 17.265.0`, instalátor
+  `9B57264ECF58ECCA151BB79846022E495493B56611EEBB57C6269550496A6617`
+  (47 023 062 B), `INSTALL_EXIT=0`, EXE/Core/host `17.264.0.0`, HKLM `17.264.0`,
+  `Spanky.NativeCore.dll` beze změny `15285EF7…`. Testy: host 29/29 + clippy 0,
+  116/116 CoreTests, 43/43 QualityTests. Živě: `LastError=""`, čtyři AC `Never`
+  beze změny (`0x00000000`).
+
 ## 17.264.0
+- Dávka 219 (k vydání jako `17.264.0`): deset ověřených oprav napříč celou
+  aplikací (5 v Rust RuntimeHostu + 5 v C# UI a službách):
+  1. RuntimeHost (`ai_system.rs`, `fan_agent.rs`): odstraněny duplicitní
+     instance `AiSystemSmoothnessGuardService` a `AiSchedulerAutoEvidenceService`
+     v `AiSystemResourceManagerService` — dříve běžely paralelně s
+     `AgentRuntime` na dvou vláknech, soutěžily o globální PDH dotazy v
+     `Spanky.NativeCore.dll`, zapisovaly souběžně `ai-system-smoothness.json`,
+     spouštěly duplicitní `SpankySchedulerEvidenceProbe` vlákna a při ukončení
+     `fan_agent.rs` uvolňoval PDH ještě před zastavením `ai_maintenance` lane.
+  2. RuntimeHost (`ai_system.rs`): opravena zastaralá AI baseline při zavření
+     `safe_window` — mrtvá větev `!safe_window` v `discover_one` nahrazena
+     explicitním `reset_discovery_focus` v `tick()` a kontrolou ticha
+     `Baseline::is_stale()`.
+  3. RuntimeHost (`ai_system.rs`): výchozí zdravý běh
+     (`OptionalDevicesEnabled=true`, `CloudSyncEnabled=false`,
+     `DisableWindowsSearchIndexing=false`) už nezapisuje falešnou chybu
+     `LastError` (`AUXILIARY_DISABLED`) do `ai-system-runtime-health.json`.
+  4. RuntimeHost (`smoothness.rs`): fallback `current()` nyní odmítá záporný
+     věk (budoucí razítko / skok hodin zpět) stejně jako nativní `smoothness_fresh`.
+  5. RuntimeHost (`adaptive_power/runtime.rs`): opraveno poškozené mezerníkování
+     v `SampleMetrics::take_summary`.
+  6. WinUI popup (`DesktopPopupWindowFrame.cs`): ošetřena `NotImplementedException`
+     / `COMException` z `AppWindow.IsShownInSwitchers = false` (když shell
+     `ITaskbarList` vrátí `E_NOTIMPL`), která dříve přerušila `TryConfigure()`
+     ještě před odstraněním rámečku, změnou velikosti a zaoblením okna;
+     `WS_EX_TOOLWINDOW` už okno ze switcherů skrývá nativně.
+  7. Spicetify UI (`MainWindow.Spicetify.cs`): parsování procent průběhu
+     instalace nyní podporuje i desetinná procenta s 200ms regex timeoutem a
+     `CultureInfo.InvariantCulture` (nepadá na české lokalizaci).
+  8. Windows Update probe (`NativeSystemProbeService.Part02.cs`):
+     `PauseUpdatesExpiryTime` se parsuje přes `DateTimeOffset.TryParse` s
+     `CultureInfo.InvariantCulture` a `DateTimeStyles.RoundtripKind` místo
+     lokalizačně závislého `DateTime.TryParse`.
+  9. System Repair (`SystemRepairDiagnosticsService.cs`): stejná oprava
+     `DateTimeOffset.TryParse(..., InvariantCulture, RoundtripKind)` na obou
+     místech detekce a opravy dlouhodobé pauzy Windows Update.
+  10. Aktualizace (`AppUpdateService.cs`): `CheckAsync` nově nehlásí zrušení
+      (`OperationCanceledException`) při zavření okna jako `[ERR]` a
+      `CheckOfficialGithubAsync` ověřuje JSON vlastnosti přes `TryGetProperty`
+      + `ValueKind` (čistá `InvalidDataException` místo syrové `KeyNotFoundException`).
+  Ověřeno: host `cargo test --lib` 29/29, `cargo clippy --all-targets -- -D warnings`
+  čistý, CoreTests 116/116, QualityTests 43/43.
 - Dávka 218 vydána a nainstalována jako `17.263.0` (shoda počtu blokovaných).
   Brána `RELEASE_OK total=176,07s`, `VERSION_BUMP_OK 17.263.0 -> 17.264.0`,
   instalátor `1038A9D63045E527ED4875D58A191B7C51E1031AC62ED7A71C6C91B60EA48B90`

@@ -291,57 +291,59 @@ public sealed partial class AdaptivePowerRuntimeService
     // Cíle náběhové rampy pro jeden zátěžový režim. Čistá funkce základního
     // profilu a režimu, bez přístupu k systému – proto ji lze porovnat se stejnou
     // funkcí na straně rustového hostitele (adaptive_power::profile::ramp_targets).
-    internal readonly record struct AdaptiveRampTargets(int IncThreshold, int PerfCheckMs, int DecTime);
+    internal readonly record struct AdaptiveRampTargets(int IncThreshold, int PerfCheckMs, int DecTime, int CoreMin);
 
     // Rust počítá dec_time v násobcích perf_check_ms, takže setrvačnost držení
-    // taktu zůstává kolem 60 ms i při kratším kroku. Kdyby se škálovala jen
-    // hodnota prahu, agresivnější režim by zároveň zkrátil i hold a získal bychom
-    // přesně opačný efekt: takt by padal hned po prvním volném rámci.
+    // taktu zůstává v řádu desítek ms i při kratším kroku. CoreMin se mění podle
+    // režimu (Idle nechává jádra spát v C6, Balanced drží 1 CCX, Performance na
+    // desktopu odparkuje 100 % jader pro stabilní 1% low FPS).
     private static AdaptiveRampTargets ComputeRampTargets(
-        int baseIncThreshold, int basePerfCheckMs, RuntimeMode mode)
+        int baseIncThreshold, int basePerfCheckMs, int baseCoreMin, bool mobile, RuntimeMode mode)
     {
         // Součet a rozdíl vedeme v longu, aby se chování nelišilo ani při
         // extrémních hodnotách profilu (Rust používá saturating aritmetiku).
         return mode switch
         {
             RuntimeMode.Idle => new(
-                (int)Math.Min((long)baseIncThreshold + 4, 30),
-                basePerfCheckMs,
-                1),
+                (int)Math.Min((long)baseIncThreshold + 15, 40),
+                (int)Math.Min((long)basePerfCheckMs * 2, 30),
+                1,
+                Math.Min(baseCoreMin, 25)),
             RuntimeMode.Performance => new(
-                (int)Math.Max((long)baseIncThreshold - 4, 6),
+                (int)Math.Max((long)baseIncThreshold - 10, 6),
                 (int)Math.Max((long)basePerfCheckMs - 5, 10),
-                6),
-            _ => new(baseIncThreshold, basePerfCheckMs, 4),
+                6,
+                mobile ? Math.Max(baseCoreMin, 50) : 100),
+            _ => new(baseIncThreshold, basePerfCheckMs, 3, baseCoreMin),
         };
     }
 
     internal static string RunAdaptiveRampTargetsSmoke()
     {
-        // Základ desktopového profilu Ryzen 7000/9000: práh 10, krok 15 ms.
-        var idle = ComputeRampTargets(10, 15, RuntimeMode.Idle);
-        var balanced = ComputeRampTargets(10, 15, RuntimeMode.Balanced);
-        var unknown = ComputeRampTargets(10, 15, RuntimeMode.Unknown);
-        var performance = ComputeRampTargets(10, 15, RuntimeMode.Performance);
-        var notebook = ComputeRampTargets(25, 20, RuntimeMode.Performance);
-        var tinyStep = ComputeRampTargets(6, 10, RuntimeMode.Performance);
-        if (idle != new AdaptiveRampTargets(14, 15, 1) ||
-            balanced != new AdaptiveRampTargets(10, 15, 4) ||
+        // Základ desktopového profilu Ryzen 3000/5000 (3700X): práh 20, krok 15 ms, coreMin 50 %.
+        var idle = ComputeRampTargets(20, 15, 50, false, RuntimeMode.Idle);
+        var balanced = ComputeRampTargets(20, 15, 50, false, RuntimeMode.Balanced);
+        var unknown = ComputeRampTargets(20, 15, 50, false, RuntimeMode.Unknown);
+        var performance = ComputeRampTargets(20, 15, 50, false, RuntimeMode.Performance);
+        var notebook = ComputeRampTargets(25, 20, 10, true, RuntimeMode.Performance);
+        var tinyStep = ComputeRampTargets(6, 10, 100, false, RuntimeMode.Performance);
+        if (idle != new AdaptiveRampTargets(35, 30, 1, 25) ||
+            balanced != new AdaptiveRampTargets(20, 15, 3, 50) ||
             unknown != balanced ||
-            performance != new AdaptiveRampTargets(6, 10, 6) ||
-            notebook != new AdaptiveRampTargets(21, 15, 6) ||
-            tinyStep != new AdaptiveRampTargets(6, 10, 6))
+            performance != new AdaptiveRampTargets(10, 10, 6, 100) ||
+            notebook != new AdaptiveRampTargets(15, 15, 6, 50) ||
+            tinyStep != new AdaptiveRampTargets(6, 10, 6, 100))
             throw new InvalidOperationException("Adaptive ramp target mapping regression.");
         // Okno držení taktu musí zůstat v řádu desítek milisekund bez ohledu na
         // režim, jinak by kratší kontrolní krok způsobil mikro-zásekky.
         double idleHold = idle.PerfCheckMs * idle.DecTime;
         double balancedHold = balanced.PerfCheckMs * balanced.DecTime;
         double performanceHold = performance.PerfCheckMs * performance.DecTime;
-        if (idleHold > 25 || balancedHold is < 40 or > 100 || performanceHold is < 40 or > 100)
+        if (idleHold > 35 || balancedHold is < 40 or > 100 || performanceHold is < 40 or > 100)
             throw new InvalidOperationException("Adaptive ramp clock-hold window regression.");
         return $"ADAPTIVE_RAMP_TARGETS_SMOKE_OK idle={idle} balanced={balanced} " +
             $"performance={performance} notebookPerformance={notebook} " +
-            $"floorPreserved={tinyStep == performance} " +
+            $"floorPreserved={tinyStep.PerfCheckMs == 10 && tinyStep.IncThreshold == 6} " +
             $"holdMs={idleHold:F0}/{balancedHold:F0}/{performanceHold:F0}";
     }
 
@@ -356,7 +358,7 @@ public sealed partial class AdaptivePowerRuntimeService
     private static AdaptiveRampTargets RampTargetsFor(RuntimeMode mode)
     {
         var profile = AdaptiveProfileSnapshot.Value;
-        return ComputeRampTargets(profile.IncThreshold, profile.PerfCheckMs, mode);
+        return ComputeRampTargets(profile.IncThreshold, profile.PerfCheckMs, profile.CoreMin, profile.Mobile, mode);
     }
 
     // Shared catalog avoids allocating a new 14-entry tuple array per self-heal pass.
@@ -398,7 +400,7 @@ public sealed partial class AdaptivePowerRuntimeService
                     ct.ThrowIfCancellationRequested();
                     int desired = item.Name switch
                     {
-                        "core-min" => adaptive.CoreMin,
+                        "core-min" => ramp.CoreMin,
                         "perf-dec-policy" => adaptive.DecPolicy,
                         // Náběhové páky se léčí na cíle aktuálního režimu, ne na
                         // základ profilu: jinak by self-heal každých pár minut

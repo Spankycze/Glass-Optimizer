@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.NetworkInformation;
@@ -229,7 +230,9 @@ public static partial class NativeSystemProbeService
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings");
             string? raw = key?.GetValue("PauseUpdatesExpiryTime")?.ToString();
-            return DateTime.TryParse(raw, out var dt) ? dt.ToLocalTime() : null;
+            return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto)
+                ? dto.LocalDateTime
+                : null;
         }
         catch { return null; }
     }

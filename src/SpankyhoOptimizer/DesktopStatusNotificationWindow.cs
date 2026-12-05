@@ -194,6 +194,7 @@ internal sealed class DesktopStatusNotificationWindow : Window
             {
                 var hwnd = WindowNative.GetWindowHandle(this);
                 ShowWindow(hwnd, SwShowNoActivate);
+                _autoHide.Start();
             }
             catch (Exception fallbackEx)
             {

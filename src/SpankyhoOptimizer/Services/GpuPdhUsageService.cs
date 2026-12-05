@@ -55,7 +55,12 @@ internal static class GpuPdhUsageService
 
             if (_buffer == IntPtr.Zero || _bufferCapacity < bytes)
             {
-                if (_buffer != IntPtr.Zero) Marshal.FreeHGlobal(_buffer);
+                if (_buffer != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(_buffer);
+                    _buffer = IntPtr.Zero;
+                    _bufferCapacity = 0;
+                }
                 _buffer = Marshal.AllocHGlobal((int)bytes);
                 _bufferCapacity = bytes;
             }

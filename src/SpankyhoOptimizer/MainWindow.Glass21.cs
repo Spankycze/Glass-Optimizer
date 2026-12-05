@@ -150,28 +150,32 @@ public sealed partial class MainWindow
         return element;
     }
 
-    private static Brush GlassSurfaceLowBrush() => ThemeColor(14, 58, 112, 148);
+    private static Brush GlassSurfaceLowBrush() => ThemeColor(16, 62, 118, 156);
     private static Brush GlassSurfaceBrush() => GlassPanelBrush();
     private static Brush GlassSurfaceElevatedBrush() => GlassGradient(
-        Windows.UI.Color.FromArgb(33, 150, 216, 246), Windows.UI.Color.FromArgb(16, 58, 112, 146));
+        Windows.UI.Color.FromArgb(40, 166, 224, 252), Windows.UI.Color.FromArgb(16, 54, 108, 146));
     private static Brush GlassHeroSurfaceBrush() => GlassGradient(
-        Windows.UI.Color.FromArgb(30, 160, 224, 250), Windows.UI.Color.FromArgb(15, 54, 108, 148));
-    private static Brush GlassDialogInnerSurfaceBrush() => ThemeColor(24, 66, 122, 158);
+        Windows.UI.Color.FromArgb(36, 174, 232, 255), Windows.UI.Color.FromArgb(14, 50, 102, 144));
+    private static Brush GlassDialogInnerSurfaceBrush() => ThemeColor(26, 70, 128, 166);
     private static SolidColorBrush GlassOverlayBrush(byte alpha = 64) => ThemeColor(
         (byte)Math.Clamp((int)alpha, 48, 82), 12, 42, 66);
-    private static SolidColorBrush GlassTrackBrush() => ThemeColor(30, 74, 142, 184);
+    private static SolidColorBrush GlassTrackBrush() => ThemeColor(34, 80, 150, 194);
     private static Brush GlassBorderBrush() => GlassEdgeBrush();
-    private static SolidColorBrush GlassBorderStrongBrush() => ThemeColor(86, 218, 226, 244);
-    private static SolidColorBrush GlassHoverBrush() => ThemeColor(34, 88, 164, 214);
-    private static SolidColorBrush GlassPressedBrush() => ThemeColor(46, 70, 140, 194);
-    private static SolidColorBrush GlassAccentTintBrush() => ThemeColor(38, 92, 186, 236);
+    private static SolidColorBrush GlassBorderStrongBrush() => ThemeColor(102, 222, 238, 252);
+    private static SolidColorBrush GlassHoverBrush() => ThemeColor(44, 104, 184, 236);
+    private static SolidColorBrush GlassPressedBrush() => ThemeColor(58, 82, 158, 214);
+    private static SolidColorBrush GlassAccentTintBrush() => ThemeColor(42, 98, 194, 244);
 
-    private static Brush GlassEdgeBrush() => _glassEdge ??= GlassGradient(
-        Windows.UI.Color.FromArgb(88, 220, 239, 250), Windows.UI.Color.FromArgb(36, 104, 150, 178));
+    private static Brush GlassEdgeBrush() => _glassEdge ??= BuildLiquidFresnelRimBrush(
+        Windows.UI.Color.FromArgb(118, 224, 244, 255),
+        Windows.UI.Color.FromArgb(52, 128, 188, 226),
+        Windows.UI.Color.FromArgb(28, 74, 128, 170));
     private static Brush GlassBlueBrush() => _glassBlue ??= GlassGradient(
-        Windows.UI.Color.FromArgb(94, 143, 218, 252), Windows.UI.Color.FromArgb(64, 57, 153, 236));
-    private static Brush GlassBlueEdgeBrush() => _glassBlueEdge ??= GlassGradient(
-        Windows.UI.Color.FromArgb(138, 181, 229, 255), Windows.UI.Color.FromArgb(70, 98, 166, 241));
+        Windows.UI.Color.FromArgb(94, 152, 224, 255), Windows.UI.Color.FromArgb(64, 56, 154, 238));
+    private static Brush GlassBlueEdgeBrush() => _glassBlueEdge ??= BuildLiquidFresnelRimBrush(
+        Windows.UI.Color.FromArgb(138, 208, 240, 255),
+        Windows.UI.Color.FromArgb(96, 116, 196, 250),
+        Windows.UI.Color.FromArgb(56, 68, 146, 224));
 
     private static Brush SidebarGlassBrush()
     {
@@ -214,6 +218,11 @@ public sealed partial class MainWindow
             }
         }
         AppTitleBar.Padding = new Thickness(glass ? 20 : 12, 0, 142, 0);
+        if (_topUpdaterPill != null)
+        {
+            _topUpdaterPill.Height = glass ? TopUpdaterPillHeightGlass : TopUpdaterPillHeightCompact;
+            _topUpdaterPill.Margin = new Thickness(glass ? 122 : 130, 0, 0, 0);
+        }
         RootGrid.Background = glass ? ThemeColor(0,0,0,0) : SurfaceAltBrush();
         _pageScroll.Background = ThemeColor(0,0,0,0);
         PageHost.Background = ThemeColor(0,0,0,0);

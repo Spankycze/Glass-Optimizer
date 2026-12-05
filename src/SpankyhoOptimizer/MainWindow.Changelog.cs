@@ -272,7 +272,7 @@ public sealed partial class MainWindow
                 if (token.IsCancellationRequested || _section != "overview" || !ReferenceEquals(rows, _overviewHistoryRows) || !ReferenceEquals(versions, _overviewHistoryTimes) || !ReferenceEquals(caption, _overviewChangelogCaption)) return;
 
                 SetOverviewTextIfChanged(caption,
-                    items.Count == 0 ? "Changelog je prázdný" : "Klikni pro kompletní historii");
+                    items.Count == 0 ? "Changelog je prázdný" : "Otevřít kompletní historii →");
 
                 for (int i = 0; i < Math.Min(rows.Length, versions.Length); i++)
                 {
@@ -314,6 +314,9 @@ public sealed partial class MainWindow
             .Trim();
         while (cleaned.Contains("  ", StringComparison.Ordinal))
             cleaned = cleaned.Replace("  ", " ", StringComparison.Ordinal);
+        int openParen = cleaned.IndexOf('(');
+        if (openParen > 12)
+            cleaned = cleaned[..openParen].TrimEnd(' ', '•', '-', ':');
         return string.IsNullOrWhiteSpace(cleaned) ? title : cleaned;
     }
 }

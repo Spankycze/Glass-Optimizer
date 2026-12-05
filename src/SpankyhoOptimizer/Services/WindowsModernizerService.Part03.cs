@@ -333,7 +333,13 @@ public static partial class WindowsModernizerService
     }
     private static string? FindNicClassPath(string guid){const string root=@"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";using var k=Registry.LocalMachine.OpenSubKey(root);if(k==null)return null;foreach(var n in k.GetSubKeyNames()){using var s=k.OpenSubKey(n);if(string.Equals((s?.GetValue("NetCfgInstanceId")?.ToString()??"").Trim('{','}'),guid,StringComparison.OrdinalIgnoreCase))return root+"\\"+n;}return null;}
     private static async Task<bool> PingDfAsync(string host,int mtu,CancellationToken token){var r=await RunAsync("ping.exe",$"-n 2 -w 1200 -f -l {mtu-28} {host}",token,true);return r.ExitCode==0 && r.Output.Contains("TTL=",StringComparison.OrdinalIgnoreCase);}
-    private static async Task RestartExplorerAsync(CancellationToken token){await RunAsync("taskkill.exe","/F /IM explorer.exe",token,true);await Task.Delay(250,token);Process.Start(new ProcessStartInfo("explorer.exe"){UseShellExecute=true});}
+    private static async Task RestartExplorerAsync(CancellationToken token)
+    {
+        await RunAsync("taskkill.exe", "/F /IM explorer.exe", token, true);
+        await Task.Delay(250, token);
+        string explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        using var _ = Process.Start(new ProcessStartInfo(explorerExe) { UseShellExecute = true });
+    }
     private static bool TaskExists(string name)
     {
         try

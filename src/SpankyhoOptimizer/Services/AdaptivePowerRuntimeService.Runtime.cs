@@ -437,6 +437,8 @@ public sealed partial class AdaptivePowerRuntimeService
                     guid, PerfCheckSetting, ramp.PerfCheckMs, ct).ConfigureAwait(false);
                 changed |= await MutateAiSettingAsync(
                     guid, PerfDecTimeSetting, ramp.DecTime, ct).ConfigureAwait(false);
+                changed |= await MutateAiSettingAsync(
+                    guid, CoreParkMinSetting, ramp.CoreMin, ct).ConfigureAwait(false);
                 return changed;
             },
             async ct =>

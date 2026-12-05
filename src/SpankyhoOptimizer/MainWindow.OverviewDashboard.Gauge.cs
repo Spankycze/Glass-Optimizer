@@ -30,7 +30,9 @@ public sealed partial class MainWindow
                 refs.LastSparkWidth = refs.LastSparkHeight = double.NaN;
                 refs.ResetVisibleState?.Invoke();
             }
-            SetOverviewTextIfChanged(refs.ValueText, "N/A");
+            SetOverviewTextIfChanged(refs.ValueText, "—");
+            if (Math.Abs(refs.ValueText.Opacity - 0.55) > 0.01)
+                refs.ValueText.Opacity = 0.55;
             SetOverviewTextIfChanged(refs.MinText, "MIN —");
             SetOverviewTextIfChanged(refs.AvgText, "AVG —");
             SetOverviewTextIfChanged(refs.PeakText, "MAX —");
@@ -74,6 +76,8 @@ public sealed partial class MainWindow
             refs.EndDot.Visibility == Visibility.Visible)
             return;
         refs.MissingSamples = 0;
+        if (refs.ValueText.Opacity < 0.99)
+            refs.ValueText.Opacity = 1.0;
         if (refs.SparkHost.Visibility != Visibility.Visible)
             refs.SparkHost.Visibility = Visibility.Visible;
         double roundedValue = Math.Round(value);
@@ -441,6 +445,7 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center
         });
         AppTitleBar.Children.Add(brand);
+        ReattachTopUpdaterPillIfNeeded();
         long brandMs = sw.ElapsedMilliseconds - columnsMs - brandShellMs - logoMs;
         StartupDiagnostics.BufferInfo($"TITLEBAR_CONTENT columnsMs={columnsMs} brandShellMs={brandShellMs} logoMs={logoMs} brandMs={brandMs} totalMs={sw.ElapsedMilliseconds}");
     }

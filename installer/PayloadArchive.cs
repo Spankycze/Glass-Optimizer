@@ -1,5 +1,6 @@
 using System;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -67,8 +68,9 @@ internal static class PayloadArchive
         string[] manifest = manifestReader.ReadToEnd().Split('|');
         if (manifest.Length != 4 || manifest[0] != "SPANKY_ZSTD_V1" ||
             !string.Equals(manifest[1], Program.Version, StringComparison.Ordinal) ||
-            !int.TryParse(manifest[2], out int expectedFiles) || expectedFiles is < 1 or > 100000 ||
-            !long.TryParse(manifest[3], out long expectedBytes) ||
+            !int.TryParse(manifest[2], NumberStyles.None, CultureInfo.InvariantCulture, out int expectedFiles) ||
+            expectedFiles is < 1 or > 100000 ||
+            !long.TryParse(manifest[3], NumberStyles.None, CultureInfo.InvariantCulture, out long expectedBytes) ||
             expectedBytes <= 0 || expectedBytes > MaxArchiveBytes)
             throw new InvalidDataException("Instalační manifest není platný.");
 

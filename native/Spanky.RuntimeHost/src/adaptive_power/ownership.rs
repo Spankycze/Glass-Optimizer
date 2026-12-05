@@ -23,6 +23,7 @@ pub(super) const PERF_CHECK_SETTING: &str = "4d2b0152-7d5c-498b-88e2-34345392a2c
 /// Počet po za sebou jdoucích krocích pod poklesovým prahem, než se takt skutečně
 /// sníží. Windows ho udávají v násobcích `PERF_CHECK_SETTING`, ne v milisekundách.
 pub(super) const PERF_DEC_TIME_SETTING: &str = "d8edeb9b-95cf-4f95-a73c-b061973693c8";
+pub(super) const CORE_PARK_MIN_SETTING: &str = "0cc5b647-c1df-4637-891a-dec35c318583";
 pub(super) const MAX_OWNERSHIP_BYTES: u64 = 4 * 1024 * 1024;
 
 fn ownership_path() -> std::path::PathBuf {
@@ -528,7 +529,8 @@ pub(super) fn apply_mode(
                 false,
             )?
             | mutate_setting(native, expected, PERF_CHECK_SETTING, ramp.perf_check_ms, false)?
-            | mutate_setting(native, expected, PERF_DEC_TIME_SETTING, ramp.dec_time, false)?;
+            | mutate_setting(native, expected, PERF_DEC_TIME_SETTING, ramp.dec_time, false)?
+            | mutate_setting(native, expected, CORE_PARK_MIN_SETTING, ramp.core_min, false)?;
         if !changed {
             return Ok(false);
         }
@@ -661,7 +663,7 @@ pub(super) fn ensure_base_settings(
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
         let desired = match target {
             BaseTarget::Fixed(value) => value,
-            BaseTarget::CoreMin => profile.core_min,
+            BaseTarget::CoreMin => ramp.core_min,
             BaseTarget::DecPolicy => profile.dec_policy,
             // Náběhové páky se léčí na cíle aktuálního režimu, ne na základ
             // profilu: jinak by self-heal každých pár minut smazal to, čeho

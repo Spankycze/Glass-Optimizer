@@ -70,6 +70,7 @@ public sealed partial class AdaptivePowerRuntimeService
     private const string PerfIncThresholdSetting = "06cadf0e-64ed-448a-8927-ce7bf90eb35d";
     private const string PerfCheckSetting = "4d2b0152-7d5c-498b-88e2-34345392a2c5";
     private const string PerfDecTimeSetting = "d8edeb9b-95cf-4f95-a73c-b061973693c8";
+    private const string CoreParkMinSetting = "0cc5b647-c1df-4637-891a-dec35c318583";
     public static string StatusPath => AdaptivePowerRuntimePathPolicy.WritablePath;
     private static readonly AdaptiveRuntimeStatusReadCache<AdaptivePowerRuntimeStatus> StatusReadCache =
         new(AdaptivePowerRuntimePathPolicy.WritablePath, AdaptivePowerRuntimePathPolicy.LegacyPath);
@@ -388,8 +389,10 @@ public sealed partial class AdaptivePowerRuntimeService
             bool boostKnown = TryReadAcSetting(activeGuid, BoostSetting, out int currentBoost);
             transitionBoostKnown = boostKnown;
             transitionBoost = currentBoost;
+            bool modeChanging = desired != _mode;
             if ((eppKnown && currentEpp != values.Epp) ||
-                (boostKnown && currentBoost != values.Boost))
+                (boostKnown && currentBoost != values.Boost) ||
+                modeChanging)
             {
                 // User-selected AI power management owns EPP autonomously.
                 // A stale Suppressed flag must not disable its learned/dynamic
@@ -398,8 +401,9 @@ public sealed partial class AdaptivePowerRuntimeService
                 var ownership = await LoadAiPowerAsync(token).ConfigureAwait(false);
                 bool suppressBoost = ownership.TryGetValue(OwnershipKey(activeGuid, BoostSetting), out var boostRow) &&
                     boostRow.Suppressed;
-                if (ShouldAttemptPowerMutation(eppKnown, currentEpp, values.Epp,
-                        aiEppControlEnabled: true, boostKnown, currentBoost, values.Boost, suppressBoost) &&
+                bool eppOrBoostDue = ShouldAttemptPowerMutation(eppKnown, currentEpp, values.Epp,
+                    aiEppControlEnabled: true, boostKnown, currentBoost, values.Boost, suppressBoost);
+                if ((eppOrBoostDue || modeChanging) &&
                     TryGetActiveSpankyScheme(out string? confirmedGuid) &&
                     string.Equals(confirmedGuid, activeGuid, StringComparison.OrdinalIgnoreCase))
                 {
@@ -409,10 +413,6 @@ public sealed partial class AdaptivePowerRuntimeService
                     bool applied = await ApplyAsync(
                         activeGuid, values.Epp, values.Boost, ramp, token)
                         .ConfigureAwait(false);
-                    // After any attempted transaction, the pre-write reading
-                    // can no longer prove the current mode. Failed writes may
-                    // have rolled back after touching EPP or the power scheme.
-                    targetEppConfirmed = false;
                     if (applied)
                     {
                         // Report actual verified values, not an intended value
@@ -425,10 +425,15 @@ public sealed partial class AdaptivePowerRuntimeService
                         // neznámou se značí -1, shodný sentinel jako u EPP níže.
                         if (!boostReadable) appliedBoost = -1;
                         targetEppConfirmed = actualEppReadable && appliedEpp == values.Epp;
-                        nativeTransitionVerified = desired != _mode && targetEppConfirmed;
+                        nativeTransitionVerified = modeChanging && targetEppConfirmed;
                         LogService.Info(
                             "power",
-                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} inc={ramp.IncThreshold} check={ramp.PerfCheckMs} dec={ramp.DecTime} blocker={_lastBlocker}");
+                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} inc={ramp.IncThreshold} check={ramp.PerfCheckMs} dec={ramp.DecTime} coreMin={ramp.CoreMin} blocker={_lastBlocker}");
+                    }
+                    else if (eppOrBoostDue)
+                    {
+                        // EPP/Boost mismatch remained unapplied (e.g., plan switch or guard).
+                        targetEppConfirmed = false;
                     }
                 }
             }

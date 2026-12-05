@@ -59,7 +59,7 @@ internal static class ContextMenuNativeActions
                         "Opravdu chceš nyní restartovat Windows do pokročilého spuštění?",
                         "Spankyho Optimizer – Pokročilé spuštění", 0x24) == 6)
                     {
-                        Process.Start(new ProcessStartInfo(
+                        using Process? _ = Process.Start(new ProcessStartInfo(
                             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shutdown.exe"),
                             "/r /o /t 0")
                         { UseShellExecute = false, CreateNoWindow = true });
@@ -88,7 +88,7 @@ internal static class ContextMenuNativeActions
         string workingDirectory = Path.GetFullPath(folder);
         if (!Directory.Exists(workingDirectory))
             throw new DirectoryNotFoundException("Složka nebyla nalezena: " + workingDirectory);
-        Process.Start(new ProcessStartInfo(executable)
+        using Process? _ = Process.Start(new ProcessStartInfo(executable)
         {
             UseShellExecute = true, Verb = "runas", Arguments = arguments,
             WorkingDirectory = workingDirectory

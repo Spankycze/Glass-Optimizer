@@ -407,12 +407,12 @@ public static class LianLiSlInfinityService
                 var iface = new SpDeviceInterfaceData { cbSize = Marshal.SizeOf<SpDeviceInterfaceData>() };
                 if (!SetupDiEnumDeviceInterfaces(info, IntPtr.Zero, ref hidGuid, index, ref iface))
                 {
-                    if (Marshal.GetLastWin32Error() == ErrorNoMoreItems) break;
-                    continue;
+                    break;
                 }
 
                 SetupDiGetDeviceInterfaceDetail(info, ref iface, IntPtr.Zero, 0, out uint required, IntPtr.Zero);
-                if (required == 0) continue;
+                uint detailHeaderSize = (uint)(IntPtr.Size == 8 ? 8 : 6);
+                if (required < detailHeaderSize || required > 65536) continue;
                 IntPtr detail = Marshal.AllocHGlobal((int)required);
                 try
                 {

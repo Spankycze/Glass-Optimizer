@@ -93,6 +93,10 @@ public static class AppUpdateService
             return new(true, available, CurrentVersion, manifest,
                 available ? $"Dostupná verze {RuntimeVersionInfo.PublicVersion(manifest.Version)}." : "Používáš aktuální verzi.");
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new(true, false, CurrentVersion, null, "Kontrola aktualizace byla zrušena.");
+        }
         catch (Exception ex)
         {
             LogService.Error("update", "Update check failed", ex);
@@ -110,20 +114,33 @@ public static class AppUpdateService
             response.EnsureSuccessStatusCode();
             using JsonDocument release = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false));
             JsonElement root = release.RootElement;
-            string tag = root.GetProperty("tag_name").GetString() ?? string.Empty;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("tag_name", out JsonElement tagEl) ||
+                tagEl.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException("GitHub release neobsahuje platný tag_name.");
+            string tag = tagEl.GetString() ?? string.Empty;
             string version = tag.TrimStart('v', 'V');
             if (!Version.TryParse(version, out _)) throw new InvalidDataException("GitHub release má neplatnou verzi.");
 
             string? installerUrl = null;
             string? sha256 = null;
-            foreach (JsonElement asset in root.GetProperty("assets").EnumerateArray())
+            if (!root.TryGetProperty("assets", out JsonElement assetsEl) ||
+                assetsEl.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("GitHub release neobsahuje seznam assets.");
+            foreach (JsonElement asset in assetsEl.EnumerateArray())
             {
-                string name = asset.GetProperty("name").GetString() ?? string.Empty;
-                string url = asset.GetProperty("browser_download_url").GetString() ?? string.Empty;
+                if (asset.ValueKind != JsonValueKind.Object) continue;
+                string name = asset.TryGetProperty("name", out JsonElement nameEl) && nameEl.ValueKind == JsonValueKind.String
+                    ? nameEl.GetString() ?? string.Empty
+                    : string.Empty;
+                string url = asset.TryGetProperty("browser_download_url", out JsonElement urlEl) && urlEl.ValueKind == JsonValueKind.String
+                    ? urlEl.GetString() ?? string.Empty
+                    : string.Empty;
                 if (name.Equals(GithubInstallerName, StringComparison.OrdinalIgnoreCase))
                 {
                     installerUrl = url;
-                    if (asset.TryGetProperty("digest", out JsonElement digest))
+                    if (asset.TryGetProperty("digest", out JsonElement digest) &&
+                        digest.ValueKind == JsonValueKind.String)
                     {
                         string value = digest.GetString() ?? string.Empty;
                         if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))

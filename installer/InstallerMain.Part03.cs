@@ -143,7 +143,10 @@ internal static partial class Program
 			"$s.SignerCertificate.Subject -match '(^|, )O=Microsoft Corporation(,|$)')" +
 			"{Write-Output 'MICROSOFT_SIGNATURE_OK';exit 0};exit 64";
 		string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-		using Process process = Process.Start(new ProcessStartInfo("powershell.exe",
+		string powershellExe = Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.System),
+			"WindowsPowerShell", "v1.0", "powershell.exe");
+		using Process process = Process.Start(new ProcessStartInfo(powershellExe,
 			"-NoProfile -NonInteractive -EncodedCommand " + encoded)
 		{
 			UseShellExecute = false,

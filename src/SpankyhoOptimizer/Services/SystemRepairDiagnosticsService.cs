@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
@@ -470,7 +471,8 @@ public static class SystemRepairDiagnosticsService
             issues.Add("Reserved Storage disabled");
 
         string? raw = registry.PauseUpdatesExpiryTime?.ToString();
-        if (DateTime.TryParse(raw, out DateTime expiry) && expiry.ToUniversalTime() > DateTime.UtcNow.AddYears(9))
+        if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
+            expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
             issues.Add("Windows Update paused for years");
         if ((RustNativeCore.TryCoerceDword(registry.NoAutoUpdate) ?? 0) == 1)
             issues.Add("Windows Update NoAutoUpdate legacy policy");
@@ -817,7 +819,8 @@ public static class SystemRepairDiagnosticsService
         using (var ux = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", writable: true))
         {
             string? raw = ux?.GetValue("PauseUpdatesExpiryTime")?.ToString();
-            if (DateTime.TryParse(raw, out DateTime expiry) && expiry.ToUniversalTime() > DateTime.UtcNow.AddYears(9))
+            if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
+                expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
             {
                 foreach (string name in new[] { "PauseUpdatesStartTime", "PauseUpdatesExpiryTime", "PauseFeatureUpdatesStartTime", "PauseFeatureUpdatesEndTime", "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime" })
                     ux?.DeleteValue(name, false);

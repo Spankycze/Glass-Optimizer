@@ -23,9 +23,12 @@ internal static partial class NativeNicTuningService
     private static string RunNicCommandCore(string script, int timeoutMs, CancellationToken token, bool waitForMutationSettlement)
     {
         token.ThrowIfCancellationRequested();
+        string powershellExe = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
         var psi = new ProcessStartInfo
         {
-            FileName = "powershell.exe", UseShellExecute = false, CreateNoWindow = true,
+            FileName = powershellExe, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
         psi.ArgumentList.Add("-NoProfile");

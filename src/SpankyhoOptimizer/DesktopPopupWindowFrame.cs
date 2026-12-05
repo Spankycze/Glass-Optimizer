@@ -36,6 +36,13 @@ internal static class DesktopPopupWindowFrame
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
+    private static void TryHideFromSwitchers(AppWindow appWindow)
+    {
+        try { appWindow.IsShownInSwitchers = false; }
+        catch (NotImplementedException) { }
+        catch (COMException) { }
+    }
+
     internal static bool HasNoActivateStyle(IntPtr hwnd) =>
         (GetWindowLongPtr(hwnd, GwlExStyle).ToInt64() & WsExNoActivate) != 0;
 
@@ -65,7 +72,7 @@ internal static class DesktopPopupWindowFrame
 
             WindowId id = Win32Interop.GetWindowIdFromWindow(hwnd);
             AppWindow appWindow = AppWindow.GetFromWindowId(id);
-            appWindow.IsShownInSwitchers = false;
+            TryHideFromSwitchers(appWindow);
 
             if (appWindow.Presenter is OverlappedPresenter presenter)
             {
@@ -93,7 +100,7 @@ internal static class DesktopPopupWindowFrame
             {
                 if (appWindow.Presenter is OverlappedPresenter smokePresenter)
                     smokePresenter.IsAlwaysOnTop = false;
-                appWindow.IsShownInSwitchers = false;
+                TryHideFromSwitchers(appWindow);
                 appWindow.Move(new PointInt32(-32000, -32000));
                 state.Configured = true;
                 return clientSize;

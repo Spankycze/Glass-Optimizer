@@ -1158,11 +1158,13 @@ public static partial class RustNativeCore
 
         var cancelBox = new int[1];
         byte[] row = new byte[NtfsCompressionRowBytes];
-        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
-        GCHandle rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
+        GCHandle pinned = default;
+        GCHandle rowPinned = default;
         CancellationTokenRegistration registration = default;
         try
         {
+            pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+            rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
             if (token.CanBeCanceled)
                 registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
             nint written = spanky_set_ntfs_compression(
@@ -1199,8 +1201,8 @@ public static partial class RustNativeCore
         finally
         {
             registration.Dispose();
-            rowPinned.Free();
-            pinned.Free();
+            if (rowPinned.IsAllocated) rowPinned.Free();
+            if (pinned.IsAllocated) pinned.Free();
         }
     }
 
@@ -1240,11 +1242,13 @@ public static partial class RustNativeCore
 
         var cancelBox = new int[1];
         byte[] row = new byte[TempSweepRowBytes];
-        GCHandle pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
-        GCHandle rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
+        GCHandle pinned = default;
+        GCHandle rowPinned = default;
         CancellationTokenRegistration registration = default;
         try
         {
+            pinned = GCHandle.Alloc(cancelBox, GCHandleType.Pinned);
+            rowPinned = GCHandle.Alloc(row, GCHandleType.Pinned);
             if (token.CanBeCanceled)
                 registration = token.Register(static state => ((int[])state!)[0] = 1, cancelBox);
             nint written = spanky_sweep_temp_files_utf8(
@@ -1276,8 +1280,8 @@ public static partial class RustNativeCore
         finally
         {
             registration.Dispose();
-            rowPinned.Free();
-            pinned.Free();
+            if (rowPinned.IsAllocated) rowPinned.Free();
+            if (pinned.IsAllocated) pinned.Free();
         }
     }
 

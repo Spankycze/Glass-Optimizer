@@ -13,14 +13,15 @@ public sealed partial class MainWindow
     private static Brush BlueActionSurface(bool primary) => primary
         ? GlassBlueBrush()
         : _blueSecondarySurface ??= GlassGradient(
-            Windows.UI.Color.FromArgb(62, 103, 183, 234),
-            Windows.UI.Color.FromArgb(34, 33, 103, 158));
+            Windows.UI.Color.FromArgb(66, 116, 194, 242),
+            Windows.UI.Color.FromArgb(34, 38, 110, 168));
 
     private static Brush BlueActionEdge(bool primary) => primary
         ? GlassBlueEdgeBrush()
-        : _blueSecondaryEdge ??= GlassGradient(
-            Windows.UI.Color.FromArgb(99, 148, 210, 246),
-            Windows.UI.Color.FromArgb(53, 66, 135, 186));
+        : _blueSecondaryEdge ??= BuildLiquidFresnelRimBrush(
+            Windows.UI.Color.FromArgb(124, 182, 226, 252),
+            Windows.UI.Color.FromArgb(72, 104, 174, 224),
+            Windows.UI.Color.FromArgb(42, 58, 122, 178));
 
     private static void ApplyMaterialButtonAppearance(Button button, bool primary = false)
     {

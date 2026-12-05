@@ -145,11 +145,8 @@ fn expand_one(dir: &str, depth: usize, usage: &mut Usage, children: &mut Vec<(St
         usage.errors += 1;
         return;
     };
-    let mut first = true;
     loop {
-        if first {
-            first = false;
-        } else if !is_dot_entry(&find.cFileName) {
+        if !is_dot_entry(&find.cFileName) {
             let flags = find.dwFileAttributes;
             if flags & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
                 usage.reparse += 1;

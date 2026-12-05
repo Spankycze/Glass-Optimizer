@@ -240,7 +240,8 @@ internal static class GTweakMaintenanceService
                             () => Process.GetProcessesByName("explorer"), processes => processes.Length > 0);
                     if (!running)
                     {
-                        using Process? restored = Process.Start(new ProcessStartInfo("explorer.exe")
+                        string explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                        using Process? restored = Process.Start(new ProcessStartInfo(explorerExe)
                         {
                             UseShellExecute = true
                         });

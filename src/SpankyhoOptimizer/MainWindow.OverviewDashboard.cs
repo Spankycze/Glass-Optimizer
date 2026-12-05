@@ -326,7 +326,7 @@ public sealed partial class MainWindow
         }
 
         return lastChange.HasValue
-            ? $"{activeTweaks} aktivních tweaků • {activeSource} • poslední změna {lastChange.Value.LocalDateTime:dd.MM. HH:mm}"
+            ? $"{activeTweaks} aktivních tweaků • změna {lastChange.Value.LocalDateTime:d. M.}"
             : $"{activeTweaks} aktivních tweaků • {activeSource}";
     }
 

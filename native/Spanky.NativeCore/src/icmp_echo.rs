@@ -185,12 +185,17 @@ fn send_v6(
     } else {
         0
     };
-    let wait = unsafe { WaitForSingleObject(event, timeout_ms) };
-    let _ = unsafe { CloseHandle(event) };
-    if wait != WAIT_OBJECT_0 {
+    if sent == 0 && send_error != ERROR_IO_PENDING.0 {
+        drop(handle);
+        let _ = unsafe { CloseHandle(event) };
         return Some((false, 0));
     }
-    if sent == 0 && send_error != ERROR_IO_PENDING.0 {
+    let wait = unsafe { WaitForSingleObject(event, timeout_ms.saturating_add(250)) };
+    // Close the ICMP handle before closing the event or returning `reply` so any
+    // pending async IRP finishes before `event` and `reply` are released.
+    drop(handle);
+    let _ = unsafe { CloseHandle(event) };
+    if wait != WAIT_OBJECT_0 {
         return Some((false, 0));
     }
     if unsafe {

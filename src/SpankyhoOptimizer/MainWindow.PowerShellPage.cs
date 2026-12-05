@@ -35,11 +35,11 @@ public sealed partial class MainWindow
 
     private Task OpenPowerShell7Async()
     {
-        const string path = @"C:\Program Files\PowerShell\7\pwsh.exe";
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe");
         if (!File.Exists(path))
             throw new FileNotFoundException("PowerShell 7 není nainstalovaný.", path);
 
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         return Task.CompletedTask;
     }
 }

@@ -14,6 +14,14 @@ public sealed partial class MainWindow
         toggle.MinWidth = 50;
         toggle.MinHeight = 32;
         toggle.VerticalAlignment = VerticalAlignment.Center;
+        toggle.Toggled -= OnLiquidToggleLensToggled;
+        toggle.Toggled += OnLiquidToggleLensToggled;
         return toggle;
+    }
+
+    private static void OnLiquidToggleLensToggled(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleSwitch toggle)
+            AnimateLiquidToggleLens(toggle);
     }
 }

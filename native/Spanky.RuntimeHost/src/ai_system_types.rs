@@ -425,7 +425,14 @@ pub fn save_health(health: &AiSystemRuntimeHealth) -> io::Result<()> {
             "AI runtime health contains invalid telemetry",
         ));
     }
-    save_json(&health_path(), health)
+    // Health snapshot není ownership WAL journal: kompaktní atomický zápis bez
+    // pretty-printu a bez zbytečného read-backu z disku (stejně jako C# WriteHealth).
+    let json = serde_json::to_vec(health)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    if json.len() as u64 > MAX_JSON_BYTES {
+        return Err(invalid("AI runtime JSON exceeds the size limit"));
+    }
+    atomic_file::write_bytes_atomic(&health_path(), &json)
 }
 
 pub fn load_action_history() -> io::Result<Vec<AiSystemActionHistoryEntry>> {

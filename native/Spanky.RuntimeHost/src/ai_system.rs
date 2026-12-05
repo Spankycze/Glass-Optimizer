@@ -20,8 +20,6 @@ use crate::ai_system_types::{
 use crate::cancel::{CancellationToken, WaitOutcome};
 use crate::native::{NativeCore, MIN_ABI};
 use crate::paths;
-use crate::scheduler_evidence::AiSchedulerAutoEvidenceService;
-use crate::smoothness::AiSystemSmoothnessGuardService;
 use crate::time::DotNetDateTime;
 
 pub use crate::ai_system_types::AiSystemRuntimeConfig;
@@ -158,14 +156,117 @@ const CRITICAL_FRAGMENTS: &[&str] = &[
 
 const CLOUD_DISABLED: &str =
     "Google Drive cloud sync je v Rust RuntimeHost explicitně vypnutá (fail-closed)";
-const AUXILIARY_DISABLED: &str =
-    "PnP/Bluetooth/optional-device a Windows Search automatizace nejsou v Rust RuntimeHost podporovány (fail-closed)";
-const MAX_QUIET_LOAD: f64 = 5.0;
+const SEARCH_DISABLED: &str =
+    "Windows Search automatizace není v Rust RuntimeHost podporována (fail-closed)";
+const MAX_QUIET_LOAD: f64 = 18.0;
+const QUIET_LOAD_EXIT_MAX: f64 = 24.0;
+const QUIET_LOAD_HARD_EXIT: f64 = 35.0;
+const QUIET_ENTER_VOTES: u8 = 2;
+const HIGH_LOAD_EXIT_VOTES: u8 = 2;
+const POST_GAME_QUIET_HOLD: Duration = Duration::from_secs(45);
+const HEALTH_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60);
+const HEALTH_LOAD_DEADBAND_PP: f64 = 1.5;
+const MIN_BASELINE_SAMPLE_GAP: Duration = Duration::from_secs(10);
+const MIN_TRIAL_SAMPLE_GAP_SECONDS: i64 = 15;
+const DISCOVERY_RECHECK_INTERVAL: Duration = Duration::from_secs(15);
+const TRANSIENT_BLOCK_COOLDOWN_SECONDS: i64 = 20 * 60;
+const REPEATED_TRANSIENT_BLOCK_COOLDOWN_SECONDS: i64 = 45 * 60;
+const STRUCTURAL_BLOCK_COOLDOWN_SECONDS: i64 = 120 * 60;
+const MIN_RAM_BENEFIT_MIB: f64 = 16.0;
+const MAX_DISCOVERY_PROBES_PER_TICK: usize = 8;
 const REQUIRED_SAMPLES: i32 = 3;
 const MAX_PHASE_SECONDS: i64 = 30 * 60;
 const MAX_SAMPLE_SILENCE_SECONDS: i64 = 5 * 60;
+const PASSIVE_OBSERVATION_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const DRIVER_MAX_HOLD_SECONDS: i64 = 24 * 60 * 60;
+const KIND_UTC: u8 = 1;
+
+// Read-only optional Windows feature catalog mirroring `AiOptionalWindowsFeatureCatalog`.
+// Gathering long-idle samples here does NOT grant service-stop permissions.
+const OPTIONAL_FEATURES: &[(&str, &str)] = &[
+    ("Spooler", "Tiskárny"),
+    ("PrintNotify", "Tiskárny"),
+    ("StiSvc", "Skenery"),
+    ("WiaRpc", "Skenery"),
+    ("FrameServer", "Kamery"),
+    ("WlanSvc", "Bezdrátová zařízení"),
+    ("bthserv", "Bezdrátová zařízení"),
+    ("BTAGService", "Bezdrátová zařízení"),
+    ("BthAvctpSvc", "Bezdrátová zařízení"),
+    ("WFDSConMgrSvc", "Bezdrátová zařízení"),
+    ("lfsvc", "Poloha"),
+    ("tzautoupdate", "Poloha"),
+    ("SCardSvr", "Chytré karty"),
+    ("ScDeviceEnum", "Chytré karty"),
+    ("CertPropSvc", "Chytré karty"),
+    ("TermService", "Vzdálený přístup"),
+    ("UmRdpService", "Vzdálený přístup"),
+    ("SessionEnv", "Vzdálený přístup"),
+    ("RemoteAccess", "Vzdálený přístup"),
+    ("RasMan", "Vzdálený přístup"),
+    ("SSDPSRV", "Zjišťování a sdílení"),
+    ("upnphost", "Zjišťování a sdílení"),
+    ("FDResPub", "Zjišťování a sdílení"),
+    ("fdPHost", "Zjišťování a sdílení"),
+    ("SharedAccess", "Zjišťování a sdílení"),
+    ("icssvc", "Zjišťování a sdílení"),
+    ("WebClient", "Zjišťování a sdílení"),
+    ("WbioSrvc", "Biometrika"),
+    ("TabletInputService", "Zadávání"),
+    ("TextInputManagementService", "Zadávání"),
+    ("WpcMonSvc", "Rodičovská kontrola"),
+    ("CscService", "Offline data"),
+    ("WorkFoldersSvc", "Offline data"),
+    ("PeerDistSvc", "Offline data"),
+    ("EntAppSvc", "Podnikové funkce"),
+    ("AppVClient", "Podnikové funkce"),
+    ("CDPSvc", "Synchronizace"),
+    ("DeviceAssociationService", "Synchronizace"),
+    ("PushToInstall", "Synchronizace"),
+    ("WpnService", "Aplikace a prostředí"),
+    ("WSearch", "Aplikace a prostředí"),
+    ("SysMain", "Aplikace a prostředí"),
+    ("PcaSvc", "Aplikace a prostředí"),
+    ("Themes", "Aplikace a prostředí"),
+    ("DusmSvc", "Aplikace a prostředí"),
+    ("XboxGipSvc", "Xbox a hry"),
+    ("XblAuthManager", "Xbox a hry"),
+    ("XblGameSave", "Xbox a hry"),
+    ("XboxNetApiSvc", "Xbox a hry"),
+    ("ADPSvc", "Diagnostika a telemetrie"),
+    ("InventorySvc", "Diagnostika a telemetrie"),
+    ("diagsvc", "Diagnostika a telemetrie"),
+    ("GraphicsPerfSvc", "Diagnostika a telemetrie"),
+    ("PerfHost", "Diagnostika a telemetrie"),
+    ("pla", "Diagnostika a telemetrie"),
+    ("AppReadiness", "Aplikace a prostředí"),
+    ("AxInstSV", "Aplikace a prostředí"),
+    ("LxpSvc", "Aplikace a prostředí"),
+    ("DsSvc", "Synchronizace"),
+    ("DmEnrollmentSvc", "Podnikové funkce"),
+    ("fhsvc", "Zálohování a obnova"),
+    ("SDRSVC", "Zálohování a obnova"),
+    ("FrameServerMonitor", "Kamery"),
+    ("PrintDeviceConfigurationService", "Tiskárny"),
+    ("PrintScanBrokerService", "Tisk a skenování"),
+    ("midisrv", "Multimédia"),
+    ("QWAVE", "Multimédia"),
+    ("SensorDataService", "Senzory"),
+    ("SensorService", "Senzory"),
+    ("SensrSvc", "Senzory"),
+    ("DisplayEnhancementService", "Displej"),
+    ("NaturalAuthentication", "Biometrika"),
+    ("DevQueryBroker", "Další periferie"),
+    ("lltdsvc", "Zjišťování a sdílení"),
+    ("SmsRouter", "Telefon a zprávy"),
+    ("autotimesvc", "Telefon a zprávy"),
+    ("SNMPTrap", "Správa a monitoring"),
+    ("RasAuto", "Vzdálený přístup"),
+    ("SstpSvc", "Vzdálený přístup"),
+    ("DeviceInstall", "Další periferie"),
+    ("NcdAutoSetup", "Další periferie"),
+];
 
 // Both processes publish the same `Blocked` health field from the same journal,
 // so the host must hide read-only optional-feature inventory exactly like the
@@ -193,11 +294,14 @@ pub struct AiSystemTickInput {
     pub real_idle: bool,
     pub smoothness_allows_experiment: bool,
     pub scheduler_allows_priority_trial: bool,
+    pub available_ram_mib: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Baseline {
     started: Instant,
+    last_sample: Instant,
+    last_probe: Instant,
     samples: i32,
     total: f64,
     minimum: f64,
@@ -206,8 +310,11 @@ struct Baseline {
 
 impl Baseline {
     fn new() -> Self {
+        let now = Instant::now();
         Self {
-            started: Instant::now(),
+            started: now,
+            last_sample: now,
+            last_probe: now,
             samples: 0,
             total: 0.0,
             minimum: f64::INFINITY,
@@ -215,7 +322,24 @@ impl Baseline {
         }
     }
 
+    fn is_stale(&self) -> bool {
+        self.last_sample.elapsed() > Duration::from_secs(MAX_SAMPLE_SILENCE_SECONDS as u64)
+    }
+
+    fn sample_due(&self) -> bool {
+        self.samples == 0 || self.last_sample.elapsed() >= MIN_BASELINE_SAMPLE_GAP
+    }
+
+    fn probe_due(&self) -> bool {
+        self.last_probe.elapsed() >= DISCOVERY_RECHECK_INTERVAL
+    }
+
+    fn mark_probed(&mut self) {
+        self.last_probe = Instant::now();
+    }
+
     fn add(&mut self, load: f64) {
+        self.last_sample = Instant::now();
         self.samples = self.samples.saturating_add(1);
         self.total += load;
         self.minimum = self.minimum.min(load);
@@ -224,6 +348,214 @@ impl Baseline {
 
     fn mean(&self) -> f64 {
         self.total / self.samples as f64
+    }
+}
+
+/// Hysterézní brána tichého okna: zabraňuje flappingu/thrashingu kolem 18 % CPU
+/// i okamžitému spouštění nových experimentů při krátkém alt-tabu ze hry.
+#[derive(Clone, Copy, Debug, Default)]
+struct SafeWindowGate {
+    quiet_active: bool,
+    quiet_enter_votes: u8,
+    high_load_exit_votes: u8,
+    was_game_active: bool,
+    last_game_ended_at: Option<Instant>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SafeWindowVerdict {
+    allow_managed_continue: bool,
+    allow_new_discovery: bool,
+}
+
+impl SafeWindowGate {
+    fn evaluate_at(
+        &mut self,
+        enabled: bool,
+        self_optimization_enabled: bool,
+        cpu_load_percent: f64,
+        game_active: bool,
+        smoothness_allows_experiment: bool,
+        now: Instant,
+    ) -> SafeWindowVerdict {
+        if game_active {
+            self.was_game_active = true;
+            self.quiet_active = false;
+            self.quiet_enter_votes = 0;
+            self.high_load_exit_votes = 0;
+            return SafeWindowVerdict {
+                allow_managed_continue: false,
+                allow_new_discovery: false,
+            };
+        }
+        if self.was_game_active {
+            self.was_game_active = false;
+            self.last_game_ended_at = Some(now);
+        }
+
+        if !enabled
+            || !self_optimization_enabled
+            || !smoothness_allows_experiment
+            || !cpu_load_percent.is_finite()
+            || !(0.0..=100.0).contains(&cpu_load_percent)
+        {
+            self.quiet_active = false;
+            self.quiet_enter_votes = 0;
+            self.high_load_exit_votes = 0;
+            return SafeWindowVerdict {
+                allow_managed_continue: false,
+                allow_new_discovery: false,
+            };
+        }
+
+        let in_post_game_hold = self
+            .last_game_ended_at
+            .is_some_and(|ended| now.saturating_duration_since(ended) < POST_GAME_QUIET_HOLD);
+
+        if cpu_load_percent <= MAX_QUIET_LOAD {
+            self.high_load_exit_votes = 0;
+            self.quiet_enter_votes = self
+                .quiet_enter_votes
+                .saturating_add(1)
+                .min(QUIET_ENTER_VOTES);
+            if self.quiet_enter_votes >= QUIET_ENTER_VOTES {
+                self.quiet_active = true;
+            }
+            return SafeWindowVerdict {
+                allow_managed_continue: true,
+                allow_new_discovery: self.quiet_active && !in_post_game_hold,
+            };
+        }
+
+        if cpu_load_percent >= QUIET_LOAD_HARD_EXIT {
+            self.quiet_active = false;
+            self.quiet_enter_votes = 0;
+            self.high_load_exit_votes = HIGH_LOAD_EXIT_VOTES;
+            return SafeWindowVerdict {
+                allow_managed_continue: false,
+                allow_new_discovery: false,
+            };
+        }
+
+        if cpu_load_percent > QUIET_LOAD_EXIT_MAX {
+            self.quiet_enter_votes = 0;
+            self.high_load_exit_votes = self
+                .high_load_exit_votes
+                .saturating_add(1)
+                .min(HIGH_LOAD_EXIT_VOTES);
+            if self.high_load_exit_votes >= HIGH_LOAD_EXIT_VOTES {
+                self.quiet_active = false;
+            }
+            return SafeWindowVerdict {
+                allow_managed_continue: self.quiet_active,
+                allow_new_discovery: false,
+            };
+        }
+
+        // Hysterézní pásmo (MAX_QUIET_LOAD..=QUIET_LOAD_EXIT_MAX):
+        // nové discovery se nespouští, ale rozběhnutý experiment neflappuje.
+        self.quiet_enter_votes = 0;
+        self.high_load_exit_votes = 0;
+        SafeWindowVerdict {
+            allow_managed_continue: self.quiet_active,
+            allow_new_discovery: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct AiSystemHealthFingerprint {
+    enabled: bool,
+    services_enabled: bool,
+    scheduled_tasks_enabled: bool,
+    optional_devices_enabled: bool,
+    managed: i32,
+    sleeping: i32,
+    blocked: i32,
+    restored: i32,
+    service_managed: i32,
+    task_managed: i32,
+    device_managed: i32,
+    active_verified_optimizations: i32,
+    recent_verified_wins: i32,
+    last_action: String,
+    last_error: String,
+    last_game_active: bool,
+    last_real_idle: bool,
+    latest_verified_target: String,
+    latest_verified_at_ticks: Option<i64>,
+}
+
+impl AiSystemHealthFingerprint {
+    fn from_health(health: &AiSystemRuntimeHealth) -> Self {
+        Self {
+            enabled: health.enabled,
+            services_enabled: health.services_enabled,
+            scheduled_tasks_enabled: health.scheduled_tasks_enabled,
+            optional_devices_enabled: health.optional_devices_enabled,
+            managed: health.managed,
+            sleeping: health.sleeping,
+            blocked: health.blocked,
+            restored: health.restored,
+            service_managed: health.service_managed,
+            task_managed: health.task_managed,
+            device_managed: health.device_managed,
+            active_verified_optimizations: health.active_verified_optimizations,
+            recent_verified_wins: health.recent_verified_wins,
+            last_action: health.last_action.clone(),
+            last_error: health.last_error.clone(),
+            last_game_active: health.last_game_active,
+            last_real_idle: health.last_real_idle,
+            latest_verified_target: health.latest_verified_target.clone(),
+            latest_verified_at_ticks: health.latest_verified_at_utc.map(DotNetDateTime::ticks),
+        }
+    }
+}
+
+fn round_load_tenth(value: f64) -> f64 {
+    if !value.is_finite() {
+        return 0.0;
+    }
+    ((value.clamp(0.0, 100.0) * 10.0).round_ties_even()) / 10.0
+}
+
+fn is_structural_block_reason(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    [
+        "denylist",
+        "není registrovaný",
+        "neexistuje",
+        "cannot find the file",
+        "cannot find the path",
+        "system cannot find",
+        "nemá podporovaný",
+        "nemá kernel driver",
+        "imagepath není přímo",
+        "servicedll není přímo",
+        "nepodporovaný image host",
+        "nepodporovaný start",
+        "nepředvídatelný nebo neznámý trigger",
+        "nemá právě jednu triggers",
+        "nemá povolený předvídatelný trigger",
+        "nepodporuje bezpečné zastavení",
+        "dependenty",
+        "připojené zařízení",
+        "kořen xml není task",
+        "os error 2",
+        "os error 3",
+        "os error 1060",
+    ]
+    .iter()
+    .any(|pattern| lower.contains(pattern))
+}
+
+fn unsupported_config_error(config: &AiSystemRuntimeConfig) -> String {
+    if config.cloud_sync_enabled {
+        CLOUD_DISABLED.to_string()
+    } else if config.disable_windows_search_indexing {
+        SEARCH_DISABLED.to_string()
+    } else {
+        String::new()
     }
 }
 
@@ -259,8 +591,30 @@ const _: () = assert!(std::mem::size_of::<FeedbackNativeResult>() == 72);
 type QueryServiceConfig = unsafe extern "C" fn(*const u16, *mut u32, *mut u32, *mut i32) -> i32;
 type ReadServiceRegistry = unsafe extern "C" fn(*const u16, u32, *mut u8, usize) -> isize;
 type ServiceDependents = unsafe extern "C" fn(*const u16, *mut u8, usize) -> isize;
+type ServiceStatusSnapshot = unsafe extern "C" fn(*mut u8, usize) -> isize;
 type GetTaskRuntime = unsafe extern "C" fn(*const u16, i32, i32, *mut TaskRuntimeRow, i32) -> i32;
 type SetTaskEnabled = unsafe extern "C" fn(*const u16, i32) -> i32;
+type ObservationNext = unsafe extern "C" fn(
+    u8,
+    i64,
+    u8,
+    i64,
+    u8,
+    i32,
+    u8,
+    i64,
+    u8,
+    u8,
+    *mut i64,
+    *mut u8,
+    *mut i64,
+    *mut u8,
+    *mut i32,
+    *mut u8,
+) -> i32;
+type HasLongStoppedObservation = unsafe extern "C" fn(i64, u8, i64, u8, i32, u8, i64) -> i32;
+type ProbeMustRefresh =
+    unsafe extern "C" fn(u8, u8, i64, i64, i32, u8, i64, i64, i32, u8) -> i32;
 type Feedback =
     unsafe extern "C" fn(f64, i32, f64, u8, f64, u8, f64, *mut FeedbackNativeResult) -> i32;
 type FeedbackAba = unsafe extern "C" fn(
@@ -284,8 +638,12 @@ struct Abi {
     query_service_config: QueryServiceConfig,
     read_service_registry: ReadServiceRegistry,
     service_dependents: ServiceDependents,
+    service_status_snapshot: ServiceStatusSnapshot,
     get_task_runtime: GetTaskRuntime,
     set_task_enabled: SetTaskEnabled,
+    observation_next: ObservationNext,
+    has_long_stopped_observation: HasLongStoppedObservation,
+    probe_must_refresh: ProbeMustRefresh,
     feedback: Feedback,
     feedback_aba: FeedbackAba,
 }
@@ -302,8 +660,12 @@ impl Abi {
             query_service_config: native.export("query_service_config")?,
             read_service_registry: native.export("read_service_registry_utf8")?,
             service_dependents: native.export("get_service_dependents_status_utf8")?,
+            service_status_snapshot: native.export("get_service_status_snapshot_utf8")?,
             get_task_runtime: native.export("get_task_runtime_list")?,
             set_task_enabled: native.export("set_task_enabled")?,
+            observation_next: native.export("ai_observation_next")?,
+            has_long_stopped_observation: native.export("ai_has_long_stopped_observation")?,
+            probe_must_refresh: native.export("ai_probe_must_refresh")?,
             feedback: native.export("ai_feedback_evaluate")?,
             feedback_aba: native.export("ai_feedback_evaluate_aba")?,
         })
@@ -384,8 +746,6 @@ pub struct AiSystemResourceManagerService {
     native: Arc<NativeCore>,
     abi: Option<Abi>,
     abi_error: Option<String>,
-    smoothness: AiSystemSmoothnessGuardService,
-    scheduler: AiSchedulerAutoEvidenceService,
     items: Vec<AiSystemRuntimeItemState>,
     history: Vec<AiSystemActionHistoryEntry>,
     health: AiSystemRuntimeHealth,
@@ -398,6 +758,11 @@ pub struct AiSystemResourceManagerService {
     cursor: usize,
     focus: Option<usize>,
     baselines: HashMap<String, Baseline>,
+    last_passive_observation: Option<Instant>,
+    safe_window_gate: SafeWindowGate,
+    last_health_fingerprint: Option<AiSystemHealthFingerprint>,
+    last_health_saved_at: Option<Instant>,
+    last_health_saved_load: f64,
     dirty: bool,
     shutdown: bool,
 }
@@ -408,8 +773,6 @@ impl AiSystemResourceManagerService {
             Ok(abi) => (Some(abi), None),
             Err(error) => (None, Some(error.to_string())),
         };
-        let smoothness = AiSystemSmoothnessGuardService::new(Arc::clone(&native));
-        let scheduler = AiSchedulerAutoEvidenceService::new(Arc::clone(&native));
         let (items, journal_snapshot, journal_error) = match ai_system_types::load_items() {
             Ok(items) => match serde_json::to_vec(&items) {
                 Ok(snapshot) => (items, Some(snapshot), None),
@@ -443,8 +806,6 @@ impl AiSystemResourceManagerService {
             native,
             abi,
             abi_error,
-            smoothness,
-            scheduler,
             items,
             history,
             health,
@@ -457,16 +818,43 @@ impl AiSystemResourceManagerService {
             cursor: 0,
             focus: None,
             baselines: HashMap::new(),
+            last_passive_observation: None,
+            safe_window_gate: SafeWindowGate::default(),
+            last_health_fingerprint: None,
+            last_health_saved_at: None,
+            last_health_saved_load: f64::NAN,
             dirty: false,
             shutdown: false,
         }
     }
 
     fn item_index(&self, kind: &str, id: &str) -> Option<usize> {
-        let key = item_key(kind, id);
-        self.items
-            .iter()
-            .position(|item| item_key(&item.kind, &item.id) == key)
+        self.items.iter().position(|item| {
+            item.kind.eq_ignore_ascii_case(kind) && item.id.eq_ignore_ascii_case(id)
+        })
+    }
+
+    fn save_health_if_due(&mut self, force: bool) -> io::Result<()> {
+        let now = Instant::now();
+        let fingerprint = AiSystemHealthFingerprint::from_health(&self.health);
+        let unchanged = self
+            .last_health_fingerprint
+            .as_ref()
+            .is_some_and(|previous| *previous == fingerprint);
+        let load_within_deadband = self.last_health_saved_load.is_finite()
+            && (self.health.last_load_percent - self.last_health_saved_load).abs()
+                < HEALTH_LOAD_DEADBAND_PP;
+        let heartbeat_pending = self
+            .last_health_saved_at
+            .is_some_and(|saved| now.saturating_duration_since(saved) < HEALTH_HEARTBEAT_INTERVAL);
+        if !force && unchanged && load_within_deadband && heartbeat_pending {
+            return Ok(());
+        }
+        ai_system_types::save_health(&self.health)?;
+        self.last_health_fingerprint = Some(fingerprint);
+        self.last_health_saved_at = Some(now);
+        self.last_health_saved_load = self.health.last_load_percent;
+        Ok(())
     }
 
     fn ensure_item(&mut self, kind: &str, id: &str) -> usize {
@@ -1243,7 +1631,15 @@ fn split_executable(value: &str) -> Option<(String, Option<String>)> {
         let rest = inner[close + 1..].trim();
         return Some((executable, (!rest.is_empty()).then(|| rest.to_string())));
     }
-    if value.chars().any(char::is_whitespace) {
+    if let Some((head, tail)) = value.split_once(char::is_whitespace) {
+        let rest = tail.trim();
+        // Standardní Windows svchost/služby v System32 jsou bez uvozovek s argumenty
+        // (např. C:\WINDOWS\System32\svchost.exe -k ...). Nejednoznačné cesty s mezerou
+        // v názvu adresáře (např. C:\Program Files\...) mají head bez přípony a dál fail-closed selžou.
+        let lower_head = head.to_ascii_lowercase();
+        if lower_head.ends_with(".exe") || lower_head.ends_with(".com") {
+            return Some((head.to_string(), (!rest.is_empty()).then(|| rest.to_string())));
+        }
         return None;
     }
     Some((value, None))
@@ -2452,24 +2848,19 @@ fn release_item_state(
 }
 
 impl AiSystemResourceManagerService {
-    fn current_ram_mib(&self) -> Option<f64> {
-        let health = self.smoothness.current()?;
-        if health.state != "Normal" || health.game_active {
-            return None;
-        }
-        let value = health.free_ram_gib * 1024.0;
-        value.is_finite().then_some(value)
-    }
-
-    fn safe_window(&self, input: &AiSystemTickInput, config: &AiSystemRuntimeConfig) -> bool {
-        config.enabled
-            && config.self_optimization_enabled
-            && input.cpu_load_percent.is_finite()
-            && (0.0..=MAX_QUIET_LOAD).contains(&input.cpu_load_percent)
-            && !input.game_active
-            && input.real_idle
-            && input.smoothness_allows_experiment
-            && self.smoothness.allows_background_experiment()
+    fn evaluate_safe_window(
+        &mut self,
+        input: &AiSystemTickInput,
+        config: &AiSystemRuntimeConfig,
+    ) -> SafeWindowVerdict {
+        self.safe_window_gate.evaluate_at(
+            config.enabled,
+            config.self_optimization_enabled,
+            input.cpu_load_percent,
+            input.game_active,
+            input.smoothness_allows_experiment,
+            Instant::now(),
+        )
     }
 
     fn category_enabled(config: &AiSystemRuntimeConfig, kind: &str) -> bool {
@@ -2636,8 +3027,7 @@ impl AiSystemResourceManagerService {
             && now.ticks().saturating_sub(last.ticks()) <= MAX_SAMPLE_SILENCE_SECONDS * 10_000_000
     }
 
-    fn collect_trial_sample(&mut self, index: usize, load: f64) {
-        let ram = self.current_ram_mib();
+    fn collect_trial_sample(&mut self, index: usize, load: f64, ram: Option<f64>) {
         let state = &mut self.items[index];
         state.verification_samples = state.verification_samples.saturating_add(1);
         state.verification_load_total += load;
@@ -2780,9 +3170,24 @@ impl AiSystemResourceManagerService {
             && reference.is_finite()
             && candidate_max - candidate_min <= 64.0
             && reference_max - reference_min <= 64.0
-            && (candidate - baseline).abs() <= 128.0
-            && (reference - baseline).abs() <= 128.0
-            && benefit >= 128.0)
+            && (candidate - baseline).abs() <= 256.0
+            && (reference - baseline).abs() <= 256.0
+            && benefit >= MIN_RAM_BENEFIT_MIB)
+            .then_some(benefit)
+    }
+
+    fn candidate_b_ram_benefit(state: &AiSystemRuntimeItemState) -> Option<f64> {
+        if state.verification_memory_samples < REQUIRED_SAMPLES {
+            return None;
+        }
+        let baseline = state.baseline_available_ram_mib?;
+        let min = state.verification_memory_min_mib?;
+        let max = state.verification_memory_max_mib?;
+        let mean = state.verification_memory_total_mib / state.verification_memory_samples as f64;
+        let benefit = mean - baseline;
+        (mean.is_finite()
+            && max - min <= 64.0
+            && benefit >= MIN_RAM_BENEFIT_MIB)
             .then_some(benefit)
     }
 
@@ -2855,7 +3260,9 @@ impl AiSystemResourceManagerService {
             };
             let state = self.items[index].clone();
             if !Self::category_enabled(config, &state.kind) || !safe {
-                if let Err(error) = self.restore_one(index, token, true) {
+                let externally_needed =
+                    !Self::category_enabled(config, &state.kind) || input.game_active;
+                if let Err(error) = self.restore_one(index, token, externally_needed) {
                     self.health.last_error = error.to_string();
                 }
                 mutated = true;
@@ -2903,7 +3310,18 @@ impl AiSystemResourceManagerService {
                 mutated = true;
                 continue;
             }
-            self.collect_trial_sample(index, input.cpu_load_percent);
+            if self.items[index]
+                .verification_last_sample_utc
+                .is_some_and(|last| {
+                    DotNetDateTime::utc_now()
+                        .ticks()
+                        .saturating_sub(last.ticks())
+                        < MIN_TRIAL_SAMPLE_GAP_SECONDS * 10_000_000
+                })
+            {
+                continue;
+            }
+            self.collect_trial_sample(index, input.cpu_load_percent, input.available_ram_mib);
             if self.items[index].verification_samples < REQUIRED_SAMPLES {
                 continue;
             }
@@ -2946,6 +3364,19 @@ impl AiSystemResourceManagerService {
                         mutated = true;
                     }
                     FeedbackVerdict::Rejected | FeedbackVerdict::Unavailable => {
+                        let ram_gain = Self::candidate_b_ram_benefit(&self.items[index]);
+                        let no_cpu_regression = evaluation.improvement_absolute.is_finite()
+                            && evaluation.improvement_absolute >= -0.35;
+                        if ram_gain.is_some()
+                            && no_cpu_regression
+                            && !Self::ram_regression(&self.items[index])
+                        {
+                            if let Err(error) = self.transition_to_reference(index, token) {
+                                self.health.last_error = error.to_string();
+                            }
+                            mutated = true;
+                            continue;
+                        }
                         self.items[index].failed_benefit_trials =
                             self.items[index].failed_benefit_trials.saturating_add(1);
                         if let Err(error) = self.restore_one(index, token, false) {
@@ -3010,6 +3441,37 @@ impl AiSystemResourceManagerService {
                         mutated = true;
                     }
                     FeedbackVerdict::Rejected | FeedbackVerdict::Unavailable => {
+                        let ram_gain = Self::ram_benefit(&self.items[index]);
+                        let no_cpu_regression = evaluation.improvement_absolute.is_finite()
+                            && evaluation.improvement_absolute >= -0.35;
+                        if ram_gain.is_some()
+                            && no_cpu_regression
+                            && !Self::ram_regression(&self.items[index])
+                        {
+                            let kind = self.items[index].kind.clone();
+                            let id = self.items[index].id.clone();
+                            let reapply = match kind.to_ascii_lowercase().as_str() {
+                                "service" => self.reapply_service(index, &id, token),
+                                "task" => self.reapply_task(index, &id, token),
+                                "driver" => self.reapply_driver(index, &id, token),
+                                _ => Err(invalid("ownership journal má neznámý kind")),
+                            };
+                            match reapply {
+                                Ok(()) => {
+                                    if let Err(error) = self.finish_verified(index, evaluation) {
+                                        self.health.last_error = error.to_string();
+                                    }
+                                }
+                                Err(error) => {
+                                    self.health.last_error = error.to_string();
+                                    if let Err(restore) = self.restore_one(index, token, false) {
+                                        self.health.last_error = restore.to_string();
+                                    }
+                                }
+                            }
+                            mutated = true;
+                            continue;
+                        }
                         self.items[index].failed_benefit_trials =
                             self.items[index].failed_benefit_trials.saturating_add(1);
                         if let Err(error) = self.restore_one(index, token, false) {
@@ -3068,13 +3530,182 @@ impl AiSystemResourceManagerService {
     }
 
     fn block_candidate(&mut self, index: usize, reason: &str) {
-        self.items[index].blocked_reason = reason.chars().take(512).collect();
+        let clipped: String = reason.chars().take(512).collect();
+        let repeated_same = self.items[index].blocked_reason == clipped;
+        let cooldown_seconds = if is_structural_block_reason(&clipped) {
+            STRUCTURAL_BLOCK_COOLDOWN_SECONDS
+        } else if repeated_same {
+            REPEATED_TRANSIENT_BLOCK_COOLDOWN_SECONDS
+        } else {
+            TRANSIENT_BLOCK_COOLDOWN_SECONDS
+        };
+        self.items[index].blocked_reason = clipped;
         self.items[index].observation_since_utc = None;
         self.items[index].cooldown_until_utc =
-            Some(DotNetDateTime::utc_now().saturating_add_seconds(15 * 60));
+            Some(DotNetDateTime::utc_now().saturating_add_seconds(cooldown_seconds));
         self.baselines
             .remove(&item_key(&self.items[index].kind, &self.items[index].id));
         self.dirty = true;
+    }
+
+    fn observe_optional_features_passive(&mut self) {
+        let Some(abi) = self.abi else {
+            return;
+        };
+        let Ok(payload) = read_utf8_snapshot(
+            |buffer, capacity| {
+                // SAFETY: `buffer` má přidělenou kapacitu `capacity` bajtů.
+                unsafe { (abi.service_status_snapshot)(buffer, capacity) }
+            },
+            512 * 1024,
+        ) else {
+            return;
+        };
+        let Ok(states) = parse_service_status_snapshot(&payload) else {
+            return;
+        };
+        let now = DotNetDateTime::utc_now();
+
+        for &candidate in SERVICE_ALLOWLIST {
+            if let Some(&state) = states.get(&candidate.to_ascii_lowercase()) {
+                self.observe_one_feature_passive(abi, candidate, "AI kandidáti", state, true, now);
+            }
+        }
+        for &(service_name, area) in OPTIONAL_FEATURES {
+            if SERVICE_ALLOWLIST
+                .iter()
+                .any(|item| item.eq_ignore_ascii_case(service_name))
+            {
+                continue;
+            }
+            if let Some(&state) = states.get(&service_name.to_ascii_lowercase()) {
+                self.observe_one_feature_passive(abi, service_name, area, state, false, now);
+            }
+        }
+    }
+
+    fn observe_one_feature_passive(
+        &mut self,
+        abi: Abi,
+        service_name: &str,
+        area: &str,
+        state: u32,
+        automatically_eligible: bool,
+        now: DotNetDateTime,
+    ) {
+        let index = self.ensure_item("service", service_name);
+        if self.items[index].managed {
+            return;
+        }
+        let prev = match (
+            self.items[index].feature_first_observed_utc,
+            self.items[index].feature_last_observed_utc,
+            self.items[index].feature_observed_running,
+        ) {
+            (Some(first), Some(last), Some(was_running)) => Some((
+                first.ticks(),
+                last.ticks(),
+                self.items[index].feature_observation_samples,
+                was_running,
+            )),
+            _ => None,
+        };
+        let running = state != 1;
+        let mut next_first_ticks = 0_i64;
+        let mut next_first_kind = 0_u8;
+        let mut next_last_ticks = 0_i64;
+        let mut next_last_kind = 0_u8;
+        let mut next_samples = 0_i32;
+        let mut next_was_running = 0_u8;
+        // SAFETY: Všechny výstupní ukazatele směřují na platné místní proměnné.
+        let status = unsafe {
+            (abi.observation_next)(
+                u8::from(prev.is_some()),
+                prev.map_or(0, |value| value.0),
+                KIND_UTC,
+                prev.map_or(0, |value| value.1),
+                KIND_UTC,
+                prev.map_or(0, |value| value.2),
+                u8::from(prev.is_some_and(|value| value.3)),
+                now.ticks(),
+                KIND_UTC,
+                u8::from(running),
+                &mut next_first_ticks,
+                &mut next_first_kind,
+                &mut next_last_ticks,
+                &mut next_last_kind,
+                &mut next_samples,
+                &mut next_was_running,
+            )
+        };
+        if status != 0 || next_first_kind != KIND_UTC || next_last_kind != KIND_UTC {
+            return;
+        }
+        // SAFETY: Čistě číselné argumenty bez ukazatelů.
+        let must_refresh = unsafe {
+            (abi.probe_must_refresh)(
+                0,
+                u8::from(prev.is_some()),
+                prev.map_or(0, |value| value.0),
+                prev.map_or(0, |value| value.1),
+                prev.map_or(0, |value| value.2),
+                u8::from(prev.is_some_and(|value| value.3)),
+                next_first_ticks,
+                next_last_ticks,
+                next_samples,
+                next_was_running,
+            )
+        };
+        if must_refresh != 1 {
+            return;
+        }
+        let (Some(first_utc), Some(last_utc)) = (
+            DotNetDateTime::from_ticks(next_first_ticks),
+            DotNetDateTime::from_ticks(next_last_ticks),
+        ) else {
+            return;
+        };
+        // SAFETY: Čistě číselné argumenty bez ukazatelů.
+        let long_stopped = unsafe {
+            (abi.has_long_stopped_observation)(
+                next_first_ticks,
+                next_first_kind,
+                next_last_ticks,
+                next_last_kind,
+                next_samples,
+                next_was_running,
+                now.ticks(),
+            )
+        } == 1;
+
+        let item = &mut self.items[index];
+        item.feature_first_observed_utc = Some(first_utc);
+        item.feature_last_observed_utc = Some(last_utc);
+        item.feature_observation_samples = next_samples;
+        item.feature_observed_running = Some(next_was_running != 0);
+        if !automatically_eligible {
+            if item.last_action.is_empty() {
+                item.last_action = "none".to_string();
+            }
+            if item.last_action == "none" && !item.sleeping && item.rollbacks == 0 {
+                item.blocked_reason = passive_observation_reason(area, state, long_stopped);
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn reset_discovery_focus(&mut self, config: &AiSystemRuntimeConfig) {
+        if let Some(candidate_index) = self.focus.take() {
+            if let Some((kind, id)) = Self::candidate_at(config, candidate_index) {
+                if let Some(item_index) = self.item_index(kind, id) {
+                    if self.items[item_index].observation_since_utc.is_some() {
+                        self.items[item_index].observation_since_utc = None;
+                        self.dirty = true;
+                    }
+                }
+            }
+        }
+        self.baselines.clear();
     }
 
     fn discover_one(
@@ -3087,56 +3718,81 @@ impl AiSystemResourceManagerService {
         if count == 0 {
             return false;
         }
+        let max_probes = count.min(MAX_DISCOVERY_PROBES_PER_TICK);
         let mut candidate_index = self.focus.unwrap_or(self.cursor % count);
-        if candidate_index >= count {
-            candidate_index = 0;
+        let mut selected: Option<(usize, &'static str, &'static str, usize)> = None;
+        for _ in 0..max_probes {
+            if candidate_index >= count {
+                candidate_index = 0;
+            }
+            let Some((kind, id)) = Self::candidate_at(config, candidate_index) else {
+                self.advance_focus(candidate_index, count);
+                candidate_index = (candidate_index + 1) % count;
+                continue;
+            };
+            let item_index = self.ensure_item(kind, id);
+            if self.items[item_index].managed
+                || self.items[item_index]
+                    .cooldown_until_utc
+                    .is_some_and(|until| until.ticks() > DotNetDateTime::utc_now().ticks())
+            {
+                self.advance_focus(candidate_index, count);
+                candidate_index = (candidate_index + 1) % count;
+                continue;
+            }
+            let focus_key = item_key(kind, id);
+            let skip_probe = self.focus == Some(candidate_index)
+                && self
+                    .baselines
+                    .get(&focus_key)
+                    .is_some_and(|baseline| !baseline.is_stale() && !baseline.probe_due());
+            if !skip_probe {
+                if let Err(error) = match kind {
+                    "service" => self.observe_service(id).and_then(|observed| {
+                        self.service_candidate_reason(id, &observed)?;
+                        Ok(())
+                    }),
+                    "task" => self.task_runtime(id).and_then(|observed| {
+                        self.task_candidate_reason(id, &observed)?;
+                        Ok(())
+                    }),
+                    "driver" => self.observe_driver(id).and_then(|observed| {
+                        Self::driver_candidate_reason(&observed)?;
+                        Ok(())
+                    }),
+                    _ => Err(invalid("neznámý kind kandidáta")),
+                } {
+                    self.block_candidate(item_index, &error.to_string());
+                    self.advance_focus(candidate_index, count);
+                    candidate_index = (candidate_index + 1) % count;
+                    continue;
+                }
+                if let Some(baseline) = self.baselines.get_mut(&focus_key) {
+                    baseline.mark_probed();
+                }
+            }
+            selected = Some((candidate_index, kind, id, item_index));
+            break;
         }
-        let Some((kind, id)) = Self::candidate_at(config, candidate_index) else {
-            self.advance_focus(candidate_index, count);
+        let Some((candidate_index, kind, id, item_index)) = selected else {
             return false;
         };
-        let item_index = self.ensure_item(kind, id);
-        if self.items[item_index].managed
-            || self.items[item_index]
-                .cooldown_until_utc
-                .is_some_and(|until| until.ticks() > DotNetDateTime::utc_now().ticks())
-        {
-            self.advance_focus(candidate_index, count);
-            return false;
-        }
-        if !self.safe_window(input, config) {
-            self.items[item_index].observation_since_utc = None;
-            self.baselines.remove(&item_key(kind, id));
-            self.dirty = true;
-            self.advance_focus(candidate_index, count);
-            return false;
-        }
-        if let Err(error) = match kind {
-            "service" => self.observe_service(id).and_then(|observed| {
-                self.service_candidate_reason(id, &observed)?;
-                Ok(())
-            }),
-            "task" => self.task_runtime(id).and_then(|observed| {
-                self.task_candidate_reason(id, &observed)?;
-                Ok(())
-            }),
-            "driver" => self.observe_driver(id).and_then(|observed| {
-                Self::driver_candidate_reason(&observed)?;
-                Ok(())
-            }),
-            _ => Err(invalid("neznámý kind kandidáta")),
-        } {
-            self.block_candidate(item_index, &error.to_string());
-            self.advance_focus(candidate_index, count);
-            return false;
-        }
         let key = item_key(kind, id);
+        if self.baselines.get(&key).is_some_and(Baseline::is_stale) {
+            self.baselines.remove(&key);
+            if self.items[item_index].observation_since_utc.is_some() {
+                self.items[item_index].observation_since_utc = None;
+                self.dirty = true;
+            }
+        }
         let (baseline_ready, baseline_load) = {
             let baseline = self
                 .baselines
                 .entry(key.clone())
                 .or_insert_with(Baseline::new);
-            baseline.add(input.cpu_load_percent);
+            if baseline.sample_due() {
+                baseline.add(input.cpu_load_percent);
+            }
             let ready = baseline.samples >= REQUIRED_SAMPLES
                 && baseline.started.elapsed()
                     >= Duration::from_secs(config.observation_seconds as u64);
@@ -3144,9 +3800,12 @@ impl AiSystemResourceManagerService {
         };
         if self.items[item_index].observation_since_utc.is_none() {
             self.items[item_index].observation_since_utc = Some(DotNetDateTime::utc_now());
+            self.dirty = true;
         }
-        self.items[item_index].blocked_reason.clear();
-        self.dirty = true;
+        if !self.items[item_index].blocked_reason.is_empty() {
+            self.items[item_index].blocked_reason.clear();
+            self.dirty = true;
+        }
         if !baseline_ready {
             self.focus = Some(candidate_index);
             return false;
@@ -3156,7 +3815,7 @@ impl AiSystemResourceManagerService {
             self.focus = Some(candidate_index);
             return false;
         }
-        let baseline_ram = self.current_ram_mib();
+        let baseline_ram = input.available_ram_mib;
         let result = match kind {
             "service" => {
                 self.start_service_trial(item_index, id, baseline_load, baseline_ram, token)
@@ -3201,43 +3860,26 @@ impl AiSystemResourceManagerService {
         self.health.services_enabled = config.services_enabled;
         self.health.scheduled_tasks_enabled = config.scheduled_tasks_enabled;
         self.health.optional_devices_enabled = config.optional_devices_enabled;
-        self.health.last_load_percent = if input.cpu_load_percent.is_finite() {
-            input.cpu_load_percent
-        } else {
-            0.0
-        };
+        self.health.last_load_percent = round_load_tenth(input.cpu_load_percent);
         self.health.last_game_active = input.game_active;
         self.health.last_real_idle = input.real_idle;
-        self.smoothness
-            .sample_if_due(input.cpu_load_percent, input.game_active);
-        self.scheduler.queue_if_due(
-            config.enabled && config.self_optimization_enabled,
-            input.cpu_load_percent,
-            input.game_active,
-        );
-        let safe = self.safe_window(&input, &config);
-        self.health.last_error = if config.cloud_sync_enabled {
-            CLOUD_DISABLED.to_string()
-        } else if config.optional_devices_enabled || config.disable_windows_search_indexing {
-            AUXILIARY_DISABLED.to_string()
-        } else {
-            String::new()
-        };
+        let window = self.evaluate_safe_window(&input, &config);
+        self.health.last_error = unsupported_config_error(&config);
         if let Some(error) = &self.journal_error {
             self.health.last_error = error.clone();
             self.update_health_counts();
-            return ai_system_types::save_health(&self.health);
+            return self.save_health_if_due(false);
         }
         if let Some(error) = &self.abi_error {
             self.health.last_error = error.clone();
             self.update_health_counts();
-            return ai_system_types::save_health(&self.health);
+            return self.save_health_if_due(false);
         }
         if self.write_faulted {
             self.health.last_error =
                 "AI mutace jsou blokovány po selhání trvalého ownership zápisu".to_string();
             self.update_health_counts();
-            return ai_system_types::save_health(&self.health);
+            return self.save_health_if_due(false);
         }
 
         let mut mutated;
@@ -3245,7 +3887,7 @@ impl AiSystemResourceManagerService {
             if let Err(error) = self.ensure_lease() {
                 self.health.last_error = format!("experiment lease není dostupný: {error}");
                 self.update_health_counts();
-                return ai_system_types::save_health(&self.health);
+                return self.save_health_if_due(false);
             }
             self.recover_interrupted(token);
             if self.recovery_required {
@@ -3253,7 +3895,7 @@ impl AiSystemResourceManagerService {
                     let _ = self.persist_items();
                 }
                 self.update_health_counts();
-                return ai_system_types::save_health(&self.health);
+                return self.save_health_if_due(false);
             }
         }
         if !config.enabled {
@@ -3264,8 +3906,20 @@ impl AiSystemResourceManagerService {
             }
             mutated = true;
         } else {
-            mutated = self.process_managed(&input, &config, safe, token);
-            if !mutated && safe && config.self_optimization_enabled && !self.recovery_required {
+            mutated =
+                self.process_managed(&input, &config, window.allow_managed_continue, token);
+            if config.services_enabled
+                && !input.game_active
+                && self
+                    .last_passive_observation
+                    .is_none_or(|last| last.elapsed() >= PASSIVE_OBSERVATION_INTERVAL)
+            {
+                self.last_passive_observation = Some(Instant::now());
+                self.observe_optional_features_passive();
+            }
+            if !config.self_optimization_enabled || input.game_active {
+                self.reset_discovery_focus(&config);
+            } else if window.allow_new_discovery && !mutated && !self.recovery_required {
                 mutated = self.discover_one(&input, &config, token);
             }
         }
@@ -3274,14 +3928,13 @@ impl AiSystemResourceManagerService {
                 self.write_faulted = true;
                 self.health.last_error = error.to_string();
                 self.update_health_counts();
-                let _ = ai_system_types::save_health(&self.health);
+                let _ = self.save_health_if_due(true);
                 return Err(error);
             }
         }
         self.update_health_counts();
         self.release_lease_if_idle();
-        ai_system_types::save_health(&self.health)?;
-        let _ = mutated;
+        self.save_health_if_due(mutated)?;
         Ok(())
     }
 
@@ -3320,7 +3973,6 @@ impl AiSystemResourceManagerService {
                 }
             }
         }
-        self.smoothness.stop_sampling();
         self.health.enabled = false;
         self.health.updated_utc = DotNetDateTime::utc_now();
         if let Err(error) = ai_system_types::save_health(&self.health) {
@@ -3330,6 +3982,39 @@ impl AiSystemResourceManagerService {
         self.shutdown = true;
         result
     }
+}
+
+fn parse_service_status_snapshot(payload: &[u8]) -> io::Result<HashMap<String, u32>> {
+    let text = std::str::from_utf8(payload)
+        .map_err(|error| invalid(format!("Service status snapshot není UTF-8: {error}")))?;
+    let mut map = HashMap::new();
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let Some((name, state_text)) = line.split_once('\t') else {
+            return Err(invalid("Service status snapshot má poškozený řádek"));
+        };
+        let state = state_text
+            .parse::<u32>()
+            .map_err(|_| invalid("Service status snapshot má neplatný stav"))?;
+        map.insert(name.to_ascii_lowercase(), state);
+    }
+    Ok(map)
+}
+
+fn passive_observation_reason(area: &str, state: u32, long_stopped: bool) -> String {
+    let mut reason = match state {
+        1 => format!("Sledování [{area}]: nyní neběží; dlouhodobé využití není ověřené"),
+        4 => format!("Sledování [{area}]: služba běží; skutečné využití není ověřené"),
+        _ => format!(
+            "Sledování [{area}]: služba mění stav / je pozastavená; využití není ověřené"
+        ),
+    };
+    if long_stopped {
+        reason.push_str("; 6 h bez běhu při kontrolních vzorcích (mezi nimi neověřeno)");
+    }
+    reason
 }
 
 #[cfg(test)]
@@ -3418,5 +4103,130 @@ mod tests {
         let row = parse_service_registry("high", b"high\tC:\\x.sys\t16\t4294967295\t-\t-\n")
             .expect("unsigned Start must parse");
         assert_eq!(row.start, Some(-1));
+    }
+
+    #[test]
+    fn default_config_does_not_report_false_last_error() {
+        let mut config = super::AiSystemRuntimeConfig {
+            cloud_sync_enabled: false,
+            ..super::AiSystemRuntimeConfig::default()
+        };
+        assert!(
+            super::unsupported_config_error(&config).is_empty(),
+            "optional_devices_enabled=true must not fabricate LastError"
+        );
+        config.disable_windows_search_indexing = true;
+        assert_eq!(
+            super::unsupported_config_error(&config),
+            super::SEARCH_DISABLED
+        );
+        config.cloud_sync_enabled = true;
+        assert_eq!(
+            super::unsupported_config_error(&config),
+            super::CLOUD_DISABLED
+        );
+    }
+
+    #[test]
+    fn baseline_marks_long_silence_as_stale() {
+        let mut baseline = super::Baseline::new();
+        baseline.add(1.5);
+        assert!(!baseline.is_stale());
+        baseline.last_sample = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(
+                (super::MAX_SAMPLE_SILENCE_SECONDS + 1) as u64,
+            ))
+            .expect("instant subtraction within uptime");
+        assert!(baseline.is_stale());
+    }
+
+    #[test]
+    fn service_status_snapshot_parses_lowercased_states() {
+        let map = super::parse_service_status_snapshot(b"Spooler\t4\nWSearch\t1\n")
+            .expect("valid snapshot must parse");
+        assert_eq!(map.get("spooler"), Some(&4));
+        assert_eq!(map.get("wsearch"), Some(&1));
+        assert!(super::parse_service_status_snapshot(b"broken-line\n").is_err());
+    }
+
+    #[test]
+    fn passive_observation_reason_keeps_passive_prefix() {
+        let reason = super::passive_observation_reason("Kamery", 1, true);
+        assert!(reason.starts_with("Sledování [Kamery]: nyní neběží"));
+        assert!(reason.contains("6 h bez běhu"));
+        let mut row = passive_row();
+        row.blocked_reason = reason;
+        assert!(is_passive_observation(&row));
+    }
+
+    #[test]
+    fn split_executable_accepts_unquoted_svchost_and_rejects_ambiguous_spaces() {
+        let (exe, args) = super::split_executable(
+            r"C:\WINDOWS\System32\svchost.exe -k LocalServiceNoNetwork -p",
+        )
+        .expect("unquoted svchost with args must parse");
+        assert_eq!(exe, r"C:\WINDOWS\System32\svchost.exe");
+        assert_eq!(args.as_deref(), Some("-k LocalServiceNoNetwork -p"));
+
+        assert!(
+            super::split_executable(r"C:\Program Files\Untrusted\app.exe -k x").is_none(),
+            "ambiguous unquoted path with space in directory must stay rejected"
+        );
+    }
+
+    #[test]
+    fn safe_window_gate_applies_hysteresis_and_post_game_hold() {
+        let mut gate = super::SafeWindowGate::default();
+        let t0 = std::time::Instant::now();
+
+        // First quiet sample allows managed continuation, but requires 2 samples to open discovery.
+        let v1 = gate.evaluate_at(true, true, 12.0, false, true, t0);
+        assert!(v1.allow_managed_continue);
+        assert!(!v1.allow_new_discovery);
+
+        let v2 = gate.evaluate_at(true, true, 14.0, false, true, t0 + std::time::Duration::from_secs(15));
+        assert!(v2.allow_managed_continue);
+        assert!(v2.allow_new_discovery);
+
+        // Hysteresis band (18..=24%): blocks new discovery, keeps running trial alive.
+        let v3 = gate.evaluate_at(true, true, 21.5, false, true, t0 + std::time::Duration::from_secs(30));
+        assert!(v3.allow_managed_continue);
+        assert!(!v3.allow_new_discovery);
+
+        // Single spike >24% (<35%) does not immediately flap running trial; second consecutive exits.
+        let v4 = gate.evaluate_at(true, true, 28.0, false, true, t0 + std::time::Duration::from_secs(45));
+        assert!(v4.allow_managed_continue);
+        let v5 = gate.evaluate_at(true, true, 29.0, false, true, t0 + std::time::Duration::from_secs(60));
+        assert!(!v5.allow_managed_continue);
+        assert!(!v5.allow_new_discovery);
+
+        // Re-arm quiet window, then verify hard spike (>=35%) exits immediately.
+        gate.evaluate_at(true, true, 10.0, false, true, t0 + std::time::Duration::from_secs(75));
+        let armed = gate.evaluate_at(true, true, 10.0, false, true, t0 + std::time::Duration::from_secs(90));
+        assert!(armed.allow_new_discovery);
+        let hard = gate.evaluate_at(true, true, 36.0, false, true, t0 + std::time::Duration::from_secs(105));
+        assert!(!hard.allow_managed_continue);
+
+        // Game active immediately blocks; post-game hold blocks new discovery for 45s.
+        let game = gate.evaluate_at(true, true, 8.0, true, true, t0 + std::time::Duration::from_secs(120));
+        assert!(!game.allow_managed_continue);
+        assert!(!game.allow_new_discovery);
+        gate.evaluate_at(true, true, 8.0, false, true, t0 + std::time::Duration::from_secs(125));
+        let post_game_hold = gate.evaluate_at(true, true, 8.0, false, true, t0 + std::time::Duration::from_secs(140));
+        assert!(post_game_hold.allow_managed_continue);
+        assert!(!post_game_hold.allow_new_discovery);
+        let post_game_clear = gate.evaluate_at(true, true, 8.0, false, true, t0 + std::time::Duration::from_secs(175));
+        assert!(post_game_clear.allow_new_discovery);
+    }
+
+    #[test]
+    fn block_reason_distinguishes_structural_from_transient() {
+        assert!(super::is_structural_block_reason("task není registrovaný"));
+        assert!(super::is_structural_block_reason("ImagePath není přímo v System32"));
+        assert!(super::is_structural_block_reason("služba má aktivní nebo neznámé dependenty"));
+        assert!(!super::is_structural_block_reason(
+            "služba není běžící a nemá měřitelný kandidátský benefit"
+        ));
+        assert!(!super::is_structural_block_reason("task právě běží"));
     }
 }

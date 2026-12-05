@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::adaptive_power::AdaptivePowerRuntimeService;
 use crate::ai_smart::{AiSmartRuntimeDecision, AiSmartRuntimeService};
@@ -56,6 +56,9 @@ const TRAY_RETRY: Duration = Duration::from_secs(10);
 const INITIAL_TRAY_RETRY: Duration = Duration::from_secs(5);
 const TOOLTIP_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
+const AI_MAINTENANCE_GAME_INTERVAL: Duration = Duration::from_secs(30);
+const AI_MAINTENANCE_BUSY_INTERVAL: Duration = Duration::from_secs(20);
+const AI_MAINTENANCE_QUIET_INTERVAL: Duration = Duration::from_secs(15);
 const RESTART_DELAY: Duration = Duration::from_millis(350);
 /// Kolikrát za život procesu obnovit smyčku po panicu. Horní mez musí zůstat:
 /// deterministická panika by jinak spawnila restartovací bouř procesů.
@@ -70,7 +73,98 @@ enum TrayLoopAction {
     Exit,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct AiMaintenanceDispatchState {
+    last_submit: Option<Instant>,
+    last_game_active: bool,
+    last_real_idle: bool,
+    last_smoothness_allowed: bool,
+    last_config_enabled: Option<bool>,
+}
+
+impl AiMaintenanceDispatchState {
+    fn should_submit(
+        &self,
+        now: Instant,
+        game_active: bool,
+        real_idle: bool,
+        smoothness_allowed: bool,
+        config_enabled: Option<bool>,
+        load_percent: f64,
+    ) -> bool {
+        let Some(last) = self.last_submit else {
+            return true;
+        };
+        if self.last_game_active != game_active
+            || self.last_real_idle != real_idle
+            || self.last_smoothness_allowed != smoothness_allowed
+            || self.last_config_enabled != config_enabled
+        {
+            return true;
+        }
+        let interval = if game_active {
+            AI_MAINTENANCE_GAME_INTERVAL
+        } else if !smoothness_allowed || !load_percent.is_finite() || load_percent > 24.0 {
+            AI_MAINTENANCE_BUSY_INTERVAL
+        } else {
+            AI_MAINTENANCE_QUIET_INTERVAL
+        };
+        now.saturating_duration_since(last) >= interval
+    }
+
+    fn record(
+        &mut self,
+        now: Instant,
+        game_active: bool,
+        real_idle: bool,
+        smoothness_allowed: bool,
+        config_enabled: Option<bool>,
+    ) {
+        self.last_submit = Some(now);
+        self.last_game_active = game_active;
+        self.last_real_idle = real_idle;
+        self.last_smoothness_allowed = smoothness_allowed;
+        self.last_config_enabled = config_enabled;
+    }
+}
+
+struct CachedFanProfile {
+    stamp: Option<(Option<SystemTime>, u64)>,
+    profile: FanProfile,
+}
+
+impl CachedFanProfile {
+    fn load() -> Self {
+        let path = paths::fan_profile_path();
+        let stamp = file_stamp(&path);
+        let profile = load_profile();
+        Self { stamp, profile }
+    }
+
+    fn current(&mut self) -> FanProfile {
+        let path = paths::fan_profile_path();
+        let current_stamp = file_stamp(&path);
+        if current_stamp.is_some() && current_stamp == self.stamp {
+            return self.profile.clone();
+        }
+        self.profile = load_profile();
+        self.stamp = file_stamp(&path);
+        self.profile.clone()
+    }
+
+    fn invalidate(&mut self) {
+        self.stamp = None;
+    }
+}
+
+fn file_stamp(path: &std::path::Path) -> Option<(Option<SystemTime>, u64)> {
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.modified().ok(), metadata.len()))
+}
+
 struct FanLoopState {
+    cached_profile: CachedFanProfile,
+    ai_dispatch: AiMaintenanceDispatchState,
     target_mode_rpm: i32,
     auto65_base_rpm: i32,
     last_applied_rpm: [i32; lianli_hid::PHYSICAL_FAN_CHANNELS],
@@ -97,13 +191,18 @@ struct FanLoopState {
 }
 
 impl FanLoopState {
-    fn new(profile: &FanProfile) -> Self {
+    fn new(cached_profile: CachedFanProfile) -> Self {
+        let profile = &cached_profile.profile;
+        let target_mode_rpm = profile.target_rpm.clamp(700, MAXIMUM_RPM);
+        let auto65_base_rpm = profile
+            .target_rpm
+            .max(AUTO65_MINIMUM_RPM)
+            .clamp(AUTO65_MINIMUM_RPM, MAXIMUM_RPM);
         Self {
-            target_mode_rpm: profile.target_rpm.clamp(700, MAXIMUM_RPM),
-            auto65_base_rpm: profile
-                .target_rpm
-                .max(AUTO65_MINIMUM_RPM)
-                .clamp(AUTO65_MINIMUM_RPM, MAXIMUM_RPM),
+            cached_profile,
+            ai_dispatch: AiMaintenanceDispatchState::default(),
+            target_mode_rpm,
+            auto65_base_rpm,
             last_applied_rpm: [-1; lianli_hid::PHYSICAL_FAN_CHANNELS],
             last_apply: [None; lianli_hid::PHYSICAL_FAN_CHANNELS],
             seen_active_channel: [false; lianli_hid::PHYSICAL_FAN_CHANNELS],
@@ -243,8 +342,8 @@ impl AgentRuntime {
             self.apply_saved_profile(cancellation);
         }
 
-        let initial_profile = load_profile();
-        let mut state = FanLoopState::new(&initial_profile);
+        let cached_profile = CachedFanProfile::load();
+        let mut state = FanLoopState::new(cached_profile);
         let mut ai_decision = initial_ai_decision();
         let mut restart_requested = false;
 
@@ -268,7 +367,7 @@ impl AgentRuntime {
                 }
             }
 
-            let profile = load_profile();
+            let profile = state.cached_profile.current();
             let telemetry = read_telemetry(&self.telemetry_reader, &mut state.telemetry_error_log);
             let mut tray_state = FanTrayState::Ok;
             let live_rpms = if self.ai_only {
@@ -348,11 +447,9 @@ impl AgentRuntime {
     fn shutdown(mut self) -> io::Result<()> {
         let mut first_error = None;
 
-        // No PDH sampler may outlive the agent singleton.
-        self.smoothness.stop_sampling();
-
-        // Close and join the AI writer before shutting down its service. Never
-        // hold the service mutex while joining the lane.
+        // Close and join the AI writer before shutting down its service and
+        // releasing the single PDH smoothness owner. Never hold the service
+        // mutex while joining the lane.
         if let Some(mut lane) = self.ai_maintenance.take() {
             lane.close(false);
             record_cleanup_error(
@@ -361,6 +458,8 @@ impl AgentRuntime {
                 &mut first_error,
             );
         }
+        // No PDH sampler may outlive the agent singleton.
+        self.smoothness.stop_sampling();
         {
             let mut service = lock_ai_system(&self.ai_system);
             record_cleanup_error(
@@ -565,6 +664,7 @@ impl AgentRuntime {
         profile.auto_curve_enabled = false;
         profile.channel_curve_enabled = vec![false; lianli_hid::PHYSICAL_FAN_CHANNELS];
         profile.save(paths::fan_profile_path())?;
+        state.cached_profile.invalidate();
 
         if enabled {
             lianli_hid::set_all_fan_rpm(&self.native, AUTO65_MINIMUM_RPM)?;
@@ -593,6 +693,7 @@ impl AgentRuntime {
         profile.channel_curve_enabled = vec![false; lianli_hid::PHYSICAL_FAN_CHANNELS];
         profile.motherboard_pwm = false;
         profile.save(paths::fan_profile_path())?;
+        state.cached_profile.invalidate();
         lianli_hid::set_all_fan_rpm(&self.native, rpm)?;
 
         let now = Instant::now();
@@ -1350,16 +1451,45 @@ impl AgentRuntime {
             }
         };
 
-        let input = AiSystemTickInput {
-            config,
-            cpu_load_percent: load_percent,
+        let available_ram_mib = self.smoothness.current().and_then(|health| {
+            if health.state != "Normal" || health.game_active {
+                return None;
+            }
+            let value = health.free_ram_gib * 1024.0;
+            value.is_finite().then_some(value)
+        });
+
+        let real_idle = self.adaptive_power.real_idle();
+        let config_enabled = config.as_ref().map(|cfg| cfg.enabled);
+        let now = Instant::now();
+        if state.ai_dispatch.should_submit(
+            now,
             game_active,
-            real_idle: self.adaptive_power.real_idle(),
+            real_idle,
             smoothness_allows_experiment,
-            scheduler_allows_priority_trial,
-        };
-        if let Some(lane) = self.ai_maintenance.as_ref() {
-            lane.submit(input);
+            config_enabled,
+            load_percent,
+        ) {
+            let input = AiSystemTickInput {
+                config,
+                cpu_load_percent: load_percent,
+                game_active,
+                real_idle,
+                smoothness_allows_experiment,
+                scheduler_allows_priority_trial,
+                available_ram_mib,
+            };
+            if let Some(lane) = self.ai_maintenance.as_ref() {
+                if lane.submit(input) {
+                    state.ai_dispatch.record(
+                        now,
+                        game_active,
+                        real_idle,
+                        smoothness_allows_experiment,
+                        config_enabled,
+                    );
+                }
+            }
         }
     }
 
@@ -1778,7 +1908,8 @@ fn loop_delay(
     game_active: bool,
     power_mode: &str,
 ) -> Duration {
-    if valid_temperature(temperature).is_some_and(|temperature| temperature >= 70.0) {
+    let temp = valid_temperature(temperature);
+    if temp.is_some_and(|value| value >= 70.0) {
         return Duration::from_secs(1);
     }
     let dynamic_fan_control = !ai_only
@@ -1791,11 +1922,17 @@ fn loop_delay(
                 .take(lianli_hid::PHYSICAL_FAN_CHANNELS)
                 .any(|enabled| *enabled));
     if dynamic_fan_control {
-        Duration::from_millis(1500)
+        if power_mode.eq_ignore_ascii_case("Idle") && temp.is_some_and(|value| value < 58.0) {
+            Duration::from_secs(3)
+        } else if game_active && temp.is_some_and(|value| value < 65.0) {
+            Duration::from_secs(2)
+        } else {
+            Duration::from_millis(1500)
+        }
     } else if game_active {
-        Duration::from_secs(2)
+        Duration::from_secs(3)
     } else if power_mode.eq_ignore_ascii_case("Idle") {
-        Duration::from_secs(5)
+        Duration::from_secs(6)
     } else {
         Duration::from_secs(3)
     }
@@ -1881,5 +2018,105 @@ fn remove_agent_files() {
                 Some(&error),
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ai_maintenance_dispatch_is_immediate_on_transitions_and_adaptive_when_steady() {
+        let mut dispatch = AiMaintenanceDispatchState::default();
+        let t0 = Instant::now();
+
+        assert!(dispatch.should_submit(t0, false, false, true, Some(true), 12.0));
+        dispatch.record(t0, false, false, true, Some(true));
+
+        // Steady quiet state waits for AI_MAINTENANCE_QUIET_INTERVAL (15s).
+        assert!(!dispatch.should_submit(
+            t0 + Duration::from_secs(5),
+            false,
+            false,
+            true,
+            Some(true),
+            12.0,
+        ));
+        assert!(dispatch.should_submit(
+            t0 + AI_MAINTENANCE_QUIET_INTERVAL,
+            false,
+            false,
+            true,
+            Some(true),
+            12.0,
+        ));
+
+        // Game start triggers immediate dispatch regardless of elapsed time.
+        assert!(dispatch.should_submit(
+            t0 + Duration::from_secs(1),
+            true,
+            false,
+            true,
+            Some(true),
+            40.0,
+        ));
+        dispatch.record(t0 + Duration::from_secs(1), true, false, true, Some(true));
+
+        // Steady game state uses 30s interval.
+        assert!(!dispatch.should_submit(
+            t0 + Duration::from_secs(20),
+            true,
+            false,
+            true,
+            Some(true),
+            40.0,
+        ));
+        assert!(dispatch.should_submit(
+            t0 + Duration::from_secs(1) + AI_MAINTENANCE_GAME_INTERVAL,
+            true,
+            false,
+            true,
+            Some(true),
+            40.0,
+        ));
+    }
+
+    #[test]
+    fn loop_delay_adapts_to_idle_and_game_while_preserving_thermal_safety() {
+        let profile = FanProfile {
+            cpu_temp_target_enabled: true,
+            motherboard_pwm: false,
+            ..FanProfile::default()
+        };
+
+        // Thermal safety >= 70C always stays 1s.
+        assert_eq!(
+            loop_delay(&profile, Some(72.0), false, false, "Idle"),
+            Duration::from_secs(1)
+        );
+        // Cool idle relaxes dynamic fan polling from 1.5s to 3s.
+        assert_eq!(
+            loop_delay(&profile, Some(45.0), false, false, "Idle"),
+            Duration::from_secs(3)
+        );
+        // Cool game relaxes dynamic fan polling from 1.5s to 2s.
+        assert_eq!(
+            loop_delay(&profile, Some(60.0), false, true, "Performance"),
+            Duration::from_secs(2)
+        );
+        // Warm active workload stays responsive at 1.5s.
+        assert_eq!(
+            loop_delay(&profile, Some(66.0), false, true, "Performance"),
+            Duration::from_millis(1500)
+        );
+        // AI-only mode relaxes idle to 6s and game to 3s.
+        assert_eq!(
+            loop_delay(&profile, Some(45.0), true, false, "Idle"),
+            Duration::from_secs(6)
+        );
+        assert_eq!(
+            loop_delay(&profile, Some(60.0), true, true, "Performance"),
+            Duration::from_secs(3)
+        );
     }
 }

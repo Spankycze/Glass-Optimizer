@@ -86,6 +86,7 @@ public sealed partial class MainWindow
                 _heroDragPointerSourceAcquireCount++;
             }
             pointerSource.SetRegionRects(NonClientRegionKind.Caption, regions);
+            ApplyTopUpdaterPassthroughRects(pointerSource, scale);
             _heroDragSignature = signature;
         }
         catch (Exception ex)
@@ -97,6 +98,40 @@ public sealed partial class MainWindow
             SpankyhoOptimizer.Services.LogService.Error(
                 "window", "Extended Overview caption region not available", ex);
         }
+    }
+
+    private void UpdateTopUpdaterPassthroughRegion()
+    {
+        if (!_customTitleBarPrimed || _windowLifetimeCts.IsCancellationRequested ||
+            RootGrid.XamlRoot == null) return;
+
+        double scale = RootGrid.XamlRoot.RasterizationScale;
+        if (!double.IsFinite(scale) || scale <= 0) return;
+
+        try
+        {
+            var appWindow = _cachedCaptionAppWindow ??
+                AppWindow.GetFromWindowId(
+                    Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
+                        WindowNative.GetWindowHandle(this)));
+            _cachedCaptionAppWindow = appWindow;
+            var pointerSource = _cachedHeroDragPointerSource ??
+                InputNonClientPointerSource.GetForWindowId(appWindow.Id);
+            _cachedHeroDragPointerSource = pointerSource;
+            ApplyTopUpdaterPassthroughRects(pointerSource, scale);
+        }
+        catch
+        {
+            // Best-effort passthrough update; next layout pass will retry.
+        }
+    }
+
+    private void ApplyTopUpdaterPassthroughRects(InputNonClientPointerSource pointerSource, double scale)
+    {
+        RectInt32? rect = TryGetTopUpdaterPassthroughRect(scale);
+        pointerSource.SetRegionRects(
+            NonClientRegionKind.Passthrough,
+            rect.HasValue ? new[] { rect.Value } : Array.Empty<RectInt32>());
     }
 
     private void VerifyHeroDragRegions()
