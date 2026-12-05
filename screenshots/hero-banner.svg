@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Spankyho Glass Optimizer — Dark Glass Windows 11 Control Center">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B12"/>
+      <stop offset="52%" stop-color="#0C1322"/>
+      <stop offset="100%" stop-color="#09151C"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="22%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#070B12" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmerald" cx="82%" cy="76%" r="44%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.26"/>
+      <stop offset="60%" stop-color="#059669" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#070B12" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fresnelBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2F1FF" stop-opacity="0.42"/>
+      <stop offset="48%" stop-color="#94A3B8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="cardSurface" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="65%" stop-color="#BAE6FD"/>
+      <stop offset="100%" stop-color="#6EE7B7"/>
+    </linearGradient>
+    <linearGradient id="pillBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#06281E" stop-opacity="0.88"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+
+  <!-- Base Dark Glass Canvas -->
+  <rect width="1200" height="320" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="22" fill="url(#dotGrid)"/>
+  <rect width="1200" height="320" rx="22" fill="url(#glowBlue)"/>
+  <rect width="1200" height="320" rx="22" fill="url(#glowEmerald)"/>
+
+  <!-- Main Glass Panel with Diagonal Fresnel Rim -->
+  <rect x="26" y="24" width="1148" height="272" rx="18" fill="url(#cardSurface)" stroke="url(#fresnelBorder)" stroke-width="1.25"/>
+
+  <!-- Top-Right Live Status Pill (Dot-Matrix Emerald Accent) -->
+  <rect x="866" y="48" width="276" height="36" rx="18" fill="url(#pillBg)" stroke="#34D399" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="888" cy="66" r="5" fill="#10B981"/>
+  <circle cx="888" cy="66" r="9" fill="#10B981" fill-opacity="0.22"/>
+  <text x="906" y="71" fill="#A7F3D0" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="0.4">WINDOWS 11  •  WINUI 3 + RUST</text>
+
+  <!-- Brand Mark -->
+  <rect x="58" y="54" width="56" height="56" rx="14" fill="#0F172A" fill-opacity="0.72" stroke="url(#fresnelBorder)" stroke-width="1.2"/>
+  <path d="M74 92 L86 68 L98 92 M79 84 H93" fill="none" stroke="url(#titleGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="99" cy="69" r="3.2" fill="#34D399"/>
+
+  <!-- Headline & Subtitle -->
+  <text x="132" y="84" fill="url(#titleGrad)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">Glass Optimizer</text>
+  <text x="132" y="114" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="400">Kompaktní ovládací centrum Windows 11 pro výkon, správu napájení a lokální AI automatizaci</text>
+
+  <!-- 4 Feature Glass Chips -->
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif">
+    <!-- Chip 1 -->
+    <rect x="58" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1"/>
+    <text x="78" y="182" fill="#38BDF8" font-size="12" font-weight="700" letter-spacing="0.8">LIQUID GLASS UI</text>
+    <text x="78" y="208" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 + GPU pružiny</text>
+    <text x="78" y="232" fill="#94A3B8" font-size="13">Fresnelovy okraje, akryl a</text>
+    <text x="78" y="250" fill="#94A3B8" font-size="13">0 % CPU zátěž v klidu</text>
+
+    <!-- Chip 2 -->
+    <rect x="334" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#34D399" stroke-opacity="0.28" stroke-width="1"/>
+    <text x="354" y="182" fill="#34D399" font-size="12" font-weight="700" letter-spacing="0.8">AI PERFORMANCE ENGINE</text>
+    <text x="354" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Měřené A/B/A úpravy</text>
+    <text x="354" y="232" fill="#94A3B8" font-size="13">Schmitt-trigger hysteréze,</text>
+    <text x="354" y="250" fill="#94A3B8" font-size="13">100 % lokální Rust host</text>
+
+    <!-- Chip 3 -->
+    <rect x="610" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#A78BFA" stroke-opacity="0.28" stroke-width="1"/>
+    <text x="630" y="182" fill="#A78BFA" font-size="12" font-weight="700" letter-spacing="0.8">DYNAMICKÝ POWER PLAN</text>
+    <text x="630" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Jediný plán, živé PPM</text>
+    <text x="630" y="232" fill="#94A3B8" font-size="13">Adaptivní EPP &amp; core parking,</text>
+    <text x="630" y="250" fill="#94A3B8" font-size="13">ochrana 4× AC Never</text>
+
+    <!-- Chip 4 -->
+    <rect x="886" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#FBBF24" stroke-opacity="0.28" stroke-width="1"/>
+    <text x="906" y="182" fill="#FBBF24" font-size="12" font-weight="700" letter-spacing="0.8">BEZPEČNOST &amp; ROLLBACK</text>
+    <text x="906" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Read-back &amp; SHA-256</text>
+    <text x="906" y="232" fill="#94A3B8" font-size="13">WAL transakce, bod obnovy,</text>
+    <text x="906" y="250" fill="#94A3B8" font-size="13">kryptografické aktualizace</text>
+  </g>
+</svg>
