@@ -210,8 +210,7 @@ foreach($name in $names){
         try
         {
             string data = File.ReadAllText(manifestPath);
-            var match = System.Text.RegularExpressions.Regex.Match(data,
-                @"(?im)^\s*ModuleVersion\s*=\s*['""](?<version>\d+(?:\.\d+){1,3})['""]");
+            var match = ModuleVersionQuotedRegex().Match(data);
             return match.Success ? match.Groups["version"].Value : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

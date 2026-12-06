@@ -20,6 +20,18 @@ public static partial class PerformanceProfilesService
 
     [GeneratedRegex(@"i[3579]-1[2-9]\d{3}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
     private static partial Regex IntelHybridRegex();
+
+    [GeneratedRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex PowerPlanGuidRegex();
+
+    [GeneratedRegex(@"AC Power Setting Index\s*:\s*(?<hex>0x[0-9a-fA-F]{1,8})", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex AcPowerSettingIndexRegex();
+
+    [GeneratedRegex(@"^\s*(?<guid>[0-9a-fA-F-]{36})\s+(?<alias>[A-Za-z0-9_]+)\s*$", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex PowerAliasLineRegex();
+
+    [GeneratedRegex(@"^\s*[^:\r\n]*\bGUID\b[^:\r\n]*:\s*(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\((?<name>[^\r\n]+)\)\s*\*?\s*$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex PowerSchemeInventoryRowRegex();
     private static readonly char[] LineSeparators = { '\r', '\n' };
     private static readonly object NicCacheLock = new();
     private static string? _nicSummaryCache;
@@ -223,7 +235,7 @@ public static partial class PerformanceProfilesService
                     else
                     {
                         var duplicate = await PrivilegedProcessRunner.RunAsync("powercfg.exe", "/duplicatescheme SCHEME_BALANCED", TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-                        newGuid = Regex.Match(duplicate.StdOut + duplicate.StdErr, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").Value;
+                        newGuid = PowerPlanGuidRegex().Match(duplicate.StdOut + duplicate.StdErr).Value;
                         if (!duplicate.Success)
                             throw new InvalidOperationException(
                                 "powercfg nepotvrdil vytvoření platného výkonového plánu.");
@@ -1118,10 +1130,9 @@ public static partial class PerformanceProfilesService
         // 0x00000000 nebo 0x00000001 sedí vždy a neúspěšný zápis se tváří
         // ověřeně. Na řádku s indexem je jediná AC hodnota, proto se srovnává
         // číslem; výstup bez tohoto řádku je neověřené nastavení, ne shoda.
-        Match fallbackValue = Regex.Match(r.StdOut,
-            @"AC Power Setting Index\s*:\s*(0x[0-9a-fA-F]{1,8})", RegexOptions.IgnoreCase);
+        Match fallbackValue = AcPowerSettingIndexRegex().Match(r.StdOut);
         return fallbackValue.Success &&
-            Convert.ToInt32(fallbackValue.Groups[1].Value, 16) == expectedDecimal;
+            Convert.ToInt32(fallbackValue.Groups["hex"].Value, 16) == expectedDecimal;
     }
 
     private static readonly object PowerAliasCacheLock = new();
@@ -1164,8 +1175,8 @@ public static partial class PerformanceProfilesService
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in (result.StdOut + "\n" + result.StdErr).Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
         {
-            var match = Regex.Match(line, @"^\s*([0-9a-fA-F-]{36})\s+([A-Za-z0-9_]+)\s*$");
-            if (match.Success) map[match.Groups[2].Value] = match.Groups[1].Value;
+            var match = PowerAliasLineRegex().Match(line);
+            if (match.Success) map[match.Groups["alias"].Value] = match.Groups["guid"].Value;
         }
         return map;
     }

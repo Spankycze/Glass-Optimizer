@@ -292,7 +292,7 @@ public sealed partial class MainWindow
         var sparkHost = new Canvas {
             Height = 42, MinWidth = 68,
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
+            Background = ThemeColor(0, 0, 0, 0),
             Clip = new RectangleGeometry(),
             IsHitTestVisible = false
         };
@@ -340,8 +340,7 @@ public sealed partial class MainWindow
         var blocks = new Border[22];
         // A brush is a shareable WinUI resource: all 22 borders have the same
         // immutable tint, so there is no reason for 22 native brush objects.
-        var segmentBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(
-            154, accent.Color.R, accent.Color.G, accent.Color.B));
+        var segmentBorderBrush = ThemeColor(154, accent.Color.R, accent.Color.G, accent.Color.B);
         for (int i = 0; i < blocks.Length; i++)
         {
             var block = new Border {
@@ -456,8 +455,7 @@ public sealed partial class MainWindow
         var track = new Grid { ColumnSpacing = 2, Height = 14 };
         for (int i=0;i<22;i++)track.ColumnDefinitions.Add(new ColumnDefinition());
         _referenceNetworkBlocks = new Border[22];
-        var networkBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(
-            92, accent.Color.R, accent.Color.G, accent.Color.B));
+        var networkBorderBrush = ThemeColor(92, accent.Color.R, accent.Color.G, accent.Color.B);
         for(int i=0;i<22;i++){
             var block = new Border { CornerRadius = new CornerRadius(2),
                 Background = accent, BorderBrush = networkBorderBrush,

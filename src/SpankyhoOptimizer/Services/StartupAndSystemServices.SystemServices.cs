@@ -23,8 +23,10 @@ public sealed record StartupInventoryDelta(int Added, int Removed, int Changed)
         ? $"+{Added} / -{Removed} / ~{Changed}"
         : "Bez změn";
 }
-public static class GhostUsbService
+public static partial class GhostUsbService
 {
+    [GeneratedRegex("^(?:USB|HID)\\\\", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex RemovableBusPrefixRegex();
     private const string PersistentCacheKey = "ghost-usb-v1";
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(3);
     private static readonly object CacheLock = new();
@@ -150,7 +152,7 @@ public static class GhostUsbService
         bool namesRemovableBus = RustNativeCore.TryReadDeviceInstanceIdIsBusEnumeration(
                 instanceId, out bool nativeBus)
             ? nativeBus
-            : Regex.IsMatch(instanceId, "^(USB|HID)\\\\", RegexOptions.IgnoreCase);
+            : RemovableBusPrefixRegex().IsMatch(instanceId);
         if (!namesRemovableBus) throw new ArgumentException("Neplatné USB ID.");
         if (!await IsCurrentlyDisconnectedAsync(instanceId).ConfigureAwait(false))
             throw new InvalidOperationException("Zařízení už není odpojené; odebrání bylo bezpečně zrušeno.");

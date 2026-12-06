@@ -4,9 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 08:48:** Vydána a nainstalována verze **`17.286.0`** (zdroj **`17.287.0`**). `[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` v `AppUpdateService`, `GpuDriverService`, `CatalogService`, `PerformanceProfilesService` a vyčlenění `native/Spanky.NativeCore/src/disk_probe.rs` (`-324` řádků z `lib.rs`, `187/187` testů, `clippy` 0).
-  - **Brána a instalace:** `RELEASE_OK total=112,24s`, instalátor `F77E18C1676D7E49720FFA5F66F6F5D8C76F2D27C951E913E0CAA74E5CC209EF` (`44,63 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.286.0.0`, HKLM `17.286.0`.
-  - **Živý profil UI (`17.286.0`):** `WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`, čisté ukončení `LIVE_UI_CLOSED=True`; běžící `RuntimeHost` `3,9 + 7,3 MB WS`.
+- **Live 6. 12. 2026 12:03:** Vydána a nainstalována verze **`17.287.0`** (zdroj **`17.288.0`**). Dokončena druhá vlna `[GeneratedRegex]` s `500 ms` timeoutem (22 regexů v `PowerShellCenterService`, `SystemRepairDiagnosticsService`, `GhostUsbService`, `StorageOptimizationService`, `PerformanceProfilesService` + `Part02`), převedeny opakované `new SolidColorBrush(...)` v `OverviewReferenceMeters*.cs` a `TopUpdaterBar.cs` na sdílenou cache `ThemeColor(...)` a vyčleněn modul `native/Spanky.NativeCore/src/cpu_topology.rs` (`-112` řádků z `lib.rs`, `188/188` testů, `clippy` 0).
+  - **Brána a instalace:** `RELEASE_OK total=125,71s`, instalátor `50CC709B86E060F8B55D4EFDDA06DBD4AD568BCDEC1E1F138BB0978D353152CA` (`44,63 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.287.0.0`, HKLM `17.287.0`.
+
+- **Live 6. 12. 2026 08:48:** Vydána a nainstalována verze **`17.286.0`** — `[GeneratedRegex]` v `AppUpdateService`, `GpuDriverService`, `CatalogService`, `PerformanceProfilesService`, vyčleněn `disk_probe.rs` (`-324` řádků), živý profil UI `WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`, commit `1489715`, GitHub `v17.286.0`.
 
 - **Live 6. 12. 2026 08:34:** Vydána a nainstalována verze **`17.285.0`** — paralelizace 11 read-only preflight auditů v `build-release.ps1` (`RELEASE_OK total=103,36s`, `RELEASE_END_TO_END=132,77s`, `INSTALL_EXIT=0`).
 
@@ -30,15 +31,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.286.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `F77E18C1…5CC209EF`, `44,63 MB`) a živě profilováno (`WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`).
-- Kompletní série **`17.273.0` – `17.286.0`** připravena k čistému Git commitu.
+- Vydání `17.287.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `50CC709B…353152CA`, `44,63 MB`) a publikováno na GitHub jako `v17.287.0`.
 
 ## WORK_PROGRESS
 
-### 17.287.0 — po vydání a instalaci 17.286.0
-- **Aktuální stav:** Zdroj na `17.287.0`, nainstalováno a ověřeno `17.286.0.0` (`INSTALL_EXIT=0`, SHA-256 `F77E18C1…5CC209EF`).
-- **Provedeno v `17.286.0`:**
-  - `[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` v `AppUpdateService`, `GpuDriverService`, `CatalogService`, `PerformanceProfilesService`.
-  - Vyčleněn modul `native/Spanky.NativeCore/src/disk_probe.rs` (`-324` řádků z `lib.rs`, `187/187` testů, `clippy` 0).
-  - Živý profil UI `17.286.0`: `WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`, čisté ukončení.
+### 17.288.0 — po vydání, instalaci a publikaci 17.287.0
+- **Aktuální stav:** Zdroj na `17.288.0`, nainstalováno a ověřeno `17.287.0.0` (`INSTALL_EXIT=0`, SHA-256 `50CC709B…353152CA`).
+- **Provedeno v `17.287.0`:**
+  - 22 statických regexů v `Services` převedeno na `[GeneratedRegex]` s `500 ms` timeoutem; sdílená cache `ThemeColor(...)` pro `OverviewReferenceMeters*.cs` a `TopUpdaterBar.cs`; vyčleněn modul `native/Spanky.NativeCore/src/cpu_topology.rs` (`-112` řádků z `lib.rs`, `188/188` testů, `clippy` 0).
 - **Otevřeno:** připraveno na další úkoly.

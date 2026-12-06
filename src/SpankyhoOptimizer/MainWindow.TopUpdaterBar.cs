@@ -140,7 +140,7 @@ public sealed partial class MainWindow
 
         _topUpdaterMatrixBitmap ??= BuildTopUpdaterMatrixBitmap();
 
-        var inkBrush = new SolidColorBrush(TopUpdaterTextColor);
+        var inkBrush = ThemeColor(TopUpdaterTextColor.A, TopUpdaterTextColor.R, TopUpdaterTextColor.G, TopUpdaterTextColor.B);
         var fontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         _topUpdaterStatusText = new TextBlock
@@ -176,8 +176,8 @@ public sealed partial class MainWindow
         {
             Height = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(TopUpdaterTrackColor),
-            BorderBrush = new SolidColorBrush(TopUpdaterTrackBorderColor),
+            Background = ThemeColor(TopUpdaterTrackColor.A, TopUpdaterTrackColor.R, TopUpdaterTrackColor.G, TopUpdaterTrackColor.B),
+            BorderBrush = ThemeColor(TopUpdaterTrackBorderColor.A, TopUpdaterTrackBorderColor.R, TopUpdaterTrackBorderColor.G, TopUpdaterTrackBorderColor.B),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
             Child = _topUpdaterFill,
@@ -191,7 +191,7 @@ public sealed partial class MainWindow
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             FontFamily = fontFamily,
-            Foreground = new SolidColorBrush(TopUpdaterAccentTextColor),
+            Foreground = ThemeColor(TopUpdaterAccentTextColor.A, TopUpdaterAccentTextColor.R, TopUpdaterAccentTextColor.G, TopUpdaterAccentTextColor.B),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             TextAlignment = TextAlignment.Right,
@@ -233,7 +233,7 @@ public sealed partial class MainWindow
 
         _topUpdaterHoverLayer = new Border
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 111, 240, 162)),
+            Background = ThemeColor(255, 111, 240, 162),
             Opacity = 0,
             CornerRadius = new CornerRadius(14),
             IsHitTestVisible = false

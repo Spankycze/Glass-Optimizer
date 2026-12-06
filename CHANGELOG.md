@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.287.0
+- Dokončení vlny `[GeneratedRegex]` v `Services`, sdílené cachování `SolidColorBrush` na horkých cestách Overview/TopUpdaterBar a další modularizace `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` (`PowerShellCenterService`, `SystemRepairDiagnosticsService`, `GhostUsbService`, `StorageOptimizationService`, `PerformanceProfilesService` + `Part02`):** převedeno 22 zbývajících statických runtime regexů na compile-time generované regulární výrazy s explicitními timeouty a `RegexOptions.CultureInvariant`.
+  2. **Sdílená cache `SolidColorBrush` (`MainWindow.OverviewReferenceMeters.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`, `MainWindow.TopUpdaterBar.cs`):** nahrazeny opakované alokace `new SolidColorBrush(...)` za sdílenou cache `ThemeColor(...)` bez jakékoli změny vzhledu.
+  3. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/cpu_topology.rs`, `lib.rs`):** vyčleněny FFI exporty CPU set topologie a high-resolution waitable timerů (`-112` řádků z `lib.rs`) s novým unit testem `parse_cpu_set_counts_tracks_cores_groups_and_efficiency_classes`.
+
 ## 17.286.0
 - Compile-time `[GeneratedRegex]` s ReDoS timeouty v klíčových službách a modularizace `Spanky.NativeCore`:
   1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` (`AppUpdateService.cs`, `GpuDriverService.cs`, `CatalogService.cs`, `PerformanceProfilesService.cs`):** nahrazeny statické runtime regexy za compile-time generované regulární výrazy s explicitními timeouty a `RegexOptions.CultureInvariant` (včetně HTML parsování Exostenza v `GpuDriverService`).

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Management;
 using System.Net.NetworkInformation;
 using System.ServiceProcess;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -29,8 +30,16 @@ public sealed record RepairDiagnostic(string Area, string State, bool Healthy, s
     }
 }
 
-public static class SystemRepairDiagnosticsService
+public static partial class SystemRepairDiagnosticsService
 {
+    [GeneratedRegex(@"^\s*disabledynamictick\s+Yes\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex BcdDisableDynamicTickRegex();
+
+    [GeneratedRegex(@"^\s*useplatformclock\s+(?:Yes|True|No|False)\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex BcdUsePlatformClockRegex();
+
+    [GeneratedRegex(@"(?:teredo|isatap|6to4|privacy|temporary|randomize).*?(?:disabled|zakáz|vypnut)", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex Ipv6TransitionDisabledRegex();
     private static readonly object CacheLock = new();
     private static IReadOnlyList<RepairDiagnostic>? _scanCache;
     private static DateTime _scanCacheAt;
@@ -379,8 +388,8 @@ public static class SystemRepairDiagnosticsService
         string bcd = await bcdProbe.ConfigureAwait(false);
         bool timerOverride = RustNativeCore.TryReadBcdTimerOverride(bcd, out bool nativeOverride)
             ? nativeOverride
-            : System.Text.RegularExpressions.Regex.IsMatch(bcd, @"(?im)^\s*disabledynamictick\s+Yes\s*$") ||
-              System.Text.RegularExpressions.Regex.IsMatch(bcd, @"(?im)^\s*useplatformclock\s+(Yes|True|No|False)\s*$");
+            : BcdDisableDynamicTickRegex().IsMatch(bcd) ||
+              BcdUsePlatformClockRegex().IsMatch(bcd);
         if (timerOverride)
             issues.Add("BCD timer override (Dynamic Tick / HPET)");
 
@@ -487,8 +496,7 @@ public static class SystemRepairDiagnosticsService
                 unverifiable.Add("IPv6 transition/privacy");
             else if (RustNativeCore.TryReadIpv6TransitionDisabled(combined, out bool nativeDisabled)
                          ? nativeDisabled
-                         : System.Text.RegularExpressions.Regex.IsMatch(combined,
-                             @"(?im)(teredo|isatap|6to4|privacy|temporary|randomize).*?(disabled|zakáz|vypnut)"))
+                         : Ipv6TransitionDisabledRegex().IsMatch(combined))
                 issues.Add("IPv6 transition/privacy legacy disable");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

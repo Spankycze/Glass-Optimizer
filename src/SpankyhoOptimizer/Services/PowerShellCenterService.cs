@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,6 +34,32 @@ public sealed record PsReadLineProfileOptions(
 
 public static partial class PowerShellCenterService
 {
+    [GeneratedRegex("_x[0-9A-Fa-f]{4}_", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ClixmlHexEscapeRegex();
+
+    [GeneratedRegex("\u001B\\[[0-9;]*[A-Za-z]", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex AnsiEscapeRegex();
+
+    [GeneratedRegex(@"^\s*ModuleVersion\s*=\s*'(?<version>\d+(?:\.\d+){1,3})'", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ModuleVersionSingleQuoteRegex();
+
+    [GeneratedRegex(@"^\s*ModuleVersion\s*=\s*['""](?<version>\d+(?:\.\d+){1,3})['""]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ModuleVersionQuotedRegex();
+
+    [GeneratedRegex(@"@'\r?\n.*?^\s*'@", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex SingleQuotedHereStringRegex();
+
+    [GeneratedRegex(@"@""\r?\n.*?^\s*""@", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex DoubleQuotedHereStringRegex();
+
+    [GeneratedRegex(@"<#.*?#>", RegexOptions.Singleline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex BlockCommentRegex();
+
+    [GeneratedRegex(@"^\s*(?:CmdletsToExport|FunctionsToExport)\s*=\s*(?<value>@\([^)]*\)|'[^']*'|""[^""]*"")", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ModuleExportsFieldRegex();
+
+    [GeneratedRegex(@"(?:^|[\s,(])['""]\*['""](?:$|[\s,)])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex WildcardExportRegex();
     private static readonly SemaphoreSlim WinGetClientStatusGate = new(1, 1);
     private static readonly SemaphoreSlim StatusRefreshGate = new(1, 1);
     private static readonly object StatusCacheGate = new();
@@ -187,9 +214,9 @@ public static partial class PowerShellCenterService
             }
         }
 
-        value = System.Text.RegularExpressions.Regex.Replace(value, "_x[0-9A-Fa-f]{4}_", string.Empty);
+        value = ClixmlHexEscapeRegex().Replace(value, string.Empty);
         value = value.Replace("#< CLIXML", string.Empty, StringComparison.OrdinalIgnoreCase);
-        value = System.Text.RegularExpressions.Regex.Replace(value, "\u001B\\[[0-9;]*[A-Za-z]", string.Empty);
+        value = AnsiEscapeRegex().Replace(value, string.Empty);
         return value.Trim();
     }
 
@@ -305,8 +332,7 @@ public static partial class PowerShellCenterService
             if (File.Exists(manifest))
             {
                 string data = await File.ReadAllTextAsync(manifest, token).ConfigureAwait(false);
-                var match = System.Text.RegularExpressions.Regex.Match(data,
-                    @"(?im)^\s*ModuleVersion\s*=\s*'(?<version>\d+(?:\.\d+){1,3})'");
+                var match = ModuleVersionSingleQuoteRegex().Match(data);
                 if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var declaredVersion))
                     return (false, string.Empty);
                 if (best == null || declaredVersion > best) best = declaredVersion;
@@ -651,13 +677,13 @@ if(Get-Command Install-PSResource -ErrorAction SilentlyContinue){
         string manifestPath, string commandName, CancellationToken token)
     {
         string data = await File.ReadAllTextAsync(manifestPath, token).ConfigureAwait(false);
-        data = System.Text.RegularExpressions.Regex.Replace(data, @"(?ms)@'\r?\n.*?^\s*'@", string.Empty);
-        data = System.Text.RegularExpressions.Regex.Replace(data, @"(?ms)@""\r?\n.*?^\s*""@", string.Empty);
+        data = SingleQuotedHereStringRegex().Replace(data, string.Empty);
+        data = DoubleQuotedHereStringRegex().Replace(data, string.Empty);
         string previous;
         do
         {
             previous = data;
-            data = System.Text.RegularExpressions.Regex.Replace(data, @"(?s)<#.*?#>", string.Empty);
+            data = BlockCommentRegex().Replace(data, string.Empty);
         } while (!string.Equals(data, previous, StringComparison.Ordinal));
 
         if (data.Contains("<#", StringComparison.Ordinal) ||
@@ -665,16 +691,14 @@ if(Get-Command Install-PSResource -ErrorAction SilentlyContinue){
             data.Contains("@\"", StringComparison.Ordinal))
             return false;
 
-        var exports = System.Text.RegularExpressions.Regex.Matches(data,
-            @"(?ims)^\s*(?:CmdletsToExport|FunctionsToExport)\s*=\s*(?<value>@\([^)]*\)|'[^']*'|""[^""]*"")");
-        foreach (System.Text.RegularExpressions.Match export in exports)
+        var exports = ModuleExportsFieldRegex().Matches(data);
+        foreach (Match export in exports)
         {
             string value = export.Groups["value"].Value;
-            if (System.Text.RegularExpressions.Regex.IsMatch(value,
-                    @"(?i)(?:^|[\s,(])['""]" + System.Text.RegularExpressions.Regex.Escape(commandName) +
-                    @"['""](?:$|[\s,)])") ||
-                System.Text.RegularExpressions.Regex.IsMatch(value,
-                    @"(?i)(?:^|[\s,(])['""]\*['""](?:$|[\s,)])"))
+            if (Regex.IsMatch(value,
+                    @"(?i)(?:^|[\s,(])['""]" + Regex.Escape(commandName) +
+                    @"['""](?:$|[\s,)])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(500)) ||
+                WildcardExportRegex().IsMatch(value))
                 return true;
         }
         return false;

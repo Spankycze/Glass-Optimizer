@@ -343,7 +343,7 @@ public sealed partial class MainWindow
             ReferenceColor(222,74,219),latest,_overviewInlineSecondHistory,_overviewChangelogCaption);
         historyCard.Tag="OverviewInlineChangelog";
         var action=new Button{
-            Background=new SolidColorBrush(Windows.UI.Color.FromArgb(0,0,0,0)),
+            Background=ThemeColor(0,0,0,0),
             BorderThickness=new Thickness(0),Padding=new Thickness(0),
             Margin=new Thickness(0),MinHeight=ReferenceBaseInfoHeight,
             HorizontalAlignment=HorizontalAlignment.Stretch,
@@ -436,7 +436,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(yTicks,1); display.Children.Add(yTicks);
 
         _referenceCpuPlotHost=new Canvas{Height=ReferenceBasePlotHeight,MinWidth=150,
-            Background=new SolidColorBrush(Windows.UI.Color.FromArgb(42,3,17,38)),
+            Background=ThemeColor(42,3,17,38),
             IsHitTestVisible=false,
             Clip = new RectangleGeometry()
         };
@@ -472,7 +472,7 @@ public sealed partial class MainWindow
                 }
             });
         _referenceCpuGlow = new OverviewSegmentedChart(
-            new SolidColorBrush(Windows.UI.Color.FromArgb(74,0,170,255)));
+            ThemeColor(74,0,170,255));
         _referenceCpuGlow.Visual.StrokeThickness = 7;
         _referenceCpuPlot = new OverviewSegmentedChart(ReferenceColor(0,198,255));
         _referenceCpuPlot.Visual.StrokeThickness = 2.65;

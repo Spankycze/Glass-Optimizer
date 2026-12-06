@@ -166,14 +166,11 @@ public static partial class PerformanceProfilesService
         // Powercfg /list has a localized prefix containing GUID, one scheme
         // identifier, and a parenthesized display name; "*" marks the active
         // scheme. Reject extra GUIDs, partial names and unrelated log lines.
-        Match row = Regex.Match(line,
-            @"^\s*[^:\r\n]*\bGUID\b[^:\r\n]*:\s*(?<id>" + PowerPlanGuidPattern +
-            @")\s+\((?<name>[^\r\n]+)\)\s*\*?\s*$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        Match row = PowerSchemeInventoryRowRegex().Match(line);
         if (!row.Success ||
             !Guid.TryParseExact(row.Groups["id"].Value, "D", out scheme) ||
             scheme == Guid.Empty ||
-            Regex.IsMatch(row.Groups["name"].Value, PowerPlanGuidPattern))
+            PowerPlanGuidRegex().IsMatch(row.Groups["name"].Value))
             return false;
         label = row.Groups["name"].Value.Trim();
         return label.Length > 0;

@@ -16,8 +16,13 @@ public sealed record StorageOptimizationSnapshot(
     bool? ScheduledOptimizeEnabled,
     string WriteCacheText);
 
-public static class StorageOptimizationService
+public static partial class StorageOptimizationService
 {
+    [GeneratedRegex(@"\bNTFS\s+DisableDeleteNotify\s*=\s*(?<digit>[01])\b", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex NtfsTrimNotifyRegex();
+
+    [GeneratedRegex(@"Based on the above settings,\s*8dot3 name creation is\s+(?<state>ENABLED|DISABLED)", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex EightDotThreeVerdictRegex();
     private const string ScheduledDefrag = @"\Microsoft\Windows\Defrag\ScheduledDefrag";
     private static readonly object SnapshotLock = new();
     private static readonly SemaphoreSlim SnapshotLoadGate = new(1, 1);
@@ -499,10 +504,8 @@ public static class StorageOptimizationService
         // differently; a line it finds no capture on is no answer here either.
         if (RustNativeCore.TryReadTrimNotifyDigit(text, out string digit))
             return digit.Length == 0 ? null : digit == "0";
-        var match = Regex.Match(text,
-            @"\bNTFS\s+DisableDeleteNotify\s*=\s*([01])\b",
-            RegexOptions.IgnoreCase);
-        return match.Success ? match.Groups[1].Value == "0" : null;
+        var match = NtfsTrimNotifyRegex().Match(text);
+        return match.Success ? match.Groups["digit"].Value == "0" : null;
     }
 
     internal static string RunTrimParserSmoke()
@@ -583,9 +586,7 @@ public static class StorageOptimizationService
     // outcome.
     private static string? ParseEightDotThreeVerdict(string text)
     {
-        var match = Regex.Match(text,
-            @"Based on the above settings,\s*8dot3 name creation is\s+(?<state>ENABLED|DISABLED)",
-            RegexOptions.IgnoreCase);
+        var match = EightDotThreeVerdictRegex().Match(text);
         return match.Success ? match.Groups["state"].Value.ToUpperInvariant() : null;
     }
 
