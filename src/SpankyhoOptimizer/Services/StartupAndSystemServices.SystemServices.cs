@@ -89,11 +89,14 @@ public static partial class GhostUsbService
     // restricts the class, and the instance path needs an escaped backslash
     // before the character class: a single one escapes the bracket itself, so
     // the previous pattern silently matched nothing.
+    [GeneratedRegex(@"(?:USB|HID)\\[^\r\n]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex DisconnectedUsbInstanceRegex();
+
     private static async Task<IReadOnlyList<string>> ReadDisconnectedUsbFallbackAsync()
     {
         var result = await ProcessRunner.RunAsync("pnputil.exe", "/enum-devices /disconnected /class USB", TimeSpan.FromSeconds(30));
         if (!result.Success) return Array.Empty<string>();
-        return Regex.Matches(result.StdOut, "(?:USB|HID)\\\\[^\r\n]+", RegexOptions.IgnoreCase)
+        return DisconnectedUsbInstanceRegex().Matches(result.StdOut)
             .Select(x => x.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -130,6 +133,9 @@ public static partial class GhostUsbService
         LogService.Info($"GHOST_USB_CACHE_SMOKE_OK freshMs={freshSw.ElapsedMilliseconds} persistentMs={persistentSw.ElapsedMilliseconds} count={persisted.Count}");
     }
 
+    [GeneratedRegex(@"Instance ID:\s*(.+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex PnpUtilInstanceIdRegex();
+
     private static async Task<bool> IsCurrentlyDisconnectedAsync(string instanceId)
     {
         // The removal guard must not depend on pnputil text at all when the
@@ -139,7 +145,7 @@ public static partial class GhostUsbService
             return native.Any(id => string.Equals(id, instanceId, StringComparison.OrdinalIgnoreCase));
         var result = await ProcessRunner.RunAsync("pnputil.exe", "/enum-devices /disconnected", TimeSpan.FromSeconds(30));
         if (!result.Success) throw new InvalidOperationException("Fresh disconnected-device read-back selhal: " + (result.StdErr + result.StdOut).Trim());
-        return Regex.Matches(result.StdOut, "Instance ID:\\s*(.+)", RegexOptions.IgnoreCase)
+        return PnpUtilInstanceIdRegex().Matches(result.StdOut)
             .Select(m => m.Groups[1].Value.Trim())
             .Any(id => string.Equals(id, instanceId, StringComparison.OrdinalIgnoreCase));
     }

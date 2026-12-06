@@ -192,6 +192,9 @@ public static partial class PowerShellCenterService
     // A module manifest is tens of kilobytes with its version line near the top,
     // so any native rule that first proves the whole text readable costs more
     // than this compiled pattern, which stops at the line it matches.
+    [GeneratedRegex("<S S=\"(?:Error|Output)\">(.*?)</S>", RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ClixmlStreamNodeRegex();
+
     private static string CleanPowerShellMessage(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
@@ -203,10 +206,7 @@ public static partial class PowerShellCenterService
         if (value.Contains("#< CLIXML", StringComparison.OrdinalIgnoreCase) ||
             value.Contains("<Objs", StringComparison.OrdinalIgnoreCase))
         {
-            var matches = System.Text.RegularExpressions.Regex.Matches(
-                value,
-                "<S S=\"(?:Error|Output)\">(.*?)</S>",
-                System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var matches = ClixmlStreamNodeRegex().Matches(value);
             if (matches.Count > 0)
             {
                 value = string.Join(Environment.NewLine,

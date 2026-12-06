@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -12,8 +13,19 @@ namespace SpankyhoOptimizer.Services;
 
 internal sealed record DnsCatalogUpdateResult(int Count, int UdpTcp, int Doh, int Dot, int Doq, DateTime UpdatedAtUtc, string Source);
 
-internal static class DnsResolverCatalogService
+internal static partial class DnsResolverCatalogService
 {
+    [GeneratedRegex(@"CreateUdpTcp\(""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*(\d+))?\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CreateUdpTcpRegex();
+
+    [GeneratedRegex(@"CreateDoh\(""([^""]+)""\s*,\s*""([^""]+)""\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CreateDohRegex();
+
+    [GeneratedRegex(@"CreateDot\(""([^""]+)""\s*,\s*""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*(\d+))?\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CreateDotRegex();
+
+    [GeneratedRegex(@"CreateDoq\(""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*""([^""]*)"")?(?:\s*,\s*(\d+))?\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CreateDoqRegex();
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private const string UpstreamUrl = "https://raw.githubusercontent.com/center2055/DNS-Hop/main/src/DNSHop.App/Services/DnsServerListService.cs";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -108,28 +120,28 @@ internal static class DnsResolverCatalogService
 
         var list = new List<DnsResolverDefinition>();
 
-        foreach (Match m in Regex.Matches(source, @"CreateUdpTcp\(""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*(\d+))?\)"))
+        foreach (Match m in CreateUdpTcpRegex().Matches(source))
         {
-            int port = m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out int p) ? p : 53;
+            int port = m.Groups[3].Success && int.TryParse(m.Groups[3].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) ? p : 53;
             list.Add(new DnsResolverDefinition(m.Groups[2].Value, m.Groups[1].Value, DnsResolverProtocol.UdpTcp, port));
         }
 
-        foreach (Match m in Regex.Matches(source, @"CreateDoh\(""([^""]+)""\s*,\s*""([^""]+)""\)"))
+        foreach (Match m in CreateDohRegex().Matches(source))
         {
             string endpoint = m.Groups[1].Value;
             if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)) continue;
             list.Add(new DnsResolverDefinition(m.Groups[2].Value, endpoint, DnsResolverProtocol.Doh, uri.Port));
         }
 
-        foreach (Match m in Regex.Matches(source, @"CreateDot\(""([^""]+)""\s*,\s*""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*(\d+))?\)"))
+        foreach (Match m in CreateDotRegex().Matches(source))
         {
-            int port = m.Groups[4].Success && int.TryParse(m.Groups[4].Value, out int p) ? p : 853;
+            int port = m.Groups[4].Success && int.TryParse(m.Groups[4].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) ? p : 853;
             list.Add(new DnsResolverDefinition(m.Groups[3].Value, m.Groups[1].Value, DnsResolverProtocol.Dot, port, m.Groups[2].Value));
         }
 
-        foreach (Match m in Regex.Matches(source, @"CreateDoq\(""([^""]+)""\s*,\s*""([^""]+)""(?:\s*,\s*""([^""]*)"")?(?:\s*,\s*(\d+))?\)"))
+        foreach (Match m in CreateDoqRegex().Matches(source))
         {
-            int port = m.Groups[4].Success && int.TryParse(m.Groups[4].Value, out int p) ? p : 853;
+            int port = m.Groups[4].Success && int.TryParse(m.Groups[4].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) ? p : 853;
             string tls = m.Groups[3].Success && !string.IsNullOrWhiteSpace(m.Groups[3].Value) ? m.Groups[3].Value : m.Groups[1].Value;
             list.Add(new DnsResolverDefinition(m.Groups[2].Value, m.Groups[1].Value, DnsResolverProtocol.Doq, port, tls));
         }

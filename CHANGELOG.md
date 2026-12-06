@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.290.0
+- Dokončení 100 % statických `[GeneratedRegex]` v `Services` a vyčlenění `pdh_counters.rs` v `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` a `CultureInvariant` (`DnsResolverCatalogService`, `GpuDriverService.Part02`, `GTweakToolsetService`, `PerformanceProfilesService.Part02`, `PowerShellCenterService`, `StartupAndSystemServices.SystemServices`, `SystemRepairDiagnosticsService`):** převedeno posledních 10 statických `Regex.Matches` na compile-time generované regulární výrazy (včetně `CultureInfo.InvariantCulture` u parsování portů v `DnsResolverCatalogService`) a doplněn `500 ms` timeout k dynamickému BCD regexu.
+  2. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/pdh_counters.rs`, `lib.rs`):** vyčleněna celá vrstva perzistentních PDH čítačů pro Disk, GPU a logická CPU jádra (`spanky_try_read_disk_pdh`, `spanky_try_read_gpu_pdh`, `spanky_try_read_logical_cpu_peak` + jejich `dispose` FFI exporty, `-504` řádků z `lib.rs`) se 2 novými unit testy (`191/191` testů v `Spanky.NativeCore`).
+
 ## 17.289.0
 - Dokončení sdílené cache `SolidColorBrush` a `[GeneratedRegex]` v `MainWindow` + další modularizace `Spanky.NativeCore`:
   1. **Sdílená cache `ThemeColor(...)` (`MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`):** nahrazeny poslední zbytečné alokace `new SolidColorBrush(...)` za sdílenou cache bez jakékoli změny vzhledu.

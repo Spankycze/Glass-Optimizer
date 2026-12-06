@@ -4,8 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 12:23:** Vydána a nainstalována verze **`17.289.0`** (zdroj **`17.290.0`**). Dokončení sdílené cache `ThemeColor(...)` (`MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`) a posledních 2 `[GeneratedRegex]` v `MainWindow` (`MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`), plus vyčlenění `hid_probe.rs` a `smbios_memory.rs` v `Spanky.NativeCore` (`-342` řádků z `lib.rs`, bezalokační `writeln!`, `189/189` testů).
-  - **Brána a instalace:** `RELEASE_OK total=121,00s`, `RELEASE_END_TO_END=181,09s`, instalátor `E1E106592E143B1D95AEDB13A13BBE399DD17476F026E16020B94E370D224610` (`44,64 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.289.0.0`, HKLM `17.289.0`.
+- **Live 6. 12. 2026 12:39:** Vydána a nainstalována verze **`17.290.0`** (zdroj **`17.291.0`**). Dokončení 100 % statických `[GeneratedRegex]` v `Services` (posledních 10 `Regex.Matches` s `CultureInvariant` + `500 ms` timeoutem, `InvariantCulture` porty v `DnsResolverCatalogService`, `500 ms` timeout pro dynamický BCD regex) a vyčlenění `native/Spanky.NativeCore/src/pdh_counters.rs` (`-504` řádků z `lib.rs`, `191/191` testů).
+  - **Brána a instalace:** `RELEASE_OK total=109,92s`, `RELEASE_END_TO_END=164,10s`, instalátor `712AFB828C7913E92866772E3DF1D4A46D78ACB3A7924F6B6668AA8E7BEBE5E6` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.290.0.0`, HKLM `17.290.0`.
+
+- **Live 6. 12. 2026 12:23:** Vydána a nainstalována verze **`17.289.0`** — dokončena `ThemeColor(...)` cache a poslední 2 `[GeneratedRegex]` v `MainWindow`, vyčleněny `hid_probe.rs` + `smbios_memory.rs` (`-342` řádků), commit `dc4d0a1`, GitHub `v17.289.0`.
 
 - **Live 6. 12. 2026 12:12:** Vydána a nainstalována verze **`17.288.0`** — posledních 8 statických regexů v `Services` převedeno na `[GeneratedRegex]`, vyčleněn `scm_status.rs` (`-201` řádků z `lib.rs`), commit `a4e7094`, GitHub `v17.288.0`.
 
@@ -35,14 +37,13 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.289.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `E1E10659…0D224610`, `44,64 MB`) a připraveno k publikaci na GitHub jako `v17.289.0`.
+- Vydání `17.290.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `712AFB82…7BEBE5E6`, `44,65 MB`) a publikováno na GitHub jako `v17.290.0`.
 
 ## WORK_PROGRESS
 
-### 17.290.0 — po vydání, instalaci a publikaci 17.289.0
-- **Aktuální stav:** Zdroj na `17.290.0`, nainstalováno a ověřeno `17.289.0.0` (`INSTALL_EXIT=0`, SHA-256 `E1E10659…0D224610`).
-- **Provedeno v `17.289.0`:**
-  - `MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`: zbývající statické `new SolidColorBrush(...)` nahrazeny za sdílenou cache `ThemeColor(...)`.
-  - `MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`: poslední 2 statické regexy převedeny na `[GeneratedRegex]` s `CultureInvariant` a timeoutem.
-  - `native/Spanky.NativeCore/src/hid_probe.rs`, `smbios_memory.rs`: vyčleněny HID discovery a SMBIOS memory inventář z `lib.rs` (`-342` řádků), bezalokační `writeln!` a nový unit test `smbios_memory_inventory_parses_board_and_dimms` (`189/189` testů).
+### 17.291.0 — po vydání, instalaci a publikaci 17.290.0
+- **Aktuální stav:** Zdroj na `17.291.0`, nainstalováno a ověřeno `17.290.0.0` (`INSTALL_EXIT=0`, SHA-256 `712AFB82…7BEBE5E6`).
+- **Provedeno v `17.290.0`:**
+  - `DnsResolverCatalogService`, `GpuDriverService.Part02`, `GTweakToolsetService`, `PerformanceProfilesService.Part02`, `PowerShellCenterService`, `StartupAndSystemServices.SystemServices`, `SystemRepairDiagnosticsService`: 100 % statických regexů v `Services` převedeno na `[GeneratedRegex]` (`500 ms`, `CultureInvariant`) + `InvariantCulture` porty + `500 ms` timeout pro dynamický BCD regex.
+  - `native/Spanky.NativeCore/src/pdh_counters.rs`: vyčleněny Disk/GPU/Logical-CPU PDH čítače z `lib.rs` (`-504` řádků) + 2 nové unit testy (`191/191`).
 - **Otevřeno:** připraveno na další úkoly.

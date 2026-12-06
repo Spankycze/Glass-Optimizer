@@ -183,7 +183,7 @@ public static partial class PerformanceProfilesService
                 "Nelze ověřit aktivní napájecí plán; čištění duplicit bylo zablokováno.");
         // Fail closed when stdout/stderr contains contradictory GUIDs. A first-match
         // parser could otherwise treat an unrelated diagnostic as the active plan.
-        Guid[] parsed = Regex.Matches(output ?? "", PowerPlanGuidPattern)
+        Guid[] parsed = PowerPlanGuidRegex().Matches(output ?? "")
             .Select(match => Guid.TryParseExact(match.Value, "D", out Guid value)
                 ? value : Guid.Empty)
             .Distinct().ToArray();

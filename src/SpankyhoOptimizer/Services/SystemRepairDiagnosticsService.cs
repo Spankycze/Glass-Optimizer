@@ -722,7 +722,9 @@ public static partial class SystemRepairDiagnosticsService
                 current, name, out bool nativePresent)
                     ? nativePresent
                     : System.Text.RegularExpressions.Regex.IsMatch(current,
-                        @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+");
+                        @"(?im)^\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+",
+                        System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                        TimeSpan.FromMilliseconds(500));
             // The delete before this verdict is already committed to the BCD
             // store, so the state cache must not keep vouching for the old one
             // even when this or the next iteration aborts.

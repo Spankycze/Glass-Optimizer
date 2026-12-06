@@ -13,8 +13,10 @@ namespace SpankyhoOptimizer.Services;
 public sealed record GTweakToolsetItem(string Name, string Author, string Group, string[] Tags,
     string Source, string DownloadPath, string? FilePattern, string? UrlPattern, string? FileName);
 
-public static class GTweakToolsetService
+public static partial class GTweakToolsetService
 {
+    [GeneratedRegex(@"https?://[^""'<>\s]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex HttpUrlCandidateRegex();
     private static readonly HttpClient Http = CreateClient();
     public static string DownloadRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Spankyho Toolset");
 
@@ -98,7 +100,7 @@ public static class GTweakToolsetService
             Uri.TryCreate(System.Net.WebUtility.HtmlDecode(m.Value), UriKind.Absolute, out var matched)) return matched;
         if (CompileCatalogPattern(item.FilePattern, item.Name) is { } fileRegex)
         {
-            foreach (Match cm in Regex.Matches(html, @"https?://[^""'<>\s]+", RegexOptions.IgnoreCase))
+            foreach (Match cm in HttpUrlCandidateRegex().Matches(html))
             {
                 string candidate = System.Net.WebUtility.HtmlDecode(cm.Value.Replace("\\/", "/"));
                 if (CatalogIsMatch(fileRegex, candidate) && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)) return uri;
