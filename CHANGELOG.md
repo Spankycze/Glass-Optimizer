@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.288.0
+- Dotažení `[GeneratedRegex]` pro zbývající statické vzory v `Services` a vyčlenění `scm_status.rs` v `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s explicitními timeouty (`PrivilegedProcessRunner.cs`, `WindowsActions.Part02.cs`, `PerformanceProfilesService.cs`):** převedeno posledních 8 pevných regexů v `Services` na compile-time generované regulární výrazy (včetně bezpečnostních allowlistů `netsh`, `powercfg`, `pnputil`).
+  2. **Modularizace a zarovnané buffery (`native/Spanky.NativeCore/src/scm_status.rs`, `lib.rs`):** vyčleněny `read_scm_status_counts` a `read_scm_status_snapshot_utf8` (`-201` řádků z `lib.rs`), přechod na 8-bajtově zarovnaný `Vec<u64>` buffer pro `EnumServicesStatusExW` a bezalokační `writeln!` místo per-service `.to_string()`.
+
 ## 17.287.0
 - Dokončení vlny `[GeneratedRegex]` v `Services`, sdílené cachování `SolidColorBrush` na horkých cestách Overview/TopUpdaterBar a další modularizace `Spanky.NativeCore`:
   1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` (`PowerShellCenterService`, `SystemRepairDiagnosticsService`, `GhostUsbService`, `StorageOptimizationService`, `PerformanceProfilesService` + `Part02`):** převedeno 22 zbývajících statických runtime regexů na compile-time generované regulární výrazy s explicitními timeouty a `RegexOptions.CultureInvariant`.

@@ -387,13 +387,10 @@ public static partial class WindowsActions
             token).ConfigureAwait(false);
         if (!query.Success) return null;
 
-        Match ac = Regex.Match(
-            query.StdOut ?? string.Empty,
-            @"Current AC Power Setting Index:\s*(0x[0-9a-fA-F]+)",
-            RegexOptions.IgnoreCase);
+        Match ac = CurrentAcPowerSettingIndexRegex().Match(query.StdOut ?? string.Empty);
         if (!ac.Success) return null;
 
-        uint actual = Convert.ToUInt32(ac.Groups[1].Value[2..], 16);
+        uint actual = Convert.ToUInt32(ac.Groups["hex"].Value[2..], 16);
         return actual == 0;
     }
 
@@ -478,17 +475,17 @@ public static partial class WindowsActions
 
         var query = await ProcessRunner.RunAsync("powercfg.exe", $"/query SCHEME_CURRENT {subgroup} {setting}", TimeSpan.FromSeconds(15), token);
         if (!query.Success) throw new InvalidOperationException("Nelze ověřit power setting: " + query.StdErr + query.StdOut);
-        Match ac = Regex.Match(
-            query.StdOut ?? string.Empty,
-            @"Current AC Power Setting Index:\s*(0x[0-9a-fA-F]+)",
-            RegexOptions.IgnoreCase);
+        Match ac = CurrentAcPowerSettingIndexRegex().Match(query.StdOut ?? string.Empty);
         if (!ac.Success)
             throw new InvalidOperationException($"Read-back {setting} nevrátil AC index.");
 
-        uint actual = Convert.ToUInt32(ac.Groups[1].Value[2..], 16);
+        uint actual = Convert.ToUInt32(ac.Groups["hex"].Value[2..], 16);
         if (actual != (uint)expectedValue)
             throw new InvalidOperationException($"Read-back {setting} nepotvrdil AC hodnotu {expectedValue}; aktuálně {actual}.");
     }
+
+    [GeneratedRegex(@"Current AC Power Setting Index:\s*(?<hex>0x[0-9a-fA-F]+)", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CurrentAcPowerSettingIndexRegex();
 
     public static async Task FlushDnsAsync(CancellationToken token = default)
     {

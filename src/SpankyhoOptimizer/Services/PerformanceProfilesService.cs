@@ -32,6 +32,9 @@ public static partial class PerformanceProfilesService
 
     [GeneratedRegex(@"^\s*[^:\r\n]*\bGUID\b[^:\r\n]*:\s*(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\((?<name>[^\r\n]+)\)\s*\*?\s*$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
     private static partial Regex PowerSchemeInventoryRowRegex();
+
+    [GeneratedRegex(@"^/setacvalueindex\s+\S+\s+(?<group>\S+)\s+(?<setting>\S+)\s+(?<val>-?\d+)\s*$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex SetAcValueIndexArgsRegex();
     private static readonly char[] LineSeparators = { '\r', '\n' };
     private static readonly object NicCacheLock = new();
     private static string? _nicSummaryCache;
@@ -568,12 +571,10 @@ public static partial class PerformanceProfilesService
             setting = nativeSetting;
             return true;
         }
-        var match = Regex.Match(args ?? string.Empty,
-            @"^/setacvalueindex\s+\S+\s+(\S+)\s+(\S+)\s+(-?\d+)\s*$",
-            RegexOptions.IgnoreCase);
-        if (!match.Success || !int.TryParse(match.Groups[3].Value, out value)) return false;
-        subgroup = match.Groups[1].Value;
-        setting = match.Groups[2].Value;
+        var match = SetAcValueIndexArgsRegex().Match(args ?? string.Empty);
+        if (!match.Success || !int.TryParse(match.Groups["val"].Value, out value)) return false;
+        subgroup = match.Groups["group"].Value;
+        setting = match.Groups["setting"].Value;
         return true;
     }
 

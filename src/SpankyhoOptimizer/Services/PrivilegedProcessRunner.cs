@@ -6,11 +6,22 @@ using System.Threading.Tasks;
 
 namespace SpankyhoOptimizer.Services;
 
-internal static class PrivilegedProcessRunner
+internal static partial class PrivilegedProcessRunner
 {
-    private static readonly Regex GuidRegex = new(
-        @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex GuidRegex();
+
+    [GeneratedRegex("^interface ipv[46] set subinterface \\\"[^\\\"\\r\\n]+\\\" mtu=[0-9]{3,4} store=persistent$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex NetshMtuRegex();
+
+    [GeneratedRegex("^[A-Za-z0-9_\\-]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex PowerSettingAliasRegex();
+
+    [GeneratedRegex("^/export-driver \\\"oem[0-9]+\\.inf\\\" \\\"[^\\\"\\r\\n]+\\\"$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex PnpExportDriverRegex();
+
+    [GeneratedRegex("^/remove-device \\\"(?:USB|HID)\\\\\\\\[^\\\"\\r\\n]+\\\"$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex PnpRemoveDeviceRegex();
 
     public static Task<ProcessResult> RunAsync(
         string file,
@@ -88,11 +99,7 @@ internal static class PrivilegedProcessRunner
             return args.Contains(" name=\"", StringComparison.OrdinalIgnoreCase) &&
                    args.Contains(" address=", StringComparison.OrdinalIgnoreCase);
 
-        return Regex.IsMatch(
-            args,
-            "^interface ipv[46] set subinterface \\\"[^\\\"\\r\\n]+\\\" mtu=[0-9]{3,4} store=persistent$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(100));
+        return NetshMtuRegex().IsMatch(args);
     }
 
     private static bool IsAllowedPowerCfg(string args)
@@ -102,7 +109,7 @@ internal static class PrivilegedProcessRunner
             return IsPowerSchemeToken(parts[1]);
 
         if (parts.Length == 2 && parts[0].Equals("/delete", StringComparison.OrdinalIgnoreCase))
-            return GuidRegex.IsMatch(parts[1]);
+            return GuidRegex().IsMatch(parts[1]);
 
         if (parts.Length == 2 && parts[0].Equals("/duplicatescheme", StringComparison.OrdinalIgnoreCase))
             return parts[1].Equals("SCHEME_BALANCED", StringComparison.OrdinalIgnoreCase);
@@ -120,7 +127,7 @@ internal static class PrivilegedProcessRunner
             if (secondSpace <= firstSpace) return false;
             string guid = args[(firstSpace + 1)..secondSpace];
             string planName = args[(secondSpace + 1)..].Trim();
-            return GuidRegex.IsMatch(guid) &&
+            return GuidRegex().IsMatch(guid) &&
                    planName.Equals("\"Spankyho Performance\"", StringComparison.Ordinal);
         }
 
@@ -128,27 +135,19 @@ internal static class PrivilegedProcessRunner
     }
 
     private static bool IsPowerSchemeToken(string token) =>
-        GuidRegex.IsMatch(token) ||
+        GuidRegex().IsMatch(token) ||
         token.Equals("SCHEME_CURRENT", StringComparison.OrdinalIgnoreCase) ||
         token.Equals("SCHEME_BALANCED", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPowerSettingToken(string token) =>
-        GuidRegex.IsMatch(token) ||
-        Regex.IsMatch(token, "^[A-Za-z0-9_\\-]+$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        GuidRegex().IsMatch(token) ||
+        PowerSettingAliasRegex().IsMatch(token);
 
     private static bool IsAllowedPnpUtil(string args)
     {
-        if (Regex.IsMatch(
-                args,
-                "^/export-driver \\\"oem[0-9]+\\.inf\\\" \\\"[^\\\"\\r\\n]+\\\"$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(100)))
+        if (PnpExportDriverRegex().IsMatch(args))
             return true;
 
-        return Regex.IsMatch(
-            args,
-            "^/remove-device \\\"(?:USB|HID)\\\\\\\\[^\\\"\\r\\n]+\\\"$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(100));
+        return PnpRemoveDeviceRegex().IsMatch(args);
     }
 }
