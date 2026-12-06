@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.293.0
+- Dokončení 100 % deterministického `CultureInfo.InvariantCulture` parsování čísel v `Services`:
+  - **`RustNativeCore.Probes.cs`, `RustNativeCore.Signing.cs`, `ShellHealthService.cs`, `StorageOptimizationService.cs`, `SystemInfoService.cs`, `SystemRepairDiagnosticsService.cs`, `WindowsModernizerService.Part03.cs`:** sjednoceno zbývajících 43 číselných `TryParse` nad nativními FFI, SMBIOS, registrem a CLI výstupy na `NumberStyles.Integer` + `CultureInfo.InvariantCulture` a doplněn `CultureInvariant` + `500 ms` timeout k dynamickému `Regex.Match` v `StorageOptimizationService.ParseFirstInt`.
+  - Ověřen nulový počet varování a `push_str(&format!(` alokací napříč oběma Rust craty (`Spanky.NativeCore` `192/192`, `Spanky.RuntimeHost` `41/41`, `clippy --all-targets -- -D warnings` 0).
+
 ## 17.292.0
 - Kompletní dokončení modularizace `native/Spanky.NativeCore/src/lib.rs` (`7 837 → 278` řádků, celkem `-97,2 %` oproti původnímu monolitu; beze změny FFI ABI):
   - Vyčleněno zbývajících 8 ucelených doménových modulů:
