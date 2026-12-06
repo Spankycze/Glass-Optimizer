@@ -4,8 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 18:11:** Vydána a nainstalována verze **`17.291.0`** (zdroj **`17.292.0`**). Sjednoceno 35 číselných `TryParse` nad nativními/CLI výstupy na `CultureInfo.InvariantCulture` (8 služeb) a vyčleněn `native/Spanky.NativeCore/src/power_scheme.rs` (`-372` řádků z `lib.rs`, sjednocené čtení `PowerReadFriendlyName`, `192/192` testů).
-  - **Brána a instalace:** `RELEASE_OK total=116,06s`, `RELEASE_END_TO_END=172,96s`, instalátor `5C70CDFCBB55073603CB617727F05935CADD16B5F207E1A8287E05D30B65FDF6` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.291.0.0`, HKLM `17.291.0`.
+- **Live 6. 12. 2026 19:36:** Vydána a nainstalována verze **`17.292.0`** (zdroj **`17.293.0`**). **Kompletní dokončení modularizace `native/Spanky.NativeCore/src/lib.rs`** (`7 837 → 278` řádků, `-97,2 %` oproti původnímu monolitu; beze změny FFI ABI) vyčleněním zbývajících 8 modulů (`pnp_devices.rs`, `process_snapshot.rs`, `net_adapters.rs`, `scm_query.rs`, `system_probes.rs`, `storage_volumes.rs`, `ffi_windows_bridges.rs`, `ffi_rules.rs`). `cargo clippy --all-targets -- -D warnings` 0 varování, `192/192` testů.
+  - **Brána a instalace:** `RELEASE_OK total=115,49s`, `RELEASE_END_TO_END=172,70s`, instalátor `293303E2879689E961C341B7F8AFDDAE37D1CE92DDA128CDF17ED6A16B0CB027` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.292.0.0`, HKLM `17.292.0`.
+
+- **Live 6. 12. 2026 18:11:** Vydána a nainstalována verze **`17.291.0`** — 35 číselných `TryParse` na `CultureInfo.InvariantCulture` (8 služeb), vyčleněn `power_scheme.rs` (`-372` řádků z `lib.rs`), commit `6f086f5`, GitHub `v17.291.0`, `origin/main` `8e849d4`.
 
 - **Live 6. 12. 2026 12:39:** Vydána a nainstalována verze **`17.290.0`** — 100 % statických `[GeneratedRegex]` v `Services`, vyčleněn `pdh_counters.rs` (`-504` řádků z `lib.rs`), commit `1fada12`, GitHub `v17.290.0`, synchronizován `origin/main` (`24ac8eb`).
 
@@ -39,13 +41,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.291.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `5C70CDFC…0B65FDF6`, `44,65 MB`) a publikováno na GitHub jako `v17.291.0` (včetně synchronizace veřejného `origin/main`).
+- Vydání `17.292.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `293303E2…6B0CB027`, `44,65 MB`) a publikováno na GitHub jako `v17.292.0` (včetně synchronizace `origin/main`).
 
 ## WORK_PROGRESS
 
-### 17.292.0 — po vydání, instalaci a publikaci 17.291.0
-- **Aktuální stav:** Zdroj na `17.292.0`, nainstalováno a ověřeno `17.291.0.0` (`INSTALL_EXIT=0`, SHA-256 `5C70CDFC…0B65FDF6`).
-- **Provedeno v `17.291.0`:**
-  - `AtomicFileService`, `GameReadyCompatibilityService`, `GTweakPortCatalog.ServiceStartTransaction`, `PerformanceProfilesService`, `PrivilegedProcessRunner`, `RustNativeCore.{Probes,Registry,Signing}`: 35 číselných `TryParse` nad nativními/CLI výstupy sjednoceno na `NumberStyles.Integer, CultureInfo.InvariantCulture`.
-  - `native/Spanky.NativeCore/src/power_scheme.rs`: vyčleněno všech 9 Power Scheme FFI exportů z `lib.rs` (`-372` řádků), sjednocen helper `read_power_friendly_name` a přidán unit test (`192/192` testů).
+### 17.293.0 — po dokončení modularizace NativeCore a vydání 17.292.0
+- **Aktuální stav:** Zdroj na `17.293.0`, nainstalováno a ověřeno `17.292.0.0` (`INSTALL_EXIT=0`, SHA-256 `293303E2…6B0CB027`).
+- **Provedeno v `17.292.0`:**
+  - Kompletně dokončena modularizace `native/Spanky.NativeCore/src/lib.rs` (`7 837 → 278` řádků) vyčleněním zbývajících 8 doménových modulů (`pnp_devices.rs`, `process_snapshot.rs`, `net_adapters.rs`, `scm_query.rs`, `system_probes.rs`, `storage_volumes.rs`, `ffi_windows_bridges.rs`, `ffi_rules.rs`).
 - **Otevřeno:** připraveno na další úkoly.
