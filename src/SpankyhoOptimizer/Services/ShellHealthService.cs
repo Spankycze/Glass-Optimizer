@@ -148,7 +148,7 @@ for($i=0;$i -lt $probes.Count;$i++){
             {
                 string[] fields = line.Trim().Split('|');
                 if (fields.Length != 3 || fields[0] != "SPANKY_PROFILE_PROBE" ||
-                    !int.TryParse(fields[1], out int i) || i < 0 || i >= readings.Length) continue;
+                    !int.TryParse(fields[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int i) || i < 0 || i >= readings.Length) continue;
                 if (double.TryParse(fields[2], System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out double ms) &&
                     double.IsFinite(ms) && ms >= 0)

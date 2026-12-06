@@ -177,7 +177,7 @@ public static class SystemInfoService
             if (identity is null) return "Windows neuvedeno";
             string product = identity.Value.Product;
             string buildText = identity.Value.Build;
-            if (!int.TryParse(buildText, out int build) || build <= 0) return "Windows neuvedeno";
+            if (!int.TryParse(buildText, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int build) || build <= 0) return "Windows neuvedeno";
             if (build >= 22000 && product.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
                 product = product.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
             else if (build >= 22000 && !product.Contains("Windows 11", StringComparison.OrdinalIgnoreCase))
@@ -236,17 +236,17 @@ public static class SystemInfoService
                 {
                     // Fallback row from GetPhysicallyInstalledSystemMemory: total only,
                     // because this device exposes no SMBIOS type-17 records.
-                    _ = ulong.TryParse(fields[0], out installedTotalBytes);
+                    _ = ulong.TryParse(fields[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out installedTotalBytes);
                 }
                 else if (kind == "B")
                 {
                     string candidate = FormatMotherboard(fields[0], fields[1]);
                     if (!candidate.Equals("Základní deska neuvedena", StringComparison.Ordinal)) motherboard = candidate;
                 }
-                else if (ulong.TryParse(fields[0], out ulong capacity) &&
-                         uint.TryParse(fields[1], out uint speed) &&
-                         uint.TryParse(fields[2], out uint configured) &&
-                         ushort.TryParse(fields[3], out ushort memoryType))
+                else if (ulong.TryParse(fields[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ulong capacity) &&
+                         uint.TryParse(fields[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint speed) &&
+                         uint.TryParse(fields[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint configured) &&
+                         ushort.TryParse(fields[3], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ushort memoryType))
                 {
                     modules.Add(new RamModuleInfo(capacity, speed, configured, memoryType,
                         CleanText(fields[4]), CleanText(fields[5])));

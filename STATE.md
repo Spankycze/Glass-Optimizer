@@ -4,8 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 19:36:** Vydána a nainstalována verze **`17.292.0`** (zdroj **`17.293.0`**). **Kompletní dokončení modularizace `native/Spanky.NativeCore/src/lib.rs`** (`7 837 → 278` řádků, `-97,2 %` oproti původnímu monolitu; beze změny FFI ABI) vyčleněním zbývajících 8 modulů (`pnp_devices.rs`, `process_snapshot.rs`, `net_adapters.rs`, `scm_query.rs`, `system_probes.rs`, `storage_volumes.rs`, `ffi_windows_bridges.rs`, `ffi_rules.rs`). `cargo clippy --all-targets -- -D warnings` 0 varování, `192/192` testů.
-  - **Brána a instalace:** `RELEASE_OK total=115,49s`, `RELEASE_END_TO_END=172,70s`, instalátor `293303E2879689E961C341B7F8AFDDAE37D1CE92DDA128CDF17ED6A16B0CB027` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.292.0.0`, HKLM `17.292.0`.
+- **Live 6. 12. 2026 19:43:** Vydána a nainstalována finální verze **`17.293.0`** (zdroj **`17.294.0`**). Dokončení 100 % deterministického `CultureInfo.InvariantCulture` parsování čísel v `Services/` (zbývajících 43 `TryParse` napříč 7 službami + `500 ms` timeout u `StorageOptimizationService.ParseFirstInt`), ověřeno 0 varování a 0 `push_str(&format!(` alokací napříč oběma Rust craty (`Spanky.NativeCore` `192/192`, `Spanky.RuntimeHost` `41/41`).
+  - **Brána a instalace:** `RELEASE_OK total=108,80s`, `RELEASE_END_TO_END=145,09s`, instalátor `D7DDDF27F5A24D6DD9B91A7BA5924550FF9091249216F4DBD4AFEDBD0526AFA3` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.293.0.0`, HKLM `17.293.0`.
+
+- **Live 6. 12. 2026 19:36:** Vydána a nainstalována verze **`17.292.0`** — kompletní dokončení modularizace `native/Spanky.NativeCore/src/lib.rs` (`7 837 → 278` řádků, `-97,2 %`, 8 nových modulů), commit `efecbe8`, GitHub `v17.292.0`, `origin/main` `d702654`.
 
 - **Live 6. 12. 2026 18:11:** Vydána a nainstalována verze **`17.291.0`** — 35 číselných `TryParse` na `CultureInfo.InvariantCulture` (8 služeb), vyčleněn `power_scheme.rs` (`-372` řádků z `lib.rs`), commit `6f086f5`, GitHub `v17.291.0`, `origin/main` `8e849d4`.
 
@@ -41,12 +43,13 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.292.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `293303E2…6B0CB027`, `44,65 MB`) a publikováno na GitHub jako `v17.292.0` (včetně synchronizace `origin/main`).
+- Finální vydání `17.293.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `D7DDDF27…0526AFA3`, `44,65 MB`) a publikováno na GitHub jako `v17.293.0` (včetně synchronizace `origin/main`).
 
 ## WORK_PROGRESS
 
-### 17.293.0 — po dokončení modularizace NativeCore a vydání 17.292.0
-- **Aktuální stav:** Zdroj na `17.293.0`, nainstalováno a ověřeno `17.292.0.0` (`INSTALL_EXIT=0`, SHA-256 `293303E2…6B0CB027`).
-- **Provedeno v `17.292.0`:**
-  - Kompletně dokončena modularizace `native/Spanky.NativeCore/src/lib.rs` (`7 837 → 278` řádků) vyčleněním zbývajících 8 doménových modulů (`pnp_devices.rs`, `process_snapshot.rs`, `net_adapters.rs`, `scm_query.rs`, `system_probes.rs`, `storage_volumes.rs`, `ffi_windows_bridges.rs`, `ffi_rules.rs`).
+### 17.294.0 — po dokončení celé polish/modularizační vlny a vydání 17.293.0
+- **Aktuální stav:** Zdroj na `17.294.0`, nainstalováno a ověřeno `17.293.0.0` (`INSTALL_EXIT=0`, SHA-256 `D7DDDF27…0526AFA3`).
+- **Provedeno v `17.293.0`:**
+  - Dokončeno 100 % `CultureInfo.InvariantCulture` číselných `TryParse` v `Services/` (zbývajících 43 volání v 7 službách) + `500 ms` timeout v `StorageOptimizationService.ParseFirstInt`.
+  - Ověřena čistota obou Rust cratů (`Spanky.NativeCore` `192/192`, `Spanky.RuntimeHost` `41/41`, `clippy --all-targets -- -D warnings` 0 varování, 0 `push_str(&format!(`).
 - **Otevřeno:** připraveno na další úkoly.

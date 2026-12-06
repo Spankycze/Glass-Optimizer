@@ -1770,7 +1770,7 @@ public static partial class RustNativeCore
                     continue;
                 }
                 int separator = line.LastIndexOf('\t');
-                if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) ||
+                if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint state) ||
                     state > 7 || line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0)
                     return null;
                 string name = line[..separator];
@@ -1979,7 +1979,7 @@ public static partial class RustNativeCore
                 foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     int separator = line.LastIndexOf('	');
-                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7 || line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0)
+                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint state) || state is < 1 or > 7 || line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0)
                         return null;
                     if (!result.TryAdd(line[..separator], (ServiceControllerStatus)state)) return null;
                 }
@@ -2021,7 +2021,7 @@ public static partial class RustNativeCore
                         string.IsNullOrWhiteSpace(line[..separator]) ||
                         line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0 ||
                         !seen.Add(line[..separator]) ||
-                        !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7)
+                        !uint.TryParse(line.AsSpan(separator + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint state) || state is < 1 or > 7)
                         return null;
                     result.Add((ServiceControllerStatus)state);
                 }
@@ -2048,7 +2048,7 @@ public static partial class RustNativeCore
                 foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     int separator = line.LastIndexOf('\t');
-                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), out uint state) || state is < 1 or > 7 ||
+                    if (separator <= 0 || !uint.TryParse(line.AsSpan(separator + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint state) || state is < 1 or > 7 ||
                         line.AsSpan(0, separator).IndexOfAny('\r', '\n', '\t') >= 0 || !result.TryAdd(line[..separator], (ServiceControllerStatus)state))
                         return null;
                 }
@@ -2125,7 +2125,7 @@ public static partial class RustNativeCore
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 3 || fields[0].Length != 3 || fields[0][0] is < 'A' or > 'Z' || fields[0][1] != ':' || fields[0][2] != '\\' ||
-                        !ulong.TryParse(fields[1], out ulong available) || !ulong.TryParse(fields[2], out ulong total) ||
+                        !ulong.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong available) || !ulong.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong total) ||
                         total == 0 || available > total)
                         continue;
                     result.Add((fields[0], available, total));
@@ -2159,8 +2159,8 @@ public static partial class RustNativeCore
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 5 || fields[0].Length != 3 || fields[0][1] != ':' || fields[0][2] != '\\' ||
-                        string.IsNullOrWhiteSpace(fields[1]) || !ulong.TryParse(fields[3], out ulong available) ||
-                        !ulong.TryParse(fields[4], out ulong total) || total == 0 || available > total)
+                        string.IsNullOrWhiteSpace(fields[1]) || !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong available) ||
+                        !ulong.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong total) || total == 0 || available > total)
                         continue;
                     result.Add((fields[0], fields[1], fields[2], available, total));
                 }
@@ -2188,9 +2188,9 @@ public static partial class RustNativeCore
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 9 ||
-                        !uint.TryParse(fields[0], out uint index) ||
-                        !ulong.TryParse(fields[4], out ulong sizeBytes) || sizeBytes == 0 ||
-                        !uint.TryParse(fields[7], out uint partition) ||
+                        !uint.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint index) ||
+                        !ulong.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong sizeBytes) || sizeBytes == 0 ||
+                        !uint.TryParse(fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint partition) ||
                         string.IsNullOrWhiteSpace(fields[1]) || string.IsNullOrWhiteSpace(fields[2]) ||
                         string.IsNullOrWhiteSpace(fields[3]) || string.IsNullOrWhiteSpace(fields[6]) ||
                         fields.Any(static field => field.Contains('\t') || field.Contains('\r') || field.Contains('\n')) ||
@@ -2339,9 +2339,9 @@ public static partial class RustNativeCore
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 8 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
                         fields[0].Contains('\r') || fields[0].Contains('\n') || fields[1].Contains('\r') || fields[1].Contains('\n') ||
-                        !uint.TryParse(fields[2], out uint type) || !uint.TryParse(fields[3], out uint status) ||
-                        !ulong.TryParse(fields[4], out ulong speed) || !uint.TryParse(fields[5], out uint mtu) ||
-                        !uint.TryParse(fields[6], out uint ipv4Index) || !uint.TryParse(fields[7], out uint ipv6Index))
+                        !uint.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint type) || !uint.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint status) ||
+                        !ulong.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong speed) || !uint.TryParse(fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint mtu) ||
+                        !uint.TryParse(fields[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint ipv4Index) || !uint.TryParse(fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint ipv6Index))
                         return null;
                     result.Add((fields[0], fields[1], type, status, speed, mtu, ipv4Index, ipv6Index));
                 }

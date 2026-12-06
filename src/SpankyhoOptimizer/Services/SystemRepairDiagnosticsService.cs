@@ -430,11 +430,11 @@ public static partial class SystemRepairDiagnosticsService
 
         if (string.Equals(registry.AutoEndTasks?.ToString(), "1", StringComparison.Ordinal))
             issues.Add("AutoEndTasks aggressive shutdown override");
-        if (int.TryParse(registry.HungAppTimeout?.ToString(), out int hung) && hung <= 2000)
+        if (int.TryParse(registry.HungAppTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int hung) && hung <= 2000)
             issues.Add("HungAppTimeout aggressive override=" + hung);
-        if (int.TryParse(registry.WaitToKillAppTimeout?.ToString(), out int waitApp) && waitApp <= 2000)
+        if (int.TryParse(registry.WaitToKillAppTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int waitApp) && waitApp <= 2000)
             issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
-        if (int.TryParse(registry.WaitToKillServiceTimeout?.ToString(), out int waitSvc) &&
+        if (int.TryParse(registry.WaitToKillServiceTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int waitSvc) &&
             waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
             issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
         if (registry.SvcHostSplitThresholdInKB is int split &&

@@ -327,10 +327,10 @@ public static partial class RustNativeCore
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 12 || string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1]) ||
                         fields.Take(2).Any(x => x.Contains('\r') || x.Contains('\n')) ||
-                        !uint.TryParse(fields[2], out uint type) || !uint.TryParse(fields[3], out uint up) || up > 1 ||
-                        !ulong.TryParse(fields[4], out ulong speed) || !uint.TryParse(fields[5], out uint mtu) ||
-                        !uint.TryParse(fields[6], out uint ipv4Index) || !uint.TryParse(fields[7], out uint ipv6Index) ||
-                        !uint.TryParse(fields[10], out uint ipv6UnicastCount) || ipv6UnicastCount > 256) return null;
+                        !uint.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint type) || !uint.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint up) || up > 1 ||
+                        !ulong.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong speed) || !uint.TryParse(fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint mtu) ||
+                        !uint.TryParse(fields[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint ipv4Index) || !uint.TryParse(fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint ipv6Index) ||
+                        !uint.TryParse(fields[10], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint ipv6UnicastCount) || ipv6UnicastCount > 256) return null;
                     string? gateway = string.IsNullOrWhiteSpace(fields[8]) ? null : fields[8];
                     if (gateway != null && (!System.Net.IPAddress.TryParse(gateway, out System.Net.IPAddress? parsed) || parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || System.Net.IPAddress.Any.Equals(parsed))) return null;
                     string[] dns = fields[9].Length == 0 ? Array.Empty<string>() : fields[9].Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -525,9 +525,9 @@ public static partial class RustNativeCore
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        !int.TryParse(fields[1], out int count) || count <= 0 ||
-                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], out ulong cpuTicks))
+                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) || count <= 0 ||
+                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks))
                         return null;
                     result.Add((fields[0], count, workingSet, cpuTicks / 10_000_000d));
                 }
@@ -560,7 +560,7 @@ public static partial class RustNativeCore
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) ||
                         fields[0].Contains('\r') || fields[0].Contains('\n') ||
-                        !int.TryParse(fields[1], out int id) || id <= 0) return null;
+                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || id <= 0) return null;
                     result.Add((fields[0], id));
                 }
                 return result;
@@ -616,7 +616,7 @@ public static partial class RustNativeCore
             foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] p = line.Split('\t');
-                if (p.Length != 5 || !int.TryParse(p[4], out int problemCode)) return null;
+                if (p.Length != 5 || !int.TryParse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int problemCode)) return null;
                 list.Add(new DeviceInfo(p[0], p[1], p[2], Present: true,
                     string.IsNullOrWhiteSpace(p[3]) ? "Unknown" : p[3], problemCode));
             }
@@ -1377,7 +1377,7 @@ public static partial class RustNativeCore
                 string[] cells = line.Split('\t');
                 if (cells.Length != 3) return null;
                 string? name = DecodeCell(cells[0]);
-                if (name is null || !int.TryParse(cells[1], out int kind)) return null;
+                if (name is null || !int.TryParse(cells[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int kind)) return null;
                 if (!TryDecodeValue(kind, cells[2], out object? value)) return null;
                 rows.Add(new RegistryValueRow(name, kind, value));
             }
@@ -1450,7 +1450,7 @@ public static partial class RustNativeCore
             if (text == "-\n") return new RegistryValueReading(false, 0, null);
             if (!text.EndsWith('\n')) return null;
             string[] cells = text[..^1].Split('\t');
-            if (cells.Length != 2 || !int.TryParse(cells[0], out int kind)) return null;
+            if (cells.Length != 2 || !int.TryParse(cells[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int kind)) return null;
             if (!TryDecodeValue(kind, cells[1], out object? value)) return null;
             return new RegistryValueReading(true, kind, value);
         }

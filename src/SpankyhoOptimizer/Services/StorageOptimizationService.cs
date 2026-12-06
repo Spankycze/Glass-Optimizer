@@ -571,9 +571,9 @@ public static partial class StorageOptimizationService
     private static int? ParseFirstInt(string text, string pattern, TextCapture? native = null)
     {
         if (native is not null && native(text, out string digits))
-            return digits.Length != 0 && int.TryParse(digits, out int parsed) ? parsed : null;
-        var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase);
-        return match.Success && int.TryParse(match.Groups[1].Value, out int value) ? value : null;
+            return digits.Length != 0 && int.TryParse(digits, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed) ? parsed : null;
+        var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(500));
+        return match.Success && int.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int value) ? value : null;
     }
 
     // `fsutil 8dot3name query` weighs the system policy against the per-volume
