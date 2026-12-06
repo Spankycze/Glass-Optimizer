@@ -193,7 +193,7 @@ public static class AtomicFileService
             await Task.WhenAll(tasks).ConfigureAwait(false);
             string final = File.ReadAllText(target);
             if (!final.StartsWith("WRITER-", StringComparison.Ordinal) ||
-                !int.TryParse(final.AsSpan("WRITER-".Length), out int indexOfWriter) ||
+                !int.TryParse(final.AsSpan("WRITER-".Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int indexOfWriter) ||
                 indexOfWriter is < 0 or >= 8 ||
                 File.ReadAllText(legacyBackup) != "KEEP-LEGACY-BACKUP" ||
                 Directory.GetFiles(directory, "health-fixture.json.tmp.*").Length != 0)

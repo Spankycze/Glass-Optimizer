@@ -42,7 +42,7 @@ internal static partial class GTweakPortCatalog
         if (fields.Length != 3 ||
             fields[0] != ServiceStartReceiptVersion ||
             !string.Equals(fields[1], service, StringComparison.OrdinalIgnoreCase) ||
-            !int.TryParse(fields[2], out int startType) ||
+            !int.TryParse(fields[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int startType) ||
             startType is < 2 or > 4)
             throw new InvalidDataException(
                 "Původní typ spuštění služby nemá platný a důvěryhodný záznam.");

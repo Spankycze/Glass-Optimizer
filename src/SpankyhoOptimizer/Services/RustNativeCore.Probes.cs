@@ -2084,15 +2084,15 @@ public static partial class RustNativeCore
             if (text.Length == 0 || !text.EndsWith('\n')) return null;
             string[] fields = text[..^1].Split('\t');
             if (fields.Length != 9 ||
-                !int.TryParse(fields[0], out int servicesObserved) ||
-                !int.TryParse(fields[1], out int servicesStopped) ||
-                !int.TryParse(fields[2], out int driversObserved) ||
-                !int.TryParse(fields[3], out int driversStopped) ||
-                !int.TryParse(fields[4], out int pnpObserved) ||
-                !int.TryParse(fields[5], out int pnpPresent) ||
-                !int.TryParse(fields[6], out int pnpDisabled) ||
-                !int.TryParse(fields[7], out int pnpAbsent) ||
-                !int.TryParse(fields[8], out int pnpProblems))
+                !int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int servicesObserved) ||
+                !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int servicesStopped) ||
+                !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int driversObserved) ||
+                !int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int driversStopped) ||
+                !int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pnpObserved) ||
+                !int.TryParse(fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pnpPresent) ||
+                !int.TryParse(fields[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pnpDisabled) ||
+                !int.TryParse(fields[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pnpAbsent) ||
+                !int.TryParse(fields[8], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pnpProblems))
                 return null;
             if (servicesObserved < 0 || servicesStopped < 0 || servicesStopped > servicesObserved ||
                 driversObserved < 0 || driversStopped < 0 || driversStopped > driversObserved ||
@@ -2367,8 +2367,8 @@ public static partial class RustNativeCore
                 if (lines.Length != 1) return null;
                 string[] fields = lines[0].TrimEnd('\r').Split('\t');
                 if (fields.Length != 4 ||
-                    !int.TryParse(fields[0], out int fullDuplex) || !int.TryParse(fields[1], out int rss) ||
-                    !int.TryParse(fields[2], out int queues) || !int.TryParse(fields[3], out int rsc) ||
+                    !int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int fullDuplex) || !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int rss) ||
+                    !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int queues) || !int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int rsc) ||
                     fullDuplex is not (-1 or 0 or 1) || rss is not (-1 or 0 or 1) ||
                     rsc is not (-1 or 0 or 1) || queues < -1)
                     return null;

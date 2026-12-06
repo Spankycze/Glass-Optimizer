@@ -118,7 +118,7 @@ internal static partial class PrivilegedProcessRunner
             return IsPowerSchemeToken(parts[1]) &&
                    IsPowerSettingToken(parts[2]) &&
                    IsPowerSettingToken(parts[3]) &&
-                   int.TryParse(parts[4], out _);
+                   int.TryParse(parts[4], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _);
 
         if (args.StartsWith("/changename ", StringComparison.OrdinalIgnoreCase))
         {

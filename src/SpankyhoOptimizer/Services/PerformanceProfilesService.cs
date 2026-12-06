@@ -566,13 +566,13 @@ public static partial class PerformanceProfilesService
         if (RustNativeCore.TryReadSetAcValueFields(
                 args, out string nativeGroup, out string nativeSetting, out string nativeValue))
         {
-            if (nativeValue.Length == 0 || !int.TryParse(nativeValue, out value)) return false;
+            if (nativeValue.Length == 0 || !int.TryParse(nativeValue, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value)) return false;
             subgroup = nativeGroup;
             setting = nativeSetting;
             return true;
         }
         var match = SetAcValueIndexArgsRegex().Match(args ?? string.Empty);
-        if (!match.Success || !int.TryParse(match.Groups["val"].Value, out value)) return false;
+        if (!match.Success || !int.TryParse(match.Groups["val"].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value)) return false;
         subgroup = match.Groups["group"].Value;
         setting = match.Groups["setting"].Value;
         return true;

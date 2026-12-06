@@ -4,8 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 12:39:** Vydána a nainstalována verze **`17.290.0`** (zdroj **`17.291.0`**). Dokončení 100 % statických `[GeneratedRegex]` v `Services` (posledních 10 `Regex.Matches` s `CultureInvariant` + `500 ms` timeoutem, `InvariantCulture` porty v `DnsResolverCatalogService`, `500 ms` timeout pro dynamický BCD regex) a vyčlenění `native/Spanky.NativeCore/src/pdh_counters.rs` (`-504` řádků z `lib.rs`, `191/191` testů).
-  - **Brána a instalace:** `RELEASE_OK total=109,92s`, `RELEASE_END_TO_END=164,10s`, instalátor `712AFB828C7913E92866772E3DF1D4A46D78ACB3A7924F6B6668AA8E7BEBE5E6` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.290.0.0`, HKLM `17.290.0`.
+- **Live 6. 12. 2026 18:11:** Vydána a nainstalována verze **`17.291.0`** (zdroj **`17.292.0`**). Sjednoceno 35 číselných `TryParse` nad nativními/CLI výstupy na `CultureInfo.InvariantCulture` (8 služeb) a vyčleněn `native/Spanky.NativeCore/src/power_scheme.rs` (`-372` řádků z `lib.rs`, sjednocené čtení `PowerReadFriendlyName`, `192/192` testů).
+  - **Brána a instalace:** `RELEASE_OK total=116,06s`, `RELEASE_END_TO_END=172,96s`, instalátor `5C70CDFCBB55073603CB617727F05935CADD16B5F207E1A8287E05D30B65FDF6` (`44,65 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.291.0.0`, HKLM `17.291.0`.
+
+- **Live 6. 12. 2026 12:39:** Vydána a nainstalována verze **`17.290.0`** — 100 % statických `[GeneratedRegex]` v `Services`, vyčleněn `pdh_counters.rs` (`-504` řádků z `lib.rs`), commit `1fada12`, GitHub `v17.290.0`, synchronizován `origin/main` (`24ac8eb`).
 
 - **Live 6. 12. 2026 12:23:** Vydána a nainstalována verze **`17.289.0`** — dokončena `ThemeColor(...)` cache a poslední 2 `[GeneratedRegex]` v `MainWindow`, vyčleněny `hid_probe.rs` + `smbios_memory.rs` (`-342` řádků), commit `dc4d0a1`, GitHub `v17.289.0`.
 
@@ -37,13 +39,13 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.290.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `712AFB82…7BEBE5E6`, `44,65 MB`) a publikováno na GitHub jako `v17.290.0`.
+- Vydání `17.291.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `5C70CDFC…0B65FDF6`, `44,65 MB`) a publikováno na GitHub jako `v17.291.0` (včetně synchronizace veřejného `origin/main`).
 
 ## WORK_PROGRESS
 
-### 17.291.0 — po vydání, instalaci a publikaci 17.290.0
-- **Aktuální stav:** Zdroj na `17.291.0`, nainstalováno a ověřeno `17.290.0.0` (`INSTALL_EXIT=0`, SHA-256 `712AFB82…7BEBE5E6`).
-- **Provedeno v `17.290.0`:**
-  - `DnsResolverCatalogService`, `GpuDriverService.Part02`, `GTweakToolsetService`, `PerformanceProfilesService.Part02`, `PowerShellCenterService`, `StartupAndSystemServices.SystemServices`, `SystemRepairDiagnosticsService`: 100 % statických regexů v `Services` převedeno na `[GeneratedRegex]` (`500 ms`, `CultureInvariant`) + `InvariantCulture` porty + `500 ms` timeout pro dynamický BCD regex.
-  - `native/Spanky.NativeCore/src/pdh_counters.rs`: vyčleněny Disk/GPU/Logical-CPU PDH čítače z `lib.rs` (`-504` řádků) + 2 nové unit testy (`191/191`).
+### 17.292.0 — po vydání, instalaci a publikaci 17.291.0
+- **Aktuální stav:** Zdroj na `17.292.0`, nainstalováno a ověřeno `17.291.0.0` (`INSTALL_EXIT=0`, SHA-256 `5C70CDFC…0B65FDF6`).
+- **Provedeno v `17.291.0`:**
+  - `AtomicFileService`, `GameReadyCompatibilityService`, `GTweakPortCatalog.ServiceStartTransaction`, `PerformanceProfilesService`, `PrivilegedProcessRunner`, `RustNativeCore.{Probes,Registry,Signing}`: 35 číselných `TryParse` nad nativními/CLI výstupy sjednoceno na `NumberStyles.Integer, CultureInfo.InvariantCulture`.
+  - `native/Spanky.NativeCore/src/power_scheme.rs`: vyčleněno všech 9 Power Scheme FFI exportů z `lib.rs` (`-372` řádků), sjednocen helper `read_power_friendly_name` a přidán unit test (`192/192` testů).
 - **Otevřeno:** připraveno na další úkoly.

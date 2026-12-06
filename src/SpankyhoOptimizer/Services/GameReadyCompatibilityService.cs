@@ -122,8 +122,8 @@ internal static class GameReadyCompatibilityService
             int slash = entry.IndexOf('/', colon + 2);
             int mb = entry.LastIndexOf(" MB", StringComparison.Ordinal);
             if (colon < 0 || slash < 0 || mb <= slash) continue;
-            if (!int.TryParse(entry[(colon + 2)..slash], out int used) ||
-                !int.TryParse(entry[(slash + 1)..mb], out int allocated)) continue;
+            if (!int.TryParse(entry[(colon + 2)..slash], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int used) ||
+                !int.TryParse(entry[(slash + 1)..mb], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int allocated)) continue;
             totalUsed = checked(totalUsed + used);
             totalSize = checked(totalSize + allocated);
             if (drive.Length == 0 && colon >= 2 && entry[1] == ':') drive = entry[..2].ToUpperInvariant();

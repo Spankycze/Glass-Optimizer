@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.291.0
+- Deterministické `CultureInfo.InvariantCulture` parsování native/CLI výstupů v `Services` a vyčlenění `power_scheme.rs` v `Spanky.NativeCore`:
+  1. **`CultureInfo.InvariantCulture` (`AtomicFileService`, `GameReadyCompatibilityService`, `GTweakPortCatalog.ServiceStartTransaction`, `PerformanceProfilesService`, `PrivilegedProcessRunner`, `RustNativeCore.Probes`, `RustNativeCore.Registry`, `RustNativeCore.Signing`):** sjednoceno 35 číselných `TryParse` volání nad nativními FFI a CLI výstupy na `NumberStyles.Integer` + `CultureInfo.InvariantCulture`.
+  2. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/power_scheme.rs`, `lib.rs`):** vyčleněna celá Win32 Power Scheme FFI vrstva (`spanky_read_ac_power_value_index`, `spanky_get_active_power_scheme`, `spanky_get_active_power_scheme_name_utf8`, `spanky_get_power_scheme_snapshot_utf8`, `spanky_set_active_power_scheme`, `spanky_write_ac_power_value_index`, `spanky_duplicate_power_scheme`, `spanky_delete_power_scheme`, `spanky_get_power_alias_rows_utf8`, `-368` řádků z `lib.rs`), sjednoceno duplicitní čtení `PowerReadFriendlyName` do sdíleného helperu a přidán unit test `write_guid_lowercase_matches_canonical_windows_scheme_guid`.
+
 ## 17.290.0
 - Dokončení 100 % statických `[GeneratedRegex]` v `Services` a vyčlenění `pdh_counters.rs` v `Spanky.NativeCore`:
   1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` a `CultureInvariant` (`DnsResolverCatalogService`, `GpuDriverService.Part02`, `GTweakToolsetService`, `PerformanceProfilesService.Part02`, `PowerShellCenterService`, `StartupAndSystemServices.SystemServices`, `SystemRepairDiagnosticsService`):** převedeno posledních 10 statických `Regex.Matches` na compile-time generované regulární výrazy (včetně `CultureInfo.InvariantCulture` u parsování portů v `DnsResolverCatalogService`) a doplněn `500 ms` timeout k dynamickému BCD regexu.

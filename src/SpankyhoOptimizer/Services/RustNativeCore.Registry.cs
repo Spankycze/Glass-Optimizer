@@ -89,7 +89,7 @@ public static partial class RustNativeCore
             string[] lines = text[..^1].Split('\n');
             if (lines.Length < 1) return null;
             string[] header = lines[0].Split('\t');
-            if (header.Length != 2 || !int.TryParse(header[1], out int count) || count != names.Count)
+            if (header.Length != 2 || !int.TryParse(header[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) || count != names.Count)
                 return null;
 
             if (header[0] == "absent")
@@ -111,7 +111,7 @@ public static partial class RustNativeCore
                     continue;
                 }
                 string[] cells = line.Split('\t');
-                if (cells.Length != 2 || !int.TryParse(cells[0], out int kind) ||
+                if (cells.Length != 2 || !int.TryParse(cells[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int kind) ||
                     !TryDecodeValue(kind, cells[1], out object? value))
                     return null;
                 values[index] = new RegistryValueReading(true, kind, value);
@@ -594,9 +594,9 @@ public static partial class RustNativeCore
             token.ThrowIfCancellationRequested();
             string[] fields = rawLine.TrimEnd('\r').Split('\t');
             if (fields.Length != 11 || string.IsNullOrWhiteSpace(fields[0]) ||
-                !long.TryParse(fields[6], out long dateFileTime) || dateFileTime < 0 ||
+                !long.TryParse(fields[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out long dateFileTime) || dateFileTime < 0 ||
                 (fields[8] != "0" && fields[8] != "1") ||
-                !int.TryParse(fields[9], out int errorCode) || fields[10].Length == 0)
+                !int.TryParse(fields[9], NumberStyles.Integer, CultureInfo.InvariantCulture, out int errorCode) || fields[10].Length == 0)
                 return null;
             result.Add((fields[0],
                 fields[2].Length == 0 && useInstanceIdForMissingName ? fields[0] : fields[2],
@@ -624,7 +624,7 @@ public static partial class RustNativeCore
                     token.ThrowIfCancellationRequested();
                     string[] fields = line.Split('\t');
                     if (fields.Length != 3 || fields[0].Length == 0 ||
-                        !int.TryParse(fields[2], out int problem) ||
+                        !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int problem) ||
                         (fields[1] != "0" && fields[1] != "1")) return null;
                     result.Add((fields[1] == "1", problem));
                 }

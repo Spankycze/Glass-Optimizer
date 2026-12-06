@@ -366,9 +366,9 @@ public static partial class RustNativeCore
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
                         fields[0].Contains('\r') || fields[0].Contains('\n') ||
-                        !int.TryParse(fields[1], out int id) || id <= 0 ||
-                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], out ulong cpuTicks))
+                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks))
                         return null;
                     result.Add((fields[0], id, workingSet, cpuTicks));
                 }
@@ -400,11 +400,11 @@ public static partial class RustNativeCore
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
                         fields[0].Contains('\r') || fields[0].Contains('\n') ||
-                        !int.TryParse(fields[1], out int id) || id <= 0 ||
-                        !long.TryParse(fields[2], out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], out ulong cpuTicks) ||
-                        !int.TryParse(fields[4], out int threadCount) || threadCount < 0 ||
-                        !uint.TryParse(fields[5], out uint status) || (status & ~3u) != 0)
+                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
+                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks) ||
+                        !int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int threadCount) || threadCount < 0 ||
+                        !uint.TryParse(fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint status) || (status & ~3u) != 0)
                         return null;
                     result.Add((fields[0], id, workingSet, cpuTicks,
                         threadCount, (status & 1) != 0, (status & 2) != 0));
@@ -434,10 +434,10 @@ public static partial class RustNativeCore
                 {
                     string[] fields = line.TrimEnd('\r').Split('\t');
                     if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        !int.TryParse(fields[1], out int id) || id <= 0 ||
-                        !long.TryParse(fields[2], out long privateBytes) || privateBytes < 0 ||
-                        !ulong.TryParse(fields[3], out ulong cpuTicks) ||
-                        !long.TryParse(fields[4], out long workingSet) || workingSet < 0 ||
+                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || id <= 0 ||
+                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long privateBytes) || privateBytes < 0 ||
+                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks) ||
+                        !long.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
                         fields[5] != "3")
                         return null;
                     result.Add((fields[0], id, privateBytes, cpuTicks, workingSet));
