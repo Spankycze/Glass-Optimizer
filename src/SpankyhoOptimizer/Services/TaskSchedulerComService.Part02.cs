@@ -109,7 +109,7 @@ internal static partial class TaskSchedulerComService
                 throw new InvalidOperationException(EnableNotConfirmedMessage);
             if (verdict == EnableCancelled) throw new OperationCanceledException();
             throw Marshal.GetExceptionForHR(code) ??
-                new COMException("Task Scheduler úlohu nezměnil.", code);
+                new InvalidOperationException($"Task Scheduler úlohu nezměnil (0x{code:X8}).");
         }
         using var session = TaskComSession.Open(path, out dynamic folder);
         object? taskObj = null;
@@ -153,8 +153,8 @@ internal static partial class TaskSchedulerComService
         {
             if (native is not null) return native;
             if (IsProvablyAbsentTaskError(hresult)) return null;
-            throw new COMException(
-                "Task Scheduler nevrátil definici úlohy.", hresult);
+            throw Marshal.GetExceptionForHR(hresult) ??
+                new InvalidOperationException($"Task Scheduler nevrátil definici úlohy (0x{hresult:X8}).");
         }
         TaskComSession? session = null;
         object? taskObj = null;
@@ -206,8 +206,8 @@ internal static partial class TaskSchedulerComService
             // `EnsureGuardTasksMayBeDeleted`, so a row may only disappear from the
             // answer when the removal itself was provably refused as "not registered".
             if (IsProvablyAbsentTaskError(row.Hresult)) continue;
-            throw new COMException(
-                "Task Scheduler nevrátil definici úlohy.", row.Hresult);
+            throw Marshal.GetExceptionForHR(row.Hresult) ??
+                new InvalidOperationException($"Task Scheduler nevrátil definici úlohy (0x{row.Hresult:X8}).");
         }
         return answers;
     }
