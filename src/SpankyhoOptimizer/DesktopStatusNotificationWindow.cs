@@ -86,7 +86,12 @@ internal sealed class DesktopStatusNotificationWindow : Window
 
         var logo = new Image { Width = 30, Height = 30, Stretch = Stretch.Uniform };
         string logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppLogo.png");
-        if (File.Exists(logoPath)) logo.Source = new BitmapImage(new Uri(logoPath));
+        if (File.Exists(logoPath))
+            logo.Source = new BitmapImage(new Uri(logoPath))
+            {
+                DecodePixelType = DecodePixelType.Logical,
+                DecodePixelWidth = 36
+            };
         row.Children.Add(new Border
         {
             Width = 36,

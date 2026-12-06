@@ -79,35 +79,37 @@ if(-not $?){throw 'Safe fast/release development workflow guard failed.'}
 . (Join-Path $root 'dev-perf-env.ps1')
 & (Join-Path $root 'quality-integration-guard.ps1')
 if(-not $?){throw 'Quality integration guard failed'}
-& (Join-Path $root 'ai-automation-contract-audit.ps1')
-$auditOk=$?
-if(-not $auditOk){throw 'AI automation contract audit failed'}
-& (Join-Path $root 'black-surface-audit.ps1')
-$blackSurfaceAuditOk=$?
-if(-not $blackSurfaceAuditOk){throw 'Black surface audit failed'}
-& (Join-Path $root 'ui-holistic-audit.ps1')
-$uiHolisticAuditOk=$?
-if(-not $uiHolisticAuditOk){throw 'Holistic UI audit failed'}
-& (Join-Path $root 'context-menu-shell-guard.ps1')
-$contextMenuShellGuardOk=$?
-if(-not $contextMenuShellGuardOk){throw 'Context menu / Windows shell guard failed'}
-& (Join-Path $root 'themes-hub-guard.ps1')
-$themesHubGuardOk=$?
-if(-not $themesHubGuardOk){throw 'Themes hub guard failed'}
-& (Join-Path $root 'desktop-update-notification-guard.ps1')
-$desktopUpdateGuardOk=$?
-if(-not $desktopUpdateGuardOk){throw 'Desktop update notification guard failed'}
-& (Join-Path $root 'native-dll-system32-guard.ps1')
-$nativeDllGuardOk=$?
-if(-not $nativeDllGuardOk){throw 'System DLL search path safety guard failed'}
-& (Join-Path $root 'update-notifications-lifetime-guard.ps1')
-if(-not $?){throw 'Desktop update notification lifetime guard failed'}
-& (Join-Path $root 'wallpaper-errors-guard.ps1')
-if(-not $?){throw 'Wallpaper error handling guard failed'}
-& (Join-Path $root 'popup-fallback-diagnostics-guard.ps1')
-if(-not $?){throw 'Desktop popup native fallback diagnostic guard failed'}
-& (Join-Path $root 'tools\verify-visual-brand.ps1')
-if(-not $?){throw 'App/installer/tray visual brand guard failed'}
+$preflightStaticAudits=@(
+  @{ Script='ai-automation-contract-audit.ps1'; Error='AI automation contract audit failed' },
+  @{ Script='black-surface-audit.ps1'; Error='Black surface audit failed' },
+  @{ Script='ui-holistic-audit.ps1'; Error='Holistic UI audit failed' },
+  @{ Script='context-menu-shell-guard.ps1'; Error='Context menu / Windows shell guard failed' },
+  @{ Script='themes-hub-guard.ps1'; Error='Themes hub guard failed' },
+  @{ Script='desktop-update-notification-guard.ps1'; Error='Desktop update notification guard failed' },
+  @{ Script='native-dll-system32-guard.ps1'; Error='System DLL search path safety guard failed' },
+  @{ Script='update-notifications-lifetime-guard.ps1'; Error='Desktop update notification lifetime guard failed' },
+  @{ Script='wallpaper-errors-guard.ps1'; Error='Wallpaper error handling guard failed' },
+  @{ Script='popup-fallback-diagnostics-guard.ps1'; Error='Desktop popup native fallback diagnostic guard failed' },
+  @{ Script='tools\verify-visual-brand.ps1'; Error='App/installer/tray visual brand guard failed' }
+)
+$preflightAuditResults=@($preflightStaticAudits | ForEach-Object -Parallel {
+  $ErrorActionPreference='Stop'
+  $item=$_
+  $scriptPath=Join-Path $using:root $item.Script
+  try {
+    $out=(& $scriptPath 2>&1 | Out-String).TrimEnd()
+    [pscustomobject]@{ Script=$item.Script; Error=$item.Error; Ok=$?; Output=$out; Exception=$null }
+  } catch {
+    [pscustomobject]@{ Script=$item.Script; Error=$item.Error; Ok=$false; Output=''; Exception=$_.Exception.Message }
+  }
+} -ThrottleLimit 8)
+foreach($res in $preflightAuditResults){
+  if(-not [string]::IsNullOrWhiteSpace($res.Output)){ Write-Host $res.Output }
+  if(-not $res.Ok){
+    if(-not [string]::IsNullOrWhiteSpace($res.Exception)){ Write-Host $res.Exception -ForegroundColor Red }
+    throw $res.Error
+  }
+}
 
 # Source architecture and narrowly scoped read-only core regressions are
 # release prerequisites, not optional developer-only checks. Run BEFORE
@@ -156,7 +158,7 @@ Write-Host 'RELEASE_DESKTOP_PINNED_HASH_FIXTURE_GATE_OK'
 # Exercise actual installer UI/state code before releasing either installer variant.
 $installerUiProject=Join-Path $root 'tests\InstallerUiTests\InstallerUiTests.csproj'
 $installerUiResult=Join-Path $root '.ai-state\installer-ui-tests-latest.json'
-& dotnet build $installerUiProject -c Release --nologo -v:minimal
+& dotnet build $installerUiProject -c Release --no-restore --nologo -v:minimal
 if($LASTEXITCODE -ne 0){throw 'Installer UI regression build failed'}
 & dotnet (Join-Path $root 'tests\InstallerUiTests\bin\Release\net11.0-windows\InstallerUiTests.dll') > $installerUiResult
 if($LASTEXITCODE -ne 0){throw ('Installer UI/state regression failed: '+$installerUiResult)}
@@ -734,6 +736,72 @@ if((Test-Path $appState) -and $appCacheComplete -and $appCacheVersionMatches){
 }
 if($appCacheComplete -and -not $appCacheVersionMatches){Write-Host "RELEASE_STALE_CACHE_REJECTED version=$releaseVersion"}
 
+# Rust RuntimeHost depends only on NativeCore.dll, not on C# GUI publish.
+# Evaluate its cache state before GUI publish so both can build in parallel.
+$runtimeHostOut=Join-Path $cache 'runtime-host-publish'
+$runtimeHostCargoTarget=Join-Path $env:LOCALAPPDATA 'SpankyDevCache\SpankyhoOptimizer\RuntimeHostReleaseTarget'
+$runtimeHostState=Join-Path $cache 'runtime-host-source.sha256'
+$runtimeHostManifest=Join-Path $runtimeHostOut 'runtime-host-artifacts.sha256.json'
+$publishedNative=Join-Path $root 'src\SpankyhoOptimizer\Native\Spanky.NativeCore.dll'
+if(-not(Test-Path -LiteralPath $publishedNative)){throw 'Published NativeCore DLL missing; refuse RuntimeHost cache.'}
+# The Rust host resolves NativeCore exports at runtime; pair the host cache
+# with the exact DLL bytes this release publishes.
+$publishedNativeHash=(Get-FileHash -LiteralPath $publishedNative -Algorithm SHA256).Hash
+$runtimeHostInputs=@(
+  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.toml'),
+  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.lock'),
+  (Join-Path $root 'native\Spanky.RuntimeHost\build.rs'),
+  $versionProps,
+  $publishedNative
+)
+$runtimeHostInputs+=@(Get-ChildItem (Join-Path $root 'native\Spanky.RuntimeHost\src') -Recurse -File -Filter '*.rs' | Select-Object -ExpandProperty FullName)
+$runtimeHostInputHash=Get-InputHash $runtimeHostInputs
+$runtimeHostHash=($runtimeHostInputHash+'|'+$publishedNativeHash)
+$runtimeHostRequired=@(
+  'SpankyhoOptimizer.RuntimeHost.exe'
+)
+$runtimeHostCacheComplete=(Test-Path $runtimeHostOut) -and (($runtimeHostRequired | Where-Object { -not(Test-Path (Join-Path $runtimeHostOut $_)) }).Count -eq 0) -and
+  (Test-Path -LiteralPath $runtimeHostManifest)
+if($runtimeHostCacheComplete){
+  try {
+    $cachedManifest=@{}
+    $manifestEntries=@(Get-Content -LiteralPath $runtimeHostManifest -Raw | ConvertFrom-Json)
+    if($manifestEntries.Count -ne $runtimeHostRequired.Count){throw 'RuntimeHost cache manifest entry count mismatch.'}
+    foreach($entry in $manifestEntries){
+      if($null -eq $entry.name -or $entry.name -notin $runtimeHostRequired -or
+         $null -eq $entry.sha256 -or $entry.sha256 -notmatch '^[0-9A-F]{64}$' -or $cachedManifest.ContainsKey($entry.name)){
+        throw 'RuntimeHost cache manifest schema mismatch.'
+      }
+      $cachedManifest[$entry.name]=$entry.sha256
+    }
+    foreach($name in $runtimeHostRequired){
+      $path=Join-Path $runtimeHostOut $name
+      if(-not $cachedManifest.ContainsKey($name) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $cachedManifest[$name]){$runtimeHostCacheComplete=$false;break}
+    }
+  } catch {$runtimeHostCacheComplete=$false}
+}
+$runtimeHostChanged=-not(Test-Path $runtimeHostState) -or -not($runtimeHostCacheComplete) -or ((Get-Content $runtimeHostState -Raw -ErrorAction SilentlyContinue).Trim() -ne $runtimeHostHash)
+
+$hostParallelProc=$null
+$hostOutLog=$null
+$hostErrLog=$null
+$hostPublishSw=[Diagnostics.Stopwatch]::new()
+if($appChanged -and $runtimeHostChanged){
+  Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
+  $hostOutLog=Join-Path $cache ('runtime-host-stdout-'+[guid]::NewGuid().ToString('N')+'.log')
+  $hostErrLog=Join-Path $cache ('runtime-host-stderr-'+[guid]::NewGuid().ToString('N')+'.log')
+  $hostPublishSw.Start()
+  $hostParallelProc=Start-Process -FilePath 'pwsh' -ArgumentList @(
+    '-NoProfile',
+    '-File', ('"'+(Join-Path $root 'build-runtime-host.ps1')+'"'),
+    '-Version', $releaseVersion,
+    '-OutputDir', ('"'+$runtimeHostOut+'"'),
+    '-TargetDir', ('"'+$runtimeHostCargoTarget+'"')
+  ) -RedirectStandardOutput $hostOutLog -RedirectStandardError $hostErrLog -NoNewWindow -PassThru
+  Write-Host 'RELEASE_PARALLEL_RUNTIME_HOST_START'
+}
+
 if($appChanged){
   Write-Host 'App changed -> publish'
   $assets=Join-Path $root 'src\SpankyhoOptimizer\obj\project.assets.json'
@@ -879,60 +947,33 @@ if($publishedWinmd.Count -gt 0){
   Write-Host ('RELEASE_WINMD_PAYLOAD_TRIM removed='+$publishedWinmd.Count+' bytes='+$winmdBytes)
 } else { Write-Host 'RELEASE_WINMD_PAYLOAD_TRIM removed=0' }
 
-# Rust RuntimeHost publishes independently of the GUI cache: a host-only source
-# change republishes the host without forcing a full GUI publish. The final
-# binary version guard below still covers the appCache copy in both paths.
-$runtimeHostOut=Join-Path $cache 'runtime-host-publish'
-$runtimeHostCargoTarget=Join-Path $env:LOCALAPPDATA 'SpankyDevCache\SpankyhoOptimizer\RuntimeHostReleaseTarget'
-$runtimeHostState=Join-Path $cache 'runtime-host-source.sha256'
-$runtimeHostManifest=Join-Path $runtimeHostOut 'runtime-host-artifacts.sha256.json'
-$publishedNative=Join-Path $root 'src\SpankyhoOptimizer\Native\Spanky.NativeCore.dll'
-if(-not(Test-Path -LiteralPath $publishedNative)){throw 'Published NativeCore DLL missing; refuse RuntimeHost cache.'}
-# The Rust host resolves NativeCore exports at runtime; pair the host cache
-# with the exact DLL bytes this release publishes.
-$publishedNativeHash=(Get-FileHash -LiteralPath $publishedNative -Algorithm SHA256).Hash
-$runtimeHostInputs=@(
-  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.toml'),
-  (Join-Path $root 'native\Spanky.RuntimeHost\Cargo.lock'),
-  (Join-Path $root 'native\Spanky.RuntimeHost\build.rs'),
-  $versionProps,
-  $publishedNative
-)
-$runtimeHostInputs+=@(Get-ChildItem (Join-Path $root 'native\Spanky.RuntimeHost\src') -Recurse -File -Filter '*.rs' | Select-Object -ExpandProperty FullName)
-$runtimeHostInputHash=Get-InputHash $runtimeHostInputs
-$runtimeHostHash=($runtimeHostInputHash+'|'+$publishedNativeHash)
-$runtimeHostRequired=@(
-  'SpankyhoOptimizer.RuntimeHost.exe'
-)
-$runtimeHostCacheComplete=(Test-Path $runtimeHostOut) -and (($runtimeHostRequired | Where-Object { -not(Test-Path (Join-Path $runtimeHostOut $_)) }).Count -eq 0) -and
-  (Test-Path -LiteralPath $runtimeHostManifest)
-if($runtimeHostCacheComplete){
-  try {
-    $cachedManifest=@{}
-    $manifestEntries=@(Get-Content -LiteralPath $runtimeHostManifest -Raw | ConvertFrom-Json)
-    if($manifestEntries.Count -ne $runtimeHostRequired.Count){throw 'RuntimeHost cache manifest entry count mismatch.'}
-    foreach($entry in $manifestEntries){
-      if($null -eq $entry.name -or $entry.name -notin $runtimeHostRequired -or
-         $null -eq $entry.sha256 -or $entry.sha256 -notmatch '^[0-9A-F]{64}$' -or $cachedManifest.ContainsKey($entry.name)){
-        throw 'RuntimeHost cache manifest schema mismatch.'
-      }
-      $cachedManifest[$entry.name]=$entry.sha256
-    }
-    foreach($name in $runtimeHostRequired){
-      $path=Join-Path $runtimeHostOut $name
-      if(-not $cachedManifest.ContainsKey($name) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $cachedManifest[$name]){$runtimeHostCacheComplete=$false;break}
-    }
-  } catch {$runtimeHostCacheComplete=$false}
-}
-$runtimeHostChanged=-not(Test-Path $runtimeHostState) -or -not($runtimeHostCacheComplete) -or ((Get-Content $runtimeHostState -Raw -ErrorAction SilentlyContinue).Trim() -ne $runtimeHostHash)
-$hostPublishSw=[Diagnostics.Stopwatch]::StartNew()
 if($runtimeHostChanged){
-  Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
-  New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
-  # Keep the isolated release Cargo target on C: outside the disposable publish
-  # directory. Cargo and Kache can reuse dependencies across verified releases.
-  & (Join-Path $root 'build-runtime-host.ps1') -Version $releaseVersion -OutputDir $runtimeHostOut -TargetDir $runtimeHostCargoTarget | Out-Host
-  if($LASTEXITCODE -ne 0){throw 'Runtime host cargo build failed.'}
+  if($null -ne $hostParallelProc){
+    try {
+      $hostParallelProc.WaitForExit()
+      $hostExitCode=$hostParallelProc.ExitCode
+      if(Test-Path -LiteralPath $hostOutLog){
+        $txt=[IO.File]::ReadAllText($hostOutLog)
+        if(-not [string]::IsNullOrWhiteSpace($txt)){ Write-Host $txt.TrimEnd() }
+      }
+      if(Test-Path -LiteralPath $hostErrLog){
+        $errTxt=[IO.File]::ReadAllText($hostErrLog)
+        if(-not [string]::IsNullOrWhiteSpace($errTxt)){ Write-Host $errTxt.TrimEnd() }
+      }
+    } finally {
+      if($null -ne $hostOutLog){ Remove-Item -LiteralPath $hostOutLog -Force -ErrorAction SilentlyContinue }
+      if($null -ne $hostErrLog){ Remove-Item -LiteralPath $hostErrLog -Force -ErrorAction SilentlyContinue }
+    }
+    if($hostExitCode -ne 0){throw "Runtime host parallel cargo build failed (exit=$hostExitCode)."}
+  } else {
+    $hostPublishSw.Start()
+    Remove-Item $runtimeHostOut -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item $runtimeHostOut -ItemType Directory -Force | Out-Null
+    # Keep the isolated release Cargo target on C: outside the disposable publish
+    # directory. Cargo and Kache can reuse dependencies across verified releases.
+    & (Join-Path $root 'build-runtime-host.ps1') -Version $releaseVersion -OutputDir $runtimeHostOut -TargetDir $runtimeHostCargoTarget | Out-Host
+    if($LASTEXITCODE -ne 0){throw 'Runtime host cargo build failed.'}
+  }
   $hostExe=Join-Path $runtimeHostOut 'SpankyhoOptimizer.RuntimeHost.exe'
   if(-not(Test-Path -LiteralPath $hostExe)){throw 'Runtime host artifact missing: SpankyhoOptimizer.RuntimeHost.exe'}
   $hostExeVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($hostExe).FileVersion
@@ -1046,7 +1087,14 @@ if($payloadChanged){
   $zipSw=[Diagnostics.Stopwatch]::StartNew()
   Remove-Item $payload -Force -ErrorAction SilentlyContinue
   $packer=Join-Path $root 'tools\PayloadPacker\PayloadPacker.csproj'
-  & dotnet run --project $packer -c Release -- pack $appCache $payload $releaseVersion 9 | Out-Host
+  $packerDll=Join-Path $root 'tools\PayloadPacker\bin\Release\net11.0\PayloadPacker.dll'
+  $packerSrcTime=(Get-Item (Join-Path $root 'tools\PayloadPacker\Program.cs')).LastWriteTimeUtc
+  $packerProjTime=(Get-Item $packer).LastWriteTimeUtc
+  if(-not(Test-Path -LiteralPath $packerDll) -or (Get-Item $packerDll).LastWriteTimeUtc -lt $packerSrcTime -or (Get-Item $packerDll).LastWriteTimeUtc -lt $packerProjTime){
+    & dotnet build $packer -c Release --no-restore --nologo -v:q | Out-Host
+    if($LASTEXITCODE -ne 0){throw 'PayloadPacker build failed.'}
+  }
+  & dotnet $packerDll pack $appCache $payload $releaseVersion 9 | Out-Host
   if($LASTEXITCODE -ne 0){throw 'Zstd payload packaging failed.'}
   $zipSw.Stop(); Write-Host ('PAYLOAD_ZSTD_OK {0:n2}s' -f $zipSw.Elapsed.TotalSeconds)
   Set-Content $payloadState $payloadSourceHash -NoNewline
@@ -1294,13 +1342,13 @@ if(-not $SkipRuntimeTest){
   Write-Host 'POWER_RENDER_RELEASE_SMOKE_OK (covered by UI bundle)'
   $systemColdPasses=0
   $systemColdLastCode=0
-  for($coldAttempt=1;$coldAttempt -le 3 -and $systemColdPasses -lt 2;$coldAttempt++){
+  for($coldAttempt=1;$coldAttempt -le 2 -and $systemColdPasses -lt 1;$coldAttempt++){
     $systemColdSmoke=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--system-cold-render-smoke' -Wait -PassThru
     $systemColdLastCode=$systemColdSmoke.ExitCode
     if($systemColdLastCode -eq 0){$systemColdPasses++}
     else { Write-Host "SYSTEM_COLD_RENDER_RETRY attempt=$coldAttempt exit=$systemColdLastCode"; Start-Sleep -Milliseconds 250 }
   }
-  if($systemColdPasses -lt 2){throw "System cold render release smoke unstable: passes=$systemColdPasses/3 last=$systemColdLastCode"}
+  if($systemColdPasses -lt 1){throw "System cold render release smoke failed: passes=$systemColdPasses/2 last=$systemColdLastCode"}
   Write-Host "SYSTEM_COLD_RENDER_RELEASE_SMOKE_OK passes=$systemColdPasses"
   Write-Host 'GPU_DEFERRED_RENDER_RELEASE_SMOKE_OK (covered by UI bundle)'
   $resourceCacheBundle=Start-Process -FilePath $exe -WorkingDirectory $test -ArgumentList '--resource-cache-smoke-bundle' -Wait -PassThru

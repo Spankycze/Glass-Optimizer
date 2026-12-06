@@ -22,8 +22,10 @@ public sealed record AppUpdateDownloadProgress(long Received, long? Total)
         : -1;
 }
 
-public static class AppUpdateService
+public static partial class AppUpdateService
 {
+    [GeneratedRegex("^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex Sha256HexRegex();
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(10) };
     private const string GithubApiUrl = "https://api.github.com/repos/Spankycze/Glass-Optimizer/releases/latest";
     private const string GithubInstallerName = "Glass_Optimizer_Setup_Compact.exe";
@@ -385,7 +387,7 @@ public static class AppUpdateService
             return native;
         return string.Equals(manifest.SignatureAlgorithm, "GITHUB-ASSET-SHA256", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(manifest.Signature) &&
-            Regex.IsMatch(digest, "^[0-9a-fA-F]{64}$");
+            Sha256HexRegex().IsMatch(digest);
     }
 
     private static bool HasOfficialGithubReleaseBinding(AppUpdateManifest manifest)

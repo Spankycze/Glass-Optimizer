@@ -401,8 +401,26 @@ pub fn load_items() -> io::Result<Vec<AiSystemRuntimeItemState>> {
 }
 
 pub fn save_items(items: &[AiSystemRuntimeItemState]) -> io::Result<()> {
+    let _ = save_items_compact(items)?;
+    Ok(())
+}
+
+pub fn save_items_compact(items: &[AiSystemRuntimeItemState]) -> io::Result<Vec<u8>> {
     validate_items(items)?;
-    save_json(&item_state_path(), items)
+    let path = item_state_path();
+    let json = serde_json::to_vec(items)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    if json.len() as u64 > MAX_JSON_BYTES {
+        return Err(invalid("AI runtime JSON exceeds the size limit"));
+    }
+    atomic_file::write_bytes_atomic(&path, &json)?;
+    let readback = fs::read(&path)?;
+    if readback != json {
+        return Err(invalid(
+            "AI runtime JSON read-back differs from the durable write",
+        ));
+    }
+    Ok(json)
 }
 
 pub fn load_health() -> io::Result<AiSystemRuntimeHealth> {

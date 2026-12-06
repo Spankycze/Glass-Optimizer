@@ -12,6 +12,14 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class PerformanceProfilesService
 {
+    [GeneratedRegex(@"Ryzen\s+(?:7|9|5|3)\s+[789]\d{3}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex Ryzen7000Or9000Regex();
+
+    [GeneratedRegex(@"Ryzen\s+(?:7|9|5|3)\s+[35]\d{3}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex Ryzen3000Or5000Regex();
+
+    [GeneratedRegex(@"i[3579]-1[2-9]\d{3}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex IntelHybridRegex();
     private static readonly char[] LineSeparators = { '\r', '\n' };
     private static readonly object NicCacheLock = new();
     private static string? _nicSummaryCache;
@@ -122,10 +130,10 @@ public static partial class PerformanceProfilesService
             return nativeArchitecture;
         if (vendor == "AMD")
         {
-            if (Regex.IsMatch(cpu, @"Ryzen\s+(7|9|5|3)\s+[789]\d{3}", RegexOptions.IgnoreCase) ||
+            if (Ryzen7000Or9000Regex().IsMatch(cpu) ||
                 cpu.Contains("Ryzen 9 9", StringComparison.OrdinalIgnoreCase))
                 return "AMD Ryzen 7000/9000";
-            if (Regex.IsMatch(cpu, @"Ryzen\s+(7|9|5|3)\s+[35]\d{3}", RegexOptions.IgnoreCase))
+            if (Ryzen3000Or5000Regex().IsMatch(cpu))
                 return "AMD Ryzen 3000/5000";
             return "AMD";
         }
@@ -133,7 +141,7 @@ public static partial class PerformanceProfilesService
         if (vendor == "Intel")
         {
             if (cpu.Contains("Core Ultra", StringComparison.OrdinalIgnoreCase) ||
-                Regex.IsMatch(cpu, @"i[3579]-1[2-9]\d{3}", RegexOptions.IgnoreCase))
+                IntelHybridRegex().IsMatch(cpu))
                 return "Intel Hybrid";
             return "Intel";
         }

@@ -304,7 +304,7 @@ public static class InstalledAppService
 
         var detailed = new InstalledAppInfo[summary.Count];
         int resolved = 0;
-        bool complete = true;
+        List<int>? missing = null;
         for (int i = 0; i < summary.Count; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -312,8 +312,9 @@ public static class InstalledAppService
             if (!persistedLogos.TryGetValue(app.PackageFullName, out var logo) ||
                 (logo != null && !File.Exists(logo)))
             {
-                complete = false;
-                break;
+                missing ??= new List<int>();
+                missing.Add(i);
+                continue;
             }
 
             if (!string.IsNullOrWhiteSpace(logo)) resolved++;
@@ -321,15 +322,47 @@ public static class InstalledAppService
             detailed[i] = app with { LogoPath = logo };
         }
 
-        if (!complete)
+        const int MaxIncrementalMissingLogos = 8;
+        if (missing is { Count: > MaxIncrementalMissingLogos })
         {
-            LogService.Info("debloat", $"DEBLOAT_DETAIL_FAST_FALLBACK reason=coverage summaryMs={summaryMs}");
+            LogService.Info("debloat", $"DEBLOAT_DETAIL_FAST_FALLBACK reason=coverage missing={missing.Count} summaryMs={summaryMs}");
             return await Task.Run(() => Scan(token, includeLogos: true, generation), token).ConfigureAwait(false);
+        }
+
+        if (missing is { Count: > 0 })
+        {
+            var updatedLogos = new Dictionary<string, string?>(persistedLogos, StringComparer.OrdinalIgnoreCase);
+            foreach (int i in missing)
+            {
+                token.ThrowIfCancellationRequested();
+                var app = summary[i];
+                var pkg = FindRegisteredPackage(app.PackageFullName, allUsers: false, includeDetails: true);
+                string? logo = null;
+                if (pkg is { } found)
+                {
+                    if (found.InstalledRoot is not null &&
+                        TryRebasePersistedLogo(app.PackageName, app.PackageFullName, found.InstalledRoot, updatedLogos, out var rebased))
+                    {
+                        logo = rebased;
+                    }
+                    else
+                    {
+                        logo = ResolveLogo(found.InstalledRoot, found.LogoRelativePath);
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(logo)) resolved++;
+                LogoPathCache.Set(app.PackageFullName, logo);
+                updatedLogos[app.PackageFullName] = logo;
+                detailed[i] = app with { LogoPath = logo };
+            }
+            lock (PersistentLogoMapLock)
+                _persistentLogoMapMemory = new Dictionary<string, string?>(updatedLogos, StringComparer.OrdinalIgnoreCase);
+            UserScopedCacheService.Write(PersistentLogoMapKey, updatedLogos);
         }
 
         PublishCache(detailed, includeLogos: true, generation);
         LogService.Info("debloat",
-            $"DEBLOAT_DETAIL_FAST_REFRESH count={detailed.Length} logos={resolved} summaryMs={summaryMs} totalMs={sw.ElapsedMilliseconds}");
+            $"DEBLOAT_DETAIL_FAST_REFRESH count={detailed.Length} logos={resolved} incremental={missing?.Count ?? 0} summaryMs={summaryMs} totalMs={sw.ElapsedMilliseconds}");
         return detailed;
     }
 
@@ -352,7 +385,7 @@ public static class InstalledAppService
     {
         InstalledAppInfo[] summary = includeLogos
             ? result.Select(x => string.IsNullOrWhiteSpace(x.LogoPath) ? x : x with { LogoPath = null }).ToArray()
-            : result.ToArray();
+            : result as InstalledAppInfo[] ?? result.ToArray();
         DateTime now = DateTime.UtcNow;
         lock (CacheLock)
         {
@@ -884,7 +917,7 @@ public static class InstalledAppService
         bool recommended = !protectedApp && RecommendedNames.Contains(name);
         DebloatRisk risk = protectedApp ? DebloatRisk.Protected
             : recommended ? DebloatRisk.Safe
-            : name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ? DebloatRisk.Advanced
+            : IsMicrosoftPackageName(name) ? DebloatRisk.Advanced
             : DebloatRisk.Optional;
         return new InstalledAppInfo(name, packageFullName, string.Empty,
             string.IsNullOrWhiteSpace(displayName) ? name : displayName!,

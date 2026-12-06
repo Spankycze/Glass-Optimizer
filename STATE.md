@@ -4,27 +4,41 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 5. 12. 2026 21:48:** Vydána a nainstalována verze **`17.272.0`** (zdroj **`17.273.0`**). Komplexní hloubková optimalizace (3-agentní swarm):
-  1. **Výkon a prostředky:** zero-allocation PDH CPU peak, plochá arena procesových názvů + `.is_aligned()` v `native/Spanky.NativeCore/src/lib.rs`, oprava úniku `CompositionScopedBatch` v `MainWindow.Motion.cs`, úklid timeru/storyboardu/bitmapy/lens v `MainWindow.Lifecycle.cs`, odložení těžké fáze `IdlePrewarmService` (5,2 s), znovupoužití nacachovaného `AppWindow`/`HWND`.
-  2. **AI Performance Engine (`Spanky.RuntimeHost`):** kompaktní atomický health zápis s fingerprintem a 60s heartbeatem, Schmitt-trigger hysteréze (`18 % / 24 % / 35 %`) + 45s post-game hold, 120min cooldown strukturálních blokací, zero-allocation `item_index`, adaptivní intervaly `smoothness.rs` a `fan_agent.rs` s metadata cache.
-  3. **Automatický Power Plan (`Spankyho Performance`, C# + Rust):** dynamické `CPMINCORES` (`25 %` Idle / `50 %` Balanced / `100 %` Performance pro Zen 2 2×CCX), `PERFINCTHRESHOLD` (`35/20/10 %`), `PERFDECTHRESHOLD` (`12 %`), `PERFCHECK` (`30 ms` Idle), `PERFDECTIME` (`3` Balanced), `LATENCYHINTEPP` (`10`) a oprava neaplikované rampy při shodném EPP/Boost. Zachován jediný plán, bez trvalého EPP 0 a všechny 4 AC `Never` (`0x00000000`).
-  - **Brána a instalace:** `RELEASE_OK total=173,79s` (end-to-end `286,64s`), instalátor `C8A5B0D371138EEF66C86A1FF78775DDBE3275ABDB7B53F13DF730A5F28CC7B9` (44,86 MB), `INSTALL_EXIT=0`, DLL/Core/RuntimeHost `17.272.0.0`, HKLM `17.272.0`, `NativeCore` 181/181 + clippy 0, `RuntimeHost` 37/37 + clippy 0, `CoreTests` 116/116, `QualityTests` 43/43.
-  - **Měření po instalaci (`17.272.0`):** studený UI start `WS=206,75 MB` / `Priv=138,10 MB` / `Handles=1583` / `Threads=62`; teplý UI start `FirstWindowMs=574 ms` / `WS=225,28 MB` / `Priv=154,81 MB`; ustálený RuntimeHost user `WS=5,63 MB`, `Priv=2,07 MB`, `Handles=172`, `CPU_5s=0 ms`, elevated `WS=10,19 MB`, `Priv=10,60 MB`, `Handles=316`, `Threads=9`; `LastError=""`, všechny 4 AC `Never` = `0x00000000`.
+- **Live 6. 12. 2026 08:48:** Vydána a nainstalována verze **`17.286.0`** (zdroj **`17.287.0`**). `[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` v `AppUpdateService`, `GpuDriverService`, `CatalogService`, `PerformanceProfilesService` a vyčlenění `native/Spanky.NativeCore/src/disk_probe.rs` (`-324` řádků z `lib.rs`, `187/187` testů, `clippy` 0).
+  - **Brána a instalace:** `RELEASE_OK total=112,24s`, instalátor `F77E18C1676D7E49720FFA5F66F6F5D8C76F2D27C951E913E0CAA74E5CC209EF` (`44,63 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.286.0.0`, HKLM `17.286.0`.
+  - **Živý profil UI (`17.286.0`):** `WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`, čisté ukončení `LIVE_UI_CLOSED=True`; běžící `RuntimeHost` `3,9 + 7,3 MB WS`.
 
-- **Live 5. 12. 2026 21:27:** Vydána a nainstalována verze `17.271.0` — 4 opravy `AI System Runtime` (`split_executable` pro `System32\svchost.exe -k ...`, `MAX_QUIET_LOAD=18.0`, `MIN_RAM_BENEFIT_MIB=16.0`, rychlé `discover_one`).
-- **Live 5. 12. 2026 21:12:** Vydána a nainstalována verze `17.270.0` — Liquid Glass GPU animace (`17.269.0`) a globální Liquid Glass polish všech sekcí.
-- **Live 5. 12. 2026 20:44:** Vydána a nainstalována verze `17.268.0` — vycentrovaný horní Dark Glass dot-matrix updater pill a polish Přehledu.
+- **Live 6. 12. 2026 08:34:** Vydána a nainstalována verze **`17.285.0`** — paralelizace 11 read-only preflight auditů v `build-release.ps1` (`RELEASE_OK total=103,36s`, `RELEASE_END_TO_END=132,77s`, `INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 08:23:** Vydána a nainstalována verze **`17.284.0`** — odstranění 8s spánku v `RunThemesPageCacheSmokeAsync` (`250 ms` testovací TTL, produkční 8s TTL beze změny) + early `break` v `DetachedHostCleanupSmoke` (`ui-bundle` `26,46 s → 17,96 s`, `RELEASE_END_TO_END` `131,49 s`, `INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 08:06:** Vydána a nainstalována verze **`17.283.0`** — vícejádrový Zstd `PayloadPacker` (`ZSTD_c_nbWorkers`, `1,34 s`, instalátor `44,63 MB`), zrychlení `critical-leak` (`10,52 s → 6,05–6,57 s`, `INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 07:41:** Vydána a nainstalována verze **`17.282.0`** — paralelní `RuntimeHost` + `gui-publish` (`app-publish` `69,4 s → 19,6 s`), přímá enumerace mimo `bin`/`obj` (`-15,6 s`), `RELEASE_END_TO_END` `251,20 s → 141,96 s` (`-43,5 %`, `INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 07:29:** Vydána a nainstalována verze **`17.281.0`** — globální `lld-link.exe` v `~/.cargo/config.toml`, `lto = "thin"` + `codegen-units = 8`, `--no-restore` u `InstallerUiTests`, 1 průchod `system-cold-render-smoke` (`INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 07:22:** Vydána a nainstalována verze **`17.280.0`** — oprava alignment UB (`STORAGE_DEVICE_NUMBER` / `GET_LENGTH_INFORMATION`), **0** produkčních `.unwrap()`/`.expect()` v obou Rust cratech (`NativeCore` 185/185, `RuntimeHost` 41/41), **0** varování v `SpankyhoOptimizer.csproj` (`App.cs` `CA1806`), `DecodePixelWidth=36` v notifikacích (`INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 07:03:** Vydána a nainstalována verze **`17.279.0`** — audit a optimalizace Debloateru (`DebloatService`, `InstalledAppService`, `DebloatRowViewModel`, `MainWindow.Debloat`, `appx_inventory.rs`), `RELEASE_OK total=166,08s`, `INSTALL_EXIT=0`.
+
+- **Live 6. 12. 2026 06:28:** Vydána a nainstalována verze **`17.278.0`** — převod `MemoryPressureService` (`memory_pressure.rs`) a `GTweakMemoryPurgeService` (`memory_purge.rs`) do `Spanky.NativeCore` (ABI `0x000D8400`, `INSTALL_EXIT=0`).
+
+- **Live 6. 12. 2026 06:21:** Vydána a nainstalována verze `17.277.0` — odstraněno 8 `.expect(...)` v `adaptive_power/epp.rs` + `runtime.rs`, odstraněn `.unwrap()` v `usb_power.rs`, vyčleněn modul `ai_system_win32.rs` (-231 řádků z `ai_system.rs`; celkem -763 řádků).
+- **Live 6. 12. 2026 06:12:** Vydána a nainstalována verze `17.276.0` — odstraněno 8 produkčních `assert!`/`.expect(...)` v `ai_smart.rs` + `power_plan_guard.rs`, vyčleněn modul `ai_system_policy.rs`, 0 varování v `Spankyho.QualityTests`, `ai-system-runtime-items.json` zkompaktován z `272 119 B` na `226 218 B`.
+- **Live 6. 12. 2026 05:37 – 06:03:** Vydány a nainstalovány verze `17.273.0` – `17.275.0` — `reload_journal_from_disk`, odblokování potlačených pák Power Planu, zrychlení startu UI (`FirstWindowMs=514 ms`, `WS=194,59 MB`, `Handles=1453`), oprava `perform_service_restore` (`DPS` obnoveno na `RUNNING`), normalizace `\SystemRoot\...` pro 7 ovladačů, kompaktní journal + 120min strukturální cooldown.
 
 ## Hotovo
 
-- Vydání `17.272.0` kompletně ověřeno a nainstalováno; `AGENTS.md` a `STATE.md` pročištěny od zastaralé historie a duplicit.
-- Další bezpečný krok: sledovat v reálném provozu chování nového `AI System Runtime` (první A/B/A vítězství v tichém okně `<= 18 %`) a dynamického Power Planu při hraní a v klidu.
+- Vydání `17.286.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `F77E18C1…5CC209EF`, `44,63 MB`) a živě profilováno (`WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`).
+- Kompletní série **`17.273.0` – `17.286.0`** připravena k čistému Git commitu.
 
 ## WORK_PROGRESS
 
-### 17.273.0 — po vydání a instalaci 17.272.0
-- **Aktuální stav:** Zdroj na `17.273.0`, nainstalováno a ověřeno `17.272.0.0` (`INSTALL_EXIT=0`, SHA-256 `C8A5B0D3…F28CC7B9`).
-- **Provedeno po instalaci `17.272.0`:**
-  - Ověřen živý stav (`get-live-project-state.ps1 -AsJson`), verze binárek i HKLM, srovnávací měření UI a RuntimeHostu, 4× AC `Never` = `0x00000000`.
-  - Optimalizovány a zmenšeny projektové `AGENTS.md`, `AGENT_RULES.md`, `STATE.md` a odstraněny zastaralé říjnové plány v `docs/superpowers/plans/`.
-- **Otevřeno:** připraveno na další funkční, bezpečnostní nebo výkonnostní úkoly (Debloater až nakonec).
+### 17.287.0 — po vydání a instalaci 17.286.0
+- **Aktuální stav:** Zdroj na `17.287.0`, nainstalováno a ověřeno `17.286.0.0` (`INSTALL_EXIT=0`, SHA-256 `F77E18C1…5CC209EF`).
+- **Provedeno v `17.286.0`:**
+  - `[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` v `AppUpdateService`, `GpuDriverService`, `CatalogService`, `PerformanceProfilesService`.
+  - Vyčleněn modul `native/Spanky.NativeCore/src/disk_probe.rs` (`-324` řádků z `lib.rs`, `187/187` testů, `clippy` 0).
+  - Živý profil UI `17.286.0`: `WS=201,2 MB`, `Priv=136,7 MB`, `Handles=1470`, čisté ukončení.
+- **Otevřeno:** připraveno na další úkoly.

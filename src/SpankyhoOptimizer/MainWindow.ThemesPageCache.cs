@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     // thumbnails and the entire Themes visual tree while tabbing between pages.
     // A short TTL also bounds stale data after external Windows wallpaper changes.
     private static readonly TimeSpan ThemesPageCacheTtl = TimeSpan.FromSeconds(8);
+    private TimeSpan? _themesPageCacheTtlOverride;
     private const int WallpaperPreviewDecodeWidth = 768;
     private static readonly object WallpaperPreviewSourceCacheGate = new();
     private static readonly Dictionary<SpankyWallpaperTheme, BitmapImage> WallpaperPreviewSourceCache = new();
@@ -84,7 +85,10 @@ public sealed partial class MainWindow
     {
         try
         {
-            await Task.Delay(ThemesPageCacheTtl, token).ConfigureAwait(false);
+            if (_themesPageCacheTtlOverride is { } overrideTtl)
+                await Task.Delay(overrideTtl, token).ConfigureAwait(false);
+            else
+                await Task.Delay(ThemesPageCacheTtl, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -155,7 +159,7 @@ public sealed partial class MainWindow
         // Repeated clicks on the already active Themes page must not rebuild
         // WinUI wrappers or advance the navigation generation while TTL is fresh.
         int sameSectionGeneration = _navigationGeneration;
-        for (int i = 0; i < 30; i++)
+        for (int i = 0; i < 10; i++)
             await ShowSectionAsync("themes");
         if (_navigationGeneration != sameSectionGeneration ||
             !ReferenceEquals(ContentStack.Children[0], firstRoot))
@@ -195,13 +199,24 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Older Themes expiry removed or canceled a newer cached tree.");
 
         // No new navigation: the timeout must still relinquish its WinUI references.
-        // Give a busy UI dispatcher a bounded chance to process its low-priority expiry.
-        await ShowSectionAsync("settings");
-        await Task.Delay(ThemesPageCacheTtl);
-        for (int i = 0; i < 20 && _themesPageCache != null; i++)
-            await Task.Delay(100);
-        if (_themesPageCache != null || _themesCacheExpiryCts != null)
-            throw new InvalidOperationException("Inactive Themes cache retained its tree or expiry token after deadline.");
+        // Exercise the exact async Task.Delay + Low-priority DispatcherQueue expiry
+        // path using a bounded smoke deadline instead of sleeping 8 wall-clock seconds.
+        TimeSpan smokeDeadline = TimeSpan.FromMilliseconds(250);
+        _themesPageCacheTtlOverride = smokeDeadline;
+        try
+        {
+            CaptureThemesPageCache();
+            await ShowSectionAsync("settings");
+            await Task.Delay(smokeDeadline);
+            for (int i = 0; i < 20 && _themesPageCache != null; i++)
+                await Task.Delay(50);
+            if (_themesPageCache != null || _themesCacheExpiryCts != null)
+                throw new InvalidOperationException("Inactive Themes cache retained its tree or expiry token after deadline.");
+        }
+        finally
+        {
+            _themesPageCacheTtlOverride = null;
+        }
 
         InvalidateThemesPageCache();
         LogService.Info("theme", $"THEMES_PAGE_CACHE_SMOKE_OK hubCards=4 previews=2 decodeWidth={WallpaperPreviewDecodeWidth}");

@@ -236,12 +236,35 @@ fn is_manual_override(current: i32, row: &OwnershipRecord, autonomous_epp: bool)
     !autonomous_epp && current != row.applied && !back_on_plan_base(current, row)
 }
 
+fn is_manual_override_with_base(
+    current: i32,
+    row: &OwnershipRecord,
+    autonomous_epp: bool,
+    known_plan_base: Option<i32>,
+) -> bool {
+    if known_plan_base.is_some_and(|base| current == base) {
+        return false;
+    }
+    is_manual_override(current, row, autonomous_epp)
+}
+
+fn is_suppressed_released(
+    current: i32,
+    row: &OwnershipRecord,
+    known_plan_base: Option<i32>,
+) -> bool {
+    back_on_plan_base(current, row)
+        || current == row.original
+        || known_plan_base.is_some_and(|base| current == base)
+}
+
 fn mutate_setting(
     native: &NativeCore,
     scheme: &PowerGuid,
     setting: &str,
     value: i32,
     autonomous_epp: bool,
+    known_plan_base: Option<i32>,
 ) -> io::Result<bool> {
     let Some(current) = read_ac_setting(native, scheme, setting)? else {
         return Ok(false);
@@ -250,20 +273,18 @@ fn mutate_setting(
     let key = ownership_key(scheme, setting);
     let previous = rows.get(&key).cloned();
     let autonomous_epp = autonomous_epp && setting.eq_ignore_ascii_case(EPP_SETTING);
-    let returned_to_base = previous
+    let released_to_base = previous
         .as_ref()
-        .is_some_and(|row| back_on_plan_base(current, row));
+        .is_some_and(|row| is_suppressed_released(current, row, known_plan_base));
     if previous.as_ref().is_some_and(|row| row.suppressed)
         && !autonomous_epp
-        && !returned_to_base
+        && !released_to_base
     {
         return Ok(false);
     }
-    if previous
-        .as_ref()
-        .is_some_and(|row| row.managed && is_manual_override(current, row, autonomous_epp))
-    {
-        let mut row = previous.expect("checked");
+    if let Some(mut row) = previous.clone().filter(|row| {
+        row.managed && is_manual_override_with_base(current, row, autonomous_epp, known_plan_base)
+    }) {
         row.managed = false;
         row.suppressed = true;
         rows.insert(key.clone(), row);
@@ -379,7 +400,9 @@ fn restore_core(native: &NativeCore, cancellation: &CancellationToken) -> io::Re
         cancellation
             .run(|| ())
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
-        let mut row = rows.get(&key).expect("key collected from rows").clone();
+        let Some(mut row) = rows.get(&key).cloned() else {
+            continue;
+        };
         // Kanonický identifikátor držíme mimo closure, protože se jmenuje i sada
         // plánů k opětovné aktivaci. Řádek, jehož plán nelze přečíst, zůstává v
         // režimu AI a musí o tom být záznam – jinak je AI vypnutá a páka navždy
@@ -508,6 +531,7 @@ pub(super) fn apply_mode(
     expected: &PowerGuid,
     epp: i32,
     boost: i32,
+    profile: &AdaptivePowerProfile,
     ramp: &AdaptiveRampTargets,
     cancellation: &CancellationToken,
 ) -> io::Result<bool> {
@@ -519,18 +543,40 @@ pub(super) fn apply_mode(
         // Všechny páky se musí přepnout v jedné transakci: jinak by režim zůstal
         // polovičně (například krátký kontrolní krok se zpožděným držením taktu =
         // nejrychlejší možný pokles taktu, tedy přesně ta trhanost).
-        let changed = mutate_setting(native, expected, EPP_SETTING, epp, true)?
-            | mutate_setting(native, expected, BOOST_SETTING, boost, false)?
+        let changed = mutate_setting(native, expected, EPP_SETTING, epp, true, None)?
+            | mutate_setting(native, expected, BOOST_SETTING, boost, false, Some(4))?
             | mutate_setting(
                 native,
                 expected,
                 PERF_INC_THRESHOLD_SETTING,
                 ramp.inc_threshold,
                 false,
+                Some(profile.inc_threshold),
             )?
-            | mutate_setting(native, expected, PERF_CHECK_SETTING, ramp.perf_check_ms, false)?
-            | mutate_setting(native, expected, PERF_DEC_TIME_SETTING, ramp.dec_time, false)?
-            | mutate_setting(native, expected, CORE_PARK_MIN_SETTING, ramp.core_min, false)?;
+            | mutate_setting(
+                native,
+                expected,
+                PERF_CHECK_SETTING,
+                ramp.perf_check_ms,
+                false,
+                Some(profile.perf_check_ms),
+            )?
+            | mutate_setting(
+                native,
+                expected,
+                PERF_DEC_TIME_SETTING,
+                ramp.dec_time,
+                false,
+                Some(3),
+            )?
+            | mutate_setting(
+                native,
+                expected,
+                CORE_PARK_MIN_SETTING,
+                ramp.core_min,
+                false,
+                Some(profile.core_min),
+            )?;
         if !changed {
             return Ok(false);
         }
@@ -661,19 +707,19 @@ pub(super) fn ensure_base_settings(
         cancellation
             .run(|| ())
             .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, Cancelled))?;
-        let desired = match target {
-            BaseTarget::Fixed(value) => value,
-            BaseTarget::CoreMin => ramp.core_min,
-            BaseTarget::DecPolicy => profile.dec_policy,
+        let (desired, canonical_base) = match target {
+            BaseTarget::Fixed(value) => (value, Some(value)),
+            BaseTarget::CoreMin => (ramp.core_min, Some(profile.core_min)),
+            BaseTarget::DecPolicy => (profile.dec_policy, Some(profile.dec_policy)),
             // Náběhové páky se léčí na cíle aktuálního režimu, ne na základ
             // profilu: jinak by self-heal každých pár minut smazal to, čeho
             // docílilo přepnutí režimu, a roztočil plán mezi dvěma hodnotami.
-            BaseTarget::IncThreshold => ramp.inc_threshold,
-            BaseTarget::PerfCheck => ramp.perf_check_ms,
-            BaseTarget::DecTime => ramp.dec_time,
-            BaseTarget::DecThreshold => profile.dec_threshold,
+            BaseTarget::IncThreshold => (ramp.inc_threshold, Some(profile.inc_threshold)),
+            BaseTarget::PerfCheck => (ramp.perf_check_ms, Some(profile.perf_check_ms)),
+            BaseTarget::DecTime => (ramp.dec_time, Some(3)),
+            BaseTarget::DecThreshold => (profile.dec_threshold, Some(profile.dec_threshold)),
         };
-        if mutate_setting(native, expected, setting, desired, false)? {
+        if mutate_setting(native, expected, setting, desired, false, canonical_base)? {
             repaired += 1;
             logging::info(
                 "power",
@@ -760,5 +806,26 @@ mod tests {
         // Tvar s kulatými závorkami, jak tiskne `powercfg`, nelze použít; řádek
         // musí zůstat nedotčený a musí o něm být záznam, ne tichá ztráta.
         assert!(restore_scheme_id(&format!("{{{upper}}}")).is_none());
+    }
+
+    #[test]
+    fn suppressed_setting_releases_on_original_or_canonical_plan_base_only() {
+        // Živý tvar po upgrade 17.271 -> 17.272:
+        // CPMINCORES měl Original=100, Applied=100, Suppressed=true; nový základ Zen 2 je 50.
+        let core_min = row(100, 100, false, true);
+        assert!(is_suppressed_released(100, &core_min, Some(50)));
+        assert!(is_suppressed_released(50, &core_min, Some(50)));
+        assert!(!is_suppressed_released(77, &core_min, Some(50)));
+
+        // PERFINCTHRESHOLD: Original=12, Applied=10, nový základ 20.
+        let inc = row(12, 10, false, true);
+        assert!(is_suppressed_released(20, &inc, Some(20)));
+        assert!(!is_suppressed_released(45, &inc, Some(20)));
+
+        // Při aktivním řízení nesmí upgrade na kanonický základ spustit falešné potlačení,
+        // zatímco ruční hodnota uživatele ano.
+        let active_inc = row(12, 10, true, false);
+        assert!(!is_manual_override_with_base(20, &active_inc, false, Some(20)));
+        assert!(is_manual_override_with_base(45, &active_inc, false, Some(20)));
     }
 }

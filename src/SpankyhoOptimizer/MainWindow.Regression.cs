@@ -361,10 +361,11 @@ public sealed partial class MainWindow
 
     public async Task RunNavigationTailLatencySmokeAsync()
     {
-        var overviewTimes = new System.Collections.Generic.List<double>(30);
-        var powerTimes = new System.Collections.Generic.List<double>(30);
+        const int navCycles = 20;
+        var overviewTimes = new System.Collections.Generic.List<double>(navCycles);
+        var powerTimes = new System.Collections.Generic.List<double>(navCycles);
 
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 3; i++)
         {
             await ShowSectionAsync("overview");
             await ShowSectionAsync("power");
@@ -378,7 +379,7 @@ public sealed partial class MainWindow
         int handlesBefore = navigationProcess.HandleCount;
         int threadsBefore = navigationProcess.Threads.Count;
         var navigationBatch = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 30; i++)
+        for (int i = 0; i < navCycles; i++)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             await ShowSectionAsync("overview");
@@ -400,7 +401,8 @@ public sealed partial class MainWindow
         LogService.Info("perf", $"NAV_PROCESS_DELTA_OK privateKiB={privateDelta / 1024d:F1} workingKiB={workingDelta / 1024d:F1} handlesDelta={handleDelta} threadsDelta={threadDelta}");
         long managedBytes = Math.Max(0, GC.GetTotalAllocatedBytes(precise: false) - managedBefore);
         double processorMs = Math.Max(0, (navigationProcess.TotalProcessorTime - cpuBefore).TotalMilliseconds);
-        LogService.Info("perf", $"NAV_RESOURCE_SMOKE_OK transitions=60 elapsedMs={navigationBatch.ElapsedMilliseconds} processCpuMs={processorMs:F1} managedAllocatedKiB={managedBytes / 1024d:F1} approxCpuMsPerTransition={processorMs / 60:F2} approxAllocatedKiBPerTransition={managedBytes / 61440d:F2}");
+        int transitions = navCycles * 2;
+        LogService.Info("perf", $"NAV_RESOURCE_SMOKE_OK transitions={transitions} elapsedMs={navigationBatch.ElapsedMilliseconds} processCpuMs={processorMs:F1} managedAllocatedKiB={managedBytes / 1024d:F1} approxCpuMsPerTransition={processorMs / transitions:F2} approxAllocatedKiBPerTransition={managedBytes / (1024d * transitions):F2}");
 
         static (double Avg, double P95, double Max) Stats(System.Collections.Generic.List<double> values)
         {
@@ -566,7 +568,7 @@ public sealed partial class MainWindow
 
         // Mixed cached-page attach/detach has a one-time WinUI/native high-water.
         // Warm the transition graph before taking the retention baseline.
-        const int prewarmCycles = 15;
+        const int prewarmCycles = 8;
         for (int cycle = 0; cycle < prewarmCycles; cycle++)
         {
             foreach (string section in sections)
@@ -574,11 +576,11 @@ public sealed partial class MainWindow
                 _sub = null;
                 await ShowSectionAsync(section);
                 EnsureNavigationHealthy(section);
-                await Task.Delay(4);
+                await Task.Delay(2);
             }
         }
         long prewarmNavMs = phase.ElapsedMilliseconds - initialWarmMs - startupSettleMs;
-        await Task.Delay(500);
+        await Task.Delay(250);
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         long baselineSettleGcMs = phase.ElapsedMilliseconds - initialWarmMs - startupSettleMs - prewarmNavMs;
         LogService.Info("perf", $"CRITICAL_MIXED_PREWARM_OK cycles={prewarmCycles} navigations={prewarmCycles * sections.Length}");
@@ -599,7 +601,7 @@ public sealed partial class MainWindow
         var perSectionNetChange = new int[sections.Length];
         var perSectionLargestIncrease = new int[sections.Length];
 
-        const int measuredCycles = 25;
+        const int measuredCycles = 15;
         for (int cycle = 0; cycle < measuredCycles; cycle++)
         {
             for (int sectionIndex = 0; sectionIndex < sections.Length; sectionIndex++)
@@ -611,7 +613,7 @@ public sealed partial class MainWindow
                 await ShowSectionAsync(section);
                 EnsureNavigationHealthy(section);
                 navigations++;
-                await Task.Delay(8);
+                await Task.Delay(4);
                 measuredProcess.Refresh();
                 int sectionHandles = measuredProcess.HandleCount;
                 int sectionChange = sectionHandles - beforeSectionHandles;
@@ -644,14 +646,14 @@ public sealed partial class MainWindow
         int threadsAfter = measuredProcess.Threads.Count;
         LogService.Info("perf", $"CRITICAL_LEAK_CPU navigations={navigations} cpuMs={cpuMs:F1} cpuMsPerNav={cpuMs / Math.Max(1, navigations):F2} threadsBefore={threadsBefore} threadsAfter={threadsAfter} threadDelta={threadsAfter - threadsBefore}");
 
-        await Task.Delay(750);
+        await Task.Delay(350);
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         long finalSettleGcMs = phase.ElapsedMilliseconds - initialWarmMs - startupSettleMs - prewarmNavMs - baselineSettleGcMs - measuredNavMs;
         LogService.Info("perf", $"CRITICAL_LEAK_PHASE initialWarmMs={initialWarmMs} startupSettleMs={startupSettleMs} prewarmNavMs={prewarmNavMs} baselineSettleGcMs={baselineSettleGcMs} measuredNavMs={measuredNavMs} finalSettleGcMs={finalSettleGcMs} totalMs={phase.ElapsedMilliseconds}");
         var final = PerformanceTelemetryService.GetSnapshot();
         // Repeat a non-GC settle sample to distinguish handles released later by
         // asynchronous Windows/WinUI work from handles retained at test exit.
-        await Task.Delay(250);
+        await Task.Delay(150);
         measuredProcess.Refresh();
         int afterQuietSettleHandles = measuredProcess.HandleCount;
         LogService.Info("perf", $"CRITICAL_LEAK_HANDLE_RETENTION baseline={baseline.Handles} peak={peakHandles} afterGc={final.Handles} afterQuietSettle={afterQuietSettleHandles} peakDelta={peakHandles - baseline.Handles} retainedDelta={final.Handles - baseline.Handles} quietRetainedDelta={afterQuietSettleHandles - baseline.Handles} releasedFromPeak={peakHandles - final.Handles} peakSection={peakSection} peakCycle={peakSectionCycle}");

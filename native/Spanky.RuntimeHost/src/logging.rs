@@ -44,10 +44,10 @@ pub fn init(performance_enabled: bool) {
         let writer = thread::Builder::new()
             .name("SpankyRuntimeLogWriter".to_string())
             .spawn(move || writer_loop(receiver))
-            .expect("SpankyRuntimeLogWriter");
+            .ok();
         Logger {
             sender,
-            writer: Mutex::new(Some(writer)),
+            writer: Mutex::new(writer),
             performance_enabled,
             stopping: AtomicBool::new(false),
         }

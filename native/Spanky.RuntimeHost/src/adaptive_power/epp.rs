@@ -1716,18 +1716,14 @@ impl AdaptivePowerEppTuner {
                 };
                 return REFERENCE_EPP;
             }
-            if self.preflight_first.is_none() {
+            let Some(first) = self.preflight_first.as_ref() else {
                 self.preflight_first = Some(preflight);
                 self.preflight_first_stamp = preflight_stamp;
                 self.preflight_retry_at =
                     functions.preflight_deadline(preflight_stamp, frequency, 5);
                 self.opportunity = "EPP učení: ověřuje stabilnost práce před A/B/A".to_owned();
                 return REFERENCE_EPP;
-            }
-            let first = self
-                .preflight_first
-                .as_ref()
-                .expect("preflight first existence checked");
+            };
             let first_ffi = FfiSample::new(first);
             let second_ffi = FfiSample::new(&preflight);
             let comparable = functions.preflight_gap_valid(
@@ -1768,7 +1764,9 @@ impl AdaptivePowerEppTuner {
             self.reference.clear();
         }
 
-        let phase = self.phase.expect("trial phase initialized");
+        let Some(phase) = self.phase else {
+            return REFERENCE_EPP;
+        };
         if !plans_equal(current_plan, &self.plan)
             || functions.trial_timeout(self.trial_started, monotonic_now, frequency)
             || !self.lease.as_ref().is_some_and(ExperimentLease::is_valid)
@@ -1945,10 +1943,10 @@ impl AdaptivePowerEppTuner {
     }
 
     fn take_sample(&mut self, cancellation: &CancellationToken) -> SampleOutcome {
-        self.probe
-            .as_mut()
-            .expect("initialized tuner owns a probe")
-            .sample(cancellation)
+        let Some(probe) = self.probe.as_mut() else {
+            return SampleOutcome::Failed;
+        };
+        probe.sample(cancellation)
     }
 
     fn sample_blocker(&self, functions: Functions, sample: &Sample) -> io::Result<i32> {

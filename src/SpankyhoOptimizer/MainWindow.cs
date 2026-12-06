@@ -117,6 +117,21 @@ public sealed partial class MainWindow : Window
     private TextBlock AdminBadge;
     private bool _initialSectionNavigationCompleted;
 
+    private async Task WarmStartupMetadataAfterFirstRenderAsync()
+    {
+        CancellationToken token = _windowLifetimeCts.Token;
+        try
+        {
+            await Task.Delay(450, token).ConfigureAwait(false);
+            if (token.IsCancellationRequested) return;
+            PersistentHardwareCacheService.QueueJsonMetadataWarmup();
+            SystemInfoService.QueueNetworkSummaryWarmup();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
     private async Task CleanupPendingExostenzaAfterFirstRenderAsync()
     {
         CancellationToken token = _windowLifetimeCts.Token;
@@ -214,8 +229,7 @@ Closed += (_, _) =>
             // Theme resource mutation is intentionally deferred until after first paint.
             SafeTaskService.ForgetDeferred(ApplyStartupThemeResourcesAfterFirstRenderAsync(), "performance", "Deferred startup theme resources");
             // Warm cheap backend metadata/probes away from the first Overview snapshot.
-            PersistentHardwareCacheService.QueueJsonMetadataWarmup();
-            SystemInfoService.QueueNetworkSummaryWarmup();
+            SafeTaskService.ForgetDeferred(WarmStartupMetadataAfterFirstRenderAsync(), "performance", "Deferred startup metadata warmup");
             // Non-Overview section factories/catalogs are intentionally on-demand. Warming them at
             // startup wasted CPU/RAM and competed with the first usable frame.
             // Custom titlebar geometry is reserved before first paint in ConfigureWindow to avoid a visible header jump.

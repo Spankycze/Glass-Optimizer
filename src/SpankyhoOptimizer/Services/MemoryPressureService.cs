@@ -63,6 +63,8 @@ public static class MemoryPressureService
     internal static bool IsWindowBackground(IntPtr windowHandle)
     {
         if (windowHandle == IntPtr.Zero) return false;
+        if (RustNativeCore.TryIsWindowBackground(windowHandle, out bool nativeBackground))
+            return nativeBackground;
         try
         {
             return IsIconic(windowHandle) || GetForegroundWindow() != windowHandle;
@@ -80,17 +82,28 @@ public static class MemoryPressureService
         DateTime now = DateTime.UtcNow;
         if (!BackgroundTrimAllowed(IsWindowBackground(windowHandle), before, now, _lastBackgroundTrimUtc))
             return false;
-        try
+        if (RustNativeCore.TryTrimCurrentWorkingSet(out bool nativeSucceeded, out uint nativeWin32Error))
         {
-            if (!K32EmptyWorkingSet(GetCurrentProcess()))
+            if (!nativeSucceeded)
             {
-                LogService.Info($"WORKING_SET_BACKGROUND_TRIM_FAILED win32Error={Marshal.GetLastWin32Error()}");
+                LogService.Info($"WORKING_SET_BACKGROUND_TRIM_FAILED win32Error={nativeWin32Error}");
                 return false;
             }
         }
-        catch (EntryPointNotFoundException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
-        catch (DllNotFoundException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
-        catch (BadImageFormatException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
+        else
+        {
+            try
+            {
+                if (!K32EmptyWorkingSet(GetCurrentProcess()))
+                {
+                    LogService.Info($"WORKING_SET_BACKGROUND_TRIM_FAILED win32Error={Marshal.GetLastWin32Error()}");
+                    return false;
+                }
+            }
+            catch (EntryPointNotFoundException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
+            catch (DllNotFoundException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
+            catch (BadImageFormatException ex) { LogService.Info("WORKING_SET_BACKGROUND_TRIM_FAILED " + ex.Message); return false; }
+        }
 
         _lastBackgroundTrimUtc = now;
         long after = Environment.WorkingSet;

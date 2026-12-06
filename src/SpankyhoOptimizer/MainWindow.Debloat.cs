@@ -206,17 +206,28 @@ public sealed partial class MainWindow
         DebloatRowViewModel[] rows,
         IReadOnlyList<InstalledAppInfo> detailed)
     {
-        var logos = detailed
-            .Where(x => !string.IsNullOrWhiteSpace(x.LogoPath))
-            .GroupBy(x => x.PackageName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.First().LogoPath!, StringComparer.OrdinalIgnoreCase);
+        var byFullName = new Dictionary<string, string>(detailed.Count, StringComparer.OrdinalIgnoreCase);
+        var byName = new Dictionary<string, string>(detailed.Count, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < detailed.Count; i++)
+        {
+            var item = detailed[i];
+            if (string.IsNullOrWhiteSpace(item.LogoPath)) continue;
+            byFullName.TryAdd(item.PackageFullName, item.LogoPath);
+            byName.TryAdd(item.PackageName, item.LogoPath);
+        }
 
         int applied = 0;
         foreach (var row in rows)
-            if (logos.TryGetValue(row.Source.PackageName, out var logo) && row.SetIconPath(logo))
+        {
+            if ((byFullName.TryGetValue(row.Source.PackageFullName, out var logo) ||
+                 byName.TryGetValue(row.Source.PackageName, out logo)) &&
+                row.SetIconPath(logo))
+            {
                 applied++;
+            }
+        }
 
-        LogService.Info("debloat", $"Deferred logo enrichment applied={applied}/{rows.Length} resolved={logos.Count}");
+        LogService.Info("debloat", $"Deferred logo enrichment applied={applied}/{rows.Length} resolved={byFullName.Count}");
         return applied;
     }
 
@@ -264,7 +275,6 @@ public sealed partial class MainWindow
 
         var repeater = new ItemsRepeater
         {
-            ItemsSource = source,
             ItemTemplate = DebloatRowTemplate(),
             Layout = new StackLayout { Spacing = 0 },
             HorizontalAlignment = HorizontalAlignment.Stretch
@@ -302,6 +312,12 @@ public sealed partial class MainWindow
         search.HorizontalAlignment = HorizontalAlignment.Right;
         var removeButton = PrimaryQuickButton("Odebrat vybrané", () => RemoveSelectedDebloatAsync(source, token));
         removeButton.MinWidth = 170;
+        var summary = new TextBlock
+        {
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextPrimaryBrush()
+        };
 
         bool Matches(DebloatRowViewModel row)
         {
@@ -312,10 +328,20 @@ public sealed partial class MainWindow
                    DebloatSearch.Contains(row.Source.Reason, query);
         }
 
-        void UpdateFilterButtons()
+        int recommendedCount = source.Count(x => x.Source.Recommended);
+
+        int CountSelected()
         {
-            int selected = source.Count(x => x.Remove && IsDebloatSelectable(x.Source));
-            filterButtons[0].Content = $"Doporučené  {source.Count(x => x.Source.Recommended)}";
+            int count = 0;
+            for (int i = 0; i < source.Length; i++)
+                if (source[i].Remove && IsDebloatSelectable(source[i].Source))
+                    count++;
+            return count;
+        }
+
+        void UpdateFilterButtons(int selected)
+        {
+            filterButtons[0].Content = $"Doporučené  {recommendedCount}";
             filterButtons[1].Content = $"Vše  {source.Length}";
             filterButtons[2].Content = $"Vybrané  {selected}";
             for (int i = 0; i < filterButtons.Length; i++)
@@ -328,19 +354,21 @@ public sealed partial class MainWindow
             }
         }
 
-        void UpdateCount()
+        void UpdateCount(int? visibleCount = null, int? selectedCount = null)
         {
-            int visible = source.Count(Matches);
-            int selected = source.Count(x => x.Remove && IsDebloatSelectable(x.Source));
+            int visible = visibleCount ?? source.Count(Matches);
+            int selected = selectedCount ?? CountSelected();
+            summary.Text = selected == 0 ? "Zatím nic nevybráno" : $"Vybráno {selected} aplikací";
             countText.Text = $"Zobrazeno {visible} z {source.Length} • vybráno {selected}";
             removeButton.IsEnabled = selected > 0;
-            UpdateFilterButtons();
+            UpdateFilterButtons(selected);
         }
 
         void RefreshList()
         {
-            repeater.ItemsSource = source.Where(Matches).ToArray();
-            UpdateCount();
+            var filtered = source.Where(Matches).ToArray();
+            repeater.ItemsSource = filtered;
+            UpdateCount(filtered.Length);
         }
 
         Button MakeFilterButton(int mode)
@@ -373,12 +401,6 @@ public sealed partial class MainWindow
         Grid.SetColumn(search, 1);
         filterBar.Children.Add(search);
 
-        var summary = new TextBlock
-        {
-            FontSize = 12.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextPrimaryBrush()
-        };
         var summaryHint = new TextBlock
         {
             Text = "Před odebráním se vytvoří bod obnovení.",
@@ -406,13 +428,8 @@ public sealed partial class MainWindow
             Child = footerGrid
         };
 
-        _debloatSelectionChanged = () =>
-        {
-            int selected = source.Count(x => x.Remove && IsDebloatSelectable(x.Source));
-            summary.Text = selected == 0 ? "Zatím nic nevybráno" : $"Vybráno {selected} aplikací";
-            UpdateCount();
-        };
-        int recommended = apps.Count(x => x.Recommended);
+        _debloatSelectionChanged = () => UpdateCount();
+        int recommended = recommendedCount;
         int protectedCount = apps.Count(x => x.Protected);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(QuickButton("Obnovit", () =>
@@ -439,7 +456,6 @@ public sealed partial class MainWindow
             "Aplikace k odebrání",
             "Zaškrtnuté položky se odeberou až po potvrzení a vytvoření bodu obnovení.",
             body));
-        _debloatSelectionChanged();
         RefreshList();
         long listMs = perf.ElapsedMilliseconds - snapshotMs - rowsMs;
         ContentStack.Children.Add(root);

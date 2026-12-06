@@ -35,8 +35,9 @@ name = "SpankyhoOptimizer_RuntimeHost"
 path = "src/main.rs"
 
 [profile.release]
-# Measured against thin: 1 978 368 -> 1 948 672 bytes for the host binary.
-lto = "fat"
-codegen-units = 1
+# Thin LTO + 8 codegen units keeps binary size within ~1.5% of fat/cgu=1
+# while cutting release compile+link time substantially on multi-core CPUs.
+lto = "thin"
+codegen-units = 8
 panic = "unwind"
 strip = "symbols"

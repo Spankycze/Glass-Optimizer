@@ -388,7 +388,9 @@ fn candidate_observation_seconds(
     {
         return usual;
     }
-    let proof_ticks = ev.proof.expect("proven benefit establishes a UTC proof").0;
+    let Some((proof_ticks, _)) = ev.proof else {
+        return usual;
+    };
     let age = now_ticks - proof_ticks;
     let day = 24 * 3600 * TPS;
     if is_service(kind) {
@@ -1042,7 +1044,9 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
         if !approved[index] {
             continue;
         }
-        let ev = evs[index].as_ref().expect("approved candidate");
+        let Some(ev) = evs[index].as_ref() else {
+            continue;
+        };
         let cpu = ev.benefit_abs;
         if cpu < strongest_cpu - 0.05 {
             continue;
@@ -1052,7 +1056,10 @@ pub unsafe extern "C" fn spanky_ai_ordered_indices(
         } else {
             0.0
         };
-        let age = now_ticks - ev.proof.expect("proven benefit establishes a UTC proof").0;
+        let Some((proof_ticks, _)) = ev.proof else {
+            continue;
+        };
+        let age = now_ticks - proof_ticks;
         let more_useful = preferred_offset < 0
             || ev.rollbacks < best_rollbacks
             || (ev.rollbacks == best_rollbacks
@@ -2205,7 +2212,9 @@ pub unsafe extern "C" fn spanky_ai_measured_evaluate(
         if !recent_candidate {
             continue;
         }
-        let proof = ev.proof.expect("recent candidate has a proof");
+        let Some(proof) = ev.proof else {
+            continue;
+        };
         recent += 1;
         if latest.is_none_or(|(t, _)| proof.0 > t) {
             latest = Some(proof);
@@ -2696,12 +2705,16 @@ fn feedback_evaluate_aba(
     if vs_baseline.accepted == 0 {
         return vs_baseline;
     }
-    let candidate_median = 3.0 * candidate
-        - candidate_min.expect("stable candidate minimum")
-        - candidate_max.expect("stable candidate maximum");
-    let reference_median = reference_total
-        - reference_min.expect("stable reference minimum")
-        - reference_max.expect("stable reference maximum");
+    let (Some(cand_min), Some(cand_max), Some(ref_min), Some(ref_max)) = (
+        candidate_min,
+        candidate_max,
+        reference_min,
+        reference_max,
+    ) else {
+        return feedback_verdict(FeedbackReason::ReferenceDidNotRecover);
+    };
+    let candidate_median = 3.0 * candidate - cand_min - cand_max;
+    let reference_median = reference_total - ref_min - ref_max;
     let median_improvement = reference_median - candidate_median;
     let repeatable_median_gain = reference_median > 0.0
         && median_improvement >= FEEDBACK_MIN_ABSOLUTE

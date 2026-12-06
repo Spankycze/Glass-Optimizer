@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.IO;
 using System.Linq;
@@ -175,8 +176,9 @@ public sealed partial class App : Application
             // aplikaci držící soubory, ne popup, který sám čeká na instalátor.
             int popupSourcePid = 0;
             string? sourceArgument = Array.Find(cli, x => x.StartsWith("--automatic-update-popup-source=", StringComparison.Ordinal));
-            if (sourceArgument != null)
-                int.TryParse(sourceArgument["--automatic-update-popup-source=".Length..], out popupSourcePid);
+            if (sourceArgument != null &&
+                !int.TryParse(sourceArgument["--automatic-update-popup-source=".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out popupSourcePid))
+                popupSourcePid = 0;
             bool completed = await MainWindow.RunAutomaticAppUpdatePopupAsync(manifest, 0, popupSourcePid);
             Environment.Exit(completed ? 0 : 1);
             return;
@@ -239,6 +241,34 @@ public sealed partial class App : Application
         await LaunchCoreLegacyAsync();
     }
 
+    private async Task RunPostActivationHousekeepingAsync()
+    {
+        System.Threading.CancellationToken token = _lifetimeCts.Token;
+        try
+        {
+            await Task.Delay(2500, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        // Migration is intentionally after first paint; only already-enabled
+        // custom Explorer verbs are upgraded and smoke runs never touch HKCU.
+        try { await MigrateContextCommandsDeferredAsync(_lifetimeCts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex) { LogService.Error("shell", "Native context menu upgrade failed", ex); }
+
+        try { await CheckIntegrationUpdatesAfterStartupAsync(_lifetimeCts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex) { LogService.Error("integrations", "Deferred PowerShell Profile update discovery failed", ex); }
+
+        // Never writes Windows without a user's explicit per-group approval in Settings.
+        try { await WindowsDefaultGuardService.RunAsync(_lifetimeCts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex) { LogService.Error("settings", "Approved Windows default registry guard failed", ex); }
+    }
+
     private async Task LaunchNormalStartupAsync(string[] cli, bool smokeMode, string startupCorrelationId)
     {
         if (!smokeMode && HasArg(cli, "--safe-mode"))
@@ -286,19 +316,12 @@ public sealed partial class App : Application
                 WatchSingleInstanceHandoffAsync(_window, _lifetimeCts.Token),
                 "startup",
                 "Single-instance handoff watcher");
-            // Migration is intentionally after first paint; only already-enabled
-            // custom Explorer verbs are upgraded and smoke runs never touch HKCU.
-            SafeTaskService.Forget(
-                MigrateContextCommandsDeferredAsync(_lifetimeCts.Token),
-                "shell", "Native context menu upgrade");
-            SafeTaskService.Forget(
-                CheckIntegrationUpdatesAfterStartupAsync(_lifetimeCts.Token),
-                "integrations", "Deferred PowerShell Profile update discovery");
-            // Runs after first paint. Never writes Windows without a user's
-            // explicit per-group approval in Settings.
-            SafeTaskService.Forget(
-                WindowsDefaultGuardService.RunAsync(_lifetimeCts.Token),
-                "settings", "Approved Windows default registry guard");
+            // Defer non-critical post-activation housekeeping into a single sequential pipeline
+            // so first paint does not compete with three concurrent ThreadPool jobs.
+            SafeTaskService.ForgetDeferred(
+                RunPostActivationHousekeepingAsync(),
+                "startup",
+                "Deferred post-activation housekeeping");
         }
 
         if (smokeMode)

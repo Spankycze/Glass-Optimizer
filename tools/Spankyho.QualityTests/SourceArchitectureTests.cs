@@ -15,8 +15,8 @@ public sealed class SourceArchitectureTests
         string folder = Path.GetDirectoryName(full)!;
         string stem = Path.GetFileNameWithoutExtension(full);
         string text = File.ReadAllText(full);
-        Match declaration = Regex.Match(text, @"\b(?:class|struct|record|interface)\s+([A-Za-z_]\w*)");
-        string? type = declaration.Success ? declaration.Groups[1].Value : null;
+        Match declaration = Regex.Match(text, @"\b(?:class|struct|record|interface)\s+(?<name>[A-Za-z_]\w*)", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1));
+        string? type = declaration.Success ? declaration.Groups["name"].Value : null;
         bool typeFile = type is not null && string.Equals(stem, type, StringComparison.Ordinal);
 
         var builder = new System.Text.StringBuilder(text);
@@ -28,7 +28,7 @@ public sealed class SourceArchitectureTests
             string other = File.ReadAllText(file);
             if (typeFile)
             {
-                if (!Regex.IsMatch(other, @"\bpartial\s+(?:class|struct|record|interface)\s+" + Regex.Escape(type!) + @"\b"))
+                if (!Regex.IsMatch(other, @"\bpartial\s+(?:class|struct|record|interface)\s+" + Regex.Escape(type!) + @"\b", RegexOptions.None, TimeSpan.FromSeconds(1)))
                     continue;
             }
             else if (!Path.GetFileName(file).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase))
@@ -128,14 +128,14 @@ public sealed class SourceArchitectureTests
         var props = System.Xml.Linq.XDocument.Load(Path.Combine(ProjectRoot, "Directory.Build.props"));
         string version = props.Descendants("SpankyVersion").Single().Value;
         string state = File.ReadAllText(Path.Combine(ProjectRoot, "STATE.md"));
-        MatchCollection sections = Regex.Matches(state, @"(?m)^## WORK_PROGRESS\r?$");
+        MatchCollection sections = Regex.Matches(state, @"(?m)^## WORK_PROGRESS\r?$", RegexOptions.None, TimeSpan.FromSeconds(1));
         Assert.Single(sections);
         string progress = state[sections[0].Index..];
         Assert.Matches(@"\A## WORK_PROGRESS\r?\n(?:[ \t]*\r?\n)*### " + Regex.Escape(version) + @"(?:[ \t]+|\r?$)", progress);
         string changelog = File.ReadAllText(Path.Combine(ProjectRoot, "CHANGELOG.md"));
-        Match latest = Regex.Match(changelog, @"(?m)^## (\d+\.\d+\.\d+)(?:[ \t]|\r?$)");
+        Match latest = Regex.Match(changelog, @"(?m)^## (?<ver>\d+\.\d+\.\d+)(?:[ \t]|\r?$)", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1));
         Assert.True(latest.Success, "Changelog has no version heading.");
-        Assert.Equal(version, latest.Groups[1].Value);
+        Assert.Equal(version, latest.Groups["ver"].Value);
     }
 
     [Fact]

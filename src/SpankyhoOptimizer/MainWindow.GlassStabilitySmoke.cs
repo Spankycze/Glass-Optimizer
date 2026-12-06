@@ -187,7 +187,7 @@ public sealed partial class MainWindow
             if (popup.SystemBackdrop != null)
                 throw new InvalidOperationException("Updater popup still owns a system backdrop.");
             popup.ShowWithoutActivation();
-            await Task.Delay(250);
+            await Task.Delay(120);
             await Check("popup-opaque-surface-remains-opaque", () =>
             {
                 if (popup.Content is not Grid root || root.Background is not SolidColorBrush rootBrush || rootBrush.Color.A != 255)
@@ -209,7 +209,7 @@ public sealed partial class MainWindow
         {
             // Explicit test only. Leave XAML responsive while finalizers run.
             await Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); });
-            await Task.Delay(150);
+            await Task.Delay(80);
         });
         await RunVisibleGlassCaptureIfRequestedAsync();
 
@@ -238,12 +238,12 @@ public sealed partial class MainWindow
         try
         {
             config.IsInputActive = true;
-            await Task.Delay(200);
+            await Task.Delay(100);
             if (controller.State != SystemBackdropState.Active)
                 throw new InvalidOperationException("Active acrylic baseline unavailable: " + controller.State);
             // Reproduce the actual default policy update made by WinUI on focus loss.
             config.IsInputActive = false;
-            await Task.Delay(200);
+            await Task.Delay(100);
             if (controller.State != SystemBackdropState.Active)
                 throw new InvalidOperationException("Focus loss switched the existing controller to " + controller.State);
         }

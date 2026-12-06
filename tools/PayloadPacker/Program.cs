@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Formats.Tar;
+using System.Globalization;
 using System.Text;
 using ZstdSharp;
+using ZstdSharp.Unsafe;
 
 internal static class PayloadPacker
 {
@@ -11,7 +13,7 @@ internal static class PayloadPacker
     {
         try
         {
-            if ((args.Length == 4 || args.Length == 5) && args[0] == "pack") { int level = args.Length == 5 ? int.Parse(args[4]) : 5; Pack(args[1], args[2], args[3], level); return 0; }
+            if ((args.Length == 4 || args.Length == 5) && args[0] == "pack") { int level = args.Length == 5 ? int.Parse(args[4], CultureInfo.InvariantCulture) : 5; Pack(args[1], args[2], args[3], level); return 0; }
             if (args.Length == 2 && args[0] == "verify") { Verify(args[1]); return 0; }
             if (args.Length == 3 && args[0] == "compare-tar") { CompareDecompressed(args[1], args[2]); return 0; }
             Console.Error.WriteLine("Usage: pack <publish-dir> <archive> <version> | verify <archive>");
@@ -44,10 +46,12 @@ internal static class PayloadPacker
         string manifest = $"SPANKY_ZSTD_V1|{version}|{files.Length}|{total}";
         var sw = Stopwatch.StartNew();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
-        using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write))
+        using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024))
         using (var compressed = new CompressionStream(output, level))
-        using (var tar = new TarWriter(compressed, TarEntryFormat.Gnu))
         {
+            int workers = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+            compressed.SetParameter(ZSTD_cParameter.ZSTD_c_nbWorkers, workers);
+            using var tar = new TarWriter(compressed, TarEntryFormat.Gnu);
             using var mem = new MemoryStream(Encoding.UTF8.GetBytes(manifest), writable:false);
             tar.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, Manifest)
             {

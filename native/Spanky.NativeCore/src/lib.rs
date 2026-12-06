@@ -42,6 +42,7 @@ mod cpu_telemetry;
 mod critical_service;
 mod default_guard;
 mod dir_walk;
+mod disk_probe;
 mod dism_features;
 mod dns_udp;
 mod dns_upstream;
@@ -62,6 +63,8 @@ mod file_meta;
 mod labels;
 mod launcher_names;
 mod log_tail;
+mod memory_pressure;
+mod memory_purge;
 mod modernizer_services;
 mod name_rules;
 mod net_semantics;
@@ -111,7 +114,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiEnumDeviceInfo, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW,
     SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CM_DEVNODE_STATUS_FLAGS,
-    CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES,
+    CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED, HDEVINFO,
     SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC,
     SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
@@ -140,12 +143,6 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
     PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
-use windows::Win32::System::Ioctl::{
-    PropertyStandardQuery, StorageDeviceProperty, StorageDeviceTemperatureProperty,
-    GET_LENGTH_INFORMATION, GUID_DEVINTERFACE_DISK, IOCTL_DISK_GET_LENGTH_INFO,
-    IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_NUMBER,
-    STORAGE_PROPERTY_QUERY, STORAGE_TEMPERATURE_DATA_DESCRIPTOR, STORAGE_TEMPERATURE_INFO,
-};
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhGetFormattedCounterValue, PdhOpenQueryW, PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W,
@@ -167,7 +164,6 @@ use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::System::WindowsProgramming::SYSTEM_PROCESS_INFORMATION;
-use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 #[repr(C)]
@@ -179,335 +175,9 @@ pub struct Guid {
     pub data4: [u8; 8],
 }
 
-unsafe fn disk_string(bytes: &[u8], offset: u32) -> String {
-    let start = offset as usize;
-    if start == 0 || start >= bytes.len() {
-        return String::new();
-    }
-    let end = bytes[start..]
-        .iter()
-        .position(|x| *x == 0)
-        .map(|x| start + x)
-        .unwrap_or(bytes.len());
-    clean_field(
-        String::from_utf8_lossy(&bytes[start..end])
-            .trim()
-            .to_string(),
-    )
-}
+use disk_probe::{enumerate_physical_disks, interface_detail_path};
 
-fn disk_bus_name(bus: u32) -> &'static str {
-    match bus {
-        1 => "SCSI",
-        2 => "ATAPI",
-        3 => "ATA",
-        4 => "IEEE1394",
-        5 => "SSA",
-        6 => "FibreChannel",
-        7 => "USB",
-        8 => "RAID",
-        9 => "iSCSI",
-        10 => "SAS",
-        11 => "SATA",
-        12 => "SD",
-        13 => "MMC",
-        14 => "Virtual",
-        15 => "FileBackedVirtual",
-        16 => "Spaces",
-        17 => "NVMe",
-        18 => "SCM",
-        19 => "UFS",
-        _ => "Unknown",
-    }
-}
-
-fn interface_detail_path(detail: &[u8]) -> Option<String> {
-    // SetupAPI writes the path either directly after cbSize or after the union alignment.
-    for offset in [4usize, 8usize] {
-        if offset + 2 > detail.len() {
-            continue;
-        }
-        let mut units = Vec::with_capacity((detail.len() - offset) / 2);
-        let mut cursor = offset;
-        while cursor + 1 < detail.len() {
-            let unit = u16::from_le_bytes([detail[cursor], detail[cursor + 1]]);
-            if unit == 0 {
-                break;
-            }
-            units.push(unit);
-            cursor += 2;
-        }
-        let candidate = String::from_utf16_lossy(&units);
-        if candidate.starts_with("\\\\?\\") || candidate.starts_with("\\??\\") {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-fn disk_instance_id(path: &str) -> String {
-    let trimmed = path
-        .trim_start_matches("\\\\?\\")
-        .trim_start_matches("\\??\\");
-    let without_interface = trimmed
-        .rsplit_once('#')
-        .map(|(head, _)| head)
-        .unwrap_or(trimmed);
-    without_interface.to_uppercase().replace('#', "\\")
-}
-
-unsafe fn enumerate_physical_disks() -> String {
-    use std::fmt::Write;
-
-    let Ok(set) = SetupDiGetClassDevsW(
-        Some(&GUID_DEVINTERFACE_DISK),
-        PCWSTR::null(),
-        None,
-        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
-    ) else {
-        return String::new();
-    };
-    let mut output = String::with_capacity(16 * 1024);
-    let mut member = 0u32;
-    loop {
-        let mut interface = SP_DEVICE_INTERFACE_DATA {
-            cbSize: std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32,
-            ..Default::default()
-        };
-        if SetupDiEnumDeviceInterfaces(set, None, &GUID_DEVINTERFACE_DISK, member, &mut interface)
-            .is_err()
-        {
-            break;
-        }
-        member += 1;
-        let mut required = 0u32;
-        let _ =
-            SetupDiGetDeviceInterfaceDetailW(set, &interface, None, 0, Some(&mut required), None);
-        if !(8..=64 * 1024).contains(&required) {
-            continue;
-        }
-        let words = (required as usize).div_ceil(4);
-        let mut detail_words = vec![0u32; words];
-        detail_words[0] = 8;
-        // Windows 10.0.26300 answers ERROR_INVALID_USER_BUFFER when a devnode is
-        // supplied here, so the devnode is located from the parsed instance id instead.
-        if SetupDiGetDeviceInterfaceDetailW(
-            set,
-            &interface,
-            Some(
-                detail_words
-                    .as_mut_ptr()
-                    .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
-            ),
-            required,
-            Some(&mut required),
-            None,
-        )
-        .is_err()
-        {
-            continue;
-        }
-        let detail = std::slice::from_raw_parts(
-            detail_words.as_ptr().cast::<u8>(),
-            (required as usize).min(detail_words.len() * 4),
-        );
-        let Some(path) = interface_detail_path(detail) else {
-            continue;
-        };
-        let instance = disk_instance_id(&path);
-        let wide_path: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        // The disk number and length ioctls need read access, which a non-elevated
-        // caller is denied; the attribute-only handle still yields the descriptor.
-        let mut handle = None;
-        for access in [0x8000_0000, 0] {
-            if let Ok(opened) = CreateFileW(
-                PCWSTR(wide_path.as_ptr()),
-                access,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL,
-                None,
-            ) {
-                handle = Some(opened);
-                break;
-            }
-        }
-        let Some(handle) = handle else {
-            continue;
-        };
-        let mut number_bytes = [0u8; std::mem::size_of::<STORAGE_DEVICE_NUMBER>()];
-        let mut descriptor = vec![0u8; 4096];
-        let query = STORAGE_PROPERTY_QUERY {
-            PropertyId: StorageDeviceProperty,
-            QueryType: PropertyStandardQuery,
-            ..Default::default()
-        };
-        let mut returned = 0u32;
-        let number_ok = DeviceIoControl(
-            handle,
-            IOCTL_STORAGE_GET_DEVICE_NUMBER,
-            None,
-            0,
-            Some(number_bytes.as_mut_ptr().cast()),
-            number_bytes.len() as u32,
-            Some(&mut returned),
-            None,
-        )
-        .is_ok()
-            && returned as usize >= number_bytes.len();
-        returned = 0;
-        let descriptor_ok = DeviceIoControl(
-            handle,
-            IOCTL_STORAGE_QUERY_PROPERTY,
-            Some((&query as *const STORAGE_PROPERTY_QUERY).cast()),
-            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            Some(descriptor.as_mut_ptr().cast()),
-            descriptor.len() as u32,
-            Some(&mut returned),
-            None,
-        )
-        .is_ok();
-        let descriptor_length = returned as usize;
-        returned = 0;
-        let mut length = [0u8; std::mem::size_of::<GET_LENGTH_INFORMATION>()];
-        let length_ok = DeviceIoControl(
-            handle,
-            IOCTL_DISK_GET_LENGTH_INFO,
-            None,
-            0,
-            Some(length.as_mut_ptr().cast()),
-            length.len() as u32,
-            Some(&mut returned),
-            None,
-        )
-        .is_ok()
-            && returned as usize >= length.len();
-        let temperature = read_disk_temperature(handle);
-        let _ = CloseHandle(handle);
-        if !descriptor_ok || descriptor_length < 36 {
-            continue;
-        }
-        // The disk number and length ioctls need read access a non-elevated caller
-        // does not get, so the enumeration position stands in for the disk number.
-        let (device_number, partition_number) = if number_ok {
-            let number = *(number_bytes.as_ptr().cast::<STORAGE_DEVICE_NUMBER>());
-            (number.DeviceNumber, number.PartitionNumber)
-        } else {
-            (member - 1, 0u32)
-        };
-        let length_bytes = if length_ok {
-            i64::from_ne_bytes(length[0..8].try_into().unwrap())
-        } else {
-            0
-        };
-        let descriptor_size = u32::from_ne_bytes(descriptor[4..8].try_into().unwrap()) as usize;
-        if descriptor_size < 36 || descriptor_size > descriptor_length {
-            continue;
-        }
-        let descriptor = &descriptor[..descriptor_size];
-        let bus = disk_bus_name(u32::from_ne_bytes(descriptor[28..32].try_into().unwrap()));
-        let model = disk_string(
-            descriptor,
-            u32::from_ne_bytes(descriptor[16..20].try_into().unwrap()),
-        );
-        let firmware = disk_string(
-            descriptor,
-            u32::from_ne_bytes(descriptor[20..24].try_into().unwrap()),
-        );
-        let pnp = instance;
-        let wide_instance: Vec<u16> = pnp.encode_utf16().chain(std::iter::once(0)).collect();
-        let mut dev_inst = 0u32;
-        let located = CM_Locate_DevNodeW(
-            &mut dev_inst,
-            PCWSTR(wide_instance.as_ptr()),
-            CM_LOCATE_DEVNODE_NORMAL,
-        )
-        .0 == 0;
-        let mut dev_status = CM_DEVNODE_STATUS_FLAGS(0);
-        let mut problem = CM_PROB(0);
-        let status = if located
-            && CM_Get_DevNode_Status(&mut dev_status, &mut problem, dev_inst, 0).0 == 0
-        {
-            if problem.0 == 0 {
-                "OK"
-            } else {
-                "Error"
-            }
-        } else {
-            "Unknown"
-        };
-        let _ = writeln!(
-            output,
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            device_number,
-            model,
-            bus,
-            status,
-            length_bytes,
-            firmware,
-            pnp,
-            partition_number,
-            temperature
-                .map(|value| value.to_string())
-                .unwrap_or_default()
-        );
-    }
-    let _ = SetupDiDestroyDeviceInfoList(set);
-    output
-}
-
-unsafe fn read_disk_temperature(handle: windows::Win32::Foundation::HANDLE) -> Option<i16> {
-    let query = STORAGE_PROPERTY_QUERY {
-        PropertyId: StorageDeviceTemperatureProperty,
-        QueryType: PropertyStandardQuery,
-        ..Default::default()
-    };
-    let mut descriptor = vec![0u8; 16 * 1024];
-    let mut returned = 0u32;
-    if DeviceIoControl(
-        handle,
-        IOCTL_STORAGE_QUERY_PROPERTY,
-        Some((&query as *const STORAGE_PROPERTY_QUERY).cast()),
-        std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-        Some(descriptor.as_mut_ptr().cast()),
-        descriptor.len() as u32,
-        Some(&mut returned),
-        None,
-    )
-    .is_err()
-        || (returned as usize) < std::mem::size_of::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>()
-    {
-        return None;
-    }
-    let version = u32::from_ne_bytes(descriptor[0..4].try_into().ok()?) as usize;
-    let reported_size = u32::from_ne_bytes(descriptor[4..8].try_into().ok()?) as usize;
-    let info_count = u16::from_ne_bytes(descriptor[12..14].try_into().ok()?) as usize;
-    let info_offset = std::mem::offset_of!(STORAGE_TEMPERATURE_DATA_DESCRIPTOR, TemperatureInfo);
-    let info_size = std::mem::size_of::<STORAGE_TEMPERATURE_INFO>();
-    if version < info_offset
-        || version > returned as usize
-        || version > reported_size
-        || reported_size > returned as usize
-        || reported_size < info_offset
-        || info_count > (reported_size - info_offset) / info_size
-        || info_offset + info_count * info_size != reported_size
-    {
-        return None;
-    }
-    for index in 0..info_count {
-        let offset = info_offset + index * info_size;
-        let sensor_index = u16::from_ne_bytes(descriptor[offset..offset + 2].try_into().ok()?);
-        if sensor_index != 0 {
-            continue;
-        }
-        let temperature = i16::from_ne_bytes(descriptor[offset + 2..offset + 4].try_into().ok()?);
-        return (temperature > 0 && temperature < 200).then_some(temperature);
-    }
-    None
-}
-
-fn clean_field(value: String) -> String {
+pub(crate) fn clean_field(value: String) -> String {
     value.replace(['\t', '\r', '\n'], " ")
 }
 
@@ -1546,7 +1216,7 @@ pub unsafe extern "C" fn spanky_authenticode_signer_utf8(
 
 #[no_mangle]
 pub extern "C" fn spanky_native_version() -> u32 {
-    0x000D8300
+    0x000D8400
 }
 
 /// Reads a bounded log tail as LTL1 count/length records; `-1` means no verdict.
@@ -4709,8 +4379,14 @@ unsafe extern "C" fn spanky_try_read_cpu_set_counts(
     let mut group_set = HashSet::new();
     let mut efficiency_set = HashSet::new();
     while offset + 8 <= bytes.len() {
-        let size = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
-        let kind = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap());
+        let (Ok(size_bytes), Ok(kind_bytes)) = (
+            bytes[offset..offset + 4].try_into(),
+            bytes[offset + 4..offset + 8].try_into(),
+        ) else {
+            return 0;
+        };
+        let size = u32::from_le_bytes(size_bytes) as usize;
+        let kind = u32::from_le_bytes(kind_bytes);
         if size < 8 || size > bytes.len() - offset {
             return 0;
         }
@@ -4718,9 +4394,10 @@ unsafe extern "C" fn spanky_try_read_cpu_set_counts(
             if size < 24 {
                 return 0;
             }
-            group_set.insert(u16::from_le_bytes(
-                bytes[offset + 12..offset + 14].try_into().unwrap(),
-            ));
+            let Ok(group_bytes) = bytes[offset + 12..offset + 14].try_into() else {
+                return 0;
+            };
+            group_set.insert(u16::from_le_bytes(group_bytes));
             efficiency_set.insert(bytes[offset + 18]);
             cpu_count += 1;
         }
@@ -6376,28 +6053,24 @@ fn append_process_counter_row(
 
     let status = (u32::from(row.memory_read)) | (u32::from(row.cpu_read) << 1);
     if include_counters == 8 {
-        let policy = adaptive.expect("mode 8 requires an adaptive policy");
+        let (Some(policy), Some(hist)) = (adaptive, history.as_deref()) else {
+            return false;
+        };
         let cpu_known = row.cpu_read && row.cpu_ticks <= i64::MAX as u64;
-        let (name_source, previous_ticks) = history
-            .as_deref()
-            .expect("mode 8 requires a history handle")
-            .adaptive_source(
-                row.pid,
-                policy.comparable_window,
-                policy.refresh_names,
-                policy.foreground_pid,
-                cpu_known,
-                row.cpu_ticks,
-                row.creation_time,
-            );
+        let (name_source, previous_ticks) = hist.adaptive_source(
+            row.pid,
+            policy.comparable_window,
+            policy.refresh_names,
+            policy.foreground_pid,
+            cpu_known,
+            row.cpu_ticks,
+            row.creation_time,
+        );
         let name_reused = matches!(
             name_source,
             crate::process_cpu_history::AdaptiveNameSource::Previous(_)
         );
-        let effective_name = history
-            .as_deref()
-            .expect("mode 8 requires a history handle")
-            .adaptive_name(name_source, row.name);
+        let effective_name = hist.adaptive_name(name_source, row.name);
         let status = status | (u32::from(name_reused) << 2);
         if let Some(accumulator) = load_summary {
             let (Ok(pid), Ok(working_set), Ok(thread_count)) = (
@@ -7891,7 +7564,7 @@ pub unsafe extern "C" fn spanky_read_service_registry_utf8(
         units.push(unit);
         index += 1;
     }
-    if units.is_empty() || units.iter().all(|x| *x == 0x2E) || *units.last().unwrap() == 0x20 {
+    if units.is_empty() || units.iter().all(|x| *x == 0x2E) || units.last().copied() == Some(0x20) {
         return -1;
     }
     let name = String::from_utf16_lossy(&units);

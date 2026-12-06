@@ -13,6 +13,8 @@ namespace SpankyhoOptimizer.Services;
 
 public static partial class CatalogService
 {
+    [GeneratedRegex(@"^\s*hypervisorlaunchtype\s+Off\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex BcdHypervisorOffRegex();
     public static readonly IReadOnlyList<SectionDefinition> Sections = new List<SectionDefinition>
     {
         new("overview", "Přehled", "Stav systému a rychlé profily", "\ue80f"),
@@ -166,7 +168,7 @@ public static partial class CatalogService
         {
             string output = await BcdEditStateService.GetCurrentForUiAsync(ct).ConfigureAwait(false);
             if (RustNativeCore.TryReadBcdHypervisorOff(output, out bool nativeOff)) return nativeOff;
-            return Regex.IsMatch(output, @"(?im)^\s*hypervisorlaunchtype\s+Off\s*$");
+            return BcdHypervisorOffRegex().IsMatch(output);
         }, async delegate(bool on, CancellationToken ct)
         {
             string arguments = (on ? "/set hypervisorlaunchtype off" : "/deletevalue hypervisorlaunchtype");

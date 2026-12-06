@@ -121,7 +121,8 @@ fn repository_root(full_name: &str) -> Option<String> {
 }
 
 fn resource_name(text: &str) -> bool {
-    text.to_ascii_lowercase().starts_with("ms-resource:")
+    text.get(..12)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ms-resource:"))
 }
 
 fn display_name(package: &windows::ApplicationModel::Package, full_name: &str) -> Option<String> {
@@ -290,7 +291,12 @@ pub(crate) fn read_rows(include_details: bool, cancel: *const i32) -> Option<Str
                         {
                             Metadata::Skip => local.push((index, None)),
                             Metadata::Ready(row) => local.push((index, Some(row))),
-                            Metadata::Failed => return None,
+                            Metadata::Failed => {
+                                if cancelled(cancel_address as *const i32) {
+                                    return None;
+                                }
+                                local.push((index, None));
+                            }
                         }
                     }
                     Some(local)
@@ -487,9 +493,11 @@ fn resolve_explicit_logo(root: &str, relative: &str) -> Option<String> {
     if stem.is_empty() {
         return None;
     }
-    let mut variants = Vec::new();
+    let mut best: Option<(i32, usize, PathBuf)> = None;
     for entry in std::fs::read_dir(directory).ok()? {
-        let entry = entry.ok()?;
+        let Ok(entry) = entry else {
+            continue;
+        };
         let path = entry.path();
         if !path.is_file() {
             continue;
@@ -499,23 +507,20 @@ fn resolve_explicit_logo(root: &str, relative: &str) -> Option<String> {
         };
         let name = name.to_string_lossy().to_ascii_lowercase();
         if name.starts_with(&stem) && name.ends_with(&extension) {
-            variants.push(path);
+            let score = logo_variant_score(&path);
+            let utf16_len = path.to_string_lossy().encode_utf16().count();
+            let replace = match &best {
+                None => true,
+                Some((best_score, best_len, _)) => {
+                    score > *best_score || (score == *best_score && utf16_len < *best_len)
+                }
+            };
+            if replace {
+                best = Some((score, utf16_len, path));
+            }
         }
     }
-    variants.sort_by(|left, right| {
-        logo_variant_score(right)
-            .cmp(&logo_variant_score(left))
-            .then_with(|| {
-                left.to_string_lossy()
-                    .encode_utf16()
-                    .count()
-                    .cmp(&right.to_string_lossy().encode_utf16().count())
-            })
-    });
-    variants
-        .into_iter()
-        .next()
-        .map(|path| path.to_string_lossy().into_owned())
+    best.map(|(_, _, path)| path.to_string_lossy().into_owned())
 }
 
 fn conventional_logo(root: &str) -> Option<String> {
@@ -534,4 +539,40 @@ pub(crate) fn logo_row(root: &str, relative: &str) -> String {
         None => "-".to_string(),
     };
     format!("{cell}\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resource_name_matches_ascii_case_insensitively() {
+        assert!(resource_name("ms-resource:AppName"));
+        assert!(resource_name("MS-RESOURCE:DisplayName"));
+        assert!(!resource_name("ms-resource"));
+        assert!(!resource_name("Spankyho Optimizer"));
+        assert!(!resource_name(""));
+    }
+
+    #[test]
+    fn resolve_explicit_logo_picks_highest_scoring_variant() {
+        let dir = std::env::temp_dir().join(format!(
+            "spanky_appx_logo_test_{}",
+            std::process::id()
+        ));
+        let assets = dir.join("Assets");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&assets).expect("create temp assets dir");
+        let scale100 = assets.join("Logo.scale-100.png");
+        let target48 = assets.join("Logo.targetsize-48_altform-unplated.png");
+        let contrast = assets.join("Logo.targetsize-48_altform-unplated_contrast-white.png");
+        std::fs::write(&scale100, b"a").expect("write scale100");
+        std::fs::write(&target48, b"b").expect("write target48");
+        std::fs::write(&contrast, b"c").expect("write contrast");
+
+        let resolved = resolve_explicit_logo(&dir.to_string_lossy(), "Assets/Logo.png");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(resolved, Some(target48.to_string_lossy().into_owned()));
+    }
 }

@@ -1,8 +1,7 @@
 using System;
-using System.Linq;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Management.Deployment;
 
 namespace SpankyhoOptimizer.Services;
 
@@ -58,7 +57,7 @@ public static class DebloatService
             using var readbackDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             bool stillInstalled = await InstalledAppService.IsPackageInstalledAsync(
                 app.PackageFullName, readbackDeadline.Token, allUsers)
-                .WaitAsync(TimeSpan.FromSeconds(15));
+                .WaitAsync(readbackDeadline.Token);
             readbackPending = false;
             if (stillInstalled)
                 throw new InvalidOperationException(allUsers
@@ -92,7 +91,7 @@ public static class DebloatService
                 // Once removal and read-back succeeded, an audit I/O failure
                 // must not report a successfully removed app as "not removed".
                 await OperationJournalService.WriteAsync(id, "debloat", "remove", app.PackageFullName, "Verified",
-                    $"{started.Elapsed.TotalSeconds:0.0}s; rozsah: {removalScope}", CancellationToken.None);
+                    FormattableString.Invariant($"{started.Elapsed.TotalSeconds:0.0}s; rozsah: {removalScope}"), CancellationToken.None);
                 if (reofferError is not null || reofferNote is not null)
                 {
                     await OperationJournalService.WriteAsync(id, "debloat", "reoffer-block",
@@ -212,7 +211,7 @@ public static class DebloatService
             using var readbackDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             bool registered = await InstalledAppService.IsPackageInstalledAsync(
                     app.PackageFullName, readbackDeadline.Token)
-                .WaitAsync(TimeSpan.FromSeconds(15));
+                .WaitAsync(readbackDeadline.Token);
             readbackPending = false;
             started.Stop();
             if (workerError != null && registered)
@@ -244,7 +243,7 @@ public static class DebloatService
             try
             {
                 await OperationJournalService.WriteAsync(id, "debloat", "restore", app.PackageFullName, "Verified",
-                    $"{started.Elapsed.TotalSeconds:0.0}s", CancellationToken.None);
+                    FormattableString.Invariant($"{started.Elapsed.TotalSeconds:0.0}s"), CancellationToken.None);
             }
             catch (Exception auditEx)
             {

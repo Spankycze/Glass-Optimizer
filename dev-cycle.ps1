@@ -178,7 +178,7 @@ if($Mode -eq 'SelfTest'){
        -not $themeSmokeText.Contains('AppThemeEngine.Resolve(AppThemePreference.Dark, true)') -or
        $themeSmokeText.Contains('AppThemeService.SavePreference(preference)') -or
        -not $themeCacheText.Contains('ThemesPageCacheTtl = TimeSpan.FromSeconds(8)') -or
-       -not $themeCacheText.Contains('await Task.Delay(ThemesPageCacheTtl);') -or
+       -not $themeCacheText.Contains('await Task.Delay(smokeDeadline);') -or
        $contextMenuText.Contains('UiMotionSettingsService.SetEnabled') -or
        $contextMenuText.Contains('UpstreamSourceUpdateService.SetAutoCheckEnabled') -or
        $contextMenuText.Contains('check.Set(before)') -or

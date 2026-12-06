@@ -111,7 +111,11 @@ internal sealed class DesktopUpdateNotificationWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         if (File.Exists(logoPath))
-            logo.Source = new BitmapImage(new Uri(logoPath));
+            logo.Source = new BitmapImage(new Uri(logoPath))
+            {
+                DecodePixelType = DecodePixelType.Logical,
+                DecodePixelWidth = 36
+            };
         header.Children.Add(new Border
         {
             Width = 40,

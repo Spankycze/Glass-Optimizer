@@ -390,10 +390,14 @@ fn guard(
             record(&format!("FAIL guid={scheme} reason=cancelled"))?;
             return Ok(EXIT_SETTING_FAILED);
         }
-        let subgroup =
-            PowerGuid::parse(setting.subgroup).expect("podskupina v tabulce guardu je platné GUID");
-        let guid =
-            PowerGuid::parse(setting.guid).expect("nastavení v tabulce guardu je platné GUID");
+        let Ok(subgroup) = PowerGuid::parse(setting.subgroup) else {
+            record(&format!("FAIL guid={scheme} reason=invalid-subgroup-guid"))?;
+            return Ok(EXIT_SETTING_FAILED);
+        };
+        let Ok(guid) = PowerGuid::parse(setting.guid) else {
+            record(&format!("FAIL guid={scheme} reason=invalid-setting-guid"))?;
+            return Ok(EXIT_SETTING_FAILED);
+        };
         let desired = request.desired(setting.source);
         match ensure_setting(native, &scheme, &subgroup, &guid, setting.label, desired)? {
             Outcome::Already => {}

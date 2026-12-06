@@ -2,21 +2,32 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::windows::fs::OpenOptionsExt;
-use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::System::Registry::{
-    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_QUERY_VALUE, KEY_SET_VALUE, KEY_WOW64_64KEY, REG_DWORD, REG_SAM_FLAGS, REG_VALUE_TYPE,
+use crate::ai_system_catalog::{
+    DRIVER_ALLOWLIST, OPTIONAL_FEATURES, SERVICE_ALLOWLIST, TASK_ALLOWLIST,
 };
-
+use crate::ai_system_policy::{
+    is_journal_conflict, is_passive_observation, is_structural_block_reason, round_load_tenth,
+    service_start_allows_restore, unsupported_config_error, AiSystemHealthFingerprint, Baseline,
+    SafeWindowGate, SafeWindowVerdict, JOURNAL_CONFLICT_CHANGED, JOURNAL_CONFLICT_CREATED,
+    MAX_SAMPLE_SILENCE_SECONDS,
+};
+#[cfg(test)]
+use crate::ai_system_policy::{
+    normalize_system_image_path, CLOUD_DISABLED, SEARCH_DISABLED,
+};
 use crate::ai_system_types::{
     self, AiSystemActionHistoryEntry, AiSystemRuntimeHealth, AiSystemRuntimeItemState,
     MAX_ACTION_HISTORY,
 };
+use crate::ai_system_win32::{
+    read_service_start, validate_driver_provenance, validate_service_provenance, wide,
+    write_service_start, ServiceRegistryRow,
+};
+#[cfg(test)]
+use crate::ai_system_win32::split_executable;
 use crate::cancel::{CancellationToken, WaitOutcome};
 use crate::native::{NativeCore, MIN_ABI};
 use crate::paths;
@@ -24,151 +35,9 @@ use crate::time::DotNetDateTime;
 
 pub use crate::ai_system_types::AiSystemRuntimeConfig;
 
-const SERVICE_ALLOWLIST: &[&str] = &[
-    "DiagTrack",
-    "MapsBroker",
-    "Fax",
-    "RetailDemo",
-    "RemoteRegistry",
-    "WMPNetworkSvc",
-    "diagnosticshub.standardcollector.service",
-    "AJRouter",
-    "Wecsvc",
-    "WalletService",
-    "WerSvc",
-    "TrkWks",
-    "wisvc",
-    "dmwappushservice",
-    "PhoneSvc",
-    "SEMgrSvc",
-    "SharedRealitySvc",
-    "DPS",
-    "WdiSystemHost",
-    "WdiServiceHost",
-    "ADPSvc",
-    "InventorySvc",
-    "GraphicsPerfSvc",
-    "SNMPTrap",
-    "SmsRouter",
-    "AxInstSV",
-    "pla",
-    "EntAppSvc",
-    "SensorDataService",
-    "SensorService",
-    "SensrSvc",
-];
-
-const DRIVER_ALLOWLIST: &[&str] = &[
-    "Beep", "flpydisk", "sfloppy", "parport", "parvdm", "Changer", "sermouse", "Serial", "fdc",
-    "serenum",
-];
-
-const TASK_ALLOWLIST: &[&str] = &[
-    r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
-    r"\Microsoft\Windows\Application Experience\ProgramDataUpdater",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
-    r"\Microsoft\Windows\Feedback\Siuf\DmClient",
-    r"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload",
-    r"\Microsoft\Windows\Maps\MapsToastTask",
-    r"\Microsoft\Windows\Maps\MapsUpdateTask",
-    r"\Microsoft\Windows\Application Experience\PcaPatchDbTask",
-    r"\Microsoft\Windows\Application Experience\StartupAppTask",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\KernelCeipTask",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\BthSQM",
-    r"\Microsoft\Windows\Windows Error Reporting\QueueReporting",
-    r"\Microsoft\Windows\PerformanceTrace\ShowFeedbackToast",
-    r"\Microsoft\Windows\Application Experience\AitAgent",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\Uploader",
-    r"\Microsoft\Windows\Maintenance\WinSAT",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\HypervisorFlightingTask",
-    r"\Microsoft\Windows\Application Experience\MareBackup",
-    r"\Microsoft\Windows\Customer Experience Improvement Program\Sqm-Tasks",
-    r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp",
-    r"\Microsoft\Windows\Shell\ThemesSyncedImageDownload",
-    r"\Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem",
-    r"\Microsoft\Windows\Flighting\FeatureConfig\UsageDataReporting",
-    r"\Microsoft\Windows\Flighting\FeatureConfig\BootstrapUsageDataReporting",
-    r"\Microsoft\Windows\Flighting\FeatureConfig\UsageDataFlushing",
-    r"\Microsoft\Windows\Flighting\FeatureConfig\UsageDataReceiver",
-    r"\Microsoft\Windows\Flighting\FeatureConfig\GovernedFeatureUsageProcessing",
-];
-
-const CRITICAL_SERVICES: &[&str] = &[
-    "RpcSs",
-    "DcomLaunch",
-    "RpcEptMapper",
-    "PlugPlay",
-    "Power",
-    "EventLog",
-    "Schedule",
-    "Winmgmt",
-    "W32Time",
-    "Dhcp",
-    "Dnscache",
-    "NlaSvc",
-    "Netman",
-    "LanmanWorkstation",
-    "LanmanServer",
-    "BFE",
-    "MpsSvc",
-    "WinDefend",
-    "WdNisSvc",
-    "SecurityHealthService",
-    "CryptSvc",
-    "TrustedInstaller",
-    "wuauserv",
-    "UsoSvc",
-    "BITS",
-    "DoSvc",
-    "msiserver",
-    "AudioSrv",
-    "AudioEndpointBuilder",
-    "MMCSS",
-    "StorSvc",
-    "stornvme",
-    "disk",
-    "partmgr",
-    "USBHUB3",
-    "usbhub",
-    "HidServ",
-    "PawnIO",
-];
-
-const CRITICAL_FRAGMENTS: &[&str] = &[
-    "rpc",
-    "storage",
-    "stor",
-    "disk",
-    "nvme",
-    "usb",
-    "hid",
-    "network",
-    "defender",
-    "security",
-    "firewall",
-    "update",
-    "installer",
-    "crypt",
-    "eventlog",
-    "audio",
-];
-
-const CLOUD_DISABLED: &str =
-    "Google Drive cloud sync je v Rust RuntimeHost explicitně vypnutá (fail-closed)";
-const SEARCH_DISABLED: &str =
-    "Windows Search automatizace není v Rust RuntimeHost podporována (fail-closed)";
-const MAX_QUIET_LOAD: f64 = 18.0;
-const QUIET_LOAD_EXIT_MAX: f64 = 24.0;
-const QUIET_LOAD_HARD_EXIT: f64 = 35.0;
-const QUIET_ENTER_VOTES: u8 = 2;
-const HIGH_LOAD_EXIT_VOTES: u8 = 2;
-const POST_GAME_QUIET_HOLD: Duration = Duration::from_secs(45);
 const HEALTH_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(60);
 const HEALTH_LOAD_DEADBAND_PP: f64 = 1.5;
-const MIN_BASELINE_SAMPLE_GAP: Duration = Duration::from_secs(10);
 const MIN_TRIAL_SAMPLE_GAP_SECONDS: i64 = 15;
-const DISCOVERY_RECHECK_INTERVAL: Duration = Duration::from_secs(15);
 const TRANSIENT_BLOCK_COOLDOWN_SECONDS: i64 = 20 * 60;
 const REPEATED_TRANSIENT_BLOCK_COOLDOWN_SECONDS: i64 = 45 * 60;
 const STRUCTURAL_BLOCK_COOLDOWN_SECONDS: i64 = 120 * 60;
@@ -176,113 +45,10 @@ const MIN_RAM_BENEFIT_MIB: f64 = 16.0;
 const MAX_DISCOVERY_PROBES_PER_TICK: usize = 8;
 const REQUIRED_SAMPLES: i32 = 3;
 const MAX_PHASE_SECONDS: i64 = 30 * 60;
-const MAX_SAMPLE_SILENCE_SECONDS: i64 = 5 * 60;
 const PASSIVE_OBSERVATION_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const DRIVER_MAX_HOLD_SECONDS: i64 = 24 * 60 * 60;
 const KIND_UTC: u8 = 1;
-
-// Read-only optional Windows feature catalog mirroring `AiOptionalWindowsFeatureCatalog`.
-// Gathering long-idle samples here does NOT grant service-stop permissions.
-const OPTIONAL_FEATURES: &[(&str, &str)] = &[
-    ("Spooler", "Tiskárny"),
-    ("PrintNotify", "Tiskárny"),
-    ("StiSvc", "Skenery"),
-    ("WiaRpc", "Skenery"),
-    ("FrameServer", "Kamery"),
-    ("WlanSvc", "Bezdrátová zařízení"),
-    ("bthserv", "Bezdrátová zařízení"),
-    ("BTAGService", "Bezdrátová zařízení"),
-    ("BthAvctpSvc", "Bezdrátová zařízení"),
-    ("WFDSConMgrSvc", "Bezdrátová zařízení"),
-    ("lfsvc", "Poloha"),
-    ("tzautoupdate", "Poloha"),
-    ("SCardSvr", "Chytré karty"),
-    ("ScDeviceEnum", "Chytré karty"),
-    ("CertPropSvc", "Chytré karty"),
-    ("TermService", "Vzdálený přístup"),
-    ("UmRdpService", "Vzdálený přístup"),
-    ("SessionEnv", "Vzdálený přístup"),
-    ("RemoteAccess", "Vzdálený přístup"),
-    ("RasMan", "Vzdálený přístup"),
-    ("SSDPSRV", "Zjišťování a sdílení"),
-    ("upnphost", "Zjišťování a sdílení"),
-    ("FDResPub", "Zjišťování a sdílení"),
-    ("fdPHost", "Zjišťování a sdílení"),
-    ("SharedAccess", "Zjišťování a sdílení"),
-    ("icssvc", "Zjišťování a sdílení"),
-    ("WebClient", "Zjišťování a sdílení"),
-    ("WbioSrvc", "Biometrika"),
-    ("TabletInputService", "Zadávání"),
-    ("TextInputManagementService", "Zadávání"),
-    ("WpcMonSvc", "Rodičovská kontrola"),
-    ("CscService", "Offline data"),
-    ("WorkFoldersSvc", "Offline data"),
-    ("PeerDistSvc", "Offline data"),
-    ("EntAppSvc", "Podnikové funkce"),
-    ("AppVClient", "Podnikové funkce"),
-    ("CDPSvc", "Synchronizace"),
-    ("DeviceAssociationService", "Synchronizace"),
-    ("PushToInstall", "Synchronizace"),
-    ("WpnService", "Aplikace a prostředí"),
-    ("WSearch", "Aplikace a prostředí"),
-    ("SysMain", "Aplikace a prostředí"),
-    ("PcaSvc", "Aplikace a prostředí"),
-    ("Themes", "Aplikace a prostředí"),
-    ("DusmSvc", "Aplikace a prostředí"),
-    ("XboxGipSvc", "Xbox a hry"),
-    ("XblAuthManager", "Xbox a hry"),
-    ("XblGameSave", "Xbox a hry"),
-    ("XboxNetApiSvc", "Xbox a hry"),
-    ("ADPSvc", "Diagnostika a telemetrie"),
-    ("InventorySvc", "Diagnostika a telemetrie"),
-    ("diagsvc", "Diagnostika a telemetrie"),
-    ("GraphicsPerfSvc", "Diagnostika a telemetrie"),
-    ("PerfHost", "Diagnostika a telemetrie"),
-    ("pla", "Diagnostika a telemetrie"),
-    ("AppReadiness", "Aplikace a prostředí"),
-    ("AxInstSV", "Aplikace a prostředí"),
-    ("LxpSvc", "Aplikace a prostředí"),
-    ("DsSvc", "Synchronizace"),
-    ("DmEnrollmentSvc", "Podnikové funkce"),
-    ("fhsvc", "Zálohování a obnova"),
-    ("SDRSVC", "Zálohování a obnova"),
-    ("FrameServerMonitor", "Kamery"),
-    ("PrintDeviceConfigurationService", "Tiskárny"),
-    ("PrintScanBrokerService", "Tisk a skenování"),
-    ("midisrv", "Multimédia"),
-    ("QWAVE", "Multimédia"),
-    ("SensorDataService", "Senzory"),
-    ("SensorService", "Senzory"),
-    ("SensrSvc", "Senzory"),
-    ("DisplayEnhancementService", "Displej"),
-    ("NaturalAuthentication", "Biometrika"),
-    ("DevQueryBroker", "Další periferie"),
-    ("lltdsvc", "Zjišťování a sdílení"),
-    ("SmsRouter", "Telefon a zprávy"),
-    ("autotimesvc", "Telefon a zprávy"),
-    ("SNMPTrap", "Správa a monitoring"),
-    ("RasAuto", "Vzdálený přístup"),
-    ("SstpSvc", "Vzdálený přístup"),
-    ("DeviceInstall", "Další periferie"),
-    ("NcdAutoSetup", "Další periferie"),
-];
-
-// Both processes publish the same `Blocked` health field from the same journal,
-// so the host must hide read-only optional-feature inventory exactly like the
-// managed `AiOptionalFeatureSummaryPolicy.CountsAsBlocked` rule (backed by
-// `spanky_ai_counts_as_blocked`) does; otherwise the panel reports every
-// inventory row as a veto and contradicts its own list.
-fn is_passive_observation(item: &AiSystemRuntimeItemState) -> bool {
-    item.feature_observation_samples > 0
-        && !item.managed
-        && !item.sleeping
-        && item.rollbacks == 0
-        && item.verification_samples == 0
-        && item.kind == "service"
-        && item.last_action == "none"
-        && item.blocked_reason.starts_with("Sledování [")
-}
 const TASK_MIN_NEXT_RUN_SECONDS: i64 = 30 * 60;
 const TASK_MIN_LAST_RUN_AGE_SECONDS: i64 = 2 * 60 * 60;
 
@@ -295,268 +61,6 @@ pub struct AiSystemTickInput {
     pub smoothness_allows_experiment: bool,
     pub scheduler_allows_priority_trial: bool,
     pub available_ram_mib: Option<f64>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Baseline {
-    started: Instant,
-    last_sample: Instant,
-    last_probe: Instant,
-    samples: i32,
-    total: f64,
-    minimum: f64,
-    maximum: f64,
-}
-
-impl Baseline {
-    fn new() -> Self {
-        let now = Instant::now();
-        Self {
-            started: now,
-            last_sample: now,
-            last_probe: now,
-            samples: 0,
-            total: 0.0,
-            minimum: f64::INFINITY,
-            maximum: f64::NEG_INFINITY,
-        }
-    }
-
-    fn is_stale(&self) -> bool {
-        self.last_sample.elapsed() > Duration::from_secs(MAX_SAMPLE_SILENCE_SECONDS as u64)
-    }
-
-    fn sample_due(&self) -> bool {
-        self.samples == 0 || self.last_sample.elapsed() >= MIN_BASELINE_SAMPLE_GAP
-    }
-
-    fn probe_due(&self) -> bool {
-        self.last_probe.elapsed() >= DISCOVERY_RECHECK_INTERVAL
-    }
-
-    fn mark_probed(&mut self) {
-        self.last_probe = Instant::now();
-    }
-
-    fn add(&mut self, load: f64) {
-        self.last_sample = Instant::now();
-        self.samples = self.samples.saturating_add(1);
-        self.total += load;
-        self.minimum = self.minimum.min(load);
-        self.maximum = self.maximum.max(load);
-    }
-
-    fn mean(&self) -> f64 {
-        self.total / self.samples as f64
-    }
-}
-
-/// Hysterézní brána tichého okna: zabraňuje flappingu/thrashingu kolem 18 % CPU
-/// i okamžitému spouštění nových experimentů při krátkém alt-tabu ze hry.
-#[derive(Clone, Copy, Debug, Default)]
-struct SafeWindowGate {
-    quiet_active: bool,
-    quiet_enter_votes: u8,
-    high_load_exit_votes: u8,
-    was_game_active: bool,
-    last_game_ended_at: Option<Instant>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct SafeWindowVerdict {
-    allow_managed_continue: bool,
-    allow_new_discovery: bool,
-}
-
-impl SafeWindowGate {
-    fn evaluate_at(
-        &mut self,
-        enabled: bool,
-        self_optimization_enabled: bool,
-        cpu_load_percent: f64,
-        game_active: bool,
-        smoothness_allows_experiment: bool,
-        now: Instant,
-    ) -> SafeWindowVerdict {
-        if game_active {
-            self.was_game_active = true;
-            self.quiet_active = false;
-            self.quiet_enter_votes = 0;
-            self.high_load_exit_votes = 0;
-            return SafeWindowVerdict {
-                allow_managed_continue: false,
-                allow_new_discovery: false,
-            };
-        }
-        if self.was_game_active {
-            self.was_game_active = false;
-            self.last_game_ended_at = Some(now);
-        }
-
-        if !enabled
-            || !self_optimization_enabled
-            || !smoothness_allows_experiment
-            || !cpu_load_percent.is_finite()
-            || !(0.0..=100.0).contains(&cpu_load_percent)
-        {
-            self.quiet_active = false;
-            self.quiet_enter_votes = 0;
-            self.high_load_exit_votes = 0;
-            return SafeWindowVerdict {
-                allow_managed_continue: false,
-                allow_new_discovery: false,
-            };
-        }
-
-        let in_post_game_hold = self
-            .last_game_ended_at
-            .is_some_and(|ended| now.saturating_duration_since(ended) < POST_GAME_QUIET_HOLD);
-
-        if cpu_load_percent <= MAX_QUIET_LOAD {
-            self.high_load_exit_votes = 0;
-            self.quiet_enter_votes = self
-                .quiet_enter_votes
-                .saturating_add(1)
-                .min(QUIET_ENTER_VOTES);
-            if self.quiet_enter_votes >= QUIET_ENTER_VOTES {
-                self.quiet_active = true;
-            }
-            return SafeWindowVerdict {
-                allow_managed_continue: true,
-                allow_new_discovery: self.quiet_active && !in_post_game_hold,
-            };
-        }
-
-        if cpu_load_percent >= QUIET_LOAD_HARD_EXIT {
-            self.quiet_active = false;
-            self.quiet_enter_votes = 0;
-            self.high_load_exit_votes = HIGH_LOAD_EXIT_VOTES;
-            return SafeWindowVerdict {
-                allow_managed_continue: false,
-                allow_new_discovery: false,
-            };
-        }
-
-        if cpu_load_percent > QUIET_LOAD_EXIT_MAX {
-            self.quiet_enter_votes = 0;
-            self.high_load_exit_votes = self
-                .high_load_exit_votes
-                .saturating_add(1)
-                .min(HIGH_LOAD_EXIT_VOTES);
-            if self.high_load_exit_votes >= HIGH_LOAD_EXIT_VOTES {
-                self.quiet_active = false;
-            }
-            return SafeWindowVerdict {
-                allow_managed_continue: self.quiet_active,
-                allow_new_discovery: false,
-            };
-        }
-
-        // Hysterézní pásmo (MAX_QUIET_LOAD..=QUIET_LOAD_EXIT_MAX):
-        // nové discovery se nespouští, ale rozběhnutý experiment neflappuje.
-        self.quiet_enter_votes = 0;
-        self.high_load_exit_votes = 0;
-        SafeWindowVerdict {
-            allow_managed_continue: self.quiet_active,
-            allow_new_discovery: false,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct AiSystemHealthFingerprint {
-    enabled: bool,
-    services_enabled: bool,
-    scheduled_tasks_enabled: bool,
-    optional_devices_enabled: bool,
-    managed: i32,
-    sleeping: i32,
-    blocked: i32,
-    restored: i32,
-    service_managed: i32,
-    task_managed: i32,
-    device_managed: i32,
-    active_verified_optimizations: i32,
-    recent_verified_wins: i32,
-    last_action: String,
-    last_error: String,
-    last_game_active: bool,
-    last_real_idle: bool,
-    latest_verified_target: String,
-    latest_verified_at_ticks: Option<i64>,
-}
-
-impl AiSystemHealthFingerprint {
-    fn from_health(health: &AiSystemRuntimeHealth) -> Self {
-        Self {
-            enabled: health.enabled,
-            services_enabled: health.services_enabled,
-            scheduled_tasks_enabled: health.scheduled_tasks_enabled,
-            optional_devices_enabled: health.optional_devices_enabled,
-            managed: health.managed,
-            sleeping: health.sleeping,
-            blocked: health.blocked,
-            restored: health.restored,
-            service_managed: health.service_managed,
-            task_managed: health.task_managed,
-            device_managed: health.device_managed,
-            active_verified_optimizations: health.active_verified_optimizations,
-            recent_verified_wins: health.recent_verified_wins,
-            last_action: health.last_action.clone(),
-            last_error: health.last_error.clone(),
-            last_game_active: health.last_game_active,
-            last_real_idle: health.last_real_idle,
-            latest_verified_target: health.latest_verified_target.clone(),
-            latest_verified_at_ticks: health.latest_verified_at_utc.map(DotNetDateTime::ticks),
-        }
-    }
-}
-
-fn round_load_tenth(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    ((value.clamp(0.0, 100.0) * 10.0).round_ties_even()) / 10.0
-}
-
-fn is_structural_block_reason(reason: &str) -> bool {
-    let lower = reason.to_ascii_lowercase();
-    [
-        "denylist",
-        "není registrovaný",
-        "neexistuje",
-        "cannot find the file",
-        "cannot find the path",
-        "system cannot find",
-        "nemá podporovaný",
-        "nemá kernel driver",
-        "imagepath není přímo",
-        "servicedll není přímo",
-        "nepodporovaný image host",
-        "nepodporovaný start",
-        "nepředvídatelný nebo neznámý trigger",
-        "nemá právě jednu triggers",
-        "nemá povolený předvídatelný trigger",
-        "nepodporuje bezpečné zastavení",
-        "dependenty",
-        "připojené zařízení",
-        "kořen xml není task",
-        "os error 2",
-        "os error 3",
-        "os error 1060",
-    ]
-    .iter()
-    .any(|pattern| lower.contains(pattern))
-}
-
-fn unsupported_config_error(config: &AiSystemRuntimeConfig) -> String {
-    if config.cloud_sync_enabled {
-        CLOUD_DISABLED.to_string()
-    } else if config.disable_windows_search_indexing {
-        SEARCH_DISABLED.to_string()
-    } else {
-        String::new()
-    }
 }
 
 #[repr(C)]
@@ -670,16 +174,6 @@ impl Abi {
             feedback_aba: native.export("ai_feedback_evaluate_aba")?,
         })
     }
-}
-
-#[derive(Clone, Debug)]
-struct ServiceRegistryRow {
-    name: String,
-    image_path: Option<String>,
-    service_type: Option<u32>,
-    start: Option<i32>,
-    service_dll: Option<String>,
-    enum_count: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -870,26 +364,58 @@ impl AiSystemResourceManagerService {
     }
 
     fn persist_items(&mut self) -> io::Result<()> {
+        let path = ai_system_types::item_state_path();
         if let Some(expected) = &self.journal_snapshot {
-            let disk = ai_system_types::load_items()?;
-            let actual = serde_json::to_vec(&disk)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-            if &actual != expected {
-                return Err(invalid(
-                    "AI ownership journal byl změněn jiným procesem; zápis byl odmítnut",
-                ));
+            // Fast path: raw byte equality avoids parsing and re-serializing 150+ items
+            // when no external writer touched the journal since our last compact write.
+            let raw_matches = fs::read(&path)
+                .ok()
+                .is_some_and(|raw| raw == *expected);
+            if !raw_matches {
+                let disk = ai_system_types::load_items()?;
+                let actual = serde_json::to_vec(&disk)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+                if &actual != expected {
+                    return Err(invalid(JOURNAL_CONFLICT_CHANGED));
+                }
             }
-        } else if ai_system_types::item_state_path().exists() {
-            return Err(invalid(
-                "AI ownership journal vznikl mezi startem a prvním zápisem; zápis byl odmítnut",
-            ));
+        } else if path.exists() {
+            return Err(invalid(JOURNAL_CONFLICT_CREATED));
         }
-        ai_system_types::save_items(&self.items)?;
-        self.journal_snapshot = Some(
-            serde_json::to_vec(&self.items)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
-        );
+        let written = ai_system_types::save_items_compact(&self.items)?;
+        self.journal_snapshot = Some(written);
         self.dirty = false;
+        Ok(())
+    }
+
+    fn reload_journal_from_disk(&mut self) -> io::Result<()> {
+        let items = ai_system_types::load_items()?;
+        let snapshot = serde_json::to_vec(&items)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let mut recovery_keys = HashSet::new();
+        let mut recovery_required = false;
+        for item in &items {
+            if item.managed || item.sleeping || !item.pending_mutation.is_empty() {
+                recovery_keys.insert(item_key(&item.kind, &item.id));
+                recovery_required = true;
+            }
+            if !item.pending_mutation.is_empty() && !item.managed {
+                recovery_required = true;
+            }
+        }
+        self.items = items;
+        self.journal_snapshot = Some(snapshot);
+        self.journal_error = None;
+        self.write_faulted = false;
+        self.recovery_keys = recovery_keys;
+        self.recovery_required = recovery_required;
+        self.baselines.clear();
+        self.focus = None;
+        self.dirty = false;
+        crate::logging::info(
+            "ai-system",
+            "AI ownership journal byl změněn jiným procesem; stav byl bezpečně znovu načten z disku",
+        );
         Ok(())
     }
 
@@ -910,7 +436,13 @@ impl AiSystemResourceManagerService {
         self.items[index] = intent;
         if let Err(error) = self.persist_items() {
             self.items[index] = prior;
-            self.write_faulted = true;
+            if is_journal_conflict(&error) && !self.recovery_required {
+                if self.reload_journal_from_disk().is_err() {
+                    self.write_faulted = true;
+                }
+            } else {
+                self.write_faulted = true;
+            }
             return Err(error);
         }
         self.recovery_required = true;
@@ -1208,10 +740,6 @@ fn ensure_active(token: &CancellationToken) -> io::Result<()> {
     } else {
         Ok(())
     }
-}
-
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn read_utf8_snapshot(
@@ -1530,221 +1058,6 @@ fn wait_for_service_state(
             ));
         }
     }
-}
-
-struct RegistryKey(HKEY);
-
-impl Drop for RegistryKey {
-    fn drop(&mut self) {
-        // SAFETY: Struktura vlastní pouze úspěšně otevřený klíč.
-        let _ = unsafe { RegCloseKey(self.0) };
-    }
-}
-
-fn open_registry(name: &str, writable: bool) -> io::Result<RegistryKey> {
-    let subkey = format!(r"SYSTEM\CurrentControlSet\Services\{name}");
-    let subkey = wide(&subkey);
-    let mut handle = HKEY::default();
-    let access = KEY_QUERY_VALUE
-        | KEY_WOW64_64KEY
-        | if writable {
-            KEY_SET_VALUE
-        } else {
-            REG_SAM_FLAGS(0)
-        };
-    let status = unsafe {
-        RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            PCWSTR(subkey.as_ptr()),
-            Some(0),
-            access,
-            &mut handle,
-        )
-    };
-    if status != ERROR_SUCCESS {
-        return Err(io::Error::from_raw_os_error(status.0 as i32));
-    }
-    Ok(RegistryKey(handle))
-}
-
-fn read_service_start(name: &str) -> io::Result<i32> {
-    let key = open_registry(name, false)?;
-    let value = wide("Start");
-    let mut bytes = [0_u8; 4];
-    let mut kind = REG_VALUE_TYPE::default();
-    let mut size = bytes.len() as u32;
-    let status = unsafe {
-        RegQueryValueExW(
-            key.0,
-            PCWSTR(value.as_ptr()),
-            None,
-            Some(&mut kind),
-            Some(bytes.as_mut_ptr()),
-            Some(&mut size),
-        )
-    };
-    if status != ERROR_SUCCESS || kind.0 != REG_DWORD.0 || size != 4 {
-        return Err(invalid("služba nemá čitelný DWORD Start"));
-    }
-    Ok(i32::from_le_bytes(bytes))
-}
-
-fn write_service_start(name: &str, start: i32) -> io::Result<()> {
-    let key = open_registry(name, true)?;
-    let value = wide("Start");
-    let bytes = start.to_le_bytes();
-    let status =
-        unsafe { RegSetValueExW(key.0, PCWSTR(value.as_ptr()), None, REG_DWORD, Some(&bytes)) };
-    if status != ERROR_SUCCESS {
-        return Err(io::Error::from_raw_os_error(status.0 as i32));
-    }
-    let readback = read_service_start(name)?;
-    if readback != start {
-        return Err(invalid("služba nepotvrdila požadovanou hodnotu Start"));
-    }
-    Ok(())
-}
-
-fn expand_environment(value: &str) -> String {
-    let input = wide(value);
-    let mut output = vec![0_u16; 32_768];
-    let length = unsafe {
-        windows::Win32::System::Environment::ExpandEnvironmentStringsW(
-            PCWSTR(input.as_ptr()),
-            Some(&mut output),
-        )
-    };
-    if length == 0 || length as usize > output.len() {
-        return value.to_string();
-    }
-    String::from_utf16(&output[..length as usize - 1]).unwrap_or_else(|_| value.to_string())
-}
-
-fn split_executable(value: &str) -> Option<(String, Option<String>)> {
-    let value = expand_environment(value.trim());
-    if value.is_empty() {
-        return None;
-    }
-    if let Some(inner) = value.strip_prefix('"') {
-        let close = inner.find('"')?;
-        let executable = inner[..close].to_string();
-        let rest = inner[close + 1..].trim();
-        return Some((executable, (!rest.is_empty()).then(|| rest.to_string())));
-    }
-    if let Some((head, tail)) = value.split_once(char::is_whitespace) {
-        let rest = tail.trim();
-        // Standardní Windows svchost/služby v System32 jsou bez uvozovek s argumenty
-        // (např. C:\WINDOWS\System32\svchost.exe -k ...). Nejednoznačné cesty s mezerou
-        // v názvu adresáře (např. C:\Program Files\...) mají head bez přípony a dál fail-closed selžou.
-        let lower_head = head.to_ascii_lowercase();
-        if lower_head.ends_with(".exe") || lower_head.ends_with(".com") {
-            return Some((head.to_string(), (!rest.is_empty()).then(|| rest.to_string())));
-        }
-        return None;
-    }
-    Some((value, None))
-}
-
-fn trusted_direct_file(
-    raw: &str,
-    directory: &Path,
-    extensions: &[&str],
-    allow_arguments: bool,
-) -> Option<PathBuf> {
-    let (executable, arguments) = split_executable(raw)?;
-    if arguments.is_some() && !allow_arguments {
-        return None;
-    }
-    if executable.len() < 3
-        || !executable.as_bytes()[1].eq_ignore_ascii_case(&b':')
-        || executable[2..].contains(':')
-    {
-        return None;
-    }
-    let path = Path::new(&executable);
-    if path
-        .components()
-        .any(|component| matches!(component, Component::ParentDir | Component::CurDir))
-    {
-        return None;
-    }
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !extensions.iter().any(|allowed| extension == *allowed) {
-        return None;
-    }
-    let canonical_file = fs::canonicalize(path).ok()?;
-    let canonical_directory = fs::canonicalize(directory).ok()?;
-    (canonical_file.parent()? == canonical_directory).then_some(canonical_file)
-}
-
-fn validate_service_provenance(row: &ServiceRegistryRow) -> Result<(), String> {
-    let name = row.name.to_ascii_lowercase();
-    if CRITICAL_SERVICES
-        .iter()
-        .any(|critical| name == critical.to_ascii_lowercase())
-        || CRITICAL_FRAGMENTS
-            .iter()
-            .any(|fragment| name.contains(fragment))
-    {
-        return Err("kritická služba je chráněná denylistou".to_string());
-    }
-    if !matches!(row.service_type, Some(0x10 | 0x20)) {
-        return Err("služba nemá podporovaný Win32 service type".to_string());
-    }
-    if !matches!(row.start, Some(2 | 3)) {
-        return Err("služba není v Automatic/Demand stavu".to_string());
-    }
-    let system32 = paths::system32_directory();
-    let image = row
-        .image_path
-        .as_deref()
-        .ok_or_else(|| "služba nemá ImagePath".to_string())?;
-    let executable = trusted_direct_file(image, &system32, &["exe", "com"], true)
-        .ok_or_else(|| "ImagePath není přímo v System32".to_string())?;
-    let stem = executable
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if matches!(stem.as_str(), "rundll32" | "dllhost") {
-        return Err("nepodporovaný image host".to_string());
-    }
-    if stem == "svchost" {
-        let dll = row
-            .service_dll
-            .as_deref()
-            .ok_or_else(|| "svchost služba nemá ServiceDll".to_string())?;
-        trusted_direct_file(dll, &system32, &["dll"], false)
-            .ok_or_else(|| "ServiceDll není přímo v System32".to_string())?;
-    } else if let Some(dll) = row.service_dll.as_deref() {
-        trusted_direct_file(dll, &system32, &["dll"], false)
-            .ok_or_else(|| "ServiceDll není přímo v System32".to_string())?;
-    }
-    Ok(())
-}
-
-fn validate_driver_provenance(row: &ServiceRegistryRow) -> Result<(), String> {
-    if row.service_type != Some(1) {
-        return Err("driver nemá kernel driver type".to_string());
-    }
-    if !matches!(row.start, Some(2..=4)) {
-        return Err("driver má nepodporovaný Start".to_string());
-    }
-    if row.service_dll.is_some() {
-        return Err("driver má nečekanou ServiceDll".to_string());
-    }
-    let image = row
-        .image_path
-        .as_deref()
-        .ok_or_else(|| "driver nemá ImagePath".to_string())?;
-    trusted_direct_file(
-        image,
-        &paths::system32_directory().join("drivers"),
-        &["sys"],
-        false,
-    )
-    .ok_or_else(|| "driver ImagePath není přímo v System32\\drivers".to_string())?;
-    Ok(())
 }
 
 #[repr(C)]
@@ -2385,7 +1698,7 @@ impl AiSystemResourceManagerService {
         if already_original {
             return self.finish_restore(index, externally_needed, "reference A již byla obnovena");
         }
-        if observed.start != expected_candidate {
+        if !service_start_allows_restore(observed.start, original, expected_candidate) {
             return Err(invalid("služba byla změněna zvenčí; AI ji nepřepíše zpět"));
         }
         if !state.was_running_before && observed.status == SERVICE_RUNNING {
@@ -3876,10 +3189,14 @@ impl AiSystemResourceManagerService {
             return self.save_health_if_due(false);
         }
         if self.write_faulted {
-            self.health.last_error =
-                "AI mutace jsou blokovány po selhání trvalého ownership zápisu".to_string();
-            self.update_health_counts();
-            return self.save_health_if_due(false);
+            if !self.recovery_required && self.reload_journal_from_disk().is_ok() {
+                self.health.last_error = unsupported_config_error(&config);
+            } else {
+                self.health.last_error =
+                    "AI mutace jsou blokovány po selhání trvalého ownership zápisu".to_string();
+                self.update_health_counts();
+                return self.save_health_if_due(false);
+            }
         }
 
         let mut mutated;
@@ -3925,6 +3242,16 @@ impl AiSystemResourceManagerService {
         }
         if self.dirty {
             if let Err(error) = self.persist_items() {
+                if is_journal_conflict(&error)
+                    && !self.recovery_required
+                    && self.reload_journal_from_disk().is_ok()
+                {
+                    self.health.last_error = unsupported_config_error(&config);
+                    self.update_health_counts();
+                    self.release_lease_if_idle();
+                    self.save_health_if_due(true)?;
+                    return Ok(());
+                }
                 self.write_faulted = true;
                 self.health.last_error = error.to_string();
                 self.update_health_counts();
@@ -4222,11 +3549,58 @@ mod tests {
     #[test]
     fn block_reason_distinguishes_structural_from_transient() {
         assert!(super::is_structural_block_reason("task není registrovaný"));
+        assert!(super::is_structural_block_reason("task není povolený"));
+        assert!(super::is_structural_block_reason("služba není v Automatic/Demand stavu"));
+        assert!(super::is_structural_block_reason("Native snapshot nemá verdikt"));
         assert!(super::is_structural_block_reason("ImagePath není přímo v System32"));
         assert!(super::is_structural_block_reason("služba má aktivní nebo neznámé dependenty"));
         assert!(!super::is_structural_block_reason(
             "služba není běžící a nemá měřitelný kandidátský benefit"
         ));
         assert!(!super::is_structural_block_reason("task právě běží"));
+    }
+
+    #[test]
+    fn journal_conflict_detection_matches_only_revision_conflicts() {
+        assert!(super::is_journal_conflict(&super::invalid(
+            super::JOURNAL_CONFLICT_CHANGED
+        )));
+        assert!(super::is_journal_conflict(&super::invalid(
+            super::JOURNAL_CONFLICT_CREATED
+        )));
+        assert!(!super::is_journal_conflict(&std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            super::JOURNAL_CONFLICT_CHANGED,
+        )));
+        assert!(!super::is_journal_conflict(&super::invalid(
+            "jiná chyba zápisu"
+        )));
+    }
+
+    #[test]
+    fn normalize_system_image_path_expands_systemroot_and_relative_system32() {
+        let win = std::path::Path::new(r"C:\Windows");
+        assert_eq!(
+            super::normalize_system_image_path(r"\SystemRoot\System32\drivers\flpydisk.sys", win),
+            r"C:\Windows\System32\drivers\flpydisk.sys"
+        );
+        assert_eq!(
+            super::normalize_system_image_path(r"system32\DRIVERS\serial.sys", win),
+            r"C:\Windows\System32\DRIVERS\serial.sys"
+        );
+        assert_eq!(
+            super::normalize_system_image_path(r"C:\Windows\System32\svchost.exe", win),
+            r"C:\Windows\System32\svchost.exe"
+        );
+    }
+
+    #[test]
+    fn service_restore_allows_interrupted_stop_with_original_start_but_rejects_external_disable() {
+        // Přerušený ServiceStop u AUTO_START (2) služby: Start zůstal 2, služba je STOPPED.
+        assert!(super::service_start_allows_restore(2, 2, 3));
+        // Normální kandidátní stav (DEMAND_START = 3).
+        assert!(super::service_start_allows_restore(3, 2, 3));
+        // Cizí změna na DISABLED (4) zůstává striktně odmítnuta.
+        assert!(!super::service_start_allows_restore(4, 2, 3));
     }
 }

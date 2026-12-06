@@ -461,18 +461,17 @@ impl AdaptivePowerRuntimeService {
             REFRESH_INTERVAL_TICKS,
         )?;
         let plan = active_spanky_scheme(&self.native)?;
-        let tuner_plan_active = power_managed && plan.is_some();
+        let active_plan = if power_managed { plan.as_ref() } else { None };
+        let tuner_plan_active = active_plan.is_some();
         let mut actual_tuner_epp = -1;
-        let tuner_epp_known = tuner_plan_active
-            && read_ac_setting(
-                &self.native,
-                plan.as_ref().expect("tuner plan active"),
-                EPP_SETTING,
-            )?
-            .is_some_and(|value| {
+        let tuner_epp_known = if let Some(active_guid) = active_plan {
+            read_ac_setting(&self.native, active_guid, EPP_SETTING)?.is_some_and(|value| {
                 actual_tuner_epp = value;
                 true
-            });
+            })
+        } else {
+            false
+        };
         let stable_balanced = self.epp_tuner.stable_balanced_window(
             desired == RuntimeMode::Balanced,
             self.mode == RuntimeMode::Balanced,
@@ -503,11 +502,9 @@ impl AdaptivePowerRuntimeService {
         // cílovou hodnotu a nebojoval s právě přepnutým režimem.
         let ramp = self.profile.ramp_targets(desired);
 
-        if power_managed
-            && (desired != self.mode || verify_due || adaptive_transition)
-            && tuner_plan_active
+        if let Some(active_guid) = active_plan
+            .filter(|_| desired != self.mode || verify_due || adaptive_transition)
         {
-            let active_guid = plan.as_ref().expect("tuner plan active");
             let (mut target_epp, target_boost) =
                 self.native.power_mode_values(desired.ordinal())?;
             if desired == RuntimeMode::Balanced {
@@ -544,6 +541,7 @@ impl AdaptivePowerRuntimeService {
                         active_guid,
                         target_epp,
                         target_boost,
+                        &self.profile,
                         &ramp,
                         cancellation,
                     )?;
@@ -597,33 +595,32 @@ impl AdaptivePowerRuntimeService {
             self.last_apply_stamp = now_stamp;
         }
 
-        if power_managed
-            && self.native.power_refresh_due(
+        if let Some(active_guid) = active_plan {
+            if self.native.power_refresh_due(
                 self.last_base_heal_stamp,
                 now_stamp,
                 self.frequency,
                 REFRESH_INTERVAL_TICKS,
-            )?
-            && tuner_plan_active
-            && active_spanky_scheme(&self.native)?.as_ref() == plan.as_ref()
-        {
-            let started = Instant::now();
-            let repaired = ensure_base_settings(
-                &self.native,
-                plan.as_ref().expect("tuner plan active"),
-                &self.profile,
-                &ramp,
-                cancellation,
-            )?;
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            if elapsed_ms >= 200.0 {
-                logging::info(
-                    "power",
-                    format!("ADAPTIVE_BASE_HEAL_SLOW ms={elapsed_ms:.1} repaired={repaired}"),
-                );
+            )? && active_spanky_scheme(&self.native)?.as_ref() == Some(active_guid)
+            {
+                let started = Instant::now();
+                let repaired = ensure_base_settings(
+                    &self.native,
+                    active_guid,
+                    &self.profile,
+                    &ramp,
+                    cancellation,
+                )?;
+                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                if elapsed_ms >= 200.0 {
+                    logging::info(
+                        "power",
+                        format!("ADAPTIVE_BASE_HEAL_SLOW ms={elapsed_ms:.1} repaired={repaired}"),
+                    );
+                }
+                scheme_may_have_changed = true;
+                self.last_base_heal_stamp = qpc_now()?;
             }
-            scheme_may_have_changed = true;
-            self.last_base_heal_stamp = qpc_now()?;
         }
 
         let status_guid = if scheme_may_have_changed {
@@ -750,32 +747,28 @@ impl AdaptivePowerRuntimeService {
             );
             self.last_log_utc = log_now;
         }
-        if auto65_enabled
-            && telemetry
-                .celsius
-                .is_some_and(|temperature| temperature >= 68.0)
-            && fan_rpms.is_some_and(|rpms| rpms.iter().copied().max().unwrap_or(0) >= 1850)
-            && self.native.power_wall_clock_due(
-                log_now.ticks(),
-                self.last_cooling_limit_log_utc.ticks(),
-                2 * 60 * TICKS_PER_SECOND,
-                false,
-            )?
-        {
-            let max_fan = fan_rpms
-                .expect("checked above")
-                .iter()
-                .copied()
-                .max()
-                .unwrap_or(0);
-            logging::info(
-                "lianli",
-                format!(
-                    "AUTO65_COOLING_LIMIT temp={:.1}C maxFan={max_fan}rpm cpuPerfUncapped=true",
-                    telemetry.celsius.expect("checked above")
-                ),
-            );
-            self.last_cooling_limit_log_utc = log_now;
+        if auto65_enabled {
+            if let (Some(celsius), Some(max_fan)) = (
+                telemetry.celsius.filter(|&temperature| temperature >= 68.0),
+                fan_rpms
+                    .and_then(|rpms| rpms.iter().copied().max())
+                    .filter(|&rpm| rpm >= 1850),
+            ) {
+                if self.native.power_wall_clock_due(
+                    log_now.ticks(),
+                    self.last_cooling_limit_log_utc.ticks(),
+                    2 * 60 * TICKS_PER_SECOND,
+                    false,
+                )? {
+                    logging::info(
+                        "lianli",
+                        format!(
+                            "AUTO65_COOLING_LIMIT temp={celsius:.1}C maxFan={max_fan}rpm cpuPerfUncapped=true"
+                        ),
+                    );
+                    self.last_cooling_limit_log_utc = log_now;
+                }
+            }
         }
         Ok(())
     }

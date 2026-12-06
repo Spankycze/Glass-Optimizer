@@ -53,6 +53,9 @@ public sealed partial class MainWindow
             // quiet threshold. Before this fix cleanup starved forever.
             for (int i = 0; i < 44; i++)
             {
+                if (host.Children.Count == 0 && !_contentLayerHost.Children.Contains(host) &&
+                    !_detachedNavigationHosts.Contains(host))
+                    break;
                 _lastNavigationUtc = DateTime.UtcNow;
                 await Task.Delay(25);
             }

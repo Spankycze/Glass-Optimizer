@@ -56,20 +56,25 @@ struct CurrentCultureNumbers {
 
 impl CurrentCultureNumbers {
     fn new() -> Self {
-        let decimal_separator = locale_text(LOCALE_SDECIMAL);
-        let thousand_separator = locale_text(LOCALE_STHOUSAND);
-        let negative_order = locale_text(LOCALE_INEGNUMBER);
-        let negative_order = String::from_utf16(&negative_order[..negative_order.len() - 1])
-            .expect("Windows negative number order is UTF-16")
-            .parse()
-            .expect("Windows negative number order is numeric");
+        let decimal_separator =
+            locale_text(LOCALE_SDECIMAL).unwrap_or_else(|| vec![b'.' as u16, 0]);
+        let thousand_separator =
+            locale_text(LOCALE_STHOUSAND).unwrap_or_else(|| vec![b',' as u16, 0]);
+        let negative_order = locale_text(LOCALE_INEGNUMBER)
+            .and_then(|raw| {
+                let slice = raw.strip_suffix(&[0]).unwrap_or(&raw);
+                String::from_utf16(slice).ok()?.parse().ok()
+            })
+            .unwrap_or(1);
         Self {
             decimal_separator,
             thousand_separator,
             negative_order,
-            nan: locale_string(LOCALE_SNAN),
-            positive_infinity: locale_string(LOCALE_SPOSINFINITY),
-            negative_infinity: locale_string(LOCALE_SNEGINFINITY),
+            nan: locale_string(LOCALE_SNAN).unwrap_or_else(|| "NaN".to_string()),
+            positive_infinity: locale_string(LOCALE_SPOSINFINITY)
+                .unwrap_or_else(|| "∞".to_string()),
+            negative_infinity: locale_string(LOCALE_SNEGINFINITY)
+                .unwrap_or_else(|| "-∞".to_string()),
         }
     }
 
@@ -84,7 +89,7 @@ impl CurrentCultureNumbers {
             return self.negative_infinity.clone();
         }
 
-        let value: Vec<u16> = value.to_string().encode_utf16().chain(Some(0)).collect();
+        let value_utf16: Vec<u16> = value.to_string().encode_utf16().chain(Some(0)).collect();
         let format = NUMBERFMTW {
             NumDigits: digits,
             LeadingZero: 1,
@@ -99,50 +104,52 @@ impl CurrentCultureNumbers {
             GetNumberFormatEx(
                 PCWSTR::null(),
                 0,
-                PCWSTR(value.as_ptr()),
+                PCWSTR(value_utf16.as_ptr()),
                 Some(&format),
                 None,
             )
         };
-        assert!(required > 0, "Windows number format size query failed");
+        if required <= 0 {
+            return format!("{value:.*}", digits as usize);
+        }
         let mut output = vec![0_u16; required as usize];
         // SAFETY: Výstupní buffer má právě vrácenou kapacitu včetně ukončovací nuly.
         let written = unsafe {
             GetNumberFormatEx(
                 PCWSTR::null(),
                 0,
-                PCWSTR(value.as_ptr()),
+                PCWSTR(value_utf16.as_ptr()),
                 Some(&format),
                 Some(&mut output),
             )
         };
-        assert!(
-            written > 0 && written as usize <= output.len(),
-            "Windows number format failed"
-        );
-        String::from_utf16(&output[..written as usize - 1])
-            .expect("Windows number format is UTF-16")
+        if written <= 0 || written as usize > output.len() {
+            return format!("{value:.*}", digits as usize);
+        }
+        String::from_utf16_lossy(&output[..written as usize - 1])
     }
 }
 
-fn locale_text(kind: u32) -> Vec<u16> {
+fn locale_text(kind: u32) -> Option<Vec<u16>> {
     // SAFETY: NULL locale vybírá výchozí lokalitu uživatele a NULL buffer jen zjišťuje délku.
     let required = unsafe { GetLocaleInfoEx(PCWSTR::null(), kind, None) };
-    assert!(required > 0, "Windows locale text size query failed");
+    if required <= 0 {
+        return None;
+    }
     let mut output = vec![0_u16; required as usize];
     // SAFETY: Buffer má vrácenou kapacitu včetně ukončovací nuly.
     let written = unsafe { GetLocaleInfoEx(PCWSTR::null(), kind, Some(&mut output)) };
-    assert!(
-        written > 0 && written as usize <= output.len(),
-        "Windows locale text query failed"
-    );
+    if written <= 0 || written as usize > output.len() {
+        return None;
+    }
     output.truncate(written as usize);
-    output
+    Some(output)
 }
 
-fn locale_string(kind: u32) -> String {
-    let value = locale_text(kind);
-    String::from_utf16(&value[..value.len() - 1]).expect("Windows locale text is UTF-16")
+fn locale_string(kind: u32) -> Option<String> {
+    let value = locale_text(kind)?;
+    let slice = value.strip_suffix(&[0]).unwrap_or(&value);
+    Some(String::from_utf16_lossy(slice))
 }
 
 impl AiWorkloadClass {
@@ -289,10 +296,7 @@ impl SmartDateTime {
 
     fn to_roundtrip(self) -> Option<String> {
         let calendar = self.value.to_roundtrip();
-        let mut local = calendar
-            .strip_suffix('Z')
-            .expect("DotNetDateTime roundtrip always ends with Z")
-            .to_owned();
+        let mut local = calendar.strip_suffix('Z').unwrap_or(&calendar).to_owned();
         // System.Text.Json oproti DateTime.ToString("O") odstraní koncové nuly
         // frakce a při celé sekundě vypustí i desetinnou tečku.
         if let Some(decimal) = local.rfind('.') {
@@ -1005,15 +1009,10 @@ impl AiSmartRuntimeService {
             (self.resolve_baseline(workload, now), "global")
         };
 
-        if self.baseline_label_cache.as_ref().is_some_and(|cache| {
+        if let Some(cache) = self.baseline_label_cache.as_ref().filter(|cache| {
             cache.source == source && smart_baseline_eq(cache.baseline, baseline)
         }) {
-            return self
-                .baseline_label_cache
-                .as_ref()
-                .expect("právě ověřená baseline label cache")
-                .text
-                .clone();
+            return cache.text.clone();
         }
 
         let text = format!(

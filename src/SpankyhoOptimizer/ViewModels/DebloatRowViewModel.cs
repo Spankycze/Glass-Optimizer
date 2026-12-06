@@ -44,12 +44,19 @@ public sealed class DebloatRowViewModel : INotifyPropertyChanged
         {
             try
             {
-                IconSource = new BitmapImage(new Uri(source.LogoPath, UriKind.Absolute));
+                IconSource = CreateLogoBitmap(source.LogoPath);
                 _iconPath = source.LogoPath;
             }
             catch { IconSource = null; }
         }
     }
+
+    private static BitmapImage CreateLogoBitmap(string path) =>
+        new(new Uri(path, UriKind.Absolute))
+        {
+            DecodePixelType = DecodePixelType.Logical,
+            DecodePixelWidth = 36
+        };
 
     internal static bool NeedsIconUpdate(string? current, string? next) =>
         !string.IsNullOrWhiteSpace(next) &&
@@ -63,7 +70,7 @@ public sealed class DebloatRowViewModel : INotifyPropertyChanged
         if (!NeedsIconUpdate(_iconPath, path)) return false;
         try
         {
-            var next = new BitmapImage(new Uri(path!, UriKind.Absolute));
+            var next = CreateLogoBitmap(path!);
             IconSource = next;
             _iconPath = path;
             PropertyChanged?.Invoke(this, new(nameof(IconSource)));

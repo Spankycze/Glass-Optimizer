@@ -241,7 +241,7 @@ public sealed partial class App : Application
 
         if (HasArg(cli, "--critical-leak-smoke") && _window is MainWindow criticalLeakMw)
         {
-            await Task.Delay(500);
+            await Task.Delay(200);
             try { await criticalLeakMw.RunCriticalSectionLeakAuditAsync(); Environment.Exit(0); }
             catch (Exception ex) { LogService.Error("CRITICAL_LEAK_SMOKE_FAIL", ex); Environment.Exit(52); }
             return true;

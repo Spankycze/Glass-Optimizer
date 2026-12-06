@@ -51,6 +51,18 @@ internal static class GTweakMemoryPurgeService
     public static Task PurgeAsync(CancellationToken token = default) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
+        if (RustNativeCore.TryPurgeMemoryCaches(out bool nativeOk, out int stage, out uint code))
+        {
+            if (nativeOk) return;
+            throw stage switch
+            {
+                1 => new Win32Exception(unchecked((int)code), "SeIncreaseQuotaPrivilege"),
+                2 => new InvalidOperationException($"NtSetSystemInformation(FileCache) NTSTATUS=0x{code:X8}"),
+                3 => new Win32Exception(unchecked((int)code), "SeProfileSingleProcessPrivilege"),
+                4 => new InvalidOperationException($"NtSetSystemInformation(MemoryList) NTSTATUS=0x{code:X8}"),
+                _ => new InvalidOperationException($"Nativní vyčištění paměti selhalo (stage={stage}, code=0x{code:X8}).")
+            };
+        }
         if (!EnablePrivilege("SeIncreaseQuotaPrivilege"))
             throw new InvalidOperationException("Nelze aktivovat SeIncreaseQuotaPrivilege.");
         PurgeFileSystemCache();

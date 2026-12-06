@@ -193,7 +193,7 @@ fn read_nonzero(key: &Key, name: &[u16]) -> ValueRead {
                 ValueRead::Error
             };
         }
-        heap = Some(vec![0u8; needed]);
+        let heap_buf = heap.insert(vec![0u8; needed]);
         bytes = needed as u32;
         status = unsafe {
             RegQueryValueExW(
@@ -201,7 +201,7 @@ fn read_nonzero(key: &Key, name: &[u16]) -> ValueRead {
                 PCWSTR(name.as_ptr()),
                 None,
                 Some(&mut kind),
-                Some(heap.as_mut().unwrap().as_mut_ptr()),
+                Some(heap_buf.as_mut_ptr()),
                 Some(&mut bytes),
             )
         };

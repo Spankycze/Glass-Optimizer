@@ -20,6 +20,17 @@ public sealed record DriverDownloadProgress(long Received, long? Total)
 
 public static partial class GpuDriverService
 {
+    [GeneratedRegex(@"Latest release:</u>\s*RTX\s*(?<ver>\d{3}\.\d{2})\s*Exostenza", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ExostenzaLatestRegex();
+
+    [GeneratedRegex(@"Exostenza Edition[^<]*RTX\s*(?<ver>\d{3}\.\d{2})", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ExostenzaFallbackRegex();
+
+    [GeneratedRegex(@"href=""(?<href>[^""]*post-\d+)""[^>]*>To download click here", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex ExostenzaDownloadLinkRegex();
+
+    [GeneratedRegex(@"[^A-Za-z0-9_-]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex NonSafeSourceCharsRegex();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
     private static readonly HashSet<string> KnownGpuInstallerNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -258,11 +269,11 @@ public static partial class GpuDriverService
         try
         {
             string html = await Http.GetStringAsync(ExostenzaThreadUrl, token);
-            var vm = Regex.Match(html, @"Latest release:</u>\s*RTX\s*(\d{3}\.\d{2})\s*Exostenza", RegexOptions.IgnoreCase);
-            if (!vm.Success) vm = Regex.Match(html, @"Exostenza Edition[^<]*RTX\s*(\d{3}\.\d{2})", RegexOptions.IgnoreCase);
-            string version = vm.Success ? vm.Groups[1].Value : "?";
-            var pm = Regex.Match(html, @"href=""([^""]*post-\d+)""[^>]*>To download click here", RegexOptions.IgnoreCase);
-            string details = pm.Success ? MakeAbsoluteGuru3d(pm.Groups[1].Value) : ExostenzaThreadUrl;
+            var vm = ExostenzaLatestRegex().Match(html);
+            if (!vm.Success) vm = ExostenzaFallbackRegex().Match(html);
+            string version = vm.Success ? vm.Groups["ver"].Value : "?";
+            var pm = ExostenzaDownloadLinkRegex().Match(html);
+            string details = pm.Success ? MakeAbsoluteGuru3d(pm.Groups["href"].Value) : ExostenzaThreadUrl;
             release = new DriverReleaseInfo("Exostenza Edition", version, string.Empty, details, true,
                 "Community de-bloated NVIDIA package z Guru3D. Není podporovaný NVIDIA.");
         }
@@ -318,7 +329,7 @@ public static partial class GpuDriverService
     private static string TrySanitizeSource(string source) =>
         RustNativeCore.TrySanitizeReleaseSource(source, out string nativeName)
             ? nativeName
-            : Regex.Replace(source, @"[^A-Za-z0-9_-]+", "_");
+            : NonSafeSourceCharsRegex().Replace(source, "_");
 
     public static string? TryGetCachedPackage(DriverReleaseInfo release)
     {
