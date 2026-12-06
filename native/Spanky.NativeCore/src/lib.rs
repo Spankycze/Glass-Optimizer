@@ -55,9 +55,11 @@ mod fan_watchdog_service_start;
 mod firewall;
 mod gpu_telemetry;
 mod grouping;
+mod hid_probe;
 mod icmp_echo;
 mod process_cpu_history;
 mod scm_status;
+mod smbios_memory;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
 const SEPARATOR: char = 0x5C as char;
@@ -113,19 +115,15 @@ use windows::core::PCWSTR;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Disable_DevNode, CM_Enable_DevNode, CM_Get_DevNode_Status, CM_Locate_DevNodeW,
     CM_Uninstall_DevNode, SetupDiClassGuidsFromNameW, SetupDiDestroyDeviceInfoList,
-    SetupDiEnumDeviceInfo, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
-    SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW,
     SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CM_DEVNODE_STATUS_FLAGS,
-    CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES,
-    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED, HDEVINFO,
-    SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS, SPDRP_DEVICEDESC,
-    SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
-    SP_DEVINFO_DATA,
+    CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED,
+    HDEVINFO, SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SPDRP_CLASS,
+    SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVINFO_DATA,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::{
-    HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetHidGuid, HidD_GetInputReport,
-    HidD_GetPreparsedData, HidD_SetFeature, HidP_GetCaps, HIDD_ATTRIBUTES, HIDP_CAPS,
-    PHIDP_PREPARSED_DATA,
+    HidD_FreePreparsedData, HidD_GetInputReport, HidD_GetPreparsedData, HidD_SetFeature,
+    HidP_GetCaps, HIDP_CAPS, PHIDP_PREPARSED_DATA,
 };
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, HLOCAL,
@@ -138,8 +136,7 @@ use windows::Win32::NetworkManagement::IpHelper::{
     MIB_IPINTERFACE_ROW,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-    FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
@@ -158,10 +155,8 @@ use windows::Win32::System::Registry::{
     REG_VALUE_TYPE,
 };
 use windows::Win32::System::SystemInformation::{
-    GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable, GetSystemInfo,
-    FIRMWARE_TABLE_PROVIDER, SYSTEM_INFO,
+    GetSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, SYSTEM_INFO,
 };
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -177,7 +172,7 @@ pub struct Guid {
     pub data4: [u8; 8],
 }
 
-use disk_probe::{enumerate_physical_disks, interface_detail_path};
+use disk_probe::enumerate_physical_disks;
 
 pub(crate) fn clean_field(value: String) -> String {
     value.replace(['\t', '\r', '\n'], " ")
@@ -845,134 +840,6 @@ unsafe fn disconnected_devices(class: Option<&str>) -> Option<String> {
     Some(output)
 }
 
-/// Discovery read for a HID interface class: enumerates the present device
-/// interfaces, opens each with access 0 (metadata only, no report traffic) and
-/// keeps the first path whose vendor/product pair and report sizes match.
-/// `None` means the enumeration itself could not be trusted, while an empty
-/// string means the scan finished and found nothing.
-unsafe fn hid_controller_path(vendor_id: u16, product_id: u16) -> Option<String> {
-    let class = HidD_GetHidGuid();
-    let Ok(set) = SetupDiGetClassDevsW(
-        Some(&class),
-        PCWSTR::null(),
-        None,
-        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
-    ) else {
-        return None;
-    };
-    let mut found = String::new();
-    let mut member = 0u32;
-    while member < 8192 && found.is_empty() {
-        let mut interface = SP_DEVICE_INTERFACE_DATA {
-            cbSize: std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32,
-            ..Default::default()
-        };
-        if let Err(error) = SetupDiEnumDeviceInterfaces(set, None, &class, member, &mut interface) {
-            if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() {
-                break;
-            }
-            member += 1;
-            continue;
-        }
-        member += 1;
-        let mut required = 0u32;
-        let _ =
-            SetupDiGetDeviceInterfaceDetailW(set, &interface, None, 0, Some(&mut required), None);
-        if !(8..=64 * 1024).contains(&required) {
-            continue;
-        }
-        let words = (required as usize).div_ceil(4);
-        let mut detail_words = vec![0u32; words];
-        detail_words[0] = 8;
-        if SetupDiGetDeviceInterfaceDetailW(
-            set,
-            &interface,
-            Some(
-                detail_words
-                    .as_mut_ptr()
-                    .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
-            ),
-            required,
-            Some(&mut required),
-            None,
-        )
-        .is_err()
-        {
-            continue;
-        }
-        let detail = std::slice::from_raw_parts(
-            detail_words.as_ptr().cast::<u8>(),
-            (required as usize).min(detail_words.len() * 4),
-        );
-        let Some(path) = interface_detail_path(detail) else {
-            continue;
-        };
-        let wide_path: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        let Ok(handle) = CreateFileW(
-            PCWSTR(wide_path.as_ptr()),
-            0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL,
-            None,
-        ) else {
-            continue;
-        };
-        let matched = hid_interface_matches(handle, vendor_id, product_id);
-        let _ = CloseHandle(handle);
-        if matched {
-            found = path;
-        }
-    }
-    let _ = SetupDiDestroyDeviceInfoList(set);
-    Some(found)
-}
-
-unsafe fn hid_interface_matches(handle: HANDLE, vendor_id: u16, product_id: u16) -> bool {
-    let mut attributes = HIDD_ATTRIBUTES {
-        Size: std::mem::size_of::<HIDD_ATTRIBUTES>() as u32,
-        ..Default::default()
-    };
-    if !HidD_GetAttributes(handle, &mut attributes)
-        || attributes.VendorID != vendor_id
-        || attributes.ProductID != product_id
-    {
-        return false;
-    }
-    let mut preparsed = PHIDP_PREPARSED_DATA(null_mut::<c_void>() as isize);
-    if !HidD_GetPreparsedData(handle, &mut preparsed) {
-        return false;
-    }
-    let mut caps = HIDP_CAPS::default();
-    let sized = HidP_GetCaps(preparsed, &mut caps).is_ok()
-        && caps.FeatureReportByteLength > 0
-        && caps.InputReportByteLength > 0
-        && caps.OutputReportByteLength > 0;
-    HidD_FreePreparsedData(preparsed);
-    sized
-}
-
-/// Discovery read for one HID vendor/product pair as a UTF-8 device path.
-/// `-1` means the enumeration could not be trusted, an empty answer means it
-/// finished and found no matching interface.
-///
-/// # Safety
-/// `buffer` must be null when `capacity` is zero, or point to writable storage
-/// of at least `capacity` bytes for the duration of the call.
-#[no_mangle]
-pub unsafe extern "C" fn spanky_find_hid_controller_path_utf8(
-    vendor_id: u16,
-    product_id: u16,
-    buffer: *mut u8,
-    capacity: usize,
-) -> isize {
-    match hid_controller_path(vendor_id, product_id) {
-        Some(path) => emit_cim_rows(path, buffer, capacity),
-        None => -1,
-    }
-}
-
 // Stages 2..=7 are the transaction's own refusal reasons, so the caller can
 // pick the error text it would have produced itself. 1 is the only success.
 const LIANLI_STAGE_NO_INPUT_REPORT: i32 = 2;
@@ -1320,215 +1187,6 @@ pub unsafe extern "C" fn spanky_get_file_metadata(
     std::ptr::write_unaligned(last_write_100ns, meta.last_write_100ns);
     std::ptr::write_unaligned(identity, meta.identity);
     answer
-}
-
-fn smbios_string(table: &[u8], start: usize, index: u8) -> String {
-    if index == 0 || start >= table.len() {
-        return String::new();
-    }
-    let mut cursor = start;
-    for _ in 1..index {
-        let Some(end) = table[cursor..].iter().position(|&b| b == 0) else {
-            return String::new();
-        };
-        cursor += end + 1;
-        if cursor >= table.len() || table[cursor] == 0 {
-            return String::new();
-        }
-    }
-    let end = table[cursor..]
-        .iter()
-        .position(|&b| b == 0)
-        .unwrap_or(table.len() - cursor);
-    clean_field(String::from_utf8_lossy(&table[cursor..cursor + end]).into_owned())
-}
-
-fn smbios_record_strings(table: &[u8], formatted_end: usize) -> Option<(usize, usize)> {
-    let mut end = formatted_end;
-    if end + 1 < table.len() && table[end] == 0 && table[end + 1] == 0 {
-        return Some((formatted_end, end));
-    }
-    while end + 1 < table.len() {
-        if table[end] == 0 && table[end + 1] == 0 {
-            return Some((formatted_end, end));
-        }
-        end += 1;
-    }
-    None
-}
-
-/// Raw SMBIOS structures without the firmware-table header, or None when the
-/// provider is unavailable on this device.
-fn raw_smbios_table() -> Option<Vec<u8>> {
-    // The provider signature is a big-endian FOURCC: little-endian "RSMB" is a
-    // different constant that the API rejects with a silent zero-length answer.
-    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
-    let required = unsafe { GetSystemFirmwareTable(FIRMWARE_TABLE_PROVIDER(RSMB), 0, None) };
-    if required < 8 {
-        return None;
-    }
-    let mut raw = vec![0u8; required as usize];
-    if unsafe { GetSystemFirmwareTable(FIRMWARE_TABLE_PROVIDER(RSMB), 0, Some(&mut raw)) }
-        != required
-    {
-        return None;
-    }
-    let table_len = u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]) as usize;
-    if raw.len() < 8 + table_len {
-        return None;
-    }
-    Some(raw[8..8 + table_len].to_vec())
-}
-
-/// Reads one string from the kernel's SMBIOS registry mirror
-/// (`HARDWARE\DESCRIPTION\System\BIOS`), which mirrors SMBIOS type-0/2 strings.
-unsafe fn bios_registry_value(name: &str) -> Option<String> {
-    use windows::Win32::System::Registry::{RegOpenKeyExW, HKEY_LOCAL_MACHINE};
-    const BIOS_KEY: &str = "HARDWARE\\DESCRIPTION\\System\\BIOS";
-    let path: Vec<u16> = BIOS_KEY.encode_utf16().chain(std::iter::once(0)).collect();
-    let value: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut key = HKEY::default();
-    if RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE,
-        PCWSTR(path.as_ptr()),
-        Some(0),
-        KEY_READ,
-        &mut key,
-    ) != ERROR_SUCCESS
-    {
-        return None;
-    }
-    let text = read_registry_string(key, PCWSTR(value.as_ptr()), false);
-    let _ = RegCloseKey(key);
-    let text = text?.replace(['\t', '\r', '\n'], " ");
-    let text = text.trim();
-    (!text.is_empty()).then(|| text.to_string())
-}
-
-fn installed_memory_bytes() -> Option<u64> {
-    let mut kilobytes = 0u64;
-    unsafe { GetPhysicallyInstalledSystemMemory(&mut kilobytes) }.ok()?;
-    (kilobytes > 0).then_some(kilobytes.checked_mul(1024)?)
-}
-
-fn smbios_memory_inventory(table: &[u8]) -> Option<String> {
-    let mut output = String::new();
-    let mut offset = 0usize;
-    while offset + 4 <= table.len() {
-        let record_type = table[offset];
-        let length = table[offset + 1] as usize;
-        if length < 4 || offset + length > table.len() {
-            return None;
-        }
-        let record = &table[offset..offset + length];
-        let (strings_start, strings_end) = smbios_record_strings(table, offset + length)?;
-        let next = strings_end + 2;
-        if record_type == 2 && length > 5 {
-            output.push_str("B\t");
-            output.push_str(&smbios_string(table, strings_start, record[4]));
-            output.push('\t');
-            output.push_str(&smbios_string(table, strings_start, record[5]));
-            output.push('\n');
-        } else if record_type == 17 && length >= 0x1b {
-            let size = u16::from_le_bytes([record[0x0c], record[0x0d]]);
-            let capacity = if size == 0x7fff && length >= 0x20 {
-                u32::from_le_bytes([record[0x1c], record[0x1d], record[0x1e], record[0x1f]]) as u64
-                    * 1_048_576
-            } else if size & 0x8000 != 0 {
-                (size & 0x7fff) as u64 * 1024 * 1024
-            } else {
-                size as u64 * 1_048_576
-            };
-            if capacity > 0 {
-                let speed = if length >= 0x17 {
-                    u16::from_le_bytes([record[0x15], record[0x16]]) as u32
-                } else {
-                    0
-                };
-                let configured = if length >= 0x22 {
-                    u16::from_le_bytes([record[0x20], record[0x21]]) as u32
-                } else {
-                    0
-                };
-                let kind = if length > 0x12 { record[0x12] } else { 0 };
-                let manufacturer = if length > 0x17 {
-                    smbios_string(table, strings_start, record[0x17])
-                } else {
-                    String::new()
-                };
-                let part = if length > 0x1a {
-                    smbios_string(table, strings_start, record[0x1a])
-                } else {
-                    String::new()
-                };
-                output.push_str(&format!(
-                    "R\t{}\t{}\t{}\t{}\t{}\t{}\n",
-                    capacity, speed, configured, kind, manufacturer, part
-                ));
-            }
-        }
-        if next >= table.len() {
-            break;
-        }
-        offset = next;
-        if record_type == 127 {
-            break;
-        }
-    }
-    Some(output)
-}
-
-/// Reads motherboard and installed DIMM identity from one raw SMBIOS snapshot.
-/// Output is UTF-8 TSV: board rows `B\tmanufacturer\tproduct`, memory rows
-/// `R\tcapacity\tspeed\tconfigured\ttype\tmanufacturer\tpart-number`.
-///
-/// # Safety
-/// `buffer` must be null for a size query, or point to writable storage of `capacity` bytes.
-#[no_mangle]
-pub unsafe extern "C" fn spanky_try_read_smbios_memory_inventory_utf8(
-    buffer: *mut u8,
-    capacity: u32,
-) -> i32 {
-    if !buffer.is_null() && capacity < 2 {
-        return 0;
-    }
-    let mut text = raw_smbios_table()
-        .and_then(|table| smbios_memory_inventory(&table))
-        .unwrap_or_default();
-    // Some devices expose no raw firmware-table provider at all (GetSystemFirmwareTable
-    // fails with ERROR_INVALID_FUNCTION even elevated), while the kernel keeps the same
-    // SMBIOS strings in a registry mirror that standard users can read.
-    if !text.lines().any(|line| line.starts_with("B\t")) {
-        if let (Some(maker), Some(model)) = (
-            bios_registry_value("BaseBoardManufacturer"),
-            bios_registry_value("BaseBoardProduct"),
-        ) {
-            text.push_str(&format!("B\t{maker}\t{model}\n"));
-        }
-    }
-    if !text.lines().any(|line| line.starts_with("R\t")) {
-        if let Some(total) = installed_memory_bytes() {
-            text.push_str(&format!("T\t{total}\n"));
-        }
-    }
-    if text.is_empty() {
-        return 0;
-    }
-    let bytes = text.as_bytes();
-    if buffer.is_null() && capacity == 0 {
-        return -(bytes.len() as i32 + 1);
-    }
-    if buffer.is_null() {
-        return 0;
-    }
-    // Too small reports the exact capacity instead of the zero that means "no
-    // inventory", so a caller that guessed a size retries and keeps the answer.
-    if bytes.len() + 1 > capacity as usize {
-        return -(bytes.len() as i32 + 1);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as i32
 }
 
 /// Reads the current physical-memory totals and load percentage.
@@ -1938,7 +1596,7 @@ unsafe fn read_registry_dword(key: HKEY, name: PCWSTR, value: *mut i32) -> bool 
     true
 }
 
-unsafe fn read_registry_string(key: HKEY, name: PCWSTR, allow_dword: bool) -> Option<String> {
+pub(crate) unsafe fn read_registry_string(key: HKEY, name: PCWSTR, allow_dword: bool) -> Option<String> {
     if key.is_invalid() || name.0.is_null() {
         return None;
     }
@@ -4980,7 +4638,7 @@ unsafe fn bounded_utf16_or_empty(value: *const u16, limit: usize) -> Option<Stri
 
 /// Two-step UTF-8 ABI: a null buffer with zero capacity reports the negative
 /// required length, anything else copies when the caller supplied room.
-unsafe fn emit_cim_rows(output: String, buffer: *mut u8, capacity: usize) -> isize {
+pub(crate) unsafe fn emit_cim_rows(output: String, buffer: *mut u8, capacity: usize) -> isize {
     if buffer.is_null() {
         return if capacity == 0 {
             -(output.len() as isize)

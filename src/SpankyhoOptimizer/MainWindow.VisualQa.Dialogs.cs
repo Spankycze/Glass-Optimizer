@@ -190,7 +190,7 @@ public sealed partial class MainWindow
 
         var overlay = new Grid
         {
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Background = ThemeColor(0, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };

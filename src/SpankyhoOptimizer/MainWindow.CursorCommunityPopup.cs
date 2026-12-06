@@ -409,7 +409,7 @@ public sealed partial class MainWindow
             Height = 36,
             Padding = new Thickness(18, 0, 18, 0),
             Background = AccentBrush(),
-            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            Foreground = ThemeColor(255, 255, 255),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(10),
             HorizontalAlignment = HorizontalAlignment.Right,

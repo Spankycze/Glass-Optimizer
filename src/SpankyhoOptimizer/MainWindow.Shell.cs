@@ -444,7 +444,7 @@ public sealed partial class MainWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollMode = ScrollMode.Enabled,
             HorizontalScrollMode = ScrollMode.Disabled,
-            Background = new SolidColorBrush(Colors.Transparent)
+            Background = ThemeColor(0, 0, 0, 0)
         };
         return shell;
     }
@@ -466,7 +466,7 @@ public sealed partial class MainWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollMode = ScrollMode.Enabled,
             HorizontalScrollMode = ScrollMode.Disabled,
-            Background = new SolidColorBrush(Colors.Transparent)
+            Background = ThemeColor(0, 0, 0, 0)
         };
     }
 

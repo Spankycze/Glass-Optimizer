@@ -368,12 +368,15 @@ public sealed partial class MainWindow
         finally { progress.IsIndeterminate = false; button.IsEnabled = true; }
     }
 
+    [GeneratedRegex(@"(?<!\d)(?<pct>100|[1-9]?\d(?:[.,]\d+)?)%", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 200)]
+    private static partial Regex SpotifyProgressPercentRegex();
+
     private static void UpdateSpotifyInstallProgress(string line, ProgressBar progress, TextBlock statusText)
     {
         string text = line.Trim();
-        var match = Regex.Match(text, @"(?<!\d)(100|[1-9]?\d(?:[.,]\d+)?)%", RegexOptions.None, TimeSpan.FromMilliseconds(200));
+        var match = SpotifyProgressPercentRegex().Match(text);
         if (match.Success && double.TryParse(
-                match.Groups[1].Value.Replace(',', '.'),
+                match.Groups["pct"].Value.Replace(',', '.'),
                 NumberStyles.Float,
                 CultureInfo.InvariantCulture,
                 out double pct))

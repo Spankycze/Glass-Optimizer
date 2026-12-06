@@ -4,8 +4,10 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
-- **Live 6. 12. 2026 12:12:** Vydána a nainstalována verze **`17.288.0`** (zdroj **`17.289.0`**). Dotažení `[GeneratedRegex]` pro posledních 8 statických regexů v `Services` (`PrivilegedProcessRunner`, `WindowsActions.Part02`, `PerformanceProfilesService`) a vyčlenění `native/Spanky.NativeCore/src/scm_status.rs` (`-201` řádků z `lib.rs`, 8B zarovnaný `Vec<u64>` buffer + bezalokační `writeln!`).
-  - **Brána a instalace:** `RELEASE_OK total=116,82s`, instalátor `3ABE8D12FD29453B7C19AA0A5BD1EB93EDD9509C17CD24E5BF1F9A0743BAF1EF` (`44,64 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.288.0.0`, HKLM `17.288.0`.
+- **Live 6. 12. 2026 12:23:** Vydána a nainstalována verze **`17.289.0`** (zdroj **`17.290.0`**). Dokončení sdílené cache `ThemeColor(...)` (`MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`) a posledních 2 `[GeneratedRegex]` v `MainWindow` (`MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`), plus vyčlenění `hid_probe.rs` a `smbios_memory.rs` v `Spanky.NativeCore` (`-342` řádků z `lib.rs`, bezalokační `writeln!`, `189/189` testů).
+  - **Brána a instalace:** `RELEASE_OK total=121,00s`, `RELEASE_END_TO_END=181,09s`, instalátor `E1E106592E143B1D95AEDB13A13BBE399DD17476F026E16020B94E370D224610` (`44,64 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.289.0.0`, HKLM `17.289.0`.
+
+- **Live 6. 12. 2026 12:12:** Vydána a nainstalována verze **`17.288.0`** — posledních 8 statických regexů v `Services` převedeno na `[GeneratedRegex]`, vyčleněn `scm_status.rs` (`-201` řádků z `lib.rs`), commit `a4e7094`, GitHub `v17.288.0`.
 
 - **Live 6. 12. 2026 12:03:** Vydána a nainstalována verze **`17.287.0`** — druhá vlna `[GeneratedRegex]` (22 regexů v `Services`), sdílená `ThemeColor(...)` cache v `OverviewReferenceMeters*.cs` + `TopUpdaterBar.cs`, vyčleněn `cpu_topology.rs` (`-112` řádků), commit `f4a691d`, GitHub `v17.287.0`.
 
@@ -33,12 +35,14 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.288.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `3ABE8D12…743BAF1EF`, `44,64 MB`) a publikováno na GitHub jako `v17.288.0`.
+- Vydání `17.289.0` kompletně ověřeno, nainstalováno (`INSTALL_EXIT=0`, SHA-256 `E1E10659…0D224610`, `44,64 MB`) a připraveno k publikaci na GitHub jako `v17.289.0`.
 
 ## WORK_PROGRESS
 
-### 17.289.0 — po vydání, instalaci a publikaci 17.288.0
-- **Aktuální stav:** Zdroj na `17.289.0`, nainstalováno a ověřeno `17.288.0.0` (`INSTALL_EXIT=0`, SHA-256 `3ABE8D12…743BAF1EF`).
-- **Provedeno v `17.288.0`:**
-  - Posledních 8 pevných regexů v `Services` převedeno na `[GeneratedRegex]` s explicitním timeoutem; vyčleněn modul `native/Spanky.NativeCore/src/scm_status.rs` (`-201` řádků z `lib.rs`, 8B zarovnaný `Vec<u64>` buffer + bezalokační `writeln!`).
+### 17.290.0 — po vydání, instalaci a publikaci 17.289.0
+- **Aktuální stav:** Zdroj na `17.290.0`, nainstalováno a ověřeno `17.289.0.0` (`INSTALL_EXIT=0`, SHA-256 `E1E10659…0D224610`).
+- **Provedeno v `17.289.0`:**
+  - `MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`: zbývající statické `new SolidColorBrush(...)` nahrazeny za sdílenou cache `ThemeColor(...)`.
+  - `MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`: poslední 2 statické regexy převedeny na `[GeneratedRegex]` s `CultureInvariant` a timeoutem.
+  - `native/Spanky.NativeCore/src/hid_probe.rs`, `smbios_memory.rs`: vyčleněny HID discovery a SMBIOS memory inventář z `lib.rs` (`-342` řádků), bezalokační `writeln!` a nový unit test `smbios_memory_inventory_parses_board_and_dimms` (`189/189` testů).
 - **Otevřeno:** připraveno na další úkoly.

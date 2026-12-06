@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.289.0
+- Dokončení sdílené cache `SolidColorBrush` a `[GeneratedRegex]` v `MainWindow` + další modularizace `Spanky.NativeCore`:
+  1. **Sdílená cache `ThemeColor(...)` (`MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`):** nahrazeny poslední zbytečné alokace `new SolidColorBrush(...)` za sdílenou cache bez jakékoli změny vzhledu.
+  2. **`[GeneratedRegex]` s explicitními timeouty (`MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`):** převedeny poslední 2 statické regexy v `MainWindow` na compile-time generované regulární výrazy s `RegexOptions.CultureInvariant`.
+  3. **Modularizace `Spanky.NativeCore` (`hid_probe.rs`, `smbios_memory.rs`, `lib.rs`):** vyčleněny vrstvy HID discovery (`spanky_find_hid_controller_path_utf8`) a SMBIOS memory/baseboard inventáře (`spanky_try_read_smbios_memory_inventory_utf8`, bezalokační `writeln!`, nový unit test `smbios_memory_inventory_parses_board_and_dimms`; celkem `-334` řádků z `lib.rs`).
+
 ## 17.288.0
 - Dotažení `[GeneratedRegex]` pro zbývající statické vzory v `Services` a vyčlenění `scm_status.rs` v `Spanky.NativeCore`:
   1. **`[GeneratedRegex]` s explicitními timeouty (`PrivilegedProcessRunner.cs`, `WindowsActions.Part02.cs`, `PerformanceProfilesService.cs`):** převedeno posledních 8 pevných regexů v `Services` na compile-time generované regulární výrazy (včetně bezpečnostních allowlistů `netsh`, `powercfg`, `pnputil`).

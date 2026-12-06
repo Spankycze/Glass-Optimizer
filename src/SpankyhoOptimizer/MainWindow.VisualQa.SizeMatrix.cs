@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -22,6 +23,9 @@ namespace SpankyhoOptimizer;
 
 public sealed partial class MainWindow
 {
+    [GeneratedRegex(@"^[1-9]\d* packů", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex CursorPackCountRegex();
+
     internal async Task RunVisualSizeMatrixSmokeAsync()
     {
         await RunDeferredTitlebarSmokeAsync(); // Native border policy is applied after first paint.
@@ -284,7 +288,7 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Cursor category buttons were not built.");
                 var initialCount = modalElements.OfType<TextBlock>().FirstOrDefault(e => e.Name == "CursorCount");
                 if (initialCount == null ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(initialCount.Text, @"^[1-9]\d* packů"))
+                    !CursorPackCountRegex().IsMatch(initialCount.Text))
                     throw new InvalidOperationException("Cursor library did not expose a non-empty pack count: " + (initialCount?.Text ?? "missing"));
                 if (cards.ScrollableWidth > 1 || cards.ViewportHeight < 120)
                     throw new InvalidOperationException("Community cursor list viewport is clipped.");
