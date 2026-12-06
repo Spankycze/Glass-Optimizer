@@ -1,5 +1,18 @@
 # Changelog
 
+## 17.292.0
+- Kompletní dokončení modularizace `native/Spanky.NativeCore/src/lib.rs` (`7 837 → 278` řádků, celkem `-97,2 %` oproti původnímu monolitu; beze změny FFI ABI):
+  - Vyčleněno zbývajících 8 ucelených doménových modulů:
+    1. `pnp_devices.rs` — SetupAPI / CM PnP enumerace, driver/device inventář, USB/HID a Intel Bluetooth řízení,
+    2. `process_snapshot.rs` — `NtQuerySystemInformation` a ToolHelp snapshoty procesů,
+    3. `net_adapters.rs` — IP Helper adaptéry, MTU, DNS/ICMP/firewall a NIC CIM pohledy,
+    4. `scm_query.rs` — SCM stav/konfigurace/závislosti služeb a registr služeb,
+    5. `system_probes.rs` — NVML, Lian Li HID tachometer, Authenticode, paměť/pagefile, identita systému a lokální tiskárny,
+    6. `storage_volumes.rs` — pevné svazky, adresáře, NTFS komprese a temp sweep,
+    7. `ffi_windows_bridges.rs` — FFI bridge vrstva pro BCD, Task Scheduler, Shell/EventLog, Appx, registr, audio a ver_info,
+    8. `ffi_rules.rs` — FFI exporty pravidel, validátorů a formátovačů.
+  - `lib.rs` nyní obsahuje pouze kořenové deklarace modulů, sdílený `Guid`, UTF-8/UTF-16 FFI buffery a kořenové unit testy (`cargo clippy --all-targets -- -D warnings` 0 varování, `192/192` testů).
+
 ## 17.291.0
 - Deterministické `CultureInfo.InvariantCulture` parsování native/CLI výstupů v `Services` a vyčlenění `power_scheme.rs` v `Spanky.NativeCore`:
   1. **`CultureInfo.InvariantCulture` (`AtomicFileService`, `GameReadyCompatibilityService`, `GTweakPortCatalog.ServiceStartTransaction`, `PerformanceProfilesService`, `PrivilegedProcessRunner`, `RustNativeCore.Probes`, `RustNativeCore.Registry`, `RustNativeCore.Signing`):** sjednoceno 35 číselných `TryParse` volání nad nativními FFI a CLI výstupy na `NumberStyles.Integer` + `CultureInfo.InvariantCulture`.
