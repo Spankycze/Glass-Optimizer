@@ -1,5 +1,105 @@
 # Changelog
 
+## 17.290.0
+- Dokončení 100 % statických `[GeneratedRegex]` v `Services` a vyčlenění `pdh_counters.rs` v `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` a `CultureInvariant` (`DnsResolverCatalogService`, `GpuDriverService.Part02`, `GTweakToolsetService`, `PerformanceProfilesService.Part02`, `PowerShellCenterService`, `StartupAndSystemServices.SystemServices`, `SystemRepairDiagnosticsService`):** převedeno posledních 10 statických `Regex.Matches` na compile-time generované regulární výrazy (včetně `CultureInfo.InvariantCulture` u parsování portů v `DnsResolverCatalogService`) a doplněn `500 ms` timeout k dynamickému BCD regexu.
+  2. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/pdh_counters.rs`, `lib.rs`):** vyčleněna celá vrstva perzistentních PDH čítačů pro Disk, GPU a logická CPU jádra (`spanky_try_read_disk_pdh`, `spanky_try_read_gpu_pdh`, `spanky_try_read_logical_cpu_peak` + jejich `dispose` FFI exporty, `-504` řádků z `lib.rs`) se 2 novými unit testy (`191/191` testů v `Spanky.NativeCore`).
+
+## 17.289.0
+- Dokončení sdílené cache `SolidColorBrush` a `[GeneratedRegex]` v `MainWindow` + další modularizace `Spanky.NativeCore`:
+  1. **Sdílená cache `ThemeColor(...)` (`MainWindow.CursorCommunityPopup.cs`, `MainWindow.Shell.cs`, `MainWindow.VisualQa.Dialogs.cs`):** nahrazeny poslední zbytečné alokace `new SolidColorBrush(...)` za sdílenou cache bez jakékoli změny vzhledu.
+  2. **`[GeneratedRegex]` s explicitními timeouty (`MainWindow.Spicetify.cs`, `MainWindow.VisualQa.SizeMatrix.cs`):** převedeny poslední 2 statické regexy v `MainWindow` na compile-time generované regulární výrazy s `RegexOptions.CultureInvariant`.
+  3. **Modularizace `Spanky.NativeCore` (`hid_probe.rs`, `smbios_memory.rs`, `lib.rs`):** vyčleněny vrstvy HID discovery (`spanky_find_hid_controller_path_utf8`) a SMBIOS memory/baseboard inventáře (`spanky_try_read_smbios_memory_inventory_utf8`, bezalokační `writeln!`, nový unit test `smbios_memory_inventory_parses_board_and_dimms`; celkem `-334` řádků z `lib.rs`).
+
+## 17.288.0
+- Dotažení `[GeneratedRegex]` pro zbývající statické vzory v `Services` a vyčlenění `scm_status.rs` v `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s explicitními timeouty (`PrivilegedProcessRunner.cs`, `WindowsActions.Part02.cs`, `PerformanceProfilesService.cs`):** převedeno posledních 8 pevných regexů v `Services` na compile-time generované regulární výrazy (včetně bezpečnostních allowlistů `netsh`, `powercfg`, `pnputil`).
+  2. **Modularizace a zarovnané buffery (`native/Spanky.NativeCore/src/scm_status.rs`, `lib.rs`):** vyčleněny `read_scm_status_counts` a `read_scm_status_snapshot_utf8` (`-201` řádků z `lib.rs`), přechod na 8-bajtově zarovnaný `Vec<u64>` buffer pro `EnumServicesStatusExW` a bezalokační `writeln!` místo per-service `.to_string()`.
+
+## 17.287.0
+- Dokončení vlny `[GeneratedRegex]` v `Services`, sdílené cachování `SolidColorBrush` na horkých cestách Overview/TopUpdaterBar a další modularizace `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` (`PowerShellCenterService`, `SystemRepairDiagnosticsService`, `GhostUsbService`, `StorageOptimizationService`, `PerformanceProfilesService` + `Part02`):** převedeno 22 zbývajících statických runtime regexů na compile-time generované regulární výrazy s explicitními timeouty a `RegexOptions.CultureInvariant`.
+  2. **Sdílená cache `SolidColorBrush` (`MainWindow.OverviewReferenceMeters.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`, `MainWindow.TopUpdaterBar.cs`):** nahrazeny opakované alokace `new SolidColorBrush(...)` za sdílenou cache `ThemeColor(...)` bez jakékoli změny vzhledu.
+  3. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/cpu_topology.rs`, `lib.rs`):** vyčleněny FFI exporty CPU set topologie a high-resolution waitable timerů (`-112` řádků z `lib.rs`) s novým unit testem `parse_cpu_set_counts_tracks_cores_groups_and_efficiency_classes`.
+
+## 17.286.0
+- Compile-time `[GeneratedRegex]` s ReDoS timeouty v klíčových službách a modularizace `Spanky.NativeCore`:
+  1. **`[GeneratedRegex]` s `matchTimeoutMilliseconds: 500` (`AppUpdateService.cs`, `GpuDriverService.cs`, `CatalogService.cs`, `PerformanceProfilesService.cs`):** nahrazeny statické runtime regexy za compile-time generované regulární výrazy s explicitními timeouty a `RegexOptions.CultureInvariant` (včetně HTML parsování Exostenza v `GpuDriverService`).
+  2. **Modularizace `Spanky.NativeCore` (`native/Spanky.NativeCore/src/disk_probe.rs`, `lib.rs`):** vyčleněna celá vrstva enumerace fyzických disků a čtení teploty (`enumerate_physical_disks`, `read_disk_temperature`, `interface_detail_path`, `disk_bus_name`, `disk_instance_id`, `-324` řádků z `lib.rs`) se 2 novými unit testy.
+
+## 17.285.0
+- Paralelizace 11 nezávislých read-only statických preflight auditů v `build-release.ps1` (`ForEach-Object -Parallel -ThrottleLimit 8`) se zachováním všech výstupů a fail-closed chybových zpráv.
+
+## 17.284.0
+- Odstranění zbytečného 8s čekání v `ThemesPageCache` smoke testu a early-exit v `DetachedHostCleanupSmoke` (produkční 8s TTL beze změny):
+  1. **`MainWindow.ThemesPageCache.cs` & `dev-cycle.ps1`:** `RunThemesPageCacheSmokeAsync` ověřuje úplně stejnou asynchronní cestu `Task.Delay` + `DispatcherQueue.TryEnqueue(Low, () => ExpireThemesCacheForEpoch(epoch))` s testovací prodlevou `250 ms` místo 8s spánku (`-7,75 s` z `ui-bundle`); produkční `ThemesPageCacheTtl = TimeSpan.FromSeconds(8)` zůstává 100 % zachováno.
+  2. **`MainWindow.DetachedHostCleanupSmoke.cs`:** přidán early `break` v první smyčce hned po vyčištění `host` (stejně jako ve druhé smyčce).
+
+## 17.283.0
+- Vícejádrová Zstd komprese release payloadu a zkrácení zbytečných prodlev ve smoke testech (při zachování všech prahů a kontrol):
+  1. **Vícejádrový `PayloadPacker` (`tools/PayloadPacker/Program.cs`, `build-release.ps1`):** zapnuta paralelní Zstd komprese (`ZSTD_c_nbWorkers`, 2–8 vláken), 1 MB výstupní buffer, `CultureInfo.InvariantCulture` a přímé spouštění sestavené `PayloadPacker.dll` místo opakovaného `dotnet run`.
+  2. **Zkrácení pevných prodlev ve smoke testech (`MainWindow.Regression.cs`, `App.Cli.Pages.cs`, `MainWindow.GlassStabilitySmoke.cs`):** `RunCriticalSectionLeakAuditAsync` optimalizováno na 8 prewarm + 15 měřených cyklů (161 přechodů, stejné prahy RAM/handles), `RunNavigationTailLatencySmokeAsync` na 3 + 20 cyklů (40 přechodů) a zkráceny pevné `Task.Delay` v `GlassStabilitySmoke`.
+
+## 17.282.0
+- Další zrychlení striktní release brány bez oslabení jediné kontroly:
+  1. **Paralelní `RuntimeHost` + `gui-publish` (`build-release.ps1`):** nezávislý Rust `Spanky.RuntimeHost` build nyní startuje paralelně s C# WinUI `dotnet publish`, se zachycením výstupu, kontrolou exit kódu, `FileVersion` a SHA-256 manifestu.
+  2. **Enumerace zdrojů mimo `bin`/`obj` (`black-surface-audit.ps1`, `native-dll-system32-guard.ps1`):** nahrazen `Get-ChildItem -Recurse` za přímou enumeraci adresářů, která vůbec nevstupuje do vygenerovaných složek `bin`/`obj`.
+
+## 17.281.0
+- Zrychlení Rust release profilů, statických preflight auditů a release brány (při zachování 100 % bezpečnostních a funkčních kontrol):
+  1. **Rust release profily (`native/Spanky.NativeCore/Cargo.toml`, `native/Spanky.RuntimeHost/Cargo.toml`):** přepnuto z jednovláknového `lto = "fat"` + `codegen-units = 1` na `lto = "thin"` + `codegen-units = 8` pro plné využití vícejádrového CPU (spolu s globálním `lld-link` v `~/.cargo/config.toml`).
+  2. **Rychlé statické preflight audity (`black-surface-audit.ps1`, `native-dll-system32-guard.ps1`):** nahrazeno řádkové `Get-Content` + per-line regex skenování za předkompilovaný `[regex]` s rychlým `ReadAllText` / `IndexOf` pre-filtrem (stejné pokrytí souborů i porušení).
+  3. **Optimalizace `build-release.ps1`:** přidán `--no-restore` u `InstallerUiTests` buildu a `system-cold-render-smoke` sjednocen na 1 ověřený průchod s 1 retry při přechodné chybě.
+
+## 17.280.0
+- Oprava nezarovnaného dereference v `Spanky.NativeCore`, dosažení 0 produkčních `.unwrap()`/`.expect()` v obou Rust cratech a 0 varování buildu v `SpankyhoOptimizer.csproj`:
+  1. **Oprava alignment UB (`native/Spanky.NativeCore/src/lib.rs`):** nahrazen nezarovnaný `[0u8; size_of::<STORAGE_DEVICE_NUMBER>()]` + unsafe deref `*(number_bytes.as_ptr().cast::<STORAGE_DEVICE_NUMBER>())` za zarovnaný typovaný `STORAGE_DEVICE_NUMBER::default()`, a `[0u8; size_of::<GET_LENGTH_INFORMATION>()]` za typovaný `GET_LENGTH_INFORMATION::default()`.
+  2. **0 produkčních `.unwrap()`/`.expect()` v obou Rust cratech (`lib.rs`, `ai_maintenance.rs`, `logging.rs`):** odstraněno všech 20 zbývajících produkčních `.unwrap()`/`.expect()` v `Spanky.NativeCore` (FFI DLL) a poslední `.expect(...)` v `Spanky.RuntimeHost` (`logging.rs` při spuštění logovacího vlákna).
+  3. **0 varování v `SpankyhoOptimizer.csproj` a omezení dekódování ikon (`App.cs`, `DesktopStatusNotificationWindow.cs`, `DesktopUpdateNotificationWindow.cs`):** opraveno poslední `CA1806` u `int.TryParse` v `App.cs` s `NumberStyles.Integer` + `CultureInfo.InvariantCulture`; doplněn `DecodePixelType.Logical` + `DecodePixelWidth = 36` pro `AppLogo.png` v desktopových notifikacích.
+
+## 17.279.0
+- Audit, opravy a optimalizace Debloateru napříč C# a nativním Rust inventářem (bez živých Appx zásahů a bez změny vzhledu UI):
+  1. **Časovač read-backu a `CA2016` (`DebloatService.cs`):** sjednocen 15s read-back timeout v `RemoveAsync` a `RestoreAsync` na `.WaitAsync(readbackDeadline.Token)` bez duplicitního časovače (0 `CA2016` varování v `SpankyhoOptimizer.Core`), odstraněny nepoužité `using` direktivy a formátování doby trvání v auditním journalu převedeno na `CultureInfo.InvariantCulture`.
+  2. **Inkrementální refresh log a konzistentní klasifikace (`InstalledAppService.cs`):** `RefreshDetailFromFreshSummaryAsync` při malém počtu změněných balíčků (≤ 8, typicky Store update) dořeší jen chybějící loga (včetně `TryRebasePersistedLogo`) místo kompletního fallback skenu všech balíčků; `RestoreTarget` sjednoceno na `IsMicrosoftPackageName` pro balíčky `MicrosoftWindows.*`.
+  3. **Nižší paměťová zátěž ikon a rychlejší filtrování UI (`DebloatRowViewModel.cs`, `MainWindow.Debloat.cs`):** přidán `DecodePixelType.Logical` + `DecodePixelWidth = 36` u `BitmapImage` pro 33×33 px ikony seznamu; `ApplyDebloatLogos` klíčuje loga podle `PackageFullName` (s fallbackem na `PackageName`) bez alokace `GroupBy`; odstraněn duplicitní počáteční bind `ItemsRepeater` a vícenásobné `source.Count(...)` průchody při výběru a vyhledávání.
+  4. **Robustnější a rychlejší nativní inventář (`native/Spanky.NativeCore/src/appx_inventory.rs`):** jednotlivý nečitelný balíček v `read_rows` už neshazuje celý nativní scan do managed fallbacku (zrušení přes `cancel` zůstává zachováno), `resource_name` běží bez alokace `String` a `resolve_explicit_logo` vybírá nejlepší variantu jedním průchodem `O(N)` bez `Vec` a `sort_by`; doplněny 2 unit testy.
+
+## 17.278.0
+- Převod zbývajících čistých Win32 paměťových služeb do nativního Rust jádra (`Spanky.NativeCore` ABI `0x000D8400`, nulová změna vzhledu):
+  1. **`MemoryPressureService` v Rustu (`memory_pressure.rs`, `RustNativeCore.MemoryPressure.cs`):** exporty `spanky_is_window_background` (`IsIconic` / `GetForegroundWindow`) a `spanky_trim_current_working_set` (`K32EmptyWorkingSet`) převzaly nativní obsluhu pozadí okna a soft working-set trimu bez C# P/Invoke na horké cestě.
+  2. **`GTweakMemoryPurgeService` v Rustu (`memory_purge.rs`, `RustNativeCore.MemoryPurge.cs`):** export `spanky_purge_memory_caches` převzal `OpenProcessToken` + `LookupPrivilegeValueW` + `AdjustTokenPrivileges` + `NtSetSystemInformation` (file cache + standby list) do Rustu bez `GCHandle.Alloc(..., Pinned)` v C#.
+
+## 17.277.0
+- Další vlna odstranění produkčních panic cest v obou Rust cratech (`Spanky.RuntimeHost`, `Spanky.NativeCore`) a pokračující modularizace `AI System Runtime`:
+  1. **Adaptivní Power Engine bez `.expect(...)` (`adaptive_power/epp.rs`, `adaptive_power/runtime.rs`):** odstraněno všech 8 produkčních `.expect(...)` větví při preflightu/trialu EPP tuneru, aktivním plánu a tepelném logování (nahrazeno přímým pattern matchingem `let Some(...)` / `if let`).
+  2. **NativeCore (`usb_power.rs`):** odstraněno produkční `.unwrap()` při alokaci heap bufferu čtení registru přes `Option::insert`.
+  3. **Modularizace `AI System Runtime` (`ai_system_win32.rs`, `ai_system.rs`):** vyčleněna Win32 registry/provenance vrstva (`read_service_start`, `write_service_start`, `split_executable`, `trusted_direct_file`, `validate_service_provenance`, `validate_driver_provenance`, `ServiceRegistryRow`) do samostatného modulu `ai_system_win32.rs` (-231 řádků z `ai_system.rs`; celkem -763 řádků rozděleno do 3 modulů).
+
+## 17.276.0
+- Odstranění produkčních panic cest v `Spanky.RuntimeHost`, další modularizace `ai_system` a 0 varování v `Spankyho.QualityTests`:
+  1. **Bezpečný fallback bez paniců (`ai_smart.rs`, `power_plan_guard.rs`):** odstraněno všech 6 produkčních `assert!`/`.expect(...)` v `CurrentCultureNumbers`, `locale_text`/`locale_string`, `AiSmartDateTime::to_roundtrip` a `baseline_label` (nahrazeno bezpečným fallback formátováním a `if let Some(...)`); odstraněny 2 `.expect(...)` větve při parsování GUID tabulky v `power_plan_guard.rs`.
+  2. **Modularizace `AI System Runtime` (`ai_system_policy.rs`, `ai_system.rs`):** vyčleněny čisté doménové politiky, brána tichého okna (`SafeWindowGate`), `Baseline`, `AiSystemHealthFingerprint` a validace cest do samostatného modulu `ai_system_policy.rs` (-320 řádků z `ai_system.rs`).
+  3. **Kvalita testů (`SourceArchitectureTests.cs`):** odstraněna zbývající `MA0023` varování u regexů přes `RegexOptions.ExplicitCapture` a pojmenované skupiny.
+
+## 17.275.0
+- Snížení SSD zápisů a CPU režie `AI System Runtime` (`Spanky.RuntimeHost`) a dočištění varování analyzátorů:
+  1. **Kompaktní ownership journal a fast-path `persist_items` (`ai_system_types.rs`, `ai_system.rs`):** zápis `ai-system-runtime-items.json` převeden na kompaktní JSON (`save_items_compact`) a `persist_items` v běžném případě ověřuje shodu revize přímým porovnáním bajtů bez zbytečné deserializace a dvojité serializace všech položek (s plným sémantickým fallbackem při zásahu jiného procesu).
+  2. **Strukturální cooldowny (`ai_system.rs`):** doplněny 3 nejčastější strukturální důvody (`task není povolený`, `služba není v Automatic/Demand stavu`, `Native snapshot nemá verdikt`) do 120min cooldownu místo opakovaného sondování každých 20 minut.
+  3. **Kvalita testů (`SourceArchitectureTests.cs`):** odstraněna zbývající `MA0009` varování u regexů.
+
+## 17.274.0
+- Oprava dvou klíčových blokací v `AI System Runtime` (`Spanky.RuntimeHost`) a vyčištění analyzer varování:
+  1. **Obnova přerušeného `ServiceStop` (`ai_system.rs`):** `perform_service_restore` nyní při obnově služby (např. `DPS`) správně připouští stav `observed.start == original` se zastavenou službou (`service_start_allows_restore`), místo aby ji trvale odmítal jako cizí změnu a držel celý AI engine v `recovery_required`. Cizí změny (např. externí `Disabled`) zůstávají striktně chráněné.
+  2. **Validace `ImagePath` kernel driverů (`ai_system.rs`):** přidána normalizace standardních NT/Windows prefixů `\SystemRoot\...` a relativního `System32\...` (`normalize_system_image_path`) před striktní kanonizací cílového souboru v `System32\drivers`, čímž se odemklo 7 legitimních ovladačů z `DRIVER_ALLOWLIST`.
+  3. **Kvalita testů (`SourceArchitectureTests.cs`):** doplněny explicitní regex timeouty (`MA0009`).
+
+## 17.273.0
+- Oprava živých provozních závad v `AI System Runtime` a adaptivním `Power Planu`, odlehčení startu UI a modularizace Rust hosta:
+  1. **AI System Runtime (`ai_system.rs`):** bezpečná obnova z konfliktu revize ownership journalu (`reload_journal_from_disk`) při ne-mutačním zápisu nebo před OS mutací místo trvalého uzamčení v `write_faulted`, při zachování striktního fail-closed chování po rozběhlé OS mutaci.
+  2. **Automatický Power Plan (`adaptive_power/ownership.rs`, `runtime.rs`):** rozpoznání kanonického základu vlastního profilu `Spankyho Performance` a návratu na `original` pro odblokování potlačených dynamických pák (`CPMINCORES`, `PERFINCTHRESHOLD`, `PERFDECTIME`) po aktualizaci plánu, při zachování respektu k ručním zásahům uživatele i všech 4 AC `Never` časovačů; odstraněny zbývající `.expect(...)` větve v `ownership.rs`.
+  3. **Start UI (`App.cs`, `MainWindow.cs`):** sloučení post-activation údržby do jediné odložené sekvenční pipeline (2,5 s) a odložení startovního warmup metadat/sítě (450 ms) mimo první vykreslení okna.
+  4. **Kódová hygiena (`Spanky.RuntimeHost`):** vyčlenění statických allowlistů a katalogu volitelných funkcí Windows z `ai_system.rs` do samostatného modulu `ai_system_catalog.rs`.
+
 ## 17.272.0
 - Komplexní hloubková optimalizace napříč aplikací (výkon a systémové prostředky,
   `AI Performance Engine`, automatický `Power Plan` pro Ryzen 7 3700X / X570 /
