@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.294.0
+- Odstranění posledních 3 varování `CA2201` v `SpankyhoOptimizer.Core` (**0 varování napříč celou C# i Rust solution**):
+  - **`TaskSchedulerComService.Part02.cs`:** ruční `throw new COMException(...)` nahrazeno za `Marshal.GetExceptionForHR(hr) ?? new InvalidOperationException(...)` pro přesné zachování COM/HRESULT mapování bez porušení `CA2201`.
+
 ## 17.293.0
 - Dokončení 100 % deterministického `CultureInfo.InvariantCulture` parsování čísel v `Services`:
   - **`RustNativeCore.Probes.cs`, `RustNativeCore.Signing.cs`, `ShellHealthService.cs`, `StorageOptimizationService.cs`, `SystemInfoService.cs`, `SystemRepairDiagnosticsService.cs`, `WindowsModernizerService.Part03.cs`:** sjednoceno zbývajících 43 číselných `TryParse` nad nativními FFI, SMBIOS, registrem a CLI výstupy na `NumberStyles.Integer` + `CultureInfo.InvariantCulture` a doplněn `CultureInvariant` + `500 ms` timeout k dynamickému `Regex.Match` v `StorageOptimizationService.ParseFirstInt`.
