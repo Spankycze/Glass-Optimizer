@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.297.0
+- Další vlna migrace čisté byznys, parserové, rozhodovací a diagnostické logiky C# služeb do nativního Rust jádra `Spanky.NativeCore` (**vlny 9–12, ABI `0x000D8C00` → `0x000D9000`**, +20 nových modulů, +167 `extern "C"` FFI exportů, `389/389` Rust unit testů, `0` varování v Rustu i C#):
+  - **Wave 9 (`0x000D8D00`):** `powershell_center_rules.rs`, `fan_profile_rules.rs`, `tweak_history_rules.rs`, `user_feature_profile.rs`.
+  - **Wave 10 (`0x000D8E00`):** `spicetify_rules.rs`, `audio_tweak_rules.rs`, `startup_manager_rules.rs`, `process_runner_rules.rs`, `ai_resource_rules.rs`, `telemetry_bridge_rules.rs`.
+  - **Wave 11 (`0x000D8F00`):** `adaptive_power_runtime_rules.rs`, `tweak_engine_rules.rs`, `ai_resource_ops_rules.rs`, `third_party_idle_rules.rs`.
+  - **Wave 12 (`0x000D9000`):** `power_plan_guard_rules.rs`, `network_diagnostics_rules.rs`, `sensor_sanity_rules.rs`, `ps_syntax_rules.rs`, `tweak_engine_core_rules.rs`, `ai_journal_read_policy.rs`.
+  - Všech 167 FFI vstupních bodů obaleno v `catch_unwind`, 0 produkčních `.unwrap()`/`.expect()`, 1:1 shoda `#[repr(C)]` layoutů a zachované bezpečné C# fallbacky pro starší DLL.
+
+## 17.296.0
+- Rozsáhlá migrace systémových, I/O, Registry a rozhodovacích C# služeb do nativního Rust jádra `Spanky.NativeCore` (**ABI `0x000D8400` → `0x000D8C00`**, 19 nových modulů, +75 `extern "C"` FFI exportů, `279/279` Rust unit testů, `0` varování v Rustu i C#):
+  - **Služby, kurzory, shell & procesy (`0x000D8500`–`0x000D8700`):** `scm_query.rs` (`spanky_change_service_start_type`), `cursor_theme.rs` (DPI, validace/aplikace/reload kurzorů, desktop tapeta, `SHChangeNotify`), `unelevated_launch.rs` (`explorer.exe` token launch), `context_actions.rs` (Unicode clipboard + atomické vytváření souborů).
+  - **HID & DWM (`0x000D8800`):** `lianli_hid.rs` (`LianLiSlInfinityService` HID ventilátory, PWM, ARGB, RPM) a `native_titlebar.rs` (`NativeTitleBarService` DWM/barvy/zaoblení/proby).
+  - **Bezpečnost, USB, atomické I/O & Crash Guard (`0x000D8900`):** `worker_ipc_security.rs`, `usb_power.rs` FFI, `atomic_file.rs` (`CREATE_NEW` + `FlushFileBuffers` + `ReplaceFileW`/`MoveFileExW`), `crash_loop_guard.rs`.
+  - **Paměť, policy, batch Registry, proby & AI runtime (`0x000D8A00`–`0x000D8C00`):** `memory_state.rs`, `tweak_policy.rs`, `reg_batch_restore.rs`, `tweak_preflight.rs`, `background_activity_rules.rs`, `shell_health.rs`, `context_menu_probe.rs`, `interrupt_latency.rs`, `nic_tuning_rules.rs`, `ai_tweak_runtime.rs`, `ai_security_health.rs`.
+  - Všech 75 FFI vstupních bodů obaleno v `catch_unwind`, 0 produkčních `.unwrap()`/`.expect()`, RAII handle/HKEY/GDI guardy a zachované bezpečné C# fallbacky pro starší DLL.
+
+## 17.295.0
+- Doplnění NVMe APST/NOPPME AC ochrany do výkonového profilu **Spankyho Performance**:
+  - **`PerformanceProfilesService.cs`:** při aplikaci profilu `Spankyho Performance` se nově pod `SUB_DISK` na AC nastavují a read-backem ověřují 5 NVMe parametrů (`Primary/Secondary NVMe Idle Timeout = 0`, `Primary/Secondary NVMe APST latency = 0 ms`, `NVMe NOPPME = Off`), čímž se brání `stornvme` resetům (Event ID 129) u NVMe řadičů při zachování všech 4 AC `Never` časovačů a bezpečného přeskočení na systémech bez těchto NVMe klíčů.
+
 ## 17.294.0
 - Odstranění posledních 3 varování `CA2201` v `SpankyhoOptimizer.Core` (**0 varování napříč celou C# i Rust solution**):
   - **`TaskSchedulerComService.Part02.cs`:** ruční `throw new COMException(...)` nahrazeno za `Marshal.GetExceptionForHR(hr) ?? new InvalidOperationException(...)` pro přesné zachování COM/HRESULT mapování bez porušení `CA2201`.
