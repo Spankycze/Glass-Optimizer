@@ -147,6 +147,7 @@ mod worker_actions;
 mod worker_ipc_security;
 mod upstream_rules;
 mod repair_diag_rules;
+mod update_rules;
 mod ffi_rules;
 mod ffi_windows_bridges;
 mod net_adapters;

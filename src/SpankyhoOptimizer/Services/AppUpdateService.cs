@@ -251,8 +251,10 @@ public static partial class AppUpdateService
         return manifest;
     }
     internal static bool IsNewerVersion(string? remoteVersion, string? installedVersion) =>
-        Version.TryParse(remoteVersion, out var remote) &&
-        Version.TryParse(installedVersion, out var installed) && remote > installed;
+        RustNativeCore.TryUpdateIsNewerVersion(remoteVersion, installedVersion, out bool nativeNewer)
+            ? nativeNewer
+            : Version.TryParse(remoteVersion, out var remote) &&
+              Version.TryParse(installedVersion, out var installed) && remote > installed;
 
     private static bool InstallerUrlIsOfficial(string installerUrl)
     {
@@ -392,6 +394,14 @@ public static partial class AppUpdateService
 
     private static bool HasOfficialGithubReleaseBinding(AppUpdateManifest manifest)
     {
+        if (RustNativeCore.TryUpdateHasOfficialGithubBinding(
+                manifest.Url,
+                manifest.Signature,
+                manifest.Version,
+                GithubInstallerName,
+                out bool nativeOfficial))
+            return nativeOfficial;
+
         if (!Uri.TryCreate(manifest.Url, UriKind.Absolute, out Uri? installer) ||
             !string.Equals(installer.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
             !installer.IsDefaultPort ||
