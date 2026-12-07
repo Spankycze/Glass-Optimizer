@@ -402,65 +402,22 @@ public static partial class SystemRepairDiagnosticsService
         // cancel the whole scan after the issues already found. The fallback is
         // the value Windows itself uses when the entry is absent, so an
         // unreadable type is judged exactly like a missing one.
-        if ((RustNativeCore.TryCoerceDword(registry.GameDvrFseBehaviorMode) ?? -1) == 2)
-            issues.Add("Fullscreen Optimization compatibility override");
-
-        if ((RustNativeCore.TryCoerceDword(registry.OverlayTestMode) ?? 0) == 5 ||
-            (RustNativeCore.TryCoerceDword(registry.EnableOverlay) ?? 1) == 0)
-            issues.Add("MPO disabled override");
-
-        if (registry.TdrDelay != null)
-            issues.Add("TdrDelay legacy GPU timeout override");
-
-        if ((RustNativeCore.TryCoerceDword(registry.ThumbnailAutorun) ?? 3) != 0)
-            issues.Add("Thumbnail cache auto-clean enabled");
-        if ((RustNativeCore.TryCoerceDword(registry.ThumbnailWowAutorun) ?? 3) != 0)
-            issues.Add("Thumbnail cache auto-clean enabled");
-
-        if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
-            mmcssStart == (uint)ServiceStartMode.Disabled)
-            issues.Add("MMCSS service disabled");
-
-        if ((RustNativeCore.TryCoerceDword(registry.DisablePagingExecutive) ?? 0) != 0)
-            issues.Add("DisablePagingExecutive legacy tweak");
-
         int responsiveness = RustNativeCore.TryCoerceDword(registry.SystemResponsiveness) ?? 20;
-        if (responsiveness != 20)
-            issues.Add("SystemResponsiveness legacy override=" + responsiveness);
+        bool hasHung = int.TryParse(registry.HungAppTimeout?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hung);
+        bool hasWaitApp = int.TryParse(registry.WaitToKillAppTimeout?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int waitApp);
+        bool hasWaitSvc = int.TryParse(registry.WaitToKillServiceTimeout?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int waitSvc);
+        bool hasSplitInt = registry.SvcHostSplitThresholdInKB is int split;
+        int splitRaw = hasSplitInt ? (int)registry.SvcHostSplitThresholdInKB! : 0;
 
-        if (string.Equals(registry.AutoEndTasks?.ToString(), "1", StringComparison.Ordinal))
-            issues.Add("AutoEndTasks aggressive shutdown override");
-        if (int.TryParse(registry.HungAppTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int hung) && hung <= 2000)
-            issues.Add("HungAppTimeout aggressive override=" + hung);
-        if (int.TryParse(registry.WaitToKillAppTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int waitApp) && waitApp <= 2000)
-            issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
-        if (int.TryParse(registry.WaitToKillServiceTimeout?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int waitSvc) &&
-            waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
-            issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
-        if (registry.SvcHostSplitThresholdInKB is int split &&
-            unchecked((uint)split) == uint.MaxValue)
-            issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
-
-        try
-        {
-            string memoryCompression = await compressionProbe.ConfigureAwait(false);
-            if (!memoryCompression.Contains("True", StringComparison.OrdinalIgnoreCase))
-                issues.Add("Memory Compression disabled");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            unverifiable.Add("Memory compression");
-            LogService.Info("repair", "Read-only memory compression query unavailable: " + ex.Message);
-        }
-
+        int ramKb = 0;
+        int splitIntValue = 0;
+        bool memoryProbeOk = false;
         try
         {
             var memory = await memoryProbe.ConfigureAwait(false);
-            int value = Convert.ToInt32(registry.SvcHostSplitThresholdInKB ?? 0);
-            int ramKb = checked((int)Math.Round(memory.TotalRamGb * 1024d * 1024d));
-            if (value > 0 && ramKb > 0 && Math.Abs((long)value - ramKb) <= Math.Max(65536L, ramKb / 20L))
-                issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
+            splitIntValue = Convert.ToInt32(registry.SvcHostSplitThresholdInKB ?? 0, CultureInfo.InvariantCulture);
+            ramKb = checked((int)Math.Round(memory.TotalRamGb * 1024d * 1024d));
+            memoryProbeOk = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -469,22 +426,167 @@ public static partial class SystemRepairDiagnosticsService
             LogService.Info("repair", "Read-only memory size comparison unavailable: " + ex.Message);
         }
 
-        foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
+        var nativeInput = new RustNativeCore.RepairBadTweaksInput
         {
-            if (RustNativeCore.TryQueryServiceStartType(serviceName, out uint startType, out _) &&
-                startType == (uint)ServiceStartMode.Disabled)
-                issues.Add(serviceName + " service disabled");
+            GameDvrFseMode = RustNativeCore.TryCoerceDword(registry.GameDvrFseBehaviorMode) ?? -1,
+            OverlayTestMode = RustNativeCore.TryCoerceDword(registry.OverlayTestMode) ?? 0,
+            EnableOverlay = RustNativeCore.TryCoerceDword(registry.EnableOverlay) ?? 1,
+            HasTdrDelay = registry.TdrDelay != null ? (byte)1 : (byte)0,
+            AutoEndTasksIsOne = string.Equals(registry.AutoEndTasks?.ToString(), "1", StringComparison.Ordinal) ? (byte)1 : (byte)0,
+            HasHungAppTimeout = hasHung ? (byte)1 : (byte)0,
+            HasWaitToKillAppTimeout = hasWaitApp ? (byte)1 : (byte)0,
+            HasWaitToKillServiceTimeout = hasWaitSvc ? (byte)1 : (byte)0,
+            HasSvcHostSplitInt = hasSplitInt ? (byte)1 : (byte)0,
+            ThumbnailAutorun = RustNativeCore.TryCoerceDword(registry.ThumbnailAutorun) ?? 3,
+            ThumbnailWowAutorun = RustNativeCore.TryCoerceDword(registry.ThumbnailWowAutorun) ?? 3,
+            DisablePagingExecutive = RustNativeCore.TryCoerceDword(registry.DisablePagingExecutive) ?? 0,
+            SystemResponsiveness = responsiveness,
+            HungAppTimeout = hung,
+            WaitToKillAppTimeout = waitApp,
+            WaitToKillServiceTimeout = waitSvc,
+            SvcHostSplitRaw = splitRaw,
+            SvcHostSplitIntValue = memoryProbeOk ? splitIntValue : 0,
+            RamKb = memoryProbeOk ? ramKb : 0,
+            ShippedWithReserves = RustNativeCore.TryCoerceDword(registry.ShippedWithReserves) ?? 1,
+            NoAutoUpdate = RustNativeCore.TryCoerceDword(registry.NoAutoUpdate) ?? 0
+        };
+
+        if (RustNativeCore.TryRepairEvalBadTweaksRegistry(in nativeInput, out uint nativeFlags))
+        {
+            if ((nativeFlags & RustNativeCore.RepairFlagGameDvrFseOverride) != 0)
+                issues.Add("Fullscreen Optimization compatibility override");
+            if ((nativeFlags & RustNativeCore.RepairFlagMpoDisabledOverride) != 0)
+                issues.Add("MPO disabled override");
+            if ((nativeFlags & RustNativeCore.RepairFlagTdrDelayOverride) != 0)
+                issues.Add("TdrDelay legacy GPU timeout override");
+            if ((nativeFlags & RustNativeCore.RepairFlagThumbnailAutorun) != 0)
+                issues.Add("Thumbnail cache auto-clean enabled");
+            if ((nativeFlags & RustNativeCore.RepairFlagThumbnailWowAutorun) != 0)
+                issues.Add("Thumbnail cache auto-clean enabled");
+
+            if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
+                mmcssStart == (uint)ServiceStartMode.Disabled)
+                issues.Add("MMCSS service disabled");
+
+            if ((nativeFlags & RustNativeCore.RepairFlagDisablePagingExecutive) != 0)
+                issues.Add("DisablePagingExecutive legacy tweak");
+            if ((nativeFlags & RustNativeCore.RepairFlagSystemResponsivenessOverride) != 0)
+                issues.Add("SystemResponsiveness legacy override=" + responsiveness);
+            if ((nativeFlags & RustNativeCore.RepairFlagAutoEndTasks) != 0)
+                issues.Add("AutoEndTasks aggressive shutdown override");
+            if ((nativeFlags & RustNativeCore.RepairFlagHungAppTimeoutAggressive) != 0)
+                issues.Add("HungAppTimeout aggressive override=" + hung);
+            if ((nativeFlags & RustNativeCore.RepairFlagWaitToKillAppAggressive) != 0)
+                issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
+            if ((nativeFlags & RustNativeCore.RepairFlagWaitToKillSvcOverride) != 0)
+                issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
+            if ((nativeFlags & RustNativeCore.RepairFlagSvcHostSplitUintMax) != 0)
+                issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
+
+            try
+            {
+                string memoryCompression = await compressionProbe.ConfigureAwait(false);
+                if (!memoryCompression.Contains("True", StringComparison.OrdinalIgnoreCase))
+                    issues.Add("Memory Compression disabled");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                unverifiable.Add("Memory compression");
+                LogService.Info("repair", "Read-only memory compression query unavailable: " + ex.Message);
+            }
+
+            if ((nativeFlags & RustNativeCore.RepairFlagSvcHostSplitRamSized) != 0)
+                issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
+
+            foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
+            {
+                if (RustNativeCore.TryQueryServiceStartType(serviceName, out uint startType, out _) &&
+                    startType == (uint)ServiceStartMode.Disabled)
+                    issues.Add(serviceName + " service disabled");
+            }
+
+            if ((nativeFlags & RustNativeCore.RepairFlagReservedStorageDisabled) != 0)
+                issues.Add("Reserved Storage disabled");
+
+            string? raw = registry.PauseUpdatesExpiryTime?.ToString();
+            if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
+                expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
+                issues.Add("Windows Update paused for years");
+            if ((nativeFlags & RustNativeCore.RepairFlagWuNoAutoUpdate) != 0)
+                issues.Add("Windows Update NoAutoUpdate legacy policy");
         }
+        else
+        {
+            if (nativeInput.GameDvrFseMode == 2)
+                issues.Add("Fullscreen Optimization compatibility override");
 
-        if ((RustNativeCore.TryCoerceDword(registry.ShippedWithReserves) ?? 1) == 0)
-            issues.Add("Reserved Storage disabled");
+            if (nativeInput.OverlayTestMode == 5 || nativeInput.EnableOverlay == 0)
+                issues.Add("MPO disabled override");
 
-        string? raw = registry.PauseUpdatesExpiryTime?.ToString();
-        if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
-            expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
-            issues.Add("Windows Update paused for years");
-        if ((RustNativeCore.TryCoerceDword(registry.NoAutoUpdate) ?? 0) == 1)
-            issues.Add("Windows Update NoAutoUpdate legacy policy");
+            if (registry.TdrDelay != null)
+                issues.Add("TdrDelay legacy GPU timeout override");
+
+            if (nativeInput.ThumbnailAutorun != 0)
+                issues.Add("Thumbnail cache auto-clean enabled");
+            if (nativeInput.ThumbnailWowAutorun != 0)
+                issues.Add("Thumbnail cache auto-clean enabled");
+
+            if (RustNativeCore.TryQueryServiceStartType("MMCSS", out uint mmcssStart, out _) &&
+                mmcssStart == (uint)ServiceStartMode.Disabled)
+                issues.Add("MMCSS service disabled");
+
+            if (nativeInput.DisablePagingExecutive != 0)
+                issues.Add("DisablePagingExecutive legacy tweak");
+
+            if (responsiveness != 20)
+                issues.Add("SystemResponsiveness legacy override=" + responsiveness);
+
+            if (nativeInput.AutoEndTasksIsOne != 0)
+                issues.Add("AutoEndTasks aggressive shutdown override");
+            if (hasHung && hung <= 2000)
+                issues.Add("HungAppTimeout aggressive override=" + hung);
+            if (hasWaitApp && waitApp <= 2000)
+                issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
+            if (hasWaitSvc && waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
+                issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
+            if (hasSplitInt && unchecked((uint)splitRaw) == uint.MaxValue)
+                issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
+
+            try
+            {
+                string memoryCompression = await compressionProbe.ConfigureAwait(false);
+                if (!memoryCompression.Contains("True", StringComparison.OrdinalIgnoreCase))
+                    issues.Add("Memory Compression disabled");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                unverifiable.Add("Memory compression");
+                LogService.Info("repair", "Read-only memory compression query unavailable: " + ex.Message);
+            }
+
+            if (memoryProbeOk && splitIntValue > 0 && ramKb > 0 &&
+                Math.Abs((long)splitIntValue - ramKb) <= Math.Max(65536L, ramKb / 20L))
+                issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
+
+            foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
+            {
+                if (RustNativeCore.TryQueryServiceStartType(serviceName, out uint startType, out _) &&
+                    startType == (uint)ServiceStartMode.Disabled)
+                    issues.Add(serviceName + " service disabled");
+            }
+
+            if (nativeInput.ShippedWithReserves == 0)
+                issues.Add("Reserved Storage disabled");
+
+            string? raw = registry.PauseUpdatesExpiryTime?.ToString();
+            if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
+                expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
+                issues.Add("Windows Update paused for years");
+            if (nativeInput.NoAutoUpdate == 1)
+                issues.Add("Windows Update NoAutoUpdate legacy policy");
+        }
 
         try
         {
@@ -524,6 +626,15 @@ public static partial class SystemRepairDiagnosticsService
             unverifiable.Count > 0 ? "Nepodařilo se ověřit: " + string.Join(" • ", unverifiable) :
             "Bez nalezeného driftu";
         string status = healthy ? "Clean" : issues.Count > 0 ? "Needs repair" : "Unknown";
+        if (RustNativeCore.TryRepairClassifyScanStatus(issues.Count, unverifiable.Count, out int nativeStatus))
+        {
+            status = nativeStatus switch
+            {
+                RustNativeCore.RepairScanStatusClean => "Clean",
+                RustNativeCore.RepairScanStatusNeedsRepair => "Needs repair",
+                _ => "Unknown"
+            };
+        }
         return new("Škodlivé / zastaralé úpravy", status, healthy,
             healthy ? "Nebyl nalezen tweak, který by zbytečně omezoval výkon nebo síť." : actual,
             "Výchozí bezpečné hodnoty bez agresivních override", actual);
@@ -610,6 +721,8 @@ public static partial class SystemRepairDiagnosticsService
 
     private static bool IsCriticalMaintenanceTask(TaskInfo task)
     {
+        if (RustNativeCore.TryRepairIsCriticalMaintenanceTask(task.Path, out bool isCritical))
+            return isCritical;
         return task.Path.Equals(@"\Microsoft\Windows\Defrag\ScheduledDefrag", StringComparison.OrdinalIgnoreCase) ||
                task.Path.StartsWith(@"\Microsoft\Windows\UpdateAssistant\", StringComparison.OrdinalIgnoreCase);
     }

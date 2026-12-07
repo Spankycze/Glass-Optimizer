@@ -2,6 +2,7 @@
 //! v nativním C ABI, tento modul vlastní jen řízení ticku, texty a atomický JSON.
 
 use std::collections::HashSet;
+use std::fmt::Write;
 use std::fs::File;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -1376,25 +1377,28 @@ fn build_prediction(
             numbers.format(result.predicted, 1)
         )
     };
-    text.push_str(&format!(" °C • {} W • ", numbers.format(result.power, 0)));
+    let _ = write!(text, " °C • {} W • ", numbers.format(result.power, 0));
     if result.bias > 0 {
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "předstih +{} RPM",
             numbers.format(f64::from(result.bias), 0)
-        ));
+        );
     } else if result.bias < 0 {
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "zklidnění {} RPM",
             numbers.format(f64::from(result.bias), 0)
-        ));
+        );
     } else {
         text.push_str("bez korekce RPM");
     }
-    text.push_str(&format!(
+    let _ = write!(
+        text,
         " • anomaly {} • confidence {}%",
         numbers.format(result.anomaly, 0),
         numbers.format(result.confidence, 0)
-    ));
+    );
     if game_phase != "None" {
         text.push_str(" • ");
         text.push_str(game_phase);

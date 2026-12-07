@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.IO;
 using System.Linq;
@@ -316,7 +317,11 @@ public sealed partial class App : Application
             x.StartsWith("--handoff-pid=", StringComparison.OrdinalIgnoreCase));
         if (handoffArg == null) return;
 
-        if (!int.TryParse(handoffArg["--handoff-pid=".Length..], out int previousPid) ||
+        if (!int.TryParse(
+                handoffArg["--handoff-pid=".Length..],
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int previousPid) ||
             previousPid <= 0 || previousPid == Environment.ProcessId)
         {
             LogService.Info("startup", "SAFE_MODE_HANDOFF_INVALID");

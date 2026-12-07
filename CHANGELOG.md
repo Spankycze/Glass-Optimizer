@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.298.0
+- Další vlny migrace logiky a optimalizací do nativního Rust jádra `Spanky.NativeCore` (**vlny 13–14, ABI `0x000D9000` → `0x000D9200`**, +2 nové moduly, +9 `extern "C"` FFI exportů, `397/397` Rust unit testů, `0` varování v Rustu i C#):
+  - **Wave 13 (`0x000D9100`, `upstream_rules.rs`):** bezalokační validace 40znakových GitHub commit SHA a ZIP cest (`ValidateSnapshotZip` bez `string.Split` alokací), TTL 1 h pro `UpstreamUpdatePolicy.ShouldProbe` a 24h brána/verifikace pro `ChrisTitusIntegrationService`.
+  - **Wave 14 (`0x000D9200`, `repair_diag_rules.rs`):** `#[repr(C)]` bitmaskové vyhodnocení 15 prahových pravidel `BadTweaksRegistry`, klasifikace kritických úloh údržby a výsledného stavu skenu pro `SystemRepairDiagnosticsService`.
+- **Nativní `Spanky.RuntimeHost` & C# startup/UI:**
+  - `tray.rs` a `ai_smart.rs`: nahrazeno `push_str(&format!(...))` za přímý zápis `write!` bez mezialokací `String` (`41/41` unit testů, 0 varování).
+  - `App.LaunchCore.cs`, `App.Lifecycle.cs` a `MainWindow.PowerNetwork.Mtu.cs`: sjednocena zbývající `int.TryParse` volání na `NumberStyles.Integer` + `CultureInfo.InvariantCulture`.
+
 ## 17.297.0
 - Další vlna migrace čisté byznys, parserové, rozhodovací a diagnostické logiky C# služeb do nativního Rust jádra `Spanky.NativeCore` (**vlny 9–12, ABI `0x000D8C00` → `0x000D9000`**, +20 nových modulů, +167 `extern "C"` FFI exportů, `389/389` Rust unit testů, `0` varování v Rustu i C#):
   - **Wave 9 (`0x000D8D00`):** `powershell_center_rules.rs`, `fan_profile_rules.rs`, `tweak_history_rules.rs`, `user_feature_profile.rs`.

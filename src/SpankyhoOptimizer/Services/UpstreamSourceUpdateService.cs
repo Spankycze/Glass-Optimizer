@@ -56,7 +56,10 @@ public static class UpstreamSourceUpdateService
         // restored. A failed/incomplete directory must never replace current.
         string marker = Path.Combine(previous, ".spanky-source-commit");
         string revision = File.Exists(marker) ? File.ReadAllText(marker).Trim() : "";
-        if (revision.Length != 40 || revision.Any(c => !Uri.IsHexDigit(c)) ||
+        bool validRevision = RustNativeCore.TryUpstreamIsValidCommitSha(revision, out bool nativeValid)
+            ? nativeValid
+            : revision.Length == 40 && !revision.Any(c => !Uri.IsHexDigit(c));
+        if (!validRevision ||
             !Directory.EnumerateFileSystemEntries(previous)
                 .Any(entry => !string.Equals(entry, marker, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException(
@@ -477,9 +480,18 @@ public static class UpstreamSourceUpdateService
         int files = 0;
         foreach (var entry in archive.Entries)
         {
-            string normalized = entry.FullName.Replace('\\', '/');
-            if (normalized.StartsWith("/", StringComparison.Ordinal) ||
-                normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part == ".."))
+            bool pathSafe;
+            if (RustNativeCore.TryUpstreamIsZipEntryPathSafe(entry.FullName, out bool nativeSafe))
+            {
+                pathSafe = nativeSafe;
+            }
+            else
+            {
+                string normalized = entry.FullName.Replace('\\', '/');
+                pathSafe = !normalized.StartsWith("/", StringComparison.Ordinal) &&
+                    !normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part == "..");
+            }
+            if (!pathSafe)
                 throw new InvalidDataException("GitHub snapshot obsahuje neplatnou cestu.");
 
             expandedBytes = checked(expandedBytes + entry.Length);

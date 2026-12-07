@@ -166,20 +166,28 @@ internal static partial class ChrisTitusIntegrationService
     }
 
     internal static bool IsGitHubCommit(string? sha) =>
-        sha is { Length: 40 } && sha.All(Uri.IsHexDigit);
+        RustNativeCore.TryUpstreamIsValidCommitSha(sha, out bool nativeValid)
+            ? nativeValid
+            : sha is { Length: 40 } && sha.All(Uri.IsHexDigit);
 
     internal static bool IsCurrentManagedInstallation(string? installedCommit, string? remoteCommit, bool healthy) =>
-        healthy && IsGitHubCommit(installedCommit) && IsGitHubCommit(remoteCommit) &&
-        string.Equals(installedCommit, remoteCommit, StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.TryUpstreamIsCurrentManagedInstall(installedCommit, remoteCommit, healthy, out bool nativeCurrent)
+            ? nativeCurrent
+            : healthy && IsGitHubCommit(installedCommit) && IsGitHubCommit(remoteCommit) &&
+              string.Equals(installedCommit, remoteCommit, StringComparison.OrdinalIgnoreCase);
 
     internal static bool HasNewCommit(string? local, string? remote) =>
-        IsGitHubCommit(local) && IsGitHubCommit(remote) &&
-        !string.Equals(local, remote, StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.TryUpstreamHasNewCommit(local, remote, out bool nativeNew)
+            ? nativeNew
+            : IsGitHubCommit(local) && IsGitHubCommit(remote) &&
+              !string.Equals(local, remote, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsProfileAutoUpdateDue(bool enabled, bool updateAvailable, DateTime lastAttemptUtc, DateTime nowUtc) =>
-        enabled && updateAvailable &&
-        (lastAttemptUtc == default || nowUtc < lastAttemptUtc ||
-         nowUtc - lastAttemptUtc >= TimeSpan.FromHours(24));
+        RustNativeCore.TryUpstreamIsAutoUpdateDue(enabled, updateAvailable, lastAttemptUtc, nowUtc, out bool nativeDue)
+            ? nativeDue
+            : enabled && updateAvailable &&
+              (lastAttemptUtc == default || nowUtc < lastAttemptUtc ||
+               nowUtc - lastAttemptUtc >= TimeSpan.FromHours(24));
 
     internal static string GetProfileAutoUpdateStatusLabel()
     {

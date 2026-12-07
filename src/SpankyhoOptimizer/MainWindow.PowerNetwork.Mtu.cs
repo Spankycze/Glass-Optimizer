@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -84,7 +85,7 @@ public sealed partial class MainWindow
             custom.Children.Add(ipv6);
             custom.Children.Add(QuickButton("Použít", async () =>
             {
-                if (!int.TryParse(input.Text, out int value))
+                if (!int.TryParse(input.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
                 {
                     await ShowMessageAsync("MTU Optimizer", "Zadej platnou číselnou hodnotu MTU.");
                     return;

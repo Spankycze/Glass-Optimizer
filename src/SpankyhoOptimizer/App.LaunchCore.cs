@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.IO;
 using System.Linq;
@@ -109,7 +110,11 @@ public sealed partial class App : Application
         {
             try
             {
-                if (!int.TryParse(mtuApplyArg["--mtu-apply-verified=".Length..], out int verifiedMtu))
+                if (!int.TryParse(
+                        mtuApplyArg["--mtu-apply-verified=".Length..],
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int verifiedMtu))
                     throw new InvalidOperationException("Neplatná MTU hodnota.");
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var applied = await MtuOptimizerService.ApplyAsync(verifiedMtu, applyIpv6: false, cts.Token);

@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 7. 12. 2026 14:16:** Vydána, nainstalována a na GitHub publikována verze **`17.298.0`** (zdroj **`17.299.0`**). Vlny 13–14 migrace do `Spanky.NativeCore` (**ABI `0x000D9000` → `0x000D9200`**, `upstream_rules.rs` + `repair_diag_rules.rs`, `397/397` Rust unit testů), zero-alloc `write!` v `Spanky.RuntimeHost` (`tray.rs`, `ai_smart.rs`, `41/41` unit testů) a sjednocení zbývajících `int.TryParse` na `CultureInfo.InvariantCulture` (`0` varování v Rustu i C#).
+  - **Brána a instalace:** `RELEASE_OK total=130,11s`, `RELEASE_END_TO_END=172,14s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `219FF8C8A2BCE01FF3CB11F49E53707F02082068E19523BAC5148C59DE0EA059` (`44,85 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.298.0.0`, HKLM `17.298.0`, GitHub `v17.298.0`.
+
 - **Live 7. 12. 2026 09:54:** Vydána, nainstalována a na GitHub publikována verze **`17.297.0`** (zdroj **`17.298.0`**). Vlny 9–12 migrace C# `Services` do `Spanky.NativeCore` (**ABI `0x000D8C00` → `0x000D9000`**, +20 nových Rust modulů, +167 `extern "C"` FFI exportů napříč 35 službami, `389/389` Rust unit testů, `0` varování v Rustu i C#).
   - **Brána a instalace:** `RELEASE_OK total=126,15s`, `RELEASE_END_TO_END=164,89s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `A2E51C9C744D9A31DF09EC89A863A4519030207841F9BEFA830183962846024A` (`44,84 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.297.0.0`, HKLM `17.297.0`, GitHub `v17.297.0`.
 
@@ -54,12 +57,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.297.0` kompletně ověřeno (`BUILD_WARNINGS=0` v celém C# i Rust kódu, `389/389` Rust testů, `QualityTests 43/43`, `CoreTests 116/116`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `A2E51C9C…846024A`, `44,84 MB`, EXE/DLL/Core/RuntimeHost `17.297.0.0`, HKLM `17.297.0`) a publikováno na GitHub jako `v17.297.0`.
+- Vydání `17.298.0` kompletně ověřeno (`BUILD_WARNINGS=0` v celém C# i Rust kódu, `397/397` `NativeCore` testů, `41/41` `RuntimeHost` testů, `QualityTests 43/43`, `CoreTests 116/116`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `219FF8C8…E0EA059`, `44,85 MB`, EXE/DLL/Core/RuntimeHost `17.298.0.0`, HKLM `17.298.0`) a publikováno na GitHub jako `v17.298.0`.
 
 ## WORK_PROGRESS
 
-### 17.298.0 — po vlnách 9–12 migrace C# Services do Rustu (17.297.0)
-- **Aktuální stav:** Zdroj na `17.298.0`, ověřený release `17.297.0` nainstalován (`INSTALL_EXIT=0`, `17.297.0.0`) a publikován na GitHub jako `v17.297.0`.
-- **Provedeno v `17.297.0`:**
-  - Přidáno 20 nových Rust modulů (**ABI `0x000D8D00`–`0x000D9000`**, +167 `extern "C"` FFI exportů napříč 35 C# službami se zachovanými fallbacky; celkem `389/389` Rust unit testů).
+### 17.299.0 — po vlnách 13–14 migrace do Rustu (17.298.0)
+- **Aktuální stav:** Zdroj na `17.299.0`, ověřený release `17.298.0` nainstalován (`INSTALL_EXIT=0`, `17.298.0.0`) a publikován na GitHub jako `v17.298.0`.
+- **Provedeno v `17.298.0`:**
+  - Vlny 13–14 migrace do `Spanky.NativeCore` (**ABI `0x000D9000` → `0x000D9200`**, `upstream_rules.rs` + `repair_diag_rules.rs`, `397/397` unit testů), zero-alloc `write!` v `Spanky.RuntimeHost` (`tray.rs`, `ai_smart.rs`) a `CultureInfo.InvariantCulture` pro zbývající `int.TryParse`.
 - **Otevřeno:** připraveno na další úkoly.

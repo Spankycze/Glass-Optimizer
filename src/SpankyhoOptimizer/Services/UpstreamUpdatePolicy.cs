@@ -6,6 +6,8 @@ internal static class UpstreamUpdatePolicy
 {
     internal static bool ShouldProbe(bool force, bool enabled, bool hasSnapshot, DateTime? checkedUtc, DateTime now)
     {
+        if (RustNativeCore.TryUpstreamShouldProbe(force, enabled, hasSnapshot, checkedUtc, now, out bool nativeShouldProbe))
+            return nativeShouldProbe;
         if (force) return true;
         if (!enabled) return false;
         return !hasSnapshot || !checkedUtc.HasValue || now < checkedUtc.Value || now - checkedUtc.Value >= TimeSpan.FromHours(1);

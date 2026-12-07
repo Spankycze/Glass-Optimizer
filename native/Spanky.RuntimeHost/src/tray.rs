@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::fmt::Write;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -266,11 +267,8 @@ pub fn build_tooltip(update: &TrayUpdate) -> String {
         mode.push_str(" • DIABLO PERF");
     }
     if update.ai_enabled {
-        if update.ai_anomaly_score.is_some_and(|score| score >= 55) {
-            mode.push_str(&format!(
-                " • AI {}",
-                update.ai_anomaly_score.unwrap_or_default()
-            ));
+        if let Some(score) = update.ai_anomaly_score.filter(|&score| score >= 55) {
+            let _ = write!(mode, " • AI {score}");
         } else {
             mode.push_str(" • AI AUTO");
         }
