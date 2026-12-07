@@ -33,10 +33,16 @@ internal static class GpuNvapiUsageService
 
     // A driver can recover without requiring an application restart. Cooldown
     // is monotonic and applies to both missing and temporarily failing NVAPI.
-    private static bool MayProbe() =>
-        !_probed || _lastProbeTicks <= 0 ||
-        Stopwatch.GetTimestamp() < _lastProbeTicks ||
-        Stopwatch.GetTimestamp() - _lastProbeTicks >= Stopwatch.Frequency * 60L;
+    private static bool MayProbe()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (RustNativeCore.TryNvapiMayProbe(_probed, now, _lastProbeTicks, Stopwatch.Frequency, out bool mayProbe))
+            return mayProbe;
+
+        return !_probed || _lastProbeTicks <= 0 ||
+            now < _lastProbeTicks ||
+            now - _lastProbeTicks >= Stopwatch.Frequency * 60L;
+    }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate nint NvQueryInterface(uint apiId);
@@ -139,7 +145,17 @@ internal static class GpuNvapiUsageService
             {
                 Marshal.Copy(EmptyBuffer, 0, _buffer, BufferBytes);
                 Marshal.WriteInt32(_buffer, DynamicPstatesBytes | NvapiVersion1);
-                if (_getDynamicPstates(_deviceHandle, _buffer) == 0 &&
+                int status = _getDynamicPstates(_deviceHandle, _buffer);
+                if (RustNativeCore.TryNvapiParsePstatesUtilization(
+                    status, _buffer, BufferBytes, out bool nativeValid, out int nativePercent))
+                {
+                    if (nativeValid)
+                    {
+                        _failures = 0;
+                        return nativePercent;
+                    }
+                }
+                else if (status == 0 &&
                     (Marshal.ReadInt32(_buffer, 8) & 1) != 0)
                 {
                     int percent = Marshal.ReadInt32(_buffer, 12);
@@ -154,11 +170,7 @@ internal static class GpuNvapiUsageService
             {
             }
             // A lost/invalidated native handle must not keep polling forever.
-            if (++_failures >= 3)
-            {
-                ResetNative();
-                _lastProbeTicks = Stopwatch.GetTimestamp();
-            }
+            RecordFailureAndRetireIfNeeded();
             return null;
         }
     }
@@ -172,7 +184,17 @@ internal static class GpuNvapiUsageService
             {
                 Marshal.Copy(EmptyBuffer, 0, _buffer, BufferBytes);
                 Marshal.WriteInt32(_buffer, ThermalSettingsBytes | NvapiVersion2);
-                if (_getThermalSettings(_deviceHandle, 0, _buffer) == 0 &&
+                int status = _getThermalSettings(_deviceHandle, 0, _buffer);
+                if (RustNativeCore.TryNvapiParseThermalTemperature(
+                    status, _buffer, BufferBytes, out bool nativeValid, out int nativeTemp))
+                {
+                    if (nativeValid)
+                    {
+                        _failures = 0;
+                        return nativeTemp;
+                    }
+                }
+                else if (status == 0 &&
                     Marshal.ReadInt32(_buffer, 4) is > 0 and <= 3 &&
                     (Marshal.ReadInt32(_buffer, 24) & 1) != 0) // GPU, not VRAM/PSU
                 {
@@ -190,12 +212,28 @@ internal static class GpuNvapiUsageService
             // The overview temperature poll can be the only active NVAPI consumer
             // (tray without the adaptive sampler), so it has to retire an
             // invalidated handle itself instead of waiting for TryRead.
-            if (++_failures >= 3)
+            RecordFailureAndRetireIfNeeded();
+            return null;
+        }
+    }
+
+    private static void RecordFailureAndRetireIfNeeded()
+    {
+        if (RustNativeCore.TryNvapiRecordFailure(_failures, out bool shouldRetire, out int nextFailures))
+        {
+            _failures = nextFailures;
+            if (shouldRetire)
             {
                 ResetNative();
                 _lastProbeTicks = Stopwatch.GetTimestamp();
             }
-            return null;
+            return;
+        }
+
+        if (++_failures >= 3)
+        {
+            ResetNative();
+            _lastProbeTicks = Stopwatch.GetTimestamp();
         }
     }
 
@@ -239,9 +277,18 @@ internal static class GpuNvapiUsageService
     // public SDK. No GPU initialization in normal QA smoke.
     internal static string RunInteropPolicySmoke()
     {
-        if ((DynamicPstatesBytes | NvapiVersion1) != 0x10048 ||
-            (ThermalSettingsBytes | NvapiVersion2) != 0x20044 ||
-            BufferBytes < Math.Max(DynamicPstatesBytes, ThermalSettingsBytes))
+        bool policyValid = RustNativeCore.TryNvapiValidateAbiPolicy(
+            BufferBytes,
+            DynamicPstatesBytes,
+            NvapiVersion1,
+            ThermalSettingsBytes,
+            NvapiVersion2,
+            out bool nativeValid)
+            ? nativeValid
+            : (DynamicPstatesBytes | NvapiVersion1) == 0x10048 &&
+              (ThermalSettingsBytes | NvapiVersion2) == 0x20044 &&
+              BufferBytes >= Math.Max(DynamicPstatesBytes, ThermalSettingsBytes);
+        if (!policyValid)
             throw new InvalidOperationException("NVAPI ABI layout/version policy changed.");
         return "GPU_NVAPI_INTEROP_POLICY_SMOKE_OK pstateV1=72 thermalV2=68 readOnly=true fallback=nvml-pdh";
     }

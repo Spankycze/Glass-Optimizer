@@ -423,8 +423,10 @@ public static partial class StartupManagerService
         // Older inventories included Explorer metadata as toggleable entries.
         // Reload rather than showing those entries until the cache expires.
         return value.Any(item =>
-            string.Equals(item.SourceKind, "StartupFolder", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(Path.GetFileName(item.SourceId), "desktop.ini", StringComparison.OrdinalIgnoreCase))
+            RustNativeCore.TryIsLegacyStartupDesktopIni(item.SourceKind, item.SourceId, out bool isLegacy)
+                ? isLegacy
+                : string.Equals(item.SourceKind, "StartupFolder", StringComparison.OrdinalIgnoreCase) &&
+                  string.Equals(Path.GetFileName(item.SourceId), "desktop.ini", StringComparison.OrdinalIgnoreCase))
             ? null : value;
     }
 
@@ -470,13 +472,22 @@ public static partial class StartupManagerService
     private static bool ShouldPersistDeltaBaseline(
         IReadOnlyList<StartupEntry>? committed,
         IReadOnlyList<StartupEntry> current,
-        DateTime committedUtc, DateTime nowUtc) =>
-        committed == null ||
-        committed.Count != current.Count ||
-        committedUtc == default ||
-        nowUtc <= committedUtc ||
-        nowUtc - committedUtc >= DeltaBaselineRefreshInterval ||
-        !committed.SequenceEqual(current);
+        DateTime committedUtc, DateTime nowUtc)
+    {
+        bool committedPresent = committed is not null;
+        int committedCount = committed?.Count ?? 0;
+        bool seqEqual = committedPresent && committedCount == current.Count && committed!.SequenceEqual(current);
+        if (RustNativeCore.TryShouldPersistStartupDeltaBaseline(
+                committedPresent, committedCount, current.Count, committedUtc, nowUtc, seqEqual, out bool shouldPersist))
+            return shouldPersist;
+
+        return !committedPresent ||
+            committedCount != current.Count ||
+            committedUtc == default ||
+            nowUtc <= committedUtc ||
+            nowUtc - committedUtc >= DeltaBaselineRefreshInterval ||
+            !seqEqual;
+    }
 
     private static StartupInventoryDelta ComputeDelta(IReadOnlyList<StartupEntry> current)
     {
@@ -490,6 +501,9 @@ public static partial class StartupManagerService
         IReadOnlyList<StartupEntry> previous,
         IReadOnlyList<StartupEntry> current)
     {
+        if (RustNativeCore.TryComputeStartupDelta(previous, current, out var nativeDelta))
+            return nativeDelta;
+
         // A single old-ID dictionary and a current-ID set replace two
         // ToDictionary allocations and three LINQ sweeps. Remove matched
         // old entries so dictionary.Count is exactly the removed count.

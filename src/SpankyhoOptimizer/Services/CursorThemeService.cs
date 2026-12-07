@@ -78,6 +78,7 @@ public static class CursorThemeService
 
     public static int GetSystemDpi()
     {
+        if (RustNativeCore.TryGetSystemDpi(out int nativeDpi)) return nativeDpi;
         try { int dpi = (int)GetDpiForSystem(); return dpi > 0 ? dpi : 96; }
         catch { return 96; }
     }
@@ -115,7 +116,8 @@ public static class CursorThemeService
         app?.DeleteValue("CommunityPack", false);
         app?.DeleteValue("CommunityPackName", false);
 
-        _ = SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange);
+        if (!RustNativeCore.TryReloadSystemCursors(out _))
+            _ = SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange);
     }
 
     public static void EnsureCurrentApplied()
@@ -159,6 +161,12 @@ public static class CursorThemeService
         {
             string path = Path.Combine(root, item.File + ".cur");
             if (!File.Exists(path)) throw new FileNotFoundException("Chybí cursor soubor: " + item.File + ".cur", path);
+            if (RustNativeCore.TryValidateCursorFile(path, out bool valid, out int nativeErr))
+            {
+                if (!valid)
+                    throw new Win32Exception(nativeErr, "Neplatný cursor soubor: " + item.File + ".cur");
+                continue;
+            }
             nint h = LoadImage(IntPtr.Zero, path, ImageCursor, 0, 0, LrLoadFromFile);
             if (h == IntPtr.Zero)
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Neplatný cursor soubor: " + item.File + ".cur");
@@ -187,6 +195,12 @@ public static class CursorThemeService
 
     private static void ApplyOne(string path, string role, uint ocr, int size, bool animated)
     {
+        if (RustNativeCore.TryApplySystemCursor(path, ocr, size, animated, out bool applied, out int nativeErr))
+        {
+            if (!applied)
+                throw new Win32Exception(nativeErr, "Aplikace cursoru selhala pro " + role + ".");
+            return;
+        }
         nint loaded = animated
             ? LoadCursorFromFile(path)
             : LoadImage(IntPtr.Zero, path, ImageCursor, size, size, LrLoadFromFile);

@@ -23,6 +23,30 @@ internal static class PowerShellSyntaxService
 
     internal static async Task ValidateFileAsync(string path)
     {
+        if (File.Exists(path))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Length <= 4 * 1024 * 1024)
+                {
+                    string sourceText = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+                    byte[] rawUtf8 = System.Text.Encoding.UTF8.GetBytes(sourceText);
+                    if (RustNativeCore.TryValidatePowerShellSyntax(
+                        rawUtf8, out int syntaxStatus, out _, out _, out string? nativeError) &&
+                        syntaxStatus is >= 1 and <= 6 &&
+                        !string.IsNullOrWhiteSpace(nativeError))
+                    {
+                        throw new InvalidOperationException("PowerShell script syntax invalid: " + nativeError);
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // Let the authoritative parser/pwsh path report any IO failure consistently.
+            }
+        }
+
         string? assemblyPath = ResolveParserAssembly();
         if (assemblyPath is not null && TryParseInProcess(assemblyPath, path, out string? syntaxError))
         {
@@ -95,6 +119,15 @@ internal static class PowerShellSyntaxService
             logNonZeroExitAsError: false, caller: nameof(PowerShellSyntaxService),
             environmentVariables: environment).ConfigureAwait(false);
 
+        if (RustNativeCore.TryClassifyPwshParseOutput(
+            result.Success, result.StdOut, result.StdErr, out int parseStatus, out string? parseError))
+        {
+            if (parseStatus == RustNativeCore.PsPwshParseOk)
+                return;
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(parseError) ? "PowerShell 7 parser failed." : parseError);
+        }
+
         if (!result.Success)
             throw new InvalidOperationException("PowerShell 7 parser failed: " + result.StdErr.Trim());
         if (!string.Equals(result.StdOut.Trim(), "SPANKY_PARSE_OK", StringComparison.Ordinal))
@@ -137,6 +170,16 @@ internal static class PowerShellSyntaxService
         string? path = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(path))
             return null;
+
+        if (RustNativeCore.TryExtractPathCandidates(path, fileName, out List<string> nativeCandidates))
+        {
+            foreach (string candidate in nativeCandidates)
+            {
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            return null;
+        }
 
         foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {

@@ -393,6 +393,7 @@ public static class ShortcutAppearanceService
             try { await ProcessRunner.RunAsync(ie4uinit, "-ClearIconCache", TimeSpan.FromSeconds(10), token); } catch { }
             try { await ProcessRunner.RunAsync(ie4uinit, "-show", TimeSpan.FromSeconds(10), token); } catch { }
         }
-        SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+        if (!RustNativeCore.TryNotifyShellAssocChanged())
+            SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
     }
 }

@@ -64,11 +64,16 @@ public sealed partial class TweakEngine
                 return ValueTask.CompletedTask;
             });
 
+        int commandParallelism = RustNativeCore.TryTweakCoreCommandParallelism(
+            Environment.ProcessorCount, out int nativeParallelism)
+            ? nativeParallelism
+            : Math.Clamp(Environment.ProcessorCount / 2, 3, 6);
+
         Task commandTask = commands is null ? Task.CompletedTask : Parallel.ForEachAsync(
             commands,
             new ParallelOptions
             {
-                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 3, 6),
+                MaxDegreeOfParallelism = commandParallelism,
                 CancellationToken = token
             },
             (tweak, ct) => new ValueTask(DetectOneAsync(tweak, hardwareSnapshot, ct, resetPending)));
@@ -90,10 +95,7 @@ public sealed partial class TweakEngine
             bool fresh = true;
             for (int i = 0; i < list.Count; i++)
             {
-                TweakDefinition tweak = list[i];
-                if (!tweak.IsLoaded || !tweak.LastVerifiedUtc.HasValue ||
-                    tweak.LastVerifiedUtc.Value < cutoff ||
-                    tweak.LastVerifiedUtc.Value > nowUtc)
+                if (!IsDetectionFresh(list[i], nowUtc, cutoff, maxAge))
                 {
                     fresh = false;
                     break;
@@ -101,9 +103,47 @@ public sealed partial class TweakEngine
             }
             if (fresh) return Task.CompletedTask;
         }
-        var stale = tweaks.Where(x => !x.IsLoaded || !x.LastVerifiedUtc.HasValue ||
-            x.LastVerifiedUtc.Value < cutoff || x.LastVerifiedUtc.Value > nowUtc).ToArray();
+        var stale = tweaks.Where(x => !IsDetectionFresh(x, nowUtc, cutoff, maxAge)).ToArray();
         return stale.Length == 0 ? Task.CompletedTask : DetectAsync(stale, token);
+    }
+
+    private static bool IsDetectionFresh(
+        TweakDefinition tweak, DateTime nowUtc, DateTime cutoff, TimeSpan maxAge)
+    {
+        if (RustNativeCore.TryTweakCoreIsDetectionFresh(
+            tweak.IsLoaded, tweak.LastVerifiedUtc, nowUtc, maxAge, out bool nativeFresh))
+            return nativeFresh;
+        return tweak.IsLoaded && tweak.LastVerifiedUtc.HasValue &&
+            tweak.LastVerifiedUtc.Value >= cutoff &&
+            tweak.LastVerifiedUtc.Value <= nowUtc;
+    }
+
+    private static void ApplyDetectedState(TweakDefinition tweak, bool value, bool resetPending)
+    {
+        bool preserveUserEdit;
+        TweakExecutionState nextState;
+        if (RustNativeCore.TryTweakCoreClassifyDetectTransition(
+            resetPending, tweak.IsLoaded, tweak.IsDirty, value,
+            (int)tweak.ExecutionState, out int nativeState, out bool nativePreserve))
+        {
+            preserveUserEdit = nativePreserve;
+            nextState = (TweakExecutionState)nativeState;
+        }
+        else
+        {
+            preserveUserEdit = !resetPending && tweak.IsLoaded && tweak.IsDirty;
+            nextState = value && tweak.ExecutionState == TweakExecutionState.RequiresRestart
+                ? TweakExecutionState.RequiresRestart
+                : value ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
+        }
+
+        tweak.Current = value;
+        if (!preserveUserEdit) tweak.Pending = value;
+        tweak.Status = value ? "Aktivní" : "Výchozí / vypnuto";
+        tweak.ExecutionState = nextState;
+        tweak.IsLoaded = true;
+        tweak.LastVerifiedUtc = DateTime.UtcNow;
+        tweak.LastError = null;
     }
 
     private static void DetectRegistryHive(
@@ -145,14 +185,7 @@ public sealed partial class TweakEngine
                         // kind: only a DWORD comes back as int, so a second
                         // query for GetValueKind asked the same key twice.
                         bool value = raw is int dword && dword == tweak.RegistryEnabledValue!.Value;
-                        bool preserveUserEdit = !resetPending && tweak.IsLoaded && tweak.IsDirty;
-                        tweak.Current = value;
-                        if (!preserveUserEdit) tweak.Pending = value;
-                        tweak.Status = value ? "Aktivní" : "Výchozí / vypnuto";
-                        tweak.ExecutionState = value && tweak.ExecutionState == TweakExecutionState.RequiresRestart
-                            ? TweakExecutionState.RequiresRestart
-                            : value ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
-                        tweak.IsLoaded = true; tweak.LastVerifiedUtc = DateTime.UtcNow; tweak.LastError = null;
+                        ApplyDetectedState(tweak, value, resetPending);
                     }
                     catch (Exception ex) { InvalidateDetection(tweak, ex); }
                     finally { tweak.IsBusy = false; }
@@ -167,14 +200,22 @@ public sealed partial class TweakEngine
     {
         tweak.IsLoaded = false;
         tweak.LastVerifiedUtc = null;
-        if (error is NotSupportedException)
+        bool isNotSupported = error is NotSupportedException;
+        bool isElevation = !isNotSupported && IsElevationException(error);
+        int kind = RustNativeCore.TryTweakCoreClassifyInvalidation(isNotSupported, isElevation, out int nativeKind)
+            ? nativeKind
+            : isNotSupported ? RustNativeCore.TweakCoreInvalidateUnsupported
+            : isElevation ? RustNativeCore.TweakCoreInvalidateRequiresElevation
+            : RustNativeCore.TweakCoreInvalidateFailed;
+
+        if (kind == RustNativeCore.TweakCoreInvalidateUnsupported)
         {
             tweak.Status = "Nepodporováno • " + error.Message;
             tweak.ExecutionState = TweakExecutionState.Unsupported;
             tweak.LastError = null;
             return;
         }
-        if (IsElevationException(error))
+        if (kind == RustNativeCore.TweakCoreInvalidateRequiresElevation)
         {
             tweak.Status = "Vyžaduje oprávnění správce";
             tweak.ExecutionState = TweakExecutionState.RequiresElevation;
@@ -188,13 +229,22 @@ public sealed partial class TweakEngine
         LogService.Error("tweaks", "Detect " + tweak.Id, error);
     }
 
-    private static bool IsElevationException(Exception ex) =>
-        ex is UnauthorizedAccessException or System.Security.SecurityException ||
-        ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 or 5 } ||
-        ex.Message.Contains("UAC", StringComparison.OrdinalIgnoreCase) ||
-        ex.Message.Contains("oprávnění správce", StringComparison.OrdinalIgnoreCase) ||
-        ex.Message.Contains("Access is denied", StringComparison.OrdinalIgnoreCase) ||
-        ex.Message.Contains("Přístup byl odepřen", StringComparison.OrdinalIgnoreCase);
+    private static bool IsElevationException(Exception ex)
+    {
+        bool authOrSec = ex is UnauthorizedAccessException or System.Security.SecurityException;
+        var innerWin32 = ex.InnerException as System.ComponentModel.Win32Exception;
+        if (RustNativeCore.TryTweakCoreIsElevationError(
+            authOrSec, innerWin32 is not null, innerWin32?.NativeErrorCode ?? 0,
+            ex.Message, out bool nativeElevation))
+            return nativeElevation;
+
+        return authOrSec ||
+            innerWin32 is { NativeErrorCode: 1223 or 5 } ||
+            ex.Message.Contains("UAC", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("oprávnění správce", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("Access is denied", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("Přístup byl odepřen", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static async Task DetectOneAsync(
         TweakDefinition tweak, HardwareSnapshot? hardwareSnapshot,
@@ -215,16 +265,7 @@ public sealed partial class TweakEngine
             bool value = await tweak.DetectAsync(token);
             // Evaluate at completion, not dispatch: the user can toggle a
             // visible row while an async native detection is in flight.
-            bool preserveUserEdit = !resetPending && tweak.IsLoaded && tweak.IsDirty;
-            tweak.Current = value;
-            if (!preserveUserEdit) tweak.Pending = value;
-            tweak.Status = value ? "Aktivní" : "Výchozí / vypnuto";
-            tweak.ExecutionState = value && tweak.ExecutionState == TweakExecutionState.RequiresRestart
-                ? TweakExecutionState.RequiresRestart
-                : value ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
-            tweak.IsLoaded = true;
-            tweak.LastVerifiedUtc = DateTime.UtcNow;
-            tweak.LastError = null;
+            ApplyDetectedState(tweak, value, resetPending);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -259,9 +300,17 @@ public sealed partial class TweakEngine
             "tweak-engine", ct => ApplyCoreAsync(intents, ct, null), TimeSpan.FromMinutes(15), token);
     }
 
-    private static bool IntentStillCurrent(ApplyIntent intent) =>
-        intent.Tweak.IsLoaded && !intent.Tweak.IsBusy &&
-        intent.Tweak.Current == intent.Previous &&
-        intent.Tweak.Pending == intent.Expected &&
-        intent.Previous != intent.Expected;
+    private static bool IntentStillCurrent(ApplyIntent intent)
+    {
+        if (RustNativeCore.TryTweakCoreApplyIntentIsCurrent(
+            intent.Tweak.IsLoaded, intent.Tweak.IsBusy,
+            intent.Tweak.Current, intent.Previous,
+            intent.Tweak.Pending, intent.Expected, out bool nativeCurrent))
+            return nativeCurrent;
+
+        return intent.Tweak.IsLoaded && !intent.Tweak.IsBusy &&
+            intent.Tweak.Current == intent.Previous &&
+            intent.Tweak.Pending == intent.Expected &&
+            intent.Previous != intent.Expected;
+    }
 }

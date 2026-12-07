@@ -210,6 +210,16 @@ internal static partial class NativeNicTuningService
         var row = ReadNicLinkSettings(name);
         if (row is null)
             return new RssReadResult(ProviderReadState.Error, false, NativeUnavailableMessage);
+        if (RustNativeCore.TryClassifyNicLinkStates(
+                row.Value.Rss, row.Value.RscIpv4, row.Value.RscIpv6, row.Value.SelectiveSuspend, out var cls))
+        {
+            return cls.RssState switch
+            {
+                0 => new RssReadResult(ProviderReadState.Supported, cls.RssEnabled != 0),
+                1 => new RssReadResult(ProviderReadState.Unsupported, false),
+                _ => new RssReadResult(ProviderReadState.Error, false, RejectRead(name, "RSS"))
+            };
+        }
         int code = row.Value.Rss;
         return code switch
         {
@@ -225,6 +235,16 @@ internal static partial class NativeNicTuningService
         var row = ReadNicLinkSettings(name);
         if (row is null)
             return new RscReadResult(ProviderReadState.Error, false, false, NativeUnavailableMessage);
+        if (RustNativeCore.TryClassifyNicLinkStates(
+                row.Value.Rss, row.Value.RscIpv4, row.Value.RscIpv6, row.Value.SelectiveSuspend, out var cls))
+        {
+            return cls.RscState switch
+            {
+                0 => new RscReadResult(ProviderReadState.Supported, cls.RscIpv4Enabled != 0, cls.RscIpv6Enabled != 0),
+                1 => new RscReadResult(ProviderReadState.Unsupported, false, false),
+                _ => new RscReadResult(ProviderReadState.Error, false, false, RejectRead(name, "RSC"))
+            };
+        }
         int ipv4 = row.Value.RscIpv4;
         int ipv6 = row.Value.RscIpv6;
         if (ipv4 == LinkQueryRejected || ipv6 == LinkQueryRejected)
@@ -239,6 +259,18 @@ internal static partial class NativeNicTuningService
         var row = ReadNicLinkSettings(name);
         if (row is null)
             return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", NativeUnavailableMessage);
+        if (RustNativeCore.TryClassifyNicLinkStates(
+                row.Value.Rss, row.Value.RscIpv4, row.Value.RscIpv6, row.Value.SelectiveSuspend, out var cls))
+        {
+            if (cls.SelectiveSuspendState == 2)
+                return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", RejectRead(name, "Selective Suspend"));
+            return cls.SelectiveSuspendValue switch
+            {
+                1 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Disabled"),
+                2 => new SelectiveSuspendReadResult(ProviderReadState.Supported, "Enabled"),
+                _ => new SelectiveSuspendReadResult(ProviderReadState.Unsupported, "Unsupported")
+            };
+        }
         int code = row.Value.SelectiveSuspend;
         if (code == LinkQueryRejected)
             return new SelectiveSuspendReadResult(ProviderReadState.Error, "Error", RejectRead(name, "Selective Suspend"));

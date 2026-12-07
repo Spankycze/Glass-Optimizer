@@ -320,6 +320,13 @@ public static class CursorCommunityPackService
         {
             // HKCU already holds the new scheme. SPIF_UPDATEINIFILE fails from this
             // elevated WinUI process on current Windows builds; a flags-0 reload is enough.
+            if (RustNativeCore.TryReloadSystemCursorsWithFlags(0, out bool reloaded, out int nativeErr))
+            {
+                if (!reloaded)
+                    throw new System.ComponentModel.Win32Exception(
+                        nativeErr, "Windows cursor scheme refresh selhal.");
+                return;
+            }
             if (!SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, 0))
                 throw new System.ComponentModel.Win32Exception(
                     Marshal.GetLastWin32Error(), "Windows cursor scheme refresh selhal.");

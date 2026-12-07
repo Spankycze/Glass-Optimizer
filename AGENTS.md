@@ -29,3 +29,4 @@
 
 ## Sdílená paměť
 - Projekt: `Spankyho Optimizer` (`%USERPROFILE%\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md`, max. 4 KB). Na startu `Get-AIMemoryContext.ps1 -Query <úkol> -ProjectName "Spankyho Optimizer"`, po trvalé změně `Save-AIMemory.ps1 -Read` → `Commit-AIMemory.ps1`.
+

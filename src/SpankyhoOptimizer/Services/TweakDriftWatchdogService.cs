@@ -18,13 +18,32 @@ public static class TweakDriftWatchdogService
 {
     private static string FileName => Path.Combine(LogService.Root, "tweak-drift-watchdog.json");
 
-    private static bool IsVerifiedClean(TweakDriftReport report) =>
-        report.Checked > 0 && report.Failed == 0 && report.Unavailable == 0 &&
-        report.Drifted.Length == 0;
+    private static bool IsVerifiedClean(TweakDriftReport report)
+    {
+        if (RustNativeCore.TryEvaluateTweakDrift(
+            report.Checked, report.Drifted.Length, report.Failed, report.Unavailable, out var eval))
+        {
+            return eval.IsVerifiedClean != 0;
+        }
+        return report.Checked > 0 && report.Failed == 0 && report.Unavailable == 0 &&
+            report.Drifted.Length == 0;
+    }
 
     internal static string FormatDriftSummary(TweakDriftReport report)
     {
         string checkedText = $"{report.Checked} ověřeno";
+        if (RustNativeCore.TryEvaluateTweakDrift(
+            report.Checked, report.Drifted.Length, report.Failed, report.Unavailable, out var eval))
+        {
+            return eval.StatusCode switch
+            {
+                RustNativeCore.DriftStatusIncomplete =>
+                    $"{report.Drifted.Length} odchylek • {checkedText} • {eval.UnverifiedTotal} neověřeno",
+                RustNativeCore.DriftStatusNoneChecked => "Zatím nic neověřeno",
+                _ => $"{report.Drifted.Length} odchylek • {checkedText}"
+            };
+        }
+
         if (report.Failed > 0 || report.Unavailable > 0)
             return $"{report.Drifted.Length} odchylek • {checkedText} • " +
                 $"{report.Failed + report.Unavailable} neověřeno";

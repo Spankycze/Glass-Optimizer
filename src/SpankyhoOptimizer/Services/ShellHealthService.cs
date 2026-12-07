@@ -163,6 +163,20 @@ for($i=0;$i -lt $probes.Count;$i++){
         return results;
     }    private static void AnalyzeUserPath(List<ShellHealthFinding> list)
     {
+        if (RustNativeCore.TryProbeShellUserPath(out int rustDuplicates, out int rustEmpty, out int rustMissing))
+        {
+            if (rustDuplicates > 0 || rustEmpty > 0)
+                list.Add(new ShellHealthFinding(
+                    "PATH", "Warning",
+                    $"User PATH: duplicity {rustDuplicates}, prázdné položky {rustEmpty}.",
+                    true));
+            if (rustMissing > 0)
+                list.Add(new ShellHealthFinding(
+                    "PATH", "Info",
+                    $"User PATH obsahuje {rustMissing} aktuálně neexistujících cest; nemažu je automaticky.",
+                    false));
+            return;
+        }
         string raw = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User) ?? string.Empty;
         string[] entries = raw.Split(';', StringSplitOptions.TrimEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -193,6 +207,20 @@ for($i=0;$i -lt $probes.Count;$i++){
 
     private static void AnalyzeCmdAutorun(List<ShellHealthFinding> list)
     {
+        if (RustNativeCore.TryProbeShellCmdAutorun(out bool bothSet, out bool userCustomNonClink))
+        {
+            if (bothSet)
+                list.Add(new ShellHealthFinding(
+                    "CMD AutoRun", "Warning",
+                    "Je nastavený HKCU i HKLM AutoRun; příkazy se mohou řetězit a zpomalovat start CMD.",
+                    false));
+            if (userCustomNonClink)
+                list.Add(new ShellHealthFinding(
+                    "CMD AutoRun", "Info",
+                    "HKCU AutoRun obsahuje vlastní příkaz mimo Clink; ponecháno beze změny.",
+                    false));
+            return;
+        }
         string user = ReadAutorun(Registry.CurrentUser, CommandProcessorKeyPath);
         string machine = ReadAutorun(Registry.LocalMachine, @"SOFTWARE\Microsoft\Command Processor");
         if (!string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(machine))

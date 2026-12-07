@@ -235,16 +235,22 @@ public static class WallpaperThemeService
             change => SelectKey(change).DeleteValue(change.Name, throwOnMissingValue: false),
             () =>
             {
-                if (!SystemParametersInfo(
-                    SpiSetDeskWallpaper, 0, target, SpifUpdateIniFile | SpifSendWinIniChange))
+                bool applied = RustNativeCore.TrySetDesktopWallpaper(target, out bool nativeOk, out _)
+                    ? nativeOk
+                    : SystemParametersInfo(
+                        SpiSetDeskWallpaper, 0, target, SpifUpdateIniFile | SpifSendWinIniChange);
+                if (!applied)
                     throw new InvalidOperationException("Windows pozadí se nepodařilo aplikovat.");
                 if (!string.Equals(CurrentWallpaper, target, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Windows nepotvrdil nové obrazové pozadí.");
             },
             () =>
             {
-                if (!SystemParametersInfo(
-                    SpiSetDeskWallpaper, 0, originalPath, SpifUpdateIniFile | SpifSendWinIniChange))
+                bool restored = RustNativeCore.TrySetDesktopWallpaper(originalPath, out bool nativeOk, out _)
+                    ? nativeOk
+                    : SystemParametersInfo(
+                        SpiSetDeskWallpaper, 0, originalPath, SpifUpdateIniFile | SpifSendWinIniChange);
+                if (!restored)
                     throw new InvalidOperationException("Windows nepotvrdil obnovení původní tapety.");
             });
     }
@@ -266,6 +272,8 @@ public static class WallpaperThemeService
         if (string.IsNullOrWhiteSpace(original) || !File.Exists(original))
             return false;
 
+        if (RustNativeCore.TrySetDesktopWallpaper(original, out bool restoredOk, out _))
+            return restoredOk;
         return SystemParametersInfo(SpiSetDeskWallpaper, 0, original, SpifUpdateIniFile | SpifSendWinIniChange);
     }
 

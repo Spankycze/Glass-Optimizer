@@ -22,6 +22,29 @@ internal static class UsbPowerMutationService
 
     private static int DisableDevicePowerSavingLocal(CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (RustNativeCore.TryDisableUsbDevicePowerSaving(
+            out int status,
+            out int nativeChanged,
+            out int nativeFailed,
+            out int nativeError))
+        {
+            if (status == RustNativeCore.UsbPowerDisableAccessDenied)
+                throw new UnauthorizedAccessException("Access to USB power registry key was denied.");
+
+            if (status == RustNativeCore.UsbPowerDisableOk)
+            {
+                if (nativeFailed > 0)
+                {
+                    LogService.Error(
+                        "usb",
+                        $"USB power registry update had {nativeFailed} per-device error(s) (last Win32 error {nativeError}).");
+                }
+                token.ThrowIfCancellationRequested();
+                return nativeChanged;
+            }
+        }
+
         int changed = 0;
         foreach (string rootPath in new[]
                  {

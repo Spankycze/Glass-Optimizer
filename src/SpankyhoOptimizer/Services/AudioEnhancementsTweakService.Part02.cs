@@ -344,6 +344,41 @@ internal static partial class AudioEnhancementsTweakService
 
     private static OriginalValue[] ReadJournal() => ReadJournalFile(JournalPath);
 
+    private static InvalidDataException CreateJournalInvalidDataException(int statusCode) =>
+        statusCode switch
+        {
+            RustNativeCore.AudioJournalErrOversized =>
+                new InvalidDataException("Audio Enhancements ownership journal is oversized."),
+            RustNativeCore.AudioJournalErrInvalidUtf8 =>
+                new InvalidDataException("Audio Enhancements ownership journal must use valid UTF-8 text."),
+            RustNativeCore.AudioJournalErrInvalidJson =>
+                new InvalidDataException("Audio Enhancements ownership journal contains invalid JSON."),
+            RustNativeCore.AudioJournalErrInvalidCount =>
+                new InvalidDataException("Audio Enhancements ownership journal has invalid count."),
+            RustNativeCore.AudioJournalErrEntryNotObject =>
+                new InvalidDataException("Audio Enhancements journal entry must be an object."),
+            RustNativeCore.AudioJournalErrDuplicateOrUnexpectedField =>
+                new InvalidDataException("Audio Enhancements journal has duplicate or unexpected fields."),
+            RustNativeCore.AudioJournalErrMissingOrInvalidField =>
+                new InvalidDataException("Audio Enhancements journal has missing or invalid original values."),
+            RustNativeCore.AudioJournalErrInconsistentMissingOriginal =>
+                new InvalidDataException("Audio Enhancements journal has an inconsistent missing original."),
+            _ =>
+                new InvalidDataException("Audio Enhancements journal contains an unsafe or duplicate endpoint.")
+        };
+
+    private static OriginalValue[] ConvertNativeJournalEntries(
+        RustNativeCore.AudioJournalEntryRecord[] nativeEntries)
+    {
+        var result = new OriginalValue[nativeEntries.Length];
+        for (int i = 0; i < nativeEntries.Length; i++)
+        {
+            var e = nativeEntries[i];
+            result[i] = new OriginalValue(e.Path, e.Existed, e.Value);
+        }
+        return result;
+    }
+
     // Read and validate the SAME opened file handle. A separate FileInfo
     // length check followed by File.ReadAllText could inspect different
     // files across an atomic rename. Share only reads while validating.
@@ -358,6 +393,14 @@ internal static partial class AudioEnhancementsTweakService
         // handle, then accept at most an optional UTF-8 BOM.
         byte[] bytes = new byte[checked((int)stream.Length)];
         stream.ReadExactly(bytes);
+        if (RustNativeCore.TryAudioParseJournalBytes(
+                bytes, allowUtf8Bom: true, out var nativeEntries, out int statusCode))
+        {
+            if (statusCode != RustNativeCore.AudioJournalOk)
+                throw CreateJournalInvalidDataException(statusCode);
+            return ConvertNativeJournalEntries(nativeEntries!);
+        }
+
         int offset = bytes.Length >= 3 && bytes[0] == 0xEF &&
             bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
         try
@@ -378,6 +421,18 @@ internal static partial class AudioEnhancementsTweakService
     // property whose true original value is unknown.
     private static OriginalValue[] ParseJournal(string json)
     {
+        if (json is not null)
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes(json);
+            if (RustNativeCore.TryAudioParseJournalBytes(
+                    utf8, allowUtf8Bom: false, out var nativeEntries, out int statusCode))
+            {
+                if (statusCode != RustNativeCore.AudioJournalOk)
+                    throw CreateJournalInvalidDataException(statusCode);
+                return ConvertNativeJournalEntries(nativeEntries!);
+            }
+        }
+
         JsonDocument document;
         try { document = JsonDocument.Parse(json); }
         catch (JsonException ex)

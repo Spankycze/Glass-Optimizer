@@ -13,17 +13,30 @@ public static class ProcessRunner
 {
     private const int MaxStdOutChars = 1_048_576;
     private const int MaxStdErrChars = 262_144;
-    private static readonly int ProcessConcurrency = Math.Clamp(Environment.ProcessorCount / 2, 4, 6);
+    private static readonly int ProcessConcurrency =
+        RustNativeCore.TryGetProcessConcurrencyLimit(Environment.ProcessorCount, out int nativeLimit)
+            ? nativeLimit
+            : Math.Clamp(Environment.ProcessorCount / 2, 4, 6);
     private static readonly SemaphoreSlim ProcessGate = new(ProcessConcurrency, ProcessConcurrency);
     private static readonly SemaphoreSlim TelemetryWriteGate = new(1, 1);
     private static readonly string TelemetrySentinelPath =
         Path.Combine(Path.GetTempPath(), "SpankyOptimizer.PerfTelemetry.enabled");
+    private static readonly bool TelemetrySentinelExists = File.Exists(TelemetrySentinelPath);
+    private static readonly DateTime TelemetrySentinelWriteUtc =
+        TelemetrySentinelExists ? File.GetLastWriteTimeUtc(TelemetrySentinelPath) : default;
+    private static readonly DateTime TelemetrySentinelCheckedUtc = DateTime.UtcNow;
     private static readonly bool TelemetrySentinelEnabled =
-        File.Exists(TelemetrySentinelPath) &&
-        DateTime.UtcNow - File.GetLastWriteTimeUtc(TelemetrySentinelPath) <= TimeSpan.FromMinutes(15);
-    private static bool TelemetryEnabled() =>
-        TelemetrySentinelEnabled ||
-        string.Equals(Environment.GetEnvironmentVariable("SPANKY_PROCESS_TELEMETRY"), "1", StringComparison.Ordinal);
+        TelemetrySentinelExists &&
+        TelemetrySentinelCheckedUtc - TelemetrySentinelWriteUtc <= TimeSpan.FromMinutes(15);
+    private static bool TelemetryEnabled()
+    {
+        string? envValue = Environment.GetEnvironmentVariable("SPANKY_PROCESS_TELEMETRY");
+        if (RustNativeCore.TryIsProcessTelemetryEnabled(
+                TelemetrySentinelExists, TelemetrySentinelWriteUtc, TelemetrySentinelCheckedUtc, envValue, out bool nativeEnabled))
+            return nativeEnabled;
+        return TelemetrySentinelEnabled ||
+            string.Equals(envValue, "1", StringComparison.Ordinal);
+    }
     private static readonly HashSet<string> TrustedWindowsTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "powercfg.exe", "netsh.exe", "pnputil.exe", "dism.exe", "sfc.exe", "schtasks.exe",
@@ -33,10 +46,18 @@ public static class ProcessRunner
 
     private static string ResolveExecutable(string file)
     {
+        string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        if (RustNativeCore.TryResolveTrustedExecutablePath(
+                file, system32, out string nativeCandidate, out bool requiresExistsCheck))
+        {
+            if (requiresExistsCheck && !File.Exists(nativeCandidate))
+                throw new FileNotFoundException($"Důvěryhodný Windows nástroj nebyl nalezen v systémové cestě: {file}", nativeCandidate);
+            return nativeCandidate;
+        }
+
         if (Path.IsPathRooted(file)) return file;
         if (!TrustedWindowsTools.Contains(file)) return file;
 
-        string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         string candidate = string.Equals(file, "powershell.exe", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(system32, "WindowsPowerShell", "v1.0", "powershell.exe")
             : Path.Combine(system32, file);
@@ -50,6 +71,18 @@ public static class ProcessRunner
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         string powershell = Path.Combine(system32, "WindowsPowerShell", "v1.0");
+
+        if (RustNativeCore.TryBuildHardenedProcessPath(
+                windows, system32, startInfo.FileName, out string nativePath, out bool isPowerShell))
+        {
+            startInfo.Environment["PATH"] = nativePath;
+            startInfo.Environment["PATHEXT"] = ".COM;.EXE;.BAT;.CMD";
+            startInfo.Environment["SystemRoot"] = windows;
+            startInfo.Environment["WINDIR"] = windows;
+            if (isPowerShell)
+                startInfo.Environment["PSModulePath"] = Path.Combine(powershell, "Modules");
+            return;
+        }
 
         startInfo.Environment["PATH"] = string.Join(Path.PathSeparator, new[]
         {
@@ -68,6 +101,9 @@ public static class ProcessRunner
 
     private static string HardenArguments(string resolvedFile, string arguments)
     {
+        if (RustNativeCore.TryHardenProcessArguments(resolvedFile, arguments, out string hardened))
+            return hardened;
+
         if (string.Equals(Path.GetFileName(resolvedFile), "cmd.exe", StringComparison.OrdinalIgnoreCase) &&
             !arguments.TrimStart().StartsWith("/D", StringComparison.OrdinalIgnoreCase))
             return "/D " + arguments;
@@ -181,6 +217,15 @@ public static class ProcessRunner
     {
         lock (buffer)
         {
+            if (RustNativeCore.TryPlanBoundedAppend(
+                    buffer.Length, line.Length, Environment.NewLine.Length, maxChars, out int action, out int copyLen))
+            {
+                if (action == RustNativeCore.ProcAppendActionLine) buffer.AppendLine(line);
+                else if (action == RustNativeCore.ProcAppendActionTruncated && copyLen > 0)
+                    buffer.Append(line.AsSpan(0, Math.Min(line.Length, copyLen)));
+                return;
+            }
+
             if (buffer.Length >= maxChars) return;
             int remaining = maxChars - buffer.Length;
             if (line.Length + Environment.NewLine.Length <= remaining) buffer.AppendLine(line);
@@ -310,10 +355,13 @@ public static class ProcessRunner
             await FaultInjectionService.InjectAsync("process.run", linked.Token).ConfigureAwait(false);
             await ProcessGate.WaitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested &&
-                                                 timeout.HasValue && linked.IsCancellationRequested)
+        catch (OperationCanceledException) when (
+            RustNativeCore.TryClassifyProcessCancellation(
+                cancellationToken.IsCancellationRequested, timeout.HasValue, linked.IsCancellationRequested, isQueueStage: true, out bool queueTimeout)
+                ? queueTimeout
+                : !cancellationToken.IsCancellationRequested && timeout.HasValue && linked.IsCancellationRequested)
         {
-            throw new TimeoutException($"{file} překročil timeout {timeout.Value.TotalSeconds:0}s (včetně fronty).");
+            throw new TimeoutException($"{file} překročil timeout {timeout!.Value.TotalSeconds:0}s (včetně fronty).");
         }
 
         try
@@ -336,7 +384,10 @@ public static class ProcessRunner
                     WindowStyle = ProcessWindowStyle.Hidden,
                     WorkingDirectory = Path.IsPathRooted(resolvedFile) ? (Path.GetDirectoryName(resolvedFile) ?? AppContext.BaseDirectory) : AppContext.BaseDirectory
             };
-            if (TrustedWindowsTools.Contains(Path.GetFileName(file)))
+            bool isTrustedTool = RustNativeCore.TryIsTrustedWindowsTool(file, extractBasename: true, out bool nativeTrusted)
+                ? nativeTrusted
+                : TrustedWindowsTools.Contains(Path.GetFileName(file));
+            if (isTrustedTool)
                 HardenEnvironment(startInfo);
             if (environmentVariables != null)
                 foreach (var pair in environmentVariables) startInfo.Environment[pair.Key] = pair.Value;
@@ -393,8 +444,12 @@ public static class ProcessRunner
                 }
                 catch { }
 
-                if (!cancellationToken.IsCancellationRequested && timeout.HasValue)
-                    throw new TimeoutException($"{file} překročil timeout {timeout.Value.TotalSeconds:0}s.");
+                bool execTimeout = RustNativeCore.TryClassifyProcessCancellation(
+                    cancellationToken.IsCancellationRequested, timeout.HasValue, linked.IsCancellationRequested, isQueueStage: false, out bool nativeExecTimeout)
+                    ? nativeExecTimeout
+                    : !cancellationToken.IsCancellationRequested && timeout.HasValue;
+                if (execTimeout)
+                    throw new TimeoutException($"{file} překročil timeout {timeout!.Value.TotalSeconds:0}s.");
                 throw;
             }
 
@@ -403,7 +458,22 @@ public static class ProcessRunner
             activity?.SetTag("exit.code", exitCode);
             DiagnosticsTelemetry.RecordDuration("process.run", started.Elapsed.TotalMilliseconds,
                 ("file", Path.GetFileName(resolvedFile)), ("caller", caller), ("exit", exitCode));
-            if (exitCode != 0 && logNonZeroExitAsError)
+            if (RustNativeCore.TryClassifyProcessExit(
+                    exitCode, started.Elapsed.Ticks, logNonZeroExitAsError, stderr.Length, stdout.Length,
+                    out int exitClass, out byte detailSource, out int detailMaxChars))
+            {
+                if (exitClass == RustNativeCore.ProcExitClassError)
+                {
+                    string detail = detailSource == RustNativeCore.ProcDetailSourceStdErr ? stderr.ToString() : stdout.ToString();
+                    if (detailMaxChars > 0 && detail.Length > detailMaxChars) detail = detail[..detailMaxChars];
+                    LogService.Error("process", $"EXIT file={Path.GetFileName(file)} code={exitCode} ms={started.ElapsedMilliseconds} detail={detail.Trim()}");
+                }
+                else if (exitClass == RustNativeCore.ProcExitClassSlow)
+                {
+                    LogService.Info("process", $"SLOW file={Path.GetFileName(file)} ms={started.ElapsedMilliseconds}");
+                }
+            }
+            else if (exitCode != 0 && logNonZeroExitAsError)
             {
                 string detail = stderr.Length > 0 ? stderr.ToString() : stdout.ToString();
                 if (detail.Length > 1200) detail = detail[..1200];

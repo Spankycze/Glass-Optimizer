@@ -112,6 +112,13 @@ internal static class ContextMenuNativeActions
         string folder = Path.GetFullPath(directory);
         if (!Directory.Exists(folder))
             throw new DirectoryNotFoundException("Složka nebyla nalezena: " + folder);
+        if (RustNativeCore.TryCreateUniqueEmptyFile(folder, out string createdPath, out int nativeErr))
+        {
+            if (!string.IsNullOrEmpty(createdPath)) return createdPath;
+            if (nativeErr == 3)
+                throw new DirectoryNotFoundException("Složka nebyla nalezena: " + folder);
+            throw new IOException("Nelze vytvořit jedinečný název souboru.");
+        }
         for (int suffix = 0; suffix < 10000; suffix++)
         {
             string name = suffix == 0 ? "New File.txt" : "New File (" + suffix + ").txt";
@@ -153,6 +160,11 @@ internal static class ContextMenuNativeActions
 
     private static void CopyUnicode(string value)
     {
+        if (RustNativeCore.TryClipboardSetUnicode(value, out bool copied, out _))
+        {
+            if (!copied) throw new IOException("Nelze zapsat text do schránky.");
+            return;
+        }
         byte[] data = Encoding.Unicode.GetBytes(value + "\0");
         IntPtr allocation = GlobalAlloc(0x0002, (UIntPtr)data.Length); // GMEM_MOVEABLE
         if (allocation == IntPtr.Zero) throw new IOException("Nelze alokovat paměť schránky.");

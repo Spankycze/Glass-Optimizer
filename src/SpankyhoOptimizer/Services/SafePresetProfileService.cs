@@ -14,9 +14,13 @@ public sealed record SafePresetProfile(
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsUntrusted { get; init; }
 
-    public bool Allows(string tweakId) =>
-        !IsUntrusted && ExcludedTweakIds != null &&
-        !ExcludedTweakIds.Contains(tweakId, StringComparer.OrdinalIgnoreCase);
+    public bool Allows(string tweakId)
+    {
+        if (RustNativeCore.TrySafePresetAllows(IsUntrusted, ExcludedTweakIds, tweakId, out bool nativeAllowed))
+            return nativeAllowed;
+        return !IsUntrusted && ExcludedTweakIds != null &&
+            !ExcludedTweakIds.Contains(tweakId, StringComparer.OrdinalIgnoreCase);
+    }
 }
 
 public static class SafePresetProfileService
@@ -35,8 +39,13 @@ public static class SafePresetProfileService
             // paths, which is NOT the same as a missing first-run profile.
             var parsed = JsonSerializer.Deserialize<SafePresetProfile>(File.ReadAllText(path))
                 ?? throw new InvalidDataException("Safe preset was JSON null.");
-            if (parsed.ExcludedTweakIds == null ||
-                parsed.ExcludedTweakIds.Any(string.IsNullOrWhiteSpace))
+            if (parsed.ExcludedTweakIds == null)
+                throw new InvalidDataException("Safe preset contains invalid exclusion IDs.");
+            bool exclusionsValid = RustNativeCore.TrySafePresetValidateExclusions(
+                parsed.ExcludedTweakIds, out bool nativeValid)
+                ? nativeValid
+                : !parsed.ExcludedTweakIds.Any(string.IsNullOrWhiteSpace);
+            if (!exclusionsValid)
                 throw new InvalidDataException("Safe preset contains invalid exclusion IDs.");
             return parsed;
         }
@@ -144,10 +153,13 @@ public static class SafePresetProfileService
     }
     public static void Save(IEnumerable<string> excludedTweakIds)
     {
-        var value = new SafePresetProfile(
-            excludedTweakIds.Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
-            DateTime.UtcNow);
+        var rawItems = excludedTweakIds as IReadOnlyList<string> ?? excludedTweakIds.ToArray();
+        string[] normalized = RustNativeCore.TrySafePresetNormalizeExclusions(
+            rawItems, out string[] nativeNormalized)
+            ? nativeNormalized
+            : rawItems.Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        var value = new SafePresetProfile(normalized, DateTime.UtcNow);
         lock (Gate)
         {
             Directory.CreateDirectory(LogService.Root);

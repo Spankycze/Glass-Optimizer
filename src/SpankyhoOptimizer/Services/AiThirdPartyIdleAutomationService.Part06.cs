@@ -127,15 +127,27 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // hive/view/path/name; a stale or malformed mismatched Id must never
     // become a durable owner even if the displayed executable looks valid.
     // Native mutation and the fresh prewrite readback retain their own gates.
-    internal static bool CanCommitOwnedStartup(StartupEntry? entry) =>
-        entry is { Enabled: true, Hive: Microsoft.Win32.RegistryHive.CurrentUser } &&
-        string.Equals(entry.RunPath,
-            @"Software\Microsoft\Windows\CurrentVersion\Run",
-            StringComparison.OrdinalIgnoreCase) &&
-        StartupManagerService.IsAdmissibleRegistryStartupMove(entry) &&
-        string.Equals(entry.Id,
-            $"{entry.Hive}|{entry.View}|{entry.RunPath}|{entry.Name}",
-            StringComparison.OrdinalIgnoreCase);
+    internal static bool CanCommitOwnedStartup(StartupEntry? entry)
+    {
+        if (entry is null) return false;
+        bool identityOk = RustNativeCore.TryThirdPartyValidateStartupCommitIdentity(
+            entry.Enabled,
+            entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser,
+            (int)entry.View,
+            entry.RunPath,
+            entry.Name,
+            entry.Id,
+            out bool nativeValid)
+            ? nativeValid
+            : entry is { Enabled: true, Hive: Microsoft.Win32.RegistryHive.CurrentUser } &&
+              string.Equals(entry.RunPath,
+                  @"Software\Microsoft\Windows\CurrentVersion\Run",
+                  StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(entry.Id,
+                  $"{entry.Hive}|{entry.View}|{entry.RunPath}|{entry.Name}",
+                  StringComparison.OrdinalIgnoreCase);
+        return identityOk && StartupManagerService.IsAdmissibleRegistryStartupMove(entry);
+    }
 
     // The second lookup happens against a FRESH native snapshot immediately
     // before a persisted startup mutation. Matching the journal identity is
@@ -198,26 +210,46 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // unlike the active Run ID persisted in our owner. Never use the
     // enabled-entry CanCommitOwnedStartup gate for a legitimate restore.
     // ReadKey emits CurrentUser|View|RunPath\SpankyhoDisabled|Name.
-    private static bool CanRestoreOwnedStartup(Owner owner, StartupEntry? entry) =>
-        owner.Kind == "startup" && owner.OriginalEnabled &&
-        entry is { Enabled: false, Hive: Microsoft.Win32.RegistryHive.CurrentUser } &&
-        string.Equals(owner.StartupRunPath,
-            @"Software\Microsoft\Windows\CurrentVersion\Run",
-            StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(entry.RunPath, owner.StartupRunPath,
-            StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(entry.Name, owner.StartupName,
-            StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(entry.Command, owner.StartupCommand,
-            StringComparison.Ordinal) &&
-        (int)entry.View == owner.StartupView &&
-        string.Equals(owner.Id,
-            $"CurrentUser|{entry.View}|{entry.RunPath}|{entry.Name}",
-            StringComparison.OrdinalIgnoreCase) &&
-        StartupManagerService.IsAdmissibleRegistryStartupMove(entry) &&
-        string.Equals(entry.Id,
-            $"CurrentUser|{entry.View}|{entry.RunPath}\\SpankyhoDisabled|{entry.Name}",
-            StringComparison.OrdinalIgnoreCase);
+    private static bool CanRestoreOwnedStartup(Owner owner, StartupEntry? entry)
+    {
+        if (entry is null) return false;
+        bool identityOk = RustNativeCore.TryThirdPartyValidateStartupRestoreIdentity(
+            owner.Kind == "startup",
+            owner.OriginalEnabled,
+            entry.Enabled,
+            entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser,
+            (int)entry.View,
+            owner.StartupView,
+            owner.StartupRunPath,
+            entry.RunPath,
+            owner.StartupName,
+            entry.Name,
+            owner.StartupCommand,
+            entry.Command,
+            owner.Id,
+            entry.Id,
+            out bool nativeValid)
+            ? nativeValid
+            : owner.Kind == "startup" && owner.OriginalEnabled &&
+              entry is { Enabled: false, Hive: Microsoft.Win32.RegistryHive.CurrentUser } &&
+              string.Equals(owner.StartupRunPath,
+                  @"Software\Microsoft\Windows\CurrentVersion\Run",
+                  StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(entry.RunPath, owner.StartupRunPath,
+                  StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(entry.Name, owner.StartupName,
+                  StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(entry.Command, owner.StartupCommand,
+                  StringComparison.Ordinal) &&
+              (int)entry.View == owner.StartupView &&
+              string.Equals(owner.Id,
+                  $"CurrentUser|{entry.View}|{entry.RunPath}|{entry.Name}",
+                  StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(entry.Id,
+                  $"CurrentUser|{entry.View}|{entry.RunPath}\\SpankyhoDisabled|{entry.Name}",
+                  StringComparison.OrdinalIgnoreCase);
+        return identityOk && StartupManagerService.IsAdmissibleRegistryStartupMove(entry);
+    }
 
     private static bool HasMatchingStartupState(
         Owner owner, IReadOnlyList<StartupEntry> current, bool enabled)
@@ -279,11 +311,22 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     }
 
     private static bool IsSameStartupSlot(StartupEntry row, Owner owner) =>
-        string.Equals(row.SourceKind, "Registry", StringComparison.OrdinalIgnoreCase) &&
-        row.Hive == Microsoft.Win32.RegistryHive.CurrentUser &&
-        string.Equals(row.Name, owner.StartupName, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(row.RunPath, owner.StartupRunPath, StringComparison.OrdinalIgnoreCase) &&
-        (int)row.View == owner.StartupView;
+        RustNativeCore.TryThirdPartyIsSameStartupSlot(
+            row.SourceKind,
+            row.Hive == Microsoft.Win32.RegistryHive.CurrentUser,
+            (int)row.View,
+            owner.StartupView,
+            row.Name,
+            owner.StartupName,
+            row.RunPath,
+            owner.StartupRunPath,
+            out bool isSame)
+            ? isSame
+            : string.Equals(row.SourceKind, "Registry", StringComparison.OrdinalIgnoreCase) &&
+              row.Hive == Microsoft.Win32.RegistryHive.CurrentUser &&
+              string.Equals(row.Name, owner.StartupName, StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(row.RunPath, owner.StartupRunPath, StringComparison.OrdinalIgnoreCase) &&
+              (int)row.View == owner.StartupView;
 
     private static bool IsSameStartup(StartupEntry row, Owner owner) =>
         IsSameStartupSlot(row, owner) &&

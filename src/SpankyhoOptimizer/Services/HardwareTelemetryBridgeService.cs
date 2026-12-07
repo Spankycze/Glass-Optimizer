@@ -354,9 +354,20 @@ public static partial class HardwareTelemetryBridgeService
                     // replace for one tick. Do not permanently kill the
                     // SYSTEM bridge: a restart task may itself be unavailable
                     // to a non-admin session. Continue to probe every 2s.
-                    snapshotIoFailures = Math.Min(snapshotIoFailures + 1, 1_000_000);
-                    if (snapshotIoFailures is 1 or 5 ||
-                        snapshotIoFailures % 30 == 0)
+                    bool shouldLogIoRetry;
+                    if (RustNativeCore.TryTelemetryBridgeStepIoFailure(
+                        snapshotIoFailures, out int nextIoFailures, out bool nativeShouldLog))
+                    {
+                        snapshotIoFailures = nextIoFailures;
+                        shouldLogIoRetry = nativeShouldLog;
+                    }
+                    else
+                    {
+                        snapshotIoFailures = Math.Min(snapshotIoFailures + 1, 1_000_000);
+                        shouldLogIoRetry = snapshotIoFailures is 1 or 5 ||
+                            snapshotIoFailures % 30 == 0;
+                    }
+                    if (shouldLogIoRetry)
                         LogService.Error("hardware",
                             $"HARDWARE_BRIDGE_SNAPSHOT_IO_RETRY failures={snapshotIoFailures}", ex);
                 }
@@ -441,19 +452,35 @@ public static partial class HardwareTelemetryBridgeService
         try
         {
             HardwareTelemetryBridgeSnapshot? snapshot = SnapshotReadCache.Read();
+            if (snapshot == null)
+                return null;
 
-            if (snapshot == null ||
-                !snapshot.Elevated ||
+            DateTime nowUtc = DateTime.UtcNow;
+            string currentVersion = CurrentVersion();
+            if (RustNativeCore.TryTelemetryBridgeValidateSnapshotRead(
+                snapshot.Elevated,
+                SnapshotReadCache.LastWriteUtc,
+                nowUtc,
+                maxAge,
+                requireCurrentVersion,
+                snapshot.SchemaVersion,
+                snapshot.Version,
+                currentVersion,
+                out bool nativeValid))
+            {
+                return nativeValid ? snapshot : null;
+            }
+
+            if (!snapshot.Elevated ||
                 // The snapshot file's OS-stamped write time is the freshness
                 // reference: the writing host's wall clock runs with a
                 // per-process offset (28. 11.), its UpdatedUtc does not.
                 !OverviewTemperatureReadingPolicy.IsFresh(
-                    SnapshotReadCache.LastWriteUtc, DateTime.UtcNow, maxAge))
+                    SnapshotReadCache.LastWriteUtc, nowUtc, maxAge))
             {
                 return null;
             }
 
-            string currentVersion = CurrentVersion();
             if (requireCurrentVersion)
                 return IsCurrentVersionSnapshot(snapshot, currentVersion)
                     ? snapshot

@@ -177,6 +177,10 @@ public sealed class AiSecurityHardeningService
 
     private static (bool Exists, int Value) Read(Target target)
     {
+        int targetIndex = Array.IndexOf(Targets, target);
+        if (targetIndex >= 0 && RustNativeCore.TryReadAiSecurityTarget(targetIndex, out bool nativeExists, out int nativeValue))
+            return (nativeExists, nativeValue);
+
         // One native query answers presence and value; the managed reader opens
         // the key and enumerates all of its value names to prove this one is
         // there. No answer from the native core keeps the reader in charge.
@@ -206,14 +210,20 @@ public sealed class AiSecurityHardeningService
 
     private async Task PublishAsync(bool enabled, CancellationToken token)
     {
-        int compliant = 0;
-        foreach (Target t in Targets)
+        int total = Targets.Length;
+        int compliant;
+        if (!RustNativeCore.TryProbeAiSecurityHealth(out total, out compliant))
         {
-            try { var current = Read(t); if (current.Exists && current.Value == t.Value) compliant++; }
-            catch { }
+            total = Targets.Length;
+            compliant = 0;
+            foreach (Target t in Targets)
+            {
+                try { var current = Read(t); if (current.Exists && current.Value == t.Value) compliant++; }
+                catch { }
+            }
         }
 
-        var health = new AiSecurityHardeningHealth(DateTime.UtcNow, enabled, Targets.Length, compliant,
+        var health = new AiSecurityHardeningHealth(DateTime.UtcNow, enabled, total, compliant,
             _owned.Values.Count(x => x.Managed), _owned.Values.Sum(x => x.ManualOverrides),
             _lastAction, _lastError);
         await AtomicFileService.WriteTextAsync(HealthPath, JsonSerializer.Serialize(health), token).ConfigureAwait(false);

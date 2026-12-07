@@ -34,6 +34,10 @@ public static class AtomicFileService
 
     public static async Task WriteTextAsync(string path, string content, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
+        if (RustNativeCore.TryAtomicWriteBytes(path, NoBomUtf8.GetBytes(content)))
+            return;
+
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
         RemoveStaleTemps(path);
@@ -55,6 +59,9 @@ public static class AtomicFileService
     }
     public static void WriteText(string path, string content)
     {
+        if (RustNativeCore.TryAtomicWriteBytes(path, NoBomUtf8.GetBytes(content)))
+            return;
+
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
         RemoveStaleTemps(path);
@@ -72,6 +79,9 @@ public static class AtomicFileService
     // while keeping the same unique-sidecar, cross-process-safe replacement.
     internal static void WriteAllBytesAtomic(string path, byte[] bytes)
     {
+        if (RustNativeCore.TryAtomicWriteBytes(path, bytes))
+            return;
+
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
         RemoveStaleTemps(path);
@@ -98,6 +108,11 @@ public static class AtomicFileService
     // can rename a zero-length file over the only copy of the data.
     internal static void WriteDurableTemp(string temp, byte[] bytes)
     {
+        if (RustNativeCore.TryAtomicWriteDurableTemp(temp, bytes, out bool alreadyExists))
+            return;
+        if (alreadyExists)
+            throw new IOException($"The file '{temp}' already exists.");
+
         using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush(flushToDisk: true);
@@ -108,6 +123,12 @@ public static class AtomicFileService
 
     internal static async Task WriteDurableTempAsync(string temp, byte[] bytes, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
+        if (RustNativeCore.TryAtomicWriteDurableTemp(temp, bytes, out bool alreadyExists))
+            return;
+        if (alreadyExists)
+            throw new IOException($"The file '{temp}' already exists.");
+
         await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
                        FileShare.None, 65536, FileOptions.Asynchronous))
         {
@@ -212,6 +233,9 @@ public static class AtomicFileService
     // streamed artifacts such as large registry exports.
     internal static void Replace(string temp, string path)
     {
+        if (RustNativeCore.TryAtomicReplaceFile(temp, path))
+            return;
+
         // An atomic replace does not need a backup: our former fixed ".bak"
         // filename could clobber an existing file or race another writer.
         // Retrying the *atomic* operation first also avoids noisy logs and

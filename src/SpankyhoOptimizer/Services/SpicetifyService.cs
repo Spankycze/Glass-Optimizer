@@ -125,38 +125,49 @@ public static partial class SpicetifyService
             ListDirectories(ThemesRoot), ListFiles(ExtensionsRoot, "*.js"));
     }
 
-    private static bool IsMarketplaceReady(bool spicetifyInstalled)
+    private static int ClassifyMarketplaceStatus(bool spicetifyInstalled)
     {
-        if (!spicetifyInstalled) return false;
+        if (!spicetifyInstalled) return RustNativeCore.SpicetifyMarketplaceErrCliMissing;
         string root = Path.Combine(CustomAppsRoot, "marketplace");
-        if (!Directory.Exists(root) ||
-            !File.Exists(Path.Combine(root, "manifest.json")) ||
-            !File.Exists(Path.Combine(root, "index.js")))
-            return false;
+        bool dirExists = Directory.Exists(root);
+        bool manifestExists = dirExists && File.Exists(Path.Combine(root, "manifest.json"));
+        bool indexExists = manifestExists && File.Exists(Path.Combine(root, "index.js"));
+        string? customAppsRaw = null;
+        if (indexExists)
+        {
+            var values = ReadConfigValues();
+            values.TryGetValue("custom_apps", out customAppsRaw);
+        }
 
-        var values = ReadConfigValues();
-        if (!values.TryGetValue("custom_apps", out string? raw) || string.IsNullOrWhiteSpace(raw))
-            return false;
+        if (RustNativeCore.TrySpicetifyClassifyMarketplace(
+                spicetifyInstalled, dirExists, manifestExists, indexExists, customAppsRaw, out int statusCode))
+            return statusCode;
 
-        return raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Contains("marketplace", StringComparer.OrdinalIgnoreCase);
+        if (!dirExists) return RustNativeCore.SpicetifyMarketplaceErrDirMissing;
+        if (!manifestExists) return RustNativeCore.SpicetifyMarketplaceErrManifestMissing;
+        if (!indexExists) return RustNativeCore.SpicetifyMarketplaceErrIndexMissing;
+        if (string.IsNullOrWhiteSpace(customAppsRaw))
+            return RustNativeCore.SpicetifyMarketplaceErrCustomAppsMissing;
+        return customAppsRaw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains("marketplace", StringComparer.OrdinalIgnoreCase)
+            ? RustNativeCore.SpicetifyMarketplaceReady
+            : RustNativeCore.SpicetifyMarketplaceErrCustomAppsNoMarketplace;
     }
 
-    private static string MarketplaceReadbackReason(bool spicetifyInstalled)
-    {
-        if (!spicetifyInstalled) return "Spicetify CLI nebylo po instalaci nalezeno.";
-        string root = Path.Combine(CustomAppsRoot, "marketplace");
-        if (!Directory.Exists(root)) return "Chybí CustomApps\\marketplace.";
-        if (!File.Exists(Path.Combine(root, "manifest.json"))) return "Marketplace nemá manifest.json.";
-        if (!File.Exists(Path.Combine(root, "index.js"))) return "Marketplace nemá index.js.";
-        var values = ReadConfigValues();
-        if (!values.TryGetValue("custom_apps", out string? raw) || string.IsNullOrWhiteSpace(raw))
-            return "Spicetify config neobsahuje custom_apps.";
-        if (!raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains("marketplace", StringComparer.OrdinalIgnoreCase))
-            return "Spicetify config custom_apps neobsahuje marketplace.";
-        return "OK";
-    }
+    private static bool IsMarketplaceReady(bool spicetifyInstalled) =>
+        ClassifyMarketplaceStatus(spicetifyInstalled) == RustNativeCore.SpicetifyMarketplaceReady;
+
+    private static string MarketplaceReadbackReason(bool spicetifyInstalled) =>
+        ClassifyMarketplaceStatus(spicetifyInstalled) switch
+        {
+            RustNativeCore.SpicetifyMarketplaceReady => "OK",
+            RustNativeCore.SpicetifyMarketplaceErrCliMissing => "Spicetify CLI nebylo po instalaci nalezeno.",
+            RustNativeCore.SpicetifyMarketplaceErrDirMissing => "Chybí CustomApps\\marketplace.",
+            RustNativeCore.SpicetifyMarketplaceErrManifestMissing => "Marketplace nemá manifest.json.",
+            RustNativeCore.SpicetifyMarketplaceErrIndexMissing => "Marketplace nemá index.js.",
+            RustNativeCore.SpicetifyMarketplaceErrCustomAppsMissing => "Spicetify config neobsahuje custom_apps.",
+            _ => "Spicetify config custom_apps neobsahuje marketplace."
+        };
     public static void InvalidateStatusCache()
     {
         lock (StatusCacheLock)
@@ -269,11 +280,19 @@ public static partial class SpicetifyService
 
     // Strict SHA parsing is shared by the offline smoke test, so upstream
     // execution cannot silently fall back to a moving 'main' script.
-    internal static bool IsValidGitHubCommit(string? sha) =>
-        sha is { Length: 40 } && sha.All(Uri.IsHexDigit);
+    internal static bool IsValidGitHubCommit(string? sha)
+    {
+        if (RustNativeCore.TrySpicetifyIsValidGitHubCommit(sha, out bool isValid))
+            return isValid;
+        return sha is { Length: 40 } && sha.All(Uri.IsHexDigit);
+    }
 
-    internal static bool IsValidMarketplaceInstaller(byte[] script) =>
-        script.Length is >= 64 and <= 524288 && !script.Contains((byte)0);
+    internal static bool IsValidMarketplaceInstaller(byte[] script)
+    {
+        if (RustNativeCore.TrySpicetifyIsValidMarketplaceInstaller(script, out bool isValid))
+            return isValid;
+        return script.Length is >= 64 and <= 524288 && !script.Contains((byte)0);
+    }
 
     private static async Task<(string Commit, byte[] Script)> DownloadPinnedMarketplaceInstallerAsync(CancellationToken token)
     {
@@ -330,8 +349,10 @@ public static partial class SpicetifyService
             string wrapper = Path.Combine(stage, "invoke-marketplace.ps1");
             await File.WriteAllBytesAsync(source, bytes, token).ConfigureAwait(false);
             string dir = Path.GetDirectoryName(exe) ?? string.Empty;
-            string entry = "$ErrorActionPreference='Stop'; $env:Path='" + EscapePs(dir) +
-                ";'+$env:Path; & '" + EscapePs(source) + "'";
+            string entry = RustNativeCore.TrySpicetifyBuildMarketplaceWrapper(dir, source, out string nativeEntry)
+                ? nativeEntry
+                : "$ErrorActionPreference='Stop'; $env:Path='" + EscapePs(dir) +
+                  ";'+$env:Path; & '" + EscapePs(source) + "'";
             await File.WriteAllTextAsync(wrapper, entry, new UTF8Encoding(true), token).ConfigureAwait(false);
             LogService.Info("spicetify", "MARKETPLACE_EXEC_PINNED commit=" + commit[..12]);
             install = await UnelevatedProcessRunner.RunAsync(
@@ -414,8 +435,12 @@ public static partial class SpicetifyService
     }
     public static async Task<ProcessResult> ApplyThemeAsync(string theme, string? scheme, CancellationToken token)
     {
-        string args = "config current_theme " + Quote(theme);
-        if (!string.IsNullOrWhiteSpace(scheme)) args += " color_scheme " + Quote(scheme);
+        string args;
+        if (!RustNativeCore.TrySpicetifyBuildThemeConfigArgs(theme, scheme, out args))
+        {
+            args = "config current_theme " + Quote(theme);
+            if (!string.IsNullOrWhiteSpace(scheme)) args += " color_scheme " + Quote(scheme);
+        }
         var config = await RunCliAsync(args, token, TimeSpan.FromSeconds(30));
         if (!config.Success) return config;
         return await ApplyAsync(token);
@@ -427,6 +452,9 @@ public static partial class SpicetifyService
         if (!File.Exists(file)) return Array.Empty<string>();
         try
         {
+            byte[] rawBytes = File.ReadAllBytes(file);
+            if (RustNativeCore.TrySpicetifyParseColorSchemes(rawBytes, out string[] nativeSchemes))
+                return nativeSchemes;
             return File.ReadLines(file)
                 .Select(x => x.Trim())
                 .Where(x => x.Length > 2 && x[0] == '[' && x[^1] == ']')

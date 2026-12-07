@@ -147,20 +147,27 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         int count = 0;
         foreach (var candidate in journal.Feedback)
         {
-            if (!IsValidPersistedFeedback(candidate.Key, candidate.Value) ||
-                candidate.Value.UpdatedUtc > now)
+            if (!IsValidPersistedFeedback(candidate.Key, candidate.Value))
                 continue;
+            bool isDeferredStartup = candidate.Value.Verdict == "deferred-until-next-startup";
+            bool hasActiveStartupOwner = isDeferredStartup &&
+                journal.Owned!.TryGetValue(candidate.Key, out Owner? activeOwner) &&
+                activeOwner.Kind == "startup" && !activeOwner.Pending &&
+                string.Equals(activeOwner.AppKey, candidate.Value.AppKey,
+                    StringComparison.OrdinalIgnoreCase);
             // The optional startup can remain AI-owned across future logins.
             // Do not hide its honest "measure next startup" feedback after
             // fourteen days while the exact durable owner is still active.
             // Ordinary historical outcomes and stale completed trials still
             // expire, without any extra process/registry probe on navigation.
-            if (now - candidate.Value.UpdatedUtc > TimeSpan.FromDays(14) &&
-                !(candidate.Value.Verdict == "deferred-until-next-startup" &&
-                  journal.Owned!.TryGetValue(candidate.Key, out Owner? activeOwner) &&
-                  activeOwner.Kind == "startup" && !activeOwner.Pending &&
-                  string.Equals(activeOwner.AppKey, candidate.Value.AppKey,
-                      StringComparison.OrdinalIgnoreCase)))
+            bool feedbackEligible = RustNativeCore.TryThirdPartyIsUiFeedbackEligible(
+                candidate.Value.UpdatedUtc, now, isDeferredStartup, hasActiveStartupOwner,
+                out bool nativeEligible)
+                ? nativeEligible
+                : candidate.Value.UpdatedUtc <= now &&
+                  (now - candidate.Value.UpdatedUtc <= TimeSpan.FromDays(14) ||
+                   (isDeferredStartup && hasActiveStartupOwner));
+            if (!feedbackEligible)
                 continue;
             int duplicate = -1;
             for (int i = 0; i < count; i++)
@@ -238,6 +245,10 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         double previousCpuSec, double currentCpuSec, double wallSeconds,
         int logicalProcessors)
     {
+        if (RustNativeCore.TryThirdPartyCpuIntervalUsage(
+            previousCpuSec, currentCpuSec, wallSeconds, logicalProcessors,
+            out double nativeDelta, out double nativePct))
+            return (nativeDelta, nativePct);
         if (!double.IsFinite(previousCpuSec) ||
             !double.IsFinite(currentCpuSec) || previousCpuSec < 0 ||
             currentCpuSec < previousCpuSec ||
@@ -325,7 +336,11 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             _perfTicks++;
             _perfWallTicks += elapsedTicks;
             _perfMaxTicks = Math.Max(_perfMaxTicks, elapsedTicks);
-            if (now - _perfReportAtUtc < TimeSpan.FromMinutes(15))
+            bool emitPerfReport = RustNativeCore.TryThirdPartyShouldEmitPerfReport(
+                _perfReportAtUtc, now, out bool nativeEmit)
+                ? nativeEmit
+                : now - _perfReportAtUtc >= TimeSpan.FromMinutes(15);
+            if (!emitPerfReport)
                 return;
             count = _perfTicks;
             totalTicks = _perfWallTicks;

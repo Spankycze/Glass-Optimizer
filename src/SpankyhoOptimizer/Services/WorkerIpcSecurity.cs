@@ -25,6 +25,27 @@ internal static class WorkerIpcSecurity
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        if (RustNativeCore.TryValidateWorkerIpcOutputPath(rootPath, path, out int status, out string nativeFull))
+        {
+            return status switch
+            {
+                RustNativeCore.WorkerIpcPathValid => nativeFull,
+                RustNativeCore.WorkerIpcPathInvalidShape =>
+                    throw new InvalidOperationException("Worker IPC output path must be a direct, unique JSON file."),
+                RustNativeCore.WorkerIpcPathRootReparsePoint =>
+                    throw new InvalidOperationException("Worker IPC root is a reparse point."),
+                RustNativeCore.WorkerIpcPathAlreadyExists =>
+                    throw new InvalidOperationException("Worker IPC output file already exists."),
+                _ => ValidateOutputPathInRootManaged(rootPath, path)
+            };
+        }
+
+        return ValidateOutputPathInRootManaged(rootPath, path);
+    }
+
+    private static string ValidateOutputPathInRootManaged(string rootPath, string path)
+    {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
         string full = Path.GetFullPath(path);
         string? parent = Path.GetDirectoryName(full);
@@ -48,6 +69,13 @@ internal static class WorkerIpcSecurity
     // junction/symlinked root and delete unrelated JSON files.
     internal static void RequireSafeRoot(string rootPath)
     {
+        if (RustNativeCore.TryCheckWorkerIpcSafeRoot(rootPath, out bool isReparsePoint))
+        {
+            if (isReparsePoint)
+                throw new InvalidOperationException("Worker IPC root is a reparse point.");
+            return;
+        }
+
         var directory = new DirectoryInfo(rootPath);
         if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("Worker IPC root is a reparse point.");

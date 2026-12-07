@@ -77,163 +77,293 @@ public sealed partial class AiSystemResourceManagerService
             try
             {
                 DriverRegistrySnapshot driver = ReadDriverRegistrySnapshot(name);
-                if (!driver.Installed)
-                {
-                    SetBlocked("driver", name, "not installed");
-                    continue;
-                }
-                if (!driver.WindowsOwned)
-                {
-                    // A tightened image-path policy must not erase older
-                    // durable AI ownership. Block new writes and flag owned
-                    // disabled drivers for manual recovery when untrusted.
-                    SetBlocked("driver", name, state.Managed && state.Sleeping
-                        ? "cesta spravovaného ovladače se změnila; ruční obnova nutná, AI záznam zachován"
-                        : "není potvrzený Windows/System32 driver");
-                    continue;
-                }
-
-                if (!AiDriverAutomationPolicy.IsEligibleDriverType(driver.Type))
-                {
-                    SetBlocked("driver", name, "jen volitelné kernel ovladače (Type=1)");
-                    continue;
-                }
-
                 int start = driver.Start;
-                if (state.Managed && state.Sleeping &&
-                    AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(start))
+                var dispInput = new RustNativeCore.AiDriverDispositionInputNative
                 {
-                    SetBlocked("driver", name,
-                        "driver Start unreadable; retain original AI disable ownership");
-                    continue;
-                }
-
-                if (state.Managed && state.Sleeping && start == 4 &&
-                    !driver.AttachedDevice &&
-                    AiDriverAutomationPolicy.ShouldRelease(state, DateTime.UtcNow))
+                    Managed = (byte)(state.Managed ? 1 : 0),
+                    Sleeping = (byte)(state.Sleeping ? 1 : 0),
+                    Installed = (byte)(driver.Installed ? 1 : 0),
+                    WindowsOwned = (byte)(driver.WindowsOwned ? 1 : 0),
+                    TypeEligible = (byte)(AiDriverAutomationPolicy.IsEligibleDriverType(driver.Type) ? 1 : 0),
+                    AttachedDevice = (byte)(driver.AttachedDevice ? 1 : 0),
+                    ShouldReleaseHold = (byte)(state.Managed && state.Sleeping && start == 4 && !driver.AttachedDevice && AiDriverAutomationPolicy.ShouldRelease(state, DateTime.UtcNow) ? 1 : 0),
+                    OriginalIsDemand = (byte)(state.OriginalServiceStart is int origStart && origStart == 3 ? 1 : 0),
+                    CanRestoreAttached = (byte)(state.Managed && state.Sleeping && start == 4 && driver.AttachedDevice && AiDriverAutomationPolicy.CanRestoreAttachedDevice(state, start, true) ? 1 : 0),
+                    QuietEnough = (byte)(quietEnough ? 1 : 0),
+                    StartTypeEligible = (byte)(AiDriverAutomationPolicy.IsEligibleStartType(start) ? 1 : 0),
+                    StartType = start
+                };
+                if (RustNativeCore.TryClassifyDriverDisposition(in dispInput, out int disposition))
                 {
-                    if (state.OriginalServiceStart is int original && original == 3)
+                    switch (disposition)
                     {
+                        case RustNativeCore.DriverDispBlockNotInstalled:
+                            SetBlocked("driver", name, "not installed");
+                            continue;
+                        case RustNativeCore.DriverDispBlockUntrustedOwned:
+                            SetBlocked("driver", name, "cesta spravovaného ovladače se změnila; ruční obnova nutná, AI záznam zachován");
+                            continue;
+                        case RustNativeCore.DriverDispBlockUntrustedUnowned:
+                            SetBlocked("driver", name, "není potvrzený Windows/System32 driver");
+                            continue;
+                        case RustNativeCore.DriverDispBlockIneligibleType:
+                            SetBlocked("driver", name, "jen volitelné kernel ovladače (Type=1)");
+                            continue;
+                        case RustNativeCore.DriverDispBlockUnknownStartRetain:
+                            SetBlocked("driver", name, "driver Start unreadable; retain original AI disable ownership");
+                            continue;
+                        case RustNativeCore.DriverDispRestoreHoldExpired:
+                        {
+                            int original = state.OriginalServiceStart!.Value;
+                            DriverRegistrySnapshot freshRestore = ReadDriverRegistrySnapshot(name);
+                            if (!CanRestoreDriverProvenance(
+                                    freshRestore.Installed, freshRestore.WindowsOwned,
+                                    freshRestore.Type, freshRestore.Start, start))
+                            {
+                                SetBlocked("driver", name,
+                                    "obnova po expiraci blokována: identita ovladače se změnila; AI záznam zachován");
+                                continue;
+                            }
+                            WriteServiceStartType(name, original);
+                            int confirmedDriverStart = ReadServiceStartType(name);
+                            if (AiMaintenanceWriteAheadPolicy.DriverRestoreReadbackReason(
+                                    original, confirmedDriverStart) is string restoreFailure)
+                                throw new InvalidOperationException(
+                                    "AI driver hold-expiry readback: " + restoreFailure);
+                            _items[Key("driver", name)] = AiMaintenanceOwnershipPolicy.Relinquish(
+                                state, DateTime.UtcNow, "driver hold expired; original demand start restored",
+                                TimeSpan.FromHours(12));
+                            _restoredCount++;
+                            AppendAction("driver", name, "restored", "maximum AI hold expired");
+                            continue;
+                        }
+                        case RustNativeCore.DriverDispBlockHoldMissingOriginal:
+                            SetBlocked("driver", name, "missing safe original start value; manual recovery required");
+                            continue;
+                        case RustNativeCore.DriverDispRestoreAttachedDevice:
+                        {
+                            DriverRegistrySnapshot freshRestore = ReadDriverRegistrySnapshot(name);
+                            if (!CanRestoreDriverProvenance(
+                                    freshRestore.Installed, freshRestore.WindowsOwned,
+                                    freshRestore.Type, freshRestore.Start, start))
+                            {
+                                SetBlocked("driver", name,
+                                    "obnova připojeného ovladače blokována: identita se změnila; ruční kontrola nutná");
+                                continue;
+                            }
+                            int restoreStart = state.OriginalServiceStart!.Value;
+                            WriteServiceStartType(name, restoreStart);
+                            int confirmedDriverStart = ReadServiceStartType(name);
+                            if (AiMaintenanceWriteAheadPolicy.DriverRestoreReadbackReason(
+                                    restoreStart, confirmedDriverStart) is string restoreFailure)
+                                throw new InvalidOperationException(
+                                    "AI reattached driver restore readback: " + restoreFailure);
+                            DateTime restoredAt = DateTime.UtcNow;
+                            int learned = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
+                                state.Rollbacks, externallyNeeded: true);
+                            _items[Key("driver", name)] =
+                                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                    AiMaintenanceOwnershipPolicy.Relinquish(
+                                        state, restoredAt,
+                                        "device attached again; AI restored driver",
+                                        TimeSpan.FromHours(24)),
+                                    externallyNeeded: true) with
+                                {
+                                    Rollbacks = learned,
+                                    LastAction = "restored because device became attached"
+                                };
+                            _restoredCount++;
+                            _lastAction = $"Driver {name}: attached device detected -> restored";
+                            AppendAction("driver", name, "restored", "device attached after AI disable");
+                            LogService.Info("ai-system",
+                                $"AI_SYSTEM_DRIVER_RESTORE name={name} reason=device_attached start={restoreStart}");
+                            continue;
+                        }
+                        case RustNativeCore.DriverDispBlockAttachedMissingOriginal:
+                            SetBlocked("driver", name, "device attached but original driver start mode unknown; manual recovery required");
+                            continue;
+                        case RustNativeCore.DriverDispRelinquishExternalRestore:
+                        {
+                            int rollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
+                                state.Rollbacks, externallyNeeded: true);
+                            DateTime relinquishedAt = DateTime.UtcNow;
+                            TimeSpan externalCooldown = rollbacks >= 2
+                                ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(30);
+                            _items[Key("driver", name)] =
+                                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                    AiMaintenanceOwnershipPolicy.Relinquish(
+                                        state, relinquishedAt,
+                                        rollbacks >= 2
+                                            ? "opakovaně obnoveno systémem / pravděpodobně potřebné"
+                                            : "systém driver znovu povolil; AI předala řízení",
+                                        externalCooldown),
+                                    externallyNeeded: true) with
+                                {
+                                    Rollbacks = rollbacks,
+                                    LastAction = "externally restored / assumed needed"
+                                };
+                            _restoredCount++;
+                            _lastAction = $"Driver {name}: needed again";
+                            AppendAction("driver", name, "restored externally", rollbacks >= 2
+                                ? "opakovaně obnoveno systémem"
+                                : "systém driver znovu povolil");
+                            continue;
+                        }
+                        case RustNativeCore.DriverDispResetObservation:
+                            ResetObservation("driver", name);
+                            continue;
+                        case RustNativeCore.DriverDispBlockIneligibleStart:
+                            SetBlocked("driver", name, AiDriverAutomationPolicy.IneligibleReason(start));
+                            continue;
+                        case RustNativeCore.DriverDispBlockAttachedActive:
+                            SetBlocked("driver", name, "připojené zařízení / driver je aktivně používaný");
+                            continue;
+                    }
+                }
+                else
+                {
+                    if (!driver.Installed)
+                    {
+                        SetBlocked("driver", name, "not installed");
+                        continue;
+                    }
+                    if (!driver.WindowsOwned)
+                    {
+                        SetBlocked("driver", name, state.Managed && state.Sleeping
+                            ? "cesta spravovaného ovladače se změnila; ruční obnova nutná, AI záznam zachován"
+                            : "není potvrzený Windows/System32 driver");
+                        continue;
+                    }
+                    if (!AiDriverAutomationPolicy.IsEligibleDriverType(driver.Type))
+                    {
+                        SetBlocked("driver", name, "jen volitelné kernel ovladače (Type=1)");
+                        continue;
+                    }
+                    if (state.Managed && state.Sleeping &&
+                        AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(start))
+                    {
+                        SetBlocked("driver", name,
+                            "driver Start unreadable; retain original AI disable ownership");
+                        continue;
+                    }
+                    if (state.Managed && state.Sleeping && start == 4 &&
+                        !driver.AttachedDevice &&
+                        AiDriverAutomationPolicy.ShouldRelease(state, DateTime.UtcNow))
+                    {
+                        if (state.OriginalServiceStart is int original && original == 3)
+                        {
+                            DriverRegistrySnapshot freshRestore = ReadDriverRegistrySnapshot(name);
+                            if (!CanRestoreDriverProvenance(
+                                    freshRestore.Installed, freshRestore.WindowsOwned,
+                                    freshRestore.Type, freshRestore.Start, start))
+                            {
+                                SetBlocked("driver", name,
+                                    "obnova po expiraci blokována: identita ovladače se změnila; AI záznam zachován");
+                                continue;
+                            }
+                            WriteServiceStartType(name, original);
+                            int confirmedDriverStart = ReadServiceStartType(name);
+                            if (AiMaintenanceWriteAheadPolicy.DriverRestoreReadbackReason(
+                                    original, confirmedDriverStart) is string restoreFailure)
+                                throw new InvalidOperationException(
+                                    "AI driver hold-expiry readback: " + restoreFailure);
+                            _items[Key("driver", name)] = AiMaintenanceOwnershipPolicy.Relinquish(
+                                state, DateTime.UtcNow, "driver hold expired; original demand start restored",
+                                TimeSpan.FromHours(12));
+                            _restoredCount++;
+                            AppendAction("driver", name, "restored", "maximum AI hold expired");
+                        }
+                        else
+                            SetBlocked("driver", name, "missing safe original start value; manual recovery required");
+                        continue;
+                    }
+                    if (state.Managed && state.Sleeping && start == 4 && driver.AttachedDevice)
+                    {
+                        if (!AiDriverAutomationPolicy.CanRestoreAttachedDevice(state, start, true))
+                        {
+                            SetBlocked("driver", name,
+                                "device attached but original driver start mode unknown; manual recovery required");
+                            continue;
+                        }
                         DriverRegistrySnapshot freshRestore = ReadDriverRegistrySnapshot(name);
                         if (!CanRestoreDriverProvenance(
                                 freshRestore.Installed, freshRestore.WindowsOwned,
                                 freshRestore.Type, freshRestore.Start, start))
                         {
                             SetBlocked("driver", name,
-                                "obnova po expiraci blokována: identita ovladače se změnila; AI záznam zachován");
+                                "obnova připojeného ovladače blokována: identita se změnila; ruční kontrola nutná");
                             continue;
                         }
-                        WriteServiceStartType(name, original);
+                        int restoreStart = state.OriginalServiceStart!.Value;
+                        WriteServiceStartType(name, restoreStart);
                         int confirmedDriverStart = ReadServiceStartType(name);
                         if (AiMaintenanceWriteAheadPolicy.DriverRestoreReadbackReason(
-                                original, confirmedDriverStart) is string restoreFailure)
+                                restoreStart, confirmedDriverStart) is string restoreFailure)
                             throw new InvalidOperationException(
-                                "AI driver hold-expiry readback: " + restoreFailure);
-                        _items[Key("driver", name)] = AiMaintenanceOwnershipPolicy.Relinquish(
-                            state, DateTime.UtcNow, "driver hold expired; original demand start restored",
-                            TimeSpan.FromHours(12));
+                                "AI reattached driver restore readback: " + restoreFailure);
+                        DateTime restoredAt = DateTime.UtcNow;
+                        int learned = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
+                            state.Rollbacks, externallyNeeded: true);
+                        _items[Key("driver", name)] =
+                            AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                AiMaintenanceOwnershipPolicy.Relinquish(
+                                    state, restoredAt,
+                                    "device attached again; AI restored driver",
+                                    TimeSpan.FromHours(24)),
+                                externallyNeeded: true) with
+                            {
+                                Rollbacks = learned,
+                                LastAction = "restored because device became attached"
+                            };
                         _restoredCount++;
-                        AppendAction("driver", name, "restored", "maximum AI hold expired");
-                    }
-                    else
-                        SetBlocked("driver", name, "missing safe original start value; manual recovery required");
-                    continue;
-                }
-
-                if (state.Managed && state.Sleeping && start == 4 && driver.AttachedDevice)
-                {
-                    // The durable original must be known. A corrupt/legacy
-                    // journal must not cause AI to invent a start value.
-                    if (!AiDriverAutomationPolicy.CanRestoreAttachedDevice(state, start, true))
-                    {
-                        SetBlocked("driver", name,
-                            "device attached but original driver start mode unknown; manual recovery required");
+                        _lastAction = $"Driver {name}: attached device detected -> restored";
+                        AppendAction("driver", name, "restored", "device attached after AI disable");
+                        LogService.Info("ai-system",
+                            $"AI_SYSTEM_DRIVER_RESTORE name={name} reason=device_attached start={restoreStart}");
                         continue;
                     }
-                    // A newly attached device must not override a driver whose
-                    // ImagePath/Type was changed after this tick's first read.
-                    DriverRegistrySnapshot freshRestore = ReadDriverRegistrySnapshot(name);
-                    if (!CanRestoreDriverProvenance(
-                            freshRestore.Installed, freshRestore.WindowsOwned,
-                            freshRestore.Type, freshRestore.Start, start))
+                    if (state.Managed && state.Sleeping && start != 4)
                     {
-                        SetBlocked("driver", name,
-                            "obnova připojeného ovladače blokována: identita se změnila; ruční kontrola nutná");
+                        int rollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
+                            state.Rollbacks, externallyNeeded: true);
+                        DateTime relinquishedAt = DateTime.UtcNow;
+                        TimeSpan externalCooldown = rollbacks >= 2
+                            ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(30);
+                        _items[Key("driver", name)] =
+                            AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                AiMaintenanceOwnershipPolicy.Relinquish(
+                                    state, relinquishedAt,
+                                    rollbacks >= 2
+                                        ? "opakovaně obnoveno systémem / pravděpodobně potřebné"
+                                        : "systém driver znovu povolil; AI předala řízení",
+                                    externalCooldown),
+                                externallyNeeded: true) with
+                            {
+                                Rollbacks = rollbacks,
+                                LastAction = "externally restored / assumed needed"
+                            };
+                        _restoredCount++;
+                        _lastAction = $"Driver {name}: needed again";
+                        AppendAction("driver", name, "restored externally", rollbacks >= 2
+                            ? "opakovaně obnoveno systémem"
+                            : "systém driver znovu povolil");
                         continue;
                     }
-                    int restoreStart = state.OriginalServiceStart!.Value;
-                    WriteServiceStartType(name, restoreStart);
-                    int confirmedDriverStart = ReadServiceStartType(name);
-                    if (AiMaintenanceWriteAheadPolicy.DriverRestoreReadbackReason(
-                            restoreStart, confirmedDriverStart) is string restoreFailure)
-                        throw new InvalidOperationException(
-                            "AI reattached driver restore readback: " + restoreFailure);
-                    DateTime restoredAt = DateTime.UtcNow;
-                    int learned = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
-                        state.Rollbacks, externallyNeeded: true);
-                    _items[Key("driver", name)] =
-                        AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
-                            AiMaintenanceOwnershipPolicy.Relinquish(
-                                state, restoredAt,
-                                "device attached again; AI restored driver",
-                                TimeSpan.FromHours(24)),
-                            externallyNeeded: true) with
-                        {
-                            Rollbacks = learned,
-                            LastAction = "restored because device became attached"
-                        };
-                    _restoredCount++;
-                    _lastAction = $"Driver {name}: attached device detected -> restored";
-                    AppendAction("driver", name, "restored", "device attached after AI disable");
-                    LogService.Info("ai-system",
-                        $"AI_SYSTEM_DRIVER_RESTORE name={name} reason=device_attached start={restoreStart}");
-                    continue;
-                }
-
-                if (state.Managed && state.Sleeping && start != 4)
-                {
-                    int rollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
-                        state.Rollbacks, externallyNeeded: true);
-                    DateTime relinquishedAt = DateTime.UtcNow;
-                    TimeSpan externalCooldown = rollbacks >= 2
-                        ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(30);
-                    _items[Key("driver", name)] =
-                        AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
-                            AiMaintenanceOwnershipPolicy.Relinquish(
-                                state, relinquishedAt,
-                                rollbacks >= 2
-                                    ? "opakovaně obnoveno systémem / pravděpodobně potřebné"
-                                    : "systém driver znovu povolil; AI předala řízení",
-                                externalCooldown),
-                            externallyNeeded: true) with
-                        {
-                            Rollbacks = rollbacks,
-                            LastAction = "externally restored / assumed needed"
-                        };
-                    _restoredCount++;
-                    _lastAction = $"Driver {name}: needed again";
-                    AppendAction("driver", name, "restored externally", rollbacks >= 2
-                        ? "opakovaně obnoveno systémem"
-                        : "systém driver znovu povolil");
-                    continue;
-                }
-
-                if (!quietEnough || start == 4)
-                {
-                    ResetObservation("driver", name);
-                    continue;
-                }
-
-                if (!AiDriverAutomationPolicy.IsEligibleStartType(start))
-                {
-                    SetBlocked("driver", name, AiDriverAutomationPolicy.IneligibleReason(start));
-                    continue;
-                }
-
-                if (driver.AttachedDevice)
-                {
-                    SetBlocked("driver", name, "připojené zařízení / driver je aktivně používaný");
-                    continue;
+                    if (!quietEnough || start == 4)
+                    {
+                        ResetObservation("driver", name);
+                        continue;
+                    }
+                    if (!AiDriverAutomationPolicy.IsEligibleStartType(start))
+                    {
+                        SetBlocked("driver", name, AiDriverAutomationPolicy.IneligibleReason(start));
+                        continue;
+                    }
+                    if (driver.AttachedDevice)
+                    {
+                        SetBlocked("driver", name, "připojené zařízení / driver je aktivně používaný");
+                        continue;
+                    }
                 }
 
                 DateTime observationNow = DateTime.UtcNow;
@@ -332,14 +462,24 @@ public sealed partial class AiSystemResourceManagerService
     // elapsed monotonic time. A Windows/NTP clock correction must not cause
     // a burst of extra scans or premature cloud sync uploads.
     internal static bool IsWithinMonotonicInterval(
-        long lastStamp, long nowStamp, long frequency, TimeSpan interval) =>
-        lastStamp > 0 && nowStamp >= lastStamp && frequency > 0 &&
-        interval > TimeSpan.Zero &&
-        (nowStamp - (double)lastStamp) / frequency < interval.TotalSeconds;
+        long lastStamp, long nowStamp, long frequency, TimeSpan interval)
+    {
+        if (RustNativeCore.TryIsWithinMonotonicInterval(lastStamp, nowStamp, frequency, interval, out bool within))
+            return within;
+        return lastStamp > 0 && nowStamp >= lastStamp && frequency > 0 &&
+            interval > TimeSpan.Zero &&
+            (nowStamp - (double)lastStamp) / frequency < interval.TotalSeconds;
+    }
 
     internal static bool ShouldRunMonotonicDeepScan(
         ref long lastStamp, long nowStamp, long frequency, TimeSpan interval)
     {
+        if (RustNativeCore.TryShouldRunMonotonicDeepScan(
+                lastStamp, nowStamp, frequency, interval, out bool shouldRun, out long newStamp))
+        {
+            lastStamp = newStamp;
+            return shouldRun;
+        }
         // Invalid monotonic evidence must not cause repeated expensive
         // service/task/driver discovery on every RuntimeHost tick.
         if (nowStamp <= 0 || frequency <= 0 || interval <= TimeSpan.Zero)
@@ -418,11 +558,15 @@ public sealed partial class AiSystemResourceManagerService
     // Never defer maintenance, deep scans or cloud sync until that old wall
     // clock catches up. A zero/negative interval is immediately due.
     internal static bool IsWithinRecentInterval(
-        DateTime lastUtc, DateTime nowUtc, TimeSpan interval) =>
-        lastUtc != DateTime.MinValue &&
-        interval > TimeSpan.Zero &&
-        nowUtc >= lastUtc &&
-        nowUtc - lastUtc < interval;
+        DateTime lastUtc, DateTime nowUtc, TimeSpan interval)
+    {
+        if (RustNativeCore.TryIsWithinRecentInterval(lastUtc, nowUtc, interval, out bool within))
+            return within;
+        return lastUtc != DateTime.MinValue &&
+            interval > TimeSpan.Zero &&
+            nowUtc >= lastUtc &&
+            nowUtc - lastUtc < interval;
+    }
 
     // Cached observations speed up inventory screens but must never become
     // an authorization token at the point of a service mutation.
@@ -456,10 +600,14 @@ public sealed partial class AiSystemResourceManagerService
     }
 
     internal static bool IsMonotonicProbeFresh(
-        long collectedStamp, long nowStamp, long frequency, TimeSpan ttl) =>
-        collectedStamp > 0 && nowStamp >= collectedStamp && frequency > 0 &&
-        ttl > TimeSpan.Zero &&
-        (nowStamp - (double)collectedStamp) / frequency < ttl.TotalSeconds;
+        long collectedStamp, long nowStamp, long frequency, TimeSpan ttl)
+    {
+        if (RustNativeCore.TryIsWithinMonotonicInterval(collectedStamp, nowStamp, frequency, ttl, out bool fresh))
+            return fresh;
+        return collectedStamp > 0 && nowStamp >= collectedStamp && frequency > 0 &&
+            ttl > TimeSpan.Zero &&
+            (nowStamp - (double)collectedStamp) / frequency < ttl.TotalSeconds;
+    }
 
     internal static string RunMonotonicProbeCacheSmoke()
     {

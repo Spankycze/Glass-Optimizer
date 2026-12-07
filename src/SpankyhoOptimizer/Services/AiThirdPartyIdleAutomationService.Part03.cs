@@ -26,7 +26,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         // The user playing, the computer becoming busy or AI being switched
         // off breaks a continuous idle window IMMEDIATELY. Do not let the
         // ordinary 1-3 minute inventory throttle retain stale evidence.
-        if (!enabled || (!canOptimizeNow && !allowInactiveAppObservation) || gameActive)
+        bool resetIdleObservation = RustNativeCore.TryThirdPartyShouldResetIdleObservation(
+            enabled, canOptimizeNow, allowInactiveAppObservation, gameActive,
+            out bool nativeReset)
+            ? nativeReset
+            : !enabled || (!canOptimizeNow && !allowInactiveAppObservation) || gameActive;
+        if (resetIdleObservation)
         {
             _absentSince.Clear();
             _lastObservationUtc = default;
@@ -63,10 +68,14 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             return;
         // Continue owned recovery promptly, but native inventory only once
         // per minute during otherwise unchanged FanAgent 5-second cycles.
-        if (!configurationChanged && _journalHealthy && enabled &&
-            now - _lastScanUtc < (_owned.Count > 0
-                ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(3)) &&
-            !ExternalJournalChangeDue(now))
+        bool withinActiveScanCooldown = RustNativeCore.TryThirdPartyIsWithinActiveScanCooldown(
+            configurationChanged, _journalHealthy, enabled, _owned.Count, _lastScanUtc, now,
+            out bool nativeCooldown)
+            ? nativeCooldown
+            : !configurationChanged && _journalHealthy && enabled &&
+              now - _lastScanUtc < (_owned.Count > 0
+                  ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(3));
+        if (withinActiveScanCooldown && !ExternalJournalChangeDue(now))
         {
             if (!AiThirdPartyIdlePolicy.IsOwnedRecoveryProbeDue(
                     _owned.Count, _lastUrgentProbeUtc, now))
@@ -314,25 +323,55 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     await UpdateServiceFeedbackAsync(owner, telemetry, now,
                         canOptimizeNow && !gameActive, token)
                         .ConfigureAwait(false);
-                if (withinHold && trustedPreferences &&
-                    !noGainRollback && !owner.Pending && !appActive &&
-                    !userKeepsApp && !externallyRestored)
+                bool keepOwnedEntry = RustNativeCore.TryThirdPartyShouldKeepOwnedEntry(
+                    withinHold, trustedPreferences, noGainRollback, owner.Pending,
+                    appActive, userKeepsApp, externallyRestored, out bool nativeKeep)
+                    ? nativeKeep
+                    : withinHold && trustedPreferences &&
+                      !noGainRollback && !owner.Pending && !appActive &&
+                      !userKeepsApp && !externallyRestored;
+                if (keepOwnedEntry)
                     continue;
                 // Only a natural hold expiry, not user activity/AI-off/no
                 // benefit, permits collecting restored reference A2. No
                 // extra Windows service toggle is made for this experiment.
-                bool passiveReference = enabled && config.ServicesEnabled &&
-                    trustedPreferences && !userKeepsApp && !noGainRollback &&
-                    !appActive &&
-                    canOptimizeNow && !gameActive && owner.Kind == "service" &&
-                    !owner.Pending && owner.AppliedUtc.Kind == DateTimeKind.Utc &&
-                    owner.AppliedUtc <= now &&
-                    now - owner.AppliedUtc >= TimeSpan.FromHours(6) &&
-                    !externallyRestored &&
-                    _feedback.TryGetValue(Key(owner.Kind, owner.Id), out var prior) &&
-                    prior.Verdict == "positive-system-trend" &&
-                    owner.BaselineCpuPercent.HasValue && owner.BaselineRamMiB.HasValue &&
-                    owner.FeedbackSamples == 3;
+                bool priorPositiveTrend = _feedback.TryGetValue(Key(owner.Kind, owner.Id), out var prior) &&
+                    prior.Verdict == "positive-system-trend";
+                bool passiveReference = RustNativeCore.TryThirdPartyAllowPassiveReference(
+                    new RustNativeCore.ThirdPartyPassiveReferenceNativeInput
+                    {
+                        Enabled = (byte)(enabled ? 1 : 0),
+                        ServicesEnabled = (byte)(config.ServicesEnabled ? 1 : 0),
+                        TrustedPreferences = (byte)(trustedPreferences ? 1 : 0),
+                        UserKeepsApp = (byte)(userKeepsApp ? 1 : 0),
+                        NoGainRollback = (byte)(noGainRollback ? 1 : 0),
+                        AppActive = (byte)(appActive ? 1 : 0),
+                        CanOptimizeNow = (byte)(canOptimizeNow ? 1 : 0),
+                        GameActive = (byte)(gameActive ? 1 : 0),
+                        OwnerIsService = (byte)(owner.Kind == "service" ? 1 : 0),
+                        OwnerPending = (byte)(owner.Pending ? 1 : 0),
+                        AppliedUtcKind = (byte)owner.AppliedUtc.Kind,
+                        ExternallyRestored = (byte)(externallyRestored ? 1 : 0),
+                        PriorPositiveTrend = (byte)(priorPositiveTrend ? 1 : 0),
+                        HasBaselineCpu = (byte)(owner.BaselineCpuPercent.HasValue ? 1 : 0),
+                        HasBaselineRam = (byte)(owner.BaselineRamMiB.HasValue ? 1 : 0),
+                        FeedbackSamples = owner.FeedbackSamples,
+                        AppliedUtcTicks = owner.AppliedUtc.Ticks,
+                        NowUtcTicks = now.Ticks,
+                    },
+                    out bool nativePassiveRef)
+                    ? nativePassiveRef
+                    : enabled && config.ServicesEnabled &&
+                      trustedPreferences && !userKeepsApp && !noGainRollback &&
+                      !appActive &&
+                      canOptimizeNow && !gameActive && owner.Kind == "service" &&
+                      !owner.Pending && owner.AppliedUtc.Kind == DateTimeKind.Utc &&
+                      owner.AppliedUtc <= now &&
+                      now - owner.AppliedUtc >= TimeSpan.FromHours(6) &&
+                      !externallyRestored &&
+                      priorPositiveTrend &&
+                      owner.BaselineCpuPercent.HasValue && owner.BaselineRamMiB.HasValue &&
+                      owner.FeedbackSamples == 3;
                 restoreAttempted = true;
                 if (await RestoreAsync(owner, token).ConfigureAwait(false))
                 {
@@ -350,13 +389,17 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                     _absentSince.Remove(owner.AppKey);
                     _externallyOverriddenUntil[owner.AppKey] = now.AddMinutes(30);
                     await PersistAsync(token).ConfigureAwait(false);
+                    string restoreReason = RustNativeCore.TryThirdPartyClassifyRestoreReason(
+                        userKeepsApp, noGainRollback, appActive, externallyRestored,
+                        out string nativeRestoreReason)
+                        ? nativeRestoreReason
+                        : (userKeepsApp ? "user-keeps-app" :
+                           noGainRollback ? "no-measurable-resource-trend" :
+                           appActive ? "app-in-use" :
+                           externallyRestored ? "external-native-override" :
+                           "AI-off-or-hold-expired");
                     LogService.Info("ai-system",
-                        $"AI_APP_IDLE_RESTORE kind={owner.Kind} app={owner.AppKey} reason=" +
-                        (userKeepsApp ? "user-keeps-app" :
-                         noGainRollback ? "no-measurable-resource-trend" :
-                         appActive ? "app-in-use" :
-                         externallyRestored ? "external-native-override" :
-                         "AI-off-or-hold-expired"));
+                        $"AI_APP_IDLE_RESTORE kind={owner.Kind} app={owner.AppKey} reason={restoreReason}");
                     _lastFailedOffRestoreUtc = default;
                     // Restore only one completed resource per tick.
                     return;

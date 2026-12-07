@@ -36,13 +36,29 @@ internal static class NetworkTransitionStateService
         }
     }
 
+    private static bool IsCacheFresh(DateTime nowUtc)
+    {
+        if (RustNativeCore.TryIsNetTransitionCacheFresh(
+                _cache is not null, _cacheAt, nowUtc, CacheTtl, out bool nativeFresh))
+            return nativeFresh;
+        return _cache != null && nowUtc - _cacheAt < CacheTtl;
+    }
+
+    private static bool IsSnapshotCacheable(ProcessResult combined)
+    {
+        if (RustNativeCore.TryIsNetTransitionSnapshotCacheable(
+                combined.Success, combined.StdOut, out bool nativeCacheable))
+            return nativeCacheable;
+        return combined.Success && !string.IsNullOrWhiteSpace(combined.StdOut);
+    }
+
     internal static Task<NetworkTransitionState> GetAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         lock (Gate)
         {
-            if (_cache != null && DateTime.UtcNow - _cacheAt < CacheTtl)
-                return Task.FromResult(_cache);
+            if (IsCacheFresh(DateTime.UtcNow))
+                return Task.FromResult(_cache!);
 
             if (_inFlight == null)
             {
@@ -73,8 +89,8 @@ internal static class NetworkTransitionStateService
             int generation;
             lock (Gate)
             {
-                if (_cache != null && DateTime.UtcNow - _cacheAt < CacheTtl)
-                    return _cache;
+                if (IsCacheFresh(DateTime.UtcNow))
+                    return _cache!;
                 generation = _generation;
             }
 
@@ -205,6 +221,15 @@ internal static class NetworkTransitionStateService
             // English/Czech labels or dynamically changing timers.
             foreach (var standalone in reference)
             {
+                if (RustNativeCore.TryCheckNetTransitionBatchParity(
+                        standalone.StdOut, batch.StdOut,
+                        out int parityCode, out string? missingMarker))
+                {
+                    if (parityCode != RustNativeCore.NetParityMatch)
+                        throw new InvalidOperationException("Batched netsh output does not match standalone command: " +
+                            missingMarker);
+                    continue;
+                }
                 string? marker = standalone.StdOut
                     .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
                     .Select(x => x.Trim())
@@ -234,7 +259,7 @@ internal static class NetworkTransitionStateService
 
         // Transient failures must never enter persistent/memory cache: otherwise
         // the diagnostic may incorrectly report the device as healthy for 90s.
-        if (state.Combined.Success && !string.IsNullOrWhiteSpace(state.Combined.StdOut))
+        if (state.Combined.Success && IsSnapshotCacheable(state.Combined))
         {
             lock (Gate)
             {

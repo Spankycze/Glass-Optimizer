@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SpankyhoOptimizer.Models;
@@ -39,6 +41,10 @@ public static class TweakPreflightService
     internal static IReadOnlyList<TweakPreflightIssue> FindBatchConflicts(
         IReadOnlyList<TweakDefinition> dirty, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (TryFindBatchConflictsNative(dirty, token, out var nativeIssues))
+            return nativeIssues;
+
         var issues = new List<TweakPreflightIssue>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (TweakDefinition tweak in dirty)
@@ -81,6 +87,75 @@ public static class TweakPreflightService
         return issues;
     }
 
+    private static bool TryFindBatchConflictsNative(
+        IReadOnlyList<TweakDefinition> dirty,
+        CancellationToken token,
+        out List<TweakPreflightIssue> issues)
+    {
+        issues = new List<TweakPreflightIssue>();
+        if (dirty.Count == 0)
+            return true;
+
+        var sb = new StringBuilder(dirty.Count * 64);
+        for (int i = 0; i < dirty.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            TweakDefinition? tweak = dirty[i];
+            string id = tweak?.Id ?? string.Empty;
+            string hive = tweak?.RegistryHive is { } h
+                ? ((int)h).ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+            string regPath = tweak?.RegistryPath ?? string.Empty;
+            string regValue = tweak?.RegistryValueName ?? string.Empty;
+            if (ContainsControlDelimiter(id) || ContainsControlDelimiter(regPath) || ContainsControlDelimiter(regValue))
+                return false;
+            sb.Append(id).Append('\t').Append(hive).Append('\t')
+                .Append(regPath).Append('\t').Append(regValue).Append('\n');
+        }
+
+        if (!RustNativeCore.TryFindTweakBatchConflicts(sb.ToString(), out string output))
+            return false;
+
+        if (output.Length == 0)
+            return true;
+
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = line.Split('\t');
+            if (parts.Length < 2 || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) ||
+                idx < 0 || idx >= dirty.Count)
+                return false;
+
+            TweakDefinition? tweak = dirty[idx];
+            switch (parts[0])
+            {
+                case "E":
+                    issues.Add(new("", "Neplatný tweak", "Block",
+                        "Prázdná identita tweaku; dávka nebyla spuštěna."));
+                    break;
+                case "D":
+                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak", "Block",
+                        "Duplicitní identita tweaku v dávce; před použitím zkontroluj výběr."));
+                    break;
+                case "R":
+                    if (parts.Length < 3 ||
+                        !int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int ownerIdx) ||
+                        ownerIdx < 0 || ownerIdx >= dirty.Count)
+                        return false;
+                    TweakDefinition? previous = dirty[ownerIdx];
+                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak", "Block",
+                        $"Duplicitní cíl registru jako {previous?.Id ?? ""}; změny zablokovány."));
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool ContainsControlDelimiter(string value) =>
+        value.IndexOfAny(['\t', '\r', '\n', '\x1F']) >= 0;
+
     // Cheap, read-only admission for known unsupported Windows builds and
     // capabilities. Run before backup persistence; full hardware-dependent
     // validation still runs asynchronously after this early gate.
@@ -116,6 +191,10 @@ public static class TweakPreflightService
     internal static IReadOnlyList<TweakPreflightIssue> FindDependencyBlocks(
         IReadOnlyList<TweakDefinition> dirty, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (TryFindDependencyBlocksNative(dirty, token, out var nativeIssues))
+            return nativeIssues;
+
         var issues = new List<TweakPreflightIssue>();
         var map = new Dictionary<string, TweakDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (TweakDefinition tweak in dirty)
@@ -152,6 +231,94 @@ public static class TweakPreflightService
         issues.AddRange(TweakDependencyRulesService.Evaluate(map)
             .Where(issue => issue.Severity.Equals("Block", StringComparison.OrdinalIgnoreCase)));
         return issues;
+    }
+
+    private static bool TryFindDependencyBlocksNative(
+        IReadOnlyList<TweakDefinition> dirty,
+        CancellationToken token,
+        out List<TweakPreflightIssue> issues)
+    {
+        issues = new List<TweakPreflightIssue>();
+        if (dirty.Count == 0)
+            return true;
+
+        var sb = new StringBuilder(dirty.Count * 64);
+        var map = new Dictionary<string, TweakDefinition>(StringComparer.OrdinalIgnoreCase);
+        bool allUniqueValid = true;
+        for (int i = 0; i < dirty.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            TweakDefinition? tweak = dirty[i];
+            string id = tweak?.Id ?? string.Empty;
+            if (ContainsControlDelimiter(id))
+                return false;
+            if (tweak is null || string.IsNullOrWhiteSpace(id) || !map.TryAdd(id, tweak))
+                allUniqueValid = false;
+
+            sb.Append(id).Append('\t').Append(tweak?.Pending == true ? '1' : '0').Append('\t');
+            if (tweak?.RequiresTweaks is { Length: > 0 } reqs)
+            {
+                for (int r = 0; r < reqs.Length; r++)
+                {
+                    if (ContainsControlDelimiter(reqs[r])) return false;
+                    if (r > 0) sb.Append('\x1F');
+                    sb.Append(reqs[r]);
+                }
+            }
+            sb.Append('\t');
+            if (tweak?.ConflictsWithTweaks is { Length: > 0 } confs)
+            {
+                for (int c = 0; c < confs.Length; c++)
+                {
+                    if (ContainsControlDelimiter(confs[c])) return false;
+                    if (c > 0) sb.Append('\x1F');
+                    sb.Append(confs[c]);
+                }
+            }
+            sb.Append('\n');
+        }
+
+        if (!RustNativeCore.TryFindTweakDependencyBlocks(sb.ToString(), out string output))
+            return false;
+
+        bool hadIdError = false;
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = line.Split('\t');
+            if (parts.Length < 2 ||
+                !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) ||
+                idx < 0 || idx >= dirty.Count)
+                return false;
+
+            TweakDefinition? tweak = dirty[idx];
+            switch (parts[0])
+            {
+                case "I":
+                    hadIdError = true;
+                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
+                        "Block", "Neplatná nebo duplicitní identita v dávce."));
+                    break;
+                case "Q":
+                    if (parts.Length < 3) return false;
+                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
+                        "Block", $"Vyžaduje aktivní tweak {parts[2]}."));
+                    break;
+                case "C":
+                    if (parts.Length < 3) return false;
+                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
+                        "Block", $"Konflikt s tweakem {parts[2]}."));
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        if (hadIdError || !allUniqueValid)
+            return true;
+
+        issues.AddRange(TweakDependencyRulesService.Evaluate(map)
+            .Where(issue => issue.Severity.Equals("Block", StringComparison.OrdinalIgnoreCase)));
+        return true;
     }
 
     public static async Task<TweakPreflightReport> ValidateAsync(TweakDefinition[] dirty, CancellationToken token)

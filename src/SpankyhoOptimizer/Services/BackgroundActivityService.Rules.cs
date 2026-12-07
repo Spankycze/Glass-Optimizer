@@ -12,7 +12,10 @@ public static partial class BackgroundActivityService
     // AI only requires process presence and the user's Keep/Unused intent.
     // Startup matching and working-set sorting belong to the normal UI;
     // computing them during every AI pass produces unused allocations.
-    internal static bool NeedsStartupScoring(bool includeDormant) => !includeDormant;
+    internal static bool NeedsStartupScoring(bool includeDormant) =>
+        RustNativeCore.TryBgNeedsStartupScoring(includeDormant, out bool needsScoring)
+            ? needsScoring
+            : !includeDormant;
 
     // Use the same exact user preference snapshot for presence decisions
     // and the subsequent AI safety gate; no second disk/cache hydration.

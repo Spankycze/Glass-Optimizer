@@ -4,6 +4,15 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 7. 12. 2026 09:54:** Vydána, nainstalována a na GitHub publikována verze **`17.297.0`** (zdroj **`17.298.0`**). Vlny 9–12 migrace C# `Services` do `Spanky.NativeCore` (**ABI `0x000D8C00` → `0x000D9000`**, +20 nových Rust modulů, +167 `extern "C"` FFI exportů napříč 35 službami, `389/389` Rust unit testů, `0` varování v Rustu i C#).
+  - **Brána a instalace:** `RELEASE_OK total=126,15s`, `RELEASE_END_TO_END=164,89s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `A2E51C9C744D9A31DF09EC89A863A4519030207841F9BEFA830183962846024A` (`44,84 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.297.0.0`, HKLM `17.297.0`, GitHub `v17.297.0`.
+
+- **Live 7. 12. 2026 08:47:** Vydána, nainstalována a na GitHub publikována verze **`17.296.0`** (zdroj **`17.297.0`**). Kompletní migrace převoditelných C# `Services` do `Spanky.NativeCore` (**ABI `0x000D8400` → `0x000D8C00`**, 19 nových Rust modulů, +75 `extern "C"` FFI exportů napříč 25+ službami, `279/279` Rust unit testů, `0` varování v Rustu i C#).
+  - **Brána a instalace:** `RELEASE_OK total=117,15s`, `RELEASE_END_TO_END=164,54s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `07282D4B1B8852709FFD8DC56AADDE3A14E553E6F2E81EABDC5B96D6C5AE6087` (`44,72 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.296.0.0`, HKLM `17.296.0`, GitHub `v17.296.0`.
+
+- **Live 7. 12. 2026 04:06:** Vydána a na GitHub publikována verze **`17.295.0`** (zdroj **`17.296.0`**; nainstalována zatím ponechána **`17.294.0.0`** pro uživatelský test in-app aktualizace z GitHubu). Do `PerformanceProfilesService.cs` přidáno 5 NVMe APST/NOPPME AC nastavení pod `SUB_DISK` (`Primary/Secondary NVMe Idle Timeout = 0`, `Primary/Secondary NVMe APST latency = 0 ms`, `NVMe NOPPME = Off`) včetně read-back ověření a `IsPowerSettingSupported` ochrany.
+  - **Brána:** `RELEASE_OK total=119,12s`, `RELEASE_END_TO_END=166,56s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `FDD9AB60355740F13D25E4A5EB35D4F0CDC645B3B218A36B8BA56C8749D4FAA0` (`44,65 MB`).
+
 - **Live 6. 12. 2026 19:48:** Vydána a nainstalována verze **`17.294.0`** (zdroj **`17.295.0`**). Odstraněna poslední 3 varování `CA2201` v `TaskSchedulerComService.Part02.cs` (`Marshal.GetExceptionForHR(...) ?? new InvalidOperationException(...)`) → **`BUILD_WARNINGS=0`** napříč celou C# i Rust solution (`SpankyhoOptimizer`, `SpankyhoOptimizer.Core`, `Spanky.NativeCore`, `Spanky.RuntimeHost`).
   - **Brána a instalace:** `RELEASE_OK total=118,54s`, `RELEASE_END_TO_END=155,70s`, instalátor `E82232205BAE2907A225DEE4C573DF0193DD17672F8103F584AB83DD4D35616F` (`44,64 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.294.0.0`, HKLM `17.294.0`.
 
@@ -45,12 +54,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.294.0` kompletně ověřeno (`BUILD_WARNINGS=0` v celém C# i Rust kódu), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `E8223220…4D35616F`, `44,64 MB`) a publikováno na GitHub jako `v17.294.0` (včetně synchronizace `origin/main`).
+- Vydání `17.297.0` kompletně ověřeno (`BUILD_WARNINGS=0` v celém C# i Rust kódu, `389/389` Rust testů, `QualityTests 43/43`, `CoreTests 116/116`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `A2E51C9C…846024A`, `44,84 MB`, EXE/DLL/Core/RuntimeHost `17.297.0.0`, HKLM `17.297.0`) a publikováno na GitHub jako `v17.297.0`.
 
 ## WORK_PROGRESS
 
-### 17.295.0 — po odstranění posledních CA2201 a vydání 17.294.0 (0 varování)
-- **Aktuální stav:** Zdroj na `17.295.0`, nainstalováno a ověřeno `17.294.0.0` (`INSTALL_EXIT=0`, SHA-256 `E8223220…4D35616F`).
-- **Provedeno v `17.294.0`:**
-  - `TaskSchedulerComService.Part02.cs`: poslední 3 ruční `new COMException(...)` nahrazena za `Marshal.GetExceptionForHR(...) ?? new InvalidOperationException(...)` → **0 varování v celém C# i Rust projektu**.
+### 17.298.0 — po vlnách 9–12 migrace C# Services do Rustu (17.297.0)
+- **Aktuální stav:** Zdroj na `17.298.0`, ověřený release `17.297.0` nainstalován (`INSTALL_EXIT=0`, `17.297.0.0`) a publikován na GitHub jako `v17.297.0`.
+- **Provedeno v `17.297.0`:**
+  - Přidáno 20 nových Rust modulů (**ABI `0x000D8D00`–`0x000D9000`**, +167 `extern "C"` FFI exportů napříč 35 C# službami se zachovanými fallbacky; celkem `389/389` Rust unit testů).
 - **Otevřeno:** připraveno na další úkoly.

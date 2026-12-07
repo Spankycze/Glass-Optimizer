@@ -34,6 +34,10 @@ public static class LianLiSlInfinityService
     public static void SetAllFanSpeed(int percent)
     {
         percent = Math.Clamp(percent, MinimumSafePercent, 100);
+        int stage = RustNativeCore.TryLianLiSetAllFanSpeed(percent, out uint detailA, out uint detailB);
+        if (stage == 1) return;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
         WithControllerRetry(handle =>
         {
             for (int channel = 0; channel < PhysicalFanChannels; channel++)
@@ -45,6 +49,10 @@ public static class LianLiSlInfinityService
     {
         ValidateFanChannel(channel);
         percent = Math.Clamp(percent, MinimumSafePercent, 100);
+        int stage = RustNativeCore.TryLianLiSetFanSpeed(channel, percent, out uint detailA, out uint detailB);
+        if (stage == 1) return;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
         WithControllerRetry(handle => WriteFanSpeed(handle, channel, percent));
     }
 
@@ -75,6 +83,10 @@ public static class LianLiSlInfinityService
 
     public static void SetAllMotherboardPwm()
     {
+        int stage = RustNativeCore.TryLianLiSetAllMotherboardPwm(out uint detailA, out uint detailB);
+        if (stage == 1) return;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
         WithControllerRetry(handle =>
         {
             for (int channel = 0; channel < PhysicalFanChannels; channel++)
@@ -87,6 +99,10 @@ public static class LianLiSlInfinityService
 
     public static void SetArgbSync(bool enabled)
     {
+        int stage = RustNativeCore.TryLianLiSetArgbSync(enabled, out uint detailA, out uint detailB);
+        if (stage == 1) return;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
         WithControllerRetry(handle =>
         {
             byte[] report = new byte[65];
@@ -100,6 +116,11 @@ public static class LianLiSlInfinityService
 
     public static void SetAllEffect(byte mode, byte speed, byte direction, byte red, byte green, byte blue, int brightnessPercent)
     {
+        int stage = RustNativeCore.TryLianLiSetAllEffect(
+            mode, speed, direction, red, green, blue, brightnessPercent, out uint detailA, out uint detailB);
+        if (stage == 1) return;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
         WithControllerRetry(handle =>
         {
             byte brightness = MapBrightness(brightnessPercent);
@@ -307,8 +328,15 @@ public static class LianLiSlInfinityService
             throw new Win32Exception(Marshal.GetLastWin32Error(), $"Lian Li Feature Report selhal ({wire.Length} B).");
     }
 
-    public static int[] ReadFanRpms() =>
-        WithControllerRetry(ReadFanRpmsCore);
+    public static int[] ReadFanRpms()
+    {
+        int[] nativeRpms = new int[4];
+        int stage = RustNativeCore.TryLianLiReadFanRpmsWithRetry(nativeRpms, out uint detailA, out uint detailB);
+        if (stage == 1) return nativeRpms;
+        ThrowIfNativeHidFailed(stage, detailA, detailB);
+
+        return WithControllerRetry(ReadFanRpmsCore);
+    }
 
     private static int[] ReadFanRpmsCore(SafeFileHandle handle)
     {
@@ -354,6 +382,32 @@ public static class LianLiSlInfinityService
 
         return rpm;
     }
+
+    private static void ThrowIfNativeHidFailed(int stage, uint detailA, uint detailB)
+    {
+        if (stage >= 2)
+            throw new InvalidOperationException(
+                "Lian Li controller nereaguje ani po automatickém reconnectu.",
+                CreateNativeHidFailure(stage, detailA, detailB));
+    }
+
+    private static Exception CreateNativeHidFailure(int stage, uint detailA, uint detailB) => stage switch
+    {
+        2 => new InvalidOperationException("Lian Li SL-Infinity controller 0CF2:A102 nebyl nalezen."),
+        3 => new Win32Exception(unchecked((int)detailA), "Nelze otevřít Lian Li HID controller."),
+        4 => new InvalidOperationException("Lian Li HID rozhraní nemá Input Report."),
+        5 => new InvalidOperationException("Lian Li HID rozhraní nemá Output Report."),
+        6 => new InvalidOperationException("Lian Li HID rozhraní nemá Feature Report."),
+        7 => new InvalidOperationException($"Lian Li Output Report je moc dlouhý ({detailA}>{detailB})."),
+        8 => new Win32Exception(
+            unchecked((int)detailA),
+            $"Lian Li Output Report selhal ({detailB >> 16}/{detailB & 0xFFFF}, win32={unchecked((int)detailA)})."),
+        9 => new Win32Exception(unchecked((int)detailA), $"Lian Li Feature Report selhal ({detailB} B)."),
+        10 => new Win32Exception(unchecked((int)detailA), "Lian Li RPM Input Report selhal."),
+        11 => new InvalidOperationException($"Lian Li RPM report je krátký ({detailA} B)."),
+        _ => new InvalidOperationException(
+            $"Lian Li RPM report obsahuje neplatnou hodnotu {detailA} na kanálu {detailB}."),
+    };
 
     // Rebuilds, from the native stage code, the exact exception the managed
     // transaction would have thrown for the same driver refusal.

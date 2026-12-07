@@ -21,6 +21,11 @@ public sealed partial class RegistryBackupStore
         bool? originalKeyExisted, bool currentKeyExisted, bool targetValueExisted,
         int currentValueCount, bool hasSubkeys, bool? valueMatchesExpected = null)
     {
+        if (RustNativeCore.TryPlanMissingValueRestore(
+                originalKeyExisted, currentKeyExisted, targetValueExisted,
+                currentValueCount, hasSubkeys, valueMatchesExpected, out MissingValueRestoreAction nativeAction))
+            return nativeAction;
+
         if (!currentKeyExisted)
             return originalKeyExisted == true
                 ? MissingValueRestoreAction.Refuse
@@ -49,6 +54,9 @@ public sealed partial class RegistryBackupStore
     internal static bool? MatchesExpectedAppliedDword(
         RegistryValueKind kind, object? current, int? expectedAppliedDword)
     {
+        if (RustNativeCore.TryMatchesExpectedAppliedDword(kind, current, expectedAppliedDword, out bool? nativeMatches))
+            return nativeMatches;
+
         if (expectedAppliedDword is not int expected)
             return null;
         return kind == RegistryValueKind.DWord &&

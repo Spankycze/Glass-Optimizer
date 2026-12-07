@@ -100,8 +100,23 @@ internal static class NativeTitleBarService
         if (!rounded)
         {
             RemoveWindowSubclass(hwnd,GlassResizeCallback,new UIntPtr(GlassResizeSubclassId));
+            if (RustNativeCore.TryTitleBarSetRoundedRegion(hwnd, false, radius, out bool cleared, out error))
+                return cleared;
             if (SetWindowRgn(hwnd, IntPtr.Zero, true) != 0) return true;
             error = Marshal.GetLastWin32Error(); return false;
+        }
+        if (RustNativeCore.TryTitleBarSetRoundedRegion(hwnd, true, radius, out bool applied, out error))
+        {
+            if (!applied) return false;
+            if (!resizeEdges)
+            {
+                RemoveWindowSubclass(hwnd, GlassResizeCallback, new UIntPtr(GlassResizeSubclassId));
+                return true;
+            }
+            // Windows owns the HRGN. The client edge must remain a native resize target.
+            int rustGrip = Math.Max(1, (int)Math.Round(radius * 8 / 25));
+            if (SetWindowSubclass(hwnd, GlassResizeCallback, new UIntPtr(GlassResizeSubclassId), new UIntPtr((uint)rustGrip))) return true;
+            error = -3; return false;
         }
         if (!GetWindowRect(hwnd, out var window) || !GetClientRect(hwnd, out var client))
         { error = Marshal.GetLastWin32Error(); return false; }
@@ -131,6 +146,13 @@ internal static class NativeTitleBarService
     public static bool VerifyRoundedGlassRegion(IntPtr hwnd, out string detail)
     {
         detail = "geometry unavailable";
+        if (RustNativeCore.TryTitleBarProbeRoundedRegion(hwnd, out bool queried, out var probe))
+        {
+            if (!queried) return false;
+            bool corner = probe.CornerIn != 0, center = probe.CenterIn != 0;
+            detail = $"kind={probe.Kind} origin={probe.OriginX},{probe.OriginY} client={probe.ClientWidth}x{probe.ClientHeight} window={probe.WindowWidth}x{probe.WindowHeight} corner={corner} center={center}";
+            return probe.Valid != 0;
+        }
         if (!GetWindowRect(hwnd, out var window) || !GetClientRect(hwnd, out var client)) return false;
         var origin = new NativePoint();
         if (!ClientToScreen(hwnd, ref origin)) return false;
@@ -151,6 +173,11 @@ internal static class NativeTitleBarService
     private static extern IntPtr SendMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     public static bool HasCustomWindowRegion(IntPtr hwnd)
     {
+        if (RustNativeCore.TryTitleBarHasCustomRegion(hwnd, out int status))
+        {
+            if (status == -2) throw new InvalidOperationException("Region query allocation failed");
+            return status == 1;
+        }
         IntPtr region=CreateRoundRectRgn(0,0,1,1,1,1);
         if(region == IntPtr.Zero) throw new InvalidOperationException("Region query allocation failed");
         try { return GetWindowRgn(hwnd,region) > 0; }
@@ -158,6 +185,13 @@ internal static class NativeTitleBarService
     }
     public static void VerifyGlassResizeEdges(IntPtr hwnd)
     {
+        if (RustNativeCore.TryTitleBarVerifyResizeEdges(hwnd, out var probe))
+        {
+            if (probe.Status == 0) return;
+            if (probe.Status == 1) throw new InvalidOperationException("Resize client rectangle unavailable");
+            if (probe.Status == 2) throw new InvalidOperationException("Resize origin unavailable");
+            throw new InvalidOperationException($"Glass resize hit-test failed x={probe.FailedX} y={probe.FailedY} actual={probe.Actual} expected={probe.Expected}");
+        }
         if (!GetClientRect(hwnd, out var client)) throw new InvalidOperationException("Resize client rectangle unavailable");
         var origin = new NativePoint();
         if (!ClientToScreen(hwnd,ref origin)) throw new InvalidOperationException("Resize origin unavailable");
@@ -185,6 +219,8 @@ internal static class NativeTitleBarService
     {
         error = 0;
         if (hwnd == IntPtr.Zero) { error = -1; return false; }
+        if (RustNativeCore.TryTitleBarRemovePopupFrame(hwnd, out bool removed, out error))
+            return removed;
         const int styleIndex = -16;
         const long captionAndBorder = 0x00C00000L;
         const uint frameChangedNoActivate = 0x0037; // FRAMECHANGED | NOMOVE | NOSIZE | NOZORDER | NOACTIVATE
@@ -207,6 +243,8 @@ internal static class NativeTitleBarService
     public static bool TryRoundCorners(IntPtr hwnd, out int error)
     {
         if (hwnd == IntPtr.Zero) { error = -1; return false; }
+        if (RustNativeCore.TryTitleBarRoundCorners(hwnd, out bool rounded, out error))
+            return rounded;
         uint preference = 2; // DWMWCP_ROUND, DWMWA_WINDOW_CORNER_PREFERENCE
         error = DwmSetWindowAttribute(hwnd, 33, ref preference, sizeof(uint));
         return error == 0;
@@ -221,6 +259,8 @@ internal static class NativeTitleBarService
     {
         error = 0;
         if (hwnd == IntPtr.Zero) { error = -1; return false; }
+        if (RustNativeCore.TryTitleBarApplyGlassBorder(hwnd, dark, out bool applied, out error))
+            return applied;
         // Native compositor owns depth/shadow. No colored outline is requested.
         uint rendering = 2; // DWMWA_NCRENDERING_POLICY / DWMNCRP_ENABLED
         int policyResult = DwmSetWindowAttribute(hwnd,2,ref rendering,sizeof(uint));
@@ -236,6 +276,8 @@ internal static class NativeTitleBarService
     {
         error = 0;
         if (hwnd == IntPtr.Zero) { error = -1; return false; }
+        if (RustNativeCore.TryTitleBarApplyColors(hwnd, dark, out bool applied, out error))
+            return applied;
 
         uint caption = dark ? ColorRef(12, 16, 53) : ColorRef(247, 248, 252);
         uint text = dark ? ColorRef(238, 240, 246) : ColorRef(30, 33, 43);
@@ -250,6 +292,16 @@ internal static class NativeTitleBarService
 
     public static bool TryVerify(IntPtr hwnd, bool dark, out string detail)
     {
+        if (hwnd != IntPtr.Zero && RustNativeCore.TryTitleBarVerifyCaptionPixels(hwnd, dark, out var probe))
+        {
+            if (probe.Status == 1) { detail = "GetWindowRect failed."; return false; }
+            if (probe.Status == 2) { detail = $"Window width invalid: {probe.Width}."; return false; }
+            if (probe.Status == 3) { detail = $"DwmFlush failed: {probe.FlushHr}."; return false; }
+            if (probe.Status == 4) { detail = "GetDC failed."; return false; }
+            bool ok = probe.P1 == probe.Expected && probe.P2 == probe.Expected && probe.P3 == probe.Expected;
+            detail = $"expected=0x{probe.Expected:X6} captionPixels=0x{probe.P1:X6}/0x{probe.P2:X6}/0x{probe.P3:X6}";
+            return ok;
+        }
         uint expected = dark ? ColorRef(12, 16, 53) : ColorRef(247, 248, 252);
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var rect))
         {
@@ -315,6 +367,14 @@ internal static class NativeTitleBarService
     public static void ApplyClassBackground(IntPtr hwnd, bool dark)
     {
         if (hwnd == IntPtr.Zero) return;
+        if (RustNativeCore.TryTitleBarApplyClassBackground(hwnd, dark, out int outcome, out uint rustColor))
+        {
+            if (outcome == 1)
+                LogService.Info("window", "CLASS_BACKGROUND color=0x" + rustColor.ToString("X6"));
+            else if (outcome == 0)
+                LogService.Error("window", "CLASS_BACKGROUND_REJECTED color=0x" + rustColor.ToString("X6"));
+            return;
+        }
         uint color = dark ? ColorRef(12, 16, 53) : ColorRef(247, 248, 252);
         ref IntPtr brush = ref dark ? ref _darkBrush : ref _lightBrush;
         // A class brush is shared by every window of the class, so the class

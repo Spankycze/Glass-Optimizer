@@ -17,6 +17,9 @@ public sealed partial class AiSystemResourceManagerService
     internal static bool IsCachedProbeFresh(
         DateTime expiresUtc, DateTime nowUtc, TimeSpan maxLifetime)
     {
+        if (RustNativeCore.TryAiResourceIsCachedProbeFresh(
+                expiresUtc, nowUtc, maxLifetime, out bool fresh))
+            return fresh;
         TimeSpan remaining = expiresUtc - nowUtc;
         return maxLifetime > TimeSpan.Zero &&
             remaining > TimeSpan.Zero && remaining <= maxLifetime;
@@ -27,7 +30,11 @@ public sealed partial class AiSystemResourceManagerService
         DateTime nowUtc,
         TimeSpan interval)
     {
-        if (IsWithinRecentInterval(lastScanUtc, nowUtc, interval))
+        bool shouldRun = RustNativeCore.TryAiResourceShouldRunDeepScan(
+            lastScanUtc, nowUtc, interval, out bool nativeShouldRun)
+            ? nativeShouldRun
+            : !IsWithinRecentInterval(lastScanUtc, nowUtc, interval);
+        if (!shouldRun)
             return false;
         lastScanUtc = nowUtc;
         return true;
@@ -35,6 +42,9 @@ public sealed partial class AiSystemResourceManagerService
 
     private static TimeSpan AdaptiveScanInterval(TimeSpan baseInterval, double lastScanMs)
     {
+        if (RustNativeCore.TryAiResourceAdaptiveScanInterval(
+                baseInterval, lastScanMs, out TimeSpan nativeScaled))
+            return nativeScaled;
         double multiplier = lastScanMs >= 100 ? 3d : lastScanMs >= 50 ? 2d : 1d;
         return TimeSpan.FromTicks((long)(baseInterval.Ticks * multiplier));
     }
@@ -311,43 +321,77 @@ public sealed partial class AiSystemResourceManagerService
                     _items.Values, nowUtc, _lastHealthFingerprint?.LatestTarget);
             AiMeasuredOptimizationPolicy.HealthCounts totals = result.Counts;
             AiMeasuredOptimizationPolicy.Summary measured = result.Measured;
-            int managed = totals.Managed;
-            int sleeping = totals.Sleeping;
-            int blocked = totals.Blocked;
-            int managedServices = totals.ServiceManaged;
-            int managedTasks = totals.TaskManaged;
-            int managedDrivers = totals.DriverManaged;
+            int managed;
+            int sleeping;
+            int blocked;
+            int managedServices;
+            int managedTasks;
+            int managedDrivers;
             // This is an actual SCM-verified opt-out, not a measured CPU win.
             // Count the stopped, AI-owned service but never fabricate A/B/A savings.
-            if (_searchOptimization.IsManaged)
+            if (RustNativeCore.TryAiResourceAggregateHealthCounts(
+                new RustNativeCore.AiResourceHealthCountNativeInput
+                {
+                    Managed = totals.Managed,
+                    Sleeping = totals.Sleeping,
+                    Blocked = totals.Blocked,
+                    ServiceManaged = totals.ServiceManaged,
+                    TaskManaged = totals.TaskManaged,
+                    DriverManaged = totals.DriverManaged,
+                    OptionalTaskManagedCount = _optionalTasks.ManagedCount,
+                    SearchManaged = (byte)(_searchOptimization.IsManaged ? 1 : 0),
+                    BluetoothManaged = (byte)(_bluetoothOptimization.IsManaged ? 1 : 0),
+                    LocationManaged = (byte)(_locationOptimization.IsManaged ? 1 : 0),
+                    UnusedPnpManaged = (byte)(_unusedPnpDevices.IsManaged ? 1 : 0),
+                    SearchMaintenanceTaskManaged = (byte)(_searchMaintenanceTask.IsManaged ? 1 : 0),
+                },
+                out RustNativeCore.AiResourceHealthCountNativeOutput aggregated))
             {
-                managed++;
-                sleeping++;
-                managedServices++;
+                managed = aggregated.Managed;
+                sleeping = aggregated.Sleeping;
+                blocked = aggregated.Blocked;
+                managedServices = aggregated.ServiceManaged;
+                managedTasks = aggregated.TaskManaged;
+                managedDrivers = aggregated.DriverManaged;
             }
-            if (_bluetoothOptimization.IsManaged)
+            else
             {
-                managed++;
-                sleeping++;
-                managedServices++;
+                managed = totals.Managed;
+                sleeping = totals.Sleeping;
+                blocked = totals.Blocked;
+                managedServices = totals.ServiceManaged;
+                managedTasks = totals.TaskManaged;
+                managedDrivers = totals.DriverManaged;
+                if (_searchOptimization.IsManaged)
+                {
+                    managed++;
+                    sleeping++;
+                    managedServices++;
+                }
+                if (_bluetoothOptimization.IsManaged)
+                {
+                    managed++;
+                    sleeping++;
+                    managedServices++;
+                }
+                if (_locationOptimization.IsManaged)
+                {
+                    managed++;
+                    sleeping++;
+                    managedServices++;
+                }
+                if (_unusedPnpDevices.IsManaged)
+                {
+                    managed++;
+                    sleeping++;
+                    managedDrivers++;
+                }
+                int optionalTaskManaged = _optionalTasks.ManagedCount +
+                    (_searchMaintenanceTask.IsManaged ? 1 : 0);
+                managed += optionalTaskManaged;
+                sleeping += optionalTaskManaged;
+                managedTasks += optionalTaskManaged;
             }
-            if (_locationOptimization.IsManaged)
-            {
-                managed++;
-                sleeping++;
-                managedServices++;
-            }
-            if (_unusedPnpDevices.IsManaged)
-            {
-                managed++;
-                sleeping++;
-                managedDrivers++;
-            }
-            int optionalTaskManaged = _optionalTasks.ManagedCount +
-                (_searchMaintenanceTask.IsManaged ? 1 : 0);
-            managed += optionalTaskManaged;
-            sleeping += optionalTaskManaged;
-            managedTasks += optionalTaskManaged;
             var fingerprint = new AiSystemHealthFingerprint(
                 config.Enabled, config.ServicesEnabled, config.ScheduledTasksEnabled,
                 config.OptionalDevicesEnabled,
@@ -360,10 +404,21 @@ public sealed partial class AiSystemResourceManagerService
                 _lastAction, _lastError,
                 roundedLoad, gameActive, realIdle);
 
-            if (_lastHealthFingerprint is AiSystemHealthFingerprint previous &&
-                previous == fingerprint &&
-                _lastHealthWriteUtc != DateTime.MinValue &&
-                nowUtc - _lastHealthWriteUtc < TimeSpan.FromMinutes(2))
+            bool hasPreviousFingerprint = _lastHealthFingerprint is AiSystemHealthFingerprint;
+            bool fingerprintEqual = _lastHealthFingerprint is AiSystemHealthFingerprint previous &&
+                previous == fingerprint;
+            bool skipHealthWrite = RustNativeCore.TryAiResourceShouldSkipHealthWrite(
+                hasPreviousFingerprint,
+                fingerprintEqual,
+                _lastHealthWriteUtc,
+                nowUtc,
+                TimeSpan.FromMinutes(2),
+                out bool nativeSkipHealthWrite)
+                ? nativeSkipHealthWrite
+                : fingerprintEqual &&
+                  _lastHealthWriteUtc != DateTime.MinValue &&
+                  nowUtc - _lastHealthWriteUtc < TimeSpan.FromMinutes(2);
+            if (skipHealthWrite)
                 return;
 
             var health = new AiSystemRuntimeHealth(
@@ -416,6 +471,8 @@ public sealed partial class AiSystemResourceManagerService
     private static string Key(string kind, string id) => kind + "|" + id;
     private static string ShortTask(string path)
     {
+        if (RustNativeCore.TryAiResourceShortTaskStartIndex(path, out int startIndex))
+            return startIndex > 0 ? path[startIndex..] : path;
         int slash = path.LastIndexOf('\\');
         return slash >= 0 && slash + 1 < path.Length ? path[(slash + 1)..] : path;
     }

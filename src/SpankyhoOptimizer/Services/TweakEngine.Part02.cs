@@ -93,10 +93,13 @@ public sealed partial class TweakEngine
                 var matched = dirty.FirstOrDefault(x => string.Equals(x.Id, block.TweakId, StringComparison.OrdinalIgnoreCase));
                 if (matched != null)
                 {
-                    bool unsupported = block.Message.Contains("Windows build", StringComparison.OrdinalIgnoreCase) ||
-                        block.Message.Contains("compatibility", StringComparison.OrdinalIgnoreCase) ||
-                        block.Message.Contains("Hardware scope", StringComparison.OrdinalIgnoreCase) ||
-                        block.Message.Contains("provider není", StringComparison.OrdinalIgnoreCase);
+                    bool unsupported = RustNativeCore.TryTweakEngineIsUnsupportedPreflightMessage(
+                        block.Message, out bool nativeUnsupported)
+                        ? nativeUnsupported
+                        : block.Message.Contains("Windows build", StringComparison.OrdinalIgnoreCase) ||
+                          block.Message.Contains("compatibility", StringComparison.OrdinalIgnoreCase) ||
+                          block.Message.Contains("Hardware scope", StringComparison.OrdinalIgnoreCase) ||
+                          block.Message.Contains("provider není", StringComparison.OrdinalIgnoreCase);
                     matched.ExecutionState = unsupported ? TweakExecutionState.Unsupported : TweakExecutionState.Failed;
                     if (unsupported) matched.Status = "Nepodporováno • " + block.Message;
                     matched.LastError = block.Message;
@@ -194,15 +197,25 @@ public sealed partial class TweakEngine
                 verifyMs += totalSw.ElapsedMilliseconds - phaseStart;
                 tweak.Current = actual;
                 tweak.LastVerifiedUtc = DateTime.UtcNow;
-                if (!verified)
+                if (RustNativeCore.TryTweakEngineClassifyVerifyOutcome(
+                        verified, tweak.RestartRequired, actual, tweak.Pending == expected,
+                        out var verifyTransition))
                 {
-                    // Native verification can outlast a newly staged UI choice;
-                    // leave Pending untouched rather than discarding it.
-                    tweak.Status = tweak.RestartRequired ? "Čeká na restart" : "Neověřeno";
-                    tweak.ExecutionState = tweak.RestartRequired
-                        ? TweakExecutionState.RequiresRestart
-                        : TweakExecutionState.Failed;
-                    if (!tweak.RestartRequired)
+                    tweak.ExecutionState = verifyTransition.ExecutionState switch
+                    {
+                        RustNativeCore.TweakExecStateApplied => TweakExecutionState.Applied,
+                        RustNativeCore.TweakExecStateRequiresRestart => TweakExecutionState.RequiresRestart,
+                        RustNativeCore.TweakExecStateFailed => TweakExecutionState.Failed,
+                        _ => TweakExecutionState.NotApplied
+                    };
+                    tweak.Status = verifyTransition.StatusKind switch
+                    {
+                        RustNativeCore.TweakVerifyStatusPendingRestart => "Čeká na restart",
+                        RustNativeCore.TweakVerifyStatusUnverified => "Neověřeno",
+                        RustNativeCore.TweakVerifyStatusVerifiedRestart => "Ověřeno • restart",
+                        _ => "Ověřeno"
+                    };
+                    if (verifyTransition.Action == RustNativeCore.TweakVerifyActionRollbackAndBreak)
                     {
                         string msg = tweak.Name + ": Windows změnu po aplikaci nepotvrdil.";
                         tweak.LastError = msg;
@@ -213,16 +226,47 @@ public sealed partial class TweakEngine
                             atomicSnapshot, errors).ConfigureAwait(false);
                         break;
                     }
-                    deferredRestart = true;
-                    errors.Add(tweak.Name + ": Změna čeká na restart; Windows aktuální stav nepotvrdil.");
-                    applied.Add(new RollbackIntent(tweak, previous, expected));
-                    continue;
+                    if (verifyTransition.Action == RustNativeCore.TweakVerifyActionDeferredRestartContinue)
+                    {
+                        deferredRestart = true;
+                        errors.Add(tweak.Name + ": Změna čeká na restart; Windows aktuální stav nepotvrdil.");
+                        applied.Add(new RollbackIntent(tweak, previous, expected));
+                        continue;
+                    }
+                    if (verifyTransition.SyncPendingToActual != 0) tweak.Pending = actual;
                 }
-                if (tweak.Pending == expected) tweak.Pending = actual;
-                tweak.Status = tweak.RestartRequired ? "Ověřeno • restart" : "Ověřeno";
-                tweak.ExecutionState = tweak.RestartRequired
-                    ? TweakExecutionState.RequiresRestart
-                    : actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
+                else
+                {
+                    if (!verified)
+                    {
+                        // Native verification can outlast a newly staged UI choice;
+                        // leave Pending untouched rather than discarding it.
+                        tweak.Status = tweak.RestartRequired ? "Čeká na restart" : "Neověřeno";
+                        tweak.ExecutionState = tweak.RestartRequired
+                            ? TweakExecutionState.RequiresRestart
+                            : TweakExecutionState.Failed;
+                        if (!tweak.RestartRequired)
+                        {
+                            string msg = tweak.Name + ": Windows změnu po aplikaci nepotvrdil.";
+                            tweak.LastError = msg;
+                            errors.Add(msg);
+                            rolledBack = true;
+                            rollbackSucceeded = await RollbackBatchAsync(
+                                applied.Append(new RollbackIntent(tweak, previous, expected)),
+                                atomicSnapshot, errors).ConfigureAwait(false);
+                            break;
+                        }
+                        deferredRestart = true;
+                        errors.Add(tweak.Name + ": Změna čeká na restart; Windows aktuální stav nepotvrdil.");
+                        applied.Add(new RollbackIntent(tweak, previous, expected));
+                        continue;
+                    }
+                    if (tweak.Pending == expected) tweak.Pending = actual;
+                    tweak.Status = tweak.RestartRequired ? "Ověřeno • restart" : "Ověřeno";
+                    tweak.ExecutionState = tweak.RestartRequired
+                        ? TweakExecutionState.RequiresRestart
+                        : actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
+                }
                 applied.Add(new RollbackIntent(tweak, previous, expected));
                 LogService.Info("tweaks", $"Applied {tweak.Id}={actual}");
                 phaseStart = totalSw.ElapsedMilliseconds;
@@ -252,10 +296,14 @@ public sealed partial class TweakEngine
             {
                 errors.Add(tweak.Name + ": operace byla zrušena, vracím dávku.");
                 await RefreshActualAfterFailureAsync(tweak, expected, CancellationToken.None);
-                var cancelRollbackTargets = tweak.IsLoaded && tweak.Current == previous
+                bool includeCurrentOnCancel = RustNativeCore.TryTweakEngineShouldIncludeCurrentInRollback(
+                    tweak.IsLoaded, tweak.Current, previous, out bool nativeCancelInclude)
+                    ? nativeCancelInclude
+                    : !(tweak.IsLoaded && tweak.Current == previous);
+                var cancelRollbackTargets = !includeCurrentOnCancel
                     ? (IEnumerable<RollbackIntent>)applied
                     : applied.Append(new RollbackIntent(tweak, previous, expected));
-                if (tweak.IsLoaded && tweak.Current == previous)
+                if (!includeCurrentOnCancel)
                 {
                     tweak.Status = tweak.Current ? "Aktivní" : "Výchozí / vypnuto";
                     tweak.ExecutionState = tweak.Current ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
@@ -296,7 +344,11 @@ public sealed partial class TweakEngine
                 LogService.Error("tweaks", "Apply " + tweak.Id + " id=" + id, ex);
                 try { await OperationJournalService.WriteAsync(id, "tweak", expected ? "enable" : "disable", tweak.Id, requiresElevation ? "RequiresElevation" : "Failed", ex.Message, CancellationToken.None); } catch { }
                 await RefreshActualAfterFailureAsync(tweak, expected, token);
-                var failRollbackTargets = tweak.IsLoaded && tweak.Current == previous
+                bool includeCurrentOnFail = RustNativeCore.TryTweakEngineShouldIncludeCurrentInRollback(
+                    tweak.IsLoaded, tweak.Current, previous, out bool nativeFailInclude)
+                    ? nativeFailInclude
+                    : !(tweak.IsLoaded && tweak.Current == previous);
+                var failRollbackTargets = !includeCurrentOnFail
                     ? (IEnumerable<RollbackIntent>)applied
                     : applied.Append(new RollbackIntent(tweak, previous, expected));
                 rolledBack = true;
@@ -310,29 +362,31 @@ public sealed partial class TweakEngine
             if (auditStopped) break;
         }
         if (errors.Count == 0 && !auditStopped) progress?.Report("Commit");
-        if (errors.Count == 0 && !auditStopped && batchSnapshot.Length > 0)
+        string historyArea = dirty.FirstOrDefault()?.Section ?? "tweaks";
+        bool shouldRecordHistory = RustNativeCore.TryTweakEngineShouldRecordBatchHistory(
+            errors.Count, auditStopped, batchSnapshot.Length, historyArea, out bool nativeRecordHistory)
+            ? nativeRecordHistory
+            : errors.Count == 0 && !auditStopped && batchSnapshot.Length > 0 &&
+              !historyArea.Equals("smoke", StringComparison.OrdinalIgnoreCase);
+        if (shouldRecordHistory)
         {
-            string historyArea = dirty.FirstOrDefault()?.Section ?? "tweaks";
-            if (!historyArea.Equals("smoke", StringComparison.OrdinalIgnoreCase))
+            phaseStart = totalSw.ElapsedMilliseconds;
+            try
             {
-                phaseStart = totalSw.ElapsedMilliseconds;
-                try
-                {
-                    await TweakBatchHistoryService.AddAsync(
-                        historyArea, batchSnapshot, CancellationToken.None)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception historyError)
-                {
-                    // History is auxiliary. Complete write-ahead ownership
-                    // even when the optional UI history cannot be saved.
-                    auditWarnings.Add(
-                        "Změny Windows byly provedeny, ale historii dávky nelze uložit.");
-                    LogService.Error("tweaks", "Apply batch history " + historyArea,
-                        historyError);
-                }
-                historyMs = totalSw.ElapsedMilliseconds - phaseStart;
+                await TweakBatchHistoryService.AddAsync(
+                    historyArea, batchSnapshot, CancellationToken.None)
+                    .ConfigureAwait(false);
             }
+            catch (Exception historyError)
+            {
+                // History is auxiliary. Complete write-ahead ownership
+                // even when the optional UI history cannot be saved.
+                auditWarnings.Add(
+                    "Změny Windows byly provedeny, ale historii dávky nelze uložit.");
+                LogService.Error("tweaks", "Apply batch history " + historyArea,
+                    historyError);
+            }
+            historyMs = totalSw.ElapsedMilliseconds - phaseStart;
         }
         if (transaction != null)
         {
@@ -342,12 +396,36 @@ public sealed partial class TweakEngine
                 // Audit loss leaves an incomplete batch requiring manual
                 // reconciliation, NOT a fully committed transaction. Prior
                 // verified writes remain untouched; do not falsely roll back.
-                await WriteAheadTransactionService.MarkAsync(transaction,
-                    auditStopped ? "Failed" : errors.Count == 0 ? "Committed" : rolledBack
+                string txStatus;
+                string txDetail;
+                if (RustNativeCore.TryTweakEngineClassifyTxFinalStatus(
+                        auditStopped, errors.Count, rolledBack, rollbackSucceeded, deferredRestart,
+                        out int txStatusCode, out int txSummaryKind))
+                {
+                    txStatus = txStatusCode switch
+                    {
+                        RustNativeCore.TweakTxStatusCommitted => "Committed",
+                        RustNativeCore.TweakTxStatusRolledBack => "RolledBack",
+                        RustNativeCore.TweakTxStatusRollbackFailed => "RollbackFailed",
+                        RustNativeCore.TweakTxStatusPendingRestart => "PendingRestart",
+                        _ => "Failed"
+                    };
+                    txDetail = txSummaryKind switch
+                    {
+                        RustNativeCore.TweakTxSummaryAuditWarnings => string.Join(" | ", auditWarnings),
+                        RustNativeCore.TweakTxSummaryVerifiedApply => "Verified apply",
+                        _ => string.Join(" | ", errors)
+                    };
+                }
+                else
+                {
+                    txStatus = auditStopped ? "Failed" : errors.Count == 0 ? "Committed" : rolledBack
                         ? (rollbackSucceeded ? "RolledBack" : "RollbackFailed")
-                        : deferredRestart ? "PendingRestart" : "Failed",
-                    auditStopped ? string.Join(" | ", auditWarnings)
-                        : errors.Count == 0 ? "Verified apply" : string.Join(" | ", errors))
+                        : deferredRestart ? "PendingRestart" : "Failed";
+                    txDetail = auditStopped ? string.Join(" | ", auditWarnings)
+                        : errors.Count == 0 ? "Verified apply" : string.Join(" | ", errors);
+                }
+                await WriteAheadTransactionService.MarkAsync(transaction, txStatus, txDetail)
                     .ConfigureAwait(false);
             }
             catch (Exception transactionError)
@@ -373,11 +451,20 @@ public sealed partial class TweakEngine
     private readonly record struct RestoreIntent(
         TweakDefinition Tweak, bool Current, bool Pending, bool IsLoaded);
 
-    private static bool RestoreIntentStillCurrent(RestoreIntent intent) =>
-        !intent.Tweak.IsBusy &&
-        intent.Tweak.Current == intent.Current &&
-        intent.Tweak.Pending == intent.Pending &&
-        intent.Tweak.IsLoaded == intent.IsLoaded;
+    private static bool RestoreIntentStillCurrent(RestoreIntent intent)
+    {
+        if (RustNativeCore.TryTweakEngineRestoreIntentIsCurrent(
+                intent.Tweak.IsBusy,
+                intent.Tweak.Current, intent.Current,
+                intent.Tweak.Pending, intent.Pending,
+                intent.Tweak.IsLoaded, intent.IsLoaded,
+                out bool isCurrent))
+            return isCurrent;
+        return !intent.Tweak.IsBusy &&
+            intent.Tweak.Current == intent.Current &&
+            intent.Tweak.Pending == intent.Pending &&
+            intent.Tweak.IsLoaded == intent.IsLoaded;
+    }
 
     public Task<IReadOnlyList<string>> RestoreOriginalAsync(IEnumerable<TweakDefinition> tweaks, CancellationToken token = default)
     {
@@ -395,31 +482,73 @@ public sealed partial class TweakEngine
             token);
     }
 
+    private static readonly System.Buffers.SearchValues<char> RestoreBatchDelimiters =
+        System.Buffers.SearchValues.Create("\t\r\n");
+
     private static async Task<IReadOnlyList<string>> RestoreOriginalCoreAsync(RestoreIntent[] intents, CancellationToken token)
     {
         var errors = new List<string>();
         // Fail closed before restoring anything: the original-value backup
         // belongs to an ID, so two different definitions sharing an ID
         // cannot safely restore each other's Windows state.
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenRegistryTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool canUseNativeRestoreBatch = true;
+        var restoreRowsBuilder = new System.Text.StringBuilder(intents.Length * 64);
         foreach (RestoreIntent intent in intents)
         {
             token.ThrowIfCancellationRequested();
-            TweakDefinition candidate = intent.Tweak;
-            if (string.IsNullOrWhiteSpace(candidate.Id) || !seenIds.Add(candidate.Id))
+            TweakDefinition c = intent.Tweak;
+            string id = c.Id ?? string.Empty;
+            string regPath = c.RegistryPath ?? string.Empty;
+            string regValue = c.RegistryValueName ?? string.Empty;
+            if (id.AsSpan().IndexOfAny(RestoreBatchDelimiters) >= 0 ||
+                regPath.AsSpan().IndexOfAny(RestoreBatchDelimiters) >= 0 ||
+                regValue.AsSpan().IndexOfAny(RestoreBatchDelimiters) >= 0)
+            {
+                canUseNativeRestoreBatch = false;
+                break;
+            }
+            restoreRowsBuilder.Append(id).Append('\t')
+                .Append(c.RegistryHive.HasValue ? '1' : '0').Append('\t')
+                .Append(c.RegistryHive.HasValue ? (int)c.RegistryHive.Value : 0).Append('\t')
+                .Append(regPath).Append('\t')
+                .Append(regValue).Append('\t')
+                .Append(c.RevertAsync != null ? '1' : '0').Append('\n');
+        }
+        if (canUseNativeRestoreBatch &&
+            RustNativeCore.TryTweakEngineValidateRestoreBatch(
+                restoreRowsBuilder.ToString(), out int batchCode, out int failedIdx))
+        {
+            if (batchCode == RustNativeCore.TweakRestoreBatchErrDuplicateOrEmptyId)
                 return new[] { "Obnova zablokována: duplicitní nebo prázdná identita tweaku." };
-            if (candidate.RegistryHive is { } hive &&
-                !string.IsNullOrWhiteSpace(candidate.RegistryPath) &&
-                !string.IsNullOrWhiteSpace(candidate.RegistryValueName) &&
-                !seenRegistryTargets.Add(
-                    $"{(int)hive}|{candidate.RegistryPath.TrimEnd('\\')}|{candidate.RegistryValueName}"))
+            if (batchCode == RustNativeCore.TweakRestoreBatchErrDuplicateRegistryTarget)
                 return new[] { "Obnova zablokována: více tweaků míří na stejnou hodnotu registru." };
-            // Validate the WHOLE batch, not just the next item. Otherwise a
-            // later unsupported restore could strand already-restored items.
-            if (candidate.RevertAsync == null)
-                return new[] { candidate.Name +
+            if (batchCode == RustNativeCore.TweakRestoreBatchErrMissingRevert &&
+                failedIdx >= 0 && failedIdx < intents.Length)
+                return new[] { intents[failedIdx].Tweak.Name +
                     ": obnova zablokována: explicitní original-value revert není dostupný." };
+        }
+        else
+        {
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenRegistryTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (RestoreIntent intent in intents)
+            {
+                token.ThrowIfCancellationRequested();
+                TweakDefinition candidate = intent.Tweak;
+                if (string.IsNullOrWhiteSpace(candidate.Id) || !seenIds.Add(candidate.Id))
+                    return new[] { "Obnova zablokována: duplicitní nebo prázdná identita tweaku." };
+                if (candidate.RegistryHive is { } hive &&
+                    !string.IsNullOrWhiteSpace(candidate.RegistryPath) &&
+                    !string.IsNullOrWhiteSpace(candidate.RegistryValueName) &&
+                    !seenRegistryTargets.Add(
+                        $"{(int)hive}|{candidate.RegistryPath.TrimEnd('\\')}|{candidate.RegistryValueName}"))
+                    return new[] { "Obnova zablokována: více tweaků míří na stejnou hodnotu registru." };
+                // Validate the WHOLE batch, not just the next item. Otherwise a
+                // later unsupported restore could strand already-restored items.
+                if (candidate.RevertAsync == null)
+                    return new[] { candidate.Name +
+                        ": obnova zablokována: explicitní original-value revert není dostupný." };
+            }
         }
         // Reject an already-stale later item before restoring an earlier
         // item. Keep the per-item recheck below for changes during I/O.
@@ -459,9 +588,14 @@ public sealed partial class TweakEngine
                 if (intent.IsLoaded)
                 {
                     bool before = await module.VerifyAsync(token).ConfigureAwait(false);
-                    if (before != intent.Current ||
-                        tweak.Current != intent.Current ||
-                        tweak.Pending != intent.Pending)
+                    bool driftDetected = RustNativeCore.TryTweakEngineRestoreDriftDetected(
+                        intent.IsLoaded, before, tweak.Current, intent.Current, tweak.Pending, intent.Pending,
+                        out bool nativeDrift)
+                        ? nativeDrift
+                        : before != intent.Current ||
+                          tweak.Current != intent.Current ||
+                          tweak.Pending != intent.Pending;
+                    if (driftDetected)
                         throw new InvalidOperationException(
                             "Skutečný stav Windows nebo výběr se změnil, obnova byla zablokována.");
                 }
@@ -482,15 +616,33 @@ public sealed partial class TweakEngine
                 }
                 // Do not erase a Pending choice made in the UI while the
                 // native restoration was in flight.
-                bool userRestaged = tweak.Pending != intent.Pending;
+                bool userRestaged;
+                TweakExecutionState restoredExecState;
+                if (RustNativeCore.TryTweakEngineClassifyRestorePostState(
+                        tweak.RestartRequired, actual, tweak.Pending, intent.Pending,
+                        out int execStateCode, out bool nativeRestaged))
+                {
+                    userRestaged = nativeRestaged;
+                    restoredExecState = execStateCode switch
+                    {
+                        RustNativeCore.TweakExecStateApplied => TweakExecutionState.Applied,
+                        RustNativeCore.TweakExecStateRequiresRestart => TweakExecutionState.RequiresRestart,
+                        _ => TweakExecutionState.NotApplied
+                    };
+                }
+                else
+                {
+                    userRestaged = tweak.Pending != intent.Pending;
+                    restoredExecState = tweak.RestartRequired
+                        ? TweakExecutionState.RequiresRestart
+                        : actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
+                }
                 tweak.Current = actual;
                 if (!userRestaged) tweak.Pending = actual;
                 tweak.LastVerifiedUtc = DateTime.UtcNow;
                 tweak.LastError = null;
                 tweak.IsLoaded = true;
-                tweak.ExecutionState = tweak.RestartRequired
-                    ? TweakExecutionState.RequiresRestart
-                    : actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied;
+                tweak.ExecutionState = restoredExecState;
                 tweak.Status = userRestaged
                     ? "Původní hodnota obnovena • nový výběr zachován"
                     : "Původní hodnota obnovena";

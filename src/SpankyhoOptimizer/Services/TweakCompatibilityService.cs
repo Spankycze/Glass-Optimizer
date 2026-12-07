@@ -29,9 +29,33 @@ public static class TweakCompatibilityService
         string.Equals(tweak.HardwareScope, "Any", StringComparison.OrdinalIgnoreCase);
     private static (bool Supported, string Reason) CheckHardwareScope(TweakDefinition tweak, HardwareSnapshot hw)
     {
-        string scope = tweak.HardwareScope.Trim().ToLowerInvariant();
         string vendor = hw.Gpu?.Vendor ?? string.Empty;
         bool hasGpu = hw.Gpu != null;
+
+        uint hwFlags = 0;
+        if (hw.HasClass("Bluetooth") || hw.HasName("Bluetooth"))
+            hwFlags |= RustNativeCore.TweakHwFlagBluetooth;
+        if (hw.HasClass("CDROM") || hw.HasName("DVD") || hw.HasName("CD-ROM"))
+            hwFlags |= RustNativeCore.TweakHwFlagOptical;
+        if (hw.HasClass("Ports") || hw.HasName("COM"))
+            hwFlags |= RustNativeCore.TweakHwFlagSerial;
+        if (hw.HasName("Floppy"))
+            hwFlags |= RustNativeCore.TweakHwFlagFloppy;
+        if (hw.HasClass("Net"))
+            hwFlags |= RustNativeCore.TweakHwFlagNetwork;
+
+        if (RustNativeCore.TryCheckTweakHardwareScope(tweak.HardwareScope, vendor, hasGpu, hwFlags, out int status))
+        {
+            return status switch
+            {
+                RustNativeCore.TweakCompatHwSupported => (true, string.Empty),
+                RustNativeCore.TweakCompatHwGpuMismatch => (false,
+                    $"GPU compatibility: požadováno '{tweak.HardwareScope}', detekováno '{(string.IsNullOrWhiteSpace(vendor) ? "žádné GPU" : vendor)}'."),
+                _ => (false, $"Hardware scope '{tweak.HardwareScope}' nebyl v systému nalezen.")
+            };
+        }
+
+        string scope = tweak.HardwareScope.Trim().ToLowerInvariant();
         bool isNvidia = vendor.Contains("nvidia", StringComparison.OrdinalIgnoreCase);
         bool isAmd = vendor.Contains("amd", StringComparison.OrdinalIgnoreCase) ||
                      vendor.Contains("advanced micro devices", StringComparison.OrdinalIgnoreCase);
@@ -43,11 +67,11 @@ public static class TweakCompatibilityService
             "nvidia" or "gpu:nvidia" => isNvidia,
             "amd" or "gpu:amd" => isAmd,
             "intel" or "gpu:intel" => isIntel,
-            "bluetooth" => hw.HasClass("Bluetooth") || hw.HasName("Bluetooth"),
-            "optical" => hw.HasClass("CDROM") || hw.HasName("DVD") || hw.HasName("CD-ROM"),
-            "serial" => hw.HasClass("Ports") || hw.HasName("COM"),
-            "floppy" => hw.HasName("Floppy"),
-            "network" => hw.HasClass("Net"),
+            "bluetooth" => (hwFlags & RustNativeCore.TweakHwFlagBluetooth) != 0,
+            "optical" => (hwFlags & RustNativeCore.TweakHwFlagOptical) != 0,
+            "serial" => (hwFlags & RustNativeCore.TweakHwFlagSerial) != 0,
+            "floppy" => (hwFlags & RustNativeCore.TweakHwFlagFloppy) != 0,
+            "network" => (hwFlags & RustNativeCore.TweakHwFlagNetwork) != 0,
             _ => true
         };
 
@@ -61,6 +85,24 @@ public static class TweakCompatibilityService
 
     internal static (bool Supported, string Reason) CheckStatic(TweakDefinition tweak, WindowsCapabilitySnapshot capabilities)
     {
+        if (RustNativeCore.TryCheckTweakStaticCompatibility(
+            tweak.Id,
+            tweak.MinWindowsBuild,
+            capabilities.Build,
+            capabilities.PsMMAgent,
+            out int status))
+        {
+            return status switch
+            {
+                RustNativeCore.TweakCompatStaticSupported => (true, string.Empty),
+                RustNativeCore.TweakCompatStaticBuildTooLow =>
+                    (false, $"Vyžaduje Windows build {tweak.MinWindowsBuild} nebo novější."),
+                RustNativeCore.TweakCompatStaticMissingPsMmAgent =>
+                    (false, "PS_MMAgent provider není na tomto Windows buildu dostupný."),
+                _ => (true, string.Empty)
+            };
+        }
+
         if (capabilities.Build < tweak.MinWindowsBuild)
             return (false, $"Vyžaduje Windows build {tweak.MinWindowsBuild} nebo novější.");
         if (tweak.Id.Equals("mem.compression", StringComparison.OrdinalIgnoreCase) && !capabilities.PsMMAgent)

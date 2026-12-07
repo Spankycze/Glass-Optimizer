@@ -95,6 +95,9 @@ public static partial class FanProfileService
             count += read;
         }
         if (count == 0 || count > MaxHeartbeatBytes) return false;
+        if (RustNativeCore.TryFanWatchdogParseHeartbeatBytes(
+                bytes[..count], out bool nativeValid, out pid, out reportedUtc))
+            return nativeValid;
         for (int i = 0; i < count; i++)
             if (bytes[i] < 0x20 || bytes[i] > 0x7e) return false;
         return TryParseHeartbeatPayload(
@@ -103,12 +106,17 @@ public static partial class FanProfileService
     }
 
     private static bool IsHeartbeatEvidenceFresh(DateTime fileWriteUtc,
-        DateTime reportedUtc, DateTime nowUtc, TimeSpan maxAge) =>
-        FanWatchdogLoopPolicy.IsHeartbeatTimestampFresh(fileWriteUtc, nowUtc, maxAge) &&
-        FanWatchdogLoopPolicy.IsHeartbeatTimestampFresh(reportedUtc, nowUtc, maxAge) &&
-        // A touched file must not refresh an old payload. Allow minor clock
-        // and filesystem timestamp granularity differences.
-        reportedUtc <= fileWriteUtc.AddSeconds(2);
+        DateTime reportedUtc, DateTime nowUtc, TimeSpan maxAge)
+    {
+        if (RustNativeCore.TryFanWatchdogIsHeartbeatEvidenceFresh(
+                fileWriteUtc, reportedUtc, nowUtc, maxAge, out bool fresh))
+            return fresh;
+        return FanWatchdogLoopPolicy.IsHeartbeatTimestampFresh(fileWriteUtc, nowUtc, maxAge) &&
+               FanWatchdogLoopPolicy.IsHeartbeatTimestampFresh(reportedUtc, nowUtc, maxAge) &&
+               // A touched file must not refresh an old payload. Allow minor clock
+               // and filesystem timestamp granularity differences.
+               reportedUtc <= fileWriteUtc.AddSeconds(2);
+    }
 
     // Synthetic file input only; no live heartbeat, HID access, fan changes,
     // watchdog activation or user process termination.
@@ -240,8 +248,11 @@ public static partial class FanProfileService
                     process.StartTime.ToUniversalTime(), reportedUtc))
                 return false;
 
-            return process.ProcessName.Equals("SpankyhoOptimizer.RuntimeHost", StringComparison.OrdinalIgnoreCase) ||
-                   process.ProcessName.Equals("SpankyhoOptimizer", StringComparison.OrdinalIgnoreCase);
+            string processName = process.ProcessName;
+            if (RustNativeCore.TryFanWatchdogIsAllowedAgentProcessName(processName, out bool allowed))
+                return allowed;
+            return processName.Equals("SpankyhoOptimizer.RuntimeHost", StringComparison.OrdinalIgnoreCase) ||
+                   processName.Equals("SpankyhoOptimizer", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -332,9 +343,17 @@ public static partial class FanProfileService
                     _lastHealthWriteUtc, now, TimeSpan.FromSeconds(5)))
                 return;
 
-            double? validTemp = telemetry.Celsius is double measured &&
-                double.IsFinite(measured) && measured > 5 && measured < 150
-                    ? measured : null;
+            double? validTemp;
+            double roundedLoad;
+            if (!RustNativeCore.TryFanWatchdogSanitizeHealthTelemetry(
+                    telemetry.Celsius, loadPercent, out validTemp, out roundedLoad))
+            {
+                validTemp = telemetry.Celsius is double measured &&
+                    double.IsFinite(measured) && measured > 5 && measured < 150
+                        ? measured : null;
+                roundedLoad = double.IsFinite(loadPercent) && loadPercent is >= 0 and <= 100
+                    ? Math.Round(loadPercent, 1) : -1;
+            }
             string version = AgentAssemblyVersion;
             var health = new FanAgentHealth(
                 now,
@@ -351,8 +370,7 @@ public static partial class FanProfileService
                 powerMode,
                 gameActive,
                 realIdle,
-                double.IsFinite(loadPercent) && loadPercent is >= 0 and <= 100
-                    ? Math.Round(loadPercent, 1) : -1,
+                roundedLoad,
                 AiPowerTelemetryEvidencePolicy.HasUsablePower(telemetry.PackagePowerW)
                     ? telemetry.PackagePowerW : null,
                 AiPowerTelemetryEvidencePolicy.HasUsableClock(telemetry.EffectiveClockMHz)

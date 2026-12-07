@@ -50,7 +50,8 @@ public static class TweakBatchHistoryService
             var (all, readable) = await ReadInternalAsync(token);
             if (!readable) return;
             all.Insert(0, new TweakBatchRecord(ErrorService.NewCorrelationId(), DateTimeOffset.Now, area, list));
-            if (all.Count > 120) all.RemoveRange(120, all.Count - 120);
+            int keepCount = GetRetentionKeepCount(all.Count, 120);
+            if (all.Count > keepCount) all.RemoveRange(keepCount, all.Count - keepCount);
             await AtomicFileService.WriteTextAsync(PathName, JsonSerializer.Serialize(all, OptimizerJsonContext.Default.ListTweakBatchRecord), token);
             Cache = new List<TweakBatchRecord>(all);
             CacheWriteUtc = File.GetLastWriteTimeUtc(PathName);
@@ -66,7 +67,7 @@ public static class TweakBatchHistoryService
         {
             // Reads may sanitize/quarantine old data, so they share the writer lease.
             using var fileLease = await AiPowerOwnershipFileGate.AcquireAsync(PathName, token);
-            return (await ReadInternalAsync(token)).Items.Take(Math.Max(1, max)).ToArray();
+            return (await ReadInternalAsync(token)).Items.Take(ClampLimit(max)).ToArray();
         }
         finally { Gate.Release(); }
     }
@@ -89,31 +90,37 @@ public static class TweakBatchHistoryService
         {
             using var fileLease = await AiPowerOwnershipFileGate.AcquireAsync(PathName, token);
             token.ThrowIfCancellationRequested();
-            maxRecent = Math.Max(1, maxRecent);
-            maxBatches = Math.Max(1, maxBatches);
+            maxRecent = ClampLimit(maxRecent);
+            maxBatches = ClampLimit(maxBatches);
             // One metadata check replaces a file read + list clone + sort +
             // dictionary merge when Overview is revisited with unchanged history.
             DateTime stamp = File.GetLastWriteTimeUtc(PathName);
-            if (OverviewCached != null && Cache != null &&
-                stamp == OverviewCachedWriteUtc && stamp == CacheWriteUtc &&
-                maxRecent == OverviewCachedRecent && maxBatches == OverviewCachedBatches)
-                return OverviewCached;
+            if (CanReuseOverviewCache(stamp, maxRecent, maxBatches))
+                return OverviewCached!;
 
             var all = (await ReadInternalAsync(token).ConfigureAwait(false)).Items;
             var recent = all.Take(maxRecent).ToArray();
             var latest = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var batch in all.Take(maxBatches).OrderByDescending(x => x.Time))
+            int takeBatches = Math.Min(all.Count, maxBatches);
+            int[]? rentedIndices = takeBatches > 128 ? new int[takeBatches] : null;
+            Span<int> orderedIndices = rentedIndices is not null
+                ? rentedIndices
+                : stackalloc int[Math.Max(1, takeBatches)];
+
+            if (takeBatches > 0 && RustNativeCore.TryOrderTweakHistoryBatchesDesc(
+                    all, maxBatches, orderedIndices, out int orderedCount))
             {
-                foreach (var item in batch.Items)
+                for (int i = 0; i < orderedCount; i++)
                 {
-                    if (item.Section.Equals("smoke", StringComparison.OrdinalIgnoreCase) ||
-                        item.Id.StartsWith("smoke.", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (latest.ContainsKey(item.Id)) continue;
-                    bool restored = batch.Restored || item.Restored;
-                    latest[item.Id] = restored ? item.Previous : item.Applied;
+                    var batch = all[orderedIndices[i]];
+                    ProjectBatchExpectedStates(batch, latest);
                 }
+            }
+            else
+            {
+                foreach (var batch in all.Take(maxBatches).OrderByDescending(x => x.Time))
+                    ProjectBatchExpectedStates(batch, latest);
             }
 
             var result = new TweakBatchOverviewSnapshot(recent,
@@ -201,6 +208,8 @@ public static class TweakBatchHistoryService
             updated[index] = batch.Items[index] with { Restored = succeeded };
             if (!succeeded) completelyRestored = false;
         }
+        if (RustNativeCore.TrySummarizeTweakBatchRestore(verified, out var summary))
+            completelyRestored = summary.CompletelyRestored != 0;
         return batch with { Items = updated, Restored = completelyRestored };
     }
 
@@ -383,7 +392,11 @@ public static class TweakBatchHistoryService
                     if (currentIndex >= 0)
                     {
                         records[currentIndex] = records[currentIndex] with { Restored = true };
-                        current[currentBatch] = current[currentBatch] with { Items = records, Restored = records.All(x => x.Restored) };
+                        bool[] restoreFlags = Array.ConvertAll(records, static x => x.Restored);
+                        bool allRestored = RustNativeCore.TrySummarizeTweakBatchRestore(restoreFlags, out var summary)
+                            ? summary.CompletelyRestored != 0
+                            : records.All(x => x.Restored);
+                        current[currentBatch] = current[currentBatch] with { Items = records, Restored = allRestored };
                         await AtomicFileService.WriteTextAsync(PathName, JsonSerializer.Serialize(current, OptimizerJsonContext.Default.ListTweakBatchRecord), CancellationToken.None);
                         Cache = new List<TweakBatchRecord>(current);
                         CacheWriteUtc = File.GetLastWriteTimeUtc(PathName);
@@ -428,9 +441,7 @@ public static class TweakBatchHistoryService
             foreach (var batch in loaded)
             {
                 var items = batch.Items
-                    .Where(item =>
-                        !item.Section.Equals("smoke", StringComparison.OrdinalIgnoreCase) &&
-                        !item.Id.StartsWith("smoke.", StringComparison.OrdinalIgnoreCase))
+                    .Where(item => !IsSyntheticItem(item))
                     .ToArray();
 
                 if (items.Length != batch.Items.Count)
@@ -483,6 +494,62 @@ public static class TweakBatchHistoryService
             return (new(), false);
         }
     }
+    private static int ClampLimit(int requested) =>
+        RustNativeCore.TryClampTweakHistoryLimit(requested, out int clamped)
+            ? clamped
+            : Math.Max(1, requested);
+
+    private static int GetRetentionKeepCount(int totalCount, int maxBatches) =>
+        RustNativeCore.TryGetTweakHistoryRetentionKeepCount(totalCount, maxBatches, out int keep)
+            ? keep
+            : Math.Min(Math.Max(0, totalCount), maxBatches <= 0 ? 120 : maxBatches);
+
+    private static bool IsSyntheticItem(TweakBatchItem item) =>
+        RustNativeCore.TryIsSyntheticTweakHistoryItem(item.Section, item.Id, out bool synthetic)
+            ? synthetic
+            : item.Section.Equals("smoke", StringComparison.OrdinalIgnoreCase) ||
+              item.Id.StartsWith("smoke.", StringComparison.OrdinalIgnoreCase);
+
+    private static bool GetEffectiveState(bool batchRestored, TweakBatchItem item) =>
+        RustNativeCore.TryGetTweakHistoryEffectiveState(
+            batchRestored, item.Restored, item.Previous, item.Applied, out bool effective)
+            ? effective
+            : (batchRestored || item.Restored) ? item.Previous : item.Applied;
+
+    private static bool CanReuseOverviewCache(DateTime stamp, int maxRecent, int maxBatches)
+    {
+        var probe = new RustNativeCore.OverviewCacheProbeNative
+        {
+            ObservedWriteUtcTicks = stamp.Ticks,
+            CachedOverviewWriteUtcTicks = OverviewCachedWriteUtc.Ticks,
+            CachedListWriteUtcTicks = CacheWriteUtc.Ticks,
+            RequestedMaxRecent = maxRecent,
+            CachedMaxRecent = OverviewCachedRecent,
+            RequestedMaxBatches = maxBatches,
+            CachedMaxBatches = OverviewCachedBatches,
+            HasOverviewCache = (byte)(OverviewCached != null ? 1 : 0),
+            HasListCache = (byte)(Cache != null ? 1 : 0)
+        };
+        if (RustNativeCore.TryCanReuseTweakHistoryOverviewCache(in probe, out bool reusable))
+            return reusable;
+        return OverviewCached != null && Cache != null &&
+               stamp == OverviewCachedWriteUtc && stamp == CacheWriteUtc &&
+               maxRecent == OverviewCachedRecent && maxBatches == OverviewCachedBatches;
+    }
+
+    private static void ProjectBatchExpectedStates(
+        TweakBatchRecord batch,
+        Dictionary<string, bool> latest)
+    {
+        foreach (var item in batch.Items)
+        {
+            if (IsSyntheticItem(item))
+                continue;
+            if (latest.ContainsKey(item.Id)) continue;
+            latest[item.Id] = GetEffectiveState(batch.Restored, item);
+        }
+    }
+
     private static readonly Lazy<Dictionary<string, TweakDefinition>> Resolver = new(BuildResolver, true);
 
     private static TweakDefinition? Resolve(string id) => Resolver.Value.GetValueOrDefault(id);

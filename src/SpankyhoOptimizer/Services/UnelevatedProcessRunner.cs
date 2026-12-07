@@ -54,6 +54,29 @@ public static class UnelevatedProcessRunner
     private static async Task<ProcessResult> RunCommandAsync(string command, string log, TimeSpan timeout,
         CancellationToken token, Action<string>? onOutput)
     {
+        string cmdExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        string commandLine = $"\"{cmdExe}\" /d /s /c \"{command}\"";
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (RustNativeCore.TryLaunchUnelevatedCmd(
+            cmdExe, commandLine, userProfile,
+            out nint nativeHandle, out uint nativePid, out int nativeError))
+        {
+            if (nativeHandle == IntPtr.Zero)
+            {
+                if (nativeError == 1168)
+                    throw new InvalidOperationException("Explorer.exe běžného uživatele nebyl nalezen.");
+                throw new InvalidOperationException($"CreateProcessWithTokenW selhal: {nativeError}.");
+            }
+            var nativePi = new PROCESS_INFORMATION
+            {
+                hProcess = nativeHandle,
+                hThread = IntPtr.Zero,
+                dwProcessId = nativePid,
+                dwThreadId = 0
+            };
+            return await WaitForProcessAsync(nativePi, log, timeout, token, onOutput).ConfigureAwait(false);
+        }
+
         // Acquire the token while every explorer Process wrapper is still alive;
         // close all wrappers before launching the child process.
         IntPtr sourceToken = OpenExplorerSessionToken();
@@ -63,11 +86,9 @@ public static class UnelevatedProcessRunner
                 throw new InvalidOperationException($"DuplicateTokenEx selhal: {Marshal.GetLastWin32Error()}.");
             try
             {
-                string cmdExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
                 var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
-                string commandLine = $"\"{cmdExe}\" /d /s /c \"{command}\"";
                 if (!CreateProcessWithTokenW(userToken, LOGON_WITH_PROFILE, cmdExe, commandLine,
-                    CREATE_NO_WINDOW, IntPtr.Zero, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ref si, out PROCESS_INFORMATION pi))
+                    CREATE_NO_WINDOW, IntPtr.Zero, userProfile, ref si, out PROCESS_INFORMATION pi))
                     throw new InvalidOperationException($"CreateProcessWithTokenW selhal: {Marshal.GetLastWin32Error()}.");
                 return await WaitForProcessAsync(pi, log, timeout, token, onOutput).ConfigureAwait(false);
             }
@@ -110,7 +131,11 @@ public static class UnelevatedProcessRunner
             StopProcessTree(pi, 1223);
             throw;
         }
-        finally { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+        finally
+        {
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+        }
     }
 
     private static void StopProcessTree(PROCESS_INFORMATION pi, uint exitCode)

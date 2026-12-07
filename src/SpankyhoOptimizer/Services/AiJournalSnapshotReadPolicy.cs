@@ -24,10 +24,16 @@ internal static class AiJournalSnapshotReadPolicy
 
     internal static bool CanReuseRejected(
         FileMetadataStamp rejectedStamp, FileMetadataStamp currentStamp,
-        DateTime lastAttemptUtc, DateTime nowUtc) =>
-        rejectedStamp == currentStamp &&
-        nowUtc >= lastAttemptUtc &&
-        nowUtc - lastAttemptUtc < RejectedCacheTtl;
+        DateTime lastAttemptUtc, DateTime nowUtc)
+    {
+        bool stampsEqual = rejectedStamp == currentStamp;
+        if (RustNativeCore.TryAiJournalCanReuseRejected(
+            stampsEqual, lastAttemptUtc, nowUtc, out bool nativeCanReuse))
+            return nativeCanReuse;
+        return stampsEqual &&
+            nowUtc >= lastAttemptUtc &&
+            nowUtc - lastAttemptUtc < RejectedCacheTtl;
+    }
 
     internal static bool TryReadStable(
         string path, ReusableFileMetadata metadata,
@@ -165,6 +171,14 @@ internal static class AiJournalSnapshotReadPolicy
 
     internal static string DecodeJournalText(ReadOnlySpan<byte> bytes)
     {
+        if (RustNativeCore.TryAiJournalDecodeStrictText(
+            bytes, out string nativeText, out bool malformedUnicode))
+        {
+            if (malformedUnicode)
+                throw new IOException("AI ownership journal contains malformed Unicode; refusing recovery snapshot.");
+            return nativeText;
+        }
+
         Encoding encoding = StrictUtf8;
         int offset = 0;
         if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE &&

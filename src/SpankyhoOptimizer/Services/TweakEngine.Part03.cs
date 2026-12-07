@@ -44,15 +44,32 @@ public sealed partial class TweakEngine
                 item.Tweak.Current = actual;
                 // A user may have restaged this row during the async native
                 // write or rollback. Reconcile Current without erasing Pending.
-                if (item.Tweak.Pending == item.Expected)
+                bool matchedPrevious;
+                bool syncPending;
+                TweakExecutionState rollbackExecState;
+                if (RustNativeCore.TryTweakCoreClassifyRollbackOutcome(
+                    actual, item.Previous, item.Tweak.Pending, item.Expected,
+                    out int nativeExecState, out int rollbackFlags))
+                {
+                    matchedPrevious = (rollbackFlags & RustNativeCore.TweakCoreRollbackFlagMatchedPrevious) != 0;
+                    syncPending = (rollbackFlags & RustNativeCore.TweakCoreRollbackFlagSyncPending) != 0;
+                    rollbackExecState = (TweakExecutionState)nativeExecState;
+                }
+                else
+                {
+                    matchedPrevious = actual == item.Previous;
+                    syncPending = item.Tweak.Pending == item.Expected;
+                    rollbackExecState = matchedPrevious
+                        ? (actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied)
+                        : TweakExecutionState.Failed;
+                }
+                if (syncPending)
                     item.Tweak.Pending = actual;
                 item.Tweak.IsLoaded = true;
                 item.Tweak.LastVerifiedUtc = DateTime.UtcNow;
-                item.Tweak.Status = actual == item.Previous ? "Vráceno po chybě" : "Rollback neověřen";
-                item.Tweak.ExecutionState = actual == item.Previous
-                    ? (actual ? TweakExecutionState.Applied : TweakExecutionState.NotApplied)
-                    : TweakExecutionState.Failed;
-                if (actual != item.Previous)
+                item.Tweak.Status = matchedPrevious ? "Vráceno po chybě" : "Rollback neověřen";
+                item.Tweak.ExecutionState = rollbackExecState;
+                if (!matchedPrevious)
                 {
                     restored = false;
                     string mismatch = item.Tweak.Name + ": rollback neobnovil předchozí stav.";
@@ -102,9 +119,12 @@ public sealed partial class TweakEngine
         bool actual = initialActual;
         // Most registry/API changes settle instantly. The final retry only runs on the
         // failure path and avoids false negatives from delayed Windows state propagation.
-        int[] delays = { 0, 220, 650, 1450 };
-        foreach (int delay in delays)
+        int[] fallbackDelays = [0, 220, 650, 1450];
+        for (int attempt = 0; attempt < fallbackDelays.Length; attempt++)
         {
+            int delay = RustNativeCore.TryTweakCoreVerifyRetryDelayMs(attempt, out int nativeDelay)
+                ? nativeDelay
+                : fallbackDelays[attempt];
             if (delay > 0) await Task.Delay(delay, token);
             actual = await module.VerifyAsync(token);
             if (actual == expected) return (true, actual);
@@ -123,14 +143,29 @@ public sealed partial class TweakEngine
         {
             bool actual = await OptimizerModuleRuntime.From(tweak)
                 .VerifyAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
-            bool userRestaged = tweak.Pending != previousSelection;
+            bool userRestaged;
+            bool syncPending;
+            bool cancelledStatus;
+            if (RustNativeCore.TryTweakCoreClassifyRestoreResync(
+                tweak.Pending, previousSelection, reason, out int resyncMask))
+            {
+                userRestaged = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagUserRestaged) != 0;
+                syncPending = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagSyncPending) != 0;
+                cancelledStatus = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagCancelledStatus) != 0;
+            }
+            else
+            {
+                userRestaged = tweak.Pending != previousSelection;
+                syncPending = !userRestaged;
+                cancelledStatus = reason == "restore-original-cancelled";
+            }
             tweak.Current = actual;
-            if (!userRestaged) tweak.Pending = actual;
+            if (syncPending) tweak.Pending = actual;
             tweak.IsLoaded = true;
             tweak.LastVerifiedUtc = DateTime.UtcNow;
             // A successful state read does not erase the original restore
             // failure: the caller still needs the native-write error.
-            if (reason == "restore-original-cancelled")
+            if (cancelledStatus)
                 tweak.Status = "Zrušeno • skutečný stav znovu ověřen";
             LogService.Info("tweaks",
                 $"RESTORE_STATE_RESYNC_OK id={tweak.Id} reason={reason} actual={actual} preservedPending={userRestaged}");
@@ -172,7 +207,11 @@ public sealed partial class TweakEngine
             bool actual = await OptimizerModuleRuntime.From(tweak)
                 .VerifyAsync(budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
             tweak.Current = actual;
-            if (!expectedSelection.HasValue || tweak.Pending == expectedSelection.Value)
+            bool syncPending = RustNativeCore.TryTweakCoreShouldSyncPendingOnActualResync(
+                expectedSelection, tweak.Pending, out bool nativeSyncPending)
+                ? nativeSyncPending
+                : !expectedSelection.HasValue || tweak.Pending == expectedSelection.Value;
+            if (syncPending)
                 tweak.Pending = actual;
             tweak.IsLoaded = true;
             tweak.LastVerifiedUtc = DateTime.UtcNow;
@@ -192,6 +231,13 @@ public sealed partial class TweakEngine
         }
     }
 
-    private static bool ShouldUseElevatedWorker(TweakDefinition tweak) =>
-        tweak.RequiresAdmin && !WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator();
+    private static bool ShouldUseElevatedWorker(TweakDefinition tweak)
+    {
+        bool isWorker = WorkerExecutionContext.IsWorker;
+        bool isAdmin = WorkerPrivilegePolicy.IsAdministrator();
+        if (RustNativeCore.TryTweakCoreShouldUseElevatedWorker(
+            tweak.RequiresAdmin, isWorker, isAdmin, out bool nativeUseWorker))
+            return nativeUseWorker;
+        return tweak.RequiresAdmin && !isWorker && !isAdmin;
+    }
 }

@@ -13,8 +13,10 @@ public sealed record UserFeatureProfile(string[] KeepFeatures, DateTime UpdatedU
     public bool IsUntrusted { get; init; }
 
     public bool Keeps(string key) =>
-        !IsUntrusted && KeepFeatures != null &&
-        KeepFeatures.Contains(key, StringComparer.OrdinalIgnoreCase);
+        RustNativeCore.TryUserProfileKeeps(IsUntrusted, KeepFeatures, key, out bool keeps)
+            ? keeps
+            : !IsUntrusted && KeepFeatures != null &&
+              KeepFeatures.Contains(key, StringComparer.OrdinalIgnoreCase);
 }
 public static class UserFeatureProfileService
 {
@@ -41,7 +43,9 @@ public static class UserFeatureProfileService
     // Only deterministic invalid data may be cached as untrusted. A sharing
     // violation / transient I/O error must retry even with identical metadata.
     private static bool HasVerifiableProfileIdentity(FileMetadataStamp stamp) =>
-        !stamp.Exists || stamp.FileIdentity != 0;
+        RustNativeCore.TryHasVerifiableProfileIdentity(stamp, out bool verifiable)
+            ? verifiable
+            : !stamp.Exists || stamp.FileIdentity != 0;
 
     // A cross-process write lease serializes OUR writers, not arbitrary
     // external file replacement. Never commit a user KEEP edit if an
@@ -49,15 +53,54 @@ public static class UserFeatureProfileService
     private static bool HasVerifiedEditSnapshot(
         UserFeatureProfile profile, FileMetadataStamp before,
         FileMetadataStamp after, bool previouslySaved) =>
-        !profile.IsUntrusted && before == after &&
-        HasVerifiableProfileIdentity(before) &&
-        HasVerifiableProfileIdentity(after) &&
-        (!previouslySaved || after.Exists);
+        RustNativeCore.TryHasVerifiedProfileEditSnapshot(
+            profile.IsUntrusted, before, after, previouslySaved, out bool verified)
+            ? verified
+            : !profile.IsUntrusted && before == after &&
+              HasVerifiableProfileIdentity(before) &&
+              HasVerifiableProfileIdentity(after) &&
+              (!previouslySaved || after.Exists);
 
     private static bool CanReuseProfileCache(UserFeatureProfile? cached,
         FileMetadataStamp observed, FileMetadataStamp saved, bool stableInvalid) =>
-        cached != null && HasVerifiableProfileIdentity(observed) &&
-        observed == saved && (!cached.IsUntrusted || stableInvalid);
+        RustNativeCore.TryCanReuseUserProfileCache(
+            cached != null, cached?.IsUntrusted ?? false, observed, saved, stableInvalid, out bool reusable)
+            ? reusable
+            : cached != null && HasVerifiableProfileIdentity(observed) &&
+              observed == saved && (!cached.IsUntrusted || stableInvalid);
+
+    private static bool AreAllKeepFeaturesValid(string[]? keys)
+    {
+        if (keys == null) return false;
+        foreach (string key in keys)
+        {
+            bool valid = RustNativeCore.TryValidateUserProfileKey(key, out bool nativeValid)
+                ? nativeValid
+                : !string.IsNullOrWhiteSpace(key);
+            if (!valid) return false;
+        }
+        return true;
+    }
+
+    private static string[] CanonicalizeFeatureKeys(
+        IEnumerable<string> features,
+        string paramName)
+    {
+        string[] materialized = features as string[] ?? features.ToArray();
+        if (RustNativeCore.TryCanonicalizeUserProfileKeys(
+                materialized, out string[] canonical, out bool hasInvalidKey))
+        {
+            if (hasInvalidKey)
+                throw new ArgumentException("Ukládaný profil obsahuje neplatný klíč.", paramName);
+            return canonical;
+        }
+
+        string[] chosen = materialized.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (chosen.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Ukládaný profil obsahuje neplatný klíč.", paramName);
+        return chosen;
+    }
 
     public static UserFeatureProfile Load()
     {
@@ -135,16 +178,32 @@ public static class UserFeatureProfileService
     {
         using var stream = new FileStream(path, FileMode.Open,
             FileAccess.Read, ProfileReadShare);
-        if (stream.Length > MaxProfileBytes)
+        bool lengthAllowed = RustNativeCore.TryIsProfileByteSizeAllowed(stream.Length, out bool nativeAllowed)
+            ? nativeAllowed
+            : stream.Length <= MaxProfileBytes;
+        if (!lengthAllowed)
             throw new InvalidDataException("Feature profile exceeds safe byte limit.");
         using var content = new MemoryStream((int)stream.Length);
         byte[] buffer = new byte[4096];
         int read;
         while ((read = stream.Read(buffer, 0, buffer.Length)) != 0)
         {
-            if (content.Length + read > MaxProfileBytes)
+            long nextLength = content.Length + read;
+            bool nextAllowed = RustNativeCore.TryIsProfileByteSizeAllowed(nextLength, out bool nativeNextAllowed)
+                ? nativeNextAllowed
+                : nextLength <= MaxProfileBytes;
+            if (!nextAllowed)
                 throw new InvalidDataException("Feature profile grew beyond safe byte limit.");
             content.Write(buffer, 0, read);
+        }
+        ReadOnlySpan<byte> raw = content.GetBuffer().AsSpan(0, (int)content.Length);
+        if (RustNativeCore.TryValidateRawProfileUtf8(raw, out int statusCode, out int bomOffset))
+        {
+            if (statusCode == RustNativeCore.ProfileRawTooLarge)
+                throw new InvalidDataException("Feature profile exceeds safe byte limit.");
+            if (statusCode == RustNativeCore.ProfileRawInvalidUtf8)
+                throw new DecoderFallbackException("Feature profile contains invalid UTF-8 bytes.");
+            return StrictProfileUtf8.GetString(raw.Slice(bomOffset));
         }
         string json = StrictProfileUtf8.GetString(
             content.GetBuffer(), 0, (int)content.Length);
@@ -164,7 +223,7 @@ public static class UserFeatureProfileService
             // Only a genuinely missing file means first-run defaults.
             var parsed = JsonSerializer.Deserialize<UserFeatureProfile>(ReadBoundedProfileJson(path))
                 ?? throw new InvalidDataException("Saved feature profile was JSON null.");
-            if (parsed.KeepFeatures == null || parsed.KeepFeatures.Any(string.IsNullOrWhiteSpace))
+            if (!AreAllKeepFeaturesValid(parsed.KeepFeatures))
                 throw new InvalidDataException("Saved feature profile has missing/invalid KeepFeatures.");
             return parsed;
         }
@@ -174,7 +233,18 @@ public static class UserFeatureProfileService
                                    or DecoderFallbackException or UnauthorizedAccessException
                                    or System.Security.SecurityException)
         {
-            stableInvalid = ex is JsonException or InvalidDataException or DecoderFallbackException;
+            int failureKind = ex switch
+            {
+                JsonException => RustNativeCore.ProfileFailureJson,
+                InvalidDataException => RustNativeCore.ProfileFailureInvalidData,
+                DecoderFallbackException => RustNativeCore.ProfileFailureInvalidUtf8,
+                _ => RustNativeCore.ProfileFailureTransientIo
+            };
+            if (RustNativeCore.TryClassifyProfileReadFailure(
+                    failureKind, out _, out _, out bool nativeStableInvalid))
+                stableInvalid = nativeStableInvalid;
+            else
+                stableInvalid = ex is JsonException or InvalidDataException or DecoderFallbackException;
             LogService.Error("profile", "Saved feature preferences unavailable; Recommended and writes blocked", ex);
             // Never turn lost user protections into trusted defaults.
             return new UserFeatureProfile(Array.Empty<string>(), DateTime.UtcNow)
@@ -468,7 +538,11 @@ public static class UserFeatureProfileService
     private static void WriteValidatedProfileToPath(string path, UserFeatureProfile value)
     {
         string json = JsonSerializer.Serialize(value, IndentedJson);
-        if (StrictProfileUtf8.GetByteCount(json) > MaxProfileBytes)
+        int byteCount = StrictProfileUtf8.GetByteCount(json);
+        bool allowed = RustNativeCore.TryIsProfileByteSizeAllowed(byteCount, out bool nativeAllowed)
+            ? nativeAllowed
+            : byteCount <= MaxProfileBytes;
+        if (!allowed)
             throw new InvalidOperationException(
                 "Uživatelské preference překročily bezpečný limit 256 KiB; původní profil zůstal zachován.");
         AtomicFileService.WriteText(path, json);
@@ -476,10 +550,7 @@ public static class UserFeatureProfileService
 
     private static UserFeatureProfile SaveUnderLease(IEnumerable<string> features)
     {
-        string[] chosen = features.Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-        if (chosen.Any(string.IsNullOrWhiteSpace))
-            throw new ArgumentException("Ukládaný profil obsahuje neplatný klíč.", nameof(features));
+        string[] chosen = CanonicalizeFeatureKeys(features, nameof(features));
 
         // A formerly known current profile was deleted or became
         // unavailable. Do not migrate an older legacy copy or replace the
@@ -556,8 +627,7 @@ public static class UserFeatureProfileService
             if (after.Exists) HadSavedProfile = true;
             string[] proposed = change(current)
                 ?? throw new InvalidOperationException("Změna preferencí vrátila prázdný výsledek.");
-            string[] canonical = proposed.Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+            string[] canonical = CanonicalizeFeatureKeys(proposed, nameof(change));
             if (canonical.AsSpan().SequenceEqual(current.KeepFeatures))
                 return current;
             return SaveUnderLease(canonical);
@@ -657,8 +727,7 @@ public static class UserFeatureProfileService
         string contents = ReadBoundedProfileJson(legacy);
         UserFeatureProfile profile = JsonSerializer.Deserialize<UserFeatureProfile>(contents)
             ?? throw new InvalidDataException("Legacy feature profile JSON was empty.");
-        if (profile.KeepFeatures == null ||
-            profile.KeepFeatures.Any(string.IsNullOrWhiteSpace))
+        if (!AreAllKeepFeaturesValid(profile.KeepFeatures))
             throw new InvalidDataException("Legacy feature profile has invalid KeepFeatures.");
 
         string directory = Path.GetDirectoryName(destination)

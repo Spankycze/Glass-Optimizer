@@ -70,6 +70,11 @@ public static partial class PerformanceProfilesService
     private const string PerfDutyCycling = "4e4450b3-6179-4e91-b8f1-5bb9938f81a1";
     private const string IdleDisable = "5d76a2ca-e8c0-402f-a133-2158492d58ad";
     private const string AwayMode = "25dfa149-5dd1-4736-b5ab-e8a37b5b8187";
+    private const string NvmePrimaryIdleTimeout = "d639518a-e56d-4345-8af2-b9f32fb26109";
+    private const string NvmeSecondaryIdleTimeout = "d3d55efd-c1ff-424e-9dc3-441be7833010";
+    private const string NvmePrimaryLatencyTolerance = "fc95af4d-40e7-4b6d-835a-56d131dbc80e";
+    private const string NvmeSecondaryLatencyTolerance = "dbc9e238-6de9-49e3-92cd-8c2b4946b472";
+    private const string NvmeNoppme = "fc7372b6-ab2d-43ee-8797-15e9841f2cca";
     private static readonly Lazy<string> CpuNameCache = new(() =>
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
@@ -175,7 +180,7 @@ public static partial class PerformanceProfilesService
         return await OperationCoordinator.RunExclusiveAsync("performance-power", async ct =>
         {
             var adaptive = GetAdaptivePowerProfile();
-            const int totalSteps = 40;
+            const int totalSteps = 45;
             int progressStep = 0;
             void Report(string stage, string detail, int? percent = null)
             {
@@ -259,6 +264,11 @@ public static partial class PerformanceProfilesService
                     ($"/setacvalueindex {newGuid} {CpuSubgroup} {Cooling} 1", "System cooling policy", "Active"),
                     ($"/setacvalueindex {newGuid} SUB_PCIEXPRESS ASPM 0", "PCI Express ASPM", "Off"),
                     ($"/setacvalueindex {newGuid} SUB_DISK DISKIDLE 0", "Disk idle timeout", "Never"),
+                    ($"/setacvalueindex {newGuid} SUB_DISK {NvmePrimaryIdleTimeout} 0", "Primary NVMe Idle Timeout", "Off"),
+                    ($"/setacvalueindex {newGuid} SUB_DISK {NvmeSecondaryIdleTimeout} 0", "Secondary NVMe Idle Timeout", "Off"),
+                    ($"/setacvalueindex {newGuid} SUB_DISK {NvmePrimaryLatencyTolerance} 0", "Primary NVMe APST latency", "0 ms"),
+                    ($"/setacvalueindex {newGuid} SUB_DISK {NvmeSecondaryLatencyTolerance} 0", "Secondary NVMe APST latency", "0 ms"),
+                    ($"/setacvalueindex {newGuid} SUB_DISK {NvmeNoppme} 0", "NVMe NOPPME", "Off"),
                     ($"/setacvalueindex {newGuid} SUB_VIDEO VIDEOIDLE 0", "Display idle timeout", "Never"),
                     ($"/setacvalueindex {newGuid} SUB_SLEEP STANDBYIDLE 0", "Sleep timeout", "Never"),
                     ($"/setacvalueindex {newGuid} SUB_SLEEP HIBERNATEIDLE 0", "Hibernate timeout", "Never"),
@@ -355,7 +365,7 @@ public static partial class PerformanceProfilesService
                     changedSettings++;
                 }
                 LogService.Info("performance", $"POWER_SELECTIVE_APPLY changed={changedSettings} unchanged={unchangedSettings} unsupported={unsupportedSettings} native={nativeWrites} total={settings.Length}");
-                progressStep = 37; Report("Aktivace", "Aktivuji Spankyho Performance…", 76);
+                progressStep = 42; Report("Aktivace", "Aktivuji Spankyho Performance…", 76);
                 if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(newGuid)))
                     await RequirePowerCfgAsync($"/setactive {newGuid}", ct);
                 // The activation is PowerSetActiveScheme, so the confirmation is the
@@ -367,7 +377,7 @@ public static partial class PerformanceProfilesService
                     EnsureAppliedPowerSchemeReadback(
                         newGuid, verifyActive.Success, verifyActive.StdOut + verifyActive.StdErr);
                 }
-                progressStep = 38; Report("Ověření", "Aktivní plán potvrzen. Paralelně ověřuji CPU, sleep a latency hodnoty…", 82);
+                progressStep = 43; Report("Ověření", "Aktivní plán potvrzen. Paralelně ověřuji CPU, sleep a latency hodnoty…", 82);
                 var verifyItems = new (string Subgroup, string Setting, int Expected)[]
                 {
                     ("SUB_PROCESSOR", "PROCTHROTTLEMIN", 5),
@@ -377,6 +387,11 @@ public static partial class PerformanceProfilesService
                     (CpuSubgroup, Cooling, 1),
                     ("SUB_PCIEXPRESS", "ASPM", 0),
                     ("SUB_DISK", "DISKIDLE", 0),
+                    ("SUB_DISK", NvmePrimaryIdleTimeout, 0),
+                    ("SUB_DISK", NvmeSecondaryIdleTimeout, 0),
+                    ("SUB_DISK", NvmePrimaryLatencyTolerance, 0),
+                    ("SUB_DISK", NvmeSecondaryLatencyTolerance, 0),
+                    ("SUB_DISK", NvmeNoppme, 0),
                     ("SUB_VIDEO", "VIDEOIDLE", 0),
                     ("SUB_SLEEP", "STANDBYIDLE", 0),
                     ("SUB_SLEEP", "HIBERNATEIDLE", 0),
@@ -436,8 +451,8 @@ public static partial class PerformanceProfilesService
                     }
                 }
                 LogService.Info("performance", $"POWER_READBACK_BATCH count={verifyItems.Length} ms={verifyPerf.ElapsedMilliseconds}");
-                progressStep = 39; Report("Ověření", "Read-back hlavních Adaptive CPU V3 hodnot je v pořádku.", 96);
-                progressStep = 39;
+                progressStep = 44; Report("Ověření", "Read-back hlavních Adaptive CPU V3 hodnot je v pořádku.", 96);
+                progressStep = 44;
                 Report("Persistence", "Ověřuji Power Plan guard před úklidem duplicit…", 98);
                 await EnsureGuardThenCleanupPerformanceDuplicatesAsync(
                     newGuid, duplicateGuids,
@@ -478,9 +493,9 @@ public static partial class PerformanceProfilesService
                     failure => LogService.Error("power", failure),
                     () => guardCommitted = true, ct).ConfigureAwait(false);
                 PowerPlanStateService.InvalidateCache();
-                progressStep = 40; Report("Hotovo", "Power plán byl aplikován. Probíhá finální UI read-back…", 100);
+                progressStep = 45; Report("Hotovo", "Power plán byl aplikován. Probíhá finální UI read-back…", 100);
                 LogService.Info("power", $"Performance profile verified guid={newGuid} reused={!createdNew} cpu={cpu} vendor={vendor} arch={adaptive.Architecture} logical={adaptive.LogicalProcessors} epp={epp}");
-                return $"CPU: {cpu}\nPlatforma: {(mobile ? "Notebook" : "Desktop")}\nHW profil: {adaptive.Architecture} • {adaptive.LogicalProcessors} logical CPU\nAdaptive CPU V3: {vendor}\nCPU minimum/max: 5 / 100 %\nEPP: {epp}\nBoost: Efficient Aggressive\nCPPC autonomous: Enabled\nPerformance increase/decrease: Rocket / Single\nThresholds: {adaptive.IncThreshold}% / {adaptive.DecThreshold}%\nCore parking min/max: {adaptive.CoreMin}% / 100%\nLatency hint: 100% unpark, EPP 0, perf 100\nDuty cycling: Disabled\nCPU idle states: Enabled\nWake timers: Important only\nHybrid sleep: Off\nAway mode: Off\nVideo playback: Performance / Quality\nDisplay/Disk/Sleep/Hibernate timeout: Never na AC\nUSB suspend: {(mobile ? "Windows/úsporný" : "Off na AC")}\nWi-Fi: Maximum Performance na AC\nPower plan byl aktivován a ověřen read-backem.\nPersistence: Power Plan guard ho 30 s po přihlášení znovu aktivuje.";
+                return $"CPU: {cpu}\nPlatforma: {(mobile ? "Notebook" : "Desktop")}\nHW profil: {adaptive.Architecture} • {adaptive.LogicalProcessors} logical CPU\nAdaptive CPU V3: {vendor}\nCPU minimum/max: 5 / 100 %\nEPP: {epp}\nBoost: Efficient Aggressive\nCPPC autonomous: Enabled\nPerformance increase/decrease: Rocket / Single\nThresholds: {adaptive.IncThreshold}% / {adaptive.DecThreshold}%\nCore parking min/max: {adaptive.CoreMin}% / 100%\nLatency hint: 100% unpark, EPP 0, perf 100\nDuty cycling: Disabled\nCPU idle states: Enabled\nWake timers: Important only\nHybrid sleep: Off\nAway mode: Off\nVideo playback: Performance / Quality\nDisplay/Disk/Sleep/Hibernate timeout: Never na AC\nNVMe APST/NOPPME: Off na AC\nUSB suspend: {(mobile ? "Windows/úsporný" : "Off na AC")}\nWi-Fi: Maximum Performance na AC\nPower plan byl aktivován a ověřen read-backem.\nPersistence: Power Plan guard ho 30 s po přihlášení znovu aktivuje.";
             }
             catch
             {

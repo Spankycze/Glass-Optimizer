@@ -247,7 +247,21 @@ public sealed partial class AdaptivePowerRuntimeService
         _lastCpuLoadSource = currentSource;
         double load = cpuLoadKnown ? Math.Clamp(_smoothedLoad, 0, 100) : double.NaN;
         // Reused snapshots keep the same top-process label; avoid formatting it again.
-        if (!cpuLoadKnown) _lastBlocker = "CPU evidence unavailable";
+        if (RustNativeCore.TryAdaptivePowerClassifyBlocker(
+                cpuLoadKnown,
+                string.IsNullOrWhiteSpace(processSample.TopProcess),
+                reuseProcessSnapshot,
+                previousCpuLoadKnown,
+                out int blockerKind))
+        {
+            if (blockerKind == RustNativeCore.AdaptiveBlockerCpuEvidenceUnavailable)
+                _lastBlocker = "CPU evidence unavailable";
+            else if (blockerKind == RustNativeCore.AdaptiveBlockerNone)
+                _lastBlocker = "none";
+            else if (blockerKind == RustNativeCore.AdaptiveBlockerFormatTopProcess)
+                _lastBlocker = $"{processSample.TopProcess} {processSample.TopPercent:0.0}%";
+        }
+        else if (!cpuLoadKnown) _lastBlocker = "CPU evidence unavailable";
         else if (string.IsNullOrWhiteSpace(processSample.TopProcess)) _lastBlocker = "none";
         else if (!reuseProcessSnapshot || !previousCpuLoadKnown)
             _lastBlocker = $"{processSample.TopProcess} {processSample.TopPercent:0.0}%";
@@ -362,15 +376,32 @@ public sealed partial class AdaptivePowerRuntimeService
             processSample.GameActive, realIdle, load, telemetry.Celsius,
             tunerPlanActive ? tunerGuid : null, actualTunerEpp, token,
             stableBalancedMode: eppBalancedStable).ConfigureAwait(false);
-        bool adaptiveTransition = desired == RuntimeMode.Balanced &&
-            tunerPlanActive && actualTunerEpp != learnedEpp;
+        bool adaptiveTransition;
+        bool shouldEnterTransition;
+        bool modeChangingGate;
+        if (RustNativeCore.TryAdaptivePowerEvaluateTransitionGate(
+                powerManaged, tunerPlanActive, (int)desired, (int)_mode, verifyDue,
+                actualTunerEpp, learnedEpp, out int transitionMask))
+        {
+            adaptiveTransition = (transitionMask & RustNativeCore.AdaptiveTransitionFlagAdaptive) != 0;
+            shouldEnterTransition = (transitionMask & RustNativeCore.AdaptiveTransitionFlagShouldEnter) != 0;
+            modeChangingGate = (transitionMask & RustNativeCore.AdaptiveTransitionFlagModeChanging) != 0;
+        }
+        else
+        {
+            adaptiveTransition = desired == RuntimeMode.Balanced &&
+                tunerPlanActive && actualTunerEpp != learnedEpp;
+            modeChangingGate = desired != _mode;
+            shouldEnterTransition = powerManaged &&
+                (modeChangingGate || verifyDue || adaptiveTransition) &&
+                tunerPlanActive;
+        }
         // Režimové náběhové cíle se počítají jednou za tick a používají je obě
         // cesty – mutace při přepnutí režimu i self-heal – aby self-heal léčil
         // tutéž cílovou hodnotu a nebojoval s právě přepnutým režimem.
         AdaptiveRampTargets ramp = RampTargetsFor(desired);
 
-        if (powerManaged && (desired != _mode || verifyDue || adaptiveTransition) &&
-            tunerPlanActive)
+        if (shouldEnterTransition)
         {
             bool nativeTransitionVerified = false;
             string activeGuid = tunerGuid!;
@@ -389,10 +420,15 @@ public sealed partial class AdaptivePowerRuntimeService
             bool boostKnown = TryReadAcSetting(activeGuid, BoostSetting, out int currentBoost);
             transitionBoostKnown = boostKnown;
             transitionBoost = currentBoost;
-            bool modeChanging = desired != _mode;
-            if ((eppKnown && currentEpp != values.Epp) ||
-                (boostKnown && currentBoost != values.Boost) ||
-                modeChanging)
+            bool modeChanging = modeChangingGate;
+            bool needsOwnershipCheck = RustNativeCore.TryAdaptivePowerNeedsOwnershipCheck(
+                eppKnown, currentEpp, values.Epp, boostKnown, currentBoost, values.Boost, modeChanging,
+                out bool nativeOwnershipNeeded)
+                ? nativeOwnershipNeeded
+                : (eppKnown && currentEpp != values.Epp) ||
+                  (boostKnown && currentBoost != values.Boost) ||
+                  modeChanging;
+            if (needsOwnershipCheck)
             {
                 // User-selected AI power management owns EPP autonomously.
                 // A stale Suppressed flag must not disable its learned/dynamic
@@ -413,27 +449,42 @@ public sealed partial class AdaptivePowerRuntimeService
                     bool applied = await ApplyAsync(
                         activeGuid, values.Epp, values.Boost, ramp, token)
                         .ConfigureAwait(false);
+                    bool actualEppReadable = false;
+                    int appliedEpp = -1;
+                    int appliedBoost = -1;
                     if (applied)
                     {
                         // Report actual verified values, not an intended value
                         // when the other setting has a manual-override guard.
-                        bool actualEppReadable =
-                            TryReadAcSetting(activeGuid, EppSetting, out int appliedEpp);
-                        bool boostReadable =
-                            TryReadAcSetting(activeGuid, BoostSetting, out int appliedBoost);
+                        actualEppReadable = TryReadAcSetting(activeGuid, EppSetting, out appliedEpp);
+                        bool boostReadable = TryReadAcSetting(activeGuid, BoostSetting, out appliedBoost);
                         // Nula je platná hodnota boostu, ne selhání čtení. S
                         // neznámou se značí -1, shodný sentinel jako u EPP níže.
                         if (!boostReadable) appliedBoost = -1;
+                    }
+                    if (RustNativeCore.TryAdaptivePowerClassifyApplyReadback(
+                            applied, eppOrBoostDue, modeChanging, targetEppConfirmed,
+                            actualEppReadable, appliedEpp, values.Epp,
+                            out bool nativeConfirmed, out bool nativeVerified))
+                    {
+                        targetEppConfirmed = nativeConfirmed;
+                        nativeTransitionVerified = nativeVerified;
+                    }
+                    else if (applied)
+                    {
                         targetEppConfirmed = actualEppReadable && appliedEpp == values.Epp;
                         nativeTransitionVerified = modeChanging && targetEppConfirmed;
-                        LogService.Info(
-                            "power",
-                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} inc={ramp.IncThreshold} check={ramp.PerfCheckMs} dec={ramp.DecTime} coreMin={ramp.CoreMin} blocker={_lastBlocker}");
                     }
                     else if (eppOrBoostDue)
                     {
                         // EPP/Boost mismatch remained unapplied (e.g., plan switch or guard).
                         targetEppConfirmed = false;
+                    }
+                    if (applied)
+                    {
+                        LogService.Info(
+                            "power",
+                            $"ADAPTIVE_POWER mode={desired} load={load:0.0}% raw={rawLoad:0.0}% game={processSample.GameActive} epp={appliedEpp} boost={appliedBoost} inc={ramp.IncThreshold} check={ramp.PerfCheckMs} dec={ramp.DecTime} coreMin={ramp.CoreMin} blocker={_lastBlocker}");
                     }
                 }
             }
@@ -502,9 +553,24 @@ public sealed partial class AdaptivePowerRuntimeService
             else if (TryReadAcSetting(statusGuid, BoostSetting, out int actualBoost))
                 currentValues.Boost = actualBoost;
         }
+        string statusModeText = RustNativeCore.TryAdaptivePowerClassifyStatusMode(
+            powerManaged, statusPlanActive, (int)_mode, out int statusModeCode)
+            ? statusModeCode switch
+            {
+                RustNativeCore.AdaptiveStatusModeObservationAiOff => "Observation (AI off)",
+                RustNativeCore.AdaptiveStatusModeObservationNoPlan => "Observation (no Spanky plan)",
+                RustNativeCore.AdaptiveStatusModeIdle => nameof(RuntimeMode.Idle),
+                RustNativeCore.AdaptiveStatusModeBalanced => nameof(RuntimeMode.Balanced),
+                RustNativeCore.AdaptiveStatusModePerformance => nameof(RuntimeMode.Performance),
+                _ => "Observation (EPP unverified)"
+            }
+            : !powerManaged ? "Observation (AI off)"
+            : !statusPlanActive ? "Observation (no Spanky plan)"
+            : _mode == RuntimeMode.Unknown ? "Observation (EPP unverified)"
+            : _mode.ToString();
         var currentStatus = new AdaptivePowerRuntimeStatus(
             DateTime.UtcNow,
-            !powerManaged ? "Observation (AI off)" : !statusPlanActive ? "Observation (no Spanky plan)" : _mode == RuntimeMode.Unknown ? "Observation (EPP unverified)" : _mode.ToString(),
+            statusModeText,
             Math.Round(load, 1),
             _lastBlocker,
             telemetry.Celsius,
@@ -554,8 +620,14 @@ public sealed partial class AdaptivePowerRuntimeService
 
         // One wall-clock read governs both throttled log paths for this tick.
         DateTime logNowUtc = DateTime.UtcNow;
-        if (LogService.PerformanceDiagnosticsEnabled &&
-            logNowUtc - _lastLogUtc > TimeSpan.FromSeconds(30))
+        bool shouldLogDiagnostics = RustNativeCore.TryAdaptivePowerShouldLogRuntimeDiagnostics(
+            LogService.PerformanceDiagnosticsEnabled,
+            logNowUtc - _lastLogUtc,
+            out bool nativeLogDiag)
+            ? nativeLogDiag
+            : LogService.PerformanceDiagnosticsEnabled &&
+              logNowUtc - _lastLogUtc > TimeSpan.FromSeconds(30);
+        if (shouldLogDiagnostics)
         {
             LogService.Info(
                 "hardware",
@@ -563,7 +635,19 @@ public sealed partial class AdaptivePowerRuntimeService
             _lastLogUtc = logNowUtc;
         }
 
-        if (auto65Enabled &&
+        if (RustNativeCore.TryAdaptivePowerEvaluateCoolingLimit(
+                auto65Enabled, telemetry.Celsius, fanRpms,
+                logNowUtc - _lastCoolingLimitLogUtc,
+                out bool nativeCoolingLimit, out int nativeMaxFan))
+        {
+            if (nativeCoolingLimit && telemetry.Celsius is double temp)
+            {
+                LogService.Info("lianli",
+                    $"AUTO65_COOLING_LIMIT temp={temp:0.0}C maxFan={nativeMaxFan}rpm cpuPerfUncapped=true");
+                _lastCoolingLimitLogUtc = logNowUtc;
+            }
+        }
+        else if (auto65Enabled &&
             telemetry.Celsius is double temp &&
             temp >= 68 &&
             fanRpms != null &&

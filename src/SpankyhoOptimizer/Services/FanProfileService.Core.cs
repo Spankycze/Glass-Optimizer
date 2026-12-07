@@ -112,12 +112,21 @@ public static partial class FanProfileService
             double? filteredTemp = null;
             double? previousFilteredTemp = null;
             FanProfile initial = Load();
-            int targetModeRpm = Math.Clamp(initial.TargetRpm, 700,
-                LianLiSlInfinityService.MaximumRpm);
-            int auto65BaseRpm = Math.Clamp(
-                Math.Max(initial.TargetRpm, 1620),
-                1620,
-                LianLiSlInfinityService.MaximumRpm);
+            int targetModeRpm;
+            int auto65BaseRpm;
+            if (!RustNativeCore.TryFanProfileClampInitialRpms(
+                    initial.TargetRpm,
+                    LianLiSlInfinityService.MaximumRpm,
+                    out targetModeRpm,
+                    out auto65BaseRpm))
+            {
+                targetModeRpm = Math.Clamp(initial.TargetRpm, 700,
+                    LianLiSlInfinityService.MaximumRpm);
+                auto65BaseRpm = Math.Clamp(
+                    Math.Max(initial.TargetRpm, 1620),
+                    1620,
+                    LianLiSlInfinityService.MaximumRpm);
+            }
 
             // Fan safety and RPM readbacks run unchanged; passive resource
             // diagnostics are not sampled inside this safety-critical loop.
@@ -183,20 +192,39 @@ public static partial class FanProfileService
                         for (int i = 0; i < Math.Min(4, liveRpms.Length); i++)
                         {
                             int rpm = liveRpms[i];
-                            smoothedRpms[i] = smoothedRpms[i] <= 0
-                                ? rpm
-                                : smoothedRpms[i] * 0.65 + rpm * 0.35;
-
-                            if (rpm > 100)
+                            if (RustNativeCore.TryFanProfileStepRpmChannel(
+                                    rpm,
+                                    smoothedRpms[i],
+                                    seenActiveChannel[i],
+                                    zeroRpmVotes[i],
+                                    out double nextSmoothed,
+                                    out bool nextSeenActive,
+                                    out int nextZeroVotes,
+                                    out bool channelFault))
                             {
-                                seenActiveChannel[i] = true;
-                                zeroRpmVotes[i] = 0;
-                            }
-                            else if (seenActiveChannel[i])
-                            {
-                                zeroRpmVotes[i]++;
-                                if (zeroRpmVotes[i] >= 3)
+                                smoothedRpms[i] = nextSmoothed;
+                                seenActiveChannel[i] = nextSeenActive;
+                                zeroRpmVotes[i] = nextZeroVotes;
+                                if (channelFault)
                                     trayState = FanTrayState.Error;
+                            }
+                            else
+                            {
+                                smoothedRpms[i] = smoothedRpms[i] <= 0
+                                    ? rpm
+                                    : smoothedRpms[i] * 0.65 + rpm * 0.35;
+
+                                if (rpm > 100)
+                                {
+                                    seenActiveChannel[i] = true;
+                                    zeroRpmVotes[i] = 0;
+                                }
+                                else if (seenActiveChannel[i])
+                                {
+                                    zeroRpmVotes[i]++;
+                                    if (zeroRpmVotes[i] >= 3)
+                                        trayState = FanTrayState.Error;
+                                }
                             }
                         }
                     }
@@ -234,10 +262,38 @@ public static partial class FanProfileService
                 int fanWriteChannels = 0;
                 int fanWriteAttempts = 0;
 
-                if (!aiOnly && telemetry.Celsius is double temp && temp > 5 && temp < 150)
+                bool tempValid = false;
+                double nextFilteredTemp = 0;
+                double trend = 0;
+                if (!aiOnly && telemetry.Celsius is double rawTemp)
                 {
-                    filteredTemp = filteredTemp.HasValue ? filteredTemp.Value * 0.72 + temp * 0.28 : temp;
-                    double trend = previousFilteredTemp.HasValue ? filteredTemp.Value - previousFilteredTemp.Value : 0;
+                    if (RustNativeCore.TryFanProfileFilterTemperature(
+                            rawTemp,
+                            filteredTemp,
+                            previousFilteredTemp,
+                            out bool rustValid,
+                            out double rustFiltered,
+                            out double rustTrend))
+                    {
+                        tempValid = rustValid;
+                        nextFilteredTemp = rustFiltered;
+                        trend = rustTrend;
+                    }
+                    else if (rawTemp > 5 && rawTemp < 150)
+                    {
+                        tempValid = true;
+                        nextFilteredTemp = filteredTemp.HasValue
+                            ? filteredTemp.Value * 0.72 + rawTemp * 0.28
+                            : rawTemp;
+                        trend = previousFilteredTemp.HasValue
+                            ? nextFilteredTemp - previousFilteredTemp.Value
+                            : 0;
+                    }
+                }
+
+                if (tempValid)
+                {
+                    filteredTemp = nextFilteredTemp;
                     previousFilteredTemp = filteredTemp;
 
                     if (profile.CpuTempTargetEnabled)
@@ -261,14 +317,26 @@ public static partial class FanProfileService
                                 adaptivePower.WorkloadClass)
                             : requestedTargetRpm;
 
-                        bool materiallyChanged =
-                            lastAppliedRpm[0] < 0 ||
-                            Math.Abs(targetModeRpm - lastAppliedRpm[0]) >= 75;
-                        bool stale =
-                            FanWatchdogLoopPolicy.IsPeriodicWorkDue(
-                                lastApplyUtc[0], DateTime.UtcNow, TimeSpan.FromSeconds(20));
+                        DateTime applyCheckUtc = DateTime.UtcNow;
+                        bool shouldApplyAuto65;
+                        if (!RustNativeCore.TryFanProfileShouldApplyRpm(
+                                lastAppliedRpm[0],
+                                targetModeRpm,
+                                lastApplyUtc[0],
+                                applyCheckUtc,
+                                TimeSpan.FromSeconds(20),
+                                out shouldApplyAuto65))
+                        {
+                            bool materiallyChanged =
+                                lastAppliedRpm[0] < 0 ||
+                                Math.Abs(targetModeRpm - lastAppliedRpm[0]) >= 75;
+                            bool stale =
+                                FanWatchdogLoopPolicy.IsPeriodicWorkDue(
+                                    lastApplyUtc[0], applyCheckUtc, TimeSpan.FromSeconds(20));
+                            shouldApplyAuto65 = materiallyChanged || stale;
+                        }
 
-                        if (materiallyChanged || stale)
+                        if (shouldApplyAuto65)
                         {
                             try
                             {
@@ -292,12 +360,22 @@ public static partial class FanProfileService
                         {
                             if (FanRpmReadbackPolicy.TryAverageActive(liveRpms, out double averageReadback))
                             {
-                                if (averageReadback < targetModeRpm - 220)
-                                    rpmUnderTargetVotes++;
-                                else
-                                    rpmUnderTargetVotes = 0;
+                                bool shouldSelfHeal;
+                                if (!RustNativeCore.TryFanProfileEvaluateUnderTargetSelfHeal(
+                                        averageReadback,
+                                        targetModeRpm,
+                                        rpmUnderTargetVotes,
+                                        out rpmUnderTargetVotes,
+                                        out shouldSelfHeal))
+                                {
+                                    if (averageReadback < targetModeRpm - 220)
+                                        rpmUnderTargetVotes++;
+                                    else
+                                        rpmUnderTargetVotes = 0;
+                                    shouldSelfHeal = rpmUnderTargetVotes >= 3;
+                                }
 
-                                if (rpmUnderTargetVotes >= 3)
+                                if (shouldSelfHeal)
                                 {
                                     try
                                     {
@@ -332,10 +410,21 @@ public static partial class FanProfileService
                                 ? CalculateChannelCurveRpm(profile, channel, filteredTemp.Value)
                                 : CalculateCurveRpm(profile, filteredTemp.Value);
 
-                            bool materiallyChanged = lastAppliedRpm[channel] < 0 || Math.Abs(rpm - lastAppliedRpm[channel]) >= 75;
-                            bool stale = FanWatchdogLoopPolicy.IsPeriodicWorkDue(
-                                lastApplyUtc[channel], curveCheckUtc, TimeSpan.FromSeconds(20));
-                            if (!materiallyChanged && !stale) continue;
+                            bool shouldApplyChannel;
+                            if (!RustNativeCore.TryFanProfileShouldApplyRpm(
+                                    lastAppliedRpm[channel],
+                                    rpm,
+                                    lastApplyUtc[channel],
+                                    curveCheckUtc,
+                                    TimeSpan.FromSeconds(20),
+                                    out shouldApplyChannel))
+                            {
+                                bool materiallyChanged = lastAppliedRpm[channel] < 0 || Math.Abs(rpm - lastAppliedRpm[channel]) >= 75;
+                                bool stale = FanWatchdogLoopPolicy.IsPeriodicWorkDue(
+                                    lastApplyUtc[channel], curveCheckUtc, TimeSpan.FromSeconds(20));
+                                shouldApplyChannel = materiallyChanged || stale;
+                            }
+                            if (!shouldApplyChannel) continue;
 
                             try
                             {
@@ -423,7 +512,12 @@ public static partial class FanProfileService
                 if (tooltipRpms != null)
                 {
                     for (int channel = 0; channel < tooltipRpms.Length; channel++)
-                        tooltipRpms[channel] = (int)Math.Round(smoothedRpms[channel] / 15d) * 15;
+                    {
+                        tooltipRpms[channel] = RustNativeCore.TryFanProfileRoundTooltipRpm(
+                                smoothedRpms[channel], out int roundedRpm)
+                            ? roundedRpm
+                            : (int)Math.Round(smoothedRpms[channel] / 15d) * 15;
+                    }
                 }
 
                 // Avoid assembling CPU/RPM/mode strings every 1–1.5s when
@@ -475,16 +569,26 @@ public static partial class FanProfileService
                     profile.CpuTempTargetEnabled ||
                     profile.AutoCurveEnabled ||
                     Array.IndexOf(profile.ChannelCurveEnabled, true) >= 0);
-                int loopDelayMs =
-                    telemetry.Celsius is double currentTemp && currentTemp >= 70
-                        ? 1000
-                        : dynamicFanControl
-                            ? 1500
-                            : adaptivePower.GameActive
-                                ? 2000
-                                : adaptivePower.ModeName.Equals("Idle", StringComparison.OrdinalIgnoreCase)
-                                    ? 5000
-                                    : 3000;
+                bool isIdleMode = adaptivePower.ModeName.Equals("Idle", StringComparison.OrdinalIgnoreCase);
+                int loopDelayMs;
+                if (!RustNativeCore.TryFanProfileComputeLoopDelayMs(
+                        telemetry.Celsius,
+                        dynamicFanControl,
+                        adaptivePower.GameActive,
+                        isIdleMode,
+                        out loopDelayMs))
+                {
+                    loopDelayMs =
+                        telemetry.Celsius is double currentTemp && currentTemp >= 70
+                            ? 1000
+                            : dynamicFanControl
+                                ? 1500
+                                : adaptivePower.GameActive
+                                    ? 2000
+                                    : isIdleMode
+                                        ? 5000
+                                        : 3000;
+                }
 
                 await Task.Delay(loopDelayMs, token).ConfigureAwait(false);
             }

@@ -62,6 +62,8 @@ public static class ContextMenuService
 
     private static bool ClassicMenuEnabledAt(string path)
     {
+        if (RustNativeCore.TryContextMenuHkcuSubkeyExists(path + @"\InprocServer32", out bool exists))
+            return exists;
         using var k = Registry.CurrentUser.OpenSubKey(path + @"\InprocServer32");
         return k != null;
     }
@@ -85,6 +87,8 @@ public static class ContextMenuService
 
     private static bool CommandEnabledAt(string path)
     {
+        if (RustNativeCore.TryContextMenuHkcuSubkeyExists(path + @"\command", out bool exists))
+            return exists;
         using var k = Registry.CurrentUser.OpenSubKey(path + @"\command");
         return k != null;
     }
@@ -440,29 +444,56 @@ public static class ContextMenuService
 
     public static bool IsHandlerEnabled(string clsid)
     {
+        if (RustNativeCore.TryContextMenuIsHandlerEnabled(clsid, out bool enabled))
+            return enabled;
         using var k = Registry.CurrentUser.OpenSubKey(BlockedPath);
         return k?.GetValue(clsid) == null;
     }
 
-    public static IReadOnlyDictionary<string, bool> ReadOurEntryStates() => new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+    public static IReadOnlyDictionary<string, bool> ReadOurEntryStates()
     {
-        ["Klasické menu"] = ClassicMenuEnabled(),
-        ["Terminal"] = TerminalHereEnabled(),
-        ["CMD"] = CmdHereEnabled(),
-        ["PowerShell"] = PowerShellHereEnabled(),
-        ["Admin PowerShell"] = AdminPowerShellHereEnabled(),
-        ["Admin Terminal"] = AdminTerminalHereEnabled(),
-        ["Notepad"] = NotepadEnabled(),
-        ["Copy path"] = CopyPathEnabled(),
-        ["Take Ownership"] = TakeOwnershipEnabled(),
-        ["SHA256"] = Sha256Enabled(),
-        ["New empty file"] = NewEmptyFileEnabled(),
-        ["VS Code"] = VsCodeEnabled(),
-        ["Advanced startup"] = AdvancedStartupEnabled(),
-        ["Restart Explorer"] = RestartExplorerEnabled(),
-        ["Task Manager"] = TaskManagerEnabled(),
-        ["Device Manager"] = DeviceManagerEnabled()
-    };
+        if (RustNativeCore.TryProbeContextMenuEntries(out uint mask))
+        {
+            return new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Klasické menu"] = (mask & (1u << 0)) != 0,
+                ["Terminal"] = (mask & (1u << 1)) != 0,
+                ["CMD"] = (mask & (1u << 2)) != 0,
+                ["PowerShell"] = (mask & (1u << 3)) != 0,
+                ["Admin PowerShell"] = (mask & (1u << 4)) != 0,
+                ["Admin Terminal"] = (mask & (1u << 5)) != 0,
+                ["Notepad"] = (mask & (1u << 6)) != 0,
+                ["Copy path"] = (mask & (1u << 7)) != 0,
+                ["Take Ownership"] = (mask & (1u << 8)) != 0,
+                ["SHA256"] = (mask & (1u << 9)) != 0,
+                ["New empty file"] = (mask & (1u << 10)) != 0,
+                ["VS Code"] = (mask & (1u << 11)) != 0,
+                ["Advanced startup"] = (mask & (1u << 12)) != 0,
+                ["Restart Explorer"] = (mask & (1u << 13)) != 0,
+                ["Task Manager"] = (mask & (1u << 14)) != 0,
+                ["Device Manager"] = (mask & (1u << 15)) != 0
+            };
+        }
+        return new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Klasické menu"] = ClassicMenuEnabled(),
+            ["Terminal"] = TerminalHereEnabled(),
+            ["CMD"] = CmdHereEnabled(),
+            ["PowerShell"] = PowerShellHereEnabled(),
+            ["Admin PowerShell"] = AdminPowerShellHereEnabled(),
+            ["Admin Terminal"] = AdminTerminalHereEnabled(),
+            ["Notepad"] = NotepadEnabled(),
+            ["Copy path"] = CopyPathEnabled(),
+            ["Take Ownership"] = TakeOwnershipEnabled(),
+            ["SHA256"] = Sha256Enabled(),
+            ["New empty file"] = NewEmptyFileEnabled(),
+            ["VS Code"] = VsCodeEnabled(),
+            ["Advanced startup"] = AdvancedStartupEnabled(),
+            ["Restart Explorer"] = RestartExplorerEnabled(),
+            ["Task Manager"] = TaskManagerEnabled(),
+            ["Device Manager"] = DeviceManagerEnabled()
+        };
+    }
 
     public static void RestoreOurEntries()
     {

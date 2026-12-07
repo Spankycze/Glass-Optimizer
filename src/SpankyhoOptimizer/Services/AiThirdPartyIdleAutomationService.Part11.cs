@@ -168,31 +168,61 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // Owner telemetry is part of the durable recovery record, not trusted
     // optional feedback: NaN/Infinity/out-of-range samples must fail the
     // owner journal closed rather than influence native service recovery.
-    private static bool HasValidOwnerTelemetry(Owner o) =>
-        o.FeedbackSamples is >= 0 and <= 3 &&
-        double.IsFinite(o.SumCpuPercent) && o.SumCpuPercent >= 0 &&
-        double.IsFinite(o.SumRamMiB) && o.SumRamMiB >= 0 &&
-        (!o.BaselineCpuPercent.HasValue ||
-            (double.IsFinite(o.BaselineCpuPercent.Value) &&
-             o.BaselineCpuPercent.Value is >= 0 and <= 100)) &&
-        (!o.BaselineRamMiB.HasValue ||
-            (double.IsFinite(o.BaselineRamMiB.Value) &&
-             o.BaselineRamMiB.Value > 0)) &&
-        (!o.MinCpuPercent.HasValue ||
-            (double.IsFinite(o.MinCpuPercent.Value) &&
-             o.MinCpuPercent.Value is >= 0 and <= 100)) &&
-        (!o.MaxCpuPercent.HasValue ||
-            (double.IsFinite(o.MaxCpuPercent.Value) &&
-             o.MaxCpuPercent.Value is >= 0 and <= 100)) &&
-        (!o.MinRamMiB.HasValue ||
-            (double.IsFinite(o.MinRamMiB.Value) && o.MinRamMiB.Value > 0)) &&
-        (!o.MaxRamMiB.HasValue ||
-            (double.IsFinite(o.MaxRamMiB.Value) && o.MaxRamMiB.Value > 0)) &&
-        (o.LastFeedbackSampleUtc == default ||
-            (o.LastFeedbackSampleUtc.Kind == DateTimeKind.Utc &&
-             o.LastFeedbackSampleUtc >= o.AppliedUtc &&
-             o.LastFeedbackSampleUtc <= DateTime.UtcNow.AddMinutes(5))) &&
-        (o.FeedbackSamples == 0 || !o.Pending);
+    private static bool HasValidOwnerTelemetry(Owner o)
+    {
+        DateTime nowUtc = DateTime.UtcNow;
+        if (RustNativeCore.TryThirdPartyHasValidOwnerTelemetry(
+            new RustNativeCore.ThirdPartyOwnerTelemetryNativeInput
+            {
+                FeedbackSamples = o.FeedbackSamples,
+                HasBaselineCpu = (byte)(o.BaselineCpuPercent.HasValue ? 1 : 0),
+                HasBaselineRam = (byte)(o.BaselineRamMiB.HasValue ? 1 : 0),
+                HasMinCpu = (byte)(o.MinCpuPercent.HasValue ? 1 : 0),
+                HasMaxCpu = (byte)(o.MaxCpuPercent.HasValue ? 1 : 0),
+                HasMinRam = (byte)(o.MinRamMiB.HasValue ? 1 : 0),
+                HasMaxRam = (byte)(o.MaxRamMiB.HasValue ? 1 : 0),
+                LastSampleKind = (byte)o.LastFeedbackSampleUtc.Kind,
+                Pending = (byte)(o.Pending ? 1 : 0),
+                SumCpuPercent = o.SumCpuPercent,
+                SumRamMiB = o.SumRamMiB,
+                BaselineCpuPercent = o.BaselineCpuPercent ?? 0,
+                BaselineRamMiB = o.BaselineRamMiB ?? 0,
+                MinCpuPercent = o.MinCpuPercent ?? 0,
+                MaxCpuPercent = o.MaxCpuPercent ?? 0,
+                MinRamMiB = o.MinRamMiB ?? 0,
+                MaxRamMiB = o.MaxRamMiB ?? 0,
+                AppliedUtcTicks = o.AppliedUtc.Ticks,
+                LastSampleUtcTicks = o.LastFeedbackSampleUtc.Ticks,
+                NowUtcTicks = nowUtc.Ticks,
+            },
+            out bool nativeValid))
+            return nativeValid;
+
+        return o.FeedbackSamples is >= 0 and <= 3 &&
+            double.IsFinite(o.SumCpuPercent) && o.SumCpuPercent >= 0 &&
+            double.IsFinite(o.SumRamMiB) && o.SumRamMiB >= 0 &&
+            (!o.BaselineCpuPercent.HasValue ||
+                (double.IsFinite(o.BaselineCpuPercent.Value) &&
+                 o.BaselineCpuPercent.Value is >= 0 and <= 100)) &&
+            (!o.BaselineRamMiB.HasValue ||
+                (double.IsFinite(o.BaselineRamMiB.Value) &&
+                 o.BaselineRamMiB.Value > 0)) &&
+            (!o.MinCpuPercent.HasValue ||
+                (double.IsFinite(o.MinCpuPercent.Value) &&
+                 o.MinCpuPercent.Value is >= 0 and <= 100)) &&
+            (!o.MaxCpuPercent.HasValue ||
+                (double.IsFinite(o.MaxCpuPercent.Value) &&
+                 o.MaxCpuPercent.Value is >= 0 and <= 100)) &&
+            (!o.MinRamMiB.HasValue ||
+                (double.IsFinite(o.MinRamMiB.Value) && o.MinRamMiB.Value > 0)) &&
+            (!o.MaxRamMiB.HasValue ||
+                (double.IsFinite(o.MaxRamMiB.Value) && o.MaxRamMiB.Value > 0)) &&
+            (o.LastFeedbackSampleUtc == default ||
+                (o.LastFeedbackSampleUtc.Kind == DateTimeKind.Utc &&
+                 o.LastFeedbackSampleUtc >= o.AppliedUtc &&
+                 o.LastFeedbackSampleUtc <= nowUtc.AddMinutes(5))) &&
+            (o.FeedbackSamples == 0 || !o.Pending);
+    }
 
     // Fail closed on malformed persisted owners: a corrupted/misplaced
     // journal must never authorize arbitrary service start or task enable.
@@ -243,15 +273,24 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     internal static bool HasJournalStampChanged(
         bool knownExists, long knownLength, DateTime knownWriteUtc,
         bool currentExists, long currentLength, DateTime currentWriteUtc) =>
-        knownExists != currentExists ||
-        (currentExists && (knownLength != currentLength ||
-                           knownWriteUtc != currentWriteUtc));
+        RustNativeCore.TryThirdPartyHasJournalStampChanged(
+            knownExists, knownLength, knownWriteUtc,
+            currentExists, currentLength, currentWriteUtc,
+            out bool changed)
+            ? changed
+            : knownExists != currentExists ||
+              (currentExists && (knownLength != currentLength ||
+                                 knownWriteUtc != currentWriteUtc));
 
     private bool ExternalJournalChangeDue(DateTime now)
     {
-        if (_lastJournalMetadataProbeUtc.Kind == DateTimeKind.Utc &&
-            now >= _lastJournalMetadataProbeUtc &&
-            now - _lastJournalMetadataProbeUtc < TimeSpan.FromSeconds(10))
+        bool probeDue = RustNativeCore.TryThirdPartyIsJournalMetadataProbeDue(
+            _lastJournalMetadataProbeUtc, now, out bool nativeDue)
+            ? nativeDue
+            : !(_lastJournalMetadataProbeUtc.Kind == DateTimeKind.Utc &&
+                now >= _lastJournalMetadataProbeUtc &&
+                now - _lastJournalMetadataProbeUtc < TimeSpan.FromSeconds(10));
+        if (!probeDue)
             return false;
         _lastJournalMetadataProbeUtc = now;
         if (!_journalStampKnown) return true;
@@ -277,8 +316,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     internal static bool CanReplaceJournalStamp(
         bool stampKnown, bool oldExists, long oldLength, DateTime oldUtc,
         bool diskExists, long diskLength, DateTime diskUtc) =>
-        stampKnown && !HasJournalStampChanged(
-            oldExists, oldLength, oldUtc, diskExists, diskLength, diskUtc);
+        RustNativeCore.TryThirdPartyCanReplaceJournalStamp(
+            stampKnown, oldExists, oldLength, oldUtc,
+            diskExists, diskLength, diskUtc, out bool canReplace)
+            ? canReplace
+            : stampKnown && !HasJournalStampChanged(
+                oldExists, oldLength, oldUtc, diskExists, diskLength, diskUtc);
 
     private void CaptureJournalRejectionStamp()
     {
@@ -345,8 +388,12 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     private static bool MissingJournalRequiresFailClosed(
         bool stampKnown, bool previousFileExists, int activeOwners,
         int activeReferences) =>
-        (stampKnown && previousFileExists) ||
-        activeOwners > 0 || activeReferences > 0;
+        RustNativeCore.TryThirdPartyMissingJournalRequiresFailClosed(
+            stampKnown, previousFileExists, activeOwners, activeReferences,
+            out bool failClosed)
+            ? failClosed
+            : (stampKnown && previousFileExists) ||
+              activeOwners > 0 || activeReferences > 0;
 
     private void ReloadJournalUnderLease()
     {
@@ -418,15 +465,26 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         // Active owners/A2 references are still protected from eviction.
         foreach (var pair in _feedback)
         {
-            if (now - pair.Value.UpdatedUtc <= TimeSpan.FromDays(30) ||
-                _owned.ContainsKey(pair.Key) || _references.ContainsKey(pair.Key))
+            bool evictPass1 = RustNativeCore.TryThirdPartyFeedbackPruneAction(
+                pair.Value.UpdatedUtc, now,
+                _owned.ContainsKey(pair.Key), _references.ContainsKey(pair.Key),
+                out int pruneAction)
+                ? pruneAction == RustNativeCore.ThirdPartyFeedbackPruneEvictPass1
+                : now - pair.Value.UpdatedUtc > TimeSpan.FromDays(30) &&
+                  !_owned.ContainsKey(pair.Key) && !_references.ContainsKey(pair.Key);
+            if (!evictPass1)
                 continue;
             _feedback.Remove(pair.Key);
         }
         if (_feedback.Count <= 128) return;
         foreach (var key in _feedback
-            .Where(x => now - x.Value.UpdatedUtc > TimeSpan.FromDays(7) &&
-                !_owned.ContainsKey(x.Key) && !_references.ContainsKey(x.Key))
+            .Where(x => RustNativeCore.TryThirdPartyFeedbackPruneAction(
+                x.Value.UpdatedUtc, now,
+                _owned.ContainsKey(x.Key), _references.ContainsKey(x.Key),
+                out int pruneAction)
+                ? pruneAction >= RustNativeCore.ThirdPartyFeedbackPruneEvictPass2
+                : now - x.Value.UpdatedUtc > TimeSpan.FromDays(7) &&
+                  !_owned.ContainsKey(x.Key) && !_references.ContainsKey(x.Key))
             .OrderBy(x => x.Value.UpdatedUtc)
             .Take(_feedback.Count - 96)
             .Select(x => x.Key).ToArray())

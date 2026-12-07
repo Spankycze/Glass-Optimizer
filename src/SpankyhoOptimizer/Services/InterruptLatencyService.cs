@@ -293,49 +293,53 @@ public static class InterruptLatencyService
             string mask = "Driver / Windows default";
             bool explicitMask = false;
 
-            try
+            if (!RustNativeCore.TryProbeDeviceInterruptState(
+                    device.InstanceId, out msi, out policy, out mask, out explicitMask))
             {
-                if (!TryReadMsiNative(basePath, out msi))
+                try
                 {
-                    using var msiKey = Registry.LocalMachine.OpenSubKey(
-                        basePath + @"\MessageSignaledInterruptProperties");
-                    object? rawMsi = msiKey?.GetValue("MSISupported");
-                    if (rawMsi != null) msi = Convert.ToInt32(rawMsi) != 0;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("interrupt", "MSI read failed: " + device.InstanceId, ex);
-            }
-
-            try
-            {
-                if (!TryReadAffinityNative(basePath, out policy, out mask, out explicitMask))
-                {
-                    using var affinity = Registry.LocalMachine.OpenSubKey(basePath + @"\Affinity Policy");
-                    object? rawPolicy = affinity?.GetValue("DevicePolicy");
-                    if (rawPolicy != null) policy = Convert.ToInt32(rawPolicy);
-
-                    object? rawMask = affinity?.GetValue("AssignmentSetOverride");
-                    if (rawMask is byte[] bytes && bytes.Length > 0)
+                    if (!TryReadMsiNative(basePath, out msi))
                     {
-                        explicitMask = true;
-                        mask = "0x" + string.Concat(bytes.Reverse().Select(x => x.ToString("X2")));
+                        using var msiKey = Registry.LocalMachine.OpenSubKey(
+                            basePath + @"\MessageSignaledInterruptProperties");
+                        object? rawMsi = msiKey?.GetValue("MSISupported");
+                        if (rawMsi != null) msi = Convert.ToInt32(rawMsi) != 0;
                     }
-                    else if (rawMask != null)
+                }
+                catch (Exception ex)
+                {
+                    LogService.Error("interrupt", "MSI read failed: " + device.InstanceId, ex);
+                }
+
+                try
+                {
+                    if (!TryReadAffinityNative(basePath, out policy, out mask, out explicitMask))
                     {
-                        string text = Convert.ToString(rawMask) ?? string.Empty;
-                        if (!string.IsNullOrWhiteSpace(text))
+                        using var affinity = Registry.LocalMachine.OpenSubKey(basePath + @"\Affinity Policy");
+                        object? rawPolicy = affinity?.GetValue("DevicePolicy");
+                        if (rawPolicy != null) policy = Convert.ToInt32(rawPolicy);
+
+                        object? rawMask = affinity?.GetValue("AssignmentSetOverride");
+                        if (rawMask is byte[] bytes && bytes.Length > 0)
                         {
                             explicitMask = true;
-                            mask = text;
+                            mask = "0x" + string.Concat(bytes.Reverse().Select(x => x.ToString("X2")));
+                        }
+                        else if (rawMask != null)
+                        {
+                            string text = Convert.ToString(rawMask) ?? string.Empty;
+                            if (!string.IsNullOrWhiteSpace(text))
+                            {
+                                explicitMask = true;
+                                mask = text;
+                            }
                         }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("interrupt", "Affinity read failed: " + device.InstanceId, ex);
+                catch (Exception ex)
+                {
+                    LogService.Error("interrupt", "Affinity read failed: " + device.InstanceId, ex);
+                }
             }
 
             result.Add(new DeviceInterruptState(

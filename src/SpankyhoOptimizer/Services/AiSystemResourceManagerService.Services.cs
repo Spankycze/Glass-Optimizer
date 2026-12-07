@@ -229,53 +229,90 @@ public sealed partial class AiSystemResourceManagerService
                     continue;
                 }
 
-                if (!state.Managed && status != ServiceControllerStatus.Running)
+                bool statusRunning = status == ServiceControllerStatus.Running;
+                bool windowsOwned = !(!state.Managed && (!statusRunning || !quietEnough)) && IsWindowsOwnedServiceEntry(name);
+                if (RustNativeCore.TryEvaluateServicePreControllerGate(
+                        state.Managed, state.Sleeping, statusRunning, quietEnough, windowsOwned, out int preGate))
                 {
-                    ResetObservation("service", name);
-                    continue;
+                    if (preGate == RustNativeCore.SvcPreResetObservation)
+                    {
+                        ResetObservation("service", name);
+                        continue;
+                    }
+                    if (preGate == RustNativeCore.SvcPreBlockUntrustedOwned)
+                    {
+                        SetBlocked("service", name, "cesta spravované služby se změnila; ruční obnova nutná, AI záznam zachován");
+                        continue;
+                    }
+                    if (preGate == RustNativeCore.SvcPreBlockUntrustedUnowned)
+                    {
+                        SetBlocked("service", name, "není potvrzená Windows/System32 komponenta");
+                        continue;
+                    }
                 }
-
-                // Skip unnecessary registry ownership probes and controller
-                // construction while the PC is interactive or gaming.
-                // AI-owned resources still proceed to prompt wake/recovery.
-                if (!state.Managed && !quietEnough)
+                else
                 {
-                    ResetObservation("service", name);
-                    continue;
-                }
-
-                if (!IsWindowsOwnedServiceEntry(name))
-                {
-                    // Never execute an altered/unverifiable service image,
-                    // even to restore it. Retain AI-owned journal evidence
-                    // instead of silently losing the recovery obligation.
-                    SetBlocked("service", name, state.Managed && state.Sleeping
-                        ? "cesta spravované služby se změnila; ruční obnova nutná, AI záznam zachován"
-                        : "není potvrzená Windows/System32 komponenta");
-                    continue;
+                    if (!state.Managed && status != ServiceControllerStatus.Running)
+                    {
+                        ResetObservation("service", name);
+                        continue;
+                    }
+                    if (!state.Managed && !quietEnough)
+                    {
+                        ResetObservation("service", name);
+                        continue;
+                    }
+                    if (!windowsOwned)
+                    {
+                        SetBlocked("service", name, state.Managed && state.Sleeping
+                            ? "cesta spravované služby se změnila; ruční obnova nutná, AI záznam zachován"
+                            : "není potvrzená Windows/System32 komponenta");
+                        continue;
+                    }
                 }
 
                 using var controller = new ServiceController(name);
                 int managedLiveStart = state.Managed && state.Sleeping
                     ? ReadServiceStartType(name) : -1;
-                if (state.Managed && state.Sleeping &&
-                    AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(managedLiveStart))
-                {
-                    SetBlocked("service", name,
-                        "live service Start unreadable; AI journal retained for safe retry");
-                    continue;
-                }
+                string? cachedWakeDecision = state.Managed && state.Sleeping && statusRunning && managedLiveStart >= 0
+                    ? AiVerifiedServiceHoldPolicy.WakeupDecision(state.OriginalServiceStart, managedLiveStart)
+                    : null;
+                bool cachedStartStillOwned = !(state.Managed && state.Sleeping && state.PerformanceVerified) ||
+                    AiVerifiedServiceHoldPolicy.ServiceStartModeStillOwned(state.OriginalServiceStart, managedLiveStart);
+                bool cachedShouldRelease = AiVerifiedServiceHoldPolicy.ShouldRelease(state, DateTime.UtcNow);
+                bool cachedRecentDemand = !state.Managed && AiOptionalServiceDemandPolicy.HasRecentDemand(state, DateTime.UtcNow);
+                bool needStopCheck = !cachedShouldRelease && !cachedRecentDemand && quietEnough && statusRunning &&
+                    !(state.Managed && state.Sleeping);
+                bool canStop = !needStopCheck || controller.CanStop;
+                bool dependentRunning = needStopCheck && canStop && HasRunningDependents(controller, name);
 
-                if (state.Managed && state.Sleeping && status == ServiceControllerStatus.Running)
+                var postInput = new RustNativeCore.AiServicePostControllerInputNative
                 {
-                    int liveStart = managedLiveStart;
-                    string wakeDecision = AiVerifiedServiceHoldPolicy.WakeupDecision(
-                        state.OriginalServiceStart, liveStart);
-                    if (wakeDecision != "restore-owned")
+                    Managed = (byte)(state.Managed ? 1 : 0),
+                    Sleeping = (byte)(state.Sleeping ? 1 : 0),
+                    PerformanceVerified = (byte)(state.PerformanceVerified ? 1 : 0),
+                    StatusRunning = (byte)(statusRunning ? 1 : 0),
+                    WakeupRestoreOwned = (byte)(cachedWakeDecision == "restore-owned" ? 1 : 0),
+                    StartModeStillOwned = (byte)(cachedStartStillOwned ? 1 : 0),
+                    ShouldReleaseHold = (byte)(cachedShouldRelease ? 1 : 0),
+                    HasRecentDemand = (byte)(cachedRecentDemand ? 1 : 0),
+                    QuietEnough = (byte)(quietEnough ? 1 : 0),
+                    CanStop = (byte)(canStop ? 1 : 0),
+                    HasRunningDependents = (byte)(dependentRunning ? 1 : 0),
+                    LiveStart = managedLiveStart
+                };
+                if (RustNativeCore.TryEvaluateServicePostControllerGate(in postInput, out int postGate))
+                {
+                    if (postGate == RustNativeCore.SvcPostBlockUnknownStartRetain)
                     {
-                        // Windows has already restarted the service. Do not
-                        // overwrite a user/OS Start-mode change just because
-                        // our previous Candidate B once owned the service.
+                        SetBlocked("service", name,
+                            "live service Start unreadable; AI journal retained for safe retry");
+                        continue;
+                    }
+                    if (postGate == RustNativeCore.SvcPostWakeupRelinquishExternal)
+                    {
+                        string wakeDecision = cachedWakeDecision ?? AiVerifiedServiceHoldPolicy.WakeupDecision(
+                            state.OriginalServiceStart, managedLiveStart);
                         DateTime releasedAt = DateTime.UtcNow;
                         int learned = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
                             state.Rollbacks, externallyNeeded: true);
@@ -292,103 +329,186 @@ public sealed partial class AiSystemResourceManagerService
                             "AI relinquished without Start write: " + wakeDecision);
                         continue;
                     }
-
-                    await RestoreServiceAsync(state, controller,
-                        "service needed again", token).ConfigureAwait(false);
-                    continue;
-                }
-
-                // An externally edited Start type invalidates AI ownership
-                // immediately, not only after the verified six-hour hold ends.
-                // Never reapply a service stop or repair the user/OS preference.
-                if (state.Managed && state.Sleeping && state.PerformanceVerified &&
-                    !AiVerifiedServiceHoldPolicy.ServiceStartModeStillOwned(
-                        state.OriginalServiceStart, managedLiveStart))
-                {
-                    DateTime overriddenAt = DateTime.UtcNow;
-                    _items[Key("service", name)] =
-                        AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
-                            AiMaintenanceOwnershipPolicy.Relinquish(
-                                state, overriddenAt,
-                                "Windows/user changed service Start; AI ownership released",
-                                TimeSpan.FromHours(12)),
-                            externallyNeeded: true);
-                    _lastAction = $"Service {name}: external Start preference preserved";
-                    AppendAction("service", name, "external override",
-                        "verified hold released immediately; no service Start write");
-                    continue;
-                }
-
-                // Even an A/B/A-verified service stop is temporary. Expire
-                // after 6h and re-observe normal Windows use before trying B
-                // again; this is not evidence the OS rejected the optimization.
-                if (AiVerifiedServiceHoldPolicy.ShouldRelease(state, DateTime.UtcNow))
-                {
-                    controller.Refresh();
-                    int currentStart = ReadServiceStartType(name);
-                    if (AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(currentStart))
+                    if (postGate == RustNativeCore.SvcPostWakeupRestoreOwned)
                     {
-                        SetBlocked("service", name,
-                            "hold release Start unreadable; original journal retained");
+                        await RestoreServiceAsync(state, controller,
+                            "service needed again", token).ConfigureAwait(false);
                         continue;
                     }
-                    if (!AiVerifiedServiceHoldPolicy.ServiceStartModeStillOwned(
-                            state.OriginalServiceStart, currentStart))
+                    if (postGate == RustNativeCore.SvcPostVerifiedExternalOverride)
                     {
-                        // User or OS modified the start mode after our B.
-                        // Yield ownership without rewriting their choice.
-                        DateTime releasedAt = DateTime.UtcNow;
-                        // Revoke journal ownership entirely. An external Start
-                        // mode change is not an AI restoration permission; old
-                        // measured savings cannot outrank real Windows demand.
+                        DateTime overriddenAt = DateTime.UtcNow;
                         _items[Key("service", name)] =
                             AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
                                 AiMaintenanceOwnershipPolicy.Relinquish(
-                                    state, releasedAt,
-                                    "start mode changed externally; AI yielded",
+                                    state, overriddenAt,
+                                    "Windows/user changed service Start; AI ownership released",
                                     TimeSpan.FromHours(12)),
                                 externallyNeeded: true);
-                        _lastAction = $"Service {name}: manual/system start preference preserved";
+                        _lastAction = $"Service {name}: external Start preference preserved";
                         AppendAction("service", name, "external override",
-                            "start type changed while verified optimization was held");
+                            "verified hold released immediately; no service Start write");
+                        continue;
                     }
-                    else
+                    if (postGate == RustNativeCore.SvcPostHoldReleaseCheck)
                     {
-                        await RestoreServiceAsync(state, controller,
-                            "verified service hold expired", token,
-                            externallyNeeded: false).ConfigureAwait(false);
+                        controller.Refresh();
+                        int currentStart = ReadServiceStartType(name);
+                        if (AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(currentStart))
+                        {
+                            SetBlocked("service", name,
+                                "hold release Start unreadable; original journal retained");
+                            continue;
+                        }
+                        if (!AiVerifiedServiceHoldPolicy.ServiceStartModeStillOwned(
+                                state.OriginalServiceStart, currentStart))
+                        {
+                            DateTime releasedAt = DateTime.UtcNow;
+                            _items[Key("service", name)] =
+                                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                    AiMaintenanceOwnershipPolicy.Relinquish(
+                                        state, releasedAt,
+                                        "start mode changed externally; AI yielded",
+                                        TimeSpan.FromHours(12)),
+                                    externallyNeeded: true);
+                            _lastAction = $"Service {name}: manual/system start preference preserved";
+                            AppendAction("service", name, "external override",
+                                "start type changed while verified optimization was held");
+                        }
+                        else
+                        {
+                            await RestoreServiceAsync(state, controller,
+                                "verified service hold expired", token,
+                                externallyNeeded: false).ConfigureAwait(false);
+                        }
+                        continue;
                     }
-                    continue;
+                    if (postGate == RustNativeCore.SvcPostBlockRecentDemand)
+                    {
+                        SetBlocked("service", name,
+                            "confirmed recent device use; service trial deferred");
+                        continue;
+                    }
+                    if (postGate == RustNativeCore.SvcPostResetObservation)
+                    {
+                        ResetObservation("service", name);
+                        continue;
+                    }
+                    if (postGate == RustNativeCore.SvcPostBlockCannotStop)
+                    {
+                        SetBlocked("service", name, "service nelze bezpečně zastavit");
+                        continue;
+                    }
+                    if (postGate == RustNativeCore.SvcPostBlockRunningDependents)
+                    {
+                        SetBlocked("service", name, "running dependent service");
+                        continue;
+                    }
                 }
-
-                // Read-only device demand history is a one-way veto for any
-                // future allowlisted optional service. It cannot grant a stop.
-                // Managed resources still take their existing wake/recovery path.
-                if (!state.Managed && AiOptionalServiceDemandPolicy.HasRecentDemand(
-                        state, DateTime.UtcNow))
+                else
                 {
-                    SetBlocked("service", name,
-                        "confirmed recent device use; service trial deferred");
-                    continue;
-                }
-
-                if (!quietEnough || status != ServiceControllerStatus.Running)
-                {
-                    ResetObservation("service", name);
-                    continue;
-                }
-
-                if (!controller.CanStop)
-                {
-                    SetBlocked("service", name, "service nelze bezpečně zastavit");
-                    continue;
-                }
-
-                bool dependentRunning = HasRunningDependents(controller, name);
-                if (dependentRunning)
-                {
-                    SetBlocked("service", name, "running dependent service");
-                    continue;
+                    if (state.Managed && state.Sleeping &&
+                        AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(managedLiveStart))
+                    {
+                        SetBlocked("service", name,
+                            "live service Start unreadable; AI journal retained for safe retry");
+                        continue;
+                    }
+                    if (state.Managed && state.Sleeping && status == ServiceControllerStatus.Running)
+                    {
+                        string wakeDecision = cachedWakeDecision ?? AiVerifiedServiceHoldPolicy.WakeupDecision(
+                            state.OriginalServiceStart, managedLiveStart);
+                        if (wakeDecision != "restore-owned")
+                        {
+                            DateTime releasedAt = DateTime.UtcNow;
+                            int learned = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
+                                state.Rollbacks, externallyNeeded: true);
+                            _items[Key("service", name)] =
+                                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                    AiMaintenanceOwnershipPolicy.Relinquish(
+                                        state, releasedAt,
+                                        "service restarted; start mode " + wakeDecision,
+                                        TimeSpan.FromHours(12)) with { Rollbacks = learned },
+                                    externallyNeeded: true);
+                            _restoredCount++;
+                            _lastAction = $"Service {name}: Windows start preference preserved";
+                            AppendAction("service", name, "external service restart",
+                                "AI relinquished without Start write: " + wakeDecision);
+                            continue;
+                        }
+                        await RestoreServiceAsync(state, controller,
+                            "service needed again", token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (state.Managed && state.Sleeping && state.PerformanceVerified && !cachedStartStillOwned)
+                    {
+                        DateTime overriddenAt = DateTime.UtcNow;
+                        _items[Key("service", name)] =
+                            AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                AiMaintenanceOwnershipPolicy.Relinquish(
+                                    state, overriddenAt,
+                                    "Windows/user changed service Start; AI ownership released",
+                                    TimeSpan.FromHours(12)),
+                                externallyNeeded: true);
+                        _lastAction = $"Service {name}: external Start preference preserved";
+                        AppendAction("service", name, "external override",
+                            "verified hold released immediately; no service Start write");
+                        continue;
+                    }
+                    if (cachedShouldRelease)
+                    {
+                        controller.Refresh();
+                        int currentStart = ReadServiceStartType(name);
+                        if (AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(currentStart))
+                        {
+                            SetBlocked("service", name,
+                                "hold release Start unreadable; original journal retained");
+                            continue;
+                        }
+                        if (!AiVerifiedServiceHoldPolicy.ServiceStartModeStillOwned(
+                                state.OriginalServiceStart, currentStart))
+                        {
+                            DateTime releasedAt = DateTime.UtcNow;
+                            _items[Key("service", name)] =
+                                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
+                                    AiMaintenanceOwnershipPolicy.Relinquish(
+                                        state, releasedAt,
+                                        "start mode changed externally; AI yielded",
+                                        TimeSpan.FromHours(12)),
+                                    externallyNeeded: true);
+                            _lastAction = $"Service {name}: manual/system start preference preserved";
+                            AppendAction("service", name, "external override",
+                                "start type changed while verified optimization was held");
+                        }
+                        else
+                        {
+                            await RestoreServiceAsync(state, controller,
+                                "verified service hold expired", token,
+                                externallyNeeded: false).ConfigureAwait(false);
+                        }
+                        continue;
+                    }
+                    if (cachedRecentDemand)
+                    {
+                        SetBlocked("service", name,
+                            "confirmed recent device use; service trial deferred");
+                        continue;
+                    }
+                    if (!quietEnough || status != ServiceControllerStatus.Running)
+                    {
+                        ResetObservation("service", name);
+                        continue;
+                    }
+                    if (!canStop)
+                    {
+                        SetBlocked("service", name, "service nelze bezpečně zastavit");
+                        continue;
+                    }
+                    if (dependentRunning)
+                    {
+                        SetBlocked("service", name, "running dependent service");
+                        continue;
+                    }
                 }
 
                 DateTime observationNow = DateTime.UtcNow;
@@ -411,7 +531,10 @@ public sealed partial class AiSystemResourceManagerService
                     quietBaselineCount = quietSampleCount;
                 }
                 double baselineLoad = quietBaselineLoad.Value;
-                if (!double.IsFinite(baselineLoad) || baselineLoad < 0.75)
+                bool baselineStable = RustNativeCore.TryIsServiceBaselineStable(baselineLoad, out bool nativeStable)
+                    ? nativeStable
+                    : double.IsFinite(baselineLoad) && baselineLoad >= 0.75;
+                if (!baselineStable)
                 {
                     SetBlocked("service", name, "baseline výkonu není dostatečně stabilní");
                     continue;

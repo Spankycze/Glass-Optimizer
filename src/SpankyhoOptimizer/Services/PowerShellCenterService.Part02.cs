@@ -14,7 +14,18 @@ public static partial class PowerShellCenterService
 {
     public static async Task<string> InstallResourceAsync(string name, CancellationToken token = default)
     {
-        string safe = (name ?? string.Empty).Replace("'", "''").Trim();
+        string safe;
+        bool isWinGetClient;
+        if (RustNativeCore.TrySanitizePowerShellModuleName(name, out string nativeSafe, out bool nativeWinGet))
+        {
+            safe = nativeSafe;
+            isWinGetClient = nativeWinGet;
+        }
+        else
+        {
+            safe = (name ?? string.Empty).Replace("'", "''").Trim();
+            isWinGetClient = string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase);
+        }
         if (safe.Length == 0) throw new ArgumentException("Název modulu nesmí být prázdný.", nameof(name));
         await EnsurePSResourceGetAsync(token).ConfigureAwait(false);
         string script =
@@ -34,7 +45,7 @@ public static partial class PowerShellCenterService
             // Install-PSResource may have completed before a later read-back
             // line throws or the token cancels; stale version caches must not
             // survive a mutation that already happened.
-            if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
+            if (isWinGetClient)
                 InvalidateWinGetClientAvailabilityCache();
             InvalidateStatusCache();
         }
@@ -43,7 +54,18 @@ public static partial class PowerShellCenterService
 
     public static async Task<string> UpdateResourceAsync(string name, CancellationToken token = default)
     {
-        string safe = (name ?? string.Empty).Replace("'", "''").Trim();
+        string safe;
+        bool isWinGetClient;
+        if (RustNativeCore.TrySanitizePowerShellModuleName(name, out string nativeSafe, out bool nativeWinGet))
+        {
+            safe = nativeSafe;
+            isWinGetClient = nativeWinGet;
+        }
+        else
+        {
+            safe = (name ?? string.Empty).Replace("'", "''").Trim();
+            isWinGetClient = string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase);
+        }
         if (safe.Length == 0) throw new ArgumentException("Název modulu nesmí být prázdný.", nameof(name));
         await EnsurePSResourceGetAsync(token).ConfigureAwait(false);
         string script =
@@ -66,7 +88,7 @@ public static partial class PowerShellCenterService
         }
         finally
         {
-            if (string.Equals(safe, "Microsoft.WinGet.Client", StringComparison.OrdinalIgnoreCase))
+            if (isWinGetClient)
                 InvalidateWinGetClientAvailabilityCache();
             InvalidateStatusCache();
         }
@@ -194,6 +216,8 @@ foreach($name in $names){
         {
             Interlocked.Increment(ref _modulesInProcessLoads);
         }
+        if (RustNativeCore.TryParsePowerShellModuleInventory(text, out var nativeModules) && nativeModules is not null)
+            return nativeModules;
         var list = new List<PowerShellModuleStatus>();
         foreach (string line in text.Replace("\r", string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -210,6 +234,8 @@ foreach($name in $names){
         try
         {
             string data = File.ReadAllText(manifestPath);
+            if (RustNativeCore.TryParseDeclaredPowerShellModuleVersion(data, out string? nativeVersion))
+                return nativeVersion;
             var match = ModuleVersionQuotedRegex().Match(data);
             return match.Success ? match.Groups["version"].Value : null;
         }
@@ -289,7 +315,10 @@ foreach($name in $names){
             "winget.exe",
             "install --id JanDeDobbeleer.OhMyPosh --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity",
             TimeSpan.FromMinutes(10), token).ConfigureAwait(false);
-        if (!result.Success && result.ExitCode != unchecked((int)0x8A15002B))
+        bool isOk = RustNativeCore.TryClassifyWinGetExit(result.Success, result.ExitCode, isInstall: true, out bool nativeOk)
+            ? nativeOk
+            : result.Success || result.ExitCode == unchecked((int)0x8A15002B);
+        if (!isOk)
             throw new InvalidOperationException((result.StdErr + result.StdOut).Trim());
         return string.IsNullOrWhiteSpace(result.StdOut) ? "Oh My Posh připraven." : result.StdOut.Trim();
     }
@@ -300,21 +329,28 @@ foreach($name in $names){
             "winget.exe",
             "upgrade --id JanDeDobbeleer.OhMyPosh --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity",
             TimeSpan.FromMinutes(10), token).ConfigureAwait(false);
-        if (!result.Success)
+        bool isOk = RustNativeCore.TryClassifyWinGetExit(result.Success, result.ExitCode, isInstall: false, out bool nativeOk)
+            ? nativeOk
+            : result.Success;
+        if (!isOk)
             throw new InvalidOperationException((result.StdErr + result.StdOut).Trim());
         return string.IsNullOrWhiteSpace(result.StdOut) ? "Oh My Posh aktualizován." : result.StdOut.Trim();
     }
 
     public static void EnableOhMyPoshInProfile(string themePath = "")
     {
-        string command = string.IsNullOrWhiteSpace(themePath)
-            ? "oh-my-posh init pwsh | Invoke-Expression"
-            : $"oh-my-posh init pwsh --config '{themePath.Replace("'", "''")}' | Invoke-Expression";
+        string command = RustNativeCore.TryBuildOhMyPoshCommand(themePath, out string nativeCommand)
+            ? nativeCommand
+            : (string.IsNullOrWhiteSpace(themePath)
+                ? "oh-my-posh init pwsh | Invoke-Expression"
+                : $"oh-my-posh init pwsh --config '{themePath.Replace("'", "''")}' | Invoke-Expression");
         EnsureProfileLine(DeferredProfileLine(command), "OhMyPosh");
     }
 
     private static string DeferredProfileLine(string command)
     {
+        if (RustNativeCore.TryBuildDeferredPowerShellProfileLine(command, out string nativeLine))
+            return nativeLine;
         string escaped = command.Replace("'", "''", StringComparison.Ordinal);
         return $"Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCount 1 -Action {{ Invoke-Expression '{escaped}' }} | Out-Null";
     }
@@ -324,6 +360,12 @@ foreach($name in $names){
         string profile = PowerShell7ProfilePath;
         Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
         string existing = File.Exists(profile) ? File.ReadAllText(profile) : string.Empty;
+        if (RustNativeCore.TryUpsertPowerShellProfileLine(existing, tag, line, out bool changed, out string nativeUpdated))
+        {
+            if (changed)
+                File.WriteAllText(profile, nativeUpdated, new UTF8Encoding(false));
+            return;
+        }
         string marker = $"# Spankyho:{tag}";
 
         int markerIndex = existing.IndexOf(marker, StringComparison.Ordinal);
@@ -362,6 +404,12 @@ foreach($name in $names){
         if (!File.Exists(backup)) File.Copy(profile, backup, false);
 
         string text = File.ReadAllText(profile);
+        if (RustNativeCore.TryStripFastStartupPowerShellProfile(text, out int nativeRemoved, out string nativeUpdated))
+        {
+            if (nativeRemoved > 0)
+                File.WriteAllText(profile, nativeUpdated, new UTF8Encoding(false));
+            return nativeRemoved;
+        }
         int removed = 0;
         foreach (string tag in new[] { "OhMyPosh", "Terminal-Icons", "PSFzf", "posh-git", "zoxide" })
         {
@@ -545,7 +593,9 @@ $u=@(Get-WinGetPackage | Where-Object IsUpdateAvailable)
                     token).ConfigureAwait(false);
             if (versions != null)
             {
-                available = versions[0] != "Missing";
+                available = RustNativeCore.TryClassifyWinGetAvailability(versions[0], isNativeVersion: true, out bool nativeAvailable)
+                    ? nativeAvailable
+                    : versions[0] != "Missing";
             }
             else
             {
@@ -558,7 +608,9 @@ if($m){ '1' } else { '0' }
                     script, TimeSpan.FromSeconds(15), "Kontrola WinGet klienta překročila časový limit.", token).ConfigureAwait(false);
                 // If native/managed discovery and the in-process query are both
                 // unavailable, fail closed instead of starting another pwsh process.
-                available = text?.Trim() == "1";
+                available = RustNativeCore.TryClassifyWinGetAvailability(text, isNativeVersion: false, out bool nativeAvailable)
+                    ? nativeAvailable
+                    : text?.Trim() == "1";
             }
             _winGetClientAvailable = available;
             _winGetClientAvailableAtUtc = DateTime.UtcNow;

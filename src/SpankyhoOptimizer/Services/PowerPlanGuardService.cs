@@ -105,6 +105,13 @@ public static partial class PowerPlanGuardService
         string normalizedGuid, string hostPath, bool boot,
         PerformanceProfilesService.AdaptivePowerProfile adaptive)
     {
+        if (RustNativeCore.TryBuildGuardCreateArguments(
+                normalizedGuid, hostPath, boot,
+                adaptive.Epp, adaptive.CoreMin, adaptive.IncThreshold,
+                adaptive.DecThreshold, adaptive.PerfCheckMs,
+                out string nativeArgs))
+            return nativeArgs;
+
         // schtasks splits a quoted first token into <Command> and the rest into
         // <Arguments>, so the host receives the flag and its values verbatim.
         // The old CMD task carried each value twice (decimal + hex) because a
@@ -130,6 +137,9 @@ public static partial class PowerPlanGuardService
         try
         {
             hostVersion = FileVersionInfo.GetVersionInfo(hostPath).FileVersion ?? string.Empty;
+            if (RustNativeCore.TryIsGuardHostVersionCurrent(
+                    hostVersion, RuntimeHostStagePath.CurrentVersion, out bool nativeCurrent))
+                return nativeCurrent;
             // Compare Major/Minor/Build only: the resource carries a fourth part
             // the assembly version does not, and a -1 revision would otherwise
             // rank below 17.x.y.0 and refuse a matching host.
@@ -167,23 +177,37 @@ public static partial class PowerPlanGuardService
     // attributes and the link target before any SYSTEM task may use the path.
     internal static void EnsureGuardHostPathSafe(string host)
     {
+        FileAttributes dirAttributes;
         FileAttributes hostAttributes;
         try
         {
             string directory = Path.GetDirectoryName(host)
                 ?? throw new InvalidOperationException("Power Plan guard host nemá platnou cestu.");
             hostAttributes = File.GetAttributes(host);
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidOperationException(
-                    "Power Plan guard složka je přesměrovaná; operace bylo zablokována.");
+            dirAttributes = File.GetAttributes(directory);
         }
         catch (IOException)
         {
             throw new InvalidOperationException(
                 "Power Plan guard host není běžný soubor; operace bylo zablokována.");
         }
+        bool hasLinkTarget = new FileInfo(host).LinkTarget is not null;
+        if (RustNativeCore.TryValidateGuardHostAttributes(
+                (uint)dirAttributes, (uint)hostAttributes, hasLinkTarget, out int verdict))
+        {
+            if (verdict == RustNativeCore.PpgHostAttrDirReparse)
+                throw new InvalidOperationException(
+                    "Power Plan guard složka je přesměrovaná; operace bylo zablokována.");
+            if (verdict == RustNativeCore.PpgHostAttrHostReparseOrDir)
+                throw new InvalidOperationException(
+                    "Power Plan guard host je přesměrovaný nebo je to adresář; operace bylo zablokována.");
+            return;
+        }
+        if ((dirAttributes & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException(
+                "Power Plan guard složka je přesměrovaná; operace bylo zablokována.");
         if ((hostAttributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0 ||
-            new FileInfo(host).LinkTarget is not null)
+            hasLinkTarget)
             throw new InvalidOperationException(
                 "Power Plan guard host je přesměrovaný nebo je to adresář; operace bylo zablokována.");
     }

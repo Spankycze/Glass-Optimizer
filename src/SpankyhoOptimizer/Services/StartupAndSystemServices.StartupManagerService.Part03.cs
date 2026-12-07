@@ -225,6 +225,97 @@ public static partial class StartupManagerService
             "existingSourcePreserved=true existingTargetPreserved=true registryWrites=0";
     }
 
+    private static int ClassifySourceKind(string? sourceKind)
+    {
+        if (RustNativeCore.TryClassifyStartupSourceKind(sourceKind, out int nativeKind))
+            return nativeKind;
+        if (string.Equals(sourceKind, "Registry", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.StartupSourceKindRegistry;
+        if (string.Equals(sourceKind, "StartupFolder", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.StartupSourceKindStartupFolder;
+        if (string.Equals(sourceKind, "ScheduledTask", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.StartupSourceKindScheduledTask;
+        return RustNativeCore.StartupSourceKindUnknown;
+    }
+
+    private static bool EvaluateAdmissibleRegistryStartupMove(StartupEntry item) =>
+        RustNativeCore.TryIsAdmissibleRegistryStartupMove(item, out bool admissible)
+            ? admissible
+            : IsAdmissibleRegistryStartupMove(item);
+
+    private static bool EvaluateMovableRegistryStartupValueKind(RegistryValueKind kind) =>
+        RustNativeCore.TryIsMovableRegistryStartupValueKind(kind, out bool movable)
+            ? movable
+            : IsMovableRegistryStartupValueKind(kind);
+
+    private static bool EvaluateMatchesExpectedRegistryCommand(object? currentValue, string expectedCommand) =>
+        RustNativeCore.TryMatchesExpectedRegistryCommand(currentValue, expectedCommand, out bool matches)
+            ? matches
+            : MatchesExpectedRegistryCommand(currentValue, expectedCommand);
+
+    private static bool EvaluateMayRecreateStartupSourceDuringRollback(bool sourceDeletedByUs, object? currentSource) =>
+        RustNativeCore.TryMayRecreateStartupSourceDuringRollback(sourceDeletedByUs, currentSource, out bool mayRecreate)
+            ? mayRecreate
+            : MayRecreateStartupSourceDuringRollback(sourceDeletedByUs, currentSource);
+
+    private static bool EvaluateMayDeleteStartupRollbackTarget(
+        bool targetWrittenByUs, bool sourceRestored, object? targetValue,
+        RegistryValueKind targetKind, string originalCommand, RegistryValueKind originalKind) =>
+        RustNativeCore.TryMayDeleteStartupRollbackTarget(
+            targetWrittenByUs, sourceRestored, targetValue, targetKind, originalCommand, originalKind, out bool mayDelete)
+            ? mayDelete
+            : MayDeleteStartupRollbackTarget(targetWrittenByUs, sourceRestored, targetValue, targetKind, originalCommand, originalKind);
+
+    private static bool EvaluateExpectedStartupFolderSource(string? sourceId, string? runPath, bool enabled)
+    {
+        string userStartup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        string commonStartup = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+        if (RustNativeCore.TryValidateStartupFolderSource(sourceId, runPath, userStartup, commonStartup, enabled, out bool valid))
+            return valid;
+        return IsExpectedStartupFolderSource(sourceId, runPath, enabled);
+    }
+
+    private static bool EvaluateRequiresElevation(StartupEntry item, bool isDelete)
+    {
+        string commonStartup = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+        if (RustNativeCore.TryStartupRequiresElevation(item, commonStartup, isDelete, out bool requiresElevation))
+            return requiresElevation;
+        if (isDelete)
+        {
+            return ClassifySourceKind(item.SourceKind) switch
+            {
+                RustNativeCore.StartupSourceKindRegistry => item.Hive != RegistryHive.CurrentUser,
+                RustNativeCore.StartupSourceKindStartupFolder => item.RunPath.Equals(commonStartup, StringComparison.OrdinalIgnoreCase),
+                RustNativeCore.StartupSourceKindScheduledTask => true,
+                _ => false
+            };
+        }
+        return item.Hive != RegistryHive.CurrentUser ||
+            (item.SourceKind.Equals("StartupFolder", StringComparison.OrdinalIgnoreCase) &&
+             item.RunPath.Equals(commonStartup, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool EvaluateProtectedTaskDeletePath(string path) =>
+        RustNativeCore.TryIsProtectedStartupTaskDeletePath(path, out bool isProtected)
+            ? isProtected
+            : path.StartsWith(@"\Microsoft\Windows\", StringComparison.OrdinalIgnoreCase) ||
+              path.StartsWith(@"\SpankyhoOptimizer-", StringComparison.OrdinalIgnoreCase);
+
+    private static void EvaluateVacantRegistryTargetAtWrite(
+        IEnumerable<string> targetNames, object? currentValue, string entryName)
+    {
+        if (RustNativeCore.TryCheckStartupTargetVacancy(targetNames, currentValue, entryName, out int status))
+        {
+            if (status == 0) return;
+            if (status == 1)
+                throw new InvalidOperationException(
+                    $"Položku '{entryName}' nelze přesunout: cílový startup záznam se stejným názvem již existuje.");
+            throw new InvalidOperationException(
+                "Startup destination was populated after enumeration; move rejected.");
+        }
+        RequireVacantRegistryTargetAtWrite(targetNames, currentValue, entryName);
+    }
+
     public static async Task SetEnabledAsync(StartupEntry item, bool enabled, CancellationToken token = default)
     {
         // The AI can be switched off while the registry operation is still
@@ -232,19 +323,17 @@ public static partial class StartupManagerService
         token.ThrowIfCancellationRequested();
         if (item.Enabled == enabled) return;
         if (!item.CanToggle) throw new InvalidOperationException("Tato startup položka je chráněná.");
-        if (item.SourceKind.Equals("ScheduledTask", StringComparison.OrdinalIgnoreCase))
+        int sourceKindCode = ClassifySourceKind(item.SourceKind);
+        if (sourceKindCode == RustNativeCore.StartupSourceKindScheduledTask)
             TaskSchedulerService.EnsureTaskMutationAllowed(
                 item.SourceId ?? string.Empty, enabled);
-        if (!string.Equals(item.SourceKind, "StartupFolder", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(item.SourceKind, "ScheduledTask", StringComparison.OrdinalIgnoreCase) &&
-            !IsAdmissibleRegistryStartupMove(item))
+        if (sourceKindCode != RustNativeCore.StartupSourceKindStartupFolder &&
+            sourceKindCode != RustNativeCore.StartupSourceKindScheduledTask &&
+            !EvaluateAdmissibleRegistryStartupMove(item))
             throw new InvalidOperationException(
                 "Startup registry cesta, název, příkaz nebo registr view nejsou v povoleném rozsahu Run/RunOnce.");
 
-        bool requiresElevation =
-            item.Hive != RegistryHive.CurrentUser ||
-            (item.SourceKind.Equals("StartupFolder", StringComparison.OrdinalIgnoreCase) &&
-             item.RunPath.Equals(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StringComparison.OrdinalIgnoreCase));
+        bool requiresElevation = EvaluateRequiresElevation(item, isDelete: false);
 
         if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator() && requiresElevation)
         {
@@ -266,7 +355,7 @@ public static partial class StartupManagerService
             return;
         }
 
-        if (item.SourceKind.Equals("ScheduledTask", StringComparison.OrdinalIgnoreCase))
+        if (sourceKindCode == RustNativeCore.StartupSourceKindScheduledTask)
         {
             token.ThrowIfCancellationRequested();
             string path = item.SourceId ?? throw new InvalidOperationException("Task path chybí.");
@@ -284,13 +373,13 @@ public static partial class StartupManagerService
             return;
         }
 
-        if (item.SourceKind.Equals("StartupFolder", StringComparison.OrdinalIgnoreCase))
+        if (sourceKindCode == RustNativeCore.StartupSourceKindStartupFolder)
         {
             Task fileMove = Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
                 string source = item.SourceId ?? throw new InvalidOperationException("Startup file path chybí.");
-                if (!IsExpectedStartupFolderSource(source, item.RunPath, item.Enabled))
+                if (!EvaluateExpectedStartupFolderSource(source, item.RunPath, item.Enabled))
                     throw new InvalidOperationException(
                         "Startup soubor neleží v očekávané složce Po spuštění, přesun zablokován.");
                 string disabledDir = Path.Combine(item.RunPath, "SpankyhoDisabled");
@@ -332,14 +421,14 @@ public static partial class StartupManagerService
             // Revalidate actual registry contents immediately before the
             // write, not only the earlier StartupEntry/AI inventory object.
             // Fail closed rather than moving a replaced/updated Run command.
-            if (!MatchesExpectedRegistryCommand(value, item.Command))
+            if (!EvaluateMatchesExpectedRegistryCommand(value, item.Command))
                 throw new InvalidOperationException(
                     "Startup příkaz se od inventáře změnil, přesun je zablokován.");
             var kind = source.GetValueKind(item.Name);
             // Revalidate the native REG_SZ / REG_EXPAND_SZ type as well as
             // the command before creating any destination. A stale, forged
             // or unexpected value kind must never be migrated.
-            if (!IsMovableRegistryStartupValueKind(kind))
+            if (!EvaluateMovableRegistryStartupValueKind(kind))
                 throw new InvalidOperationException(
                     "Typ položky startup registru není REG_SZ ani REG_EXPAND_SZ, přesun zablokován.");
             token.ThrowIfCancellationRequested();
@@ -357,7 +446,7 @@ public static partial class StartupManagerService
             // The source may also have been removed or replaced by the
             // user since the initial read. Do not resurrect that command
             // by copying it to the target from our stale snapshot.
-            if (!MatchesExpectedRegistryCommand(
+            if (!EvaluateMatchesExpectedRegistryCommand(
                     source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
                     item.Command) || source.GetValueKind(item.Name) != kind)
                 throw new InvalidOperationException(
@@ -365,7 +454,7 @@ public static partial class StartupManagerService
             // Fail before entering the rollback catch when another writer
             // fills the target between the first inventory check and now.
             // Never allow the rollback to delete someone else's value.
-            RequireVacantRegistryTargetAtWrite(
+            EvaluateVacantRegistryTargetAtWrite(
                 target.GetValueNames(),
                 target.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
                 item.Name);
@@ -380,10 +469,10 @@ public static partial class StartupManagerService
                 // A successful SetValue call is not enough to delete the
                 // only original. Verify the exact copied command and type,
                 // and check the source again before deleting it.
-                if (!MatchesExpectedRegistryCommand(
+                if (!EvaluateMatchesExpectedRegistryCommand(
                         target.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
                         item.Command) || target.GetValueKind(item.Name) != kind ||
-                    !MatchesExpectedRegistryCommand(
+                    !EvaluateMatchesExpectedRegistryCommand(
                         source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
                         item.Command) || source.GetValueKind(item.Name) != kind)
                     throw new InvalidOperationException(
@@ -395,7 +484,7 @@ public static partial class StartupManagerService
                     throwOnMissing => source.DeleteValue(item.Name, throwOnMissing));
                 var targetValue = target.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 var sourceValue = source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                if (!MatchesExpectedRegistryCommand(targetValue, item.Command) ||
+                if (!EvaluateMatchesExpectedRegistryCommand(targetValue, item.Command) ||
                     sourceValue != null || target.GetValueKind(item.Name) != kind)
                     throw new InvalidOperationException("Read-back nepotvrdil příkaz, typ a přesun startup položky.");
             }
@@ -408,14 +497,14 @@ public static partial class StartupManagerService
                 {
                     object? currentSource = source.GetValue(
                         item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                    if (MayRecreateStartupSourceDuringRollback(
+                    if (EvaluateMayRecreateStartupSourceDuringRollback(
                             sourceDeletedByUs, currentSource))
                     {
                         source.SetValue(item.Name, value, kind);
                         currentSource = source.GetValue(
                             item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                     }
-                    originalRestored = MatchesExpectedRegistryCommand(
+                    originalRestored = EvaluateMatchesExpectedRegistryCommand(
                         currentSource, item.Command) && source.GetValueKind(item.Name) == kind;
                 }
                 catch { }
@@ -428,7 +517,7 @@ public static partial class StartupManagerService
                         item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                     RegistryValueKind currentKind = currentTarget is null
                         ? RegistryValueKind.None : target.GetValueKind(item.Name);
-                    if (MayDeleteStartupRollbackTarget(
+                    if (EvaluateMayDeleteStartupRollbackTarget(
                             targetWrittenByUs, originalRestored, currentTarget,
                             currentKind, item.Command, kind))
                         target.DeleteValue(item.Name, false);
@@ -451,12 +540,13 @@ public static partial class StartupManagerService
         if (!item.CanToggle)
             throw new InvalidOperationException("Tato startup položka je chráněná.");
 
-        if (item.SourceKind.Equals("Registry", StringComparison.OrdinalIgnoreCase))
+        int deleteKindCode = ClassifySourceKind(item.SourceKind);
+        if (deleteKindCode == RustNativeCore.StartupSourceKindRegistry)
         {
-            if (!IsAdmissibleRegistryStartupMove(item))
+            if (!EvaluateAdmissibleRegistryStartupMove(item))
                 throw new InvalidOperationException(
                     "Startup registry cesta, název, příkaz nebo registr view nejsou v povoleném rozsahu Run/RunOnce.");
-            bool requiresElevation = item.Hive != RegistryHive.CurrentUser;
+            bool requiresElevation = EvaluateRequiresElevation(item, isDelete: true);
             if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator() && requiresElevation)
             {
                 try
@@ -484,8 +574,8 @@ public static partial class StartupManagerService
                     object? value = key.GetValue(item.Name, null,
                         RegistryValueOptions.DoNotExpandEnvironmentNames);
                     if (value is null ||
-                        !MatchesExpectedRegistryCommand(value, item.Command) ||
-                        !IsMovableRegistryStartupValueKind(key.GetValueKind(item.Name)))
+                        !EvaluateMatchesExpectedRegistryCommand(value, item.Command) ||
+                        !EvaluateMovableRegistryStartupValueKind(key.GetValueKind(item.Name)))
                         throw new InvalidOperationException(
                             "Startup příkaz se od inventáře změnil, smazání je zablokováno.");
                     token.ThrowIfCancellationRequested();
@@ -507,11 +597,9 @@ public static partial class StartupManagerService
             return;
         }
 
-        if (item.SourceKind.Equals("StartupFolder", StringComparison.OrdinalIgnoreCase))
+        if (deleteKindCode == RustNativeCore.StartupSourceKindStartupFolder)
         {
-            bool requiresElevation = item.RunPath.Equals(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
-                StringComparison.OrdinalIgnoreCase);
+            bool requiresElevation = EvaluateRequiresElevation(item, isDelete: true);
             if (!WorkerExecutionContext.IsWorker && !WorkerPrivilegePolicy.IsAdministrator() && requiresElevation)
             {
                 try
@@ -534,7 +622,7 @@ public static partial class StartupManagerService
                     token.ThrowIfCancellationRequested();
                     string source = item.SourceId
                         ?? throw new InvalidOperationException("Startup file path chybí.");
-                    if (!IsExpectedStartupFolderSource(source, item.RunPath, item.Enabled))
+                    if (!EvaluateExpectedStartupFolderSource(source, item.RunPath, item.Enabled))
                         throw new InvalidOperationException(
                             "Startup soubor neleží v očekávané složce Po spuštění, smazání zablokováno.");
                     if (!File.Exists(source))
@@ -554,12 +642,11 @@ public static partial class StartupManagerService
             return;
         }
 
-        if (item.SourceKind.Equals("ScheduledTask", StringComparison.OrdinalIgnoreCase))
+        if (deleteKindCode == RustNativeCore.StartupSourceKindScheduledTask)
         {
             string path = item.SourceId
                 ?? throw new InvalidOperationException("Task path chybí.");
-            if (path.StartsWith(@"\Microsoft\Windows\", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith(@"\SpankyhoOptimizer-", StringComparison.OrdinalIgnoreCase) ||
+            if (EvaluateProtectedTaskDeletePath(path) ||
                 !TaskSafetyService.CanDisable(path))
                 throw new InvalidOperationException("Tato plánovaná úloha je chráněná.");
 

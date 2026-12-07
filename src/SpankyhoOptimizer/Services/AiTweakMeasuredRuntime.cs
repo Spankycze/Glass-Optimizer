@@ -253,12 +253,15 @@ public sealed partial class AiTweakRuntimeService
             throw new InvalidDataException("AI measured performance history has invalid required fields.");
 
         if (state.Trial is not { } trial) return;
+        bool phaseValid = RustNativeCore.TryValidateAiTweakTrialPhase(trial.Phase, out bool nativePhaseValid)
+            ? nativePhaseValid
+            : trial.Phase is ("Baseline A" or "Applying B" or
+                              "Candidate B" or "Reference A" or
+                              "Accepting B" or "Recovery");
         if (string.IsNullOrWhiteSpace(trial.Id) ||
             trial.StartedUtc == default ||
             trial.Baseline is null || trial.Candidate is null || trial.Reference is null ||
-            trial.Phase is not ("Baseline A" or "Applying B" or
-                               "Candidate B" or "Reference A" or
-                               "Accepting B" or "Recovery"))
+            !phaseValid)
             throw new InvalidDataException("AI measured trial has invalid phase or required fields.");
     }
 
@@ -350,8 +353,10 @@ public sealed partial class AiTweakRuntimeService
         }
         var sample = supplied ?? await _probe.SampleAsync(token).ConfigureAwait(false);
         _latestSample = sample;
-        string blocker = Math.Abs((_utcNow() - sample.Utc).TotalSeconds) > 15 ? "Stale/future sample" :
-            gameActive ? "Game guard" : load > 35 ? "High-load guard" : AiSystemPerformancePolicy.SampleBlocker(sample);
+        string blocker = RustNativeCore.TryEvaluateAiTweakSampleGuard(_utcNow(), sample.Utc, gameActive, load, out string nativeGuard)
+            ? (nativeGuard.Length != 0 ? nativeGuard : AiSystemPerformancePolicy.SampleBlocker(sample))
+            : (Math.Abs((_utcNow() - sample.Utc).TotalSeconds) > 15 ? "Stale/future sample" :
+                gameActive ? "Game guard" : load > 35 ? "High-load guard" : AiSystemPerformancePolicy.SampleBlocker(sample));
         if (blocker.Length != 0)
         {
             if (_performance.Trial != null) await EndMeasuredTrialAsync(defs, "Inconclusive: " + blocker, token).ConfigureAwait(false);
@@ -372,9 +377,11 @@ public sealed partial class AiTweakRuntimeService
             long observationStamp = Stopwatch.GetTimestamp();
             if (!_observed.TryGetValue(next.Id, out var since))
                 _observed[next.Id] = since = observationStamp;
+            int observationSeconds = RustNativeCore.TryClampAiTweakObservationSeconds(config.ObservationSeconds, out int nativeObsSeconds)
+                ? nativeObsSeconds
+                : Math.Clamp(config.ObservationSeconds > 0 ? config.ObservationSeconds : 180, 0, 3600);
             if (!AiTweakMonotonicTimingPolicy.HasElapsed(since, observationStamp,
-                Stopwatch.Frequency, TimeSpan.FromSeconds(Math.Clamp(
-                    config.ObservationSeconds > 0 ? config.ObservationSeconds : 180, 0, 3600))))
+                Stopwatch.Frequency, TimeSpan.FromSeconds(observationSeconds)))
                 return;
             if (!AiPerformanceExperimentCoordinator.TryAcquire("system-tweaks")) return;
             trial = _performance.Trial = new() { Id = next.Id, StartedUtc = sample.Utc };
@@ -383,14 +390,42 @@ public sealed partial class AiTweakRuntimeService
         }
         else if (!AiPerformanceExperimentCoordinator.TryAcquire("system-tweaks")) return;
         var priorSamples = trial.Baseline.Concat(trial.Candidate).Concat(trial.Reference).ToArray();
-        if (priorSamples.Length != 0 && sample.Utc <= priorSamples.Max(s => s.Utc))
-        { await EndMeasuredTrialAsync(defs, "Inconclusive: duplicate/out-of-order sample", token).ConfigureAwait(false); return; }
+        var samples = trial.Phase == "Baseline A" ? trial.Baseline : trial.Phase == "Candidate B" ? trial.Candidate : trial.Reference;
         var tweak = defs.FirstOrDefault(t => SameTweakId(t.Id, trial.Id));
-        if (tweak == null) throw new InvalidOperationException("Trial catalog target missing");
-        if (sample.Utc - trial.StartedUtc > TimeSpan.FromMinutes(10))
-        { await EndMeasuredTrialAsync(defs, "Inconclusive: trial timed out", token).ConfigureAwait(false); return; }
-        if (trial.Baseline.Count > 0 && trial.Baseline[0].WorkloadKey != sample.WorkloadKey)
-        { await EndMeasuredTrialAsync(defs, "Inconclusive: foreground workload changed", token).ConfigureAwait(false); return; }
+        var sampleInput = new RustNativeCore.TrialSampleNativeInput
+        {
+            SampleUtcTicks = sample.Utc.Ticks,
+            TrialStartedUtcTicks = trial.StartedUtc.Ticks,
+            MaxPriorUtcTicks = priorSamples.Length != 0 ? priorSamples.Max(s => s.Utc).Ticks : 0L,
+            LastPhaseSampleUtcTicks = samples.Count != 0 ? samples[^1].Utc.Ticks : 0L,
+            PhaseSampleCount = samples.Count,
+            SamplesPerWindow = AiSystemPerformancePolicy.SamplesPerWindow,
+            HasPriorSamples = (byte)(priorSamples.Length != 0 ? 1 : 0),
+            HasBaselineWorkload = (byte)(trial.Baseline.Count > 0 ? 1 : 0),
+            WorkloadMatchesBaseline = (byte)(trial.Baseline.Count == 0 || trial.Baseline[0].WorkloadKey == sample.WorkloadKey ? 1 : 0),
+        };
+        int nativeDecision = -1;
+        bool hasNativeDecision = RustNativeCore.TryEvaluateAiTweakTrialSample(sampleInput, out nativeDecision);
+        if (hasNativeDecision)
+        {
+            if (nativeDecision == 3)
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: duplicate/out-of-order sample", token).ConfigureAwait(false); return; }
+            if (tweak == null) throw new InvalidOperationException("Trial catalog target missing");
+            if (nativeDecision == 4)
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: trial timed out", token).ConfigureAwait(false); return; }
+            if (nativeDecision == 5)
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: foreground workload changed", token).ConfigureAwait(false); return; }
+        }
+        else
+        {
+            if (priorSamples.Length != 0 && sample.Utc <= priorSamples.Max(s => s.Utc))
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: duplicate/out-of-order sample", token).ConfigureAwait(false); return; }
+            if (tweak == null) throw new InvalidOperationException("Trial catalog target missing");
+            if (sample.Utc - trial.StartedUtc > TimeSpan.FromMinutes(10))
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: trial timed out", token).ConfigureAwait(false); return; }
+            if (trial.Baseline.Count > 0 && trial.Baseline[0].WorkloadKey != sample.WorkloadKey)
+            { await EndMeasuredTrialAsync(defs, "Inconclusive: foreground workload changed", token).ConfigureAwait(false); return; }
+        }
         if (_owned.TryGetValue(trial.Id, out var owned) && trial.Phase != "Baseline A")
         {
             string expected = trial.Phase == "Candidate B" ? owned.Applied : owned.Original;
@@ -401,11 +436,14 @@ public sealed partial class AiTweakRuntimeService
                 return;
             }
         }
-        var samples = trial.Phase == "Baseline A" ? trial.Baseline : trial.Phase == "Candidate B" ? trial.Candidate : trial.Reference;
-        if (samples.Count != 0 && sample.Utc - samples[^1].Utc < TimeSpan.FromSeconds(5)) return;
+        if (hasNativeDecision)
+        {
+            if (nativeDecision == 2) return;
+        }
+        else if (samples.Count != 0 && sample.Utc - samples[^1].Utc < TimeSpan.FromSeconds(5)) return;
         samples.Add(sample);
         await SavePerformanceAsync(token).ConfigureAwait(false);
-        if (samples.Count < AiSystemPerformancePolicy.SamplesPerWindow) return;
+        if (hasNativeDecision ? nativeDecision != 1 : samples.Count < AiSystemPerformancePolicy.SamplesPerWindow) return;
         try
         {
             if (trial.Phase == "Baseline A")
@@ -447,7 +485,10 @@ public sealed partial class AiTweakRuntimeService
                     await SavePerformanceAsync(token).ConfigureAwait(false);
                 }
                 else await EndMeasuredTrialAsync(defs, verdict.Reason, token).ConfigureAwait(false);
-                _cooldown = DateTime.UtcNow.AddSeconds(Math.Clamp(config.ActionCooldownSeconds, 0, 3600));
+                int cooldownSeconds = RustNativeCore.TryClampAiTweakCooldownSeconds(config.ActionCooldownSeconds, out int nativeCooldown)
+                    ? nativeCooldown
+                    : Math.Clamp(config.ActionCooldownSeconds, 0, 3600);
+                _cooldown = DateTime.UtcNow.AddSeconds(cooldownSeconds);
                 return;
             }
             await SavePerformanceAsync(token).ConfigureAwait(false);
@@ -522,7 +563,10 @@ public sealed partial class AiTweakRuntimeService
         var trial = _performance.Trial!;
         _performance.History.Add(new(DateTime.UtcNow, trial.Id, verdict, evidence, improvement,
             trial.Baseline.ToArray(), trial.Candidate.ToArray(), trial.Reference.ToArray()));
-        if (_performance.History.Count > 32) _performance.History.RemoveAt(0);
+        int trimCount = RustNativeCore.TryGetAiTweakHistoryTrimCount(_performance.History.Count, out int nativeTrim)
+            ? nativeTrim
+            : (_performance.History.Count > 32 ? _performance.History.Count - 32 : 0);
+        if (trimCount > 0) _performance.History.RemoveRange(0, trimCount);
         _performance.LastEvidence = evidence;
         _performance.Trial = null;
         AiPerformanceExperimentCoordinator.Release("system-tweaks");

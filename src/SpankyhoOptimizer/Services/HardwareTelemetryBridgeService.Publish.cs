@@ -28,9 +28,13 @@ public static partial class HardwareTelemetryBridgeService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (attempt == SnapshotRenameAttempts)
+                int backoffMs = RustNativeCore.TryTelemetryBridgeRetryBackoffMs(
+                    attempt, SnapshotRenameAttempts, out int nativeBackoffMs)
+                    ? nativeBackoffMs
+                    : (attempt == SnapshotRenameAttempts ? 0 : attempt * 40);
+                if (backoffMs <= 0)
                     throw;
-                backoff(attempt * 40);
+                backoff(backoffMs);
             }
         }
         throw new InvalidOperationException("Unreachable snapshot move retry state.");
@@ -301,22 +305,40 @@ public static partial class HardwareTelemetryBridgeService
     // Null represents an unreadable stamp, not an absent stamp. Never replace
     // a protected SYSTEM task on uncertain local registration evidence.
     internal static bool ShouldAttemptRegistrationReplacement(string? current, string expected) =>
-        current != null && !string.Equals(current, expected, StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.TryTelemetryBridgeShouldAttemptRegistrationReplacement(
+            current, expected, out bool shouldAttempt)
+            ? shouldAttempt
+            : current != null && !string.Equals(current, expected, StringComparison.OrdinalIgnoreCase);
 
-    internal static bool ShouldStartVerifiedTask(bool querySucceeded) => querySucceeded;
+    internal static bool ShouldStartVerifiedTask(bool querySucceeded) =>
+        RustNativeCore.TryTelemetryBridgeEvaluateTaskGate(
+            taskCreatedThisCall: false, querySucceeded: querySucceeded, stopSucceeded: false,
+            out int gateMask)
+            ? (gateMask & RustNativeCore.TelemetryBridgeGateStartVerifiedTask) != 0
+            : querySucceeded;
 
     // A successful Create in this invocation already verified task registration.
     // A pre-existing task must still pass the read-only query before Run.
     internal static bool ShouldQueryBeforeBridgeStart(bool taskCreatedThisCall) =>
-        !taskCreatedThisCall;
+        RustNativeCore.TryTelemetryBridgeEvaluateTaskGate(
+            taskCreatedThisCall: taskCreatedThisCall, querySucceeded: false, stopSucceeded: false,
+            out int gateMask)
+            ? (gateMask & RustNativeCore.TelemetryBridgeGateQueryBeforeStart) != 0
+            : !taskCreatedThisCall;
 
     // Require both an authoritative task query and a successful stop before
     // replacing any privileged task definition.
     internal static bool ShouldReplaceVerifiedTask(bool querySucceeded, bool stopSucceeded) =>
-        querySucceeded && stopSucceeded;
+        RustNativeCore.TryTelemetryBridgeEvaluateTaskGate(
+            taskCreatedThisCall: false, querySucceeded: querySucceeded, stopSucceeded: stopSucceeded,
+            out int gateMask)
+            ? (gateMask & RustNativeCore.TelemetryBridgeGateReplaceVerifiedTask) != 0
+            : querySucceeded && stopSucceeded;
 
     internal static bool RegistrationMatchesValue(string actual, string expected) =>
-        string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+        RustNativeCore.TryTelemetryBridgeRegistrationMatches(actual, expected, out bool matches)
+            ? matches
+            : string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
     // Read-only measured comparison of the original two-second bridge
     // identity checks and caching them once at bridge initialization.

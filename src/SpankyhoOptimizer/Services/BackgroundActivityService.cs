@@ -96,6 +96,8 @@ public static partial class BackgroundActivityService
         ulong flags, Def definition)
     {
         int slot = definition.PreferenceSlot;
+        if (RustNativeCore.TryGetBgPreferenceFromFlags(flags, slot, Definitions.Length, out var nativePref))
+            return nativePref;
         if ((flags & (1UL << slot)) != 0)
             return BackgroundAppPreference.Keep;
         return (flags & (1UL << (slot + Definitions.Length))) != 0
@@ -255,11 +257,19 @@ public static partial class BackgroundActivityService
     // AFTER the cross-process lease has been acquired.
     private static bool IsCanonicalPreferenceNoOp(
         UserFeatureProfile profile, string[] updated,
-        string key, BackgroundAppPreference requested) =>
-        !profile.IsUntrusted &&
-        profile.KeepFeatures is { } existing &&
-        existing.AsSpan().SequenceEqual(updated) &&
-        GetPreference(profile, key) == requested;
+        string key, BackgroundAppPreference requested)
+    {
+        bool existingPresent = profile.KeepFeatures is not null;
+        bool seqEqual = existingPresent && profile.KeepFeatures!.AsSpan().SequenceEqual(updated);
+        BackgroundAppPreference current = GetPreference(profile, key);
+        if (RustNativeCore.TryIsBgCanonicalPreferenceNoOp(
+                profile.IsUntrusted, existingPresent, seqEqual, current, requested, out bool isNoOp))
+            return isNoOp;
+        return !profile.IsUntrusted &&
+            existingPresent &&
+            seqEqual &&
+            current == requested;
+    }
 
     // Pure transform: preserve all unrelated settings and avoid duplicate keys.
     internal static string[] ReplacePreferenceKeys(IEnumerable<string> features,
@@ -351,14 +361,18 @@ public static partial class BackgroundActivityService
     // confirms a manual batch. Compare against a fresh NATIVE inventory
     // BEFORE its first write; a replaced command, a missing item or a
     // duplicate identity must fail closed (even for scheduled tasks/folders).
-    private static bool SameStartupLocator(StartupEntry expected, StartupEntry current) =>
-        string.Equals(expected.Id, current.Id, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(expected.Name, current.Name, StringComparison.OrdinalIgnoreCase) &&
-        expected.Hive == current.Hive &&
-        expected.View == current.View &&
-        string.Equals(expected.RunPath, current.RunPath, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(expected.SourceKind, current.SourceKind, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(expected.SourceId, current.SourceId, StringComparison.OrdinalIgnoreCase);
+    private static bool SameStartupLocator(StartupEntry expected, StartupEntry current)
+    {
+        if (RustNativeCore.TrySameBgStartupLocator(expected, current, out bool same))
+            return same;
+        return string.Equals(expected.Id, current.Id, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.Name, current.Name, StringComparison.OrdinalIgnoreCase) &&
+            expected.Hive == current.Hive &&
+            expected.View == current.View &&
+            string.Equals(expected.RunPath, current.RunPath, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.SourceKind, current.SourceKind, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.SourceId, current.SourceId, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsUnchangedToggleableStartup(
         Def def, StartupEntry expected, StartupEntry current) =>

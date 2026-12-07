@@ -585,6 +585,31 @@ public sealed partial class AiSystemResourceManagerService
     internal static AiSystemActionHistoryEntry[] DecodeActionHistoryBytes(
         byte[] bytes)
     {
+        if (RustNativeCore.TryAiResourceClassifyBom(bytes, out int bomKind))
+        {
+            return bomKind switch
+            {
+                4 => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    new UTF32Encoding(bigEndian: false, byteOrderMark: false)
+                        .GetString(bytes, 4, bytes.Length - 4)) ??
+                    Array.Empty<AiSystemActionHistoryEntry>(),
+                5 => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    new UTF32Encoding(bigEndian: true, byteOrderMark: false)
+                        .GetString(bytes, 4, bytes.Length - 4)) ??
+                    Array.Empty<AiSystemActionHistoryEntry>(),
+                2 => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)) ??
+                    Array.Empty<AiSystemActionHistoryEntry>(),
+                3 => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2)) ??
+                    Array.Empty<AiSystemActionHistoryEntry>(),
+                1 => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    bytes.AsSpan(3)) ?? Array.Empty<AiSystemActionHistoryEntry>(),
+                _ => JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
+                    bytes.AsSpan(0)) ?? Array.Empty<AiSystemActionHistoryEntry>(),
+            };
+        }
+
         // Check four-byte Unicode BOMs before two-byte UTF-16 (FF FE is
         // also the beginning of a UTF-32 LE BOM).
         if (bytes.Length >= 4 &&

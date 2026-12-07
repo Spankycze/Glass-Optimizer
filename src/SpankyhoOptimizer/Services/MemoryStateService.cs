@@ -38,9 +38,15 @@ public static class MemoryStateService
     private static MemoryStateSnapshot ReadNative(bool compression, CancellationToken token)
     {
         bool? autoPagefile = null;
-        bool nativeMemoryState = RustNativeCore.TryReadMemoryState(
-            out int largeSystemCache, out int priority, out bool? nativeAutoPagefile,
-            out ulong totalBytes, out ulong availableBytes);
+        bool nativeMemoryState = RustNativeCore.TryReadMemoryManagementSnapshot(
+            out int largeSystemCache, out _, out int priority, out bool? nativeAutoPagefile,
+            out ulong totalBytes, out ulong availableBytes, out _);
+        if (!nativeMemoryState)
+        {
+            nativeMemoryState = RustNativeCore.TryReadMemoryState(
+                out largeSystemCache, out priority, out nativeAutoPagefile,
+                out totalBytes, out availableBytes);
+        }
         if (nativeMemoryState) autoPagefile = nativeAutoPagefile;
         double totalGb = nativeMemoryState ? totalBytes / 1073741824d : 0;
         double availableGb = nativeMemoryState ? availableBytes / 1073741824d : 0;
@@ -183,6 +189,12 @@ public static class MemoryStateService
 
     private static void SetLargeSystemCache(int value)
     {
+        if (RustNativeCore.TrySetLargeSystemCache(value, out int outcome, out int readback, out _))
+        {
+            if (outcome == 1) return;
+            if (outcome == 2)
+                throw new InvalidOperationException($"LargeSystemCache read-back={readback}, požadováno={value}.");
+        }
         using var key = Registry.LocalMachine.CreateSubKey(
             @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", true)
             ?? throw new InvalidOperationException("Memory Management registry není dostupný.");

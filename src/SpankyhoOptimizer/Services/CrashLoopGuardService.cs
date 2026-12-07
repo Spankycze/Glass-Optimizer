@@ -35,13 +35,21 @@ public static class CrashLoopGuardService
         long fallbackMs = perf.ElapsedMilliseconds - registryReadMs;
 
         int failures = 0;
-        if (previous != null && string.Equals(previous.Version, version, StringComparison.OrdinalIgnoreCase))
+        if (RustNativeCore.TryEvaluateCrashLoop(version, previous, ForcedForRun, out int nativeFailures, out bool nativeSafeMode))
         {
-            bool previousIncomplete = !previous.LastCompleteUtc.HasValue || previous.LastCompleteUtc.Value < previous.LastStartUtc;
-            failures = previousIncomplete ? previous.ConsecutiveFailures + 1 : 0;
+            failures = nativeFailures;
+            SafeMode = nativeSafeMode;
         }
+        else
+        {
+            if (previous != null && string.Equals(previous.Version, version, StringComparison.OrdinalIgnoreCase))
+            {
+                bool previousIncomplete = !previous.LastCompleteUtc.HasValue || previous.LastCompleteUtc.Value < previous.LastStartUtc;
+                failures = previousIncomplete ? previous.ConsecutiveFailures + 1 : 0;
+            }
 
-        SafeMode = ForcedForRun || failures >= 3;
+            SafeMode = ForcedForRun || failures >= 3;
+        }
 
         var state = new StartupState(version, failures, DateTime.UtcNow, previous?.LastCompleteUtc);
         long writeStart = perf.ElapsedMilliseconds;
@@ -110,6 +118,9 @@ public static class CrashLoopGuardService
 
     private static StartupState? ReadRegistryState()
     {
+        if (RustNativeCore.TryReadCrashLoopRegistryState(RegistryPath, out bool present, out StartupState? nativeState))
+            return present ? nativeState : null;
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
@@ -136,6 +147,9 @@ public static class CrashLoopGuardService
 
     private static bool TryWriteRegistryState(StartupState state)
     {
+        if (RustNativeCore.TryWriteCrashLoopRegistryState(RegistryPath, state))
+            return true;
+
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RegistryPath, writable: true);

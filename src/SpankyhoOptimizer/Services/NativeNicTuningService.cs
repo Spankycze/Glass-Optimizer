@@ -88,7 +88,7 @@ internal static partial class NativeNicTuningService
         var sb = new StringBuilder();
         sb.AppendLine(name + " — " + adapter.Description);
         foreach (var prop in ReadAdvancedProperties(name))
-            if (ReadbackTargets.Contains(prop.DisplayName, StringComparer.OrdinalIgnoreCase))
+            if (IsReadbackTarget(prop.DisplayName))
                 sb.AppendLine(prop.DisplayName + " = " + prop.DisplayValue);
         var rss = ReadRssState(name);
         sb.AppendLine("RSS = " + FormatRssState(rss));
@@ -113,7 +113,7 @@ internal static partial class NativeNicTuningService
         sb.AppendLine();
         sb.AppendLine("Advanced properties:");
         foreach (var prop in ReadAdvancedProperties(name))
-            if (ReadbackTargets.Contains(prop.DisplayName, StringComparer.OrdinalIgnoreCase))
+            if (IsReadbackTarget(prop.DisplayName))
                 sb.AppendLine(prop.DisplayName + " = " + prop.DisplayValue);
         var rss = ReadRssState(name);
         sb.AppendLine("RSS = " + FormatRssState(rss));
@@ -138,16 +138,19 @@ internal static partial class NativeNicTuningService
         if (prop == null)
             throw new PlatformNotSupportedException($"Aktivní NIC driver vlastnost '{string.Join(" / ", names)}' nepodporuje.");
 
-        string? target = enabled
-            ? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx & Tx Enabled", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("On", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Yes", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx Enabled", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Tx Enabled", StringComparison.OrdinalIgnoreCase))
-            : prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Off", StringComparison.OrdinalIgnoreCase))
-                ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("No", StringComparison.OrdinalIgnoreCase));
+        if (!RustNativeCore.TrySelectNicToggleTarget(prop.ValidDisplayValues, enabled, out string? target))
+        {
+            target = enabled
+                ? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx & Tx Enabled", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("On", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Yes", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Rx Enabled", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Tx Enabled", StringComparison.OrdinalIgnoreCase))
+                : prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("Off", StringComparison.OrdinalIgnoreCase))
+                    ?? prop.ValidDisplayValues.FirstOrDefault(x => x.Equals("No", StringComparison.OrdinalIgnoreCase));
+        }
 
         if (string.IsNullOrWhiteSpace(target))
             throw new InvalidOperationException($"Driver nenabízí {(enabled ? "zapnutou" : "vypnutou")} hodnotu pro {prop.DisplayName}.");
@@ -239,12 +242,22 @@ internal static partial class NativeNicTuningService
         return DecodeGreenEthernetRegistryValue(matches[0].RegistryValues[0]);
     }
 
-    internal static string? DecodeGreenEthernetRegistryValue(string? raw) => raw switch
+    private static bool IsReadbackTarget(string displayName) =>
+        RustNativeCore.TryIsNicReadbackTarget(displayName, out bool matched)
+            ? matched
+            : ReadbackTargets.Contains(displayName, StringComparer.OrdinalIgnoreCase);
+
+    internal static string? DecodeGreenEthernetRegistryValue(string? raw)
     {
-        "0" => "Disabled",
-        "1" => "Enabled",
-        _ => null
-    };
+        if (RustNativeCore.TryDecodeGreenEthernetValue(raw, out string? decoded))
+            return decoded;
+        return raw switch
+        {
+            "0" => "Disabled",
+            "1" => "Enabled",
+            _ => null
+        };
+    }
 
     /// <summary>
     /// Explicit user action only. Writes the Realtek Green Ethernet driver setting
@@ -313,6 +326,16 @@ internal static partial class NativeNicTuningService
     internal static string SelectGreenEthernetDisabledDisplayValue(
         string[] displayValues, string[] registryValues)
     {
+        if (RustNativeCore.TrySelectGreenEthernetDisabledIndex(displayValues, registryValues, out int rc))
+        {
+            if (rc >= 0 && displayValues != null && rc < displayValues.Length)
+                return displayValues[rc];
+            if (rc == -2)
+                throw new InvalidOperationException("Driver neposkytl jednoznačný seznam hodnot Green Ethernet.");
+            if (rc == -3)
+                throw new InvalidOperationException("Driver poskytl více nejednoznačných vypnutých hodnot.");
+            throw new InvalidOperationException("Driver neposkytuje vypnutou hodnotu Green Ethernet=0.");
+        }
         if (displayValues == null || registryValues == null ||
             displayValues.Length == 0 || displayValues.Length != registryValues.Length)
             throw new InvalidOperationException("Driver neposkytl jednoznačný seznam hodnot Green Ethernet.");

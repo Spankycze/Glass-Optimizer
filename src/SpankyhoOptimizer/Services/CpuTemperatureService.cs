@@ -73,32 +73,63 @@ public static class CpuTemperatureService
                 }
                 CpuTelemetrySample snapshot = selection.Build();
 
-                if (!selection.HasCpuTemperature)
+                DateTime now = DateTime.UtcNow;
+                int tempTransitionAction;
+                if (RustNativeCore.TryEvalMissingCpuTempTransition(
+                    selection.HasCpuTemperature,
+                    _temperatureSensorMissing,
+                    now,
+                    _lastMissingTemperatureLogUtc,
+                    out int nativeAction,
+                    out bool nextMissing,
+                    out DateTime nextLastLogUtc))
+                {
+                    _temperatureSensorMissing = nextMissing;
+                    _lastMissingTemperatureLogUtc = nextLastLogUtc;
+                    tempTransitionAction = nativeAction;
+                }
+                else if (!selection.HasCpuTemperature)
                 {
                     _temperatureSensorMissing = true;
-                    DateTime now = DateTime.UtcNow;
                     if (HardwareTelemetryLogPolicy.ShouldLogMissingSensor(now, _lastMissingTemperatureLogUtc))
                     {
-                        // Preserve sensor-failure evidence, but allocate a
-                        // full dump ONLY if the CPU temperature is missing.
-                        var temperatures = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
-                        var loads = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
-                        var clocks = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
-                        var powers = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
-                        foreach (IHardware hardware in _computer.Hardware)
-                            CollectSensors(hardware, temperatures, loads, clocks, powers);
-                        string dump = string.Join(" | ", temperatures
-                            .Take(24)
-                            .Select(x => $"{x.Hardware.Name}/{x.Sensor.Name}={x.Value:0.0}"));
-                        LogService.Info("hardware",
-                            $"CPU_TEMP_NO_VALID_SENSOR count={temperatures.Count} sensors={dump}");
                         _lastMissingTemperatureLogUtc = now;
+                        tempTransitionAction = RustNativeCore.SensorTempActionLogMissing;
+                    }
+                    else
+                    {
+                        tempTransitionAction = RustNativeCore.SensorTempActionNone;
                     }
                 }
                 else if (_temperatureSensorMissing)
                 {
                     _temperatureSensorMissing = false;
                     _lastMissingTemperatureLogUtc = DateTime.MinValue;
+                    tempTransitionAction = RustNativeCore.SensorTempActionLogRecovered;
+                }
+                else
+                {
+                    tempTransitionAction = RustNativeCore.SensorTempActionNone;
+                }
+
+                if (tempTransitionAction == RustNativeCore.SensorTempActionLogMissing)
+                {
+                    // Preserve sensor-failure evidence, but allocate a
+                    // full dump ONLY if the CPU temperature is missing.
+                    var temperatures = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
+                    var loads = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
+                    var clocks = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
+                    var powers = new List<(IHardware Hardware, ISensor Sensor, float Value)>();
+                    foreach (IHardware hardware in _computer.Hardware)
+                        CollectSensors(hardware, temperatures, loads, clocks, powers);
+                    string dump = string.Join(" | ", temperatures
+                        .Take(24)
+                        .Select(x => $"{x.Hardware.Name}/{x.Sensor.Name}={x.Value:0.0}"));
+                    LogService.Info("hardware",
+                        $"CPU_TEMP_NO_VALID_SENSOR count={temperatures.Count} sensors={dump}");
+                }
+                else if (tempTransitionAction == RustNativeCore.SensorTempActionLogRecovered)
+                {
                     LogService.Info("hardware",
                         $"CPU_TEMP_SENSOR_RECOVERED sensor={snapshot.TemperatureSensor} value={snapshot.Celsius:0.0}");
                 }
@@ -212,9 +243,7 @@ public static class CpuTemperatureService
     {
         string hardwareName = hardware.Name;
         HardwareType type = hardware.HardwareType;
-        bool isGpu = IsGpuHardware(hardware);
-        bool isBoard = type == HardwareType.Motherboard ||
-            string.Equals(type.ToString(), "SuperIO", StringComparison.OrdinalIgnoreCase);
+        ClassifyHardware(hardware, out bool isGpu, out bool isBoard);
         foreach (ISensor sensor in hardware.Sensors)
         {
             SensorType kind = sensor.SensorType;
@@ -271,12 +300,36 @@ public static class CpuTemperatureService
             CollectSensors(sub, temperatures, loads, clocks, powers);
     }
 
-    private static bool IsGpuHardware(IHardware hardware) =>
-        hardware.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel ||
-        hardware.Name.Contains("GPU", StringComparison.OrdinalIgnoreCase) ||
-        hardware.Name.Contains("RTX", StringComparison.OrdinalIgnoreCase) ||
-        hardware.Name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
-        hardware.Name.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+    private static void ClassifyHardware(IHardware hardware, out bool isGpu, out bool isBoard)
+    {
+        HardwareType type = hardware.HardwareType;
+        bool isGpuType = type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
+        bool isMotherboardType = type == HardwareType.Motherboard;
+        if (RustNativeCore.TryClassifySensorHardware(
+            isGpuType,
+            isMotherboardType,
+            type.ToString(),
+            hardware.Name,
+            out isGpu,
+            out isBoard))
+        {
+            return;
+        }
+
+        isGpu = isGpuType ||
+            hardware.Name.Contains("GPU", StringComparison.OrdinalIgnoreCase) ||
+            hardware.Name.Contains("RTX", StringComparison.OrdinalIgnoreCase) ||
+            hardware.Name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
+            hardware.Name.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+        isBoard = isMotherboardType ||
+            string.Equals(type.ToString(), "SuperIO", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsGpuHardware(IHardware hardware)
+    {
+        ClassifyHardware(hardware, out bool isGpu, out _);
+        return isGpu;
+    }
 
     // The CPU temperature bridge evaluates these fixed sensor-name priorities
     // every two seconds. Fixed arity avoids params-array, LINQ delegate and

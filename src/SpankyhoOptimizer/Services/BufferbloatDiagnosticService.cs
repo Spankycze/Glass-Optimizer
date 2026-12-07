@@ -55,12 +55,36 @@ internal static class BufferbloatDiagnosticService
         finally { TestGate.Release(); }
     }
 
-    internal static bool HasEvidence(Phase idle, Phase loaded, long minimumBytes) =>
-        idle.Received >= 5 && loaded.Received >= 5 &&
-        loaded.ProbesDuringTraffic >= 5 && loaded.TransferBytes >= minimumBytes;
+    internal static bool HasEvidence(Phase idle, Phase loaded, long minimumBytes)
+    {
+        if (RustNativeCore.TryBufferbloatHasEvidence(
+                idle.Received, loaded.Received, loaded.ProbesDuringTraffic,
+                loaded.TransferBytes, minimumBytes, out bool nativeEvidence))
+            return nativeEvidence;
+        return idle.Received >= 5 && loaded.Received >= 5 &&
+               loaded.ProbesDuringTraffic >= 5 && loaded.TransferBytes >= minimumBytes;
+    }
 
     internal static string Interpretation(Report report)
     {
+        if (RustNativeCore.TryEvaluateBufferbloatReport(
+                report.Idle.AverageMs, report.Download.AverageMs, report.Upload.AverageMs,
+                report.Idle.Received, report.DownEvidence, report.UpEvidence,
+                out var eval))
+        {
+            return eval.Grade switch
+            {
+                RustNativeCore.BufferbloatGradeSevere =>
+                    "Při zátěži výrazně roste odezva. Zvaž SQM (CAKE nebo fq_codel) na routeru a porovnej test před/po.",
+                RustNativeCore.BufferbloatGradeModerate =>
+                    "Při zátěži odezva znatelně roste. Prověř SQM/QoS v routeru a zopakuj test.",
+                RustNativeCore.BufferbloatGradeLow =>
+                    "V tomto omezeném testu je nárůst latence nízký. Nejde o důkaz saturace celé přípojky.",
+                _ =>
+                    "Nedostatečná zátěž nebo ICMP odpovědi: bufferbloat nelze spolehlivě vyhodnotit. " +
+                    "Tento omezený test nemusí nasytit rychlou přípojku."
+            };
+        }
         if (!report.HasValidComparison)
             return "Nedostatečná zátěž nebo ICMP odpovědi: bufferbloat nelze spolehlivě vyhodnotit. " +
                    "Tento omezený test nemusí nasytit rychlou přípojku.";
@@ -172,12 +196,17 @@ internal static class BufferbloatDiagnosticService
             if (i != 11) await Task.Delay(125, token).ConfigureAwait(false);
         }
         if (readings.Count == 0) return new Phase(phase, sent, 0, 0, 0, 0, 0, during);
-        var sorted = readings.OrderBy(x => x).ToArray();
+        double[] rawSamples = readings.ToArray();
+        if (RustNativeCore.TryComputeBufferbloatPhaseStats(
+                rawSamples, rawSamples.Length,
+                out double avgMs, out double p95Ms, out double jitterMs))
+            return new Phase(phase, sent, readings.Count, avgMs, p95Ms, jitterMs, 0, during);
+        var sorted = rawSamples.OrderBy(x => x).ToArray();
         double jitter = 0;
-        for (int i = 1; i < readings.Count; i++)
-            jitter += Math.Abs(readings[i] - readings[i - 1]);
-        if (readings.Count > 1) jitter /= readings.Count - 1;
-        return new Phase(phase, sent, readings.Count, readings.Average(),
+        for (int i = 1; i < rawSamples.Length; i++)
+            jitter += Math.Abs(rawSamples[i] - rawSamples[i - 1]);
+        if (rawSamples.Length > 1) jitter /= rawSamples.Length - 1;
+        return new Phase(phase, sent, rawSamples.Length, rawSamples.Average(),
             sorted[(int)Math.Ceiling(.95 * sorted.Length) - 1], jitter, 0, during);
     }
 

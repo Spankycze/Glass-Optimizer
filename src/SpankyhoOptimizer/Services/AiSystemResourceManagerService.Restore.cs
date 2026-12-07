@@ -14,11 +14,25 @@ namespace SpankyhoOptimizer.Services;
 
 public sealed partial class AiSystemResourceManagerService
 {
+    private static int ClassifyItemKind(string? kind)
+    {
+        if (RustNativeCore.TryClassifyAiOpsItemKind(kind, out int nativeKind))
+            return nativeKind;
+        if (string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.AiOpsItemKindService;
+        if (string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.AiOpsItemKindTask;
+        if (string.Equals(kind, "driver", StringComparison.OrdinalIgnoreCase))
+            return RustNativeCore.AiOpsItemKindDriver;
+        return RustNativeCore.AiOpsItemKindUnknown;
+    }
+
     private async Task RestoreMaintenanceReferenceStateAsync(
         AiSystemRuntimeItemState state,
         CancellationToken token)
     {
-        if (state.Kind.Equals("service", StringComparison.OrdinalIgnoreCase))
+        int kindCode = ClassifyItemKind(state.Kind);
+        if (kindCode == RustNativeCore.AiOpsItemKindService)
         {
             RequireFreshServiceIdentityForRestore(state);
             using var controller = new ServiceController(state.Id);
@@ -29,11 +43,27 @@ public sealed partial class AiSystemResourceManagerService
                 is string referenceBlock)
                 throw new InvalidOperationException(
                     "reference A safety: " + referenceBlock);
-            if (state.OriginalServiceStart is int originalStart && liveStart != originalStart)
+            bool writeStart;
+            if (RustNativeCore.TryPlanServiceRestoreWrites(
+                    state.OriginalServiceStart, liveStart, state.WasRunningBefore,
+                    controller.Status == ServiceControllerStatus.Stopped, out int writeMask))
+            {
+                writeStart = (writeMask & RustNativeCore.SvcRestoreFlagWriteStart) != 0;
+            }
+            else
+            {
+                writeStart = state.OriginalServiceStart is int orig && liveStart != orig;
+            }
+            if (writeStart && state.OriginalServiceStart is int originalStart)
                 WriteServiceStartType(state.Id, originalStart);
 
             controller.Refresh();
-            if (state.WasRunningBefore && controller.Status == ServiceControllerStatus.Stopped)
+            bool shouldStart = RustNativeCore.TryPlanServiceRestoreWrites(
+                    state.OriginalServiceStart, liveStart, state.WasRunningBefore,
+                    controller.Status == ServiceControllerStatus.Stopped, out int startMask)
+                ? (startMask & RustNativeCore.SvcRestoreFlagStartService) != 0
+                : state.WasRunningBefore && controller.Status == ServiceControllerStatus.Stopped;
+            if (shouldStart)
             {
                 controller.Start();
                 controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(5));
@@ -47,7 +77,7 @@ public sealed partial class AiSystemResourceManagerService
                 throw new InvalidOperationException(
                     "Reference A service readback: " + referenceRestoreFailure);
         }
-        else if (state.Kind.Equals("task", StringComparison.OrdinalIgnoreCase) &&
+        else if (kindCode == RustNativeCore.AiOpsItemKindTask &&
                  state.OriginalTaskEnabled == true)
         {
             TaskRuntimeState before = TaskSchedulerComService.GetRuntimeState(
@@ -71,7 +101,8 @@ public sealed partial class AiSystemResourceManagerService
         AiSystemRuntimeItemState state,
         CancellationToken token)
     {
-        if (state.Kind.Equals("service", StringComparison.OrdinalIgnoreCase))
+        int kindCode = ClassifyItemKind(state.Kind);
+        if (kindCode == RustNativeCore.AiOpsItemKindService)
         {
             // Reference A may finish while new service dependents start.
             // An earlier eligibility pass is not authority for this Stop.
@@ -81,10 +112,26 @@ public sealed partial class AiSystemResourceManagerService
                     "service reference changed before Candidate B: " + liveBlock);
             using var controller = new ServiceController(state.Id);
             controller.Refresh();
-            if (controller.Status != ServiceControllerStatus.Stopped)
+            bool isStopped = controller.Status == ServiceControllerStatus.Stopped;
+            bool stopService;
+            bool demoteToDemand;
+            if (RustNativeCore.TryPlanServiceCandidateApply(
+                    isStopped, isStopped || controller.CanStop, state.OriginalServiceStart, out int applyPlan))
             {
-                if (!controller.CanStop)
+                if (applyPlan == RustNativeCore.SvcApplyRejectCannotStop)
                     throw new InvalidOperationException("Service can no longer be stopped safely.");
+                stopService = (applyPlan & RustNativeCore.SvcApplyFlagStopService) != 0;
+                demoteToDemand = (applyPlan & RustNativeCore.SvcApplyFlagDemoteAutoToDemand) != 0;
+            }
+            else
+            {
+                if (!isStopped && !controller.CanStop)
+                    throw new InvalidOperationException("Service can no longer be stopped safely.");
+                stopService = !isStopped;
+                demoteToDemand = state.OriginalServiceStart == 2;
+            }
+            if (stopService)
+            {
                 controller.Stop();
                 controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
             }
@@ -92,7 +139,7 @@ public sealed partial class AiSystemResourceManagerService
             if (controller.Status != ServiceControllerStatus.Stopped)
                 throw new InvalidOperationException("Candidate B service state did not apply.");
 
-            if (state.OriginalServiceStart == 2)
+            if (demoteToDemand)
                 WriteServiceStartType(state.Id, 3);
 
             controller.Refresh();
@@ -103,7 +150,7 @@ public sealed partial class AiSystemResourceManagerService
                 throw new InvalidOperationException(
                     "final Candidate B service readback: " + reapplyFailure);
         }
-        else if (state.Kind.Equals("task", StringComparison.OrdinalIgnoreCase))
+        else if (kindCode == RustNativeCore.AiOpsItemKindTask)
         {
             TaskRuntimeState fresh = TaskSchedulerComService.GetRuntimeState(
                 state.Id, token);
@@ -146,31 +193,59 @@ public sealed partial class AiSystemResourceManagerService
         TaskRuntimeState current = TaskSchedulerComService.GetRuntimeState(state.Id, token);
         bool reference = string.Equals(state.VerificationPhase, "ReferenceA",
             StringComparison.OrdinalIgnoreCase);
-        if (current.Enabled && !reference)
+        if (RustNativeCore.TryPlanTaskScheduleRestore(
+                state.OriginalTaskEnabled == true, current.Enabled, reference, out int taskPlan))
         {
-            // A user/Windows change already happened. Hand ownership back
-            // instead of issuing another SetEnabled or claiming it is AI work.
-            AbandonExternallyOverriddenTaskTrial(state,
-                "external task re-enable detected during scheduled release",
-                "CandidateB", true, nowUtc);
-            return;
-        }
-
-        if (reference && !current.Enabled)
-        {
-            AbandonExternallyOverriddenTaskTrial(state,
-                "task disabled externally during reference A release",
-                "ReferenceA", false, nowUtc);
-            return;
-        }
-
-        if (!current.Enabled)
-        {
-            TaskSchedulerComService.SetEnabled(state.Id, true, token);
-            TaskRuntimeState readback = TaskSchedulerComService.GetRuntimeState(state.Id, token);
-            if (!readback.Enabled)
+            if (taskPlan == RustNativeCore.TaskRestoreRejectMissingOriginal)
                 throw new InvalidOperationException(
-                    "Scheduled AI task restore did not confirm Enabled=true.");
+                    "Cannot release AI task without proof it was initially enabled.");
+            if (taskPlan == RustNativeCore.TaskRestoreAbandonExternalReenable)
+            {
+                AbandonExternallyOverriddenTaskTrial(state,
+                    "external task re-enable detected during scheduled release",
+                    "CandidateB", true, nowUtc);
+                return;
+            }
+            if (taskPlan == RustNativeCore.TaskRestoreAbandonExternalDisableRefA)
+            {
+                AbandonExternallyOverriddenTaskTrial(state,
+                    "task disabled externally during reference A release",
+                    "ReferenceA", false, nowUtc);
+                return;
+            }
+            if (taskPlan == RustNativeCore.TaskRestoreEnableAndVerify)
+            {
+                TaskSchedulerComService.SetEnabled(state.Id, true, token);
+                TaskRuntimeState readback = TaskSchedulerComService.GetRuntimeState(state.Id, token);
+                if (!readback.Enabled)
+                    throw new InvalidOperationException(
+                        "Scheduled AI task restore did not confirm Enabled=true.");
+            }
+        }
+        else
+        {
+            if (current.Enabled && !reference)
+            {
+                AbandonExternallyOverriddenTaskTrial(state,
+                    "external task re-enable detected during scheduled release",
+                    "CandidateB", true, nowUtc);
+                return;
+            }
+            if (reference && !current.Enabled)
+            {
+                AbandonExternallyOverriddenTaskTrial(state,
+                    "task disabled externally during reference A release",
+                    "ReferenceA", false, nowUtc);
+                return;
+            }
+            if (!current.Enabled)
+            {
+                TaskSchedulerComService.SetEnabled(state.Id, true, token);
+                TaskRuntimeState readback = TaskSchedulerComService.GetRuntimeState(state.Id, token);
+                if (!readback.Enabled)
+                    throw new InvalidOperationException(
+                        "Scheduled AI task restore did not confirm Enabled=true.");
+            }
         }
 
         int nextRollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
@@ -234,33 +309,48 @@ public sealed partial class AiSystemResourceManagerService
                 ? "CandidateB" : state.VerificationPhase;
             try
             {
-                // A damaged/imported write-ahead row has no proven AI owner.
-                // Preserve the journal for manual recovery; never reinterpret
-                // it as an ordinary candidate or touch Windows. Keep the
-                // global mutation veto armed across ticks/restarts.
-                if (AiMaintenanceWriteAheadPolicy.IsUnownedPending(state))
+                bool isUnownedPending = AiMaintenanceWriteAheadPolicy.IsUnownedPending(state);
+                bool isPending = !isUnownedPending && AiMaintenanceWriteAheadPolicy.IsPending(state);
+                int kindCode = ClassifyItemKind(state.Kind);
+                bool isRefA = string.Equals(phase, "ReferenceA", StringComparison.OrdinalIgnoreCase);
+
+                if (isUnownedPending)
                 {
                     _lastError = "AI incomplete journal: Windows ownership unconfirmed; " +
                         "automatic changes suspended pending manual review";
                     continue;
                 }
-                if (AiMaintenanceWriteAheadPolicy.IsPending(state))
+                if (isPending)
                 {
                     await RecoverWriteAheadIntentAsync(state, now, token).ConfigureAwait(false);
                     continue;
                 }
 
-                if (state.Kind.Equals("task", StringComparison.OrdinalIgnoreCase))
+                if (kindCode == RustNativeCore.AiOpsItemKindTask)
                 {
                     TaskRuntimeState task = TaskSchedulerComService.GetRuntimeState(state.Id, token);
-                    if (AiMaintenanceTrialConsistencyPolicy.TaskMismatch(task, phase) is string reason)
+                    string? taskMismatch = AiMaintenanceTrialConsistencyPolicy.TaskMismatch(task, phase);
+                    var recInput = new RustNativeCore.AiInterruptedRecoveryInputNative
+                    {
+                        HasMismatch = (byte)(taskMismatch is not null ? 1 : 0),
+                        OriginalTaskEnabledTrue = (byte)(state.OriginalTaskEnabled == true ? 1 : 0),
+                        IsReferenceA = (byte)(isRefA ? 1 : 0),
+                        ItemKind = kindCode
+                    };
+                    int plan = RustNativeCore.TryPlanInterruptedRecovery(in recInput, out int nativePlan)
+                        ? nativePlan
+                        : taskMismatch is not null
+                            ? RustNativeCore.RecoverTaskAbandonMismatch
+                            : state.OriginalTaskEnabled == true
+                                ? RustNativeCore.RecoverTaskRestoreSchedule
+                                : RustNativeCore.RecoverTaskRelinquishUnknownOrig;
+                    if (plan == RustNativeCore.RecoverTaskAbandonMismatch)
                     {
                         AbandonExternallyOverriddenTaskTrial(state,
-                            "restart: " + reason, phase, task.Enabled || task.Running, now);
+                            "restart: " + taskMismatch, phase, task.Enabled || task.Running, now);
                         continue;
                     }
-
-                    if (state.OriginalTaskEnabled == true)
+                    if (plan == RustNativeCore.RecoverTaskRestoreSchedule)
                         RestoreManagedTaskForSchedule(state,
                             "abandoned incomplete A/B/A after agent restart", now, token);
                     else
@@ -274,11 +364,33 @@ public sealed partial class AiSystemResourceManagerService
                 using var service = new ServiceController(state.Id);
                 service.Refresh();
                 int actualStart = ReadServiceStartType(state.Id);
-                if (AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(actualStart))
+                bool startUnknown = AiMaintenanceServiceStartPolicy.MustRetainOwnerOnUnknownStart(actualStart);
+                bool startStillOwned = !startUnknown &&
+                    AiMaintenanceOwnershipPolicy.ServiceStartStillOwned(state.OriginalServiceStart, actualStart, phase);
+                string? svcMismatch = (!startUnknown && startStillOwned)
+                    ? AiMaintenanceTrialConsistencyPolicy.ServiceMismatch(
+                        service.Status, actualStart, state.OriginalServiceStart, phase)
+                    : null;
+                var svcRecInput = new RustNativeCore.AiInterruptedRecoveryInputNative
+                {
+                    HasMismatch = (byte)(svcMismatch is not null ? 1 : 0),
+                    StartUnknown = (byte)(startUnknown ? 1 : 0),
+                    StartStillOwned = (byte)(startStillOwned ? 1 : 0),
+                    IsReferenceA = (byte)(isRefA ? 1 : 0),
+                    ItemKind = kindCode
+                };
+                int svcPlan = RustNativeCore.TryPlanInterruptedRecovery(in svcRecInput, out int nativeSvcPlan)
+                    ? nativeSvcPlan
+                    : startUnknown ? RustNativeCore.RecoverSvcThrowUnknownStart
+                    : !startStillOwned ? RustNativeCore.RecoverSvcRelinquishExtOverride
+                    : svcMismatch is not null ? RustNativeCore.RecoverSvcAbandonMismatch
+                    : isRefA ? RustNativeCore.RecoverSvcRelinquishRefARetained
+                    : RustNativeCore.RecoverSvcRestoreTrial;
+
+                if (svcPlan == RustNativeCore.RecoverSvcThrowUnknownStart)
                     throw new InvalidOperationException(
                         "restart recovery service Start unreadable; keep durable owner for retry");
-                if (!AiMaintenanceOwnershipPolicy.ServiceStartStillOwned(
-                        state.OriginalServiceStart, actualStart, phase))
+                if (svcPlan == RustNativeCore.RecoverSvcRelinquishExtOverride)
                 {
                     _items[Key(state.Kind, state.Id)] =
                         AiMaintenanceOwnershipPolicy.Relinquish(state, now,
@@ -286,20 +398,14 @@ public sealed partial class AiSystemResourceManagerService
                             TimeSpan.FromHours(12));
                     continue;
                 }
-
-                if (AiMaintenanceTrialConsistencyPolicy.ServiceMismatch(
-                        service.Status, actualStart, state.OriginalServiceStart, phase)
-                    is string mismatch)
+                if (svcPlan == RustNativeCore.RecoverSvcAbandonMismatch)
                 {
                     AbandonExternallyOverriddenServiceTrial(state, phase,
-                        service.Status, actualStart, "restart: " + mismatch, now);
+                        service.Status, actualStart, "restart: " + svcMismatch, now);
                     continue;
                 }
-
-                if (string.Equals(phase, "ReferenceA", StringComparison.OrdinalIgnoreCase))
+                if (svcPlan == RustNativeCore.RecoverSvcRelinquishRefARetained)
                 {
-                    // Original is already running with original start type:
-                    // no additional Windows write is necessary.
                     _items[Key(state.Kind, state.Id)] =
                         AiMaintenanceOwnershipPolicy.Relinquish(state, now,
                             "reference A retained after agent restart",

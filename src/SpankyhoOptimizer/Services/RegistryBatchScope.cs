@@ -93,6 +93,9 @@ public sealed class RegistryBatchScope : IDisposable
             }
         }
 
+        if (RustNativeCore.TryRegBatchReadDword(hive, path, valueName, out bool found, out value))
+            return found;
+
         using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
         using RegistryKey? key = root.OpenSubKey(path, writable: false);
         return TryReadDwordFromKey(key, valueName, out value);
@@ -117,6 +120,9 @@ public sealed class RegistryBatchScope : IDisposable
             }
         }
 
+        if (RustNativeCore.TryRegBatchReadString(hive, path, valueName, out bool found, out value))
+            return found;
+
         using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
         using RegistryKey? key = root.OpenSubKey(path, writable: false);
         return TryReadStringFromKey(key, valueName, options, out value);
@@ -128,6 +134,18 @@ public sealed class RegistryBatchScope : IDisposable
         if (key is null) return false;
         try
         {
+            bool refAdded = false;
+            try
+            {
+                key.Handle.DangerousAddRef(ref refAdded);
+                if (RustNativeCore.TryRegBatchReadDwordHandle(key.Handle.DangerousGetHandle(), valueName, out bool found, out value))
+                    return found;
+            }
+            finally
+            {
+                if (refAdded) key.Handle.DangerousRelease();
+            }
+
             object? raw = key.GetValue(valueName);
             if (raw is null || key.GetValueKind(valueName) != RegistryValueKind.DWord)
                 return false;

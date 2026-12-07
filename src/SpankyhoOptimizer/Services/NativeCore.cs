@@ -190,6 +190,10 @@ public static class NativeCore
 
     public static bool ChangeServiceStartType(string name, uint startType, out int error)
     {
+        if (RustNativeCore.TryChangeServiceStartType(name, startType, out bool ok, out error))
+        {
+            return ok;
+        }
         error = 0;
         nint num = OpenSCManager(null, null, 1u);
         if (num == IntPtr.Zero)
