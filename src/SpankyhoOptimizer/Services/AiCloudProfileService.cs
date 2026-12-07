@@ -82,7 +82,7 @@ public static class AiCloudProfileService
         AiSystemRuntimeConfig config,
         IEnumerable<AiSystemRuntimeItemState> items,
         CancellationToken token = default) =>
-        SyncCoreAsync(config, items, token, GoogleDriveOAuthService.ReadSessionEpoch());
+        Task.FromResult(false);
 
     private static async Task<bool> SyncCoreAsync(
         AiSystemRuntimeConfig config,
@@ -191,13 +191,7 @@ public static class AiCloudProfileService
         AiSystemRuntimeConfig config,
         IEnumerable<AiSystemRuntimeItemState> items)
     {
-        if (!config.CloudSyncEnabled || !GoogleDriveOAuthService.ReadStatus().SignedIn)
-            return;
-
-        // Keep the newest immutable snapshot instead of queueing an unbounded
-        // number of Task.Run uploads while Google Drive is slow or offline.
-        BackgroundUploads.Enqueue(new PendingCloudUpload(
-            config, items.ToArray(), GoogleDriveOAuthService.ReadSessionEpoch()));
+        // Cloud backup is disabled; never upload local AI state.
     }
 
     // A cloud request can outlive the Google account it was authorized for.
@@ -246,7 +240,10 @@ public static class AiCloudProfileService
                "asyncLogoutFence=true networkCalls=0 userFilesTouched=0";
     }
 
-    public static async Task<int> RestoreNowAsync(CancellationToken token = default)
+    public static Task<int> RestoreNowAsync(CancellationToken token = default) =>
+        Task.FromResult(0);
+
+    private static async Task<int> RestoreDisabledCoreAsync(CancellationToken token = default)
     {
         long authEpoch = GoogleDriveOAuthService.ReadSessionEpoch();
         string? accessToken = await GoogleDriveOAuthService.GetAccessTokenAsync(token).ConfigureAwait(false);

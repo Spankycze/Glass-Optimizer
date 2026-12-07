@@ -79,18 +79,18 @@ public sealed partial class MainWindow
         if (runtimeBody.Children.Count < 4 ||
             !string.Equals(_section, "ai-runtime", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("AI Runtime health/config panel did not finish rendering.");
-        // The redesigned AI Runtime uses four ALWAYS-OPEN, full-width
-        // sections: Windows, Cloud, own-performance and safety. Reject the
-        // old 2x2 nested expander grid as well as missing/unrendered cards.
+        // The redesigned AI Runtime uses three ALWAYS-OPEN, full-width
+        // sections: Windows, own-performance and safety (cloud backup removed).
+        // Reject the old 2x2 nested expander grid as well as missing/unrendered cards.
         if (runtimeBody.Children.Count < 4 ||
             !runtimeBody.Children.OfType<StackPanel>().Any(dashboard =>
-                dashboard.Children.Count == 4 &&
+                dashboard.Children.Count == 3 &&
                 dashboard.Orientation == Orientation.Vertical &&
                 dashboard.Children.All(card =>
                     card is Border border && border.Child is StackPanel body &&
                     body.Children.Count >= 2 &&
                     body.Children.All(child => child is not Expander))))
-            throw new InvalidOperationException("AI Runtime four always-open vertical sections are missing.");
+            throw new InvalidOperationException("AI Runtime three always-open vertical sections are missing.");
         LogService.Info("performance",
             $"AI_RUNTIME_BODY_READY_SMOKE_OK nodes={runtimeBody.Children.Count} ms={sw.ElapsedMilliseconds} " +
             "parallelRead=true automaticSettingsPreserved=true");

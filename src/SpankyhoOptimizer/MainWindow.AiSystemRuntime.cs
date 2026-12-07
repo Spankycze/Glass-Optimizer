@@ -97,8 +97,6 @@ public sealed partial class MainWindow
         FanAgentHealth? FanHealth,
         AiSystemRuntimeConfig Config,
         AiSystemRuntimeHealth? SystemHealth,
-        AiCloudProfileStatus CloudStatus,
-        GoogleDriveAuthStatus GoogleAuth,
         AdaptivePowerRuntimeStatus? PowerStatus);
 
     // Two independent read-only groups can load concurrently. The cold
@@ -124,19 +122,15 @@ public sealed partial class MainWindow
         var externalGroup = Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            GoogleDriveAuthStatus google = GoogleDriveOAuthService.ReadStatus();
-            AiCloudProfileStatus cloud = AiCloudProfileService.ReadStatus(google);
-            token.ThrowIfCancellationRequested();
             AdaptivePowerRuntimeStatus? power = AdaptivePowerRuntimeService.ReadStatus();
             token.ThrowIfCancellationRequested();
-            return (Cloud: cloud, Auth: google, Power: power);
+            return power;
         }, token);
         await Task.WhenAll(systemGroup, externalGroup).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var a = await systemGroup.ConfigureAwait(false);
-        var b = await externalGroup.ConfigureAwait(false);
-        return new(a.Profile, a.FanHealth, a.Config, a.Health,
-            b.Cloud, b.Auth, b.Power);
+        AdaptivePowerRuntimeStatus? powerStatus = await externalGroup.ConfigureAwait(false);
+        return new(a.Profile, a.FanHealth, a.Config, a.Health, powerStatus);
     }
 
     private async Task LoadAiRuntimeBodyDeferredAsync(

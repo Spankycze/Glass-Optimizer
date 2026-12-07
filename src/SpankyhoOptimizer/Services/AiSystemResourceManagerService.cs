@@ -17,7 +17,7 @@ public sealed record AiSystemRuntimeConfig(
     bool ServicesEnabled = true,
     bool ScheduledTasksEnabled = true,
     bool OptionalDevicesEnabled = true,
-    bool CloudSyncEnabled = true,
+    bool CloudSyncEnabled = false,
     bool SelfOptimizationEnabled = true,
     int ObservationSeconds = 180,
     int ActionCooldownSeconds = 300,

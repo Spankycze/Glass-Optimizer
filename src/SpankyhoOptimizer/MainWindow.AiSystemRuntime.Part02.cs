@@ -29,8 +29,6 @@ public sealed partial class MainWindow
         FanAgentHealth? health = snapshot.FanHealth;
         AiSystemRuntimeConfig systemConfig = snapshot.Config;
         AiSystemRuntimeHealth? systemHealth = snapshot.SystemHealth;
-        AiCloudProfileStatus cloudStatus = snapshot.CloudStatus;
-        GoogleDriveAuthStatus googleAuth = snapshot.GoogleAuth;
         AdaptivePowerRuntimeStatus? powerStatus = snapshot.PowerStatus;
         // Persisted health may be future-dated after a clock correction.
         // Reuse the existing strict UTC freshness policy: fail closed, never
@@ -208,68 +206,6 @@ public sealed partial class MainWindow
             "Deferred AI actions render");
 
         await NextStageAsync("maintenance");
-        var cloud = new StackPanel { Spacing = 8 };
-        cloud.Children.Add(BuildRuntimeToggleRow(
-            "Google Drive cloud profil",
-            !string.IsNullOrEmpty(googleAuth.LastError)
-                ? googleAuth.LastError
-                : googleAuth.SignedIn
-                    ? $"Přihlášeno • {cloudStatus.ItemCount} položek • Drive / Glass Optimizer / AI"
-                    : googleAuth.Configured
-                    ? "OAuth připraven • přihlas se přes Google"
-                    : "Google přihlášení zatím není v buildu nakonfigurované.",
-            systemConfig.CloudSyncEnabled,
-            enabled => SaveAiRuntimeConfigVerified(
-                c => c with { CloudSyncEnabled = enabled }, c => c.CloudSyncEnabled, enabled)));
-        var cloudButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        cloudButtons.Children.Add(PrimaryQuickButton(
-            googleAuth.SignedIn ? "Google přihlášen" : "Přihlásit přes Google",
-            async () =>
-            {
-                if (!googleAuth.SignedIn)
-                {
-                    bool signedIn = await GoogleDriveOAuthService.SignInAsync(token);
-                    if (signedIn && AiSystemResourceManagerService.ReadItems().Count == 0)
-                        await AiCloudProfileService.RestoreNowAsync(token);
-                }
-                await RefreshAiRuntimePageAsync();
-            }));
-        cloudButtons.Children.Add(QuickButton("Odhlásit", async () =>
-        {
-            // Revoking the local token involves disk operations. Keep the
-            // entire sign-out transaction off the WinUI dispatcher.
-            bool signedOut = await Task.Run(GoogleDriveOAuthService.SignOut,
-                _windowLifetimeCts.Token);
-            await RefreshAiRuntimePageAsync();
-            if (!signedOut)
-                await ShowMessageAsync("Google Drive",
-                    "Odhlášení se nepodařilo. Uložené přihlášení může být stále aktivní.");
-        }));
-        cloud.Children.Add(cloudButtons);
-        // Keep the cancellation boundary, but the auth button group is tiny.
-        // A separate low-priority dispatcher turn here delays completed cards.
-        ThrowIfNavigationStale(generation, token);
-
-        var syncButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        syncButtons.Children.Add(QuickButton("Synchronizovat teď", async () =>
-        {
-            AiSystemRuntimeConfig cfg = AiSystemResourceManagerService.LoadConfig();
-            await AiCloudProfileService.SyncNowAsync(cfg, AiSystemResourceManagerService.ReadItems(), token);
-            await RefreshAiRuntimePageAsync();
-        }));
-        syncButtons.Children.Add(QuickButton("Načíst cloud paměť", async () =>
-        {
-            await AiCloudProfileService.RestoreNowAsync(token);
-            await RefreshAiRuntimePageAsync();
-        }));
-        cloud.Children.Add(syncButtons);
-        var cloudCard = BuildAiRuntimeFlatCard(
-            "Cloud a záloha",
-            cloudStatus.LastSyncUtc is DateTime sync ? $"Synchronizováno {sync.ToLocalTime():g}" : "Volitelná záloha nastavení",
-            cloud,
-            expanded: true);
-
-        await NextStageAsync("cloud");
         var self = new StackPanel { Spacing = 8 };
         self.Children.Add(BuildRuntimeToggleRow(
             "Self-optimalizace Optimizeru",
@@ -339,7 +275,6 @@ public sealed partial class MainWindow
         // squeezed into two columns. Everything is always visible.
         var dashboard = new StackPanel { Spacing = 10 };
         dashboard.Children.Add(maintenanceCard);
-        dashboard.Children.Add(cloudCard);
         dashboard.Children.Add(selfCard);
         dashboard.Children.Add(safetyCard);
 

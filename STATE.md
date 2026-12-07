@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 7. 12. 2026 19:08:** Vydána, nainstalována a na GitHub publikována verze **`17.300.0`** (zdroj **`17.301.0`**). Odebrán Google OAuth a cloudová záloha z AI Runtime UI (`MainWindow.AiSystemRuntime*.cs`, 3 vertikální karty místo 4), výchozí `CloudSyncEnabled = false` a odstraněna živá OAuth/HTTP/DPAPI/Drive komunikace v `GoogleDriveOAuthService.cs` + `AiCloudProfileService.cs` (`0` varování v C# i Rustu).
+  - **Brána a instalace:** `RELEASE_OK total=129,51s`, `RELEASE_END_TO_END=180,40s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, instalátor `15E6E8DB7FC42210FD3DE21CEED5F1F47BD1CA46B988A2C89DB8AB3D7F95A51B` (`44,84 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.300.0.0`, HKLM `17.300.0`, GitHub `v17.300.0`.
+
 - **Live 7. 12. 2026 14:23:** Vydána, nainstalována a na GitHub publikována verze **`17.299.0`** (zdroj **`17.300.0`**). Vlna 15 migrace do `Spanky.NativeCore` (**ABI `0x000D9200` → `0x000D9300`**, `update_rules.rs` bezalokační ověření GitHub release vazby + porovnání .NET verzí pro `AppUpdateService`, `399/399` Rust unit testů, `0` varování).
   - **Brána a instalace:** `RELEASE_OK total=119,01s`, `RELEASE_END_TO_END=170,00s`, `QualityTests 43/43`, `CoreTests 116/116`, instalátor `6447319D4373C317E8BDA1A9737A160D970B5C171F741BCFED50D2E6FCDB69C8` (`44,84 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.299.0.0`, HKLM `17.299.0`, GitHub `v17.299.0`.
 
@@ -60,12 +63,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.299.0` kompletně ověřeno (`BUILD_WARNINGS=0` v celém C# i Rust kódu, `399/399` `NativeCore` testů, `41/41` `RuntimeHost` testů, `QualityTests 43/43`, `CoreTests 116/116`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `6447319D…DB69C8`, `44,84 MB`, EXE/DLL/Core/RuntimeHost `17.299.0.0`, HKLM `17.299.0`) a publikováno na GitHub jako `v17.299.0`.
+- Vydání `17.300.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `15E6E8DB…95A51B`, `44,84 MB`, EXE/DLL/Core/RuntimeHost `17.300.0.0`, HKLM `17.300.0`) a publikováno na GitHub jako `v17.300.0`.
 
 ## WORK_PROGRESS
 
-### 17.300.0 — po vlně 15 migrace do Rustu (17.299.0)
-- **Aktuální stav:** Zdroj na `17.300.0`, ověřený release `17.299.0` nainstalován (`INSTALL_EXIT=0`, `17.299.0.0`) a publikován na GitHub jako `v17.299.0`.
-- **Provedeno v `17.299.0`:**
-  - Vlna 15 migrace do `Spanky.NativeCore` (**ABI `0x000D9200` → `0x000D9300`**, `update_rules.rs`, `399/399` Rust unit testů).
+### 17.301.0 — po odebrání Google OAuth a cloudové zálohy (17.300.0)
+- **Aktuální stav:** Zdroj na `17.301.0`, ověřený release `17.300.0` nainstalován (`INSTALL_EXIT=0`, `17.300.0.0`) a publikován na GitHub jako `v17.300.0`.
+- **Provedeno v `17.300.0`:**
+  - Odebrána karta „Cloud a záloha“ (Google OAuth + Drive sync) z `MainWindow.AiSystemRuntime*.cs`, nastaveno `CloudSyncEnabled = false` a vypnuta živá OAuth/HTTP/DPAPI/Drive komunikace v `GoogleDriveOAuthService.cs` a `AiCloudProfileService.cs`.
 - **Otevřeno:** připraveno na další úkoly.
