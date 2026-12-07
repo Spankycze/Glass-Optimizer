@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.299.0
+- **Vlna 15 migrace do `Spanky.NativeCore` (`ABI 0x000D9200` → `0x000D9300`):**
+  - **`update_rules.rs` & `RustNativeCore.UpdateRules.cs`:** bezalokační nativní ověření oficiální vazby GitHub release manifestu (`spanky_update_has_official_github_binding` bez `Uri`/`string.Split` alokací) a deterministické srovnání .NET verzí (`spanky_update_is_newer_version`) pro `AppUpdateService` se zachovaným C# fallbackem (`399/399` Rust unit testů, `0` varování).
+
 ## 17.298.0
 - Další vlny migrace logiky a optimalizací do nativního Rust jádra `Spanky.NativeCore` (**vlny 13–14, ABI `0x000D9000` → `0x000D9200`**, +2 nové moduly, +9 `extern "C"` FFI exportů, `397/397` Rust unit testů, `0` varování v Rustu i C#):
   - **Wave 13 (`0x000D9100`, `upstream_rules.rs`):** bezalokační validace 40znakových GitHub commit SHA a ZIP cest (`ValidateSnapshotZip` bez `string.Split` alokací), TTL 1 h pro `UpstreamUpdatePolicy.ShouldProbe` a 24h brána/verifikace pro `ChrisTitusIntegrationService`.
