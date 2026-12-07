@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.300.0
+- **Odebrání Google OAuth a cloudové zálohy:**
+  - **`MainWindow.AiSystemRuntime.cs` & `MainWindow.AiSystemRuntime.Part02.cs`:** odstraněna karta „Cloud a záloha“ (Google přihlášení, odhlášení, ruční synchronizace, načtení cloud paměti a přepínač cloud sync) i zbytečné čtení OAuth/cloud stavu při otevření stránky AI Runtime.
+  - **`AiSystemResourceManagerService.cs` & `AiSystemResourceManagerService.Tick.cs`:** výchozí `CloudSyncEnabled = false` a odstraněno periodické nahrávání AI stavu na pozadí.
+  - **`GoogleDriveOAuthService.cs` & `AiCloudProfileService.cs`:** odstraněna živá OAuth/HTTP/DPAPI/Drive komunikace (žádné síťové přenosy ani ukládání tokenů) při zachování čistých bezpečnostních/smoke kontraktů pro release bránu.
+
 ## 17.299.0
 - **Vlna 15 migrace do `Spanky.NativeCore` (`ABI 0x000D9200` → `0x000D9300`):**
   - **`update_rules.rs` & `RustNativeCore.UpdateRules.cs`:** bezalokační nativní ověření oficiální vazby GitHub release manifestu (`spanky_update_has_official_github_binding` bez `Uri`/`string.Split` alokací) a deterministické srovnání .NET verzí (`spanky_update_is_newer_version`) pro `AppUpdateService` se zachovaným C# fallbackem (`399/399` Rust unit testů, `0` varování).
