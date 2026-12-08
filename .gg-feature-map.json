@@ -1,0 +1,728 @@
+{
+  "features": [
+    {
+      "id": "app-shell",
+      "name": "Glass Shell",
+      "area": "Přehled",
+      "say": "The acrylic window, title bar, sidebar navigation, dialogs and toasts every page is shown in.",
+      "files": [
+        "src/SpankyhoOptimizer/App.xaml",
+        "src/SpankyhoOptimizer/App.LaunchCore.cs",
+        "src/SpankyhoOptimizer/App.Lifecycle.cs",
+        "src/SpankyhoOptimizer/MainWindow.Shell.cs",
+        "src/SpankyhoOptimizer/MainWindow.Shell.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.ShellHelpers.cs",
+        "src/SpankyhoOptimizer/MainWindow.Navigation.cs",
+        "src/SpankyhoOptimizer/MainWindow.Sections.cs",
+        "src/SpankyhoOptimizer/MainWindow.SectionState.cs",
+        "src/SpankyhoOptimizer/MainWindow.Typography.cs",
+        "src/SpankyhoOptimizer/MainWindow.UiPrimitives.cs",
+        "src/SpankyhoOptimizer/MainWindow.Motion.cs",
+        "src/SpankyhoOptimizer/MainWindow.Glass21.cs",
+        "src/SpankyhoOptimizer/MainWindow.GlassRim.cs",
+        "src/SpankyhoOptimizer/MainWindow.BlackUi.cs",
+        "src/SpankyhoOptimizer/MainWindow.NeutralUi.cs",
+        "src/SpankyhoOptimizer/MainWindow.HeroDragRegion.cs",
+        "src/SpankyhoOptimizer/MainWindow.TileHelpers.cs",
+        "src/SpankyhoOptimizer/MainWindow.ToggleStyle.cs",
+        "src/SpankyhoOptimizer/MainWindow.Dialogs.cs",
+        "src/SpankyhoOptimizer/MainWindow.StyledDialogs.cs",
+        "src/SpankyhoOptimizer/MainWindow.StyledDialogs.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.StyledDialogs.Part03.cs",
+        "src/SpankyhoOptimizer/MainWindow.SelectionPopups.cs",
+        "src/SpankyhoOptimizer/MainWindow.Ux.cs",
+        "src/SpankyhoOptimizer/MainWindow.ExostenzaProgress.cs",
+        "src/SpankyhoOptimizer/DesktopStatusNotificationWindow.cs",
+        "src/SpankyhoOptimizer/DesktopPopupWindowFrame.cs",
+        "src/SpankyhoOptimizer/MainWindow.SafeMode.cs",
+        "src/SpankyhoOptimizer/Services/UiStateService.cs",
+        "src/SpankyhoOptimizer/Services/UiMotionSettingsService.cs",
+        "src/SpankyhoOptimizer/Services/ActionFeedbackService.cs",
+        "src/SpankyhoOptimizer/Services/ErrorService.cs",
+        "src/SpankyhoOptimizer/Services/NativeTitleBarService.cs",
+        "src/SpankyhoOptimizer/Services/ShellHealthService.cs",
+        "src/SpankyhoOptimizer/Services/UiResourceService.cs",
+        "src/SpankyhoOptimizer/Services/UiPageCacheBudgetPolicy.cs"
+      ],
+      "links": [
+        "live-overview",
+        "app-settings",
+        "glass-themes"
+      ]
+    },
+    {
+      "id": "live-overview",
+      "name": "Live Overview",
+      "area": "Přehled",
+      "say": "Shows live CPU, RAM, GPU, disk and network gauges plus RAM state and firmware memory readiness.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.Cards.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.Gauge.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.History.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.Layout.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewDashboard.LiveMetrics.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewReferenceMeters.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewReferenceMeters.Fit.cs",
+        "src/SpankyhoOptimizer/MainWindow.OverviewReferenceMeters.Render.cs",
+        "src/SpankyhoOptimizer/MainWindow.Dashboard.cs",
+        "src/SpankyhoOptimizer/MainWindow.DashboardModern.cs",
+        "src/SpankyhoOptimizer/MainWindow.HardwareInsights.cs",
+        "src/SpankyhoOptimizer/MainWindow.Memory.cs",
+        "src/SpankyhoOptimizer/MainWindow.GTweakMemory.cs",
+        "src/SpankyhoOptimizer/MainWindow.FirmwareReadiness.cs",
+        "src/SpankyhoOptimizer/Services/PerformanceTelemetryService.cs",
+        "src/SpankyhoOptimizer/Services/HardwareSnapshotService.cs",
+        "src/SpankyhoOptimizer/Services/HardwareTelemetryBridgeService.cs",
+        "src/SpankyhoOptimizer/Services/HardwareTelemetryBridgeService.Snapshot.cs",
+        "src/SpankyhoOptimizer/Services/HardwareTelemetryBridgeService.Publish.cs",
+        "src/SpankyhoOptimizer/Services/MemoryStateService.cs",
+        "src/SpankyhoOptimizer/Services/MemoryPressureService.cs",
+        "src/SpankyhoOptimizer/Services/MemorySnapshotCachePolicy.cs",
+        "src/SpankyhoOptimizer/Services/MemorySnapshotRefreshGate.cs",
+        "src/SpankyhoOptimizer/Services/FirmwareMemoryReadinessService.cs",
+        "src/SpankyhoOptimizer/Services/OverviewTemperatureReadingPolicy.cs",
+        "src/SpankyhoOptimizer/Services/SystemStateSnapshotService.cs",
+        "src/SpankyhoOptimizer/Services/PersistentHardwareCacheService.cs"
+      ],
+      "links": [
+        "process-activity",
+        "fan-control",
+        "ai-runtime",
+        "optimization-advisor"
+      ]
+    },
+    {
+      "id": "process-activity",
+      "name": "Process Activity",
+      "area": "Přehled",
+      "say": "Lists the running processes using the most memory and opens Resource Monitor.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.SystemTools.cs",
+        "src/SpankyhoOptimizer/Services/ActivityProcessSnapshotService.cs",
+        "src/SpankyhoOptimizer/Services/BackgroundProcessSnapshotService.cs",
+        "src/SpankyhoOptimizer/Services/PerformanceProcessAccumulator.cs"
+      ],
+      "links": [
+        "live-overview"
+      ]
+    },
+    {
+      "id": "fan-control",
+      "name": "Fan Control",
+      "area": "Přehled",
+      "say": "Drives Lian Li SL-Infinity fan curves and RGB from a CPU temperature curve without L-Connect.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.LianLi.cs",
+        "src/SpankyhoOptimizer/MainWindow.LianLi.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.LianLi.Part03.cs",
+        "src/SpankyhoOptimizer/MainWindow.LianLi.Advanced.cs",
+        "src/SpankyhoOptimizer/MainWindow.LianLiPageCache.cs",
+        "src/SpankyhoOptimizer/Services/LianLiSlInfinityService.cs",
+        "src/SpankyhoOptimizer/Services/FanProfileService.cs",
+        "src/SpankyhoOptimizer/Services/FanProfileService.Core.cs",
+        "src/SpankyhoOptimizer/Services/FanProfileService.Tray.cs",
+        "src/SpankyhoOptimizer/Services/FanProfileService.Watchdog.cs",
+        "src/SpankyhoOptimizer/Services/FanTrayIconService.cs",
+        "src/SpankyhoOptimizer/Services/FanTrayIconService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/FanTrayIconService.Popup.cs",
+        "src/SpankyhoOptimizer/Services/CpuTemperatureService.cs"
+      ],
+      "links": [
+        "live-overview",
+        "ai-runtime"
+      ]
+    },
+    {
+      "id": "app-updates",
+      "name": "App Updates",
+      "area": "Přehled",
+      "say": "Checks GitHub for a newer Optimizer build, verifies it and offers to install.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.TopUpdaterBar.cs",
+        "src/SpankyhoOptimizer/MainWindow.UpdateNotifications.cs",
+        "src/SpankyhoOptimizer/DesktopUpdateNotificationWindow.cs",
+        "src/SpankyhoOptimizer/MainWindow.Changelog.cs",
+        "src/SpankyhoOptimizer/Services/AppUpdateService.cs",
+        "src/SpankyhoOptimizer/Services/BackgroundUpdateService.cs",
+        "src/SpankyhoOptimizer/Services/BundledChangelogIndex.cs",
+        "src/SpankyhoOptimizer/Services/BundledChangelogParser.cs"
+      ],
+      "links": [
+        "app-settings"
+      ]
+    },
+    {
+      "id": "tweak-apply",
+      "name": "Apply & Revert Tweaks",
+      "area": "Ladění",
+      "say": "Turns any listed tweak on or off, backs up the old value, journals the change and can undo it.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.TweakCards.cs",
+        "src/SpankyhoOptimizer/MainWindow.TweakVerificationMeta.cs",
+        "src/SpankyhoOptimizer/MainWindow.TweakVirtualization.cs",
+        "src/SpankyhoOptimizer/MainWindow.TweakVirtualization.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.Render.cs",
+        "src/SpankyhoOptimizer/Models/TweakDefinition.cs",
+        "src/SpankyhoOptimizer/Services/TweakEngine.cs",
+        "src/SpankyhoOptimizer/Services/TweakEngine.Part02.cs",
+        "src/SpankyhoOptimizer/Services/TweakEngine.Part03.cs",
+        "src/SpankyhoOptimizer/Services/TweakFactory.cs",
+        "src/SpankyhoOptimizer/Services/TweakFactory.DwordTransaction.cs",
+        "src/SpankyhoOptimizer/Services/TweakPolicyService.cs",
+        "src/SpankyhoOptimizer/Services/TweakPreflightService.cs",
+        "src/SpankyhoOptimizer/Services/TweakDependencyRulesService.cs",
+        "src/SpankyhoOptimizer/Services/TweakDriftWatchdogService.cs",
+        "src/SpankyhoOptimizer/Services/TweakVersionMatrixService.cs",
+        "src/SpankyhoOptimizer/Services/TweakBatchHistoryService.cs",
+        "src/SpankyhoOptimizer/Services/RegistryBackupStore.cs",
+        "src/SpankyhoOptimizer/Services/RegistryBackupStore.RestoreAllTransaction.cs",
+        "src/SpankyhoOptimizer/Services/RegistryAtomicSnapshot.cs",
+        "src/SpankyhoOptimizer/Services/WriteAheadTransactionService.cs",
+        "src/SpankyhoOptimizer/Services/OperationJournalService.cs"
+      ],
+      "links": [
+        "system-tweaks",
+        "restore-points",
+        "optimization-advisor"
+      ]
+    },
+    {
+      "id": "system-tweaks",
+      "name": "System Tweaks",
+      "area": "Ladění",
+      "say": "Applies Windows, boot and virtualization tweaks such as Game DVR, hibernation and BCD options.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.SystemPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.DeferredTweaks.cs",
+        "src/SpankyhoOptimizer/Services/CatalogService.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.SystemInterface.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.MoreSystemInterface.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.PcHealthTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.LockScreenTimeoutTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.PointerPrecisionTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.RealtekIdleTransaction.cs",
+        "src/SpankyhoOptimizer/Services/WindowsActions.cs",
+        "src/SpankyhoOptimizer/Services/BcdEditStateService.cs",
+        "src/SpankyhoOptimizer/Services/WindowsDefaultGuardService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "restore-points"
+      ]
+    },
+    {
+      "id": "power-plan",
+      "name": "Power Plan",
+      "area": "Ladění",
+      "say": "Switches Windows power plans and adjusts CPU boost, EPP, cooling and idle timers.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.PowerPlan.cs",
+        "src/SpankyhoOptimizer/MainWindow.PowerNetwork.cs",
+        "src/SpankyhoOptimizer/MainWindow.PowerPageCache.cs",
+        "src/SpankyhoOptimizer/Services/PowerPlanStateService.cs",
+        "src/SpankyhoOptimizer/Services/PerformanceProfilesService.cs",
+        "src/SpankyhoOptimizer/Services/PerformanceProfilesService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/PowerPlanGuardService.cs",
+        "src/SpankyhoOptimizer/Services/PowerPlanGuardService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/PowerPlanGuardService.Part03.cs",
+        "src/SpankyhoOptimizer/Services/AdaptivePowerEppTuner.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "ai-runtime"
+      ]
+    },
+    {
+      "id": "network-tuning",
+      "name": "Network Tuning",
+      "area": "Ladění",
+      "say": "Tunes TCP/IP, DNS, MTU, NIC offloads and bufferbloat after measuring the current link.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.NetworkDashboard.cs",
+        "src/SpankyhoOptimizer/MainWindow.NetworkPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.PowerNetwork.Mtu.cs",
+        "src/SpankyhoOptimizer/MainWindow.PowerNetwork.NicAdvanced.cs",
+        "src/SpankyhoOptimizer/MainWindow.Bufferbloat.cs",
+        "src/SpankyhoOptimizer/MainWindow.DnsBenchmarkPopup.cs",
+        "src/SpankyhoOptimizer/MainWindow.DnsBenchmarkPopup.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.DnsBenchmarkPopup.Part03.cs",
+        "src/SpankyhoOptimizer/Services/DnsBenchmarkService.cs",
+        "src/SpankyhoOptimizer/Services/DnsProfileService.cs",
+        "src/SpankyhoOptimizer/Services/DnsResolverCatalogService.cs",
+        "src/SpankyhoOptimizer/Services/MtuOptimizerService.cs",
+        "src/SpankyhoOptimizer/Services/NativeNicTuningService.cs",
+        "src/SpankyhoOptimizer/Services/NativeNicTuningService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/NetworkDiagnosticsService.cs",
+        "src/SpankyhoOptimizer/Services/NativeNetworkBindingRepairService.cs",
+        "src/SpankyhoOptimizer/Services/TcpGlobalStateService.cs",
+        "src/SpankyhoOptimizer/Services/FirewallStateService.cs",
+        "src/SpankyhoOptimizer/Services/BufferbloatDiagnosticService.cs",
+        "src/SpankyhoOptimizer/Services/NetworkTransitionStateService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "live-overview"
+      ]
+    },
+    {
+      "id": "gpu-display",
+      "name": "GPU & Display",
+      "area": "Ladění",
+      "say": "Shows GPU driver health and applies graphics, DWM and display tweaks.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.GpuDriverCenter.cs",
+        "src/SpankyhoOptimizer/MainWindow.GpuDriverCenter.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.GpuPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.GpuDeferred.cs",
+        "src/SpankyhoOptimizer/MainWindow.GpuPrewarm.cs",
+        "src/SpankyhoOptimizer/MainWindow.DriverErrorDialog.cs",
+        "src/SpankyhoOptimizer/Services/GpuDriverService.cs",
+        "src/SpankyhoOptimizer/Services/GpuDriverService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/DirectXGlobalSettingsService.cs",
+        "src/SpankyhoOptimizer/Services/GpuNvapiUsageService.cs",
+        "src/SpankyhoOptimizer/Services/GpuNvmlUsageService.cs",
+        "src/SpankyhoOptimizer/Services/GameReadyCompatibilityService.cs",
+        "src/SpankyhoOptimizer/Services/DriverReleaseCacheService.cs"
+      ],
+      "links": [
+        "components-center",
+        "tweak-apply",
+        "windows-update"
+      ]
+    },
+    {
+      "id": "storage-nvme",
+      "name": "Storage & NVMe",
+      "area": "Ladění",
+      "say": "Reports SSD/NVMe health and runs TRIM, maintenance and storage tweaks.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.StorageOptimization.cs",
+        "src/SpankyhoOptimizer/MainWindow.StoragePageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.GTweakPort.cs",
+        "src/SpankyhoOptimizer/Services/StorageOptimizationService.cs",
+        "src/SpankyhoOptimizer/Services/DiskPdhUsageService.cs",
+        "src/SpankyhoOptimizer/Services/StorageMutationGate.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "optimization-advisor"
+      ]
+    },
+    {
+      "id": "usb-hid",
+      "name": "USB & HID",
+      "area": "Ladění",
+      "say": "Lists USB devices and applies USB power and HID tweaks.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.LegacyTweaks.cs",
+        "src/SpankyhoOptimizer/Services/UsbHidInventoryService.cs",
+        "src/SpankyhoOptimizer/Services/UsbPowerMutationService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "components-center"
+      ]
+    },
+    {
+      "id": "ui-explorer",
+      "name": "Explorer & Taskbar",
+      "area": "Ladění",
+      "say": "Changes Explorer, taskbar and context menu behaviour, including classic menus and This PC folders.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.ContextMenu.cs",
+        "src/SpankyhoOptimizer/MainWindow.ContextMenu.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.UiPageCache.cs",
+        "src/SpankyhoOptimizer/Services/ContextMenuService.cs",
+        "src/SpankyhoOptimizer/Services/ContextMenuNativeActions.cs",
+        "src/SpankyhoOptimizer/Services/WinhanceUiService.cs",
+        "src/SpankyhoOptimizer/Services/WinhancePortCatalog.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.ExplorerHomeTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.ExplorerHubModeTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.ThisPcFoldersTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.StartLayoutTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.DesktopIconsTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.ClassicMenuTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.GalleryTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.OneDriveNavTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.MultiStringTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.TypeOverlay.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "glass-themes"
+      ]
+    },
+    {
+      "id": "privacy-tweaks",
+      "name": "Privacy",
+      "area": "Ladění",
+      "say": "Cuts Windows telemetry, ad ID, activity history, app permissions and consumer features.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.PrivacyPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.ExtraSections.cs",
+        "src/SpankyhoOptimizer/Services/CatalogService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.SettingSyncTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.CeipTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.SpeechModelTransaction.cs",
+        "src/SpankyhoOptimizer/Services/GTweakPortCatalog.UarTransaction.cs",
+        "src/SpankyhoOptimizer/Services/UserFeatureProfileService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "defender"
+      ]
+    },
+    {
+      "id": "windows-update",
+      "name": "Windows Update Centre",
+      "area": "Ladění",
+      "say": "Shows pending restarts and update errors, can pause updates and repair update components.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.AdvancedCenters.cs",
+        "src/SpankyhoOptimizer/MainWindow.UpdatePageCache.cs",
+        "src/SpankyhoOptimizer/Services/AdvancedCenterService.cs",
+        "src/SpankyhoOptimizer/Services/WindowsBuildRevalidationService.cs"
+      ],
+      "links": [
+        "fixer",
+        "gpu-display"
+      ]
+    },
+    {
+      "id": "components-center",
+      "name": "Services, Drivers & Tasks",
+      "area": "Ladění",
+      "say": "Lists Windows services, drivers and scheduled tasks and lets you disable the safe ones.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.ComponentCenter.cs",
+        "src/SpankyhoOptimizer/MainWindow.ComponentPages.cs",
+        "src/SpankyhoOptimizer/MainWindow.ComponentsPageCache.cs",
+        "src/SpankyhoOptimizer/ViewModels/ComponentRowViewModels.cs",
+        "src/SpankyhoOptimizer/Services/ServiceCatalogService.cs",
+        "src/SpankyhoOptimizer/Services/ServiceSafetyService.cs",
+        "src/SpankyhoOptimizer/Services/ServiceBatchExecution.cs",
+        "src/SpankyhoOptimizer/Services/TaskSchedulerService.cs",
+        "src/SpankyhoOptimizer/Services/TaskSchedulerComService.cs",
+        "src/SpankyhoOptimizer/Services/TaskSafetyService.cs",
+        "src/SpankyhoOptimizer/Services/DriverInventoryService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "gpu-display",
+        "usb-hid"
+      ]
+    },
+    {
+      "id": "defender",
+      "name": "Defender Control",
+      "area": "Ladění",
+      "say": "Shows Defender module status and toggles its real-time, cloud, network and firewall modules.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Defender.cs",
+        "src/SpankyhoOptimizer/MainWindow.DefenderPageCache.cs",
+        "src/SpankyhoOptimizer/Services/WindowsActions.Part02.cs",
+        "src/SpankyhoOptimizer/Services/WindowsDefaultGuardService.Restore.cs"
+      ],
+      "links": [
+        "privacy-tweaks",
+        "tweak-apply"
+      ]
+    },
+    {
+      "id": "debloater",
+      "name": "App Debloater",
+      "area": "Údržba",
+      "say": "Removes optional Windows and Store apps with a searchable list, keep list and progress.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Debloat.cs",
+        "src/SpankyhoOptimizer/MainWindow.DebloatActions.cs",
+        "src/SpankyhoOptimizer/MainWindow.DebloatPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.DebloatProgress.cs",
+        "src/SpankyhoOptimizer/ViewModels/DebloatRowViewModel.cs",
+        "src/SpankyhoOptimizer/Services/DebloatService.cs",
+        "src/SpankyhoOptimizer/Services/DebloatSearch.cs",
+        "src/SpankyhoOptimizer/Services/InstalledAppService.cs",
+        "src/SpankyhoOptimizer/Services/GTweakDebloatPostCleanupService.cs"
+      ],
+      "links": [
+        "ai-debloater",
+        "restore-points",
+        "startup-manager"
+      ]
+    },
+    {
+      "id": "fixer",
+      "name": "System Fixer",
+      "area": "Údržba",
+      "say": "Runs SFC, DISM and other Windows repairs, checks app health and shows the live Optimizer log.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Tools.cs",
+        "src/SpankyhoOptimizer/MainWindow.FixerPageCache.cs",
+        "src/SpankyhoOptimizer/Services/SystemRepairDiagnosticsService.cs",
+        "src/SpankyhoOptimizer/Services/SelectedFixerChecksService.cs",
+        "src/SpankyhoOptimizer/Services/SafeTempCleanupService.cs",
+        "src/SpankyhoOptimizer/Services/SelfDiagnosticsService.cs",
+        "src/SpankyhoOptimizer/Services/LogTailService.cs",
+        "src/SpankyhoOptimizer/Services/CrashDumpService.cs",
+        "src/SpankyhoOptimizer/Services/CrashFingerprintService.cs"
+      ],
+      "links": [
+        "windows-update",
+        "restore-points"
+      ]
+    },
+    {
+      "id": "restore-points",
+      "name": "Backup & Restore",
+      "area": "Údržba",
+      "say": "Creates Windows restore points and rolls back the registry values and tweak batches the app changed.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.RestorePageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.StabilitySnapshot.cs",
+        "src/SpankyhoOptimizer/Services/RegistryBackupStore.ExistingValueRestore.cs",
+        "src/SpankyhoOptimizer/Services/RegistryBackupStore.RestoreOriginalKey.cs",
+        "src/SpankyhoOptimizer/Services/RegistryRestoreFeedbackService.cs",
+        "src/SpankyhoOptimizer/Services/WriteAheadOwnershipJournal.cs",
+        "src/SpankyhoOptimizer/Services/SafePresetProfileService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "debloater"
+      ]
+    },
+    {
+      "id": "extensions-tools",
+      "name": "Extensions & Tools",
+      "area": "Údržba",
+      "say": "Installs bundled tooling, optional Windows features, plugins and checked upstream sources.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Extensions.cs",
+        "src/SpankyhoOptimizer/MainWindow.UpstreamSources.cs",
+        "src/SpankyhoOptimizer/MainWindow.GTweakToolset.cs",
+        "src/SpankyhoOptimizer/MainWindow.GTweakLocalScripts.cs",
+        "src/SpankyhoOptimizer/Services/SpankyExtensionService.cs",
+        "src/SpankyhoOptimizer/Services/WindowsFeatureStateService.cs",
+        "src/SpankyhoOptimizer/Services/WindowsCapabilityService.cs",
+        "src/SpankyhoOptimizer/Services/UpstreamSourceUpdateService.cs",
+        "src/SpankyhoOptimizer/Services/UpstreamUpdatePolicy.cs",
+        "src/SpankyhoOptimizer/Services/GTweakToolsetService.cs",
+        "src/SpankyhoOptimizer/Services/GTweakLocalScriptService.cs",
+        "src/SpankyhoOptimizer/Services/ZoicwareToolsService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "powershell-profile"
+      ]
+    },
+    {
+      "id": "startup-manager",
+      "name": "Startup Manager",
+      "area": "Údržba",
+      "say": "Lists everything that starts with Windows, toggles it and can delay startup load for smoother logon.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Startup.cs",
+        "src/SpankyhoOptimizer/MainWindow.StartupPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.BackgroundActivity.cs",
+        "src/SpankyhoOptimizer/MainWindow.BackgroundActivity.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.WindowsModernizer.cs",
+        "src/SpankyhoOptimizer/ViewModels/StartupRowViewModel.cs",
+        "src/SpankyhoOptimizer/Services/StartupAndSystemServices.cs",
+        "src/SpankyhoOptimizer/Services/StartupAndSystemServices.StartupManagerService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/StartupAndSystemServices.StartupManagerService.Part03.cs",
+        "src/SpankyhoOptimizer/Services/WindowsModernizerService.cs",
+        "src/SpankyhoOptimizer/Services/WindowsModernizerService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/WindowsModernizerService.Part03.cs",
+        "src/SpankyhoOptimizer/Services/WindowsModernizerService.Types.cs",
+        "src/SpankyhoOptimizer/Services/BackgroundActivityService.cs",
+        "src/SpankyhoOptimizer/Services/BackgroundActivityService.Rules.cs"
+      ],
+      "links": [
+        "debloater",
+        "components-center",
+        "app-settings"
+      ]
+    },
+    {
+      "id": "ai-debloater",
+      "name": "AI Debloater",
+      "area": "AI řízení",
+      "say": "Removes Copilot, Recall and other Windows AI components through a checked option list.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Ai.cs",
+        "src/SpankyhoOptimizer/MainWindow.AiProgress.cs",
+        "src/SpankyhoOptimizer/Services/AiOptionalWindowsFeatureCatalog.cs",
+        "src/SpankyhoOptimizer/Services/AiOptionalTaskOptimizationService.cs",
+        "src/SpankyhoOptimizer/Services/AiThirdPartyIdleAutomationService.cs",
+        "src/SpankyhoOptimizer/Services/AiSecurityHardeningService.cs"
+      ],
+      "links": [
+        "debloater",
+        "tweak-apply",
+        "ai-runtime"
+      ]
+    },
+    {
+      "id": "ai-runtime",
+      "name": "AI System Runtime",
+      "area": "AI řízení",
+      "say": "Runs the local AI engine that manages power, priorities, services and fans from measured load.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.AiSystemRuntime.cs",
+        "src/SpankyhoOptimizer/MainWindow.AiSystemRuntime.Part02.cs",
+        "src/SpankyhoOptimizer/MainWindow.AiSystemRuntime.Part03.cs",
+        "src/SpankyhoOptimizer/MainWindow.AiPowerControls.cs",
+        "src/SpankyhoOptimizer/MainWindow.AiRuntimePageCache.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Tick.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Catalog.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Priority.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Services.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Restore.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemResourceManagerService.Maintenance.cs",
+        "src/SpankyhoOptimizer/Services/AiSystemSmoothnessGuardService.cs",
+        "src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.cs",
+        "src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.Tick.cs",
+        "src/SpankyhoOptimizer/Services/AdaptivePowerRuntimeService.State.cs",
+        "src/SpankyhoOptimizer/Services/AiPerformanceExperimentCoordinator.cs",
+        "src/SpankyhoOptimizer/Services/AiSelfOptimizationService.cs"
+      ],
+      "links": [
+        "power-plan",
+        "fan-control",
+        "live-overview"
+      ]
+    },
+    {
+      "id": "optimization-advisor",
+      "name": "Optimization Advisor",
+      "area": "AI řízení",
+      "say": "Reads the hardware and current state, then proposes which recommended tweaks to apply.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.OptimizationAdvisor.cs",
+        "src/SpankyhoOptimizer/MainWindow.OptimizationPlan.cs",
+        "src/SpankyhoOptimizer/Services/RecommendedEngine.cs",
+        "src/SpankyhoOptimizer/Services/PerformanceBaselineService.cs",
+        "src/SpankyhoOptimizer/Services/SystemInsightService.cs",
+        "src/SpankyhoOptimizer/Services/TweakCompatibilityService.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "live-overview",
+        "storage-nvme"
+      ]
+    },
+    {
+      "id": "glass-themes",
+      "name": "Themes & Cursors",
+      "area": "Vzhled a nástroje",
+      "say": "Applies the Glass Windows look, wallpapers, cursor packs and app colour themes.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Themes.cs",
+        "src/SpankyhoOptimizer/MainWindow.ThemesPageCache.cs",
+        "src/SpankyhoOptimizer/MainWindow.Theme.cs",
+        "src/SpankyhoOptimizer/MainWindow.MaterialButtons.cs",
+        "src/SpankyhoOptimizer/MainWindow.Cursor.cs",
+        "src/SpankyhoOptimizer/MainWindow.CursorCommunityPopup.cs",
+        "src/SpankyhoOptimizer/Services/AppThemeService.cs",
+        "src/SpankyhoOptimizer/Services/AppThemeEngine.cs",
+        "src/SpankyhoOptimizer/Services/WallpaperThemeService.cs",
+        "src/SpankyhoOptimizer/Services/ShortcutAppearanceService.cs",
+        "src/SpankyhoOptimizer/Services/CursorThemeService.cs",
+        "src/SpankyhoOptimizer/Services/CursorCommunityPackService.cs"
+      ],
+      "links": [
+        "ui-explorer",
+        "app-settings"
+      ]
+    },
+    {
+      "id": "spicetify",
+      "name": "Spicetify Studio",
+      "area": "Vzhled a nástroje",
+      "say": "Installs Spicetify, its themes and extensions and manages the Spotify client.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.Spicetify.cs",
+        "src/SpankyhoOptimizer/MainWindow.SpicetifyTweaks.cs",
+        "src/SpankyhoOptimizer/MainWindow.SpicetifyPageCache.cs",
+        "src/SpankyhoOptimizer/Services/SpicetifyService.cs",
+        "src/SpankyhoOptimizer/Services/SpicetifyService.Tweaks.cs"
+      ],
+      "links": [
+        "tweak-apply",
+        "extensions-tools"
+      ]
+    },
+    {
+      "id": "powershell-profile",
+      "name": "PowerShell Profile",
+      "area": "Vzhled a nástroje",
+      "say": "Installs the verified Chris Titus PowerShell 7 profile and Windows Terminal settings.",
+      "files": [
+        "src/SpankyhoOptimizer/MainWindow.PowerShellPage.cs",
+        "src/SpankyhoOptimizer/MainWindow.PowerShellCenter.cs",
+        "src/SpankyhoOptimizer/Services/PowerShellCenterService.cs",
+        "src/SpankyhoOptimizer/Services/PowerShellCenterService.Part02.cs",
+        "src/SpankyhoOptimizer/Services/PowerShellSyntaxService.cs",
+        "src/SpankyhoOptimizer/Services/ChrisTitusIntegrationService.cs",
+        "src/SpankyhoOptimizer/Services/ChrisTitusIntegrationService.Part02.cs"
+      ],
+      "links": [
+        "extensions-tools"
+      ]
+    },
+    {
+      "id": "app-settings",
+      "name": "App Settings",
+      "area": "Vzhled a nástroje",
+      "say": "Sets app theme, motion, language and safe mode, and shows the installed version and state.",
+      "files": [
+        "src/SpankyhoOptimizer/Services/LanguageService.cs",
+        "src/SpankyhoOptimizer/Services/SafeModeLauncherService.cs",
+        "src/SpankyhoOptimizer/Services/CrashLoopGuardService.cs",
+        "src/SpankyhoOptimizer/Services/RuntimeVersionInfo.cs",
+        "src/SpankyhoOptimizer/Services/SelfHealingJsonService.cs"
+      ],
+      "links": [
+        "app-updates",
+        "glass-themes",
+        "app-shell"
+      ]
+    }
+  ],
+  "hubs": [
+    "src/SpankyhoOptimizer/Program.cs",
+    "src/SpankyhoOptimizer/App.cs",
+    "src/SpankyhoOptimizer/MainWindow.cs",
+    "src/SpankyhoOptimizer/MainWindow.SectionCore.cs"
+  ],
+  "ignore": [
+    "src/SpankyhoOptimizer/bin/",
+    "src/SpankyhoOptimizer/obj/",
+    "src/SpankyhoOptimizer/artifacts/",
+    "src/SpankyhoOptimizer/Native/",
+    "src/SpankyhoOptimizer/NVIDIA Corporation/",
+    "src/SpankyhoOptimizer/ThirdParty/",
+    "artifacts/",
+    "logs/",
+    "screenshots/",
+    "benchmarks/",
+    "fuzz/",
+    "devtools/",
+    "external/",
+    "reference-npi/",
+    "native/Spanky.NativeCore/target/",
+    "native/Spanky.RuntimeHost/target/",
+    "tools/",
+    "third_party/",
+    "skills/",
+    ".agents/",
+    ".ai-state/",
+    ".atlas/",
+    ".buildcache/",
+    ".cargo/",
+    ".perf/",
+    ".fast/"
+  ]
+}
