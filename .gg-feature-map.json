@@ -1670,6 +1670,7 @@
         "native/Spanky.RuntimeHost/src/process_runner/spawn.rs",
         "native/Spanky.RuntimeHost/src/process_runner/spawn/tests.rs",
         "native/Spanky.RuntimeHost/src/process_runner/stream.rs",
+        "native/Spanky.RuntimeHost/src/process_runner/tests.rs",
         "native/Spanky.RuntimeHost/src/process_runner/tools.rs",
         "native/Spanky.RuntimeHost/src/native.rs",
         "native/Spanky.RuntimeHost/src/native/exports.rs",

@@ -263,3 +263,6 @@ where
         .get_or_init(ProcessRunner::new)
         .run_streaming(file, arguments, timeout, cancellation, on_stdout, on_stderr)
 }
+
+#[cfg(test)]
+mod tests;

@@ -129,7 +129,7 @@ pub fn start_detached_with_options(path: &Path, options: DetachedOptions<'_>) ->
 /// shell actually meant `SE_ERR_FNF`. The kinds stay the ones callers already
 /// match on (missing object and path keep `NotFound`), so only the cause the
 /// journal carries changes.
-fn shell_execute_failure(value: usize) -> io::Error {
+pub(super) fn shell_execute_failure(value: usize) -> io::Error {
     let (kind, reason) = match value as u32 {
         SE_ERR_FNF => (
             io::ErrorKind::NotFound,
