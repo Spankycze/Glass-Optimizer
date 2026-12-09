@@ -1,4 +1,8 @@
-use super::*;
+use std::time::Duration;
+
+use super::sampling::SampleMetrics;
+use super::status::round_to;
+use crate::adaptive_power_types::ProcessSample;
 
 fn sample(processes: i32, threads: i32) -> ProcessSample {
     ProcessSample {
