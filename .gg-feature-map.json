@@ -1597,6 +1597,7 @@
         "native/Spanky.NativeCore/src/clixml/entities.rs",
         "native/Spanky.NativeCore/src/clixml/html.rs",
         "native/Spanky.NativeCore/src/clixml/streams.rs",
+        "native/Spanky.NativeCore/src/clixml/tests.rs",
         "native/Spanky.NativeCore/src/powershell_center_rules.rs",
         "native/Spanky.NativeCore/src/powershell_center_rules/buffer.rs",
         "native/Spanky.NativeCore/src/powershell_center_rules/inventory.rs",
