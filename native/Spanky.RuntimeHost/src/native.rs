@@ -781,3 +781,6 @@ fn symbol<T: Copy>(module: HMODULE, name: &str) -> Option<T> {
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
+
+#[cfg(test)]
+mod tests;
