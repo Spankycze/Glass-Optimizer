@@ -8,6 +8,8 @@
 mod api;
 mod device;
 mod reports;
+#[cfg(test)]
+mod tests;
 
 pub use api::{
     detect, read_fan_rpms, rpm_to_percent, set_all_effect, set_all_fan_rpm, set_all_fan_speed,
