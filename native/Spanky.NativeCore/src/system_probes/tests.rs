@@ -1,4 +1,37 @@
-use super::*;
+use std::ffi::c_void;
+use std::ptr::null_mut;
+
+use windows::core::PCWSTR;
+use windows::Win32::System::ProcessStatus::ENUM_PAGE_FILE_INFORMATION;
+use windows::Win32::System::Registry::HKEY;
+
+use super::events::spanky_wmi_events_start;
+use super::files::{spanky_get_file_metadata, spanky_read_journal_tail, spanky_read_log_tail};
+use super::machine::{
+    spanky_get_system_identity_utf8, spanky_native_version,
+    spanky_runtime_host_should_run_in_session,
+    spanky_try_read_last_input_tick, spanky_try_read_local_printer_usage,
+    spanky_try_read_system_power_status, spanky_try_read_system_times,
+};
+use super::memory::{
+    pagefile_usage_callback, spanky_try_read_automatic_managed_pagefile,
+    spanky_try_read_last_access_mode, spanky_try_read_memory_state,
+    spanky_try_read_memory_status, spanky_try_read_ntfs_trim_state,
+    spanky_try_read_pagefile_usage, spanky_try_read_physical_memory, PagefileUsageBuffer,
+};
+use super::process::{
+    spanky_try_read_current_process_cpu_ticks, spanky_try_read_current_process_handle_count,
+    spanky_try_read_current_process_working_set, spanky_try_read_foreground_window_identity,
+};
+use super::sensors::{
+    spanky_lianli_read_fan_rpms, spanky_read_nvml_temperature, spanky_read_nvml_utilization,
+};
+use super::signing::{
+    spanky_authenticode_signer_utf8, spanky_authenticode_verify, spanky_probe_file_signed,
+};
+use super::{read_registry_dword, read_registry_string};
+
+use crate::{authenticode, file_meta, wmi_events};
 
 /// The managed host pins the same handshake value in
 /// `RustNativeCore.UpdateRules.cs`, so a wave that moves one side alone fails
