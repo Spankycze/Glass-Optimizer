@@ -1,5 +1,10 @@
 use super::*;
 
+use super::hover_layout::calculate_hover_position;
+use super::tooltip::{locale_string, locale_text};
+use super::win32::{Rect, NIN_POPUPCLOSE, NIN_POPUPOPEN, WM_MOUSEMOVE};
+use windows::Win32::Globalization::LOCALE_SDECIMAL;
+
 fn tooltip_for(update: TrayUpdate) -> String {
     build_tooltip(&update)
 }
