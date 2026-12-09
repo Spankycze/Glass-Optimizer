@@ -1116,3 +1116,6 @@ pub unsafe fn set_enabled_checked(
     }
     rows as i32
 }
+
+#[cfg(test)]
+mod tests;
