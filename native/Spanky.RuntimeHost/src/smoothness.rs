@@ -14,6 +14,9 @@ mod readers;
 mod sample;
 mod service;
 
+#[cfg(test)]
+mod tests;
+
 use crate::time::TICKS_PER_SECOND;
 
 pub use health::AiSystemSmoothnessHealth;
