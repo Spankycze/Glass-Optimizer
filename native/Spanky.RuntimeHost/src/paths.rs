@@ -285,3 +285,6 @@ fn directory(api: unsafe fn(Option<&mut [u16]>) -> u32) -> Option<PathBuf> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
 }
+
+#[cfg(test)]
+mod tests;

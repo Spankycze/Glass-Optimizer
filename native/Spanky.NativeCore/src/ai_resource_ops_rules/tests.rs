@@ -10,7 +10,11 @@ use super::classification::{
 };
 use super::controllers::{
     spanky_ai_ops_service_baseline_stable, spanky_ai_ops_service_post_controller_gate,
-    spanky_ai_ops_service_pre_controller_gate, SVC_POST_OBSERVE, SVC_POST_WAKEUP_RESTORE_OWNED,
+    spanky_ai_ops_service_pre_controller_gate, SVC_POST_BLOCK_CANNOT_STOP,
+    SVC_POST_BLOCK_RECENT_DEMAND, SVC_POST_BLOCK_RUNNING_DEPENDENTS,
+    SVC_POST_BLOCK_UNKNOWN_START_RETAIN, SVC_POST_HOLD_RELEASE_CHECK, SVC_POST_OBSERVE,
+    SVC_POST_RESET_OBSERVATION, SVC_POST_VERIFIED_EXTERNAL_OVERRIDE,
+    SVC_POST_WAKEUP_RELINQUISH_EXTERNAL, SVC_POST_WAKEUP_RESTORE_OWNED,
     SVC_PRE_BLOCK_UNTRUSTED_OWNED, SVC_PRE_PROCEED, SVC_PRE_RESET_OBSERVATION,
 };
 use super::inputs::{
@@ -61,9 +65,18 @@ fn encode_locator(
 fn bg_preference_flags_and_locator_comparison() {
     // Keep takes precedence over Unused regardless of both bits set
     let flags = (1u64 << 2) | (1u64 << 12) | (1u64 << 13);
-    assert_eq!(spanky_ai_ops_bg_preference_from_flags(flags, 2, 10), BG_PREF_KEEP);
-    assert_eq!(spanky_ai_ops_bg_preference_from_flags(flags, 3, 10), BG_PREF_UNUSED);
-    assert_eq!(spanky_ai_ops_bg_preference_from_flags(flags, 0, 10), BG_PREF_UNKNOWN);
+    assert_eq!(
+        spanky_ai_ops_bg_preference_from_flags(flags, 2, 10),
+        BG_PREF_KEEP
+    );
+    assert_eq!(
+        spanky_ai_ops_bg_preference_from_flags(flags, 3, 10),
+        BG_PREF_UNUSED
+    );
+    assert_eq!(
+        spanky_ai_ops_bg_preference_from_flags(flags, 0, 10),
+        BG_PREF_UNKNOWN
+    );
     assert_eq!(spanky_ai_ops_bg_preference_from_flags(flags, 10, 10), -1);
 
     assert_eq!(spanky_ai_ops_bg_is_canonical_pref_noop(0, 1, 1, 1, 1), 1);
@@ -232,9 +245,18 @@ fn driver_and_service_disposition_classifiers() {
     assert_eq!(spanky_ai_ops_service_baseline_stable(0.74), 0);
     assert_eq!(spanky_ai_ops_service_baseline_stable(f64::NAN), 0);
 
-    assert_eq!(spanky_ai_ops_service_pre_controller_gate(0, 0, 0, 1, 1), SVC_PRE_RESET_OBSERVATION);
-    assert_eq!(spanky_ai_ops_service_pre_controller_gate(1, 1, 0, 0, 0), SVC_PRE_BLOCK_UNTRUSTED_OWNED);
-    assert_eq!(spanky_ai_ops_service_pre_controller_gate(0, 0, 1, 1, 1), SVC_PRE_PROCEED);
+    assert_eq!(
+        spanky_ai_ops_service_pre_controller_gate(0, 0, 0, 1, 1),
+        SVC_PRE_RESET_OBSERVATION
+    );
+    assert_eq!(
+        spanky_ai_ops_service_pre_controller_gate(1, 1, 0, 0, 0),
+        SVC_PRE_BLOCK_UNTRUSTED_OWNED
+    );
+    assert_eq!(
+        spanky_ai_ops_service_pre_controller_gate(0, 0, 1, 1, 1),
+        SVC_PRE_PROCEED
+    );
 
     let base_svc = AiServicePostControllerInput {
         managed: 0,
@@ -273,9 +295,18 @@ fn restore_and_recovery_planners() {
         let svc = to_wide("service");
         let task = to_wide("TASK");
         let drv = to_wide("Driver");
-        assert_eq!(spanky_ai_ops_classify_item_kind(svc.as_ptr()), ITEM_KIND_SERVICE);
-        assert_eq!(spanky_ai_ops_classify_item_kind(task.as_ptr()), ITEM_KIND_TASK);
-        assert_eq!(spanky_ai_ops_classify_item_kind(drv.as_ptr()), ITEM_KIND_DRIVER);
+        assert_eq!(
+            spanky_ai_ops_classify_item_kind(svc.as_ptr()),
+            ITEM_KIND_SERVICE
+        );
+        assert_eq!(
+            spanky_ai_ops_classify_item_kind(task.as_ptr()),
+            ITEM_KIND_TASK
+        );
+        assert_eq!(
+            spanky_ai_ops_classify_item_kind(drv.as_ptr()),
+            ITEM_KIND_DRIVER
+        );
     }
 
     assert_eq!(
@@ -328,5 +359,78 @@ fn restore_and_recovery_planners() {
     assert_eq!(
         spanky_ai_ops_plan_service_candidate_apply(0, 1, 1, 2),
         SVC_APPLY_FLAG_STOP_SERVICE | SVC_APPLY_FLAG_DEMOTE_AUTO_TO_DEMAND
+    );
+}
+
+#[test]
+fn post_controller_gates_keep_each_reason_and_its_order() {
+    let base = AiServicePostControllerInput {
+        managed: 0,
+        sleeping: 0,
+        performance_verified: 0,
+        status_running: 1,
+        wakeup_restore_owned: 0,
+        start_mode_still_owned: 1,
+        should_release_hold: 0,
+        has_recent_demand: 0,
+        quiet_enough: 1,
+        can_stop: 1,
+        has_running_dependents: 0,
+        reserved0: 0,
+        live_start: 2,
+    };
+    let gate = |input: &AiServicePostControllerInput| unsafe {
+        spanky_ai_ops_service_post_controller_gate(input)
+    };
+
+    // Nejdřív se ptáme na uvolnění držené hodnoty, pak na čerstvou poptávku.
+    let mut release = base;
+    release.should_release_hold = 1;
+    assert_eq!(gate(&release), SVC_POST_HOLD_RELEASE_CHECK);
+    let mut demand = base;
+    demand.has_recent_demand = 1;
+    assert_eq!(gate(&demand), SVC_POST_BLOCK_RECENT_DEMAND);
+    let mut quiet = base;
+    quiet.quiet_enough = 0;
+    assert_eq!(gate(&quiet), SVC_POST_RESET_OBSERVATION);
+    let mut stopped = base;
+    stopped.status_running = 0;
+    assert_eq!(gate(&stopped), SVC_POST_RESET_OBSERVATION);
+    let mut unstoppable = base;
+    unstoppable.can_stop = 0;
+    assert_eq!(gate(&unstoppable), SVC_POST_BLOCK_CANNOT_STOP);
+    let mut dependents = base;
+    dependents.has_running_dependents = 1;
+    assert_eq!(gate(&dependents), SVC_POST_BLOCK_RUNNING_DEPENDENTS);
+
+    // Spící držená položka má vlastní trojici bran; neznámý start vyhrává.
+    let mut sleep = base;
+    sleep.managed = 1;
+    sleep.sleeping = 1;
+    let mut unknown_start = sleep;
+    unknown_start.live_start = -1;
+    assert_eq!(gate(&unknown_start), SVC_POST_BLOCK_UNKNOWN_START_RETAIN);
+    assert_eq!(gate(&sleep), SVC_POST_WAKEUP_RELINQUISH_EXTERNAL);
+    let mut restore_owned = sleep;
+    restore_owned.wakeup_restore_owned = 1;
+    assert_eq!(gate(&restore_owned), SVC_POST_WAKEUP_RESTORE_OWNED);
+    let mut verified = sleep;
+    verified.status_running = 0;
+    verified.performance_verified = 1;
+    verified.start_mode_still_owned = 0;
+    assert_eq!(gate(&verified), SVC_POST_VERIFIED_EXTERNAL_OVERRIDE);
+
+    // Když žádná spící brána neodpoví, rozhodují brány pro bdělou položku.
+    let mut awake_fallback = verified;
+    awake_fallback.performance_verified = 0;
+    assert_eq!(gate(&awake_fallback), SVC_POST_RESET_OBSERVATION);
+
+    // Neplatný příznak i nulový vstup jsou odmítnutí, ne náhodný stav.
+    let mut invalid = base;
+    invalid.managed = 2;
+    assert_eq!(gate(&invalid), -1);
+    assert_eq!(
+        unsafe { spanky_ai_ops_service_post_controller_gate(std::ptr::null()) },
+        -1
     );
 }

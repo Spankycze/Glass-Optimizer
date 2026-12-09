@@ -311,6 +311,26 @@ fn window_status_names_the_engine_reason_of_a_denied_decision() {
 }
 
 #[test]
+fn window_status_refuses_a_reason_it_cannot_read_as_utf16() {
+    // A lone high surrogate and an unaligned pointer both make the reason
+    // unreadable, which is refused before any gate or the enabled flag is read.
+    let lone_surrogate = [0xd800_u16, 0];
+    let unaligned_storage = [0_u8; 4];
+    let unaligned = unaligned_storage.as_ptr().wrapping_add(1) as *const u16;
+    for reason in [lone_surrogate.as_ptr(), unaligned] {
+        // Flags: everything open, so only the unreadable reason can refuse.
+        assert_eq!(
+            unsafe { spanky_ai_window_status(1, 1, 1, 1, 1, 0, 1, 1, 0, 1, reason) },
+            -1
+        );
+        assert_eq!(
+            unsafe { spanky_ai_window_status(0, 1, 1, 1, 1, 0, 1, 1, 0, 1, reason) },
+            -1
+        );
+    }
+}
+
+#[test]
 fn workload_enum_parses_names_numbers_and_rejects_the_rest() {
     assert_eq!(parse_workload_enum(&units("Game")), Some(4));
     assert_eq!(parse_workload_enum(&units("Unknown")), Some(0));

@@ -5,10 +5,17 @@ use super::learn::{
     spanky_ai_smart_sanitize,
 };
 use super::scalars::{
-    spanky_ai_smart_adjust_target, spanky_ai_smart_direction, spanky_ai_smart_trend,
+    spanky_ai_smart_adjust_target, spanky_ai_smart_confidence_stability,
+    spanky_ai_smart_confidence_telemetry, spanky_ai_smart_direction, spanky_ai_smart_trend,
 };
-use super::signals::{confidence, predict, spanky_ai_smart_blocker};
-use super::tick::{spanky_ai_smart_action, spanky_ai_smart_tick};
+use super::signals::{
+    confidence, predict, spanky_ai_smart_average_rpm, spanky_ai_smart_blocker,
+    spanky_ai_smart_workload_key,
+};
+use super::tick::{
+    spanky_ai_smart_action, spanky_ai_smart_log_due, spanky_ai_smart_persist_due,
+    spanky_ai_smart_tick,
+};
 use super::{Baseline, Input, Output, State};
 
 const SECOND: i64 = 10_000_000;
@@ -68,6 +75,10 @@ fn tick(state: &mut State, input: &Input, blocker: &[u16]) -> Output {
     let (rc, output) = tick_with(state, input, blocker, sizes);
     assert_eq!(rc, 0);
     output
+}
+
+fn units(value: &str) -> Vec<u16> {
+    value.encode_utf16().collect()
 }
 
 fn blocker(text: &str) -> Option<f64> {
@@ -447,4 +458,178 @@ fn action_reports_the_first_fault_then_its_recovery() {
         spanky_ai_smart_action(0.0, 0, 1, 1, 1500.0, 0, 1, 0, now, now + 200_000_000),
         10
     );
+}
+
+#[test]
+fn log_gate_speaks_only_when_the_action_changes_or_two_minutes_pass() {
+    let action = units("Fan bias 1200 rpm");
+    let now = 500 * SECOND;
+    let due = |last: &[u16], last_ticks: i64, at: i64| unsafe {
+        spanky_ai_smart_log_due(
+            action.as_ptr(),
+            action.len() as i32,
+            last.as_ptr(),
+            last.len() as i32,
+            last_ticks,
+            at,
+        )
+    };
+    // The same text inside the two-minute window stays quiet.
+    assert_eq!(due(&action, now, now), 0);
+    assert_eq!(due(&action, now, now + 119 * SECOND), 0);
+    assert_eq!(due(&action, now, now + 120 * SECOND), 1);
+    // A changed action is due at once, and a clock that stepped back asks for a
+    // line instead of being read as "already logged".
+    assert_eq!(due(&units("Fan bias 1500 rpm"), now, now + SECOND), 1);
+    assert_eq!(due(&action, now + SECOND, now), 1);
+    // Both sides absent with no stamp is a first-time log; one absent side is a change.
+    assert_eq!(
+        unsafe { spanky_ai_smart_log_due(std::ptr::null(), 0, std::ptr::null(), 0, now, now) },
+        0
+    );
+    assert_eq!(
+        unsafe {
+            spanky_ai_smart_log_due(
+                action.as_ptr(),
+                action.len() as i32,
+                std::ptr::null(),
+                0,
+                now,
+                now,
+            )
+        },
+        1
+    );
+}
+
+#[test]
+fn persist_gate_waits_for_dirty_state_and_the_retry_and_interval_windows() {
+    let now = 900 * SECOND;
+    // A clean state never persists, not even when forced.
+    assert_eq!(spanky_ai_smart_persist_due(0, 0, 0, 3, now, 1), 0);
+    // A live failure owns the gate: quiet for thirty seconds, then a retry.
+    assert_eq!(spanky_ai_smart_persist_due(1, now, 0, 3, now, 0), 0);
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, now - 10 * SECOND, 0, 3, now, 0),
+        0
+    );
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, now - 30 * SECOND, 0, 3, now, 0),
+        1
+    );
+    // A failure stamp from the future still asks for a write, not a silent skip.
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, now + SECOND, 0, 3, now, 0),
+        1
+    );
+    // Without a failure the learning interval decides; workload 3 means 120 s.
+    assert_eq!(spanky_ai_smart_persist_due(1, 0, 0, 3, now, 0), 1);
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, 0, now - 119 * SECOND, 3, now, 0),
+        0
+    );
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, 0, now - 120 * SECOND, 3, now, 0),
+        1
+    );
+    // A stamp from the future is due at once, and force skips the interval.
+    assert_eq!(
+        spanky_ai_smart_persist_due(1, 0, now + SECOND, 3, now, 0),
+        1
+    );
+    assert_eq!(spanky_ai_smart_persist_due(1, 0, now, 3, now, 1), 1);
+}
+
+fn close(actual: f64, expected: f64) {
+    assert!(
+        (actual - expected).abs() < 1e-9,
+        "expected {expected}, got {actual}"
+    );
+}
+
+#[test]
+fn telemetry_confidence_drops_once_per_missing_sensor_source() {
+    close(spanky_ai_smart_confidence_telemetry(80.0, 1, 1, 1, 1), 80.0);
+    close(spanky_ai_smart_confidence_telemetry(80.0, 0, 1, 1, 1), 44.0);
+    close(spanky_ai_smart_confidence_telemetry(80.0, 1, 0, 1, 1), 20.0);
+    close(spanky_ai_smart_confidence_telemetry(80.0, 1, 1, 0, 1), 68.0);
+    close(spanky_ai_smart_confidence_telemetry(80.0, 1, 1, 1, 0), 64.0);
+    // The sample is clamped before the multipliers and the result is clamped again.
+    close(
+        spanky_ai_smart_confidence_telemetry(500.0, 1, 1, 1, 1),
+        100.0,
+    );
+    close(spanky_ai_smart_confidence_telemetry(-20.0, 1, 1, 1, 1), 0.0);
+    close(
+        spanky_ai_smart_confidence_telemetry(200.0, 0, 0, 0, 0),
+        9.35,
+    );
+}
+
+#[test]
+fn stability_confidence_follows_workload_and_stable_sample_ladder() {
+    // Gameplay is trusted as measured, an unknown workload is not.
+    close(spanky_ai_smart_confidence_stability(80.0, 4, 0), 80.0);
+    close(spanky_ai_smart_confidence_stability(80.0, 0, 9), 60.0);
+    // Otherwise the stable-sample count decides: 0, 1, 2 and 3+ descriptors.
+    close(spanky_ai_smart_confidence_stability(80.0, 3, 0), 52.0);
+    close(spanky_ai_smart_confidence_stability(80.0, 3, -5), 52.0);
+    close(spanky_ai_smart_confidence_stability(80.0, 3, 1), 62.4);
+    close(spanky_ai_smart_confidence_stability(80.0, 3, 2), 72.0);
+    close(spanky_ai_smart_confidence_stability(80.0, 3, 3), 80.0);
+    close(spanky_ai_smart_confidence_stability(400.0, 4, 0), 100.0);
+    close(spanky_ai_smart_confidence_stability(-1.0, 3, 3), 0.0);
+}
+
+#[test]
+fn workload_keys_match_case_insensitively_and_refuse_the_rest() {
+    let key = |value: &str| {
+        let units = units(value);
+        unsafe { spanky_ai_smart_workload_key(units.as_ptr(), units.len() as i32) }
+    };
+    for (name, expected) in [
+        ("Idle", 1),
+        ("Background", 2),
+        ("Interactive", 3),
+        ("Game", 4),
+        ("game", 4),
+        ("GAME", 4),
+    ] {
+        assert_eq!(key(name), expected, "{name}");
+    }
+    // A prefix, a suffix and an empty key are none of the four workloads.
+    assert_eq!(key("Gam"), 0);
+    assert_eq!(key("Games"), 0);
+    assert_eq!(key("Unknown"), 0);
+    assert_eq!(key(""), 0);
+    assert_eq!(
+        unsafe { spanky_ai_smart_workload_key(std::ptr::null(), 0) },
+        0
+    );
+}
+
+#[test]
+fn average_rpm_skips_idle_channels_and_empty_input() {
+    unsafe {
+        assert_eq!(spanky_ai_smart_average_rpm(std::ptr::null(), 8), 0.0);
+        let stopped = [0, 50, 100];
+        assert_eq!(spanky_ai_smart_average_rpm(stopped.as_ptr(), -3), 0.0);
+        assert_eq!(spanky_ai_smart_average_rpm(stopped.as_ptr(), 0), 0.0);
+        // 100 rpm and below is a stopped fan, not a slow one.
+        assert_eq!(spanky_ai_smart_average_rpm(stopped.as_ptr(), 3), 0.0);
+        let both = [900, 1500];
+        assert_eq!(spanky_ai_smart_average_rpm(both.as_ptr(), 2), 1200.0);
+        let mixed = [0, 1000, 1600, 101];
+        close(spanky_ai_smart_average_rpm(mixed.as_ptr(), 4), 2701.0 / 3.0);
+    }
+}
+
+#[test]
+fn smart_structs_keep_the_abi_layout_the_managed_side_passes() {
+    // The managed marshaller sends these by value; a reordered or added field
+    // changes the size and would be read as a different struct.
+    assert_eq!(size_of::<Baseline>(), 56);
+    assert_eq!(size_of::<State>(), 80);
+    assert_eq!(size_of::<Input>(), 144);
+    assert_eq!(size_of::<Output>(), 120);
 }

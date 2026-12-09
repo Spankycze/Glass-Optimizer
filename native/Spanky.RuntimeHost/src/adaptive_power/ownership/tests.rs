@@ -1,4 +1,6 @@
-use super::restore::{decide_restore, restore_scheme_id, RestoreDecision};
+use super::restore::{
+    decide_restore, managed_keys, restore_scheme_id, RestoreDecision, RestoreFailures,
+};
 use super::state::{
     back_on_plan_base, is_manual_override, is_manual_override_with_base, is_suppressed_released,
 };
@@ -89,6 +91,84 @@ fn suppressed_setting_releases_on_original_or_canonical_plan_base_only() {
     // Při aktivním řízení nesmí upgrade na kanonický základ spustit falešné potlačení,
     // zatímco ruční hodnota uživatele ano.
     let active_inc = row(12, 10, true, false);
-    assert!(!is_manual_override_with_base(20, &active_inc, false, Some(20)));
-    assert!(is_manual_override_with_base(45, &active_inc, false, Some(20)));
+    assert!(!is_manual_override_with_base(
+        20,
+        &active_inc,
+        false,
+        Some(20)
+    ));
+    assert!(is_manual_override_with_base(
+        45,
+        &active_inc,
+        false,
+        Some(20)
+    ));
+}
+
+#[test]
+fn the_restore_pass_visits_only_the_levers_the_journal_still_holds() {
+    // Jen držené páky se obnovují; záznamy, které AI už pustila nebo potlačila,
+    // se nesmí do součtu failed/total počítat ani přepsat.
+    let mut rows = crate::adaptive_power_types::OwnershipJournal::new();
+    rows.insert("EPP".to_string(), row(100, 25, true, false));
+    rows.insert("BOOST".to_string(), row(1, 0, false, false));
+    rows.insert("COREMIN".to_string(), row(100, 100, false, true));
+    rows.insert("PERFINCTHRESHOLD".to_string(), row(12, 10, true, false));
+    assert_eq!(
+        managed_keys(&rows),
+        vec!["EPP".to_string(), "PERFINCTHRESHOLD".to_string()]
+    );
+}
+
+#[test]
+fn a_partial_restore_reports_every_failed_lever_and_the_first_cause() {
+    // Souhrn musí nést počet selhaných pák i text první z nich, jinak volající
+    // uvidí jedinou příčinu a neúplnou obnovu jako úspěch.
+    let mut failures = RestoreFailures::default();
+    failures.record(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        "plán smazán",
+    ));
+    failures.record(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "zápis",
+    ));
+    let error = failures.finish(5, None).expect_err("neúplná obnova");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    let text = error.to_string();
+    assert!(text.contains("(2/5)"), "{text}");
+    assert!(text.contains("plán smazán"), "{text}");
+    assert!(
+        !text.contains("zápis"),
+        "druhá chyba se do souhrnu neplete: {text}"
+    );
+}
+
+#[test]
+fn an_activation_failure_rides_alongside_the_lever_summary() {
+    let mut failures = RestoreFailures::default();
+    failures.record(std::io::Error::other("páka"));
+    let error = failures
+        .finish(2, Some(std::io::Error::other("aktivace")))
+        .expect_err("neúplná obnova");
+    let text = error.to_string();
+    assert!(text.contains("(1/2)"), "{text}");
+    assert!(
+        text.contains("opětovná aktivace plánu selhala: aktivace"),
+        "{text}"
+    );
+
+    // Bez chyby páky zůstává chyba aktivace jediným důvodem, se svým druhem.
+    let activation = RestoreFailures::default()
+        .finish(
+            4,
+            Some(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "aktivace",
+            )),
+        )
+        .expect_err("aktivace");
+    assert_eq!(activation.kind(), std::io::ErrorKind::Interrupted);
+    assert_eq!(activation.to_string(), "aktivace");
+    assert!(RestoreFailures::default().finish(0, None).is_ok());
 }

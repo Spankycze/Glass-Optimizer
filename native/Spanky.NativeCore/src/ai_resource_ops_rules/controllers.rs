@@ -44,48 +44,107 @@ fn service_pre_controller_gate(
 }
 
 fn service_post_controller_gate(input: &AiServicePostControllerInput) -> Option<i32> {
-    let managed = flag(input.managed)?;
-    let sleeping = flag(input.sleeping)?;
-    let performance_verified = flag(input.performance_verified)?;
-    let status_running = flag(input.status_running)?;
-    let wakeup_restore_owned = flag(input.wakeup_restore_owned)?;
-    let start_mode_still_owned = flag(input.start_mode_still_owned)?;
-    let should_release_hold = flag(input.should_release_hold)?;
-    let has_recent_demand = flag(input.has_recent_demand)?;
-    let quiet_enough = flag(input.quiet_enough)?;
-    let can_stop = flag(input.can_stop)?;
-    let has_running_dependents = flag(input.has_running_dependents)?;
-
-    if managed && sleeping && input.live_start < 0 {
-        return Some(SVC_POST_BLOCK_UNKNOWN_START_RETAIN);
+    let flags = ServicePostFlags::decode(input)?;
+    if flags.sleeping && flags.managed {
+        if let Some(&(_, status)) = SLEEPING_GATES
+            .iter()
+            .find(|(matches, _)| matches(&flags, input.live_start))
+        {
+            return Some(status(&flags));
+        }
     }
-    if managed && sleeping && status_running {
-        return Some(if wakeup_restore_owned {
-            SVC_POST_WAKEUP_RESTORE_OWNED
-        } else {
-            SVC_POST_WAKEUP_RELINQUISH_EXTERNAL
-        });
-    }
-    if managed && sleeping && performance_verified && !start_mode_still_owned {
-        return Some(SVC_POST_VERIFIED_EXTERNAL_OVERRIDE);
-    }
-    if should_release_hold {
-        return Some(SVC_POST_HOLD_RELEASE_CHECK);
-    }
-    if !managed && has_recent_demand {
-        return Some(SVC_POST_BLOCK_RECENT_DEMAND);
-    }
-    if !quiet_enough || !status_running {
-        return Some(SVC_POST_RESET_OBSERVATION);
-    }
-    if !can_stop {
-        return Some(SVC_POST_BLOCK_CANNOT_STOP);
-    }
-    if has_running_dependents {
-        return Some(SVC_POST_BLOCK_RUNNING_DEPENDENTS);
-    }
-    Some(SVC_POST_OBSERVE)
+    Some(
+        AWAKE_GATES
+            .iter()
+            .find(|(matches, _)| matches(&flags))
+            .map_or(SVC_POST_OBSERVE, |&(_, status)| status),
+    )
 }
+
+/// The validated flags of one post-`ServiceController` evaluation.
+struct ServicePostFlags {
+    managed: bool,
+    sleeping: bool,
+    performance_verified: bool,
+    status_running: bool,
+    wakeup_restore_owned: bool,
+    start_mode_still_owned: bool,
+    should_release_hold: bool,
+    has_recent_demand: bool,
+    quiet_enough: bool,
+    can_stop: bool,
+    has_running_dependents: bool,
+}
+
+impl ServicePostFlags {
+    fn decode(input: &AiServicePostControllerInput) -> Option<Self> {
+        Some(Self {
+            managed: flag(input.managed)?,
+            sleeping: flag(input.sleeping)?,
+            performance_verified: flag(input.performance_verified)?,
+            status_running: flag(input.status_running)?,
+            wakeup_restore_owned: flag(input.wakeup_restore_owned)?,
+            start_mode_still_owned: flag(input.start_mode_still_owned)?,
+            should_release_hold: flag(input.should_release_hold)?,
+            has_recent_demand: flag(input.has_recent_demand)?,
+            quiet_enough: flag(input.quiet_enough)?,
+            can_stop: flag(input.can_stop)?,
+            has_running_dependents: flag(input.has_running_dependents)?,
+        })
+    }
+}
+
+/// The gates that only answer for a sleeping managed item, in the managed order.
+/// One gate that only answers while the item is sleeping and managed:
+/// the condition that closes it and the status it reports.
+type SleepingGate = (
+    fn(&ServicePostFlags, i32) -> bool,
+    fn(&ServicePostFlags) -> i32,
+);
+
+const SLEEPING_GATES: [SleepingGate; 3] = [
+    (
+        |_, live_start| live_start < 0,
+        |_| SVC_POST_BLOCK_UNKNOWN_START_RETAIN,
+    ),
+    (|flags, _| flags.status_running, wakeup_status),
+    (
+        |flags, _| flags.performance_verified && !flags.start_mode_still_owned,
+        |_| SVC_POST_VERIFIED_EXTERNAL_OVERRIDE,
+    ),
+];
+
+fn wakeup_status(flags: &ServicePostFlags) -> i32 {
+    if flags.wakeup_restore_owned {
+        SVC_POST_WAKEUP_RESTORE_OWNED
+    } else {
+        SVC_POST_WAKEUP_RELINQUISH_EXTERNAL
+    }
+}
+
+/// The gates that answer once the item is awake or unmanaged, in the managed order.
+/// One gate that answers once the item is awake or unmanaged.
+type AwakeGate = (fn(&ServicePostFlags) -> bool, i32);
+
+const AWAKE_GATES: [AwakeGate; 5] = [
+    (
+        |flags| flags.should_release_hold,
+        SVC_POST_HOLD_RELEASE_CHECK,
+    ),
+    (
+        |flags| !flags.managed && flags.has_recent_demand,
+        SVC_POST_BLOCK_RECENT_DEMAND,
+    ),
+    (
+        |flags| !flags.quiet_enough || !flags.status_running,
+        SVC_POST_RESET_OBSERVATION,
+    ),
+    (|flags| !flags.can_stop, SVC_POST_BLOCK_CANNOT_STOP),
+    (
+        |flags| flags.has_running_dependents,
+        SVC_POST_BLOCK_RUNNING_DEPENDENTS,
+    ),
+];
 
 /// Evaluates whether a quiet baseline load measurement is stable enough for a service trial.
 /// Returns `1` (`baseline_load.is_finite() && baseline_load >= 0.75`), `0` otherwise.

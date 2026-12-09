@@ -3,7 +3,7 @@ use std::io;
 
 use super::journal::{acquire_ownership, load_ownership, save_ownership};
 use super::state::{activate_scheme, active_spanky_scheme, read_ac_setting, set_verified_power};
-use crate::adaptive_power_types::{OwnershipRecord, PowerGuid};
+use crate::adaptive_power_types::{OwnershipJournal, OwnershipRecord, PowerGuid};
 use crate::cancel::{CancellationToken, Cancelled};
 use crate::logging;
 use crate::native::NativeCore;
@@ -39,15 +39,10 @@ pub(super) fn restore_core(
     cancellation: &CancellationToken,
 ) -> io::Result<()> {
     let mut rows = load_ownership()?;
-    let keys = rows
-        .iter()
-        .filter(|(_, row)| row.managed)
-        .map(|(key, _)| key.clone())
-        .collect::<Vec<_>>();
+    let keys = managed_keys(&rows);
     let total = keys.len();
     let mut changed_schemes = BTreeSet::new();
-    let mut failed = 0_usize;
-    let mut first_error: Option<io::Error> = None;
+    let mut failures = RestoreFailures::default();
     for key in keys {
         cancellation
             .run(|| ())
@@ -55,122 +50,175 @@ pub(super) fn restore_core(
         let Some(mut row) = rows.get(&key).cloned() else {
             continue;
         };
-        // Kanonický identifikátor držíme mimo closure, protože se jmenuje i sada
-        // plánů k opětovné aktivaci. Řádek, jehož plán nelze přečíst, zůstává v
-        // režimu AI a musí o tom být záznam – jinak je AI vypnutá a páka navždy
-        // po ní.
-        let scheme = restore_scheme_id(&row.guid);
-        if scheme.is_none() {
-            logging::error(
-                "power",
-                format!("AI_POWER_RESTORE_ROW_UNPARSEABLE key={key} ponecháno v režimu AI"),
-                None,
-            );
-        }
-        let step: io::Result<bool> = (|| {
-            let Some(scheme) = scheme else {
-                return Ok(false);
-            };
-            let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
-                // Hodnota nebo plán fyzicky neexistují (uživatel je smazal), takže
-                // se nemá do čeho vracet. Páka zůstává vedená jako držená a bez
-                // záznamu by byla nevysvětlitelná – proto marker, ne změna sémantiky.
-                logging::error(
-                    "power",
-                    format!("AI_POWER_RESTORE_ROW_UNREADABLE key={key} ponecháno v režimu AI"),
-                    None,
-                );
-                return Ok(false);
-            };
-            match decide_restore(current, &row) {
-                RestoreDecision::Release => row.managed = false,
-                RestoreDecision::Suppress => {
-                    row.managed = false;
-                    row.suppressed = true;
-                    logging::error(
-                        "power",
-                        format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
-                        None,
-                    );
-                }
-                RestoreDecision::WriteOriginal => {
-                    set_verified_power(native, &scheme, &row.setting, row.original)?;
-                    row.managed = false;
-                    return Ok(true);
-                }
+        match restore_row(native, &key, &mut row) {
+            Ok(Some(scheme)) => {
+                changed_schemes.insert(scheme.to_string());
             }
-            Ok(false)
-        })();
-        let changed = match step {
-            Ok(changed) => changed,
+            Ok(None) => {}
             Err(error) => {
-                // Jedna nedostupná páka (smazaný plán, odmítnutý zápis) nesmí
-                // nechat zbytek navždy po aplikovaném AI režimu.
-                failed += 1;
-                if first_error.is_none() {
-                    first_error = Some(error);
-                }
-                logging::error(
-                    "power",
-                    format!("AI_POWER_RESTORE_ROW_FAILED key={key} ponecháno v režimu AI"),
-                    None,
-                );
+                note_row_failure(&mut failures, &key, error);
                 continue;
             }
-        };
-        if let Some(found) = scheme {
-            if changed {
-                changed_schemes.insert(found.to_string());
-            }
         }
-        rows.insert(key.clone(), row);
-        if let Err(error) = save_ownership(&rows) {
-            failed += 1;
-            if first_error.is_none() {
-                first_error = Some(error);
-            }
-            // Bez značky by řádek zůstal držený a součet `failed/total` by
-            // nesl pouze text první chyby z jiné páky – klíč by se nikam
-            // nedostal a obnovu pak nelze dohledat.
+        commit_row(&mut rows, &key, row, &mut failures);
+    }
+    let activation_error = reactivate_schemes(native, &changed_schemes)?;
+    failures.finish(total, activation_error)
+}
+
+/// The keys the journal marks as held by the AI runtime, in journal order.
+pub(super) fn managed_keys(rows: &OwnershipJournal) -> Vec<String> {
+    rows.iter()
+        .filter(|(_, row)| row.managed)
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
+/// Restores one lever and returns the plan that has to be re-activated, if any.
+fn restore_row(
+    native: &NativeCore,
+    key: &str,
+    row: &mut OwnershipRecord,
+) -> io::Result<Option<PowerGuid>> {
+    // Kanonický identifikátor držíme mimo closure, protože se jmenuje i sada
+    // plánů k opětovné aktivaci. Řádek, jehož plán nelze přečíst, zůstává v
+    // režimu AI a musí o tom být záznam – jinak je AI vypnutá a páka navždy
+    // po ní.
+    let Some(scheme) = restore_scheme_id(&row.guid) else {
+        logging::error(
+            "power",
+            format!("AI_POWER_RESTORE_ROW_UNPARSEABLE key={key} ponecháno v režimu AI"),
+            None,
+        );
+        return Ok(None);
+    };
+    let Some(current) = read_ac_setting(native, &scheme, &row.setting)? else {
+        // Hodnota nebo plán fyzicky neexistují (uživatel je smazal), takže
+        // se nemá do čeho vracet. Páka zůstává vedená jako držená a bez
+        // záznamu by byla nevysvětlitelná – proto marker, ne změna sémantiky.
+        logging::error(
+            "power",
+            format!("AI_POWER_RESTORE_ROW_UNREADABLE key={key} ponecháno v režimu AI"),
+            None,
+        );
+        return Ok(None);
+    };
+    match decide_restore(current, row) {
+        RestoreDecision::Release => row.managed = false,
+        RestoreDecision::Suppress => {
+            row.managed = false;
+            row.suppressed = true;
             logging::error(
                 "power",
-                format!("AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key={key} ponecháno v režimu AI"),
+                format!("AI_POWER_MANUAL_OVERRIDE suppressed {key}"),
                 None,
             );
         }
-    }
-    // Nezdařená opětovná aktivace se nesmí vrátit přes `?`: vynechala by
-    // součet `failed/total` i text první pákové chyby, takže volající viděl
-    // jedinou příčinu místo pěti a nevěděl, že obnova byla neúplná.
-    let mut activation_error: Option<io::Error> = None;
-    if let Some(active) = active_spanky_scheme(native)? {
-        if changed_schemes.contains(&active.to_string()) {
-            if let Err(error) = activate_scheme(native, &active) {
-                logging::error(
-                    "power",
-                    format!(
-                        "AI_POWER_RESTORE_ACTIVATE_FAILED scheme={active} ponecháno v režimu AI"
-                    ),
-                    None,
-                );
-                activation_error = Some(error);
-            }
+        RestoreDecision::WriteOriginal => {
+            set_verified_power(native, &scheme, &row.setting, row.original)?;
+            row.managed = false;
+            return Ok(Some(scheme));
         }
     }
-    if let Some(error) = first_error {
-        let activation = match activation_error {
-            Some(extra) => format!("; opětovná aktivace plánu selhala: {extra}"),
-            None => String::new(),
-        };
-        return Err(io::Error::new(
-            error.kind(),
-            format!("Obnova AI pák je neúplná ({failed}/{total}): {error}{activation}"),
-        ));
+    Ok(None)
+}
+
+fn note_row_failure(failures: &mut RestoreFailures, key: &str, error: io::Error) {
+    // Jedna nedostupná páka (smazaný plán, odmítnutý zápis) nesmí nechat zbytek
+    // navždy po aplikovaném AI režimu.
+    failures.record(error);
+    logging::error(
+        "power",
+        format!("AI_POWER_RESTORE_ROW_FAILED key={key} ponecháno v režimu AI"),
+        None,
+    );
+}
+
+fn commit_row(
+    rows: &mut OwnershipJournal,
+    key: &str,
+    row: OwnershipRecord,
+    failures: &mut RestoreFailures,
+) {
+    rows.insert(key.to_string(), row);
+    if let Err(error) = save_ownership(rows) {
+        failures.record(error);
+        // Bez značky by řádek zůstal držený a součet `failed/total` by nesl
+        // pouze text první chyby z jiné páky – klíč by se nikam nedostal a
+        // obnovu pak nelze dohledat.
+        logging::error(
+            "power",
+            format!("AI_POWER_RESTORE_JOURNAL_WRITE_FAILED key={key} ponecháno v režimu AI"),
+            None,
+        );
     }
-    if let Some(error) = activation_error {
-        return Err(error);
+}
+
+/// Re-activates the plan the runtime left behind; an activation failure is
+/// reported beside the lever failures instead of replacing them.
+fn reactivate_schemes(
+    native: &NativeCore,
+    changed_schemes: &BTreeSet<String>,
+) -> io::Result<Option<io::Error>> {
+    let Some(active) = active_spanky_scheme(native)? else {
+        return Ok(None);
+    };
+    if !changed_schemes.contains(&active.to_string()) {
+        return Ok(None);
     }
-    Ok(())
+    match activate_scheme(native, &active) {
+        Ok(()) => Ok(None),
+        Err(error) => {
+            logging::error(
+                "power",
+                format!("AI_POWER_RESTORE_ACTIVATE_FAILED scheme={active} ponecháno v režimu AI"),
+                None,
+            );
+            Ok(Some(error))
+        }
+    }
+}
+
+/// Collects the per-lever failures the summary reports.
+#[derive(Default)]
+pub(super) struct RestoreFailures {
+    failed: usize,
+    first: Option<io::Error>,
+}
+
+impl RestoreFailures {
+    pub(super) fn record(&mut self, error: io::Error) {
+        self.failed += 1;
+        if self.first.is_none() {
+            self.first = Some(error);
+        }
+    }
+
+    // Nezdařená opětovná aktivace se nesmí vrátit přes `?`: vynechala by součet
+    // `failed/total` i text první pákové chyby, takže volající viděl jedinou
+    // příčinu místo pěti a nevěděl, že obnova byla neúplná.
+    pub(super) fn finish(
+        self,
+        total: usize,
+        activation_error: Option<io::Error>,
+    ) -> io::Result<()> {
+        if let Some(error) = self.first {
+            let activation = activation_error
+                .map(|extra| format!("; opětovná aktivace plánu selhala: {extra}"))
+                .unwrap_or_default();
+            return Err(io::Error::new(
+                error.kind(),
+                format!(
+                    "Obnova AI pák je neúplná ({}/{total}): {error}{activation}",
+                    self.failed
+                ),
+            ));
+        }
+        match activation_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
 }
 
 pub(in crate::adaptive_power) fn restore_all(

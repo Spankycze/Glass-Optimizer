@@ -1,5 +1,5 @@
 use super::cells::{clean, join_cells};
-use super::queries::{state, wql_literal};
+use super::queries::{state, wide_null_terminated, wql_literal};
 use super::{net_adapter_cim_tsv, nic_advanced_properties_tsv, nic_link_settings_tsv};
 use super::{nic_media_connect_state, READ_UNAVAILABLE};
 
@@ -51,4 +51,18 @@ fn state_codes_keep_unknown_apart_from_off() {
     assert_eq!(state(Some(true)), 1);
     assert_eq!(state(Some(false)), 0);
     assert_eq!(state(None), -1);
+}
+
+#[test]
+fn query_text_is_wide_terminated_exactly_once() {
+    // Every query and property name crosses the COM boundary as null-terminated
+    // UTF-16; an empty name is still the single terminator, not an empty buffer.
+    assert_eq!(wide_null_terminated(""), vec![0]);
+    let query = wide_null_terminated("SELECT * FROM Win32_NetworkAdapter");
+    assert_eq!(query.last().copied(), Some(0));
+    assert_eq!(query.len(), "SELECT * FROM Win32_NetworkAdapter".len() + 1);
+    let units = wide_null_terminated("Teplota °C");
+    assert_eq!(units.len(), "Teplota °C".encode_utf16().count() + 1);
+    assert_eq!(units.last().copied(), Some(0));
+    assert!(!units[..units.len() - 1].contains(&0));
 }
