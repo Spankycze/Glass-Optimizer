@@ -301,3 +301,6 @@ impl Drop for NamedMutexGuard {
         let _ = self.release_handle();
     }
 }
+
+#[cfg(test)]
+mod tests;
