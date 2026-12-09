@@ -2144,3 +2144,6 @@ fn plans_equal(left: &str, right: &str) -> bool {
             .flat_map(char::to_lowercase)
             .eq(right.chars().flat_map(char::to_lowercase))
 }
+
+#[cfg(test)]
+mod tests;
