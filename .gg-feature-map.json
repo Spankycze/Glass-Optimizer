@@ -332,7 +332,8 @@
         "native/Spanky.RuntimeHost/src/watchdog.rs",
         "native/Spanky.RuntimeHost/src/watchdog_runtime.rs",
         "native/Spanky.RuntimeHost/src/pawnio.rs",
-        "native/Spanky.RuntimeHost/src/latest_only_lane.rs"
+        "native/Spanky.RuntimeHost/src/latest_only_lane.rs",
+        "native/shared/lianli_hid_wire_tests.rs"
       ],
       "links": [
         "live-overview",

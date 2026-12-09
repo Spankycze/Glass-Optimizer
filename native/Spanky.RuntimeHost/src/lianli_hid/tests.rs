@@ -10,6 +10,9 @@ use super::reports::{
 };
 use super::{MAXIMUM_RPM, MINIMUM_RPM, PHYSICAL_FAN_CHANNELS};
 
+#[path = "../../../shared/lianli_hid_wire_tests.rs"]
+mod shared;
+
 #[test]
 fn fan_mode_report_encodes_channel_and_pwm_bits() {
     for channel in 0..PHYSICAL_FAN_CHANNELS {
@@ -100,22 +103,7 @@ fn commit_sync_and_rpm_query_reports_match_bytes() {
 
 #[test]
 fn effect_speed_and_brightness_mappings_follow_the_managed_table() {
-    assert_eq!(normalize_effect_speed(0), 0x02);
-    assert_eq!(normalize_effect_speed(1), 0x01);
-    assert_eq!(normalize_effect_speed(2), 0x00);
-    assert_eq!(normalize_effect_speed(3), 0xFE);
-    assert_eq!(normalize_effect_speed(0x42), 0x42);
-
-    assert_eq!(map_brightness(-10), 0x08);
-    assert_eq!(map_brightness(0), 0x08);
-    assert_eq!(map_brightness(1), 0x03);
-    assert_eq!(map_brightness(25), 0x03);
-    assert_eq!(map_brightness(26), 0x02);
-    assert_eq!(map_brightness(50), 0x02);
-    assert_eq!(map_brightness(51), 0x01);
-    assert_eq!(map_brightness(75), 0x01);
-    assert_eq!(map_brightness(76), 0x00);
-    assert_eq!(map_brightness(100), 0x00);
+    shared::assert_effect_speed_and_brightness_mappings(normalize_effect_speed, map_brightness);
 }
 
 #[test]
