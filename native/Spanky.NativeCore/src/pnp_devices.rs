@@ -16,7 +16,7 @@ use windows::Win32::System::Registry::{
     REG_VALUE_TYPE,
 };
 
-use crate::{clean_field, grouping, usb_power};
+use crate::{clean_field, grouping, usb_power, write_text_size_query};
 
 /// Reads one SetupAPI property into the caller's scratch buffer. An enumeration
 /// asks for several properties per device, and a fresh buffer for each one made
@@ -723,20 +723,7 @@ pub unsafe extern "C" fn spanky_get_usb_hid_device_candidates_utf8(
     let Some(text) = enumerate_devices(PresentDeviceFilter::UsbHidCandidates) else {
         return -1;
     };
-    let bytes = text.as_bytes();
-    let required = bytes.len().saturating_add(1);
-    if required > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() || capacity == 0 {
-        return required as isize;
-    }
-    if capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as isize
+    write_text_size_query(&text, buffer, capacity)
 }
 
 /// Writes the number of USB/HID instances carrying power settings and the
@@ -774,20 +761,7 @@ pub unsafe extern "C" fn spanky_get_disconnected_usb_hid_utf8(
     let Some(text) = enumerate_disconnected_usb_hid() else {
         return -1;
     };
-    let bytes = text.as_bytes();
-    let required = bytes.len().saturating_add(1);
-    if required > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() || capacity == 0 {
-        return required as isize;
-    }
-    if capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as isize
+    write_text_size_query(&text, buffer, capacity)
 }
 
 
@@ -830,20 +804,7 @@ pub unsafe extern "C" fn spanky_get_disconnected_devices_utf8(
     }) else {
         return -1;
     };
-    let bytes = text.as_bytes();
-    let required = bytes.len().saturating_add(1);
-    if required > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() || capacity == 0 {
-        return required as isize;
-    }
-    if capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as isize
+    write_text_size_query(&text, buffer, capacity)
 }
 
 #[no_mangle]

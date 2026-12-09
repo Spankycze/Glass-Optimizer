@@ -3,7 +3,7 @@ use crate::{
     appx_inventory, audio_endpoints, bcd_store, bounded_utf16_or_empty, cim_read, dir_walk,
     emit_cim_rows, event_log, grouping, power_guard, powershell_modules, read_bounded_utf16,
     read_bounded_utf16_units, reg_values, shell_handlers, shell_text, tasks, tray_icons, ver_info,
-    verdict, write_text,
+    verdict, write_text, write_text_size_query,
 };
 
 /// Returns all installed scheme GUIDs and their friendly names as UTF-8 rows.
@@ -29,20 +29,7 @@ pub unsafe extern "C" fn spanky_get_bcd_current_rows_utf8(
     let Some(text) = bcd_store::current_rows() else {
         return -1;
     };
-    let bytes = text.as_bytes();
-    let required = bytes.len().saturating_add(1);
-    if required > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() || capacity == 0 {
-        return required as isize;
-    }
-    if capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as isize
+    write_text_size_query(&text, buffer, capacity)
 }
 
 /// Reads a text a caller may hand as null without the rule changing meaning:
@@ -596,20 +583,7 @@ pub unsafe extern "C" fn spanky_get_event_log_channels_utf8(
     let Some(text) = event_log::enumerate_channel_paths() else {
         return -1;
     };
-    let bytes = text.as_bytes();
-    let required = bytes.len().saturating_add(1);
-    if required > isize::MAX as usize {
-        return -1;
-    }
-    if buffer.is_null() || capacity == 0 {
-        return required as isize;
-    }
-    if capacity < required {
-        return -(required as isize);
-    }
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-    *buffer.add(bytes.len()) = 0;
-    bytes.len() as isize
+    write_text_size_query(&text, buffer, capacity)
 }
 
 #[doc = "# Safety\n`buffer` must be null when `capacity` is zero, or writable for `capacity` bytes."]
