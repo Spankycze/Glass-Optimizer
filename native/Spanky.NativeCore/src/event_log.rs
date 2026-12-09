@@ -267,3 +267,6 @@ pub unsafe fn read_windows_update_errors() -> Option<(u32, String)> {
         Some((count, last_error))
     }
 }
+
+#[cfg(test)]
+mod tests;
