@@ -132,3 +132,6 @@ pub extern "C" fn spanky_ai_logical_core_next_streak(
 pub extern "C" fn spanky_ai_logical_core_is_sustained(streak: i32) -> i32 {
     i32::from(streak >= REQUIRED_CONSECUTIVE_SAMPLES)
 }
+
+#[cfg(test)]
+mod tests;
