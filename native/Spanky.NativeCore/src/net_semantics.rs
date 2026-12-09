@@ -280,3 +280,6 @@ pub fn add_seconds_ticks(ticks: i64, seconds: f64) -> i64 {
     let delta = (integral as i64) * 10_000_000 + (fractional * 10_000_000.0) as i64;
     ticks + delta
 }
+
+#[cfg(test)]
+mod tests;
