@@ -1,7 +1,7 @@
 //! Pure validation, version-comparison, and argument-building rules for
 //! `PowerPlanGuardService.cs` (Wave 12a, ABI `0x000D9000`).
 //!
-//! Task XML Exec ownership and status-log line parsing remain in `power_guard.rs`
+//! Task XML Exec ownership and status-log line parsing remain in `power_guard`
 //! (no duplication). This module covers the remaining pure gates in
 //! `PowerPlanGuardService.cs`:
 //! - `spanky_ppg_is_host_version_current`: 3-part Major/Minor/Build version gate

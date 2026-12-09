@@ -1,0 +1,126 @@
+//! The same ownership proof for the retired CMD guard tasks that upgraded
+//! machines still carry, so the migration may replace or delete them.
+
+use crate::tool_output::{all_ascii, ascii_fold};
+
+use super::text::{
+    ascii_space_run, ascii_space_run_required, ascii_units_equal_at, equals_ascii_units,
+    guid_exact, has_shell_meta, is_ascii_hex, trim_end_units, trim_units, QUOTE, SLASH, SPACE, TAB,
+};
+
+/// `[ \t]*/D[ \t]+/S[ \t]+/C[ \t]+`: the fixed switch run every released CMD
+/// guard task carried. The letters are folded, because `cmd.exe` accepts `/d`
+/// and the retired managed rule matched them with `RegexOptions.IgnoreCase` -
+/// the opposite of the mode flag above, which is matched exactly because only
+/// the application's own spelling can be ours.
+fn cmd_switch_run(text: &[u16]) -> Option<usize> {
+    let mut at = ascii_space_run(text, 0);
+    for letter in [b'D' as u16, b'S' as u16, b'C' as u16] {
+        if at + 1 >= text.len() || text[at] != SLASH || ascii_fold(text[at + 1]) != Some(letter) {
+            return None;
+        }
+        // Each switch is followed by at least one space, including the last:
+        // without a payload there is nothing that could be ours.
+        at = ascii_space_run_required(text, at + 2)?;
+    }
+    Some(at)
+}
+
+/// The same ownership question for the guard shape that earlier releases
+/// registered: `cmd.exe /D /S /C ""<our script>" <guid> <ten scalars>"`.
+///
+/// Without this answer the migration to the host is impossible, because every
+/// upgraded machine still carries the retired tasks: `schtasks /Create /F` and
+/// `/Delete` are both destructive, so they require proof that the task is ours,
+/// and a name alone is shared with anything else on the machine that writes a
+/// `cmd.exe` task. The proof is no weaker than the host one - it demands the
+/// trusted system `cmd.exe` as the command, our script path as the very first
+/// thing the shell runs, and no free-form text after it. What it grants is
+/// narrower: the right to replace or delete, never the right to run, because a
+/// script any administrator could rewrite must not be launched as LocalSystem by
+/// the current application.
+///
+/// `trusted_cmd` and `script` are identity texts supplied by the caller, so
+/// non-ASCII in them means this file cannot fold them and declines; a non-ASCII
+/// unit in the scanned XML only ever answers `false`, exactly as the managed
+/// `OrdinalIgnoreCase` comparison does for an ASCII needle.
+pub(crate) fn legacy_cmd_owned_guid(
+    command: &[u16],
+    trusted_cmd: &[u16],
+    arguments: &[u16],
+    script: &[u16],
+) -> Option<Option<Vec<u16>>> {
+    if script.is_empty() || !all_ascii(script) || !all_ascii(trusted_cmd) {
+        return None;
+    }
+    if !equals_ascii_units(command, trusted_cmd)? {
+        return Some(None);
+    }
+    let Some(mut at) = cmd_switch_run(arguments) else {
+        return Some(None);
+    };
+    // `schtasks /TR` can keep an outer quote around the whole shell command, so
+    // the payload may open with a doubled quote. Both spellings still have to run
+    // our script first.
+    let outer_quote = at + 1 < arguments.len()
+        && arguments[at] == QUOTE
+        && arguments[at + 1] == QUOTE;
+    if outer_quote {
+        at += 1;
+    }
+    // The quoted script must be the first command, not a path mentioned later: a
+    // path in the argument position is not an executed command.
+    if at >= arguments.len()
+        || arguments[at] != QUOTE
+        || !ascii_units_equal_at(arguments, at + 1, script)
+        || at + 2 + script.len() > arguments.len()
+        || arguments[at + 1 + script.len()] != QUOTE
+    {
+        return Some(None);
+    }
+    let mut payload = &arguments[at + 2 + script.len()..];
+    // The managed rule demanded a separator before the first value and at least
+    // one unit after it, before any trimming.
+    if payload.len() < 2 || !matches!(payload[0], SPACE | TAB) {
+        return Some(None);
+    }
+    payload = trim_units(payload, true);
+    if outer_quote {
+        if payload.last() != Some(&QUOTE) {
+            return Some(None);
+        }
+        payload = trim_end_units(&payload[..payload.len() - 1]);
+    }
+    if payload.is_empty() || has_shell_meta(payload) {
+        return Some(None);
+    }
+    // One GUID and at most ten profile scalars: the retired create arguments
+    // emitted each value twice, once decimal and once as eight hex digits.
+    let mut parts = [&[][..]; 11];
+    let mut part_count = 0usize;
+    for part in payload
+        .split(|unit| *unit == SPACE || *unit == TAB)
+        .filter(|part| !part.is_empty())
+    {
+        if part_count == parts.len() {
+            return Some(None);
+        }
+        parts[part_count] = part;
+        part_count += 1;
+    }
+    if part_count == 0 {
+        return Some(None);
+    }
+    let Some(guid) = guid_exact(parts[0]) else {
+        return Some(None);
+    };
+    // Every remaining parameter is a decimal or hexadecimal scalar; free-form
+    // shell text is not something our own generator ever emitted.
+    if parts[1..part_count]
+        .iter()
+        .any(|part| part.is_empty() || !part.iter().all(|&unit| is_ascii_hex(unit)))
+    {
+        return Some(None);
+    }
+    Some(Some(guid.to_vec()))
+}
