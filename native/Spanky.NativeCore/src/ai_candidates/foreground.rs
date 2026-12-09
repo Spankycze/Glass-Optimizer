@@ -273,6 +273,77 @@ fn foreground_response_max(left: f64, right: f64) -> f64 {
     }
 }
 
+unsafe fn foreground_response_readable<T>(value: *const T) -> bool {
+    !value.is_null() && value.is_aligned()
+}
+
+// A populated window only accepts samples of the same HWND within one second.
+fn foreground_response_window_continues(
+    current: &ForegroundResponseWindow,
+    sample: &ForegroundResponseSnapshot,
+) -> bool {
+    current.count <= 0
+        || (sample.window_handle == current.window_handle
+            && sample.observed_ticks - current.last_updated_ticks <= 1_000_000_000)
+}
+
+fn foreground_response_extends(
+    current: &ForegroundResponseWindow,
+    sample: &ForegroundResponseSnapshot,
+    expected_pid: i32,
+    phase_since: i64,
+    now: i64,
+) -> bool {
+    foreground_response_fresh(sample, expected_pid, phase_since, now)
+        && sample.observed_ticks > current.last_updated_ticks
+        && foreground_response_window_continues(current, sample)
+}
+
+// -1: unreadable evidence, 0: the sample does not extend the window, 1: it does.
+fn foreground_response_add_status(
+    current: &ForegroundResponseWindow,
+    sample: &ForegroundResponseSnapshot,
+    expected_pid: i32,
+    phase_since: i64,
+    now: i64,
+) -> i32 {
+    if !foreground_response_sample_abi(sample, phase_since, now)
+        || !foreground_response_date(current.last_updated_ticks)
+    {
+        return -1;
+    }
+    i32::from(foreground_response_extends(
+        current,
+        sample,
+        expected_pid,
+        phase_since,
+        now,
+    ))
+}
+
+fn foreground_response_advance(
+    current: &ForegroundResponseWindow,
+    sample: &ForegroundResponseSnapshot,
+) -> ForegroundResponseWindow {
+    let first = current.count == 0;
+    ForegroundResponseWindow {
+        count: current.count.wrapping_add(1),
+        total_ms: current.total_ms + sample.round_trip_ms,
+        minimum_ms: if first {
+            sample.round_trip_ms
+        } else {
+            foreground_response_min(current.minimum_ms, sample.round_trip_ms)
+        },
+        maximum_ms: if first {
+            sample.round_trip_ms
+        } else {
+            foreground_response_max(current.maximum_ms, sample.round_trip_ms)
+        },
+        last_updated_ticks: sample.observed_ticks,
+        window_handle: sample.window_handle,
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_foreground_response_add(
     current: *const ForegroundResponseWindow,
@@ -282,44 +353,174 @@ pub unsafe extern "C" fn spanky_ai_foreground_response_add(
     now: i64,
     output: *mut ForegroundResponseWindow,
 ) -> i32 {
-    if current.is_null()
-        || !current.is_aligned()
-        || sample.is_null()
-        || !sample.is_aligned()
-        || output.is_null()
-        || !output.is_aligned()
+    if !foreground_response_readable(current)
+        || !foreground_response_readable(sample)
+        || !foreground_response_readable(output)
     {
         return -1;
     }
     let (current, sample) = (*current, *sample);
-    if !foreground_response_sample_abi(&sample, phase_since, now)
-        || !foreground_response_date(current.last_updated_ticks)
-    {
-        return -1;
+    let status = foreground_response_add_status(&current, &sample, expected_pid, phase_since, now);
+    if status != 1 {
+        return status;
     }
-    if !foreground_response_fresh(&sample, expected_pid, phase_since, now)
-        || sample.observed_ticks <= current.last_updated_ticks
-        || (current.count > 0
-            && (sample.window_handle != current.window_handle
-                || sample.observed_ticks - current.last_updated_ticks > 1_000_000_000))
-    {
-        return 0;
-    }
-    *output = ForegroundResponseWindow {
-        count: current.count.wrapping_add(1),
-        total_ms: current.total_ms + sample.round_trip_ms,
-        minimum_ms: if current.count == 0 {
-            sample.round_trip_ms
-        } else {
-            foreground_response_min(current.minimum_ms, sample.round_trip_ms)
-        },
-        maximum_ms: if current.count == 0 {
-            sample.round_trip_ms
-        } else {
-            foreground_response_max(current.maximum_ms, sample.round_trip_ms)
-        },
-        last_updated_ticks: sample.observed_ticks,
-        window_handle: sample.window_handle,
-    };
+    *output = foreground_response_advance(&current, &sample);
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 638_000_000_000_000_000;
+    const PHASE_SINCE: i64 = NOW - 1_000_000;
+    const OBSERVED: i64 = NOW - 500_000;
+    const HANDLE: i64 = 0x1234;
+    const PID: i32 = 42;
+    // A sentinel count proves the output stays untouched unless the call advances.
+    const SENTINEL: i32 = -7;
+
+    fn sample(observed_ticks: i64, round_trip_ms: f64) -> ForegroundResponseSnapshot {
+        ForegroundResponseSnapshot {
+            observed_ticks,
+            window_handle: HANDLE,
+            round_trip_ms,
+            foreground_pid: PID,
+            present: 1,
+            round_trip_present: 1,
+        }
+    }
+
+    fn window(
+        count: i32,
+        total_ms: f64,
+        minimum_ms: f64,
+        maximum_ms: f64,
+        last_updated_ticks: i64,
+    ) -> ForegroundResponseWindow {
+        ForegroundResponseWindow {
+            total_ms,
+            minimum_ms,
+            maximum_ms,
+            last_updated_ticks,
+            window_handle: HANDLE,
+            count,
+        }
+    }
+
+    fn add(
+        current: &ForegroundResponseWindow,
+        sample: &ForegroundResponseSnapshot,
+        expected_pid: i32,
+        phase_since: i64,
+        now: i64,
+    ) -> (i32, ForegroundResponseWindow) {
+        let mut output = window(SENTINEL, 0.0, 0.0, 0.0, 0);
+        let result = unsafe {
+            spanky_ai_foreground_response_add(
+                current,
+                sample,
+                expected_pid,
+                phase_since,
+                now,
+                &mut output,
+            )
+        };
+        (result, output)
+    }
+
+    #[test]
+    fn the_first_sample_seeds_every_component() {
+        let current = window(0, 0.0, 0.0, 0.0, 0);
+        let (result, next) = add(&current, &sample(OBSERVED, 7.5), PID, PHASE_SINCE, NOW);
+        assert_eq!(result, 1);
+        assert_eq!(next.count, 1);
+        assert_eq!(next.total_ms, 7.5);
+        assert_eq!((next.minimum_ms, next.maximum_ms), (7.5, 7.5));
+        assert_eq!(
+            (next.last_updated_ticks, next.window_handle),
+            (OBSERVED, HANDLE)
+        );
+    }
+
+    #[test]
+    fn a_matching_sample_moves_the_bounds_that_it_exceeds() {
+        let current = window(2, 30.0, 5.0, 25.0, OBSERVED - 1_000);
+        let (result, next) = add(&current, &sample(OBSERVED, 9.0), PID, PHASE_SINCE, NOW);
+        assert_eq!(result, 1);
+        assert_eq!(next.count, 3);
+        assert_eq!(next.total_ms, 39.0);
+        assert_eq!((next.minimum_ms, next.maximum_ms), (5.0, 25.0));
+
+        let (result, next) = add(&current, &sample(OBSERVED, 1.0), PID, PHASE_SINCE, NOW);
+        assert_eq!((result, next.minimum_ms, next.maximum_ms), (1, 1.0, 25.0));
+        let (result, next) = add(&current, &sample(OBSERVED, 40.0), PID, PHASE_SINCE, NOW);
+        assert_eq!((result, next.minimum_ms, next.maximum_ms), (1, 5.0, 40.0));
+    }
+
+    #[test]
+    fn a_switched_hwnd_or_a_long_gap_does_not_extend_the_window() {
+        let current = window(2, 30.0, 5.0, 25.0, OBSERVED - 1_000);
+        let switched = ForegroundResponseSnapshot {
+            window_handle: HANDLE + 1,
+            ..sample(OBSERVED, 9.0)
+        };
+        let gapped = window(2, 30.0, 5.0, 25.0, OBSERVED - 1_000_000_001);
+        let cases = [(&current, switched), (&gapped, sample(OBSERVED, 9.0))];
+        for (window, fresh) in cases {
+            let (result, next) = add(window, &fresh, PID, PHASE_SINCE, NOW);
+            assert_eq!(result, 0);
+            assert_eq!(next.count, SENTINEL);
+        }
+    }
+
+    #[test]
+    fn an_ineligible_sample_does_not_extend_the_window() {
+        let current = window(2, 30.0, 5.0, 25.0, OBSERVED);
+        let cases = [
+            (sample(OBSERVED, 9.0), PID, PHASE_SINCE, NOW),
+            (sample(OBSERVED + 1, 9.0), PID + 1, PHASE_SINCE, NOW),
+            (
+                ForegroundResponseSnapshot {
+                    present: 0,
+                    ..sample(OBSERVED, 9.0)
+                },
+                PID,
+                PHASE_SINCE,
+                NOW,
+            ),
+            (sample(OBSERVED, 80.5), PID, PHASE_SINCE, NOW),
+            (sample(OBSERVED, f64::NAN), PID, PHASE_SINCE, NOW),
+            (sample(OBSERVED, 9.0), PID, PHASE_SINCE, NOW - 650_000_001),
+        ];
+        for (fresh, pid, phase_since, now) in cases {
+            let (result, next) = add(&current, &fresh, pid, phase_since, now);
+            assert_eq!(result, 0);
+            assert_eq!(next.count, SENTINEL);
+        }
+    }
+
+    #[test]
+    fn unreadable_evidence_is_rejected_without_touching_the_output() {
+        let current = window(0, 0.0, 0.0, 0.0, 0);
+        let fresh = sample(OBSERVED, 9.0);
+        let mut output = window(SENTINEL, 0.0, 0.0, 0.0, 0);
+        let call = |current: *const ForegroundResponseWindow,
+                    sample: *const ForegroundResponseSnapshot,
+                    output: *mut ForegroundResponseWindow| unsafe {
+            spanky_ai_foreground_response_add(current, sample, PID, PHASE_SINCE, NOW, output)
+        };
+        assert_eq!(call(std::ptr::null(), &fresh, &mut output), -1);
+        assert_eq!(call(&current, std::ptr::null(), &mut output), -1);
+        assert_eq!(call(&current, &fresh, std::ptr::null_mut()), -1);
+        // The present flag is a 0/1 ABI; anything else is unreadable evidence.
+        let poisoned = ForegroundResponseSnapshot {
+            present: 2,
+            ..sample(OBSERVED, 9.0)
+        };
+        assert_eq!(call(&current, &poisoned, &mut output), -1);
+        let poisoned = window(0, 0.0, 0.0, 0.0, -1);
+        assert_eq!(call(&poisoned, &fresh, &mut output), -1);
+        assert_eq!(output.count, SENTINEL);
+    }
 }
