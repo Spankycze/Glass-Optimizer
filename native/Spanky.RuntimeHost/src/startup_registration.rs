@@ -323,7 +323,7 @@ fn ensure_hardware_bridge_core(
         // A confirmed absence lets a fresh machine create the task; only an
         // unverifiable read must fail closed instead of replacing a task the
         // caller could not actually see.
-        if verdict == TaskRegistrationVerdict::Unverifiable {
+        if !verdict.allows_creation() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Hardware bridge registration change requires task verification",
@@ -472,6 +472,13 @@ enum TaskRegistrationVerdict {
     Unverifiable,
 }
 
+impl TaskRegistrationVerdict {
+    /// Only a confirmed absence authorizes creation; an unverifiable read fails closed.
+    fn allows_creation(self) -> bool {
+        self != Self::Unverifiable
+    }
+}
+
 fn cleanup_legacy_watchdog_tasks(
     native: &NativeCore,
     runner: &ProcessRunner,
@@ -484,13 +491,8 @@ fn cleanup_legacy_watchdog_tasks(
         if cancellation.is_cancelled() {
             return;
         }
-        if native.delete_task(name) == 0 {
-            match native.get_task_xml(name) {
-                TaskXmlRead::Missing => continue,
-                TaskXmlRead::Found(_) => {}
-                // Do not retry a mutation when its read-back is unverifiable.
-                TaskXmlRead::Refused(_) | TaskXmlRead::NoVerdict => continue,
-            }
+        if native.delete_task(name) == 0 && !delete_needs_command_retry(native.get_task_xml(name)) {
+            continue;
         }
         let _ = runner.run(
             "schtasks.exe",
@@ -499,6 +501,12 @@ fn cleanup_legacy_watchdog_tasks(
             cancellation,
         );
     }
+}
+
+/// Only a read-back that proves the task still exists may fall back to the CLI;
+/// a missing or unverifiable read-back must not retry the mutation.
+fn delete_needs_command_retry(readback: TaskXmlRead) -> bool {
+    matches!(readback, TaskXmlRead::Found(_))
 }
 
 fn process_detail(result: &crate::process_runner::ProcessResult) -> String {
@@ -618,3 +626,6 @@ impl Drop for RegistryKey {
         let _ = unsafe { RegCloseKey(self.0) };
     }
 }
+
+#[cfg(test)]
+mod tests;
