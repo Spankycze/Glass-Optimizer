@@ -1139,3 +1139,6 @@ pub extern "C" fn spanky_ai_third_party_matched_aba(
         3,
     )
 }
+
+#[cfg(test)]
+mod tests;
