@@ -65,3 +65,6 @@ fn valid_workload(w: i32) -> bool {
 fn allows_automation(w: i32) -> bool {
     w == WL_IDLE || w == WL_BACKGROUND
 }
+
+#[cfg(test)]
+mod tests;
