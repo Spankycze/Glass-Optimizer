@@ -26,3 +26,6 @@ pub(crate) use rows::{
     memory_compression_state, namespace_available, optional_feature_states_tsv,
     system_restore_records_tsv, tcp_global_state,
 };
+
+#[cfg(test)]
+mod tests;

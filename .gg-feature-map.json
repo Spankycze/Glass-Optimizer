@@ -844,6 +844,7 @@
         "native/Spanky.NativeCore/src/cim_read/datetime/tests.rs",
         "native/Spanky.NativeCore/src/cim_read/queries.rs",
         "native/Spanky.NativeCore/src/cim_read/rows.rs",
+        "native/Spanky.NativeCore/src/cim_read/tests.rs",
         "native/Spanky.NativeCore/src/scm_query/catalog.rs",
         "native/Spanky.NativeCore/src/scm_query/change.rs",
         "native/Spanky.NativeCore/src/scm_query/change/change_start_type_tests.rs",
