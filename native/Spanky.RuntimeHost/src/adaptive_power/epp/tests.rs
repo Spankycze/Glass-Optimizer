@@ -1,4 +1,11 @@
-use super::*;
+use std::io;
+
+use super::samples::{ffi_values, ffi_window, names_equal, FfiSample, Sample};
+use super::system::read_utf8_snapshot;
+use super::trial::Phase;
+use super::tuner::report::{describe_opportunity, opportunity_flags};
+use super::tuner::trial::plans_equal;
+use super::{text_length, utf16, CANDIDATE_EPP, MAX_SNAPSHOT_BYTES, REFERENCE_EPP};
 
 fn sample(workload: &str, temperature: Option<f64>) -> Sample {
     Sample {
