@@ -4,8 +4,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_Status, CM_Locate_DevNodeW, SetupDiDestroyDeviceInfoList,
     SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
     CM_DEVNODE_STATUS_FLAGS, CM_LOCATE_DEVNODE_NORMAL, CM_PROB, DIGCF_DEVICEINTERFACE,
-    DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
-    SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+    DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
 };
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Storage::FileSystem::{
@@ -87,6 +86,42 @@ pub(crate) fn interface_detail_path(detail: &[u8]) -> Option<String> {
     None
 }
 
+/// Sizes, fills and decodes the interface detail buffer of one enumerated
+/// member, returning the interface path it holds.
+pub(crate) unsafe fn interface_detail_path_of(
+    set: HDEVINFO,
+    interface: &SP_DEVICE_INTERFACE_DATA,
+) -> Option<String> {
+    let mut required = 0u32;
+    let _ = SetupDiGetDeviceInterfaceDetailW(set, interface, None, 0, Some(&mut required), None);
+    if !(8..=64 * 1024).contains(&required) {
+        return None;
+    }
+    let words = (required as usize).div_ceil(4);
+    let mut detail_words = vec![0u32; words];
+    detail_words[0] = 8;
+    // Windows 10.0.26300 answers ERROR_INVALID_USER_BUFFER when a devnode is
+    // supplied here, so the devnode is located from the parsed instance id instead.
+    SetupDiGetDeviceInterfaceDetailW(
+        set,
+        interface,
+        Some(
+            detail_words
+                .as_mut_ptr()
+                .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
+        ),
+        required,
+        Some(&mut required),
+        None,
+    )
+    .ok()?;
+    let detail = std::slice::from_raw_parts(
+        detail_words.as_ptr().cast::<u8>(),
+        (required as usize).min(detail_words.len() * 4),
+    );
+    interface_detail_path(detail)
+}
+
 fn disk_instance_id(path: &str) -> String {
     let trimmed = path
         .trim_start_matches("\\\\?\\")
@@ -120,38 +155,7 @@ pub(crate) unsafe fn enumerate_physical_disks() -> String {
             break;
         }
         member += 1;
-        let mut required = 0u32;
-        let _ =
-            SetupDiGetDeviceInterfaceDetailW(set, &interface, None, 0, Some(&mut required), None);
-        if !(8..=64 * 1024).contains(&required) {
-            continue;
-        }
-        let words = (required as usize).div_ceil(4);
-        let mut detail_words = vec![0u32; words];
-        detail_words[0] = 8;
-        // Windows 10.0.26300 answers ERROR_INVALID_USER_BUFFER when a devnode is
-        // supplied here, so the devnode is located from the parsed instance id instead.
-        if SetupDiGetDeviceInterfaceDetailW(
-            set,
-            &interface,
-            Some(
-                detail_words
-                    .as_mut_ptr()
-                    .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
-            ),
-            required,
-            Some(&mut required),
-            None,
-        )
-        .is_err()
-        {
-            continue;
-        }
-        let detail = std::slice::from_raw_parts(
-            detail_words.as_ptr().cast::<u8>(),
-            (required as usize).min(detail_words.len() * 4),
-        );
-        let Some(path) = interface_detail_path(detail) else {
+        let Some(path) = interface_detail_path_of(set, &interface) else {
             continue;
         };
         let instance = disk_instance_id(&path);
