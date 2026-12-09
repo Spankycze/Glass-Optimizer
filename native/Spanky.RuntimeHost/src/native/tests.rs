@@ -1,3 +1,4 @@
+use super::tasks::is_missing_task_hresult;
 use super::*;
 
 #[test]

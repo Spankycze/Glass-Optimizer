@@ -1,6 +1,89 @@
 use std::io;
 
-use super::{verdict, wide, NativeCore, SmartBaseline, SmartInput, SmartOutput, SmartState};
+use super::{verdict, wide, NativeCore};
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SmartBaseline {
+    pub temp: f64,
+    pub power: f64,
+    pub load: f64,
+    pub rpm: f64,
+    pub clock: f64,
+    pub updated: i64,
+    pub samples: i32,
+    pub reserved: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SmartState {
+    pub previous_temp: f64,
+    pub trend: f64,
+    pub anomaly: f64,
+    pub previous_ticks: i64,
+    pub anomaly_ticks: i64,
+    pub confidence_ticks: i64,
+    pub previous_present: i32,
+    pub anomaly_votes: i32,
+    pub confidence_workload: i32,
+    pub stable_samples: i32,
+    pub previous_kind: i32,
+    pub anomaly_kind: i32,
+    pub confidence_kind: i32,
+    pub reserved: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SmartInput {
+    pub baseline: SmartBaseline,
+    pub now: i64,
+    pub last_model_ticks: i64,
+    pub temp: f64,
+    pub power: f64,
+    pub clock: f64,
+    pub load: f64,
+    pub rpm: f64,
+    pub target: i32,
+    pub workload: i32,
+    pub last_model_workload: i32,
+    pub enabled: i32,
+    pub hid: i32,
+    pub game: i32,
+    pub idle: i32,
+    pub reserved: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SmartOutput {
+    pub temp: f64,
+    pub power: f64,
+    pub clock: f64,
+    pub load: f64,
+    pub trend: f64,
+    pub anomaly: f64,
+    pub confidence: f64,
+    pub predicted: f64,
+    pub rounded_anomaly: f64,
+    pub rounded_confidence: f64,
+    pub rounded_predicted: f64,
+    pub temperature_available: i32,
+    pub phase: i32,
+    pub mode: i32,
+    pub bias: i32,
+    pub performance: i32,
+    pub idle: i32,
+    pub learn: i32,
+    pub reserved: i32,
+}
+
+// x64 SequentialLayout z RustNativeCore.SmartRuntime.cs; porušení zamítne loader.
+const _: () = assert!(std::mem::size_of::<SmartBaseline>() == 56);
+const _: () = assert!(std::mem::size_of::<SmartState>() == 80);
+const _: () = assert!(std::mem::size_of::<SmartInput>() == 144);
+const _: () = assert!(std::mem::size_of::<SmartOutput>() == 120);
 
 impl NativeCore {
     pub fn smart_tick(
