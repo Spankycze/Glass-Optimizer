@@ -2619,3 +2619,6 @@ const CMD_1620: u32 = 1004;
 const CMD_2100: u32 = 1005;
 const CMD_OPEN_FANS: u32 = 1006;
 const CMD_RESTART: u32 = 1007;
+
+#[cfg(test)]
+mod tests;
