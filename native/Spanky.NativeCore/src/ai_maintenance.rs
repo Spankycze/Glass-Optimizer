@@ -2798,3 +2798,6 @@ pub unsafe extern "C" fn spanky_ai_feedback_evaluate_aba(
     ));
     0
 }
+
+#[cfg(test)]
+mod tests;
