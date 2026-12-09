@@ -12,6 +12,9 @@ mod scalars;
 mod signals;
 mod tick;
 
+#[cfg(test)]
+mod tests;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Baseline {
