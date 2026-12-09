@@ -5,90 +5,36 @@ use std::collections::HashSet;
 use windows::core::PCWSTR;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_Status, CM_Locate_DevNodeW, CM_Uninstall_DevNode, SetupDiDestroyDeviceInfoList,
-    SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW,
-    CM_DEVNODE_STATUS_FLAGS, CM_LOCATE_DEVNODE_PHANTOM, CM_PROB, DIGCF_ALLCLASSES, DIGCF_PRESENT,
-    DN_DEVICE_DISCONNECTED, HDEVINFO, SETUP_DI_GET_CLASS_DEVS_FLAGS, SP_DEVINFO_DATA,
+    SetupDiGetClassDevsW, CM_DEVNODE_STATUS_FLAGS, CM_LOCATE_DEVNODE_PHANTOM, CM_PROB,
+    DIGCF_ALLCLASSES, DIGCF_PRESENT, DN_DEVICE_DISCONNECTED, SETUP_DI_GET_CLASS_DEVS_FLAGS,
 };
 
-use super::class_guid;
+use super::{class_guid, for_each_instance_id, instance_paths, present_instance_ids};
 use crate::clean_field;
 
 /// Enumerates disconnected USB/HID device instance IDs from SetupAPI.
 /// This is read-only inventory data; device removal remains a separate path.
 pub(super) unsafe fn enumerate_disconnected_usb_hid() -> Option<String> {
-    let Ok(present_set) =
-        SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES)
-    else {
-        return None;
-    };
-    let mut present_ids = HashSet::with_capacity(256);
-    // SetupAPI NUL-terminates a successful instance path, so one buffer serves
-    // every node instead of a fresh zeroed allocation per device.
-    let mut id = vec![0u16; 1024];
-    let mut index = 0u32;
-    loop {
-        let mut data = SP_DEVINFO_DATA {
-            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
-            ..Default::default()
-        };
-        if SetupDiEnumDeviceInfo(present_set, index, &mut data).is_err() {
-            break;
-        }
-        if SetupDiGetDeviceInstanceIdW(present_set, &data, Some(&mut id), None).is_ok() {
-            let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
-            present_ids.insert(clean_field(String::from_utf16_lossy(&id[..end])));
-        }
-        index += 1;
-    }
-    let _ = SetupDiDestroyDeviceInfoList(present_set);
+    let present_ids: HashSet<String> = present_instance_ids()?
+        .into_iter()
+        .map(clean_field)
+        .collect();
 
     let Ok(all_set) = SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_ALLCLASSES) else {
         return None;
     };
     let mut output = String::with_capacity(8 * 1024);
-    let mut all_index = 0u32;
-    loop {
-        let mut data = SP_DEVINFO_DATA {
-            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
-            ..Default::default()
-        };
-        if SetupDiEnumDeviceInfo(all_set, all_index, &mut data).is_err() {
-            break;
+    for_each_instance_id(all_set, |_, raw| {
+        let instance = clean_field(String::from_utf16_lossy(raw));
+        if (instance.starts_with("USB\\") || instance.starts_with("HID\\"))
+            && !present_ids.contains(&instance)
+        {
+            output.push_str(&instance);
+            output.push('\n');
         }
-        if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut id), None).is_ok() {
-            let end = id.iter().position(|&x| x == 0).unwrap_or(id.len());
-            let instance = clean_field(String::from_utf16_lossy(&id[..end]));
-            if (instance.starts_with("USB\\") || instance.starts_with("HID\\"))
-                && !present_ids.contains(&instance)
-            {
-                output.push_str(&instance);
-                output.push('\n');
-            }
-        }
-        all_index += 1;
-    }
+    });
     let _ = SetupDiDestroyDeviceInfoList(all_set);
     Some(output)
-}
-
-/// Collects the cleaned instance path of every device node in a SetupAPI set.
-unsafe fn collect_instance_paths(set: HDEVINFO, ids: &mut HashSet<String>) {
-    let mut buffer = vec![0u16; 1024];
-    let mut index = 0u32;
-    loop {
-        let mut data = SP_DEVINFO_DATA {
-            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
-            ..Default::default()
-        };
-        if SetupDiEnumDeviceInfo(set, index, &mut data).is_err() {
-            break;
-        }
-        if SetupDiGetDeviceInstanceIdW(set, &data, Some(&mut buffer), None).is_ok() {
-            let end = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
-            ids.insert(clean_field(String::from_utf16_lossy(&buffer[..end])));
-        }
-        index += 1;
-    }
 }
 
 /// Enumerates the PnP devices the devnode tree still remembers but does not
@@ -119,34 +65,20 @@ pub(super) unsafe fn disconnected_devices(class: Option<&str>) -> Option<String>
     else {
         return None;
     };
-    let mut present_ids = HashSet::with_capacity(256);
-    collect_instance_paths(present_set, &mut present_ids);
+    let present_ids = instance_paths(present_set);
     let _ = SetupDiDestroyDeviceInfoList(present_set);
 
     let Ok(all_set) = SetupDiGetClassDevsW(class_ptr, PCWSTR::null(), None, all_flags) else {
         return None;
     };
     let mut output = String::with_capacity(8 * 1024);
-    let mut buffer = vec![0u16; 1024];
-    let mut index = 0u32;
-    loop {
-        let mut data = SP_DEVINFO_DATA {
-            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
-            ..Default::default()
-        };
-        if SetupDiEnumDeviceInfo(all_set, index, &mut data).is_err() {
-            break;
+    for_each_instance_id(all_set, |_, raw| {
+        let instance = clean_field(String::from_utf16_lossy(raw));
+        if !present_ids.contains(&instance) {
+            output.push_str(&instance);
+            output.push('\n');
         }
-        if SetupDiGetDeviceInstanceIdW(all_set, &data, Some(&mut buffer), None).is_ok() {
-            let end = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
-            let instance = clean_field(String::from_utf16_lossy(&buffer[..end]));
-            if !present_ids.contains(&instance) {
-                output.push_str(&instance);
-                output.push('\n');
-            }
-        }
-        index += 1;
-    }
+    });
     let _ = SetupDiDestroyDeviceInfoList(all_set);
     Some(output)
 }

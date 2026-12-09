@@ -14,15 +14,63 @@ mod health;
 mod inventory;
 mod present;
 
+use std::collections::HashSet;
+
 use windows::core::PCWSTR;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    SetupDiClassGuidsFromNameW, SetupDiGetDeviceRegistryPropertyW, HDEVINFO,
-    SETUP_DI_REGISTRY_PROPERTY, SP_DEVINFO_DATA,
+    SetupDiClassGuidsFromNameW, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+    SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW,
+    DIGCF_ALLCLASSES, DIGCF_PRESENT, HDEVINFO, SETUP_DI_REGISTRY_PROPERTY, SP_DEVINFO_DATA,
 };
 
 use crate::clean_field;
 
 pub(crate) use health::read_pnp_health_counts;
+
+/// Walks every devnode of a SetupAPI set and hands each instance path to
+/// `visit`. A successful path is NUL-terminated, so one buffer serves the whole
+/// walk instead of a fresh zeroed allocation per device.
+unsafe fn for_each_instance_id(set: HDEVINFO, mut visit: impl FnMut(&SP_DEVINFO_DATA, &[u16])) {
+    let mut buffer = vec![0u16; 1024];
+    let mut index = 0u32;
+    loop {
+        let mut data = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
+        if SetupDiEnumDeviceInfo(set, index, &mut data).is_err() {
+            break;
+        }
+        if SetupDiGetDeviceInstanceIdW(set, &data, Some(&mut buffer), None).is_ok() {
+            let end = buffer.iter().position(|&x| x == 0).unwrap_or(buffer.len());
+            visit(&data, &buffer[..end]);
+        }
+        index += 1;
+    }
+}
+
+/// Instance paths SetupAPI reports as present, raw as returned by SetupAPI so
+/// each caller keeps its own normalization.
+unsafe fn present_instance_ids() -> Option<HashSet<String>> {
+    let set =
+        SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES).ok()?;
+    let mut ids = HashSet::with_capacity(256);
+    for_each_instance_id(set, |_, raw| {
+        ids.insert(String::from_utf16_lossy(raw));
+    });
+    let _ = SetupDiDestroyDeviceInfoList(set);
+    Some(ids)
+}
+
+/// Instance paths of every devnode in `set`, cleaned the way the comparisons
+/// in this module read them.
+unsafe fn instance_paths(set: HDEVINFO) -> HashSet<String> {
+    let mut ids = HashSet::with_capacity(256);
+    for_each_instance_id(set, |_, raw| {
+        ids.insert(clean_field(String::from_utf16_lossy(raw)));
+    });
+    ids
+}
 
 /// Reads one SetupAPI property into the caller's scratch buffer. An enumeration
 /// asks for several properties per device, and a fresh buffer for each one made
