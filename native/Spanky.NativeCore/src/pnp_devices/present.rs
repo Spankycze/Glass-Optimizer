@@ -29,7 +29,7 @@ fn ascii_contains_may_match(text: &str, needle: &str) -> bool {
         .any(|value| value.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
-fn is_usb_hid_candidate(instance: &str, class: &str, name: &str) -> bool {
+pub(super) fn is_usb_hid_candidate(instance: &str, class: &str, name: &str) -> bool {
     ascii_prefix_may_match(instance, "USB\\")
         || ascii_prefix_may_match(instance, "HID\\")
         || class.eq_ignore_ascii_case("USB")

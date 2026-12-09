@@ -90,7 +90,7 @@ pub unsafe extern "C" fn spanky_set_intel_bluetooth_device_state(
     }
 }
 
-fn is_allowed_intel_bluetooth_id(id: &str) -> bool {
+pub(super) fn is_allowed_intel_bluetooth_id(id: &str) -> bool {
     const PREFIX: &str = "USB\\VID_8087&PID_";
     if id.len() >= 256
         || !id

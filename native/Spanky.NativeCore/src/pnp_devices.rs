@@ -133,3 +133,6 @@ unsafe fn class_guid(name: &str) -> Option<windows::core::GUID> {
     }
     Some(list[0])
 }
+
+#[cfg(test)]
+mod tests;
