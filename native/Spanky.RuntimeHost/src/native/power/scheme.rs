@@ -65,17 +65,7 @@ impl NativeCore {
         };
         // SAFETY: Výstupní GUID má přesnou C ABI velikost a žije po celé volání.
         let result = unsafe { (self.power.get_active_scheme)(&mut value) };
-        // The export forwards `PowerGetActiveScheme`, so its return value is an
-        // HRESULT: zero means the GUID was written, anything else means it was
-        // not. Windows always has an active scheme, so a success has no "absent"
-        // reading; the managed reader tests the same `== 0`.
-        if result == 0 {
-            Ok(Some(value))
-        } else {
-            Err(io::Error::other(format!(
-                "NativeCore vrátil aktivní power plán jako kód {result}"
-            )))
-        }
+        active_scheme_value(result, value)
     }
 
     pub(crate) fn get_active_power_scheme_name(&self) -> io::Result<Option<String>> {
@@ -102,22 +92,7 @@ impl NativeCore {
         let text = read_utf8_snapshot(|buffer, capacity| unsafe {
             (self.power.scheme_snapshot)(buffer, capacity)
         })?;
-        // Windows nikdy nevypíše prázdný seznam: vlastní schémata existují vždy.
-        // Prázdný výčet tedy znamená, že `PowerEnumerate` odmítl odpovědět už na
-        // první položce, a „neznámý výčet" se nesmí tvářit jako „plán byl
-        // smazán" – strážce by pak zapsal `reason=plan-missing` pro plán, který
-        // je na místě.
-        if text.trim().is_empty() {
-            return Err(io::Error::other(
-                "NativeCore nevrátil žádný power plán; výčet selhal",
-            ));
-        }
-        Ok(text.lines().any(|row| {
-            row.split('\t')
-                .next()
-                .and_then(|guid| PowerGuid::parse(guid).ok())
-                .is_some_and(|found| &found == scheme)
-        }))
+        scheme_list_contains(&text, scheme)
     }
 
     pub(crate) fn read_ac_power_value(
@@ -129,20 +104,7 @@ impl NativeCore {
         let mut value = 0;
         // SAFETY: Vstupní GUIDy a výstupní u32 žijí po celé volání.
         let result = unsafe { (self.power.read_ac_value)(scheme, subgroup, setting, &mut value) };
-        // The same HRESULT contract as the active-scheme reader above: zero means
-        // `value` holds the effective AC index. Only the two "no such value"
-        // codes are absence - windows-rs folds them into 0x8007xxxx rather than
-        // the bare Win32 numbers - and every other failure stays an error, so a
-        // denied read can never be mistaken for an absent setting.
-        const FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
-        const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
-        match result {
-            0 => Ok(Some(value)),
-            FILE_NOT_FOUND | NOT_FOUND => Ok(None),
-            _ => Err(io::Error::other(format!(
-                "NativeCore vrátil AC power čtení jako kód {result}"
-            ))),
-        }
+        ac_read_outcome(result, value)
     }
 
     pub(crate) fn write_ac_power_value(
@@ -154,5 +116,54 @@ impl NativeCore {
     ) -> io::Result<i32> {
         // SAFETY: Vstupní GUIDy mají přesné C ABI rozložení.
         Ok(unsafe { (self.power.write_ac_value)(scheme, subgroup, setting, value) })
+    }
+}
+
+/// `PowerGetActiveScheme` answers with an HRESULT: zero means the GUID was
+/// written, anything else means it was not. Windows always has an active
+/// scheme, so a success has no "absent" reading; the managed reader tests the
+/// same `== 0`.
+pub(super) fn active_scheme_value(result: i32, value: PowerGuid) -> io::Result<Option<PowerGuid>> {
+    if result == 0 {
+        Ok(Some(value))
+    } else {
+        Err(io::Error::other(format!(
+            "NativeCore vrátil aktivní power plán jako kód {result}"
+        )))
+    }
+}
+
+/// Windows nikdy nevypíše prázdný seznam: vlastní schémata existují vždy.
+/// Prázdný výčet tedy znamená, že `PowerEnumerate` odmítl odpovědět už na první
+/// položce, a „neznámý výčet" nesmí znamenat „plán byl smazán" – strážce by pak
+/// zapsal `reason=plan-missing` pro plán, který je na místě.
+pub(super) fn scheme_list_contains(text: &str, scheme: &PowerGuid) -> io::Result<bool> {
+    if text.trim().is_empty() {
+        return Err(io::Error::other(
+            "NativeCore nevrátil žádný power plán; výčet selhal",
+        ));
+    }
+    Ok(text.lines().any(|row| {
+        row.split('\t')
+            .next()
+            .and_then(|guid| PowerGuid::parse(guid).ok())
+            .is_some_and(|found| &found == scheme)
+    }))
+}
+
+/// The same HRESULT contract as the active-scheme reader: zero means `value`
+/// holds the effective AC index. Only the two "no such value" codes are
+/// absence - windows-rs folds them into 0x8007xxxx rather than the bare Win32
+/// numbers - and every other failure stays an error, so a denied read can never
+/// be mistaken for an absent setting.
+pub(super) fn ac_read_outcome(result: i32, value: u32) -> io::Result<Option<u32>> {
+    const FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
+    const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
+    match result {
+        0 => Ok(Some(value)),
+        FILE_NOT_FOUND | NOT_FOUND => Ok(None),
+        _ => Err(io::Error::other(format!(
+            "NativeCore vrátil AC power čtení jako kód {result}"
+        ))),
     }
 }

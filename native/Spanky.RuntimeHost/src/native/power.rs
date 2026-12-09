@@ -21,3 +21,6 @@ pub(super) use ffi::Functions;
 pub use stabilizer::WorkloadStabilizer;
 pub(crate) use types::AiCpuLoadSource;
 pub use types::AiWorkloadClass;
+
+#[cfg(test)]
+mod tests;

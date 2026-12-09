@@ -47,16 +47,7 @@ impl NativeCore {
         let mut flag = 0_u8;
         // SAFETY: Export zapisuje jediný bajt do platné místní proměnné.
         let readable = unsafe { (self.power.system_power_status)(&mut flag) };
-        match readable {
-            0 => Err(io::Error::other(
-                "NativeCore nečetl stav napájení; nelze rozlišit notebook od desktopu",
-            )),
-            1 if flag == 255 => Err(io::Error::other(
-                "GetSystemPowerStatus vrací BatteryFlag 255, tedy neznámý stav",
-            )),
-            1 => Ok(flag != 128),
-            _ => Err(io::Error::other("NativeCore nevrátil platný stav baterie")),
-        }
+        battery_presence(readable, flag)
     }
 
     pub(crate) fn cpu_architecture(&self, cpu: &str, vendor: &str) -> io::Result<Option<String>> {
@@ -80,5 +71,20 @@ impl NativeCore {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+}
+
+/// A refused status read or the unknown `BatteryFlag` 255 says nothing about
+/// the chassis: both used to answer "desktop" and pick the wrong profile.
+pub(super) fn battery_presence(readable: i32, flag: u8) -> io::Result<bool> {
+    match readable {
+        0 => Err(io::Error::other(
+            "NativeCore nečetl stav napájení; nelze rozlišit notebook od desktopu",
+        )),
+        1 if flag == 255 => Err(io::Error::other(
+            "GetSystemPowerStatus vrací BatteryFlag 255, tedy neznámý stav",
+        )),
+        1 => Ok(flag != 128),
+        _ => Err(io::Error::other("NativeCore nevrátil platný stav baterie")),
     }
 }
