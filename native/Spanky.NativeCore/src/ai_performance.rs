@@ -1108,3 +1108,6 @@ pub unsafe extern "C" fn spanky_ai_epp_identity(
     };
     i32::from((cpu_len == -1) == (current_len == -1) && cpu == current && epp_verified(evidence))
 }
+
+#[cfg(test)]
+mod tests;
