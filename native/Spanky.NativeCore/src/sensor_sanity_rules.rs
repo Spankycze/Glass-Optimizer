@@ -85,7 +85,12 @@ fn eval_missing_temp_transition(
     }
 }
 
-fn nvapi_may_probe(probed: bool, now_ticks: i64, last_probe_ticks: i64, frequency: i64) -> Option<bool> {
+fn nvapi_may_probe(
+    probed: bool,
+    now_ticks: i64,
+    last_probe_ticks: i64,
+    frequency: i64,
+) -> Option<bool> {
     if frequency <= 0 {
         return None;
     }
@@ -572,7 +577,9 @@ mod tests {
         // Non-zero NVAPI status rejected.
         buf[8..12].copy_from_slice(&1i32.to_le_bytes());
         assert_eq!(
-            unsafe { spanky_nvapi_parse_pstates_utilization(-1, buf.as_ptr(), buf.len(), &mut pct) },
+            unsafe {
+                spanky_nvapi_parse_pstates_utilization(-1, buf.as_ptr(), buf.len(), &mut pct)
+            },
             0
         );
     }

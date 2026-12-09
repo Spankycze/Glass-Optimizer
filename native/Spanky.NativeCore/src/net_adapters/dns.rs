@@ -1,6 +1,6 @@
 //! Upstream DNS document parsing and the resolver cache flush.
 
-use windows::Win32::Foundation::{ERROR_SUCCESS, GetLastError};
+use windows::Win32::Foundation::{GetLastError, ERROR_SUCCESS};
 
 use crate::dns_upstream;
 

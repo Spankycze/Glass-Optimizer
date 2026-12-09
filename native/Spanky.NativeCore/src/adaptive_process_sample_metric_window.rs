@@ -43,6 +43,31 @@ struct MetricSample {
     suppressed_denied_cpu_reads: i32,
 }
 
+impl MetricSample {
+    fn is_accepted(&self) -> bool {
+        self.wall_ms.is_finite()
+            && self.wall_ms >= 0.0
+            && self.refreshed <= 1
+            && self.counts().into_iter().all(|count| count >= 0)
+    }
+
+    fn counts(&self) -> [i64; 11] {
+        [
+            self.allocated_b,
+            i64::from(self.process_count),
+            i64::from(self.thread_count),
+            i64::from(self.native_name_reads),
+            i64::from(self.reused_names),
+            i64::from(self.native_working_set_reads),
+            i64::from(self.cache_hits),
+            i64::from(self.duplicate_candidates_skipped),
+            i64::from(self.native_cpu_read_attempts),
+            i64::from(self.cpu_access_denied),
+            i64::from(self.suppressed_denied_cpu_reads),
+        ]
+    }
+}
+
 #[derive(Default)]
 struct WindowSnapshot {
     scans: i32,
@@ -129,75 +154,61 @@ impl From<WindowSnapshot> for AdaptiveProcessSampleMetricSnapshot {
 
 impl MetricWindow {
     fn add(&mut self, sample: MetricSample) -> bool {
-        let MetricSample {
-            wall_ms,
-            allocated_b,
-            process_count,
-            thread_count,
-            native_name_reads,
-            reused_names,
-            native_working_set_reads,
-            cache_hits,
-            refreshed,
-            duplicate_candidates_skipped,
-            native_cpu_read_attempts,
-            cpu_access_denied,
-            suppressed_denied_cpu_reads,
-        } = sample;
-        if !wall_ms.is_finite()
-            || wall_ms < 0.0
-            || allocated_b < 0
-            || process_count < 0
-            || thread_count < 0
-            || native_name_reads < 0
-            || reused_names < 0
-            || native_working_set_reads < 0
-            || cache_hits < 0
-            || refreshed > 1
-            || duplicate_candidates_skipped < 0
-            || native_cpu_read_attempts < 0
-            || cpu_access_denied < 0
-            || suppressed_denied_cpu_reads < 0
-        {
+        if !sample.is_accepted() {
             return false;
         }
+        self.record_latency(&sample);
+        self.record_counts(&sample);
+        true
+    }
 
+    fn record_latency(&mut self, sample: &MetricSample) {
         self.min_ms = if self.scans == 0 {
-            wall_ms
+            sample.wall_ms
         } else {
-            dotnet_min(self.min_ms, wall_ms)
+            dotnet_min(self.min_ms, sample.wall_ms)
         };
-        self.max_ms = dotnet_max(self.max_ms, wall_ms);
+        self.max_ms = dotnet_max(self.max_ms, sample.wall_ms);
         self.scans = self.scans.wrapping_add(1);
-        self.sum_ms += wall_ms;
-        self.sum_allocated = self.sum_allocated.wrapping_add(allocated_b);
-        self.max_allocated = self.max_allocated.max(allocated_b);
-        self.sum_processes = self.sum_processes.wrapping_add(i64::from(process_count));
-        self.max_processes = self.max_processes.max(process_count);
-        self.sum_threads = self.sum_threads.wrapping_add(i64::from(thread_count));
-        self.max_threads = self.max_threads.max(thread_count);
-        self.name_reads = self.name_reads.wrapping_add(i64::from(native_name_reads));
-        self.reused_names = self.reused_names.wrapping_add(i64::from(reused_names));
+        self.sum_ms += sample.wall_ms;
+    }
+
+    fn record_counts(&mut self, sample: &MetricSample) {
+        self.sum_allocated = self.sum_allocated.wrapping_add(sample.allocated_b);
+        self.max_allocated = self.max_allocated.max(sample.allocated_b);
+        self.sum_processes = self
+            .sum_processes
+            .wrapping_add(i64::from(sample.process_count));
+        self.max_processes = self.max_processes.max(sample.process_count);
+        self.sum_threads = self
+            .sum_threads
+            .wrapping_add(i64::from(sample.thread_count));
+        self.max_threads = self.max_threads.max(sample.thread_count);
+        self.name_reads = self
+            .name_reads
+            .wrapping_add(i64::from(sample.native_name_reads));
+        self.reused_names = self
+            .reused_names
+            .wrapping_add(i64::from(sample.reused_names));
         self.native_working_set_reads = self
             .native_working_set_reads
-            .wrapping_add(i64::from(native_working_set_reads));
-        self.cache_hits = self.cache_hits.wrapping_add(i64::from(cache_hits));
-        if refreshed == 1 {
+            .wrapping_add(i64::from(sample.native_working_set_reads));
+        self.cache_hits = self.cache_hits.wrapping_add(i64::from(sample.cache_hits));
+        if sample.refreshed == 1 {
             self.refreshes = self.refreshes.wrapping_add(1);
         }
         self.duplicates_skipped = self
             .duplicates_skipped
-            .wrapping_add(i64::from(duplicate_candidates_skipped));
+            .wrapping_add(i64::from(sample.duplicate_candidates_skipped));
         self.cpu_native_reads = self
             .cpu_native_reads
-            .wrapping_add(i64::from(native_cpu_read_attempts));
+            .wrapping_add(i64::from(sample.native_cpu_read_attempts));
         self.cpu_access_denied = self
             .cpu_access_denied
-            .wrapping_add(i64::from(cpu_access_denied));
+            .wrapping_add(i64::from(sample.cpu_access_denied));
         self.cpu_denied_skipped = self
             .cpu_denied_skipped
-            .wrapping_add(i64::from(suppressed_denied_cpu_reads));
-        true
+            .wrapping_add(i64::from(sample.suppressed_denied_cpu_reads));
     }
 
     fn read(&self) -> WindowSnapshot {
@@ -359,4 +370,181 @@ pub unsafe extern "C" fn spanky_adaptive_process_sample_metric_window_take_and_r
         1
     })
     .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(wall_ms: f64, refreshed: u8) -> MetricSample {
+        MetricSample {
+            wall_ms,
+            allocated_b: 100,
+            process_count: 2,
+            thread_count: 5,
+            native_name_reads: 1,
+            reused_names: 3,
+            native_working_set_reads: 2,
+            cache_hits: 4,
+            refreshed,
+            duplicate_candidates_skipped: 6,
+            native_cpu_read_attempts: 7,
+            cpu_access_denied: 8,
+            suppressed_denied_cpu_reads: 9,
+        }
+    }
+
+    #[test]
+    fn add_accumulates_latency_and_counters() {
+        let mut window = MetricWindow::default();
+        assert!(window.add(sample(10.0, 0)));
+        assert!(window.add(sample(4.0, 1)));
+
+        let snapshot = window.read();
+        assert_eq!(snapshot.scans, 2);
+        assert_eq!(snapshot.min_ms, 4.0);
+        assert_eq!(snapshot.max_ms, 10.0);
+        assert_eq!(snapshot.mean_ms, 7.0);
+        assert_eq!(snapshot.mean_allocated_b, 100.0);
+        assert_eq!(snapshot.max_allocated_b, 100);
+        assert_eq!(snapshot.mean_processes, 2.0);
+        assert_eq!(snapshot.max_processes, 2);
+        assert_eq!(snapshot.mean_threads, 5.0);
+        assert_eq!(snapshot.max_threads, 5);
+        assert_eq!(snapshot.native_name_reads, 2);
+        assert_eq!(snapshot.reused_names, 6);
+        assert_eq!(snapshot.native_working_set_reads, 4);
+        assert_eq!(snapshot.working_set_cache_hits, 8);
+        assert_eq!(snapshot.working_set_refreshes, 1);
+        assert_eq!(snapshot.duplicate_candidates_skipped, 12);
+        assert_eq!(snapshot.native_cpu_read_attempts, 14);
+        assert_eq!(snapshot.cpu_access_denied, 16);
+        assert_eq!(snapshot.suppressed_denied_cpu_reads, 18);
+    }
+
+    #[test]
+    fn add_rejects_invalid_samples_without_touching_state() {
+        let rejected = [
+            ("nan wall", sample(f64::NAN, 0)),
+            ("infinite wall", sample(f64::INFINITY, 0)),
+            ("negative wall", sample(-1.0, 0)),
+            (
+                "negative allocated",
+                MetricSample {
+                    allocated_b: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative processes",
+                MetricSample {
+                    process_count: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative threads",
+                MetricSample {
+                    thread_count: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative name reads",
+                MetricSample {
+                    native_name_reads: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative reused names",
+                MetricSample {
+                    reused_names: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative working set reads",
+                MetricSample {
+                    native_working_set_reads: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative cache hits",
+                MetricSample {
+                    cache_hits: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            ("refreshed above one", sample(1.0, 2)),
+            (
+                "negative duplicates",
+                MetricSample {
+                    duplicate_candidates_skipped: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative cpu attempts",
+                MetricSample {
+                    native_cpu_read_attempts: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative cpu denied",
+                MetricSample {
+                    cpu_access_denied: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+            (
+                "negative suppressed",
+                MetricSample {
+                    suppressed_denied_cpu_reads: -1,
+                    ..sample(1.0, 0)
+                },
+            ),
+        ];
+
+        let mut window = MetricWindow::default();
+        for (label, value) in rejected {
+            assert!(!window.add(value), "{label}");
+        }
+        let empty = window.read();
+        assert_eq!(empty.scans, 0);
+        assert_eq!(empty.max_ms, 0.0);
+
+        assert!(window.add(sample(2.0, 0)));
+        let snapshot = window.read();
+        assert_eq!(snapshot.scans, 1);
+        assert_eq!(snapshot.min_ms, 2.0);
+    }
+
+    #[test]
+    fn take_and_reset_clears_window() {
+        let mut window = MetricWindow::default();
+        assert!(window.add(sample(2.0, 1)));
+
+        let snapshot = window.take_and_reset();
+        assert_eq!(snapshot.scans, 1);
+        assert_eq!(snapshot.working_set_refreshes, 1);
+
+        let empty = window.read();
+        assert_eq!(empty.scans, 0);
+        assert_eq!(empty.working_set_refreshes, 0);
+        assert_eq!(empty.max_ms, 0.0);
+    }
+
+    #[test]
+    fn signed_zero_ties_follow_dotnet_min_max() {
+        let mut window = MetricWindow::default();
+        assert!(window.add(sample(-0.0, 0)));
+        assert!(window.add(sample(0.0, 0)));
+
+        let snapshot = window.read();
+        assert_eq!(snapshot.min_ms.to_bits(), (-0.0f64).to_bits());
+        assert_eq!(snapshot.max_ms.to_bits(), 0.0f64.to_bits());
+    }
 }

@@ -6,8 +6,8 @@ use super::{EppApproval, PerformanceSample, TICKS_PER_SECOND};
 mod compare;
 mod epp;
 mod epp_evidence;
-mod sampling;
 mod samples;
+mod sampling;
 mod statistics;
 
 const TEN_SECONDS: i64 = 10 * TICKS_PER_SECOND;

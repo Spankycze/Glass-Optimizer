@@ -286,7 +286,10 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
             continue;
         }
         let address = item.szName.0 as usize;
-        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
+        if item.szName.0.is_null()
+            || !item.szName.0.is_aligned()
+            || address < start
+            || address >= end
         {
             continue;
         }
@@ -434,7 +437,10 @@ pub unsafe extern "C" fn spanky_try_read_logical_cpu_peak(
             continue;
         }
         let address = item.szName.0 as usize;
-        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
+        if item.szName.0.is_null()
+            || !item.szName.0.is_aligned()
+            || address < start
+            || address >= end
         {
             continue;
         }

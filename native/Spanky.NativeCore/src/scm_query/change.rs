@@ -14,9 +14,9 @@ pub unsafe extern "C" fn spanky_change_service_start_type(
     out_error: *mut i32,
 ) -> i32 {
     use windows::Win32::System::Services::{
-        ChangeServiceConfigW, CloseServiceHandle, OpenSCManagerW, OpenServiceW,
-        ENUM_SERVICE_TYPE, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_CHANGE_CONFIG,
-        SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_START_TYPE,
+        ChangeServiceConfigW, CloseServiceHandle, OpenSCManagerW, OpenServiceW, ENUM_SERVICE_TYPE,
+        SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_CHANGE_CONFIG, SERVICE_ERROR, SERVICE_NO_CHANGE,
+        SERVICE_START_TYPE,
     };
 
     const MAX_SERVICE_NAME_UNITS: usize = 256;

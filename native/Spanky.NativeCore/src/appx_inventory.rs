@@ -556,10 +556,8 @@ mod tests {
 
     #[test]
     fn resolve_explicit_logo_picks_highest_scoring_variant() {
-        let dir = std::env::temp_dir().join(format!(
-            "spanky_appx_logo_test_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("spanky_appx_logo_test_{}", std::process::id()));
         let assets = dir.join("Assets");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&assets).expect("create temp assets dir");

@@ -2,7 +2,7 @@
 //! measured window is stable, its median load and the append decision. Queue
 //! mechanics stay managed.
 
-use super::{KIND_UTC, TICKS_PER_SECOND, WL_BACKGROUND, valid_workload};
+use super::{valid_workload, KIND_UTC, TICKS_PER_SECOND, WL_BACKGROUND};
 
 const MIN_SAMPLE_GAP: i64 = 20 * TICKS_PER_SECOND;
 const MAX_SAMPLE_GAP: i64 = 300 * TICKS_PER_SECOND;

@@ -63,9 +63,8 @@ fn parse_dotnet_version(raw: &str) -> Option<(i32, i32, i32, i32)> {
         if count >= 4 {
             return None;
         }
-        let trimmed = segment.trim_matches(|c: char| {
-            matches!(c, ' ' | '\t' | '\r' | '\n' | '\x0B' | '\x0C')
-        });
+        let trimmed =
+            segment.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\r' | '\n' | '\x0B' | '\x0C'));
         let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return None;
@@ -96,8 +95,7 @@ fn is_host_version_current_str(host_version: &str, app_version: &str) -> bool {
     ) else {
         return false;
     };
-    host.0 > app.0
-        || (host.0 == app.0 && (host.1 > app.1 || (host.1 == app.1 && host.2 >= app.2)))
+    host.0 > app.0 || (host.0 == app.0 && (host.1 > app.1 || (host.1 == app.1 && host.2 >= app.2)))
 }
 
 /// Builds the `schtasks.exe /Create` argument string for the Power Plan Guard task.
@@ -126,11 +124,7 @@ fn build_create_arguments_str(
     } else {
         TASK_NAME_LOGON
     };
-    let trigger = if is_boot {
-        TRIGGER_BOOT
-    } else {
-        TRIGGER_LOGON
-    };
+    let trigger = if is_boot { TRIGGER_BOOT } else { TRIGGER_LOGON };
     Some(format!(
         "/Create /F /TN \"{task_name}\" {trigger} /RU SYSTEM /RL HIGHEST /TR \"{escaped_command}\""
     ))
@@ -339,7 +333,8 @@ mod tests {
     #[test]
     fn build_create_arguments_ffi_two_step_buffer() {
         let guid = to_utf16_nul("11111111-2222-3333-4444-555555555555");
-        let host = to_utf16_nul(r"C:\Program Files\Spankyho Optimizer\SpankyhoOptimizer.RuntimeHost.exe");
+        let host =
+            to_utf16_nul(r"C:\Program Files\Spankyho Optimizer\SpankyhoOptimizer.RuntimeHost.exe");
         let params = PowerPlanGuardCreateParams {
             epp: 20,
             core_min: 100,
@@ -373,13 +368,18 @@ mod tests {
             assert_eq!(buf[written as usize], 0);
             let text = std::str::from_utf8(&buf[..written as usize]).unwrap_or("");
             assert!(text.contains("/SC ONLOGON /DELAY 0000:30"));
-            assert!(text.contains("--power-plan-guard 11111111-2222-3333-4444-555555555555 20 100 10 8 15"));
+            assert!(text.contains(
+                "--power-plan-guard 11111111-2222-3333-4444-555555555555 20 100 10 8 15"
+            ));
         }
     }
 
     #[test]
     fn validate_host_attributes_rejects_reparse_directory_and_link_target() {
-        assert_eq!(spanky_ppg_validate_host_attributes(0x10, 0x20, 0), PPG_HOST_ATTR_OK);
+        assert_eq!(
+            spanky_ppg_validate_host_attributes(0x10, 0x20, 0),
+            PPG_HOST_ATTR_OK
+        );
         assert_eq!(
             spanky_ppg_validate_host_attributes(0x410, 0x20, 0),
             PPG_HOST_ATTR_DIR_REPARSE

@@ -38,14 +38,7 @@ fn cpu_interval_usage_and_perf_report_cadence() {
         assert!((delta - 2.0).abs() < 1e-9);
         assert!((pct - 0.25).abs() < 1e-9);
         assert_eq!(
-            spanky_third_party_cpu_interval_usage(
-                f64::NAN,
-                14.0,
-                100.0,
-                8,
-                &mut delta,
-                &mut pct
-            ),
+            spanky_third_party_cpu_interval_usage(f64::NAN, 14.0, 100.0, 8, &mut delta, &mut pct),
             0
         );
         assert_eq!(
@@ -122,10 +115,22 @@ fn tick_cooldown_reset_hold_passive_reference_and_restore_reason() {
     let min = 600_000_000i64;
     let hour = 60 * min;
 
-    assert_eq!(spanky_third_party_should_reset_idle_observation(0, 1, 1, 0), 1);
-    assert_eq!(spanky_third_party_should_reset_idle_observation(1, 0, 0, 0), 1);
-    assert_eq!(spanky_third_party_should_reset_idle_observation(1, 1, 0, 1), 1);
-    assert_eq!(spanky_third_party_should_reset_idle_observation(1, 0, 1, 0), 0);
+    assert_eq!(
+        spanky_third_party_should_reset_idle_observation(0, 1, 1, 0),
+        1
+    );
+    assert_eq!(
+        spanky_third_party_should_reset_idle_observation(1, 0, 0, 0),
+        1
+    );
+    assert_eq!(
+        spanky_third_party_should_reset_idle_observation(1, 1, 0, 1),
+        1
+    );
+    assert_eq!(
+        spanky_third_party_should_reset_idle_observation(1, 0, 1, 0),
+        0
+    );
 
     assert_eq!(
         spanky_third_party_is_within_active_scan_cooldown(0, 1, 1, 1, now - 30 * 10_000_000, now),
@@ -213,7 +218,8 @@ fn startup_slot_commit_and_restore_identity_rules() {
     let run_lower = utf16z(r"software\microsoft\windows\currentversion\run");
     let name = utf16z("Spotify");
     let cmd = utf16z(r"C:\Apps\Spotify.exe");
-    let owner_id = utf16z(r"CurrentUser|Registry64|Software\Microsoft\Windows\CurrentVersion\Run|Spotify");
+    let owner_id =
+        utf16z(r"CurrentUser|Registry64|Software\Microsoft\Windows\CurrentVersion\Run|Spotify");
     let disabled_id = utf16z(
         r"CurrentUser|Registry64|Software\Microsoft\Windows\CurrentVersion\Run\SpankyhoDisabled|Spotify",
     );
@@ -324,8 +330,14 @@ fn owner_telemetry_and_journal_stamp_rules() {
     };
     unsafe {
         assert_eq!(spanky_third_party_has_valid_owner_telemetry(&telem), 1);
-        let bad_pending = ThirdPartyOwnerTelemetryInput { pending: 1, ..telem };
-        assert_eq!(spanky_third_party_has_valid_owner_telemetry(&bad_pending), 0);
+        let bad_pending = ThirdPartyOwnerTelemetryInput {
+            pending: 1,
+            ..telem
+        };
+        assert_eq!(
+            spanky_third_party_has_valid_owner_telemetry(&bad_pending),
+            0
+        );
         let bad_ram = ThirdPartyOwnerTelemetryInput {
             baseline_ram_mib: 0.0,
             ..telem

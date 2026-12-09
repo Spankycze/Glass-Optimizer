@@ -48,7 +48,11 @@ unsafe fn read_registry_dword(key: HKEY, name: PCWSTR, value: *mut i32) -> bool 
     true
 }
 
-pub(crate) unsafe fn read_registry_string(key: HKEY, name: PCWSTR, allow_dword: bool) -> Option<String> {
+pub(crate) unsafe fn read_registry_string(
+    key: HKEY,
+    name: PCWSTR,
+    allow_dword: bool,
+) -> Option<String> {
     if key.is_invalid() || name.0.is_null() {
         return None;
     }

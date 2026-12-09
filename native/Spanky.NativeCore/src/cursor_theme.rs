@@ -4,9 +4,9 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GetLastError, HANDLE};
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyImage, DestroyCursor, LoadCursorFromFileW, LoadImageW, SetSystemCursor,
-    SystemParametersInfoW, HCURSOR, IMAGE_CURSOR, IMAGE_FLAGS, LR_LOADFROMFILE,
-    SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCURSORS, SPI_SETDESKWALLPAPER,
-    SYSTEM_CURSOR_ID, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SystemParametersInfoW, HCURSOR, IMAGE_CURSOR, IMAGE_FLAGS, LR_LOADFROMFILE, SPIF_SENDCHANGE,
+    SPIF_UPDATEINIFILE, SPI_SETCURSORS, SPI_SETDESKWALLPAPER, SYSTEM_CURSOR_ID,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
 };
 
 use crate::read_bounded_utf16_units;
@@ -279,7 +279,10 @@ pub unsafe extern "C" fn spanky_reload_system_cursors_flags(
 /// # Safety
 /// `path` must be a valid NUL-terminated UTF-16 string and `out_error` null or writable.
 #[no_mangle]
-pub unsafe extern "C" fn spanky_set_desktop_wallpaper(path: *const u16, out_error: *mut i32) -> i32 {
+pub unsafe extern "C" fn spanky_set_desktop_wallpaper(
+    path: *const u16,
+    out_error: *mut i32,
+) -> i32 {
     std::panic::catch_unwind(|| {
         write_out_error(out_error, 0);
         let Some(units) = read_bounded_utf16_units(path, MAX_PATH_UNITS) else {

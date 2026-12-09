@@ -78,6 +78,8 @@ mod smbios_memory;
 
 /// Native path separator, spelled numerically so the source has no escaped literal.
 pub(crate) const SEPARATOR: char = 0x5C as char;
+mod ffi_rules;
+mod ffi_windows_bridges;
 mod file_meta;
 mod labels;
 mod launcher_names;
@@ -89,6 +91,7 @@ mod memory_state;
 mod modernizer_services;
 mod name_rules;
 mod native_titlebar;
+mod net_adapters;
 mod net_semantics;
 mod net_tables;
 mod network_diagnostics_rules;
@@ -99,6 +102,7 @@ mod ntfs_compression;
 mod nvml;
 mod observation_policies;
 mod pdh_counters;
+mod pnp_devices;
 mod power_alias;
 mod power_guard;
 mod power_plan_guard_rules;
@@ -107,13 +111,16 @@ mod powershell_center_rules;
 mod powershell_modules;
 mod privileged_gate;
 mod process_runner_rules;
+mod process_snapshot;
 mod protected_names;
 mod ps_syntax_rules;
 mod recommended;
 mod reg_batch_restore;
 mod reg_values;
 mod release_guard;
+mod repair_diag_rules;
 mod safety_tiers;
+mod scm_query;
 mod sensor_sanity_rules;
 mod service_catalog;
 mod shell_handlers;
@@ -122,6 +129,8 @@ mod shell_text;
 mod spicetify_rules;
 mod startup_command;
 mod startup_manager_rules;
+mod storage_volumes;
+mod system_probes;
 mod task_command;
 mod tasks;
 mod telemetry_bridge_rules;
@@ -136,7 +145,9 @@ mod tweak_history_rules;
 mod tweak_policy;
 mod tweak_preflight;
 mod unelevated_launch;
+mod update_rules;
 mod upgrade_table;
+mod upstream_rules;
 mod usb_power;
 mod user_feature_profile;
 mod ver_info;
@@ -145,17 +156,6 @@ mod word_class;
 mod word_class_table;
 mod worker_actions;
 mod worker_ipc_security;
-mod upstream_rules;
-mod repair_diag_rules;
-mod update_rules;
-mod ffi_rules;
-mod ffi_windows_bridges;
-mod net_adapters;
-mod pnp_devices;
-mod process_snapshot;
-mod scm_query;
-mod storage_volumes;
-mod system_probes;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -170,7 +170,8 @@ pub(crate) const TOOL_OUTPUT_LIMIT: usize = 1_048_575;
 
 #[cfg(test)]
 pub(crate) use ffi_rules::{
-    spanky_gpu_version_newer, spanky_make_absolute_guru3d_utf8, spanky_normalize_nvidia_version_utf8,
+    spanky_gpu_version_newer, spanky_make_absolute_guru3d_utf8,
+    spanky_normalize_nvidia_version_utf8,
 };
 pub(crate) use process_snapshot::{write_process_snapshot, AdaptiveProcessSnapshotPolicy};
 pub(crate) use system_probes::read_registry_string;
@@ -292,8 +293,8 @@ pub(crate) fn verdict(answer: Option<bool>) -> i32 {
 #[cfg(test)]
 mod text_argument_tests {
     use super::bounded_utf16_or_empty;
-    use crate::process_snapshot::push_utf16_lossy;
     use crate::pdh_counters::is_valid_logical_cpu_name;
+    use crate::process_snapshot::push_utf16_lossy;
 
     /// A managed caller that writes `device.Class ?? string.Empty` hands over a
     /// null pointer, and the rule it calls must see the empty text it would

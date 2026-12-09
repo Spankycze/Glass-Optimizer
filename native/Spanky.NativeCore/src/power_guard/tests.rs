@@ -18,12 +18,17 @@ fn owned(arguments: &str) -> Option<Option<String>> {
 
 /// One full scheduled run: the mode flag plus the six values the guard reads.
 fn guard_arguments(separator: &str) -> String {
-    format!("{FLAG}{separator}{GUID}{separator}16{separator}5{separator}10{separator}8{separator}20")
+    format!(
+        "{FLAG}{separator}{GUID}{separator}16{separator}5{separator}10{separator}8{separator}20"
+    )
 }
 
 #[test]
 fn the_guard_payload_is_ours_and_reports_the_guid() {
-    assert_eq!(owned(&guard_arguments(" ")), Some(Some(GUID.to_lowercase())));
+    assert_eq!(
+        owned(&guard_arguments(" ")),
+        Some(Some(GUID.to_lowercase()))
+    );
 }
 
 #[test]
@@ -61,7 +66,10 @@ fn a_foreign_command_or_the_retired_cmd_task_is_not_ours() {
         Some(None)
     );
     assert_eq!(owned("/D /S /C \"\"{SCRIPT}\""), Some(None));
-    assert_eq!(owned(&format!("\"{HOST}\" {GUID} 16 5 10 8 20")), Some(None));
+    assert_eq!(
+        owned(&format!("\"{HOST}\" {GUID} 16 5 10 8 20")),
+        Some(None)
+    );
 }
 
 #[test]
@@ -104,7 +112,10 @@ fn legacy(command: &str, arguments: &str) -> Option<Option<String>> {
 fn the_retired_cmd_task_is_ours_so_it_can_be_migrated() {
     // Both spellings `schtasks` produces, on both separators, and upper-case
     // switches, which `cmd.exe` also accepts as `/d`.
-    assert_eq!(legacy(CMD, &legacy_arguments(" ", true)), Some(Some(GUID.to_lowercase())));
+    assert_eq!(
+        legacy(CMD, &legacy_arguments(" ", true)),
+        Some(Some(GUID.to_lowercase()))
+    );
     assert_eq!(
         legacy(CMD, &legacy_arguments(" ", false)),
         Some(Some(GUID.to_lowercase()))
@@ -120,7 +131,10 @@ fn the_retired_cmd_task_is_ours_so_it_can_be_migrated() {
     // The command name is matched ignore-case too, and the surrounding quotes
     // were already removed by the managed XML reader.
     assert_eq!(
-        legacy("c:\\windows\\system32\\CMD.EXE", &legacy_arguments(" ", true)),
+        legacy(
+            "c:\\windows\\system32\\CMD.EXE",
+            &legacy_arguments(" ", true)
+        ),
         Some(Some(GUID.to_lowercase()))
     );
 }
@@ -129,7 +143,10 @@ fn the_retired_cmd_task_is_ours_so_it_can_be_migrated() {
 fn only_the_script_run_first_counts_as_our_retired_task() {
     // A different vendor's script through the same cmd.exe.
     assert_eq!(
-        legacy(CMD, &legacy_arguments(" ", true).replace(SCRIPT, "C:\\Other\\task.cmd")),
+        legacy(
+            CMD,
+            &legacy_arguments(" ", true).replace(SCRIPT, "C:\\Other\\task.cmd")
+        ),
         Some(None)
     );
     // Our path merely mentioned later, while the shell runs something else:
@@ -155,7 +172,10 @@ fn the_retired_payload_stays_a_scalar_run() {
     );
     // Free-form text where a decimal or hexadecimal scalar belongs.
     assert_eq!(
-        legacy(CMD, &legacy_arguments(" ", true).replace("00000014", "0x14")),
+        legacy(
+            CMD,
+            &legacy_arguments(" ", true).replace("00000014", "0x14")
+        ),
         Some(None)
     );
     // The retired generator emitted at most ten values after the GUID.
@@ -198,11 +218,11 @@ fn an_identity_text_this_file_cannot_fold_declines() {
 fn the_host_and_retired_proofs_do_not_answer_for_each_other() {
     // The host proof rejects the CMD task, and the retired proof rejects the
     // host task: widening one must not silently widen the other.
-    assert_eq!(owned(&guard_arguments(" ")), Some(Some(GUID.to_lowercase())));
     assert_eq!(
-        legacy(CMD, &guard_arguments(" ")),
-        Some(None)
+        owned(&guard_arguments(" ")),
+        Some(Some(GUID.to_lowercase()))
     );
+    assert_eq!(legacy(CMD, &guard_arguments(" ")), Some(None));
     assert_eq!(
         legacy_cmd_owned_guid(
             &units(HOST),
@@ -233,7 +253,10 @@ fn the_parameter_run_is_exactly_six_values() {
 fn parameters_beyond_the_contract_must_be_decimal() {
     // The CMD guard passed hexadecimal duplicates of every value; the native
     // contract states each value once, so hex letters are no longer ours.
-    assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 20")), Some(Some(GUID.to_lowercase())));
+    assert_eq!(
+        owned(&format!("{FLAG} {GUID} 16 5 10 8 20")),
+        Some(Some(GUID.to_lowercase()))
+    );
     assert_eq!(owned(&format!("{FLAG} {GUID} 1f 5 10 8 20")), Some(None));
     assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 -20")), Some(None));
     assert_eq!(owned(&format!("{FLAG} {GUID} 16 5 10 8 \"\"")), Some(None));
@@ -241,7 +264,10 @@ fn parameters_beyond_the_contract_must_be_decimal() {
 
 #[test]
 fn a_guid_shape_that_is_not_a_guid_is_not_ours() {
-    assert_eq!(owned(&format!("{FLAG} not-a-guid 16 5 10 8 20")), Some(None));
+    assert_eq!(
+        owned(&format!("{FLAG} not-a-guid 16 5 10 8 20")),
+        Some(None)
+    );
     assert_eq!(owned(&format!("{FLAG} {GUID}x 16 5 10 8 20")), Some(None));
 }
 
@@ -257,7 +283,12 @@ fn a_host_path_or_flag_outside_ascii_declines_instead_of_answering() {
         None
     );
     assert_eq!(
-        owned_exec_guid(&units(HOST), &units(HOST), &units(&guard_arguments(" ")), &units("--guard\u{a0}")),
+        owned_exec_guid(
+            &units(HOST),
+            &units(HOST),
+            &units(&guard_arguments(" ")),
+            &units("--guard\u{a0}")
+        ),
         None
     );
 }

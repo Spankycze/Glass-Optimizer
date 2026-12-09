@@ -36,7 +36,9 @@ pub(super) unsafe extern "C" fn spanky_try_read_current_process_cpu_ticks(ticks:
 }
 
 #[no_mangle]
-pub(super) unsafe extern "C" fn spanky_try_read_current_process_handle_count(count: *mut i32) -> i32 {
+pub(super) unsafe extern "C" fn spanky_try_read_current_process_handle_count(
+    count: *mut i32,
+) -> i32 {
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
 
     if count.is_null() {
@@ -55,7 +57,9 @@ pub(super) unsafe extern "C" fn spanky_try_read_current_process_handle_count(cou
 }
 
 #[no_mangle]
-pub(super) unsafe extern "C" fn spanky_try_read_current_process_working_set(bytes: *mut i64) -> i32 {
+pub(super) unsafe extern "C" fn spanky_try_read_current_process_working_set(
+    bytes: *mut i64,
+) -> i32 {
     use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::GetCurrentProcess;
 

@@ -5,10 +5,10 @@ use crate::{bounded_utf16_or_empty, read_bounded_utf16_units};
 
 use super::delta::{compute_delta, should_persist_delta_baseline, StartupDeltaNative};
 use super::rules::{
-    check_target_vacancy, classify_source_kind, is_admissible_registry_move,
-    is_legacy_desktop_ini, is_movable_reg_value_kind, is_protected_task_delete_path,
-    requires_elevation, validate_folder_source, MAX_COMMAND_UNITS, MAX_DELTA_BYTES, MAX_NAME_UNITS,
-    MAX_PATH_UNITS, MAX_SOURCE_KIND_UNITS, MAX_TARGET_NAMES_BYTES,
+    check_target_vacancy, classify_source_kind, is_admissible_registry_move, is_legacy_desktop_ini,
+    is_movable_reg_value_kind, is_protected_task_delete_path, requires_elevation,
+    validate_folder_source, MAX_COMMAND_UNITS, MAX_DELTA_BYTES, MAX_NAME_UNITS, MAX_PATH_UNITS,
+    MAX_SOURCE_KIND_UNITS, MAX_TARGET_NAMES_BYTES,
 };
 
 /// Classifies a startup `SourceKind` string into `0` (Unknown), `1` (Registry),

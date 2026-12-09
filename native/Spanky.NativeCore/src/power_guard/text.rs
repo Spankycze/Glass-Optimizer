@@ -117,9 +117,7 @@ pub(super) fn ascii_units_equal_at(text: &[u16], at: usize, needle: &[u16]) -> b
 /// Unit-for-unit equality, no case folding: the caller has already established
 /// that `needle` is ASCII, so this is the exact spelling test.
 pub(super) fn ascii_units_exact_at(text: &[u16], at: usize, needle: &[u16]) -> bool {
-    at <= text.len()
-        && needle.len() <= text.len() - at
-        && text[at..at + needle.len()] == *needle
+    at <= text.len() && needle.len() <= text.len() - at && text[at..at + needle.len()] == *needle
 }
 
 pub(super) fn equals_ascii_units(text: &[u16], needle: &[u16]) -> Option<bool> {

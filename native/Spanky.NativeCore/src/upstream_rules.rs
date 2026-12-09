@@ -260,10 +260,7 @@ mod tests {
         assert!(!is_valid_commit_sha(&u16s("")));
         assert!(!is_valid_commit_sha(&u16s(&"a".repeat(39))));
         assert!(!is_valid_commit_sha(&u16s(&"a".repeat(41))));
-        assert!(!is_valid_commit_sha(&u16s(&format!(
-            "{}g",
-            "a".repeat(39)
-        ))));
+        assert!(!is_valid_commit_sha(&u16s(&format!("{}g", "a".repeat(39)))));
     }
 
     #[test]
@@ -296,7 +293,14 @@ mod tests {
             t0,
             t0 + TICKS_PER_HOUR - 1
         ));
-        assert!(should_probe(false, true, true, true, t0, t0 + TICKS_PER_HOUR));
+        assert!(should_probe(
+            false,
+            true,
+            true,
+            true,
+            t0,
+            t0 + TICKS_PER_HOUR
+        ));
     }
 
     #[test]
@@ -306,13 +310,7 @@ mod tests {
         let b = u16s(&"b".repeat(40));
         unsafe {
             assert_eq!(
-                spanky_upstream_is_current_managed_install(
-                    a.as_ptr(),
-                    40,
-                    a_upper.as_ptr(),
-                    40,
-                    1
-                ),
+                spanky_upstream_is_current_managed_install(a.as_ptr(), 40, a_upper.as_ptr(), 40, 1),
                 1
             );
             assert_eq!(
@@ -320,13 +318,7 @@ mod tests {
                 0
             );
             assert_eq!(
-                spanky_upstream_is_current_managed_install(
-                    a.as_ptr(),
-                    40,
-                    a_upper.as_ptr(),
-                    40,
-                    0
-                ),
+                spanky_upstream_is_current_managed_install(a.as_ptr(), 40, a_upper.as_ptr(), 40, 0),
                 0
             );
             assert_eq!(
@@ -337,7 +329,10 @@ mod tests {
                 spanky_upstream_has_new_commit(a.as_ptr(), 40, a_upper.as_ptr(), 40),
                 0
             );
-            assert_eq!(spanky_upstream_has_new_commit(std::ptr::null(), 5, b.as_ptr(), 40), -1);
+            assert_eq!(
+                spanky_upstream_has_new_commit(std::ptr::null(), 5, b.as_ptr(), 40),
+                -1
+            );
         }
 
         let t0 = 638_000_000_000_000_000i64;

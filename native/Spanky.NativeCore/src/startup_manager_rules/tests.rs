@@ -6,9 +6,9 @@ use super::exports::{
     spanky_startup_may_recreate_source_rollback, spanky_startup_should_persist_delta_baseline,
 };
 use super::rules::{
-    is_admissible_registry_move, is_legacy_desktop_ini, is_movable_reg_value_kind,
-    is_protected_task_delete_path, requires_elevation, validate_folder_source,
-    classify_source_kind, DELTA_BASELINE_REFRESH_TICKS, HIVE_CURRENT_USER, HIVE_LOCAL_MACHINE,
+    classify_source_kind, is_admissible_registry_move, is_legacy_desktop_ini,
+    is_movable_reg_value_kind, is_protected_task_delete_path, requires_elevation,
+    validate_folder_source, DELTA_BASELINE_REFRESH_TICKS, HIVE_CURRENT_USER, HIVE_LOCAL_MACHINE,
     REG_KIND_EXPAND_STRING, REG_KIND_STRING, RUN_ONCE_PATH, RUN_PATH, SOURCE_KIND_REGISTRY,
     SOURCE_KIND_SCHEDULED_TASK, SOURCE_KIND_STARTUP_FOLDER, SOURCE_KIND_UNKNOWN, VIEW_REGISTRY_32,
     VIEW_REGISTRY_64,
@@ -41,8 +41,14 @@ fn encode_rows(rows: &[(bool, &str, &str, Option<&str>)]) -> Vec<u8> {
 #[test]
 fn source_kind_and_desktop_ini_classification() {
     assert_eq!(classify_source_kind("Registry"), SOURCE_KIND_REGISTRY);
-    assert_eq!(classify_source_kind("startupfolder"), SOURCE_KIND_STARTUP_FOLDER);
-    assert_eq!(classify_source_kind("SCHEDULEDTASK"), SOURCE_KIND_SCHEDULED_TASK);
+    assert_eq!(
+        classify_source_kind("startupfolder"),
+        SOURCE_KIND_STARTUP_FOLDER
+    );
+    assert_eq!(
+        classify_source_kind("SCHEDULEDTASK"),
+        SOURCE_KIND_SCHEDULED_TASK
+    );
     assert_eq!(classify_source_kind("Other"), SOURCE_KIND_UNKNOWN);
 
     assert!(is_legacy_desktop_ini(
@@ -51,18 +57,56 @@ fn source_kind_and_desktop_ini_classification() {
     ));
     assert!(is_legacy_desktop_ini("startupfolder", "DESKTOP.INI"));
     assert!(!is_legacy_desktop_ini("Registry", "desktop.ini"));
-    assert!(!is_legacy_desktop_ini("StartupFolder", r"C:\Startup\app.lnk"));
+    assert!(!is_legacy_desktop_ini(
+        "StartupFolder",
+        r"C:\Startup\app.lnk"
+    ));
 }
 
 #[test]
 fn delta_baseline_persistence_rules() {
     let base: i64 = 638_000_000_000_000_000;
     let two_min: i64 = 2 * 60 * 10_000_000;
-    assert!(!should_persist_delta_baseline(true, 3, 3, base, base + two_min, true));
-    assert!(should_persist_delta_baseline(false, 0, 3, base, base + two_min, true));
-    assert!(should_persist_delta_baseline(true, 2, 3, base, base + two_min, true));
-    assert!(should_persist_delta_baseline(true, 3, 3, 0, base + two_min, true));
-    assert!(should_persist_delta_baseline(true, 3, 3, base, base - 1, true));
+    assert!(!should_persist_delta_baseline(
+        true,
+        3,
+        3,
+        base,
+        base + two_min,
+        true
+    ));
+    assert!(should_persist_delta_baseline(
+        false,
+        0,
+        3,
+        base,
+        base + two_min,
+        true
+    ));
+    assert!(should_persist_delta_baseline(
+        true,
+        2,
+        3,
+        base,
+        base + two_min,
+        true
+    ));
+    assert!(should_persist_delta_baseline(
+        true,
+        3,
+        3,
+        0,
+        base + two_min,
+        true
+    ));
+    assert!(should_persist_delta_baseline(
+        true,
+        3,
+        3,
+        base,
+        base - 1,
+        true
+    ));
     assert!(should_persist_delta_baseline(true, 3, 3, base, base, true));
     assert!(should_persist_delta_baseline(
         true,
@@ -72,7 +116,14 @@ fn delta_baseline_persistence_rules() {
         base + DELTA_BASELINE_REFRESH_TICKS,
         true
     ));
-    assert!(should_persist_delta_baseline(true, 3, 3, base, base + two_min, false));
+    assert!(should_persist_delta_baseline(
+        true,
+        3,
+        3,
+        base,
+        base + two_min,
+        false
+    ));
 }
 
 #[test]
@@ -290,7 +341,9 @@ fn folder_source_and_task_delete_guards() {
         None
     );
 
-    assert!(is_protected_task_delete_path(r"\Microsoft\Windows\Defrag\ScheduledDefrag"));
+    assert!(is_protected_task_delete_path(
+        r"\Microsoft\Windows\Defrag\ScheduledDefrag"
+    ));
     assert!(is_protected_task_delete_path(r"\spankyhooptimizer-Boot"));
     assert!(!is_protected_task_delete_path(r"\ThirdParty\Updater"));
 }
@@ -330,7 +383,14 @@ fn ffi_entry_points_validate_and_roundtrip() {
             ),
             1
         );
-        assert_eq!(out, StartupDeltaNative { added: 1, removed: 1, changed: 0 });
+        assert_eq!(
+            out,
+            StartupDeltaNative {
+                added: 1,
+                removed: 1,
+                changed: 0
+            }
+        );
         assert_eq!(
             spanky_startup_compute_delta(
                 prev.as_ptr(),

@@ -480,15 +480,15 @@ mod tests {
         );
 
         let malformed: &[&[u8]] = &[
-            &[0x5B, 0x22, 0xC3, 0x28, 0x22, 0x5D],       // utf8 invalid continuation
-            &[0x5B, 0xE2, 0x82],                         // utf8 truncated
-            &[0xFF, 0xFE, 0x00, 0xD8],                   // utf16-le orphan surrogate
-            &[0xFE, 0xFF, 0xD8, 0x00],                   // utf16-be orphan surrogate
-            &[0xFF, 0xFE, 0x41],                         // utf16-le odd trailing byte
-            &[0xFF, 0xFE, 0, 0, 0, 0, 0x11, 0],          // utf32-le > 0x10FFFF
-            &[0, 0, 0xFE, 0xFF, 0, 0x11, 0, 0],          // utf32-be > 0x10FFFF
-            &[0xFF, 0xFE, 0, 0, 0x00, 0xD8, 0, 0],       // utf32-le surrogate
-            &[0xFF, 0xFE, 0, 0, 0x5B],                   // utf32-le truncated
+            &[0x5B, 0x22, 0xC3, 0x28, 0x22, 0x5D], // utf8 invalid continuation
+            &[0x5B, 0xE2, 0x82],                   // utf8 truncated
+            &[0xFF, 0xFE, 0x00, 0xD8],             // utf16-le orphan surrogate
+            &[0xFE, 0xFF, 0xD8, 0x00],             // utf16-be orphan surrogate
+            &[0xFF, 0xFE, 0x41],                   // utf16-le odd trailing byte
+            &[0xFF, 0xFE, 0, 0, 0, 0, 0x11, 0],    // utf32-le > 0x10FFFF
+            &[0, 0, 0xFE, 0xFF, 0, 0x11, 0, 0],    // utf32-be > 0x10FFFF
+            &[0xFF, 0xFE, 0, 0, 0x00, 0xD8, 0, 0], // utf32-le surrogate
+            &[0xFF, 0xFE, 0, 0, 0x5B],             // utf32-le truncated
         ];
         for bad in malformed {
             let (rc, _) = decode_via_ffi(bad);

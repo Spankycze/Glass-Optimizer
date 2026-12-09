@@ -148,9 +148,10 @@ fn contains_ascii_ci(haystack: &[u16], needle: &[u8]) -> bool {
         return false;
     }
     haystack.windows(needle.len()).any(|window| {
-        window.iter().zip(needle).all(|(&u, &b)| {
-            u <= 0x7F && (u as u8).eq_ignore_ascii_case(&b)
-        })
+        window
+            .iter()
+            .zip(needle)
+            .all(|(&u, &b)| u <= 0x7F && (u as u8).eq_ignore_ascii_case(&b))
     })
 }
 
@@ -189,9 +190,10 @@ fn contains_units_ordinal_ci(haystack: &[u16], needle: &[u16]) -> bool {
     }
     if needle.iter().all(|&u| u <= 0x7F) {
         return haystack.windows(needle.len()).any(|window| {
-            window.iter().zip(needle).all(|(&h, &n)| {
-                h <= 0x7F && (h as u8).eq_ignore_ascii_case(&(n as u8))
-            })
+            window
+                .iter()
+                .zip(needle)
+                .all(|(&h, &n)| h <= 0x7F && (h as u8).eq_ignore_ascii_case(&(n as u8)))
         });
     }
     let hay_lower = String::from_utf16_lossy(haystack).to_lowercase();
@@ -490,9 +492,15 @@ mod tests {
     fn transition_cache_freshness_respects_ttl_and_absence() {
         let ttl = 90 * 10_000_000i64;
         assert_eq!(cache_fresh_pure(false, 1000, 1000, ttl), Some(false));
-        assert_eq!(cache_fresh_pure(true, 1000, 1000 + ttl - 1, ttl), Some(true));
+        assert_eq!(
+            cache_fresh_pure(true, 1000, 1000 + ttl - 1, ttl),
+            Some(true)
+        );
         assert_eq!(cache_fresh_pure(true, 1000, 1000 + ttl, ttl), Some(false));
-        assert_eq!(cache_fresh_pure(true, 1000, 1000 + ttl + 1, ttl), Some(false));
+        assert_eq!(
+            cache_fresh_pure(true, 1000, 1000 + ttl + 1, ttl),
+            Some(false)
+        );
         assert_eq!(cache_fresh_pure(true, 1000, 1000, -1), None);
     }
 
@@ -501,9 +509,18 @@ mod tests {
         let ok = to_utf16_nul("Type : disabled\r\n");
         let blank = to_utf16_nul("   \r\n\t ");
         unsafe {
-            assert_eq!(spanky_net_transition_is_snapshot_cacheable(1, ok.as_ptr()), 1);
-            assert_eq!(spanky_net_transition_is_snapshot_cacheable(0, ok.as_ptr()), 0);
-            assert_eq!(spanky_net_transition_is_snapshot_cacheable(1, blank.as_ptr()), 0);
+            assert_eq!(
+                spanky_net_transition_is_snapshot_cacheable(1, ok.as_ptr()),
+                1
+            );
+            assert_eq!(
+                spanky_net_transition_is_snapshot_cacheable(0, ok.as_ptr()),
+                0
+            );
+            assert_eq!(
+                spanky_net_transition_is_snapshot_cacheable(1, blank.as_ptr()),
+                0
+            );
             assert_eq!(
                 spanky_net_transition_is_snapshot_cacheable(1, std::ptr::null()),
                 0
@@ -576,15 +593,13 @@ mod tests {
 
     #[test]
     fn bufferbloat_phase_stats_matches_csharp_p95_avg_and_jitter() {
-        let samples = [10.0, 20.0, 15.0, 30.0, 25.0, 40.0, 35.0, 50.0, 45.0, 60.0, 55.0, 100.0];
+        let samples = [
+            10.0, 20.0, 15.0, 30.0, 25.0, 40.0, 35.0, 50.0, 45.0, 60.0, 55.0, 100.0,
+        ];
         let mut stats = BufferbloatPhaseStatsFfi::default();
         unsafe {
             assert_eq!(
-                spanky_bufferbloat_phase_stats(
-                    samples.as_ptr(),
-                    samples.len() as u32,
-                    &mut stats,
-                ),
+                spanky_bufferbloat_phase_stats(samples.as_ptr(), samples.len() as u32, &mut stats,),
                 1
             );
         }

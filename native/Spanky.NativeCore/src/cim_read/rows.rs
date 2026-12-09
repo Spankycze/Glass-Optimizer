@@ -10,7 +10,9 @@ use windows::Win32::System::Wmi::{IWbemClassObject, IWbemContext, WBEM_GENERIC_F
 use super::apartment::{connect, ComApartment};
 use super::cells::clean;
 use super::datetime::cim_datetime_to_unix_ms;
-use super::queries::{all_rows, first_row, read_bool, read_nested, read_str, read_u32, wql_literal};
+use super::queries::{
+    all_rows, first_row, read_bool, read_nested, read_str, read_u32, wql_literal,
+};
 
 /// Rows `DESCRIPTION\tCREATION_UNIX_MS\n` from the `root\default` SystemRestore
 /// class. The provider stores a CIM DATETIME as local wall-clock time with a

@@ -159,10 +159,7 @@ pub(crate) fn is_snapshot_compatible(
         build: LEGACY_MIN_BUILD,
         revision: -1,
     };
-    if bridge < legacy_min
-        || bridge.major != app.major
-        || bridge.minor != app.minor
-        || bridge > app
+    if bridge < legacy_min || bridge.major != app.major || bridge.minor != app.minor || bridge > app
     {
         return false;
     }
@@ -220,11 +217,13 @@ pub extern "C" fn spanky_telemetry_bridge_is_snapshot_fresh(
     now_utc_ticks: i64,
     max_age_ticks: i64,
 ) -> i32 {
-    catch_unwind(|| match is_snapshot_fresh(last_write_utc_ticks, now_utc_ticks, max_age_ticks) {
-        Some(true) => 1,
-        Some(false) => 0,
-        None => -1,
-    })
+    catch_unwind(
+        || match is_snapshot_fresh(last_write_utc_ticks, now_utc_ticks, max_age_ticks) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        },
+    )
     .unwrap_or(-1)
 }
 
@@ -452,7 +451,10 @@ mod tests {
             spanky_telemetry_bridge_is_snapshot_fresh(now + 3 * sec, now, 6 * sec),
             0
         );
-        assert_eq!(spanky_telemetry_bridge_is_snapshot_fresh(-1, now, 6 * sec), -1);
+        assert_eq!(
+            spanky_telemetry_bridge_is_snapshot_fresh(-1, now, 6 * sec),
+            -1
+        );
     }
 
     #[test]

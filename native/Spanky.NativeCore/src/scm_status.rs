@@ -30,10 +30,8 @@ pub(crate) unsafe fn read_scm_status_counts(service_type: u32) -> Option<(u32, u
             return None;
         }
         let mut aligned = vec![0u64; (needed as usize).div_ceil(8)];
-        let bytes = std::slice::from_raw_parts_mut(
-            aligned.as_mut_ptr().cast::<u8>(),
-            needed as usize,
-        );
+        let bytes =
+            std::slice::from_raw_parts_mut(aligned.as_mut_ptr().cast::<u8>(), needed as usize);
         let mut actual = 0u32;
         if EnumServicesStatusExW(
             manager,
@@ -79,10 +77,8 @@ pub(crate) unsafe fn read_scm_status_counts(service_type: u32) -> Option<(u32, u
             if len == 0 || len == max_units {
                 return None;
             }
-            let name = String::from_utf16_lossy(std::slice::from_raw_parts(
-                item.lpServiceName.0,
-                len,
-            ));
+            let name =
+                String::from_utf16_lossy(std::slice::from_raw_parts(item.lpServiceName.0, len));
             if name.contains(['\t', '\r', '\n']) || !seen.insert(name.to_lowercase()) {
                 return None;
             }
@@ -128,10 +124,8 @@ pub(crate) unsafe fn read_scm_status_snapshot_utf8(
             return None;
         }
         let mut aligned = vec![0u64; (needed as usize).div_ceil(8)];
-        let bytes = std::slice::from_raw_parts_mut(
-            aligned.as_mut_ptr().cast::<u8>(),
-            needed as usize,
-        );
+        let bytes =
+            std::slice::from_raw_parts_mut(aligned.as_mut_ptr().cast::<u8>(), needed as usize);
         let mut actual = 0u32;
         if EnumServicesStatusExW(
             manager,
@@ -175,14 +169,16 @@ pub(crate) unsafe fn read_scm_status_snapshot_utf8(
             if len == 0 || len == max_units {
                 return None;
             }
-            let name = String::from_utf16_lossy(std::slice::from_raw_parts(
-                item.lpServiceName.0,
-                len,
-            ));
+            let name =
+                String::from_utf16_lossy(std::slice::from_raw_parts(item.lpServiceName.0, len));
             if name.contains(['\t', '\r', '\n']) {
                 return None;
             }
-            let _ = writeln!(output, "{name}\t{}", item.ServiceStatusProcess.dwCurrentState.0);
+            let _ = writeln!(
+                output,
+                "{name}\t{}",
+                item.ServiceStatusProcess.dwCurrentState.0
+            );
         }
         Some(output)
     })();

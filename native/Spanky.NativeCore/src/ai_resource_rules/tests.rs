@@ -30,12 +30,21 @@ fn bom_classification_checks_utf32_before_utf16_and_utf8() {
     assert_eq!(classify_bom_slice(&[]), BOM_UTF8_NONE);
     assert_eq!(classify_bom_slice(b"[]"), BOM_UTF8_NONE);
     assert_eq!(classify_bom_slice(&[0xEF, 0xBB, 0xBF, b'[']), BOM_UTF8);
-    assert_eq!(classify_bom_slice(&[0xFF, 0xFE, 0x00, 0x00, b'[']), BOM_UTF32_LE);
-    assert_eq!(classify_bom_slice(&[0x00, 0x00, 0xFE, 0xFF, b'[']), BOM_UTF32_BE);
+    assert_eq!(
+        classify_bom_slice(&[0xFF, 0xFE, 0x00, 0x00, b'[']),
+        BOM_UTF32_LE
+    );
+    assert_eq!(
+        classify_bom_slice(&[0x00, 0x00, 0xFE, 0xFF, b'[']),
+        BOM_UTF32_BE
+    );
     assert_eq!(classify_bom_slice(&[0xFF, 0xFE, b'[', 0x00]), BOM_UTF16_LE);
     assert_eq!(classify_bom_slice(&[0xFE, 0xFF, 0x00, b'[']), BOM_UTF16_BE);
     unsafe {
-        assert_eq!(spanky_ai_resource_classify_bom(std::ptr::null(), 0), BOM_UTF8_NONE);
+        assert_eq!(
+            spanky_ai_resource_classify_bom(std::ptr::null(), 0),
+            BOM_UTF8_NONE
+        );
         assert_eq!(spanky_ai_resource_classify_bom(std::ptr::null(), 4), -1);
     }
 }
@@ -163,30 +172,12 @@ fn tick_gates_evaluate_pressure_dormant_and_foreign_experiment() {
 
 #[test]
 fn forecast_cadence_and_safe_maintenance_window() {
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(60, 24, 1),
-        120
-    );
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(180, 48, 1),
-        240
-    );
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(300, 48, 1),
-        300
-    );
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(60, 23, 1),
-        60
-    );
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(60, 24, 0),
-        60
-    );
-    assert_eq!(
-        spanky_ai_resource_adjust_forecast_cadence(-1, 24, 1),
-        -1
-    );
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(60, 24, 1), 120);
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(180, 48, 1), 240);
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(300, 48, 1), 300);
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(60, 23, 1), 60);
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(60, 24, 0), 60);
+    assert_eq!(spanky_ai_resource_adjust_forecast_cadence(-1, 24, 1), -1);
 
     assert_eq!(
         spanky_ai_resource_allow_safe_maintenance_window(0, 0, 1, 1, 1, 0, 1),
@@ -311,7 +302,10 @@ fn health_write_skip_aggregation_and_short_task() {
         driver_managed: 0,
     };
     unsafe {
-        assert_eq!(spanky_ai_resource_aggregate_health_counts(&input, &mut out), 1);
+        assert_eq!(
+            spanky_ai_resource_aggregate_health_counts(&input, &mut out),
+            1
+        );
     }
     assert_eq!(
         out,

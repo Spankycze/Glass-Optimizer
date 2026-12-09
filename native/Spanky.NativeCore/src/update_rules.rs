@@ -48,14 +48,22 @@ fn starts_with_ascii_ignore_case_str(units: &[u16], prefix: &str) -> bool {
 
 fn trim_ascii_whitespace(mut units: &[u16]) -> &[u16] {
     while let Some(&first) = units.first() {
-        if first == b' ' as u16 || first == b'\t' as u16 || first == b'\r' as u16 || first == b'\n' as u16 {
+        if first == b' ' as u16
+            || first == b'\t' as u16
+            || first == b'\r' as u16
+            || first == b'\n' as u16
+        {
             units = &units[1..];
         } else {
             break;
         }
     }
     while let Some(&last) = units.last() {
-        if last == b' ' as u16 || last == b'\t' as u16 || last == b'\r' as u16 || last == b'\n' as u16 {
+        if last == b' ' as u16
+            || last == b'\t' as u16
+            || last == b'\r' as u16
+            || last == b'\n' as u16
+        {
             units = &units[..units.len() - 1];
         } else {
             break;

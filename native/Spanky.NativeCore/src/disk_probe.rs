@@ -12,9 +12,9 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Ioctl::{
     PropertyStandardQuery, StorageDeviceProperty, StorageDeviceTemperatureProperty,
-    GET_LENGTH_INFORMATION, GUID_DEVINTERFACE_DISK, IOCTL_DISK_GET_LENGTH_INFO, IOCTL_STORAGE_GET_DEVICE_NUMBER,
-    IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_NUMBER, STORAGE_PROPERTY_QUERY,
-    STORAGE_TEMPERATURE_DATA_DESCRIPTOR, STORAGE_TEMPERATURE_INFO,
+    GET_LENGTH_INFORMATION, GUID_DEVINTERFACE_DISK, IOCTL_DISK_GET_LENGTH_INFO,
+    IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_NUMBER,
+    STORAGE_PROPERTY_QUERY, STORAGE_TEMPERATURE_DATA_DESCRIPTOR, STORAGE_TEMPERATURE_INFO,
 };
 use windows::Win32::System::IO::DeviceIoControl;
 
@@ -367,7 +367,9 @@ mod tests {
     #[test]
     fn disk_instance_id_strips_prefix_and_interface_guid() {
         assert_eq!(
-            disk_instance_id(r"\\?\scsi#disk&ven_nvme#4&1234#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"),
+            disk_instance_id(
+                r"\\?\scsi#disk&ven_nvme#4&1234#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"
+            ),
             r"SCSI\DISK&VEN_NVME\4&1234"
         );
     }

@@ -233,7 +233,6 @@ pub unsafe extern "C" fn spanky_ai_self_try_monotonic_elapsed_ms(
     }
 }
 
-
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_self_try_process_cpu_percent(
     previous_cpu_ticks: i64,

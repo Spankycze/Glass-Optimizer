@@ -20,8 +20,16 @@ fn a_usb_or_hid_candidate_needs_one_matching_field() {
     assert!(is_usb_hid_candidate("ACPI\\PNP0303", "Keyboard", ""));
     assert!(is_usb_hid_candidate("ACPI\\PNP0F13", "Mouse", ""));
     assert!(is_usb_hid_candidate("BTHENUM\\{0000}", "", "Sluchátka USB"));
-    assert!(is_usb_hid_candidate("ROOT\\SYSTEM", "", "HID-compliant device"));
-    assert!(!is_usb_hid_candidate("PCI\\VEN_8086&DEV_1234", "Display", "Intel UHD"));
+    assert!(is_usb_hid_candidate(
+        "ROOT\\SYSTEM",
+        "",
+        "HID-compliant device"
+    ));
+    assert!(!is_usb_hid_candidate(
+        "PCI\\VEN_8086&DEV_1234",
+        "Display",
+        "Intel UHD"
+    ));
     // A class that only starts with the name is not that class.
     assert!(!is_usb_hid_candidate("ROOT\\SYSTEM", "USBDevice", ""));
     // A non-ASCII id and name must neither be sliced mid-character nor fold to
@@ -45,9 +53,15 @@ fn only_an_allowlisted_intel_bluetooth_node_passes_the_id_rule() {
     ));
     assert!(!is_allowed_intel_bluetooth_id("USB\\VID_8087&PID_0026"));
     assert!(!is_allowed_intel_bluetooth_id("USB\\VID_8087&PID_0026-5&1"));
-    assert!(!is_allowed_intel_bluetooth_id("BTHENUM\\VID_8087&PID_0026\\x"));
-    assert!(!is_allowed_intel_bluetooth_id("USB\\VID_8087&PID_0026\\5&a\tb"));
-    assert!(!is_allowed_intel_bluetooth_id("USB\\VID_8087&PID_0026\\5&a\"b"));
+    assert!(!is_allowed_intel_bluetooth_id(
+        "BTHENUM\\VID_8087&PID_0026\\x"
+    ));
+    assert!(!is_allowed_intel_bluetooth_id(
+        "USB\\VID_8087&PID_0026\\5&a\tb"
+    ));
+    assert!(!is_allowed_intel_bluetooth_id(
+        "USB\\VID_8087&PID_0026\\5&a\"b"
+    ));
     assert!(!is_allowed_intel_bluetooth_id(""));
     assert!(!is_allowed_intel_bluetooth_id(&"A".repeat(256)));
 }

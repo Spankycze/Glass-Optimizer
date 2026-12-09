@@ -2,8 +2,8 @@
 //! top-CPU process names, plus the bundled workload predicates.
 
 use super::{
-    MAX_NAME_UNITS, WL_BACKGROUND, WL_GAME, WL_IDLE, WL_INTERACTIVE, WL_UNKNOWN, allows_automation,
-    valid_workload,
+    allows_automation, valid_workload, MAX_NAME_UNITS, WL_BACKGROUND, WL_GAME, WL_IDLE,
+    WL_INTERACTIVE, WL_UNKNOWN,
 };
 use crate::net_semantics::{
     borrow_utf16_capped, fold_unit, is_cs_whitespace_unit, ordinal_eq_units,

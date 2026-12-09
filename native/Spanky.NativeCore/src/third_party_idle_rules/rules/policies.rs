@@ -45,7 +45,10 @@ pub(crate) fn is_ui_feedback_eligible(
         return Some(false);
     }
     let age = (now_utc_ticks as i128) - (updated_utc_ticks as i128);
-    Some(age <= 14 * TICKS_PER_DAY || (is_deferred_startup_verdict && has_active_startup_owner_same_app))
+    Some(
+        age <= 14 * TICKS_PER_DAY
+            || (is_deferred_startup_verdict && has_active_startup_owner_same_app),
+    )
 }
 
 pub(crate) fn should_emit_perf_report(
@@ -248,11 +251,13 @@ pub extern "C" fn spanky_third_party_should_emit_perf_report(
     report_at_utc_ticks: i64,
     now_utc_ticks: i64,
 ) -> i32 {
-    catch_unwind(|| match should_emit_perf_report(report_at_utc_ticks, now_utc_ticks) {
-        Some(true) => 1,
-        Some(false) => 0,
-        None => -1,
-    })
+    catch_unwind(
+        || match should_emit_perf_report(report_at_utc_ticks, now_utc_ticks) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        },
+    )
     .unwrap_or(-1)
 }
 

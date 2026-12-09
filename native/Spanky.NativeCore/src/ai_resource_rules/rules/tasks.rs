@@ -57,7 +57,9 @@ pub(crate) fn aggregate_health_counts(
     let search_maint_task = i32::from(flag(input.search_maintenance_task_managed)?);
 
     let extra_services = search + bluetooth + location;
-    let extra_tasks = input.optional_task_managed_count.checked_add(search_maint_task)?;
+    let extra_tasks = input
+        .optional_task_managed_count
+        .checked_add(search_maint_task)?;
     let extra_total = extra_services
         .checked_add(unused_pnp)?
         .checked_add(extra_tasks)?;

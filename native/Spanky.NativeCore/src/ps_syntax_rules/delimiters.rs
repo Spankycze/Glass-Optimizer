@@ -66,7 +66,19 @@ pub(super) fn is_comment_boundary(prev: Option<u8>) -> bool {
         None => true,
         Some(b) => matches!(
             b,
-            b' ' | b'\t' | b'\r' | b'\n' | b';' | b'(' | b')' | b'{' | b'}' | b'[' | b']' | b'|' | b',' | b'&'
+            b' ' | b'\t'
+                | b'\r'
+                | b'\n'
+                | b';'
+                | b'('
+                | b')'
+                | b'{'
+                | b'}'
+                | b'['
+                | b']'
+                | b'|'
+                | b','
+                | b'&'
         ),
     }
 }

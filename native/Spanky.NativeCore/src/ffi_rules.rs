@@ -6,7 +6,6 @@ use crate::{
     task_command, tool_output, verdict, worker_actions, write_text, TOOL_OUTPUT_LIMIT,
 };
 
-
 /// Names one power-setting value the way the state list shows it, as
 /// NUL-terminated UTF-8. `has_value` is zero for a setting the active plan does
 /// not carry, which is not the same answer as a zero value.

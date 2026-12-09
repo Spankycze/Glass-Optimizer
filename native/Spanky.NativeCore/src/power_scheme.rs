@@ -1,9 +1,7 @@
 use std::fmt::Write as _;
 use std::ptr::null_mut;
 
-use windows::Win32::Foundation::{
-    LocalFree, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, HLOCAL,
-};
+use windows::Win32::Foundation::{LocalFree, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, HLOCAL};
 use windows::Win32::System::Power::{
     PowerDeleteScheme, PowerDuplicateScheme, PowerEnumerate, PowerGetActiveScheme,
     PowerReadACValueIndex, PowerReadFriendlyName, PowerSetActiveScheme, PowerWriteACValueIndex,
@@ -85,15 +83,14 @@ unsafe fn read_power_friendly_name(guid: &Guid) -> Option<String> {
             &mut bytes,
         );
     }
-    if result.0 != 0
-        || bytes == 0
-        || bytes as usize > name.len() * 2
-        || !bytes.is_multiple_of(2)
-    {
+    if result.0 != 0 || bytes == 0 || bytes as usize > name.len() * 2 || !bytes.is_multiple_of(2) {
         return None;
     }
     let wide = std::slice::from_raw_parts(name.as_ptr(), bytes as usize / 2);
-    let end = wide.iter().position(|&unit| unit == 0).unwrap_or(wide.len());
+    let end = wide
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(wide.len());
     Some(String::from_utf16_lossy(&wide[..end]))
 }
 

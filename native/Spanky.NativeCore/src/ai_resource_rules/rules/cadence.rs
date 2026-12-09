@@ -56,7 +56,10 @@ pub(crate) fn should_run_deep_scan(
     Some(!within_recent)
 }
 
-pub(crate) fn adaptive_scan_interval_ticks(base_interval_ticks: i64, last_scan_ms: f64) -> Option<i64> {
+pub(crate) fn adaptive_scan_interval_ticks(
+    base_interval_ticks: i64,
+    last_scan_ms: f64,
+) -> Option<i64> {
     let multiplier: i128 = if last_scan_ms >= 100.0 {
         3
     } else if last_scan_ms >= 50.0 {
@@ -133,9 +136,7 @@ pub extern "C" fn spanky_ai_resource_allow_safe_maintenance_window(
         else {
             return -1;
         };
-        i32::from(
-            !pending && !feedback && power_ok && quiet && decision && !busy_soon && stable,
-        )
+        i32::from(!pending && !feedback && power_ok && quiet && decision && !busy_soon && stable)
     })
     .unwrap_or(-1)
 }
@@ -147,10 +148,12 @@ pub extern "C" fn spanky_ai_resource_is_cached_probe_fresh(
     now_utc_ticks: i64,
     max_lifetime_ticks: i64,
 ) -> i32 {
-    catch_unwind(|| match is_cached_probe_fresh(expires_utc_ticks, now_utc_ticks, max_lifetime_ticks) {
-        Some(true) => 1,
-        Some(false) => 0,
-        None => -1,
+    catch_unwind(|| {
+        match is_cached_probe_fresh(expires_utc_ticks, now_utc_ticks, max_lifetime_ticks) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        }
     })
     .unwrap_or(-1)
 }
@@ -162,10 +165,12 @@ pub extern "C" fn spanky_ai_resource_should_run_deep_scan(
     now_utc_ticks: i64,
     interval_ticks: i64,
 ) -> i32 {
-    catch_unwind(|| match should_run_deep_scan(last_scan_utc_ticks, now_utc_ticks, interval_ticks) {
-        Some(true) => 1,
-        Some(false) => 0,
-        None => -1,
+    catch_unwind(|| {
+        match should_run_deep_scan(last_scan_utc_ticks, now_utc_ticks, interval_ticks) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        }
     })
     .unwrap_or(-1)
 }
@@ -208,8 +213,13 @@ pub extern "C" fn spanky_ai_resource_should_skip_health_write(
         let (Some(prev), Some(eq)) = (flag(has_previous), flag(fingerprint_equal)) else {
             return -1;
         };
-        match should_skip_health_write(prev, eq, last_write_utc_ticks, now_utc_ticks, min_interval_ticks)
-        {
+        match should_skip_health_write(
+            prev,
+            eq,
+            last_write_utc_ticks,
+            now_utc_ticks,
+            min_interval_ticks,
+        ) {
             Some(true) => 1,
             Some(false) => 0,
             None => -1,

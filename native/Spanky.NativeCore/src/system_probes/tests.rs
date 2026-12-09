@@ -9,15 +9,15 @@ use super::events::spanky_wmi_events_start;
 use super::files::{spanky_get_file_metadata, spanky_read_journal_tail, spanky_read_log_tail};
 use super::machine::{
     spanky_get_system_identity_utf8, spanky_native_version,
-    spanky_runtime_host_should_run_in_session,
-    spanky_try_read_last_input_tick, spanky_try_read_local_printer_usage,
-    spanky_try_read_system_power_status, spanky_try_read_system_times,
+    spanky_runtime_host_should_run_in_session, spanky_try_read_last_input_tick,
+    spanky_try_read_local_printer_usage, spanky_try_read_system_power_status,
+    spanky_try_read_system_times,
 };
 use super::memory::{
     pagefile_usage_callback, spanky_try_read_automatic_managed_pagefile,
-    spanky_try_read_last_access_mode, spanky_try_read_memory_state,
-    spanky_try_read_memory_status, spanky_try_read_ntfs_trim_state,
-    spanky_try_read_pagefile_usage, spanky_try_read_physical_memory, PagefileUsageBuffer,
+    spanky_try_read_last_access_mode, spanky_try_read_memory_state, spanky_try_read_memory_status,
+    spanky_try_read_ntfs_trim_state, spanky_try_read_pagefile_usage,
+    spanky_try_read_physical_memory, PagefileUsageBuffer,
 };
 use super::process::{
     spanky_try_read_current_process_cpu_ticks, spanky_try_read_current_process_handle_count,

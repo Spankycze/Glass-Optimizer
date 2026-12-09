@@ -475,7 +475,11 @@ pub unsafe extern "C" fn spanky_ps_validate_syntax_utf8(
 
         if script_len > MAX_SCRIPT_BYTES {
             *out_status = PS_SYNTAX_ERR_OVERSIZED;
-            return write_utf8_buffer("Script exceeds maximum syntax check size.", out_error_buf, out_error_cap);
+            return write_utf8_buffer(
+                "Script exceeds maximum syntax check size.",
+                out_error_buf,
+                out_error_cap,
+            );
         }
         let slice = if script_len == 0 {
             &[]

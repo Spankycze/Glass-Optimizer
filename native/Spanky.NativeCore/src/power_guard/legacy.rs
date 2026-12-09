@@ -62,9 +62,8 @@ pub(crate) fn legacy_cmd_owned_guid(
     // `schtasks /TR` can keep an outer quote around the whole shell command, so
     // the payload may open with a doubled quote. Both spellings still have to run
     // our script first.
-    let outer_quote = at + 1 < arguments.len()
-        && arguments[at] == QUOTE
-        && arguments[at + 1] == QUOTE;
+    let outer_quote =
+        at + 1 < arguments.len() && arguments[at] == QUOTE && arguments[at + 1] == QUOTE;
     if outer_quote {
         at += 1;
     }

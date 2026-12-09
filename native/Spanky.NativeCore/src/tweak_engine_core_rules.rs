@@ -409,11 +409,23 @@ mod tests {
             spanky_tweak_core_is_detection_fresh(1, 1, now + 1, now, max_age),
             0
         );
-        assert_eq!(spanky_tweak_core_is_detection_fresh(0, 1, now, now, max_age), 0);
-        assert_eq!(spanky_tweak_core_is_detection_fresh(1, 0, now, now, max_age), 0);
+        assert_eq!(
+            spanky_tweak_core_is_detection_fresh(0, 1, now, now, max_age),
+            0
+        );
+        assert_eq!(
+            spanky_tweak_core_is_detection_fresh(1, 0, now, now, max_age),
+            0
+        );
         assert_eq!(spanky_tweak_core_is_detection_fresh(1, 1, now, now, -1), 0);
-        assert_eq!(spanky_tweak_core_is_detection_fresh(2, 1, now, now, max_age), -1);
-        assert_eq!(spanky_tweak_core_is_detection_fresh(1, 1, -1, now, max_age), -1);
+        assert_eq!(
+            spanky_tweak_core_is_detection_fresh(2, 1, now, now, max_age),
+            -1
+        );
+        assert_eq!(
+            spanky_tweak_core_is_detection_fresh(1, 1, -1, now, max_age),
+            -1
+        );
     }
 
     #[test]
@@ -518,28 +530,49 @@ mod tests {
             0
         );
 
-        assert_eq!(spanky_tweak_core_classify_invalidation(1, 1), INVALIDATE_UNSUPPORTED);
+        assert_eq!(
+            spanky_tweak_core_classify_invalidation(1, 1),
+            INVALIDATE_UNSUPPORTED
+        );
         assert_eq!(
             spanky_tweak_core_classify_invalidation(0, 1),
             INVALIDATE_REQUIRES_ELEVATION
         );
-        assert_eq!(spanky_tweak_core_classify_invalidation(0, 0), INVALIDATE_FAILED);
+        assert_eq!(
+            spanky_tweak_core_classify_invalidation(0, 0),
+            INVALIDATE_FAILED
+        );
         assert_eq!(spanky_tweak_core_classify_invalidation(2, 0), -1);
     }
 
     #[test]
     fn apply_intent_rollback_retry_resync_and_worker_rules_match_contract() {
-        assert_eq!(spanky_tweak_core_apply_intent_is_current(1, 0, 0, 0, 1, 1), 1);
-        assert_eq!(spanky_tweak_core_apply_intent_is_current(1, 1, 0, 0, 1, 1), 0);
-        assert_eq!(spanky_tweak_core_apply_intent_is_current(1, 0, 1, 1, 1, 1), 0);
-        assert_eq!(spanky_tweak_core_apply_intent_is_current(1, 0, 0, 0, 0, 1), 0);
+        assert_eq!(
+            spanky_tweak_core_apply_intent_is_current(1, 0, 0, 0, 1, 1),
+            1
+        );
+        assert_eq!(
+            spanky_tweak_core_apply_intent_is_current(1, 1, 0, 0, 1, 1),
+            0
+        );
+        assert_eq!(
+            spanky_tweak_core_apply_intent_is_current(1, 0, 1, 1, 1, 1),
+            0
+        );
+        assert_eq!(
+            spanky_tweak_core_apply_intent_is_current(1, 0, 0, 0, 0, 1),
+            0
+        );
 
         let mut flags = 0;
         assert_eq!(
             unsafe { spanky_tweak_core_classify_rollback_outcome(1, 1, 0, 0, &mut flags) },
             CORE_EXEC_APPLIED
         );
-        assert_eq!(flags, ROLLBACK_FLAG_MATCHED_PREVIOUS | ROLLBACK_FLAG_SYNC_PENDING);
+        assert_eq!(
+            flags,
+            ROLLBACK_FLAG_MATCHED_PREVIOUS | ROLLBACK_FLAG_SYNC_PENDING
+        );
 
         assert_eq!(
             unsafe { spanky_tweak_core_classify_rollback_outcome(0, 1, 1, 0, &mut flags) },

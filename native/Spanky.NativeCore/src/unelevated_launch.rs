@@ -3,12 +3,11 @@ use std::ffi::c_void;
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
 use windows::Win32::Security::{
-    DuplicateTokenEx, SecurityImpersonation, TokenPrimary, TOKEN_ASSIGN_PRIMARY,
-    TOKEN_DUPLICATE, TOKEN_QUERY,
+    DuplicateTokenEx, SecurityImpersonation, TokenPrimary, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+    TOKEN_QUERY,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-    TH32CS_SNAPPROCESS,
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, OpenProcessToken, CREATE_NO_WINDOW,
@@ -164,12 +163,11 @@ fn launch_unelevated_inner(
     };
 
     // SAFETY: `explorer_pid` came from the live process snapshot.
-    let explorer_proc = match unsafe {
-        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, explorer_pid)
-    } {
-        Ok(handle) if !handle.is_invalid() => HandleGuard::new(handle),
-        _ => return Err(last_win32_error()),
-    };
+    let explorer_proc =
+        match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, explorer_pid) } {
+            Ok(handle) if !handle.is_invalid() => HandleGuard::new(handle),
+            _ => return Err(last_win32_error()),
+        };
 
     let mut raw_source_token = HANDLE::default();
     // SAFETY: `explorer_proc` is a valid process handle and `raw_source_token` is writable.
@@ -221,9 +219,7 @@ fn launch_unelevated_inner(
         buf.push(0);
         buf
     });
-    let wd_ptr = wd_nul
-        .as_ref()
-        .map_or(std::ptr::null(), |buf| buf.as_ptr());
+    let wd_ptr = wd_nul.as_ref().map_or(std::ptr::null(), |buf| buf.as_ptr());
 
     let startup = RawStartupInfoW {
         cb: std::mem::size_of::<RawStartupInfoW>() as u32,

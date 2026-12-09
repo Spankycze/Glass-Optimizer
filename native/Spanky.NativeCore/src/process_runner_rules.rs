@@ -140,9 +140,8 @@ fn harden_arguments(resolved_file: &str, arguments: &str) -> Option<String> {
 fn build_hardened_path(windows: &str, system32: &str, file_name: &str) -> (String, bool) {
     let wbem = join_windows_path(system32, "Wbem");
     let powershell = join_windows_path(system32, "WindowsPowerShell\\v1.0");
-    let mut path = String::with_capacity(
-        system32.len() + windows.len() + wbem.len() + powershell.len() + 3,
-    );
+    let mut path =
+        String::with_capacity(system32.len() + windows.len() + wbem.len() + powershell.len() + 3);
     path.push_str(system32);
     path.push(';');
     path.push_str(windows);
@@ -519,8 +518,14 @@ mod tests {
 
         assert!(is_trusted_windows_tool("cmd.exe", false));
         assert!(is_trusted_windows_tool("POWERSHELL.EXE", false));
-        assert!(!is_trusted_windows_tool(r"C:\Windows\System32\cmd.exe", false));
-        assert!(is_trusted_windows_tool(r"C:\Windows\System32\cmd.exe", true));
+        assert!(!is_trusted_windows_tool(
+            r"C:\Windows\System32\cmd.exe",
+            false
+        ));
+        assert!(is_trusted_windows_tool(
+            r"C:\Windows\System32\cmd.exe",
+            true
+        ));
         assert!(!is_trusted_windows_tool("notepad.exe", true));
     }
 
@@ -565,9 +570,18 @@ mod tests {
 
     #[test]
     fn bounded_append_exit_and_cancellation_classification() {
-        assert_eq!(bounded_append_plan(0, 10, 2, 100), Some((APPEND_ACTION_LINE, 10)));
-        assert_eq!(bounded_append_plan(95, 10, 2, 100), Some((APPEND_ACTION_TRUNCATED, 5)));
-        assert_eq!(bounded_append_plan(100, 10, 2, 100), Some((APPEND_ACTION_SKIP, 0)));
+        assert_eq!(
+            bounded_append_plan(0, 10, 2, 100),
+            Some((APPEND_ACTION_LINE, 10))
+        );
+        assert_eq!(
+            bounded_append_plan(95, 10, 2, 100),
+            Some((APPEND_ACTION_TRUNCATED, 5))
+        );
+        assert_eq!(
+            bounded_append_plan(100, 10, 2, 100),
+            Some((APPEND_ACTION_SKIP, 0))
+        );
         assert_eq!(bounded_append_plan(-1, 10, 2, 100), None);
 
         assert_eq!(
@@ -656,7 +670,10 @@ mod tests {
             );
 
             let mut copy_len = -1i32;
-            assert_eq!(spanky_proc_bounded_append_plan(10, 5, 2, 100, &mut copy_len), 1);
+            assert_eq!(
+                spanky_proc_bounded_append_plan(10, 5, 2, 100, &mut copy_len),
+                1
+            );
             assert_eq!(copy_len, 5);
 
             let mut src = 99u8;
@@ -677,7 +694,10 @@ mod tests {
 
             let one = to_wide("1");
             assert_eq!(spanky_proc_is_telemetry_enabled(0, 0, now, one.as_ptr()), 1);
-            assert_eq!(spanky_proc_is_telemetry_enabled(2, 0, now, one.as_ptr()), -1);
+            assert_eq!(
+                spanky_proc_is_telemetry_enabled(2, 0, now, one.as_ptr()),
+                -1
+            );
         }
     }
 }

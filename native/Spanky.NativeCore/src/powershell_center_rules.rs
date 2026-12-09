@@ -16,8 +16,8 @@ mod winget;
 
 #[cfg(test)]
 mod tests {
-    use super::inventory::{parse_module_inventory, sanitize_module_name};
     use super::inventory::spanky_ps_sanitize_module_name_utf8;
+    use super::inventory::{parse_module_inventory, sanitize_module_name};
     use super::profile::{
         build_deferred_profile_line, build_oh_my_posh_command,
         spanky_ps_strip_fast_startup_profile_utf8, spanky_ps_upsert_profile_line_utf8,

@@ -338,7 +338,10 @@ pub unsafe extern "C" fn spanky_try_read_automatic_managed_pagefile(value: *mut 
 }
 
 #[no_mangle]
-pub(super) unsafe extern "C" fn spanky_try_read_physical_memory(total: *mut u64, available: *mut u64) -> i32 {
+pub(super) unsafe extern "C" fn spanky_try_read_physical_memory(
+    total: *mut u64,
+    available: *mut u64,
+) -> i32 {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
     if total.is_null() || available.is_null() {

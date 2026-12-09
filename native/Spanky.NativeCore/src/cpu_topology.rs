@@ -33,7 +33,11 @@ pub(crate) fn parse_cpu_set_counts(bytes: &[u8]) -> Option<(i32, i32, i32)> {
     if offset != bytes.len() || cpu_count <= 0 {
         return None;
     }
-    Some((cpu_count, group_set.len() as i32, efficiency_set.len() as i32))
+    Some((
+        cpu_count,
+        group_set.len() as i32,
+        efficiency_set.len() as i32,
+    ))
 }
 
 #[no_mangle]

@@ -5,7 +5,10 @@ const MARCH_FIRST_UTC_MS: i64 = 1_709_284_830_000;
 
 #[test]
 fn epoch_stamp_is_zero() {
-    assert_eq!(cim_datetime_to_unix_ms("19700101000000.000000+000"), Some(0));
+    assert_eq!(
+        cim_datetime_to_unix_ms("19700101000000.000000+000"),
+        Some(0)
+    );
 }
 
 #[test]

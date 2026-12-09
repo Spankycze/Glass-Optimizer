@@ -220,7 +220,6 @@ pub(crate) fn is_rooted_path(path: &str) -> bool {
     drive_root || unc
 }
 
-
 #[no_mangle]
 /// Returns ready fixed-drive capacity snapshots as UTF-8 records.
 ///
