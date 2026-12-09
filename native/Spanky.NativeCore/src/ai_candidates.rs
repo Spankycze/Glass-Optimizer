@@ -997,3 +997,6 @@ pub unsafe extern "C" fn spanky_ai_foreground_response_add(
     };
     1
 }
+
+#[cfg(test)]
+mod tests;
