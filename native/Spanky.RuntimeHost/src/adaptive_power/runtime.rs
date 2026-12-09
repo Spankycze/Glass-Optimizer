@@ -917,3 +917,6 @@ fn round_to(value: f64, digits: i32) -> f64 {
     let factor = 10_f64.powi(digits);
     (value * factor).round_ties_even() / factor
 }
+
+#[cfg(test)]
+mod tests;
