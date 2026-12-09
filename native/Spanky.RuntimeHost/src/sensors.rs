@@ -213,7 +213,7 @@ impl AmdFamily17 {
     }
 
     fn read_effective_clock(&mut self, processors: &[LogicalProcessor]) -> Option<f64> {
-        let mut per_core: Vec<(u32, u32, Vec<Option<f64>>)> = Vec::new();
+        let mut samples = Vec::with_capacity(processors.len());
         for (slot, processor) in processors.iter().copied().enumerate() {
             let Some(previous) = self.counters.get(slot).copied().flatten() else {
                 self.counters[slot] = self.read_counter(processor).ok();
@@ -227,29 +227,9 @@ impl AmdFamily17 {
                 }
             };
             self.counters[slot] = Some(current);
-            let clock = effective_clock(previous, current);
-            let core = per_core
-                .iter_mut()
-                .find(|(node, id, _)| *node == processor.node_id && *id == processor.core_id);
-            if let Some((_, _, values)) = core {
-                values.push(clock);
-            } else {
-                per_core.push((processor.node_id, processor.core_id, vec![clock]));
-            }
+            samples.push((processor, effective_clock(previous, current)));
         }
-        if per_core.is_empty() {
-            return None;
-        }
-        let mut total = 0.0;
-        let mut cores = 0.0;
-        for (_, _, threads) in per_core {
-            let valid: Vec<f64> = threads.into_iter().flatten().collect();
-            if !valid.is_empty() {
-                total += valid.iter().sum::<f64>() / valid.len() as f64;
-                cores += 1.0;
-            }
-        }
-        (cores > 0.0).then(|| (total / cores).round())
+        average_core_clocks(samples)
     }
 
     fn read_counter(&self, processor: LogicalProcessor) -> io::Result<CounterSample> {
@@ -300,6 +280,33 @@ fn effective_clock(previous: CounterSample, current: CounterSample) -> Option<f6
     }
     let milliseconds = current.at.duration_since(previous.at).as_secs_f64() * 1000.0;
     (milliseconds > 0.0).then(|| (aperf as f64 / (milliseconds * 1000.0)).round())
+}
+
+pub(crate) fn average_core_clocks(samples: Vec<(LogicalProcessor, Option<f64>)>) -> Option<f64> {
+    let mut per_core: Vec<(u32, u32, Vec<Option<f64>>)> = Vec::new();
+    for (processor, clock) in samples {
+        let core = per_core
+            .iter_mut()
+            .find(|(node, id, _)| *node == processor.node_id && *id == processor.core_id);
+        if let Some((_, _, values)) = core {
+            values.push(clock);
+        } else {
+            per_core.push((processor.node_id, processor.core_id, vec![clock]));
+        }
+    }
+    if per_core.is_empty() {
+        return None;
+    }
+    let mut total = 0.0;
+    let mut cores = 0.0;
+    for (_, _, threads) in per_core {
+        let valid: Vec<f64> = threads.into_iter().flatten().collect();
+        if !valid.is_empty() {
+            total += valid.iter().sum::<f64>() / valid.len() as f64;
+            cores += 1.0;
+        }
+    }
+    (cores > 0.0).then(|| (total / cores).round())
 }
 
 #[derive(Default)]

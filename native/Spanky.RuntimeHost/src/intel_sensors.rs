@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use crate::pawnio::PawnIo;
 use crate::sensors::{
-    cpuid, CounterSample, CpuIdentity, LogicalProcessor, ThreadAffinity, MAX_COUNTER_DELTA,
+    average_core_clocks, cpuid, CounterSample, CpuIdentity, LogicalProcessor, ThreadAffinity,
+    MAX_COUNTER_DELTA,
 };
 
 const MSR_IA32_PACKAGE_THERM_STATUS: u32 = 0x01B1;
@@ -135,7 +136,7 @@ impl IntelSensors {
             return None;
         }
 
-        let mut per_core: Vec<(u32, u32, Vec<Option<f64>>)> = Vec::new();
+        let mut samples = Vec::with_capacity(identity.processors.len());
         for (slot, processor) in identity.processors.iter().copied().enumerate() {
             let Some(previous) = self.counters.get(slot).copied().flatten() else {
                 self.counters[slot] = self.read_counter(processor).ok();
@@ -149,30 +150,12 @@ impl IntelSensors {
                 }
             };
             self.counters[slot] = Some(current);
-            let clock = intel_effective_clock(previous, current, base_clock_mhz);
-            let core = per_core
-                .iter_mut()
-                .find(|(node, id, _)| *node == processor.node_id && *id == processor.core_id);
-            if let Some((_, _, values)) = core {
-                values.push(clock);
-            } else {
-                per_core.push((processor.node_id, processor.core_id, vec![clock]));
-            }
+            samples.push((
+                processor,
+                intel_effective_clock(previous, current, base_clock_mhz),
+            ));
         }
-        if per_core.is_empty() {
-            return None;
-        }
-
-        let mut total = 0.0;
-        let mut cores = 0.0;
-        for (_, _, threads) in per_core {
-            let valid: Vec<f64> = threads.into_iter().flatten().collect();
-            if !valid.is_empty() {
-                total += valid.iter().sum::<f64>() / valid.len() as f64;
-                cores += 1.0;
-            }
-        }
-        (cores > 0.0).then(|| (total / cores).round())
+        average_core_clocks(samples)
     }
 
     pub(crate) fn read_package_power(&mut self) -> Option<f64> {
