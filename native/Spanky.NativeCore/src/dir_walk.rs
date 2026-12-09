@@ -299,3 +299,6 @@ pub(crate) fn as_pcwstr(units: &[u16]) -> windows::core::PCWSTR {
 pub(crate) fn encode(path: &str) -> Vec<u16> {
     path.encode_utf16().chain(std::iter::once(0)).collect()
 }
+
+#[cfg(test)]
+mod tests;

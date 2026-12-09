@@ -384,59 +384,129 @@ fn guard(
         return Ok(EXIT_PLAN_MISSING);
     }
 
+    let Some(repaired) = republish_settings(native, &scheme, &request, cancellation)? else {
+        return Ok(EXIT_SETTING_FAILED);
+    };
+
+    match activate_scheme(native, &scheme, cancellation, repaired)? {
+        Activated::Confirmed => Ok(0),
+        Activated::Refused(code) => Ok(code),
+        Activated::Mismatch(read_back) => {
+            // The guid that won is printed because a competing activator - a
+            // second plan, a logon script, Windows itself - is the only way
+            // this happens, and "which plan" is the first question such a
+            // report has to answer.
+            record(&format!(
+                "FAIL guid={scheme} reason=active-readback-mismatch actual={}",
+                read_back.map_or_else(|| "none".to_owned(), |found| found.to_string())
+            ))?;
+            Ok(EXIT_ACTIVE_MISMATCH)
+        }
+    }
+}
+
+/// The table's two guids, or the reason an entry cannot be used at all. Every
+/// entry is a literal, so this only fires if the table itself was mistyped.
+fn decode_setting(setting: &Setting) -> Result<(PowerGuid, PowerGuid), &'static str> {
+    let subgroup = PowerGuid::parse(setting.subgroup).map_err(|_| "invalid-subgroup-guid")?;
+    let guid = PowerGuid::parse(setting.guid).map_err(|_| "invalid-setting-guid")?;
+    Ok((subgroup, guid))
+}
+
+/// Applies every setting in table order and counts the repairs. `None` means the
+/// run has to stop with `EXIT_SETTING_FAILED`; the refusing record is already
+/// written by then.
+fn republish_settings(
+    native: &NativeCore,
+    scheme: &PowerGuid,
+    request: &Request,
+    cancellation: &CancellationToken,
+) -> io::Result<Option<u32>> {
     let mut repaired = 0u32;
     for setting in SETTINGS {
         if cancellation.is_cancelled() {
             record(&format!("FAIL guid={scheme} reason=cancelled"))?;
-            return Ok(EXIT_SETTING_FAILED);
+            return Ok(None);
         }
-        let Ok(subgroup) = PowerGuid::parse(setting.subgroup) else {
-            record(&format!("FAIL guid={scheme} reason=invalid-subgroup-guid"))?;
-            return Ok(EXIT_SETTING_FAILED);
-        };
-        let Ok(guid) = PowerGuid::parse(setting.guid) else {
-            record(&format!("FAIL guid={scheme} reason=invalid-setting-guid"))?;
-            return Ok(EXIT_SETTING_FAILED);
+        let (subgroup, guid) = match decode_setting(&setting) {
+            Ok(pair) => pair,
+            Err(reason) => {
+                record(&format!("FAIL guid={scheme} reason={reason}"))?;
+                return Ok(None);
+            }
         };
         let desired = request.desired(setting.source);
-        match ensure_setting(native, &scheme, &subgroup, &guid, setting.label, desired)? {
+        match ensure_setting(native, scheme, &subgroup, &guid, setting.label, desired)? {
             Outcome::Already => {}
             Outcome::Repaired => repaired += 1,
-            Outcome::Failed => return Ok(EXIT_SETTING_FAILED),
+            Outcome::Failed => return Ok(None),
         }
     }
+    Ok(Some(repaired))
+}
 
+/// Asks Windows to switch plans. The core forwards the HRESULT of
+/// `PowerSetActiveScheme`: zero is acceptance. A refusal does not end the run,
+/// because only the read-back says whether the plan is really active - and a
+/// plan that already is active has nothing to refuse.
+fn request_activation(native: &NativeCore, scheme: &PowerGuid) {
+    match native.set_active_power_scheme(scheme) {
+        Ok(0) => {}
+        Ok(code) => logging::error(
+            "power-guard",
+            format!("Aktivace plánu guid={scheme} vrátila kód {code}"),
+            None,
+        ),
+        Err(error) => logging::error(
+            "power-guard",
+            format!("Aktivace plánu guid={scheme} nepověděla"),
+            Some(&error),
+        ),
+    }
+}
+
+/// The pause between activation attempts; `false` means the wait was cancelled.
+/// The last attempt has no successor, so it never pays the delay.
+fn retry_allowed(cancellation: &CancellationToken, attempt: u32) -> bool {
+    if attempt >= ACTIVATION_ATTEMPTS {
+        return true;
+    }
+    cancellation.sleep(ACTIVATION_RETRY_DELAY) != WaitOutcome::Cancelled
+}
+
+/// What the activation loop concluded.
+enum Activated {
+    /// The `OK` record is written; the run exits 0.
+    Confirmed,
+    /// No attempt's read-back named this plan; `None` = no plan was reported.
+    Mismatch(Option<PowerGuid>),
+    /// The run stops early with this exit code (cancelled or unreadable).
+    Refused(i32),
+}
+
+/// Activates the plan and reads it back until it agrees, or until the attempts
+/// run out. The record of a `FAIL` is left to the caller that owns the reason.
+fn activate_scheme(
+    native: &NativeCore,
+    scheme: &PowerGuid,
+    cancellation: &CancellationToken,
+    repaired: u32,
+) -> io::Result<Activated> {
     let mut read_back: Option<PowerGuid> = None;
     for attempt in 1..=ACTIVATION_ATTEMPTS {
         if cancellation.is_cancelled() {
             record(&format!("FAIL guid={scheme} reason=cancelled"))?;
-            return Ok(EXIT_SETTING_FAILED);
+            return Ok(Activated::Refused(EXIT_SETTING_FAILED));
         }
-        // The core forwards the HRESULT of `PowerSetActiveScheme`: zero is
-        // acceptance. A refusal does not end the run, because only the read-back
-        // says whether the plan is really active - and a plan that already is
-        // active has nothing to refuse.
-        match native.set_active_power_scheme(&scheme) {
-            Ok(0) => {}
-            Ok(code) => logging::error(
-                "power-guard",
-                format!("Aktivace plánu guid={scheme} vrátila kód {code}"),
-                None,
-            ),
-            Err(error) => logging::error(
-                "power-guard",
-                format!("Aktivace plánu guid={scheme} nepověděla"),
-                Some(&error),
-            ),
-        }
+        request_activation(native, scheme);
         // A scheme Windows refuses to report is a broken verification, not a
         // wrong plan: the record has to say which of the two the operator sees.
         match native.get_active_power_scheme() {
-            Ok(Some(active)) if active == scheme => {
+            Ok(Some(active)) if active == *scheme => {
                 record(&format!(
                     "OK guid={scheme} repaired={repaired} attempt={attempt}"
                 ))?;
-                return Ok(0);
+                return Ok(Activated::Confirmed);
             }
             Ok(other) => read_back = other,
             Err(error) => {
@@ -446,25 +516,15 @@ fn guard(
                     format!("Čtení aktivního plánu selhalo guid={scheme}"),
                     Some(&error),
                 );
-                return Ok(EXIT_ACTIVE_MISMATCH);
+                return Ok(Activated::Refused(EXIT_ACTIVE_MISMATCH));
             }
         }
-        if attempt < ACTIVATION_ATTEMPTS
-            && cancellation.sleep(ACTIVATION_RETRY_DELAY) == WaitOutcome::Cancelled
-        {
+        if !retry_allowed(cancellation, attempt) {
             record(&format!("FAIL guid={scheme} reason=cancelled"))?;
-            return Ok(EXIT_SETTING_FAILED);
+            return Ok(Activated::Refused(EXIT_SETTING_FAILED));
         }
     }
-
-    // The guid that won is printed because a competing activator - a second
-    // plan, a logon script, Windows itself - is the only way this happens, and
-    // "which plan" is the first question such a report has to answer.
-    record(&format!(
-        "FAIL guid={scheme} reason=active-readback-mismatch actual={}",
-        read_back.map_or_else(|| "none".to_owned(), |found| found.to_string())
-    ))?;
-    Ok(EXIT_ACTIVE_MISMATCH)
+    Ok(Activated::Mismatch(read_back))
 }
 
 enum Outcome {
@@ -628,6 +688,45 @@ mod tests {
             );
             assert!(PowerGuid::parse(setting.guid).is_ok(), "{}", setting.label);
         }
+    }
+
+    #[test]
+    fn a_broken_table_entry_names_the_guid_it_could_not_read() {
+        let broken_guid = Setting {
+            subgroup: CPU_SUBGROUP,
+            guid: "not-a-guid",
+            label: "probe",
+            source: Source::Fixed(5),
+        };
+        assert_eq!(
+            decode_setting(&broken_guid).err(),
+            Some("invalid-setting-guid")
+        );
+        let broken_subgroup = Setting {
+            subgroup: "nope",
+            guid: SETTINGS[0].guid,
+            label: "probe",
+            source: Source::Fixed(5),
+        };
+        assert_eq!(
+            decode_setting(&broken_subgroup).err(),
+            Some("invalid-subgroup-guid")
+        );
+        // A good entry reports the pair the run then writes.
+        let (subgroup, guid) = decode_setting(&SETTINGS[0]).expect("tabulka je platná");
+        assert_eq!(subgroup, PowerGuid::parse(SETTINGS[0].subgroup).unwrap());
+        assert_eq!(guid, PowerGuid::parse(SETTINGS[0].guid).unwrap());
+    }
+
+    #[test]
+    fn the_wait_before_a_retry_is_skipped_after_the_last_attempt() {
+        let cancellation = CancellationToken::new();
+        // No successor means no sleep, even on a live token.
+        assert!(retry_allowed(&cancellation, ACTIVATION_ATTEMPTS));
+        // A cancelled token wakes the wait at once instead of paying the delay.
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        assert!(!retry_allowed(&cancelled, 1));
     }
 
     #[test]

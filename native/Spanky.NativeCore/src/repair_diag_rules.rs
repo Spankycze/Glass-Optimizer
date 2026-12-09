@@ -52,62 +52,122 @@ pub struct RepairBadTweaksInput {
     pub no_auto_update: i32,
 }
 
+/// Every override the repair scan reports: one named predicate per flag, so the
+/// flag order and the predicates cannot drift apart.
+type Override = (u32, fn(&RepairBadTweaksInput) -> bool);
+
+const OVERRIDES: [Override; 15] = [
+    (FLAG_GAME_DVR_FSE_OVERRIDE, game_dvr_overridden),
+    (FLAG_MPO_DISABLED_OVERRIDE, mpo_disabled),
+    (FLAG_TDR_DELAY_OVERRIDE, tdr_delay_overridden),
+    (FLAG_THUMBNAIL_AUTORUN, thumbnail_autorun_forced),
+    (FLAG_THUMBNAIL_WOW_AUTORUN, thumbnail_wow_autorun_forced),
+    (FLAG_DISABLE_PAGING_EXECUTIVE, paging_executive_disabled),
+    (
+        FLAG_SYSTEM_RESPONSIVENESS_OVERRIDE,
+        responsiveness_overridden,
+    ),
+    (FLAG_AUTO_END_TASKS, auto_end_tasks_enabled),
+    (
+        FLAG_HUNG_APP_TIMEOUT_AGGRESSIVE,
+        hung_app_timeout_aggressive,
+    ),
+    (
+        FLAG_WAIT_TO_KILL_APP_AGGRESSIVE,
+        wait_to_kill_app_aggressive,
+    ),
+    (
+        FLAG_WAIT_TO_KILL_SVC_OVERRIDE,
+        wait_to_kill_service_overridden,
+    ),
+    (FLAG_SVCHOST_SPLIT_UINT_MAX, svchost_split_uint_max),
+    (FLAG_SVCHOST_SPLIT_RAM_SIZED, svchost_split_ram_sized),
+    (FLAG_RESERVED_STORAGE_DISABLED, reserved_storage_disabled),
+    (FLAG_WU_NO_AUTO_UPDATE, wu_auto_update_blocked),
+];
+
 pub(crate) fn eval_bad_tweaks(input: &RepairBadTweaksInput) -> u32 {
-    let mut flags = 0u32;
+    OVERRIDES
+        .iter()
+        .filter(|(_, overridden)| overridden(input))
+        .fold(0u32, |flags, (flag, _)| flags | flag)
+}
 
-    if input.game_dvr_fse_mode == 2 {
-        flags |= FLAG_GAME_DVR_FSE_OVERRIDE;
-    }
-    if input.overlay_test_mode == 5 || input.enable_overlay == 0 {
-        flags |= FLAG_MPO_DISABLED_OVERRIDE;
-    }
-    if input.has_tdr_delay != 0 {
-        flags |= FLAG_TDR_DELAY_OVERRIDE;
-    }
-    if input.thumbnail_autorun != 0 {
-        flags |= FLAG_THUMBNAIL_AUTORUN;
-    }
-    if input.thumbnail_wow_autorun != 0 {
-        flags |= FLAG_THUMBNAIL_WOW_AUTORUN;
-    }
-    if input.disable_paging_executive != 0 {
-        flags |= FLAG_DISABLE_PAGING_EXECUTIVE;
-    }
-    if input.system_responsiveness != 20 {
-        flags |= FLAG_SYSTEM_RESPONSIVENESS_OVERRIDE;
-    }
-    if input.auto_end_tasks_is_one != 0 {
-        flags |= FLAG_AUTO_END_TASKS;
-    }
-    if input.has_hung_app_timeout != 0 && input.hung_app_timeout <= 2000 {
-        flags |= FLAG_HUNG_APP_TIMEOUT_AGGRESSIVE;
-    }
-    if input.has_wait_to_kill_app_timeout != 0 && input.wait_to_kill_app_timeout <= 2000 {
-        flags |= FLAG_WAIT_TO_KILL_APP_AGGRESSIVE;
-    }
-    if input.has_wait_to_kill_service_timeout != 0
+/// The DVR card overrides fullscreen mode only when it is set to "off".
+fn game_dvr_overridden(input: &RepairBadTweaksInput) -> bool {
+    input.game_dvr_fse_mode == 2
+}
+
+/// Either the overlay test mode was raised or the overlay itself was turned off.
+fn mpo_disabled(input: &RepairBadTweaksInput) -> bool {
+    input.overlay_test_mode == 5 || input.enable_overlay == 0
+}
+
+fn tdr_delay_overridden(input: &RepairBadTweaksInput) -> bool {
+    input.has_tdr_delay != 0
+}
+
+fn thumbnail_autorun_forced(input: &RepairBadTweaksInput) -> bool {
+    input.thumbnail_autorun != 0
+}
+
+fn thumbnail_wow_autorun_forced(input: &RepairBadTweaksInput) -> bool {
+    input.thumbnail_wow_autorun != 0
+}
+
+fn paging_executive_disabled(input: &RepairBadTweaksInput) -> bool {
+    input.disable_paging_executive != 0
+}
+
+/// The shipped responsiveness value is 20; anything else was written by a tweak.
+fn responsiveness_overridden(input: &RepairBadTweaksInput) -> bool {
+    input.system_responsiveness != 20
+}
+
+fn auto_end_tasks_enabled(input: &RepairBadTweaksInput) -> bool {
+    input.auto_end_tasks_is_one != 0
+}
+
+/// Only a value the key actually carries counts, and two seconds or less is the
+/// aggressive end of the range.
+fn hung_app_timeout_aggressive(input: &RepairBadTweaksInput) -> bool {
+    input.has_hung_app_timeout != 0 && input.hung_app_timeout <= 2000
+}
+
+fn wait_to_kill_app_aggressive(input: &RepairBadTweaksInput) -> bool {
+    input.has_wait_to_kill_app_timeout != 0 && input.wait_to_kill_app_timeout <= 2000
+}
+
+/// The shutdown default is the only service timeout that is not an override.
+fn wait_to_kill_service_overridden(input: &RepairBadTweaksInput) -> bool {
+    input.has_wait_to_kill_service_timeout != 0
         && input.wait_to_kill_service_timeout != SERVICE_SHUTDOWN_DEFAULT_MS
-    {
-        flags |= FLAG_WAIT_TO_KILL_SVC_OVERRIDE;
-    }
-    if input.has_svchost_split_int != 0 && (input.svchost_split_raw as u32) == u32::MAX {
-        flags |= FLAG_SVCHOST_SPLIT_UINT_MAX;
-    }
-    if input.svchost_split_int_value > 0 && input.ram_kb > 0 {
-        let diff = (i64::from(input.svchost_split_int_value) - i64::from(input.ram_kb)).abs();
-        let tolerance = (i64::from(input.ram_kb) / 20).max(65_536);
-        if diff <= tolerance {
-            flags |= FLAG_SVCHOST_SPLIT_RAM_SIZED;
-        }
-    }
-    if input.shipped_with_reserves == 0 {
-        flags |= FLAG_RESERVED_STORAGE_DISABLED;
-    }
-    if input.no_auto_update == 1 {
-        flags |= FLAG_WU_NO_AUTO_UPDATE;
-    }
+}
 
-    flags
+fn svchost_split_uint_max(input: &RepairBadTweaksInput) -> bool {
+    input.has_svchost_split_int != 0 && (input.svchost_split_raw as u32) == u32::MAX
+}
+
+fn svchost_split_ram_sized(input: &RepairBadTweaksInput) -> bool {
+    input.svchost_split_int_value > 0
+        && input.ram_kb > 0
+        && ram_sized_split(input.svchost_split_int_value, input.ram_kb)
+}
+
+/// A split value within a twentieth of the installed RAM, with a floor of 64 MiB
+/// so small machines are not judged on a rounding difference.
+fn ram_sized_split(value: i32, ram_kb: i32) -> bool {
+    let diff = (i64::from(value) - i64::from(ram_kb)).abs();
+    let tolerance = (i64::from(ram_kb) / 20).max(65_536);
+    diff <= tolerance
+}
+
+fn reserved_storage_disabled(input: &RepairBadTweaksInput) -> bool {
+    input.shipped_with_reserves == 0
+}
+
+fn wu_auto_update_blocked(input: &RepairBadTweaksInput) -> bool {
+    input.no_auto_update == 1
 }
 
 #[inline]
@@ -209,109 +269,4 @@ pub extern "C" fn spanky_repair_classify_scan_status(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn default_clean_input() -> RepairBadTweaksInput {
-        RepairBadTweaksInput {
-            game_dvr_fse_mode: -1,
-            overlay_test_mode: 0,
-            enable_overlay: 1,
-            thumbnail_autorun: 0,
-            thumbnail_wow_autorun: 0,
-            disable_paging_executive: 0,
-            system_responsiveness: 20,
-            shipped_with_reserves: 1,
-            no_auto_update: 0,
-            ..RepairBadTweaksInput::default()
-        }
-    }
-
-    #[test]
-    fn clean_defaults_produce_zero_flags() {
-        let input = default_clean_input();
-        assert_eq!(eval_bad_tweaks(&input), 0);
-    }
-
-    #[test]
-    fn bad_tweaks_flags_detect_all_legacy_overrides() {
-        let mut input = default_clean_input();
-        input.game_dvr_fse_mode = 2;
-        input.overlay_test_mode = 5;
-        input.has_tdr_delay = 1;
-        input.thumbnail_autorun = 3;
-        input.thumbnail_wow_autorun = 3;
-        input.disable_paging_executive = 1;
-        input.system_responsiveness = 10;
-        input.auto_end_tasks_is_one = 1;
-        input.has_hung_app_timeout = 1;
-        input.hung_app_timeout = 1500;
-        input.has_wait_to_kill_app_timeout = 1;
-        input.wait_to_kill_app_timeout = 2000;
-        input.has_wait_to_kill_service_timeout = 1;
-        input.wait_to_kill_service_timeout = 2000;
-        input.has_svchost_split_int = 1;
-        input.svchost_split_raw = -1;
-        input.svchost_split_int_value = 33_554_432;
-        input.ram_kb = 33_554_432;
-        input.shipped_with_reserves = 0;
-        input.no_auto_update = 1;
-
-        let expected = FLAG_GAME_DVR_FSE_OVERRIDE
-            | FLAG_MPO_DISABLED_OVERRIDE
-            | FLAG_TDR_DELAY_OVERRIDE
-            | FLAG_THUMBNAIL_AUTORUN
-            | FLAG_THUMBNAIL_WOW_AUTORUN
-            | FLAG_DISABLE_PAGING_EXECUTIVE
-            | FLAG_SYSTEM_RESPONSIVENESS_OVERRIDE
-            | FLAG_AUTO_END_TASKS
-            | FLAG_HUNG_APP_TIMEOUT_AGGRESSIVE
-            | FLAG_WAIT_TO_KILL_APP_AGGRESSIVE
-            | FLAG_WAIT_TO_KILL_SVC_OVERRIDE
-            | FLAG_SVCHOST_SPLIT_UINT_MAX
-            | FLAG_SVCHOST_SPLIT_RAM_SIZED
-            | FLAG_RESERVED_STORAGE_DISABLED
-            | FLAG_WU_NO_AUTO_UPDATE;
-        assert_eq!(eval_bad_tweaks(&input), expected);
-    }
-
-    #[test]
-    fn critical_maintenance_task_matches_exact_defrag_and_update_assistant_prefix() {
-        let u16s = |s: &str| -> Vec<u16> { s.encode_utf16().collect() };
-        assert!(is_critical_maintenance_task(&u16s(
-            r"\microsoft\windows\defrag\scheduleddefrag"
-        )));
-        assert!(is_critical_maintenance_task(&u16s(
-            r"\Microsoft\Windows\UpdateAssistant\UpdateAssistant"
-        )));
-        assert!(!is_critical_maintenance_task(&u16s(
-            r"\Microsoft\Windows\Defrag\Other"
-        )));
-        assert!(!is_critical_maintenance_task(&u16s("")));
-    }
-
-    #[test]
-    fn scan_status_classification_and_ffi_null_guards() {
-        assert_eq!(spanky_repair_classify_scan_status(0, 0), SCAN_STATUS_CLEAN);
-        assert_eq!(
-            spanky_repair_classify_scan_status(2, 1),
-            SCAN_STATUS_NEEDS_REPAIR
-        );
-        assert_eq!(
-            spanky_repair_classify_scan_status(0, 1),
-            SCAN_STATUS_UNKNOWN
-        );
-        assert_eq!(spanky_repair_classify_scan_status(-1, 0), -1);
-
-        unsafe {
-            assert_eq!(
-                spanky_repair_eval_bad_tweaks_registry(std::ptr::null(), std::ptr::null_mut()),
-                -1
-            );
-            assert_eq!(
-                spanky_repair_is_critical_maintenance_task(std::ptr::null(), 5),
-                -1
-            );
-        }
-    }
-}
+mod tests;

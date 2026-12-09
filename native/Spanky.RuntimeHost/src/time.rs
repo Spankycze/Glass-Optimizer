@@ -69,80 +69,18 @@ impl DotNetDateTime {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        if value.len() < 20 {
-            return None;
-        }
         let bytes = value.as_bytes();
-        if bytes.get(4) != Some(&b'-')
-            || bytes.get(7) != Some(&b'-')
-            || bytes.get(10) != Some(&b'T')
-            || bytes.get(13) != Some(&b':')
-            || bytes.get(16) != Some(&b':')
-        {
+        if value.len() < 20 || !has_roundtrip_separators(bytes) {
             return None;
         }
-        let year = value.get(0..4)?.parse::<i32>().ok()?;
-        let month = value.get(5..7)?.parse::<u32>().ok()?;
-        let day = value.get(8..10)?.parse::<u32>().ok()?;
-        let hour = value.get(11..13)?.parse::<u32>().ok()?;
-        let minute = value.get(14..16)?.parse::<u32>().ok()?;
-        let second = value.get(17..19)?.parse::<u32>().ok()?;
-        let mut position = 19;
-        let mut fraction = 0_i64;
-        if bytes.get(position) == Some(&b'.') {
-            position += 1;
-            let start = position;
-            while bytes.get(position).is_some_and(u8::is_ascii_digit) {
-                position += 1;
-            }
-            if position == start || position - start > 7 {
-                return None;
-            }
-            let digits = value.get(start..position)?;
-            fraction = digits.parse::<i64>().ok()? * 10_i64.pow(7 - digits.len() as u32);
-        }
-        let offset_seconds = match bytes.get(position) {
-            Some(b'Z') if position + 1 == bytes.len() => 0_i64,
-            Some(sign @ (b'+' | b'-')) if position + 6 == bytes.len() => {
-                let hours = value.get(position + 1..position + 3)?.parse::<i64>().ok()?;
-                let minutes = value.get(position + 4..position + 6)?.parse::<i64>().ok()?;
-                if value.as_bytes().get(position + 3) != Some(&b':') || hours > 23 || minutes > 59 {
-                    return None;
-                }
-                let offset = hours * 3600 + minutes * 60;
-                if *sign == b'-' {
-                    -offset
-                } else {
-                    offset
-                }
-            }
-            _ => return None,
-        };
-        if !(1..=9999).contains(&year)
-            || !(1..=12).contains(&month)
-            || !(1..=31).contains(&day)
-            || hour > 23
-            || minute > 59
-            || second > 59
-        {
+        let date = DateFields::parse(value)?;
+        let time = TimeFields::parse(value)?;
+        let (fraction, position) = parse_fraction_value(value, bytes)?;
+        let offset_seconds = parse_offset_seconds(value, bytes, position)?;
+        if !time.is_valid() {
             return None;
         }
-        let days = days_from_civil(year, month, day);
-        let days_in_month = match month {
-            2 if is_leap_year(year) => 29,
-            2 => 28,
-            4 | 6 | 9 | 11 => 30,
-            _ => 31,
-        };
-        if day > days_in_month {
-            return None;
-        }
-        let local_ticks = (days + 719_162)
-            .checked_mul(TICKS_PER_DAY)?
-            .checked_add(i64::from(hour) * 36_000_000_000)?
-            .checked_add(i64::from(minute) * 600_000_000)?
-            .checked_add(i64::from(second) * 10_000_000)?
-            .checked_add(fraction)?;
+        let local_ticks = utc_ticks(date, time, fraction)?;
         Self::from_ticks(local_ticks.checked_sub(offset_seconds.checked_mul(10_000_000)?)?)
     }
 
@@ -157,6 +95,120 @@ impl DotNetDateTime {
         }
         Self::parse(value)
     }
+}
+
+/// `yyyy-MM-ddTHH:mm:ss` — the five separators every accepted value must carry.
+/// Local wall-clock ticks before the offset is applied, with every field checked
+/// for overflow.
+fn utc_ticks(date: DateFields, time: TimeFields, fraction: i64) -> Option<i64> {
+    (date.checked_days()? + 719_162)
+        .checked_mul(TICKS_PER_DAY)?
+        .checked_add(i64::from(time.hour) * 36_000_000_000)?
+        .checked_add(i64::from(time.minute) * 600_000_000)?
+        .checked_add(i64::from(time.second) * 10_000_000)?
+        .checked_add(fraction)
+}
+
+fn has_roundtrip_separators(bytes: &[u8]) -> bool {
+    bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes.get(10) == Some(&b'T')
+        && bytes.get(13) == Some(&b':')
+        && bytes.get(16) == Some(&b':')
+}
+
+struct DateFields {
+    year: i32,
+    month: u32,
+    day: u32,
+}
+
+impl DateFields {
+    fn parse(value: &str) -> Option<Self> {
+        Some(Self {
+            year: value.get(0..4)?.parse().ok()?,
+            month: value.get(5..7)?.parse().ok()?,
+            day: value.get(8..10)?.parse().ok()?,
+        })
+    }
+
+    /// Days since 1970-01-01, rejecting a month or a day the calendar does not
+    /// have.
+    fn checked_days(self) -> Option<i64> {
+        if !(1..=9999).contains(&self.year) || !(1..=12).contains(&self.month) {
+            return None;
+        }
+        if !(1..=days_in_month(self.year, self.month)).contains(&self.day) {
+            return None;
+        }
+        Some(days_from_civil(self.year, self.month, self.day))
+    }
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct TimeFields {
+    hour: u32,
+    minute: u32,
+    second: u32,
+}
+
+impl TimeFields {
+    fn parse(value: &str) -> Option<Self> {
+        Some(Self {
+            hour: value.get(11..13)?.parse().ok()?,
+            minute: value.get(14..16)?.parse().ok()?,
+            second: value.get(17..19)?.parse().ok()?,
+        })
+    }
+
+    fn is_valid(self) -> bool {
+        self.hour <= 23 && self.minute <= 59 && self.second <= 59
+    }
+}
+
+/// The optional fraction right after the seconds, scaled to 100 ns ticks; the
+/// returned position is the first byte after the seconds and any fraction.
+fn parse_fraction_value(value: &str, bytes: &[u8]) -> Option<(i64, usize)> {
+    let mut position = 19;
+    if bytes.get(position) != Some(&b'.') {
+        return Some((0, position));
+    }
+    position += 1;
+    let start = position;
+    while bytes.get(position).is_some_and(u8::is_ascii_digit) {
+        position += 1;
+    }
+    if position == start || position - start > 7 {
+        return None;
+    }
+    let digits = value.get(start..position)?;
+    let fraction = digits.parse::<i64>().ok()? * 10_i64.pow(7 - digits.len() as u32);
+    Some((fraction, position))
+}
+
+/// `Z` or a `±HH:MM` suffix ending the value, as seconds east of UTC.
+fn parse_offset_seconds(value: &str, bytes: &[u8], position: usize) -> Option<i64> {
+    let sign = match bytes.get(position) {
+        Some(b'Z') if position + 1 == bytes.len() => return Some(0),
+        Some(sign @ (b'+' | b'-')) if position + 6 == bytes.len() => *sign,
+        _ => return None,
+    };
+    let hours = value.get(position + 1..position + 3)?.parse::<i64>().ok()?;
+    let minutes = value.get(position + 4..position + 6)?.parse::<i64>().ok()?;
+    if bytes.get(position + 3) != Some(&b':') || hours > 23 || minutes > 59 {
+        return None;
+    }
+    let offset = hours * 3600 + minutes * 60;
+    Some(if sign == b'-' { -offset } else { offset })
 }
 
 impl fmt::Display for DotNetDateTime {
@@ -212,16 +264,14 @@ pub fn monotonic_now() -> Instant {
 pub fn qpc_now() -> std::io::Result<i64> {
     let mut value = 0_i64;
     // SAFETY: Výstupní hodnota žije po celé dobu volání bez dalších ukazatelů.
-    unsafe { QueryPerformanceCounter(&mut value) }
-        .map_err(crate::win32_error::io_error)?;
+    unsafe { QueryPerformanceCounter(&mut value) }.map_err(crate::win32_error::io_error)?;
     Ok(value)
 }
 
 pub fn qpc_frequency() -> std::io::Result<i64> {
     let mut value = 0_i64;
     // SAFETY: Výstupní hodnota žije po celou dobu volání bez dalších ukazatelů.
-    unsafe { QueryPerformanceFrequency(&mut value) }
-        .map_err(crate::win32_error::io_error)?;
+    unsafe { QueryPerformanceFrequency(&mut value) }.map_err(crate::win32_error::io_error)?;
     (value > 0)
         .then_some(value)
         .ok_or_else(|| std::io::Error::other("QueryPerformanceFrequency vrátila nulu"))
@@ -271,6 +321,140 @@ mod tests {
         days + i64::from(hour) * 36_000_000_000
             + i64::from(minute) * 600_000_000
             + i64::from(second) * 10_000_000
+    }
+
+    #[test]
+    fn the_calendar_helper_rejects_days_a_month_does_not_have() {
+        assert!(DateFields {
+            year: 2024,
+            month: 2,
+            day: 29
+        }
+        .checked_days()
+        .is_some());
+        assert!(DateFields {
+            year: 2023,
+            month: 2,
+            day: 29
+        }
+        .checked_days()
+        .is_none());
+        assert!(DateFields {
+            year: 2026,
+            month: 4,
+            day: 31
+        }
+        .checked_days()
+        .is_none());
+        assert!(DateFields {
+            year: 2026,
+            month: 6,
+            day: 30
+        }
+        .checked_days()
+        .is_some());
+        assert!(DateFields {
+            year: 2026,
+            month: 0,
+            day: 1
+        }
+        .checked_days()
+        .is_none());
+        assert!(DateFields {
+            year: 0,
+            month: 5,
+            day: 1
+        }
+        .checked_days()
+        .is_none());
+        assert!(DateFields {
+            year: 10_000,
+            month: 1,
+            day: 1
+        }
+        .checked_days()
+        .is_none());
+        assert!(DateFields {
+            year: 2026,
+            month: 5,
+            day: 0
+        }
+        .checked_days()
+        .is_none());
+        assert_eq!(days_in_month(2026, 9), 30);
+        assert_eq!(days_in_month(2026, 12), 31);
+    }
+
+    #[test]
+    fn the_time_helper_rejects_impossible_clock_fields() {
+        assert!(TimeFields {
+            hour: 23,
+            minute: 59,
+            second: 59
+        }
+        .is_valid());
+        assert!(!TimeFields {
+            hour: 24,
+            minute: 0,
+            second: 0
+        }
+        .is_valid());
+        assert!(!TimeFields {
+            hour: 0,
+            minute: 60,
+            second: 0
+        }
+        .is_valid());
+        assert!(!TimeFields {
+            hour: 0,
+            minute: 0,
+            second: 60
+        }
+        .is_valid());
+    }
+
+    #[test]
+    fn the_fraction_helper_scales_pad_and_reject_out_of_range_digit_runs() {
+        let text = "2026-12-04T04:26:39.7338421Z";
+        assert_eq!(
+            parse_fraction_value(text, text.as_bytes()),
+            Some((7_338_421, 27))
+        );
+        let text = "2026-12-04T04:26:39.5Z";
+        assert_eq!(
+            parse_fraction_value(text, text.as_bytes()),
+            Some((5_000_000, 21))
+        );
+        let text = "2026-12-04T04:26:39Z";
+        assert_eq!(parse_fraction_value(text, text.as_bytes()), Some((0, 19)));
+        let text = "2026-12-04T04:26:39.Z";
+        assert_eq!(parse_fraction_value(text, text.as_bytes()), None);
+        let text = "2026-12-04T04:26:39.12345678Z";
+        assert_eq!(parse_fraction_value(text, text.as_bytes()), None);
+    }
+
+    #[test]
+    fn the_offset_helper_needs_the_suffix_to_end_the_value() {
+        let text = "2026-12-04T04:26:39.7338421-05:30";
+        let bytes = text.as_bytes();
+        let (_, position) = parse_fraction_value(text, bytes).expect("fraction");
+        assert_eq!(parse_offset_seconds(text, bytes, position), Some(-19_800));
+        let text = "2026-12-04T04:26:39.7338421+23:59";
+        let bytes = text.as_bytes();
+        let (_, position) = parse_fraction_value(text, bytes).expect("fraction");
+        assert_eq!(parse_offset_seconds(text, bytes, position), Some(86_340));
+        let text = "2026-12-04T04:26:39.7338421+24:00";
+        let bytes = text.as_bytes();
+        let (_, position) = parse_fraction_value(text, bytes).expect("fraction");
+        assert_eq!(parse_offset_seconds(text, bytes, position), None);
+        let text = "2026-12-04T04:26:39.7338421Zx";
+        let bytes = text.as_bytes();
+        let (_, position) = parse_fraction_value(text, bytes).expect("fraction");
+        assert_eq!(parse_offset_seconds(text, bytes, position), None);
+        let text = "2026-12-04T04:26:39.7338421+01-30";
+        let bytes = text.as_bytes();
+        let (_, position) = parse_fraction_value(text, bytes).expect("fraction");
+        assert_eq!(parse_offset_seconds(text, bytes, position), None);
     }
 
     #[test]

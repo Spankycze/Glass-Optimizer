@@ -4,8 +4,7 @@ use std::ptr::null_mut;
 use windows::core::PCWSTR;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
-    SetupDiGetDeviceInterfaceDetailW, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
-    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::{
     HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetHidGuid, HidD_GetPreparsedData,
@@ -16,7 +15,7 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 
-use crate::disk_probe::interface_detail_path;
+use crate::disk_probe::interface_detail_for;
 use crate::emit_cim_rows;
 
 /// Discovery read for a HID interface class: enumerates the present device
@@ -49,36 +48,7 @@ unsafe fn hid_controller_path(vendor_id: u16, product_id: u16) -> Option<String>
             continue;
         }
         member += 1;
-        let mut required = 0u32;
-        let _ =
-            SetupDiGetDeviceInterfaceDetailW(set, &interface, None, 0, Some(&mut required), None);
-        if !(8..=64 * 1024).contains(&required) {
-            continue;
-        }
-        let words = (required as usize).div_ceil(4);
-        let mut detail_words = vec![0u32; words];
-        detail_words[0] = 8;
-        if SetupDiGetDeviceInterfaceDetailW(
-            set,
-            &interface,
-            Some(
-                detail_words
-                    .as_mut_ptr()
-                    .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>(),
-            ),
-            required,
-            Some(&mut required),
-            None,
-        )
-        .is_err()
-        {
-            continue;
-        }
-        let detail = std::slice::from_raw_parts(
-            detail_words.as_ptr().cast::<u8>(),
-            (required as usize).min(detail_words.len() * 4),
-        );
-        let Some(path) = interface_detail_path(detail) else {
+        let Some(path) = interface_detail_for(set, &interface) else {
             continue;
         };
         let wide_path: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();

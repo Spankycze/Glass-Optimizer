@@ -1,9 +1,9 @@
-use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_READ, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_QWORD, REG_SZ, REG_VALUE_TYPE,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_QWORD, REG_SZ,
+    REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
 };
+use windows::core::{PCWSTR, PWSTR, w};
 
 use crate::read_bounded_utf16_units;
 
@@ -104,7 +104,9 @@ fn format_binary_mask_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn read_assignment_mask(key: HKEY) -> Option<(i32, String)> {
+/// Reads the type and stored size of the affinity override, refusing the sizes
+/// no caller could interpret.
+fn query_mask_shape(key: HKEY) -> Option<(REG_VALUE_TYPE, u32)> {
     let mut kind = REG_VALUE_TYPE::default();
     let mut bytes = 0u32;
     // SAFETY: Querying value type and byte length with null data pointer.
@@ -118,85 +120,116 @@ fn read_assignment_mask(key: HKEY) -> Option<(i32, String)> {
             Some(&mut bytes),
         )
     };
-    if status != ERROR_SUCCESS || bytes == 0 || bytes > MAX_MASK_BYTES {
+    if status != ERROR_SUCCESS || !mask_shape_is_usable(bytes) {
         return None;
     }
+    Some((kind, bytes))
+}
 
-    if kind == REG_BINARY {
-        let mut data = vec![0u8; bytes as usize];
-        let mut read_bytes = bytes;
-        // SAFETY: `data` has length `read_bytes`.
-        let status = unsafe {
-            RegQueryValueExW(
-                key,
-                VAL_ASSIGNMENT_OVERRIDE,
-                None,
-                Some(&mut kind),
-                Some(data.as_mut_ptr()),
-                Some(&mut read_bytes),
-            )
-        };
-        if status == ERROR_SUCCESS && kind == REG_BINARY && read_bytes > 0 {
-            let slice = &data[..(read_bytes as usize).min(data.len())];
-            return Some((1, format_binary_mask_hex(slice)));
-        }
+fn mask_shape_is_usable(bytes: u32) -> bool {
+    bytes != 0 && bytes <= MAX_MASK_BYTES
+}
+
+fn binary_mask_text(data: &[u8], read_bytes: u32) -> Option<String> {
+    let filled = (read_bytes as usize).min(data.len());
+    if filled == 0 {
         return None;
     }
+    Some(format_binary_mask_hex(&data[..filled]))
+}
 
-    if kind == REG_SZ || kind == REG_EXPAND_SZ {
-        let unit_count = (bytes as usize).div_ceil(2);
-        let mut units = vec![0u16; unit_count];
-        let mut read_bytes = (unit_count * 2) as u32;
-        // SAFETY: `units` is naturally aligned `Vec<u16>` matching `read_bytes`.
-        let status = unsafe {
-            RegQueryValueExW(
-                key,
-                VAL_ASSIGNMENT_OVERRIDE,
-                None,
-                Some(&mut kind),
-                Some(units.as_mut_ptr().cast::<u8>()),
-                Some(&mut read_bytes),
-            )
-        };
-        if status == ERROR_SUCCESS && (kind == REG_SZ || kind == REG_EXPAND_SZ) {
-            let filled = (read_bytes as usize / 2).min(units.len());
-            let len = units[..filled]
-                .iter()
-                .position(|&u| u == 0)
-                .unwrap_or(filled);
-            let text = String::from_utf16_lossy(&units[..len]);
-            if !text.trim().is_empty() {
-                return Some((2, text));
-            }
-        }
+fn text_mask_text(units: &[u16], read_bytes: u32) -> Option<String> {
+    let filled = (read_bytes as usize / 2).min(units.len());
+    let len = units[..filled]
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(filled);
+    let text = String::from_utf16_lossy(&units[..len]);
+    if text.trim().is_empty() {
         return None;
     }
+    Some(text)
+}
 
-    if kind == REG_DWORD && bytes == 4 {
-        let val = read_dword(key, VAL_ASSIGNMENT_OVERRIDE)?;
-        return Some((2, val.to_string()));
+fn read_binary_mask(key: HKEY, bytes: u32) -> Option<(i32, String)> {
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut data = vec![0u8; bytes as usize];
+    let mut read_bytes = bytes;
+    // SAFETY: `data` has length `read_bytes`.
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            VAL_ASSIGNMENT_OVERRIDE,
+            None,
+            Some(&mut kind),
+            Some(data.as_mut_ptr()),
+            Some(&mut read_bytes),
+        )
+    };
+    if status != ERROR_SUCCESS || kind != REG_BINARY {
+        return None;
     }
+    binary_mask_text(&data, read_bytes).map(|text| (1, text))
+}
 
-    if kind == REG_QWORD && bytes == 8 {
-        let mut value = 0u64;
-        let mut read_bytes = 8u32;
-        // SAFETY: `value` is 8-byte aligned writable storage matching `read_bytes`.
-        let status = unsafe {
-            RegQueryValueExW(
-                key,
-                VAL_ASSIGNMENT_OVERRIDE,
-                None,
-                Some(&mut kind),
-                Some((&mut value as *mut u64).cast::<u8>()),
-                Some(&mut read_bytes),
-            )
-        };
-        if status == ERROR_SUCCESS && kind == REG_QWORD && read_bytes == 8 {
-            return Some((2, value.to_string()));
+fn read_text_mask(key: HKEY, bytes: u32) -> Option<(i32, String)> {
+    let unit_count = (bytes as usize).div_ceil(2);
+    let mut units = vec![0u16; unit_count];
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut read_bytes = (unit_count * 2) as u32;
+    // SAFETY: `units` is naturally aligned `Vec<u16>` matching `read_bytes`.
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            VAL_ASSIGNMENT_OVERRIDE,
+            None,
+            Some(&mut kind),
+            Some(units.as_mut_ptr().cast::<u8>()),
+            Some(&mut read_bytes),
+        )
+    };
+    if status != ERROR_SUCCESS || !is_text_value_kind(kind) {
+        return None;
+    }
+    text_mask_text(&units, read_bytes).map(|text| (2, text))
+}
+
+fn is_text_value_kind(kind: REG_VALUE_TYPE) -> bool {
+    kind == REG_SZ || kind == REG_EXPAND_SZ
+}
+
+fn read_qword_mask(key: HKEY) -> Option<(i32, String)> {
+    let mut kind = REG_VALUE_TYPE::default();
+    let mut value = 0u64;
+    let mut read_bytes = 8u32;
+    // SAFETY: `value` is 8-byte aligned writable storage matching `read_bytes`.
+    let status = unsafe {
+        RegQueryValueExW(
+            key,
+            VAL_ASSIGNMENT_OVERRIDE,
+            None,
+            Some(&mut kind),
+            Some((&mut value as *mut u64).cast::<u8>()),
+            Some(&mut read_bytes),
+        )
+    };
+    if status != ERROR_SUCCESS || kind != REG_QWORD || read_bytes != 8 {
+        return None;
+    }
+    Some((2, value.to_string()))
+}
+
+fn read_assignment_mask(key: HKEY) -> Option<(i32, String)> {
+    let (kind, bytes) = query_mask_shape(key)?;
+    match kind {
+        REG_BINARY => read_binary_mask(key, bytes),
+        REG_SZ | REG_EXPAND_SZ => read_text_mask(key, bytes),
+        REG_DWORD if bytes == 4 => {
+            read_dword(key, VAL_ASSIGNMENT_OVERRIDE).map(|value| (2, value.to_string()))
         }
+        REG_QWORD if bytes == 8 => read_qword_mask(key),
+        _ => None,
     }
-
-    None
 }
 
 fn build_wide_subkey(prefix: &str, middle_units: &[u16], suffix: &str) -> Vec<u16> {
@@ -314,89 +347,112 @@ pub unsafe extern "C" fn spanky_interrupt_scan_pci_summary(
         };
 
         let mut summary = PciInterruptSummary::default();
-        let mut dev_name = [0u16; 256];
-        let mut inst_name = [0u16; 256];
-        let mut dev_idx = 0u32;
-
-        loop {
-            let mut dev_len = dev_name.len() as u32;
-            let status = RegEnumKeyExW(
-                pci_root.raw(),
-                dev_idx,
-                Some(PWSTR(dev_name.as_mut_ptr())),
-                &mut dev_len,
-                None,
-                None,
-                None,
-                None,
-            );
-            if status == ERROR_NO_MORE_ITEMS {
-                break;
-            }
-            dev_idx = dev_idx.saturating_add(1);
-            if status != ERROR_SUCCESS || dev_len == 0 || dev_len as usize >= dev_name.len() {
-                continue;
-            }
-
-            let Some(dev_key) = RegKeyGuard::open_read(pci_root.raw(), PCWSTR(dev_name.as_ptr()))
-            else {
-                continue;
-            };
-
-            let mut inst_idx = 0u32;
-            loop {
-                if summary.pci_instances >= MAX_PCI_SCAN_INSTANCES {
-                    *out_summary = summary;
-                    return 1;
-                }
-                let mut inst_len = inst_name.len() as u32;
-                let istatus = RegEnumKeyExW(
-                    dev_key.raw(),
-                    inst_idx,
-                    Some(PWSTR(inst_name.as_mut_ptr())),
-                    &mut inst_len,
-                    None,
-                    None,
-                    None,
-                    None,
-                );
-                if istatus == ERROR_NO_MORE_ITEMS {
-                    break;
-                }
-                inst_idx = inst_idx.saturating_add(1);
-                if istatus != ERROR_SUCCESS || inst_len == 0 || inst_len as usize >= inst_name.len()
-                {
-                    continue;
-                }
-
-                let Some(inst_key) =
-                    RegKeyGuard::open_read(dev_key.raw(), PCWSTR(inst_name.as_ptr()))
-                else {
-                    continue;
-                };
-
-                summary.pci_instances = summary.pci_instances.saturating_add(1);
-                let (probe, _) = probe_instance_keys(inst_key.raw());
-                if probe.has_msi != 0 {
-                    if probe.msi_supported != 0 {
-                        summary.msi_enabled_count = summary.msi_enabled_count.saturating_add(1);
-                    } else {
-                        summary.msi_disabled_count = summary.msi_disabled_count.saturating_add(1);
-                    }
-                }
-                if probe.has_device_policy != 0 {
-                    summary.affinity_policy_count = summary.affinity_policy_count.saturating_add(1);
-                }
-                if probe.has_explicit_mask != 0 {
-                    summary.explicit_mask_count = summary.explicit_mask_count.saturating_add(1);
-                }
-            }
-        }
-
+        scan_pci_devices(pci_root.raw(), &mut summary);
         *out_summary = summary;
         1
     })
     .unwrap_or(-1)
+}
+
+/// What one enumerated child key answered: a usable name, an entry to step
+/// over, or the end of the level.
+enum ChildOutcome {
+    Name,
+    Skip,
+    End,
+}
+
+/// Reads the child key name at `index` into `name`.
+///
+/// # Safety
+/// `name` must be writable for its whole length and `parent` an open key.
+unsafe fn next_child_name(parent: HKEY, index: u32, name: &mut [u16]) -> ChildOutcome {
+    let mut len = name.len() as u32;
+    let status = RegEnumKeyExW(
+        parent,
+        index,
+        Some(PWSTR(name.as_mut_ptr())),
+        &mut len,
+        None,
+        None,
+        None,
+        None,
+    );
+    if status == ERROR_NO_MORE_ITEMS {
+        return ChildOutcome::End;
+    }
+    if status != ERROR_SUCCESS || len == 0 || len as usize >= name.len() {
+        return ChildOutcome::Skip;
+    }
+    ChildOutcome::Name
+}
+
+/// Folds one instance's probe into the scan totals.
+fn count_instance(summary: &mut PciInterruptSummary, probe: &InterruptDeviceProbe) {
+    summary.pci_instances = summary.pci_instances.saturating_add(1);
+    if probe.has_msi != 0 {
+        let counter = if probe.msi_supported != 0 {
+            &mut summary.msi_enabled_count
+        } else {
+            &mut summary.msi_disabled_count
+        };
+        *counter = counter.saturating_add(1);
+    }
+    if probe.has_device_policy != 0 {
+        summary.affinity_policy_count = summary.affinity_policy_count.saturating_add(1);
+    }
+    if probe.has_explicit_mask != 0 {
+        summary.explicit_mask_count = summary.explicit_mask_count.saturating_add(1);
+    }
+}
+
+/// Counts the instances of one device, answering whether the scan cap stopped it.
+///
+/// # Safety
+/// `dev_key` must be an open key.
+unsafe fn scan_device_instances(dev_key: HKEY, summary: &mut PciInterruptSummary) -> bool {
+    let mut inst_name = [0u16; 256];
+    let mut inst_idx = 0u32;
+    loop {
+        if summary.pci_instances >= MAX_PCI_SCAN_INSTANCES {
+            return true;
+        }
+        match next_child_name(dev_key, inst_idx, &mut inst_name) {
+            ChildOutcome::End => return false,
+            ChildOutcome::Skip => {}
+            ChildOutcome::Name => {
+                if let Some(inst_key) = RegKeyGuard::open_read(dev_key, PCWSTR(inst_name.as_ptr()))
+                {
+                    let (probe, _) = probe_instance_keys(inst_key.raw());
+                    count_instance(summary, &probe);
+                }
+            }
+        }
+        inst_idx = inst_idx.saturating_add(1);
+    }
+}
+
+/// Walks the PCI enum level, answering whether the scan cap stopped it.
+///
+/// # Safety
+/// `pci_root` must be the open `Enum\PCI` key.
+unsafe fn scan_pci_devices(pci_root: HKEY, summary: &mut PciInterruptSummary) -> bool {
+    let mut dev_name = [0u16; 256];
+    let mut dev_idx = 0u32;
+    loop {
+        match next_child_name(pci_root, dev_idx, &mut dev_name) {
+            ChildOutcome::End => return false,
+            ChildOutcome::Skip => {}
+            ChildOutcome::Name => {
+                if let Some(dev_key) = RegKeyGuard::open_read(pci_root, PCWSTR(dev_name.as_ptr())) {
+                    if scan_device_instances(dev_key.raw(), summary) {
+                        return true;
+                    }
+                }
+            }
+        }
+        dev_idx = dev_idx.saturating_add(1);
+    }
 }
 
 #[cfg(test)]
@@ -471,5 +527,99 @@ mod tests {
         let rc = unsafe { spanky_interrupt_scan_pci_summary(&mut summary) };
         assert_eq!(rc, 1);
         assert!(summary.pci_instances <= MAX_PCI_SCAN_INSTANCES);
+    }
+
+    #[test]
+    fn counting_an_instance_maps_a_supported_msi_to_the_enabled_counter() {
+        let mut summary = PciInterruptSummary::default();
+        let probe = InterruptDeviceProbe {
+            has_msi: 1,
+            msi_supported: 1,
+            has_device_policy: 1,
+            has_explicit_mask: 1,
+            ..Default::default()
+        };
+        count_instance(&mut summary, &probe);
+        assert_eq!(summary.pci_instances, 1);
+        assert_eq!(summary.msi_enabled_count, 1);
+        assert_eq!(summary.msi_disabled_count, 0);
+        assert_eq!(summary.affinity_policy_count, 1);
+        assert_eq!(summary.explicit_mask_count, 1);
+    }
+
+    #[test]
+    fn an_unsupported_msi_counts_as_disabled_and_a_silent_probe_counts_nothing_else() {
+        let mut summary = PciInterruptSummary::default();
+        let disabled = InterruptDeviceProbe {
+            has_msi: 1,
+            msi_supported: 0,
+            ..Default::default()
+        };
+        count_instance(&mut summary, &disabled);
+        assert_eq!(summary.msi_disabled_count, 1);
+        assert_eq!(summary.msi_enabled_count, 0);
+        assert_eq!(summary.affinity_policy_count, 0);
+        assert_eq!(summary.explicit_mask_count, 0);
+
+        count_instance(&mut summary, &InterruptDeviceProbe::default());
+        assert_eq!(summary.pci_instances, 2);
+        assert_eq!(summary.msi_disabled_count, 1);
+    }
+
+    #[test]
+    fn the_instance_counters_saturate_instead_of_overflowing() {
+        let mut summary = PciInterruptSummary {
+            pci_instances: u32::MAX,
+            ..Default::default()
+        };
+        count_instance(&mut summary, &InterruptDeviceProbe::default());
+        assert_eq!(summary.pci_instances, u32::MAX);
+    }
+
+    #[test]
+    fn the_mask_shape_guard_accepts_only_a_usable_stored_size() {
+        assert!(!mask_shape_is_usable(0));
+        assert!(mask_shape_is_usable(1));
+        assert!(mask_shape_is_usable(MAX_MASK_BYTES));
+        assert!(!mask_shape_is_usable(MAX_MASK_BYTES + 1));
+    }
+
+    #[test]
+    fn a_binary_mask_reports_the_bytes_actually_read() {
+        assert_eq!(
+            binary_mask_text(&[0xAA, 0xBB], 2),
+            Some("0xBBAA".to_string())
+        );
+        assert_eq!(binary_mask_text(&[0xAA, 0xBB], 1), Some("0xAA".to_string()));
+        assert_eq!(
+            binary_mask_text(&[0xAA, 0xBB], 9),
+            Some("0xBBAA".to_string())
+        );
+        assert_eq!(binary_mask_text(&[0xAA], 0), None);
+    }
+
+    #[test]
+    fn a_text_mask_stops_at_the_terminator_and_ignores_a_blank_value() {
+        let units: Vec<u16> = "0-3".encode_utf16().collect();
+        assert_eq!(
+            text_mask_text(&units, (units.len() * 2) as u32),
+            Some("0-3".to_string())
+        );
+        let terminated: Vec<u16> = "0-3\0zz".encode_utf16().collect();
+        assert_eq!(
+            text_mask_text(&terminated, (terminated.len() * 2) as u32),
+            Some("0-3".to_string())
+        );
+        let blank: Vec<u16> = "   ".encode_utf16().collect();
+        assert_eq!(text_mask_text(&blank, (blank.len() * 2) as u32), None);
+        assert_eq!(text_mask_text(&[], 0), None);
+    }
+
+    #[test]
+    fn a_key_without_the_override_has_no_mask() {
+        let Some(key) = RegKeyGuard::open_read(HKEY_LOCAL_MACHINE, w!("SOFTWARE")) else {
+            return;
+        };
+        assert_eq!(read_assignment_mask(key.raw()), None);
     }
 }

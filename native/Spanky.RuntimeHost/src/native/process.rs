@@ -6,7 +6,8 @@ use crate::adaptive_power_types::{
     parse_process_snapshot, parse_reduced_summary, RawProcessRow, ReducedSummary,
 };
 
-use super::{missing, read_utf8_snapshot, symbol};
+use super::load::{missing, symbol};
+use super::snapshot::read_utf8_snapshot;
 
 type Create = unsafe extern "C" fn() -> isize;
 type Destroy = unsafe extern "C" fn(isize);

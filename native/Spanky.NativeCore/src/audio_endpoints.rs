@@ -71,6 +71,18 @@ fn canonical_guid(units: &[u16]) -> bool {
     })
 }
 
+/// One `RegEnumKeyExW` answer.
+enum EnumStep {
+    /// A name was written; carries its length in UTF-16 units.
+    Name(usize),
+    /// The buffer was grown; enumerate the same index again.
+    Grow,
+    /// The root has no more keys.
+    Done,
+    /// The enumeration cannot continue and the snapshot must be refused.
+    Fail,
+}
+
 fn append_root(
     output: &mut String,
     tag: char,
@@ -84,71 +96,99 @@ fn append_root(
         if cancelled(cancel) {
             return None;
         }
-        let mut units = name.len() as u32;
-        // BEZPEČNOST: root je platný a `name` má `units` zapisovatelných jednotek.
-        let status = unsafe {
-            RegEnumKeyExW(
-                root.0,
-                index,
-                Some(PWSTR(name.as_mut_ptr())),
-                &mut units,
-                None,
-                None,
-                None,
-                None,
-            )
+        let written = match enumerate_key(root, index, &mut name) {
+            EnumStep::Done => return Some(()),
+            EnumStep::Grow => continue,
+            EnumStep::Name(written) => written,
+            EnumStep::Fail => return None,
         };
-        match status {
-            ERROR_NO_MORE_ITEMS => return Some(()),
-            ERROR_MORE_DATA => {
-                let needed = units as usize + 1;
-                if needed <= name.len() || needed > MAX_NAME_UNITS {
-                    return None;
-                }
-                name.resize(needed, 0);
-                continue;
-            }
-            ERROR_SUCCESS => {}
-            _ => return None,
-        }
-
-        let written = units as usize;
-        if written == 0 || written >= name.len() || name[written] != 0 {
-            return None;
-        }
         index += 1;
         if index >= MAX_KEYS {
             return None;
         }
-
-        let id_units = &name[..written];
-        // Jiné zápisy mohou být pro .NET GUID platné, proto celý snapshot odmítneme,
-        // místo aby endpoint ponechaný managed výčtem tiše zmizel.
-        if !canonical_guid(id_units) {
+        let id = endpoint_id(&name[..written])?;
+        match fx_properties_exists(root, &id) {
+            Some(true) => {}
+            Some(false) => continue,
+            None => return None,
+        }
+        if !record_endpoint(output, tag, id, endpoints) {
             return None;
         }
-        let id = String::from_utf16(id_units).ok()?;
-        let relative: Vec<u16> = id
-            .encode_utf16()
-            .chain("\\FxProperties".encode_utf16())
-            .chain(std::iter::once(0))
-            .collect();
-        match open(root.0, PCWSTR(relative.as_ptr())) {
-            Ok(_) => {}
-            Err(status) if status == ERROR_FILE_NOT_FOUND.0 || status == ERROR_PATH_NOT_FOUND.0 => {
-                continue;
+    }
+}
+
+/// Writes one endpoint row; `false` when an endpoint or output cap is exceeded.
+fn record_endpoint(output: &mut String, tag: char, id: String, endpoints: &mut usize) -> bool {
+    *endpoints += 1;
+    if *endpoints > MAX_ENDPOINTS {
+        return false;
+    }
+    let _ = writeln!(output, "{}\t{}", tag, cell(Some(id)));
+    output.len() <= MAX_OUTPUT_BYTES
+}
+
+/// Enumerates one key name, growing the buffer when Windows answers `ERROR_MORE_DATA`.
+fn enumerate_key(root: &Key, index: u32, name: &mut Vec<u16>) -> EnumStep {
+    let mut units = name.len() as u32;
+    // BEZPEČNOST: root je platný a `name` má `units` zapisovatelných jednotek.
+    let status = unsafe {
+        RegEnumKeyExW(
+            root.0,
+            index,
+            Some(PWSTR(name.as_mut_ptr())),
+            &mut units,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    match status {
+        ERROR_NO_MORE_ITEMS => EnumStep::Done,
+        ERROR_MORE_DATA => {
+            let needed = units as usize + 1;
+            if needed <= name.len() || needed > MAX_NAME_UNITS {
+                return EnumStep::Fail;
             }
-            Err(_) => return None,
+            name.resize(needed, 0);
+            EnumStep::Grow
         }
+        ERROR_SUCCESS => {
+            let written = units as usize;
+            if written == 0 || written >= name.len() || name[written] != 0 {
+                return EnumStep::Fail;
+            }
+            EnumStep::Name(written)
+        }
+        _ => EnumStep::Fail,
+    }
+}
 
-        *endpoints += 1;
-        if *endpoints > MAX_ENDPOINTS {
-            return None;
+/// The canonical GUID name of one endpoint, or `None` when the snapshot must stop.
+fn endpoint_id(id_units: &[u16]) -> Option<String> {
+    // Jiné zápisy mohou být pro .NET GUID platné, proto celý snapshot odmítneme,
+    // místo aby endpoint ponechaný managed výčtem tiše zmizel.
+    if !canonical_guid(id_units) {
+        return None;
+    }
+    String::from_utf16(id_units).ok()
+}
+
+/// `Some(true)` when `<id>\FxProperties` opens, `Some(false)` when it is absent,
+/// `None` when the registry answered something the snapshot cannot accept.
+fn fx_properties_exists(root: &Key, id: &str) -> Option<bool> {
+    let relative: Vec<u16> = id
+        .encode_utf16()
+        .chain("\\FxProperties".encode_utf16())
+        .chain(std::iter::once(0))
+        .collect();
+    match open(root.0, PCWSTR(relative.as_ptr())) {
+        Ok(_) => Some(true),
+        Err(status) if status == ERROR_FILE_NOT_FOUND.0 || status == ERROR_PATH_NOT_FOUND.0 => {
+            Some(false)
         }
-        let _ = writeln!(output, "{}\t{}", tag, cell(Some(id)));
-        if output.len() > MAX_OUTPUT_BYTES {
-            return None;
-        }
+        Err(_) => None,
     }
 }
 
@@ -169,4 +209,60 @@ pub(crate) fn endpoint_ids(cancel: *const i32) -> Option<String> {
         append_root(&mut output, tag, &root, cancel, &mut endpoints)?;
     }
     Some(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn units(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
+    #[test]
+    fn only_canonical_dashed_guids_are_endpoint_ids() {
+        let valid = units("{11111111-1111-1111-1111-111111111111}");
+        assert!(canonical_guid(&valid));
+        assert_eq!(
+            endpoint_id(&valid).as_deref(),
+            Some("{11111111-1111-1111-1111-111111111111}")
+        );
+
+        // Not 38 units, braces missing, bad separator or non-hex digit.
+        assert!(!canonical_guid(&units(
+            "{11111111-1111-1111-1111-11111111111}"
+        )));
+        assert!(!canonical_guid(&units(
+            "11111111-1111-1111-1111-111111111111-"
+        )));
+        assert!(!canonical_guid(&units(
+            "{11111111x1111-1111-1111-111111111111}"
+        )));
+        assert!(!canonical_guid(&units(
+            "{zzzzzzzz-1111-1111-1111-111111111111}"
+        )));
+        assert_eq!(endpoint_id(&units("{not-a-guid}")), None);
+    }
+
+    #[test]
+    fn a_recorded_endpoint_is_one_escaped_row_within_the_caps() {
+        let mut output = String::new();
+        let mut endpoints = 0usize;
+        assert!(record_endpoint(
+            &mut output,
+            'R',
+            "{a}".to_string(),
+            &mut endpoints
+        ));
+        assert_eq!(output, "R\t{a}\n");
+        assert_eq!(endpoints, 1);
+
+        let mut full = MAX_ENDPOINTS;
+        assert!(!record_endpoint(
+            &mut output,
+            'C',
+            "{b}".to_string(),
+            &mut full
+        ));
+    }
 }

@@ -183,76 +183,212 @@ fn restore_readonly(path: &str, original: u32) {
 ///
 /// `cancel` is polled once per directory; a nonzero value aborts the sweep.
 pub fn set_tree(root: &str, compress: bool, cancel: *const i32) -> Option<String> {
-    let attrs = unsafe { GetFileAttributesW(as_pcwstr(&encode(root))) };
-    if attrs == INVALID_FILE_ATTRIBUTES || attrs & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+    if !sweepable_root(root) {
         return None;
     }
+    let state = compression_state(compress);
+    let mut sweep = Sweep::default();
+    let mut stack: Vec<(String, usize)> = vec![(root.to_owned(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        if walk_stopped(cancel, depth) {
+            return None;
+        }
+        list_entries(&dir, depth, state, compress, &mut sweep, &mut stack);
+    }
+    Some(sweep.report())
+}
 
-    let state = if compress {
+/// The root has to be an inspectable record that is not a link; anything else
+/// is the caller's own pass, not this sweep's.
+fn sweepable_root(root: &str) -> bool {
+    let attrs = unsafe { GetFileAttributesW(as_pcwstr(&encode(root))) };
+    attrs != INVALID_FILE_ATTRIBUTES && attrs & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0
+}
+
+/// The state a sweep writes. The tool asks for nothing but these two.
+fn compression_state(compress: bool) -> u16 {
+    if compress {
         COMPRESSION_FORMAT_LZNT1.0
     } else {
         COMPRESSION_FORMAT_NONE.0
-    };
-    let mut sweep = Sweep::default();
-    let mut find = WIN32_FIND_DATAW::default();
-    let mut stack: Vec<(String, usize)> = vec![(root.to_owned(), 0)];
-    while let Some((dir, depth)) = stack.pop() {
-        if !cancel.is_null() && unsafe { std::ptr::read_volatile(cancel) } != 0 {
-            return None;
-        }
-        if depth >= MAX_DEPTH {
-            // A sweep that stopped early would report success for work it never
-            // did, so the whole tree goes back to the caller instead.
-            return None;
-        }
-        let pattern = encode(&pattern_for(&dir));
-        let Ok(handle) = (unsafe { FindFirstFileW(as_pcwstr(&pattern), &mut find) }) else {
-            // The directory record itself was counted by its parent, so an
-            // unreadable directory is a failure the tool would have skipped.
-            sweep.failed += 1;
-            sweep.last_error = unsafe { GetLastError() }.0;
-            continue;
-        };
-        loop {
-            if !is_dot_entry(&find.cFileName) {
-                let flags = find.dwFileAttributes;
-                let is_link = flags & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
-                let is_dir = flags & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-                let path = join(&dir, &entry_name(&find.cFileName));
-                sweep.entries += 1;
-                let compressed = flags & FILE_ATTRIBUTE_COMPRESSED.0 != 0;
-                if is_link {
-                    // Neither compressed nor entered, exactly as the tool's own
-                    // pass leaves it; the target is a different tree.
-                    sweep.skipped += 1;
-                } else if compressed == compress {
-                    sweep.already += 1;
-                } else {
-                    let lowered = if flags & FILE_ATTRIBUTE_READONLY.0 != 0 {
-                        allow_write(&path)
-                    } else {
-                        None
-                    };
-                    match set_state(&path, is_dir, state) {
-                        Ok(()) => sweep.applied += 1,
-                        Err(code) => {
-                            sweep.failed += 1;
-                            sweep.last_error = code;
-                        }
-                    }
-                    if let Some(original) = lowered {
-                        restore_readonly(&path, original);
-                    }
-                }
-                if is_dir && !is_link {
-                    stack.push((path, depth + 1));
-                }
-            }
-            if unsafe { FindNextFileW(handle, &mut find) }.is_err() {
-                break;
-            }
-        }
-        let _ = unsafe { FindClose(handle) };
     }
-    Some(sweep.report())
+}
+
+/// True when the caller cancelled, or when the tree is deeper than the sweep
+/// may descend. Either way the caller keeps its own pass: a sweep that stopped
+/// early would report success for work it never did.
+fn walk_stopped(cancel: *const i32, depth: usize) -> bool {
+    if !cancel.is_null() && unsafe { std::ptr::read_volatile(cancel) } != 0 {
+        return true;
+    }
+    depth >= MAX_DEPTH
+}
+
+/// One directory's entries: each entry's state is settled here, and its plain
+/// subdirectories join the stack for the rest of the sweep.
+fn list_entries(
+    dir: &str,
+    depth: usize,
+    state: u16,
+    compress: bool,
+    sweep: &mut Sweep,
+    stack: &mut Vec<(String, usize)>,
+) {
+    let pattern = encode(&pattern_for(dir));
+    let mut find = WIN32_FIND_DATAW::default();
+    let Ok(handle) = (unsafe { FindFirstFileW(as_pcwstr(&pattern), &mut find) }) else {
+        // The directory record itself was counted by its parent, so an
+        // unreadable directory is a failure the tool would have skipped.
+        sweep.failed += 1;
+        sweep.last_error = unsafe { GetLastError() }.0;
+        return;
+    };
+    loop {
+        if !is_dot_entry(&find.cFileName) {
+            let path = join(dir, &entry_name(&find.cFileName));
+            sweep_entry(sweep, &path, find.dwFileAttributes, state, compress);
+            if is_subdirectory(find.dwFileAttributes) {
+                stack.push((path, depth + 1));
+            }
+        }
+        if unsafe { FindNextFileW(handle, &mut find) }.is_err() {
+            break;
+        }
+    }
+    let _ = unsafe { FindClose(handle) };
+}
+
+/// True for a directory the sweep may descend into: a plain directory, not a
+/// link whose target belongs to a different tree.
+fn is_subdirectory(flags: u32) -> bool {
+    flags & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 && flags & FILE_ATTRIBUTE_DIRECTORY.0 != 0
+}
+
+/// Settles one entry: a link is skipped, an entry already in the wanted state
+/// costs nothing, and anything else gets the state written with its read-only
+/// attribute lowered for the duration of the change.
+fn sweep_entry(sweep: &mut Sweep, path: &str, flags: u32, state: u16, compress: bool) {
+    sweep.entries += 1;
+    if flags & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+        // Neither compressed nor entered, exactly as the tool's own pass leaves
+        // it; the target is a different tree.
+        sweep.skipped += 1;
+        return;
+    }
+    if (flags & FILE_ATTRIBUTE_COMPRESSED.0 != 0) == compress {
+        sweep.already += 1;
+        return;
+    }
+    let lowered = if flags & FILE_ATTRIBUTE_READONLY.0 != 0 {
+        allow_write(path)
+    } else {
+        None
+    };
+    let is_dir = flags & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
+    match set_state(path, is_dir, state) {
+        Ok(()) => sweep.applied += 1,
+        Err(code) => {
+            sweep.failed += 1;
+            sweep.last_error = code;
+        }
+    }
+    if let Some(original) = lowered {
+        restore_readonly(path, original);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A private directory under the system temp root, removed when the test
+    /// ends. The sweep only ever touches what the test created.
+    struct TempTree {
+        root: std::path::PathBuf,
+    }
+
+    impl TempTree {
+        fn new(label: &str) -> Self {
+            let root = std::env::temp_dir()
+                .join(format!("spanky-ntfs-sweep-{label}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).expect("dočasný adresář");
+            Self { root }
+        }
+
+        fn file(&self, relative: &str, bytes: &[u8]) -> std::path::PathBuf {
+            let path = self.root.join(relative);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).expect("rodičovský adresář");
+            }
+            std::fs::write(&path, bytes).expect("soubor");
+            path
+        }
+    }
+
+    impl Drop for TempTree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn the_sweep_writes_one_of_the_two_measured_states() {
+        assert_eq!(compression_state(true), COMPRESSION_FORMAT_LZNT1.0);
+        assert_eq!(compression_state(false), COMPRESSION_FORMAT_NONE.0);
+    }
+
+    #[test]
+    fn only_a_plain_directory_is_descended_into() {
+        let directory = FILE_ATTRIBUTE_DIRECTORY.0;
+        let link = FILE_ATTRIBUTE_REPARSE_POINT.0;
+        assert!(is_subdirectory(directory));
+        assert!(
+            !is_subdirectory(directory | link),
+            "spoj nevede do jiného stromu"
+        );
+        assert!(!is_subdirectory(0), "soubor není adresář");
+        assert!(!is_subdirectory(link));
+    }
+
+    #[test]
+    fn a_cancelled_or_too_deep_walk_has_no_verdict() {
+        let clear: i32 = 0;
+        let cancelled: i32 = 1;
+        assert!(!walk_stopped(std::ptr::null(), 0));
+        assert!(!walk_stopped(&clear, MAX_DEPTH - 1));
+        assert!(walk_stopped(&cancelled, 0));
+        assert!(walk_stopped(std::ptr::null(), MAX_DEPTH));
+    }
+
+    #[test]
+    fn an_uncompressed_tree_needs_no_change_and_reports_every_entry() {
+        let tree = TempTree::new("already");
+        tree.file("a.txt", b"12345");
+        tree.file("sub/b.txt", b"123");
+        let report = set_tree(&tree.root.to_string_lossy(), false, std::ptr::null())
+            .expect("průchod stromem");
+        // entries, applied, already, skipped, failed, lastError
+        let fields: Vec<u64> = report
+            .split('\t')
+            .map(|field| field.parse().expect("čítač"))
+            .collect();
+        assert_eq!(fields.len(), 6, "{report}");
+        // Two files and the subdirectory that holds one of them.
+        assert_eq!(fields[0], 3, "celý strom se prošel: {report}");
+        // Nothing in a fresh tree carries the compressed bit, so nothing is
+        // written and no error is raised either way.
+        assert_eq!(fields[1], 0, "{report}");
+        assert_eq!(fields[2], 3, "{report}");
+        assert_eq!(fields[4], 0, "{report}");
+    }
+
+    #[test]
+    fn a_missing_root_and_a_cancelled_sweep_have_no_report() {
+        let tree = TempTree::new("none");
+        let missing = tree.root.join("never-created");
+        assert!(set_tree(&missing.to_string_lossy(), false, std::ptr::null()).is_none());
+        let cancelled: i32 = 1;
+        assert!(set_tree(&tree.root.to_string_lossy(), false, &cancelled).is_none());
+    }
 }

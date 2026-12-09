@@ -30,3 +30,6 @@
 ## Sdílená paměť
 - Projekt: `Spankyho Optimizer` (`%USERPROFILE%\Documents\AI Memory\Projects\Spankyho Optimizer\MEMORY.md`, max. 4 KB). Na startu `Get-AIMemoryContext.ps1 -Query <úkol> -ProjectName "Spankyho Optimizer"`, po trvalé změně `Save-AIMemory.ps1 -Read` → `Commit-AIMemory.ps1`.
 
+<!-- SELECTIVE-QUALITY-DESIGN-SKILLS-20261209 -->
+For `deslop`, `better-*`, `codebase-design`, `improve-codebase-architecture` and `thermo-nuclear-code-quality-review`, follow the selective quality/design routing in the user home `AGENTS.md` only if not already loaded. Never auto-run deep reviews or duplicate skill workflows.
+<!-- /SELECTIVE-QUALITY-DESIGN-SKILLS-20261209 -->

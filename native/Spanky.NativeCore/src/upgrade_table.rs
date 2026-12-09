@@ -64,3 +64,6 @@ pub(crate) fn fold_unit(unit: u16) -> u16 {
         _ => unit,
     }
 }
+
+#[cfg(test)]
+mod tests;

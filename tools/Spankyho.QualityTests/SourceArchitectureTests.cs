@@ -441,7 +441,7 @@ public sealed class SourceArchitectureTests
         string services = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer", "Services");
         string[] knownDebt =
         [
-            "AppUpdateService.cs",
+            "AppUpdateService.Launch.cs",
             // Background updater launches the isolated automatic-update popup
             // with a verified manifest and bounded lifecycle wait.
             "BackgroundUpdateService.cs",
@@ -659,7 +659,8 @@ public sealed class SourceArchitectureTests
             ("StartupAndSystemServices.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]pnputil\.exe["]\s*,\s*[$]?["]/remove-device"""),
             ("AdaptivePowerRuntimeService.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]powercfg\.exe["]\s*,\s*[$]?["]/(?:set|delete|duplicate|change)"""),
             ("WindowsActions.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]powercfg\.exe["]\s*,\s*[$]?["]/(?:set|delete|duplicate|change)"""),
-            ("PerformanceProfilesService.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]powercfg\.exe["]\s*,\s*[$]?["]/(?:set|delete|duplicate|change)""")
+            ("PerformanceProfilesService.Apply.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]powercfg\.exe["]\s*,\s*[$]?["]/(?:set|delete|duplicate|change)"""),
+            ("PerformanceProfilesService.PowerCfg.cs", """(?<![A-Za-z])ProcessRunner\.RunAsync\s*\(\s*["]powercfg\.exe["]\s*,\s*[$]?["]/(?:set|delete|duplicate|change)""")
         };
 
         var offenders = new List<string>();
@@ -904,12 +905,13 @@ public sealed class SourceArchitectureTests
         string root = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer");
         string components = ReadSource(root, "MainWindow.ComponentCenter.cs");
         string power = ReadSource(root, "MainWindow.PowerPlan.cs");
+        string powerDetails = ReadSource(root, "MainWindow.PowerPlan.Details.cs");
 
         Assert.Contains("LoadManagedServiceStatusAsync(statusHost, token, generation)", components, StringComparison.Ordinal);
         Assert.Contains("generation != _navigationGeneration", components, StringComparison.Ordinal);
         Assert.Contains("host.Parent == null", components, StringComparison.Ordinal);
-        Assert.Contains("VerifyAndRepairPowerGuardAsync(snapshot, statusText, generation)", power, StringComparison.Ordinal);
-        Assert.Contains("statusText.Parent == null", power, StringComparison.Ordinal);
+        Assert.Contains("VerifyAndRepairPowerGuardAsync(snapshot, statusText, generation)", powerDetails, StringComparison.Ordinal);
+        Assert.Contains("statusText.Parent == null", powerDetails, StringComparison.Ordinal);
         Assert.Contains("generation == _navigationGeneration", power, StringComparison.Ordinal);
     }
 
@@ -918,11 +920,12 @@ public sealed class SourceArchitectureTests
     {
         string root = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer");
         string power = ReadSource(root, "MainWindow.PowerPlan.cs");
+        string powerCards = ReadSource(root, "MainWindow.PowerPlan.Cards.cs");
         string components = ReadSource(root, "MainWindow.ComponentsPageCache.cs");
 
         Assert.Contains("LoadPowerSnapshotAndRefreshAsync(token, generation)", power, StringComparison.Ordinal);
-        Assert.Contains("QueuePowerRecommendedBatch(token, generation)", power, StringComparison.Ordinal);
-        Assert.Contains("QueuePowerAdvancedBatch(token, generation)", power, StringComparison.Ordinal);
+        Assert.Contains("QueuePowerRecommendedBatch(token, generation)", powerCards, StringComparison.Ordinal);
+        Assert.Contains("QueuePowerAdvancedBatch(token, generation)", powerCards, StringComparison.Ordinal);
         Assert.Contains("generation != _navigationGeneration", power, StringComparison.Ordinal);
         Assert.Contains("RefreshDriverCacheAfterAttachAsync(sub, generation, token)", components, StringComparison.Ordinal);
         Assert.Contains("generation != _navigationGeneration", components, StringComparison.Ordinal);
@@ -963,11 +966,13 @@ public sealed class SourceArchitectureTests
         string services = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer", "Services");
         string preflight = ReadSource(services, "TweakPreflightService.cs");
         string engine = ReadSource(services, "TweakEngine.cs");
+        string enginePart03 = ReadSource(services, "TweakEngine.Part03.cs");
 
         Assert.Contains("WorkerPrivilegePolicy.IsAdministrator", preflight, StringComparison.Ordinal);
-        Assert.Contains("WorkerPrivilegePolicy.IsAdministrator", engine, StringComparison.Ordinal);
+        Assert.Contains("WorkerPrivilegePolicy.IsAdministrator", enginePart03, StringComparison.Ordinal);
         Assert.DoesNotContain("WindowsIdentity.GetCurrent", preflight, StringComparison.Ordinal);
         Assert.DoesNotContain("WindowsIdentity.GetCurrent", engine, StringComparison.Ordinal);
+        Assert.DoesNotContain("WindowsIdentity.GetCurrent", enginePart03, StringComparison.Ordinal);
         Assert.Contains("Při použití změny bude vyžádáno potvrzení UAC.", preflight, StringComparison.Ordinal);
     }
 }

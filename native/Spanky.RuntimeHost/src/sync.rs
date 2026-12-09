@@ -158,8 +158,7 @@ pub fn acquire_named_mutex(name: &str, timeout_ms: u32) -> io::Result<Option<Nam
         })),
         WAIT_TIMEOUT => {
             // SAFETY: Mutex nebyl získán, ale handle je stále vlastněn tímto kódem.
-            unsafe { CloseHandle(handle) }
-                .map_err(crate::win32_error::io_error)?;
+            unsafe { CloseHandle(handle) }.map_err(crate::win32_error::io_error)?;
             Ok(None)
         }
         _ => {
@@ -224,8 +223,7 @@ pub fn acquire_named_mutex_world(
         })),
         WAIT_TIMEOUT => {
             // SAFETY: Mutex nebyl získán, ale handle je stále vlastněn tímto kódem.
-            unsafe { CloseHandle(handle) }
-                .map_err(crate::win32_error::io_error)?;
+            unsafe { CloseHandle(handle) }.map_err(crate::win32_error::io_error)?;
             Ok(None)
         }
         _ => {
@@ -301,3 +299,6 @@ impl Drop for NamedMutexGuard {
         let _ = self.release_handle();
     }
 }
+
+#[cfg(test)]
+mod tests;

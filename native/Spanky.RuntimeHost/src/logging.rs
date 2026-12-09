@@ -136,11 +136,7 @@ pub(crate) fn panic_detail_boxed(payload: &Box<dyn std::any::Any + Send>) -> Str
 /// Zaznamená paniku včetně její příčiny. Formátování i zápis jsou pod
 /// `catch_unwind`, volání je tedy bezpečné i z window procedure, kde by
 /// druhá panika zavřela celé vlákno.
-pub(crate) fn panic_report(
-    module: &str,
-    context: &str,
-    payload: &Box<dyn std::any::Any + Send>,
-) {
+pub(crate) fn panic_report(module: &str, context: &str, payload: &Box<dyn std::any::Any + Send>) {
     let detail = panic_detail_boxed(payload);
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         error(module, format!("{context}: {detail}"), None);

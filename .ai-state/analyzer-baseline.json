@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-10-07T01:36:10.7144633+02:00",
-  "count": 3708,
+  "count": 3734,
   "findings": [
     {
       "severity": "warning",
@@ -2173,16 +2173,16 @@
     {
       "severity": "warning",
       "rule": "CA1031",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 118,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 68,
       "message": "Pokud chcete zachytit konkrétnější povolený typ výjimky, upravte DownloadAsync nebo výjimku vyvolejte znovu.",
-      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte downloadasync nebo výjimku vyvolejte znovu."
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte downloadasync nebo výjimku vyvolejte znovu."
     },
     {
       "severity": "warning",
       "rule": "CA1031",
       "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 35,
+      "line": 36,
       "message": "Pokud chcete zachytit konkrétnější povolený typ výjimky, upravte GetSource nebo výjimku vyvolejte znovu.",
       "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte getsource nebo výjimku vyvolejte znovu."
     },
@@ -2190,25 +2190,25 @@
       "severity": "warning",
       "rule": "CA1031",
       "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 62,
+      "line": 74,
       "message": "Pokud chcete zachytit konkrétnější povolený typ výjimky, upravte CheckAsync nebo výjimku vyvolejte znovu.",
       "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte checkasync nebo výjimku vyvolejte znovu."
     },
     {
       "severity": "warning",
       "rule": "CA1031",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 158,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 100,
       "message": "Pokud chcete zachytit konkrétnější povolený typ výjimky, upravte PruneDownloads nebo výjimku vyvolejte znovu.",
-      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte prunedownloads nebo výjimku vyvolejte znovu."
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte prunedownloads nebo výjimku vyvolejte znovu."
     },
     {
       "severity": "warning",
       "rule": "CA1031",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 191,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 144,
       "message": "Pokud chcete zachytit konkrétnější povolený typ výjimky, upravte RunRetentionSmoke nebo výjimku vyvolejte znovu.",
-      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte runretentionsmoke nebo výjimku vyvolejte znovu."
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|pokud chcete zachytit konkrétnější povolený typ výjimky, upravte runretentionsmoke nebo výjimku vyvolejte znovu."
     },
     {
       "severity": "warning",
@@ -5669,10 +5669,10 @@
     {
       "severity": "warning",
       "rule": "CA1054",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 14,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 5,
       "message": "Změňte typ parametru Url metody AppUpdateManifest.AppUpdateManifest(string, string, string, string,",
-      "fingerprint": "ca1054|src\\spankyhooptimizer\\services\\appupdateservice.cs|změňte typ parametru url metody appupdatemanifest.appupdatemanifest(string, string, string, string,"
+      "fingerprint": "ca1054|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|změňte typ parametru url metody appupdatemanifest.appupdatemanifest(string, string, string, string,"
     },
     {
       "severity": "warning",
@@ -5717,10 +5717,10 @@
     {
       "severity": "warning",
       "rule": "CA1056",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 14,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 5,
       "message": "Změňte typ vlastnosti AppUpdateManifest.Url ze string na System.Uri.",
-      "fingerprint": "ca1056|src\\spankyhooptimizer\\services\\appupdateservice.cs|změňte typ vlastnosti appupdatemanifest.url ze string na system.uri."
+      "fingerprint": "ca1056|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|změňte typ vlastnosti appupdatemanifest.url ze string na system.uri."
     },
     {
       "severity": "warning",
@@ -5997,10 +5997,10 @@
     {
       "severity": "warning",
       "rule": "CA1062",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 87,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 21,
       "message": "Dříve, než v externě viditelné metodě Task<string> AppUpdateService.DownloadAsync(AppUpdateManifest manifest, CancellationToken token = default(CancellationToken)) použijete parametr manifest, ověřte, že tento parametr není null. V případě potřeby vyvolejte ArgumentNullException, když je argument null.",
-      "fingerprint": "ca1062|src\\spankyhooptimizer\\services\\appupdateservice.cs|dříve, než v externě viditelné metodě task<string> appupdateservice.downloadasync(appupdatemanifest manifest, cancellationtoken token = default(cancellationtoken)) použijete parametr manifest, ověřte, že tento parametr není null. v případě potřeby vyvolejte argumentnullexception, když je argument null."
+      "fingerprint": "ca1062|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|dříve, než v externě viditelné metodě task<string> appupdateservice.downloadasync(appupdatemanifest manifest, cancellationtoken token = default(cancellationtoken)) použijete parametr manifest, ověřte, že tento parametr není null. v případě potřeby vyvolejte argumentnullexception, když je argument null."
     },
     {
       "severity": "warning",
@@ -9005,10 +9005,10 @@
     {
       "severity": "warning",
       "rule": "CA2007",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 99,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 37,
       "message": "Zvažte možnost zavolat ConfigureAwait pro očekávanou úlohu",
-      "fingerprint": "ca2007|src\\spankyhooptimizer\\services\\appupdateservice.cs|zvažte možnost zavolat configureawait pro očekávanou úlohu"
+      "fingerprint": "ca2007|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|zvažte možnost zavolat configureawait pro očekávanou úlohu"
     },
     {
       "severity": "warning",
@@ -9558,17 +9558,17 @@
       "severity": "warning",
       "rule": "CA2234",
       "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 52,
+      "line": 50,
       "message": "Změňte AppUpdateService.CheckAsync([CancellationToken]) tak, aby se místo HttpClient.GetStringAsync(string, CancellationToken) volalo HttpClient.GetStringAsync(Uri, CancellationToken).",
       "fingerprint": "ca2234|src\\spankyhooptimizer\\services\\appupdateservice.cs|změňte appupdateservice.checkasync([cancellationtoken]) tak, aby se místo httpclient.getstringasync(string, cancellationtoken) volalo httpclient.getstringasync(uri, cancellationtoken)."
     },
     {
       "severity": "warning",
       "rule": "CA2234",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 199,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 134,
       "message": "Změňte AppUpdateService.OpenDownloadStreamAsync(string, CancellationToken) tak, aby se místo HttpClient.GetAsync(string, HttpCompletionOption, CancellationToken) volalo HttpClient.GetAsync(Uri, HttpCompletionOption, CancellationToken).",
-      "fingerprint": "ca2234|src\\spankyhooptimizer\\services\\appupdateservice.cs|změňte appupdateservice.opendownloadstreamasync(string, cancellationtoken) tak, aby se místo httpclient.getasync(string, httpcompletionoption, cancellationtoken) volalo httpclient.getasync(uri, httpcompletionoption, cancellationtoken)."
+      "fingerprint": "ca2234|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|změňte appupdateservice.opendownloadstreamasync(string, cancellationtoken) tak, aby se místo httpclient.getasync(string, httpcompletionoption, cancellationtoken) volalo httpclient.getasync(uri, httpcompletionoption, cancellationtoken)."
     },
     {
       "severity": "warning",
@@ -11973,10 +11973,10 @@
     {
       "severity": "warning",
       "rule": "MA0004",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 97,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 37,
       "message": "Use Task.ConfigureAwait(false) if the current SynchronizationContext is not needed",
-      "fingerprint": "ma0004|src\\spankyhooptimizer\\services\\appupdateservice.cs|use task.configureawait(false) if the current synchronizationcontext is not needed"
+      "fingerprint": "ma0004|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|use task.configureawait(false) if the current synchronizationcontext is not needed"
     },
     {
       "severity": "warning",
@@ -16085,18 +16085,18 @@
     {
       "severity": "warning",
       "rule": "MA0048",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 15,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 6,
       "message": "File name must match type name (record AppUpdateCheck), expected file name: 'AppUpdateCheck'",
-      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.cs|file name must match type name (record appupdatecheck), expected file name: 'appupdatecheck'"
+      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|file name must match type name (record appupdatecheck), expected file name: 'appupdatecheck'"
     },
     {
       "severity": "warning",
       "rule": "MA0048",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 14,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 5,
       "message": "File name must match type name (record AppUpdateManifest), expected file name: 'AppUpdateManifest'",
-      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.cs|file name must match type name (record appupdatemanifest), expected file name: 'appupdatemanifest'"
+      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|file name must match type name (record appupdatemanifest), expected file name: 'appupdatemanifest'"
     },
     {
       "severity": "warning",
@@ -19797,10 +19797,10 @@
     {
       "severity": "warning",
       "rule": "MA0075",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 237,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Launch.cs",
+      "line": 32,
       "message": "Do not use implicit culture-sensitive ToString",
-      "fingerprint": "ma0075|src\\spankyhooptimizer\\services\\appupdateservice.cs|do not use implicit culture-sensitive tostring"
+      "fingerprint": "ma0075|src\\spankyhooptimizer\\services\\appupdateservice.launch.cs|do not use implicit culture-sensitive tostring"
     },
     {
       "severity": "warning",
@@ -20550,7 +20550,7 @@
       "severity": "warning",
       "rule": "MA0076",
       "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 28,
+      "line": 19,
       "message": "Do not use implicit culture-sensitive ToString in interpolated strings",
       "fingerprint": "ma0076|src\\spankyhooptimizer\\services\\appupdateservice.cs|do not use implicit culture-sensitive tostring in interpolated strings"
     },
@@ -21373,10 +21373,10 @@
     {
       "severity": "warning",
       "rule": "MA0089",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 74,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 83,
       "message": "Use an overload with char instead of string",
-      "fingerprint": "ma0089|src\\spankyhooptimizer\\services\\appupdateservice.cs|use an overload with char instead of string"
+      "fingerprint": "ma0089|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|use an overload with char instead of string"
     },
     {
       "severity": "warning",
@@ -23565,10 +23565,10 @@
     {
       "severity": "warning",
       "rule": "PH2098",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 118,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 68,
       "message": "Avoid empty catch blocks",
-      "fingerprint": "ph2098|src\\spankyhooptimizer\\services\\appupdateservice.cs|avoid empty catch blocks"
+      "fingerprint": "ph2098|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|avoid empty catch blocks"
     },
     {
       "severity": "warning",
@@ -24934,7 +24934,7 @@
       "severity": "warning",
       "rule": "RCS1001",
       "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 72,
+      "line": 65,
       "message": "Add braces to if statement (when expression spans over multiple lines)",
       "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.cs|add braces to if statement (when expression spans over multiple lines)"
     },
@@ -27133,10 +27133,10 @@
     {
       "severity": "warning",
       "rule": "RCS1168",
-      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.cs",
-      "line": 210,
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 146,
       "message": "Parameter name 'token' differs from base name 'cancellationToken'",
-      "fingerprint": "rcs1168|src\\spankyhooptimizer\\services\\appupdateservice.cs|parameter name 'token' differs from base name 'cancellationtoken'"
+      "fingerprint": "rcs1168|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|parameter name 'token' differs from base name 'cancellationtoken'"
     },
     {
       "severity": "warning",
@@ -29665,6 +29665,214 @@
       "line": 106,
       "message": "Add .ConfigureAwait(bool) to your await expression",
       "fingerprint": "vsthrd111|src\\spankyhooptimizer\\services\\zoicwaretoolsservice.cs|add .configureawait(bool) to your await expression"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1181",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Paths.cs",
+      "line": 10,
+      "message": "Convert comment to documentation comment",
+      "fingerprint": "rcs1181|src\\spankyhooptimizer\\services\\appupdateservice.paths.cs|convert comment to documentation comment"
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0190",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 15,
+      "message": "Use partial property instead of partial method for GeneratedRegex",
+      "fingerprint": "ma0190|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|use partial property instead of partial method for generatedregex"
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0048",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 7,
+      "message": "File name must match type name (record GithubReleaseCache), expected file name: 'GithubReleaseCache'",
+      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|file name must match type name (record githubreleasecache), expected file name: 'githubreleasecache'"
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0048",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Models.cs",
+      "line": 8,
+      "message": "File name must match type name (record AppUpdateDownloadProgress), expected file name: 'AppUpdateDownloadProgress'",
+      "fingerprint": "ma0048|src\\spankyhooptimizer\\services\\appupdateservice.models.cs|file name must match type name (record appupdatedownloadprogress), expected file name: 'appupdatedownloadprogress'"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1001",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 114,
+      "message": "Add braces to if statement (when expression spans over multiple lines)",
+      "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|add braces to if statement (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1181",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Download.cs",
+      "line": 73,
+      "message": "Convert comment to documentation comment",
+      "fingerprint": "rcs1181|src\\spankyhooptimizer\\services\\appupdateservice.download.cs|convert comment to documentation comment"
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0051",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 12,
+      "message": "Method is too long (79 lines; maximum allowed: 60)",
+      "fingerprint": "ma0051|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|method is too long (79 lines; maximum allowed: 60)"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1001",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 58,
+      "message": "Add braces to if statement (when expression spans over multiple lines)",
+      "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|add braces to if statement (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 108,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte WriteGithubReleaseCache nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte writegithubreleasecache nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 78,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte CheckOfficialGithubAsync nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte checkofficialgithubasync nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 136,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte TryGithubReleaseCheckFromCache nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte trygithubreleasecheckfromcache nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0193",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Github.cs",
+      "line": 132,
+      "message": "Use an overload with a MidpointRounding argument",
+      "fingerprint": "ma0193|src\\spankyhooptimizer\\services\\appupdateservice.github.cs|use an overload with a midpointrounding argument"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1001",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Launch.cs",
+      "line": 24,
+      "message": "Add braces to if statement (when expression spans over multiple lines)",
+      "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.launch.cs|add braces to if statement (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1001",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 138,
+      "message": "Add braces to if statement (when expression spans over multiple lines)",
+      "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|add braces to if statement (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "PH2098",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 146,
+      "message": "Avoid empty catch blocks",
+      "fingerprint": "ph2098|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|avoid empty catch blocks"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1003",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 91,
+      "message": "Add braces to if-else (when expression spans over multiple lines)",
+      "fingerprint": "rcs1003|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|add braces to if-else (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1181",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 33,
+      "message": "Convert comment to documentation comment",
+      "fingerprint": "rcs1181|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|convert comment to documentation comment"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1118",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 63,
+      "message": "Mark local variable as const",
+      "fingerprint": "rcs1118|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|mark local variable as const"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1146",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 60,
+      "message": "Use conditional access",
+      "fingerprint": "rcs1146|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|use conditional access"
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0006",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 130,
+      "message": "Use string.Equals instead of NotEquals operator",
+      "fingerprint": "ma0006|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|use string.equals instead of notequals operator"
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 94,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte RunGithubReleaseCacheSmoke nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte rungithubreleasecachesmoke nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "MA0076",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Smoke.cs",
+      "line": 129,
+      "message": "Do not use implicit culture-sensitive ToString in interpolated strings",
+      "fingerprint": "ma0076|src\\spankyhooptimizer\\services\\appupdateservice.smoke.cs|do not use implicit culture-sensitive tostring in interpolated strings"
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 51,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte IsLocalBridgeSource nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte islocalbridgesource nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "CA1031",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 68,
+      "message": "Pokud chcete zachytit konkr├ętn─Ťj┼í├ş povolen├Ż typ v├Żjimky, upravte IsLocalBridgeManifest nebo v├Żjimku vyvolejte znovu.",
+      "fingerprint": "ca1031|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|pokud chcete zachytit konkr├ętn─ťj┼í├ş povolen├ż typ v├żjimky, upravte islocalbridgemanifest nebo v├żjimku vyvolejte znovu."
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1001",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 136,
+      "message": "Add braces to if statement (when expression spans over multiple lines)",
+      "fingerprint": "rcs1001|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|add braces to if statement (when expression spans over multiple lines)"
+    },
+    {
+      "severity": "warning",
+      "rule": "RCS1181",
+      "file": "src\\SpankyhoOptimizer\\Services\\AppUpdateService.Trust.cs",
+      "line": 97,
+      "message": "Convert comment to documentation comment",
+      "fingerprint": "rcs1181|src\\spankyhooptimizer\\services\\appupdateservice.trust.cs|convert comment to documentation comment"
     }
   ]
 }

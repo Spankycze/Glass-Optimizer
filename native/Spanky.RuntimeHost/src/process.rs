@@ -214,3 +214,6 @@ impl Drop for OwnedHandle {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

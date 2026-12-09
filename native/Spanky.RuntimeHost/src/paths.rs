@@ -34,19 +34,27 @@ pub fn program_data_root() -> PathBuf {
         .join("SpankyhoOptimizer")
 }
 
-pub fn program_files_root() -> PathBuf {
+/// The bare `Program Files` directory, before any product folder is appended.
+pub fn program_files_base() -> PathBuf {
     known_folder(&FOLDERID_ProgramFiles)
         .or_else(|| std::env::var_os("ProgramW6432").map(PathBuf::from))
         .or_else(|| std::env::var_os("ProgramFiles").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))
-        .join("SpankyhoOptimizer")
 }
 
-pub fn program_files_x86_root() -> PathBuf {
+pub fn program_files_root() -> PathBuf {
+    program_files_base().join("SpankyhoOptimizer")
+}
+
+/// The bare 32-bit `Program Files` directory.
+pub fn program_files_x86_base() -> PathBuf {
     known_folder(&FOLDERID_ProgramFilesX86)
         .or_else(|| std::env::var_os("ProgramFiles(x86)").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"))
-        .join("SpankyhoOptimizer")
+}
+
+pub fn program_files_x86_root() -> PathBuf {
+    program_files_x86_base().join("SpankyhoOptimizer")
 }
 
 pub fn windows_directory() -> PathBuf {

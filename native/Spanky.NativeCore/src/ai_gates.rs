@@ -108,7 +108,6 @@ pub extern "C" fn spanky_ai_tweak_may_queue(last: i64, now: i64, frequency: i64)
     }
 }
 
-
 #[no_mangle]
 pub extern "C" fn spanky_ai_logical_core_next_streak(
     previous: i32,
@@ -132,3 +131,6 @@ pub extern "C" fn spanky_ai_logical_core_next_streak(
 pub extern "C" fn spanky_ai_logical_core_is_sustained(streak: i32) -> i32 {
     i32::from(streak >= REQUIRED_CONSECUTIVE_SAMPLES)
 }
+
+#[cfg(test)]
+mod tests;

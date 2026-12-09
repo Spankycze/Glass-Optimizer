@@ -1,0 +1,9 @@
+/// `char.ToUpperInvariant` for Cherokee small letters.
+pub(crate) static FOLD: &[(u16, u16)] = &[
+    (0x13F8, 0x13F0),
+    (0x13F9, 0x13F1),
+    (0x13FA, 0x13F2),
+    (0x13FB, 0x13F3),
+    (0x13FC, 0x13F4),
+    (0x13FD, 0x13F5),
+];

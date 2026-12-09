@@ -3,7 +3,7 @@
 //! Mirrors `TweakPreflightService.cs` (`FindBatchConflicts`, `FindDependencyBlocks`)
 //! and `TweakDriftWatchdogService.cs` (`IsVerifiedClean`, `FormatDriftSummary`).
 
-use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -118,89 +118,98 @@ pub(crate) fn find_dependency_blocks(input: &str) -> Option<String> {
     if !is_ascii_only(input) {
         return None;
     }
-
-    struct Row<'a> {
-        idx: usize,
-        pending: bool,
-        requires: &'a str,
-        conflicts: &'a str,
-    }
-
     let mut out = String::new();
     let mut map: HashMap<String, bool> = HashMap::new();
-    let mut rows: Vec<Row<'_>> = Vec::new();
-    let mut has_id_error = false;
-    let total_lines = input.split('\n').count();
+    let mut rows: Vec<DependencyRow<'_>> = Vec::new();
+    if collect_dependency_rows(input, &mut out, &mut map, &mut rows) {
+        return Some(out);
+    }
+    report_dependency_blocks(&rows, &map, &mut out);
+    Some(out)
+}
 
-    for (idx, line) in input.split('\n').enumerate() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+struct DependencyRow<'a> {
+    idx: usize,
+    id: &'a str,
+    pending: bool,
+    requires: &'a str,
+    conflicts: &'a str,
+}
+
+/// Parses every row and records an `I` answer per unusable id. Answers `true`
+/// when at least one row was unusable, because such an answer stops there.
+fn collect_dependency_rows<'a>(
+    input: &'a str,
+    out: &mut String,
+    map: &mut HashMap<String, bool>,
+    rows: &mut Vec<DependencyRow<'a>>,
+) -> bool {
+    let total_lines = input.split('\n').count();
+    let mut has_id_error = false;
+    for (idx, raw) in input.split('\n').enumerate() {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
         if line.is_empty() && idx + 1 == total_lines && input.ends_with('\n') {
             break;
         }
-        let mut parts = line.splitn(4, '\t');
-        let id = parts.next().unwrap_or("");
-        let pending_str = parts.next().unwrap_or("0");
-        let requires = parts.next().unwrap_or("");
-        let conflicts = parts.next().unwrap_or("");
-
-        if is_blank_ascii(id) {
+        let row = parse_dependency_row(line, idx);
+        let key = row.id.to_ascii_lowercase();
+        if is_blank_ascii(row.id) || map.contains_key(&key) {
             let _ = writeln!(out, "I\t{idx}");
             has_id_error = true;
             continue;
         }
-        let key = id.to_ascii_lowercase();
-        let pending = pending_str == "1";
-        match map.entry(key) {
-            Entry::Occupied(_) => {
-                let _ = writeln!(out, "I\t{idx}");
-                has_id_error = true;
-                continue;
-            }
-            Entry::Vacant(slot) => {
-                slot.insert(pending);
-            }
-        }
-        rows.push(Row {
-            idx,
-            pending,
-            requires,
-            conflicts,
-        });
+        map.insert(key, row.pending);
+        rows.push(row);
     }
+    has_id_error
+}
 
-    if has_id_error {
-        return Some(out);
+fn parse_dependency_row(line: &str, idx: usize) -> DependencyRow<'_> {
+    let mut parts = line.splitn(4, '\t');
+    let id = parts.next().unwrap_or("");
+    let pending = parts.next().unwrap_or("0") == "1";
+    let requires = parts.next().unwrap_or("");
+    let conflicts = parts.next().unwrap_or("");
+    DependencyRow {
+        idx,
+        id,
+        pending,
+        requires,
+        conflicts,
     }
+}
 
+/// One `Q` per missing requirement and one `C` per active conflict, both only
+/// for tweaks that are themselves pending.
+fn report_dependency_blocks(
+    rows: &[DependencyRow<'_>],
+    map: &HashMap<String, bool>,
+    out: &mut String,
+) {
     for row in rows {
         if !row.pending {
             continue;
         }
-        if !row.requires.is_empty() {
-            for req in row.requires.split(UNIT_SEP) {
-                if req.is_empty() {
-                    continue;
-                }
-                let req_key = req.to_ascii_lowercase();
-                if !map.get(&req_key).copied().unwrap_or(false) {
-                    let _ = writeln!(out, "Q\t{}\t{req}", row.idx);
-                }
+        for required in dependency_ids(row.requires) {
+            if !is_pending_tweak(map, required) {
+                let _ = writeln!(out, "Q\t{}\t{required}", row.idx);
             }
         }
-        if !row.conflicts.is_empty() {
-            for conf in row.conflicts.split(UNIT_SEP) {
-                if conf.is_empty() {
-                    continue;
-                }
-                let conf_key = conf.to_ascii_lowercase();
-                if map.get(&conf_key).copied().unwrap_or(false) {
-                    let _ = writeln!(out, "C\t{}\t{conf}", row.idx);
-                }
+        for conflict in dependency_ids(row.conflicts) {
+            if is_pending_tweak(map, conflict) {
+                let _ = writeln!(out, "C\t{}\t{conflict}", row.idx);
             }
         }
     }
+}
 
-    Some(out)
+/// The non-empty tweak ids in one `\x1F`-separated cell.
+fn dependency_ids(cell: &str) -> impl Iterator<Item = &str> {
+    cell.split(UNIT_SEP).filter(|id| !id.is_empty())
+}
+
+fn is_pending_tweak(map: &HashMap<String, bool>, id: &str) -> bool {
+    map.get(&id.to_ascii_lowercase()).copied().unwrap_or(false)
 }
 
 pub(crate) fn evaluate_drift(
@@ -359,6 +368,38 @@ mod tests {
         // Duplicate ID short-circuits before dependency traversal.
         let dup = "tweak.a\t1\ttweak.missing\t\nTWEAK.A\t1\t\t\n";
         assert_eq!(find_dependency_blocks(dup).as_deref(), Some("I\t1\n"));
+    }
+
+    #[test]
+    fn dependency_rows_ignore_blank_cells_and_a_trailing_newline() {
+        assert_eq!(dependency_ids("").collect::<Vec<_>>(), Vec::<&str>::new());
+        assert_eq!(
+            dependency_ids(&format!("a{UNIT_SEP}{UNIT_SEP}b")).collect::<Vec<_>>(),
+            vec!["a", "b"]
+        );
+
+        let mut map: HashMap<String, bool> = HashMap::new();
+        map.insert("tweak.on".to_string(), true);
+        map.insert("tweak.off".to_string(), false);
+        assert!(is_pending_tweak(&map, "TWEAK.ON"));
+        assert!(!is_pending_tweak(&map, "tweak.off"));
+        assert!(!is_pending_tweak(&map, "tweak.missing"));
+
+        // The final empty line of a newline-terminated input is not a row.
+        let rows = "tweak.a\t1\ttweak.off\t\n";
+        assert_eq!(
+            find_dependency_blocks(rows).as_deref(),
+            Some("Q\t0\ttweak.off\n")
+        );
+        // A blank id is an `I` row and stops the answer.
+        let blank = "tweak.a\t1\ttweak.off\t\n  \t0\t\t\n";
+        assert_eq!(find_dependency_blocks(blank).as_deref(), Some("I\t1\n"));
+        // CRLF rows are read like LF rows.
+        let crlf = "tweak.a\t1\t\ttweak.off\r\ntweak.off\t1\t\t\r\n";
+        assert_eq!(
+            find_dependency_blocks(crlf).as_deref(),
+            Some("C\t0\ttweak.off\n")
+        );
     }
 
     #[test]

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhGetFormattedCounterValue, PdhOpenQueryW, PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W,
@@ -6,6 +8,18 @@ use windows::Win32::System::Performance::{
 
 const PDH_SUCCESS: u32 = 0;
 const PDH_MORE_DATA: u32 = 0x8000_07D2;
+/// A failed query is retried after this delay instead of on every sample tick.
+const RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(300);
+/// Bounds on one formatted counter array, so a broken provider cannot make this
+/// sampler allocate without limit.
+const MAX_ARRAY_BYTES: usize = 1024 * 1024;
+const MAX_ARRAY_ITEMS: usize = 1024;
+/// An instance name longer than this is treated as broken.
+const NAME_UNITS_LIMIT: usize = 1024;
+/// A GPU engine query hands back one row per process and engine.
+const GPU_MAX_ITEMS: usize = 4096;
+/// The engine counter the managed provider reads.
+const GPU_ENGINE_COUNTER: &str = r"\GPU Engine(*)\Utilization Percentage";
 
 struct CpuPdhState {
     query: PDH_HQUERY,
@@ -204,109 +218,94 @@ pub unsafe extern "C" fn spanky_try_read_gpu_pdh(percent: *mut f64) -> i32 {
     let Ok(mut state_guard) = lock.lock() else {
         return 0;
     };
-    if state_guard.is_none() {
-        let mut query = PDH_HQUERY::default();
-        if PdhOpenQueryW(None, 0, &mut query) != PDH_SUCCESS {
-            return 0;
-        }
-        let Some(counter) = add_english_counter(query, r"\GPU Engine(*)\Utilization Percentage")
-        else {
-            let _ = PdhCloseQuery(query);
-            return 0;
-        };
-        if PdhCollectQueryData(query) != PDH_SUCCESS {
-            let _ = PdhCloseQuery(query);
-            return 0;
-        }
-        *state_guard = Some(GpuPdhState {
-            query,
-            counter,
-            buffer: Vec::new(),
-        });
-    }
-    let Some(state) = state_guard.as_mut() else {
+    let Some(state) = ensure_open_gpu_query(&mut state_guard) else {
         return 0;
     };
-    if PdhCollectQueryData(state.query) != PDH_SUCCESS {
+    let Some(items) = collect_items(&mut state.buffer, state.counter, GPU_MAX_ITEMS) else {
         return 0;
-    }
-
-    let mut bytes = 0u32;
-    let mut count = 0u32;
-    if PdhGetFormattedCounterArrayW(state.counter, PDH_FMT_DOUBLE, &mut bytes, &mut count, None)
-        != PDH_MORE_DATA
-        || bytes == 0
-        || count == 0
-        || bytes > 1024 * 1024
-    {
-        return 0;
-    }
-    let words = (bytes as usize).div_ceil(std::mem::size_of::<u64>());
-    if state.buffer.len() < words {
-        if state
-            .buffer
-            .try_reserve(words - state.buffer.len())
-            .is_err()
-        {
-            return 0;
-        }
-        state.buffer.resize(words, 0);
-    }
-    let mut available = (state.buffer.len() * std::mem::size_of::<u64>()) as u32;
-    if PdhGetFormattedCounterArrayW(
-        state.counter,
-        PDH_FMT_DOUBLE,
-        &mut available,
-        &mut count,
-        Some(
-            state
-                .buffer
-                .as_mut_ptr()
-                .cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
-        ),
-    ) != PDH_SUCCESS
-        || available as usize > state.buffer.len() * std::mem::size_of::<u64>()
-    {
-        return 0;
-    }
-    let stride = std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-    if count as usize > 4096 || (count as usize).saturating_mul(stride) > available as usize {
-        return 0;
-    }
-    let items = std::slice::from_raw_parts(
-        state.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
-        count as usize,
-    );
-    let start = state.buffer.as_ptr() as usize;
-    let end = start + available as usize;
-    let mut best: Option<f64> = None;
-    for item in items {
-        let value = item.FmtValue.Anonymous.doubleValue;
-        if item.FmtValue.CStatus > 1 || !value.is_finite() || !(0.0..=100.0).contains(&value) {
-            continue;
-        }
-        let address = item.szName.0 as usize;
-        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
-        {
-            continue;
-        }
-        let names = std::slice::from_raw_parts(item.szName.0, ((end - address) / 2).min(1024));
-        let Some(length) = names.iter().position(|&unit| unit == 0) else {
-            continue;
-        };
-        let units = &names[..length];
-        if !utf16_contains_ascii(units, b"engtype_3d")
-            && !utf16_contains_ascii(units, b"engtype_compute")
-        {
-            continue;
-        }
-        best = Some(best.map_or(value, |current| current.max(value)));
-    }
-    let Some(value) = best else {
+    };
+    // SAFETY: `items` points into the buffer `collect_items` just filled.
+    let value = unsafe { peak_gpu_usage(&items) };
+    let Some(value) = value else {
         return 0;
     };
     *percent = value;
     1
+}
+
+/// Opens the `GPU Engine` query, closing a half-open one on failure so the next
+/// attempt starts clean.
+fn open_gpu_query() -> Option<GpuPdhState> {
+    let mut query = PDH_HQUERY::default();
+    if unsafe { PdhOpenQueryW(None, 0, &mut query) } != PDH_SUCCESS {
+        return None;
+    }
+    let counter = unsafe { add_english_counter(query, GPU_ENGINE_COUNTER) };
+    let Some(counter) = counter else {
+        let _ = unsafe { PdhCloseQuery(query) };
+        return None;
+    };
+    if unsafe { PdhCollectQueryData(query) } != PDH_SUCCESS {
+        let _ = unsafe { PdhCloseQuery(query) };
+        return None;
+    }
+    Some(GpuPdhState {
+        query,
+        counter,
+        buffer: Vec::new(),
+    })
+}
+
+/// Opens the query on the first call and collects on every call, so the sample
+/// that follows the warm-up collection is the one that gets reported.
+fn ensure_open_gpu_query(state: &mut Option<GpuPdhState>) -> Option<&mut GpuPdhState> {
+    if state.is_none() {
+        *state = Some(open_gpu_query()?);
+    }
+    let state = state.as_mut()?;
+    if unsafe { PdhCollectQueryData(state.query) } != PDH_SUCCESS {
+        return None;
+    }
+    Some(state)
+}
+
+/// Highest valid utilization across the 3D and Compute engine rows.
+///
+/// # Safety
+/// `items` must describe a buffer `PdhGetFormattedCounterArrayW` filled in full.
+unsafe fn peak_gpu_usage(items: &CounterItems<'_>) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for item in items.items {
+        let value = unsafe { item_gpu_usage(item, items.start, items.end) };
+        let Some(value) = value else {
+            continue;
+        };
+        if best.is_some_and(|current| value <= current) {
+            continue;
+        }
+        best = Some(value);
+    }
+    best
+}
+
+/// One counter row reduced to a utilization, or `None` when PDH flagged it
+/// unusable or the instance is not an engine this sampler reports.
+///
+/// # Safety
+/// `item` must be one element of the buffer `start`/`end` describe.
+unsafe fn item_gpu_usage(
+    item: &PDH_FMT_COUNTERVALUE_ITEM_W,
+    start: usize,
+    end: usize,
+) -> Option<f64> {
+    let value = percent_value(item.FmtValue.CStatus, item.FmtValue.Anonymous.doubleValue)?;
+    let units = unsafe { row_units(item, start, end) }?;
+    is_gpu_engine(units).then_some(value)
+}
+
+/// Only the 3D and Compute engine instances count, matching the managed provider.
+fn is_gpu_engine(units: &[u16]) -> bool {
+    utf16_contains_ascii(units, b"engtype_3d") || utf16_contains_ascii(units, b"engtype_compute")
 }
 
 #[no_mangle]
@@ -316,6 +315,23 @@ pub extern "C" fn spanky_dispose_gpu_pdh() {
             *state = None;
         }
     }
+}
+
+/// A validated logical-processor sample: the instance name's UTF-16 units live
+/// inside the query buffer this sampler keeps, so only their address and length
+/// travel with the value.
+struct CpuSample {
+    name: *const u16,
+    length: usize,
+    value: f64,
+}
+
+/// The filled buffer of one `PdhGetFormattedCounterArrayW` call, addressed the
+/// way the returned items point into it.
+struct CounterItems<'a> {
+    items: &'a [PDH_FMT_COUNTERVALUE_ITEM_W],
+    start: usize,
+    end: usize,
 }
 
 /// Reads the highest valid logical-processor utilization from one read-only PDH query.
@@ -338,130 +354,231 @@ pub unsafe extern "C" fn spanky_try_read_logical_cpu_peak(
     let Ok(mut sampler) = lock.lock() else {
         return 0;
     };
+    let Some(state) = ensure_open_sampler(&mut sampler) else {
+        return 0;
+    };
+    let Some(items) = collect_items(&mut state.buffer, state.counter, MAX_ARRAY_ITEMS) else {
+        return 0;
+    };
+    // SAFETY: `items` points into the buffer `collect_items` just filled.
+    let sample = unsafe { peak_sample(&items) };
+    let Some(sample) = sample else {
+        return 0;
+    };
+    write_peak(name, capacity, &sample, percent)
+}
+
+/// Brings the query up and answers `None` for the call that only warmed it up.
+fn ensure_open_sampler(sampler: &mut CpuPdhSampler) -> Option<&mut CpuPdhState> {
     if sampler.state.is_none() {
         if sampler
             .retry_after
-            .is_some_and(|deadline| std::time::Instant::now() < deadline)
+            .is_some_and(|deadline| Instant::now() < deadline)
         {
-            return 0;
+            return None;
         }
-        let mut query = PDH_HQUERY::default();
-        let mut counter = PDH_HCOUNTER::default();
-        if PdhOpenQueryW(None, 0, &mut query) != PDH_SUCCESS
-            || PdhAddEnglishCounterW(
+        let Some(state) = open_logical_cpu_query() else {
+            sampler.retry_after = Some(Instant::now() + RETRY_DELAY);
+            return None;
+        };
+        // A rate counter needs a later observation, not a second immediate collection.
+        let _ = unsafe { PdhCollectQueryData(state.query) };
+        sampler.state = Some(state);
+        sampler.retry_after = None;
+        return None;
+    }
+    let state = sampler.state.as_mut()?;
+    if unsafe { PdhCollectQueryData(state.query) } != PDH_SUCCESS {
+        return None;
+    }
+    Some(state)
+}
+
+/// Opens the `Processor Information` query, closing a half-open one on failure so
+/// the next attempt starts clean.
+fn open_logical_cpu_query() -> Option<CpuPdhState> {
+    let mut query = PDH_HQUERY::default();
+    let mut counter = PDH_HCOUNTER::default();
+    let opened = unsafe {
+        PdhOpenQueryW(None, 0, &mut query) == PDH_SUCCESS
+            && PdhAddEnglishCounterW(
                 query,
                 windows::core::w!("\\Processor Information(*)\\% Processor Time"),
                 0,
                 &mut counter,
-            ) != PDH_SUCCESS
-        {
-            if !query.is_invalid() {
-                let _ = PdhCloseQuery(query);
-            }
-            sampler.retry_after =
-                Some(std::time::Instant::now() + std::time::Duration::from_secs(300));
-            return 0;
-        }
-        let _ = PdhCollectQueryData(query);
-        sampler.state = Some(CpuPdhState {
+            ) == PDH_SUCCESS
+    };
+    if opened {
+        return Some(CpuPdhState {
             query,
             counter,
             buffer: Vec::new(),
         });
-        sampler.retry_after = None;
-        // A rate counter needs a later observation, not a second immediate collection.
-        return 0;
     }
-    let Some(state) = sampler.state.as_mut() else {
-        return 0;
-    };
-    if PdhCollectQueryData(state.query) != PDH_SUCCESS {
-        return 0;
+    if !query.is_invalid() {
+        let _ = unsafe { PdhCloseQuery(query) };
     }
+    None
+}
 
+/// Asks for the counter array twice: once for its size, then into the buffer the
+/// sampler reuses across calls. `max_items` bounds how many rows one query may
+/// hand back.
+fn collect_items(
+    buffer: &mut Vec<u64>,
+    counter: PDH_HCOUNTER,
+    max_items: usize,
+) -> Option<CounterItems<'_>> {
     let mut bytes = 0u32;
     let mut count = 0u32;
-    let status =
-        PdhGetFormattedCounterArrayW(state.counter, PDH_FMT_DOUBLE, &mut bytes, &mut count, None);
-    if status != PDH_MORE_DATA || bytes == 0 || count == 0 || bytes > 1024 * 1024 {
-        return 0;
+    let status = unsafe {
+        PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut bytes, &mut count, None)
+    };
+    if status != PDH_MORE_DATA || bytes == 0 || count == 0 || bytes as usize > MAX_ARRAY_BYTES {
+        return None;
     }
     let words = (bytes as usize).div_ceil(std::mem::size_of::<u64>());
-    if state.buffer.len() < words {
-        if state
-            .buffer
-            .try_reserve(words - state.buffer.len())
-            .is_err()
-        {
-            return 0;
-        }
-        state.buffer.resize(words, 0);
+    if buffer.len() < words {
+        buffer.try_reserve(words - buffer.len()).ok()?;
+        buffer.resize(words, 0);
     }
-    let mut available = (state.buffer.len() * std::mem::size_of::<u64>()) as u32;
-    let status = PdhGetFormattedCounterArrayW(
-        state.counter,
-        PDH_FMT_DOUBLE,
-        &mut available,
-        &mut count,
-        Some(
-            state
-                .buffer
-                .as_mut_ptr()
-                .cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
-        ),
-    );
-    if status != PDH_SUCCESS || available as usize > state.buffer.len() * std::mem::size_of::<u64>()
-    {
-        return 0;
+    let mut available = (buffer.len() * std::mem::size_of::<u64>()) as u32;
+    let status = unsafe {
+        PdhGetFormattedCounterArrayW(
+            counter,
+            PDH_FMT_DOUBLE,
+            &mut available,
+            &mut count,
+            Some(buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>()),
+        )
+    };
+    let capacity = buffer.len() * std::mem::size_of::<u64>();
+    if status != PDH_SUCCESS || available as usize > capacity {
+        return None;
     }
+    let count = count as usize;
     let stride = std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-    if count as usize > 1024 || (count as usize).saturating_mul(stride) > available as usize {
-        return 0;
+    if count > max_items || count.saturating_mul(stride) > available as usize {
+        return None;
     }
-    let items = std::slice::from_raw_parts(
-        state.buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(),
-        count as usize,
-    );
-    let start = state.buffer.as_ptr() as usize;
-    let end = start + available as usize;
-    let mut best: Option<(&[u16], f64)> = None;
-    for item in items {
-        let value = item.FmtValue.Anonymous.doubleValue;
-        if item.FmtValue.CStatus > 1 || !value.is_finite() || !(0.0..=100.0).contains(&value) {
-            continue;
-        }
-        if best.is_some_and(|(_, current)| value <= current) {
-            continue;
-        }
-        let address = item.szName.0 as usize;
-        if item.szName.0.is_null() || !item.szName.0.is_aligned() || address < start || address >= end
-        {
-            continue;
-        }
-        let names = std::slice::from_raw_parts(item.szName.0, ((end - address) / 2).min(1024));
-        let Some(length) = names.iter().position(|&unit| unit == 0) else {
+    let items = unsafe {
+        std::slice::from_raw_parts(buffer.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(), count)
+    };
+    let start = buffer.as_ptr() as usize;
+    Some(CounterItems {
+        items,
+        start,
+        end: start + available as usize,
+    })
+}
+
+/// Highest valid sample across the instances of one counter array.
+///
+/// # Safety
+/// `items` must describe a buffer `PdhGetFormattedCounterArrayW` filled in full.
+unsafe fn peak_sample(items: &CounterItems<'_>) -> Option<CpuSample> {
+    let mut best: Option<CpuSample> = None;
+    for item in items.items {
+        let sample = unsafe { item_sample(item, items.start, items.end) };
+        let Some(sample) = sample else {
             continue;
         };
-        let units = &names[..length];
-        if !is_valid_logical_cpu_name(units) {
+        if best
+            .as_ref()
+            .is_some_and(|current| sample.value <= current.value)
+        {
             continue;
         }
-        if best.is_none_or(|(_, current)| value > current) {
-            best = Some((units, value));
-        }
+        best = Some(sample);
     }
-    let Some((units, value)) = best else {
-        return 0;
-    };
-    let required = units.len() + 1;
+    best
+}
+
+/// One counter array item reduced to a sample, or `None` when PDH flagged it
+/// unusable or its instance name is not one of ours.
+/// # Safety
+/// `item` must be one element of the buffer `start`/`end` describe.
+unsafe fn item_sample(
+    item: &PDH_FMT_COUNTERVALUE_ITEM_W,
+    start: usize,
+    end: usize,
+) -> Option<CpuSample> {
+    let value = percent_value(item.FmtValue.CStatus, item.FmtValue.Anonymous.doubleValue)?;
+    let units = unsafe { row_units(item, start, end) }?;
+    if !is_valid_logical_cpu_name(units) {
+        return None;
+    }
+    Some(CpuSample {
+        name: units.as_ptr(),
+        length: units.len(),
+        value,
+    })
+}
+
+/// A sample counts only when PDH flagged it valid and the value is a percentage.
+fn percent_value(status: u32, value: f64) -> Option<f64> {
+    if status > 1 || !value.is_finite() || !(0.0..=100.0).contains(&value) {
+        return None;
+    }
+    Some(value)
+}
+
+/// How many UTF-16 units the instance name at `address` can occupy before the
+/// provider's returned byte count (`end`) runs out. `None` when the name does
+/// not sit inside the buffer at all.
+fn name_window(start: usize, address: usize, end: usize) -> Option<usize> {
+    if address < start || address >= end {
+        return None;
+    }
+    Some(((end - address) / 2).min(NAME_UNITS_LIMIT))
+}
+
+/// The NUL-terminated instance name of one counter row, bounded by the filled
+/// buffer.
+///
+/// # Safety
+/// `item` must be one element of the buffer `start`/`end` describe.
+unsafe fn row_units(
+    item: &PDH_FMT_COUNTERVALUE_ITEM_W,
+    start: usize,
+    end: usize,
+) -> Option<&[u16]> {
+    let name = item.szName.0;
+    let address = name as usize;
+    if name.is_null() || !name.is_aligned() {
+        return None;
+    }
+    let window = name_window(start, address, end)?;
+    // SAFETY: `name_window` proved the address sits inside the buffer the
+    // provider filled and bounded the units it can cover.
+    let units = unsafe { std::slice::from_raw_parts(name, window) };
+    nul_terminated(units)
+}
+
+/// The units before the first NUL, or `None` when the window has none.
+fn nul_terminated(window: &[u16]) -> Option<&[u16]> {
+    let length = window.iter().position(|&unit| unit == 0)?;
+    Some(&window[..length])
+}
+
+/// Copies the instance name out as UTF-8 and the percentage, and reports the
+/// byte count the caller must provide, NUL included.
+unsafe fn write_peak(
+    name: *mut u8,
+    capacity: usize,
+    sample: &CpuSample,
+    percent: *mut f64,
+) -> usize {
+    let required = sample.length + 1;
     if name.is_null() || capacity < required {
         return required;
     }
+    let units = unsafe { std::slice::from_raw_parts(sample.name, sample.length) };
     for (index, &unit) in units.iter().enumerate() {
         *name.add(index) = unit as u8;
     }
-    *name.add(units.len()) = 0;
-    *percent = value;
+    *name.add(sample.length) = 0;
+    *percent = sample.value;
     required
 }
 
@@ -526,5 +643,110 @@ mod tests {
         assert!(!is_valid_logical_cpu_name(&encode("_Total")));
         assert!(!is_valid_logical_cpu_name(&encode("0,_Total")));
         assert!(!is_valid_logical_cpu_name(&encode("")));
+    }
+
+    #[test]
+    fn only_a_valid_percentage_counts_as_a_sample() {
+        assert_eq!(percent_value(0, 42.5), Some(42.5));
+        assert_eq!(percent_value(1, 0.0), Some(0.0));
+        assert_eq!(percent_value(1, 100.0), Some(100.0));
+        // CStatus above one is PDH's own "no data" mark.
+        assert_eq!(percent_value(2, 42.5), None);
+        assert_eq!(percent_value(1, f64::NAN), None);
+        assert_eq!(percent_value(0, f64::INFINITY), None);
+        assert_eq!(percent_value(0, -0.5), None);
+        assert_eq!(percent_value(0, 100.5), None);
+    }
+
+    #[test]
+    fn a_name_window_stays_inside_the_filled_buffer() {
+        // The name starts four units into a buffer that ends 40 bytes later, so
+        // eighteen units fit; the cap only bites on a longer remaining span.
+        assert_eq!(name_window(1_000, 1_008, 1_040), Some(16));
+        assert_eq!(name_window(0, 0, 4), Some(2));
+        assert_eq!(
+            name_window(0, 0, 2 * NAME_UNITS_LIMIT + 2),
+            Some(NAME_UNITS_LIMIT)
+        );
+        // An odd tail cannot hold a whole unit.
+        assert_eq!(name_window(0, 0, 1), Some(0));
+        // A name at or past the end, or before the buffer, has no window.
+        assert_eq!(name_window(1_000, 1_040, 1_040), None);
+        assert_eq!(name_window(1_000, 1_041, 1_040), None);
+        assert_eq!(name_window(1_000, 999, 1_040), None);
+    }
+
+    #[test]
+    fn nul_terminated_stops_at_the_terminator() {
+        let with_nul = [u16::from(b'a'), u16::from(b'b'), 0, u16::from(b'c')];
+        assert_eq!(
+            nul_terminated(&with_nul),
+            Some(&[u16::from(b'a'), u16::from(b'b')][..])
+        );
+        assert_eq!(nul_terminated(&[0u16, 1]), Some(&[][..]));
+        // Without a terminator there is no name to read.
+        assert_eq!(nul_terminated(&[1u16, 2]), None);
+    }
+
+    #[test]
+    fn a_row_name_is_read_from_the_buffer_it_points_into() {
+        let mut names: Vec<u16> = "pid_7_engtype_3D\0".encode_utf16().collect();
+        let start = names.as_ptr() as usize;
+        let end = start + names.len() * 2;
+        let mut item: PDH_FMT_COUNTERVALUE_ITEM_W = unsafe { std::mem::zeroed() };
+        item.szName.0 = names.as_mut_ptr();
+
+        let units = unsafe { row_units(&item, start, end) };
+        assert_eq!(units, Some(&names[..names.len() - 1]));
+
+        // A window that starts past the name has nothing to read.
+        assert_eq!(unsafe { row_units(&item, start + 2, end) }, None);
+        // A name at the buffer end, or a null one, is refused.
+        assert_eq!(unsafe { row_units(&item, end, end) }, None);
+        item.szName.0 = std::ptr::null_mut();
+        assert_eq!(unsafe { row_units(&item, start, end) }, None);
+        // Without a terminator inside the window there is no name.
+        item.szName.0 = names.as_mut_ptr();
+        assert_eq!(unsafe { row_units(&item, start, start + 4) }, None);
+    }
+
+    #[test]
+    fn only_3d_and_compute_engines_count() {
+        let encode = |text: &str| -> Vec<u16> { text.encode_utf16().collect() };
+        assert!(is_gpu_engine(&encode(
+            "pid_1_luid_0x0_0x0_phys_0_eng_0_engtype_3D"
+        )));
+        assert!(is_gpu_engine(&encode("pid_2_luid_0x0_0x0_engtype_Compute")));
+        assert!(!is_gpu_engine(&encode("pid_3_luid_0x0_0x0_engtype_Copy")));
+        assert!(!is_gpu_engine(&encode("")));
+        // A non-ASCII unit cannot satisfy an ASCII needle.
+        assert!(!is_gpu_engine(&encode("engtype_3\u{10e}")));
+    }
+
+    #[test]
+    fn a_gpu_row_needs_a_valid_percentage_and_an_engine_name() {
+        let mut names: Vec<u16> = "pid_9_engtype_3D\0".encode_utf16().collect();
+        let start = names.as_ptr() as usize;
+        let end = start + names.len() * 2;
+        let mut item: PDH_FMT_COUNTERVALUE_ITEM_W = unsafe { std::mem::zeroed() };
+        item.szName.0 = names.as_mut_ptr();
+        item.FmtValue.Anonymous.doubleValue = 37.5;
+        assert_eq!(unsafe { item_gpu_usage(&item, start, end) }, Some(37.5));
+
+        // PDH's own "no data" mark turns the row into nothing.
+        item.FmtValue.CStatus = 2;
+        assert_eq!(unsafe { item_gpu_usage(&item, start, end) }, None);
+
+        // A copy engine is not reported even with a valid percentage.
+        let mut copy: Vec<u16> = "pid_9_engtype_Copy\0".encode_utf16().collect();
+        let copy_start = copy.as_ptr() as usize;
+        let copy_end = copy_start + copy.len() * 2;
+        let mut copy_item: PDH_FMT_COUNTERVALUE_ITEM_W = unsafe { std::mem::zeroed() };
+        copy_item.szName.0 = copy.as_mut_ptr();
+        copy_item.FmtValue.Anonymous.doubleValue = 10.0;
+        assert_eq!(
+            unsafe { item_gpu_usage(&copy_item, copy_start, copy_end) },
+            None
+        );
     }
 }

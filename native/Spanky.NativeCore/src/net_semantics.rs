@@ -6,7 +6,7 @@
 //! empirically verified quirks (U+0131 remains distinct from 'I', U+017F folds
 //! to 'S', and U+212F remains distinct from 'K').
 
-use crate::net_tables::{FOLD, LETTER_DIGIT};
+use crate::net_tables::LETTER_DIGIT;
 
 /// C# char.IsWhiteSpace set (U+001C..U+001F are NOT whitespace in .NET).
 pub fn is_cs_whitespace(c: char) -> bool {
@@ -20,10 +20,7 @@ pub fn fold_unit(u: u16) -> u16 {
     if u <= 0x7F {
         return (u as u8).to_ascii_uppercase() as u16;
     }
-    match FOLD.binary_search_by_key(&u, |&(k, _)| k) {
-        Ok(i) => FOLD[i].1,
-        Err(_) => u,
-    }
+    crate::net_tables::fold_of(u).unwrap_or(u)
 }
 
 pub fn ordinal_contains_units(value: &[u16], needle: &str) -> bool {
@@ -280,3 +277,6 @@ pub fn add_seconds_ticks(ticks: i64, seconds: f64) -> i64 {
     let delta = (integral as i64) * 10_000_000 + (fractional * 10_000_000.0) as i64;
     ticks + delta
 }
+
+#[cfg(test)]
+mod tests;

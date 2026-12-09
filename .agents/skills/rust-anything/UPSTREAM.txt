@@ -1,0 +1,1 @@
+https://github.com/erkamyaman/rust-anything/tree/v5.0.1/skills/rust-anything

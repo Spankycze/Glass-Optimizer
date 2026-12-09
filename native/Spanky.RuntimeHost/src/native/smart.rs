@@ -1,6 +1,8 @@
 use std::io;
 
-use super::{verdict, wide, NativeCore, SmartBaseline, SmartInput, SmartOutput, SmartState};
+use super::load::wide;
+use super::policy::verdict;
+use super::{NativeCore, SmartBaseline, SmartInput, SmartOutput, SmartState};
 
 impl NativeCore {
     pub fn smart_tick(

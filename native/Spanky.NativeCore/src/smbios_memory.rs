@@ -1,13 +1,13 @@
 use std::fmt::Write as _;
 
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegOpenKeyExW,
 };
 use windows::Win32::System::SystemInformation::{
-    GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable, FIRMWARE_TABLE_PROVIDER,
+    FIRMWARE_TABLE_PROVIDER, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
 };
+use windows::core::PCWSTR;
 
 use crate::{clean_field, read_registry_string};
 
@@ -110,58 +110,93 @@ fn smbios_memory_inventory(table: &[u8]) -> Option<String> {
         }
         let record = &table[offset..offset + length];
         let (strings_start, strings_end) = smbios_record_strings(table, offset + length)?;
-        let next = strings_end + 2;
-        if record_type == 2 && length > 5 {
-            let maker = smbios_string(table, strings_start, record[4]);
-            let product = smbios_string(table, strings_start, record[5]);
-            let _ = writeln!(output, "B\t{maker}\t{product}");
-        } else if record_type == 17 && length >= 0x1b {
-            let size = u16::from_le_bytes([record[0x0c], record[0x0d]]);
-            let capacity = if size == 0x7fff && length >= 0x20 {
-                u32::from_le_bytes([record[0x1c], record[0x1d], record[0x1e], record[0x1f]]) as u64
-                    * 1_048_576
-            } else if size & 0x8000 != 0 {
-                (size & 0x7fff) as u64 * 1024 * 1024
-            } else {
-                size as u64 * 1_048_576
-            };
-            if capacity > 0 {
-                let speed = if length >= 0x17 {
-                    u16::from_le_bytes([record[0x15], record[0x16]]) as u32
-                } else {
-                    0
-                };
-                let configured = if length >= 0x22 {
-                    u16::from_le_bytes([record[0x20], record[0x21]]) as u32
-                } else {
-                    0
-                };
-                let kind = if length > 0x12 { record[0x12] } else { 0 };
-                let manufacturer = if length > 0x17 {
-                    smbios_string(table, strings_start, record[0x17])
-                } else {
-                    String::new()
-                };
-                let part = if length > 0x1a {
-                    smbios_string(table, strings_start, record[0x1a])
-                } else {
-                    String::new()
-                };
-                let _ = writeln!(
-                    output,
-                    "R\t{capacity}\t{speed}\t{configured}\t{kind}\t{manufacturer}\t{part}"
-                );
-            }
+        if let Some(row) = inventory_row(record_type, record, table, strings_start) {
+            output.push_str(&row);
         }
-        if next >= table.len() {
+        let next = strings_end + 2;
+        if next >= table.len() || record_type == 127 {
             break;
         }
         offset = next;
-        if record_type == 127 {
-            break;
-        }
     }
     Some(output)
+}
+
+/// The TSV row one record contributes, or `None` when it is not an inventory
+/// record: type 2 names the board, type 17 one DIMM.
+fn inventory_row(
+    record_type: u8,
+    record: &[u8],
+    table: &[u8],
+    strings_start: usize,
+) -> Option<String> {
+    match record_type {
+        2 => board_row(record, table, strings_start),
+        17 => memory_row(record, table, strings_start),
+        _ => None,
+    }
+}
+
+fn board_row(record: &[u8], table: &[u8], strings_start: usize) -> Option<String> {
+    if record.len() <= 5 {
+        return None;
+    }
+    let maker = smbios_string(table, strings_start, record[4]);
+    let product = smbios_string(table, strings_start, record[5]);
+    Some(format!("B\t{maker}\t{product}\n"))
+}
+
+fn memory_row(record: &[u8], table: &[u8], strings_start: usize) -> Option<String> {
+    if record.len() < 0x1b {
+        return None;
+    }
+    let capacity = memory_capacity(record);
+    if capacity == 0 {
+        return None;
+    }
+    let speed = word_at(record, 0x15);
+    let configured = word_at(record, 0x20);
+    let kind = record.get(0x12).copied().unwrap_or(0);
+    let manufacturer = indexed_string(record, table, strings_start, 0x17);
+    let part = indexed_string(record, table, strings_start, 0x1a);
+    Some(format!(
+        "R\t{capacity}\t{speed}\t{configured}\t{kind}\t{manufacturer}\t{part}\n"
+    ))
+}
+
+/// The DIMM capacity in bytes: the plain size in MiB, the 0x8000 form in KiB,
+/// and the 0x7fff escape as an extended count of MiB when the record carries it.
+fn memory_capacity(record: &[u8]) -> u64 {
+    let size = word_at(record, 0x0c) as u16;
+    if size == 0x7fff {
+        if let Some(extended) = dword_at(record, 0x1c) {
+            return u64::from(extended) * 1_048_576;
+        }
+    }
+    if size & 0x8000 != 0 {
+        return u64::from(size & 0x7fff) * 1024 * 1024;
+    }
+    u64::from(size) * 1_048_576
+}
+
+/// A 16-bit little-endian field, zero when the record is too short to carry it.
+fn word_at(record: &[u8], offset: usize) -> u32 {
+    record
+        .get(offset..offset + 2)
+        .map_or(0, |pair| u32::from(u16::from_le_bytes([pair[0], pair[1]])))
+}
+
+fn dword_at(record: &[u8], offset: usize) -> Option<u32> {
+    record
+        .get(offset..offset + 4)
+        .map(|quad| u32::from_le_bytes([quad[0], quad[1], quad[2], quad[3]]))
+}
+
+/// The string one record field selects, empty when the record stops before it.
+fn indexed_string(record: &[u8], table: &[u8], strings_start: usize, offset: usize) -> String {
+    record.get(offset).map_or_else(String::new, |&index| {
+        smbios_string(table, strings_start, index)
+    })
 }
 
 /// Reads motherboard and installed DIMM identity from one raw SMBIOS snapshot.
@@ -250,5 +285,62 @@ mod tests {
             parsed,
             "B\tASUS\tROG STRIX\nR\t17179869184\t6000\t5600\t34\tG.Skill\tF5-6000J30\n"
         );
+    }
+    #[test]
+    fn a_field_past_the_end_of_the_record_reads_as_zero() {
+        let record = [0u8; 8];
+        assert_eq!(word_at(&record, 0x0c), 0);
+        assert_eq!(dword_at(&record, 0x1c), None);
+        let mut dimm = [0u8; 0x22];
+        dimm[0x0c..0x0e].copy_from_slice(&8192u16.to_le_bytes());
+        dimm[0x1c..0x20].copy_from_slice(&1024u32.to_le_bytes());
+        assert_eq!(word_at(&dimm, 0x0c), 8192);
+        assert_eq!(dword_at(&dimm, 0x1c), Some(1024));
+    }
+
+    #[test]
+    fn capacity_covers_the_plain_ki_b_form_the_escape_and_its_fallback() {
+        let mut plain = [0u8; 0x1b];
+        plain[0x0c..0x0e].copy_from_slice(&16384u16.to_le_bytes());
+        assert_eq!(memory_capacity(&plain), 16384 * 1_048_576);
+
+        let mut kib = [0u8; 0x1b];
+        kib[0x0c..0x0e].copy_from_slice(&(0x8000u16 | 1024).to_le_bytes());
+        assert_eq!(memory_capacity(&kib), 1024 * 1_048_576);
+
+        let mut extended = [0u8; 0x20];
+        extended[0x0c..0x0e].copy_from_slice(&0x7fffu16.to_le_bytes());
+        extended[0x1c..0x20].copy_from_slice(&65536u32.to_le_bytes());
+        assert_eq!(memory_capacity(&extended), 65536 * 1_048_576);
+
+        let mut escape_without_room = [0u8; 0x1b];
+        escape_without_room[0x0c..0x0e].copy_from_slice(&0x7fffu16.to_le_bytes());
+        assert_eq!(memory_capacity(&escape_without_room), 0x7fff * 1_048_576);
+    }
+
+    #[test]
+    fn a_short_dimm_record_yields_no_row_and_a_short_board_record_none_either() {
+        assert!(memory_row(&[0u8; 0x10], &[], 0).is_none());
+        assert!(board_row(&[2, 5, 0, 0, 1], &[], 0).is_none());
+        let mut empty = [0u8; 0x22];
+        empty[1] = 0x22;
+        assert!(memory_row(&empty, &[], 0).is_none());
+    }
+
+    #[test]
+    fn a_record_shorter_than_the_optional_fields_reports_zeros_and_blank_text() {
+        let mut dimm = [0u8; 0x1b];
+        dimm[1] = 0x1b;
+        dimm[0x0c..0x0e].copy_from_slice(&8192u16.to_le_bytes());
+        assert_eq!(
+            memory_row(&dimm, &[], 0),
+            Some("R\t8589934592\t0\t0\t0\t\t\n".to_string())
+        );
+    }
+
+    #[test]
+    fn only_board_and_dimm_records_contribute_a_row() {
+        assert!(inventory_row(1, &[1, 4, 0, 0], &[], 0).is_none());
+        assert!(inventory_row(127, &[127, 4, 0, 0], &[], 0).is_none());
     }
 }

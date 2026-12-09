@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.301.0
+- **Údržba: pět velkých souborů rozděleno do partials, beze změny chování a veřejných exportů:**
+  - **`Services/TweakEngine.Part02.cs` (720 → 446 řádků) + nový `TweakEngine.Restore.cs`:** restore-original polovina (`RestoreIntent`, `RestoreIntentStillCurrent`, `RestoreOriginalAsync`, `RestoreOriginalCoreAsync`) oddělena od `ApplyCoreAsync`.
+  - **`MainWindow.PowerPlan.cs` (796 → 252 řádků) + `MainWindow.PowerPlan.Details.cs` a `MainWindow.PowerPlan.Cards.cs`:** adaptivní detaily, ověření/oprava power guardu a doporučené/advanced karty (`QueuePowerRecommendedBatch`, `QueuePowerAdvancedBatch`) v samostatných souborech.
+  - **`Services/PerformanceProfilesService.cs` (1206 → 174 řádků) + `.Apply.cs`, `.PowerCfg.cs`, `.Smoke.cs`:** apply profilu (4× AC `Never` časovače zachovány), powercfg/nativní helpery a aliasy, nativní a task mutation smoke.
+  - **`Services/UserFeatureProfileService.cs` (783 → 256 řádků) + `.Save.cs`, `.Smoke.cs`, `.Migration.cs`** a **`Services/TaskSchedulerService.cs` (746 → 166 řádků) + `.Snapshots.cs`, `.Cache.cs`, `.Smoke.cs`, `.Safety.cs`:** uložení/migrace profilu a mutace, snapshoty, cache a dávková bezpečnost plánovaných úloh.
+- **Nativní jádro `Spanky.NativeCore`:** nový `src/upgrade_table_tests.rs` (11 testů) pokrývá sdílené UTF-16 helpery `trim`/`fold_unit`/`is_space` — tabulku whitespace (U+200B se neořezává, U+00A0 a U+3000 ano), ASCII fast-path s hranicí `0x7F`/`0x80`, expanzní pravidla (`ß`, ligatury), surrogate halfy a invariant neměnné délky při foldování (`410/410` Rust unit testů).
+- **Kontroly a mapa:** `SourceArchitectureTests` přesměrovány na nové partials (`MainWindow.PowerPlan.Details/Cards.cs`, `TweakEngine.Part03.cs`, `PerformanceProfilesService.Apply/PowerCfg.cs`) a na revidovaný seznam `Process.Start` dluhu (`AppUpdateService.Launch.cs`), žádná assertion neoslabena; `.gg-feature-map.json` má 30 featur / 5 oblastí a nově obsahuje i celou nativní vrstvu.
+
 ## 17.300.0
 - **Odebrání Google OAuth a cloudové zálohy:**
   - **`MainWindow.AiSystemRuntime.cs` & `MainWindow.AiSystemRuntime.Part02.cs`:** odstraněna karta „Cloud a záloha“ (Google přihlášení, odhlášení, ruční synchronizace, načtení cloud paměti a přepínač cloud sync) i zbytečné čtení OAuth/cloud stavu při otevření stránky AI Runtime.

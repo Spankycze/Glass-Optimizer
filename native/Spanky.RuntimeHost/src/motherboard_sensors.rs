@@ -127,50 +127,74 @@ fn probe_it87(pawn: &PawnIo, _profile: BoardProfile) -> io::Result<Option<u16>> 
         .ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "ISA sběrnice je zamčená"))?;
     pawn.execute("ioctl_select_slot", &[0], 0)?;
 
+    let Some(address) = locate_superio_base(pawn)? else {
+        return Ok(None);
+    };
+    confirm_runtime_registers(pawn, address)
+}
+
+/// Finds the SuperIO base address through config mode, restoring that mode on
+/// every exit path, including a failed probe body.
+fn locate_superio_base(pawn: &PawnIo) -> io::Result<Option<u16>> {
     let restored = Cell::new(true);
     let mut config = ConfigModeGuard::enter(pawn, &restored)?;
     config.capture_logical_device()?;
-    let result = (|| -> io::Result<Option<u16>> {
-        if read_chip_id(pawn)? != IT87952_CHIP_ID {
-            return Ok(None);
-        }
-        pawn.execute("ioctl_find_bars", &[], 0)?;
-        write_superio(pawn, DEVICE_SELECT_REGISTER, ENVIRONMENT_LDN)?;
-        let first = read_superio_word(pawn, BASE_ADDRESS_REGISTER)?;
-        thread::sleep(Duration::from_millis(1));
-        let verify = read_superio_word(pawn, BASE_ADDRESS_REGISTER)?;
-        if first != verify || first < 0x0100 || (first & 0xF007) != 0 {
-            return Ok(None);
-        }
-        Ok(Some(first))
-    })();
+    let result = superio_base_address(pawn);
     config.finish()?;
-    if !restored.get() {
-        return Err(io::Error::other(
-            "Nepodařilo se obnovit původní SuperIO konfiguraci",
-        ));
-    }
-    let Some(address) = result? else {
-        return Ok(None);
-    };
-
-    let runtime_restored = Cell::new(true);
-    let vendor = read_runtime_register(pawn, address, IT87_VENDOR_REGISTER, &runtime_restored)?;
-    let configuration = read_runtime_register(
-        pawn,
-        address,
-        IT87_CONFIGURATION_REGISTER,
-        &runtime_restored,
+    ensure_restored(
+        &restored,
+        "Nepodařilo se obnovit původní SuperIO konfiguraci",
     )?;
-    if !runtime_restored.get() {
-        return Err(io::Error::other(
-            "Nepodařilo se obnovit původní SuperIO address register",
-        ));
-    }
-    if !matches!(vendor, 0x90 | 0x7F) || configuration & 0x10 == 0 {
+    result
+}
+
+fn superio_base_address(pawn: &PawnIo) -> io::Result<Option<u16>> {
+    if read_chip_id(pawn)? != IT87952_CHIP_ID {
         return Ok(None);
     }
-    Ok(Some(address))
+    pawn.execute("ioctl_find_bars", &[], 0)?;
+    write_superio(pawn, DEVICE_SELECT_REGISTER, ENVIRONMENT_LDN)?;
+    let first = read_superio_word(pawn, BASE_ADDRESS_REGISTER)?;
+    thread::sleep(Duration::from_millis(1));
+    let verify = read_superio_word(pawn, BASE_ADDRESS_REGISTER)?;
+    Ok(is_plausible_bar(first, verify).then_some(first))
+}
+
+/// The BAR must be stable across a one-millisecond re-read and look like I/O space.
+fn is_plausible_bar(first: u16, verify: u16) -> bool {
+    first == verify && first >= 0x0100 && (first & 0xF007) == 0
+}
+
+/// Reads vendor and configuration registers at the found BAR; a chip that does
+/// not answer there is not this SuperIO.
+fn confirm_runtime_registers(pawn: &PawnIo, address: u16) -> io::Result<Option<u16>> {
+    let runtime_restored = Cell::new(true);
+    let (vendor, configuration) = read_runtime_pair(pawn, address, &runtime_restored)?;
+    ensure_restored(
+        &runtime_restored,
+        "Nepodařilo se obnovit původní SuperIO address register",
+    )?;
+    Ok(answers_as_it87(vendor, configuration).then_some(address))
+}
+
+/// Reads the vendor and configuration registers in one guarded pass.
+fn read_runtime_pair(pawn: &PawnIo, address: u16, restored: &Cell<bool>) -> io::Result<(u8, u8)> {
+    let vendor = read_runtime_register(pawn, address, IT87_VENDOR_REGISTER, restored)?;
+    let configuration =
+        read_runtime_register(pawn, address, IT87_CONFIGURATION_REGISTER, restored)?;
+    Ok((vendor, configuration))
+}
+
+/// Fails when a register pass could not put the original SuperIO state back.
+fn ensure_restored(restored: &Cell<bool>, message: &str) -> io::Result<()> {
+    if restored.get() {
+        return Ok(());
+    }
+    Err(io::Error::other(message))
+}
+
+fn answers_as_it87(vendor: u8, configuration: u8) -> bool {
+    matches!(vendor, 0x90 | 0x7F) && configuration & 0x10 != 0
 }
 
 fn read_chip_id(pawn: &PawnIo) -> io::Result<u16> {
@@ -217,12 +241,7 @@ fn read_runtime_register(
     register: u8,
     restored: &Cell<bool>,
 ) -> io::Result<u8> {
-    let address_register = address
-        .checked_add(IT87_ADDRESS_OFFSET)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Přetečení SuperIO adresy"))?;
-    let data_register = address
-        .checked_add(IT87_DATA_OFFSET)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Přetečení SuperIO adresy"))?;
+    let (address_register, data_register) = register_ports(address)?;
     let original = read_port(pawn, address_register)?;
     let guard = RuntimeRegisterGuard {
         pawn,
@@ -231,17 +250,43 @@ fn read_runtime_register(
         restored,
         active: true,
     };
-    let result = (|| -> io::Result<u8> {
-        write_port(pawn, address_register, register)?;
-        let value = read_port(pawn, data_register)?;
-        if read_port(pawn, address_register)? != register {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "SuperIO nepotvrdil vybraný register",
-            ));
-        }
-        Ok(value)
-    })();
+    let result = select_and_read_register(pawn, address_register, data_register, register);
+    finish_register_guard(guard, result)
+}
+
+/// The two I/O ports a runtime register read needs, or an overflow refusal.
+fn register_ports(address: u16) -> io::Result<(u16, u16)> {
+    let overflow = || io::Error::new(io::ErrorKind::InvalidInput, "Přetečení SuperIO adresy");
+    let address_register = address
+        .checked_add(IT87_ADDRESS_OFFSET)
+        .ok_or_else(overflow)?;
+    let data_register = address.checked_add(IT87_DATA_OFFSET).ok_or_else(overflow)?;
+    Ok((address_register, data_register))
+}
+
+/// Selects the register and reads it back, confirming the selection stuck.
+fn select_and_read_register(
+    pawn: &PawnIo,
+    address_register: u16,
+    data_register: u16,
+    register: u8,
+) -> io::Result<u8> {
+    write_port(pawn, address_register, register)?;
+    let value = read_port(pawn, data_register)?;
+    if read_port(pawn, address_register)? != register {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "SuperIO nepotvrdil vybraný register",
+        ));
+    }
+    Ok(value)
+}
+
+/// Restores the original address register first; its failure outweighs the read.
+fn finish_register_guard(
+    guard: RuntimeRegisterGuard<'_>,
+    result: io::Result<u8>,
+) -> io::Result<u8> {
     match guard.finish() {
         Ok(()) => result,
         Err(error) => Err(error),
@@ -442,5 +487,57 @@ impl Drop for RegistryKey {
     fn drop(&mut self) {
         // SAFETY: Struktura vlastní pouze úspěšně otevřený registrový klíč.
         let _ = unsafe { RegCloseKey(self.0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_register_ports_refuse_an_overflow() {
+        assert_eq!(register_ports(0x0A00).expect("ports"), (0x0A05, 0x0A06));
+        assert_eq!(register_ports(0).expect("ports"), (5, 6));
+        // The address register still fits, the data register no longer does.
+        let high = u16::MAX - IT87_ADDRESS_OFFSET;
+        let error = register_ports(high).expect_err("must refuse");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(error.to_string(), "Přetečení SuperIO adresy");
+        assert!(register_ports(u16::MAX).is_err());
+    }
+
+    #[test]
+    fn a_bar_must_be_stable_and_aligned_to_io_space() {
+        assert!(is_plausible_bar(0x0A00, 0x0A00));
+        assert!(is_plausible_bar(0x0100, 0x0100));
+        // Unstable across the re-read.
+        assert!(!is_plausible_bar(0x0A00, 0x0A04));
+        // Below the I/O-space floor.
+        assert!(!is_plausible_bar(0x00F0, 0x00F0));
+        // Reserved mask bits set.
+        assert!(!is_plausible_bar(0x0A01, 0x0A01));
+        assert!(!is_plausible_bar(0x0A04, 0x0A04));
+        assert!(!is_plausible_bar(0x1A00, 0x1A00));
+    }
+
+    #[test]
+    fn a_failed_restore_is_reported_with_its_own_message() {
+        let restored = Cell::new(true);
+        assert!(ensure_restored(&restored, "konfigurace").is_ok());
+
+        restored.set(false);
+        let error = ensure_restored(&restored, "konfigurace").expect_err("must refuse");
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "konfigurace");
+    }
+
+    #[test]
+    fn the_runtime_registers_must_both_answer_for_the_chip() {
+        assert!(answers_as_it87(0x90, 0x10));
+        assert!(answers_as_it87(0x7F, 0x90));
+        assert!(!answers_as_it87(0x90, 0x00));
+        assert!(!answers_as_it87(0x7F, 0x0F));
+        assert!(!answers_as_it87(0x86, 0x10));
+        assert!(!answers_as_it87(0x00, 0xFF));
     }
 }

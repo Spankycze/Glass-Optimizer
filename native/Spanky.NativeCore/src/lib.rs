@@ -259,6 +259,28 @@ pub(crate) unsafe fn write_text(text: &str, buffer: *mut u8, capacity: usize) ->
     bytes.len() as isize
 }
 
+/// Writes NUL-terminated UTF-8 into the caller's buffer with a size query: a
+/// null buffer or zero capacity answers the positive count the caller has to
+/// bring, a short buffer answers its negative, and a completed write answers the
+/// bytes it placed before the terminator.
+pub(crate) unsafe fn write_text_query(text: &str, buffer: *mut u8, capacity: usize) -> isize {
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if required > isize::MAX as usize {
+        return -1;
+    }
+    if buffer.is_null() || capacity == 0 {
+        return required as isize;
+    }
+    if capacity < required {
+        return -(required as isize);
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    *buffer.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
+
 /// Turns a yes/no rule into the verdict the ABI answers with, keeping the
 /// absence of a verdict distinct from a `0`.
 pub(crate) fn verdict(answer: Option<bool>) -> i32 {

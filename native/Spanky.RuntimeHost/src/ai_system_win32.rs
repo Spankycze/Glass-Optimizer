@@ -139,7 +139,10 @@ pub(crate) fn split_executable(value: &str) -> Option<(String, Option<String>)> 
         // v názvu adresáře (např. C:\Program Files\...) mají head bez přípony a dál fail-closed selžou.
         let lower_head = head.to_ascii_lowercase();
         if lower_head.ends_with(".exe") || lower_head.ends_with(".com") {
-            return Some((head.to_string(), (!rest.is_empty()).then(|| rest.to_string())));
+            return Some((
+                head.to_string(),
+                (!rest.is_empty()).then(|| rest.to_string()),
+            ));
         }
         return None;
     }

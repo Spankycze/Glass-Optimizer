@@ -100,89 +100,146 @@ fn is_vendor_prefix(name: &[u16]) -> bool {
         || starts_with_ignore_ascii(name, b"GoogleUpdaterInternalService")
 }
 
+/// The fixed services the row reports, matched case-insensitively.
+const TRACKED: [(&[u8], Tracked); 4] = [
+    (b"lltdio", Tracked::Lltdio),
+    (b"ArmouryCrateDownloadTool", Tracked::Armoury),
+    (b"asus", Tracked::Asus),
+    (b"AsusROGLSLService", Tracked::AsusRog),
+];
+
+/// One of the named services whose `Start` value the row echoes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Tracked {
+    Lltdio,
+    Armoury,
+    Asus,
+    AsusRog,
+}
+
+fn tracked_service(name: &[u16]) -> Option<Tracked> {
+    TRACKED
+        .iter()
+        .find(|(needle, _)| equals_ignore_ascii(name, needle))
+        .map(|(_, tracked)| *tracked)
+}
+
+/// Reads the next service key name; the outer `None` is a refusal, the inner one
+/// is the end of the key.
+fn next_service_name(root: HKEY, index: u32, buffer: &mut [u16]) -> Option<Option<&[u16]>> {
+    let mut units = buffer.len() as u32;
+    let status = unsafe {
+        RegEnumKeyExW(
+            root,
+            index,
+            Some(PWSTR(buffer.as_mut_ptr())),
+            &mut units,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    match status {
+        ERROR_NO_MORE_ITEMS => return Some(None),
+        ERROR_SUCCESS => {}
+        // A name longer than the buffer, or any other status, is a refusal.
+        _ => return None,
+    }
+    let written = (units as usize).min(buffer.len());
+    let end = buffer[..written]
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(written);
+    // .NET OrdinalIgnoreCase can fold non-ASCII to ASCII; defer those names.
+    if end == NAME_UNITS || buffer[..end].iter().any(|unit| *unit > 0x7f) {
+        return None;
+    }
+    Some(Some(&buffer[..end]))
+}
+
+/// Everything the row reports, gathered while the key is enumerated.
+#[derive(Default)]
+struct ModernizerTally {
+    services: usize,
+    vendor_present: u32,
+    vendor_tuned: u32,
+    lltdio: (bool, Option<u32>),
+    armoury: (bool, Option<u32>),
+    asus: (bool, Option<u32>),
+    asus_rog: (bool, Option<u32>),
+}
+
+impl ModernizerTally {
+    /// Counts one service key and records the state of the ones the row reports.
+    fn observe(&mut self, root: HKEY, name: &[u16]) -> Option<()> {
+        self.services += 1;
+        if is_vendor_prefix(name) {
+            self.vendor_present += 1;
+            let (_, start) = service_state(root, name)?;
+            if start == Some(3) {
+                self.vendor_tuned += 1;
+            }
+            return Some(());
+        }
+        match tracked_service(name) {
+            Some(Tracked::Lltdio) => self.lltdio = service_state(root, name)?,
+            Some(Tracked::Armoury) => self.armoury = service_state(root, name)?,
+            Some(Tracked::Asus) => self.asus = service_state(root, name)?,
+            Some(Tracked::AsusRog) => self.asus_rog = service_state(root, name)?,
+            None => {}
+        }
+        Some(())
+    }
+
+    /// Folds the two ASUS services into the vendor counters.
+    fn fold_asus(&mut self) {
+        self.vendor_present += u32::from(self.asus.0) + u32::from(self.asus_rog.0);
+        self.vendor_tuned +=
+            u32::from(self.asus.1 == Some(3)) + u32::from(self.asus_rog.1 == Some(3));
+    }
+}
+
+/// The five-column row: lltdio tuned, Armoury present, Armoury on demand, vendor
+/// present, vendor tuned.
+fn tally_row(tally: &ModernizerTally) -> String {
+    let mut text = String::with_capacity(32);
+    let _ = writeln!(
+        text,
+        "{}	{}	{}	{}	{}",
+        u8::from(tally.lltdio.0 && tally.lltdio.1 == Some(3)),
+        u8::from(tally.armoury.0),
+        u8::from(tally.armoury.0 && tally.armoury.1 == Some(4)),
+        tally.vendor_present,
+        tally.vendor_tuned,
+    );
+    text
+}
+
 pub fn state_text() -> Option<String> {
     let root = open_root()?;
     let mut buffer = [0u16; NAME_UNITS];
-    let mut index = 0u32;
-    let mut service_count = 0usize;
-    let mut vendor_present = 0u32;
-    let mut vendor_tuned = 0u32;
-    let mut lltdio = (false, None);
-    let mut armoury = (false, None);
-    let mut asus = (false, None);
-    let mut asus_rog = (false, None);
+    let mut tally = ModernizerTally::default();
 
     let result = (|| {
+        let mut index = 0u32;
         loop {
-            let mut units = buffer.len() as u32;
-            let status = unsafe {
-                RegEnumKeyExW(
-                    root,
-                    index,
-                    Some(PWSTR(buffer.as_mut_ptr())),
-                    &mut units,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
+            let Some(name) = next_service_name(root, index, &mut buffer)? else {
+                return Some(());
             };
-            if status == ERROR_NO_MORE_ITEMS {
-                break Some(());
-            }
-            if status == ERROR_MORE_DATA {
-                break None;
-            }
-            if status != ERROR_SUCCESS {
-                break None;
-            }
-            let written = (units as usize).min(buffer.len());
-            let end = buffer[..written]
-                .iter()
-                .position(|unit| *unit == 0)
-                .unwrap_or(written);
-            let name = &buffer[..end];
-            // .NET OrdinalIgnoreCase can fold non-ASCII to ASCII; defer those names.
-            if end == NAME_UNITS || name.iter().any(|unit| *unit > 0x7f) {
-                break None;
-            }
-            if is_vendor_prefix(name) {
-                vendor_present += 1;
-                let (_, start) = service_state(root, name)?;
-                if start == Some(3) {
-                    vendor_tuned += 1;
-                }
-            } else if equals_ignore_ascii(name, b"lltdio") {
-                lltdio = service_state(root, name)?;
-            } else if equals_ignore_ascii(name, b"ArmouryCrateDownloadTool") {
-                armoury = service_state(root, name)?;
-            } else if equals_ignore_ascii(name, b"asus") {
-                asus = service_state(root, name)?;
-            } else if equals_ignore_ascii(name, b"AsusROGLSLService") {
-                asus_rog = service_state(root, name)?;
-            }
+            tally.observe(root, name)?;
             index += 1;
-            service_count += 1;
-            if service_count > MAX_SERVICES {
-                break None;
+            if tally.services > MAX_SERVICES {
+                return None;
             }
         }
     })();
     let _ = unsafe { RegCloseKey(root) };
     result?;
 
-    vendor_present += u32::from(asus.0) + u32::from(asus_rog.0);
-    vendor_tuned += u32::from(asus.1 == Some(3)) + u32::from(asus_rog.1 == Some(3));
-
-    let mut text = String::with_capacity(32);
-    let _ = writeln!(
-        text,
-        "{}\t{}\t{}\t{}\t{}",
-        u8::from(lltdio.0 && lltdio.1 == Some(3)),
-        u8::from(armoury.0),
-        u8::from(armoury.0 && armoury.1 == Some(4)),
-        vendor_present,
-        vendor_tuned,
-    );
-    Some(text)
+    tally.fold_asus();
+    Some(tally_row(&tally))
 }
+
+#[cfg(test)]
+mod tests;

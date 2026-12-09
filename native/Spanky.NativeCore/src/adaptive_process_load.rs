@@ -90,27 +90,13 @@ impl AdaptiveProcessLoadAccumulator {
     }
 
     pub(crate) fn push(&mut self, row: AdaptiveProcessLoadRow<'_>) -> Result<(), ()> {
-        if is_cs_whitespace_str(row.name)
-            || row.name.contains('\r')
-            || row.name.contains('\n')
-            || row.name.contains('\t')
-            || row.pid <= 0
-            || row.working_set < 0
-            || row.thread_count < 0
-            || row.status & !7 != 0
-            || row.previous_ticks < -1
-            || row.status & 4 != 0 && row.previous_ticks < 0
-        {
+        if !row_is_valid(&row) {
             return Err(());
         }
-
-        let result = &mut self.result;
-        let row_index = result.process_count;
-        result.process_count += 1;
-        result.thread_count = result.thread_count.saturating_add(row.thread_count);
-
-        let cpu_known = row.status & 2 != 0 && row.cpu_ticks <= i64::MAX as u64;
-        let current_ticks = if cpu_known { row.cpu_ticks as i64 } else { 0 };
+        let row_index = self.result.process_count;
+        self.result.process_count += 1;
+        self.result.thread_count = self.result.thread_count.saturating_add(row.thread_count);
+        let (cpu_known, current_ticks) = cpu_ticks(&row);
         let previously_seen = row.previous_ticks >= 0;
         let comparable = has_comparable_counter(
             cpu_known,
@@ -120,70 +106,32 @@ impl AdaptiveProcessLoadAccumulator {
             self.elapsed_seconds,
             self.logical_processors,
         );
-        if comparable {
-            result.comparable_count += 1;
-        } else if cpu_known && previously_seen {
-            result.invalid_deltas += 1;
-        }
-
-        let reused = row.status & 4 != 0;
-        if reused {
-            result.reused_names += 1;
-        } else {
-            result.native_names += 1;
-        }
-        if row_index.is_multiple_of(8) {
-            result.retained.push(0);
-        }
-        if cpu_known {
-            result.retained[row_index / 8] |= 1 << (row_index % 8);
-        }
-
+        count_comparable(&mut self.result, comparable, cpu_known && previously_seen);
+        count_reuse(&mut self.result, row.status & 4 != 0);
+        retain_bit(&mut self.result, row_index, cpu_known);
         if self.foreground_pid != 0 && row.pid == self.foreground_pid {
-            result.foreground_found = true;
-            result.foreground_comparable = comparable;
-            result.foreground_process.clear();
-            result.foreground_process.push_str(row.name);
+            record_foreground(&mut self.result, row.name, comparable);
         }
-
-        self.known_game_name.clear();
-        self.known_game_name.extend(row.name.encode_utf16());
-        if known_game_units(&self.known_game_name) {
-            result.game_active = true;
-        }
-
+        self.remember_game_name(row.name);
         let target_index = target_index(row.name);
-        if let Some(index) = target_index {
-            let target = &mut result.targets[index];
-            target.instances += 1;
-            target.pid = row.pid;
-            target.comparable = comparable;
-            if target.instances == 1 {
-                target.working_set = row.working_set;
-                target.working_set_readable = row.status & 1 != 0;
-                target.memory_target = true;
-            } else {
-                target.working_set = 0;
-                target.working_set_readable = false;
-                target.memory_target = false;
-            }
-        }
-
+        record_target(&mut self.result, &row, target_index, comparable);
         if comparable {
-            let delta = (current_ticks - row.previous_ticks) as f64 / 10_000_000.0;
-            if delta > 0.0 {
-                result.total_cpu_seconds += delta;
-                if let Some(index) = target_index {
-                    result.targets[index].cpu_seconds += delta;
-                }
-                if delta > result.top_cpu_seconds {
-                    result.top_cpu_seconds = delta;
-                    result.top_process.clear();
-                    result.top_process.push_str(row.name);
-                }
-            }
+            record_cpu(
+                &mut self.result,
+                row.name,
+                current_ticks - row.previous_ticks,
+                target_index,
+            );
         }
         Ok(())
+    }
+
+    fn remember_game_name(&mut self, name: &str) {
+        self.known_game_name.clear();
+        self.known_game_name.extend(name.encode_utf16());
+        if known_game_units(&self.known_game_name) {
+            self.result.game_active = true;
+        }
     }
 
     fn finalize(&mut self) {
@@ -209,6 +157,95 @@ impl AdaptiveProcessLoadAccumulator {
     pub(crate) fn write_summary(&mut self) -> Result<Vec<u8>, ()> {
         self.finalize();
         write_summary(&self.result, self.elapsed_seconds, self.logical_processors)
+    }
+}
+
+fn name_is_invalid(name: &str) -> bool {
+    is_cs_whitespace_str(name) || name.contains('\r') || name.contains('\n') || name.contains('\t')
+}
+
+fn numbers_are_invalid(row: &AdaptiveProcessLoadRow<'_>) -> bool {
+    row.pid <= 0
+        || row.working_set < 0
+        || row.thread_count < 0
+        || row.status & !7 != 0
+        || row.previous_ticks < -1
+        || row.status & 4 != 0 && row.previous_ticks < 0
+}
+
+fn row_is_valid(row: &AdaptiveProcessLoadRow<'_>) -> bool {
+    !name_is_invalid(row.name) && !numbers_are_invalid(row)
+}
+
+fn cpu_ticks(row: &AdaptiveProcessLoadRow<'_>) -> (bool, i64) {
+    let known = row.status & 2 != 0 && row.cpu_ticks <= i64::MAX as u64;
+    (known, if known { row.cpu_ticks as i64 } else { 0 })
+}
+
+fn count_comparable(result: &mut Reduction, comparable: bool, seen_before: bool) {
+    if comparable {
+        result.comparable_count += 1;
+    } else if seen_before {
+        result.invalid_deltas += 1;
+    }
+}
+
+fn count_reuse(result: &mut Reduction, reused: bool) {
+    if reused {
+        result.reused_names += 1;
+    } else {
+        result.native_names += 1;
+    }
+}
+
+fn retain_bit(result: &mut Reduction, row_index: usize, cpu_known: bool) {
+    if row_index.is_multiple_of(8) {
+        result.retained.push(0);
+    }
+    if cpu_known {
+        result.retained[row_index / 8] |= 1 << (row_index % 8);
+    }
+}
+
+fn record_foreground(result: &mut Reduction, name: &str, comparable: bool) {
+    result.foreground_found = true;
+    result.foreground_comparable = comparable;
+    result.foreground_process.clear();
+    result.foreground_process.push_str(name);
+}
+
+fn record_target(
+    result: &mut Reduction,
+    row: &AdaptiveProcessLoadRow<'_>,
+    target_index: Option<usize>,
+    comparable: bool,
+) {
+    let Some(index) = target_index else {
+        return;
+    };
+    let first_instance = result.targets[index].instances == 0;
+    let target = &mut result.targets[index];
+    target.instances += 1;
+    target.pid = row.pid;
+    target.comparable = comparable;
+    target.working_set = if first_instance { row.working_set } else { 0 };
+    target.working_set_readable = first_instance && row.status & 1 != 0;
+    target.memory_target = first_instance;
+}
+
+fn record_cpu(result: &mut Reduction, name: &str, ticks_delta: i64, target_index: Option<usize>) {
+    let delta = ticks_delta as f64 / 10_000_000.0;
+    if delta <= 0.0 {
+        return;
+    }
+    result.total_cpu_seconds += delta;
+    if let Some(index) = target_index {
+        result.targets[index].cpu_seconds += delta;
+    }
+    if delta > result.top_cpu_seconds {
+        result.top_cpu_seconds = delta;
+        result.top_process.clear();
+        result.top_process.push_str(name);
     }
 }
 
@@ -498,5 +535,107 @@ mod tests {
         }
         let result = reduce(&snapshot, 1.0, 1, 0).unwrap();
         assert_eq!(result.retained, vec![0xFF, 0]);
+    }
+
+    fn row(name: &str, pid: i32, status: u32, previous_ticks: i64) -> AdaptiveProcessLoadRow<'_> {
+        AdaptiveProcessLoadRow {
+            name,
+            pid,
+            working_set: 0,
+            cpu_ticks: 0,
+            thread_count: 0,
+            status,
+            previous_ticks,
+        }
+    }
+
+    #[test]
+    fn push_rejects_each_invalid_field() {
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(1.0, 1, 0).unwrap();
+        assert!(accumulator.push(row("a\tb", 1, 3, -1)).is_err());
+        assert!(accumulator.push(row("a\nb", 1, 3, -1)).is_err());
+        assert!(accumulator.push(row("a\tb", 1, 3, -1)).is_err());
+        assert!(accumulator.push(row("ok", 0, 3, -1)).is_err());
+        assert!(accumulator.push(row("ok", 1, 8, -1)).is_err());
+        assert!(accumulator.push(row("ok", 1, 3, -2)).is_err());
+        assert!(accumulator.push(row("ok", 1, 7, -1)).is_err());
+        let mut negative = row("ok", 1, 3, -1);
+        negative.working_set = -1;
+        assert!(accumulator.push(negative).is_err());
+        let mut threads = row("ok", 1, 3, -1);
+        threads.thread_count = -1;
+        assert!(accumulator.push(threads).is_err());
+        assert_eq!(accumulator.result.process_count, 0);
+    }
+
+    fn row_with_ticks(
+        name: &str,
+        pid: i32,
+        status: u32,
+        previous_ticks: i64,
+        cpu_ticks: u64,
+    ) -> AdaptiveProcessLoadRow<'_> {
+        AdaptiveProcessLoadRow {
+            cpu_ticks,
+            ..row(name, pid, status, previous_ticks)
+        }
+    }
+
+    #[test]
+    fn push_counts_reuse_and_missing_counters() {
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(2.0, 4, 0).unwrap();
+        accumulator
+            .push(row_with_ticks("Known", 1, 3, 10, 20))
+            .unwrap();
+        accumulator
+            .push(row_with_ticks("Reused", 2, 6, 10, 20))
+            .unwrap();
+        accumulator
+            .push(row_with_ticks("Future", 3, 2, 10, 5))
+            .unwrap();
+        accumulator.push(row("NoCpu", 4, 0, -1)).unwrap();
+        let result = accumulator.into_reduction();
+        assert_eq!(result.process_count, 4);
+        assert_eq!(result.comparable_count, 2);
+        assert_eq!(result.invalid_deltas, 1);
+        assert_eq!(result.reused_names, 1);
+        assert_eq!(result.native_names, 3);
+        assert_eq!(result.retained, vec![0b111]);
+    }
+
+    #[test]
+    fn target_instances_keep_the_first_memory_and_latest_pid() {
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(1.0, 1, 0).unwrap();
+        let mut first = row("OneDrive", 10, 1, -1);
+        first.working_set = 100;
+        accumulator.push(first).unwrap();
+        let mut second = row("OneDrive", 11, 0, -1);
+        second.working_set = 200;
+        accumulator.push(second).unwrap();
+        let result = accumulator.into_reduction();
+        assert_eq!(result.targets[0].instances, 2);
+        assert_eq!(result.targets[0].pid, 11);
+        assert_eq!(result.targets[0].working_set, 0);
+        assert!(!result.targets[0].working_set_readable);
+        assert!(!result.targets[0].memory_target);
+        assert_eq!(result.duplicate_working_set_candidates, 2);
+    }
+
+    #[test]
+    fn foreground_row_records_only_its_own_comparability() {
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(2.0, 1, 5).unwrap();
+        accumulator.push(row("Other", 1, 3, 10_000_000)).unwrap();
+        assert!(!accumulator.result.foreground_found);
+        accumulator.push(row("Foreground", 5, 0, -1)).unwrap();
+        assert!(accumulator.result.foreground_found);
+        assert!(!accumulator.result.foreground_comparable);
+        assert_eq!(accumulator.result.foreground_process, "Foreground");
+    }
+
+    #[test]
+    fn game_names_mark_the_activity_flag() {
+        let mut accumulator = AdaptiveProcessLoadAccumulator::new(1.0, 1, 0).unwrap();
+        accumulator.push(row("cs2.exe", 1, 0, -1)).unwrap();
+        assert!(accumulator.result.game_active);
     }
 }

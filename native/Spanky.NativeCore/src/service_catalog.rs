@@ -88,16 +88,36 @@ fn read_text(
     scratch: &mut Vec<u8>,
     expand: bool,
 ) -> Result<Option<String>, ()> {
+    let (kind, taken) = query_value(key, name, scratch)?;
+    let Some(taken) = taken else {
+        return Ok(None);
+    };
+    if kind.0 != REG_SZ.0 && kind.0 != REG_EXPAND_SZ.0 {
+        return Err(());
+    }
+    let units = text_units(scratch, taken)?;
+    if expand && kind.0 == REG_EXPAND_SZ.0 && units.contains(&(b'%' as u16)) {
+        return expand_units(units).map(Some);
+    }
+    String::from_utf16(&units).map(Some).map_err(|_| ())
+}
+
+/// Runs the value query, growing `scratch` while the provider reports more data.
+/// `Ok(None)` is a value that does not exist; `Ok(Some(bytes))` is a successful
+/// read and hands back how many bytes the provider wrote.
+fn query_value(
+    key: &Key,
+    name: PCWSTR,
+    scratch: &mut Vec<u8>,
+) -> Result<(REG_VALUE_TYPE, Option<usize>), ()> {
     if scratch.is_empty() {
         scratch.resize(INITIAL_VALUE_BYTES, 0);
     }
     let mut kind = REG_VALUE_TYPE::default();
-    let mut bytes: u32;
-    let mut status;
-    // SAFETY: `name` is NUL-terminated and `scratch` outlives every retry.
     loop {
-        bytes = scratch.len() as u32;
-        status = unsafe {
+        let mut bytes = scratch.len() as u32;
+        // SAFETY: `name` is NUL-terminated and `scratch` outlives every retry.
+        let status = unsafe {
             RegQueryValueExW(
                 key.0,
                 PCWSTR(name.as_ptr()),
@@ -107,42 +127,40 @@ fn read_text(
                 Some(&mut bytes as *mut u32),
             )
         };
-        if status != ERROR_MORE_DATA {
-            break;
+        match status {
+            ERROR_MORE_DATA => {
+                let needed = bytes as usize;
+                if needed <= scratch.len() || needed > MAX_VALUE_BYTES {
+                    return Err(());
+                }
+                scratch.resize(needed, 0);
+            }
+            ERROR_FILE_NOT_FOUND => return Ok((kind, None)),
+            ERROR_SUCCESS => return Ok((kind, Some(bytes as usize))),
+            _ => return Err(()),
         }
-        let needed = bytes as usize;
-        if needed <= scratch.len() || needed > MAX_VALUE_BYTES {
-            return Err(());
-        }
-        scratch.resize(needed, 0);
     }
-    match status {
-        ERROR_FILE_NOT_FOUND => Ok(None),
-        ERROR_SUCCESS if kind.0 == REG_SZ.0 || kind.0 == REG_EXPAND_SZ.0 => {
-            let taken = bytes as usize;
-            if taken > scratch.len() || !taken.is_multiple_of(2) {
-                return Err(());
-            }
-            let mut units: Vec<u16> = scratch[..taken]
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|bytes| u16::from_le_bytes(*bytes))
-                .collect();
-            if units.last() == Some(&0) {
-                units.pop();
-            }
-            if units.contains(&0) {
-                return Err(());
-            }
-            if expand && kind.0 == REG_EXPAND_SZ.0 && units.contains(&(b'%' as u16)) {
-                expand_units(units).map(Some)
-            } else {
-                String::from_utf16(&units).map(Some).map_err(|_| ())
-            }
-        }
-        _ => Err(()),
+}
+
+/// The UTF-16 units of a string value, without the trailing terminator and
+/// refused when a NUL sits inside the text.
+fn text_units(scratch: &[u8], taken: usize) -> Result<Vec<u16>, ()> {
+    if taken > scratch.len() || !taken.is_multiple_of(2) {
+        return Err(());
     }
+    let mut units: Vec<u16> = scratch[..taken]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    if units.last() == Some(&0) {
+        units.pop();
+    }
+    if units.contains(&0) {
+        return Err(());
+    }
+    Ok(units)
 }
 
 fn expand_units(mut source: Vec<u16>) -> Result<String, ()> {
@@ -337,3 +355,6 @@ pub fn read_auto_services() -> Option<String> {
     }
     Some(output)
 }
+
+#[cfg(test)]
+mod tests;

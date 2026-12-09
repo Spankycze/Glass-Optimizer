@@ -23,21 +23,38 @@
 //! `devtools/probe-privileged-gate-native.ps1` compares these answers with the
 //! managed gate over the argument shapes the product actually builds.
 
-use crate::tool_output::{
-    all_ascii, characters_are_provable, contains_ignore_case, equals_ignore_case, is_ascii_digit,
-    literal,
-};
-use crate::upgrade_table::{fold_unit, trim};
+mod matchers;
+#[cfg(test)]
+mod tests;
+
+use crate::privileged_gate::matchers::netsh_arguments;
+use crate::privileged_gate::matchers::pnputil_arguments;
+use crate::privileged_gate::matchers::powercfg_arguments;
+use crate::tool_output::all_ascii;
+use crate::tool_output::characters_are_provable;
+use crate::tool_output::equals_ignore_case;
+use crate::tool_output::is_ascii_digit;
+use crate::upgrade_table::fold_unit;
+use crate::upgrade_table::trim;
 
 const DOUBLE_QUOTE: u16 = 0x0022;
+
 const BACKSLASH: u16 = 0x005C;
+
 const SLASH: u16 = 0x002F;
+
 const SPACE: u16 = 0x0020;
+
 const CARRIAGE_RETURN: u16 = 0x000D;
+
 const LINE_FEED: u16 = 0x000A;
+
 const NUL: u16 = 0x0000;
+
 const HYPHEN: u16 = 0x002D;
+
 const UNDERSCORE: u16 = 0x005F;
+
 const PLUS: u16 = 0x002B;
 
 /// `IsAllowedExecutable`: the file name, lowered, out of the approved list.
@@ -230,162 +247,6 @@ fn digit_run(units: &[u16], at: usize) -> usize {
     index - at
 }
 
-/// `^interface ipv[46] set subinterface \"[^\"\r\n]+\" mtu=[0-9]{3,4} store=persistent$`.
-/// `[0-9]{3,4}` is followed by a space, so greedy backtracking leaves exactly
-/// three or four digits and nothing else.
-fn netsh_mtu_is_allowed(args: &[u16]) -> bool {
-    let mut at = match literal(args, 0, "interface ipv") {
-        Some(at) => at,
-        None => return false,
-    };
-    if !matches!(args.get(at), Some(&0x0034) | Some(&0x0036)) {
-        return false;
-    }
-    at += 1;
-    let Some(after) = literal(args, at, " set subinterface ") else {
-        return false;
-    };
-    at = after;
-    if args.get(at) != Some(&DOUBLE_QUOTE) {
-        return false;
-    }
-    at += 1;
-    let run = quoted_run(args, at);
-    if run == 0 {
-        return false;
-    }
-    at += run;
-    if args.get(at) != Some(&DOUBLE_QUOTE) {
-        return false;
-    }
-    at += 1;
-    let Some(after) = literal(args, at, " mtu=") else {
-        return false;
-    };
-    at = after;
-    let digits = digit_run(args, at);
-    if !(3..=4).contains(&digits) {
-        return false;
-    }
-    at += digits;
-    let Some(end) = literal(args, at, " store=persistent") else {
-        return false;
-    };
-    end == args.len()
-}
-
-fn netsh_arguments(args: &[u16]) -> Option<bool> {
-    if starts_with_ignore_case(args, "dnsclient set dnsserver ")
-        || starts_with_ignore_case(args, "dnsclient add dnsserver ")
-    {
-        return verdict(
-            contains_ignore_case(args, " name=\"") && contains_ignore_case(args, " address="),
-            args,
-        );
-    }
-    verdict(netsh_mtu_is_allowed(args), args)
-}
-
-/// `^/export-driver \"oem[0-9]+\.inf\" \"[^\"\r\n]+\"$`
-fn pnputil_export_is_allowed(args: &[u16]) -> bool {
-    let mut at = match literal(args, 0, "/export-driver \"oem") {
-        Some(at) => at,
-        None => return false,
-    };
-    let digits = digit_run(args, at);
-    if digits == 0 {
-        return false;
-    }
-    at += digits;
-    let Some(after) = literal(args, at, ".inf\" \"") else {
-        return false;
-    };
-    at = after;
-    let run = quoted_run(args, at);
-    if run == 0 {
-        return false;
-    }
-    at += run;
-    args.get(at) == Some(&DOUBLE_QUOTE) && at + 1 == args.len()
-}
-
-/// `^/remove-device \"(?:USB|HID)\\\\[^\"\r\n]+\"$` - the managed rule needs two
-/// literal backslashes after the bus name, which is how the instance identifiers
-/// reach `pnputil` from a quoted argument.
-fn pnputil_remove_is_allowed(args: &[u16]) -> bool {
-    let Some(after_prefix) = literal(args, 0, "/remove-device \"") else {
-        return false;
-    };
-    let after_bus =
-        literal(args, after_prefix, "USB").or_else(|| literal(args, after_prefix, "HID"));
-    let mut at = match after_bus {
-        Some(at) => at,
-        None => return false,
-    };
-    if args.get(at) != Some(&BACKSLASH) || args.get(at + 1) != Some(&BACKSLASH) {
-        return false;
-    }
-    at += 2;
-    let run = quoted_run(args, at);
-    if run == 0 {
-        return false;
-    }
-    at += run;
-    args.get(at) == Some(&DOUBLE_QUOTE) && at + 1 == args.len()
-}
-
-fn pnputil_arguments(args: &[u16]) -> Option<bool> {
-    if pnputil_export_is_allowed(args) {
-        return Some(true);
-    }
-    verdict(pnputil_remove_is_allowed(args), args)
-}
-
-fn powercfg_arguments(args: &[u16]) -> Option<bool> {
-    let parts = split_on_space(args);
-    if parts.len() == 2 {
-        if equals_ignore_case(parts[0], "/setactive") {
-            return verdict(is_scheme_token(parts[1]), args);
-        }
-        if equals_ignore_case(parts[0], "/delete") {
-            return verdict(is_guid(parts[1]), args);
-        }
-        if equals_ignore_case(parts[0], "/duplicatescheme") {
-            return verdict(equals_ignore_case(parts[1], "SCHEME_BALANCED"), args);
-        }
-    }
-    if parts.len() == 5 && equals_ignore_case(parts[0], "/setacvalueindex") {
-        let value = is_integer_text(parts[4]);
-        let tokens_are_valid = is_scheme_token(parts[1])
-            && is_setting_reference(parts[2])
-            && is_setting_reference(parts[3]);
-        return match value {
-            None => None,
-            Some(false) => verdict(false, args),
-            Some(true) => verdict(tokens_are_valid, args),
-        };
-    }
-    if starts_with_ignore_case(args, "/changename ") {
-        let Some(first_space) = args.iter().position(|&unit| unit == SPACE) else {
-            return verdict(false, args);
-        };
-        let second_space = args[first_space + 1..]
-            .iter()
-            .position(|&unit| unit == SPACE)
-            .map_or(0, |gap| first_space + 1 + gap);
-        if second_space <= first_space {
-            return verdict(false, args);
-        }
-        let guid = &args[first_space + 1..second_space];
-        let plan = trim(&args[second_space + 1..]);
-        return verdict(
-            is_guid(guid) && equals_ordinal(plan, "\"Spankyho Performance\""),
-            args,
-        );
-    }
-    verdict(false, args)
-}
-
 /// One argument contract per executable, the same `switch` arms as the caller.
 ///
 /// `executable` is the name the caller already lowered - `ValidateRequest`
@@ -438,283 +299,4 @@ pub fn executable_allowed(file: &[u16]) -> Option<bool> {
         return Some(true);
     }
     all_ascii(name).then_some(false)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{all_ascii, arguments_allowed, executable_allowed, trim};
-    use crate::upgrade_table::is_space;
-
-    fn units(text: &str) -> Vec<u16> {
-        text.encode_utf16().collect()
-    }
-
-    fn answer(executable: &str, args: &str) -> Option<bool> {
-        arguments_allowed(&units(executable), &units(args))
-    }
-
-    #[test]
-    fn executable_list_needs_no_file_on_disk() {
-        assert_eq!(executable_allowed(&units("powercfg.exe")), Some(true));
-        assert_eq!(
-            executable_allowed(&units("C:\\Windows\\System32\\NETSH.exe")),
-            Some(true)
-        );
-        assert_eq!(executable_allowed(&units("/tmp/notepad.exe")), Some(false));
-        assert_eq!(executable_allowed(&units("")), Some(false));
-        assert_eq!(executable_allowed(&units("C:\\dir\\")), Some(false));
-    }
-
-    #[test]
-    fn a_name_that_is_not_ascii_is_not_judged() {
-        // A letterlike symbol can fold into an ASCII letter under
-        // ToLowerInvariant, so a non-ASCII file name stays with the caller.
-        assert_eq!(executable_allowed(&units("\u{00df}c.exe")), None);
-        assert!(!all_ascii(&units("\u{00df}c.exe")));
-    }
-
-    #[test]
-    fn netsh_mtu_and_dnsclient_shapes() {
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv4 set subinterface \"Ethernet\" mtu=1492 store=persistent"
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "INTERFACE IPV6 SET SUBINTERFACE \"ETH\" MTU=1500 STORE=PERSISTENT"
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv4 set subinterface \"E\" mtu=15000 store=persistent"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv4 set subinterface \"E\" mtu=150 store=persistentx"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv5 set subinterface \"E\" mtu=1500 store=persistent"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv4 set subinterface \"\" mtu=1500 store=persistent"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "interface ipv4 set subinterface E mtu=1500 store=persistent"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "dnsclient set dnsserver name=\"Ethernet\" address=8.8.8.8"
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer(
-                "netsh.exe",
-                "DNSCLIENT ADD DNSSERVER NAME=\"x\" ADDRESS=\"y\""
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer("netsh.exe", "dnsclient add dnsserver address=8.8.8.8"),
-            Some(false)
-        );
-        assert_eq!(answer("netsh.exe", "interface ipv4"), Some(false));
-    }
-
-    #[test]
-    fn powercfg_tokens_follow_the_managed_switch() {
-        let guid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
-        assert_eq!(
-            answer("powercfg.exe", &format!("/setactive {guid}")),
-            Some(true)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/setactive SCHEME_CURRENT"),
-            Some(true)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/setactive scheme_current"),
-            Some(true)
-        );
-        assert_eq!(answer("powercfg.exe", "/setactive nehrac"), Some(false));
-        assert_eq!(answer("powercfg.exe", "/setactive"), Some(false));
-        assert_eq!(
-            answer("powercfg.exe", &format!("/delete {guid}")),
-            Some(true)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/delete SCHEME_CURRENT"),
-            Some(false)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/delete 8c5e7fda-e8bf-4a96-9a85"),
-            Some(false)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/duplicatescheme SCHEME_BALANCED"),
-            Some(true)
-        );
-        assert_eq!(
-            answer("powercfg.exe", "/duplicatescheme SCHEME_CURRENT"),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                "/setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1500"
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                "/setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2A"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                "/setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 99999999999"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                "/setacvalueindex SCHEME_CURRENT SUB_VIDEO VID!DLE 1500"
-            ),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                &format!("/changename {guid} \"Spankyho Performance\"")
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                &format!("/changename {guid} \"Other plan\"")
-            ),
-            Some(false)
-        );
-        assert_eq!(answer("powercfg.exe", "/changename"), Some(false));
-        assert_eq!(answer("powercfg.exe", "/nothingelse"), Some(false));
-    }
-
-    #[test]
-    fn pnputil_needs_both_backslashes_and_a_quoted_destination() {
-        assert_eq!(
-            answer(
-                "pnputil.exe",
-                "/export-driver \"oem12.inf\" \"C:\\Users\\Pepa\\driver\""
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer("pnputil.exe", "/export-driver \"oem.inf\" \"C:\\x\""),
-            Some(false)
-        );
-        assert_eq!(
-            answer(
-                "pnputil.exe",
-                "/remove-device \"USB\\\\VID_046E&PID_7A91\\\\5&1\""
-            ),
-            Some(true)
-        );
-        assert_eq!(
-            answer("pnputil.exe", "/remove-device \"hid\\\\VID_1\""),
-            Some(true)
-        );
-        assert_eq!(
-            answer("pnputil.exe", "/remove-device \"USB\\VID_046E\\\\5&1\""),
-            Some(false)
-        );
-        assert_eq!(
-            answer("pnputil.exe", "/remove-device \"PSAL\\\\VID_1\""),
-            Some(false)
-        );
-        assert_eq!(
-            answer("pnputil.exe", "/remove-device \"USB\\\\\""),
-            Some(false)
-        );
-    }
-
-    #[test]
-    fn the_rest_of_the_contract_is_one_literal_each() {
-        assert_eq!(
-            answer("dism.exe", "/online /cleanup-image /restorehealth"),
-            Some(true)
-        );
-        assert_eq!(answer("sfc.exe", "/scannow"), Some(true));
-        assert_eq!(answer("sfc.exe", "/scannow /offbootdir=c:\\"), Some(false));
-        assert_eq!(answer("ipconfig.exe", "/flushdns"), Some(true));
-        assert_eq!(answer("usoclient.exe", "StartScan"), Some(true));
-        assert_eq!(answer("usoclient.exe", ""), Some(false));
-        assert_eq!(answer("cmd.exe", "/c dir"), Some(false));
-    }
-
-    #[test]
-    fn control_characters_are_declined_not_answered() {
-        assert_eq!(answer("sfc.exe", "/scannow\n"), None);
-        assert_eq!(answer("ipconfig.exe", "/flushdns\r"), None);
-        assert_eq!(answer("usoclient.exe", "StartScan\0"), None);
-        // A tab is not a line terminator, so the rejection stands.
-        assert_eq!(answer("sfc.exe", "/scan\tnow"), Some(false));
-    }
-
-    #[test]
-    fn a_fold_the_two_engines_could_read_differently_is_a_decline() {
-        // U+0130 has no single-unit lower case, so only .NET can say whether an
-        // ignore-case rule accepts it.
-        assert_eq!(answer("sfc.exe", "/scan\u{0130}now"), None);
-        assert_eq!(answer("sfc.exe", "/scannow\u{0130}"), None);
-        // An accepted match never needs the fallback: the fold did hold here.
-        assert_eq!(answer("sfc.exe", "/SCANNOW"), Some(true));
-    }
-
-    #[test]
-    fn a_number_that_is_not_ascii_is_not_judged() {
-        assert_eq!(
-            answer(
-                "powercfg.exe",
-                "/setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE \u{00A0}5"
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn trimming_and_space_rounds_match_the_managed_table() {
-        let text = units("  /setactive\u{00A0} ");
-        let kept = trim(&text);
-        assert_eq!(kept.len(), 10);
-        assert!(is_space(0x0085) && is_space(0x3000));
-    }
 }

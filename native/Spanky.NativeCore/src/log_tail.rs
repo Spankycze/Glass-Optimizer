@@ -6,6 +6,9 @@ use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ, FI
 
 const MAX_TAIL_BYTES: i32 = 64 * 1024 * 1024;
 const MAX_TAIL_LINES: i32 = 1_000_000;
+const MAX_REVERSE_BYTES: i32 = 16 * 1024 * 1024;
+/// Backwards reads step through the file in windows of this size.
+const CHUNK_BYTES: u64 = 64 * 1024;
 pub(crate) const MAGIC: [u8; 4] = *b"LTL1";
 
 fn cancelled(cancel: *const i32) -> bool {
@@ -19,11 +22,114 @@ fn empty_payload() -> Vec<u8> {
     payload
 }
 
-fn push_line<'a>(lines: &mut VecDeque<&'a [u8]>, line: &'a [u8], max_lines: usize) {
+/// One empty record, which is what the managed side expects from a clipped
+/// window that contained no complete line.
+fn single_empty_record() -> Vec<u8> {
+    let mut payload = Vec::with_capacity(12);
+    payload.extend_from_slice(&MAGIC);
+    payload.extend_from_slice(&1u32.to_le_bytes());
+    payload.extend_from_slice(&0u32.to_le_bytes());
+    payload
+}
+
+/// A read-only handle that lets a writer keep appending while the tail is read.
+fn open_shared_read(path: &str) -> Option<std::fs::File> {
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0);
+    options.open(path).ok()
+}
+
+/// Fills `buffer` as far as the file answers, giving up on a cancelled read.
+fn fill_from(file: &mut std::fs::File, buffer: &mut [u8], cancel: *const i32) -> Option<usize> {
+    let mut filled = 0usize;
+    while filled < buffer.len() {
+        if cancelled(cancel) {
+            return None;
+        }
+        let read = file.read(&mut buffer[filled..]).ok()?;
+        if read == 0 {
+            break;
+        }
+        filled += read;
+    }
+    Some(filled)
+}
+
+/// One line of `content` between `start` and the newline at `end`, without the
+/// carriage return that precedes it.
+fn line_text(content: &[u8], start: usize, end: usize) -> &[u8] {
+    let end = if end > start && content[end - 1] == b'\r' {
+        end - 1
+    } else {
+        end
+    };
+    &content[start..end]
+}
+
+fn push_line<'a>(
+    lines: &mut VecDeque<&'a [u8]>,
+    line: &'a [u8],
+    max_lines: usize,
+    keep_empty: bool,
+) {
+    if !keep_empty && line.is_empty() {
+        return;
+    }
     lines.push_back(line);
     if lines.len() > max_lines {
         lines.pop_front();
     }
+}
+
+/// Splits `content` into lines, keeping the last `max_lines`. `keep_empty`
+/// mirrors the two callers: one reports blank records on purpose, the other
+/// treats them as absent.
+fn lines_of(content: &[u8], max_lines: usize, keep_empty: bool) -> VecDeque<&[u8]> {
+    let mut lines = VecDeque::with_capacity(max_lines.min(content.len()));
+    let mut line_start = 0usize;
+    for (index, byte) in content.iter().enumerate() {
+        if *byte != b'\n' {
+            continue;
+        }
+        push_line(
+            &mut lines,
+            line_text(content, line_start, index),
+            max_lines,
+            keep_empty,
+        );
+        line_start = index + 1;
+    }
+    if line_start < content.len() {
+        push_line(&mut lines, &content[line_start..], max_lines, keep_empty);
+    }
+    lines
+}
+
+/// The payload both readers emit: `MAGIC`, the line count and one
+/// length-prefixed record per line.
+fn encode_lines(lines: VecDeque<&[u8]>, capacity_hint: usize) -> Option<Vec<u8>> {
+    let count = u32::try_from(lines.len()).ok()?;
+    let mut payload = Vec::with_capacity(8 + capacity_hint + lines.len() * 4);
+    payload.extend_from_slice(&MAGIC);
+    payload.extend_from_slice(&count.to_le_bytes());
+    for line in lines {
+        let length = u32::try_from(line.len()).ok()?;
+        payload.extend_from_slice(&length.to_le_bytes());
+        payload.extend_from_slice(line);
+    }
+    Some(payload)
+}
+
+/// The window behind the first newline of a clipped read, or `None` when it
+/// holds no complete line.
+fn complete_lines(data: &[u8]) -> Option<&[u8]> {
+    let tail = match data.iter().position(|byte| *byte == b'\n') {
+        Some(index) => &data[index + 1..],
+        None => &[],
+    };
+    (!tail.is_empty()).then_some(tail)
 }
 
 pub(crate) fn read_tail(
@@ -43,11 +149,7 @@ pub(crate) fn read_tail(
         return Some(empty_payload());
     }
 
-    let mut options = OpenOptions::new();
-    options
-        .read(true)
-        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0);
-    let mut file = options.open(path).ok()?;
+    let mut file = open_shared_read(path)?;
     let end = file.metadata().ok()?.len();
     if end == 0 {
         return Some(empty_payload());
@@ -58,19 +160,9 @@ pub(crate) fn read_tail(
     let length = usize::try_from(end - lower).ok()?;
     file.seek(SeekFrom::Start(lower)).ok()?;
 
-    let mut data = Vec::with_capacity(length);
-    let mut scan = [0u8; 64 * 1024];
-    while data.len() < length {
-        if cancelled(cancel) {
-            return None;
-        }
-        let wanted = scan.len().min(length - data.len());
-        let read = file.read(&mut scan[..wanted]).ok()?;
-        if read == 0 {
-            break;
-        }
-        data.extend_from_slice(&scan[..read]);
-    }
+    let mut data = vec![0u8; length];
+    let filled = fill_from(&mut file, &mut data, cancel)?;
+    data.truncate(filled);
     if cancelled(cancel) {
         return None;
     }
@@ -78,51 +170,66 @@ pub(crate) fn read_tail(
         return Some(empty_payload());
     }
 
-    let mut content = data.as_slice();
-    if lower > 0 {
-        content = match content.iter().position(|byte| *byte == b'\n') {
-            Some(index) => &content[index + 1..],
-            None => &[],
-        };
-        if content.is_empty() {
-            // The managed fallback emits one empty record for a clipped window
-            // that contains no complete line.
-            let mut payload = Vec::with_capacity(12);
-            payload.extend_from_slice(&MAGIC);
-            payload.extend_from_slice(&1u32.to_le_bytes());
-            payload.extend_from_slice(&0u32.to_le_bytes());
-            return Some(payload);
+    let content = if lower > 0 {
+        match complete_lines(&data) {
+            Some(content) => content,
+            None => return Some(single_empty_record()),
         }
-    }
+    } else {
+        data.as_slice()
+    };
 
     let max_lines = max_lines as usize;
-    let mut lines = VecDeque::with_capacity(max_lines.min(content.len()));
-    let mut line_start = 0usize;
-    for (index, byte) in content.iter().enumerate() {
-        if *byte != b'\n' {
-            continue;
+    encode_lines(lines_of(content, max_lines, true), content.len())
+}
+
+/// The arguments both readers refuse outright.
+fn recent_arguments_refused(path: &str, wanted: i32, max_bytes: i32) -> bool {
+    path.is_empty()
+        || path.contains('\0')
+        || wanted <= 0
+        || wanted > MAX_TAIL_LINES
+        || max_bytes <= 0
+        || max_bytes > MAX_REVERSE_BYTES
+}
+
+/// Reads backwards from `end` in windows until `wanted` newlines were seen or
+/// the file starts, and hands back the bytes in file order with their count.
+fn read_backwards(
+    file: &mut std::fs::File,
+    end: u64,
+    wanted: usize,
+    max_bytes: i32,
+    cancel: *const i32,
+) -> Option<(Vec<u8>, usize)> {
+    let mut pos = end;
+    let mut chunks = Vec::new();
+    let mut line_count = 0usize;
+    let mut total = 0usize;
+    while pos > 0 && line_count <= wanted {
+        if cancelled(cancel) {
+            return None;
         }
-        let mut line_end = index;
-        if line_end > line_start && content[line_end - 1] == b'\r' {
-            line_end -= 1;
+        let take = usize::try_from(pos.min(CHUNK_BYTES)).ok()?;
+        pos -= take as u64;
+        file.seek(SeekFrom::Start(pos)).ok()?;
+
+        let mut chunk = vec![0u8; take];
+        let filled = fill_from(file, &mut chunk, cancel)?;
+        chunk.truncate(filled);
+        total = total.checked_add(chunk.len())?;
+        if total > max_bytes as usize {
+            return None;
         }
-        push_line(&mut lines, &content[line_start..line_end], max_lines);
-        line_start = index + 1;
-    }
-    if line_start < content.len() {
-        push_line(&mut lines, &content[line_start..], max_lines);
+        line_count += chunk.iter().filter(|byte| **byte == b'\n').count();
+        chunks.push(chunk);
     }
 
-    let count = u32::try_from(lines.len()).ok()?;
-    let mut payload = Vec::with_capacity(8 + content.len() + lines.len() * 4);
-    payload.extend_from_slice(&MAGIC);
-    payload.extend_from_slice(&count.to_le_bytes());
-    for line in lines {
-        let length = u32::try_from(line.len()).ok()?;
-        payload.extend_from_slice(&length.to_le_bytes());
-        payload.extend_from_slice(line);
+    let mut all = Vec::with_capacity(total);
+    for chunk in chunks.iter().rev() {
+        all.extend_from_slice(chunk);
     }
-    Some(payload)
+    Some((all, total))
 }
 
 pub(crate) fn read_recent_lines(
@@ -131,23 +238,11 @@ pub(crate) fn read_recent_lines(
     max_bytes: i32,
     cancel: *const i32,
 ) -> Option<Vec<u8>> {
-    const MAX_REVERSE_BYTES: i32 = 16 * 1024 * 1024;
-
-    if path.is_empty()
-        || path.contains('\0')
-        || wanted <= 0
-        || wanted > MAX_TAIL_LINES
-        || max_bytes <= 0
-        || max_bytes > MAX_REVERSE_BYTES
-    {
+    if recent_arguments_refused(path, wanted, max_bytes) {
         return None;
     }
 
-    let mut options = OpenOptions::new();
-    options
-        .read(true)
-        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0);
-    let mut file = options.open(path).ok()?;
+    let mut file = open_shared_read(path)?;
     let end = file.metadata().ok()?.len();
     if end == 0 {
         return Some(empty_payload());
@@ -156,79 +251,14 @@ pub(crate) fn read_recent_lines(
         return None;
     }
 
-    let mut pos = end;
-    let mut chunks = Vec::new();
-    let mut line_count = 0usize;
-    let mut total = 0usize;
-    while pos > 0 && line_count <= wanted as usize {
-        if cancelled(cancel) {
-            return None;
-        }
-        let take = usize::try_from(pos.min(64 * 1024)).ok()?;
-        pos -= take as u64;
-        file.seek(SeekFrom::Start(pos)).ok()?;
-
-        let mut buf = vec![0u8; take];
-        let mut filled = 0usize;
-        while filled < take {
-            if cancelled(cancel) {
-                return None;
-            }
-            let read = file.read(&mut buf[filled..]).ok()?;
-            if read == 0 {
-                break;
-            }
-            filled += read;
-        }
-        buf.truncate(filled);
-        total = total.checked_add(buf.len())?;
-        if total > max_bytes as usize {
-            return None;
-        }
-        line_count += buf.iter().filter(|byte| **byte == b'\n').count();
-        chunks.push(buf);
-    }
+    let (all, total) = read_backwards(&mut file, end, wanted as usize, max_bytes, cancel)?;
     if cancelled(cancel) {
         return None;
     }
 
-    let mut all = Vec::with_capacity(total);
-    for chunk in chunks.iter().rev() {
-        all.extend_from_slice(chunk);
-    }
-
-    let max_lines = wanted as usize;
-    let mut lines = VecDeque::with_capacity(max_lines.min(all.len()));
-    let mut line_start = 0usize;
-    for (index, byte) in all.iter().enumerate() {
-        if *byte != b'\n' {
-            continue;
-        }
-        let mut line_end = index;
-        if line_end > line_start && all[line_end - 1] == b'\r' {
-            line_end -= 1;
-        }
-        let line = &all[line_start..line_end];
-        if !line.is_empty() {
-            push_line(&mut lines, line, max_lines);
-        }
-        line_start = index + 1;
-    }
-    if line_start < all.len() {
-        let line = &all[line_start..];
-        if !line.is_empty() {
-            push_line(&mut lines, line, max_lines);
-        }
-    }
-
-    let count = u32::try_from(lines.len()).ok()?;
-    let mut payload = Vec::with_capacity(8 + all.len() + lines.len() * 4);
-    payload.extend_from_slice(&MAGIC);
-    payload.extend_from_slice(&count.to_le_bytes());
-    for line in lines {
-        let length = u32::try_from(line.len()).ok()?;
-        payload.extend_from_slice(&length.to_le_bytes());
-        payload.extend_from_slice(line);
-    }
-    Some(payload)
+    let lines = lines_of(&all, wanted as usize, false);
+    encode_lines(lines, total)
 }
+
+#[cfg(test)]
+mod tests;

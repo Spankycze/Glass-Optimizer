@@ -90,12 +90,11 @@ const fn wide<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
 }
 
 type FeatureRule = (&'static [u16], &'static [&'static [u16]]);
+const PRINTER: &[&[u16]] = &[&wide(b"spooler"), &wide(b"print")];
+const BLUETOOTH: &[&[u16]] = &[&wide(b"bth"), &wide(b"bluetooth"), &wide(b"rfcomm")];
 const USED_RULES: &[FeatureRule] = &[
-    (&wide(b"printer"), &[&wide(b"spooler"), &wide(b"print")]),
-    (
-        &wide(b"bluetooth"),
-        &[&wide(b"bth"), &wide(b"bluetooth"), &wide(b"rfcomm")],
-    ),
+    (&wide(b"printer"), PRINTER),
+    (&wide(b"bluetooth"), BLUETOOTH),
     (&wide(b"xbox"), &[&wide(b"xbox"), &wide(b"xbl")]),
     (&wide(b"bio"), &[&wide(b"bio"), &wide(b"wbio")]),
     (&wide(b"phone"), &[&wide(b"phone")]),
@@ -175,6 +174,53 @@ fn contains(value: &[u16], needle: &[u16], ignore_case: bool) -> bool {
         })
 }
 
+// An entry of length -1 or blank text is unknown, so the mask stays unpublished.
+unsafe fn profile_mask(entries: *const RecommendedText, count: i32) -> Result<u32, i32> {
+    if count < 0 || count as usize > isize::MAX as usize / std::mem::size_of::<RecommendedText>() {
+        return Err(-1);
+    }
+    if entries.is_null() || !entries.is_aligned() {
+        return Err(-1);
+    }
+    let mut mask = 0;
+    for entry in std::slice::from_raw_parts(entries, count as usize) {
+        mask |= entry_mask(entry)?;
+    }
+    Ok(mask)
+}
+
+unsafe fn entry_mask(entry: &RecommendedText) -> Result<u32, i32> {
+    if entry.length == -1 {
+        return Err(1);
+    }
+    let Some(value) = text(entry.value, entry.length) else {
+        return Err(-1);
+    };
+    if is_blank(value) {
+        return Err(1);
+    }
+    Ok(rule_bits(value))
+}
+
+fn is_blank(value: &[u16]) -> bool {
+    value
+        .iter()
+        .all(|&unit| char::from_u32(unit as u32).is_some_and(is_cs_whitespace))
+}
+
+fn rule_bits(value: &[u16]) -> u32 {
+    USED_RULES
+        .iter()
+        .enumerate()
+        .fold(0, |mask, (index, &(key, _))| {
+            if ordinal_equal(value, key) {
+                mask | (1 << index)
+            } else {
+                mask
+            }
+        })
+}
+
 // Publish the mask only after all entries pass; never return partial permission.
 #[no_mangle]
 pub unsafe extern "C" fn spanky_recommended_profile(
@@ -193,37 +239,16 @@ pub unsafe extern "C" fn spanky_recommended_profile(
     if untrusted == 1 || count == -1 {
         return 1;
     }
-    if count < 0 || count as usize > isize::MAX as usize / std::mem::size_of::<RecommendedText>() {
-        return -1;
-    }
     if count == 0 {
         return 0;
     }
-    if entries.is_null() || !entries.is_aligned() {
-        return -1;
+    match profile_mask(entries, count) {
+        Ok(mask) => {
+            *keep_features = mask;
+            0
+        }
+        Err(code) => code,
     }
-    let mut mask = 0;
-    for entry in std::slice::from_raw_parts(entries, count as usize) {
-        if entry.length == -1 {
-            return 1;
-        }
-        let Some(value) = text(entry.value, entry.length) else {
-            return -1;
-        };
-        if value
-            .iter()
-            .all(|&unit| char::from_u32(unit as u32).is_some_and(is_cs_whitespace))
-        {
-            return 1;
-        }
-        for (index, &(key, _)) in USED_RULES.iter().enumerate() {
-            if ordinal_equal(value, key) {
-                mask |= 1 << index;
-            }
-        }
-    }
-    *keep_features = mask;
-    0
 }
 
 fn decision(reason: u32, tier: u32) -> RecommendedDecision {
@@ -234,102 +259,189 @@ fn decision(reason: u32, tier: u32) -> RecommendedDecision {
     }
 }
 
+type Row = (bool, u32, u32);
+type Presence = fn(&RecommendedInput) -> u8;
+type Evidence = (Presence, &'static [&'static [u16]], u32);
+
+// First matching row wins; every condition is pure, so the order is the rule.
+fn first_row(rows: &[Row]) -> Option<RecommendedDecision> {
+    rows.iter()
+        .find(|&&(matched, _, _)| matched)
+        .map(|&(_, reason, tier)| decision(reason, tier))
+}
+
+fn gate(input: &RecommendedInput) -> Option<RecommendedDecision> {
+    first_row(&[
+        (input.loaded == 0, NOT_LOADED, BLOCKED_TIER),
+        (input.supported == 0, UNSUPPORTED, BLOCKED_TIER),
+        (
+            input.recommended == 0 || input.advanced == 1,
+            MANUAL,
+            MANUAL_TIER,
+        ),
+        (input.excluded == 1, EXCLUDED, CUSTOM_TIER),
+    ])
+}
+
+struct Facts {
+    hags: bool,
+    trim: bool,
+    network: bool,
+}
+
+impl Facts {
+    fn of(id: &[u16], section: &[u16]) -> Self {
+        Self {
+            hags: id == wide(b"gpu.hags"),
+            trim: id == wide(b"storage.trim"),
+            network: section == wide(b"network"), // Ordinal, not IgnoreCase.
+        }
+    }
+}
+
+const LAPTOP_POWER_IDS: [&[u16]; 3] = [
+    &wide(b"sys.powerthrottle"),
+    &wide(b"sys.hibernation"),
+    &wide(b"sys.faststartup"),
+];
+
+fn hardware_guard(
+    input: &RecommendedInput,
+    id: &[u16],
+    facts: &Facts,
+) -> Option<RecommendedDecision> {
+    first_row(&[
+        (
+            (facts.hags || id.ends_with(&wide(b".hwaccel"))) && input.has_gpu == 0,
+            NO_GPU,
+            PROTECTED_TIER,
+        ),
+        (
+            facts.hags && input.windows_build < 19041,
+            HAGS_BUILD,
+            BLOCKED_TIER,
+        ),
+        (
+            facts.trim && input.has_storage == 0,
+            NO_STORAGE,
+            PROTECTED_TIER,
+        ),
+        (
+            facts.network && input.has_network == 0,
+            NO_NETWORK,
+            PROTECTED_TIER,
+        ),
+        (
+            input.is_laptop == 1 && LAPTOP_POWER_IDS.contains(&id),
+            LAPTOP_POWER,
+            PROTECTED_TIER,
+        ),
+    ])
+}
+
+// id was lowered with .NET ToLowerInvariant at the managed boundary. In
+// particular used-feature needles remain CASE-SENSITIVE, unlike group.
+fn used_feature(
+    input: &RecommendedInput,
+    id: &[u16],
+    group: &[u16],
+) -> Option<RecommendedDecision> {
+    USED_RULES
+        .iter()
+        .enumerate()
+        .find_map(|(index, &(key, needles))| {
+            let kept = input.keep_features & (1 << index) != 0;
+            let mentioned = needles.iter().any(|needle| contains(id, needle, false))
+                || contains(group, key, true);
+            (kept && mentioned).then(|| decision(USED_FEATURE + index as u32, PROTECTED_TIER))
+        })
+}
+
+const EVIDENCE_RULES: [Evidence; 5] = [
+    (|input| input.has_printer, PRINTER, DETECTED_PRINTER),
+    (|input| input.has_bluetooth, BLUETOOTH, DETECTED_BLUETOOTH),
+    (|input| input.has_camera, CAMERA, DETECTED_CAMERA),
+    (|input| input.has_touch, TOUCH, DETECTED_TOUCH),
+    (|input| input.is_laptop, BATTERY, DETECTED_BATTERY),
+];
+
+fn detected_use(
+    input: &RecommendedInput,
+    id: &[u16],
+    group: &[u16],
+) -> Option<RecommendedDecision> {
+    EVIDENCE_RULES
+        .iter()
+        .find_map(|&(present, needles, reason)| {
+            let detected = needles
+                .iter()
+                .any(|needle| contains(id, needle, true) || contains(group, needle, true));
+            (present(input) == 1 && detected).then(|| decision(reason, AUTO_PROTECTED_TIER))
+        })
+}
+
+// Keep even the redundant late rows: they record the original priority.
+fn late_protection(input: &RecommendedInput, id: &[u16]) -> Option<RecommendedDecision> {
+    first_row(&[
+        (
+            input.is_laptop == 1 && id == wide(b"sys.powerthrottle"),
+            LAPTOP_HEAT,
+            PROTECTED_TIER,
+        ),
+        (
+            input.has_bluetooth == 1
+                && (contains(id, &wide(b"bluetooth"), false) || contains(id, &wide(b"bth"), false)),
+            BLUETOOTH_PRESENT,
+            PROTECTED_TIER,
+        ),
+    ])
+}
+
+fn base_tier(input: &RecommendedInput) -> u32 {
+    if input.tested == 1 {
+        SAFE_TIER
+    } else {
+        REVALIDATE_TIER
+    }
+}
+
+fn base_reason(input: &RecommendedInput, id: &[u16], facts: &Facts) -> u32 {
+    let rows: [(bool, u32); 6] = [
+        (id == wide(b"mem.compression"), MEMORY_COMPRESSION),
+        (facts.hags, HAGS),
+        (facts.trim, TRIM),
+        (facts.network, NETWORK),
+        (input.tested == 0, VERSION_MESSAGE),
+        (input.is_laptop == 1, GENERAL_LAPTOP),
+    ];
+    rows.iter()
+        .find(|&&(matched, _)| matched)
+        .map_or(GENERAL, |&(_, reason)| reason)
+}
+
 fn evaluate(
     input: &RecommendedInput,
     id: &[u16],
     group: &[u16],
     section: &[u16],
 ) -> RecommendedDecision {
-    if input.loaded == 0 {
-        return decision(NOT_LOADED, BLOCKED_TIER);
+    if let Some(blocked) = gate(input) {
+        return blocked;
     }
-    if input.supported == 0 {
-        return decision(UNSUPPORTED, BLOCKED_TIER);
+    let facts = Facts::of(id, section);
+    if let Some(guarded) = hardware_guard(input, id, &facts) {
+        return guarded;
     }
-    if input.recommended == 0 || input.advanced == 1 {
-        return decision(MANUAL, MANUAL_TIER);
+    if let Some(used) = used_feature(input, id, group) {
+        return used;
     }
-    if input.excluded == 1 {
-        return decision(EXCLUDED, CUSTOM_TIER);
+    if let Some(detected) = detected_use(input, id, group) {
+        return detected;
     }
-
-    // id was lowered with .NET ToLowerInvariant at the managed boundary. In
-    // particular used-feature needles remain CASE-SENSITIVE, unlike group.
-    let hags = id == wide(b"gpu.hags");
-    let trim = id == wide(b"storage.trim");
-    let network = section == wide(b"network"); // Ordinal, not IgnoreCase.
-    if (hags || id.ends_with(&wide(b".hwaccel"))) && input.has_gpu == 0 {
-        return decision(NO_GPU, PROTECTED_TIER);
+    if let Some(late) = late_protection(input, id) {
+        return late;
     }
-    if hags && input.windows_build < 19041 {
-        return decision(HAGS_BUILD, BLOCKED_TIER);
-    }
-    if trim && input.has_storage == 0 {
-        return decision(NO_STORAGE, PROTECTED_TIER);
-    }
-    if network && input.has_network == 0 {
-        return decision(NO_NETWORK, PROTECTED_TIER);
-    }
-    if input.is_laptop == 1
-        && (id == wide(b"sys.powerthrottle")
-            || id == wide(b"sys.hibernation")
-            || id == wide(b"sys.faststartup"))
-    {
-        return decision(LAPTOP_POWER, PROTECTED_TIER);
-    }
-    for (index, &(key, needles)) in USED_RULES.iter().enumerate() {
-        if input.keep_features & (1 << index) != 0
-            && (needles.iter().any(|needle| contains(id, needle, false))
-                || contains(group, key, true))
-        {
-            return decision(USED_FEATURE + index as u32, PROTECTED_TIER);
-        }
-    }
-    for (present, needles, reason) in [
-        (input.has_printer, USED_RULES[0].1, DETECTED_PRINTER),
-        (input.has_bluetooth, USED_RULES[1].1, DETECTED_BLUETOOTH),
-        (input.has_camera, CAMERA, DETECTED_CAMERA),
-        (input.has_touch, TOUCH, DETECTED_TOUCH),
-        (input.is_laptop, BATTERY, DETECTED_BATTERY),
-    ] {
-        if present == 1
-            && needles
-                .iter()
-                .any(|needle| contains(id, needle, true) || contains(group, needle, true))
-        {
-            return decision(reason, AUTO_PROTECTED_TIER);
-        }
-    }
-    // Retain even the redundant late protections and their original priority.
-    if id == wide(b"sys.powerthrottle") && input.is_laptop == 1 {
-        return decision(LAPTOP_HEAT, PROTECTED_TIER);
-    }
-    if (contains(id, &wide(b"bluetooth"), false) || contains(id, &wide(b"bth"), false))
-        && input.has_bluetooth == 1
-    {
-        return decision(BLUETOOTH_PRESENT, PROTECTED_TIER);
-    }
-    let tier = if input.tested == 1 {
-        SAFE_TIER
-    } else {
-        REVALIDATE_TIER
-    };
-    let reason = if id == wide(b"mem.compression") {
-        MEMORY_COMPRESSION
-    } else if hags {
-        HAGS
-    } else if trim {
-        TRIM
-    } else if network {
-        NETWORK
-    } else if input.tested == 0 {
-        VERSION_MESSAGE
-    } else if input.is_laptop == 1 {
-        GENERAL_LAPTOP
-    } else {
-        GENERAL
-    };
-    decision(reason, tier)
+    decision(base_reason(input, id, &facts), base_tier(input))
 }
 
 // 1 = complete decision; -1 = invalid evidence. Output remains ineligible on
@@ -385,3 +497,6 @@ pub unsafe extern "C" fn spanky_recommended_evaluate(
     *output = evaluate(input, id, group, section);
     1
 }
+
+#[cfg(test)]
+mod tests;

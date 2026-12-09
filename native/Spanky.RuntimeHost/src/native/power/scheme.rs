@@ -1,0 +1,124 @@
+use std::io;
+
+use crate::adaptive_power_types::*;
+
+use super::super::snapshot::read_utf8_snapshot;
+use super::super::*;
+
+impl NativeCore {
+    pub(crate) fn get_active_power_scheme(&self) -> io::Result<Option<PowerGuid>> {
+        let mut value = PowerGuid {
+            data1: 0,
+            data2: 0,
+            data3: 0,
+            data4: [0; 8],
+        };
+        // SAFETY: Výstupní GUID má přesnou C ABI velikost a žije po celé volání.
+        let result = unsafe { (self.power.get_active_scheme)(&mut value) };
+        // The export forwards `PowerGetActiveScheme`, so its return value is an
+        // HRESULT: zero means the GUID was written, anything else means it was
+        // not. Windows always has an active scheme, so a success has no "absent"
+        // reading; the managed reader tests the same `== 0`.
+        if result == 0 {
+            Ok(Some(value))
+        } else {
+            Err(io::Error::other(format!(
+                "NativeCore vrátil aktivní power plán jako kód {result}"
+            )))
+        }
+    }
+
+    pub(crate) fn get_active_power_scheme_name(&self) -> io::Result<Option<String>> {
+        let text = read_utf8_snapshot(|buffer, capacity| unsafe {
+            (self.power.get_active_scheme_name)(buffer, capacity)
+        })?;
+        Ok((!text.trim().is_empty()).then_some(text))
+    }
+
+    pub(crate) fn set_active_power_scheme(&self, guid: &PowerGuid) -> io::Result<i32> {
+        // SAFETY: GUID je platná repr(C) struktura po celé volání.
+        //
+        // `PowerSetActiveScheme` answers with an HRESULT, so the raw code is
+        // returned for the caller to test against zero - the same contract as
+        // `write_ac_power_value` and the managed reader. Reading it through
+        // `verdict()` would report a successful activation as a refusal.
+        Ok(unsafe { (self.power.set_active_scheme)(guid) })
+    }
+
+    /// Whether Windows still knows this scheme. It is the same enumeration
+    /// `powercfg /list` reads, so a plan the user deleted is refused before the
+    /// guard writes anything, instead of recreating values in an orphan key.
+    pub(crate) fn has_power_scheme(&self, scheme: &PowerGuid) -> io::Result<bool> {
+        let text = read_utf8_snapshot(|buffer, capacity| unsafe {
+            (self.power.scheme_snapshot)(buffer, capacity)
+        })?;
+        // Windows nikdy nevypíše prázdný seznam: vlastní schémata existují vždy.
+        // Prázdný výčet tedy znamená, že `PowerEnumerate` odmítl odpovědět už na
+        // první položce, a „neznámý výčet" se nesmí tvářit jako „plán byl
+        // smazán" – strážce by pak zapsal `reason=plan-missing` pro plán, který
+        // je na místě.
+        if text.trim().is_empty() {
+            return Err(io::Error::other(
+                "NativeCore nevrátil žádný power plán; výčet selhal",
+            ));
+        }
+        Ok(text.lines().any(|row| {
+            row.split('\t')
+                .next()
+                .and_then(|guid| PowerGuid::parse(guid).ok())
+                .is_some_and(|found| &found == scheme)
+        }))
+    }
+
+    pub(crate) fn read_ac_power_value(
+        &self,
+        scheme: &PowerGuid,
+        subgroup: &PowerGuid,
+        setting: &PowerGuid,
+    ) -> io::Result<Option<u32>> {
+        let mut value = 0;
+        // SAFETY: Vstupní GUIDy a výstupní u32 žijí po celé volání.
+        let result = unsafe { (self.power.read_ac_value)(scheme, subgroup, setting, &mut value) };
+        // The same HRESULT contract as the active-scheme reader above: zero means
+        // `value` holds the effective AC index. Only the two "no such value"
+        // codes are absence - windows-rs folds them into 0x8007xxxx rather than
+        // the bare Win32 numbers - and every other failure stays an error, so a
+        // denied read can never be mistaken for an absent setting.
+        const FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
+        const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
+        match result {
+            0 => Ok(Some(value)),
+            FILE_NOT_FOUND | NOT_FOUND => Ok(None),
+            _ => Err(io::Error::other(format!(
+                "NativeCore vrátil AC power čtení jako kód {result}"
+            ))),
+        }
+    }
+
+    pub(crate) fn write_ac_power_value(
+        &self,
+        scheme: &PowerGuid,
+        subgroup: &PowerGuid,
+        setting: &PowerGuid,
+        value: u32,
+    ) -> io::Result<i32> {
+        // SAFETY: Vstupní GUIDy mají přesné C ABI rozložení.
+        Ok(unsafe { (self.power.write_ac_value)(scheme, subgroup, setting, value) })
+    }
+
+    pub(crate) fn read_foreground_identity(&self) -> io::Result<Option<ForegroundIdentity>> {
+        let mut window = 0_isize;
+        let mut process_id = 0_u32;
+        // SAFETY: Oba výstupní ukazatele směřují na platné místní hodnoty.
+        let result = unsafe { (self.power.read_foreground)(&mut window, &mut process_id) };
+        if result == 0 {
+            return Ok(None);
+        }
+        let pid = i32::try_from(process_id)
+            .map_err(|_| io::Error::other("Přetékající foreground PID"))?;
+        Ok(Some(ForegroundIdentity {
+            window: window as i64,
+            process_id: pid,
+        }))
+    }
+}

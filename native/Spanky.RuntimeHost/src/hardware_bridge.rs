@@ -549,9 +549,7 @@ fn is_retryable_move_error(error: &io::Error) -> bool {
 // a windows-rs failure carries `HRESULT::from_win32` (0x80070005, -2147024891),
 // so comparing bare Win32 numbers alone would miss it.
 fn win32_error_code(error: &io::Error) -> Option<i32> {
-    error
-        .raw_os_error()
-        .map(crate::win32_error::win32_code)
+    error.raw_os_error().map(crate::win32_error::win32_code)
 }
 
 fn move_overwrite(temp: &Path, target: &Path) -> io::Result<()> {
@@ -591,7 +589,9 @@ pub fn is_trusted_source_path(runtime_host_path: &Path) -> bool {
     let Some(full) = full_path(runtime_host_path) else {
         return false;
     };
-    [paths::program_files_root(), paths::program_files_x86_root()]
+    // The installer places the host in `Program Files\Spankyho Optimizer`, so
+    // the comparison starts from the bare Program Files directory.
+    [paths::program_files_base(), paths::program_files_x86_base()]
         .iter()
         .any(|root| {
             let approved = root
@@ -656,3 +656,6 @@ pub fn registration_matches(actual: &str, expected: &str) -> bool {
     let result = unsafe { CompareStringOrdinal(&actual, &expected, true) };
     result == CSTR_EQUAL
 }
+
+#[cfg(test)]
+mod tests;

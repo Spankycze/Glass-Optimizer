@@ -184,11 +184,7 @@ fn worker_loop<T: Send + 'static>(
             Ok(Ok(())) => {}
             Ok(Err(error)) => log_action_error(&error),
             Err(payload) => {
-                logging::panic_report(
-                    "runtime-host",
-                    "LatestOnlyLane action panicked",
-                    &payload,
-                );
+                logging::panic_report("runtime-host", "LatestOnlyLane action panicked", &payload);
             }
         }
 

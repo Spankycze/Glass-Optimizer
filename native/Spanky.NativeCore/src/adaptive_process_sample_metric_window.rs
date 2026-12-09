@@ -127,8 +127,36 @@ impl From<WindowSnapshot> for AdaptiveProcessSampleMetricSnapshot {
     }
 }
 
+fn timing_is_valid(sample: &MetricSample) -> bool {
+    sample.wall_ms.is_finite() && sample.wall_ms >= 0.0 && sample.allocated_b >= 0
+}
+
+fn name_counts_are_valid(sample: &MetricSample) -> bool {
+    sample.process_count >= 0
+        && sample.thread_count >= 0
+        && sample.native_name_reads >= 0
+        && sample.reused_names >= 0
+        && sample.native_working_set_reads >= 0
+        && sample.cache_hits >= 0
+        && sample.refreshed <= 1
+}
+
+fn cpu_counts_are_valid(sample: &MetricSample) -> bool {
+    sample.duplicate_candidates_skipped >= 0
+        && sample.native_cpu_read_attempts >= 0
+        && sample.cpu_access_denied >= 0
+        && sample.suppressed_denied_cpu_reads >= 0
+}
+
+fn sample_is_valid(sample: &MetricSample) -> bool {
+    timing_is_valid(sample) && name_counts_are_valid(sample) && cpu_counts_are_valid(sample)
+}
+
 impl MetricWindow {
     fn add(&mut self, sample: MetricSample) -> bool {
+        if !sample_is_valid(&sample) {
+            return false;
+        }
         let MetricSample {
             wall_ms,
             allocated_b,
@@ -144,24 +172,6 @@ impl MetricWindow {
             cpu_access_denied,
             suppressed_denied_cpu_reads,
         } = sample;
-        if !wall_ms.is_finite()
-            || wall_ms < 0.0
-            || allocated_b < 0
-            || process_count < 0
-            || thread_count < 0
-            || native_name_reads < 0
-            || reused_names < 0
-            || native_working_set_reads < 0
-            || cache_hits < 0
-            || refreshed > 1
-            || duplicate_candidates_skipped < 0
-            || native_cpu_read_attempts < 0
-            || cpu_access_denied < 0
-            || suppressed_denied_cpu_reads < 0
-        {
-            return false;
-        }
-
         self.min_ms = if self.scans == 0 {
             wall_ms
         } else {
@@ -360,3 +370,6 @@ pub unsafe extern "C" fn spanky_adaptive_process_sample_metric_window_take_and_r
     })
     .unwrap_or(0)
 }
+
+#[cfg(test)]
+mod tests;

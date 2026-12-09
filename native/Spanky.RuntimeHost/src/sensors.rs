@@ -228,28 +228,9 @@ impl AmdFamily17 {
             };
             self.counters[slot] = Some(current);
             let clock = effective_clock(previous, current);
-            let core = per_core
-                .iter_mut()
-                .find(|(node, id, _)| *node == processor.node_id && *id == processor.core_id);
-            if let Some((_, _, values)) = core {
-                values.push(clock);
-            } else {
-                per_core.push((processor.node_id, processor.core_id, vec![clock]));
-            }
+            push_core_clock(&mut per_core, processor, clock);
         }
-        if per_core.is_empty() {
-            return None;
-        }
-        let mut total = 0.0;
-        let mut cores = 0.0;
-        for (_, _, threads) in per_core {
-            let valid: Vec<f64> = threads.into_iter().flatten().collect();
-            if !valid.is_empty() {
-                total += valid.iter().sum::<f64>() / valid.len() as f64;
-                cores += 1.0;
-            }
-        }
-        (cores > 0.0).then(|| (total / cores).round())
+        average_core_clocks(per_core)
     }
 
     fn read_counter(&self, processor: LogicalProcessor) -> io::Result<CounterSample> {
@@ -286,6 +267,36 @@ impl AmdFamily17 {
         };
         Some(2_f64.powi(-exponent) * f64::from(delta) / seconds)
     }
+}
+
+/// Groups one measured clock under its physical core, keeping thread order.
+pub(crate) fn push_core_clock(
+    per_core: &mut Vec<(u32, u32, Vec<Option<f64>>)>,
+    processor: LogicalProcessor,
+    clock: Option<f64>,
+) {
+    let core = per_core
+        .iter_mut()
+        .find(|(node, id, _)| *node == processor.node_id && *id == processor.core_id);
+    match core {
+        Some((_, _, values)) => values.push(clock),
+        None => per_core.push((processor.node_id, processor.core_id, vec![clock])),
+    }
+}
+
+/// Mean of the per-core means; `None` when no core produced a usable clock.
+pub(crate) fn average_core_clocks(per_core: Vec<(u32, u32, Vec<Option<f64>>)>) -> Option<f64> {
+    let mut total = 0.0;
+    let mut cores = 0.0;
+    for (_, _, threads) in per_core {
+        let valid: Vec<f64> = threads.into_iter().flatten().collect();
+        if valid.is_empty() {
+            continue;
+        }
+        total += valid.iter().sum::<f64>() / valid.len() as f64;
+        cores += 1.0;
+    }
+    (cores > 0.0).then(|| (total / cores).round())
 }
 
 fn effective_clock(previous: CounterSample, current: CounterSample) -> Option<f64> {

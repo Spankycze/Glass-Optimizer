@@ -261,66 +261,112 @@ pub unsafe extern "C" fn spanky_changelog_feed(
     handle: *mut Changelog,
     input: *const ChangelogInput,
 ) -> i32 {
-    if handle.is_null() || !handle.is_aligned() || input.is_null() || !input.is_aligned() {
+    let Some((state, input)) = (unsafe { usable_feed(handle, input) }) else {
         return -1;
-    }
-    let state = &mut *handle;
-    let input = &*input;
-    if state.finished
-        || input.length < 0
-        || (state.fed && matches!(state.mode, Mode::Full | Mode::Detail))
-    {
-        return -1;
-    }
-    let text = if input.length == 0 {
-        &[]
-    } else {
-        if input.text.is_null()
-            || !input.text.is_aligned()
-            || input.length as usize > isize::MAX as usize / 2
-        {
-            return -1;
-        }
-        std::slice::from_raw_parts(input.text, input.length as usize)
     };
-    match state.mode {
-        Mode::Preview => state.line(text, 0, 0),
-        Mode::Full => {
-            // Replace CRLF with LF then Split('\n'), including the last empty
-            // line. A standalone CR is not a separator in NewestFirst.
-            let mut lines = text.split(|&u| u == 10).peekable();
-            while let Some(line) = lines.next() {
-                let line = if lines.peek().is_some() {
-                    line.strip_suffix(&[13]).unwrap_or(line)
-                } else {
-                    line
-                };
-                state.line(line, 0, 0);
-            }
-        }
-        Mode::Index => {
-            if input.line_start != state.byte_end || input.following <= input.line_start {
-                return -1;
-            }
-            // C# frames raw LF-delimited bytes and decodes each line using
-            // Encoding.UTF8, retaining its exact invalid-byte replacement rules.
-            let line = text.strip_suffix(&[13]).unwrap_or(text);
-            let line = if input.line_start == 0 {
-                line.strip_prefix(&[0xFEFF]).unwrap_or(line)
-            } else {
-                line
-            };
-            state.line(line, input.line_start, input.following);
-            state.byte_end = input.following;
-        }
-        Mode::Detail => {
-            for line in text.split(|&u| u == 10) {
-                state.detail.line(line);
-            }
-        }
+    let Some(text) = (unsafe { feed_text(input) }) else {
+        return -1;
+    };
+    let accepted = match state.mode {
+        Mode::Preview => feed_preview(state, text),
+        Mode::Full => feed_full(state, text),
+        Mode::Index => feed_index(state, input, text),
+        Mode::Detail => feed_detail(state, text),
+    };
+    if !accepted {
+        return -1;
     }
     state.fed = true;
     1
+}
+
+/// Borrowed state after every pointer, alignment and replay check.
+unsafe fn usable_feed<'a>(
+    handle: *mut Changelog,
+    input: *const ChangelogInput,
+) -> Option<(&'a mut Changelog, &'a ChangelogInput)> {
+    if handle.is_null() || !handle.is_aligned() || input.is_null() || !input.is_aligned() {
+        return None;
+    }
+    let state = unsafe { &mut *handle };
+    let input = unsafe { &*input };
+    feed_request_is_usable(state, input).then_some((state, input))
+}
+
+/// A finished handle, a negative length or a second Full/Detail feed is refused.
+fn feed_request_is_usable(state: &Changelog, input: &ChangelogInput) -> bool {
+    !(state.finished
+        || input.length < 0
+        || (state.fed && matches!(state.mode, Mode::Full | Mode::Detail)))
+}
+
+/// The fed buffer, or `None` when the pointer and length cannot be trusted.
+unsafe fn feed_text<'a>(input: &ChangelogInput) -> Option<&'a [u16]> {
+    if input.length == 0 {
+        return Some(&[]);
+    }
+    if input.text.is_null()
+        || !input.text.is_aligned()
+        || input.length as usize > isize::MAX as usize / 2
+    {
+        return None;
+    }
+    Some(unsafe { std::slice::from_raw_parts(input.text, input.length as usize) })
+}
+
+fn feed_preview(state: &mut Changelog, text: &[u16]) -> bool {
+    state.line(text, 0, 0);
+    true
+}
+
+fn feed_full(state: &mut Changelog, text: &[u16]) -> bool {
+    // Replace CRLF with LF then Split('\n'), including the last empty
+    // line. A standalone CR is not a separator in NewestFirst.
+    let mut lines = text.split(|&u| u == 10).peekable();
+    while let Some(line) = lines.next() {
+        state.line(crlf_line(line, lines.peek().is_some()), 0, 0);
+    }
+    true
+}
+
+/// Drops the CR of a CRLF pair; the last line keeps its bytes untouched.
+fn crlf_line(line: &[u16], has_next: bool) -> &[u16] {
+    if has_next {
+        return line.strip_suffix(&[13]).unwrap_or(line);
+    }
+    line
+}
+
+fn feed_index(state: &mut Changelog, input: &ChangelogInput, text: &[u16]) -> bool {
+    if !index_offsets_are_usable(input, state.byte_end) {
+        return false;
+    }
+    let line = index_line(text, input.line_start);
+    state.line(line, input.line_start, input.following);
+    state.byte_end = input.following;
+    true
+}
+
+fn index_offsets_are_usable(input: &ChangelogInput, byte_end: i32) -> bool {
+    input.line_start == byte_end && input.following > input.line_start
+}
+
+/// One framed line: trailing CR removed, BOM dropped only from the first line.
+/// C# frames raw LF-delimited bytes and decodes each line using Encoding.UTF8,
+/// retaining its exact invalid-byte replacement rules.
+fn index_line(text: &[u16], line_start: i32) -> &[u16] {
+    let line = text.strip_suffix(&[13]).unwrap_or(text);
+    if line_start == 0 {
+        return line.strip_prefix(&[0xFEFF]).unwrap_or(line);
+    }
+    line
+}
+
+fn feed_detail(state: &mut Changelog, text: &[u16]) -> bool {
+    for line in text.split(|&u| u == 10) {
+        state.detail.line(line);
+    }
+    true
 }
 
 #[no_mangle]
@@ -405,5 +451,108 @@ pub unsafe extern "C" fn spanky_changelog_get(
 pub unsafe extern "C" fn spanky_changelog_destroy(handle: *mut Changelog) {
     if !handle.is_null() && handle.is_aligned() {
         drop(Box::from_raw(handle));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn changelog(mode: Mode) -> Changelog {
+        Changelog {
+            mode,
+            limit: 10,
+            entries: Vec::new(),
+            current: None,
+            detail: Detail::default(),
+            fed: false,
+            finished: false,
+            byte_end: 0,
+        }
+    }
+
+    fn units(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
+    fn input_for(text: &[u16], line_start: i32, following: i32) -> ChangelogInput {
+        ChangelogInput {
+            text: text.as_ptr(),
+            length: text.len() as i32,
+            line_start,
+            following,
+        }
+    }
+
+    #[test]
+    fn a_full_feed_drops_only_the_cr_of_a_crlf_pair() {
+        assert_eq!(crlf_line(&units("abc\r"), true), units("abc"));
+        // The final line has no following line, so its CR stays.
+        assert_eq!(crlf_line(&units("abc\r"), false), units("abc\r"));
+        assert_eq!(crlf_line(&units("abc"), true), units("abc"));
+        assert_eq!(crlf_line(&units(""), true), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn an_index_line_drops_its_cr_and_only_the_first_line_its_bom() {
+        assert_eq!(index_line(&units("line\r"), 5), units("line"));
+        let first = units("\u{feff}line");
+        assert_eq!(index_line(&first, 0), units("line"));
+        // The BOM is kept when the line is not the first one.
+        assert_eq!(index_line(&first, 12), first);
+    }
+
+    #[test]
+    fn index_offsets_must_be_contiguous_and_advance() {
+        let text = units("line");
+        assert!(index_offsets_are_usable(&input_for(&text, 0, 4), 0));
+        assert!(!index_offsets_are_usable(&input_for(&text, 0, 4), 2));
+        assert!(!index_offsets_are_usable(&input_for(&text, 4, 4), 4));
+        assert!(!index_offsets_are_usable(&input_for(&text, 4, 2), 4));
+    }
+
+    #[test]
+    fn a_finished_or_replayed_feed_is_refused_before_any_parsing() {
+        let text = units("line");
+        let input = input_for(&text, 0, 4);
+
+        let mut state = changelog(Mode::Preview);
+        assert!(feed_request_is_usable(&state, &input));
+        state.fed = true;
+        assert!(feed_request_is_usable(&state, &input));
+        state.finished = true;
+        assert!(!feed_request_is_usable(&state, &input));
+
+        let mut full = changelog(Mode::Full);
+        full.fed = true;
+        assert!(!feed_request_is_usable(&full, &input));
+
+        let mut detail = changelog(Mode::Detail);
+        detail.fed = true;
+        assert!(!feed_request_is_usable(&detail, &input));
+
+        let negative = input_for(&text, 0, 0);
+        let negative = ChangelogInput {
+            length: -1,
+            ..negative
+        };
+        assert!(!feed_request_is_usable(
+            &changelog(Mode::Preview),
+            &negative
+        ));
+    }
+
+    #[test]
+    fn the_ffi_feed_answers_one_then_refuses_a_second_full_feed() {
+        let handle = spanky_changelog_create(1, 10);
+        assert!(!handle.is_null());
+        let text = units("# 17.301\n- popis\n");
+        let input = input_for(&text, 0, 0);
+        unsafe {
+            assert_eq!(spanky_changelog_feed(handle, &input), 1);
+            assert_eq!(spanky_changelog_feed(handle, &input), -1);
+            assert_eq!(spanky_changelog_feed(std::ptr::null_mut(), &input), -1);
+            spanky_changelog_destroy(handle);
+        }
     }
 }
