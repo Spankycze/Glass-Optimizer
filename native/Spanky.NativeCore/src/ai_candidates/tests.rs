@@ -192,6 +192,19 @@ fn an_absent_section_is_evicted_and_matches_only_an_absent_current_section() {
 }
 
 #[test]
+fn page_cache_evictions_reject_a_count_outside_the_process_limit() {
+    let cached = units("Cached");
+    let current = units("Current");
+    let target = units("Target");
+    let mut output = [-1; 2];
+
+    let oversized: Vec<PageCacheEntry> = (0..=super::MAX_PROCESSES)
+        .map(|updated| entry(&cached, updated as i64))
+        .collect();
+    assert_eq!(evict(&oversized, &current, &target, 0, 2, &mut output), -1);
+}
+
+#[test]
 fn page_cache_evictions_do_nothing_when_the_budget_is_not_exceeded() {
     let cached = units("Cached");
     let current = units("Current");

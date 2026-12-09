@@ -13,6 +13,7 @@ pub struct PageCacheEntry {
 
 // Managed RustNativeCore.PageCacheEntry mirrors this layout field by field.
 const _: () = assert!(std::mem::size_of::<PageCacheEntry>() == 24);
+
 #[no_mangle]
 pub extern "C" fn spanky_ui_page_cache_capacity(
     count: i32,
@@ -42,67 +43,126 @@ pub unsafe extern "C" fn spanky_ui_page_cache_evictions(
     if desired <= 0 {
         return desired;
     }
-    if count < 0
-        || count as usize > MAX_PROCESSES
-        || entries.is_null()
-        || !entries.is_aligned()
-        || output.is_null()
-        || !output.is_aligned()
-        || current_len < -1
-        || target_len < -1
-    {
+    if !arguments_readable(entries, count, current_len, target_len, output) {
         return -1;
     }
-    let (Some(current), Some(target)) = (
-        priority_text(current, current_len.max(0) as u32),
-        priority_text(target, target_len.max(0) as u32),
-    ) else {
+    let Some(pinned) = pinned_sections(current, current_len, target, target_len) else {
         return -1;
     };
     let entries = std::slice::from_raw_parts(entries, count as usize);
-    for entry in entries {
-        if entry.section_len < -1
-            || priority_text(entry.section, entry.section_len.max(0) as u32).is_none()
-        {
-            return -1;
-        }
+    if !sections_readable(entries) {
+        return -1;
     }
-    let eligible = |entry: &PageCacheEntry| {
-        let Some(section) = priority_text(entry.section, entry.section_len.max(0) as u32) else {
-            return false;
-        };
-        !((entry.section_len == -1) == (current_len == -1) && ordinal_equal(section, current))
-            && !((entry.section_len == -1) == (target_len == -1) && ordinal_equal(section, target))
-    };
-    let selected_count = desired.min(entries.iter().filter(|entry| eligible(entry)).count() as i32);
+    let available = entries
+        .iter()
+        .filter(|entry| is_evictable(entry, pinned))
+        .count() as i32;
+    let selected_count = desired.min(available);
     if selected_count as u32 > capacity {
         return -1;
     }
+    evict_oldest(entries, selected_count as usize, pinned, output)
+}
+
+fn arguments_readable(
+    entries: *const PageCacheEntry,
+    count: i32,
+    current_len: i32,
+    target_len: i32,
+    output: *mut i32,
+) -> bool {
+    count >= 0
+        && count as usize <= MAX_PROCESSES
+        && !entries.is_null()
+        && entries.is_aligned()
+        && !output.is_null()
+        && output.is_aligned()
+        && current_len >= -1
+        && target_len >= -1
+}
+
+/// A section that must survive eviction; `absent` carries the `-1` length marker.
+#[derive(Clone, Copy)]
+struct PinnedSection<'a> {
+    name: &'a [u16],
+    absent: bool,
+}
+
+unsafe fn pinned_sections<'a>(
+    current: *const u16,
+    current_len: i32,
+    target: *const u16,
+    target_len: i32,
+) -> Option<[PinnedSection<'a>; 2]> {
+    let current_name = priority_text(current, current_len.max(0) as u32)?;
+    let target_name = priority_text(target, target_len.max(0) as u32)?;
+    Some([
+        PinnedSection {
+            name: current_name,
+            absent: current_len == -1,
+        },
+        PinnedSection {
+            name: target_name,
+            absent: target_len == -1,
+        },
+    ])
+}
+
+unsafe fn section_text<'a>(entry: &PageCacheEntry) -> Option<&'a [u16]> {
+    priority_text(entry.section, entry.section_len.max(0) as u32)
+}
+
+unsafe fn sections_readable(entries: &[PageCacheEntry]) -> bool {
+    entries
+        .iter()
+        .all(|entry| entry.section_len >= -1 && section_text(entry).is_some())
+}
+
+fn is_evictable(entry: &PageCacheEntry, pinned: [PinnedSection<'_>; 2]) -> bool {
+    let Some(section) = (unsafe { section_text(entry) }) else {
+        return false;
+    };
+    let absent = entry.section_len == -1;
+    !pinned
+        .iter()
+        .any(|pin| absent == pin.absent && ordinal_equal(section, pin.name))
+}
+
+unsafe fn evict_oldest(
+    entries: &[PageCacheEntry],
+    selected_count: usize,
+    pinned: [PinnedSection<'_>; 2],
+    output: *mut i32,
+) -> i32 {
     let mut previous: Option<usize> = None;
-    for selected in 0..selected_count as usize {
-        let mut oldest: Option<usize> = None;
-        for (index, entry) in entries.iter().enumerate() {
-            if !eligible(entry) {
-                continue;
-            }
-            if previous.is_some_and(|p| {
-                entry.updated < entries[p].updated
-                    || (entry.updated == entries[p].updated && index <= p)
-            }) {
-                continue;
-            }
-            if oldest.is_none_or(|p| {
-                entry.updated < entries[p].updated
-                    || (entry.updated == entries[p].updated && index < p)
-            }) {
-                oldest = Some(index);
-            }
-        }
-        let Some(oldest) = oldest else {
+    for selected in 0..selected_count {
+        let Some(oldest) = oldest_after(entries, previous, pinned) else {
             return -1;
         };
         *output.add(selected) = oldest as i32;
         previous = Some(oldest);
     }
-    selected_count
+    selected_count as i32
+}
+
+/// Oldest evictable entry ordered by `(updated, index)` after `previous`.
+fn oldest_after(
+    entries: &[PageCacheEntry],
+    previous: Option<usize>,
+    pinned: [PinnedSection<'_>; 2],
+) -> Option<usize> {
+    let mut oldest: Option<usize> = None;
+    for (index, entry) in entries.iter().enumerate() {
+        if !is_evictable(entry, pinned) {
+            continue;
+        }
+        let key = (entry.updated, index);
+        if previous.is_some_and(|p| key <= (entries[p].updated, p)) {
+            continue;
+        }
+        if oldest.is_none_or(|o| key < (entries[o].updated, o)) {
+            oldest = Some(index);
+        }
+    }
+    oldest
 }
