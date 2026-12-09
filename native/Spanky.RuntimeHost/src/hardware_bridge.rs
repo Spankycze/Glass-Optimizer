@@ -656,3 +656,6 @@ pub fn registration_matches(actual: &str, expected: &str) -> bool {
     let result = unsafe { CompareStringOrdinal(&actual, &expected, true) };
     result == CSTR_EQUAL
 }
+
+#[cfg(test)]
+mod tests;
