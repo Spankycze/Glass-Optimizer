@@ -1,5 +1,12 @@
 use std::mem::{offset_of, size_of};
 
+use super::hysteresis::{
+    hysteresis_allow_idle_entry, hysteresis_hold_balanced, hysteresis_hold_performance,
+    TransitionWindow,
+};
+use super::mode::choose_mode;
+use super::mode_lifecycle::spanky_ai_power_mode_values;
+use super::signals::idle_allows_suggested;
 use super::*;
 
 const UTC: u8 = 1;
