@@ -3,6 +3,27 @@
 use super::statistics::noisy;
 use super::{PerformanceSample, MAX_SAMPLES, TICKS_PER_SECOND};
 
+/// Every metric the A/B/A verdict reads has to be a real number inside the
+/// range the provider can produce.
+fn metrics_are_usable(s: &PerformanceSample) -> bool {
+    s.cpu.is_finite()
+        && s.memory.is_finite()
+        && s.delay.is_finite()
+        && s.fixed_work.is_finite()
+        && s.foreground.is_finite()
+        && s.foreground >= 0.1
+        && s.fixed_work > 0.0
+        && s.memory > 0.0
+        && s.delay >= 0.0
+}
+
+/// A temperature the provider really produced, inside the plausible range.
+fn temperature_is_usable(s: &PerformanceSample) -> bool {
+    s.temperature_present != 0
+        && s.temperature.is_finite()
+        && (-10.0..=125.0).contains(&s.temperature)
+}
+
 pub(super) fn sample_blocker(s: &PerformanceSample) -> i32 {
     if s.valid == 0 {
         return 1;
@@ -10,25 +31,13 @@ pub(super) fn sample_blocker(s: &PerformanceSample) -> i32 {
     if s.workload_len == 0 {
         return 2;
     }
-    if !s.cpu.is_finite()
-        || !s.memory.is_finite()
-        || !s.delay.is_finite()
-        || !s.fixed_work.is_finite()
-        || !s.foreground.is_finite()
-        || s.foreground < 0.1
-        || s.fixed_work <= 0.0
-        || s.memory <= 0.0
-        || s.delay < 0.0
-    {
+    if !metrics_are_usable(s) {
         return 3;
     }
     if !(0.5..=35.0).contains(&s.cpu) {
         return 4;
     }
-    if s.temperature_present == 0
-        || !s.temperature.is_finite()
-        || !(-10.0..=125.0).contains(&s.temperature)
-    {
+    if !temperature_is_usable(s) {
         return 5;
     }
     if s.temperature >= 75.0 {

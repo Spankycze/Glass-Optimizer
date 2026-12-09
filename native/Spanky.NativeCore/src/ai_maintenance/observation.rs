@@ -125,6 +125,49 @@ pub unsafe extern "C" fn spanky_ai_discovery_interval_ticks(
     }
 }
 
+/// The flags that each close the window on their own, with the status they
+/// report; the first closed gate is the answer, in this order.
+fn closed_gate_status(
+    recovery_pending: u8,
+    pending_aba: u8,
+    telemetry_fresh: u8,
+    background_workload: u8,
+    quiet_cpu_comparable: u8,
+    smoothness_allowed: u8,
+    real_idle: u8,
+) -> Option<i32> {
+    let gates = [
+        (recovery_pending != 0, 1),
+        (pending_aba != 0, 2),
+        (telemetry_fresh == 0, 3),
+        (background_workload == 0, 4),
+        (quiet_cpu_comparable == 0, 5),
+        (smoothness_allowed == 0, 6),
+        (real_idle == 0, 7),
+    ];
+    gates
+        .iter()
+        .find(|(closed, _)| *closed)
+        .map(|&(_, status)| status)
+}
+
+/// The engine reasons that name the status they report; every other reason is
+/// the generic refusal.
+const DECISION_DENIED_STATUS: [(&str, i32); 5] = [
+    ("another experiment active", 8),
+    ("stale decision context", 9),
+    ("invalid decision metadata", 9),
+    ("invalid system telemetry", 9),
+    ("current AI self telemetry unavailable", 10),
+];
+
+fn decision_denied_status(reason: &[u16]) -> i32 {
+    DECISION_DENIED_STATUS
+        .iter()
+        .find(|(text, _)| eq_units_str(reason, text))
+        .map_or(11, |&(_, status)| status)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_window_status(
     enabled: u8,
@@ -146,41 +189,19 @@ pub unsafe extern "C" fn spanky_ai_window_status(
     if enabled == 0 {
         return 0;
     }
-    if recovery_pending != 0 {
-        return 1;
-    }
-    if pending_aba != 0 {
-        return 2;
-    }
-    if telemetry_fresh == 0 {
-        return 3;
-    }
-    if background_workload == 0 {
-        return 4;
-    }
-    if quiet_cpu_comparable == 0 {
-        return 5;
-    }
-    if smoothness_allowed == 0 {
-        return 6;
-    }
-    if real_idle == 0 {
-        return 7;
+    if let Some(status) = closed_gate_status(
+        recovery_pending,
+        pending_aba,
+        telemetry_fresh,
+        background_workload,
+        quiet_cpu_comparable,
+        smoothness_allowed,
+        real_idle,
+    ) {
+        return status;
     }
     if decision_allowed == 0 {
-        if eq_units_str(reason, "another experiment active") {
-            return 8;
-        }
-        if eq_units_str(reason, "stale decision context")
-            || eq_units_str(reason, "invalid decision metadata")
-            || eq_units_str(reason, "invalid system telemetry")
-        {
-            return 9;
-        }
-        if eq_units_str(reason, "current AI self telemetry unavailable") {
-            return 10;
-        }
-        return 11;
+        return decision_denied_status(reason);
     }
     if stable_pressure == 0 {
         return 12;

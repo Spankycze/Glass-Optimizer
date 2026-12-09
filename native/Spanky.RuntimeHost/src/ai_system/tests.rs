@@ -8,6 +8,7 @@ use crate::ai_system_win32::split_executable;
 
 use super::observe::passive_observation_reason;
 use super::registry::{parse_service_registry, parse_service_status_snapshot};
+use super::task_xml::parse_task_xml_tags;
 use super::util::invalid;
 use crate::ai_system_policy::{
     Baseline, CLOUD_DISABLED, MAX_SAMPLE_SILENCE_SECONDS, SEARCH_DISABLED,
@@ -340,4 +341,83 @@ fn service_restore_allows_interrupted_stop_with_original_start_but_rejects_exter
     assert!(service_start_allows_restore(3, 2, 3));
     // Cizí změna na DISABLED (4) zůstává striktně odmítnuta.
     assert!(!service_start_allows_restore(4, 2, 3));
+}
+
+const TASK_XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n  <Triggers>\n    <TimeTrigger>\n      <StartBoundary>2024-01-01T00:00:00</StartBoundary>\n    </TimeTrigger>\n  </Triggers>\n</Task>";
+
+#[test]
+fn task_xml_scan_records_names_parents_and_offsets() {
+    let tags = parse_task_xml_tags(TASK_XML).expect("the definition is well formed");
+    let names: Vec<&str> = tags.iter().map(|tag| tag.name.as_str()).collect();
+    assert_eq!(names, ["Task", "Triggers", "TimeTrigger", "StartBoundary"]);
+    assert_eq!(tags[0].parent, None);
+    assert_eq!(tags[1].parent, Some(0));
+    assert_eq!(tags[3].parent, Some(2));
+    assert_eq!(
+        &TASK_XML[tags[3].content_start..tags[3].close_start],
+        "2024-01-01T00:00:00"
+    );
+}
+
+#[test]
+fn task_xml_scan_strips_the_namespace_prefix_and_marks_self_closing_tags() {
+    let xml = "<p:Task><p:Triggers/><p:Settings a=\"&gt;\" b='x'></p:Settings></p:Task>";
+    let tags = parse_task_xml_tags(xml).expect("prefixed tags are accepted");
+    assert_eq!(tags[0].name, "Task");
+    assert_eq!(tags[1].name, "Triggers");
+    // A self-closing tag closes where its content starts.
+    assert_eq!(tags[1].close_start, tags[1].content_start);
+    assert_eq!(tags[2].name, "Settings");
+    assert_eq!(tags[2].parent, Some(0));
+}
+
+#[test]
+fn task_xml_scan_refuses_declarations_and_stray_processing_instructions() {
+    assert_eq!(
+        parse_task_xml_tags("<!DOCTYPE Task><Task></Task>").unwrap_err(),
+        "DTD, komentáře a deklarace nejsou povoleny"
+    );
+    assert!(parse_task_xml_tags("<Task><?pi?></Task>").is_ok());
+    assert_eq!(
+        parse_task_xml_tags("<Task></Task><?pi?>").unwrap_err(),
+        "XML processing instruction mimo hlavičku"
+    );
+    assert_eq!(
+        parse_task_xml_tags("<?xml version=\"1.0\"").unwrap_err(),
+        "neplatná XML deklarace"
+    );
+}
+
+#[test]
+fn task_xml_scan_refuses_malformed_structure() {
+    assert_eq!(
+        parse_task_xml_tags("<Task>").unwrap_err(),
+        "XML není kompletní"
+    );
+    assert_eq!(
+        parse_task_xml_tags("<Task></Task><Task></Task>").unwrap_err(),
+        "XML má více root elementů"
+    );
+    assert_eq!(
+        parse_task_xml_tags("<Task></Other>").unwrap_err(),
+        "XML tagy nejsou správně vnořené"
+    );
+    assert_eq!(
+        parse_task_xml_tags("</Task>").unwrap_err(),
+        "XML tag nemá odpovídající otevření"
+    );
+    assert_eq!(
+        parse_task_xml_tags("<Task").unwrap_err(),
+        "nedokončený XML tag"
+    );
+    assert_eq!(parse_task_xml_tags("< >").unwrap_err(), "neplatný XML tag");
+    assert_eq!(
+        parse_task_xml_tags("<Task a=<b>></Task>").unwrap_err(),
+        "neplatný znak v XML atributu"
+    );
+    assert_eq!(
+        parse_task_xml_tags("<Task></Task >").unwrap_err(),
+        "neplatný uzavírací XML tag"
+    );
+    assert_eq!(parse_task_xml_tags("").unwrap_err(), "XML není kompletní");
 }

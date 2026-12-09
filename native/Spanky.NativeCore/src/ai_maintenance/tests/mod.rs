@@ -3,9 +3,11 @@ use super::feedback::{feedback_evaluate, feedback_evaluate_aba, AiFeedbackResult
 use super::measured::spanky_ai_measured_evaluate;
 use super::observation::{
     spanky_ai_candidate_observation_seconds, spanky_ai_quiet_sample_and_next_epoch,
+    spanky_ai_window_status,
 };
 use super::ordering::spanky_ai_ordered_indices;
 use super::policy::classify_blocked;
+use super::workload::parse_workload_enum;
 use super::*;
 
 const DAY: i64 = 24 * 3600 * TPS;
@@ -189,6 +191,34 @@ fn blocked_classification_trims_whitespace_and_matches_learned_protection_prefix
         classify_blocked(&units("task status unreadable")),
         CAT_UNREADABLE
     );
+    assert_eq!(
+        classify_blocked(&units("not installed/unreadable")),
+        CAT_UNREADABLE
+    );
+    assert_eq!(classify_blocked(&units("critical denylist")), CAT_PROTECTED);
+    assert_eq!(
+        classify_blocked(&units("running dependent service")),
+        CAT_PROTECTED
+    );
+    assert_eq!(
+        classify_blocked(&units("service nelze bezpečně zastavit")),
+        CAT_PROTECTED
+    );
+    assert_eq!(
+        classify_blocked(&units(
+            "confirmed recent device use; service trial deferred"
+        )),
+        CAT_PROTECTED
+    );
+    // A repeat recovery is recognised anywhere in the reason, not only as a whole.
+    assert_eq!(
+        classify_blocked(&units("opakovaně obnoveno systémem: explorer")),
+        CAT_PROTECTED
+    );
+    assert_eq!(
+        classify_blocked(&units("manual recovery required")),
+        CAT_PROTECTED
+    );
 
     assert_eq!(
         classify_blocked(&units("AI learned protection")),
@@ -216,6 +246,88 @@ fn blocked_classification_trims_whitespace_and_matches_learned_protection_prefix
         CAT_PROTECTED
     );
     assert_eq!(classify_blocked(&units("něco jiného")), CAT_OTHER);
+}
+
+#[test]
+fn window_status_reports_the_first_closed_gate_in_order() {
+    // ABI order: enabled, background, quiet, smoothness, decision, aba, stable,
+    // telemetry, recovery, real idle. The reason is readable but unused here.
+    let cases: [([u8; 10], i32); 8] = [
+        ([0, 1, 1, 1, 1, 0, 1, 1, 0, 1], 0),
+        ([1, 1, 1, 1, 1, 0, 1, 1, 1, 1], 1),
+        ([1, 1, 1, 1, 1, 1, 1, 1, 0, 1], 2),
+        ([1, 1, 1, 1, 1, 0, 1, 0, 0, 1], 3),
+        ([1, 0, 1, 1, 1, 0, 1, 1, 0, 1], 4),
+        ([1, 1, 0, 1, 1, 0, 1, 1, 0, 1], 5),
+        ([1, 1, 1, 0, 1, 0, 1, 1, 0, 1], 6),
+        ([1, 1, 1, 1, 1, 0, 1, 1, 0, 0], 7),
+    ];
+    let reason = cstr("ready");
+    for (flags, expected) in cases {
+        let status = unsafe {
+            spanky_ai_window_status(
+                flags[0],
+                flags[1],
+                flags[2],
+                flags[3],
+                flags[4],
+                flags[5],
+                flags[6],
+                flags[7],
+                flags[8],
+                flags[9],
+                reason.as_ptr(),
+            )
+        };
+        assert_eq!(status, expected, "flags {flags:?}");
+    }
+
+    // A gate below an open one is what decides when everything above it is open.
+    let open_but_no_pressure =
+        unsafe { spanky_ai_window_status(1, 1, 1, 1, 1, 0, 0, 1, 0, 1, reason.as_ptr()) };
+    assert_eq!(open_but_no_pressure, 12);
+    let all_open =
+        unsafe { spanky_ai_window_status(1, 1, 1, 1, 1, 0, 1, 1, 0, 1, reason.as_ptr()) };
+    assert_eq!(all_open, 13);
+    // A null reason reads as the empty one, which names no engine reason.
+    let no_reason =
+        unsafe { spanky_ai_window_status(1, 1, 1, 1, 0, 0, 1, 1, 0, 1, std::ptr::null()) };
+    assert_eq!(no_reason, 11);
+}
+
+#[test]
+fn window_status_names_the_engine_reason_of_a_denied_decision() {
+    let denied = |reason: &str| unsafe {
+        spanky_ai_window_status(1, 1, 1, 1, 0, 0, 1, 1, 0, 1, cstr(reason).as_ptr())
+    };
+    assert_eq!(denied("another experiment active"), 8);
+    assert_eq!(denied("stale decision context"), 9);
+    assert_eq!(denied("invalid decision metadata"), 9);
+    assert_eq!(denied("invalid system telemetry"), 9);
+    assert_eq!(denied("current AI self telemetry unavailable"), 10);
+    // Anything else is the generic refusal, including a near miss of a named one.
+    assert_eq!(denied("Another experiment active"), 11);
+    assert_eq!(denied("something else"), 11);
+}
+
+#[test]
+fn workload_enum_parses_names_numbers_and_rejects_the_rest() {
+    assert_eq!(parse_workload_enum(&units("Game")), Some(4));
+    assert_eq!(parse_workload_enum(&units("Unknown")), Some(0));
+    assert_eq!(parse_workload_enum(&units(" idle , Background ")), Some(3));
+    assert_eq!(parse_workload_enum(&units("1,2")), Some(3));
+    assert_eq!(parse_workload_enum(&units("+4")), Some(4));
+    assert_eq!(parse_workload_enum(&units("-1")), Some(-1));
+
+    assert_eq!(parse_workload_enum(&units("")), None);
+    assert_eq!(parse_workload_enum(&units("Game,")), None);
+    assert_eq!(parse_workload_enum(&units("gamer")), None);
+    assert_eq!(parse_workload_enum(&units("--1")), None);
+    assert_eq!(parse_workload_enum(&units("1.5")), None);
+    assert_eq!(parse_workload_enum(&units("+")), None);
+    assert_eq!(parse_workload_enum(&units("2147483648")), None);
+    assert_eq!(parse_workload_enum(&units("-2147483649")), None);
+    assert_eq!(parse_workload_enum(&units("99999999999")), None);
 }
 
 #[test]

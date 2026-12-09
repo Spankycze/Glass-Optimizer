@@ -2,61 +2,68 @@ use super::evidence::{smoothness_fresh, text, trim_units, valid_cpu_load};
 use super::*;
 use crate::net_semantics::{ordinal_eq_units_str, units_are_blank};
 
-fn parse_workload_enum(s: &[u16]) -> Option<i32> {
+/// The enum names `parse_workload_enum` accepts, in the managed order.
+const WORKLOAD_NAMES: [(&str, i32); 5] = [
+    ("Unknown", 0),
+    ("Idle", 1),
+    ("Background", 2),
+    ("Interactive", 3),
+    ("Game", 4),
+];
+
+/// One past `i32::MAX`, where the decimal accumulator has already outgrown the
+/// ordinal it would be narrowed to.
+const WORKLOAD_ACC_LIMIT: i64 = 2_147_483_648;
+
+pub(super) fn parse_workload_enum(s: &[u16]) -> Option<i32> {
     if s.is_empty() {
         return None;
     }
     let mut result = 0i32;
     for part in s.split(|&unit| unit == u16::from(b',')) {
-        let p = trim_units(part);
-        if p.is_empty() {
-            return None;
-        }
-        let named = if ordinal_eq_units_str(p, "Unknown") {
-            Some(0)
-        } else if ordinal_eq_units_str(p, "Idle") {
-            Some(1)
-        } else if ordinal_eq_units_str(p, "Background") {
-            Some(2)
-        } else if ordinal_eq_units_str(p, "Interactive") {
-            Some(3)
-        } else if ordinal_eq_units_str(p, "Game") {
-            Some(4)
-        } else {
-            None
-        };
-        let value = match named {
-            Some(v) => v,
-            None => {
-                let (neg, digits) = match p.first().copied() {
-                    Some(unit) if unit == u16::from(b'+') => (false, &p[1..]),
-                    Some(unit) if unit == u16::from(b'-') => (true, &p[1..]),
-                    _ => (false, p),
-                };
-                if digits.is_empty()
-                    || !digits
-                        .iter()
-                        .all(|&unit| (u16::from(b'0')..=u16::from(b'9')).contains(&unit))
-                {
-                    return None;
-                }
-                let mut acc: i64 = 0;
-                for &unit in digits {
-                    acc = acc * 10 + i64::from(unit - u16::from(b'0'));
-                    if acc > 2_147_483_648 {
-                        return None;
-                    }
-                }
-                let signed = if neg { -acc } else { acc };
-                if signed < i32::MIN as i64 || signed > i32::MAX as i64 {
-                    return None;
-                }
-                signed as i32
-            }
-        };
-        result |= value;
+        result |= parse_workload_part(trim_units(part))?;
     }
     Some(result)
+}
+
+/// One comma-separated ordinal: a name or a signed decimal number.
+fn parse_workload_part(part: &[u16]) -> Option<i32> {
+    if let Some(&(_, value)) = WORKLOAD_NAMES
+        .iter()
+        .find(|(name, _)| ordinal_eq_units_str(part, name))
+    {
+        return Some(value);
+    }
+    parse_workload_number(part)
+}
+
+/// `+`/`-` and ASCII digits only, accumulated in `i64` so a value past the
+/// ordinal range is a refusal rather than a wrap.
+fn parse_workload_number(part: &[u16]) -> Option<i32> {
+    let (negative, digits) = match part.first().copied() {
+        Some(unit) if unit == u16::from(b'+') => (false, &part[1..]),
+        Some(unit) if unit == u16::from(b'-') => (true, &part[1..]),
+        _ => (false, part),
+    };
+    if digits.is_empty() || !digits.iter().all(|&unit| is_ascii_digit_unit(unit)) {
+        return None;
+    }
+    let mut acc: i64 = 0;
+    for &unit in digits {
+        acc = acc * 10 + i64::from(unit - u16::from(b'0'));
+        if acc > WORKLOAD_ACC_LIMIT {
+            return None;
+        }
+    }
+    let signed = if negative { -acc } else { acc };
+    if !(i32::MIN as i64..=i32::MAX as i64).contains(&signed) {
+        return None;
+    }
+    Some(signed as i32)
+}
+
+fn is_ascii_digit_unit(unit: u16) -> bool {
+    (u16::from(b'0')..=u16::from(b'9')).contains(&unit)
 }
 
 /// Writes the resolved workload ordinal (any parsed enum value, including

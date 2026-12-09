@@ -1,8 +1,49 @@
 //! A/B/A fixed-work verdict: whether the candidate window is a real gain.
 
 use super::samples::{samples, window_blocker, window_blocker_prefix, workload_equal};
-use super::statistics::statistics;
+use super::statistics::{noisy_medians, statistics};
 use super::PerformanceSample;
+
+/// A window is judged only where its medians are real numbers.
+pub(super) fn medians_are_finite(stats: &[(f64, f64)]) -> bool {
+    stats
+        .iter()
+        .all(|&(value, deviation)| value.is_finite() && deviation.is_finite())
+}
+
+fn improvement_out_is_writable(improvement: *mut f64) -> bool {
+    !improvement.is_null() && improvement.is_aligned()
+}
+
+/// Windows have to sit back to back in time.
+fn windows_are_ordered(windows: &[&[PerformanceSample]; 3]) -> bool {
+    let [baseline, candidate, reference] = windows;
+    baseline[baseline.len() - 1].ticks < candidate[0].ticks
+        && candidate[candidate.len() - 1].ticks < reference[0].ticks
+}
+
+/// All three windows have to describe the same workload.
+unsafe fn windows_share_workload(windows: &[&[PerformanceSample]; 3]) -> bool {
+    let [baseline, candidate, reference] = windows;
+    workload_equal(&baseline[0], &candidate[0]) && workload_equal(&baseline[0], &reference[0])
+}
+
+/// Fills the medians the first pass left out and confirms every median of the
+/// window is a real number; `false` is the `-1` refusal.
+unsafe fn fill_remaining_statistics(
+    windows: &[&[PerformanceSample]; 3],
+    stats: &mut [[(f64, f64); 6]; 3],
+) -> bool {
+    for (w, window) in windows.iter().enumerate() {
+        for m in [1, 2, 4, 5] {
+            stats[w][m] = statistics(window, m);
+        }
+        if !medians_are_finite(&stats[w]) {
+            return false;
+        }
+    }
+    true
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn spanky_ai_performance_compare(
@@ -25,7 +66,7 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
             improvement,
         );
     }
-    if improvement.is_null() || !improvement.is_aligned() {
+    if !improvement_out_is_writable(improvement) {
         return -1;
     }
     *improvement = 0.0;
@@ -36,58 +77,29 @@ pub unsafe extern "C" fn spanky_ai_performance_compare(
     ) else {
         return -1;
     };
+    let windows = [baseline, candidate, reference];
     let mut stats = [[(0.0, 0.0); 6]; 3];
-    for (w, window) in [baseline, candidate, reference].iter().enumerate() {
+    for (w, window) in windows.iter().enumerate() {
         let blocker = window_blocker_prefix(window);
         if blocker != 0 {
             return blocker;
         }
         let fixed = statistics(window, 0);
         let foreground = statistics(window, 3);
-        if fixed.1 > fixed.0 * 0.08 || foreground.1 > 0.5_f64.max(foreground.0 * 0.15) {
+        if noisy_medians(fixed, foreground) {
             return 14;
         }
         stats[w][0] = fixed;
         stats[w][3] = foreground;
     }
-    if baseline[baseline.len() - 1].ticks >= candidate[0].ticks
-        || candidate[candidate.len() - 1].ticks >= reference[0].ticks
-    {
+    if !windows_are_ordered(&windows) {
         return 15;
     }
-    if !workload_equal(&baseline[0], &candidate[0]) || !workload_equal(&baseline[0], &reference[0])
-    {
+    if !windows_share_workload(&windows) {
         return 16;
     }
-    for (w, window) in [baseline, candidate, reference].iter().enumerate() {
-        let stat = stats[w][0];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
-        stats[w][1] = statistics(window, 1);
-        let stat = stats[w][1];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
-        stats[w][2] = statistics(window, 2);
-        let stat = stats[w][2];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
-        let stat = stats[w][3];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
-        stats[w][4] = statistics(window, 4);
-        let stat = stats[w][4];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
-        stats[w][5] = statistics(window, 5);
-        let stat = stats[w][5];
-        if !stat.0.is_finite() || !stat.1.is_finite() {
-            return -1;
-        }
+    if !fill_remaining_statistics(&windows, &mut stats) {
+        return -1;
     }
     performance_result(&stats, &mut *improvement)
 }
@@ -148,7 +160,7 @@ unsafe fn compare_general(
     reference_count: u32,
     improvement: *mut f64,
 ) -> i32 {
-    if improvement.is_null() || !improvement.is_aligned() {
+    if !improvement_out_is_writable(improvement) {
         return -1;
     }
     *improvement = 0.0;

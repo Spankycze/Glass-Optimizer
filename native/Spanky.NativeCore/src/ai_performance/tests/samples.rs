@@ -38,6 +38,18 @@ fn sample_blocker_reports_each_gate_in_order() {
     broken = sample(&workload, 0, 10.0, 20.0);
     broken.temperature = 75.0;
     assert_eq!(sample_blocker(&broken), 6);
+
+    broken = sample(&workload, 0, 10.0, 20.0);
+    broken.delay = -1.0;
+    assert_eq!(sample_blocker(&broken), 3);
+
+    // The low end of the CPU range is a refusal too, not only the high one.
+    broken = sample(&workload, 0, 10.0, 0.4);
+    assert_eq!(sample_blocker(&broken), 4);
+
+    broken = sample(&workload, 0, 10.0, 20.0);
+    broken.temperature = 126.0;
+    assert_eq!(sample_blocker(&broken), 5);
 }
 
 #[test]

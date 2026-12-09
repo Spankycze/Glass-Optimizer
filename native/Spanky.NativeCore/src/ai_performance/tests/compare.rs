@@ -1,4 +1,6 @@
-use super::super::compare::{performance_result, spanky_ai_performance_compare};
+use super::super::compare::{
+    medians_are_finite, performance_result, spanky_ai_performance_compare,
+};
 use super::super::PerformanceSample;
 use super::{units, window_at, TEN_SECONDS};
 
@@ -76,6 +78,49 @@ fn compare_rejects_a_changed_foreground_workload() {
     }
     let reference = window_at(&workload, 2_000 * TEN_SECONDS, 8, 10.0, 20.0);
     assert_eq!(compare(&baseline, &candidate, &reference).0, 21);
+}
+
+#[test]
+fn compare_refuses_a_noisy_window() {
+    let workload = units("game");
+    let mut baseline = window_at(&workload, 0, 8, 10.0, 20.0);
+    for (index, sample) in baseline.iter_mut().enumerate() {
+        sample.fixed_work = if index % 2 == 0 { 5.0 } else { 15.0 };
+    }
+    let candidate = window_at(&workload, 1_000 * TEN_SECONDS, 8, 7.5, 20.0);
+    let reference = window_at(&workload, 2_000 * TEN_SECONDS, 8, 10.0, 20.0);
+    // A median of 10 with a spread of 5 is far past the 8 % budget.
+    assert_eq!(compare(&baseline, &candidate, &reference).0, 14);
+}
+
+#[test]
+fn compare_refuses_a_window_whose_medians_are_not_finite() {
+    let mut stats = [(10.0, 0.0); 6];
+    assert!(medians_are_finite(&stats));
+    stats[4] = (f64::NAN, 0.0);
+    assert!(!medians_are_finite(&stats));
+    stats[4] = (10.0, f64::INFINITY);
+    assert!(!medians_are_finite(&stats));
+}
+
+#[test]
+fn compare_refuses_a_missing_improvement_output() {
+    let workload = units("game");
+    let baseline = window_at(&workload, 0, 8, 10.0, 20.0);
+    let candidate = window_at(&workload, 1_000 * TEN_SECONDS, 8, 7.5, 20.0);
+    let reference = window_at(&workload, 2_000 * TEN_SECONDS, 8, 10.0, 20.0);
+    let status = unsafe {
+        spanky_ai_performance_compare(
+            baseline.as_ptr(),
+            8,
+            candidate.as_ptr(),
+            8,
+            reference.as_ptr(),
+            8,
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(status, -1);
 }
 
 #[test]

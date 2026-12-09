@@ -11,113 +11,178 @@ pub(super) struct XmlTag {
 }
 
 pub(super) fn parse_task_xml_tags(xml: &str) -> Result<Vec<XmlTag>, String> {
-    let bytes = xml.as_bytes();
-    let mut tags: Vec<XmlTag> = Vec::new();
-    let mut stack: Vec<usize> = Vec::new();
-    let mut position = 0_usize;
-    let mut root_seen = false;
-    while position < bytes.len() {
-        let Some(relative) = xml[position..].find('<') else {
-            break;
-        };
-        let start = position + relative;
-        if bytes[start..].starts_with(b"<!--") || bytes[start..].starts_with(b"<!") {
-            return Err("DTD, komentáře a deklarace nejsou povoleny".to_string());
+    TaskXmlParser::new(xml).parse()
+}
+
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b':' | b'.')
+}
+
+/// One hand-written scan of a task definition: the tags, the open-element stack
+/// and whether the root element was already seen.
+struct TaskXmlParser<'a> {
+    xml: &'a str,
+    bytes: &'a [u8],
+    tags: Vec<XmlTag>,
+    stack: Vec<usize>,
+    root_seen: bool,
+}
+
+impl<'a> TaskXmlParser<'a> {
+    fn new(xml: &'a str) -> Self {
+        Self {
+            xml,
+            bytes: xml.as_bytes(),
+            tags: Vec::new(),
+            stack: Vec::new(),
+            root_seen: false,
         }
-        if bytes[start..].starts_with(b"<?") {
-            if !stack.is_empty() || xml[..start].trim().is_empty() {
-                let Some(end) = xml[start + 2..].find("?>") else {
-                    return Err("neplatná XML deklarace".to_string());
-                };
-                position = start + 2 + end + 2;
+    }
+
+    fn parse(mut self) -> Result<Vec<XmlTag>, String> {
+        let mut position = 0_usize;
+        while position < self.bytes.len() {
+            let Some(start) = self.next_tag_start(position) else {
+                break;
+            };
+            self.reject_declaration(start)?;
+            if self.bytes[start..].starts_with(b"<?") {
+                position = self.skip_processing_instruction(start)?;
                 continue;
             }
-            return Err("XML processing instruction mimo hlavičku".to_string());
+            position = self.read_tag(start)?;
         }
-        let closing = bytes.get(start + 1) == Some(&b'/');
-        let mut cursor = start + if closing { 2 } else { 1 };
-        let name_start = cursor;
-        while cursor < bytes.len()
-            && (bytes[cursor].is_ascii_alphanumeric()
-                || matches!(bytes[cursor], b'_' | b'-' | b':' | b'.'))
-        {
+        if !self.stack.is_empty() || !self.root_seen {
+            return Err("XML není kompletní".to_string());
+        }
+        Ok(self.tags)
+    }
+
+    fn next_tag_start(&self, position: usize) -> Option<usize> {
+        self.xml[position..]
+            .find('<')
+            .map(|relative| position + relative)
+    }
+
+    /// Comments, DTDs and declarations are refused outright.
+    fn reject_declaration(&self, start: usize) -> Result<(), String> {
+        if self.bytes[start..].starts_with(b"<!") {
+            return Err("DTD, komentáře a deklarace nejsou povoleny".to_string());
+        }
+        Ok(())
+    }
+
+    /// The position after a `<?...?>`; the header and open elements may carry
+    /// one, top-level content may not.
+    fn skip_processing_instruction(&self, start: usize) -> Result<usize, String> {
+        if !self.stack.is_empty() || self.xml[..start].trim().is_empty() {
+            let Some(end) = self.xml[start + 2..].find("?>") else {
+                return Err("neplatná XML deklarace".to_string());
+            };
+            return Ok(start + 2 + end + 2);
+        }
+        Err("XML processing instruction mimo hlavičku".to_string())
+    }
+
+    /// Reads the tag that starts at `start` and answers the position after it.
+    fn read_tag(&mut self, start: usize) -> Result<usize, String> {
+        let closing = self.bytes.get(start + 1) == Some(&b'/');
+        let name_from = start + if closing { 2 } else { 1 };
+        let (name, after_name) = self.scan_name(name_from)?;
+        if closing {
+            return self.close_tag(&name, after_name, start);
+        }
+        let parent = self.stack.last().copied();
+        if parent.is_none() {
+            if self.root_seen {
+                return Err("XML má více root elementů".to_string());
+            }
+            self.root_seen = true;
+        }
+        self.open_tag(name, after_name, parent)
+    }
+
+    /// The element name without its namespace prefix, and the position after it.
+    fn scan_name(&self, from: usize) -> Result<(String, usize), String> {
+        let mut cursor = from;
+        while cursor < self.bytes.len() && is_name_byte(self.bytes[cursor]) {
             cursor += 1;
         }
-        if cursor == name_start {
+        if cursor == from {
             return Err("neplatný XML tag".to_string());
         }
-        let name = xml[name_start..cursor]
+        let name = self.xml[from..cursor]
             .rsplit(':')
             .next()
             .unwrap_or_default()
             .to_string();
-        if closing {
-            if bytes.get(cursor) != Some(&b'>') {
-                return Err("neplatný uzavírací XML tag".to_string());
-            }
-            let Some(open) = stack.pop() else {
-                return Err("XML tag nemá odpovídající otevření".to_string());
-            };
-            if tags[open].name != name {
-                return Err("XML tagy nejsou správně vnořené".to_string());
-            }
-            tags[open].close_start = start;
-            position = cursor + 1;
-            continue;
+        Ok((name, cursor))
+    }
+
+    fn close_tag(&mut self, name: &str, after_name: usize, start: usize) -> Result<usize, String> {
+        if self.bytes.get(after_name) != Some(&b'>') {
+            return Err("neplatný uzavírací XML tag".to_string());
         }
-        let parent = stack.last().copied();
-        if parent.is_none() {
-            if root_seen {
-                return Err("XML má více root elementů".to_string());
-            }
-            root_seen = true;
+        let Some(open) = self.stack.pop() else {
+            return Err("XML tag nemá odpovídající otevření".to_string());
+        };
+        if self.tags[open].name != name {
+            return Err("XML tagy nejsou správně vnořené".to_string());
         }
-        let mut quote = None;
-        while cursor < bytes.len() {
-            let byte = bytes[cursor];
-            if let Some(active) = quote {
-                if byte == active {
-                    quote = None;
-                }
-            } else {
-                match byte {
-                    b'\'' | b'"' => quote = Some(byte),
-                    b'>' => break,
-                    b'<' => return Err("neplatný znak v XML atributu".to_string()),
-                    _ => {}
-                }
-            }
-            cursor += 1;
-        }
-        if cursor >= bytes.len() || quote.is_some() {
-            return Err("nedokončený XML tag".to_string());
-        }
-        let trimmed = &xml[cursor.saturating_sub(1)..cursor];
-        let self_closing = trimmed == "/";
-        let content_start = cursor + 1;
-        let index = tags.len();
-        tags.push(XmlTag {
+        self.tags[open].close_start = start;
+        Ok(after_name + 1)
+    }
+
+    fn open_tag(
+        &mut self,
+        name: String,
+        after_name: usize,
+        parent: Option<usize>,
+    ) -> Result<usize, String> {
+        let attributes_end = self.scan_attributes(after_name)?;
+        let self_closing = &self.xml[attributes_end - 1..attributes_end] == "/";
+        let content_start = attributes_end + 1;
+        let close_start = if self_closing {
+            content_start
+        } else {
+            self.xml.len()
+        };
+        let index = self.tags.len();
+        self.tags.push(XmlTag {
             name: name.clone(),
             parent,
             content_start,
-            close_start: if self_closing {
-                content_start
-            } else {
-                xml.len()
-            },
+            close_start,
         });
         if name == "Task" && parent.is_none() {
-            root_seen = true;
+            self.root_seen = true;
         }
         if !self_closing {
-            stack.push(index);
+            self.stack.push(index);
         }
-        position = cursor + 1;
+        Ok(attributes_end + 1)
     }
-    if !stack.is_empty() || !root_seen {
-        return Err("XML není kompletní".to_string());
+
+    /// Scans to the `>` that ends the tag, honouring quoted attribute values.
+    fn scan_attributes(&self, from: usize) -> Result<usize, String> {
+        let mut quote: Option<u8> = None;
+        let mut cursor = from;
+        while cursor < self.bytes.len() {
+            let byte = self.bytes[cursor];
+            match quote {
+                Some(active) if byte == active => quote = None,
+                Some(_) => {}
+                None => match byte {
+                    b'\'' | b'"' => quote = Some(byte),
+                    b'>' => return Ok(cursor),
+                    b'<' => return Err("neplatný znak v XML atributu".to_string()),
+                    _ => {}
+                },
+            }
+            cursor += 1;
+        }
+        Err("nedokončený XML tag".to_string())
     }
-    Ok(tags)
 }
 
 pub(super) fn task_trigger_block_reason(

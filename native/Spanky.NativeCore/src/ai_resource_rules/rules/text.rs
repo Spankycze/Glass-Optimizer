@@ -60,33 +60,21 @@ fn starts_with_ascii_exact(haystack: &[u16], prefix_ascii: &[u8]) -> bool {
         .all(|(&h, &p)| h == p as u16)
 }
 
+/// The byte-order marks the classifier knows, longest first so the UTF-32
+/// marks win over the UTF-16 marks they start with.
+const BOM_MARKS: [(&[u8], i32); 5] = [
+    (&[0xFF, 0xFE, 0x00, 0x00], BOM_UTF32_LE),
+    (&[0x00, 0x00, 0xFE, 0xFF], BOM_UTF32_BE),
+    (&[0xFF, 0xFE], BOM_UTF16_LE),
+    (&[0xFE, 0xFF], BOM_UTF16_BE),
+    (&[0xEF, 0xBB, 0xBF], BOM_UTF8),
+];
+
 pub(crate) fn classify_bom_slice(bytes: &[u8]) -> i32 {
-    if bytes.len() >= 4
-        && bytes[0] == 0xFF
-        && bytes[1] == 0xFE
-        && bytes[2] == 0x00
-        && bytes[3] == 0x00
-    {
-        return BOM_UTF32_LE;
-    }
-    if bytes.len() >= 4
-        && bytes[0] == 0x00
-        && bytes[1] == 0x00
-        && bytes[2] == 0xFE
-        && bytes[3] == 0xFF
-    {
-        return BOM_UTF32_BE;
-    }
-    if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
-        return BOM_UTF16_LE;
-    }
-    if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
-        return BOM_UTF16_BE;
-    }
-    if bytes.len() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF {
-        return BOM_UTF8;
-    }
-    BOM_UTF8_NONE
+    BOM_MARKS
+        .iter()
+        .find(|(mark, _)| bytes.starts_with(mark))
+        .map_or(BOM_UTF8_NONE, |&(_, kind)| kind)
 }
 
 pub(crate) fn classify_action_kind_units(scope: i32, units: &[u16]) -> Option<i32> {

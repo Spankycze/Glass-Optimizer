@@ -62,10 +62,14 @@ pub(super) fn statistics(window: &[PerformanceSample], index: usize) -> (f64, f6
     median_mad(values)
 }
 
+/// The noise a window may carry: 8 % of the fixed median and 15 % (at least
+/// 0.5) of the foreground median.
+pub(super) fn noisy_medians(fixed: (f64, f64), foreground: (f64, f64)) -> bool {
+    fixed.1 > fixed.0 * 0.08 || foreground.1 > 0.5_f64.max(foreground.0 * 0.15)
+}
+
 pub(super) fn noisy(window: &[PerformanceSample]) -> bool {
-    let (fixed, fixed_mad) = statistics(window, 0);
-    let (cpu, cpu_mad) = statistics(window, 3);
-    fixed_mad > fixed * 0.08 || cpu_mad > 0.5_f64.max(cpu * 0.15)
+    noisy_medians(statistics(window, 0), statistics(window, 3))
 }
 
 #[no_mangle]

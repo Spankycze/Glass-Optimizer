@@ -66,38 +66,58 @@ pub(super) fn requires_manual_recovery(reason: &[u16]) -> bool {
             || ordinal_contains_units(reason, "manual recovery required"))
 }
 
+/// The reasons that name their category outright, in the order the managed
+/// classifier tries them.
+const BLOCKED_BY_NAME: [(&str, i32); 8] = [
+    ("not installed", CAT_UNAVAILABLE),
+    ("not installed/unreadable", CAT_UNREADABLE),
+    ("task status unreadable", CAT_UNREADABLE),
+    ("service status unreadable", CAT_UNREADABLE),
+    ("critical denylist", CAT_PROTECTED),
+    ("running dependent service", CAT_PROTECTED),
+    ("service nelze bezpečně zastavit", CAT_PROTECTED),
+    (
+        "confirmed recent device use; service trial deferred",
+        CAT_PROTECTED,
+    ),
+];
+
 pub(super) fn classify_blocked(reason: &[u16]) -> i32 {
     if units_are_blank(reason) {
         return CAT_NONE;
     }
     let t = trim_units(reason);
-    if ordinal_eq_units_str(t, "not installed") {
-        return CAT_UNAVAILABLE;
-    }
-    if ordinal_eq_units_str(t, "not installed/unreadable")
-        || ordinal_eq_units_str(t, "task status unreadable")
-        || ordinal_eq_units_str(t, "service status unreadable")
+    if let Some((_, category)) = BLOCKED_BY_NAME
+        .iter()
+        .find(|(name, _)| ordinal_eq_units_str(t, name))
     {
-        return CAT_UNREADABLE;
+        return *category;
     }
-    let prefix = "AI learned protection";
-    let learned = ordinal_starts_with_units(t, prefix)
-        && (t.len() == prefix.len() || !is_letter_or_digit(t[prefix.len()]));
-    let active_task_prefix = "task is active or scheduled:";
-    let active_task = ordinal_starts_with_units(t, active_task_prefix)
-        && !units_are_blank(&t[active_task_prefix.len()..]);
-    if requires_manual_recovery(reason)
-        || ordinal_eq_units_str(t, "critical denylist")
-        || learned
-        || ordinal_contains_units(t, "opakovaně obnoveno systémem")
-        || ordinal_eq_units_str(t, "running dependent service")
-        || ordinal_eq_units_str(t, "service nelze bezpečně zastavit")
-        || ordinal_eq_units_str(t, "confirmed recent device use; service trial deferred")
-        || active_task
-    {
+    if is_protected_reason(reason, t) {
         return CAT_PROTECTED;
     }
     CAT_OTHER
+}
+
+/// The protection reasons that are phrased rather than named.
+fn is_protected_reason(reason: &[u16], trimmed: &[u16]) -> bool {
+    requires_manual_recovery(reason)
+        || ordinal_contains_units(trimmed, "opakovaně obnoveno systémem")
+        || is_learned_protection(trimmed)
+        || is_active_task_reason(trimmed)
+}
+
+/// `AI learned protection` followed by nothing or by a non-word unit.
+fn is_learned_protection(t: &[u16]) -> bool {
+    let prefix = "AI learned protection";
+    ordinal_starts_with_units(t, prefix)
+        && (t.len() == prefix.len() || !is_letter_or_digit(t[prefix.len()]))
+}
+
+/// `task is active or scheduled:` followed by a task name.
+fn is_active_task_reason(t: &[u16]) -> bool {
+    let prefix = "task is active or scheduled:";
+    ordinal_starts_with_units(t, prefix) && !units_are_blank(&t[prefix.len()..])
 }
 
 pub(super) fn is_passive_observation(ev: &Ev<'_>) -> bool {
