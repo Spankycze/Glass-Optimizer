@@ -1116,3 +1116,6 @@ pub unsafe extern "C" fn spanky_try_read_local_printer_usage(
     *pending_jobs = jobs as i32;
     1
 }
+
+#[cfg(test)]
+mod tests;
