@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 11:31:** Vydána a nainstalována verze **`17.328.0`** (zdroj **`17.329.0`**). Pásmo 250-299, dávka 6: rozklad `MainWindow.BackgroundActivity.cs` (273 → caller 40 + `BackgroundActivity.Phases` 106 + `BackgroundActivity.Phases2` 201; setup vracející expander, cancel-before/queued, preference sonda, sample/freshness vracející probeHost/otherHost/sample/changedSample, loading gate, refresh gates, karty a cache-reuse fáze jako helpery) a `MainWindow.StyledDialogs.Part02.Part02.Part02.Part02.cs` (266 → caller 31 + `Phases` 101 + `Phases2` 128 + `Phases3` 87; setup vracející overlaysBefore, setup-failure, success/cancelled predicate, duplicate single-flight, ignores-cancellation, verifier lock+loop a finishing-cancel fáze jako helpery). Z pásma 250-299 zbývá 18 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=102,92s`, `RELEASE_END_TO_END=137,94s`, `InstallerUiTests 70`, instalátor `0718D289CC02FAD06BA4E6710DE12E35CB6872EA2F80B10880D0A11171CBC63C` (`44,95 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.328.0.0`, HKLM `17.328.0`.
+
 - **Live 10. 12. 2026 11:25:** Vydána a nainstalována verze **`17.327.0`** (zdroj **`17.328.0`**). Pásmo 250-299, dávka 5: rozklad `MainWindow.ContextMenu.Part03.cs` (265 → caller 31 + `ContextMenu.Part03.Phases` 133 + `ContextMenu.Part03.Phases2` 154; intro, toggles, rows/cache finalize a deferred řádky vč. lokální QueueContextMenuRow jako helpery, toggle lokály v deferred factories čtou z contextState polí) a `MainWindow.Debloat.Part02.cs` (265 → caller 27 + `Debloat.Part02.Phases` 135 + `Debloat.Part02.Phases2` 89 + `Debloat.Part02.Phases3` 99; loading větev, rows snapshot, shell, lokální funkce Matches/CountSelected/UpdateCount/RefreshList/MakeFilterButton jako metody nad stavovým objektem a layout fáze). Z pásma 250-299 zbývá 20 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=104,53s`, `RELEASE_END_TO_END=141,94s`, `InstallerUiTests 70`, instalátor `DAA91606050F12F7091CCA4D19B46FB7C92C32A9A99377DBC3397E89E069A681` (`44,95 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.327.0.0`, HKLM `17.327.0`.
 
@@ -148,8 +151,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.328.0 — po dávce 5 pásma 250-299 (17.327.0)
-- **Aktuální stav:** Zdroj na `17.328.0`, ověřený release `17.327.0` nainstalován (`INSTALL_EXIT=0`, `17.327.0.0`).
-- **Provedeno v `17.327.0`:**
-  - Rozloženy `MainWindow.ContextMenu.Part03.cs` (265 → 31+133+154) a `MainWindow.Debloat.Part02.cs` (265 → 27+135+89+99) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 5 dávkách zbývá 20 cílů s obří metodou >=200 řádků (další `AudioEnhancementsTweakService.Part02.Part03` 265, `UserFeatureProfileService.Smoke` 264, `MainWindow.BackgroundActivity` 273, `MainWindow.StyledDialogs.Part02.Part02.Part02.Part02` 266); další dávky po 2 souborech.
+### 17.329.0 — po dávce 6 pásma 250-299 (17.328.0)
+- **Aktuální stav:** Zdroj na `17.329.0`, ověřený release `17.328.0` nainstalován (`INSTALL_EXIT=0`, `17.328.0.0`).
+- **Provedeno v `17.328.0`:**
+  - Rozloženy `MainWindow.BackgroundActivity.cs` (273 → 40+106+201) a `MainWindow.StyledDialogs.Part02.Part02.Part02.Part02.cs` (266 → 31+101+128+87) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 6 dávkách zbývá 18 cílů s obří metodou >=200 řádků (další `AudioEnhancementsTweakService.Part02.Part03` 265, `UserFeatureProfileService.Smoke` 264, `GTweakPortCatalog.LockScreenTimeoutSmoke` 261, `AiSystemResourceManagerService.ServicesItemGate` 262); další dávky po 2 souborech.

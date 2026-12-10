@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.328.0
+- **Rozklad pásma 250-299 (6. dávka): MainWindow.BackgroundActivity a MainWindow.StyledDialogs.Part02.Part02.Part02.Part02:** BackgroundActivity cache smoke (273 → caller 40 + BackgroundActivity.Phases 106 + BackgroundActivity.Phases2 201; setup vracející expander, cancel-before/queued, preference sonda, sample/freshness vracející probeHost/otherHost/sample/changedSample, loading gate, refresh gates, karty a cache-reuse fáze jako helpery) a StyledDialogs progress predicate smoke (266 → caller 31 + Phases 101 + Phases2 128 + Phases3 87; setup vracející overlaysBefore, setup-failure, success/cancelled predicate, duplicate single-flight, ignores-cancellation, verifier lock+loop a finishing-cancel fáze jako helpery, overlaysBefore předáván parametrem). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 18 souborů s obří metodou >=200 řádků.
+
 ## 17.327.0
 - **Rozklad pásma 250-299 (5. dávka): MainWindow.ContextMenu.Part03 a MainWindow.Debloat.Part02:** ContextMenu.Part03 BuildContextMenuTweaker (265 → caller 31 + Phases 133 + Phases2 154; intro, toggles (16 přepínačů), rows/cache finalize a deferred řádky vč. lokální QueueContextMenuRow jako helpery, toggle lokály v deferred factories čtou z contextState polí, toggles/maintenance panely vrací rows helper) a Debloat.Part02 BuildDebloatPageAsync (265 → caller 27 + Phases 135 + Phases2 89 + Phases3 99; loading větev, rows snapshot, shell (repeater/list/filtry), lokální funkce Matches/CountSelected/UpdateCount/RefreshList/MakeFilterButton jako metody nad stavovým objektem a layout fáze). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 20 souborů s obří metodou >=200 řádků.
 
