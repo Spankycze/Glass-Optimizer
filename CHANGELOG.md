@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.310.0
+- **Rozklad MainWindow.SectionCore:** ShowSectionCoreAsync (594 → caller 229 + SectionCore.Build 276 + SectionCore.Attach 158); sub-selector, key-build větve a attach-cache větve extrahovány do pojmenovaných helperů (returny jako handled příznak), shell a render tail zůstávají v orchestrátoru. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 20.
+
 ## 17.309.0
 - **Třetí vlna rozkladu obřích metod:** AiSystemResourceManagerService.Maintenance.cs (429 → 44 + MaintenancePhases 183 + MaintenanceVerdict 276; per-item try rozdělen na inspect/sample/verdict/apply fáze, break/continue jako flow kódy) a AdaptivePowerRuntimeService.Tick.cs (611 → 244 + TickPhases 270 + TickWorkingSet 154; SampleProcessLoad rozdělena na native/fallback větve, working-set čtení a metriky). Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 21.
 

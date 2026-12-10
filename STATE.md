@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:32:** Vydána a nainstalována verze **`17.310.0`** (zdroj **`17.311.0`**). Rozklad `MainWindow.SectionCore.cs` (594 → caller 229 + `SectionCore.Build` 276 + `SectionCore.Attach` 158): sub-selector, key-build větve a attach-cache větve `ShowSectionCoreAsync` extrahovány do pojmenovaných helperů (returny jako handled příznak), shell a render tail zůstávají v orchestrátoru. C# `>=300` nyní `20`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=96,52s`, `RELEASE_END_TO_END=128,79s`, `InstallerUiTests 70`, instalátor `C69E7B20B92093C6F446E40DD0A4229FDF42C52A7F954ABB594484CFE73DC1A8` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.310.0.0`, HKLM `17.310.0`.
+
 - **Live 10. 12. 2026 09:27:** Vydána a nainstalována verze **`17.309.0`** (zdroj **`17.310.0`**). Třetí vlna rozkladu obřích metod: `AiSystemResourceManagerService.Maintenance.cs` 429→44 + `MaintenancePhases` 183 + `MaintenanceVerdict` 276 (per-item try rozdělen na inspect/sample/verdict/apply fáze, break/continue jako flow kódy) a `AdaptivePowerRuntimeService.Tick.cs` 611→244 + `TickPhases` 270 + `TickWorkingSet` 154 (SampleProcessLoad: native/fallback větve, working-set čtení, metriky). C# `>=300` nyní `21`. Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=100,45s`, `RELEASE_END_TO_END=134,46s`, `InstallerUiTests 70`, instalátor `BF09EE09D845B3863F995EF2378912263F6FEDE7EBF72D672335751BA4B58F2C` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.309.0.0`, HKLM `17.309.0`.
 
@@ -94,8 +97,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.310.0 — po třetí vlně rozkladu obřích metod (17.309.0)
-- **Aktuální stav:** Zdroj na `17.310.0`, ověřený release `17.309.0` nainstalován (`INSTALL_EXIT=0`, `17.309.0.0`).
-- **Provedeno v `17.309.0`:**
-  - Extrahovány fáze obřích metod v `AiSystemResourceManagerService.Maintenance.cs` a `AdaptivePowerRuntimeService.Tick.cs` (`>= 300` C# nyní `21`) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** zbývá `21` C# souborů `>= 300` řádků s obřími metodami (největší `AiSystemResourceManagerService.Services.cs` 662, `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `SectionCore` 594) pro další vlny extrakcí.
+### 17.311.0 — po rozkladu SectionCore (17.310.0)
+- **Aktuální stav:** Zdroj na `17.311.0`, ověřený release `17.310.0` nainstalován (`INSTALL_EXIT=0`, `17.310.0.0`).
+- **Provedeno v `17.310.0`:**
+  - Extrahovány fáze metody ShowSectionCoreAsync v `MainWindow.SectionCore.cs` (594 → caller 229 + Build 276 + Attach 158; `>= 300` C# nyní `20`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `20` C# souborů `>= 300` řádků s obřími metodami (největší `AiSystemResourceManagerService.Services.cs` 662, `CursorCommunityPopup` 638, `FanProfileService.Core` 614) pro další vlny extrakcí.
