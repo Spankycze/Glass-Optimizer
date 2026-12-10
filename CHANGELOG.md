@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.320.0
+- **Rozklad App.LaunchCore a AiThirdPartyIdlePolicy.Part02:** App.LaunchCore (368 → caller 165 + LaunchCore.Phases 112 + LaunchCore.Phases2 156; cursor/MTU/section-soak/perf-trace smoky a zbývající smoke dispeče jako handled-helpery vracející bool, pořadí dispečů i Environment.Exit kódy beze změny) a AiThirdPartyIdlePolicy.Part02 (370 → caller 131 + Phases 268; obří podmínkové skupiny smoke metody extrahovány jako CheckIdlePolicyStartupCases/CheckIdlePolicyDecisionCases, fixtury předávány parametry). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 4 (z toho 1 generovaná datová tabulka).
+
 ## 17.319.0
 - **Rozklad NicAdvanced a GTweakPortCatalog.ServiceStartSmoke:** MainWindow.PowerNetwork.NicAdvanced (389 → caller 113 + Phases 190 + AbTest 159; shell karty, toggle a A/B test jako helpery nad stavovým objektem karty) a GTweakPortCatalog.ServiceStartSmoke (315 → caller 20 + Phases 204 + Faults 149; smoke případy 1–13 a fault případy 14–20 nad stavovým objektem s fake SCM delegáty). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 8.
 
