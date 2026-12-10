@@ -62,42 +62,7 @@ public sealed partial class MainWindow
         double currentSpark = _cpuGauge.SparkHost.Height;
         double currentInfo = _overviewInfoCardsGrid.MinHeight;
         var target = ReferenceFitHeights(viewport, content, currentPlot, currentSpark, currentInfo, gaugeRows);
-        if (Math.Abs(target.Plot - currentPlot) < .75 &&
-            Math.Abs(target.Spark - currentSpark) < .75 &&
-            Math.Abs(target.Info - currentInfo) < .75)
-            return false;
-
-        _referenceCpuPlotHost.Height = target.Plot;
-        _referencePlotYTicksHost.Height = target.Plot;
-        for (int i = 0; i < _referencePlotYTickLabels.Length; i++)
-            Canvas.SetTop(_referencePlotYTickLabels[i], i * (target.Plot - 16) / 4);
-
-        foreach (var gauge in new[] { _cpuGauge, _ramGauge, _gpuGauge, _diskGauge })
-        {
-            if (gauge == null) continue;
-            gauge.SparkHost.Height = target.Spark;
-            gauge.ReferenceSparkRow!.Height = new GridLength(target.Spark);
-        }
-        double extraPerRow = target.Spark - ReferenceBaseSparkHeight;
-        for (int i = 0; i < gaugeRows; i++)
-            _overviewTelemetryGrid.RowDefinitions[i].Height =
-                new GridLength(_referenceBaseGaugeRowHeights[i] + extraPerRow);
-        _referenceNetworkPlotHost.Height = ReferenceBaseNetworkHeight + extraPerRow;
-        _referenceTemperatureRoot.Spacing = 10 + extraPerRow / 2;
-
-        _overviewInfoCardsGrid.MinHeight = target.Info;
-        _overviewInfoCardsGrid.MaxHeight = target.Info + 4;
-        // Additional data are already fetched in the normal Overview snapshot.
-        // Show them only when there is room, never create a new worker.
-        bool expanded = target.Info >= 90;
-        if (_overviewTextRefs != null)
-            _overviewTextRefs.Power.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        if (_overviewDriverStatusText != null)
-            _overviewDriverStatusText.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        if (_overviewInlineSecondHistory != null)
-            _overviewInlineSecondHistory.Visibility = target.Info >= 96 ?
-                Visibility.Visible : Visibility.Collapsed;
-        return true;
+        return FitReferenceOverviewToViewportPhase(gaugeRows, currentPlot, currentSpark, currentInfo, target);
     }
 
     // Windows can transiently report non-finite CPU utilization while a

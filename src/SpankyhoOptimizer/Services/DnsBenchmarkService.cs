@@ -200,46 +200,7 @@ internal static partial class DnsBenchmarkService
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        var shortlisted = preflight
-            .Where(x => x.Result.Success)
-            .OrderBy(x => x.Result.Milliseconds)
-            .Take(Math.Max(1, shortlistLimit))
-            .Select(x => x.Server)
-            .ToArray();
-
-        var shortlistKeys = shortlisted.Select(ServerKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var excluded = preflight
-            .Where(x => !shortlistKeys.Contains(ServerKey(x.Server)))
-            .Select(x =>
-            {
-                bool ok = x.Result.Success;
-                double ms = ok ? x.Result.Milliseconds : double.MaxValue;
-                string reason = ok ? "Předvýběr – mimo TOP 60" : PreflightFailure(x.Server);
-                return new DnsBenchmarkResult(
-                    x.Server.Provider, x.Server.EndpointDisplay, x.Server.Protocol,
-                    ok ? ms : null, null, null,
-                    ms, ms, ms, 0,
-                    ok ? 1 : 0, 1, false, false, reason);
-            })
-            .ToArray();
-
-        if (shortlisted.Length == 0)
-            return excluded;
-
-        var full = await RunInternalAsync(
-            null,
-            fullOptions ?? new DnsBenchmarkRunOptions(),
-            progress,
-            token,
-            shortlisted).ConfigureAwait(false);
-
-        return full
-            .Concat(excluded)
-            .OrderBy(x => x.IsAlive ? 0 : 1)
-            .ThenBy(x => x.RedirectsNxDomain ? 1 : 0)
-            .ThenByDescending(x => x.OverallScore)
-            .ThenBy(x => x.AverageMs)
-            .ToArray();
+        return await RunTwoStageAsyncPhase(progress, token, shortlistLimit, fullOptions, preflight);
     }
 
     private static string ServerKey(DnsResolverDefinition x) =>

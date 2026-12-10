@@ -53,29 +53,7 @@ public static partial class CatalogService
             BcdEditStateService.Invalidate();
         }, recommended: false, TweakRisk.Advanced, restart: true, "Střední", "Vypne virtualizační hypervisor.", lazyDetect: true)
         };
-        list.AddRange(new[]
-        {
-            TweakFactory.Dword("sys.longpaths", "system", "Windows", "Win32 dlouhé cesty", "Povolí moderním aplikacím používat cesty delší než 260 znaků.", RegistryHive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "LongPathsEnabled", 1, 0, false, true),
-            TweakFactory.Dword("sys.noautorestartsignin", "system", "Přihlášení", "Nevynucovat automatické přihlášení po restartu", "Zakáže automatické použití přihlašovacích údajů po Windows Update restartu.", RegistryHive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "DisableAutomaticRestartSignOn", 1, 0, false, true),
-            TweakFactory.Dword("sys.backgroundaccess", "system", "Background", "Omezit background aktivitu Store aplikací", "Volitelné globální omezení background aplikací; může omezit jejich notifikace.", RegistryHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", 1, 0, false, false, TweakRisk.Optional),
-            TweakFactory.Dword("sys.verboseboot", "system", "Boot", "Podrobné stavové zprávy při startu", "Zobrazí detailnější informace během přihlášení a vypínání.", RegistryHive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "VerboseStatus", 1, 0, false, false, TweakRisk.Optional)
-        });
-        list.AddRange(new[]
-        {
-            TweakFactory.Dword("sys.wpbt", "system", "Boot / Firmware", "Blokovat WPBT execution", "Zakáže spuštění OEM programů injektovaných přes Windows Platform Binary Table.", RegistryHive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\Session Manager", "DisableWpbtExecution", 1, null, true, true, TweakRisk.Safe, true),
-            TweakFactory.Command("sys.hibernation", "system", "Napájení", "Hibernace vypnutá", "Vypne hibernaci včetně hiberfil.sys přes powercfg. Na notebooku ponech jako volitelné.", async ct => { using var k = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64).OpenSubKey("SYSTEM\\CurrentControlSet\\Control\\Power"); return Convert.ToInt32(k?.GetValue("HibernateEnabled") ?? 1) == 0; }, async (on, ct) => { var r = await ProcessRunner.RunAsync("powercfg.exe", on ? "/hibernate off" : "/hibernate on", TimeSpan.FromSeconds(30), ct).ConfigureAwait(false); if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut); }, false, TweakRisk.Optional, true),
-            TweakFactory.Dword("sys.largesystemcache", "system", "Scheduler / paměť", "Large System Cache = Windows default", "Ponechá desktopový Windows default místo serverového cache režimu.", RegistryHive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", "LargeSystemCache", 0, 1, false, true),
-            TweakFactory.Dword("sys.powerthrottle", "system", "Scheduler / napájení", "Vypnout Power Throttling", "Volitelně zabrání Windows omezovat výkon procesů na pozadí; vhodnější pro desktop než notebook.", RegistryHive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "PowerThrottlingOff", 1, 0, false, false, TweakRisk.Optional, true, "Střední", "Může zvýšit spotřebu a teploty na notebooku."),
-            TweakFactory.Dword("sys.autorebootcrash", "system", "Stabilita", "Automatický restart po BSOD vypnutý", "Po pádu nechá chybovou obrazovku viditelnou pro diagnostiku.", RegistryHive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\CrashControl", "AutoReboot", 0, 1, false, false, TweakRisk.Optional),
-
-            TweakFactory.Dword("sys.pca", "system", "Kompatibilita", "Program Compatibility Assistant vypnutý", "Advanced: vypne heuristickou kompatibilitu starších aplikací.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "DisablePCA", 1, null, true, false, TweakRisk.Advanced, true, "Střední", "Může zhoršit spouštění starších programů a instalátorů."),
-            TweakFactory.Dword("sys.inventory", "system", "Background", "Application Inventory vypnutý", "Omezí sběr inventáře kompatibility aplikací.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "DisableInventory", 1, null, true, true),
-            TweakFactory.Dword("sys.ait", "system", "Background", "Application Impact Telemetry vypnutá", "Omezí AppCompat telemetrii.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "AITEnable", 0, null, true, true),
-            TweakFactory.Dword("sys.devicecompanion", "system", "Zařízení", "Prevent Device Companion Apps", "Brání Windows stahovat doprovodný software jen kvůli připojenému zařízení.", RegistryHive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\Device Metadata", "PreventDeviceMetadataFromNetwork", 1, null, true, true),
-        });
-        list.AddRange(GTweakPortCatalog.SystemTweaks());
-        list.AddRange(WinhancePortCatalog.SystemTweaks());
-        return list;
+        return SystemTweaksPhase(list);
     }
 
     private static TweakDefinition FeatureOff(string id, string section, string group, string name, string feature, bool recommended, string? warning = null)
@@ -162,70 +140,7 @@ public static partial class CatalogService
 
     private static List<TweakDefinition> ServiceTweaks()
     {
-        var list = new (string, string, int, bool, string)[]
-        {
-            ("Fax", "Fax", 4, false, "Fax je na gaming PC obvykle nepotřebný; ruční volba, ne performance Recommended."),
-            ("MapsBroker", "Downloaded Maps Manager", 4, false, "Offline mapy; ruční volba, ne performance Recommended."),
-            ("RetailDemo", "Retail Demo", 4, false, "Retail demo režim; ruční volba."),
-            ("RemoteRegistry", "Remote Registry", 4, false, "Vzdálená editace registru; bezpečnostní/administrativní volba, ne performance Recommended."),
-            ("Spooler", "Print Spooler", 3, false, "Manual jen pokud netiskneš."),
-            ("bthserv", "Bluetooth Support", 3, false, "Manual jen bez Bluetooth zařízení."),
-            ("XblAuthManager", "Xbox Live Auth", 3, false, "Manual pokud nepoužíváš Xbox/Game Pass."),
-            ("XblGameSave", "Xbox Live Game Save", 3, false, "Manual pokud nepoužíváš Xbox/Game Pass."),
-            ("XboxNetApiSvc", "Xbox Networking", 3, false, "Manual pokud nepoužíváš Xbox/Game Pass."),
-            ("WbioSrvc", "Windows Biometric Service", 3, false, "Jen bez biometrického zařízení."),
-            ("PhoneSvc", "Phone Service", 3, false, "Jen pokud nepoužíváš Phone Link."),
-            ("SCardSvr", "Smart Card", 3, false, "Jen bez čtečky Smart Card."),
-            ("ScDeviceEnum", "Smart Card Device Enumeration", 3, false, "Jen bez čtečky Smart Card."),
-            ("SCPolicySvc", "Smart Card Removal Policy", 3, false, "Jen bez čtečky Smart Card."),
-            ("SensorService", "Sensor Service", 3, false, "Jen bez senzorů."),
-            ("SensrSvc", "Sensor Monitoring", 3, false, "Jen bez senzorů."),
-            ("SensorDataService", "Sensor Data Service", 3, false, "Jen bez senzorů."),
-            ("FrameServer", "Windows Camera Frame Server", 3, false, "Jen bez kamery nebo capture zařízení."),
-            ("DiagTrack", "Connected User Experiences / Telemetry", 3, false, "Ruční omezení diagnostické telemetrie."),
-            ("WerSvc", "Windows Error Reporting", 3, false, "Manual zachová hlášení chyb podle potřeby."),
-            ("SysMain", "SysMain", 3, false, "Na moderním SSD není vypnutí univerzálně rychlejší."),
-            ("WSearch", "Windows Search", 3, false, "Manual omezí indexing, ale zpomalí hledání."),
-            ("wisvc", "Windows Insider Service", 3, false, "Jen mimo Windows Insider program."),
-            ("WMPNetworkSvc", "Windows Media Player Network Sharing", 3, false, "Starší síťové sdílení médií."),
-            ("WalletService", "Wallet Service", 3, false, "Na desktopu obvykle nemusí běžet automaticky."),
-            ("diagnosticshub.standardcollector.service", "Diagnostics Hub Collector", 3, false, "Collector pro vývoj a troubleshooting."),
-            ("AJRouter", "AllJoyn Router", 3, false, "Legacy IoT komunikace."),
-            ("SSDPSRV", "SSDP Discovery", 3, false, "UPnP / SSDP discovery; ponech pokud používáš chytrá zařízení nebo DLNA."),
-            ("upnphost", "UPnP Device Host", 3, false, "Hostování UPnP zařízení; volitelné na běžném gaming PC."),
-            ("Wecsvc", "Windows Event Collector", 3, false, "Vzdálený sběr event logů, typicky firemní/admin scénáře."),
-            ("WinRM", "Windows Remote Management", 3, false, "PowerShell Remoting / WinRM; neměň pokud jej používáš."),
-            ("icssvc", "Windows Mobile Hotspot", 3, false, "Potřebné pro Mobile Hotspot a některé sdílené síťové scénáře."),
-            ("SharedAccess", "Internet Connection Sharing", 3, false, "Potřebné pro ICS/hotspot a některé virtualizační scénáře."),
-            ("RemoteAccess", "Routing and Remote Access", 3, false, "Routing/VPN server scénáře."),
-            ("RasAuto", "Remote Access Auto Connection Manager", 3, false, "Automatická VPN/dial-up připojení."),
-            ("lfsvc", "Geolocation Service", 3, false, "Ovlivní aplikace využívající polohu."),
-            ("stisvc", "Windows Image Acquisition", 3, false, "Potřebné pro skenery a některé fotoaparáty."),
-            ("TrkWks", "Distributed Link Tracking Client", 3, false, "Sleduje odkazy na soubory přes NTFS/doménu; pouze volitelná změna."),
-            ("CscService", "Offline Files", 3, false, "Potřebné pro offline síťové soubory."),
-            ("WebClient", "WebClient / WebDAV", 3, false, "Potřebné pro WebDAV."),
-            ("fdPHost", "Function Discovery Provider Host", 3, false, "Nech při síťovém sdílení a tiskárnách."),
-            ("FDResPub", "Function Discovery Resource Publication", 3, false, "Publikuje PC do lokální sítě."),
-            ("lmhosts", "TCP/IP NetBIOS Helper", 3, false, "Pomáhá starším NetBIOS/SMB scénářům."),
-            ("NcdAutoSetup", "Network Connected Devices Auto-Setup", 3, false, "Automatické nastavení síťových zařízení."),
-            ("WpcMonSvc", "Parental Controls", 3, false, "Neměň při používání rodinných funkcí."),
-            ("SEMgrSvc", "Payments and NFC", 3, false, "Secure Element a NFC funkce."),
-            ("shpamsvc", "Shared PC Account Manager", 3, false, "Funkce režimu Shared PC."),
-            ("PrintNotify", "Printer Extensions and Notifications", 3, false, "Jen pokud nepoužíváš tiskárnu."),
-            ("BTAGService", "Bluetooth Audio Gateway", 3, false, "Jen bez Bluetooth."),
-            ("BthAvctpSvc", "Bluetooth AVCTP Service", 3, false, "Jen bez Bluetooth."),
-            ("TabletInputService", "Touch Keyboard and Handwriting", 3, false, "Jen bez dotyku nebo pera."),
-            ("TapiSrv", "Telephony", 3, false, "Legacy telephony API."),
-            ("TermService", "Remote Desktop Services", 3, false, "Neměň pokud používáš RDP."),
-            ("SessionEnv", "Remote Desktop Configuration", 3, false, "Neměň pokud používáš RDP."),
-            ("UmRdpService", "Remote Desktop Port Redirector", 3, false, "Neměň pokud používáš RDP."),
-            ("RasMan", "Remote Access Connection Manager", 3, false, "Nech pro VPN klienty."),
-            ("PcaSvc", "Program Compatibility Assistant", 3, false, "Pomáhá starším aplikacím a instalátorům."),
-            ("dmwappushservice", "Device Management WAP Push", 3, false, "Pomocná MDM/WAP Push služba.")
-        }.Where(x => WindowsComponentCatalogPolicy.ServiceRegistered(x.Item1))
-         .Select(((string, string, int, bool, string) x) => ServiceStartTweak(x.Item1, x.Item2, x.Item3, x.Item4, x.Item5)).ToList();
-        list.AddRange(GTweakPortCatalog.ServiceTweaks());
-        return list;
+        return ServiceTweaksPhase();
     }
 
     private static TweakDefinition ServiceStartTweak(string service, string label, int target, bool recommended, string reason)

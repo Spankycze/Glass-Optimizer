@@ -66,7 +66,7 @@ public sealed class SourceArchitectureTests
                 "if (!timeout.Wait(TimeSpan.FromSeconds(3)) || !timeout.Result)",
                 "if (!ownerReady.Wait(TimeSpan.FromSeconds(3)) ||"
             ],
-            ["FanTrayIconService.cs"] =
+            ["FanTrayIconService.Phases.cs"] =
             [
                 "if (!ready.Wait(TimeSpan.FromSeconds(5)))"
             ],
@@ -458,6 +458,7 @@ public sealed class SourceArchitectureTests
             // Early Explorer verbs run before WinUI startup; see the strict
             // action-specific launch and confirmation contract below.
             "ContextMenuNativeActions.cs",
+            "ContextMenuNativeActions.Phases.cs",
             "GTweakMaintenanceService.cs",
             "GpuDriverService.Part02.cs",
             "NativeNicTuningService.Part03.cs",
@@ -534,7 +535,7 @@ public sealed class SourceArchitectureTests
         {
             ["AdvancedCenterService.cs"] = 1,
             ["DirectXGlobalSettingsService.cs"] = 1,
-            ["DnsBenchmarkService.cs"] = 4,
+            ["DnsBenchmarkService.Phases.cs"] = 4,
             ["NativeNicTuningService.cs"] = 1,
             ["ServiceCatalogService.cs"] = 1,
             ["SpicetifyService.cs"] = 1,

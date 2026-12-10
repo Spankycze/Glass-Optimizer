@@ -8,7 +8,7 @@ namespace SpankyhoOptimizer.Services;
 
 // The WMI provider behind Enable-NetAdapterBinding supports Enable/Disable
 // directly. Only an explicit repair action may invoke those mutation methods.
-internal static class NativeNetworkBindingRepairService
+internal static partial class NativeNetworkBindingRepairService
 {
     private const string BindingNamespace = @"\\.\root\StandardCimv2";
     // Keep mutation enumeration unfiltered: a provider can change membership
@@ -64,64 +64,7 @@ internal static class NativeNetworkBindingRepairService
         token.ThrowIfCancellationRequested();
         var active = ActiveNames();
         var changed = new List<(string Path, string Name, string Component)>();
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(BindingNamespace, Query);
-            using var results = searcher.Get();
-            foreach (ManagementObject binding in results)
-            {
-                using (binding)
-                {
-                    token.ThrowIfCancellationRequested();
-                    string name = binding["Name"]?.ToString() ?? string.Empty;
-                    string component = binding["ComponentID"]?.ToString() ?? string.Empty;
-                    if (binding["Enabled"] is not bool enabled ||
-                        !RequiresRepair(name, component, enabled, active))
-                        continue;
-
-                    // Record before invocation: if the provider changes state and
-                    // then throws, rollback must still restore the original state.
-                    changed.Add((binding.Path.Path, name, component));
-                    InvokeChecked(binding, "Enable");
-                    binding.Get();
-                    if (binding["Enabled"] is not bool verified || !verified)
-                        throw new InvalidOperationException(
-                            "Network binding enable read-back failed: " + name + ":" + component);
-                }
-            }
-            return changed.Count;
-        }
-        catch (Exception original)
-        {
-            var failures = new List<Exception>();
-            // Restore only bindings whose initial state was disabled.
-            // Rollback is best-effort even when the caller was cancelled.
-            for (int i = changed.Count - 1; i >= 0; --i)
-            {
-                var item = changed[i];
-                try
-                {
-                    using var binding = new ManagementObject(item.Path);
-                    binding.Get();
-                    if (binding["Enabled"] is bool isEnabled && isEnabled)
-                    {
-                        InvokeChecked(binding, "Disable");
-                        binding.Get();
-                        if (binding["Enabled"] is not bool restored || restored)
-                            throw new InvalidOperationException(
-                                "Network binding rollback read-back failed: " +
-                                item.Name + ":" + item.Component);
-                    }
-                }
-                catch (Exception restoreError) { failures.Add(restoreError); }
-            }
-            if (failures.Count > 0)
-            {
-                failures.Insert(0, original);
-                throw new AggregateException("Network binding repair and rollback failed.", failures);
-            }
-            throw;
-        }
+        return EnableDisabledPhase(token, active, changed);
     }
 
     private static void InvokeChecked(ManagementObject binding, string method)

@@ -113,69 +113,6 @@ public sealed partial class MainWindow
     // A PathFigure per contiguous VALID sensor run. Reuse the WinUI figures and
     // native point collections across renders, so missing readings never draw
     // a misleading line/fill between two distant measurements.
-    private sealed partial class OverviewSegmentedChart
-    {
-        private readonly bool _fill;
-        private const int MaxRetainedFigures = 96;
-        private const int MinRetainedFigures = 24;
-        private readonly PathGeometry _geometry = new();
-        private readonly System.Collections.Generic.List<(PathFigure Figure, PolyLineSegment Line)>
-            _pool = new();
-        private PolyLineSegment? _current;
-        private double _lastX, _lastY, _lastBottom = 78;
-        private int _used;
-        private int _sparseFrames;
-        public Microsoft.UI.Xaml.Shapes.Path Visual { get; }
-        public int SegmentCount => _geometry.Figures.Count;
-        public PathFigure? GetSegment(int index) =>
-            index >= 0 && index < _geometry.Figures.Count ? _geometry.Figures[index] : null;
-        public int AllocatedSegments => _pool.Count;
-
-        public OverviewSegmentedChart(Brush? stroke, Brush? fill = null)
-        {
-            _fill = fill != null;
-            Visual = new Microsoft.UI.Xaml.Shapes.Path
-            {
-                Data = _geometry,
-                Stroke = stroke,
-                Fill = fill,
-                StrokeThickness = stroke != null ? 2.2 : 0,
-                StrokeLineJoin = PenLineJoin.Round
-            };
-        }
-
-        public void Reset()
-        {
-            // Release native path figures after a burst of transient telemetry
-            // failures; bounded pooling avoids retaining hundreds per chart.
-            _geometry.Figures.Clear();
-            if (_pool.Count > MinRetainedFigures && _used * 4 < _pool.Count)
-            {
-                if (++_sparseFrames >= 12)
-                {
-                    int keep = Math.Max(MinRetainedFigures, _used * 2);
-                    if (keep < _pool.Count)
-                        _pool.RemoveRange(keep, _pool.Count - keep);
-                    _sparseFrames = 0;
-                }
-            }
-            else _sparseFrames = 0;
-            _current = null;
-            _used = 0;
-        }
-
-
-        public void Add(double? percent, double x)
-        {
-            if (percent is not { } value || !double.IsFinite(value))
-            {
-                FinishRun();
-                return;
-            }
-            AddPoint(x, 78 - Math.Clamp(value, 0, 100) * .68, 78);
-        }
-
-    }
     private int _overviewRangeMinutes = 1;
 
     private TextBlock? _overviewCpuFooterText;

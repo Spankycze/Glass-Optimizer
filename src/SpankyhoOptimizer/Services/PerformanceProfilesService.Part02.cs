@@ -55,44 +55,7 @@ public static partial class PerformanceProfilesService
         await ensureGuard(normalized, token).ConfigureAwait(false);
         // Called directly after successfully verified registration. The
         // caller must not rollback or delete the registered target now.
-        onGuardCommitted();
-
-        int removed = 0;
-        foreach (string candidate in cleanupPlan.DeleteGuids)
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                // The core asks the power manager which scheme is active, so the
-                // safety revalidation costs no process. The injected tool answer
-                // stays for a core without the export.
-                if (!tryRevalidateNative(cleanupPlan, candidate))
-                {
-                    (bool success, string output) = await readActive(token)
-                        .ConfigureAwait(false);
-                    EnsureDuplicatePowerPlanDeletionStillSafe(
-                        cleanupPlan, candidate, success, output);
-                }
-                token.ThrowIfCancellationRequested();
-                if (await removeDuplicate(candidate, token).ConfigureAwait(false))
-                    removed++;
-                else
-                    reportFailure("Úklid duplicit neodstranil plán " + candidate);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                throw; // caller knows guard is already committed; no rollback
-            }
-            catch (Exception ex)
-            {
-                // Best effort AFTER persistence. A failed/changed active
-                // read must stop all further deletes; it must not rollback
-                // a successfully installed guard or active performance plan.
-                reportFailure("Úklid duplicit byl bezpečně přerušen: " + ex.Message);
-                break;
-            }
-        }
-        return removed;
+        return await EnsureGuardThenCleanupPerformanceDuplicatesAsyncPhase(readActive, tryRevalidateNative, removeDuplicate, reportFailure, onGuardCommitted, token, cleanupPlan);
     }
 
     internal sealed record PerformanceApplyPreflight(

@@ -57,72 +57,7 @@ public static partial class LauncherCacheService
 
     {
 
-        var files = new List<string>();
-
-        var directories = new List<string>();
-
-        var pending = new Stack<string>();
-
-        pending.Push(root);
-
-        while (pending.Count > 0)
-
-        {
-
-            token.ThrowIfCancellationRequested();
-
-            string directory = pending.Pop();
-
-            if (IsReparsePoint(directory)) continue;
-
-            try
-
-            {
-
-                foreach (string file in Directory.EnumerateFiles(directory))
-
-                {
-
-                    token.ThrowIfCancellationRequested();
-
-                    if (!IsReparsePoint(file)) files.Add(file);
-
-                }
-
-            }
-
-            catch (OperationCanceledException) { throw; }
-
-            catch { }
-
-            try
-
-            {
-
-                foreach (string subdirectory in Directory.EnumerateDirectories(directory))
-
-                {
-
-                    token.ThrowIfCancellationRequested();
-
-                    if (IsReparsePoint(subdirectory)) continue;
-
-                    directories.Add(subdirectory);
-
-                    pending.Push(subdirectory);
-
-                }
-
-            }
-
-            catch (OperationCanceledException) { throw; }
-
-            catch { }
-
-        }
-
-        return (files, directories);
-
+        return EnumerateTreeNoReparsePhase(root, token);
     }
 
     private static long DirectorySize(string path, CancellationToken token = default)

@@ -30,72 +30,7 @@ public sealed partial class MainWindow
     private async Task SaveAiMasterAsync(bool enable)
     {
         await AiScopeSaveGate.WaitAsync();
-        try
-        {
-            await Task.Run(async () =>
-            {
-                FanProfile originalProfile = FanProfileService.Load();
-                AiSystemRuntimeConfig? originalConfig = null;
-                bool restoreStarted = false;
-                try
-                {
-                    FanProfileService.Save(originalProfile with { AiSmartRuntimeEnabled = enable });
-                    AiSystemResourceManagerService.UpdateConfig(current =>
-                    {
-                        originalConfig = current;
-                        return current with { Enabled = enable };
-                    });
-
-                    FanProfile persistedProfile = FanProfileService.Load();
-                    AiSystemRuntimeConfig persistedConfig = AiSystemResourceManagerService.LoadConfig();
-                    if (persistedProfile.AiSmartRuntimeEnabled != enable || persistedConfig.Enabled != enable)
-                        throw new InvalidOperationException("AI master read-back nepotvrdil požadovaný stav.");
-
-                    if (!enable)
-                    {
-                        restoreStarted = true;
-                        await AiSystemResourceManagerService.RestoreAllNowAsync();
-                    }
-
-                    FanProfileService.StartAgentIfNeeded();
-                }
-                catch
-                {
-                    if (!enable && restoreStarted)
-                    {
-                        // A partial restore MUST NOT reactivate the AI after
-                        // its master switch has been durably turned off.
-                        // Keep the OFF state; restore attempts are tracked
-                        // in the ownership journal and can be retried.
-                        if (AiSystemResourceManagerService.LoadConfig().Enabled ||
-                            FanProfileService.Load().AiSmartRuntimeEnabled)
-                            throw new InvalidOperationException(
-                                "Obnova AI nebyla úplná a nelze potvrdit vypnuté AI řízení.");
-                        throw;
-                    }
-
-                    FanProfileService.Save(originalProfile);
-                    if (originalConfig is not null)
-                    {
-                        // Undo only our master flag. Never overwrite a
-                        // different AI scope saved by another GUI meantime.
-                        AiSystemResourceManagerService.UpdateConfig(current =>
-                            current.Enabled == enable
-                                ? current with { Enabled = originalConfig.Enabled }
-                                : current);
-                    }
-                    FanProfile rollbackProfile = FanProfileService.Load();
-                    AiSystemRuntimeConfig rollbackConfig = AiSystemResourceManagerService.LoadConfig();
-                    if (rollbackProfile != originalProfile ||
-                        (originalConfig is not null &&
-                         rollbackConfig.Enabled != originalConfig.Enabled))
-                        throw new InvalidOperationException("AI master rollback read-back nepotvrdil původní stav.");
-                    throw;
-                }
-            });
-            InvalidatePowerPageCache();
-        }
-        finally { AiScopeSaveGate.Release(); }
+        await SaveAiMasterAsyncPhase(enable);
     }
 
     // The persisted FanProfile and AI config may be on a slow/profile-locked
@@ -149,72 +84,7 @@ public sealed partial class MainWindow
     private async Task SaveAiScopeAsync(Func<AiSystemRuntimeConfig, AiSystemRuntimeConfig> update, bool enable)
     {
         await AiScopeSaveGate.WaitAsync();
-        try
-        {
-            await Task.Run(async () =>
-            {
-                AiSystemRuntimeConfig? originalConfig = null;
-                AiSystemRuntimeConfig? next = null;
-                FanProfile originalProfile = FanProfileService.Load();
-
-                try
-                {
-                    next = AiSystemResourceManagerService.UpdateConfig(current =>
-                    {
-                        originalConfig = current;
-                        return update(current) with { Enabled = enable || current.Enabled };
-                    });
-                    AiSystemRuntimeConfig persisted = AiSystemResourceManagerService.LoadConfig();
-                    if (persisted != next)
-                        throw new InvalidOperationException("AI Runtime config se po zápisu neshoduje s požadovaným stavem.");
-
-                    if (originalConfig!.TweaksEnabled && !next.TweaksEnabled)
-                        await new AiTweakRuntimeService().RestoreAllAsync();
-                    if (originalConfig.SecurityEnabled && !next.SecurityEnabled)
-                        await new AiSecurityHardeningService().RestoreAllAsync();
-                    if (originalConfig.PowerPlanEnabled && !next.PowerPlanEnabled)
-                        await AdaptivePowerRuntimeService.RestoreAllAiSettingsAsync();
-
-                    if (enable)
-                    {
-                        FanProfileService.Save(originalProfile with { AiSmartRuntimeEnabled = true });
-                        if (!FanProfileService.Load().AiSmartRuntimeEnabled)
-                            throw new InvalidOperationException("AI fan profile read-back nepotvrdil zapnutý runtime.");
-                    }
-
-                    FanProfileService.StartAgentIfNeeded();
-                }
-                catch
-                {
-                    if (originalConfig is not null && next is not null)
-                    {
-                        // This scope currently controls the power plan. Undo
-                        // only the flags we touched if another GUI has not
-                        // changed those exact flags in the meantime.
-                        AiSystemResourceManagerService.UpdateConfig(current =>
-                            current with
-                            {
-                                PowerPlanEnabled = current.PowerPlanEnabled == next.PowerPlanEnabled
-                                    ? originalConfig.PowerPlanEnabled : current.PowerPlanEnabled,
-                                Enabled = current.Enabled == next.Enabled
-                                    ? originalConfig.Enabled : current.Enabled
-                            });
-                    }
-                    FanProfileService.Save(originalProfile);
-
-                    AiSystemRuntimeConfig rollbackConfig = AiSystemResourceManagerService.LoadConfig();
-                    FanProfile rollbackProfile = FanProfileService.Load();
-                    if ((originalConfig is not null && next is not null &&
-                         rollbackConfig.PowerPlanEnabled == next.PowerPlanEnabled &&
-                         next.PowerPlanEnabled != originalConfig.PowerPlanEnabled) ||
-                        rollbackProfile != originalProfile)
-                        throw new InvalidOperationException("AI scope rollback read-back nepotvrdil původní stav.");
-                    throw;
-                }
-            });
-            InvalidatePowerPageCache();
-        }
-        finally { AiScopeSaveGate.Release(); }
+        await SaveAiScopeAsyncPhase(update, enable);
     }
 
     private void RenderAiPowerDetails(

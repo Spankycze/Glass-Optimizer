@@ -122,43 +122,6 @@ public static partial class SystemRepairDiagnosticsService
             issues.Add("HungAppTimeout aggressive override=" + hung);
         if (hasWaitApp && waitApp <= 2000)
             issues.Add("WaitToKillAppTimeout aggressive override=" + waitApp);
-        if (hasWaitSvc && waitSvc != WindowsDefaultGuardService.ServiceShutdownDefaultMs)
-            issues.Add("WaitToKillServiceTimeout non-default override=" + waitSvc);
-        if (hasSplitInt && unchecked((uint)splitRaw) == uint.MaxValue)
-            issues.Add("SvcHostSplitThresholdInKB forces shared service hosts (0xFFFFFFFF)");
-
-        try
-        {
-            string memoryCompression = await compressionProbe.ConfigureAwait(false);
-            if (!memoryCompression.Contains("True", StringComparison.OrdinalIgnoreCase))
-                issues.Add("Memory Compression disabled");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex)
-        {
-            unverifiable.Add("Memory compression");
-            LogService.Info("repair", "Read-only memory compression query unavailable: " + ex.Message);
-        }
-
-        if (memoryProbeOk && splitIntValue > 0 && ramKb > 0 &&
-            Math.Abs((long)splitIntValue - ramKb) <= Math.Max(65536L, ramKb / 20L))
-            issues.Add("SvcHostSplitThresholdInKB RAM-sized legacy override");
-
-        foreach (string serviceName in new[] { "DoSvc", "UsoSvc", "WaaSMedicSvc", "StorSvc", "ClipSVC", "InstallService", "LanmanServer", "PolicyAgent", "IKEEXT", "AppReadiness" })
-        {
-            if (RustNativeCore.TryQueryServiceStartType(serviceName, out uint startType, out _) &&
-                startType == (uint)ServiceStartMode.Disabled)
-                issues.Add(serviceName + " service disabled");
-        }
-
-        if (nativeInput.ShippedWithReserves == 0)
-            issues.Add("Reserved Storage disabled");
-
-        string? raw = registry.PauseUpdatesExpiryTime?.ToString();
-        if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiry) &&
-            expiry.UtcDateTime > DateTime.UtcNow.AddYears(9))
-            issues.Add("Windows Update paused for years");
-        if (nativeInput.NoAutoUpdate == 1)
-            issues.Add("Windows Update NoAutoUpdate legacy policy");
+        await EvaluateBadTweaksManagedPhaseAsyncPhase(token, issues, unverifiable, compressionProbe, registry, hasWaitSvc, splitRaw, ramKb, splitIntValue, memoryProbeOk, waitSvc, hasSplitInt, nativeInput);
     }
 }

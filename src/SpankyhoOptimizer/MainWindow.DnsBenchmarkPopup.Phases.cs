@@ -128,37 +128,7 @@ public sealed partial class MainWindow
             Foreground = TextSecondaryBrush(),
             TextWrapping = TextWrapping.Wrap
         };
-        state.ApplyPreview.Child = state.ApplyPreviewText;
-
-        state.AppliedState = new Border
-        {
-            Background = DialogInnerSurfaceBrush(),
-            BorderBrush = DialogNeutralBorderBrush(),
-            BorderThickness = new Thickness(_darkTheme ? 1.15 : 1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10, 12, 10),
-            Visibility = Visibility.Collapsed
-        };
-        var appliedStateStack = new StackPanel { Spacing = 4 };
-        state.AppliedStateTitle = new TextBlock
-        {
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextPrimaryBrush()
-        };
-        state.AppliedStateDetails = new TextBlock
-        {
-            Foreground = TextSecondaryBrush(),
-            TextWrapping = TextWrapping.Wrap
-        };
-        appliedStateStack.Children.Add(state.AppliedStateTitle);
-        appliedStateStack.Children.Add(state.AppliedStateDetails);
-        state.AppliedState.Child = appliedStateStack;
-
-        state.ApplyPanel.Children.Add(applyLabel);
-        state.ApplyPanel.Children.Add(state.ResolverPicker);
-        state.ApplyPanel.Children.Add(state.ApplyPreview);
-        state.ApplyPanel.Children.Add(state.AppliedState);
-        state.Root.Children.Add(state.ApplyPanel);
+        BuildDnsApplyPanelPhase(state, applyLabel);
     }
 
     private void UpdateDnsResolverPreview(DnsBenchmarkPopupState state)
@@ -176,4 +146,3 @@ public sealed partial class MainWindow
                 (plan.IPv6.Length > 0 ? $" • IPv6: {string.Join(", ", plan.IPv6)}" : string.Empty);
     }
 }
-

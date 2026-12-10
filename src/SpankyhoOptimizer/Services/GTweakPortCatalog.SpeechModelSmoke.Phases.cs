@@ -45,41 +45,7 @@ internal static partial class GTweakPortCatalog
 
         // 6-8. Never accept other feature, impossible or corrupted receipts.
         bool invalid = false;
-        try { _ = DecodeSpeechModelOriginal("speech-model-original-v1|other|1|1|1"); }
-        catch (InvalidDataException) { invalid = true; }
-        SpeechModelSmokeCheck(invalid, "foreign ownership receipt");
-        invalid = false;
-        try
-        {
-            _ = DecodeSpeechModelOriginal(
-                "speech-model-original-v1|gt.privacy.speechmodel|0|1|1");
-        }
-        catch (InvalidDataException) { invalid = true; }
-        SpeechModelSmokeCheck(invalid, "invalid original key existence");
-        invalid = false;
-        try
-        {
-            _ = DecodeSpeechModelOriginal(
-                "speech-model-original-v1|gt.privacy.speechmodel|1|1|bad");
-        }
-        catch (InvalidDataException) { invalid = true; }
-        SpeechModelSmokeCheck(invalid, "corrupted DWORD snapshot");
-
-        // 9. Compare both existence fields as well as the value.
-        SpeechModelSmokeCheck(SpeechModelMatches(one, new SpeechModelOriginal(true, true, 1)) &&
-            !SpeechModelMatches(one, new SpeechModelOriginal(true, true, 0)) &&
-            !SpeechModelMatches(missing, empty), "exact original comparison");
-
-        // 10. Strict protection against deleting foreign key data.
-        SpeechModelSmokeCheck(CanRemoveSpeechModelOwnedKey(false, false, 0, false, false) &&
-            CanRemoveSpeechModelOwnedKey(false, true, 1, false, true) &&
-            !CanRemoveSpeechModelOwnedKey(true, true, 1, false, true) &&
-            !CanRemoveSpeechModelOwnedKey(false, true, 0, false, false) &&
-            !CanRemoveSpeechModelOwnedKey(false, true, 2, false, true) &&
-            !CanRemoveSpeechModelOwnedKey(false, true, 1, true, true) &&
-            !CanRemoveSpeechModelOwnedKey(false, true, 1, false, false),
-            "strict owned leaf cleanup");
-
+        CheckSpeechDefinitionCasesPhase(missing, empty, one, invalid);
     }
 
     private sealed class SpeechModelSmokeState
@@ -155,38 +121,6 @@ internal static partial class GTweakPortCatalog
         SpeechModelSmokeCheck(state.Current == 5, "custom original preserved");
 
         // 15. Repeated ON does not replace the first state.Original.
-        state.Current = 1; state.Original = null; state.Recorded = false;
-        await ExecuteSpeechModelMutationAsync(true, state.Capture, state.Apply, state.Restore,
-            CancellationToken.None);
-        await ExecuteSpeechModelMutationAsync(true, state.Capture, state.Apply, state.Restore,
-            CancellationToken.None);
-        SpeechModelSmokeCheck(state.Original == 1 && state.Current == 0, "repeat ON first original");
-        await ExecuteSpeechModelMutationAsync(false, state.Capture, state.Apply, state.Restore,
-            CancellationToken.None);
-        SpeechModelSmokeCheck(state.Current == 1, "repeat ON then restore");
-
-        // 16. Failed first-activation receipt storage blocks any policy write.
-        state.OldApplies = state.Applies;
-        state.Fault = false;
-        try
-        {
-            await ExecuteSpeechModelMutationAsync(true,
-                _ => throw new IOException("atomic receipt failure"),
-                state.Apply, state.Restore, CancellationToken.None);
-        }
-        catch (IOException) { state.Fault = true; }
-        SpeechModelSmokeCheck(state.Fault && state.Applies == state.OldApplies, "durable receipt failure");
-
-        // 17. OFF with missing state.Original refuses to invent a setting.
-        state.Fault = false;
-        try
-        {
-            await ExecuteSpeechModelMutationAsync(false, state.Capture, state.Apply,
-                _ => throw new InvalidOperationException("no receipt"),
-                CancellationToken.None);
-        }
-        catch (InvalidOperationException) { state.Fault = true; }
-        SpeechModelSmokeCheck(state.Fault && state.Applies == state.OldApplies, "no original fails closed");
+        await RunSpeechMutationCasesAsyncPhase(state);
     }
 }
-

@@ -34,47 +34,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        bool queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (token.IsCancellationRequested || generation != _navigationGeneration || _section != "overview" ||
-                !ReferenceEquals(_overviewGaugeQueuedHost, host) || _overviewGaugeQueuedToken != token ||
-                !ReferenceEquals(_overviewGaugeHost, host) || host.Parent == null || host.Children.Count > 0)
-            {
-                if (ReferenceEquals(_overviewGaugeQueuedHost, host) && _overviewGaugeQueuedToken == token)
-                    _overviewGaugeQueuedHost = null;
-                return;
-            }
-
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            // Reference composition: wide 60-second chart followed by six compact
-            // gauges in two rows of three. Reuse existing live CPU/RAM/GPU/disk
-            // workers; only native WinUI shapes, no bitmap mockups.
-            var shell = new StackPanel { Spacing = 8 };
-            var mainChart = BuildReferenceMainPerformanceChart();
-            shell.Children.Add(mainChart);
-            _overviewTelemetryGrid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-            double windowWidth = RootGrid.ActualWidth > 1 ?
-                RootGrid.ActualWidth : StartupClientWidth;
-            int columns = ReferenceOverviewColumnCount(windowWidth);
-            for (int i=0;i<columns;i++)
-                _overviewTelemetryGrid.ColumnDefinitions.Add(new ColumnDefinition());
-            for (int i=0;i<6/columns;i++)
-                _overviewTelemetryGrid.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
-            shell.Children.Add(_overviewTelemetryGrid);
-
-            var panel = new Border {
-                Background = ThemeColor(0,0,0,0), BorderThickness = new Thickness(0),
-                Padding = new Thickness(0), Child = shell };
-            _overviewGaugePanel = panel;
-            host.Children.Add(panel);
-
-            // Two cards per dispatcher turn avoid seven chained callbacks.
-            // Keep each batch bounded so the first frame and user input remain responsive.
-            QueueReferenceOverviewCardBatch(host, token, generation, columns, sw);
-        });
-        if (!queued && ReferenceEquals(_overviewGaugeQueuedHost, host) &&
-            _overviewGaugeQueuedToken == token)
-            _overviewGaugeQueuedHost = null;
+        ScheduleOverviewGaugeCardsPhase(host, token, generation);
     }
 
     private void QueueReferenceOverviewCardBatch(
@@ -161,60 +121,7 @@ public sealed partial class MainWindow
 
         _overviewCardsQueuedHost = metricsHost;
         _overviewCardsQueuedToken = token;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (token.IsCancellationRequested || generation != _navigationGeneration || _section != "overview" ||
-                !ReferenceEquals(_overviewMetricsHost, metricsHost) ||
-                !ReferenceEquals(_overviewLiveHost, liveHost) || metricsHost.Parent == null || liveHost.Parent == null ||
-                metricsHost.Children.Count > 0 || liveHost.Children.Count > 0)
-            {
-                if ((ReferenceEquals(_overviewCardsQueuedHost, metricsHost) && _overviewCardsQueuedToken == token))
-                    _overviewCardsQueuedHost = null;
-                return;
-            }
-
-            var metricsSw = System.Diagnostics.Stopwatch.StartNew();
-            // Hardware identity is already shown directly inside the four live telemetry cards.
-            // Keep this legacy host empty/collapsed so Overview remains a single-screen dashboard.
-            long metricsStageMs = metricsSw.ElapsedMilliseconds;
-
-            {
-                if (token.IsCancellationRequested || _section != "overview" ||
-                    !ReferenceEquals(_overviewMetricsHost, metricsHost) ||
-                    !ReferenceEquals(_overviewLiveHost, liveHost) ||
-                    liveHost.Children.Count > 0)
-                {
-                    if ((ReferenceEquals(_overviewCardsQueuedHost, metricsHost) && _overviewCardsQueuedToken == token))
-                        _overviewCardsQueuedHost = null;
-                    return;
-                }
-
-                var liveSw = System.Diagnostics.Stopwatch.StartNew();
-                var uptimeValue = new TextBlock
-                {
-                    Text = FormatUptime(),
-                    FontSize = 20,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = TextPrimaryBrush(),
-                    TextWrapping = TextWrapping.NoWrap,
-                    MaxLines = 1
-                };
-                _overviewUptimeText = uptimeValue;
-
-                // No second network meter. System/status/changelog are now
-                // real, permanently visible cards INSIDE the Overview page.
-                _overviewInfoCardsGrid=BuildReferenceInlineSystemCards(refs,uptimeValue);
-                liveHost.Children.Add(_overviewInfoCardsGrid);
-                SchedulePageScrollPolicyRefresh();
-                SafeTaskService.Forget(RefreshOverviewChangelogRowsAsync(token),
-                    "overview","Overview inline changelog refresh");
-                LogService.Info("visual-qa",
-                    "OVERVIEW_INLINE_INFO_READY uniqueCards=3 networkDuplicate=0 flyout=false");
-                if ((ReferenceEquals(_overviewCardsQueuedHost, metricsHost) && _overviewCardsQueuedToken == token))
-                    _overviewCardsQueuedHost = null;
-                long liveStageMs = liveSw.ElapsedMilliseconds;
-            }
-        });
+        ScheduleOverviewCardsPhase(metricsHost, liveHost, refs, token, generation);
     }
 
 

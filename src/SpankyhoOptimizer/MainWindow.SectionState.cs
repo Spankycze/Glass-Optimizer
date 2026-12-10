@@ -74,21 +74,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        if (!TryAddToPanel(ContentStack, element))
-            return;
-
-        // Cached WinUI elements can retain their previous measure slot after they are detached
-        // from a taller page. Force a fresh measure so a short page (notably Overview) cannot
-        // inherit the previous section's height and falsely enable scrolling.
-        element.InvalidateMeasure();
-        element.InvalidateArrange();
-        if (!deferHostInvalidation)
-        {
-            ContentStack.InvalidateMeasure();
-            ContentStack.InvalidateArrange();
-            _contentLayerHost?.InvalidateMeasure();
-            PageHost?.InvalidateMeasure();
-        }
+        AttachCachedElementPhase(element, deferHostInvalidation);
     }
 
     // WinUI refuses a reattach whose owner it still counts, and a rejected Add that leaves a
@@ -128,38 +114,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        try
-        {
-            host.Children.Add(element);
-            // A host dropped without cleanup would otherwise keep its last child indexed forever.
-            if (_cachedElementAttachHosts.Count > 512)
-                _cachedElementAttachHosts.Clear();
-            _cachedElementAttachHosts[element] = host;
-            return true;
-        }
-        catch (System.Runtime.InteropServices.COMException ex)
-        {
-            _cachedElementAttachHosts.Remove(element);
-            // Every known owner was already released above, so the reported parents are the
-            // residual holder that WinUI still counts and this helper cannot detach.
-            var residualHolder = "-";
-            foreach (var legacyHost in _detachedNavigationHosts)
-            {
-                if (!legacyHost.Children.Contains(element)) continue;
-                residualHolder = legacyHost.GetType().Name;
-                break;
-            }
-
-            LogService.Error("navigation",
-                "SUBHOST_ADD_REJECTED hr=0x" + ex.HResult.ToString("X8") +
-                " host=" + host.GetType().Name +
-                " element=" + element.GetType().Name +
-                " visualParent=" + (VisualTreeHelper.GetParent(element)?.GetType().Name ?? "-") +
-                " logicalParent=" + (element is FrameworkElement fe ? fe.Parent?.GetType().Name ?? "-" : "-") +
-                " queuedHolder=" + residualHolder,
-                ex);
-            return false;
-        }
+        return TryAddToPanelPhase(host, element);
     }
 
     private void AddElementToSubHost(StackPanel host, UIElement element)
