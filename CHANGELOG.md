@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.337.0
+- **Rozklad pásma 250-299 (15. dávka, závěrečná): GTweakPortCatalog.UarSmoke a GTweakPortCatalog.CeipSmoke:** UarSmoke (254 → caller 21 + UarSmoke.Phases 157 + UarSmoke.Faults 135; definice případy 1-11, mutační případy 12-16 a fault případy 17-25 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a CeipSmoke (252 → caller 21 + CeipSmoke.Phases 150 + CeipSmoke.Faults 138; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem, sdílené failed/oldWrites jako pole stavu). Beze změny chování ani veřejných exportů. Tím je pásmo 250-299 s obří metodou >=200 řádků dokončeno (30/30 cílů).
+
 ## 17.336.0
 - **Rozklad pásma 250-299 (14. dávka): TweakFactory.DwordSmoke a RegistryBackupStore.RestoreAllSmoke:** DwordSmoke (254 → caller 20 + DwordSmoke.Phases 147 + DwordSmoke.Faults 142; definice případy 1-2, mutační případy 3-9 a fault případy 10-19 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a RestoreAllSmoke (254 → caller 19 + RestoreAllSmoke.Phases 139 + RestoreAllSmoke.Faults 145; případy 1-8 a 9-18 nad stavovým objektem calls/errors/invalid/succeeds). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývají 2 soubory s obří metodou >=200 řádků.
 

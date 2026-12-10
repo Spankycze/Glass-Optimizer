@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:41:** Vydána a nainstalována verze **`17.337.0`** (zdroj **`17.338.0`**). Pásmo 250-299, dávka 15 (závěrečná): rozklad `GTweakPortCatalog.UarSmoke.cs` (254 → caller 21 + `UarSmoke.Phases` 157 + `UarSmoke.Faults` 135; definice případy 1-11, mutační případy 12-16 a fault případy 17-25 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a `GTweakPortCatalog.CeipSmoke.cs` (252 → caller 21 + `CeipSmoke.Phases` 150 + `CeipSmoke.Faults` 138; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem, sdílené failed/oldWrites jako pole stavu). Tím je pásmo 250-299 s obří metodou >=200 řádků dokončeno (30/30 cílů). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=105,62s`, `RELEASE_END_TO_END=142,03s`, `InstallerUiTests 70`, instalátor `9E613AACC95415E16BD73F9819C2E4B3CE9D2415B7A793CDD3B7900212AB4BF5` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.337.0.0`, HKLM `17.337.0`.
+
 - **Live 10. 12. 2026 12:36:** Vydána a nainstalována verze **`17.336.0`** (zdroj **`17.337.0`**). Pásmo 250-299, dávka 14: rozklad `TweakFactory.DwordSmoke.cs` (254 → caller 20 + `DwordSmoke.Phases` 147 + `DwordSmoke.Faults` 142; definice případy 1-2, mutační případy 3-9 a fault případy 10-19 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a `RegistryBackupStore.RestoreAllSmoke.cs` (254 → caller 19 + `RestoreAllSmoke.Phases` 139 + `RestoreAllSmoke.Faults` 145; případy 1-8 a 9-18 nad stavovým objektem calls/errors/invalid/succeeds). Z pásma 250-299 zbývají 2 soubory s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=106,13s`, `RELEASE_END_TO_END=143,89s`, `InstallerUiTests 70`, instalátor `81A860365D5A92C6E7EE1F2B08A715F9C2E2F25AC85ACF7481DC46E81C12F21F` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.336.0.0`, HKLM `17.336.0`.
 
@@ -175,8 +178,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.337.0 — po dávce 14 pásma 250-299 (17.336.0)
-- **Aktuální stav:** Zdroj na `17.337.0`, ověřený release `17.336.0` nainstalován (`INSTALL_EXIT=0`, `17.336.0.0`).
-- **Provedeno v `17.336.0`:**
-  - Rozloženy `TweakFactory.DwordSmoke.cs` (254 → 20+147+142) a `RegistryBackupStore.RestoreAllSmoke.cs` (254 → 19+139+145) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 14 dávkách zbývají 2 cíle s obří metodou >=200 řádků (`GTweakPortCatalog.UarSmoke` 254, `GTweakPortCatalog.CeipSmoke` 252); další dávka je dokončí.
+### 17.338.0 — po dávce 15 pásma 250-299 (17.337.0)
+- **Aktuální stav:** Zdroj na `17.338.0`, ověřený release `17.337.0` nainstalován (`INSTALL_EXIT=0`, `17.337.0.0`).
+- **Provedeno v `17.337.0`:**
+  - Rozloženy `GTweakPortCatalog.UarSmoke.cs` (254 → 21+157+135) a `GTweakPortCatalog.CeipSmoke.cs` (252 → 21+150+138) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299 s obří metodou >=200 řádků je dokončeno (30/30); další případná modularizace by šla po pásmu 200-249 jen na výslovný pokyn.
