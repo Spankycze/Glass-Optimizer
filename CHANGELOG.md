@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.325.0
+- **Rozklad pásma 250-299 (3. dávka): WindowsDefaultGuardService.Policy.Part02 a AiTweakRuntimeService.Part02:** Policy smoke (298 → caller 54 + Policy.Phases 154 + Policy.Phases2 148; cancelled sondy, registry sémantika, timing/budget, backup/evidence a consent/green-ethernet skupiny jako helpery, sdílené byName/at předávány parametry/returnem) a AiTweakRuntime TickCoreAsync (275 → caller 36 + Part02.Phases 207 + Part02.Phases2 89; journal reconciliace, dispatch (feedback/restore/apply) vracející defs+enabled a health fáze jako helpery, ownership lease i gate finally zůstávají v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 24 souborů s obří metodou >=200 řádků.
+
 ## 17.324.0
 - **Rozklad pásma 250-299 (2. dávka): GTweakPortCatalog.SpeechModelSmoke a AiSystemResourceManagerService.Tick:** SpeechModelSmoke (277 → caller 21 + Phases 192 + Faults 122; definice/original případy 1-10, mutační případy 11-17 a fault případy 18-25 nad stavovým objektem s in-memory delegáty, sdílené fault/oldApplies jako pole stavu) a AiSystemResourceManagerService.Tick TickAsync (283 → caller 66 + Tick.Phases 199 + Tick.Phases2 100; příprava, sub-tick pomocníci, gates vč. third-party ticku, cadence a decision fáze jako handled/tuple helpery, tail s maintenance lease a RunMaintenanceTickAsync zůstává v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 26 souborů s obří metodou >=200 řádků.
 
