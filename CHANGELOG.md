@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.334.0
+- **Rozklad pásma 250-299 (12. dávka): PerformanceProfilesService.ApplyCore a MainWindow.SectionCore.Build:** ApplyCore ApplyPerformancePowerProfileCoreAsync (252 → caller 38 + ApplyCore.Phases 204 + ApplyCore.Phases2 77; setup stavu vč. Report hlášení jako metody, run body (preflight/plan/settings/activate/verify/persist) a rollback větev jako helpery, catch rethrow i finally InvalidateCache zůstávají v calleru, guardCommitted větev vrací z rollback helperu) a SectionCore.Build BuildSectionPageAsync (276 → caller 68 vč. BuildSubSelector + Phases 190 + Phases2 77; dispatch řetěz podle klíče rozdělen na dvě handled poloviny se stejným pořadím). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 6 souborů s obří metodou >=200 řádků.
+
 ## 17.333.0
 - **Rozklad pásma 250-299 (11. dávka): MainWindow.OverviewDashboard.LiveMetrics a MainWindow.Cursor:** LiveMetrics RunLiveMetricsSamplingAsync (273 → caller 68 + Phases 245; idle gate vracející tick/gpu/disk/activeOverview, sampling fáze vracející snapshot vč. gpu/disk/cpu/ram/network/generací/firstActiveSample a UI fáze vracející shouldBreak jako helpery, smyčka i delay zůstávají v calleru) a Cursor BuildCursorPage (282 → caller 77 vč. zbývajících členů + Phases 240; shell, preview-row/show-active/apply/refresh lokální funkce jako metody a packs fáze nad stavovým objektem). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 8 souborů s obří metodou >=200 řádků.
 

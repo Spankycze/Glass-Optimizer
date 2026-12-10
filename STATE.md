@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:23:** Vydána a nainstalována verze **`17.334.0`** (zdroj **`17.335.0`**). Pásmo 250-299, dávka 12: rozklad `PerformanceProfilesService.ApplyCore.cs` (252 → caller 38 + `ApplyCore.Phases` 204 + `ApplyCore.Phases2` 77; setup stavu vč. Report hlášení jako metody, run body a rollback větev jako helpery, catch rethrow i finally InvalidateCache zůstávají v calleru, guardCommitted větev vrací z rollback helperu) a `MainWindow.SectionCore.Build.cs` (276 → caller 68 vč. BuildSubSelector + `Build.Phases` 190 + `Build.Phases2` 77; dispatch řetěz podle klíče rozdělen na dvě handled poloviny se stejným pořadím). Z pásma 250-299 zbývá 6 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=105,92s`, `RELEASE_END_TO_END=143,98s`, `InstallerUiTests 70`, instalátor `07F0F3D2C0AC13A0344D69F194A03B1E2BBF195C3051B910A36D053E43206E34` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.334.0.0`, HKLM `17.334.0`.
+
 - **Live 10. 12. 2026 12:17:** Vydána a nainstalována verze **`17.333.0`** (zdroj **`17.334.0`**). Pásmo 250-299, dávka 11: rozklad `MainWindow.OverviewDashboard.LiveMetrics.cs` (273 → caller 68 + `LiveMetrics.Phases` 245; idle gate vracející tick/gpu/disk/activeOverview, sampling fáze vracející snapshot vč. gpu/disk/cpu/ram/network/generací/firstActiveSample a UI fáze vracející shouldBreak jako helpery, smyčka i delay zůstávají v calleru) a `MainWindow.Cursor.cs` (282 → caller 77 vč. zbývajících členů + `Cursor.Phases` 240; shell, preview-row/show-active/apply/refresh lokální funkce jako metody a packs fáze nad stavovým objektem). Test needle v QualityTests přesměrován na `state.ActivePackText.Parent == null` bez oslabení kontroly. Z pásma 250-299 zbývá 8 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=105,07s`, `RELEASE_END_TO_END=138,26s`, `InstallerUiTests 70`, instalátor `58F83E20D17DF0875500F4292E111D1CB498A688E92FE2C66BBDE300000AE74D` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.333.0.0`, HKLM `17.333.0`.
 
@@ -166,8 +169,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.334.0 — po dávce 11 pásma 250-299 (17.333.0)
-- **Aktuální stav:** Zdroj na `17.334.0`, ověřený release `17.333.0` nainstalován (`INSTALL_EXIT=0`, `17.333.0.0`).
-- **Provedeno v `17.333.0`:**
-  - Rozloženy `MainWindow.OverviewDashboard.LiveMetrics.cs` (273 → 68+245) a `MainWindow.Cursor.cs` (282 → 77+240); test needle v QualityTests přesměrován na `state.ActivePackText.Parent == null`.
-- **Otevřeno:** pásmo 250-299: po 11 dávkách zbývá 8 cílů s obří metodou >=200 řádků (další `PerformanceProfilesService.ApplyCore` 252, `MainWindow.SectionCore.Build` 276, `MainWindow.GlassStabilitySmoke` 276, `TweakEngine.Restore` hotovo); další dávky po 2 souborech.
+### 17.335.0 — po dávce 12 pásma 250-299 (17.334.0)
+- **Aktuální stav:** Zdroj na `17.335.0`, ověřený release `17.334.0` nainstalován (`INSTALL_EXIT=0`, `17.334.0.0`).
+- **Provedeno v `17.334.0`:**
+  - Rozloženy `PerformanceProfilesService.ApplyCore.cs` (252 → 38+204+77) a `MainWindow.SectionCore.Build.cs` (276 → 68+190+77) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 12 dávkách zbývá 6 cílů s obří metodou >=200 řádků (další `MainWindow.GlassStabilitySmoke` 276 a zbývající dle `band250.py`); další dávky po 2 souborech.
