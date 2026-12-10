@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.327.0
+- **Rozklad pásma 250-299 (5. dávka): MainWindow.ContextMenu.Part03 a MainWindow.Debloat.Part02:** ContextMenu.Part03 BuildContextMenuTweaker (265 → caller 31 + Phases 133 + Phases2 154; intro, toggles (16 přepínačů), rows/cache finalize a deferred řádky vč. lokální QueueContextMenuRow jako helpery, toggle lokály v deferred factories čtou z contextState polí, toggles/maintenance panely vrací rows helper) a Debloat.Part02 BuildDebloatPageAsync (265 → caller 27 + Phases 135 + Phases2 89 + Phases3 99; loading větev, rows snapshot, shell (repeater/list/filtry), lokální funkce Matches/CountSelected/UpdateCount/RefreshList/MakeFilterButton jako metody nad stavovým objektem a layout fáze). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 20 souborů s obří metodou >=200 řádků.
+
 ## 17.326.0
 - **Rozklad pásma 250-299 (4. dávka): AiSystemResourceManagerService.TickWork a GTweakPortCatalog.StoreUpdatesSmoke:** TickWork RunMaintenanceTickAsync (270 → caller 70 + TickWork.Phases 141 + TickWork.Phases2 129; recovery, AI-off, security/window (vrací safeMaintenanceWindow) a scans fáze vč. lokálních scan funkcí a kind loopu jako helpery, persist/cloud/health tail i catch/finally lease logika zůstávají v calleru) a StoreUpdatesSmoke (268 → caller 21 + Phases 166 + Faults 139; definice/original případy 1-12, mutační případy 13-16 a fault případy 17-22 nad stavovým objektem s in-memory delegáty, sdílené failed/writesBefore jako pole stavu). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 22 souborů s obří metodou >=200 řádků.
 
