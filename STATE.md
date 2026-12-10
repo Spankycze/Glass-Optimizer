@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 11:42:** Vydána a nainstalována verze **`17.330.0`** (zdroj **`17.331.0`**). Pásmo 250-299, dávka 8: rozklad `AiSystemResourceManagerService.ServicesItemGate.cs` (262 → caller 30 + `ServicesItemGate.Phases` 160 + `ServicesItemGate.Phases2` 128; build post-controller inputu vracející cached vstupy, native gate větev a managed fallback jako helpery, using controller zůstává v calleru a dispatch TryEvaluate na stejném místě) a `GTweakPortCatalog.LockScreenTimeoutSmoke.cs` (261 → caller 21 + `LockScreenTimeoutSmoke.Phases` 131 + `LockScreenTimeoutSmoke.Faults` 166; definice případ 1, mutační případy 2-7 a fault případy 8-14 nad stavovým objektem s in-memory delegáty, sdílené threw/oldWrites jako pole stavu). Z pásma 250-299 zbývá 14 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=100,15s`, `RELEASE_END_TO_END=133,99s`, `InstallerUiTests 70`, instalátor `D0648849306C82FFFB1001104634089AE3E9C9336B4D0E67A8C7ADC1334E57BF` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.330.0.0`, HKLM `17.330.0`.
+
 - **Live 10. 12. 2026 11:37:** Vydána a nainstalována verze **`17.329.0`** (zdroj **`17.330.0`**). Pásmo 250-299, dávka 7: rozklad `AudioEnhancementsTweakService.Part02.Part03.cs` (265 → caller 35 + `Part02.Part03.Phases` 126 + `Part02.Part03.Phases2` 177; mutex evidence, restore continuation, endpoint/partial, best-effort restore vracející attempted/restored/blocked/disconnected, cancellation, malformed journal vracející blockedJournals+valid a bounded journal file fáze jako helpery) a `UserFeatureProfileService.Smoke.cs` (264 → caller 36 + `Smoke.Phases` 154 + `Smoke.Phases2` 131; setup vracející path/good/goodJson/loaded/stableStamp, atomic replace, exclusive writer, rejected vracející počitadlo, boundary/BOM vracející aktualizované počitadlo, oversized save a boundary-write/locked/plan fáze jako helpery, root try/finally cleanup zůstává v calleru). Z pásma 250-299 zbývá 16 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=108,08s`, `RELEASE_END_TO_END=144,28s`, `InstallerUiTests 70`, instalátor `373C7B8C558EEEFC988BD21D33DC334CADB287CBAA47F4B2F2E5177DD49BF31A` (`44,95 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.329.0.0`, HKLM `17.329.0`.
 
@@ -154,8 +157,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.330.0 — po dávce 7 pásma 250-299 (17.329.0)
-- **Aktuální stav:** Zdroj na `17.330.0`, ověřený release `17.329.0` nainstalován (`INSTALL_EXIT=0`, `17.329.0.0`).
-- **Provedeno v `17.329.0`:**
-  - Rozloženy `AudioEnhancementsTweakService.Part02.Part03.cs` (265 → 35+126+177) a `UserFeatureProfileService.Smoke.cs` (264 → 36+154+131) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 7 dávkách zbývá 16 cílů s obří metodou >=200 řádků (další `GTweakPortCatalog.LockScreenTimeoutSmoke` 261, `AiSystemResourceManagerService.ServicesItemGate` 262, `MainWindow.CursorCommunityPopup` 266, `AiProgress` 265); další dávky po 2 souborech.
+### 17.331.0 — po dávce 8 pásma 250-299 (17.330.0)
+- **Aktuální stav:** Zdroj na `17.331.0`, ověřený release `17.330.0` nainstalován (`INSTALL_EXIT=0`, `17.330.0.0`).
+- **Provedeno v `17.330.0`:**
+  - Rozloženy `AiSystemResourceManagerService.ServicesItemGate.cs` (262 → 30+160+128) a `GTweakPortCatalog.LockScreenTimeoutSmoke.cs` (261 → 21+131+166) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 8 dávkách zbývá 14 cílů s obří metodou >=200 řádků (další `MainWindow.CursorCommunityPopup` 266, `MainWindow.AiProgress` 265, `MainWindow.StyledDialogs.Part02.Part03` 265, `PerformanceProfilesService.ApplyCore` 252); další dávky po 2 souborech.

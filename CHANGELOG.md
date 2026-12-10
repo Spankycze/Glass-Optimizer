@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.330.0
+- **Rozklad pásma 250-299 (8. dávka): AiSystemResourceManagerService.ServicesItemGate a GTweakPortCatalog.LockScreenTimeoutSmoke:** ServicesItemGate EvaluateServiceGateAsync (262 → caller 30 + Phases 160 + Phases2 128; build post-controller inputu vracející cached vstupy, native gate větev a managed fallback jako helpery, using controller zůstává v calleru a dispatch TryEvaluate zůstává na stejném místě) a LockScreenTimeoutSmoke (261 → caller 21 + Phases 131 + Faults 166; definice případ 1, mutační případy 2-7 a fault případy 8-14 vč. compound/cancel/pre-cancelled nad stavovým objektem s in-memory delegáty, sdílené threw/oldWrites jako pole stavu). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 14 souborů s obří metodou >=200 řádků.
+
 ## 17.329.0
 - **Rozklad pásma 250-299 (7. dávka): AudioEnhancementsTweakService.Part02.Part03 a UserFeatureProfileService.Smoke:** Audio permission-flow smoke (265 → caller 35 + Phases 126 + Phases2 177; mutex evidence, restore continuation, endpoint/partial, best-effort restore vracející attempted/restored/blocked/disconnected, cancellation, malformed journal vracející blockedJournals+valid a bounded journal file fáze jako helpery) a UserFeatureProfile fail-closed smoke (264 → caller 36 + Smoke.Phases 154 + Smoke.Phases2 131; setup vracející path/good/goodJson/loaded/stableStamp, atomic replace, exclusive writer, rejected (vrací počitadlo), boundary/BOM (vrací aktualizované počitadlo), oversized save a boundary-write/locked/plan fáze jako helpery, root try/finally cleanup zůstává v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 16 souborů s obří metodou >=200 řádků.
 
