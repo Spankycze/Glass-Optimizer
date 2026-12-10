@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.306.0
+- **Modularizace Rust modulů 500–599 řádků do podmodulů:** rozděleno 25 souborů (Spanky.NativeCore: tweak_engine_core_rules, ai_maintenance/observation a feedback, appx_inventory, adaptive_power_runtime_rules, tweak_history_rules, changelog, worker_ipc_security, shell_handlers, spicetify_rules, startup_manager_rules/tests, power_guard/tests, process_snapshot/write, ps_syntax_rules/syntax, default_guard, ai_fan, launcher_names, user_feature_profile/tests, tool_output/tests, recommended; Spanky.RuntimeHost: epp/samples, sampler, sensors, motherboard_sensors, tray/hover) na rodičovský modul + part1/part2 podmoduly, velké inherentní impl bloky děleny po metodách, inline testy do tests.rs; beze změny chování, ABI ani veřejných exportů. Výjimky zůstávají tick.rs (jediná obří metoda) a net_tables/fold/latin.rs (datová tabulka FOLD).
+
 ## 17.305.0
 - **Modularizace Rust modulů ≥600 řádků do podmodulů:** rozděleno 17 souborů (Spanky.NativeCore: ffi_rules 876 ř. → 3 chunky, pdh_counters, network_diagnostics_rules, process_runner_rules, process_cpu_history, sensor_sanity_rules, crash_loop_guard, reg_batch_restore, telemetry_bridge_rules, adaptive_process_load, atomic_file, interrupt_latency, bcd_store; Spanky.RuntimeHost: power_plan_guard, hardware_bridge, time a epp/functions rozdělený po metodách jediného impl bloku) na rodičovský modul s typy/konstantami + part1/part2 podmoduly s funkcemi a impl bloky (pub(super)), inline testy přesunuty do tests.rs; beze změny chování, ABI ani veřejných exportů, rodič re-exportuje původní jména.
 

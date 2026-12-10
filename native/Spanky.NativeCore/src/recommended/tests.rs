@@ -1,3 +1,5 @@
+use super::part1::*;
+use super::part2::*;
 use super::*;
 
 fn text(value: &str) -> Vec<u16> {

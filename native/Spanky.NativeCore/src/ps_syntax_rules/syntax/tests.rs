@@ -1,3 +1,4 @@
+use super::part1::*;
 use super::*;
 
 fn check(script: &str) -> (i32, u32, u32) {

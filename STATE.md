@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 08:49:** Vydána a nainstalována verze **`17.306.0`** (zdroj **`17.307.0`**). Modularizace Rust modulů 500–599 řádků: rozděleno **25 souborů** (`NativeCore` 20 vč. `ai_maintenance/observation`, `ai_maintenance/feedback`, `process_snapshot/write`, `ps_syntax_rules/syntax` a 4× `tests.rs`; `RuntimeHost` 5: `epp/samples`, `sampler`, `sensors`, `motherboard_sensors`, `tray/hover`) na rodič + `part1`/`part2`, velké inherentní `impl` bloky děleny po metodách, inline testy do `tests.rs`. Rust souborů `631 → 693`, `>= 500` řádků nyní jen `tick.rs` (538, jediná obří metoda) a `net_tables/fold/latin.rs` (528, datová tabulka). Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=99,78s`, `RELEASE_END_TO_END=146,43s`, `InstallerUiTests 70`, instalátor `71FFF256E5696B17C00C42B666E5E7BB8EAFA3079B87C1750C50489388AA72C0` (`44,88 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.306.0.0`, HKLM `17.306.0`.
+
 - **Live 10. 12. 2026 08:39:** Vydána a nainstalována verze **`17.305.0`** (zdroj **`17.306.0`**). Modularizace Rust modulů ≥600 řádků: rozděleno **17 souborů** (`Spanky.NativeCore` 13: `ffi_rules` 876→3 chunky + `pdh_counters`, `network_diagnostics_rules`, `process_runner_rules`, `process_cpu_history`, `sensor_sanity_rules`, `crash_loop_guard`, `reg_batch_restore`, `telemetry_bridge_rules`, `adaptive_process_load`, `atomic_file`, `interrupt_latency`, `bcd_store`; `Spanky.RuntimeHost` 4: `power_plan_guard`, `hardware_bridge`, `time`, `epp/functions` po metodách jediného `impl` bloku) na rodičovský modul (typy/konstanty/importy + re-exporty původních jmen) a `part1`/`part2` podmoduly (funkce/`impl`, `pub(super)`), inline testy přesunuty do `tests.rs`; `hardware_bridge/tests.rs` doplněn o sourozenecké glob importy. Rust souborů `583 → 631`, `>= 600` řádků nyní `0`, `>= 500` `27`. Beze změny chování, ABI ani veřejných exportů (ověřeno `917/917` NativeCore + `152/152` RuntimeHost testy, `0` warningů v lib i test buildu).
   - **Brána a instalace:** `RELEASE_OK total=104,07s`, `RELEASE_END_TO_END=158,42s`, `InstallerUiTests 70`, instalátor `748D06B6A716D2C1A2000E3A5C5F277EA6E978671C18BB4C283F1EF3EA263029` (`44,86 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.305.0.0`, HKLM `17.305.0`.
 
@@ -82,8 +85,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.306.0 — po modularizaci Rust modulů ≥600 řádků (17.305.0)
-- **Aktuální stav:** Zdroj na `17.306.0`, ověřený release `17.305.0` nainstalován (`INSTALL_EXIT=0`, `17.305.0.0`).
-- **Provedeno v `17.305.0`:**
-  - Rozděleno 17 Rust souborů `>= 600` řádků do rodičovských modulů + `part*` podmodulů (`>= 600` nyní `0`, `>= 500` nyní `27` z `631` Rust souborů) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** zbývá `39` C# souborů `>= 300` řádků převážně s jedinou obří metodou (bez oddělitelných členů) a `27` Rust souborů `>= 500` řádků pro další vlnu.
+### 17.307.0 — po modularizaci Rust modulů 500–599 řádků (17.306.0)
+- **Aktuální stav:** Zdroj na `17.307.0`, ověřený release `17.306.0` nainstalován (`INSTALL_EXIT=0`, `17.306.0.0`).
+- **Provedeno v `17.306.0`:**
+  - Rozděleno 25 Rust souborů v pásmu `500–599` řádků do rodičovských modulů + `part*` podmodulů (`>= 500` nyní jen `tick.rs` a `net_tables/fold/latin.rs`) beze změny chování, ABI ani veřejných exportů.
+- **Otevřeno:** zbývá `39` C# souborů `>= 300` řádků převážně s jedinou obří metodou a 2 Rust výjimky ≥500 (`tick.rs` jediná obří metoda, `latin.rs` datová tabulka).
