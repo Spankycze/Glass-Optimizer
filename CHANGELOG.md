@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.308.0
+- **Druhá vlna rozkladu obřích metod:** PerformanceProfilesService.Apply (411 → dispatcher 23 + ApplyCore 252 + ApplyPhases 219; lambda rozdělena na preflight, vytvoření plánu, smyčku nastavení a persistenci), AdaptivePowerRuntimeService.Part02 (517 → 174 + Part03/Part04; C# protějšek Rust ticku rozdělen do 6 fází) a TweakEngine.Part02 (446 → 60 + Part05–07; preflight, backup+transakce, per-item apply a commit extrahovány, break/continue převedeny na flow návratové kódy). Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 23.
+
 ## 17.307.0
 - **První vlna rozkladu obřích souborů:** mechanickým dělením po členech odděleno 6 C# souborů (vč. vícedílného StartupAndSystemServices.SystemServices.cs se 4 třídami); extrahovány fáze z TickAsync v AiSystemResourceManagerService.Tick.cs (682 → 283 řádků, helpery v nových TickPhases/TickWork), z CLI dispatcherů App.Cli.Diagnostics/Ui/Tweaks/Pipeline/PowerNetwork (každá větev vlastní metoda) a z App.Smoke.cs (409 → 131, gaty v App.Smoke.Gates); Rust adaptive_power/runtime/tick.rs (538 → 196) rozdělen na orchestrátor + 6 fází v tick/phases.rs a tick/phases_epp.rs. Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 26 (z 39), Rust >=500 jen datová tabulka latin.rs.
 
