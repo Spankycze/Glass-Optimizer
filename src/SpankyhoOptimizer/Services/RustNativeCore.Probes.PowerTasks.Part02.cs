@@ -82,72 +82,7 @@ public static partial class RustNativeCore
         if (encoded.Count > 4096 * 261 * 2) return null;
 
 
-        nint names = 0;
-
-        nint rows = 0;
-
-        try
-
-        {
-
-            names = Marshal.AllocHGlobal(encoded.Count);
-
-            rows = Marshal.AllocHGlobal(paths.Count * TaskRuntimeRowBytes);
-
-            Marshal.Copy(encoded.ToArray(), 0, names, encoded.Count);
-
-            if (spanky_get_task_runtime_list(
-
-                    names, encoded.Count / 2, paths.Count, rows,
-
-                    paths.Count * TaskRuntimeRowBytes) != 0)
-
-                return null;
-
-            var result = new List<(int, bool, bool, double, double)>(paths.Count);
-
-            for (int index = 0; index < paths.Count; index++)
-
-            {
-
-                nint row = rows + index * TaskRuntimeRowBytes;
-
-                int flags = Marshal.ReadInt32(row, 4);
-
-                result.Add((
-
-                    Marshal.ReadInt32(row, 0),
-
-                    (flags & 1) != 0,
-
-                    (flags & 2) != 0,
-
-                    BitConverter.Int64BitsToDouble(Marshal.ReadInt64(row, 8)),
-
-                    BitConverter.Int64BitsToDouble(Marshal.ReadInt64(row, 16))));
-
-            }
-
-            return result;
-
-        }
-
-        catch (EntryPointNotFoundException) { return null; }
-
-        catch (DllNotFoundException) { _available = false; return null; }
-
-        catch (BadImageFormatException) { _available = false; return null; }
-
-        finally
-
-        {
-
-            if (rows != 0) Marshal.FreeHGlobal(rows);
-
-            if (names != 0) Marshal.FreeHGlobal(names);
-
-        }
-
+        return TryGetTaskRuntimeBatchInvokePhase(encoded, paths);
     }
 
 

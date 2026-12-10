@@ -119,63 +119,7 @@ public static partial class AiCloudProfileService
             System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(accessToken)));
 
         await SyncGate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-                return false;
-            if (CanReuseRecentUpload(_lastSnapshotFingerprint, fingerprint,
-                    _lastCredentialFingerprint, credentialFingerprint, _lastSuccessfulUploadUtc, DateTime.UtcNow))
-                return true;
-            string? fileId = await FindFileIdAsync(accessToken, token).ConfigureAwait(false);
-            if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-                return false;
-            if (string.IsNullOrWhiteSpace(fileId))
-                fileId = await CreateFileAsync(accessToken, token).ConfigureAwait(false);
-            if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-                return false;
-
-            if (string.IsNullOrWhiteSpace(fileId))
-            {
-                WriteLocalStatus(null, rows.Length, "Google Drive nevytvořil cloud profil.");
-                return false;
-            }
-
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            using var request = new HttpRequestMessage(
-                HttpMethod.Patch,
-                $"https://www.googleapis.com/upload/drive/v3/files/{Uri.EscapeDataString(fileId)}?uploadType=media");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            request.Content = content;
-            if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-                return false;
-            using HttpResponseMessage response = await Http.SendAsync(request, token).ConfigureAwait(false);
-            if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-                return false;
-            if (!response.IsSuccessStatusCode)
-            {
-                WriteLocalStatus(null, rows.Length, "Google Drive sync: " + response.StatusCode);
-                return false;
-            }
-
-            _lastSnapshotFingerprint = fingerprint;
-            _lastCredentialFingerprint = credentialFingerprint;
-            _lastSuccessfulUploadUtc = DateTime.UtcNow;
-            WriteLocalStatus(_lastSuccessfulUploadUtc, rows.Length, string.Empty);
-            return true;
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            WriteLocalStatus(null, rows.Length, ex.GetBaseException().Message);
-            return false;
-        }
-        finally
-        {
-            SyncGate.Release();
-        }
+        return await SyncCoreAsyncPhase(token, authEpoch, accessToken, rows, json, fingerprint, credentialFingerprint);
     }
     // Fingerprints represent SHA-256 digests; actual credentials are never persisted in this cache.
     internal static bool CanReuseRecentUpload(

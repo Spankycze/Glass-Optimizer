@@ -84,97 +84,12 @@ public static partial class StartupManagerService
 
     private static bool PublishStartupInventoryPhase(StartupEntry[] final, int generation)
     {
-        bool publish;
-        lock (CacheLock)
-        {
-            publish = generation == _cacheGeneration;
-            if (publish)
-            {
-                _cache = final;
-                _cacheAt = DateTime.UtcNow;
-                _displayCache = final;
-                _displayCacheNeedsRefresh = false;
-                _cacheNeedsBackgroundRefresh = false;
-            }
-            if (_flightGeneration == generation)
-                _flight = null;
-        }
-
+        bool publish = PublishStartupCachePhase(final, generation);
         if (publish)
         {
-            // The sorted inventory is already a newly owned array. Reuse it for
-            // persistence/delta rather than allocating and copying every entry again.
-            StartupEntry[] persistedFinal = final;
-            var delta = ComputeDelta(persistedFinal);
-            int deltaRevision;
-            lock (CacheLock)
-            {
-                // An invalidation may occur while comparing the inventory.
-                // Never publish an obsolete delta or queue a stale disk write.
-                if (generation != _cacheGeneration)
-                    return true;
-                _lastDelta = delta;
-                _deltaBaselineCache = persistedFinal;
-                _deltaBaselineLoaded = true;
-                deltaRevision = ++_deltaWriteRevision;
-            }
-
-            LogService.Info("startup", $"STARTUP_DELTA added={delta.Added} removed={delta.Removed} changed={delta.Changed}");
-
-            // The primary snapshot is part of GetAsync's contract: callers may clear
-            // memory immediately and still expect persistent hydration to work.
-            // Avoid rewriting identical JSON on ordinary refreshes.
-            lock (CacheLock)
-            {
-                // Commit atomically with InvalidateCache: an older completed
-                // inventory must not recreate the persistent file after a
-                // newer startup configuration invalidated it.
-                if (generation == _cacheGeneration &&
-                    !(_primaryPersistentSnapshotCache is { Length: > 0 } previousPrimary &&
-                      previousPrimary.SequenceEqual(persistedFinal)) &&
-                    UserScopedCacheService.TryWrite(PersistentSnapshotKey, persistedFinal))
-                    _primaryPersistentSnapshotCache = persistedFinal;
-            }
-
-            // Delta baseline is only needed by the next inventory pass. Commit
-            // off-thread, but serialize writes and reject superseded revisions:
-            // ThreadPool callbacks are not guaranteed to execute in FIFO order.
-            _ = ThreadPool.QueueUserWorkItem(_ =>
-            {
-                    try
-                    {
-                        lock (DeltaWriteGate)
-                        {
-                            DateTime now = DateTime.UtcNow;
-                            bool needsWrite;
-                            lock (CacheLock)
-                            {
-                                needsWrite = generation == _cacheGeneration &&
-                                    deltaRevision == _deltaWriteRevision &&
-                                    ShouldPersistDeltaBaseline(_lastCommittedDeltaBaseline,
-                                        persistedFinal, _lastCommittedDeltaUtc, now);
-                            }
-                            if (!needsWrite) return;
-
-                            // Only successfully committed snapshots can suppress
-                            // later writes. An I/O failure must leave retry open.
-                            if (!UserScopedCacheService.TryWrite(DeltaBaselineKey, persistedFinal))
-                                return;
-                            lock (CacheLock)
-                            {
-                                // Even if a newer revision published DURING this
-                                // commit, these are the bytes now on disk. A newer
-                                // queued writer must see them and correct the file.
-                                _lastCommittedDeltaBaseline = persistedFinal;
-                                _lastCommittedDeltaUtc = now;
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        LogService.Error("startup", "Deferred startup delta baseline persistence failed", ex);
-                    }
-            });
+            var (deltaStale, deltaRevision) = PublishStartupDeltaPhase(final, generation);
+            if (deltaStale) return true;
+            PublishStartupDeltaBaselinePhase(final, deltaRevision, generation);
         }
         return false;
     }

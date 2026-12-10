@@ -123,41 +123,6 @@ public static partial class PerformanceProfilesService
             ("9596fb26-9850-41fd-ac3e-f7c3c00afd4b", "10778347-1370-4ee0-8bbd-33bdacaade49", 1),
             ("9596fb26-9850-41fd-ac3e-f7c3c00afd4b", "34c7b99f-9a6d-4b3c-8dc7-b6693b78cef4", 0)
         };
-        var verifyPerf = System.Diagnostics.Stopwatch.StartNew();
-        var readBackMismatches = await VerifyPowerValuesBatchAsync(state.NewGuid, verifyItems, ct);
-        if (readBackMismatches.Count > 0)
-        {
-            LogService.Info("performance", $"POWER_READBACK_RETRY count={readBackMismatches.Count}");
-            int retryNative = 0;
-            foreach (var item in readBackMismatches)
-            {
-                // The first pass already writes natively, so the retry has no
-                // reason to launch a process per setting when the core answers.
-                if (TryWritePlanAcValueNative(
-                        state.NewGuid, item.Subgroup, item.Setting, item.Expected, powerAliases))
-                {
-                    retryNative++;
-                    continue;
-                }
-                await RequirePowerCfgAsync(
-                    $"/setacvalueindex {state.NewGuid} {item.Subgroup} {item.Setting} {item.Expected}", ct);
-            }
-            LogService.Info("performance", $"POWER_READBACK_RETRY_NATIVE writes={retryNative} of={readBackMismatches.Count}");
-            if (!RustNativeCore.TrySetActivePowerScheme(Guid.Parse(state.NewGuid)))
-                await RequirePowerCfgAsync($"/setactive {state.NewGuid}", ct);
-            var remainingMismatches = await VerifyPowerValuesBatchAsync(state.NewGuid, verifyItems, ct);
-            if (remainingMismatches.Count > 0)
-            {
-                var item = remainingMismatches[0];
-                throw new InvalidOperationException(
-                    $"Read-back {item.Setting} nepotvrdil hodnotu {item.Expected} ani po opakování zápisu.");
-            }
-        }
-        LogService.Info("performance", $"POWER_READBACK_BATCH count={verifyItems.Length} ms={verifyPerf.ElapsedMilliseconds}");
-        state.ProgressStep = 44; ApplyCoreReport(state, "Ověření", "Read-back hlavních Adaptive CPU V3 hodnot je v pořádku.", 96);
-
-        (state.GuardCommitted, var result) = await PersistPerformanceProfileAsync(state.Adaptive, ct, state.Vendor, state.Cpu, state.Mobile, state.Epp, state.NewGuid, state.CreatedNew, state.DuplicateGuids, state.Progress).ConfigureAwait(false);
-        return result;
+        return await ApplyPerformanceVerifyPhaseAsyncPhase(state, ct, powerAliases, verifyItems);
     }
 }
-

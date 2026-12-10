@@ -76,43 +76,8 @@ public sealed partial class MainWindow : Window
         UpdateVisualSelection(key, sectionDefinition.IconGlyph);
         long selectionMs = navPhase.ElapsedMilliseconds;
         Visibility targetHeroVisibility = key == "overview" ? Visibility.Visible : Visibility.Collapsed;
-        if (_heroDeferredCompleted && HeroTextPanel.Visibility != targetHeroVisibility)
-            HeroTextPanel.Visibility = targetHeroVisibility;
-        long heroMs = navPhase.ElapsedMilliseconds;
-        double targetHeaderHeight = CalculateSectionHeroHeight(
-            key,
-            RootGrid.ActualWidth > 1 ? RootGrid.ActualWidth : StartupClientWidth);
-        // The navigation selection changed SubNav visibility. Apply the final layout once,
-        // including the target hero height; the previous flow could do two full passes.
-        UpdateRowlessShellGeometry(heroHeightOverride: targetHeaderHeight);
-        long headerSizeMs = navPhase.ElapsedMilliseconds;
-        string heroTitle = key == "overview" ? "P\u0159ehled" : sectionDefinition.Title;
-        string heroSubtitle = key == "overview"
-            ? "Hardware, \u017eiv\u00e9 vyu\u017eit\u00ed a stav syst\u00e9mu"
-            : sectionDefinition.Subtitle;
-        if (_heroDeferredCompleted)
-        {
-            if (!string.Equals(PageTitle.Text, heroTitle, StringComparison.Ordinal))
-                PageTitle.Text = heroTitle;
-            if (!string.Equals(PageSubtitle.Text, heroSubtitle, StringComparison.Ordinal))
-                PageSubtitle.Text = heroSubtitle;
-        }
-        long shellMs = navPhase.ElapsedMilliseconds;
-        long shellOnlyMs = shellMs - cleanupMs;
-        // Keep detailed shell telemetry for genuinely slow navigation only.
-        // System used to log every navigation (including 0 ms hot-path soaks), creating
-        // avoidable queue/string/disk pressure exactly while measuring navigation.
-        if (cleanupMs >= 15 || shellOnlyMs >= 15)
-        {
-            LogService.Info("performance", $"NAV_PHASE section={key} cleanupMs={cleanupMs} shellMs={shellOnlyMs}");
-            LogService.Info("performance",
-                $"NAV_SHELL_PHASE section={key} stateMs={stateMs - cleanupMs} clearMs={clearMs - stateMs} catalogMs={catalogMs - clearMs} selectionMs={selectionMs - catalogMs} heroMs={heroMs - selectionMs} headerSizeMs={headerSizeMs - heroMs} textMs={shellMs - headerSizeMs}");
-        }
-        if (CrashLoopGuardService.SafeMode && !IsSafeModeAllowedSection(key))
-        {
-            BuildCrashSafeModePage();
+        if (ShowSectionShellTailPhase(key, navPhase, cleanupMs, stateMs, clearMs, catalogMs, selectionMs, sectionDefinition, targetHeroVisibility))
             return (true, navPhase);
-        }
         return (false, navPhase);
     }
 
@@ -161,79 +126,6 @@ public sealed partial class MainWindow : Window
         TweakDefinition[] immediateTweaks = renderFirst ? Array.Empty<TweakDefinition>() : _tweaks.Where(x => !x.LazyDetect).ToArray();
         long splitTweaksMs = renderTailPerf.ElapsedMilliseconds;
         bool staleDetection = !_tweakCacheTime.TryGetValue(tweakCacheKey, out var detectedAt) || DateTime.UtcNow - detectedAt > TimeSpan.FromSeconds(90);
-        if (renderFirst)
-        {
-            var phase = Stopwatch.StartNew();
-            if (key == "network")
-            {
-                _networkTweakHost = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
-                ContentStack.Children.Add(_networkTweakHost);
-                ScheduleNetworkTweakCards(token);
-            }
-            else if (key == "storage")
-            {
-                _storageTweakHost = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
-                ContentStack.Children.Add(_storageTweakHost);
-                ScheduleStorageTweakCards(token);
-            }
-            else if (key == "system")
-            {
-                // Only an empty host exists before the first deferred System
-                // render. Attach it in that same Low-priority callback so a
-                // cold native visual-tree insertion cannot block foreground
-                // navigation during a rapid multi-section smoke/user tour.
-                _systemVirtualHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
-                ScheduleSystemVirtualCards(token);
-            }
-            else
-            {
-                BuildTweakCards();
-            }
-            long cardsMs = phase.ElapsedMilliseconds;
-            if (key == "system" && systemForeground != null && systemForeground.ElapsedMilliseconds >= 12)
-                LogService.Info("performance", $"SYSTEM_FOREGROUND_PHASE catalogMs={systemCatalogMs} preRenderMs={systemForeground.ElapsedMilliseconds - systemCatalogMs - cardsMs} cardsMs={cardsMs} totalMs={systemForeground.ElapsedMilliseconds}");
-            if (key == "network") CaptureNetworkPageCache();
-            if (key == "update") CaptureUpdatePageCache();
-            if (key == "system" && _systemVirtualRowsCache != null) CaptureSystemPageCache();
-            if (key == "privacy") CapturePrivacyPageCache();
-            if (key == "ui") CaptureUiPageCache();
-            // Zero-ms navigation must not queue two performance.log writes.
-            // Slow paths still retain both diagnostics for investigation.
-            long tailMs = renderTailPerf.ElapsedMilliseconds;
-            if (cardsMs >= 5 || tailMs >= 12)
-            {
-                if (key is "network" or "storage" or "gpu")
-                    LogService.Info("performance", $"RENDER_TAIL_PHASE section={key} splitMs={splitTweaksMs} cardsMs={cardsMs} totalMs={tailMs}");
-                LogService.Info("performance", $"TWEAK_UI_PHASE section={key} count={_tweaks.Count} cardsMs={cardsMs}");
-            }
-            if (key == "storage")
-            {
-                int storageDeferredGeneration = generation;
-                TweakDefinition[] storageDeferredTweaks = _tweaks.ToArray();
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                {
-                    if (token.IsCancellationRequested || storageDeferredGeneration != _navigationGeneration || _section != "storage") return;
-                    SafeTaskService.Forget(RunStorageDeferredStateAfterSettleAsync(tweakCacheKey, storageDeferredTweaks, staleDetection, token, storageDeferredGeneration), "storage", "Deferred storage state");
-                });
-            }
-            else if (!deferSystemCatalog)
-            {
-                // A deferred first-System catalog schedules its own state
-                // detection after the root has its real 57 model definitions.
-                ScheduleRenderFirstBackground(key, tweakCacheKey, _tweaks.ToArray(), staleDetection, token);
-            }
-            return;
-        }
-        if (staleDetection)
-        {
-            await _engine.DetectAsync(immediateTweaks, token);
-            ThrowIfNavigationStale(generation, token);
-            _tweakCacheTime[tweakCacheKey] = DateTime.UtcNow;
-        }
-        await BuildHardwareRecommendedPanelAsync(key, _tweaks, token);
-        ThrowIfNavigationStale(generation, token);
-        BuildTweakCards();
-        if (lazyTweaks.Length > 0) SafeTaskService.Forget(DetectLazyTweaksAsync(key, lazyTweaks, token), "tweaks", "Lazy detect " + key);
+        await ShowSectionRenderPhaseAsyncPhase(key, token, generation, tweakCacheKey, systemForeground, systemCatalogMs, deferSystemCatalog, renderTailPerf, renderFirst, lazyTweaks, immediateTweaks, splitTweaksMs, staleDetection);
     }
 }
-

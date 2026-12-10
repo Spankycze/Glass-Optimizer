@@ -137,44 +137,7 @@ public static partial class TweakPreflightService
         if (!RustNativeCore.TryFindTweakDependencyBlocks(sb.ToString(), out string output))
             return false;
 
-        bool hadIdError = false;
-        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            string[] parts = line.Split('\t');
-            if (parts.Length < 2 ||
-                !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) ||
-                idx < 0 || idx >= dirty.Count)
-                return false;
-
-            TweakDefinition? tweak = dirty[idx];
-            switch (parts[0])
-            {
-                case "I":
-                    hadIdError = true;
-                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
-                        "Block", "Neplatná nebo duplicitní identita v dávce."));
-                    break;
-                case "Q":
-                    if (parts.Length < 3) return false;
-                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
-                        "Block", $"Vyžaduje aktivní tweak {parts[2]}."));
-                    break;
-                case "C":
-                    if (parts.Length < 3) return false;
-                    issues.Add(new(tweak?.Id ?? "", tweak?.Name ?? "Neplatný tweak",
-                        "Block", $"Konflikt s tweakem {parts[2]}."));
-                    break;
-                default:
-                    return false;
-            }
-        }
-
-        if (hadIdError || !allUniqueValid)
-            return true;
-
-        issues.AddRange(TweakDependencyRulesService.Evaluate(map)
-            .Where(issue => issue.Severity.Equals("Block", StringComparison.OrdinalIgnoreCase)));
-        return true;
+        return TryFindDependencyBlocksParsePhase(output, dirty, map, allUniqueValid, out issues);
     }
 
     public static async Task<TweakPreflightReport> ValidateAsync(TweakDefinition[] dirty, CancellationToken token)
