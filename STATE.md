@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 13:12:** Vydána a nainstalována verze **`17.341.0`** (zdroj **`17.342.0`**). Pásmo 200-249, dávka 4 (4 soubory): rozklad `StartupAndSystemServices.StartupManagerService.Part03.Part02.cs` (231 → caller 70 + `Phases` 193; scheduled-task, startup-folder a registry-move větve jako helpery, guards/elevation i dispatch podle sourceKind zůstávají v calleru), `StartupAndSystemServices.StartupManagerService.Part03.cs` (229 → caller 29 + `Phases` 133 + `Phases2` 125; collision/late-collision/strict-delete/inventory/rollback-guard/stale-inventory skupiny jako helpery), `AiTweakMeasuredRuntime.Part02.cs` (231 → caller 29 + `Phases` 133 + `Phases2` 133; init/cleanup/sample/trial-start/eval fáze jako handled/tuple helpery) a vnořená třída `TweakVirtualRowViewModel` v `MainWindow.TweakVirtualization.Part02.cs` přeměněna na partial s Refresh/OnChanged převedenými do `Part02.ViewModel` (239 → caller 137 + ViewModel 128). Z pásma 200-249 zbývá 23 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=102,08s`, `RELEASE_END_TO_END=138,48s`, `InstallerUiTests 70`, instalátor `ADF2CFAB26EA8D11FE927C4AE234CEDBBDB04CCF58B1F8E9495BC2C970E508A2` (`44,99 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.341.0.0`, HKLM `17.341.0`.
+
 - **Live 10. 12. 2026 13:03:** Vydána a nainstalována verze **`17.340.0`** (zdroj **`17.341.0`**). Pásmo 200-249, dávka 3 (4 soubory): rozklad `TweakEngine.Part06.cs` (233 → caller 65 + `Part06.Phases` 232; setup v calleru vč. scope, run body a rollback/cancel/failure větve jako helpery nad stavovým objektem, catch/finally/rethrow sémantika beze změny), `AiMaintenanceOpportunityPolicy.Phases2.cs` (228 → caller 24 + `Phases3` 221; ranking případy vracející oldWin a quiet-epoch případy jako helpery), `WindowsDefaultGuardService.Policy.cs` (238 → caller 47 + `Policy.Journal.Phases` 108 + `Policy.Journal.Phases2` 133; collision/concurrent/lease/seven-approvals fáze jako helpery, consentPath předáván z concurrent helperu, try/finally cleanup zůstává v calleru) a `MainWindow.OverviewStatusRegression.cs` (232 → caller 56 + `Phases` 221; lokální funkce Reset/BuildCard/Complete/Check/Require/Loaded jako metody a dvě skupiny checků jako helpery nad stavovým objektem results/failed/snapshot). Allowlisty sync-over-async v QualityTests přesměrovány na nové Journal soubory (počty 4+2 zachovány). Z pásma 200-249 zbývá 27 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=103,39s`, `RELEASE_END_TO_END=135,54s`, `InstallerUiTests 70`, instalátor `9AAB84BCCEBE64F9F46F6569E1B1C59E11C86CD066DFD092C56693279434AE8A` (`44,99 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.340.0.0`, HKLM `17.340.0`.
 
@@ -187,8 +190,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.341.0 — po dávce 3 pásma 200-249 (17.340.0)
-- **Aktuální stav:** Zdroj na `17.341.0`, ověřený release `17.340.0` nainstalován (`INSTALL_EXIT=0`, `17.340.0.0`).
-- **Provedeno v `17.340.0`:**
-  - Rozloženy `TweakEngine.Part06.cs` (233 → 65+232), `AiMaintenanceOpportunityPolicy.Phases2.cs` (228 → 24+221), `WindowsDefaultGuardService.Policy.cs` (238 → 47+108+133) a `MainWindow.OverviewStatusRegression.cs` (232 → 56+221); allowlisty sync-over-async v QualityTests přesměrovány na nové Journal soubory.
-- **Otevřeno:** pásmo 200-249: po 3 dávkách zbývá 27 cílů s metodou >=150 řádků (další `MainWindow.TweakVirtualization.Part02` 239, `WindowsDefaultGuardService.Policy` hotovo, `MainWindow.OverviewStatusRegression` hotovo, `StartupAndSystemServices.StartupManagerService.Part03.Part02` 231); další dávky po 2-4 souborech.
+### 17.342.0 — po dávce 4 pásma 200-249 (17.341.0)
+- **Aktuální stav:** Zdroj na `17.342.0`, ověřený release `17.341.0` nainstalován (`INSTALL_EXIT=0`, `17.341.0.0`).
+- **Provedeno v `17.341.0`:**
+  - Rozloženy `StartupAndSystemServices.StartupManagerService.Part03.Part02.cs` (231 → 70+193), `StartupAndSystemServices.StartupManagerService.Part03.cs` (229 → 29+133+125), `AiTweakMeasuredRuntime.Part02.cs` (231 → 29+133+133) a vnořená třída v `MainWindow.TweakVirtualization.Part02.cs` (239 → 137+128) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 200-249: po 4 dávkách zbývá 23 cílů s metodou >=150 řádků (další dle `band200.py`); další dávky po 4 souborech.
