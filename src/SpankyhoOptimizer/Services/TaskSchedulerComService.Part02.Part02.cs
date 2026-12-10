@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace SpankyhoOptimizer.Services;
+
+internal static partial class TaskSchedulerComService
+{
+    public static string[] SetEnabledBatch(IReadOnlyList<(string Path, bool Enabled)> changes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        // Every caller, including direct privileged COM access, receives a
+        // frozen validated batch. Reject contradictory duplicates before
+        // changing the first task or even connecting to Schedule.Service.
+        var approved = TaskSchedulerService.PrepareTaskMutationBatch(changes);
+        if (approved.Length == 0) return Array.Empty<string>();
+        // The native batch holds one connection for the whole list, stops at the
+        // first item the scheduler refuses, reverses what it applied in reverse
+        // order and answers one verdict per event, so the error list below is the
+        // same text in the same order. A null answer leaves the managed loop, which
+        // also reproduces an unreachable scheduler.
+        IReadOnlyList<(int Index, int Verdict, int Code)>? verdicts =
+            RustNativeCore.TrySetTaskEnabledBatchChecked(approved, token);
+        if (verdicts is not null)
+        {
+            var nativeErrors = new List<string>();
+            foreach ((int index, int verdict, int code) in verdicts)
+            {
+                if (verdict is EnableApplied or EnableAlready) continue;
+                string path = approved[index].Path;
+                if (verdict == EnableCancelled) throw new OperationCanceledException();
+                string message = verdict == EnableUnconfirmed
+                    ? EnableNotConfirmedMessage
+                    : EnableFailureMessage(code);
+                nativeErrors.Add(verdict == EnableRollbackFailed
+                    ? "Task " + path + ": rollback selhal: " + message
+                    : "Task " + path + ": " + message);
+            }
+            return nativeErrors.ToArray();
+        }
+        var errors = new List<string>();
+        var changed = new List<(string Path, bool Original, bool Requested)>();
+        object? serviceObj = null;
+        var folders = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            serviceObj = CreateScheduleService();
+            dynamic service = serviceObj;
+            service.Connect();
+            foreach (var change in approved)
+            {
+                object? taskObj = null;
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    int split = change.Path.LastIndexOf('\\');
+                    string folderPath = split <= 0 ? "\\" : change.Path[..split];
+                    string taskName = change.Path[(split + 1)..];
+                    if (!folders.TryGetValue(folderPath, out var folderObj))
+                    {
+                        folderObj = service.GetFolder(folderPath);
+                        folders[folderPath] = folderObj;
+                    }
+                    dynamic folder = folderObj;
+                    taskObj = folder.GetTask(taskName);
+                    dynamic task = taskObj;
+                    bool original = task.Enabled;
+                    if (original == change.Enabled) continue;
+                    bool ownWriteCompleted = false;
+                    try
+                    {
+                        task.Enabled = change.Enabled;
+                        ownWriteCompleted = true;
+                        if ((bool)task.Enabled != change.Enabled)
+                            throw new InvalidOperationException("Task Scheduler nepotvrdil požadovaný stav.");
+                        changed.Add((change.Path, original, change.Enabled));
+                    }
+                    catch
+                    {
+                        _ = TryRestoreTaskStateAfterFailure(
+                            ownWriteCompleted, original, change.Enabled,
+                            () => (bool)task.Enabled,
+                            restore => task.Enabled = restore);
+                        throw;
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add("Task " + change.Path + ": " + ex.Message);
+                    break;
+                }
+                finally { Release(taskObj); }
+            }
+            if (errors.Count != 0)
+            {
+                for (int index = changed.Count - 1; index >= 0; index--)
+                {
+                    var prior = changed[index];
+                    object? rollbackTaskObj = null;
+                    try
+                    {
+                        int split = prior.Path.LastIndexOf('\\');
+                        string folderPath = split <= 0 ? "\\" : prior.Path[..split];
+                        string taskName = prior.Path[(split + 1)..];
+                        if (!folders.TryGetValue(folderPath, out var folderObj))
+                        {
+                            folderObj = service.GetFolder(folderPath);
+                            folders[folderPath] = folderObj;
+                        }
+                        dynamic folder = folderObj;
+                        rollbackTaskObj = folder.GetTask(taskName);
+                        dynamic task = rollbackTaskObj;
+                        _ = TryRestoreTaskStateAfterFailure(
+                            true, prior.Original, prior.Requested,
+                            () => (bool)task.Enabled,
+                            restore => task.Enabled = restore);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Task " + prior.Path + ": rollback selhal: " + ex.Message);
+                    }
+                    finally { Release(rollbackTaskObj); }
+                }
+            }
+            return errors.ToArray();
+        }
+        finally
+        {
+            foreach (var folder in folders.Values) Release(folder);
+            Release(serviceObj);
+        }
+    }
+
+    public static IReadOnlyList<TaskInfo> GetAll(CancellationToken token, bool includeStartupTrigger = true)
+    {
+        long walkStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        // The native COM walk reads the same tree through typed vtable slots and
+        // batched enumerators. It reports no verdict on any unreadable task, so a
+        // fallback still produces the complete list instead of a shorter one.
+        if (RustNativeCore.TryReadTaskInventory(includeStartupTrigger, token, out RustNativeCore.TaskInventoryRow[] nativeRows))
+        {
+            var native = new List<TaskInfo>(nativeRows.Length);
+            foreach (RustNativeCore.TaskInventoryRow row in nativeRows)
+            {
+                int slash = row.Path.LastIndexOf('\\');
+                string name = slash >= 0 && slash + 1 < row.Path.Length
+                    ? row.Path[(slash + 1)..]
+                    : row.Path;
+                native.Add(new TaskInfo(
+                    row.Path, name, row.Enabled, row.StartupTrigger,
+                    row.RawCommand is null ? null : DecodeCommand(row.RawCommand)));
+            }
+            native.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+            double nativeMs = System.Diagnostics.Stopwatch.GetElapsedTime(walkStarted).TotalMilliseconds;
+            return native.ToArray();
+        }
+        token.ThrowIfCancellationRequested();
+        object? serviceObj = null;
+        object? rootObj = null;
+        try
+        {
+            serviceObj = CreateScheduleService();
+            dynamic service = serviceObj;
+            service.Connect();
+            rootObj = service.GetFolder("\\");
+            var result = new List<TaskInfo>(512);
+            walkStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            long xmlTicks = 0;
+            int xmlReads = 0;
+            WalkFolder(rootObj, result, token, includeStartupTrigger, ref xmlTicks, ref xmlReads);
+            double walkMs = System.Diagnostics.Stopwatch.GetElapsedTime(walkStarted).TotalMilliseconds;
+            double xmlMs = xmlTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            result.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+            // Publish a compact, fixed-size snapshot; the service can reuse this
+            // same array for memory cache and persistent serialization.
+            return result.ToArray();
+        }
+        finally
+        {
+            Release(rootObj);
+            Release(serviceObj);
+        }
+    }
+
+    private static void WalkFolder(object folderObj, List<TaskInfo> result, CancellationToken token,
+        bool includeStartupTrigger, ref long xmlTicks, ref int xmlReads)
+    {
+        token.ThrowIfCancellationRequested();
+        dynamic folder = folderObj;
+        object? tasksObj = null;
+        object? foldersObj = null;
+        try
+        {
+            tasksObj = folder.GetTasks(TaskEnumHidden);
+            dynamic tasks = tasksObj;
+            int taskCount = tasks.Count;
+            for (int i = 1; i <= taskCount; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                object? taskObj = null;
+                try
+                {
+                    taskObj = tasks.Item(i);
+                    dynamic task = taskObj;
+                    // COM returns BSTR for Path. Avoid an extra dynamic ToString dispatch
+                    // on every task in this hot enumeration loop.
+                    string path = (string?)task.Path ?? string.Empty;
+                    bool enabled = task.Enabled;
+                    if (path.Length != 0)
+                    {
+                        int slash = path.LastIndexOf('\\');
+                        string name = slash >= 0 && slash + 1 < path.Length ? path[(slash + 1)..] : path;
+                        bool startupTrigger = false;
+                        string? executable = null;
+                        if (includeStartupTrigger)
+                        {
+                            long xmlStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                            // Xml is already a COM BSTR/string; do not invoke ToString dynamically.
+                            string xml = (string?)task.Xml ?? string.Empty;
+                            xmlTicks += System.Diagnostics.Stopwatch.GetTimestamp() - xmlStart;
+                            xmlReads++;
+                            startupTrigger = xml.Contains("<BootTrigger", StringComparison.OrdinalIgnoreCase) ||
+                                             xml.Contains("<LogonTrigger", StringComparison.OrdinalIgnoreCase);
+                            if (startupTrigger)
+                                executable = TryExtractCommand(xml);
+                        }
+                        result.Add(new TaskInfo(path, name, enabled, startupTrigger, executable));
+                    }
+                }
+                finally { Release(taskObj); }
+            }
+            foldersObj = folder.GetFolders(0);
+            dynamic folders = foldersObj;
+            int folderCount = folders.Count;
+            for (int i = 1; i <= folderCount; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                object? childObj = null;
+                try
+                {
+                    childObj = folders.Item(i);
+                    WalkFolder(childObj, result, token, includeStartupTrigger, ref xmlTicks, ref xmlReads);
+                }
+                finally { Release(childObj); }
+            }
+        }
+        finally
+        {
+            Release(tasksObj);
+            Release(foldersObj);
+        }
+    }
+
+    private static string? TryExtractCommand(string xml)
+    {
+        int start = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return null;
+        start += 9;
+        int end = xml.IndexOf("</Command>", start, StringComparison.OrdinalIgnoreCase);
+        if (end <= start) return null;
+        return DecodeCommand(xml[start..end]);
+    }
+
+    // The native walk hands over the raw <Command> body so this stays the only
+    // place that decodes and expands a scheduled executable.
+    private static string? DecodeCommand(string raw)
+    {
+        string decoded = System.Net.WebUtility.HtmlDecode(raw).Trim();
+        return decoded.Length == 0 ? null : Environment.ExpandEnvironmentVariables(decoded);
+    }
+
+    private static void Release(object? value)
+    {
+        if (value != null && Marshal.IsComObject(value))
+            Marshal.FinalReleaseComObject(value);
+    }
+}

@@ -6,10 +6,10 @@ $ErrorActionPreference = 'Stop'
 $source = Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\ContextMenuService.cs'
 $helper = Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\ContextMenuNativeActions.cs'
 $program = Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Program.cs'
-$src = Get-Content -LiteralPath $source -Raw
-$native = Get-Content -LiteralPath $helper -Raw
-$main = Get-Content -LiteralPath $program -Raw
 . (Join-Path $ProjectRoot 'tools\source-set.ps1')
+$src = Get-SpankySourceText $source
+$native = Get-SpankySourceText $helper
+$main = Get-SpankySourceText $program
 $app = Get-SpankyAppSource $ProjectRoot
 if(!$src.Contains('public static void MigrateExistingNativeCommands()') -or
     !$app.Contains('MigrateContextCommandsDeferredAsync(_lifetimeCts.Token)')){

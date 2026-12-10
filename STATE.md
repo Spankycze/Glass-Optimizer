@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 03:32:** Vydána a nainstalována verze **`17.302.0`** (zdroj **`17.303.0`**). Plošná modularizace celé C# aplikace do `partial` tříd: vytvořeno **+70 nových partial souborů** (`869 → 939` C# souborů v `src/` a `installer/`; počet souborů `>= 500` řádků klesl ze **76 na 13**, `-83 %`), přepnuto `ai-automation-contract-audit.ps1`, `tools/verify-native-context.ps1` a kotva `LaunchNormalStartupAsync` v `build-release.ps1` pro partial soubory, v `SourceArchitectureTests.cs` přesměrovány allowlisty na nové partialy bez oslabení jediné assertion (`0` varování v C# i Rustu).
+  - **Brána a instalace:** `RELEASE_OK total=101,94s`, `RELEASE_END_TO_END=135,91s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, `InstallerUiTests 70/70`, instalátor `F4052782B3F289D0A716C30878B468F95B4BA64179D0B627B80DFCE7AC191D6B` (`44,87 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.302.0.0`, HKLM `17.302.0`.
+
 - **Live 10. 12. 2026 03:15:** Vydána a nainstalována verze **`17.301.0`** (zdroj **`17.302.0`**). Sjednocen UTF-8 výstupní helper `write_utf8_buffer` v `Spanky.NativeCore` (bez změny ABI), opraveny 2 Clippy linty v testech AI údržby, obnovena původní sémantika `spanky_ai_candidate_observation_start` v `ai_maintenance/observation.rs` (kredit omezen na `min(60, required - 30)` a zachování `now_kind`) a upraveno 5 statických guardů (`dev-cycle.ps1`, `desktop-update-notification-guard.ps1`, `tools/verify-native-service-actions.ps1`, `verify-network-transition-batch.ps1`, `verify-repair-parallel.ps1`) pro čtení partial souborů přes `Get-SpankySourceText`.
   - **Brána a instalace:** `RELEASE_OK total=107,72s`, `RELEASE_END_TO_END=162,84s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, `InstallerUiTests 70/70`, instalátor `9AD6D9FE4BF200B73294C1567518E4D13C0FB15BBA3A9605C0ABC4F29C7EEA2B` (`44,87 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.301.0.0`, HKLM `17.301.0`.
 
@@ -66,12 +69,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.301.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`, všechny UI/service/full/leak smoke brány) a nainstalováno (`INSTALL_EXIT=0`, SHA-256 `9AD6D9FE…7EEA2B`, `44,87 MB`, EXE/DLL/Core/RuntimeHost `17.301.0.0`, HKLM `17.301.0`).
+- Vydání `17.302.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`, všechny UI/service/full/leak smoke brány) a nainstalováno (`INSTALL_EXIT=0`, SHA-256 `F4052782…191D6B`, `44,87 MB`, EXE/DLL/Core/RuntimeHost `17.302.0.0`, HKLM `17.302.0`).
 
 ## WORK_PROGRESS
 
-### 17.302.0 — po vydání 17.301.0 (modularizace + sjednocený UTF-8 helper NativeCore)
-- **Aktuální stav:** Zdroj na `17.302.0`, ověřený release `17.301.0` nainstalován (`INSTALL_EXIT=0`, `17.301.0.0`).
-- **Provedeno v `17.301.0`:**
-  - Rozdělení velkých C# a Rust modulů do menších partial/submodulových souborů, sjednocení `write_utf8_buffer` v `Spanky.NativeCore` bez změny ABI, oprava regrese `spanky_ai_candidate_observation_start` po splitu a úprava 5 statických guardů na `Get-SpankySourceText`.
+### 17.303.0 — po plošné modularizaci do partial tříd (17.302.0)
+- **Aktuální stav:** Zdroj na `17.303.0`, ověřený release `17.302.0` nainstalován (`INSTALL_EXIT=0`, `17.302.0.0`).
+- **Provedeno v `17.302.0`:**
+  - Rozděleno 70 velkých C# souborů (`>= 500` řádků) napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších `partial` souborů (`76 → 13` souborů `>= 500` řádků, `-83 %`) beze změny chování, ABI ani veřejných exportů.
 - **Otevřeno:** připraveno na další úkoly.

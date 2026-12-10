@@ -4,10 +4,10 @@ $svc=Join-Path $root 'src\SpankyhoOptimizer\Services'
 
 . (Join-Path $root 'tools\source-set.ps1')
 
-$scope=Get-Content (Join-Path $svc 'AiRuntimeScopePolicy.cs') -Raw
-$guard=Get-Content (Join-Path $svc 'AiAutomaticMutationGuard.cs') -Raw
-$measured=Get-Content (Join-Path $svc 'AiTweakMeasuredRuntime.cs') -Raw
-$security=Get-Content (Join-Path $svc 'AiSecurityHardeningService.cs') -Raw
+$scope=Get-SpankySourceText (Join-Path $svc 'AiRuntimeScopePolicy.cs')
+$guard=Get-SpankySourceText (Join-Path $svc 'AiAutomaticMutationGuard.cs')
+$measured=Get-SpankySourceText (Join-Path $svc 'AiTweakMeasuredRuntime.cs')
+$security=Get-SpankySourceText (Join-Path $svc 'AiSecurityHardeningService.cs')
 $manager=Get-SpankyAiSystemSource $root
 $power=Get-SpankySourceText (Join-Path $svc 'AdaptivePowerRuntimeService.cs')
 $fan=Get-SpankySourceText (Join-Path $svc 'FanProfileService.cs')

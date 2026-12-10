@@ -451,9 +451,11 @@ if($overviewSource.IndexOf('_overviewNextNetworkChartUtc = now.AddSeconds(4);',[
 }
 Write-Host 'OVERVIEW_NETWORK_HOTPATH_GUARD_OK nicFilter=10s chart=4s pairedRender=true'
 
-$activateIndex=$appSource.IndexOf('_window.Activate();',[StringComparison]::Ordinal)
-$activatedMarkIndex=$appSource.IndexOf('StartupDiagnostics.Mark("Window.Activated");',[StringComparison]::Ordinal)
-$crashAwaitIndex=$appSource.IndexOf('await crashLoopStartupTask;',[StringComparison]::Ordinal)
+$launchAnchor=$appSource.IndexOf('private async Task LaunchNormalStartupAsync(',[StringComparison]::Ordinal)
+if($launchAnchor -lt 0){throw 'Startup activation guard failed: LaunchNormalStartupAsync anchor missing.'}
+$activateIndex=$appSource.IndexOf('_window.Activate();',$launchAnchor,[StringComparison]::Ordinal)
+$activatedMarkIndex=$appSource.IndexOf('StartupDiagnostics.Mark("Window.Activated");',$launchAnchor,[StringComparison]::Ordinal)
+$crashAwaitIndex=$appSource.IndexOf('await crashLoopStartupTask;',$launchAnchor,[StringComparison]::Ordinal)
 if($activateIndex -lt 0 -or $activatedMarkIndex -lt $activateIndex -or $crashAwaitIndex -lt $activatedMarkIndex){
   throw 'Startup activation guard failed: crash-loop persistence is blocking or contaminating first-window timing.'
 }

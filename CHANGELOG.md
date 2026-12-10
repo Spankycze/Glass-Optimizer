@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.302.0
+- **Modularizace celé aplikace do `partial` tříd:** rozdělení zbývajících velkých C# souborů (`>= 500` řádků) napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších partial souborů beze změny chování, ABI ani veřejných exportů.
+
 ## 17.301.0
 - **NativeCore:** pět shodných UTF-8 výstupních helperů sjednoceno do jednoho (`write_utf8_buffer` v `lib.rs`, bez změny ABI), odstraněn nepoužitý testovací import a seskupeny argumenty test helperu `resolve` (`clippy --all-targets -- -D warnings` bez varování), obnovena původní sémantika `spanky_ai_candidate_observation_start` v `ai_maintenance/observation.rs` (omezení kreditu na `min(60, required - 30)` a zachování `now_kind`).
 - **Release guardy:** 5 statických guardů (`dev-cycle.ps1`, `desktop-update-notification-guard.ps1`, `tools/verify-native-service-actions.ps1`, `tools/verify-network-transition-batch.ps1`, `tools/verify-repair-parallel.ps1`) převedeno na `Get-SpankySourceText`, aby korektně pokrývaly rozdělené partial soubory.

@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SpankyhoOptimizer.Services;
+
+public static partial class BackgroundActivityService
+{
+    public static void SetPreference(string key, BackgroundAppPreference preference)
+    {
+        lock (PreferenceMutationGate)
+        {
+            // Resolve even a potential no-op against the CURRENT on-disk
+            // profile while holding the cross-process lease. A pre-lock
+            // early return could miss another window's recently changed
+            // choice, or accept a stale/corrupted profile as trusted.
+            // Update itself skips the atomic write for canonical no-ops.
+            UserFeatureProfile saved = UserFeatureProfileService.Update(
+                current => ReplacePreferenceKeys(current.KeepFeatures, key, preference));
+            BackgroundAppPreference actual = GetPreference(saved, key);
+            if (actual != preference)
+                throw new InvalidOperationException(
+                    $"Background preference read-back nesouhlasí pro {key}. Požadováno={preference}, skutečnost={actual}.");
+        }
+    }
+
+    // Retained for existing source-level compatibility checks. Production
+    // changes now decide no-ops inside UserFeatureProfileService.Update,
+    // AFTER the cross-process lease has been acquired.
+    private static bool IsCanonicalPreferenceNoOp(
+        UserFeatureProfile profile, string[] updated,
+        string key, BackgroundAppPreference requested)
+    {
+        bool existingPresent = profile.KeepFeatures is not null;
+        bool seqEqual = existingPresent && profile.KeepFeatures!.AsSpan().SequenceEqual(updated);
+        BackgroundAppPreference current = GetPreference(profile, key);
+        if (RustNativeCore.TryIsBgCanonicalPreferenceNoOp(
+                profile.IsUntrusted, existingPresent, seqEqual, current, requested, out bool isNoOp))
+            return isNoOp;
+        return !profile.IsUntrusted &&
+            existingPresent &&
+            seqEqual &&
+            current == requested;
+    }
+
+    // Pure transform: preserve all unrelated settings and avoid duplicate keys.
+    internal static string[] ReplacePreferenceKeys(IEnumerable<string> features,
+        string key, BackgroundAppPreference preference)
+    {
+        string keepKey = PreferenceKey(key, true);
+        string unusedKey = PreferenceKey(key, false);
+        // Persisted user profile features are already a private string[].
+        // Count retained entries and allocate the final array only ONCE
+        // rather than a List backing array followed by ToArray. Keep the
+        // streaming List fallback for unknown/lazy IEnumerable producers:
+        // never enumerate them twice or assume their values are stable.
+        if (features is string[] keys)
+        {
+            int keepCount = 0;
+            foreach (string existing in keys)
+                if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
+                    !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
+                    keepCount++;
+            bool append = preference is BackgroundAppPreference.Keep or
+                BackgroundAppPreference.Unused;
+            var result = new string[keepCount + (append ? 1 : 0)];
+            int index = 0;
+            foreach (string existing in keys)
+                if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
+                    !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
+                    result[index++] = existing;
+            if (preference == BackgroundAppPreference.Keep) result[index] = keepKey;
+            else if (preference == BackgroundAppPreference.Unused)
+                result[index] = unusedKey;
+            return result;
+        }
+        var updated = new List<string>();
+        foreach (string existing in features)
+            if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
+                !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
+                updated.Add(existing);
+        if (preference == BackgroundAppPreference.Keep) updated.Add(keepKey);
+        else if (preference == BackgroundAppPreference.Unused) updated.Add(unusedKey);
+        return updated.ToArray();
+    }
+
+    internal static IReadOnlyList<BackgroundActivityState> ApplyCurrentPreferences(
+        IReadOnlyList<BackgroundActivityState> states) =>
+        ProjectCurrentPreferences(states, UserFeatureProfileService.Load());
+
+    // Preserve a fresh array snapshot for the WinUI redraw, but records
+    // with an unchanged preference are immutable and need not be cloned.
+    // Only the card whose effective preference changed gets a new record.
+    // This also keeps untrusted-profile fallback exactly as before.
+    private static BackgroundActivityState[] ProjectCurrentPreferences(
+        IReadOnlyList<BackgroundActivityState> states, UserFeatureProfile profile)
+    {
+        var updated = new BackgroundActivityState[states.Count];
+        ulong flags = ReadPreferenceFlags(profile);
+        for (int i = 0; i < states.Count; i++)
+        {
+            BackgroundActivityState previous = states[i];
+            BackgroundAppPreference preference =
+                GetPreference(flags, profile, previous.Key);
+            updated[i] = preference == previous.Preference
+                ? previous : previous with { Preference = preference };
+        }
+        return updated;
+    }
+
+    // Both manual user actions reuse the existing 17-definition static
+    // dictionary. Preserve the old ArgumentException for unknown/null keys.
+    private static Def ResolveDefinition(string key)
+    {
+        if (key is null || !DefinitionsByKey.TryGetValue(key, out Def? def))
+            throw new ArgumentException("Unknown background app key.", nameof(key));
+        return def;
+    }
+
+    // Retain one stable snapshot of selected rows until a manual async
+    // startup batch finishes. No native read, mutation or extra ToArray.
+    private static List<StartupEntry> SelectToggleableStartupMatches(
+        Def def, IReadOnlyList<StartupEntry> startup)
+    {
+        var matches = new List<StartupEntry>();
+        foreach (StartupEntry row in startup)
+            if (row.Enabled && row.CanToggle && MatchesStartup(row, def))
+                matches.Add(row);
+        return matches;
+    }
+
+    // A displayed StartupEntry can be minutes old by the time the user
+    // confirms a manual batch. Compare against a fresh NATIVE inventory
+    // BEFORE its first write; a replaced command, a missing item or a
+    // duplicate identity must fail closed (even for scheduled tasks/folders).
+    private static bool SameStartupLocator(StartupEntry expected, StartupEntry current)
+    {
+        if (RustNativeCore.TrySameBgStartupLocator(expected, current, out bool same))
+            return same;
+        return string.Equals(expected.Id, current.Id, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.Name, current.Name, StringComparison.OrdinalIgnoreCase) &&
+            expected.Hive == current.Hive &&
+            expected.View == current.View &&
+            string.Equals(expected.RunPath, current.RunPath, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.SourceKind, current.SourceKind, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expected.SourceId, current.SourceId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsUnchangedToggleableStartup(
+        Def def, StartupEntry expected, StartupEntry current) =>
+        SameStartupLocator(expected, current) &&
+        expected.Enabled && current.Enabled &&
+        expected.CanToggle && current.CanToggle &&
+        string.Equals(expected.Command, current.Command, StringComparison.Ordinal) &&
+        string.Equals(expected.FilePath, current.FilePath, StringComparison.OrdinalIgnoreCase) &&
+        MatchesStartup(current, def);
+
+    private static bool HasExactFreshStartupBatch(
+        Def def, IReadOnlyList<StartupEntry> selected,
+        IReadOnlyList<StartupEntry> fresh)
+    {
+        for (int i = 0; i < selected.Count; i++)
+        {
+            StartupEntry expected = selected[i];
+            // Never schedule the same target twice, even if the displayed
+            // inventory was corrupted or contained accidental duplicates.
+            for (int previous = 0; previous < i; previous++)
+                if (SameStartupLocator(expected, selected[previous]))
+                    return false;
+            int exactLocators = 0;
+            foreach (StartupEntry actual in fresh)
+            {
+                if (!SameStartupLocator(expected, actual)) continue;
+                if (++exactLocators > 1 ||
+                    !IsUnchangedToggleableStartup(def, expected, actual))
+                    return false;
+            }
+            if (exactLocators != 1) return false;
+        }
+        return true;
+    }
+
+    public static async Task<int> DisableStartupMatchesAsync(
+        string key,
+        IReadOnlyList<StartupEntry> startup,
+        CancellationToken token = default)
+    {
+        Def def = ResolveDefinition(key);
+        token.ThrowIfCancellationRequested();
+        // Freeze matching identities BEFORE the first async native write,
+        // just as the previous Where(...).ToArray did, but avoid its LINQ
+        // iterator and an extra list-to-array allocation.
+        List<StartupEntry> matches = SelectToggleableStartupMatches(def, startup);
+        if (matches.Count == 0) return 0;
+
+        // This is a manual confirmed operation, NOT an AI periodic tick.
+        // Force-refresh Task Scheduler as well as registry/folder rows so a
+        // cached startup page cannot disable an externally changed target.
+        IReadOnlyList<StartupEntry> live = await StartupManagerService
+            .GetAsync(forceRefresh: true, forceTaskSchedulerRefresh: true)
+            .WaitAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!HasExactFreshStartupBatch(def, matches, live))
+            throw new InvalidOperationException(
+                "Startup položky se mezitím změnily. Obnov seznam a akci znovu potvrď.");
+
+        int changed = 0;
+        try
+        {
+            foreach (var item in matches)
+            {
+                token.ThrowIfCancellationRequested();
+                await StartupManagerService.SetEnabledAsync(item, false, token).ConfigureAwait(false);
+                changed++;
+            }
+        }
+        finally
+        {
+            // A cancelled or failed batch can still have disabled earlier entries.
+            if (changed > 0)
+                StartupManagerService.InvalidateCache(invalidateTaskScheduler: false);
+        }
+        LogService.Info("startup", $"BACKGROUND_STARTUP_DISABLED key={key} count={changed}");
+        return changed;
+    }
+
+    public static Task<int> StopProcessesAsync(string key, CancellationToken token = default) =>
+        Task.Run(() =>
+        {
+            Def def = ResolveDefinition(key);
+            token.ThrowIfCancellationRequested();
+            int stopped = 0;
+            foreach (string processName in def.Processes)
+            {
+                token.ThrowIfCancellationRequested();
+                stopped += ProcessSnapshotCleanup.Inspect(
+                    () => Process.GetProcessesByName(processName),
+                    processes =>
+                    {
+                        int confirmed = 0;
+                        foreach (Process process in processes)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            try
+                            {
+                                process.Kill(entireProcessTree: false);
+                                bool exited = process.HasExited;
+                                long deadline = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 2.5);
+                                while (!exited && Stopwatch.GetTimestamp() < deadline)
+                                {
+                                    token.ThrowIfCancellationRequested();
+                                    exited = process.WaitForExit(100);
+                                }
+                                if (exited && process.HasExited)
+                                {
+                                    confirmed++;
+                                }
+                                else
+                                {
+                                    LogService.Info("startup",
+                                        $"BACKGROUND_PROCESS_EXIT_UNCONFIRMED name={processName} pid={process.Id}");
+                                }
+                            }
+                            catch (OperationCanceledException) when (token.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                            {
+                                LogService.Error("startup", $"Background process stop failed: {processName}", ex);
+                            }
+                        }
+                        return confirmed;
+                    });
+            }
+            LogService.Info("startup", $"BACKGROUND_PROCESSES_STOPPED key={key} count={stopped}");
+            return stopped;
+        }, token);
+}

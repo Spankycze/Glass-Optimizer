@@ -457,6 +457,7 @@ public sealed class SourceArchitectureTests
             "NativeNicTuningService.Part03.cs",
             "PowerShellTweakerService.cs",
             "ProcessRunner.cs",
+            "ProcessRunner.Part02.cs",
             "SafeModeLauncherService.cs",
             "WindowsActions.cs",
             "WindowsModernizerService.Part03.cs"
@@ -613,10 +614,11 @@ public sealed class SourceArchitectureTests
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["DriverInventoryService.cs"] = 1,
-            ["DnsProfileService.cs"] = 2,
+            ["DnsProfileService.Part02.cs"] = 2,
             ["FaultInjectionService.cs"] = 1,
             ["HardwareTelemetryBridgeService.cs"] = 5,
-            ["HardwareTelemetryBridgeService.Snapshot.cs"] = 5,
+            ["HardwareTelemetryBridgeService.Snapshot.cs"] = 1,
+            ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 4,
             ["NativeNicTuningService.Part03.cs"] = 6,
             ["WindowsDefaultGuardService.Policy.cs"] = 6
         };
