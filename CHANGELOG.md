@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.332.0
+- **Rozklad pásma 250-299 (10. dávka): MainWindow.StyledDialogs.Part02.Part03 a TweakEngine.Restore:** StyledDialogs Part03 RunPowerProfileProgressPopupAsync (265 → caller 46 + Phases 136 + Phases2 154; shell, close gate/mount/queues v calleru, progress callback jako factory metoda a run body vč. try/catch/tail nad stavovým objektem, using CTS v calleru) a TweakEngine.Restore RestoreOriginalCoreAsync (286 → caller 67 + Restore.Phases 89 + Restore.Phases2 179; příprava batch řádků vracející canUse+builder, validace vracející případnou single-error odpověď (jinak null) a audit/restore loop jako helpery, errors list zůstává v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 10 souborů s obří metodou >=200 řádků.
+
 ## 17.331.0
 - **Rozklad pásma 250-299 (9. dávka): MainWindow.CursorCommunityPopup a MainWindow.AiProgress:** CursorCommunityPopup ShowCommunityCursorPopupAsync (266 → caller 94 + Phases 236; setup stavu, shell deconstruction v calleru, resize handler, CloseDialog jako metoda, tlačítka vč. ApplySelectedCursorAsync jako metody a mount/await completion tail nad stavovým objektem, RebuildCommunityCursorCards voláno se stejnými argumenty) a AiProgress RunAiModulesProgressAsync (265 → caller 45 + Phases 154 + Phases2 148; shell, ClosePopup/SchedulePendingDrain/AppendLine jako metody a run body vč. try/catch/finally nad stavovým objektem, using CTS zůstává v calleru, atomické Interlocked countery jako int[]/long[] holdery). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 12 souborů s obří metodou >=200 řádků.
 
