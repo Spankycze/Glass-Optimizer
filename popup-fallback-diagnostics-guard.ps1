@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$text=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs'))
+. (Join-Path $root 'tools\source-set.ps1')
+$text=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs')
 $start=$text.IndexOf('public void ShowWithoutActivation()')
 $end=$text.IndexOf('private void RunEntranceAnimation()',$start)
 if($start -lt 0 -or $end -lt $start){throw 'ShowWithoutActivation section unavailable'}

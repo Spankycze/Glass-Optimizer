@@ -106,7 +106,8 @@ for($y=0;$y -lt $bitmap.Height;$y+=8){
 }
 $bitmap.Dispose()
 foreach($key in $colors.Keys){if($colors[$key] -lt 15){throw "Bright $key icon segment too small or absent: $($colors[$key])"}}
-$tray=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\FanTrayIconService.cs'))
+. (Join-Path $root 'tools\source-set.ps1')
+$tray=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\FanTrayIconService.cs')
 if(-not $tray.Contains('SelectTrayIconSize') -or -not $tray.Contains('GetDpiForSystem') -or
    -not $tray.Contains('_trayIconSize, _trayIconSize')) {
   throw 'DPI-scaled tray asset selection is missing.'

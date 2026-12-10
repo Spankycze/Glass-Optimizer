@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 07:54:** Vydána a nainstalována verze **`17.303.0`** (zdroj **`17.304.0`**). Druhá vlna plošné modularizace C# do `partial` tříd: **+86 nových partial souborů** v pásmu `400–499` řádků (`51` v `Services/`, `35` v `MainWindow.*`/`App.*`/`DesktopUpdateNotificationWindow`/`installer/`; `939 → 1025` C# souborů, souborů `>= 400` řádků `104 → 18`). Splitter zapisuje binárně (zachová CRLF), guardy `popup-fallback-diagnostics-guard.ps1`, `ui-holistic-audit.ps1`, `desktop-update-notification-guard.ps1` a `tools/verify-visual-brand.ps1` čtou partialy přes `Get-SpankySourceText`, `SourceArchitectureTests.Navigation_selection_has_a_single_explicit_geometry_pass` omezen na tělo metody (`0` varování v C# i Rustu).
+  - **Brána a instalace:** `RELEASE_OK total=97,41s`, `RELEASE_END_TO_END=140,88s`, `QualityTests 43/43`, `CoreTests (Release) 24/24` (plná sada `116/116`), `InstallerUiTests 70`, instalátor `A6CB73E2B29C761A96BB9B8AE0FF572323A58653A54F4E2A6986582730274037` (`44,88 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.303.0.0`, HKLM `17.303.0`.
+
 - **Live 10. 12. 2026 03:32:** Vydána a nainstalována verze **`17.302.0`** (zdroj **`17.303.0`**). Plošná modularizace celé C# aplikace do `partial` tříd: vytvořeno **+70 nových partial souborů** (`869 → 939` C# souborů v `src/` a `installer/`; počet souborů `>= 500` řádků klesl ze **76 na 13**, `-83 %`), přepnuto `ai-automation-contract-audit.ps1`, `tools/verify-native-context.ps1` a kotva `LaunchNormalStartupAsync` v `build-release.ps1` pro partial soubory, v `SourceArchitectureTests.cs` přesměrovány allowlisty na nové partialy bez oslabení jediné assertion (`0` varování v C# i Rustu).
   - **Brána a instalace:** `RELEASE_OK total=101,94s`, `RELEASE_END_TO_END=135,91s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, `InstallerUiTests 70/70`, instalátor `F4052782B3F289D0A716C30878B468F95B4BA64179D0B627B80DFCE7AC191D6B` (`44,87 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.302.0.0`, HKLM `17.302.0`.
 
@@ -69,12 +72,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.302.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`, všechny UI/service/full/leak smoke brány) a nainstalováno (`INSTALL_EXIT=0`, SHA-256 `F4052782…191D6B`, `44,87 MB`, EXE/DLL/Core/RuntimeHost `17.302.0.0`, HKLM `17.302.0`).
+- Vydání `17.303.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70`, všechny UI/service/full/leak smoke brány) a nainstalováno (`INSTALL_EXIT=0`, SHA-256 `A6CB73E2…274037`, `44,88 MB`, EXE/DLL/Core/RuntimeHost `17.303.0.0`, HKLM `17.303.0`).
 
 ## WORK_PROGRESS
 
-### 17.303.0 — po plošné modularizaci do partial tříd (17.302.0)
-- **Aktuální stav:** Zdroj na `17.303.0`, ověřený release `17.302.0` nainstalován (`INSTALL_EXIT=0`, `17.302.0.0`).
-- **Provedeno v `17.302.0`:**
-  - Rozděleno 70 velkých C# souborů (`>= 500` řádků) napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších `partial` souborů (`76 → 13` souborů `>= 500` řádků, `-83 %`) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** připraveno na další úkoly.
+### 17.304.0 — po druhé vlně modularizace do partial tříd (17.303.0)
+- **Aktuální stav:** Zdroj na `17.304.0`, ověřený release `17.303.0` nainstalován (`INSTALL_EXIT=0`, `17.303.0.0`).
+- **Provedeno v `17.303.0`:**
+  - Rozděleno 86 C# souborů v pásmu `400–499` řádků do `partial` souborů (`>= 400` řádků: `104 → 18`) beze změny chování, ABI ani veřejných exportů.
+- **Otevřeno:** zbývá pásmo `300–399` řádků (`~135` souborů) a `18` souborů `>= 400` řádků bez oddělitelných metod.

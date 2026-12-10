@@ -4,7 +4,7 @@ $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $src=Join-Path $root 'src\SpankyhoOptimizer'
 $errors=New-Object System.Collections.Generic.List[string]
 
-$uiFiles=@(Get-ChildItem $src -File -Filter 'MainWindow*.cs') + @(Get-Item (Join-Path $src 'DesktopUpdateNotificationWindow.cs'))
+$uiFiles=@(Get-ChildItem $src -File -Filter 'MainWindow*.cs') + @(Get-ChildItem $src -File -Filter 'DesktopUpdateNotificationWindow*.cs')
 $fontCount=0
 foreach($file in $uiFiles){
   $raw=[IO.File]::ReadAllText($file.FullName)
@@ -33,13 +33,13 @@ if(Test-Path $installer){
   }
 }
 
-$glass=[IO.File]::ReadAllText((Join-Path $src 'MainWindow.Glass21.cs'))
+$glass=Get-SpankySourceText (Join-Path $src 'MainWindow.Glass21.cs')
 $main=Get-SpankyMainWindowSource $root
 $shell=Get-SpankySourceText (Join-Path $src 'MainWindow.Shell.cs')
-$neutral=[IO.File]::ReadAllText((Join-Path $src 'MainWindow.NeutralUi.cs'))
+$neutral=Get-SpankySourceText (Join-Path $src 'MainWindow.NeutralUi.cs')
 $dialogs=Get-SpankySourceText (Join-Path $src 'MainWindow.StyledDialogs.cs')
-$motion=[IO.File]::ReadAllText((Join-Path $src 'MainWindow.Motion.cs'))
-$popup=[IO.File]::ReadAllText((Join-Path $src 'DesktopUpdateNotificationWindow.cs')) + [IO.File]::ReadAllText((Join-Path $src 'DesktopPopupWindowFrame.cs'))
+$motion=Get-SpankySourceText (Join-Path $src 'MainWindow.Motion.cs')
+$popup=(Get-SpankySourceText (Join-Path $src 'DesktopUpdateNotificationWindow.cs')) + (Get-SpankySourceText (Join-Path $src 'DesktopPopupWindowFrame.cs'))
 
 foreach($token in @(
   'RootGrid.Background = glass ? ThemeColor(0,0,0,0)',

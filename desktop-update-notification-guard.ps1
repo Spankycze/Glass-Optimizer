@@ -16,7 +16,7 @@ if(-not $main.Contains('CheckDesktopUpdateNotificationsAsync()')){throw 'DESKTOP
 foreach($token in @('Stáhnout','Později','Nainstalovat','DesktopUpdateProgress','IsAlwaysOnTop','work.Height - actualSize.Height','_stackIndex * (actualSize.Height + gap)')){
   if(-not $notify.Contains($token) -and -not $notifyMain.Contains($token)){throw "DESKTOP_UPDATE_GUARD token missing: $token"}
 }
-$glass=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Glass21.cs') -Raw -Encoding UTF8
+$glass=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Glass21.cs')
 if(-not $glass.Contains('configuration.IsInputActive = true')){throw 'DESKTOP_UPDATE_GUARD main acrylic can still fall back when popup takes focus'}
 if(-not $glass.Contains('FallbackColor = Windows.UI.Color.FromArgb(0, 0, 0, 0)')){throw 'DESKTOP_UPDATE_GUARD opaque acrylic fallback returned'}
 if($notifyMain.Contains('window.Activate()')){throw 'DESKTOP_UPDATE_GUARD updater notification steals activation'}

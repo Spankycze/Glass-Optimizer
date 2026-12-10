@@ -111,7 +111,8 @@ public sealed class SourceArchitectureTests
         const string entry = "private void UpdateVisualSelection(string key, string glyph)";
         int start = shell.IndexOf(entry, StringComparison.Ordinal);
         Assert.True(start >= 0, "Navigation selection method not found.");
-        string selection = shell[start..];
+        int nextMember = shell.IndexOf("\n    private ", start + entry.Length, StringComparison.Ordinal);
+        string selection = nextMember > start ? shell[start..nextMember] : shell[start..];
         Assert.DoesNotContain("UpdateRowlessShellGeometry(", selection, StringComparison.Ordinal);
 
         const string finalPass = "UpdateRowlessShellGeometry(heroHeightOverride: targetHeaderHeight)";
