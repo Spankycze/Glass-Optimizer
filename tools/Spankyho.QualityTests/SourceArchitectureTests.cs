@@ -870,7 +870,7 @@ public sealed class SourceArchitectureTests
         Assert.Contains("ReferenceEquals(_lianLiStatus, status)", lianLi, StringComparison.Ordinal);
         Assert.Contains("HydrateGpuDriverCenterAsync(deferredDetection, detectionGeneration, token, navigationGeneration)", gpu, StringComparison.Ordinal);
         Assert.Contains("navigationGeneration != _navigationGeneration", gpu, StringComparison.Ordinal);
-        Assert.Contains("activePackText.Parent == null", cursor, StringComparison.Ordinal);
+        Assert.Contains("state.ActivePackText.Parent == null", cursor, StringComparison.Ordinal);
     }
 
     [Fact]

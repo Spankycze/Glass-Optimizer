@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.333.0
+- **Rozklad pásma 250-299 (11. dávka): MainWindow.OverviewDashboard.LiveMetrics a MainWindow.Cursor:** LiveMetrics RunLiveMetricsSamplingAsync (273 → caller 68 + Phases 245; idle gate vracející tick/gpu/disk/activeOverview, sampling fáze vracející snapshot vč. gpu/disk/cpu/ram/network/generací/firstActiveSample a UI fáze vracející shouldBreak jako helpery, smyčka i delay zůstávají v calleru) a Cursor BuildCursorPage (282 → caller 77 vč. zbývajících členů + Phases 240; shell, preview-row/show-active/apply/refresh lokální funkce jako metody a packs fáze nad stavovým objektem). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 8 souborů s obří metodou >=200 řádků.
+
 ## 17.332.0
 - **Rozklad pásma 250-299 (10. dávka): MainWindow.StyledDialogs.Part02.Part03 a TweakEngine.Restore:** StyledDialogs Part03 RunPowerProfileProgressPopupAsync (265 → caller 46 + Phases 136 + Phases2 154; shell, close gate/mount/queues v calleru, progress callback jako factory metoda a run body vč. try/catch/tail nad stavovým objektem, using CTS v calleru) a TweakEngine.Restore RestoreOriginalCoreAsync (286 → caller 67 + Restore.Phases 89 + Restore.Phases2 179; příprava batch řádků vracející canUse+builder, validace vracející případnou single-error odpověď (jinak null) a audit/restore loop jako helpery, errors list zůstává v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 10 souborů s obří metodou >=200 řádků.
 
