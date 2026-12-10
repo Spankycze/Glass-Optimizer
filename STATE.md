@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:46:** Vydána a nainstalována verze **`17.312.0`** (zdroj **`17.313.0`**). Rozklad `MainWindow.Startup.View.cs` (374 → caller 153 + `Startup.View.Phases` 268): cold cesta, načtení dat, BuildRows (nyní metoda vracející i aktualizovaný immediateInsightRows), hero, delay+sekce a background fáze `BuildStartupManagerAsync` extrahovány do pojmenovaných helperů. C# `>=300` nyní `18`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=99,83s`, `RELEASE_END_TO_END=133,43s`, `InstallerUiTests 70`, instalátor `DA1CD0CBF97681CE3C923AFF3E4BA82FAFAB24A52F31B157EF48067EAF37C46E` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.312.0.0`, HKLM `17.312.0`.
+
 - **Live 10. 12. 2026 09:38:** Vydána a nainstalována verze **`17.311.0`** (zdroj **`17.312.0`**). Rozklad `AiSystemResourceManagerService.Services.cs` (662 → caller 155 + `ServicesPhases` 73 + `ServicesItem` 167 + `ServicesItemGate` 262 + `ServicesItemTrial` 133): pre-loop fáze (fast-recovery sběr, výpočet pořadí), per-service orchestrátor a fáze pre-gate/gate/pozorování/trial-start; break/continue/return ze smyčky jako flow kódy. C# `>=300` nyní `19`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=100,34s`, `RELEASE_END_TO_END=133,97s`, `InstallerUiTests 70`, instalátor `EB088D10CF04D80AC8D5BC643A4C9F5EEF5C11B8A0F2CBA7FF2FFFB69A8CEC58` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.311.0.0`, HKLM `17.311.0`.
 
@@ -100,8 +103,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.312.0 — po rozkladu Services.cs (17.311.0)
-- **Aktuální stav:** Zdroj na `17.312.0`, ověřený release `17.311.0` nainstalován (`INSTALL_EXIT=0`, `17.311.0.0`).
-- **Provedeno v `17.311.0`:**
-  - Rozložena metoda EvaluateServicesAsync v `AiSystemResourceManagerService.Services.cs` (662 → caller 155 + 4 helper soubory; `>= 300` C# nyní `19`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `19` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.
+### 17.313.0 — po rozkladu Startup.View (17.312.0)
+- **Aktuální stav:** Zdroj na `17.313.0`, ověřený release `17.312.0` nainstalován (`INSTALL_EXIT=0`, `17.312.0.0`).
+- **Provedeno v `17.312.0`:**
+  - Rozložena metoda BuildStartupManagerAsync v `MainWindow.Startup.View.cs` (374 → caller 153 + Phases 268; `>= 300` C# nyní `18`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `18` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.

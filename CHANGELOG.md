@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.312.0
+- **Rozklad MainWindow.Startup.View:** BuildStartupManagerAsync (374 → caller 153 + Startup.View.Phases 267); cold cesta, načtení dat, BuildRows, hero, delay+sekce a background fáze extrahovány do pojmenovaných helperů (immediateInsights předávány do BuildRows, startupDelayDisabled vrací hero fáze). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 18.
+
 ## 17.311.0
 - **Rozklad AiSystemResourceManagerService.Services.cs (662 → caller 155 + ServicesPhases 73 + ServicesItem 167 + ServicesItemGate 262 + ServicesItemTrial 133):** EvaluateServicesAsync rozdělena na fast-recovery sběr, výpočet pořadí kandidátů, per-service orchestrátor a fáze pre-gate/gate/pozorování/trial-start; break/continue/return ze smyčky jako flow kódy. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 19.
 
