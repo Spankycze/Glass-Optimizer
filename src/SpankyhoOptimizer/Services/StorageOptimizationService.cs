@@ -114,43 +114,7 @@ public static partial class StorageOptimizationService
         using var mutationGate = await StorageMutationGate.EnterAsync(token).ConfigureAwait(false);
         var before = await ReadAsync(token, forceRefresh: true).ConfigureAwait(false);
         bool trimChanged = false, taskChanged = false;
-        try
-        {
-            if (enableNtfsTrim && before.TrimEnabled == false)
-            {
-                trimChanged = true;
-                await RequireFsutilAsync("behavior set DisableDeleteNotify 0", token).ConfigureAwait(false);
-            }
-            if (enableScheduledOptimization && before.ScheduledOptimizeEnabled == false)
-            {
-                taskChanged = true;
-                await new TaskSchedulerService().SetEnabledAsync(
-                    ScheduledDefrag, true, token).ConfigureAwait(false);
-            }
-            var after = await ReadAsync(token, forceRefresh: true).ConfigureAwait(false);
-            if (trimChanged && after.TrimEnabled != true)
-                throw new InvalidOperationException("SSD NTFS TRIM read-back failed.");
-            if (taskChanged && after.ScheduledOptimizeEnabled != true)
-                throw new InvalidOperationException("SSD Scheduled Optimize read-back failed.");
-            return after;
-        }
-        catch (Exception applyError)
-        {
-            try
-            {
-                await RestoreAttemptedChangesAsync(before, trimChanged, false, taskChanged)
-                    .ConfigureAwait(false);
-                LogService.Info("storage", "SSD_AI_ROLLBACK_VERIFIED");
-            }
-            catch (Exception rollbackError)
-            {
-                LogService.Error("storage", "SSD automatic maintenance rollback failed", rollbackError);
-                throw new AggregateException(
-                    "Automatická údržba SSD selhala a původní nastavení nebylo ověřeno.",
-                    applyError, rollbackError);
-            }
-            throw;
-        }
+        return await RepairSafeSsdDefaultsAsyncPhase(enableNtfsTrim, enableScheduledOptimization, token, before, trimChanged, taskChanged);
     }
 
     // A failed or cancelled external command may still have changed the OS.

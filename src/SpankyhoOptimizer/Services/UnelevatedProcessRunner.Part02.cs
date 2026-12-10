@@ -39,22 +39,7 @@ public static partial class UnelevatedProcessRunner
 
         // Acquire the token while every explorer Process wrapper is still alive;
         // close all wrappers before launching the child process.
-        IntPtr sourceToken = OpenExplorerSessionToken();
-        try
-        {
-            if (!DuplicateTokenEx(sourceToken, MAXIMUM_ALLOWED, IntPtr.Zero, 2, 1, out IntPtr userToken))
-                throw new InvalidOperationException($"DuplicateTokenEx selhal: {Marshal.GetLastWin32Error()}.");
-            try
-            {
-                var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
-                if (!CreateProcessWithTokenW(userToken, LOGON_WITH_PROFILE, cmdExe, commandLine,
-                    CREATE_NO_WINDOW, IntPtr.Zero, userProfile, ref si, out PROCESS_INFORMATION pi))
-                    throw new InvalidOperationException($"CreateProcessWithTokenW selhal: {Marshal.GetLastWin32Error()}.");
-                return await WaitForProcessAsync(pi, log, timeout, token, onOutput).ConfigureAwait(false);
-            }
-            finally { CloseHandle(userToken); }
-        }
-        finally { CloseHandle(sourceToken); }
+        return await RunCommandAsyncPhase(log, timeout, token, onOutput, cmdExe, commandLine, userProfile);
     }
 
     private static async Task<ProcessResult> WaitForProcessAsync(PROCESS_INFORMATION pi, string log, TimeSpan timeout,

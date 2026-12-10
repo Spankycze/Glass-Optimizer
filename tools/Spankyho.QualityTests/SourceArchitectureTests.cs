@@ -76,8 +76,11 @@ public sealed class SourceArchitectureTests
             ],
             ["HardwareTelemetryBridgeService.cs"] =
             [
-                "if (!entered.Wait(TimeSpan.FromSeconds(3)))",
                 "_ = owner?.Wait(TimeSpan.FromSeconds(5));"
+            ],
+            ["HardwareTelemetryBridgeService.Phases2.cs"] =
+            [
+                "if (!entered.Wait(TimeSpan.FromSeconds(3)))"
             ],
             ["HardwareTelemetryBridgeService.Phases.cs"] =
             [
@@ -459,7 +462,7 @@ public sealed class SourceArchitectureTests
             // action-specific launch and confirmation contract below.
             "ContextMenuNativeActions.cs",
             "ContextMenuNativeActions.Phases.cs",
-            "GTweakMaintenanceService.cs",
+            "GTweakMaintenanceService.Phases2.cs",
             "GpuDriverService.Part02.cs",
             "NativeNicTuningService.Part03.cs",
             "PowerShellTweakerService.cs",
@@ -623,7 +626,7 @@ public sealed class SourceArchitectureTests
             ["DriverInventoryService.cs"] = 1,
             ["DnsProfileService.Part02.Phases.cs"] = 2,
             ["FaultInjectionService.cs"] = 1,
-            ["HardwareTelemetryBridgeService.cs"] = 1,
+            ["HardwareTelemetryBridgeService.Phases2.cs"] = 1,
             ["HardwareTelemetryBridgeService.Phases.cs"] = 4,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 1,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Phases.cs"] = 2,

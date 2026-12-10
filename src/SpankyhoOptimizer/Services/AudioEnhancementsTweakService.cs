@@ -169,22 +169,7 @@ internal static partial class AudioEnhancementsTweakService
             if (exists && original == 1) continue; // Already disabled outside this app.
             originals.Add(new OriginalValue(path, exists, original));
         }
-        if (originals.Count == 0) return;
-
-        // Fail before journaling/mutating when Windows denies access to
-        // an endpoint. This prevents a spurious rollback of untouched keys.
-        var firstCapturedPaths = new HashSet<string>(
-            originals.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
-        PreflightWriteAccess(originals, token, firstCapturedPaths);
-        // Write-ahead journal ensures recovery after an interrupted write.
-        WriteJournal(originals);
-        try { ApplyOwned(originals, token); }
-        catch
-        {
-            try { RestoreCore(CancellationToken.None); }
-            catch { /* Preserve the journal for a later manual retry. */ }
-            throw;
-        }
+        DisableCorePhase(token, originals);
     }
 
     // Give a precise, read-only endpoint identifier on ACL errors, without

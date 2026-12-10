@@ -7,7 +7,7 @@ namespace SpankyhoOptimizer.Services;
 
 public sealed record StartupState(string Version, int ConsecutiveFailures, DateTime LastStartUtc, DateTime? LastCompleteUtc);
 
-public static class CrashLoopGuardService
+public static partial class CrashLoopGuardService
 {
     private static readonly string FilePath = Path.Combine(LogService.Root, "startup-state.json");
     private const string RegistryPath = @"Software\SpankyhoOptimizer\Runtime";
@@ -35,38 +35,7 @@ public static class CrashLoopGuardService
         long fallbackMs = perf.ElapsedMilliseconds - registryReadMs;
 
         int failures = 0;
-        if (RustNativeCore.TryEvaluateCrashLoop(version, previous, ForcedForRun, out int nativeFailures, out bool nativeSafeMode))
-        {
-            failures = nativeFailures;
-            SafeMode = nativeSafeMode;
-        }
-        else
-        {
-            if (previous != null && string.Equals(previous.Version, version, StringComparison.OrdinalIgnoreCase))
-            {
-                bool previousIncomplete = !previous.LastCompleteUtc.HasValue || previous.LastCompleteUtc.Value < previous.LastStartUtc;
-                failures = previousIncomplete ? previous.ConsecutiveFailures + 1 : 0;
-            }
-
-            SafeMode = ForcedForRun || failures >= 3;
-        }
-
-        var state = new StartupState(version, failures, DateTime.UtcNow, previous?.LastCompleteUtc);
-        long writeStart = perf.ElapsedMilliseconds;
-        bool registryWritten = TryWriteRegistryState(state);
-        if (!registryWritten)
-        {
-            Directory.CreateDirectory(LogService.Root);
-            AtomicFileService.WriteText(
-                FilePath,
-                JsonSerializer.Serialize(state, OptimizerJsonContext.Default.StartupState));
-        }
-        long writeMs = perf.ElapsedMilliseconds - writeStart;
-
-        StartupDiagnostics.BufferInfo($"CrashLoop failures={failures} safeMode={SafeMode}");
-        StartupDiagnostics.BufferInfo(
-            $"CRASHLOOP_BEGIN_PHASE registryReadMs={registryReadMs} fallbackMs={fallbackMs} writeMs={writeMs} source={(legacyFallback ? "legacy" : "registry")} totalMs={perf.ElapsedMilliseconds}");
-        return SafeMode;
+        return BeginStartupPhase(version, perf, previous, registryReadMs, legacyFallback, fallbackMs, failures);
     }
 
     public static void CompleteStartup(string version)

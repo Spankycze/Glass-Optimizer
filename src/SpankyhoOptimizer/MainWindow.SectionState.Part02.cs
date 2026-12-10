@@ -69,38 +69,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            ReleaseDetachedNavigationCleanup();
-            // Never dereference native Children after CleanupWindowResources cancels the window lifetime.
-            if (_windowLifetimeCts.IsCancellationRequested)
-                return;
-            if (_detachedNavigationHosts.Count == 0)
-                return;
-
-            var host = _detachedNavigationHosts.Peek();
-            int removeCount = DetachedNavigationCleanupPolicy.RemoveCount(
-                host.Children.Count, _detachedNavigationHosts.Count);
-            for (int i = 0; i < removeCount; i++)
-            {
-                int index = host.Children.Count - 1;
-                var child = host.Children[index];
-                _cachedElementAttachHosts.Remove(child);
-                host.Children.RemoveAt(index);
-            }
-
-            if (host.Children.Count == 0)
-            {
-                _detachedNavigationHosts.Dequeue();
-                if (_contentLayerHost.Children.Contains(host))
-                    _contentLayerHost.Children.Remove(host);
-                if (_recycledNavigationHost == null && !ReferenceEquals(host, ContentStack))
-                    _recycledNavigationHost = host;
-            }
-
-            ScheduleDetachedNavigationHostCleanup();
-        }))
-            ReleaseDetachedNavigationCleanup();
+        ScheduleDetachedNavigationHostCleanupPhase();
     }
 
     private void SchedulePinnedPowerHostIdleDetach()

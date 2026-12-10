@@ -143,12 +143,7 @@ public sealed partial class FanTrayIconService : IDisposable
 
         // Branded high-contrast tray glyphs keep warning/error visually related to
         // the application. Fall back to Windows stock icons only if assets are absent.
-        IntPtr warningBrand = LoadBrandedStatusIcon("TrayWarning.ico");
-        IntPtr errorBrand = LoadBrandedStatusIcon("TrayError.ico");
-        _warningIconOwned = warningBrand != IntPtr.Zero;
-        _errorIconOwned = errorBrand != IntPtr.Zero;
-        _warningIcon = _warningIconOwned ? warningBrand : LoadIconW(IntPtr.Zero, (IntPtr)IdiWarning);
-        _errorIcon = _errorIconOwned ? errorBrand : LoadIconW(IntPtr.Zero, (IntPtr)IdiError);
+        (_warningIconOwned, _errorIconOwned, _warningIcon, _errorIcon) = FanTrayBrandIconsPhase();
 
         _taskbarCreatedMessage = RegisterWindowMessageW("TaskbarCreated");
         _windowProc = WndProc;

@@ -30,54 +30,7 @@ public sealed partial class MainWindow
 
     private void ActivateCustomTitleBarNow()
     {
-        if (_customTitleBarPrimed) return;
-
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        AppTitleBar.Background = BuildCustomTitleBarBackground();
-        long backgroundMs = sw.ElapsedMilliseconds;
-        try
-        {
-            var captionWindow = _cachedCaptionAppWindow ??
-                Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
-                    Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_windowHandle));
-            _cachedCaptionAppWindow = captionWindow;
-            var titleBar = _cachedCaptionTitleBar ?? captionWindow.TitleBar;
-            _cachedCaptionTitleBar = titleBar;
-            // Cold startup must register the native caption before Windows
-            // can drag/snap the full Overview hero. The OS reports this flag
-            // false here even when early Activated handlers have run; never
-            // omit the required native extension on the first frame.
-            titleBar.ExtendsContentIntoTitleBar = true;
-        }
-        catch
-        {
-            ExtendsContentIntoTitleBar = true;
-        }
-
-        long extendMs = sw.ElapsedMilliseconds;
-        SetTitleBar(AppTitleBar);
-        long setMs = sw.ElapsedMilliseconds;
-
-        AppTitleBar.Visibility = Visibility.Visible;
-        HeaderCard.Margin = new Thickness(0);
-        _customTitleBarPrimed = true;
-        // SetTitleBar may reset the native caption regions after a theme
-        // rebuild; invalidate only this small native rectangle signature.
-        _heroDragSignature = null;
-        // The complete Overview hero is a native caption drag surface;
-        // only the top row remains draggable on other pages.
-        UpdateHeroDragRegions();
-
-        LogService.Info("performance",
-            $"TITLEBAR_ACTIVATE_SYNC backgroundMs={backgroundMs} extendMs={extendMs - backgroundMs} setMs={setMs - extendMs} totalMs={sw.ElapsedMilliseconds} deferredVisuals=true");
-
-        // The brand/drag surface is already visible and interactive. Split
-        // native caption color writes and rounded-HRGN repair across dispatcher
-        // turns so they do not monopolize the first responsive input frame.
-        int generation = ++_deferredTitleBarVisualsGeneration;
-        DispatcherQueue.TryEnqueue(
-            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => StageDeferredTitleBarCaptionColors(generation, 0));
+        ActivateCustomTitleBarNowPhase();
     }
 
     private void StageDeferredTitleBarCaptionColors(int generation, int stage)
@@ -139,48 +92,7 @@ public sealed partial class MainWindow
 
     private void ApplyTitleBarCaptionColorStage(int stage)
     {
-        var captionWindow = _cachedCaptionAppWindow ??
-            Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
-                Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_windowHandle));
-        _cachedCaptionAppWindow = captionWindow;
-        var captionBar = _cachedCaptionTitleBar ?? captionWindow.TitleBar;
-        _cachedCaptionTitleBar = captionBar;
-        var transparent = Windows.UI.Color.FromArgb(0, 0, 0, 0);
-        var captionFg = Windows.UI.Color.FromArgb(255, _themePalette.TextPrimary.R, _themePalette.TextPrimary.G, _themePalette.TextPrimary.B);
-        var captionInactive = Windows.UI.Color.FromArgb(255, _themePalette.TextSecondary.R, _themePalette.TextSecondary.G, _themePalette.TextSecondary.B);
-        var captionHover = Windows.UI.Color.FromArgb(48, _themePalette.SurfaceElevated.R, _themePalette.SurfaceElevated.G, _themePalette.SurfaceElevated.B);
-        var captionPressed = Windows.UI.Color.FromArgb(76, _themePalette.Border.R, _themePalette.Border.G, _themePalette.Border.B);
-
-        switch (stage)
-        {
-            case 0:
-                captionBar.BackgroundColor = transparent;
-                captionBar.ForegroundColor = captionFg;
-                captionBar.InactiveBackgroundColor = transparent;
-                captionBar.InactiveForegroundColor = captionInactive;
-                break;
-            case 1:
-                captionBar.ButtonBackgroundColor = transparent;
-                captionBar.ButtonInactiveBackgroundColor = transparent;
-                captionBar.ButtonForegroundColor = captionFg;
-                captionBar.ButtonInactiveForegroundColor = captionInactive;
-                break;
-            case 2:
-                captionBar.ButtonHoverBackgroundColor = captionHover;
-                captionBar.ButtonHoverForegroundColor = captionFg;
-                captionBar.ButtonPressedBackgroundColor = captionPressed;
-                captionBar.ButtonPressedForegroundColor = captionFg;
-                // Startup colors are fully installed after the third stage.
-                // Future focus changes need no new WinRT writes unless the
-                // actual palette changes or native caption extension is lost.
-                _appliedNativeCaptionColors =
-                    (Foreground: captionFg, Inactive: captionInactive,
-                     Hover: captionHover, Pressed: captionPressed);
-                _nativeCaptionColorApplyCount++;
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(stage), stage, "Unknown titlebar color stage");
-        }
+        ApplyTitleBarCaptionColorStagePhase(stage);
     }
 
     private void FinishDeferredTitleBarVisuals()

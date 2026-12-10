@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace SpankyhoOptimizer.Services;
 
-internal static class DiskPdhUsageService
+internal static partial class DiskPdhUsageService
 {
     private const uint PdhFmtDouble = 0x00000200;
     private const uint ErrorSuccess = 0;
@@ -95,26 +95,7 @@ internal static class DiskPdhUsageService
 
         // Optional, same query/no second polling loop. If this counter is missing,
         // keep the existing disk busy measurement without failing initialization.
-        if (PdhNative.PdhAddEnglishCounterW(_query,
-            @"\PhysicalDisk(_Total)\Avg. Disk sec/Transfer",
-            IntPtr.Zero, out _latencyCounter) != ErrorSuccess)
-            _latencyCounter = IntPtr.Zero;
-
-        uint collectStatus = PdhNative.PdhCollectQueryData(_query);
-        if (collectStatus != ErrorSuccess)
-        {
-            uint closeStatus = PdhNative.PdhCloseQuery(_query);
-            if (closeStatus != ErrorSuccess)
-                LogService.Info("performance", $"PDH_DISK_CLOSE_WARN stage=initial-collect status=0x{closeStatus:X8}");
-            _query = IntPtr.Zero;
-            _counter = IntPtr.Zero;
-            _latencyCounter = IntPtr.Zero;
-            Retry.MarkUnavailable();
-            return false;
-        }
-
-        _initialized = true;
-        return true;
+        return TryInitializePhase();
     }
 
     internal static void Dispose()

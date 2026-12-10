@@ -64,43 +64,7 @@ public sealed partial class TweakEngine
         // native write. Use a fresh, bounded read-only verification. Never
         // turn a failed readback into a claim that original state was restored.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        try
-        {
-            bool actual = await OptimizerModuleRuntime.From(tweak)
-                .VerifyAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
-            bool userRestaged;
-            bool syncPending;
-            bool cancelledStatus;
-            if (RustNativeCore.TryTweakCoreClassifyRestoreResync(
-                tweak.Pending, previousSelection, reason, out int resyncMask))
-            {
-                userRestaged = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagUserRestaged) != 0;
-                syncPending = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagSyncPending) != 0;
-                cancelledStatus = (resyncMask & RustNativeCore.TweakCoreRestoreResyncFlagCancelledStatus) != 0;
-            }
-            else
-            {
-                userRestaged = tweak.Pending != previousSelection;
-                syncPending = !userRestaged;
-                cancelledStatus = reason == "restore-original-cancelled";
-            }
-            tweak.Current = actual;
-            if (syncPending) tweak.Pending = actual;
-            tweak.IsLoaded = true;
-            tweak.LastVerifiedUtc = DateTime.UtcNow;
-            // A successful state read does not erase the original restore
-            // failure: the caller still needs the native-write error.
-            if (cancelledStatus)
-                tweak.Status = "Zrušeno • skutečný stav znovu ověřen";
-            LogService.Info("tweaks",
-                $"RESTORE_STATE_RESYNC_OK id={tweak.Id} reason={reason} actual={actual} preservedPending={userRestaged}");
-        }
-        catch (Exception ex)
-        {
-            InvalidateDetection(tweak, ex);
-            LogService.Error("tweaks",
-                $"RESTORE_STATE_RESYNC_FAIL id={tweak.Id} reason={reason}", ex);
-        }
+        await TrySynchronizeRestoreStateAsyncPhase(tweak, previousSelection, reason, timeout);
     }
 
     private static async Task RefreshActualAfterFailureAsync(TweakDefinition tweak, bool expected, CancellationToken token)

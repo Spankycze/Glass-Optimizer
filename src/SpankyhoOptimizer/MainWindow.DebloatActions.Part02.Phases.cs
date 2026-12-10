@@ -56,28 +56,7 @@ public sealed partial class MainWindow
         state.Category.SelectedIndex = 0;
         state.Risk = new ComboBox { MinWidth = 130 };
         foreach (var v in new[] { "Všechna rizika", "Bezpečné", "Volitelné", "Pokročilé", "Chráněné" }) state.Risk.Items.Add(v);
-        state.Risk.SelectedIndex = 0;
-        state.Scope = new ComboBox { MinWidth = 150, ItemsSource = new[] { "Aktuální uživatel", "Všichni uživatelé" }, SelectedIndex = 0 };
-        state.Search = new TextBox
-        {
-            PlaceholderText = "Hledat aplikaci, vydavatele…",
-            MinWidth = 190,
-            MaxWidth = 240,
-            Height = 32,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 2, 10, 2),
-            Background = SectionCardBackgroundBrush(),
-            BorderBrush = SectionBorderBrush()
-        };
-        state.Query = string.Empty;
-        state.Count = new TextBlock { Foreground = TextSecondaryBrush(), FontSize = 12.5 };
-        state.ListHost = new ListView
-        {
-            SelectionMode = ListViewSelectionMode.None,
-            MaxHeight = 520,
-            ItemsPanel = UiResourceService.Get<ItemsPanelTemplate>("SpankyVirtualizingItemsPanel")
-        };
-        state.Filtered = state.Apps.ToList();
+        BuildDebloatDialogControlsPhase(state);
     }
 
     private bool DebloatCategoryMatches(DebloatDialogState state, InstalledAppInfo a) => state.Category.SelectedIndex switch
@@ -111,49 +90,7 @@ public sealed partial class MainWindow
 
     private void DebloatRenderList(DebloatDialogState state)
     {
-            // Keep one ListViewItem per package for the entire dialog lifetime.
-            // Filtering only collapses existing items: clearing/re-adding live
-            // WinUI children can reparent visuals and repeatedly trigger Loaded.
-            state.Filtered = state.Apps.Where(a => DebloatCategoryMatches(state, a) && DebloatRiskMatches(state, a) && DebloatQueryMatches(state, a)).ToList();
-            var visible = new HashSet<string>(
-                state.Filtered.Select(app => app.PackageFullName), StringComparer.OrdinalIgnoreCase);
-            foreach (var app in state.Filtered)
-            {
-                string package = app.PackageFullName;
-                if (state.CachedRows.ContainsKey(package)) continue;
-                var cb = new CheckBox
-                {
-                    IsChecked = state.Selected[package],
-                    IsEnabled = IsDebloatSelectable(app),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Tag = app
-                };
-                cb.Checked += (_, _) =>
-                {
-                    if (state.SyncingSelection) return;
-                    state.Selected[package] = true;
-                    DebloatUpdateCount(state);
-                };
-                cb.Unchecked += (_, _) =>
-                {
-                    if (state.SyncingSelection) return;
-                    state.Selected[package] = false;
-                    DebloatUpdateCount(state);
-                };
-                state.CachedChecks[package] = cb;
-                var row = new ListViewItem
-                {
-                    Content = BuildInstalledAppRow(app, cb),
-                    Padding = new Thickness(0),
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch
-                };
-                state.CachedRows[package] = row;
-                state.ListHost.Items.Add(row);
-            }
-            foreach (var pair in state.CachedRows)
-                pair.Value.Visibility = visible.Contains(pair.Key)
-                    ? Visibility.Visible : Visibility.Collapsed;
-            DebloatUpdateCount(state);
+            DebloatRenderListPhase(state);
     }
 
     private void DebloatApplySelection(DebloatDialogState state, Func<InstalledAppInfo, bool> choose)
@@ -218,4 +155,3 @@ public sealed partial class MainWindow
         DebloatRenderList(state);
     }
 }
-

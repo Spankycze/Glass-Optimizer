@@ -102,34 +102,7 @@ internal static partial class GTweakPortCatalog
             new RegistryBackupStore.Target(
                 FastShutdownBackupIds[1], RegistryHive.CurrentUser, DesktopControlPath, "HungAppTimeout"),
         }, ct).ConfigureAwait(false);
-        try
-        {
-            ct.ThrowIfCancellationRequested();
-            using RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
-            using RegistryKey key = root.OpenSubKey(DesktopControlPath, writable: true)
-                ?? throw new System.IO.IOException("Nelze otevřít klíč Control Panel\\Desktop.");
-            key.SetValue("WaitToKillAppTimeout", FastWaitToKillAppMs, RegistryValueKind.String);
-            key.SetValue("HungAppTimeout", FastHungAppMs, RegistryValueKind.String);
-            ct.ThrowIfCancellationRequested();
-
-            if (!string.Equals(key.GetValue("WaitToKillAppTimeout") as string, FastWaitToKillAppMs, StringComparison.Ordinal) ||
-                !string.Equals(key.GetValue("HungAppTimeout") as string, FastHungAppMs, StringComparison.Ordinal))
-            {
-                throw new System.IO.IOException("Windows nepotvrdil nastavení timeoutů ukončování aplikací.");
-            }
-        }
-        catch (Exception original)
-        {
-            try
-            {
-                await RestoreFastShutdownTimeoutsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception rollback)
-            {
-                throw new AggregateException("Změna timeoutů ukončování aplikací i její rollback selhaly.", original, rollback);
-            }
-            throw;
-        }
+        await SetFastShutdownAndHungAppAsyncPhase(ct);
     }
     private static TweakDefinition SecurityNotificationsOff()
     {

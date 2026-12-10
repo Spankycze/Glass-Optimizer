@@ -86,21 +86,7 @@ public sealed partial class AdaptivePowerRuntimeService
             LastTransitionKind = (byte)_lastModeTransitionUtc.Kind,
             NowKind = (byte)now.Kind
         };
-        var state = new RustNativeCore.PowerModeState
-        {
-            PerformanceVotes = _performanceVotes,
-            IdleVotes = _idleVotes,
-            ExitVotes = _exitPerformanceVotes,
-            ThermalVotes = _thermalGuardVotes,
-            DeferredTransitions = _deferredOrdinaryTransitions
-        };
-        RuntimeMode result = (RuntimeMode)RustNativeCore.ChoosePowerMode(input, ref state);
-        _performanceVotes = state.PerformanceVotes;
-        _idleVotes = state.IdleVotes;
-        _exitPerformanceVotes = state.ExitVotes;
-        _thermalGuardVotes = state.ThermalVotes;
-        _deferredOrdinaryTransitions = state.DeferredTransitions;
-        return result;
+        return ChooseModePhase(input);
     }
 
     private static (int Epp, int Boost) GetModeValues(RuntimeMode mode) =>

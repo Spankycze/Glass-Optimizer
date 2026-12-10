@@ -69,44 +69,7 @@ public static partial class GhostUsbService
 
     {
 
-        lock (CacheLock)
-
-        {
-
-            if (_cache != null && DateTime.UtcNow - _cacheAt < CacheTtl)
-
-                return _cache;
-
-        }
-
-
-        if (PersistentHardwareCacheService.TryReadMachineStable<string[]>(
-
-                PersistentCacheKey, CacheTtl, out var persisted) &&
-
-            persisted != null)
-
-        {
-
-            lock (CacheLock)
-
-            {
-
-                _cache = persisted;
-
-                _cacheAt = DateTime.UtcNow;
-
-            }
-
-            LogService.Info("performance", $"GHOST_USB_PERSISTENT_HIT count={persisted.Length}");
-
-            return persisted;
-
-        }
-
-
-        return null;
-
+        return TryGetFreshSnapshotPhase();
     }
 
     public static Task<IReadOnlyList<string>> GetAsync()

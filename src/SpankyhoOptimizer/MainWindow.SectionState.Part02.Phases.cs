@@ -50,27 +50,7 @@ public sealed partial class MainWindow
             if (recycled) _reusedNavigationHosts++;
             return true;
         }
-        if (string.Equals(previousSection, "power", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(nextSection, "power", StringComparison.OrdinalIgnoreCase) &&
-            CanParkPowerPageCache())
-        {
-            var powerHost = ContentStack;
-            powerHost.IsHitTestVisible = false;
-            powerHost.Visibility = Visibility.Collapsed;
-            _persistentPowerHost = powerHost;
-            // Keep the loaded tree during rapid navigation; only detach the
-            // complete host when the user has been idle long enough.
-            SchedulePinnedPowerHostIdleDetach();
-            ContentStack = TakeRecycledNavigationHost(out bool recycled);
-            if (ContentStack.Children.Count != 0)
-                throw new InvalidOperationException("Recycled navigation host was not empty.");
-            ContentStack.Visibility = Visibility.Visible;
-            ContentStack.IsHitTestVisible = true;
-            _contentLayerHost.Children.Add(ContentStack);
-            if (recycled) _reusedNavigationHosts++;
-            return true;
-        }
-        return false;
+        return ClearNavigationParkPhasePhase(previousSection, nextSection);
     }
 
     private void ClearNavigationClearPhase(string previousSection)
@@ -157,4 +137,3 @@ public sealed partial class MainWindow
         }
     }
 }
-

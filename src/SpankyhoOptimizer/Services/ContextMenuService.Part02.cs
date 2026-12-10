@@ -192,25 +192,7 @@ public static partial class ContextMenuService
                 ["Device Manager"] = (mask & (1u << 15)) != 0
             };
         }
-        return new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Klasické menu"] = ClassicMenuEnabled(),
-            ["Terminal"] = TerminalHereEnabled(),
-            ["CMD"] = CmdHereEnabled(),
-            ["PowerShell"] = PowerShellHereEnabled(),
-            ["Admin PowerShell"] = AdminPowerShellHereEnabled(),
-            ["Admin Terminal"] = AdminTerminalHereEnabled(),
-            ["Notepad"] = NotepadEnabled(),
-            ["Copy path"] = CopyPathEnabled(),
-            ["Take Ownership"] = TakeOwnershipEnabled(),
-            ["SHA256"] = Sha256Enabled(),
-            ["New empty file"] = NewEmptyFileEnabled(),
-            ["VS Code"] = VsCodeEnabled(),
-            ["Advanced startup"] = AdvancedStartupEnabled(),
-            ["Restart Explorer"] = RestartExplorerEnabled(),
-            ["Task Manager"] = TaskManagerEnabled(),
-            ["Device Manager"] = DeviceManagerEnabled()
-        };
+        return ReadOurEntryStatesPhase();
     }
 
     public static void RestoreOurEntries()

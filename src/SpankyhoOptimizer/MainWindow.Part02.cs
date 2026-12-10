@@ -160,33 +160,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException(
                 $"Glass titlebar first-frame geometry mismatch: height={AppTitleBar.Height:0.##}/{ShellTitleBarHeight:0.##}, leftPadding={AppTitleBar.Padding.Left:0.##}/20.");
 
-        double headerHeight = HeaderCard.Height;
-        double pageTop = _pageScroll?.Margin.Top ?? -1;
-        double rootWidth = RootGrid.ActualWidth;
-        double rootHeight = RootGrid.ActualHeight;
-        await Task.Delay(120);
-        double afterHeaderHeight = HeaderCard.Height;
-        double afterPageTop = _pageScroll?.Margin.Top ?? -1;
-        double afterRootWidth = RootGrid.ActualWidth;
-        double afterRootHeight = RootGrid.ActualHeight;
-        if (Math.Abs(afterHeaderHeight - headerHeight) > 0.5 ||
-            Math.Abs(afterPageTop - pageTop) > 0.5)
-        {
-            LogService.Info("performance",
-                $"TITLEBAR_GEOMETRY_DRIFT header={headerHeight:0.##}->{afterHeaderHeight:0.##} pageTop={pageTop:0.##}->{afterPageTop:0.##} root={rootWidth:0.##}x{rootHeight:0.##}->{afterRootWidth:0.##}x{afterRootHeight:0.##}");
-            throw new InvalidOperationException("Titlebar/header geometry changed after first render.");
-        }
-
-        if (_heroImageFrame == null ||
-            Math.Abs(_heroImageFrame.Margin.Top) > 0.1 ||
-            Math.Abs(_heroImageFrame.Height - HeaderCard.Height) > 0.5)
-            throw new InvalidOperationException(
-                $"Hero/titlebar seam invariant broken: heroTop={_heroImageFrame?.Margin.Top ?? -1:0.##} heroH={_heroImageFrame?.Height:0.##}/{HeaderCard.Height:0.##}.");
-        // Native hit-testing must cover the hero without stealing sidebar
-        // navigation or Windows caption buttons after titlebar registration.
-        VerifyHeroDragRegions();
-
-        LogService.Info("TITLEBAR_STABLE_SMOKE_OK customTransparent=true syncActivation=true stableGeometry=true heroUnderTitlebar=true");
+        await RunDeferredTitlebarSmokeAsyncPhase();
     }
 
     private void ApplyWindowTitleBarTheme()

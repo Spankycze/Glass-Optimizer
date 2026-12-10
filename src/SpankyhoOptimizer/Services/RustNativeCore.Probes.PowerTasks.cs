@@ -185,47 +185,4 @@ public static partial class RustNativeCore
 
     }
 
-
-    /// Creates a copy of a power scheme and reports its new GUID, the API behind
-
-    /// `powercfg /duplicatescheme`.
-
-
-    /// Removes a power scheme, the API behind `powercfg /delete`. Windows refuses
-
-    /// the active scheme, so the caller activates its replacement first.
-
-
-    /// Empties the DNS resolver cache, the whole of what `ipconfig /flushdns`
-
-    /// does, without a process and without a localized message to parse.
-
-
-    /// Registers or replaces a task from an XML definition, the call behind
-
-    /// `schtasks /Create /F /TN <name> /XML <file>`. A parent folder that needs
-
-    /// elevation answers with an HRESULT and the caller runs the tool instead.
-
-
-    /// Removes a task, the call behind `schtasks /Delete /TN <name> /F`. The code
-
-    /// is returned so a caller can tell an absent task from a refused read.
-
-
-    /// Reads whether a task is registered and whether it is enabled without a COM
-
-    /// apartment or a scheduler session. False means no verdict, so the caller
-
-    /// keeps its own path; a registered task with `enabled == false` is an answer.
-
-
-    /// Enables or disables one scheduled task through the same scheduler property
-
-    /// `schtasks /Change /Enable` writes. `code` is the HRESULT, with
-
-    /// `SCHED_E_NOT_FOUND` reported as a refusal rather than success.
-
-
 }
-

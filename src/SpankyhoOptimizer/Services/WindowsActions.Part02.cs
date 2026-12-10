@@ -29,45 +29,7 @@ public static partial class WindowsActions
 
     private static async Task SetExistingDefenderTasksAsync(bool enabled, CancellationToken token)
     {
-        string[] desiredPaths =
-        {
-            "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance",
-            "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup",
-            "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan",
-            "\\Microsoft\\Windows\\Windows Defender\\Windows Defender Verification"
-        };
-
-        var scheduler = new TaskSchedulerService();
-        IReadOnlyList<TaskInfo> inventory = await scheduler.GetBasicAsync(forceRefresh: true, token).ConfigureAwait(false);
-        var existing = desiredPaths
-            .Where(path => inventory.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
-            .Select(path => (Path: path, Enabled: enabled))
-            .ToArray();
-
-        if (existing.Length == 0)
-        {
-            LogService.Info("defender", "DEFENDER_TASKS_NOT_PRESENT");
-            return;
-        }
-
-        string[] errors = await scheduler.SetEnabledBatchAsync(existing, token).ConfigureAwait(false);
-        if (errors.Length > 0)
-            throw new InvalidOperationException(
-                "Defender scheduled task změna nebyla plně ověřena: " + string.Join(" | ", errors));
-
-        IReadOnlyList<TaskInfo> verified = await scheduler.GetBasicAsync(forceRefresh: true, token).ConfigureAwait(false);
-        string[] mismatched = existing
-            .Where(change =>
-            {
-                TaskInfo? item = verified.FirstOrDefault(x => x.Path.Equals(change.Path, StringComparison.OrdinalIgnoreCase));
-                return item == null || item.Enabled != change.Enabled;
-            })
-            .Select(change => change.Path)
-            .ToArray();
-
-        if (mismatched.Length > 0)
-            throw new InvalidOperationException(
-                $"Defender scheduled task read-back nesouhlasí pro: {string.Join(", ", mismatched)}");
+        await SetExistingDefenderTasksAsyncPhase(enabled, token);
     }
 
     public static bool IsTamperProtectionOn()
@@ -141,27 +103,7 @@ public static partial class WindowsActions
             return persistedText;
         }
 
-        Task<bool> work;
-        lock (MemoryCompressionLock)
-        {
-            if (_memoryCompressionCache != null && DateTime.UtcNow - _memoryCompressionCacheAt < MemoryCompressionCacheTtl)
-                return _memoryCompressionCache;
-
-            if (_memoryCompressionInFlight == null)
-            {
-                var created = ReadMemoryCompressionSerializedAsync();
-                _memoryCompressionInFlight = created;
-                work = created;
-                _ = ObserveMemoryCompressionAsync(created);
-            }
-            else
-            {
-                work = _memoryCompressionInFlight;
-            }
-        }
-
-        bool enabled = await work.WaitAsync(token).ConfigureAwait(false);
-        return "Memory Compression: " + enabled;
+        return await GetMemoryCompressionAsyncPhase(token);
     }
 
     internal static async Task<string> GetMemoryCompressionForUiAsync(CancellationToken token = default)

@@ -151,29 +151,7 @@ for($i=0;$i -lt $probes.Count;$i++){
         string raw = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User) ?? string.Empty;
         string[] entries = raw.Split(';', StringSplitOptions.TrimEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int duplicates = 0;
-        int empty = 0;
-        int missing = 0;
-
-        foreach (string entry in entries)
-        {
-            if (string.IsNullOrWhiteSpace(entry)) { empty++; continue; }
-            string normalized = NormalizePathEntry(entry);
-            if (!seen.Add(normalized)) duplicates++;
-            string expanded = Environment.ExpandEnvironmentVariables(entry.Trim().Trim('"'));
-            if (!Directory.Exists(expanded)) missing++;
-        }
-
-        if (duplicates > 0 || empty > 0)
-            list.Add(new ShellHealthFinding(
-                "PATH", "Warning",
-                $"User PATH: duplicity {duplicates}, prázdné položky {empty}.",
-                true));
-        if (missing > 0)
-            list.Add(new ShellHealthFinding(
-                "PATH", "Info",
-                $"User PATH obsahuje {missing} aktuálně neexistujících cest; nemažu je automaticky.",
-                false));
+        AnalyzeUserPathPhase(list, entries, seen);
     }
 
     private static void AnalyzeTerminalJson(List<ShellHealthFinding> list)

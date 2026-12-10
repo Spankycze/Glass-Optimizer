@@ -54,50 +54,7 @@ public sealed partial class MainWindow
 
     {
 
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var overlay = CreateDialogOverlay();
-
-        var card = CreateDialogCard(760, 720, 860);
-
-        var root = CreateDialogLayout();
-
-        root.Children.Add(CreateDialogHeader(title, subtitle));
-
-        var scroll = DialogScroll(content); Grid.SetRow(scroll, 1); root.Children.Add(scroll);
-
-        bool closeOnly = string.Equals(primaryText, "Zavřít", StringComparison.OrdinalIgnoreCase)
-
-            || string.Equals(primaryText, "OK", StringComparison.OrdinalIgnoreCase);
-
-        Task Finish(bool value) { UnmountDialog(overlay); tcs.TrySetResult(value); return Task.CompletedTask; }
-
-        var actions = DialogActions();
-
-        if (!closeOnly)
-
-            actions.Children.Add(StyledDialogButton(secondaryText, false, () => Finish(false)));
-
-        var primary = StyledDialogButton(
-
-            string.IsNullOrWhiteSpace(primaryText) ? "Zavřít" : primaryText,
-
-            true,
-
-            () => Finish(true));
-
-        actions.Children.Add(primary);
-
-        Grid.SetRow(actions, 2);
-
-        root.Children.Add(actions);
-
-        card.Child = root;
-
-        MountDialog(overlay, card, () => { UnmountDialog(overlay); tcs.TrySetResult(closeOnly); });
-
-        return await tcs.Task;
-
+        return await ShowStyledContentAsyncPhase(title, subtitle, content, primaryText, secondaryText);
     }
 
 }

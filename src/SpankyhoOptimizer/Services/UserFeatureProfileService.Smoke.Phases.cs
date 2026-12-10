@@ -67,29 +67,7 @@ public static partial class UserFeatureProfileService
             // Hold a real read handle across the atomic replacement. Readers
             // see their coherent old snapshot; writers must not get sharing
             // violations simply because the UI was reading preferences.
-            using (var heldReader = new FileStream(path, FileMode.Open,
-                FileAccess.Read, ProfileReadShare))
-            {
-                AtomicFileService.WriteText(path, nextJson);
-                using var oldBytes = new MemoryStream();
-                heldReader.CopyTo(oldBytes);
-                if (!oldBytes.ToArray().SequenceEqual(Encoding.UTF8.GetBytes(goodJson)))
-                    throw new InvalidOperationException(
-                        "Atomic preference replacement changed bytes in an active reader.");
-            }
-            File.SetLastWriteTimeUtc(path, sharedWriteTime);
-            FileMetadataStamp afterReplacement = cachedMetadata.Read();
-            if (!beforeReplacement.Exists ||
-                beforeReplacement.Length != afterReplacement.Length ||
-                beforeReplacement.LastWriteUtc != afterReplacement.LastWriteUtc ||
-                beforeReplacement.FileIdentity == 0 ||
-                afterReplacement.FileIdentity == 0 ||
-                beforeReplacement.FileIdentity == afterReplacement.FileIdentity ||
-                beforeReplacement == afterReplacement ||
-                !ReadProfileFromPath(path).Keeps("gpu"))
-                throw new InvalidOperationException(
-                    "Same-length/same-mtime external preference update was not detected.");
-        return cachedMetadata;
+            return CheckFeatureProfileAtomicReplaceCasesPhase(path, goodJson, sharedWriteTime, cachedMetadata, beforeReplacement, nextJson);
     }
 
     private static void CheckFeatureProfileExclusiveWriterCases(string path, string goodJson, ReusableFileMetadata cachedMetadata, UserFeatureProfile loaded, FileMetadataStamp stableStamp)
@@ -152,4 +130,3 @@ public static partial class UserFeatureProfileService
         return rejected;
     }
 }
-

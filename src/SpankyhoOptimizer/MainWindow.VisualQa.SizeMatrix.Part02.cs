@@ -60,40 +60,7 @@ public sealed partial class MainWindow
         string originalSection = _section;
         string? originalSub = _sub;
 
-        try
-        {
-            var themes = new[] { AppThemePreference.Light, AppThemePreference.Dark };
-            var targets = new[] { "overview", "system", "privacy", "network", "settings", "power", "ai-runtime", "gpu", "startup", "storage", "defender" };
-            foreach (var theme in themes)
-            {
-                await ChangeThemeAsync(theme);
-                foreach (string section in targets)
-                {
-                    _sub = null;
-                    await ShowSectionAsync(section);
-                    _windowTelemetryActive = true; // Capture uses real telemetry without taking foreground input.
-                    await WaitForVisualCaptureReadyAsync(theme, section);
-                    if (section == "overview")
-                    {
-                        var subtitleBounds = PageSubtitle.TransformToVisual(HeaderCard).TransformBounds(
-                            new Windows.Foundation.Rect(0, 0, PageSubtitle.ActualWidth, PageSubtitle.ActualHeight));
-                        if (subtitleBounds.Bottom > HeaderCard.ActualHeight - 8)
-                            throw new InvalidOperationException($"Overview subtitle clipped: theme={theme} bottom={subtitleBounds.Bottom:0.0} header={HeaderCard.ActualHeight:0.0}.");
-                    }
-                    string file = Path.Combine(outputDir, theme.ToString().ToLowerInvariant() + "-" + section + ".png");
-                    await SaveVisualSnapshotAsync(file);
-                    LogService.Info("visual-qa", "VISUAL_CAPTURE_OK " + file);
-                }
-                await CaptureStyledConfirmVisualAsync(theme, outputDir);
-            }
-        }
-        finally
-        {
-            _sub = originalSub;
-            await ChangeThemeAsync(originalTheme);
-            await ShowSectionAsync(originalSection);
-            _windowTelemetryActive = originalTelemetryActive;
-        }
+        await RunVisualCaptureSmokeAsyncPhase(outputDir, originalTelemetryActive, originalTheme, originalSection, originalSub);
     }
 
     private async Task CaptureStyledConfirmVisualAsync(AppThemePreference theme, string outputDir)

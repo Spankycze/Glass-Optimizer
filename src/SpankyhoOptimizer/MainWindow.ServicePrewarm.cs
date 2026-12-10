@@ -15,49 +15,7 @@ public sealed partial class MainWindow
 
     private async Task PrewarmVirtualTweakPipelineAsync()
     {
-        // Start the tiny persisted Components profile hydrate on a worker immediately after
-        // first render so first Components navigation only hits the in-memory cache.
-        var profileWarmTask = Task.Run(() =>
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            _ = UserFeatureProfileService.Load();
-            LogService.Info("performance", $"COMPONENT_PROFILE_PREWARM ms={sw.ElapsedMilliseconds}");
-        });
-
-        // Keep the latency-critical virtual tweak path together. Power/common controls have
-        // their own delayed stages and must not extend this startup scope by ~1 second.
-        await PrewarmVirtualTweakResourcesEarlyAsync().ConfigureAwait(false);
-        if (!CanCommitOverviewPrewarm(_virtualTweakResourcesPrewarmed,
-                _section == "overview"))
-        {
-            await profileWarmTask.ConfigureAwait(false);
-            return;
-        }
-        await PrewarmActionButtonFactoriesEarlyAsync().ConfigureAwait(false);
-        // An aborted/rejected action-button stage may leave Overview active;
-        // do not queue more expensive UI factory work unless BOTH prerequisite
-        // prewarm sets really finished. Preserve their on-demand fallbacks.
-        if (!CanContinueOverviewPrewarm(_virtualTweakResourcesPrewarmed,
-                _actionButtonFactoriesPrewarmed, _section == "overview"))
-        {
-            await profileWarmTask.ConfigureAwait(false);
-            return;
-        }
-        await PrewarmVirtualControlFactoriesAfterFirstRenderAsync().ConfigureAwait(false);
-        if (!CanCommitOverviewPrewarm(_virtualControlFactoriesPrewarmed,
-                _section == "overview"))
-        {
-            await profileWarmTask.ConfigureAwait(false);
-            return;
-        }
-        // Driver row/shell factories are optional and unrelated to System
-        // navigation. Do not charge their 9+6+4ms UI work to the awaited
-        // virtual-tweak pipeline: strict first-System navigation follows it.
-        // Let them warm later only if the user remains on Overview.
-        SafeTaskService.Forget(
-            PrewarmDriverUiFactoryAfterFirstRenderAsync(),
-            "prewarm", "Optional driver UI factory warmup");
-        await profileWarmTask.ConfigureAwait(false);
+        await PrewarmVirtualTweakPipelineAsyncPhase();
     }
 
     private async Task PrewarmVirtualTweakResourcesEarlyAsync()
@@ -214,31 +172,7 @@ public sealed partial class MainWindow
         if (renderMs > 35)
             throw new System.InvalidOperationException($"System cold render-first foreground too slow: {renderMs} ms.");
 
-        for (int i = 0; i < 80 && _systemPageCache == null; i++)
-            await Task.Delay(25);
-        if (_systemPageCache == null || _systemVirtualRowsCache == null)
-            throw new System.InvalidOperationException("System cold render deferred root did not materialize.");
-        int deferredTurns = _systemDeferredDispatchTurns;
-        int expectedTurns = resourcesWereCold ? 2 : 1;
-        if (deferredTurns != expectedTurns)
-            throw new System.InvalidOperationException(
-                $"System cold deferred materialization used {deferredTurns} dispatcher turns; expected {expectedTurns} (resourcesWereCold={resourcesWereCold}).");
-        long deferredReadyMs = _systemDeferredReadyTimestamp == 0
-            ? -1
-            : (long)System.Diagnostics.Stopwatch.GetElapsedTime(navigationStartTs, _systemDeferredReadyTimestamp).TotalMilliseconds;
-        int deferredAtRoot = _systemDeferredAtRootBuild;
-        if (deferredAtRoot < 20)
-            throw new System.InvalidOperationException($"System cold render deferred too little work: {deferredAtRoot} groups.");
-
-        for (int i = 0; i < 80 && GetDeferredVirtualGroupCount("system") > 0; i++)
-            await Task.Delay(25);
-        int remaining = GetDeferredVirtualGroupCount("system");
-        if (remaining != 0)
-            throw new System.InvalidOperationException($"System cold deferred groups incomplete: {remaining} remaining.");
-        long groupsReadyMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(navigationStartTs).TotalMilliseconds;
-
-        LogService.Info("performance",
-            $"SYSTEM_COLD_RENDER_SMOKE_OK renderMs={renderMs} deferredAtRoot={deferredAtRoot} deferredRemaining={remaining} deferredReadyMs={deferredReadyMs} groupsReadyMs={groupsReadyMs} deferredTurns={deferredTurns}");
+        await RunSystemColdRenderSmokeAsyncPhase(resourcesWereCold, navigationStartTs, renderMs);
     }
 
 

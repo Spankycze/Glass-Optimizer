@@ -111,32 +111,7 @@ internal static partial class TaskSchedulerComService
             throw Marshal.GetExceptionForHR(code) ??
                 new InvalidOperationException($"Task Scheduler úlohu nezměnil (0x{code:X8}).");
         }
-        using var session = TaskComSession.Open(path, out dynamic folder);
-        object? taskObj = null;
-        try
-        {
-            taskObj = folder.GetTask(session.TaskName);
-            dynamic task = taskObj;
-            bool original = task.Enabled;
-            if (original == enabled) return;
-            bool ownWriteCompleted = false;
-            try
-            {
-                task.Enabled = enabled;
-                ownWriteCompleted = true;
-                if ((bool)task.Enabled != enabled)
-                    throw new InvalidOperationException("Task Scheduler nepotvrdil požadovaný stav.");
-            }
-            catch
-            {
-                _ = TryRestoreTaskStateAfterFailure(
-                    ownWriteCompleted, original, enabled,
-                    () => (bool)task.Enabled,
-                    restore => task.Enabled = restore);
-                throw;
-            }
-        }
-        finally { Release(taskObj); }
+        SetEnabledPhase(path, enabled);
     }
 
     public static string? TryGetTaskXml(string path)

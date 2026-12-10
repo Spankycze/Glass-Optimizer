@@ -39,30 +39,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         DateTime at = new(2026, 10, 25, 1, 0, 0, DateTimeKind.Utc);
         const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string originalCommand = "\"C:\\Apps\\Spotify\\Spotify.exe\"";
-        var owner = new Owner("startup", "fixture", "spotify", at,
-            true, false, "Spotify", originalCommand, run, 0);
-        var enabled = new StartupEntry("fixture", "Spotify", originalCommand,
-            Microsoft.Win32.RegistryHive.CurrentUser, run, true, "Spotify",
-            @"C:\Apps\Spotify\Spotify.exe",
-            View: Microsoft.Win32.RegistryView.Default);
-        var blank = enabled with { Command = emptyCommand };
-        var spaces = enabled with { Command = whitespaceCommand };
-        var replacement = enabled with { Command = replacementCommand };
-        var disabled = enabled with { Enabled = false };
-        return !IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   Array.Empty<StartupEntry>()) &&
-               !IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { blank }) &&
-               !IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { spaces }) &&
-               !IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { enabled }) &&
-               !IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { replacement, disabled }) &&
-               IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { replacement }) &&
-               IsExternallyResolvedStartupWithoutDisabledSlot(owner,
-                   new[] { blank, replacement });
+        return RunStartupRegistryRace180SmokePhase(emptyCommand, replacementCommand, whitespaceCommand, at, run, originalCommand);
     }
 
     // A user-owned Run replacement may legitimately outlive its AI-owned

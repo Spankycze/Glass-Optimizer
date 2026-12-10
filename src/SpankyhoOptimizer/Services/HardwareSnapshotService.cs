@@ -18,7 +18,7 @@ public sealed record HardwareSnapshot(
     public bool HasName(string value) => Devices.Any(x => x.Present && x.FriendlyName.Contains(value, StringComparison.OrdinalIgnoreCase));
 }
 
-public static class HardwareSnapshotService
+public static partial class HardwareSnapshotService
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static HardwareSnapshot? _cache;
@@ -42,45 +42,7 @@ public static class HardwareSnapshotService
         }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         await Gate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            while (true)
-            {
-                token.ThrowIfCancellationRequested();
-                long generation;
-                lock (SnapshotLock)
-                {
-                    if (!forceRefresh && _cache != null && DateTime.UtcNow - _cacheAt < Ttl)
-                        return _cache;
-                    generation = _generation;
-                }
-
-                var overviewTask = SystemInfoService.GetSnapshotAsync(forceRefresh);
-                var gpuTask = GpuDriverService.DetectPrimaryGpuAsync(token);
-                var devicesTask = GetPresentDevicesAsync(forceRefresh, generation, token);
-                await Task.WhenAll(overviewTask, gpuTask, devicesTask).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
-                var snapshot = new HardwareSnapshot(await overviewTask, await gpuTask, await devicesTask,
-                    Environment.OSVersion.Version.Build, DateTime.UtcNow);
-                lock (SnapshotLock)
-                {
-                    if (generation != _generation)
-                    {
-                        // A device was connected/removed during this scan.
-                        // Start over rather than republishing stale hardware.
-                        LogService.Info("hardware", "HARDWARE_SNAPSHOT_RETRY reason=pnp-generation-changed");
-                        continue;
-                    }
-                    _cache = snapshot;
-                    _cacheAt = DateTime.UtcNow;
-                }
-                return snapshot;
-            }
-        }
-        finally
-        {
-            Gate.Release();
-        }
+        return await GetAsyncPhase2(forceRefresh, token);
     }
 
     // An immutable cached Overview task is already completed in most

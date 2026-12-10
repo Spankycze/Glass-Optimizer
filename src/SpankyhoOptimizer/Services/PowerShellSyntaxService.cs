@@ -11,7 +11,7 @@ namespace SpankyhoOptimizer.Services;
 // Parse PS7 source without evaluating it. In-process parsing is preferred; when the
 // installed PowerShell 7 parser cannot be loaded (for example a newer runtime), the
 // syntax check runs through a read-only pwsh parse instead.
-internal static class PowerShellSyntaxService
+internal static partial class PowerShellSyntaxService
 {
     private const string ParserAssemblyName = "System.Management.Automation.dll";
     private const string ParseScript =
@@ -62,46 +62,7 @@ internal static class PowerShellSyntaxService
         string assemblyPath, string path, out string? syntaxError,
         string fallbackMessage = "PowerShell syntax error.")
     {
-        syntaxError = null;
-        Assembly assembly;
-        MethodInfo? method;
-        try
-        {
-            assembly = Assembly.LoadFrom(assemblyPath);
-            Type parser = assembly.GetType("System.Management.Automation.Language.Parser", throwOnError: true)!;
-            method = parser.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "ParseFile" && m.GetParameters().Length == 3);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or BadImageFormatException
-                                       or TypeLoadException or MissingMethodException or TypeInitializationException)
-        {
-            return false;
-        }
-
-        if (method is null)
-            return false;
-
-        object?[] arguments = { path, null, null };
-        try
-        {
-            method.Invoke(null, arguments);
-        }
-        catch (Exception ex) when (ex is TargetInvocationException or InvalidOperationException
-                                       or NotSupportedException or TypeInitializationException)
-        {
-            // The hosted parser can fail on its own infrastructure (missing satellite
-            // resources, ETW provider). Out-of-process pwsh still validates strictly.
-            return false;
-        }
-
-        if (arguments[2] is Array errors && errors.Length > 0)
-        {
-            object? first = errors.GetValue(0);
-            syntaxError = first?.GetType().GetProperty("Message")?.GetValue(first)?.ToString()
-                ?? fallbackMessage;
-        }
-
-        return true;
+        return TryParseInProcessPhase(assemblyPath, path, out syntaxError, fallbackMessage);
     }
 
     private static async Task ValidateWithPwshAsync(string path)

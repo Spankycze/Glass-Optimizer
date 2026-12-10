@@ -72,42 +72,7 @@ public static partial class HardwareTelemetryBridgeService
         using var mutexOwner = mutex;
         bool failed = false;
         int snapshotIoFailures = 0;
-        try
-        {
-            // Cancellation can race with mutex acquisition. Release the lock
-            // via this same thread's finally without waking the sensor stack.
-            if (token.IsCancellationRequested) return true;
-            CpuTemperatureService.ConfigureCpuAndMotherboardMode();
-            // Immutable for the lifetime of this elevated background process.
-            // Avoid token/principal construction and assembly-version probing
-            // on every two-second sensor loop. Registration file still read
-            // fresh on every tick so upgraded bridge processes stop promptly.
-            string bridgeVersion = CurrentVersion();
-            bool bridgeElevated = IsCurrentProcessElevated();
-            string? expectedRegistration = ExpectedCurrentRegistration();
-            LogService.Info("hardware", "HARDWARE_BRIDGE_READY version=" + bridgeVersion + " mode=cpu-only");
-            // Process-only resource diagnostics are unnecessary in this sensor loop.
-            snapshotIoFailures = RunOnMutexLoopPhase(token, expectedRegistration, bridgeVersion, bridgeElevated, snapshotIoFailures);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            failed = true;
-            LogService.Error("hardware", "Hardware telemetry bridge failed", ex);
-        }
-        finally
-        {
-            try { mutex.ReleaseMutex(); }
-            catch (ApplicationException ex)
-            {
-                failed = true;
-                LogService.Error("hardware", "HARDWARE_BRIDGE_MUTEX_RELEASE_FAILED", ex);
-            }
-            LogService.Info("hardware", "HARDWARE_BRIDGE_STOPPED version=" + CurrentVersion());
-        }
-        return !failed;
+        return RunOnMutexOwnerThreadPhase(token, mutex, failed, snapshotIoFailures);
     }
 
     public static CpuTemperatureService.CpuTelemetrySample ReadBestTelemetry()
@@ -159,50 +124,6 @@ public static partial class HardwareTelemetryBridgeService
         TimeSpan maxAge,
         bool requireCurrentVersion)
     {
-        try
-        {
-            HardwareTelemetryBridgeSnapshot? snapshot = SnapshotReadCache.Read();
-            if (snapshot == null)
-                return null;
-
-            DateTime nowUtc = DateTime.UtcNow;
-            string currentVersion = CurrentVersion();
-            if (RustNativeCore.TryTelemetryBridgeValidateSnapshotRead(
-                snapshot.Elevated,
-                SnapshotReadCache.LastWriteUtc,
-                nowUtc,
-                maxAge,
-                requireCurrentVersion,
-                snapshot.SchemaVersion,
-                snapshot.Version,
-                currentVersion,
-                out bool nativeValid))
-            {
-                return nativeValid ? snapshot : null;
-            }
-
-            if (!snapshot.Elevated ||
-                // The snapshot file's OS-stamped write time is the freshness
-                // reference: the writing host's wall clock runs with a
-                // per-process offset (28. 11.), its UpdatedUtc does not.
-                !OverviewTemperatureReadingPolicy.IsFresh(
-                    SnapshotReadCache.LastWriteUtc, nowUtc, maxAge))
-            {
-                return null;
-            }
-
-            if (requireCurrentVersion)
-                return IsCurrentVersionSnapshot(snapshot, currentVersion)
-                    ? snapshot
-                    : null;
-
-            return IsSnapshotCompatible(snapshot, currentVersion)
-                ? snapshot
-                : null;
-        }
-        catch
-        {
-            return null;
-        }
+        return TryReadFreshCorePhase(maxAge, requireCurrentVersion);
     }
 }

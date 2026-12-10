@@ -140,31 +140,7 @@ public static partial class NativeSystemProbeService
         }
         string dns = dnsBuilder.ToString();
 
-        string gateway = adapter.Gateway ?? string.Empty;
-        bool ipv6 = adapter.Ipv6UnicastCount > 0;
-        double latency = PingGateway(gateway);
-
-        string provider = string.Empty, version = string.Empty, duplex = string.Empty, advanced = string.Empty;
-        bool rss = false, rsc = false; int queues = 0;
-        // These optional properties are not in the current NativeCore ABI;
-        // retain their existing read-only CIM enrichment rather than silently
-        // returning false/empty values after moving adapter selection native.
-        ReadNetAdapterCim(adapter.Description, adapter.Name, ref duplex, ref advanced, ref rss, ref queues, ref rsc);
-        var result = new NativeNetworkProbe(adapter.Name, adapter.Description, adapter.Speed / 1_000_000d,
-            adapter.Mtu <= int.MaxValue ? (int)adapter.Mtu : 0, dns, ipv6, gateway, latency, rss, queues, rsc,
-            duplex, provider, version, advanced);
-        if (generation == Volatile.Read(ref _networkProbeGeneration))
-        {
-            lock (ProbeCacheLock)
-            {
-                if (generation == Volatile.Read(ref _networkProbeGeneration))
-                {
-                    _networkProbeCache = result;
-                    _networkProbeAt = DateTime.UtcNow;
-                }
-            }
-        }
-        return result;
+        return ReadNetworkCorePhase(generation, adapter, dns);
     }
 
     private static double PingGateway(string gateway)

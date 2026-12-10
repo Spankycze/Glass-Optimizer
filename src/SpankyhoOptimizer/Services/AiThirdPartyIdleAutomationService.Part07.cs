@@ -39,28 +39,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         // A seekable source may be positioned partway through a larger
         // stream; initial capacity and integrity must reflect REMAINING
         // bytes, not the total length or stale prefix contents.
-        byte[] prefix = new byte[17 + 4097];
-        Array.Fill(prefix, (byte)'p', 0, 17);
-        Array.Fill(prefix, (byte)'z', 17, 4097);
-        using (var positioned = new MemoryStream(prefix, writable: false))
-        {
-            positioned.Position = 17;
-            ArraySegment<byte> slice = ReadBoundedJournalBytes(positioned);
-            if (slice.Count != 4097 ||
-                !slice.AsSpan().SequenceEqual(prefix.AsSpan(17)) ||
-                !SHA256.HashData(slice.AsSpan()).AsSpan()
-                    .SequenceEqual(SHA256.HashData(prefix.AsSpan(17))))
-                return false;
-        }
-        using var invalid = new MemoryStream(
-            new byte[] { (byte)'{', 0xFF, (byte)'}' }, writable: false);
-        try
-        {
-            DecodeBoundedJournalText(ReadBoundedJournalBytes(invalid));
-            return false;
-        }
-        catch (DecoderFallbackException) { }
-        return true;
+        return RunBoundedJournalByteSliceSmokePhase();
     }
 
     // The ownership journal is persisted as UTF-8 without BOM. The exact
@@ -125,51 +104,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     // inside this deterministic in-memory test, never on the UI hot path.
     internal static bool RunFeedbackTopThreeParitySmoke()
     {
-        DateTime now = new(2026, 10, 23, 1, 0, 0, DateTimeKind.Utc);
-        static FeedbackOutcome Feedback(DateTime at) =>
-            new(at, "deferred-until-next-startup", 0, AppKey: "spotify");
-        var outcomes = new Dictionary<string, FeedbackOutcome>
-        {
-            ["startup|a"] = Feedback(now.AddMinutes(-10)),
-            ["startup|b"] = Feedback(now.AddMinutes(-2)),
-            ["startup|c"] = Feedback(now.AddMinutes(-1)),
-            ["startup|d"] = Feedback(now.AddMinutes(-1)),
-            ["startup|e"] = Feedback(now.AddMinutes(-3)),
-            ["STARTUP|B"] = Feedback(now),
-            ["startup|old"] = Feedback(now.AddDays(-15)),
-            ["startup|future"] = Feedback(now.AddMinutes(1)),
-            ["service|WinDefend"] = Feedback(now)
-        };
-        var journal = new Journal(new Dictionary<string, Owner>(), outcomes);
-        var expected = outcomes
-            .Where(x => IsValidPersistedFeedback(x.Key, x.Value) &&
-                x.Value.UpdatedUtc <= now &&
-                now - x.Value.UpdatedUtc <= TimeSpan.FromDays(14))
-            .OrderByDescending(x => x.Value.UpdatedUtc)
-            .DistinctBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .Take(3).ToArray();
-        var actual = SelectTrustedFeedbackForUi(journal, now);
-        if (actual.Length != 3 || expected.Length != actual.Length)
-            return false;
-        for (int i = 0; i < actual.Length; i++)
-        {
-            if (actual[i].Kind + "|" + actual[i].Id != expected[i].Key ||
-                actual[i].AppKey != expected[i].Value.AppKey ||
-                actual[i].UpdatedUtc != expected[i].Value.UpdatedUtc ||
-                actual[i].Verdict != expected[i].Value.Verdict)
-                return false;
-        }
-        if (SelectTrustedFeedbackForUi(journal, now.AddDays(15)).Length != 0 ||
-            SelectTrustedFeedbackForUi(new Journal(
-                new Dictionary<string, Owner>(),
-                new Dictionary<string, FeedbackOutcome>()), now).Length != 0)
-            return false;
-        var excessive = new Dictionary<string, FeedbackOutcome>();
-        for (int i = 0; i < 257; i++)
-            excessive["startup|" + i.ToString(CultureInfo.InvariantCulture)] =
-                Feedback(now.AddHours(-1));
-        return SelectTrustedFeedbackForUi(
-            new Journal(new Dictionary<string, Owner>(), excessive), now).Length == 0;
+        return RunFeedbackTopThreeParitySmokePhase();
     }
 
     // UI projection is pure and NEVER reads real Windows resources.

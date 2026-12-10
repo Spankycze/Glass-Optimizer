@@ -80,49 +80,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         string key = Key(owner.Kind, owner.Id);
         _owned[key] = owner; // Durable ownership BEFORE the first Windows write.
         await PersistAsync(token).ConfigureAwait(false);
-        try
-        {
-            await apply().ConfigureAwait(false);
-            _owned[key] = owner with { Pending = false };
-            if (owner.Kind == "startup")
-                _feedback[key] = new FeedbackOutcome(DateTime.UtcNow,
-                    "deferred-until-next-startup", 0, AppKey: owner.AppKey);
-            else if (owner.Kind == "task")
-                _feedback[key] = new FeedbackOutcome(DateTime.UtcNow,
-                    "deferred-until-task-trigger", 0, AppKey: owner.AppKey);
-            await PersistAsync(token).ConfigureAwait(false);
-            LogService.Info("ai-system",
-                $"AI_APP_IDLE_APPLIED kind={owner.Kind} app={owner.AppKey} id={owner.Id}");
-            return true;
-        }
-        catch (PrewriteAdmissionException ex)
-        {
-            // Admission failed BEFORE the first native mutation. Keeping the
-            // write-ahead owner here would let a later restore override an
-            // entry the user disabled independently in the meantime.
-            _owned.Remove(key);
-            try
-            {
-                // Recovery cleanup is important even if a runtime tick was
-                // cancelled after the original journal was committed.
-                await PersistAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch
-            {
-                _owned[key] = owner; // Journal still contains pending owner.
-                throw;
-            }
-            LogService.Info("ai-system",
-                $"AI_APP_IDLE_PREWRITE_ABORT kind={owner.Kind} app={owner.AppKey} " +
-                $"reason={ex.Message} pendingOwnerCleared=true windowsWrites=0");
-            return false;
-        }
-        catch
-        {
-            // A Windows write may have partially succeeded. Keep durable
-            // ownership for safe recovery rather than assuming no mutation.
-            throw;
-        }
+        return await ApplyAsyncPhase(owner, apply, token, key);
     }
 
     // The tick's startup inventory is captured BEFORE awaited process and
