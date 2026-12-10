@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.305.0
+- **Modularizace Rust modulů ≥600 řádků do podmodulů:** rozděleno 17 souborů (Spanky.NativeCore: ffi_rules 876 ř. → 3 chunky, pdh_counters, network_diagnostics_rules, process_runner_rules, process_cpu_history, sensor_sanity_rules, crash_loop_guard, reg_batch_restore, telemetry_bridge_rules, adaptive_process_load, atomic_file, interrupt_latency, bcd_store; Spanky.RuntimeHost: power_plan_guard, hardware_bridge, time a epp/functions rozdělený po metodách jediného impl bloku) na rodičovský modul s typy/konstantami + part1/part2 podmoduly s funkcemi a impl bloky (pub(super)), inline testy přesunuty do tests.rs; beze změny chování, ABI ani veřejných exportů, rodič re-exportuje původní jména.
+
 ## 17.304.0
 - **Třetí vlna modularizace C# do `partial` tříd:** rozdělení souborů v pásmu `300–399` řádků napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších partial souborů beze změny chování, ABI ani veřejných exportů.
 

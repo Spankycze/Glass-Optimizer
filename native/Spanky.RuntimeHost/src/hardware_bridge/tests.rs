@@ -5,6 +5,8 @@
 //! written by setup, the retryable move errors, the version/schema gates the
 //! reader applies, and the finite-only serialisation of sensor values.
 
+use super::part1::*;
+use super::part2::*;
 use super::*;
 
 fn bridge_snapshot(

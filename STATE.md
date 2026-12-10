@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 08:39:** Vydána a nainstalována verze **`17.305.0`** (zdroj **`17.306.0`**). Modularizace Rust modulů ≥600 řádků: rozděleno **17 souborů** (`Spanky.NativeCore` 13: `ffi_rules` 876→3 chunky + `pdh_counters`, `network_diagnostics_rules`, `process_runner_rules`, `process_cpu_history`, `sensor_sanity_rules`, `crash_loop_guard`, `reg_batch_restore`, `telemetry_bridge_rules`, `adaptive_process_load`, `atomic_file`, `interrupt_latency`, `bcd_store`; `Spanky.RuntimeHost` 4: `power_plan_guard`, `hardware_bridge`, `time`, `epp/functions` po metodách jediného `impl` bloku) na rodičovský modul (typy/konstanty/importy + re-exporty původních jmen) a `part1`/`part2` podmoduly (funkce/`impl`, `pub(super)`), inline testy přesunuty do `tests.rs`; `hardware_bridge/tests.rs` doplněn o sourozenecké glob importy. Rust souborů `583 → 631`, `>= 600` řádků nyní `0`, `>= 500` `27`. Beze změny chování, ABI ani veřejných exportů (ověřeno `917/917` NativeCore + `152/152` RuntimeHost testy, `0` warningů v lib i test buildu).
+  - **Brána a instalace:** `RELEASE_OK total=104,07s`, `RELEASE_END_TO_END=158,42s`, `InstallerUiTests 70`, instalátor `748D06B6A716D2C1A2000E3A5C5F277EA6E978671C18BB4C283F1EF3EA263029` (`44,86 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.305.0.0`, HKLM `17.305.0`.
+
 - **Live 10. 12. 2026 08:07:** Vydána a nainstalována verze **`17.304.0`** (zdroj **`17.305.0`**). Třetí vlna modularizace C# do `partial` tříd: **+108 nových partial souborů** v pásmu `300–399` řádků (`1025 → 1133` C# souborů; souborů `>= 300` řádků `147 → 39`, `>= 400` řádků `18`, `>= 500` řádků `13`). Opraven přilepený `NormalizePathEntry` v `ShellHealthService`, 7 guard skriptů (`build-release.ps1`, `context-menu-shell-guard.ps1`, `themes-hub-guard.ps1`, `update-notifications-lifetime-guard.ps1`, `wallpaper-errors-guard.ps1`, `tools/verify-shell-profile-batch.ps1`, `tools/verify-visual-brand.ps1`) čte zdroje přes `Get-SpankySourceText` a allowlist blokujících volání `HardwareTelemetryBridgeService.Snapshot*` zůstal na celkových `5` (`0` varování v C# i Rustu).
   - **Brána a instalace:** `RELEASE_OK total=112,82s`, `RELEASE_END_TO_END=165,03s`, `QualityTests 43/43`, `CoreTests (Release) 24/24` (plná sada `116/116`), `InstallerUiTests 70`, instalátor `0540C78DF6A1B8CB0A7412FB37BD3FF35F843D4248838318777143DCB1F7A40A` (`44,88 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.304.0.0`, HKLM `17.304.0`.
 
@@ -79,8 +82,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.305.0 — po třetí vlně modularizace do partial tříd (17.304.0)
-- **Aktuální stav:** Zdroj na `17.305.0`, ověřený release `17.304.0` nainstalován (`INSTALL_EXIT=0`, `17.304.0.0`).
-- **Provedeno v `17.304.0`:**
-  - Rozděleno 108 C# souborů v pásmu `300–399` řádků do `partial` souborů (`>= 300` řádků: `147 → 39`) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** zbývá `39` C# souborů `>= 300` řádků bez oddělitelných metod; Rust moduly (`Spanky.NativeCore`, `Spanky.RuntimeHost`) nebyly v této vlně měřeny.
+### 17.306.0 — po modularizaci Rust modulů ≥600 řádků (17.305.0)
+- **Aktuální stav:** Zdroj na `17.306.0`, ověřený release `17.305.0` nainstalován (`INSTALL_EXIT=0`, `17.305.0.0`).
+- **Provedeno v `17.305.0`:**
+  - Rozděleno 17 Rust souborů `>= 600` řádků do rodičovských modulů + `part*` podmodulů (`>= 600` nyní `0`, `>= 500` nyní `27` z `631` Rust souborů) beze změny chování, ABI ani veřejných exportů.
+- **Otevřeno:** zbývá `39` C# souborů `>= 300` řádků převážně s jedinou obří metodou (bez oddělitelných členů) a `27` Rust souborů `>= 500` řádků pro další vlnu.
