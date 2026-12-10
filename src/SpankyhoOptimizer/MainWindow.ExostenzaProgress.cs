@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private async Task RunExostenzaInstallPopupAsync(bool dryRun = false)
     {
         using var cts = new CancellationTokenSource();
+        var exoState = new ExostenzaProgressState();
         var overlay = CreateDialogOverlay(12500);
         var card = CreateDialogCard(600, 680, z: 36);
         var root = new StackPanel { Spacing = 16 };
@@ -41,11 +42,10 @@ public sealed partial class MainWindow
         track.Child = fill; root.Children.Add(track);
         var detail = new TextBlock { Text = "", FontSize = 12, Foreground = TextSecondaryBrush(), TextWrapping = TextWrapping.Wrap };
         root.Children.Add(detail);
-        bool popupClosed = false;
         void ClosePopup()
         {
-            if (popupClosed) return;
-            popupClosed = true;
+            if (exoState.PopupClosed) return;
+            exoState.PopupClosed = true;
             try { cts.Cancel(); } catch (ObjectDisposedException) { }
             UnmountDialog(overlay);
         }
@@ -53,107 +53,26 @@ public sealed partial class MainWindow
         card.Child = root;
         var topClose = MountDialog(overlay, card, ClosePopup);
 
-        int previousPercent = -1;
-        string previousStatus = string.Empty;
         void SetProgress(int value, string text)
         {
-            if (popupClosed) return;
+            if (exoState.PopupClosed) return;
             value = Math.Clamp(value, 0, 100);
-            if (value != previousPercent)
+            if (value != exoState.PreviousPercent)
             {
                 double width = track.ActualWidth > 0 ? track.ActualWidth : 520;
                 fill.Width = width * value / 100d;
                 percent.Text = value + " %";
-                previousPercent = value;
+                exoState.PreviousPercent = value;
             }
-            if (!string.Equals(previousStatus, text, StringComparison.Ordinal))
+            if (!string.Equals(exoState.PreviousStatus, text, StringComparison.Ordinal))
             {
                 status.Text = text;
-                previousStatus = text;
+                exoState.PreviousStatus = text;
             }
         }
         try
         {
-            if (dryRun)
-            {
-                SetProgress(12, "Kontroluji nejnovější verzi…"); await Task.Delay(80, cts.Token);
-                SetProgress(25, "Hledám přímý download…"); await Task.Delay(80, cts.Token);
-                SetProgress(65, "Stahuji Exostenza…"); await Task.Delay(80, cts.Token);
-                SetProgress(82, "Rozbaluji balík…"); await Task.Delay(80, cts.Token);
-                SetProgress(92, "Vytvářím bod obnovení…"); await Task.Delay(80, cts.Token);
-                SetProgress(100, "Hotovo — instalační tok je připraven."); return;
-            }
-            string? pendingState = await GpuDriverService.ReconcilePendingExostenzaAsync(cts.Token);
-            string? pendingVersion = GpuDriverService.TryGetPendingExostenzaVersion();
-            if (!string.IsNullOrWhiteSpace(pendingVersion))
-            {
-                SetProgress(100, $"Exostenza {pendingVersion} už byla spuštěna.");
-                if (!popupClosed)
-                    detail.Text = string.IsNullOrWhiteSpace(pendingState)
-                        ? "GPU instalátor už běží nebo čekám na potvrzení instalace. Další download ani druhou instanci nespouštím."
-                        : pendingState;
-                return;
-            }
-
-            if (_gpuInfo == null) _gpuInfo = await GpuDriverService.DetectPrimaryGpuAsync();
-            cts.Token.ThrowIfCancellationRequested();
-            if (!GpuDriverService.IsExostenzaCompatible(_gpuInfo)) throw new InvalidOperationException("Exostenza je dostupná jen pro podporované NVIDIA RTX GPU.");
-            _gpuExostenzaRelease = await GpuDriverService.CheckExostenzaAsync();
-            cts.Token.ThrowIfCancellationRequested();
-            if (_gpuExostenzaRelease == null) throw new InvalidOperationException("Aktuální Exostenza release se nepodařilo zjistit.");
-            if (!popupClosed) detail.Text = "Verze: " + _gpuExostenzaRelease.Version;
-            // Keep only the package/partial for the release we are about to install.
-            // This removes stale Exostenza downloads and extracted older releases automatically.
-            GpuDriverService.CleanupExostenzaCache(_gpuExostenzaRelease.Version);
-            SetProgress(12, "Hledám přímý download…");
-            _gpuExostenzaRelease = await GpuDriverService.ResolveExostenzaDownloadAsync(_gpuExostenzaRelease, cts.Token);
-            if (string.IsNullOrWhiteSpace(_gpuExostenzaRelease.DownloadUrl)) throw new InvalidOperationException("Přímý Exostenza download nebyl nalezen.");
-            string? cachedPackage = GpuDriverService.TryGetCachedPackage(_gpuExostenzaRelease);
-            if (!string.IsNullOrWhiteSpace(cachedPackage))
-            {
-                SetProgress(78, "Používám už stažený balík Exostenza " + _gpuExostenzaRelease.Version + "…");
-                if (!popupClosed) detail.Text = Path.GetFileName(cachedPackage);
-            }
-            else
-            {
-                SetProgress(18, "Začínám stahování Exostenza " + _gpuExostenzaRelease.Version + "…");
-            }
-            var progress = new Progress<DriverDownloadProgress>(p =>
-            {
-                if (popupClosed) return;
-                int downloadPercent = p.Percent < 0 ? 18 : 18 + (int)Math.Round(p.Percent * 0.62);
-                SetProgress(downloadPercent, p.Percent >= 0 ? $"Stahuji Exostenza {_gpuExostenzaRelease.Version}… {p.Percent} %" : "Stahuji Exostenza…");
-                if (!popupClosed && p.Total.HasValue)
-                    detail.Text = $"{p.Received / 1048576d:0.0} / {p.Total.Value / 1048576d:0.0} MB";
-            });
-            _gpuDownloadedPackage = await GpuDriverService.DownloadAsync(_gpuExostenzaRelease, progress, cts.Token);
-            SetProgress(82, "Rozbaluji driver balík…");
-            if (!popupClosed) detail.Text = Path.GetFileName(_gpuDownloadedPackage);
-            string installer = await GpuDriverService.ExtractArchiveAndFindSetupAsync(_gpuDownloadedPackage, cts.Token);
-            SetProgress(92, "Vytvářím bod obnovení…");
-            if (!await WindowsActions.CreateRestorePointAsync("Before Exostenza GPU driver"))
-                ReportMissingRollback("GPU driver", "Vrať se na předchozí driver ve Správcu zařízení.");
-            cts.Token.ThrowIfCancellationRequested();
-            SetProgress(95, "Ověřuji instalační soubor…");
-            var security = await FileSecurityService.InspectAsync(installer);
-            cts.Token.ThrowIfCancellationRequested();
-            LogService.Info("drivers", $"Exostenza setup sha256={security.Sha256} status={security.SignatureStatus} signer={security.Signer}");
-            if (!security.IsTrustedSignature) throw new InvalidOperationException("Setup uvnitř Exostenza balíku nemá platný digitální podpis.");
-            SetProgress(98, "Spouštím NVIDIA instalátor…");
-            if (!popupClosed) detail.Text = Path.GetFileName(installer);
-            cts.Token.ThrowIfCancellationRequested();
-            GpuDriverService.LaunchInstaller(installer);
-            SetProgress(100, "Instalátor Exostenza byl spuštěn. Dočasné soubory budou odstraněny po dokončení instalace.");
-            string installedVersion = _gpuExostenzaRelease.Version;
-            // Persist cleanup intent so closing Optimizer does not cancel cleanup forever.
-            // The next app start removes the archive/extracted payload safely.
-            GpuDriverService.MarkExostenzaCleanupPending(installedVersion);
-            SafeTaskService.Forget(
-                GpuDriverService.MonitorPendingExostenzaAsync(installedVersion),
-                "drivers",
-                "Exostenza install read-back monitor");
-            await Task.Delay(700, cts.Token);
-            if (!popupClosed) UnmountDialog(overlay);
+            await RunExostenzaInstallFlowAsync(exoState, dryRun, cts, overlay, detail, SetProgress);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -162,7 +81,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             LogService.Error("Exostenza one-click install failed", ex);
-            if (!popupClosed)
+            if (!exoState.PopupClosed)
             {
                 status.Text = "Instalace Exostenza selhala.";
                 detail.Text = ex.Message;

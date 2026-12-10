@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using System.Collections.Generic;
 
@@ -39,211 +39,40 @@ public sealed partial class MainWindow
         Action<Action<string>>? liveStatusBinder)
     {
     using var cts = new CancellationTokenSource();
-
-    Grid? overlay = null;
-
-    Microsoft.UI.Xaml.DispatcherTimer? timer = null;
-
-    System.EventHandler<object>? activityTick = null;
-
-    bool popupClosed = false;
-
+    var progressState = new CancellableProgressState();
     try
-
     {
-
-        lock (_progressOperationSync) _activeProgressCts = cts;
-
-        overlay = CreateDialogOverlay(11000, 96);
-
-        var card = CreateDialogCard(520, 680, z: 36);
-
-        var stack = new StackPanel { Spacing = 14 };
-
-        var state = new TextBlock { Text = "APLIKUJI", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = ProgressBrush() };
-
-        var statusText = new TextBlock { Text = status, FontSize = 13.6, Foreground = DialogSecondaryTextBrush(), TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
-
-        liveStatusBinder?.Invoke(message =>
-
-        {
-
-            if (string.IsNullOrWhiteSpace(message)) return;
-
-            DispatcherQueue.TryEnqueue(() =>
-
-            {
-
-                if (!popupClosed && !string.Equals(statusText.Text, message, StringComparison.Ordinal))
-
-                    statusText.Text = message;
-
-            });
-
-        });
-
-        stack.Children.Add(CreateDialogHeader(title));
-
-        stack.Children.Add(state);
-
-        stack.Children.Add(statusText);
-
-        var activity = new Grid { ColumnSpacing = 6, Height = 6 };
-
-        var bars = new Border[4];
-
-        for (int i = 0; i < bars.Length; i++)
-
-        {
-
-            activity.ColumnDefinitions.Add(new ColumnDefinition());
-
-            bars[i] = new Border { CornerRadius = new CornerRadius(3), Background = _darkTheme ? GlassTrackBrush() : SurfaceAltBrush() };
-
-            Grid.SetColumn(bars[i], i);
-
-            activity.Children.Add(bars[i]);
-
-        }
-
-        stack.Children.Add(activity);
-
-        int activityIndex = 0;
-
-        int previousActivityIndex = -1;
-
-        Brush activityIdleBrush = _darkTheme ? GlassTrackBrush() : SurfaceAltBrush();
-
-        Brush activityActiveBrush = ProgressBrush();
-
-        timer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(360) };
-
-        activityTick = (_, _) =>
-
-        {
-
-            if (previousActivityIndex >= 0) bars[previousActivityIndex].Background = activityIdleBrush;
-
-            bars[activityIndex].Background = activityActiveBrush;
-
-            previousActivityIndex = activityIndex;
-
-            activityIndex = (activityIndex + 1) % bars.Length;
-
-        };
-
-        timer.Tick += activityTick;
-
-
-        void ClosePopup()
-
-        {
-
-            if (popupClosed) return;
-
-            popupClosed = true;
-
-            timer.Stop();
-
-            if (activityTick != null)
-
-                timer.Tick -= activityTick;
-
-            try { cts.Cancel(); }
-
-            finally { UnmountDialog(overlay); }
-
-        }
-
-
-        lock (_progressOperationSync)
-
-        {
-
-            if (ReferenceEquals(_activeProgressCts, cts))
-
-                _activeProgressClose = ClosePopup;
-
-        }
-
-
-        card.Child = stack;
-
-        MountDialog(overlay, card, ClosePopup);
-
-        timer.Start();
-
-        T result = await work(cts.Token);
-
-        if (popupClosed || cts.IsCancellationRequested)
-
-            return (false, default!);
-
-        bool verified = isSuccess?.Invoke(result) ?? true;
-
-        _lastProgressVerifiedForSmoke = verified;
-
-        string finalState = verified ? "OVĚŘENO ✓" : "CHYBA";
-
-        if (!string.Equals(state.Text, finalState, StringComparison.Ordinal)) state.Text = finalState;
-
-        state.Foreground = verified ? SuccessBrush() : WarningBrush();
-
-        foreach (var bar in bars) bar.Background = verified ? SuccessBrush() : WarningBrush();
-
-        if (!verified && failureStatus != null)
-
-        {
-
-            string message = failureStatus(result);
-
-            if (!string.IsNullOrWhiteSpace(message) && !string.Equals(statusText.Text, message, StringComparison.Ordinal)) statusText.Text = message;
-
-        }
-
-        timer.Stop();
-
-        await Task.Delay(verified ? 140 : 260, cts.Token);
-
-        return (true, result);
-
+        var (stateText, bars, statusText) = RunCancellableProgressSetupPhase(progressState, cts, title, status, liveStatusBinder);
+        return await RunCancellableProgressFlowPhaseAsync<T>(progressState, cts, stateText, bars, statusText, work, isSuccess, failureStatus);
     }
-
     catch (OperationCanceledException) when (cts.IsCancellationRequested)
-
     {
-
         _lastProgressVerifiedForSmoke = null;
-
         return (false, default!);
-
     }
-
     finally
-
     {
-
         // Setup, backend and visual cleanup failures must all release single-flight.
 
-        popupClosed = true;
+        progressState.PopupClosed = true;
 
         try
 
         {
 
-            if (timer != null)
+            if (progressState.Timer != null)
 
             {
 
-                timer.Stop();
+                progressState.Timer.Stop();
 
-                if (activityTick != null)
+                if (progressState.ActivityTick != null)
 
-                    timer.Tick -= activityTick;
+                    progressState.Timer.Tick -= progressState.ActivityTick;
 
             }
 
-            if (overlay != null) UnmountDialog(overlay);
+            if (progressState.Overlay != null) UnmountDialog(progressState.Overlay);
 
         }
 
@@ -270,7 +99,6 @@ public sealed partial class MainWindow
             _progressOperationGate.Release();
 
         }
-
     }
     }
 }

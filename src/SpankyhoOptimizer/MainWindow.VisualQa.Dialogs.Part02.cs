@@ -27,11 +27,7 @@ public sealed partial class MainWindow
         if (!_mainTabsCompleted)
             throw new InvalidOperationException("Keyboard smoke started before deferred sidebar completed.");
 
-        int quickActivations = 0;
-        int dialogActivations = 0;
-        int toggleActivations = 0;
-        var quickRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialogRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var state = new KeyboardActivationSmokeState();
 
         var overlay = new Grid
         {
@@ -51,13 +47,13 @@ public sealed partial class MainWindow
 
         var quick = PrimaryQuickButton("Keyboard activation test", async () =>
         {
-            quickActivations++;
-            await quickRelease.Task;
+            state.QuickActivations++;
+            await state.QuickRelease.Task;
         });
         var dialog = StyledDialogButton("Potvrdit test", true, async () =>
         {
-            dialogActivations++;
-            await dialogRelease.Task;
+            state.DialogActivations++;
+            await state.DialogRelease.Task;
         });
         var toggle = new ToggleSwitch
         {
@@ -65,7 +61,7 @@ public sealed partial class MainWindow
             IsOn = false,
             IsTabStop = true
         };
-        toggle.Toggled += (_, _) => toggleActivations++;
+        toggle.Toggled += (_, _) => state.ToggleActivations++;
 
         panel.Children.Add(quick);
         panel.Children.Add(dialog);
@@ -76,106 +72,7 @@ public sealed partial class MainWindow
 
         try
         {
-            if (!ActivateKeyboardInputWindow())
-                throw new InvalidOperationException("Keyboard smoke window could not become foreground before SendInput.");
-            await Task.Delay(80);
-
-            if (!await FocusControlAsync(quick))
-                throw new InvalidOperationException("QuickButton could not receive focus.");
-
-            SendKeyboardKey(0x09);
-            if (!await WaitForFocusAsync(dialog))
-            {
-                object? focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot);
-                string focusedName = focused is FrameworkElement element
-                    ? Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element)
-                    : string.Empty;
-                throw new InvalidOperationException(
-                    $"Tab did not move focus QuickButton -> StyledDialogButton; focused={focused?.GetType().Name ?? "null"}, name={focusedName}, foreground={GetForegroundWindow()}, window={_windowHandle}.");
-            }
-
-            SendKeyboardKey(0x09);
-            if (!await WaitForFocusAsync(toggle))
-                throw new InvalidOperationException("Tab did not move focus StyledDialogButton -> ToggleSwitch.");
-
-            SendKeyboardKey(0x09);
-            if (!await WaitForFocusAsync(quick))
-                throw new InvalidOperationException("Tab cycle did not return focus ToggleSwitch -> QuickButton.");
-
-            SendShiftTab();
-            if (!await WaitForFocusAsync(toggle))
-                throw new InvalidOperationException("Shift+Tab did not move focus QuickButton -> ToggleSwitch.");
-
-            if (!await FocusControlAsync(quick))
-                throw new InvalidOperationException("QuickButton could not regain focus after Tab traversal.");
-            await Task.Delay(30);
-            SendKeyboardKey(0x0D);
-            for (int i = 0; i < 20 && quickActivations == 0; i++)
-                await Task.Delay(10);
-            if (quickActivations != 1)
-                throw new InvalidOperationException("QuickButton first activation did not start.");
-
-            SendKeyboardKey(0x0D);
-            await Task.Delay(80);
-            if (quickActivations != 1)
-                throw new InvalidOperationException($"QuickButton double-Enter guard count={quickActivations}, expected=1.");
-            if (!await WaitForFocusAsync(quick))
-                throw new InvalidOperationException("QuickButton lost focus while guarded async action was running.");
-
-            quickRelease.TrySetResult(true);
-            quickRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!await FocusControlAsync(quick))
-                throw new InvalidOperationException("QuickButton could not regain focus before Space.");
-            for (int i = 0; i < 20 && quickActivations < 2; i++)
-            {
-                SendKeyboardKey(0x20);
-                await Task.Delay(20);
-            }
-            if (quickActivations != 2)
-                throw new InvalidOperationException($"QuickButton guard did not release for Space activation count={quickActivations}, expected=2.");
-            quickRelease.TrySetResult(true);
-            await Task.Delay(30);
-
-            if (!await FocusControlAsync(dialog))
-                throw new InvalidOperationException("StyledDialogButton could not receive focus.");
-            await Task.Delay(30);
-            SendKeyboardKey(0x0D);
-            for (int i = 0; i < 20 && dialogActivations == 0; i++)
-                await Task.Delay(10);
-            if (dialogActivations != 1)
-                throw new InvalidOperationException("Dialog first activation did not start.");
-
-            SendKeyboardKey(0x0D);
-            await Task.Delay(80);
-            if (dialogActivations != 1)
-                throw new InvalidOperationException($"Dialog double-Enter guard count={dialogActivations}, expected=1.");
-            if (!await WaitForFocusAsync(dialog))
-                throw new InvalidOperationException("Dialog button lost focus while guarded async action was running.");
-
-            dialogRelease.TrySetResult(true);
-            dialogRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!await FocusControlAsync(dialog))
-                throw new InvalidOperationException("StyledDialogButton could not regain focus after guarded action.");
-            for (int i = 0; i < 20 && dialogActivations < 2; i++)
-            {
-                SendKeyboardKey(0x0D);
-                await Task.Delay(20);
-            }
-            if (dialogActivations != 2)
-                throw new InvalidOperationException($"Dialog guard did not release for next activation count={dialogActivations}, expected=2.");
-            dialogRelease.TrySetResult(true);
-            await Task.Delay(30);
-
-            if (!await FocusControlAsync(toggle))
-                throw new InvalidOperationException("ToggleSwitch could not receive focus.");
-            await Task.Delay(30);
-            SendKeyboardKey(0x20);
-            await Task.Delay(100);
-            if (!toggle.IsOn || toggleActivations != 1)
-                throw new InvalidOperationException($"Toggle Space activation state={toggle.IsOn} count={toggleActivations}, expected=True/1.");
-
-            LogService.Info("visual-qa",
-                $"KEYBOARD_ACTIVATION_SMOKE_OK quick={quickActivations} dialog={dialogActivations} toggle={toggleActivations}");
+            await RunKeyboardActivationChecksAsync(state, quick, dialog, toggle);
         }
         finally
         {
