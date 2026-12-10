@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.307.0
+- **První vlna rozkladu obřích souborů:** mechanickým dělením po členech odděleno 6 C# souborů (vč. vícedílného StartupAndSystemServices.SystemServices.cs se 4 třídami); extrahovány fáze z TickAsync v AiSystemResourceManagerService.Tick.cs (682 → 283 řádků, helpery v nových TickPhases/TickWork), z CLI dispatcherů App.Cli.Diagnostics/Ui/Tweaks/Pipeline/PowerNetwork (každá větev vlastní metoda) a z App.Smoke.cs (409 → 131, gaty v App.Smoke.Gates); Rust adaptive_power/runtime/tick.rs (538 → 196) rozdělen na orchestrátor + 6 fází v tick/phases.rs a tick/phases_epp.rs. Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 26 (z 39), Rust >=500 jen datová tabulka latin.rs.
+
 ## 17.306.0
 - **Modularizace Rust modulů 500–599 řádků do podmodulů:** rozděleno 25 souborů (Spanky.NativeCore: tweak_engine_core_rules, ai_maintenance/observation a feedback, appx_inventory, adaptive_power_runtime_rules, tweak_history_rules, changelog, worker_ipc_security, shell_handlers, spicetify_rules, startup_manager_rules/tests, power_guard/tests, process_snapshot/write, ps_syntax_rules/syntax, default_guard, ai_fan, launcher_names, user_feature_profile/tests, tool_output/tests, recommended; Spanky.RuntimeHost: epp/samples, sampler, sensors, motherboard_sensors, tray/hover) na rodičovský modul + part1/part2 podmoduly, velké inherentní impl bloky děleny po metodách, inline testy do tests.rs; beze změny chování, ABI ani veřejných exportů. Výjimky zůstávají tick.rs (jediná obří metoda) a net_tables/fold/latin.rs (datová tabulka FOLD).
 

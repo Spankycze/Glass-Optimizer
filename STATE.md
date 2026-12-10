@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:08:** Vydána a nainstalována verze **`17.307.0`** (zdroj **`17.308.0`**). První vlna rozkladu obřích souborů: členským splitováním odděleno 6 C# souborů (vč. vícedílného `StartupAndSystemServices.SystemServices.cs` → 212 ř. + `Part04–06`); extrahovány fáze z `TickAsync` (`AiSystemResourceManagerService.Tick.cs` 682→283, nové `TickPhases`/`TickWork`), z CLI dispatcherů `App.Cli.Diagnostics/Ui/Tweaks/Pipeline/PowerNetwork` (každá větev vlastní metoda v `*.Smokes*.cs`), z `App.Smoke.cs` (409→131, gaty v `App.Smoke.Gates*.cs`) a Rust `runtime/tick.rs` (538→196 + `tick/phases.rs`/`phases_epp.rs`). Release guardy full-smoke/service-bundle/UI-bundle v `build-release.ps1` rozšířeny o těla extrahovaných helperů. C# `>=300` nyní `26` (z 39), Rust `>=500` jen `latin.rs`. Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=107,71s`, `RELEASE_END_TO_END=137,55s`, `InstallerUiTests 70`, instalátor `B4DB459AC30883B0813BAD1748E42EA2B283ACAA4E5F14F5DADD0EE30252BA01` (`44,89 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.307.0.0`, HKLM `17.307.0`.
+
 - **Live 10. 12. 2026 08:49:** Vydána a nainstalována verze **`17.306.0`** (zdroj **`17.307.0`**). Modularizace Rust modulů 500–599 řádků: rozděleno **25 souborů** (`NativeCore` 20 vč. `ai_maintenance/observation`, `ai_maintenance/feedback`, `process_snapshot/write`, `ps_syntax_rules/syntax` a 4× `tests.rs`; `RuntimeHost` 5: `epp/samples`, `sampler`, `sensors`, `motherboard_sensors`, `tray/hover`) na rodič + `part1`/`part2`, velké inherentní `impl` bloky děleny po metodách, inline testy do `tests.rs`. Rust souborů `631 → 693`, `>= 500` řádků nyní jen `tick.rs` (538, jediná obří metoda) a `net_tables/fold/latin.rs` (528, datová tabulka). Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=99,78s`, `RELEASE_END_TO_END=146,43s`, `InstallerUiTests 70`, instalátor `71FFF256E5696B17C00C42B666E5E7BB8EAFA3079B87C1750C50489388AA72C0` (`44,88 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.306.0.0`, HKLM `17.306.0`.
 
@@ -85,8 +88,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.307.0 — po modularizaci Rust modulů 500–599 řádků (17.306.0)
-- **Aktuální stav:** Zdroj na `17.307.0`, ověřený release `17.306.0` nainstalován (`INSTALL_EXIT=0`, `17.306.0.0`).
-- **Provedeno v `17.306.0`:**
-  - Rozděleno 25 Rust souborů v pásmu `500–599` řádků do rodičovských modulů + `part*` podmodulů (`>= 500` nyní jen `tick.rs` a `net_tables/fold/latin.rs`) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** zbývá `39` C# souborů `>= 300` řádků převážně s jedinou obří metodou a 2 Rust výjimky ≥500 (`tick.rs` jediná obří metoda, `latin.rs` datová tabulka).
+### 17.308.0 — po první vlně rozkladu obřích metod (17.307.0)
+- **Aktuální stav:** Zdroj na `17.308.0`, ověřený release `17.307.0` nainstalován (`INSTALL_EXIT=0`, `17.307.0.0`).
+- **Provedeno v `17.307.0`:**
+  - Rozděleno po členech 6 C# souborů; extrahovány fáze obřích metod v `AiSystemResourceManagerService.Tick.cs`, 5× `App.Cli.*` dispatcherech, `App.Smoke.cs` a Rust `runtime/tick.rs` (`>= 300` C# nyní `26`, Rust `>= 500` jen `latin.rs`) beze změny chování, ABI ani veřejných exportů.
+- **Otevřeno:** zbývá `26` C# souborů `>= 300` řádků s obřími metodami (největší `AiSystemResourceManagerService.Services.cs` 662, `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `AdaptivePowerRuntimeService.Tick` 611) pro další vlny extrakcí.

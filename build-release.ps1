@@ -589,6 +589,14 @@ $fullSmokeMatch=[regex]::Match(
 )
 if(-not $fullSmokeMatch.Success){throw 'Full-smoke coverage guard failed: full-smoke block not found.'}
 $fullSmokeBody=$fullSmokeMatch.Value
+# CLI branches extracted to helper methods (App.Cli.*.Smokes.cs): include the
+# helper invoked by the --full-smoke branch in the scanned body.
+$fullSmokeHelperCall=[regex]::Match($fullSmokeBody,'return (?:await )?(\w+)\(cli')
+if($fullSmokeHelperCall.Success){
+  $fullSmokeHelperName=$fullSmokeHelperCall.Groups[1].Value
+  $fullSmokeHelperMatch=[regex]::Match($appSourceText,'private (?:async Task<bool>|bool) '+[regex]::Escape($fullSmokeHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
+  if($fullSmokeHelperMatch.Success){$fullSmokeBody += "`n" + $fullSmokeHelperMatch.Value}
+}
 $requiredCoveredCalls=@(
   'ProcessRunner.RunHardeningSmokeAsync()',
   'RunMtuReadbackSmokeAsync()',
@@ -617,6 +625,12 @@ $serviceBundleMatch=[regex]::Match(
 )
 if(-not $serviceBundleMatch.Success){throw 'Release service bundle coverage guard failed: bundle method not found.'}
 $serviceBundleBody=$serviceBundleMatch.Value
+# Smoke gates extracted to App.Smoke.Gates*.cs: include invoked gate helper bodies.
+$serviceBundleGateNames=[regex]::Matches($serviceBundleBody,'await (\w+GateAsync)\(') | ForEach-Object {$_.Groups[1].Value} | Select-Object -Unique
+foreach($serviceBundleGateName in $serviceBundleGateNames){
+  $serviceBundleGateMatch=[regex]::Match($appSourceText,'private static async Task '+[regex]::Escape($serviceBundleGateName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
+  if($serviceBundleGateMatch.Success){$serviceBundleBody += "`n" + $serviceBundleGateMatch.Value}
+}
 $requiredServiceBundleCalls=@(
   'SystemInfoService.GetSnapshotAsync',
   'NativeSystemProbeService.ReadStorage',
@@ -651,6 +665,12 @@ $uiBundleMatch=[regex]::Match(
 )
 if(-not $uiBundleMatch.Success){throw 'Release UI bundle coverage guard failed: bundle block not found.'}
 $uiBundleBody=$uiBundleMatch.Value
+# CLI branches extracted to App.Cli.Ui.Smokes*.cs helpers: include invoked helper bodies.
+$uiBundleHelperNames=[regex]::Matches($uiBundleBody,'return (?:await )?(\w+)\(cli') | ForEach-Object {$_.Groups[1].Value} | Select-Object -Unique
+foreach($uiBundleHelperName in $uiBundleHelperNames){
+  $uiBundleHelperMatch=[regex]::Match($appSourceText,'private (?:async Task<bool>|bool) '+[regex]::Escape($uiBundleHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
+  if($uiBundleHelperMatch.Success){$uiBundleBody += "`n" + $uiBundleHelperMatch.Value}
+}
 $requiredUiBundleCalls=@(
   'RunDriversUiSmokeAsync',
   'RunTaskSchedulerUiSmokeAsync',
