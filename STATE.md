@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 11:17:** Vydána a nainstalována verze **`17.326.0`** (zdroj **`17.327.0`**). Pásmo 250-299, dávka 4: rozklad `AiSystemResourceManagerService.TickWork.cs` (270 → caller 70 + `TickWork.Phases` 141 + `TickWork.Phases2` 129; recovery, AI-off, security/window vracející safeMaintenanceWindow a scans fáze vč. lokálních scan funkcí a kind loopu jako helpery, persist/cloud/health tail i catch/finally lease logika zůstávají v calleru) a `GTweakPortCatalog.StoreUpdatesSmoke.cs` (268 → caller 21 + `StoreUpdatesSmoke.Phases` 166 + `StoreUpdatesSmoke.Faults` 139; definice/original případy 1-12, mutační případy 13-16 a fault případy 17-22 nad stavovým objektem s in-memory delegáty, sdílené failed/writesBefore jako pole stavu). Z pásma 250-299 zbývá 22 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=104,21s`, `RELEASE_END_TO_END=139,25s`, `InstallerUiTests 70`, instalátor `7ECBFF4FD6848D41F22D42F14C8F79BC77B793049D8057932DDEA26A5C3A619C` (`44,94 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.326.0.0`, HKLM `17.326.0`.
+
 - **Live 10. 12. 2026 11:12:** Vydána a nainstalována verze **`17.325.0`** (zdroj **`17.326.0`**). Pásmo 250-299, dávka 3: rozklad `WindowsDefaultGuardService.Policy.Part02.cs` (298 → caller 54 + `Policy.Phases` 154 + `Policy.Phases2` 148; cancelled sondy, registry sémantika, timing/budget, backup/evidence a consent/green-ethernet skupiny jako helpery, sdílené byName/at předávány parametry/returnem) a `AiTweakRuntimeService.Part02.cs` (275 → caller 36 + `Part02.Phases` 207 + `Part02.Phases2` 89; journal reconciliace, dispatch vracející defs+enabled a health fáze jako helpery, ownership lease i gate finally zůstávají v calleru). Z pásma 250-299 zbývá 24 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=102,04s`, `RELEASE_END_TO_END=137,28s`, `InstallerUiTests 70`, instalátor `9FA4A59957862CBD0BF9D95E675248B3B140101D04CA13BCF65AE5280074BDB7` (`44,94 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.325.0.0`, HKLM `17.325.0`.
 
@@ -142,8 +145,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.326.0 — po dávce 3 pásma 250-299 (17.325.0)
-- **Aktuální stav:** Zdroj na `17.326.0`, ověřený release `17.325.0` nainstalován (`INSTALL_EXIT=0`, `17.325.0.0`).
-- **Provedeno v `17.325.0`:**
-  - Rozloženy `WindowsDefaultGuardService.Policy.Part02.cs` (298 → 54+154+148) a `AiTweakRuntimeService.Part02.cs` (275 → 36+207+89) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 3 dávkách zbývá 24 cílů s obří metodou >=200 řádků (další `GTweakPortCatalog.StoreUpdatesSmoke` 268, `UserFeatureProfileService.Smoke` 264, `AiSystemResourceManagerService.TickWork` 270, `MainWindow.ContextMenu.Part03` 265); další dávky po 2 souborech.
+### 17.327.0 — po dávce 4 pásma 250-299 (17.326.0)
+- **Aktuální stav:** Zdroj na `17.327.0`, ověřený release `17.326.0` nainstalován (`INSTALL_EXIT=0`, `17.326.0.0`).
+- **Provedeno v `17.326.0`:**
+  - Rozloženy `AiSystemResourceManagerService.TickWork.cs` (270 → 70+141+129) a `GTweakPortCatalog.StoreUpdatesSmoke.cs` (268 → 21+166+139) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 4 dávkách zbývá 22 cílů s obří metodou >=200 řádků (další `MainWindow.ContextMenu.Part03` 265, `MainWindow.Debloat.Part02` 265, `UserFeatureProfileService.Smoke` 264, `AudioEnhancementsTweakService.Part02.Part03` 265); další dávky po 2 souborech.
