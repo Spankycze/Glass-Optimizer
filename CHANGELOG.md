@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.317.0
+- **Rozklad MainWindow.DebloatActions.Part02.cs a AdaptivePowerEppTuner.cs:** DebloatActions (303 → caller 203 + Phases 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce Render/ApplySelection/UpdateCount zůstávají v calleru) a EppTuner (342 → caller 196 + Phases 175; opportunity/cooldown guardy a fázový stroj jako int? helpery s časným návratem). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 10.
+
 ## 17.316.0
 - **Rozklad MainWindow.StyledDialogs.Part02.Part02.cs a AiPowerTelemetryEvidenceSmoke.cs:** RunCancellableWithProgressAsync try/catch/finally přesunuto do generického helperu RunCancellableWithProgressCoreAsync (caller 66 + Core 277); smoke telemetrie rozdělena na 18 číslovaných skupin ve dvou Phases souborech (caller 32 + Phases 255 + Phases2 183, lokální funkce Check/Window jako statické metody, třída nově partial). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 12.
 
