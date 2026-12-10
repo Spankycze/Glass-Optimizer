@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.316.0
+- **Rozklad MainWindow.StyledDialogs.Part02.Part02.cs a AiPowerTelemetryEvidenceSmoke.cs:** RunCancellableWithProgressAsync try/catch/finally přesunuto do generického helperu RunCancellableWithProgressCoreAsync (caller 66 + Core 277); smoke telemetrie rozdělena na 18 číslovaných skupin ve dvou Phases souborech (caller 32 + Phases 255 + Phases2 183, lokální funkce Check/Window jako statické metody, třída nově partial). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 12.
+
 ## 17.315.0
 - **Rozklad MainWindow.CursorCommunityPopup.cs (638 → caller 268 + CursorCommunityPopup.Build 272 + CursorCommunityPopup.Part02 160):** shell dialogu a Rebuild karet extrahovány do BuildCommunityCursorShell/RebuildCommunityCursorCards (sdílený stav v CommunityCursorRebuildState), zbylé metody přesunuty do Part02; tlačítková a mount fáze zůstávají v ShowCommunityCursorPopupAsync kvůli zachytávání lokálů. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 14.
 

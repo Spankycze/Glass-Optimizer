@@ -55,9 +55,9 @@ public sealed class SourceArchitectureTests
             [
                 "if (!ready.Wait(TimeSpan.FromSeconds(3)))"
             ],
-            ["AiPowerTelemetryEvidenceSmoke.cs"] =
+            ["AiPowerTelemetryEvidenceSmoke.Phases2.cs"] =
             [
-                "Check(firstProbe.Result.Utc <= secondProbe.Result.Utc,"
+                "CheckTelemetryEvidence(firstProbe.Result.Utc <= secondProbe.Result.Utc,"
             ],
             ["AudioEnhancementsTweakService.Part02.cs"] =
             [

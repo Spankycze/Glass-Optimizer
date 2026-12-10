@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 10:17:** Vydána a nainstalována verze **`17.316.0`** (zdroj **`17.317.0`**). Rozklad `MainWindow.StyledDialogs.Part02.Part02.cs` (300 → caller 66 + `StyledDialogs.Part02.Part02.Core` 277; try/catch/finally `RunCancellableWithProgressAsync` jako generický core helper, brána zůstává v calleru) a `AiPowerTelemetryEvidenceSmoke.cs` (374 → caller 32 + `Phases` 255 + `Phases2` 183; 18 číslovaných skupin jako helpery, lokální funkce Check/Window jako statické metody, třída nově partial; allowlist sync-přístupů v QualityTests přesměrován na Phases2 se stejnou zkontrolovanou řádkou). C# `>=300` nyní `12`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=101,75s`, `RELEASE_END_TO_END=130,64s`, `InstallerUiTests 70`, instalátor `8ED4A403D21CD46D3806B3645EDB022CFD0B9D408C31F66DC52F6B2AC6B26CB6` (`44,91 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.316.0.0`, HKLM `17.316.0`.
+
 - **Live 10. 12. 2026 10:04:** Vydána a nainstalována verze **`17.315.0`** (zdroj **`17.316.0`**). Rozklad `MainWindow.CursorCommunityPopup.cs` (638 → caller 268 + `CursorCommunityPopup.Build` 272 + `CursorCommunityPopup.Part02` 160): shell dialogu a Rebuild karet extrahovány do `BuildCommunityCursorShell`/`RebuildCommunityCursorCards` (sdílený stav v `CommunityCursorRebuildState`), zbylé metody přesunuty do Part02; tlačítková a mount fáze zůstávají v `ShowCommunityCursorPopupAsync` kvůli zachytávání lokálů. C# `>=300` nyní `14`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=99,73s`, `RELEASE_END_TO_END=133,33s`, `InstallerUiTests 70`, instalátor `8708CF9A2073E767DA10D630BD40D16636860439836BA1ADEA9BBCBA936250F9` (`44,91 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.315.0.0`, HKLM `17.315.0`.
 
@@ -112,8 +115,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.316.0 — po rozkladu CursorCommunityPopup (17.315.0)
-- **Aktuální stav:** Zdroj na `17.316.0`, ověřený release `17.315.0` nainstalován (`INSTALL_EXIT=0`, `17.315.0.0`).
-- **Provedeno v `17.315.0`:**
-  - Rozložen `MainWindow.CursorCommunityPopup.cs` (638 → caller 268 + Build 272 + Part02 160; `>= 300` C# nyní `14`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `14` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.
+### 17.317.0 — po rozkladu StyledDialogs a AiPowerTelemetryEvidenceSmoke (17.316.0)
+- **Aktuální stav:** Zdroj na `17.317.0`, ověřený release `17.316.0` nainstalován (`INSTALL_EXIT=0`, `17.316.0.0`).
+- **Provedeno v `17.316.0`:**
+  - Rozloženy `MainWindow.StyledDialogs.Part02.Part02.cs` (300 → 66+277) a `AiPowerTelemetryEvidenceSmoke.cs` (374 → 32+255+183; `>= 300` C# nyní `12`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `12` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.
