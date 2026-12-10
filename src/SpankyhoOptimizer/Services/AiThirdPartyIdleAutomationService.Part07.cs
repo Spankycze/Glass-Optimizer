@@ -113,48 +113,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
         // BOM-bearing external legacy journals remain readable while new
         // writes are deterministic UTF-8 without a BOM.
         byte[] withBom = new byte[newBytes.Length + 3];
-        withBom[0] = 0xEF;
-        withBom[1] = 0xBB;
-        withBom[2] = 0xBF;
-        newBytes.CopyTo(withBom, 3);
-        using var bom = new MemoryStream(withBom, writable: false);
-        if (ReadBoundedJournalPayload(bom).Text != legacyText) return false;
-        using var bomUi = new MemoryStream(withBom, writable: false);
-        if (ReadBoundedJournalText(bomUi) != legacyText) return false;
-
-        var tooLarge = journal with
-        {
-            Owned = new Dictionary<string, Owner>
-            {
-                [ownerKey] = owner with
-                {
-                    StartupCommand = new string('x', MaxJournalBytes)
-                }
-            }
-        };
-        try
-        {
-            _ = SerializeBoundedJournalBytes(tooLarge);
-            return false;
-        }
-        catch (InvalidDataException) { }
-
-        using var oversizedHashOnly =
-            new MemoryStream(new byte[MaxJournalBytes + 1]);
-        try
-        {
-            _ = ReadBoundedJournalBytes(oversizedHashOnly);
-            return false;
-        }
-        catch (InvalidDataException) { }
-        using var emptyHashOnly = new MemoryStream();
-        try
-        {
-            _ = ReadBoundedJournalBytes(emptyHashOnly);
-            return false;
-        }
-        catch (InvalidDataException) { }
-        return true;
+        return RunUtf8JournalWriteParitySmokePhase(ownerKey, owner, journal, legacyText, newBytes, withBom);
     }
 
     // No live registry/SCM/filesystem calls: both retention modes must

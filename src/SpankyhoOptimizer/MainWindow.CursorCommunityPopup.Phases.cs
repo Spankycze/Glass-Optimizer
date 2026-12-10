@@ -109,48 +109,7 @@ public sealed partial class MainWindow
             CornerRadius = new CornerRadius(10),
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        ApplyMaterialButtonAppearance(state.CloseActionButton);
-        state.CloseActionButton.Padding = new Thickness(16, 0, 16, 0);
-        state.CloseActionButton.CornerRadius = new CornerRadius(12);
-        state.CloseActionButton.Click += (_, _) =>
-        {
-            LogService.Info("cursor", "COMMUNITY_CLOSE_CLICK");
-            try
-            {
-                CursorCloseDialog(state);
-                LogService.Info("cursor", "COMMUNITY_CLOSE_OK");
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("cursor", "COMMUNITY_CLOSE_HIDE_FAIL", ex);
-            }
-        };
-        EnsureAccessibleButton(state.CloseActionButton, "Zavřít knihovnu kurzorů");
-        Grid.SetColumn(state.CloseActionButton, 1);
-        Grid.SetRow(state.CloseActionButton, 1);
-        state.ActionBar.Children.Add(state.CloseActionButton);
-
-        state.ApplyActionButton = new Button
-        {
-            Content = "Použít vybraný",
-            MinWidth = 170,
-            Height = 36,
-            Padding = new Thickness(18, 0, 18, 0),
-            Background = AccentBrush(),
-            Foreground = ThemeColor(255, 255, 255),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(10),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = state.RebuildState.SelectedPack != null
-        };
-        ApplyMaterialButtonAppearance(state.ApplyActionButton, true);
-        state.ApplyActionButton.Padding = new Thickness(16, 0, 16, 0);
-        state.ApplyActionButton.CornerRadius = new CornerRadius(12);
-        state.ApplyActionButton.Click += (_, _) => _ = CursorApplySelectedAsync(state);
-        EnsureAccessibleButton(state.ApplyActionButton, "Použít vybraný cursor pack");
-        Grid.SetColumn(state.ApplyActionButton, 2);
-        Grid.SetRow(state.ApplyActionButton, 1);
-        state.ActionBar.Children.Add(state.ApplyActionButton);
+        BuildCursorPopupButtonsPhase(state);
     }
 
     private async Task CursorApplySelectedAsync(CursorPopupState state)
@@ -179,57 +138,6 @@ public sealed partial class MainWindow
             if (state.PopupCloseButton != null) state.PopupCloseButton.IsEnabled = true;
             state.Status.Text = "Aplikuji • " + packToApply.Name + "…";
 
-            try
-            {
-                LogService.Info("cursor", $"COMMUNITY_APPLY_START id={packToApply.Id} name={packToApply.Name}");
-                state.ApplyCts?.Dispose();
-                state.ApplyCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetimeCts.Token);
-                System.Threading.CancellationToken applyToken = state.ApplyCts.Token;
-                Task applyTask = Task.Run(() => CursorCommunityPackService.Apply(packToApply), applyToken);
-                state.PendingApplyTask = applyTask;
-                await applyTask.WaitAsync(TimeSpan.FromSeconds(8), applyToken);
-
-                applyToken.ThrowIfCancellationRequested();
-                if (state.Closed) return;
-                LogService.Info("cursor", $"COMMUNITY_APPLY_OK id={packToApply.Id} name={packToApply.Name}");
-                _cursorStatusText = "Aktivováno: " + packToApply.Name;
-                state.Status.Text = "Aktivováno • " + packToApply.Name;
-                state.Applied = true;
-                state.Applying = false;
-                CursorCloseDialog(state);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!state.Closed)
-                    state.Status.Text = "Aplikování zrušeno.";
-            }
-            catch (TimeoutException ex)
-            {
-                LogService.Error("cursor", $"COMMUNITY_APPLY_TIMEOUT id={packToApply.Id} name={packToApply.Name}", ex);
-                try { state.ApplyCts?.Cancel(); } catch { }
-                if (!state.Closed)
-                    state.Status.Text = "Aplikování trvalo příliš dlouho. Můžeš zkusit pack znovu.";
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("cursor", $"COMMUNITY_APPLY_FAIL id={packToApply.Id} name={packToApply.Name}", ex);
-                if (!state.Closed) state.Status.Text = "Apply selhal • " + ex.Message;
-            }
-            finally
-            {
-                state.Applying = false;
-                state.ApplyCts?.Dispose();
-                state.ApplyCts = null;
-                if (!state.Closed)
-                {
-                    state.Search.IsEnabled = true;
-                    state.CategoryScroll.IsEnabled = true;
-                    state.CardsScroll.IsEnabled = true;
-                    state.ApplyActionButton.IsEnabled = state.RebuildState.SelectedPack != null;
-                    state.CloseActionButton.IsEnabled = true;
-                    if (state.PopupCloseButton != null) state.PopupCloseButton.IsEnabled = true;
-                }
-            }
+            await CursorApplySelectedAsyncPhase(state, packToApply);
     }
 }
-

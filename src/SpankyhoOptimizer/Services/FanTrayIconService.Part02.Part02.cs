@@ -35,62 +35,7 @@ public sealed partial class FanTrayIconService
             // on the next mouse event. Do not touch the Explorer registration.
             HideHoverPopup();
         }
-        if (message == WmAppTray)
-        {
-            int raw = unchecked((int)lParam.ToInt64());
-            int code = raw & 0xFFFF;
-
-            // TrackPopupMenuEx pumps a nested message loop. Hover-open or
-            // left-click shell callbacks delivered while our context menu
-            // is active must not put a glass hover card over that menu or
-            // enqueue an unsolicited detached OpenFans launch. Keep close,
-            // display/DPI and taskbar recovery notifications intact.
-            if (SuppressTrayInputWhileMenuActive(
-                    code, Volatile.Read(ref _contextMenuActive)))
-                return IntPtr.Zero;
-
-            if (code == WmContextMenu || code == WmRButtonUp)
-            {
-                // The menu loads a persisted fan profile and invokes Win32
-                // UI APIs. A corrupt profile/native failure must never
-                // unwind across our unmanaged WndProc callback and bring
-                // down the safety-critical FanAgent. Nested clicks remain
-                // suppressed, and diagnostics are strictly best-effort.
-                _ = TryHandleContextMenuSafely(
-                    ref _contextMenuActive,
-                    HideHoverPopup,
-                    ShowContextMenu,
-                    ex => LogService.Error(
-                        "lianli", "Fan tray context menu unavailable", ex));
-                return IntPtr.Zero;
-            }
-
-            if (code == WmLButtonUp || code == WmLButtonDblClk)
-            {
-                HideHoverPopup();
-                long nowTick = Environment.TickCount64;
-                uint doubleClickMs = GetDoubleClickTime();
-                if (ShouldQueueFanOpenClick(
-                        code, nowTick, _lastFanOpenClickTick, doubleClickMs))
-                {
-                    _lastFanOpenClickTick = nowTick;
-                    _actions.Enqueue(FanTrayAction.OpenFans);
-                }
-                return IntPtr.Zero;
-            }
-            if (code == NinPopupOpen || code == WmMouseMove)
-            {
-                TryShowHoverPopup();
-                return IntPtr.Zero;
-            }
-            if (code == NinPopupClose)
-            {
-                HideHoverPopup();
-                return IntPtr.Zero;
-            }
-        }
-
-        return CallWindowProcW(_originalWndProc, hwnd, message, wParam, lParam);
+        return WndProcCorePhase(hwnd, message, wParam, lParam);
     }
 
     // Suppress only input that competes with an already-open native menu.
@@ -194,79 +139,6 @@ public sealed partial class FanTrayIconService
         IntPtr menu = CreatePopupMenu();
         if (menu == IntPtr.Zero) return;
 
-        try
-        {
-            FanProfile profile = FanProfileService.Load();
-            bool fanHardwareAvailable = false;
-            try { fanHardwareAvailable = LianLiSlInfinityService.Detect().Present; }
-            catch (Exception ex) { LogService.Error("lianli", "Tray hardware detection failed", ex); }
-
-            if (fanHardwareAvailable)
-            {
-                uint autoFlags = MfString | (profile.CpuTempTargetEnabled ? MfChecked : 0);
-                AppendMenuW(menu, autoFlags, CmdAuto65, "AUTO 65 °C (min 1620 RPM)");
-                AppendMenuW(menu, MfSeparator, 0, string.Empty);
-                AppendMenuW(menu, MfString, Cmd700, "700 RPM");
-                AppendMenuW(menu, MfString, Cmd1100, "1100 RPM");
-                AppendMenuW(menu, MfString, Cmd1620, "1620 RPM");
-                AppendMenuW(menu, MfString, Cmd2100, "2100 RPM");
-                AppendMenuW(menu, MfSeparator, 0, string.Empty);
-                AppendMenuW(menu, MfString, CmdOpen, "Otevřít Ventilátory");
-            }
-            else
-            {
-                AppendMenuW(menu, MfString | MfDisabled, 0,
-                    "Ventilátory: Lian Li SL-Infinity nenalezeny");
-            }
-            AppendMenuW(menu, MfString, CmdRestart, "Restart Fan Agentu");
-
-            bool cursorSucceeded = GetCursorPos(out Point point);
-            TrayRect iconRect = default;
-            bool shellSucceeded = false;
-            if (!cursorSucceeded)
-            {
-                var iconId = new TrayNotifyIconIdentifier
-                {
-                    cbSize = (uint)Marshal.SizeOf<TrayNotifyIconIdentifier>(),
-                    hWnd = _window,
-                    uID = _id
-                };
-                shellSucceeded = Shell_NotifyIconGetRect(ref iconId, out iconRect) == 0;
-            }
-            var anchor = ResolveContextMenuAnchor(
-                cursorSucceeded, point.X, point.Y, shellSucceeded,
-                iconRect.left, iconRect.top, iconRect.right, iconRect.bottom);
-            if (anchor is null) return;
-            uint selected = TrackContextMenuWithWake(
-                () => { _ = SetForegroundWindow(_window); },
-                () => TrackPopupMenuEx(
-                    menu,
-                    TpmRightButton | TpmReturnCmd,
-                    anchor.Value.X,
-                    anchor.Value.Y,
-                    _window,
-                    IntPtr.Zero),
-                message => { _ = PostMessageW(
-                    _window, message, UIntPtr.Zero, IntPtr.Zero); });
-
-            FanTrayAction action = selected switch
-            {
-                CmdAuto65 => FanTrayAction.ToggleAuto65,
-                Cmd700 => FanTrayAction.Set700,
-                Cmd1100 => FanTrayAction.Set1100,
-                Cmd1620 => FanTrayAction.Set1620,
-                Cmd2100 => FanTrayAction.Set2100,
-                CmdOpen => FanTrayAction.OpenFans,
-                CmdRestart => FanTrayAction.RestartAgent,
-                _ => FanTrayAction.None
-            };
-
-            if (action != FanTrayAction.None)
-                _actions.Enqueue(action);
-        }
-        finally
-        {
-            DestroyMenu(menu);
-        }
+        ShowContextMenuPhase(menu);
     }
 }

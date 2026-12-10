@@ -47,47 +47,7 @@ public static partial class StartupManagerService
         // Unchanged inventories must not rewrite the atomic JSON baseline at
         // every refresh. Publisher/metadata-only changes still persist, and
         // the 12h refresh prevents a long-lived process from aging its file out.
-        DateTime sampleUtc = new(2026, 10, 17, 18, 0, 0, DateTimeKind.Utc);
-        if (ShouldPersistDeltaBaseline(previous, previous, sampleUtc, sampleUtc.AddMinutes(2)) ||
-            !ShouldPersistDeltaBaseline(null, previous, sampleUtc, sampleUtc.AddMinutes(2)) ||
-            !ShouldPersistDeltaBaseline(previous, current, sampleUtc, sampleUtc.AddMinutes(2)) ||
-            !ShouldPersistDeltaBaseline(previous,
-                [previous[0] with { Publisher = "New Publisher" }, previous[1], previous[2]],
-                sampleUtc, sampleUtc.AddMinutes(2)) ||
-            !ShouldPersistDeltaBaseline(previous, previous, sampleUtc, sampleUtc.AddHours(12)) ||
-            !ShouldPersistDeltaBaseline(previous, previous, sampleUtc, sampleUtc.AddMinutes(-1)))
-            throw new InvalidOperationException("Startup delta baseline write coalescing regressed.");
-
-        // Read-only policy fixture: do not invalidate actual persisted cache or
-        // touch startup registry; preserve original static state under lock.
-        lock (CacheLock)
-        {
-            var previousDisplay = _displayCache;
-            bool previousPending = _displayCacheNeedsRefresh;
-            bool previousNeedsRefresh = _cacheNeedsBackgroundRefresh;
-            try
-            {
-                _displayCache = previous;
-                _displayCacheNeedsRefresh = false;
-                _cacheNeedsBackgroundRefresh = false;
-                MarkDisplayCacheForRefreshLocked();
-                if (!_displayCacheNeedsRefresh || !_cacheNeedsBackgroundRefresh)
-                    throw new InvalidOperationException("Manual refresh did not schedule rehydration.");
-                _displayCache = null;
-                MarkDisplayCacheForRefreshLocked();
-                if (_displayCacheNeedsRefresh || _cacheNeedsBackgroundRefresh)
-                    throw new InvalidOperationException("Refresh scheduled without cached display.");
-            }
-            finally
-            {
-                _displayCache = previousDisplay;
-                _displayCacheNeedsRefresh = previousPending;
-                _cacheNeedsBackgroundRefresh = previousNeedsRefresh;
-            }
-        }
-
-        return "STARTUP_DELTA_SMOKE_OK added=1 removed=1 changed=1 " +
-            "duplicates=true pathCase=true manualRefreshFlag=true persistentWrites=0";
+        return RunDeltaSmokePhase(previous, current);
     }
 
     // The AI presence/restore path has no reason to open every EXE to read

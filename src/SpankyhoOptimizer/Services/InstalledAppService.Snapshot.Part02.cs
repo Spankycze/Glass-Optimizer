@@ -49,47 +49,7 @@ public static partial class InstalledAppService
             }
         }
 
-        lock (CacheLock)
-        {
-            var cache = includeLogos ? _detailCache : _summaryCache;
-            var cacheAt = includeLogos ? _detailCacheAt : _summaryCacheAt;
-            if (!forceRefresh && cache != null && DateTime.UtcNow - cacheAt < TimeSpan.FromMinutes(5))
-                return Task.FromResult(cache);
-            if (!forceRefresh && !includeLogos && _detailFlight != null && !_detailFlight.IsCompleted)
-            {
-                Interlocked.Increment(ref _summaryJoinDetailCount);
-                LogService.Info("debloat", "INSTALLED_APP_SUMMARY_JOIN_DETAIL source=create-flight-check");
-                return AwaitDetailFlightAsSummaryAsync(_detailFlight, token);
-            }
-            var flight = includeLogos ? _detailFlight : _summaryFlight;
-            if (flight != null && !flight.IsCompleted)
-                return flight.WaitAsync(token);
-
-            if (forceRefresh) _inventoryGeneration++;
-            int generation = _inventoryGeneration;
-            // The detail scan stays in this process: a worker inherits our token, so a
-            // child would add a process launch without adding any privilege.
-            var created = !includeLogos
-                ? Task.Run(() => Scan(CancellationToken.None, includeLogos, generation))
-                : RefreshDetailFromFreshSummaryAsync(generation, CancellationToken.None);
-            if (includeLogos) _detailFlight = created; else _summaryFlight = created;
-            _ = created.ContinueWith(t =>
-            {
-                if (t.IsFaulted) _ = t.Exception;
-                lock (CacheLock)
-                {
-                    if (includeLogos)
-                    {
-                        if (ReferenceEquals(_detailFlight, created)) _detailFlight = null;
-                    }
-                    else if (ReferenceEquals(_summaryFlight, created))
-                    {
-                        _summaryFlight = null;
-                    }
-                }
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            return created.WaitAsync(token);
-        }
+        return GetInstalledAsyncPhase(token, forceRefresh, includeLogos);
     }
 
     private static async Task<IReadOnlyList<InstalledAppInfo>> RefreshDetailFromFreshSummaryAsync(
@@ -130,48 +90,7 @@ public static partial class InstalledAppService
             detailed[i] = app with { LogoPath = logo };
         }
 
-        const int MaxIncrementalMissingLogos = 8;
-        if (missing is { Count: > MaxIncrementalMissingLogos })
-        {
-            LogService.Info("debloat", $"DEBLOAT_DETAIL_FAST_FALLBACK reason=coverage missing={missing.Count} summaryMs={summaryMs}");
-            return await Task.Run(() => Scan(token, includeLogos: true, generation), token).ConfigureAwait(false);
-        }
-
-        if (missing is { Count: > 0 })
-        {
-            var updatedLogos = new Dictionary<string, string?>(persistedLogos, StringComparer.OrdinalIgnoreCase);
-            foreach (int i in missing)
-            {
-                token.ThrowIfCancellationRequested();
-                var app = summary[i];
-                var pkg = FindRegisteredPackage(app.PackageFullName, allUsers: false, includeDetails: true);
-                string? logo = null;
-                if (pkg is { } found)
-                {
-                    if (found.InstalledRoot is not null &&
-                        TryRebasePersistedLogo(app.PackageName, app.PackageFullName, found.InstalledRoot, updatedLogos, out var rebased))
-                    {
-                        logo = rebased;
-                    }
-                    else
-                    {
-                        logo = ResolveLogo(found.InstalledRoot, found.LogoRelativePath);
-                    }
-                }
-                if (!string.IsNullOrWhiteSpace(logo)) resolved++;
-                LogoPathCache.Set(app.PackageFullName, logo);
-                updatedLogos[app.PackageFullName] = logo;
-                detailed[i] = app with { LogoPath = logo };
-            }
-            lock (PersistentLogoMapLock)
-                _persistentLogoMapMemory = new Dictionary<string, string?>(updatedLogos, StringComparer.OrdinalIgnoreCase);
-            UserScopedCacheService.Write(PersistentLogoMapKey, updatedLogos);
-        }
-
-        PublishCache(detailed, includeLogos: true, generation);
-        LogService.Info("debloat",
-            $"DEBLOAT_DETAIL_FAST_REFRESH count={detailed.Length} logos={resolved} incremental={missing?.Count ?? 0} summaryMs={summaryMs} totalMs={sw.ElapsedMilliseconds}");
-        return detailed;
+        return await RefreshDetailFromFreshSummaryTailPhaseAsync(token, generation, summary, persistedLogos, detailed, resolved, missing, summaryMs, sw);
     }
 
     private static async Task<IReadOnlyList<InstalledAppInfo>> AwaitDetailFlightAsSummaryAsync(

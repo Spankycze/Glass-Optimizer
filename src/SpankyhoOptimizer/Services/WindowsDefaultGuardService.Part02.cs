@@ -150,24 +150,7 @@ public static partial class WindowsDefaultGuardService
         // Registry Rules cover narrow HKCU and HKLM overrides. HKLM repairs
         // require an already elevated process or explicit UAC; Green Ethernet
         // is monitor-only and may NEVER reconfigure the active NIC on a timer.
-        string ethernet = "Green Ethernet: stav neověřen; požadováno vypnuto (ruční UAC u PC)";
-        Finding? green = findings.FirstOrDefault(f => f.GroupId == "green-ethernet");
-        if (green != null)
-        {
-            ethernet = green.Current switch
-            {
-                "Disabled" => "Green Ethernet: vypnuto (tvoje výjimka, OK)",
-                "Enabled" => "Green Ethernet: zapnuto → vypnout ručně přes UAC přímo u PC",
-                _ => "Green Ethernet: neověřeno (bez automatického síťového zásahu)"
-            };
-        }
-        return "AI dohled nad registry (pravidlový, bez cloudového modelu): " +
-            healthy + "/" + targets.Length + " v pořádku, " + drifted + " odchylek, " +
-            unknown + " neověřeno.\n" +
-            "Stav na AI stránce je jednorázový snímek při otevření. " +
-            "Samostatný Windows Default Guard provádí kontrolu každých 5 minut " +
-            "při běžícím aktuálním Optimizeru; opravy HKLM vyžadují správce nebo ruční UAC.\n" +
-            string.Join("\n", detail) + "\n" + ethernet;
+        return DescribeAiWindowsRegistryHealthPhase(findings, targets, detail, healthy, drifted, unknown);
     }
 
     private static string DescribeAutoRestoreAction(bool approved, bool elevated, bool paused) =>

@@ -672,10 +672,17 @@ $uiBundleMatch=[regex]::Match(
 if(-not $uiBundleMatch.Success){throw 'Release UI bundle coverage guard failed: bundle block not found.'}
 $uiBundleBody=$uiBundleMatch.Value
 # CLI branches extracted to App.Cli.Ui.Smokes*.cs helpers: include invoked helper bodies.
-$uiBundleHelperNames=[regex]::Matches($uiBundleBody,'return (?:await )?(\w+)\(cli') | ForEach-Object {$_.Groups[1].Value} | Select-Object -Unique
-foreach($uiBundleHelperName in $uiBundleHelperNames){
-  $uiBundleHelperMatch=[regex]::Match($appSourceText,'private (?:async Task<bool>|bool) '+[regex]::Escape($uiBundleHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
-  if($uiBundleHelperMatch.Success){$uiBundleBody += "`n" + $uiBundleHelperMatch.Value}
+$uiBundleHelperNames=@([regex]::Matches($uiBundleBody,'return (?:await )?(\w+)\(cli') | ForEach-Object {$_.Groups[1].Value}) + @([regex]::Matches($uiBundleBody,'\bawait (\w+)\(') | ForEach-Object {$_.Groups[1].Value}) | Select-Object -Unique
+$uiBundleSeen=@{}
+for($uiRound=0;$uiRound -lt 4;$uiRound++){
+  $uiNewNames=@($uiBundleHelperNames | Where-Object {-not $uiBundleSeen.ContainsKey($_)})
+  if($uiNewNames.Count -eq 0){break}
+  foreach($uiBundleHelperName in $uiNewNames){
+    $uiBundleSeen[$uiBundleHelperName]=$true
+    $uiBundleHelperMatch=[regex]::Match($appSourceText,'private (?:async Task(?:<bool>)?|bool) '+[regex]::Escape($uiBundleHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
+    if($uiBundleHelperMatch.Success){$uiBundleBody += "`n" + $uiBundleHelperMatch.Value}
+  }
+  $uiBundleHelperNames=@([regex]::Matches($uiBundleBody,'\bawait (\w+)\(') | ForEach-Object {$_.Groups[1].Value}) + @([regex]::Matches($uiBundleBody,'return (?:await )?(\w+)\(') | ForEach-Object {$_.Groups[1].Value}) | Select-Object -Unique
 }
 $requiredUiBundleCalls=@(
   'RunDriversUiSmokeAsync',

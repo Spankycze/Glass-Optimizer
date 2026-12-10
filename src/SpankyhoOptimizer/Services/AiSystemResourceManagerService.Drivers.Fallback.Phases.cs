@@ -126,34 +126,7 @@ public sealed partial class AiSystemResourceManagerService
                 $"AI_SYSTEM_DRIVER_RESTORE name={name} reason=device_attached start={restoreStart}");
             return true;
         }
-        if (state.Managed && state.Sleeping && start != 4)
-        {
-            int rollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(
-                state.Rollbacks, externallyNeeded: true);
-            DateTime relinquishedAt = DateTime.UtcNow;
-            TimeSpan externalCooldown = rollbacks >= 2
-                ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(30);
-            _items[Key("driver", name)] =
-                AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
-                    AiMaintenanceOwnershipPolicy.Relinquish(
-                        state, relinquishedAt,
-                        rollbacks >= 2
-                            ? "opakovaně obnoveno systémem / pravděpodobně potřebné"
-                            : "systém driver znovu povolil; AI předala řízení",
-                        externalCooldown),
-                    externallyNeeded: true) with
-                {
-                    Rollbacks = rollbacks,
-                    LastAction = "externally restored / assumed needed"
-                };
-            _restoredCount++;
-            _lastAction = $"Driver {name}: needed again";
-            AppendAction("driver", name, "restored externally", rollbacks >= 2
-                ? "opakovaně obnoveno systémem"
-                : "systém driver znovu povolil");
-            return true;
-        }
-        return false;
+        return HandleDriverFallbackAttachedPhasePhase(name, state, start);
     }
 
     private bool HandleDriverFallbackQuietPhase(
@@ -178,4 +151,3 @@ public sealed partial class AiSystemResourceManagerService
         return false;
     }
 }
-
