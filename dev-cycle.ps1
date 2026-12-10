@@ -124,17 +124,17 @@ if($Mode -eq 'SelfTest'){
     }
     # Theme performance fix must not discard its real 8-second cache-expiry
     # regression check or regress to replacing identical resource brushes.
-    $neutralThemeText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.NeutralUi.cs'))
-    $themeSmokeText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Theme.cs'))
-    $themePickerText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Tools.cs'))
-    $themeCacheText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ThemesPageCache.cs'))
+    $neutralThemeText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.NeutralUi.cs'))
+    $themeSmokeText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Theme.cs'))
+    $themePickerText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Tools.cs'))
+    $themeCacheText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ThemesPageCache.cs'))
     $appUiSmokeText=(Get-SpankyAppSource $root)
-    $glassMotionSmokeText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.GlassSettingsSmoke.cs'))
-    $motionServiceText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\UiMotionSettingsService.cs'))
+    $glassMotionSmokeText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.GlassSettingsSmoke.cs'))
+    $motionServiceText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\UiMotionSettingsService.cs'))
     $contextMenuText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ContextMenu.cs'))
-    $upstreamServiceText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\UpstreamSourceUpdateService.cs'))
-    $contextMenuServiceText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\ContextMenuService.cs'))
-    $shortcutServiceText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\ShortcutAppearanceService.cs'))
+    $upstreamServiceText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\UpstreamSourceUpdateService.cs'))
+    $contextMenuServiceText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\ContextMenuService.cs'))
+    $shortcutServiceText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\ShortcutAppearanceService.cs'))
     if(-not $neutralThemeText.Contains('current.Color.Equals(source.Color)') -or
        -not $themeSmokeText.Contains('THEMES_CACHE_LIFETIME_SMOKE_OK') -or
        -not $themeSmokeText.Contains('THEME_VARIANTS_AND_NAVIGATION_OK') -or
@@ -215,18 +215,18 @@ if($Mode -eq 'SelfTest'){
         throw 'DEV_CYCLE_SHORTCUT_OVERLAY_ISOLATION_GUARD_FAILURE'
     }
     Write-Host 'DEV_CYCLE_SHORTCUT_OVERLAY_ISOLATION_GUARD_OK realRegistryReadOnly=true shellRefreshSkipped=true'
-    $processRunnerText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\ProcessRunner.cs'))
+    $processRunnerText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\ProcessRunner.cs'))
     $windowsActionsText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\WindowsActions.cs'))
-    $hardwareCacheText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\PersistentHardwareCacheService.cs'))
-    $aiSelfText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\AiSelfOptimizationService.cs'))
+    $hardwareCacheText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\PersistentHardwareCacheService.cs'))
+    $aiSelfText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\AiSelfOptimizationService.cs'))
     $aiSystemText=(Get-SpankyAiSystemSource $root)
-    $defenderPageText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Defender.cs'))
-    $advancedCentersText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.AdvancedCenters.cs'))
+    $defenderPageText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Defender.cs'))
+    $advancedCentersText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.AdvancedCenters.cs'))
     $mainWindowText=(Get-SpankyMainWindowSource $root)
-    $spicetifyText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Spicetify.cs'))
-    $fixerCacheText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs'))
+    $spicetifyText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Spicetify.cs'))
+    $fixerCacheText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs'))
     $powerNetworkText=(Get-SpankyPowerNetworkSource $root)
-    $toolsText=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Tools.cs'))
+    $toolsText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Tools.cs'))
     $contextMenuText=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ContextMenu.cs'))
     if($processRunnerText.Contains('Environment.SetEnvironmentVariable("PATH"') -or
        -not $processRunnerText.Contains('Child process PATH was not hardened to trusted Windows directories.') -or

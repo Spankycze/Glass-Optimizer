@@ -1,7 +1,7 @@
 ﻿param([string]$ProjectRoot=(Split-Path $PSScriptRoot -Parent),[switch]$SkipRuntime)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'source-set.ps1')
-$service=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs') -Raw
+$service=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs')
 $app=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\App.cs')
 foreach($needle in @(
   'Task<RepairDiagnostic> service = Task.Run(',
@@ -38,7 +38,7 @@ if($service.Contains('service.Result') -or $service.Contains('store.Result') -or
 if(!$app.Contains('--repair-scan-parallel-smoke') -or !$app.Contains('--network-parallel-smoke')){
     throw 'Repair/network parallel smoke CLI missing'
 }
-$network=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\NetworkDiagnosticsService.cs') -Raw
+$network=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\NetworkDiagnosticsService.cs')
 foreach($needle in @(
   'int intervalMs = 80',
   'var key = (target, samples, intervalMs)',
@@ -67,7 +67,7 @@ foreach($needle in @(
 )){
     if(!$service.Contains($needle)){throw "Repair fast probe/cache smoke missing: $needle"}
 }
-$fixer=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs') -Raw
+$fixer=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs')
 foreach($needle in @(
   'TryAttachFixerPageCache(CancellationToken token)',
   '_fixerStaticActionsQueued = false',
@@ -79,11 +79,11 @@ foreach($needle in @(
   'LoadAppHealthAsync(appHealthHost, token)',
   'Fixer cached diagnostics refresh accepted:'
  )) { if(!$fixer.Contains($needle)){throw "Fixer cached lifecycle contract missing: $needle"} }
-$tools=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.Tools.cs') -Raw
+$tools=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.Tools.cs')
 foreach($needle in @('_ = BuildAppHealthAsync(token);', 'LoadAppHealthAsync(healthHost, token)', 'TryAttachFixerPageCache(token)', 'ScheduleDeferredFixerHero(token)', 'ScheduleDeferredFixerStaticActions(token)')) {
   if(!$tools.Contains($needle)){throw "Fixer initial navigation loader missing: $needle"}
 }
-$cache=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs') -Raw
+$cache=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\MainWindow.FixerPageCache.cs')
 foreach($needle in @('LoadAppHealthAsync(appHealthHost, token)', 'DispatcherQueuePriority.Normal', 'Fixer cached diagnostics refresh accepted:')) {
   if(!$cache.Contains($needle)){throw "Fixer cached navigation refresh missing: $needle"}
 }

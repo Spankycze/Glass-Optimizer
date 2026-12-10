@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 03:15:** Vydána a nainstalována verze **`17.301.0`** (zdroj **`17.302.0`**). Sjednocen UTF-8 výstupní helper `write_utf8_buffer` v `Spanky.NativeCore` (bez změny ABI), opraveny 2 Clippy linty v testech AI údržby, obnovena původní sémantika `spanky_ai_candidate_observation_start` v `ai_maintenance/observation.rs` (kredit omezen na `min(60, required - 30)` a zachování `now_kind`) a upraveno 5 statických guardů (`dev-cycle.ps1`, `desktop-update-notification-guard.ps1`, `tools/verify-native-service-actions.ps1`, `verify-network-transition-batch.ps1`, `verify-repair-parallel.ps1`) pro čtení partial souborů přes `Get-SpankySourceText`.
+  - **Brána a instalace:** `RELEASE_OK total=107,72s`, `RELEASE_END_TO_END=162,84s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, `InstallerUiTests 70/70`, instalátor `9AD6D9FE4BF200B73294C1567518E4D13C0FB15BBA3A9605C0ABC4F29C7EEA2B` (`44,87 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.301.0.0`, HKLM `17.301.0`.
+
 - **Live 7. 12. 2026 19:08:** Vydána, nainstalována a na GitHub publikována verze **`17.300.0`** (zdroj **`17.301.0`**). Odebrán Google OAuth a cloudová záloha z AI Runtime UI (`MainWindow.AiSystemRuntime*.cs`, 3 vertikální karty místo 4), výchozí `CloudSyncEnabled = false` a odstraněna živá OAuth/HTTP/DPAPI/Drive komunikace v `GoogleDriveOAuthService.cs` + `AiCloudProfileService.cs` (`0` varování v C# i Rustu).
   - **Brána a instalace:** `RELEASE_OK total=129,51s`, `RELEASE_END_TO_END=180,40s`, `QualityTests 43/43`, `CoreTests (Release) 24/24`, instalátor `15E6E8DB7FC42210FD3DE21CEED5F1F47BD1CA46B988A2C89DB8AB3D7F95A51B` (`44,84 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.300.0.0`, HKLM `17.300.0`, GitHub `v17.300.0`.
 
@@ -63,12 +66,12 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Hotovo
 
-- Vydání `17.300.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`), nainstalováno (`INSTALL_EXIT=0`, SHA-256 `15E6E8DB…95A51B`, `44,84 MB`, EXE/DLL/Core/RuntimeHost `17.300.0.0`, HKLM `17.300.0`) a publikováno na GitHub jako `v17.300.0`.
+- Vydání `17.301.0` kompletně ověřeno (`BUILD_WARNINGS=0`, `QualityTests 43/43`, `CoreTests 24/24`, `InstallerUiTests 70/70`, všechny UI/service/full/leak smoke brány) a nainstalováno (`INSTALL_EXIT=0`, SHA-256 `9AD6D9FE…7EEA2B`, `44,87 MB`, EXE/DLL/Core/RuntimeHost `17.301.0.0`, HKLM `17.301.0`).
 
 ## WORK_PROGRESS
 
-### 17.301.0 — po odebrání Google OAuth a cloudové zálohy (17.300.0)
-- **Aktuální stav:** Zdroj na `17.301.0`, ověřený release `17.300.0` nainstalován (`INSTALL_EXIT=0`, `17.300.0.0`) a publikován na GitHub jako `v17.300.0`.
-- **Provedeno v `17.300.0`:**
-  - Odebrána karta „Cloud a záloha“ (Google OAuth + Drive sync) z `MainWindow.AiSystemRuntime*.cs`, nastaveno `CloudSyncEnabled = false` a vypnuta živá OAuth/HTTP/DPAPI/Drive komunikace v `GoogleDriveOAuthService.cs` a `AiCloudProfileService.cs`.
+### 17.302.0 — po vydání 17.301.0 (modularizace + sjednocený UTF-8 helper NativeCore)
+- **Aktuální stav:** Zdroj na `17.302.0`, ověřený release `17.301.0` nainstalován (`INSTALL_EXIT=0`, `17.301.0.0`).
+- **Provedeno v `17.301.0`:**
+  - Rozdělení velkých C# a Rust modulů do menších partial/submodulových souborů, sjednocení `write_utf8_buffer` v `Spanky.NativeCore` bez změny ABI, oprava regrese `spanky_ai_candidate_observation_start` po splitu a úprava 5 statických guardů na `Get-SpankySourceText`.
 - **Otevřeno:** připraveno na další úkoly.

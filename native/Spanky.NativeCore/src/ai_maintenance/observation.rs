@@ -89,6 +89,7 @@ pub unsafe extern "C" fn spanky_ai_candidate_observation_seconds(
 
 /// Credits at most 60 s of the running quiet epoch and keeps a previous start
 /// only when it belongs to that same epoch. 0 success, -1 invalid arguments.
+#[cfg(test)]
 pub(super) fn candidate_observation_start_ticks(
     now_ticks: i64,
     epoch_ticks: i64,
@@ -119,27 +120,39 @@ pub unsafe extern "C" fn spanky_ai_candidate_observation_start(
     if out_ticks.is_null() || out_kind.is_null() {
         return -1;
     }
-    if now_kind != KIND_UTC
-        || epoch_kind != KIND_UTC
-        || prev_present > 1
-        || configured <= 0
-        || epoch_ticks > now_ticks
-    {
-        return -1;
-    }
-    let Some(k) = text(kind) else {
-        return -1;
+    let k = match text(kind) {
+        Some(k) => k,
+        None => return -1,
     };
-    if !is_service(k) && !is_task(k) {
-        return -1;
+    let ev = match read_ev(evidence) {
+        Some(ev) => ev,
+        None => return -1,
+    };
+    let emit = |ticks: i64, kind: u8| {
+        *out_ticks = ticks;
+        *out_kind = kind;
+        0
+    };
+    if now_kind != KIND_UTC || epoch_kind != KIND_UTC || epoch_ticks > now_ticks {
+        return emit(now_ticks, now_kind);
     }
-    if read_ev(evidence).is_none() {
-        return -1;
+    if prev_present != 0
+        && prev_kind == KIND_UTC
+        && prev_ticks >= epoch_ticks
+        && prev_ticks <= now_ticks
+    {
+        return emit(prev_ticks, prev_kind);
     }
-    let previous = (prev_present != 0 && prev_kind == KIND_UTC).then_some(prev_ticks);
-    *out_ticks = candidate_observation_start_ticks(now_ticks, epoch_ticks, previous);
-    *out_kind = KIND_UTC;
-    0
+    let required = candidate_observation_seconds(configured, k, &ev, now_ticks, now_kind);
+    if configured != STANDARD_OBSERVATION || required <= 30 {
+        return emit(now_ticks, now_kind);
+    }
+    let available = (now_ticks - epoch_ticks) as f64 / TPS as f64;
+    let credit = f64::min(
+        f64::min(60.0, (required - 30) as f64),
+        f64::max(0.0, available),
+    );
+    emit(add_seconds_ticks(now_ticks, -credit), now_kind)
 }
 
 #[no_mangle]

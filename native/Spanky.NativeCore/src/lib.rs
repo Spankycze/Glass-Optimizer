@@ -243,6 +243,26 @@ pub(crate) unsafe fn emit_cim_rows(output: String, buffer: *mut u8, capacity: us
     output.len() as isize
 }
 
+/// Writes NUL-terminated UTF-8 with the two-step negative-capacity convention.
+/// A short or null buffer returns at most -2, reserving -1 for errors.
+/// A successful write returns the byte count excluding the terminator.
+///
+/// # Safety
+/// A non-null `out_buf` must be valid for writes of `out_cap` bytes and must
+/// not overlap `text` when a write occurs.
+pub(crate) unsafe fn write_utf8_buffer(text: &str, out_buf: *mut u8, out_cap: usize) -> isize {
+    let bytes = text.as_bytes();
+    let required = bytes.len().saturating_add(1);
+    if out_buf.is_null() || out_cap < required {
+        return -(required.max(2) as isize);
+    }
+    if !bytes.is_empty() {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_buf, bytes.len());
+    }
+    *out_buf.add(bytes.len()) = 0;
+    bytes.len() as isize
+}
+
 /// Writes NUL-terminated UTF-8 into the caller's buffer the way the text
 /// exports of this batch do: a too-small or null buffer answers the exact
 /// negative capacity, a completed write answers the byte count it placed.

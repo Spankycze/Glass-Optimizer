@@ -1,6 +1,8 @@
 # Changelog
 
 ## 17.301.0
+- **NativeCore:** pět shodných UTF-8 výstupních helperů sjednoceno do jednoho (`write_utf8_buffer` v `lib.rs`, bez změny ABI), odstraněn nepoužitý testovací import a seskupeny argumenty test helperu `resolve` (`clippy --all-targets -- -D warnings` bez varování), obnovena původní sémantika `spanky_ai_candidate_observation_start` v `ai_maintenance/observation.rs` (omezení kreditu na `min(60, required - 30)` a zachování `now_kind`).
+- **Release guardy:** 5 statických guardů (`dev-cycle.ps1`, `desktop-update-notification-guard.ps1`, `tools/verify-native-service-actions.ps1`, `tools/verify-network-transition-batch.ps1`, `tools/verify-repair-parallel.ps1`) převedeno na `Get-SpankySourceText`, aby korektně pokrývaly rozdělené partial soubory.
 - **Údržba: pět velkých souborů rozděleno do partials, beze změny chování a veřejných exportů:**
   - **`Services/TweakEngine.Part02.cs` (720 → 446 řádků) + nový `TweakEngine.Restore.cs`:** restore-original polovina (`RestoreIntent`, `RestoreIntentStillCurrent`, `RestoreOriginalAsync`, `RestoreOriginalCoreAsync`) oddělena od `ApplyCoreAsync`.
   - **`MainWindow.PowerPlan.cs` (796 → 252 řádků) + `MainWindow.PowerPlan.Details.cs` a `MainWindow.PowerPlan.Cards.cs`:** adaptivní detaily, ověření/oprava power guardu a doporučené/advanced karty (`QueuePowerRecommendedBatch`, `QueuePowerAdvancedBatch`) v samostatných souborech.

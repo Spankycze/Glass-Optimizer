@@ -1,8 +1,7 @@
 param([string]$ProjectRoot=(Split-Path $PSScriptRoot -Parent),[switch]$SkipRuntime)
 $ErrorActionPreference='Stop'
-$repair=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs') -Raw
-
 . (Join-Path $ProjectRoot 'tools\source-set.ps1')
+$repair=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs')
 $modern=Get-SpankyWindowsModernizerSource $ProjectRoot
 $app=Get-SpankyAppSource $ProjectRoot
 if($repair -match 'ProcessRunner\.RunAsync\("sc\.exe"' -or $modern -match 'RunAsync\("sc\.exe"'){

@@ -1,8 +1,8 @@
 param([string]$ProjectRoot=(Split-Path $PSScriptRoot -Parent),[switch]$SkipRuntime)
 $ErrorActionPreference='Stop'
-$service = Get-Content (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\NetworkTransitionStateService.cs') -Raw
-$repair = Get-Content (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs') -Raw
 . (Join-Path $ProjectRoot 'tools\source-set.ps1')
+$service = Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\NetworkTransitionStateService.cs')
+$repair = Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\SystemRepairDiagnosticsService.cs')
 $app = Get-SpankyAppSource $ProjectRoot
 foreach($str in @(
     'network-transition-v2',

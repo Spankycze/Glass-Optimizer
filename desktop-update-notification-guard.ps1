@@ -2,12 +2,12 @@
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $root 'tools\source-set.ps1')
 $main=Get-SpankyMainWindowSource $root
-$notify=(Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs') -Raw -Encoding UTF8) + (Get-Content (Join-Path $root 'src\SpankyhoOptimizer\DesktopPopupWindowFrame.cs') -Raw -Encoding UTF8)
-$notifyMain=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs') -Raw -Encoding UTF8
-$appUpdate=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\AppUpdateService.cs') -Raw -Encoding UTF8
-$background=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\BackgroundUpdateService.cs') -Raw -Encoding UTF8
-$themes=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs') -Raw -Encoding UTF8
-$wall=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs') -Raw -Encoding UTF8
+$notify=(Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\DesktopUpdateNotificationWindow.cs')) + (Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\DesktopPopupWindowFrame.cs'))
+$notifyMain=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs')
+$appUpdate=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\AppUpdateService.cs')
+$background=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\BackgroundUpdateService.cs')
+$themes=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Themes.cs')
+$wall=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs')
 $proj=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\SpankyhoOptimizer.csproj') -Raw -Encoding UTF8
 
 if($main.Contains('BuildWindowsModernizerUiPanel(token);')){throw 'DESKTOP_UPDATE_GUARD old Windows Modernizer UI panel returned'}
