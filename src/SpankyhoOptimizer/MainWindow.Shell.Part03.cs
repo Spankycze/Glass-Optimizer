@@ -29,28 +29,7 @@ public sealed partial class MainWindow
             ? null
             : Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot) as DependencyObject;
 
-        if (IsPageScrollKeyReserved(focused))
-        {
-            if (e.Key is Windows.System.VirtualKey.Home
-                or Windows.System.VirtualKey.End
-                or Windows.System.VirtualKey.PageDown
-                or Windows.System.VirtualKey.PageUp)
-            {
-                double preservedOffset = _pageScroll.VerticalOffset;
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                {
-                    if (_pageScroll.VerticalScrollMode == ScrollMode.Enabled &&
-                        Math.Abs(_pageScroll.VerticalOffset - preservedOffset) > 0.5)
-                    {
-                        _pageScroll.ChangeView(null, preservedOffset, null, true);
-                    }
-                });
-            }
-            return;
-        }
-
-        if (ApplyPageScrollKeyForPolicy(e.Key))
-            e.Handled = true;
+        OnPageHostKeyDownPhase(e, focused);
     }
 
     private bool ApplyPageScrollKeyForPolicy(Windows.System.VirtualKey key)

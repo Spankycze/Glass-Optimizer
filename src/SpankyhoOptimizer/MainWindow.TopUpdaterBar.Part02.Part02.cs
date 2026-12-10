@@ -78,28 +78,7 @@ public sealed partial class MainWindow
         _topUpdaterStatusText.Text = "[";
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
-        timer.Tick += (_, _) =>
-        {
-            if (!_topUpdaterRestarting || _topUpdaterStatusText == null || _windowLifetimeCts.IsCancellationRequested)
-            {
-                StopTopUpdaterScramble();
-                return;
-            }
-
-            _topUpdaterScrambleStep++;
-            int revealed = Math.Min(target.Length, _topUpdaterScrambleStep);
-            if (revealed >= target.Length)
-            {
-                _topUpdaterStatusText.Text = target;
-                StopTopUpdaterScramble();
-                return;
-            }
-
-            char scrambleChar = glyphPool[_topUpdaterScrambleStep % glyphPool.Length];
-            _topUpdaterStatusText.Text = target[..revealed] + scrambleChar;
-        };
-        _topUpdaterScrambleTimer = timer;
-        timer.Start();
+        StartTopUpdaterRestartScramblePhase(target, glyphPool, timer);
     }
 
     private void StopTopUpdaterScramble()
@@ -176,30 +155,6 @@ public sealed partial class MainWindow
         await Task.Delay(220);
 
         string dir = Path.Combine(LogService.Root, "visual-current");
-        if (captureScreenshots)
-        {
-            Directory.CreateDirectory(dir);
-            await SaveVisualSnapshotAsync(Path.Combine(dir, "top-updater-available.png"));
-        }
-
-        SetTopUpdaterProgressVisual(42, "Aktualizuji");
-        await Task.Delay(180);
-        if (captureScreenshots)
-            await SaveVisualSnapshotAsync(Path.Combine(dir, "top-updater-progress-42.png"));
-
-        SetTopUpdaterProgressVisual(90, "Aktualizuji");
-        await Task.Delay(180);
-
-        StartTopUpdaterRestartScramble();
-        await Task.Delay(280);
-        if (captureScreenshots)
-            await SaveVisualSnapshotAsync(Path.Combine(dir, "top-updater-restarting.png"));
-
-        if (_topUpdaterPill == null || _topUpdaterPill.Visibility != Visibility.Visible ||
-            _topUpdaterPill.ActualWidth < 200 || _topUpdaterPill.ActualHeight < 24)
-            throw new InvalidOperationException("Top updater pill did not render with expected geometry.");
-
-        StopTopUpdaterScramble();
-        LogService.Info("update", $"TOP_UPDATER_PREVIEW_SMOKE_OK size={_topUpdaterPill.ActualWidth:0}x{_topUpdaterPill.ActualHeight:0}");
+        await RunTopUpdaterPreviewSmokeAsyncPhase(captureScreenshots, dir);
     }
 }

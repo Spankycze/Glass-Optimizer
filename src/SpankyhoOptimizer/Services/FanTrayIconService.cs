@@ -113,33 +113,7 @@ public sealed partial class FanTrayIconService : IDisposable
 
     public FanTrayIconService()
     {
-        _ownerManagedThreadId = Environment.CurrentManagedThreadId;
-        _window = CreateWindowExW(
-            0,
-            "STATIC",
-            "Spankyho Fan Agent",
-            0,
-            0, 0, 0, 0,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero);
-
-        if (_window == IntPtr.Zero)
-            throw new InvalidOperationException("Nelze vytvořit skryté okno pro tray ikonu.");
-
-        // Respect taskbar DPI: loading a fixed 16px raster and letting Explorer
-        // upscale it makes the high-contrast mark blurry on 125–200% displays.
-        _trayIconSize = GetTrayIconSize();
-        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico");
-        if (!File.Exists(iconPath))
-            iconPath = Path.Combine(AppContext.BaseDirectory, "App.ico");
-
-        IntPtr appBrand = File.Exists(iconPath)
-            ? LoadImageW(IntPtr.Zero, iconPath, ImageIcon, _trayIconSize, _trayIconSize, LrLoadFromFile)
-            : IntPtr.Zero;
-        _appIconOwned = appBrand != IntPtr.Zero;
-        _appIcon = _appIconOwned ? appBrand : LoadIconW(IntPtr.Zero, (IntPtr)32512);
+        (_ownerManagedThreadId, _window, _trayIconSize, _appIconOwned, _appIcon) = FanTrayCtorIconsPhase();
 
         // Branded high-contrast tray glyphs keep warning/error visually related to
         // the application. Fall back to Windows stock icons only if assets are absent.

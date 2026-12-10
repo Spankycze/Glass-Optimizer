@@ -24,27 +24,7 @@ public static partial class StartupManagerService
         }
 
         var persisted = TryReadPersistentSnapshot();
-        if (persisted != null)
-        {
-            lock (CacheLock)
-            {
-                // Disk hydration may have overlapped a startup mutation.
-                // Reject the old result, not just its cache publication.
-                if (generation != _cacheGeneration)
-                    return null;
-                SeedPublisherCacheFromSnapshot(persisted);
-                _cache = persisted;
-                _cacheAt = DateTime.UtcNow;
-                _displayCache = persisted;
-                _displayCacheNeedsRefresh = true;
-                _cacheNeedsBackgroundRefresh = true;
-                _primaryPersistentSnapshotCache = persisted;
-            }
-            LogService.Info("startup", $"STARTUP_PERSISTENT_HIT count={persisted.Length}");
-            return persisted;
-        }
-
-        return null;
+        return TryGetFreshSnapshotPhase2(generation, persisted);
     }
 
     public static IReadOnlyList<StartupEntry>? TryGetMemoryDisplaySnapshot()

@@ -139,23 +139,6 @@ public static partial class SystemRepairDiagnosticsService
         // Both async methods perform synchronous provider setup before their
         // first await (ping initialization, BCD/WMI/registry probes). Schedule
         // them off the caller thread to bound first-dispatch latency.
-        Task<RepairDiagnostic> network = Task.Run(() => CheckNetworkAsync(token), token);
-        Task<RepairDiagnostic> drift = Task.Run(() => CheckBadTweaksAsync(token), token);
-        var gameBar = CheckGameBar();
-        Task<RepairDiagnostic> graphics = CheckNvidiaAsync(token);
-        double dispatchMs = sw.Elapsed.TotalMilliseconds;
-        RepairDiagnostic[] completed = await Task.WhenAll(
-            service, store, explorer, network, drift, graphics).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        // Preserve the display order while using the awaited results directly.
-        // Consume the values returned by the completed aggregate, without synchronous accessors.
-        var result = new[]
-        {
-            completed[0], completed[1], completed[2], completed[3],
-            completed[4], gameBar, completed[5]
-        };
-        LogService.Info("performance", "REPAIR_SCAN_PARALLEL ms=" +
-            sw.ElapsedMilliseconds + $" dispatchMs={dispatchMs:F2} areas=" + result.Length);
-        return result;
+        return await ScanLocalAsyncPhase(token, sw, service, store, explorer);
     }
 }

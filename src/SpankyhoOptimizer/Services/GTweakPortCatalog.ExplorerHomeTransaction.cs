@@ -133,36 +133,7 @@ internal static partial class GTweakPortCatalog
         }, ct).ConfigureAwait(false);
     }
 
-    private static Task RestoreOriginallyAbsentExplorerHomeAsync(
-        CancellationToken ct) =>
-        Task.Run(() =>
-        {
-            ct.ThrowIfCancellationRequested();
-            using RegistryKey root = RegistryKey.OpenBaseKey(
-                RegistryHive.CurrentUser, RegistryView.Registry64);
-            using RegistryKey? parent = root.OpenSubKey(@"Software\Classes\CLSID", writable: true);
-            if (parent is null) return;
-            using (RegistryKey? child = parent.OpenSubKey(ExplorerHomeClsid, writable: false))
-            {
-                if (child is null) return;
-                var names = child.GetValueNames();
-                bool ownsOnlyPin = names.Length == 1 &&
-                    string.Equals(names[0], ExplorerHomePinned, StringComparison.OrdinalIgnoreCase) &&
-                    HasExpectedExplorerHomePinValue(child);
-                if (!CanRemoveExplorerHomeKey(false, true,
-                        ownsOnlyPin, names.Length != 1,
-                        child.GetSubKeyNames().Length != 0))
-                    throw new InvalidOperationException(
-                        "Explorer Home obsahuje cizí změny; původně neexistující klíč nelze smazat.");
-            }
-            ct.ThrowIfCancellationRequested();
-            // DeleteSubKey is nonrecursive; if another process added a subkey
-            // after readback, this operation fails rather than deleting it.
-            parent.DeleteSubKey(ExplorerHomeClsid, throwOnMissingSubKey: false);
-            using RegistryKey? after = parent.OpenSubKey(ExplorerHomeClsid, false);
-            if (after is not null)
-                throw new IOException("Explorer Home původní stav nebyl obnoven.");
-        }, ct);
+    private static Task RestoreOriginallyAbsentExplorerHomeAsync(CancellationToken ct) => Task.Run(() => RestoreOriginallyAbsentExplorerHomePhase(ct), ct);
 
     private static async Task RestoreExplorerHomeAsync(CancellationToken ct)
     {

@@ -106,40 +106,7 @@ internal static partial class GTweakPortCatalog
         string service, bool disabled, CancellationToken ct)
     {
         await ServiceStartTransactionGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            await ExecuteServiceStartMutationAsync(
-                disabled, service,
-                token =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    return Task.FromResult(ServiceSafetyService.ReadStartType(service));
-                },
-                (observed, token) =>
-                    CaptureOrReadServiceOriginalAsync(service, observed, token),
-                token => LoadServiceOriginalAsync(service, token),
-                (desired, token) =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (!NativeCore.ChangeServiceStartType(service, (uint)desired, out int error))
-                        throw new IOException(
-                            "SCM odmítl změnu Start služby " + service + ", error=" + error);
-                    ServiceCatalogService.InvalidateCache();
-                    return Task.CompletedTask;
-                },
-                token =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (!ServiceSafetyService.CanDisable(service))
-                        throw new InvalidOperationException(
-                            ServiceSafetyService.ExplainBlock(service));
-                    return Task.CompletedTask;
-                }, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            ServiceStartTransactionGate.Release();
-        }
+        await SetServiceDisabledAsyncPhase(service, disabled, ct);
     }
 
     private static TweakDefinition ServiceDisableTweak(

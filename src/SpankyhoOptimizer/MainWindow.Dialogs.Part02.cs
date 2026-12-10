@@ -71,34 +71,7 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         }
 
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (token.IsCancellationRequested || _section != "network") return;
-
-            var summary = new TextBlock { Text = "Rozbal pro načtení stavu ovladače síťové karty.", TextWrapping = TextWrapping.Wrap, FontSize = 13 };
-            _networkRealtekSummary = summary;
-            var stack = new StackPanel { Spacing = 8 };
-            stack.Children.Add(summary);
-            stack.Children.Add(QuickButton("Obnovit stav", () =>
-            {
-                _networkDriverSummaryAt = default;
-                RefreshNetworkDriverSummaryIfExpanded();
-                return Task.CompletedTask;
-            }));
-            stack.Children.Add(QuickButton("Zkontrolovat Windows Update", async delegate { await WindowsActions.RealtekScanAsync(_networkDriverActionToken); }));
-            _networkDriverCard = BuildDashboardExpander(
-                "Driver síťové karty",
-                "Realtek • Windows Update • stav aktivního adaptéru",
-                stack);
-            AttachCachedElement(_networkDriverCard);
-            if (_networkPageCache != null && !_networkPageCache.Contains(_networkDriverCard))
-                _networkPageCache.Add(_networkDriverCard);
-            if (_networkDriverCard.Child is Expander expander)
-                expander.Expanding += (_, _) =>
-                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                        RefreshNetworkDriverSummaryIfExpanded);
-        });
-        return Task.CompletedTask;
+        return BuildDriverActionsAsyncPhase(token);
     }
 
     // A collapsed driver card should not probe Windows Update / Realtek on every
@@ -135,35 +108,7 @@ public sealed partial class MainWindow
 
     private async Task LoadDriverSummaryAsync(TextBlock target, CancellationToken token)
     {
-        int generation = _navigationGeneration;
-        string text;
-        Exception? error = null;
-        try
-        {
-            text = await WindowsActions.GetRealtekSummaryAsync(token);
-        }
-        catch (OperationCanceledException) { return; }
-        catch (Exception ex)
-        {
-            error = ex;
-            text = "Realtek kontrolu se nepodařilo načíst: " + ex.Message;
-        }
-
-        if (token.IsCancellationRequested ||
-            generation != _navigationGeneration ||
-            _section != "network" ||
-            !ReferenceEquals(_networkRealtekSummary, target)) return;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (token.IsCancellationRequested ||
-                generation != _navigationGeneration ||
-                _section != "network" ||
-                !ReferenceEquals(_networkRealtekSummary, target)) return;
-            target.Text = text;
-            target.Foreground = error == null ? TextSecondaryBrush() : WarningBrush();
-            if (error != null)
-                ShowActionFeedback("Realtek driver", ActionFeedbackKind.Failed, error.Message);
-        });
+        await LoadDriverSummaryAsyncPhase(target, token);
     }
 
     private Border ActionCard(string title, string desc, string button, Func<Task> action)

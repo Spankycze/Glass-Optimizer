@@ -30,27 +30,7 @@ internal static partial class WorkerMutationService
         if (InstalledAppService.IsPackageRegistered(fullName, allUsers: false))
             return new WorkerAck();
         var staged = InstalledAppService.FindRegisteredPackage(fullName, allUsers: true, includeDetails: true);
-        if (staged is not { } package || package.IsFramework || package.IsResourcePackage ||
-            InstalledAppService.IsProtectedPackageName(package.Name))
-            throw new InvalidOperationException(
-                "Balík už Windows nedrží lokálně; obnovit ho může jen Microsoft Store.");
-        string? root = package.InstalledRoot;
-        string manifest = string.IsNullOrWhiteSpace(root) ? string.Empty : Path.Combine(root, "AppxManifest.xml");
-        if (manifest.Length == 0 || !File.Exists(manifest))
-            throw new InvalidOperationException(
-                "Manifest balíčku už na disku není; obnovit ho může jen Microsoft Store.");
-        var pm = new PackageManager();
-        // The projection has no single-argument registration: it asks for the
-        // manifest, the dependency URIs and the deployment flags. Every
-        // dependency of a package Windows still stages is already registered,
-        // so an empty list is the accurate answer, not a shortcut.
-        var deployment = await pm.AddPackageAsync(new Uri(manifest), Array.Empty<Uri>(), DeploymentOptions.None)
-            .AsTask(token).ConfigureAwait(false);
-        if (deployment.ExtendedErrorCode != null)
-            throw new InvalidOperationException(deployment.ErrorText ?? deployment.ExtendedErrorCode.Message);
-        if (!InstalledAppService.IsPackageRegistered(fullName, allUsers: false))
-            throw new InvalidOperationException("Read-back balík stále nevidí jako obnovený.");
-        return new WorkerAck();
+        return await RestorePackageAsyncPhase(token, fullName, staged);
     }
 
     public static async Task<WorkerAck> SetFeatureAsync(FeatureRequest request, CancellationToken token)
@@ -71,27 +51,7 @@ internal static partial class WorkerMutationService
         if (!r.Success) throw new InvalidOperationException(r.StdErr + r.StdOut);
 
         WindowsFeatureStateService.Invalidate();
-        var verify = await ProcessRunner.RunAsync(
-            "dism.exe",
-            $"/Online /Get-FeatureInfo /FeatureName:{request.Name} /English",
-            TimeSpan.FromSeconds(30),
-            token).ConfigureAwait(false);
-        if (!verify.Success)
-            throw new InvalidOperationException("Windows Feature read-back selhal: " + verify.StdErr + verify.StdOut);
-
-        string output = verify.StdOut ?? string.Empty;
-        bool confirmed = request.Disable
-            ? output.IndexOf("State : Disabled", StringComparison.OrdinalIgnoreCase) >= 0 ||
-              output.IndexOf("State : Disable Pending", StringComparison.OrdinalIgnoreCase) >= 0
-            : output.IndexOf("State : Enabled", StringComparison.OrdinalIgnoreCase) >= 0 ||
-              output.IndexOf("State : Enable Pending", StringComparison.OrdinalIgnoreCase) >= 0;
-
-        if (!confirmed)
-            throw new InvalidOperationException(
-                $"Windows Feature read-back nepotvrdil požadovaný stav {request.Name}. DISM výstup: {output.Trim()}");
-
-        WindowsFeatureStateService.Invalidate();
-        return new WorkerAck();
+        return await SetFeatureAsyncPhase(request, token);
     }
 
     public static async Task<WorkerAck> RunSfcAsync(CancellationToken token)

@@ -84,31 +84,7 @@ public sealed partial class MainWindow
             return;
         }
         // Persist the user's exceptions before any destructive action.
-        try { await SaveDebloatKeepStoreAsync(); }
-        catch (Exception ex)
-        {
-            LogService.Error("debloat", "Debloat selection save failed", ex);
-            ShowActionFeedback("Debloater", ActionFeedbackKind.Failed, ex.Message);
-            await ShowStyledInfoAsync("Debloater — odebrání zastaveno", "Výběr se nepodařilo bezpečně uložit. Odebrání aplikací bylo zrušeno.");
-            return;
-        }
-        if (token.IsCancellationRequested || operationGeneration != _navigationGeneration ||
-            _section != "debloat") return;
-        if (chosen.Any(x => x.Risk == DebloatRisk.Advanced) &&
-            !await ShowStyledConfirmAsync("Pokročilé balíky",
-                "Výběr obsahuje Microsoft balíky mimo doporučené. Mohou být navázané na další funkce Windows.",
-                "Pokračovat", "Zrušit", "Debloater")) return;
-        // The removal scope is an explicit choice, not a hidden default: an
-        // all-users removal leaves no local staging package behind, so only the
-        // Store can bring such an app back.
-        var scopePicker = new ComboBox
-        {
-            MinWidth = 220,
-            ItemsSource = new[] { "Aktuální uživatel", "Všichni uživatelé" },
-            SelectedIndex = 0
-        };
-        var scopeRoot = new StackPanel { Spacing = 8 };
-        await RemoveSelectedDebloatAsyncPhase(token, operationGeneration, chosen, scopePicker, scopeRoot);
+        await RemoveSelectedDebloatAsyncPhase2(token, operationGeneration, chosen);
     }
 
     // The removal journal stores the human-readable name only in its Started

@@ -111,30 +111,7 @@ public static partial class PowerShellCenterService
         string marker = $"# Spankyho:{tag}";
 
         int markerIndex = existing.IndexOf(marker, StringComparison.Ordinal);
-        if (markerIndex >= 0)
-        {
-            int lineStart = existing.IndexOf('\n', markerIndex);
-            if (lineStart < 0)
-            {
-                File.WriteAllText(profile, existing.TrimEnd() + Environment.NewLine + line + Environment.NewLine,
-                    new UTF8Encoding(false));
-                return;
-            }
-
-            lineStart++;
-            int lineEnd = existing.IndexOf('\n', lineStart);
-            if (lineEnd < 0) lineEnd = existing.Length;
-            string current = existing[lineStart..lineEnd].TrimEnd('\r');
-            if (string.Equals(current, line, StringComparison.Ordinal)) return;
-
-            string updated = existing[..lineStart] + line +
-                (lineEnd < existing.Length ? existing[lineEnd..] : Environment.NewLine);
-            File.WriteAllText(profile, updated, new UTF8Encoding(false));
-            return;
-        }
-
-        string append = $"{Environment.NewLine}{marker}{Environment.NewLine}{line}{Environment.NewLine}";
-        File.AppendAllText(profile, append, new UTF8Encoding(false));
+        EnsureProfileLinePhase(line, profile, existing, marker, markerIndex);
     }
 
     public static int ApplyFastStartupProfile()
@@ -153,25 +130,7 @@ public static partial class PowerShellCenterService
             return nativeRemoved;
         }
         int removed = 0;
-        foreach (string tag in new[] { "OhMyPosh", "Terminal-Icons", "PSFzf", "posh-git", "zoxide" })
-        {
-            string marker = "# Spankyho:" + tag;
-            int start = text.IndexOf(marker, StringComparison.Ordinal);
-            if (start < 0) continue;
-            int end = text.IndexOf('\n', start);
-            if (end < 0) end = text.Length;
-            else
-            {
-                int second = text.IndexOf('\n', end + 1);
-                end = second < 0 ? text.Length : second + 1;
-            }
-            text = text.Remove(start, end - start);
-            removed++;
-        }
-
-        if (removed > 0)
-            File.WriteAllText(profile, text.TrimEnd() + Environment.NewLine, new UTF8Encoding(false));
-        return removed;
+        return ApplyFastStartupProfilePhase(profile, text, removed);
     }
 
     public static bool RestoreFastStartupProfileBackup()
@@ -185,35 +144,6 @@ public static partial class PowerShellCenterService
 
     public static string RunProfileIdempotencySmoke()
     {
-        string profile = PowerShell7ProfilePath;
-        bool existed = File.Exists(profile);
-        string original = existed ? File.ReadAllText(profile) : string.Empty;
-        var options = new PsReadLineProfileOptions(
-            "Windows", "History", "ListView", 10000,
-            true, true, true, true, true);
-        try
-        {
-            ApplyPsReadLineProfile(options);
-            string first = File.ReadAllText(profile);
-            ApplyPsReadLineProfile(options);
-            string second = File.ReadAllText(profile);
-            if (!string.Equals(first, second, StringComparison.Ordinal))
-                throw new InvalidOperationException("Opakované použití stejného PowerShell profilu změnilo obsah.");
-            return "SHELL_SETUP_IDEMPOTENCY_SMOKE_OK bytes=" + Encoding.UTF8.GetByteCount(second);
-        }
-        finally
-        {
-            try
-            {
-                if (existed)
-                    File.WriteAllText(profile, original, new UTF8Encoding(false));
-                else if (File.Exists(profile))
-                    File.Delete(profile);
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("shell", "Idempotency smoke profile restore failed", ex);
-            }
-        }
+        return RunProfileIdempotencySmokePhase();
     }
 }

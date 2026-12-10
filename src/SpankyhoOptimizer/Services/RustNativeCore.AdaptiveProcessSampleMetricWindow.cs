@@ -119,31 +119,7 @@ public static partial class RustNativeCore
             nativeCpuReadAttempts < 0 || cpuAccessDenied < 0 ||
             suppressedDeniedCpuReads < 0)
             return AdaptiveProcessSampleMetricAddResult.Rejected;
-        try
-        {
-            int status = spanky_adaptive_process_sample_metric_window_add(
-                handle, wallMs, allocatedB, processCount, threadCount,
-                nativeNameReads, reusedNames,
-                nativeWorkingSetReads, cacheHits, (byte)(refreshed ? 1 : 0),
-                duplicateCandidatesSkipped,
-                nativeCpuReadAttempts, cpuAccessDenied,
-                suppressedDeniedCpuReads);
-            return status switch
-            {
-                1 => AdaptiveProcessSampleMetricAddResult.Added,
-                0 => AdaptiveProcessSampleMetricAddResult.Rejected,
-                _ => AdaptiveProcessSampleMetricAddResult.Failed
-            };
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-        {
-            _available = false;
-            return AdaptiveProcessSampleMetricAddResult.Failed;
-        }
-        catch (ObjectDisposedException)
-        {
-            return AdaptiveProcessSampleMetricAddResult.Failed;
-        }
+        return AddAdaptiveProcessSampleMetricPhase(handle, wallMs, allocatedB, processCount, threadCount, nativeNameReads, reusedNames, nativeWorkingSetReads, cacheHits, refreshed, duplicateCandidatesSkipped, nativeCpuReadAttempts, cpuAccessDenied, suppressedDeniedCpuReads);
     }
 
     internal static bool TryReadAdaptiveProcessSampleMetric(

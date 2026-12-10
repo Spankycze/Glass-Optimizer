@@ -120,71 +120,11 @@ internal static partial class GTweakPortCatalog
 
     private static async Task ApplyCeipOffAsync(CancellationToken token)
     {
-        CeipOriginal original = await ReadCeipOriginalAsync(token).ConfigureAwait(false);
-        CeipOriginal current = InspectCeipCurrent();
-        if (!CeipStatesMatch(original, current))
-        {
-            if (!current.ValueExisted || current.Value != 0)
-                throw new InvalidOperationException(
-                    "CEIP změnil jiný program; jeho hodnotu nebudu přepisovat.");
-            if (!original.KeyExisted)
-            {
-                using RegistryKey root = RegistryKey.OpenBaseKey(
-                    RegistryHive.LocalMachine, RegistryView.Registry64);
-                using RegistryKey? key = root.OpenSubKey(CeipRegistryPath, false);
-                if (key is null ||
-                    !CanRemoveOwnedCeipKey(false, true, key.GetValueNames().Length,
-                        key.GetSubKeyNames().Length != 0, true))
-                    throw new InvalidOperationException(
-                        "CEIP klíč obsahuje další nastavení; nelze ho převzít.");
-            }
-            return; // Already applied by this tweak; do not overwrite its backup.
-        }
-
-        token.ThrowIfCancellationRequested();
-        using RegistryKey hive = RegistryKey.OpenBaseKey(
-            RegistryHive.LocalMachine, RegistryView.Registry64);
-        using RegistryKey target = hive.CreateSubKey(CeipRegistryPath, writable: true)
-            ?? throw new IOException("CEIP policy nelze otevřít k zápisu.");
-        target.SetValue(CeipValueName, 0, RegistryValueKind.DWord);
-        token.ThrowIfCancellationRequested();
-        if (target.GetValueKind(CeipValueName) != RegistryValueKind.DWord ||
-            target.GetValue(CeipValueName, null,
-                RegistryValueOptions.DoNotExpandEnvironmentNames) is not int value || value != 0)
-            throw new IOException("Windows nepotvrdil CEIPEnable REG_DWORD 0.");
+        await ApplyCeipOffAsyncPhase(token);
     }
 
     private static Task RemoveOwnedCeipKeyAsync(CancellationToken token) =>
-        Task.Run(() =>
-        {
-            token.ThrowIfCancellationRequested();
-            using RegistryKey hive = RegistryKey.OpenBaseKey(
-                RegistryHive.LocalMachine, RegistryView.Registry64);
-            using RegistryKey? parent = hive.OpenSubKey(
-                @"SOFTWARE\Policies\Microsoft\SQMClient", writable: true);
-            if (parent is null) return;
-            using (RegistryKey? leaf = parent.OpenSubKey("Windows", writable: false))
-            {
-                if (leaf is null) return;
-                string[] names = leaf.GetValueNames();
-                bool hasExpected = names.Contains(
-                    CeipValueName, StringComparer.OrdinalIgnoreCase) &&
-                    leaf.GetValueKind(CeipValueName) == RegistryValueKind.DWord &&
-                    leaf.GetValue(CeipValueName, null,
-                        RegistryValueOptions.DoNotExpandEnvironmentNames) is int value &&
-                    value == 0;
-                if (!CanRemoveOwnedCeipKey(false, true, names.Length,
-                        leaf.GetSubKeyNames().Length != 0, hasExpected))
-                    throw new InvalidOperationException(
-                        "Původně neexistující CEIP klíč nyní obsahuje cizí data; nebude odstraněn.");
-            }
-            token.ThrowIfCancellationRequested();
-            // A nonrecursive deletion cannot destroy child registry subtrees.
-            parent.DeleteSubKey("Windows", throwOnMissingSubKey: false);
-            using RegistryKey? after = parent.OpenSubKey("Windows", writable: false);
-            if (after is not null)
-                throw new IOException("Windows nepotvrdil obnovení původní absence CEIP klíče.");
-        }, token);
+        Task.Run(() => RemoveOwnedCeipKeyPhase(token), token);
 
     private static async Task RestoreCeipOriginalAsync(CancellationToken token)
     {

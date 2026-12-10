@@ -149,36 +149,7 @@ public static partial class UpstreamSourceUpdateService
         if (!force && !AutoCheckEnabled) return Array.Empty<UpstreamUpdateCandidate>();
         Directory.CreateDirectory(Root);
         using var concurrency = new SemaphoreSlim(3, 3);
-        var tasks = GetSources().Select(async source =>
-        {
-            await concurrency.WaitAsync(token).ConfigureAwait(false);
-            var sourceGate = SourceGates[source.Id]; bool acquired = false;
-            try
-            {
-                await sourceGate.WaitAsync(token).ConfigureAwait(false); acquired = true;
-                RecoverInterruptedSnapshotSwap(Path.Combine(Root, source.Id));
-                var state = LoadState(source.Id);
-                bool snapshot = HasVerifiedSnapshot(source.Id, state?.Commit);
-                if (!UpstreamUpdatePolicy.ShouldProbe(force, AutoCheckEnabled, snapshot, state?.LastCheckedUtc, DateTime.UtcNow))
-                    return null;
-                string latest = await GetHeadCommitAsync(source.Repo, token).ConfigureAwait(false);
-                // Observing HEAD is not downloading or activating it. Keep these revisions separate.
-                var observed = state == null
-                    ? new UpstreamState("-", DateTime.UtcNow, null, latest)
-                    : state with { LastCheckedUtc = DateTime.UtcNow, LatestCommit = latest };
-                SaveState(source.Id, observed);
-                if (snapshot && string.Equals(observed.Commit, latest, StringComparison.OrdinalIgnoreCase) && observed.LastError == null)
-                    return null;
-                return new UpstreamUpdateCandidate(source.Id, source.Name, source.Repo, observed.Commit, latest);
-            }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            { LogService.Info("upstream", "Source probe timed out: " + source.Name); return null; }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            { LogService.Error("upstream", "Source probe failed: " + source.Name, ex); return null; }
-            finally { if (acquired) sourceGate.Release(); concurrency.Release(); }
-        }).ToArray();
-        var result = await Task.WhenAll(tasks).ConfigureAwait(false);
-        return result.Where(x => x != null).Cast<UpstreamUpdateCandidate>().ToArray();
+        return await ProbeUpdatesAsyncPhase(force, token, concurrency);
     }
 
 

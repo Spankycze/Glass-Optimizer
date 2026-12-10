@@ -25,28 +25,7 @@ public static partial class PowerShellCenterService
         }
         if (safe.Length == 0) throw new ArgumentException("Název modulu nesmí být prázdný.", nameof(name));
         await EnsurePSResourceGetAsync(token).ConfigureAwait(false);
-        string script =
-            "$ErrorActionPreference='Stop'\n" +
-            "Import-Module Microsoft.PowerShell.PSResourceGet -ErrorAction Stop\n" +
-            "Install-PSResource -Name '" + safe + "' -Scope CurrentUser -Repository PSGallery -TrustRepository -AcceptLicense -Quiet\n" +
-            "$m=Get-Module -ListAvailable -Name '" + safe + "' | Sort-Object Version -Descending | Select-Object -First 1\n" +
-            "if(-not $m){ throw 'Modul po instalaci nebyl nalezen.' }\n" +
-            "\"$($m.Name) $($m.Version)\"";
-        string result;
-        try
-        {
-            result = await RunPwshTextAsync(script, TimeSpan.FromMinutes(8), token).ConfigureAwait(false);
-        }
-        finally
-        {
-            // Install-PSResource may have completed before a later read-back
-            // line throws or the token cancels; stale version caches must not
-            // survive a mutation that already happened.
-            if (isWinGetClient)
-                InvalidateWinGetClientAvailabilityCache();
-            InvalidateStatusCache();
-        }
-        return result;
+        return await InstallResourceAsyncPhase(token, safe, isWinGetClient);
     }
 
     public static async Task<string> UpdateResourceAsync(string name, CancellationToken token = default)

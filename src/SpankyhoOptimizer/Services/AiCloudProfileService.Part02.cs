@@ -16,42 +16,7 @@ public static partial class AiCloudProfileService
 {
     internal static async Task<string> RunCloudAuthEpochSmokeAsync()
     {
-        if (!IsCloudAuthEpochCurrent(7, 7))
-            throw new InvalidOperationException("Current Google session was rejected.");
-        if (IsCloudAuthEpochCurrent(7, 8))
-            throw new InvalidOperationException(
-                "An in-flight cloud restore could import into local settings after Google sign-out.");
-        if (IsCloudAuthEpochCurrent(8, 7))
-            throw new InvalidOperationException(
-                "An older cloud upload might be accepted by a different Google auth epoch.");
-
-        // Drive returns only after the user has signed out. No Google account,
-        // credential, local state file or HTTP connection is used by this test.
-        var networkWait = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        int epoch = 7;
-        int localCommits = 0;
-        int cloudUploads = 0;
-        async Task SimulatedRestore()
-        {
-            int captured = epoch;
-            await networkWait.Task.ConfigureAwait(false);
-            if (IsCloudAuthEpochCurrent(captured, epoch))
-                Interlocked.Increment(ref localCommits);
-        }
-        Task staleRestore = SimulatedRestore();
-        int pendingUploadEpoch = epoch;
-        epoch = 8; // Synthetic logout, NOT GoogleDriveOAuthService.SignOut().
-        networkWait.TrySetResult(true);
-        await staleRestore.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-        if (IsCloudAuthEpochCurrent(pendingUploadEpoch, epoch))
-            Interlocked.Increment(ref cloudUploads);
-
-        if (localCommits != 0 || cloudUploads != 0)
-            throw new InvalidOperationException("Stale Google session committed restored or queued data.");
-        return "AI_CLOUD_AUTH_EPOCH_SMOKE_OK sameSessionAllowed=true " +
-               "staleRestoreRejected=true staleUploadRejected=true " +
-               "asyncLogoutFence=true networkCalls=0 userFilesTouched=0";
+        return await RunCloudAuthEpochSmokeAsyncPhase();
     }
 
     public static Task<int> RestoreNowAsync(CancellationToken token = default) =>
@@ -74,26 +39,7 @@ public static partial class AiCloudProfileService
             HttpMethod.Get,
             $"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(fileId)}?alt=media");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-            return 0;
-        using HttpResponseMessage response = await Http.SendAsync(request, token).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode ||
-            !IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-            return 0;
-
-        string json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-        AiCloudProfileEnvelope? profile = JsonSerializer.Deserialize<AiCloudProfileEnvelope>(json);
-        if (profile == null || profile.SchemaVersion > SchemaVersion)
-            return 0;
-        AiSystemRuntimeConfig safeConfig = AiCloudProfilePolicy.SanitizeConfig(profile.Config);
-        AiSystemRuntimeItemState[] safeItems = AiCloudProfilePolicy.SanitizeItems(profile.Items);
-        // Never import cloud preferences after a completed Google sign-out.
-        if (!IsCloudAuthEpochCurrent(authEpoch, GoogleDriveOAuthService.ReadSessionEpoch()))
-            return 0;
-        AiSystemResourceManagerService.SaveConfig(safeConfig);
-        int imported = AiSystemResourceManagerService.ImportCloudMemory(safeItems);
-        WriteLocalStatus(DateTime.UtcNow, safeItems.Length, string.Empty);
-        return imported;
+        return await RestoreDisabledCoreAsyncPhase(token, authEpoch, request);
     }
 
     private static async Task<string?> FindFileIdAsync(string accessToken, CancellationToken token)
@@ -186,43 +132,7 @@ public static partial class AiCloudProfileService
 
     private static AiCloudLocalStatus ReadLocalStatus()
     {
-        lock (StatusGate)
-        {
-            try
-            {
-                DateTime writeUtc = File.Exists(StatusPath)
-                    ? File.GetLastWriteTimeUtc(StatusPath)
-                    : DateTime.MinValue;
-                if (CachedLocalStatus != null && writeUtc == CachedLocalStatusWriteUtc)
-                    return CachedLocalStatus;
-
-                // On a changed local status, reuse the established UTF-8
-                // snapshot decoder (including legacy Unicode BOM support)
-                // without materializing an intermediate JSON string.
-                CachedLocalStatus = writeUtc != DateTime.MinValue
-                    ? ObservedJsonSnapshotCache<AiCloudLocalStatus>.ReadSnapshotFromFile(StatusPath)
-                      ?? new(null, 0, string.Empty)
-                    : new(null, 0, string.Empty);
-                CachedLocalStatusWriteUtc = writeUtc;
-                return CachedLocalStatus;
-            }
-            catch (IOException)
-            {
-                return CachedLocalStatus ?? new(null, 0, string.Empty);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return CachedLocalStatus ?? new(null, 0, string.Empty);
-            }
-            catch (JsonException)
-            {
-                return CachedLocalStatus ?? new(null, 0, string.Empty);
-            }
-            catch (System.Security.SecurityException)
-            {
-                return CachedLocalStatus ?? new(null, 0, string.Empty);
-            }
-        }
+        return ReadLocalStatusPhase();
     }
 
     private static void WriteLocalStatus(DateTime? syncUtc, int itemCount, string error)

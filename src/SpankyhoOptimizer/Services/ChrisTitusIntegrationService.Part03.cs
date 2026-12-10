@@ -122,39 +122,7 @@ internal static partial class ChrisTitusIntegrationService
         bool profileEnabled = GetProfileAutoUpdateEnabled();
         if (!profileEnabled) return;
         await AutoUpdateGate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            if (GetProfileAutoUpdateEnabled() && IsProfileAutoUpdateDue(profileEnabled, profileUpdate, LastAutoUpdateAttempt(), DateTime.UtcNow))
-            {
-                using var identity = WindowsIdentity.GetCurrent();
-                if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-                    LogService.Info("integrations", "Profile auto-update deferred: requires administrator.");
-                else
-                {
-                    SaveAutoUpdateAttempt();
-                    try
-                    {
-                        string result = await InstallOrUpdatePowerShellProfileAsync(token, automatic: true).ConfigureAwait(false);
-                        SaveAutoUpdateResult("úspěšná aktualizace");
-                        LogService.Info("integrations", "PROFILE_AUTO_UPDATE_OK " + result);
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                    catch (AutoUpdateDeferredException ex)
-                    {
-                        ClearAutoUpdateAttempt();
-                        SaveAutoUpdateResult("odloženo");
-                        LogService.Info("integrations", "Profile auto-update deferred: " + ex.Message);
-                    }
-                    catch (Exception ex)
-                    {
-                        SaveAutoUpdateResult("chyba aktualizace");
-                        LogService.Error("integrations", "Profile automatic update failed; rollback requested", ex);
-                    }
-                }
-            }
-
-        }
-        finally { AutoUpdateGate.Release(); }
+        await RunOptInProfileAutoUpdateAsyncPhase(profileUpdate, token, profileEnabled);
     }
 
     private static async Task<(bool UpdateAvailable, bool Success)> CheckOneUpdateAsync(

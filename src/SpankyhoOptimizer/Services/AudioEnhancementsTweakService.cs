@@ -117,25 +117,7 @@ internal static partial class AudioEnhancementsTweakService
             return nativeEndpoints;
         }
 
-        var endpoints = new List<string>();
-        foreach (string rootPath in new[] { Render, Capture })
-        {
-            token.ThrowIfCancellationRequested();
-            using var root = Registry.LocalMachine.OpenSubKey(rootPath);
-            if (root == null) continue;
-            foreach (string id in root.GetSubKeyNames())
-            {
-                token.ThrowIfCancellationRequested();
-                string endpoint = rootPath + @"\" + id + @"\FxProperties";
-                if (!AudioEnhancementsOwnershipPolicy.IsTrustedEndpointPath(endpoint))
-                    continue;
-                // Otevře se z už drženého audio rootu: jeden segment cesty na endpoint
-                // místo opakovaného procházení HKLM pro každý z nich.
-                using var properties = root.OpenSubKey(id + @"\FxProperties");
-                if (properties != null) endpoints.Add(endpoint);
-            }
-        }
-        return endpoints;
+        return EnumerateEndpointsPhase(token);
     }
 
     private static void DisableCore(CancellationToken token)
@@ -143,33 +125,7 @@ internal static partial class AudioEnhancementsTweakService
         if (DisableExistingJournalPhase(token)) return;
 
         var originals = new List<OriginalValue>();
-        foreach (string path in EnumerateEndpoints(token))
-        {
-            token.ThrowIfCancellationRequested();
-            RustNativeCore.RegistryValueReading? captureReading = RustNativeCore.TryReadRegistryValue(
-                RegistryHive.LocalMachine, RegistryView.Registry64, path, Property);
-            bool exists;
-            int original;
-            if (captureReading is { } answer)
-            {
-                exists = answer.Present;
-                if (exists && answer.Kind != (int)RegistryValueKind.DWord)
-                    throw new InvalidOperationException("Audio endpoint používá jiný typ FxProperties.");
-                original = exists ? Convert.ToInt32(answer.Value) : 0;
-            }
-            else
-            {
-                using var key = Registry.LocalMachine.OpenSubKey(path);
-                if (key == null) continue;
-                exists = key.GetValueNames().Contains(Property, StringComparer.OrdinalIgnoreCase);
-                if (exists && key.GetValueKind(Property) != RegistryValueKind.DWord)
-                    throw new InvalidOperationException("Audio endpoint používá jiný typ FxProperties.");
-                original = exists ? Convert.ToInt32(key.GetValue(Property)) : 0;
-            }
-            if (exists && original == 1) continue; // Already disabled outside this app.
-            originals.Add(new OriginalValue(path, exists, original));
-        }
-        DisableCorePhase(token, originals);
+        DisableCorePhase2(token, originals);
     }
 
     // Give a precise, read-only endpoint identifier on ACL errors, without

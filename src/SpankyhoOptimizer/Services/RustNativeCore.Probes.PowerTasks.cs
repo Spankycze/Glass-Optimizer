@@ -61,36 +61,7 @@ public static partial class RustNativeCore
 
     {
 
-        name = string.Empty;
-
-        if (!IsAvailable) return false;
-
-        try
-
-        {
-
-            if (!TryReadUtf8Snapshot(spanky_get_active_power_scheme_name_utf8,
-
-                    ref _activeSchemeNameHint, 64 * 1024, out byte[] bytes))
-
-                return false;
-
-            string text = Encoding.UTF8.GetString(bytes).TrimEnd('\0');
-
-            if (text.Length == 0 || text.Contains('\t') || text.Contains('\n')) return false;
-
-            name = text;
-
-            return true;
-
-        }
-
-        catch (EntryPointNotFoundException) { return false; }
-
-        catch (DllNotFoundException) { _available = false; return false; }
-
-        catch (BadImageFormatException) { _available = false; return false; }
-
+        return TryGetActivePowerSchemeNamePhase(out name);
     }
 
 

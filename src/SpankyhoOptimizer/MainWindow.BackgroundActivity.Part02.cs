@@ -34,26 +34,7 @@ public sealed partial class MainWindow
         _backgroundActivityLoadingHost = host;
         _backgroundActivityLoadedAt = default;
         _backgroundActivityLoadedHost = null;
-        host.Children.Clear();
-        host.Children.Add(new TextBlock
-        {
-            Text = "Aktualizuji procesy…",
-            Foreground = TextSecondaryBrush()
-        });
-        return RefreshAndFinishAsync();
-
-        async Task RefreshAndFinishAsync()
-        {
-            try
-            {
-                await LoadBackgroundActivityPanelAsync(host, startup, generation,
-                    token, _backgroundActivityRunningOnly);
-            }
-            finally
-            {
-                FinishBackgroundActivityScan(host, generation);
-            }
-        }
+        return RefreshBackgroundActivityFromUiAsyncPhase(host, startup, token, generation);
     }
 
     // A scan token is captured when the control is created, not on click.

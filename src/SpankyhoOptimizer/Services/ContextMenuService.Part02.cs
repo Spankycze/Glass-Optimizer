@@ -61,38 +61,7 @@ public static partial class ContextMenuService
     private static void SetCommandAt(string path, string label, string command, bool enabled, bool elevated = false)
     {
         bool before = CommandEnabledAt(path);
-        try
-        {
-            if (!enabled) Registry.CurrentUser.DeleteSubKeyTree(path, false);
-            else
-            {
-                using var k = Registry.CurrentUser.CreateSubKey(path);
-                k?.SetValue(null, label, RegistryValueKind.String);
-                k?.SetValue("MUIVerb", label, RegistryValueKind.String);
-                k?.DeleteValue("Extended", false);
-                if (elevated) k?.SetValue("HasLUAShield", "", RegistryValueKind.String);
-                else k?.DeleteValue("HasLUAShield", false);
-                using var cmd = Registry.CurrentUser.CreateSubKey(path + @"\command");
-                cmd?.SetValue(null, command, RegistryValueKind.String);
-            }
-            if (CommandEnabledAt(path) != enabled) throw new InvalidOperationException("Read-back položky kontextového menu nesouhlasí.");
-        }
-        catch
-        {
-            if (!before) Registry.CurrentUser.DeleteSubKeyTree(path, false);
-            else
-            {
-                using var k = Registry.CurrentUser.CreateSubKey(path);
-                k?.SetValue(null, label, RegistryValueKind.String);
-                k?.SetValue("MUIVerb", label, RegistryValueKind.String);
-                k?.DeleteValue("Extended", false);
-                if (elevated) k?.SetValue("HasLUAShield", "", RegistryValueKind.String);
-                else k?.DeleteValue("HasLUAShield", false);
-                using var cmd = Registry.CurrentUser.CreateSubKey(path + @"\command");
-                cmd?.SetValue(null, command, RegistryValueKind.String);
-            }
-            throw;
-        }
+        SetCommandAtPhase(path, label, command, enabled, elevated, before);
     }
 
     // Exercise the real HKCU enable/disable/read-back helpers in a unique
@@ -105,43 +74,7 @@ public static partial class ContextMenuService
         return RunIsolatedPersistenceSmokePhase(root, commandPath, classicPath);
     }
 
-    public static Task<IReadOnlyList<ContextHandlerInfo>> GetHandlersAsync() => Task.Run(() =>
-    {
-        var list = new List<ContextHandlerInfo>();
-        IReadOnlyList<RustNativeCore.ContextMenuHandlerRow>? native =
-            RustNativeCore.TryGetContextMenuHandlers();
-        if (native is not null)
-        {
-            string[] locations = { "Soubory", "Složky", "Pozadí složky" };
-            foreach (RustNativeCore.ContextMenuHandlerRow row in native)
-                list.Add(new ContextHandlerInfo(row.Name, row.Clsid, locations[row.Location], row.Enabled));
-        }
-        else
-        {
-            var roots = new[]
-            {
-                (Registry.ClassesRoot, @"*\shellex\ContextMenuHandlers", "Soubory"),
-                (Registry.ClassesRoot, @"Directory\shellex\ContextMenuHandlers", "Složky"),
-                (Registry.ClassesRoot, @"Directory\Background\shellex\ContextMenuHandlers", "Pozadí složky")
-            };
-            using var blocked = Registry.CurrentUser.OpenSubKey(BlockedPath);
-            foreach (var root in roots)
-            {
-                using var parent = root.Item1.OpenSubKey(root.Item2);
-                if (parent == null) continue;
-                foreach (string name in parent.GetSubKeyNames())
-                {
-                    using var k = parent.OpenSubKey(name);
-                    string clsid = (k?.GetValue(null)?.ToString() ?? name).Trim();
-                    if (!clsid.StartsWith('{')) continue;
-                    bool enabled = blocked?.GetValue(clsid) == null;
-                    list.Add(new ContextHandlerInfo(name, clsid, root.Item3, enabled));
-                }
-            }
-        }
-        // Deduplikace a řazení podle aktuální kultury zůstávají v prezentované vrstvě.
-        return (IReadOnlyList<ContextHandlerInfo>)list.GroupBy(x => x.Clsid, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(x => x.Name).ToList();
-    });
+    public static Task<IReadOnlyList<ContextHandlerInfo>> GetHandlersAsync() => Task.Run(() => GetHandlersPhase());
 
     public static void SetHandlerEnabled(string clsid, bool enabled)
     {

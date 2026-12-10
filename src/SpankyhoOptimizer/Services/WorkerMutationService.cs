@@ -22,26 +22,7 @@ internal static partial class WorkerMutationService
         // Same predicate the MTU section applies, so the worker can never refuse an
         // adapter the UI just offered. The name blocklist is added here, never removed,
         // and `Status == 1` / `Speed > 0` keep their measured meaning from the UI side.
-        var target = adapters?.FirstOrDefault(x => MtuOptimizerService.IsEligibleMtuAdapter(
-                x.Name, null, x.Type, x.Status == 1, x.Speed) &&
-            string.Equals(x.Name, request.AdapterName, StringComparison.OrdinalIgnoreCase) &&
-            (request.Family == 2 ? x.Ipv4Index : x.Ipv6Index) == request.InterfaceIndex);
-        if (target == null) throw new InvalidOperationException("MTU target is no longer an eligible active adapter.");
-        // The worker snapshot has no description column, so the text part of the blocklist
-        // only ever saw the name here. The published MTU snapshot does carry it, so the
-        // adapter is checked against that row too: it has to be eligible in BOTH snapshots.
-        // A missing row or an unavailable snapshot adds no refusal - only a description the
-        // shared predicate rejects does, which is the case the UI already rejects.
-        var described = RustNativeCore.TryGetMtuAdapterSnapshot()?.FirstOrDefault(x =>
-            string.Equals(x.Name, request.AdapterName, StringComparison.OrdinalIgnoreCase) &&
-            (request.Family == 2 ? x.Ipv4Index : x.Ipv6Index) == request.InterfaceIndex);
-        if (described is not null && !MtuOptimizerService.IsEligibleMtuAdapter(
-                described.Value.Name, described.Value.Description,
-                described.Value.Type, described.Value.IsUp, described.Value.Speed))
-            throw new InvalidOperationException("MTU target is no longer an eligible active adapter.");
-        if (!RustNativeCore.TrySetInterfaceMtu(request.InterfaceIndex, request.Family, request.Mtu))
-            throw new InvalidOperationException("NativeCore IP interface MTU update failed.");
-        return Task.FromResult(new WorkerAck());
+        return SetInterfaceMtuAsyncPhase(request, adapters);
     }
 
     public static Task<WorkerAck> SetIntelBluetoothDeviceStateAsync(
@@ -63,26 +44,7 @@ internal static partial class WorkerMutationService
         if (device == null || device.ProblemCode is not (0 or 22))
             throw new InvalidOperationException("Intel Bluetooth PnP target missing, ambiguous or unreadable");
 
-        bool alreadyInRequestedState = request.Enable ? device.ProblemCode == 0 : device.ProblemCode == 22;
-        if (alreadyInRequestedState) return Task.FromResult(new WorkerAck());
-        if (!RustNativeCore.TrySetIntelBluetoothDeviceState(id, request.Enable, out int error))
-            throw new InvalidOperationException(
-                $"Intel Bluetooth: {DescribeDeviceMutationFailure(error)}");
-
-        IReadOnlyList<SpankyhoOptimizer.Models.DeviceInfo>? readback = RustNativeCore.TryGetPresentDevicesByClass("Bluetooth", CancellationToken.None);
-        SpankyhoOptimizer.Models.DeviceInfo? actual = readback?.FirstOrDefault(item =>
-            item.Class.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
-            item.Manufacturer.Contains("Intel", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.InstanceId, id, StringComparison.OrdinalIgnoreCase));
-        int expectedProblem = request.Enable ? 0 : 22;
-        if (actual?.ProblemCode != expectedProblem)
-        {
-            // Compensate only if read-back still identifies this exact target.
-            if (actual?.ProblemCode is 0 or 22)
-                RustNativeCore.TrySetIntelBluetoothDeviceState(id, enable: !request.Enable, out _);
-            throw new InvalidOperationException("Intel Bluetooth PnP read-back failed; compensating restore requested");
-        }
-        return Task.FromResult(new WorkerAck());
+        return SetIntelBluetoothDeviceStateAsyncPhase(request, id, device);
     }
 
     public static Task<WorkerAck> RemoveDisconnectedUsbHidDeviceAsync(

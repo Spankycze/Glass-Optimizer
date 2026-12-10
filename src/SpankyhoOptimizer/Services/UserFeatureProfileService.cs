@@ -117,38 +117,7 @@ public static partial class UserFeatureProfileService
     // without replacing characters in KEEP/UNUSED preference identities.
     private static string ReadBoundedProfileJson(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open,
-            FileAccess.Read, ProfileReadShare);
-        bool lengthAllowed = RustNativeCore.TryIsProfileByteSizeAllowed(stream.Length, out bool nativeAllowed)
-            ? nativeAllowed
-            : stream.Length <= MaxProfileBytes;
-        if (!lengthAllowed)
-            throw new InvalidDataException("Feature profile exceeds safe byte limit.");
-        using var content = new MemoryStream((int)stream.Length);
-        byte[] buffer = new byte[4096];
-        int read;
-        while ((read = stream.Read(buffer, 0, buffer.Length)) != 0)
-        {
-            long nextLength = content.Length + read;
-            bool nextAllowed = RustNativeCore.TryIsProfileByteSizeAllowed(nextLength, out bool nativeNextAllowed)
-                ? nativeNextAllowed
-                : nextLength <= MaxProfileBytes;
-            if (!nextAllowed)
-                throw new InvalidDataException("Feature profile grew beyond safe byte limit.");
-            content.Write(buffer, 0, read);
-        }
-        ReadOnlySpan<byte> raw = content.GetBuffer().AsSpan(0, (int)content.Length);
-        if (RustNativeCore.TryValidateRawProfileUtf8(raw, out int statusCode, out int bomOffset))
-        {
-            if (statusCode == RustNativeCore.ProfileRawTooLarge)
-                throw new InvalidDataException("Feature profile exceeds safe byte limit.");
-            if (statusCode == RustNativeCore.ProfileRawInvalidUtf8)
-                throw new DecoderFallbackException("Feature profile contains invalid UTF-8 bytes.");
-            return StrictProfileUtf8.GetString(raw.Slice(bomOffset));
-        }
-        string json = StrictProfileUtf8.GetString(
-            content.GetBuffer(), 0, (int)content.Length);
-        return json.Length != 0 && json[0] == '\uFEFF' ? json[1..] : json;
+        return ReadBoundedProfileJsonPhase(path);
     }
 
     private static UserFeatureProfile ReadProfileFromPath(string path) =>
@@ -157,41 +126,6 @@ public static partial class UserFeatureProfileService
     private static UserFeatureProfile ReadProfileFromPath(
         string path, out bool stableInvalid)
     {
-        stableInvalid = false;
-        try
-        {
-            // File.Exists reports false even for some access-denied failures.
-            // Only a genuinely missing file means first-run defaults.
-            var parsed = JsonSerializer.Deserialize<UserFeatureProfile>(ReadBoundedProfileJson(path))
-                ?? throw new InvalidDataException("Saved feature profile was JSON null.");
-            if (!AreAllKeepFeaturesValid(parsed.KeepFeatures))
-                throw new InvalidDataException("Saved feature profile has missing/invalid KeepFeatures.");
-            return parsed;
-        }
-        catch (FileNotFoundException) { return new(Defaults, DateTime.UtcNow); }
-        catch (DirectoryNotFoundException) { return new(Defaults, DateTime.UtcNow); }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException
-                                   or DecoderFallbackException or UnauthorizedAccessException
-                                   or System.Security.SecurityException)
-        {
-            int failureKind = ex switch
-            {
-                JsonException => RustNativeCore.ProfileFailureJson,
-                InvalidDataException => RustNativeCore.ProfileFailureInvalidData,
-                DecoderFallbackException => RustNativeCore.ProfileFailureInvalidUtf8,
-                _ => RustNativeCore.ProfileFailureTransientIo
-            };
-            if (RustNativeCore.TryClassifyProfileReadFailure(
-                    failureKind, out _, out _, out bool nativeStableInvalid))
-                stableInvalid = nativeStableInvalid;
-            else
-                stableInvalid = ex is JsonException or InvalidDataException or DecoderFallbackException;
-            LogService.Error("profile", "Saved feature preferences unavailable; Recommended and writes blocked", ex);
-            // Never turn lost user protections into trusted defaults.
-            return new UserFeatureProfile(Array.Empty<string>(), DateTime.UtcNow)
-            {
-                IsUntrusted = true
-            };
-        }
+        return ReadProfileFromPathPhase(path, out stableInvalid);
     }
 }

@@ -104,29 +104,7 @@ public sealed partial class MainWindow
         byte lowerAlpha = UseGlassChrome ? (byte)110 : (byte)235;
         uint key = ((uint)topAlpha << 24) | ((uint)red << 16) | ((uint)green << 8) | blue;
         if (ReferenceSurfaceCache.TryGetValue(key, out var cached)) return cached;
-        var brush = new LinearGradientBrush {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(0.85, 1),
-            GradientStops = {
-                new GradientStop {
-                    Offset = 0,
-                    Color = Windows.UI.Color.FromArgb(topAlpha, red, green, blue)
-                },
-                new GradientStop {
-                    Offset = .48,
-                    Color = Windows.UI.Color.FromArgb(
-                        midAlpha, 10, 20, 38)
-                },
-                new GradientStop {
-                    Offset = 1,
-                    Color = Windows.UI.Color.FromArgb(
-                        lowerAlpha, 5, 11, 24)
-                }
-            }
-        };
-        if (ReferenceSurfaceCache.Count >= 64) ReferenceSurfaceCache.Clear();
-        ReferenceSurfaceCache[key] = brush;
-        return brush;
+        return ReferenceGlassSurfacePhase(red, green, blue, topAlpha, midAlpha, lowerAlpha, key);
     }
 
     private static Brush ReferenceThinRim() => _referenceRimBrush ??= new LinearGradientBrush {

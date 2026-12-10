@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace SpankyhoOptimizer.Services;
 
-public static class ArchiveSafetyService
+public static partial class ArchiveSafetyService
 {
     private static readonly string[] Allowed = { ".zip", ".rar", ".7z", ".exe" };
     private static readonly char[] LineSeparators = { '\r', '\n' };
@@ -70,29 +70,7 @@ public static class ArchiveSafetyService
         string[] parts = entry.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)
             throw new InvalidDataException("Archiv obsahuje prázdnou cestu.");
-        for (int i = 0; i < parts.Length; i++)
-        {
-            string part = parts[i];
-            // tar commonly prefixes root-relative members with "./".
-            if (i == 0 && part == ".") continue;
-            if (part == ".." || part == "." || part.EndsWith(' ') || part.EndsWith('.') ||
-                part.Any(c => c < 32 || c is ':' or '<' or '>' or '"' or '|' or '?' or '*'))
-                throw new InvalidDataException("Archiv obsahuje nebezpečný název: " + part);
-
-            string device = part.Split('.')[0];
-            if (device.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
-                device.Equals("CONIN$", StringComparison.OrdinalIgnoreCase) ||
-                device.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase) ||
-                device.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
-                device.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
-                device.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
-                (device.Length == 4 &&
-                 ((device.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
-                   device.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
-                  // Win32 reserves COM/LPT aliases with superscript 1, 2 and 3 too.
-                  device[3] is (>= '1' and <= '9') or '\u00B9' or '\u00B2' or '\u00B3')))
-                throw new InvalidDataException("Archiv obsahuje rezervovaný název Windows: " + part);
-        }
+        ValidateListedEntryPhase(parts);
     }
 
     internal static string RunArchiveEntrySmoke()
@@ -135,39 +113,7 @@ public static class ArchiveSafetyService
         string parent = Path.Combine(Path.GetTempPath(), "spanky-archive-smoke-" + Guid.NewGuid().ToString("N"));
         string root = Path.Combine(parent, "Extracted");
         Directory.CreateDirectory(Path.Combine(root, "drivers"));
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "drivers", "setup.exe"), "safe test fixture");
-            ValidateExtractedTree(root);
-            // Symbolic-link creation may be restricted by Windows policy.
-            // Exercise the real filesystem reparse guard when permitted.
-            bool linkTested = false;
-            string outside = Path.Combine(parent, "outside-fixture.txt");
-            File.WriteAllText(outside, "outside the extraction root");
-            string link = Path.Combine(root, "link-to-outside.txt");
-            try
-            {
-                File.CreateSymbolicLink(link, outside);
-                linkTested = true;
-            }
-            catch (UnauthorizedAccessException) { }
-            catch (IOException) { }
-            catch (PlatformNotSupportedException) { }
-
-            if (linkTested)
-            {
-                bool rejected = false;
-                try { ValidateExtractedTree(root); }
-                catch (InvalidDataException) { rejected = true; }
-                if (!rejected)
-                    throw new InvalidOperationException("Extracted archive followed a file symlink outside its root.");
-            }
-            return "ARCHIVE_TREE_SMOKE_OK normalTree=true symlinkChecked=" + linkTested;
-        }
-        finally
-        {
-            try { Directory.Delete(parent, recursive: true); } catch { }
-        }
+        return RunExtractedTreeSmokePhase(parent, root);
     }
 
     public static void ValidateExtractedTree(string root)
@@ -190,40 +136,6 @@ public static class ArchiveSafetyService
 
     private static void ValidateExtractedTreeManaged(string root)
     {
-        string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        // Never use AllDirectories here: it can follow junctions or symlinked
-        // directories before the caller has a chance to reject them.
-        var pending = new System.Collections.Generic.Stack<string>();
-        pending.Push(Path.GetFullPath(root));
-        long total = 0;
-        int count = 0;
-        while (pending.Count > 0)
-        {
-            string current = pending.Pop();
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Rozbalený balík obsahuje přesměrovanou složku.");
-            foreach (string directory in Directory.EnumerateDirectories(current, "*", SearchOption.TopDirectoryOnly))
-            {
-                string path = Path.GetFullPath(directory);
-                if (!path.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ||
-                    (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("Rozbalená složka odkazuje mimo cílový adresář.");
-                if (++count > 30000)
-                    throw new InvalidDataException("Rozbalený balík obsahuje příliš mnoho položek.");
-                pending.Push(path);
-            }
-            foreach (string file in Directory.EnumerateFiles(current, "*", SearchOption.TopDirectoryOnly))
-            {
-                string full = Path.GetFullPath(file);
-                if (!full.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ||
-                    (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("Rozbalený soubor obsahuje nepovolený odkaz.");
-                if (++count > 30000)
-                    throw new InvalidDataException("Rozbalený balík obsahuje příliš mnoho položek.");
-                total += new FileInfo(full).Length;
-                if (total > 12L * 1024 * 1024 * 1024)
-                    throw new InvalidDataException("Rozbalený balík překročil limit 12 GB.");
-            }
-        }
+        ValidateExtractedTreeManagedPhase(root);
     }
 }

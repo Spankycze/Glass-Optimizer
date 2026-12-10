@@ -52,38 +52,7 @@ public static partial class RustNativeCore
     internal static IReadOnlyList<(string Name, int Id, long WorkingSetBytes, ulong CpuTicks, int ThreadCount, bool WorkingSetReadable, bool CpuReadable)>? TryGetProcessCpuSnapshot(
         bool includeThreadCounts = true)
     {
-        if (!IsAvailable) return null;
-        try
-        {
-            // Mode 6 renders the same records without walking every thread in
-            // the system, which is most of the cost of this snapshot.
-            int mode = includeThreadCounts ? 3 : 6;
-            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_process_snapshot_utf8(buffer, capacity, mode),
-                    ref _processCpuSnapshotHint, 16 * 1024 * 1024, out byte[] bytes))
-                return null;
-            {
-                var result = new List<(string, int, long, ulong, int, bool, bool)>();
-                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    string[] fields = line.TrimEnd('\r').Split('\t');
-                    if (fields.Length != 6 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        fields[0].Contains('\r') || fields[0].Contains('\n') ||
-                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || id <= 0 ||
-                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks) ||
-                        !int.TryParse(fields[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int threadCount) || threadCount < 0 ||
-                        !uint.TryParse(fields[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint status) || (status & ~3u) != 0)
-                        return null;
-                    result.Add((fields[0], id, workingSet, cpuTicks,
-                        threadCount, (status & 1) != 0, (status & 2) != 0));
-                }
-                return result;
-            }
-        }
-        catch (EntryPointNotFoundException) { return null; }
-        catch (DllNotFoundException) { _available = false; return null; }
-        catch (BadImageFormatException) { _available = false; return null; }
-        catch (OverflowException) { return null; }
+        return TryGetProcessCpuSnapshotPhase(includeThreadCounts);
     }
 
     internal static IReadOnlyList<(string Name, int Id, long PrivateBytes, ulong CpuTicks, long WorkingSetBytes)>?
@@ -129,36 +98,7 @@ public static partial class RustNativeCore
     internal static IReadOnlyList<(string Name, int Count, long WorkingSetBytes, double CpuSeconds)>?
         TryGetNamedProcessAggregate(IReadOnlySet<string> names, bool includeCounters)
     {
-        if (!IsAvailable || names.Count == 0) return null;
-        byte[] nameBytes = Encoding.UTF8.GetBytes(string.Join('\n', names));
-        if (nameBytes.Length == 0 || nameBytes.Length > 1024 * 1024) return null;
-        nint nameBuffer = Marshal.AllocHGlobal(nameBytes.Length);
-        try
-        {
-            Marshal.Copy(nameBytes, 0, nameBuffer, nameBytes.Length);
-            if (!TryReadUtf8Snapshot((buffer, capacity) => spanky_get_named_process_aggregate_utf8(buffer, capacity, nameBuffer, (nuint)nameBytes.Length, includeCounters ? 1 : 0),
-                    ref _namedProcessAggregateHint, 16 * 1024 * 1024, out byte[] bytes))
-                return null;
-            {
-                var result = new List<(string, int, long, double)>();
-                foreach (string line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    string[] fields = line.TrimEnd('\r').Split('\t');
-                    if (fields.Length != 4 || string.IsNullOrWhiteSpace(fields[0]) ||
-                        !int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) || count <= 0 ||
-                        !long.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long workingSet) || workingSet < 0 ||
-                        !ulong.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong cpuTicks))
-                        return null;
-                    result.Add((fields[0], count, workingSet, cpuTicks / 10_000_000d));
-                }
-                return result;
-            }
-        }
-        catch (EntryPointNotFoundException) { return null; }
-        catch (DllNotFoundException) { _available = false; return null; }
-        catch (BadImageFormatException) { _available = false; return null; }
-        catch (OverflowException) { return null; }
-        finally { Marshal.FreeHGlobal(nameBuffer); }
+        return TryGetNamedProcessAggregatePhase(names, includeCounters);
     }
 
     internal static IReadOnlyList<(string Name, int Id)>? TryGetNamedProcessIds(IReadOnlySet<string> names)

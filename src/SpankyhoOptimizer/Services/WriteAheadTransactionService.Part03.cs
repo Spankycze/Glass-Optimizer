@@ -62,35 +62,7 @@ public static partial class WriteAheadTransactionService
         string? directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
-        await using (await AcquireJournalGateAsync(path, token)
-            .ConfigureAwait(false))
-        {
-            if (!File.Exists(path))
-                throw new InvalidDataException(
-                    "Původní transakční journal chybí: " + tx.Id);
-            var current = ParseTransactionDocument(
-                Path.GetFileName(path), await File.ReadAllTextAsync(path, token)
-                    .ConfigureAwait(false));
-            if (!MayFinalizeTransaction(tx, current, state, detail))
-            {
-                if (IsSameFinalization(tx, current, state, detail))
-                    return; // Idempotent retry: do not rewrite stable outcome.
-                throw new InvalidDataException(
-                    "Transakční journal se od zahájení změnil; starý výsledek se nesmí přepsat: " +
-                    tx.Id);
-            }
-            var updated = tx with { State = state, Detail = detail };
-            await AtomicFileService.WriteTextAsync(
-                path, JsonSerializer.Serialize(updated), token)
-                .ConfigureAwait(false);
-            var confirmed = ParseTransactionDocument(
-                Path.GetFileName(path), await File.ReadAllTextAsync(path, token)
-                    .ConfigureAwait(false));
-            if (!IsSameFinalization(tx, confirmed, state, detail))
-                throw new InvalidDataException(
-                    "Finální stav transakčního journalu nebyl potvrzen zpětným čtením: " +
-                    tx.Id);
-        }
+        await FinalizeJournalFileAsyncPhase(path, tx, state, detail, token);
     }
 
     // Validate before attempting ANY recovery writes. A malformed JSON can
@@ -160,32 +132,6 @@ public static partial class WriteAheadTransactionService
             return new WriteAheadRecoveryAttention(0, 0, 0, 0, 0, 0);
         int pending = 0, recoveryFailed = 0, rollbackFailed = 0;
         int failed = 0, pendingRestart = 0, unreadable = 0;
-        foreach (string file in Directory.EnumerateFiles(Root, "*.json"))
-        {
-            try
-            {
-                string state = ParseTransactionDocument(
-                    Path.GetFileName(file), File.ReadAllText(file)).State;
-                switch (state)
-                {
-                    case "Pending": pending++; break;
-                    case "RecoveryFailed": recoveryFailed++; break;
-                    case "RollbackFailed": rollbackFailed++; break;
-                    case "Failed": failed++; break;
-                    case "PendingRestart": pendingRestart++; break;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or
-                UnauthorizedAccessException or JsonException or ArgumentException)
-            {
-                unreadable++;
-                LogService.Error("transaction",
-                    "WRITE_AHEAD_ATTENTION_UNREADABLE file=" +
-                    Path.GetFileName(file), ex);
-            }
-        }
-        return new WriteAheadRecoveryAttention(
-            pending, recoveryFailed, rollbackFailed,
-            failed, pendingRestart, unreadable);
+        return ReadRecoveryAttentionPhase(pending, recoveryFailed, rollbackFailed, failed, pendingRestart, unreadable);
     }
 }

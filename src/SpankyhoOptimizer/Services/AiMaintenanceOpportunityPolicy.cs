@@ -118,26 +118,7 @@ internal static partial class AiMaintenanceOpportunityPolicy
             string.Equals(kind, "service", StringComparison.OrdinalIgnoreCase) ? "service|" :
             string.Equals(kind, "task", StringComparison.OrdinalIgnoreCase) ? "task|" : null;
         var evidence = new RustNativeCore.AiItemEvidence[count];
-        if (ownerPrefix is not null)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                string id = candidateIds[i];
-                if (!string.IsNullOrWhiteSpace(id) &&
-                    TryGetCandidateState(states, ownerPrefix, id, out AiSystemRuntimeItemState candidate) &&
-                    candidate is not null)
-                    evidence[i] = RustNativeCore.ToEvidence(candidate);
-            }
-        }
-        var order = new int[count];
-        if (RustNativeCore.TryAiOrderedIndices(
-                kind, candidateIds, count, rotationCursor, evidence,
-                nowUtc.Ticks, (byte)nowUtc.Kind, order))
-            return order;
-        // Fail closed: without the native core no candidate is prioritized.
-        for (int i = 0; i < count; i++)
-            order[i] = i;
-        return order;
+        return OrderedIndicesPhase(kind, candidateIds, rotationCursor, states, nowUtc, count, ownerPrefix, evidence);
     }
 
     private static bool TryGetCandidateState(

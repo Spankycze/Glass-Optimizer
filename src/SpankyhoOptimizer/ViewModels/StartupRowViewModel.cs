@@ -8,7 +8,7 @@ using SpankyhoOptimizer.Services;
 
 namespace SpankyhoOptimizer.ViewModels;
 
-public sealed class StartupRowViewModel : INotifyPropertyChanged
+public sealed partial class StartupRowViewModel : INotifyPropertyChanged
 {
     private StartupEntry _source;
     private bool _enabled;
@@ -173,88 +173,11 @@ public sealed class StartupRowViewModel : INotifyPropertyChanged
 
     internal static string RunOrphanPathReadOnlyBenchmark()
     {
-        const int rowCount = 64, frames = 120;
-        string existing = typeof(StartupRowViewModel).Assembly.Location;
-        string missingRoot = Path.Combine(Path.GetTempPath(), "SpankyNonexistentStartupProbe");
-        var rows = new StartupRowViewModel[rowCount];
-        for (int i = 0; i < rowCount; i++)
-        {
-            string path = (i & 1) == 0 ? existing :
-                Path.Combine(missingRoot, $"missing-{i}.exe");
-            var entry = new StartupEntry($"smoke-{i}", $"Smoke {i}", path,
-                Microsoft.Win32.RegistryHive.CurrentUser, string.Empty, true, "Smoke", path);
-            rows[i] = new StartupRowViewModel(entry, null, static (_, _) => { });
-        }
-        for (int i = 0; i < rowCount; i++) _ = rows[i].Subtitle; // JIT and file-system warm
-        long allocatedStart = GC.GetAllocatedBytesForCurrentThread();
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        int missing = 0;
-        for (int frame = 0; frame < frames; frame++)
-            foreach (var row in rows)
-                if (row.IsOrphaned && row.Subtitle.Contains("CHYBÍ SOUBOR", StringComparison.Ordinal))
-                    missing++;
-        sw.Stop();
-        if (missing != 32 * frames)
-            throw new InvalidOperationException($"Startup orphan detection benchmark mismatch: {missing}.");
-
-        var initial = rows[0].Source;
-        if (rows[0].IsOrphaned)
-            throw new InvalidOperationException("Existing startup executable was treated as missing.");
-        rows[0].Confirm(initial with { FilePath = Path.Combine(missingRoot, "moved.exe") });
-        if (!rows[0].IsOrphaned)
-            throw new InvalidOperationException("Startup row toggle did not invalidate file probe.");
-        rows[0].Confirm(initial);
-        if (rows[0].IsOrphaned)
-            throw new InvalidOperationException("Startup row toggle did not restore file probe.");
-
-        return $"STARTUP_ROW_ORPHAN_BENCH_OK rows={rowCount} frames={frames} " +
-            $"wallMs={sw.Elapsed.TotalMilliseconds:F2} " +
-            $"allocatedBytes={GC.GetAllocatedBytesForCurrentThread() - allocatedStart} " +
-            $"orphanCount={missing} testOnly=true";
+        return RunOrphanPathReadOnlyBenchmarkPhase();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-    private sealed class AsyncCommand : ICommand
-    {
-        private readonly Func<Task> _execute;
-        private readonly Func<bool> _canExecute;
-        private bool _running;
-
-        internal AsyncCommand(Func<Task> execute, Func<bool> canExecute)
-        {
-            _execute = execute;
-            _canExecute = canExecute;
-        }
-
-        public event EventHandler? CanExecuteChanged;
-
-        public bool CanExecute(object? parameter) => !_running && _canExecute();
-
-        public void Execute(object? parameter)
-        {
-            if (!CanExecute(parameter)) return;
-            _ = ExecuteAsync();
-        }
-
-        private async Task ExecuteAsync()
-        {
-            _running = true;
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-            try { await _execute().ConfigureAwait(true); }
-            catch (Exception ex)
-            {
-                // The command callback reports the failure to the user; this
-                // catch only keeps a fire-and-forget command from crashing WinUI.
-                LogService.Error("startup", "Startup delete command failed", ex);
-            }
-            finally
-            {
-                _running = false;
-                CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }
-    }
 }

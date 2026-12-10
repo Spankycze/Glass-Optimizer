@@ -69,29 +69,7 @@ internal static partial class GTweakMaintenanceService
             $"EVENT_LOG_CHANNELS provider={(native is { Count: > 0 } ? "NativeCore" : "wevtutil")} channels={channels.Length}");
         int cleared = 0;
         int failed = 0;
-        foreach (string channel in channels)
-        {
-            token.ThrowIfCancellationRequested();
-            // EvtClearLog blocks in the log service, so it runs off the calling
-            // thread exactly as the child process did.
-            (bool Answered, int Code) answer = await Task.Run(() =>
-            {
-                bool answered = RustNativeCore.TryClearEventLogChannel(channel, out int code);
-                return (answered, code);
-            }, token).ConfigureAwait(false);
-            if (answer.Answered)
-            {
-                if (answer.Code == 0) cleared++;
-                else failed++;
-                continue;
-            }
-
-            var result = await ProcessRunner.RunAsync("wevtutil.exe", $"cl \"{channel}\"", TimeSpan.FromSeconds(20), token)
-                .ConfigureAwait(false);
-            if (result.Success) cleared++;
-            else failed++;
-        }
-        return new EventLogCleanupReport(channels.Length, cleared, failed);
+        return await ClearEventLogsAsyncPhase(token, channels, cleared, failed);
     }
 
     // Fallback for an older installed core or a refused enumerator: the tool

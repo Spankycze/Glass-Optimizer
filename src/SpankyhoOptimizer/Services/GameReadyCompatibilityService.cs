@@ -13,7 +13,7 @@ namespace SpankyhoOptimizer.Services;
 /// Checks optional legacy game dependencies without downloading, installing,
 /// changing GPU/Windows settings, measuring FPS or scanning game libraries.
 /// </summary>
-internal static class GameReadyCompatibilityService
+internal static partial class GameReadyCompatibilityService
 {
     internal sealed record Finding(string Name, string State, string Detail,
         bool NeedsAttention);
@@ -116,27 +116,7 @@ internal static class GameReadyCompatibilityService
         var entries = nativeSummary.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         int totalSize = 0, totalUsed = 0;
         string drive = "";
-        foreach (string entry in entries)
-        {
-            int colon = entry.LastIndexOf(": ", StringComparison.Ordinal);
-            int slash = entry.IndexOf('/', colon + 2);
-            int mb = entry.LastIndexOf(" MB", StringComparison.Ordinal);
-            if (colon < 0 || slash < 0 || mb <= slash) continue;
-            if (!int.TryParse(entry[(colon + 2)..slash], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int used) ||
-                !int.TryParse(entry[(slash + 1)..mb], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int allocated)) continue;
-            totalUsed = checked(totalUsed + used);
-            totalSize = checked(totalSize + allocated);
-            if (drive.Length == 0 && colon >= 2 && entry[1] == ':') drive = entry[..2].ToUpperInvariant();
-        }
-        string mode = auto ? "Windows spravuje velikost" : "Vlastní správa velikosti";
-        string state = entries.Length > 0 ? "Aktivní" : "Nevykázaný";
-        string use = entries.Length > 0
-            ? "Aktivní soubor: " + entries.Length + (drive.Length > 0 ? " • " + drive : "") +
-              " • alokováno " + totalSize + " MiB • použito " + totalUsed + " MiB."
-            : "WMI nevrátilo aktivní stránkovací soubor; neznamená to samo o sobě systémovou chybu.";
-        return new Finding("Stránkovací soubor", state,
-            mode + ". " + use + " Neměň velikost automaticky; vypnutí může snížit dostupný commit limit.",
-            NeedsAttention: false);
+        return CheckPagefilePhase(auto, entries, totalSize, totalUsed, drive);
     }
 
     private static Finding CheckMpoOverride()
@@ -170,38 +150,6 @@ internal static class GameReadyCompatibilityService
 
     internal static string RunPolicySmoke()
     {
-        var report = new Report([
-            new Finding("Microsoft Visual C++", "Prověřit při chybě hry", "x86 chybí", true),
-            new Finding("Starší DirectX knihovny", "Volitelné / neúplné", "2/4", false),
-            new Finding("Stránkovací soubor", "Nezjištěno", "Unknown", false),
-            new Finding("MPO / Windows grafika", "Windows Default", "No registry override", false)
-        ]);
-        string text = Format(report);
-        if (report.Findings.Count != 4 || report.Findings.Count(x => x.NeedsAttention) != 1 ||
-            !text.Contains("bez měření FPS", StringComparison.Ordinal) ||
-            !text.Contains("nejsou automaticky chyba", StringComparison.Ordinal) ||
-            !text.Contains("Windows Default", StringComparison.Ordinal))
-            throw new InvalidOperationException("GameReadyX runtime-check classification regressed.");
-        var repairs = ManualRepairOptions(report);
-        var healthy = new Report([
-            new Finding("Microsoft Visual C++", "Nalezeno", "x86 a x64 nainstalované", false),
-            new Finding("Starší DirectX knihovny", "Nalezeno", "4/4", false),
-            new Finding("Stránkovací soubor", "Aktivní", "Automaticky spravován", false),
-            new Finding("MPO / Windows grafika", "Windows Default", "Bez přepsání", false)
-        ]);
-        var unknown = new Report([
-            new Finding("Microsoft Visual C++", "Nezjištěno", "Registr nelze přečíst", false),
-            new Finding("Starší DirectX knihovny", "Nezjištěno", "Bez přístupu", false)
-        ]);
-        if (repairs.Count != 2 ||
-            repairs[0].Url != MicrosoftVcGuide || repairs[1].Url != MicrosoftDirectXGuide ||
-            !IsApprovedManualRepairUrl(repairs[0].Url) ||
-            !IsApprovedManualRepairUrl(repairs[1].Url) ||
-            IsApprovedManualRepairUrl("file:///C:/setup.exe") ||
-            IsApprovedManualRepairUrl("https://example.invalid/download.exe") ||
-            ManualRepairOptions(healthy).Count != 0 ||
-            ManualRepairOptions(unknown).Count != 0)
-            throw new InvalidOperationException("GameReadyX official manual repair routing regressed.");
-        return "GAME_READY_COMPAT_POLICY_SMOKE_OK runtime=vc,legacydx,pagefile,mpo noAutoInstall=true noFpsOrGameLauncher=true noSystemWrites=true";
+        return RunPolicySmokePhase();
     }
 }

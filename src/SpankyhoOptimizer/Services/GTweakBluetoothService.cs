@@ -6,7 +6,7 @@ using Windows.Devices.Radios;
 
 namespace SpankyhoOptimizer.Services;
 
-internal static class GTweakBluetoothService
+internal static partial class GTweakBluetoothService
 {
     private sealed record BluetoothPersistentState(bool Enabled);
     private const string PersistentKey = "bluetooth-radio-state-v1";
@@ -114,37 +114,7 @@ internal static class GTweakBluetoothService
     {
         if (_uiRefreshTask is { IsCompleted: false }) return;
         int generation = _generation;
-        _uiRefreshTask = Task.Run(async () =>
-        {
-            try
-            {
-                Radio? radio = await GetBluetoothAsync(CancellationToken.None).ConfigureAwait(false);
-                bool enabled;
-                if (radio == null)
-                {
-                    // Cache refresh runs off the UI thread. A user-opted-out
-                    // PnP device must invalidate a formerly cached "On";
-                    // never call synchronous WMI from the UI fast path.
-                    var physical = BluetoothAdapterHealthService.Read();
-                    if (!physical.Available || physical.Adapters.Count == 0 ||
-                        physical.Adapters.Any(x => x.ErrorCode != 22))
-                        return;
-                    enabled = false;
-                }
-                else enabled = radio.State == RadioState.On;
-                lock (CacheLock)
-                {
-                    if (generation != _generation) return;
-                    _cachedState = enabled;
-                    _cachedStateAt = DateTime.UtcNow;
-                }
-                PersistentHardwareCacheService.WriteMachineStable(PersistentKey, new BluetoothPersistentState(enabled));
-            }
-            catch (Exception ex)
-            {
-                LogService.Info("performance", "BLUETOOTH_UI_BACKGROUND_REFRESH_FAIL " + ex.Message);
-            }
-        });
+        QueueUiRefreshLockedPhase(generation);
     }
 
     private static async Task<Radio?> GetBluetoothAsync(CancellationToken token)
@@ -159,25 +129,7 @@ internal static class GTweakBluetoothService
             flight = _radioFlight;
         }
 
-        try
-        {
-            Radio? radio = await flight.WaitAsync(token).ConfigureAwait(false);
-            lock (CacheLock)
-            {
-                _cachedRadio = radio;
-                _cachedRadioAt = DateTime.UtcNow;
-                if (ReferenceEquals(_radioFlight, flight))
-                    _radioFlight = null;
-            }
-            return radio;
-        }
-        catch
-        {
-            lock (CacheLock)
-                if (ReferenceEquals(_radioFlight, flight))
-                    _radioFlight = null;
-            throw;
-        }
+        return await GetBluetoothAsyncPhase(token, flight);
     }
 
     private static async Task<Radio?> LoadBluetoothAsync()

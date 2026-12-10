@@ -55,7 +55,7 @@ public sealed class SourceArchitectureTests
             [
                 "if (!ready.Wait(TimeSpan.FromSeconds(3)))"
             ],
-            ["AiPowerTelemetryEvidenceSmoke.Phases2.cs"] =
+            ["AiPowerTelemetryEvidenceSmoke.Phases2.Phases.cs"] =
             [
                 "CheckTelemetryEvidence(firstProbe.Result.Utc <= secondProbe.Result.Utc,"
             ],
@@ -469,7 +469,7 @@ public sealed class SourceArchitectureTests
             "ProcessRunner.cs",
             "ProcessRunner.Part02.cs",
             "SafeModeLauncherService.cs",
-            "WindowsActions.cs",
+            "WindowsActions.Phases2.cs",
             "WindowsModernizerService.Part03.cs"
         ];
 
@@ -624,7 +624,7 @@ public sealed class SourceArchitectureTests
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["DriverInventoryService.cs"] = 1,
-            ["DnsProfileService.Part02.Phases.cs"] = 2,
+            ["DnsProfileService.Part02.Phases.Phases.cs"] = 2,
             ["FaultInjectionService.cs"] = 1,
             ["HardwareTelemetryBridgeService.Phases2.cs"] = 1,
             ["HardwareTelemetryBridgeService.Phases.cs"] = 4,

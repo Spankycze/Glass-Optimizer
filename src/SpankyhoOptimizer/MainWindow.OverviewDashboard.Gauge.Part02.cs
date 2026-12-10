@@ -40,36 +40,7 @@ public sealed partial class MainWindow
             generation != _deferredTitleBarVisualsGeneration) return;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            ApplyTitleBarCaptionColorStage(stage);
-
-            // Four native WinRT property writes per UI turn; the final region
-            // update gets a separate turn. Native caption and hero drag were
-            // installed before any of these deferred visual-only operations.
-            if (DispatcherQueue.TryEnqueue(
-                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                () =>
-                {
-                    if (generation != _deferredTitleBarVisualsGeneration) return;
-                    if (stage < 2) StageDeferredTitleBarCaptionColors(generation, stage + 1);
-                    else FinishDeferredTitleBarVisuals();
-                })) return;
-
-            // A teardown race must never leave only half of the native style
-            // installed; complete any remaining color groups if still alive.
-            if (!_windowLifetimeCts.IsCancellationRequested &&
-                generation == _deferredTitleBarVisualsGeneration)
-            {
-                for (int remaining = stage + 1; remaining < 3; remaining++)
-                    ApplyTitleBarCaptionColorStage(remaining);
-                FinishDeferredTitleBarVisuals();
-            }
-        }
-        catch (System.Exception ex)
-        {
-            LogService.Error("theme", "Deferred titlebar caption colors failed", ex);
-        }
+        StageDeferredTitleBarCaptionColorsPhase(generation, stage);
     }
 
     // Used synchronously by a user-requested theme switch to avoid a
@@ -113,36 +84,7 @@ public sealed partial class MainWindow
 
     private void PopulateCustomTitleBarContent()
     {
-        if (AppTitleBar.ColumnDefinitions.Count != 0 || AppTitleBar.Children.Count != 0) return;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        AppTitleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        AppTitleBar.ColumnDefinitions.Add(new ColumnDefinition());
-        long columnsMs = sw.ElapsedMilliseconds;
-
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        long brandShellMs = sw.ElapsedMilliseconds - columnsMs;
-        _titleBarLogoImage = new Image
-        {
-            Width = 24,
-            Height = 24,
-            Stretch = Stretch.Uniform,
-            Source = SidebarIconSource("overview")
-        };
-        long logoMs = sw.ElapsedMilliseconds - columnsMs - brandShellMs;
-        brand.Children.Add(_titleBarLogoImage);
-        brand.Children.Add(new TextBlock
-        {
-            Text = "Glass Optimizer",
-            FontSize = 15.5,
-            FontWeight = FontWeights.SemiBold,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Display, Segoe UI"),
-            Foreground = TextPrimaryBrush(),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        AppTitleBar.Children.Add(brand);
-        ReattachTopUpdaterPillIfNeeded();
-        long brandMs = sw.ElapsedMilliseconds - columnsMs - brandShellMs - logoMs;
-        StartupDiagnostics.BufferInfo($"TITLEBAR_CONTENT columnsMs={columnsMs} brandShellMs={brandShellMs} logoMs={logoMs} brandMs={brandMs} totalMs={sw.ElapsedMilliseconds}");
+        PopulateCustomTitleBarContentPhase();
     }
 
     private (double? Percent, double UsedGb, double TotalGb)? _latestOverviewRamSample;

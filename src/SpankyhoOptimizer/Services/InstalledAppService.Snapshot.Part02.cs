@@ -32,24 +32,7 @@ public static partial class InstalledAppService
                 return flight.WaitAsync(token);
         }
 
-        if (!forceRefresh && !includeLogos &&
-            UserScopedCacheService.TryRead<InstalledAppInfo[]>(PersistentSummaryKey, PersistentSummaryTtl, out var persisted) &&
-            persisted is { Length: > 0 })
-        {
-            lock (CacheLock)
-            {
-                if (_summaryCache == null || DateTime.UtcNow - _summaryCacheAt >= TimeSpan.FromMinutes(5))
-                {
-                    _summaryCache = persisted;
-                    _summaryCacheAt = DateTime.UtcNow;
-                    _summaryNeedsBackgroundRefresh = false;
-                }
-                LogService.Info("debloat", $"Persistent installed-app summary cache hit count={_summaryCache.Length} refreshPending={_summaryNeedsBackgroundRefresh}");
-                return Task.FromResult<IReadOnlyList<InstalledAppInfo>>(_summaryCache);
-            }
-        }
-
-        return GetInstalledAsyncPhase(token, forceRefresh, includeLogos);
+        return GetInstalledAsyncPhase2(token, forceRefresh, includeLogos);
     }
 
     private static async Task<IReadOnlyList<InstalledAppInfo>> RefreshDetailFromFreshSummaryAsync(
@@ -71,26 +54,7 @@ public static partial class InstalledAppService
         }
 
         var detailed = new InstalledAppInfo[summary.Count];
-        int resolved = 0;
-        List<int>? missing = null;
-        for (int i = 0; i < summary.Count; i++)
-        {
-            token.ThrowIfCancellationRequested();
-            var app = summary[i];
-            if (!persistedLogos.TryGetValue(app.PackageFullName, out var logo) ||
-                (logo != null && !File.Exists(logo)))
-            {
-                missing ??= new List<int>();
-                missing.Add(i);
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(logo)) resolved++;
-            LogoPathCache.Set(app.PackageFullName, logo);
-            detailed[i] = app with { LogoPath = logo };
-        }
-
-        return await RefreshDetailFromFreshSummaryTailPhaseAsync(token, generation, summary, persistedLogos, detailed, resolved, missing, summaryMs, sw);
+        return await RefreshDetailFromFreshSummaryAsyncPhase(generation, token, sw, summary, summaryMs, persistedLogos, detailed);
     }
 
     private static async Task<IReadOnlyList<InstalledAppInfo>> AwaitDetailFlightAsSummaryAsync(

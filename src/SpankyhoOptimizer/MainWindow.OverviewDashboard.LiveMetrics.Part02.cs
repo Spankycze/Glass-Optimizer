@@ -19,41 +19,7 @@ public sealed partial class MainWindow
     // recreate it and Overview gauges froze until the app restarted.
     private async Task RunLiveMetricsLoopAsync(CancellationToken token)
     {
-        int faults = 0;
-        while (true)
-        {
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
-            try
-            {
-                await RunLiveMetricsSamplingAsync(token).ConfigureAwait(false);
-                return;
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                // Only consecutive fast failures mean a crash loop; a run that
-                // already sampled for a minute is treated as recovered.
-                faults = System.Diagnostics.Stopwatch
-                    .GetElapsedTime(started, System.Diagnostics.Stopwatch.GetTimestamp())
-                    >= TimeSpan.FromMinutes(1) ? 1 : faults + 1;
-                if (faults > LiveMetricsFaultRestarts)
-                {
-                    LogService.Info("performance",
-                        "LIVE_METRICS_LOOP_DISABLED faults=" + faults + " " + ex.GetType().Name);
-                    return;
-                }
-                LogService.Info("performance",
-                    "LIVE_METRICS_LOOP_FAULT retry=" + faults + " " + ex.GetType().Name);
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(faults * 5L), token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { return; }
-            }
-        }
+        await RunLiveMetricsLoopAsyncPhase(token);
     }
 
     // A blocked dispatcher or quick hide/show can leave stale samples queued.
@@ -199,22 +165,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        DateTime latestSample = _overviewPerfHistory[^1].Utc;
-        if (IsOverviewChartRenderRedundant(latestSample, _overviewRangeMinutes, first, sourceCount,
-                rightEdge, _overviewChartLastRenderedSampleUtc, _overviewChartLastRenderedRangeMinutes,
-                _overviewChartLastRenderedFirst, _overviewChartLastRenderedSourceCount,
-                _overviewChartLastRenderedRightEdgeUtc))
-            return;
-
-        // Use sample timestamps and preserve each bucket's extrema: a short
-        // history must not stretch across 60 min or hide brief real spikes.
-        RenderOverviewHistoryBatch(_overviewPerfHistory, first, cutoff, rightEdge,
-            _overviewEnvelopeCursors, _overviewCpuChartLine, _overviewGpuChartLine,
-            _overviewRamChartLine, _overviewDiskChartLine, _overviewRamChartFill);
-        _overviewChartLastRenderedSampleUtc = latestSample;
-        _overviewChartLastRenderedRightEdgeUtc = rightEdge;
-        _overviewChartLastRenderedRangeMinutes = _overviewRangeMinutes;
-        _overviewChartLastRenderedFirst = first;
-        _overviewChartLastRenderedSourceCount = sourceCount;
+        UpdateOverviewPerformanceChartPhase(rightEdge, cutoff, first, sourceCount);
     }
 }

@@ -87,19 +87,7 @@ public static partial class PowerPlanGuardService
                 new XElement("Command", host),
                 new XElement("Arguments",
                     GuardHostFlag + " " + guid + " 20 100 10 8 15"))));
-        if (!GuardTaskDefinitionMatches(
-            task.ToString(SaveOptions.DisableFormatting), guid, boot: false))
-            return false;
-        var trigger = task.Element("Triggers")!.Element("LogonTrigger")!;
-        trigger.Add(new XElement("UserId", "S-1-5-21-1-2-3-1001"));
-        if (GuardTaskDefinitionMatches(
-            task.ToString(SaveOptions.DisableFormatting), guid, boot: false))
-            return false;
-        trigger.Element("UserId")!.Remove();
-        task.Element("Principals")!.Element("Principal")!
-            .Element("LogonType")!.Value = "Password";
-        return !GuardTaskDefinitionMatches(
-            task.ToString(SaveOptions.DisableFormatting), guid, boot: false);
+        return RunGuardScope201SmokePhase(guid, task);
     }
 
     internal static void RunArgumentSmoke()

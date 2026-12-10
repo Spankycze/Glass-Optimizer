@@ -74,40 +74,7 @@ public static partial class HardwareSnapshotService
 
     private static async Task<IReadOnlyList<DeviceInfo>> GetPresentDevicesAsync(bool forceRefresh, long generation, CancellationToken token)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        if (!forceRefresh &&
-            PersistentHardwareCacheService.TryReadMachineStable<DeviceInfo[]>(
-                PresentDevicesPersistentKey, PresentDevicesPersistentTtl, out var persisted) &&
-            persisted != null)
-        {
-            LogService.Info("performance", $"PRESENT_DEVICES_CACHE hit=true count={persisted.Length} ms={sw.ElapsedMilliseconds}");
-            return persisted;
-        }
-
-        var devices = await Task.Run(() =>
-        {
-            token.ThrowIfCancellationRequested();
-            Interlocked.Increment(ref _presentDeviceScanCount);
-            // Hardware inventory is an authoritative snapshot. Do not publish a
-            // managed fallback as if it were the same generation when NativeCore
-            // is unavailable or its ABI result is invalid; callers must retry or
-            // surface the unavailable state instead of caching incomplete data.
-            var nativeDevices = RustNativeCore.TryGetPresentDevices();
-            if (nativeDevices is null)
-                throw new InvalidOperationException("NativeCore hardware snapshot is unavailable.");
-            return nativeDevices.Where(x => x.Present).ToArray();
-        }, token).ConfigureAwait(false);
-
-        // The native scan can take ~100ms. If PnP changed mid-scan, never
-        // resurrect its old inventory in the persistent cache. Serialize
-        // the file commit with invalidation/removal of that same cache key.
-        lock (SnapshotLock)
-        {
-            if (generation == _generation)
-                PersistentHardwareCacheService.WriteMachineStable(PresentDevicesPersistentKey, devices);
-        }
-        LogService.Info("performance", $"PRESENT_DEVICES_CACHE hit=false count={devices.Length} ms={sw.ElapsedMilliseconds}");
-        return devices;
+        return await GetPresentDevicesAsyncPhase(forceRefresh, generation, token);
     }
 
     public static void TrimMemoryCache()
@@ -123,38 +90,7 @@ public static partial class HardwareSnapshotService
 
     internal static async Task RunMemoryTrimPersistentCacheSmokeAsync(CancellationToken token)
     {
-        Invalidate();
-        int scansBefore = PresentDeviceScanCountForDiagnostics;
-        var fresh = await GetAsync(false, token).ConfigureAwait(false);
-        int scansAfterFresh = PresentDeviceScanCountForDiagnostics;
-        if (scansAfterFresh != scansBefore + 1 || fresh.Devices.Count == 0)
-            throw new InvalidOperationException($"Hardware memory-trim smoke failed to establish fresh snapshot: before={scansBefore} after={scansAfterFresh} devices={fresh.Devices.Count}.");
-
-        TrimMemoryCache();
-        var persisted = await GetAsync(false, token).ConfigureAwait(false);
-        int scansAfterTrimReload = PresentDeviceScanCountForDiagnostics;
-        if (scansAfterTrimReload != scansAfterFresh)
-            throw new InvalidOperationException($"Memory trim dropped persistent present-device cache: freshScans={scansAfterFresh} afterTrim={scansAfterTrimReload}.");
-        if (persisted.Devices.Count != fresh.Devices.Count)
-            throw new InvalidOperationException($"Hardware memory-trim snapshot count mismatch: fresh={fresh.Devices.Count} persisted={persisted.Devices.Count}.");
-
-        // Simulate a startup-settle PnP notification: invalidate the in-memory
-        // inventory/generation but retain valid persistent device data.
-        long staleGeneration;
-        lock (SnapshotLock) staleGeneration = _generation;
-        InvalidateVolatile(dropPersistentDevices: false);
-        lock (SnapshotLock)
-        {
-            if (_generation == staleGeneration || _cache != null)
-                throw new InvalidOperationException("PnP generation did not invalidate the active hardware snapshot.");
-        }
-        var afterPnp = await GetAsync(false, token).ConfigureAwait(false);
-        if (ReferenceEquals(afterPnp, persisted) ||
-            afterPnp.Devices.Count != persisted.Devices.Count ||
-            PresentDeviceScanCountForDiagnostics != scansAfterTrimReload)
-            throw new InvalidOperationException("PnP memory invalidation lost the reusable persisted device snapshot.");
-
-        LogService.Info("performance", $"HARDWARE_MEMORY_TRIM_CACHE_SMOKE_OK devices={fresh.Devices.Count} nativeScans={scansAfterTrimReload - scansBefore} pnpGenerationChanged=true persistentRetained=true");
+        await RunMemoryTrimPersistentCacheSmokeAsyncPhase(token);
     }
 
     public static void InvalidateVolatile() => InvalidateVolatile(true);

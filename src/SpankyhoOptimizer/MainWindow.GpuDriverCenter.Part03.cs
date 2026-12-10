@@ -18,37 +18,7 @@ public sealed partial class MainWindow
     {
         if (ReferenceEquals(_gpuStatsQueuedHost, host) || host.Children.Count > 0) return;
         _gpuStatsQueuedHost = host;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (ReferenceEquals(_gpuStatsQueuedHost, host)) _gpuStatsQueuedHost = null;
-            if (token.IsCancellationRequested || generation != _navigationGeneration || _section != "gpu" || !ReferenceEquals(_gpuStatsHost, host) || host.Parent == null || host.Children.Count > 0)
-                return;
-
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-
-            // Never reparent a live WinUI visual from a previous GPU page. Under rapid
-            // GPU -> other-section navigation CoreMessaging can still own composition
-            // state for the detached tree, and native reparenting can fault before a
-            // managed exception is observable. Keep the data cached, not the visual.
-            var statsShell = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 0, 0, 14) };
-            for (int i = 0; i < 3; i++) statsShell.ColumnDefinitions.Add(new ColumnDefinition());
-            string name = _gpuInfo?.Name ?? "Detekuji GPU…";
-            _gpuNameTile = BuildFeatureTile("gpu", "GPU", name, _gpuInfo?.Vendor ?? "Detekce probíhá");
-            _gpuDriverTile = BuildFeatureTile("components", "ZDROJE OVLADAČŮ", "2", "NVIDIA + Exostenza");
-            _gpuDriverCenterTile = BuildFeatureTile("system", "OVLADAČE GPU", "PŘIPRAVENO", "Oficiální ovladač + volitelná Exostenza");
-            var gpuCards = new[] { _gpuNameTile, _gpuDriverTile, _gpuDriverCenterTile };
-            for (int i = 0; i < gpuCards.Length; i++)
-            {
-                Grid.SetColumn(gpuCards[i], i);
-                statsShell.Children.Add(gpuCards[i]);
-            }
-
-            _gpuStatsShell = statsShell;
-            host.Children.Add(statsShell);
-        }))
-        {
-            if (ReferenceEquals(_gpuStatsQueuedHost, host)) _gpuStatsQueuedHost = null;
-        }
+        ScheduleGpuStatsShellPhase(host, token, generation);
     }
 
     private void ScheduleGpuHeroActions(StackPanel host, CancellationToken token)
@@ -133,36 +103,7 @@ public sealed partial class MainWindow
 
     private async Task HydrateGpuDriverCenterAsync(Task<GpuDriverInfo?> detection, long detectionGeneration, CancellationToken navigationToken, int navigationGeneration)
     {
-        GpuDriverInfo? info;
-        try { info = await detection.ConfigureAwait(false); }
-        catch (Exception ex)
-        {
-            // A fault must not pin the completed detection forever, preventing
-            // retries when the GPU page is visited again.
-            _ = System.Threading.Interlocked.CompareExchange(ref _gpuDeferredDetectionTask, null, detection);
-            LogService.Error("GPU deferred hydration failed", ex);
-            return;
-        }
-        if (info == null || detectionGeneration != GpuDriverService.DetectionCacheGeneration)
-        {
-            _ = System.Threading.Interlocked.CompareExchange(ref _gpuDeferredDetectionTask, null, detection);
-            return;
-        }
-
-        // WinUI-owned GPU state must only be published on its dispatcher,
-        // AFTER validating navigation and PnP generations. Previously a
-        // cancelled page could overwrite _gpuInfo from a worker thread.
-        if (!DispatcherQueue.TryEnqueue(() =>
-        {
-            _ = System.Threading.Interlocked.CompareExchange(ref _gpuDeferredDetectionTask, null, detection);
-            if (_windowLifetimeCts.IsCancellationRequested || navigationToken.IsCancellationRequested ||
-                navigationGeneration != _navigationGeneration || _section != "gpu" ||
-                detectionGeneration != GpuDriverService.DetectionCacheGeneration)
-                return;
-            _gpuInfo = info;
-            ApplyGpuInfoToLiveUi(info);
-        }))
-            _ = System.Threading.Interlocked.CompareExchange(ref _gpuDeferredDetectionTask, null, detection);
+        await HydrateGpuDriverCenterAsyncPhase(detection, detectionGeneration, navigationToken, navigationGeneration);
     }
 
     // Test only: fake completed Task values. Never scans hardware, touches

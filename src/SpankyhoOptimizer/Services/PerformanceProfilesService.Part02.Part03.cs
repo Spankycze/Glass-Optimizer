@@ -118,24 +118,7 @@ public static partial class PerformanceProfilesService
         // contains "GUID" on localized Windows; the active "*" suffix is valid.
         var guids = new List<string>();
         bool activeListed = false;
-        foreach (string line in (listOutput ?? "").Split(
-                     LineSeparators, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (!TryParsePowerSchemeInventoryRow(line, out Guid candidate, out string label))
-                continue;
-            if (candidate == active) activeListed = true;
-            if (candidate == Guid.Empty ||
-                !string.Equals(label, PerformancePlanName, StringComparison.OrdinalIgnoreCase))
-                continue;
-            string candidateGuid = candidate.ToString("D");
-            if (!guids.Contains(candidateGuid, StringComparer.OrdinalIgnoreCase))
-                guids.Add(candidateGuid);
-        }
-        if (!activeListed)
-            throw new InvalidOperationException(
-                "Seznam napájecích plánů neobsahuje aktivní GUID; čištění duplicit bylo zablokováno.");
-
-        return ComposeCleanupPlan(active, guids);
+        return BuildDuplicatePowerPlanCleanupPlanPhase(listOutput, active, guids, activeListed);
     }
 
     // One composition for both inventories, so the native preflight cannot drift

@@ -108,28 +108,7 @@ internal static partial class TaskSchedulerComService
         token.ThrowIfCancellationRequested();
         object? task = null;
         object? running = null;
-        try
-        {
-            task = lookupTask() ?? throw new InvalidOperationException(
-                "Task Scheduler vrátil prázdný objekt naplánované úlohy.");
-            token.ThrowIfCancellationRequested();
-            validateTaskXml(readTaskXml(task));
-            token.ThrowIfCancellationRequested();
-            running = runTask(task) ?? throw new InvalidOperationException(
-                "Task Scheduler nepotvrdil spuštění naplánované úlohy.");
-        }
-        finally
-        {
-            if (running is not null && !ReferenceEquals(running, task))
-            {
-                try { releaseObject(running); }
-                finally { if (task is not null) releaseObject(task); }
-            }
-            else if (task is not null)
-            {
-                releaseObject(task);
-            }
-        }
+        RunRegisteredTaskIfAuthorizedPhase(lookupTask, readTaskXml, validateTaskXml, runTask, releaseObject, token, task, running);
     }
 
     // This direct COM Run() uses the same task RCW for XML admission and

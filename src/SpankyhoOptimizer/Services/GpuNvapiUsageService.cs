@@ -74,83 +74,12 @@ internal static partial class GpuNvapiUsageService
 
     internal static double? TryRead()
     {
-        lock (Gate)
-        {
-            if (!EnsureReady() || _getDynamicPstates == null) return null;
-            try
-            {
-                Marshal.Copy(EmptyBuffer, 0, _buffer, BufferBytes);
-                Marshal.WriteInt32(_buffer, DynamicPstatesBytes | NvapiVersion1);
-                int status = _getDynamicPstates(_deviceHandle, _buffer);
-                if (RustNativeCore.TryNvapiParsePstatesUtilization(
-                    status, _buffer, BufferBytes, out bool nativeValid, out int nativePercent))
-                {
-                    if (nativeValid)
-                    {
-                        _failures = 0;
-                        return nativePercent;
-                    }
-                }
-                else if (status == 0 &&
-                    (Marshal.ReadInt32(_buffer, 8) & 1) != 0)
-                {
-                    int percent = Marshal.ReadInt32(_buffer, 12);
-                    if (percent is >= 0 and <= 100)
-                    {
-                        _failures = 0;
-                        return percent;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is SEHException or InvalidOperationException)
-            {
-            }
-            // A lost/invalidated native handle must not keep polling forever.
-            RecordFailureAndRetireIfNeeded();
-            return null;
-        }
+        return TryReadPhase();
     }
 
     internal static double? TryReadTemperature()
     {
-        lock (Gate)
-        {
-            if (!EnsureReady() || _getThermalSettings == null) return null;
-            try
-            {
-                Marshal.Copy(EmptyBuffer, 0, _buffer, BufferBytes);
-                Marshal.WriteInt32(_buffer, ThermalSettingsBytes | NvapiVersion2);
-                int status = _getThermalSettings(_deviceHandle, 0, _buffer);
-                if (RustNativeCore.TryNvapiParseThermalTemperature(
-                    status, _buffer, BufferBytes, out bool nativeValid, out int nativeTemp))
-                {
-                    if (nativeValid)
-                    {
-                        _failures = 0;
-                        return nativeTemp;
-                    }
-                }
-                else if (status == 0 &&
-                    Marshal.ReadInt32(_buffer, 4) is > 0 and <= 3 &&
-                    (Marshal.ReadInt32(_buffer, 24) & 1) != 0) // GPU, not VRAM/PSU
-                {
-                    int temperature = Marshal.ReadInt32(_buffer, 20);
-                    if (temperature is > 5 and < 150)
-                    {
-                        _failures = 0;
-                        return temperature;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is SEHException or InvalidOperationException)
-            {
-            }
-            // The overview temperature poll can be the only active NVAPI consumer
-            // (tray without the adaptive sampler), so it has to retire an
-            // invalidated handle itself instead of waiting for TryRead.
-            RecordFailureAndRetireIfNeeded();
-            return null;
-        }
+        return TryReadTemperaturePhase();
     }
 
     private static void RecordFailureAndRetireIfNeeded()

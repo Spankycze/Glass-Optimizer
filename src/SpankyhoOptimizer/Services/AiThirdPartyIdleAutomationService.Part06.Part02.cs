@@ -42,42 +42,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     private static bool CanRestoreOwnedStartup(Owner owner, StartupEntry? entry)
     {
         if (entry is null) return false;
-        bool identityOk = RustNativeCore.TryThirdPartyValidateStartupRestoreIdentity(
-            owner.Kind == "startup",
-            owner.OriginalEnabled,
-            entry.Enabled,
-            entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser,
-            (int)entry.View,
-            owner.StartupView,
-            owner.StartupRunPath,
-            entry.RunPath,
-            owner.StartupName,
-            entry.Name,
-            owner.StartupCommand,
-            entry.Command,
-            owner.Id,
-            entry.Id,
-            out bool nativeValid)
-            ? nativeValid
-            : owner.Kind == "startup" && owner.OriginalEnabled &&
-              entry is { Enabled: false, Hive: Microsoft.Win32.RegistryHive.CurrentUser } &&
-              string.Equals(owner.StartupRunPath,
-                  @"Software\Microsoft\Windows\CurrentVersion\Run",
-                  StringComparison.OrdinalIgnoreCase) &&
-              string.Equals(entry.RunPath, owner.StartupRunPath,
-                  StringComparison.OrdinalIgnoreCase) &&
-              string.Equals(entry.Name, owner.StartupName,
-                  StringComparison.OrdinalIgnoreCase) &&
-              string.Equals(entry.Command, owner.StartupCommand,
-                  StringComparison.Ordinal) &&
-              (int)entry.View == owner.StartupView &&
-              string.Equals(owner.Id,
-                  $"CurrentUser|{entry.View}|{entry.RunPath}|{entry.Name}",
-                  StringComparison.OrdinalIgnoreCase) &&
-              string.Equals(entry.Id,
-                  $"CurrentUser|{entry.View}|{entry.RunPath}\\SpankyhoDisabled|{entry.Name}",
-                  StringComparison.OrdinalIgnoreCase);
-        return identityOk && StartupManagerService.IsAdmissibleRegistryStartupMove(entry);
+        return CanRestoreOwnedStartupPhase(owner, entry);
     }
 
     private static bool HasMatchingStartupState(
@@ -203,24 +168,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
             if (remaining > 0)
                 initialCapacity = checked((int)remaining);
         }
-        using var output = new MemoryStream(initialCapacity);
-        Span<byte> buffer = stackalloc byte[4096];
-        while (true)
-        {
-            int n = source.Read(buffer);
-            if (n == 0) break;
-            if (output.Length + n > MaxJournalBytes)
-                throw new InvalidDataException("AI app owner journal exceeded safe byte limit");
-            output.Write(buffer[..n]);
-        }
-        if (output.Length == 0)
-            throw new InvalidDataException("Empty AI app owner journal");
-        // MemoryStream's exposable backing buffer survives Dispose.
-        // Retain only the actual byte count, never its larger capacity:
-        // otherwise a SHA digest could silently include uninitialized
-        // capacity bytes and misidentify a valid ownership journal.
-        return new ArraySegment<byte>(
-            output.GetBuffer(), 0, checked((int)output.Length));
+        return ReadBoundedJournalBytesPhase(source, initialCapacity);
     }
 
     private static BoundedJournalPayload ReadBoundedJournalPayload(Stream source)

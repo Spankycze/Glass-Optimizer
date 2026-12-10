@@ -91,38 +91,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
     {
         ulong checkedNames = 0;
         int index = 0;
-        foreach (Owner owner in owners.Values)
-        {
-            // Must advance even for a known duplicate that is skipped, so
-            // any later unknown-key fallback sees ALL earlier owners.
-            int priorLimit = index++;
-            int slot = OwnerProbeIndex(owner.AppKey);
-            if (slot >= 0 && slot < 64)
-            {
-                ulong flag = 1UL << slot;
-                if ((checkedNames & flag) != 0) continue;
-                checkedNames |= flag;
-            }
-            else
-            {
-                // Defensive fallback for malformed or synthetic owner keys.
-                bool seen = false;
-                int priorIndex = 0;
-                foreach (Owner earlier in owners.Values)
-                {
-                    if (priorIndex++ >= priorLimit) break;
-                    if (owner.AppKey.Equals(earlier.AppKey,
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        seen = true;
-                        break;
-                    }
-                }
-                if (seen) continue;
-            }
-            if (isRunning(owner.AppKey)) return true;
-        }
-        return false;
+        return AnyOwnedAppReopenedPhase(owners, isRunning, checkedNames, index);
     }
 
     // Restrict loaded owner/feedback identities to the same immutable

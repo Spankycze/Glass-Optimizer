@@ -133,25 +133,6 @@ public sealed partial class MainWindow
             DebloatApplySelection(state, app => IsRecommendedDebloatSelection(app, state.Keep));
             return Task.CompletedTask;
         }));
-        actions.Children.Add(QuickButton("Bezpečné", () =>
-        {
-            DebloatApplySelection(state, app => app.Risk == DebloatRisk.Safe);
-            return Task.CompletedTask;
-        }));
-        actions.Children.Add(QuickButton("Vybrat filtrované", () =>
-        {
-            var visible = new HashSet<string>(
-                state.Filtered.Select(app => app.PackageFullName), StringComparer.OrdinalIgnoreCase);
-            DebloatApplySelection(state, app => state.Selected[app.PackageFullName] || visible.Contains(app.PackageFullName));
-            return Task.CompletedTask;
-        }));
-        actions.Children.Add(QuickButton("Zrušit vše", () =>
-        {
-            DebloatApplySelection(state, _ => false);
-            return Task.CompletedTask;
-        }));
-        state.Root.Children.Add(actions);
-        state.Root.Children.Add(state.ListHost);
-        DebloatRenderList(state);
+        BuildDebloatDialogLayoutPhase(state, actions);
     }
 }

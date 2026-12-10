@@ -92,36 +92,7 @@ if(Get-Command Install-PSResource -ErrorAction SilentlyContinue){
         if (versions is null || versions[0] == "Missing" ||
             !Version.TryParse(versions[0], out Version? expectedVersion)) return null;
 
-        try
-        {
-            foreach (string root in paths)
-            {
-                token.ThrowIfCancellationRequested();
-                string moduleDirectory = Path.Combine(root, moduleName);
-                if (!Directory.Exists(moduleDirectory)) continue;
-                foreach (string child in Directory.EnumerateDirectories(moduleDirectory))
-                {
-                    token.ThrowIfCancellationRequested();
-                    string manifest = Path.Combine(child, moduleName + ".psd1");
-                    if (!Version.TryParse(Path.GetFileName(child), out Version? directoryVersion) ||
-                        directoryVersion != expectedVersion || !File.Exists(manifest)) continue;
-                    return await ModuleManifestExportsCommandAsync(manifest, "Install-PSResource", token)
-                        .ConfigureAwait(false) ? expectedVersion.ToString() : null;
-                }
-
-                string unversioned = Path.Combine(moduleDirectory, moduleName + ".psd1");
-                if (!File.Exists(unversioned) ||
-                    !Version.TryParse(ReadDeclaredModuleVersion(unversioned), out Version? declaredVersion) ||
-                    declaredVersion != expectedVersion) continue;
-                return await ModuleManifestExportsCommandAsync(unversioned, "Install-PSResource", token)
-                    .ConfigureAwait(false) ? expectedVersion.ToString() : null;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-        return null;
+        return await TryGetReadyPSResourceGetVersionAsyncPhase(token, moduleName, paths, expectedVersion);
     }
 
     private static async Task<bool> ModuleManifestExportsCommandAsync(

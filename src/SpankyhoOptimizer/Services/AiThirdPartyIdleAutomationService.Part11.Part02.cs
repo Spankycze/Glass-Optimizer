@@ -215,19 +215,7 @@ internal sealed partial class AiThirdPartyIdleAutomationService
                 continue;
             _feedback.Remove(pair.Key);
         }
-        if (_feedback.Count <= 128) return;
-        foreach (var key in _feedback
-            .Where(x => RustNativeCore.TryThirdPartyFeedbackPruneAction(
-                x.Value.UpdatedUtc, now,
-                _owned.ContainsKey(x.Key), _references.ContainsKey(x.Key),
-                out int pruneAction)
-                ? pruneAction >= RustNativeCore.ThirdPartyFeedbackPruneEvictPass2
-                : now - x.Value.UpdatedUtc > TimeSpan.FromDays(7) &&
-                  !_owned.ContainsKey(x.Key) && !_references.ContainsKey(x.Key))
-            .OrderBy(x => x.Value.UpdatedUtc)
-            .Take(_feedback.Count - 96)
-            .Select(x => x.Key).ToArray())
-            _feedback.Remove(key);
+        PruneFeedbackPhase(now);
     }
 
     // After ANY journal write failure, the host's pending owner/feedback

@@ -142,24 +142,6 @@ internal static partial class PowerShellSyntaxService
             return null;
         }
 
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string trimmed = directory.Trim().Trim('"');
-            if (trimmed.Length == 0)
-                continue;
-            string candidate;
-            try
-            {
-                candidate = Path.Combine(trimmed, fileName);
-            }
-            catch (ArgumentException)
-            {
-                continue;
-            }
-            if (File.Exists(candidate))
-                return candidate;
-        }
-
-        return null;
+        return FindOnPathPhase(fileName, path);
     }
 }

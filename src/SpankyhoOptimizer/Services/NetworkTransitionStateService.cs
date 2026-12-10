@@ -84,43 +84,7 @@ internal static partial class NetworkTransitionStateService
 
     private static async Task<NetworkTransitionState> LoadOrRestoreAsync()
     {
-        for (int attempt = 0; attempt < 3; attempt++)
-        {
-            int generation;
-            lock (Gate)
-            {
-                if (IsCacheFresh(DateTime.UtcNow))
-                    return _cache!;
-                generation = _generation;
-            }
-
-            if (PersistentHardwareCacheService.TryReadMachineStable<NetworkTransitionState>(
-                    PersistentKey, CacheTtl, out var persisted) && persisted != null)
-            {
-                lock (Gate)
-                {
-                    if (generation == _generation)
-                    {
-                        _cache = persisted;
-                        _cacheAt = DateTime.UtcNow;
-                        LogService.Info("performance", "NETWORK_TRANSITION_PERSISTENT_HIT");
-                        return persisted;
-                    }
-                }
-                continue;
-            }
-
-            var fresh = await LoadAsync(generation).ConfigureAwait(false);
-            lock (Gate)
-            {
-                if (generation == _generation)
-                    return fresh;
-            }
-            // A configuration change invalidated this scan. Its old output
-            // must not be returned as a fresh result to a waiting caller.
-        }
-        throw new InvalidOperationException(
-            "Network transition state changed repeatedly while loading; retry the read.");
+        return await LoadOrRestoreAsyncPhase();
     }
 
     internal static async Task RunSingleFlightSmokeAsync(CancellationToken token)
@@ -141,27 +105,7 @@ internal static partial class NetworkTransitionStateService
         if (results.Any(x => x is null))
             throw new InvalidOperationException("Network transition single-flight returned a null snapshot.");
 
-        lock (Gate)
-        {
-            _cache = null;
-            _cacheAt = default;
-            _inFlight = null;
-        }
-
-        int beforePersistent = LoadCountForDiagnostics;
-        var persistentSw = System.Diagnostics.Stopwatch.StartNew();
-        var diskReaders = Enumerable.Range(0, 8).Select(_ => GetAsync(token)).ToArray();
-        var restored = await Task.WhenAll(diskReaders).ConfigureAwait(false);
-        persistentSw.Stop();
-        var persisted = restored[0];
-        if (persisted == null || restored.Any(x => !ReferenceEquals(x, persisted)))
-            throw new InvalidOperationException("Network transition concurrent disk reads did not share one snapshot.");
-        if (LoadCountForDiagnostics != beforePersistent)
-            throw new InvalidOperationException("Network transition persistent cache unexpectedly triggered a fresh load.");
-        if (persistentSw.ElapsedMilliseconds > 150)
-            throw new InvalidOperationException($"Network transition persistent cache is too slow: {persistentSw.ElapsedMilliseconds} ms.");
-
-        LogService.Info($"NETWORK_TRANSITION_SINGLEFLIGHT_SMOKE_OK loads=1 persistentMs={persistentSw.ElapsedMilliseconds} sharedDiskReaders=8");
+        await RunSingleFlightSmokeAsyncPhase(token);
     }
 
     // A single read-only netsh -f invocation preserves native Windows output

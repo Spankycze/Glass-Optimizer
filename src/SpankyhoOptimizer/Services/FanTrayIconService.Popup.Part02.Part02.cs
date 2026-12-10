@@ -39,34 +39,7 @@ public sealed partial class FanTrayIconService
         const int cycles = 24;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         uint before = GetGuiResources(process.Handle, 1);
-        for (int i = 0; i < cycles; i++)
-        {
-            IntPtr window = CreateWindowExW(
-                WsExToolWindow | WsExNoActivate | WsExLayered,
-                "STATIC", "Hidden tray glass verification", WsPopup,
-                0, 0, 2, 2, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-            if (window == IntPtr.Zero)
-                throw new System.ComponentModel.Win32Exception(
-                    Marshal.GetLastWin32Error(), "Unable to create hidden layered HWND.");
-            try
-            {
-                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity, out Exception? alphaError))
-                    throw new InvalidOperationException(
-                        "Tray glass alpha is not confirmed by the native compositor.", alphaError);
-                // Check an immediate second update: layered attributes must
-                // remain set, with no window recreation or visual flashing.
-                if (!ApplyVerifiedHoverAlpha(window, TrayGlassOpacity, out alphaError))
-                    throw new InvalidOperationException(
-                        "Tray glass alpha was lost on repeated native update.", alphaError);
-            }
-            finally { _ = DestroyWindow(window); }
-        }
-        uint after = GetGuiResources(process.Handle, 1);
-        if (after > before + 4u)
-            throw new InvalidOperationException(
-                $"Hidden tray glass HWND leak: USER handles {before} -> {after}.");
-        return $"FAN_TRAY_GLASS_SMOKE_OK cycles={cycles} alpha={TrayGlassOpacity} " +
-            $"userHandlesBefore={before} userHandlesAfter={after}";
+        return RunHoverGlassOpacitySmokePhase(cycles, process, before);
     }
 
     private IntPtr PopupWndProcCore(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam)
@@ -90,22 +63,7 @@ public sealed partial class FanTrayIconService
                 _ = InvalidateRect(hwnd, IntPtr.Zero, false);
             return IntPtr.Zero;
         }
-        if (message == WmNcHitTest)
-            return new IntPtr(HtTransparent); // never steal tray mouse input
-        if (message == WmEraseBackground)
-            return new IntPtr(1);
-        if (message == WmPaint)
-        {
-            try { DrawHoverPopup(hwnd); }
-            catch (Exception ex)
-            {
-                // A failed decoration must never unwind through a native
-                // callback and take down the safety-critical FanAgent.
-                RecordHoverFailure("Fan tray hover paint failed", ex);
-            }
-            return IntPtr.Zero;
-        }
-        return CallWindowProcW(_popupOriginalWndProc, hwnd, message, wParam, lParam);
+        return PopupWndProcCorePhase(hwnd, message, wParam, lParam);
     }
 
     private static uint Rgb(byte r, byte g, byte b) =>

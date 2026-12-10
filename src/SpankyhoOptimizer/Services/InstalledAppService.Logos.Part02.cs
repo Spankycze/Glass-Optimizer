@@ -156,33 +156,7 @@ public static partial class InstalledAppService
     {
         if (RustNativeCore.TryResolveInstalledAppLogo(root, relative, out string? nativePath))
             return nativePath;
-        try
-        {
-            if (string.IsNullOrWhiteSpace(root)) return null;
-            if (!string.IsNullOrWhiteSpace(relative))
-            {
-                string rel = Uri.UnescapeDataString(relative).Replace('/', Path.DirectorySeparatorChar);
-                string candidate = Path.Combine(root, rel);
-                if (File.Exists(candidate)) return candidate;
-
-                string? directory = Path.GetDirectoryName(candidate);
-                string extension = Path.GetExtension(candidate);
-                string stem = Path.GetFileNameWithoutExtension(candidate);
-                if (!string.IsNullOrWhiteSpace(directory) &&
-                    !string.IsNullOrWhiteSpace(stem) && Directory.Exists(directory))
-                {
-                    string? resolved = Directory.EnumerateFiles(directory, stem + "*" + extension, SearchOption.TopDirectoryOnly)
-                        .Select(path => new { Path = path, Score = LogoVariantScore(path) })
-                        .OrderByDescending(x => x.Score)
-                        .ThenBy(x => x.Path.Length)
-                        .Select(x => x.Path)
-                        .FirstOrDefault();
-                    if (resolved is not null) return resolved;
-                }
-            }
-            return TryConventionalLogoPath(root);
-        }
-        catch { return TryConventionalLogoPath(root); }
+        return ResolveLogoPhase(root, relative);
     }
 
     private static string? TryConventionalLogoPath(string root)

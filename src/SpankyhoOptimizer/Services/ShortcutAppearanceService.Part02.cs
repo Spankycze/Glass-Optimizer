@@ -109,81 +109,12 @@ public static partial class ShortcutAppearanceService
 
     private static byte[] BuildTransparentIcon()
     {
-        // Shell overlays are requested at multiple sizes depending on DPI/view mode.
-        // A single 32x32 frame can be cached by Explorer as an opaque black tile on some
-        // Windows 11 builds. Ship a real multi-frame transparent ICO instead.
-        int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };
-        byte[][] frames = sizes.Select(BuildTransparentDibFrame).ToArray();
-
-        const int iconHeaderBytes = 6;
-        const int directoryEntryBytes = 16;
-        int imageOffset = iconHeaderBytes + directoryEntryBytes * sizes.Length;
-        int totalBytes = imageOffset + frames.Sum(x => x.Length);
-
-        using var stream = new MemoryStream(totalBytes);
-        using var writer = new BinaryWriter(stream);
-
-        writer.Write((ushort)0); // reserved
-        writer.Write((ushort)1); // icon
-        writer.Write((ushort)sizes.Length);
-
-        int offset = imageOffset;
-        for (int i = 0; i < sizes.Length; i++)
-        {
-            int size = sizes[i];
-            writer.Write((byte)(size == 256 ? 0 : size));
-            writer.Write((byte)(size == 256 ? 0 : size));
-            writer.Write((byte)0);
-            writer.Write((byte)0);
-            writer.Write((ushort)1);
-            writer.Write((ushort)32);
-            writer.Write(frames[i].Length);
-            writer.Write(offset);
-            offset += frames[i].Length;
-        }
-
-        foreach (byte[] frame in frames) writer.Write(frame);
-        writer.Flush();
-        return stream.ToArray();
+        return BuildTransparentIconPhase();
     }
 
     private static byte[] BuildTransparentDibFrame(int size)
     {
-        const int bitmapHeaderBytes = 40;
-        int xorBytes = checked(size * size * 4);
-        int maskStride = ((size + 31) / 32) * 4;
-        int maskBytes = checked(maskStride * size);
-
-        using var stream = new MemoryStream(bitmapHeaderBytes + xorBytes + maskBytes);
-        using var writer = new BinaryWriter(stream);
-        writer.Write(bitmapHeaderBytes);
-        writer.Write(size);
-        writer.Write(size * 2);
-        writer.Write((ushort)1);
-        writer.Write((ushort)32);
-        writer.Write(0);
-        writer.Write(xorBytes + maskBytes);
-        writer.Write(0);
-        writer.Write(0);
-        writer.Write(0);
-        writer.Write(0);
-
-        // Do not emit a mathematically empty all-alpha-zero frame. Some Explorer/icon-cache
-        // paths can persist that as a black fallback tile after a later shell restart.
-        // Keep one practically invisible alpha=1 white pixel so the frame is a valid non-empty
-        // 32-bit image, while the AND mask still keeps every other pixel transparent.
-        var xor = new byte[xorBytes];
-        xor[0] = 0xFF;
-        xor[1] = 0xFF;
-        xor[2] = 0xFF;
-        xor[3] = 0x01;
-        writer.Write(xor);
-
-        var mask = Enumerable.Repeat((byte)0xFF, maskBytes).ToArray();
-        if (mask.Length > 0) mask[0] = 0x7F;
-        writer.Write(mask);
-        writer.Flush();
-        return stream.ToArray();
+        return BuildTransparentDibFramePhase(size);
     }
 
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]

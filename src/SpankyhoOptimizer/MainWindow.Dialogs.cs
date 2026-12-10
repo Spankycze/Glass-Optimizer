@@ -130,28 +130,7 @@ public sealed partial class MainWindow : Window
         _storageActionsQueuedHost = host;
         _storageActionsQueuedGeneration = generation;
 
-        void ReleaseQueueTicket()
-        {
-            if (ReferenceEquals(_storageActionsQueuedHost, host) &&
-                _storageActionsQueuedGeneration == generation)
-            {
-                _storageActionsQueuedHost = null;
-                _storageActionsQueuedGeneration = 0;
-            }
-        }
-
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            ReleaseQueueTicket();
-            if (token.IsCancellationRequested || generation != _navigationGeneration ||
-                _section != "storage" || !ReferenceEquals(_storageActionsHost, host) ||
-                host.Children.Count > 0) return;
-
-            var sw = Stopwatch.StartNew();
-            AddElementToSubHost(host, EnsureStorageActionsCard());
-            SchedulePageScrollPolicyRefresh();
-        }))
-            ReleaseQueueTicket();
+        ScheduleStorageActionsPhase(host, token, generation);
     }
 
     private Border? _gpuToolsCard;

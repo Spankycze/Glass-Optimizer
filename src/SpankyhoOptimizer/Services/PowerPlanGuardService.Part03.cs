@@ -109,28 +109,7 @@ public static partial class PowerPlanGuardService
         string staged = RuntimeHostStagePath.GetDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             RuntimeHostStagePath.CurrentVersion);
-        if (HardwareTelemetryBridgeService.IsTrustedSourcePath(staged) ||
-            HardwareTelemetryBridgeService.IsTrustedSourcePath(
-                Path.Combine(Path.GetTempPath(), "SpankyhoOptimizer.RuntimeHost.exe")) ||
-            HardwareTelemetryBridgeService.IsTrustedSourcePath(
-                Path.Combine(Environment.GetFolderPath(
-                    Environment.SpecialFolder.ProgramFiles), "OtherVendor",
-                    "SpankyhoOptimizer.RuntimeHost.exe")))
-            return false;
-        if (IsGuardHostVersionCurrent(
-                Path.Combine(Environment.SystemDirectory, "cmd.exe"), out _))
-            return false;
-        if (IsGuardHostVersionCurrent(
-                Path.Combine(Path.GetTempPath(), "spanky-absent-host-smoke.exe"), out _))
-            return false;
-        // The path rule must fail closed for a directory and for a missing file
-        // instead of treating either as an executable host.
-        bool directoryRejected = false, missingRejected = false;
-        try { EnsureGuardHostPathSafe(Environment.GetFolderPath(Environment.SpecialFolder.Windows)); }
-        catch (InvalidOperationException) { directoryRejected = true; }
-        try { EnsureGuardHostPathSafe(Path.Combine(Path.GetTempPath(), "spanky-absent-host-smoke.exe")); }
-        catch (InvalidOperationException) { missingRejected = true; }
-        return directoryRejected && missingRejected;
+        return RunGuardHost198SmokePhase(staged);
     }
 
     // Compiled, in-memory release smoke: a historical OK is not evidence

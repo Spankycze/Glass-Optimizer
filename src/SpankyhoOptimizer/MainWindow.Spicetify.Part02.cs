@@ -21,38 +21,7 @@ public sealed partial class MainWindow
         int generation,
         CancellationToken token)
     {
-        if (tweaksHost == null || extensionsHost == null) return;
-        if (generation != _navigationGeneration || _section != "spicetify" ||
-            !ReferenceEquals(_spicetifyTweaksBody, tweaksHost) ||
-            !ReferenceEquals(_spicetifyExtensionsBody, extensionsHost)) return;
-        var phase = System.Diagnostics.Stopwatch.StartNew();
-        Task<IReadOnlySet<string>> enabledExtensionsTask = Task.Run(
-            () => SpicetifyService.GetEnabledExtensions(),
-            token);
-
-        long tweaksMs = 0;
-        if (tweaksHost.Children.Count == 0)
-        {
-            await BuildSpicetifyTweaksAsync(tweaksHost, token);
-            tweaksMs = phase.ElapsedMilliseconds;
-        }
-
-        long beforeExtensionRead = phase.ElapsedMilliseconds;
-        IReadOnlySet<string> enabledExtensions = await enabledExtensionsTask;
-        token.ThrowIfCancellationRequested();
-        if (generation != _navigationGeneration || _section != "spicetify" ||
-            !ReferenceEquals(_spicetifyTweaksBody, tweaksHost) ||
-            !ReferenceEquals(_spicetifyExtensionsBody, extensionsHost))
-            return;
-        long extensionReadWaitMs = phase.ElapsedMilliseconds - beforeExtensionRead;
-
-        long beforeExtensionsUi = phase.ElapsedMilliseconds;
-        if (extensionsHost.Children.Count == 0)
-            BuildSpicetifyExtensionManager(status, extensionsHost, token, enabledExtensions);
-        long extensionsUiMs = phase.ElapsedMilliseconds - beforeExtensionsUi;
-
-        LogService.Info("performance",
-            $"SPICETIFY_SECONDARY_DEFERRED tweaksMs={tweaksMs} extensionReadWaitMs={extensionReadWaitMs} extensionsUiMs={extensionsUiMs} totalMs={phase.ElapsedMilliseconds}");
+        await BuildDeferredSpicetifySecondaryAsyncPhase(status, tweaksHost, extensionsHost, generation, token);
     }
 
     private void ScheduleDeferredSpicetifyTheme(SpicetifyStatus status, StackPanel host, CancellationToken token)
@@ -244,34 +213,6 @@ public sealed partial class MainWindow
 
     private async Task RunSpicetifyActionAsync(string title, Func<CancellationToken, Task<ProcessResult>> action, CancellationToken token, bool refresh = true)
     {
-        int operationGeneration = _navigationGeneration;
-        bool IsCurrentOperation() => operationGeneration == _navigationGeneration && _section == "spicetify" && !token.IsCancellationRequested;
-        try
-        {
-            ProcessResult result = await action(token);
-            if (!IsCurrentOperation()) return;
-            string output = string.Join(Environment.NewLine, new[] { result.StdOut.Trim(), result.StdErr.Trim() }.Where(x => x.Length > 0));
-            if (output.Length > 5000) output = output[^5000..];
-            if (!result.Success)
-            {
-                string detail = string.IsNullOrWhiteSpace(output)
-                    ? $"Operace selhala (exit {result.ExitCode})."
-                    : output;
-                ShowActionFeedback(title, ActionFeedbackKind.Failed, detail.Length > 220 ? detail[..220] + "…" : detail);
-                await ShowStyledInfoAsync(title, detail);
-                return;
-            }
-            ShowActionFeedback(title, ActionFeedbackKind.Applied, "Operace dokončena a stav bude znovu načten.");
-            if (!string.IsNullOrWhiteSpace(output)) await ShowStyledInfoAsync(title, output);
-            if (refresh && IsCurrentOperation()) { InvalidateSpicetifyPageCache(); await ShowSectionAsync("spicetify"); }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            LogService.Error("spicetify", title + " failed", ex);
-            if (!IsCurrentOperation()) return;
-            ShowActionFeedback(title, ActionFeedbackKind.Failed, ex.Message);
-            await ShowStyledInfoAsync(title, ex.Message);
-        }
+        await RunSpicetifyActionAsyncPhase(title, action, token, refresh);
     }
 }

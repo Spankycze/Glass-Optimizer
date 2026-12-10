@@ -33,24 +33,7 @@ public sealed partial class MainWindow
             return BuildNeutralSectionIntro(
                 section == "system" ? "Systémové tweaky" : "Soukromí", purpose);
         }
-        int total = _tweaks.Count;
-        int recommended = 0;
-        int loaded = 0;
-        int active = 0;
-        var groupNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (TweakDefinition tweak in _tweaks)
-        {
-            if (tweak.Recommended) recommended++;
-            if (tweak.IsLoaded)
-            {
-                loaded++;
-                if (tweak.Current) active++;
-            }
-            groupNames.Add(tweak.Group);
-        }
-        int groups = groupNames.Count;
-
-        return BuildVirtualSectionDashboardBuildPhase(section, total, recommended, loaded, active, groups);
+        return BuildVirtualSectionDashboardPhase(section);
     }
 
     private static bool TryGetDashboardMetricText(FrameworkElement metric, int childIndex, out TextBlock text)

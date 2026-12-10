@@ -9,36 +9,7 @@ public sealed partial class MainWindow
 {
     internal static string RunOverviewRamValiditySmoke()
     {
-        const ulong gib = 1024UL * 1024 * 1024;
-        var normal = ComputeOverviewRamSnapshot(8 * gib, 3 * gib, 63);
-        var empty = ComputeOverviewRamSnapshot(8 * gib, 8 * gib, 0);
-        var full = ComputeOverviewRamSnapshot(8 * gib, 0, 100);
-        var failed = ComputeOverviewRamSnapshot(0, 0, 0);
-        var invalidAvailable = ComputeOverviewRamSnapshot(8 * gib, 9 * gib, 50);
-        var invalidLoad = ComputeOverviewRamSnapshot(8 * gib, 4 * gib, 101);
-        var huge = ComputeOverviewRamSnapshot(ulong.MaxValue, ulong.MaxValue, 0);
-        if (normal.Percent != 63 || normal.UsedGb != 5 ||
-            normal.TotalGb != 8 ||
-            empty.Percent != 0 || empty.UsedGb != 0 ||
-            full.Percent != 100 || full.UsedGb != 8 ||
-            failed.Percent != null || invalidAvailable.Percent != null ||
-            invalidLoad.Percent != null || huge.Percent != 0 ||
-            !double.IsFinite(huge.TotalGb) ||
-            !FormatOverviewRamSummary(failed).Contains("nedostupn", StringComparison.Ordinal) ||
-            !FormatOverviewRamSummary(normal).Contains("63%", StringComparison.Ordinal))
-            throw new InvalidOperationException("RAM native snapshot validity/summary regression.");
-
-        var ramPoints = new PointCollection();
-        if (AppendOverviewOptionalMetricPoint(ramPoints, failed.Percent, 38) ||
-            !AppendOverviewOptionalMetricPoint(ramPoints, empty.Percent, 138) ||
-            !AppendOverviewOptionalMetricPoint(ramPoints, normal.Percent, 238) ||
-            ramPoints.Count != 2 ||
-            Math.Abs(ramPoints[0].Y - 78) > 0.001 ||
-            Math.Abs(ramPoints[1].Y - 35.16) > 0.001)
-            throw new InvalidOperationException("RAM missing/true-zero history graph regression.");
-        return "OVERVIEW_RAM_VALIDITY_OK cases=12 unavailableNotZero=true " +
-            "nativeValidation=true trueZero=true full=true hugeSafe=true " +
-            "summaryExplicit=true chartRecovered=true writes=0";
+        return RunOverviewRamValiditySmokePhase();
     }
 
     // History is chronological (clock rollback resets it on ingestion).
@@ -102,22 +73,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Overview chart ignored a changed window, sample or time axis.");
         // 60m is intentionally coarser: old geometry is reused until one
         // 474-column pixel has passed without any new sensor readings.
-        if (!IsOverviewChartRenderRedundant(time, 60, 1, 48,
-                time.AddTicks(pixel60m.Ticks - 1), time, 60, 1, 48, time) ||
-            IsOverviewChartRenderRedundant(time, 60, 1, 48,
-                time.AddTicks(pixel60m.Ticks), time, 60, 1, 48, time) ||
-            IsOverviewChartRenderRedundant(time, 60, 1, 48,
-                time, time, 60, 1, 48, default))
-            throw new InvalidOperationException("Overview 60m horizontal-pixel refresh policy regressed.");
-
-        // Native WinUI regression: same sensor readings must move to the left
-        // when the displayed 5-minute clock window moves, preserving height.
-        var history = new System.Collections.Generic.List<OverviewPerfSample>
-        {
-            new(time.AddSeconds(-60), 32, 10, 40, 12),
-            new(time.AddSeconds(-58), 100, 15, 50, 14)
-        };
-        return RunOverviewChartRenderPolicySmokePhase(time, history);
+        return RunOverviewChartRenderPolicySmokePhase2(time, pixel60m);
     }
     private static bool SetOverviewChartPoint(PointCollection points, int index, Windows.Foundation.Point next)
     {

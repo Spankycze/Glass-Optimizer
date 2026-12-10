@@ -2,7 +2,7 @@ using System;
 
 namespace SpankyhoOptimizer.Services;
 
-public sealed class AiWorkloadStabilizer
+public sealed partial class AiWorkloadStabilizer
 {
     private AiWorkloadClass _stable = AiWorkloadClass.Unknown;
     private AiWorkloadClass _candidate = AiWorkloadClass.Unknown;
@@ -115,29 +115,7 @@ public sealed class AiWorkloadStabilizer
             return Vote(observed, required: 2);
         }
 
-        if (_stable == AiWorkloadClass.Unknown)
-        {
-            _stable = observed;
-            _candidate = observed;
-            _votes = 0;
-            return _stable;
-        }
-
-        if (observed == _stable)
-        {
-            _candidate = observed;
-            _votes = 0;
-            return _stable;
-        }
-
-        int required = observed switch
-        {
-            AiWorkloadClass.Idle => 3,
-            AiWorkloadClass.Background => 2,
-            AiWorkloadClass.Interactive => 2,
-            _ => 2
-        };
-        return Vote(observed, required);
+        return ManagedUpdatePhase(observed);
     }
 
     private AiWorkloadClass Vote(AiWorkloadClass observed, int required)

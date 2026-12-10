@@ -49,28 +49,7 @@ public static partial class CpuTemperatureService
             IsStorageEnabled = false,
             IsNetworkEnabled = false
         };
-        try
-        {
-            _computer.Open();
-        }
-        catch when (_includeMotherboardSensors)
-        {
-            // Board chipset probing is optional. Never let it break the
-            // previously working CPU/fan telemetry on this machine.
-            try { _computer.Close(); } catch { }
-            _computer = new Computer
-            {
-                IsCpuEnabled = true,
-                IsMotherboardEnabled = false,
-                IsControllerEnabled = false,
-                IsGpuEnabled = false,
-                IsMemoryEnabled = false,
-                IsStorageEnabled = false,
-                IsNetworkEnabled = false
-            };
-            _includeMotherboardSensors = false;
-            _computer.Open();
-        }
+        EnsureComputerPhase();
     }
 
     // GPU overview needs only temperature and load. Walk each native sensor
@@ -125,36 +104,7 @@ public static partial class CpuTemperatureService
         List<(IHardware Hardware, ISensor Sensor, float Value)> clocks,
         List<(IHardware Hardware, ISensor Sensor, float Value)> powers)
     {
-        foreach (ISensor sensor in hardware.Sensors)
-        {
-            SensorType kind = sensor.SensorType;
-            // CPU/fan telemetry consumes only these four sensor kinds. Skip
-            // unrelated provider getters and read each eligible value once.
-            if (kind is not (SensorType.Temperature or SensorType.Load or
-                SensorType.Clock or SensorType.Power))
-                continue;
-            float? value = sensor.Value;
-            if (!value.HasValue) continue;
-
-            switch (kind)
-            {
-                case SensorType.Temperature:
-                    temperatures.Add((hardware, sensor, value.Value));
-                    break;
-                case SensorType.Load:
-                    loads.Add((hardware, sensor, value.Value));
-                    break;
-                case SensorType.Clock:
-                    clocks.Add((hardware, sensor, value.Value));
-                    break;
-                case SensorType.Power:
-                    powers.Add((hardware, sensor, value.Value));
-                    break;
-            }
-        }
-
-        foreach (IHardware sub in hardware.SubHardware)
-            CollectSensors(sub, temperatures, loads, clocks, powers);
+        CollectSensorsPhase(hardware, temperatures, loads, clocks, powers);
     }
 
     private static void ClassifyHardware(IHardware hardware, out bool isGpu, out bool isBoard)

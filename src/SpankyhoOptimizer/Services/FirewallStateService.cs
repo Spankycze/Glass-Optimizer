@@ -19,7 +19,7 @@ internal sealed record FirewallProfileState(int ActiveProfiles, int EnabledMask)
     private const int PublicProfile = 4;
 }
 
-internal static class FirewallStateService
+internal static partial class FirewallStateService
 {
     private const int DomainProfile = 1;
     private const int PrivateProfile = 2;
@@ -41,29 +41,7 @@ internal static class FirewallStateService
                 return _sessionValue.Value;
         }
 
-        if (PersistentHardwareCacheService.TryReadMachineStable<FirewallPersistentState>(
-                PersistentKey, CacheTtl, out var persisted) &&
-            persisted != null)
-        {
-            lock (Gate)
-            {
-                _sessionValue = persisted.AllActiveProfilesDisabled;
-                _sessionAt = DateTime.UtcNow;
-            }
-            LogService.Info("performance", $"FIREWALL_STATE_PERSISTENT_HIT disabled={persisted.AllActiveProfilesDisabled}");
-            return persisted.AllActiveProfilesDisabled;
-        }
-
-        bool disabled = ReadFresh();
-        lock (Gate)
-        {
-            _sessionValue = disabled;
-            _sessionAt = DateTime.UtcNow;
-        }
-        PersistentHardwareCacheService.WriteMachineStable(
-            PersistentKey,
-            new FirewallPersistentState(disabled));
-        return disabled;
+        return AreAllActiveProfilesDisabledPhase();
     }
 
     internal static bool AreAllActiveProfilesDisabledForUi()
@@ -83,22 +61,7 @@ internal static class FirewallStateService
             }
         }
 
-        if (PersistentHardwareCacheService.TryReadMachineStable<FirewallPersistentState>(
-                PersistentKey, UiStaleTtl, out var persisted, out var persistedAge) &&
-            persisted != null)
-        {
-            lock (Gate)
-            {
-                _sessionValue = persisted.AllActiveProfilesDisabled;
-                _sessionAt = DateTime.UtcNow - persistedAge;
-                if (persistedAge >= CacheTtl)
-                    QueueUiRefreshLocked();
-            }
-            LogService.Info("performance", $"FIREWALL_UI_PERSISTENT_HIT ageMs={persistedAge.TotalMilliseconds:0}");
-            return persisted.AllActiveProfilesDisabled;
-        }
-
-        return AreAllActiveProfilesDisabled();
+        return AreAllActiveProfilesDisabledForUiPhase();
     }
 
     private static void QueueUiRefreshLocked()

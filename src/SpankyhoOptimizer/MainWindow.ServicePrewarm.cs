@@ -31,24 +31,7 @@ public sealed partial class MainWindow
             _ = UiResourceService.Get<Microsoft.UI.Xaml.DataTemplate>("TweakVirtualRowTemplate")).ConfigureAwait(false)) return;
         if (!await RunLowPriorityVirtualResourcePrewarmStageAsync("task-template", () =>
             _ = UiResourceService.Get<Microsoft.UI.Xaml.DataTemplate>("TaskRowTemplateV136")).ConfigureAwait(false)) return;
-        if (!await RunLowPriorityVirtualResourcePrewarmStageAsync("startup-template", () =>
-            _ = UiResourceService.Get<Microsoft.UI.Xaml.DataTemplate>("StartupRowTemplateV209")).ConfigureAwait(false)) return;
-        if (!await RunLowPriorityVirtualResourcePrewarmStageAsync("items-panel", () =>
-            _ = UiResourceService.Get<Microsoft.UI.Xaml.Controls.ItemsPanelTemplate>("SpankyVirtualizingItemsPanel")).ConfigureAwait(false)) return;
-        if (!await RunLowPriorityVirtualResourcePrewarmStageAsync("icons", () =>
-        {
-            _ = SectionIconSource("system");
-            _ = SectionIconSource("privacy");
-            _ = SectionIconSource("ui");
-            _ = SectionIconSource("update");
-            _ = SectionIconSource("gpu");
-            _ = SectionIconSource("drivers");
-        }).ConfigureAwait(false)) return;
-
-        // Navigation can switch pages between the final await and commit.
-        if (!CanCommitOverviewPrewarm(true, _section == "overview")) return;
-        _virtualTweakResourcesPrewarmed = true;
-        LogService.Info("performance", $"VIRTUAL_RESOURCE_EARLY_PREWARM staged=true totalWallMs={total.ElapsedMilliseconds}");
+        await PrewarmVirtualTweakResourcesEarlyAsyncPhase(total);
     }
 
     // The dispatcher may accept a stage after navigation has left Overview.

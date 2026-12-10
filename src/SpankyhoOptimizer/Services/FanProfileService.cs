@@ -120,78 +120,12 @@ public static partial class FanProfileService
 
     public static FanAgentHealth? ReadHealthStatus()
     {
-        try
-        {
-            lock (HealthCacheGate)
-            {
-                FileMetadataStamp info = HealthMetadata.Read();
-                if (!info.Exists)
-                {
-                    _cachedHealth = null;
-                    _cachedHealthWriteUtc = DateTime.MinValue;
-                    _cachedHealthLength = -1;
-                    return null;
-                }
-                if (_cachedHealth != null &&
-                    _cachedHealthWriteUtc == info.LastWriteUtc &&
-                    _cachedHealthLength == info.Length)
-                {
-                    return _cachedHealth;
-                }
-
-                using var healthStream = new FileStream(AgentHealthPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                _cachedHealth = JsonSerializer.Deserialize(healthStream,
-                    FanAgentCompactJsonContext.Default.FanAgentHealth);
-                _cachedHealthWriteUtc = info.LastWriteUtc;
-                _cachedHealthLength = info.Length;
-                return _cachedHealth;
-            }
-        }
-        catch
-        {
-            lock (HealthCacheGate)
-                return _cachedHealth;
-        }
+        return ReadHealthStatusPhase();
     }
 
     public static FanProfile Load()
     {
-        try
-        {
-            lock (ProfileCacheGate)
-            {
-                FileMetadataStamp info = ProfileMetadata.Read();
-                if (!info.Exists)
-                {
-                    _cachedProfile = Default;
-                    _cachedProfileWriteUtc = DateTime.MinValue;
-                    _cachedProfileLength = -1;
-                    return _cachedProfile;
-                }
-                DateTime writeUtc = info.LastWriteUtc;
-                long length = info.Length;
-
-                if (_cachedProfile != null &&
-                    _cachedProfileWriteUtc == writeUtc &&
-                    _cachedProfileLength == length)
-                {
-                    return _cachedProfile;
-                }
-
-                using var profileStream = new FileStream(StatePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                FanProfile? profile = JsonSerializer.Deserialize(profileStream,
-                    FanAgentCompactJsonContext.Default.FanProfile);
-                _cachedProfile = profile == null ? Default : Normalize(profile);
-                _cachedProfileWriteUtc = writeUtc;
-                _cachedProfileLength = length;
-                return _cachedProfile;
-            }
-        }
-        catch
-        {
-            lock (ProfileCacheGate)
-                return _cachedProfile ?? Default;
-        }
+        return LoadPhase();
     }
 
     // The UI and tray can both persist profiles. Unique atomic temporary

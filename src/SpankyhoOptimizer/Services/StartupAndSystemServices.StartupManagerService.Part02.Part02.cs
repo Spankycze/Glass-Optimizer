@@ -71,35 +71,8 @@ public static partial class StartupManagerService
     {
         if (string.IsNullOrWhiteSpace(command)) return null;
         string expanded = Environment.ExpandEnvironmentVariables(command.Trim());
-        string candidate;
-        if (expanded.StartsWith('"'))
-        {
-            int closing = expanded.IndexOf('"', 1);
-            if (closing <= 1 || (closing + 1 < expanded.Length &&
-                !char.IsWhiteSpace(expanded[closing + 1])))
-                return null;
-            candidate = expanded[1..closing];
-        }
-        else
-        {
-            // Windows Run commands sometimes contain unquoted Program Files
-            // paths followed by arguments. Find the actual .exe boundary
-            // instead of truncating the path at its first space.
-            int ending = 0;
-            do
-            {
-                ending = expanded.IndexOf(".exe", ending, StringComparison.OrdinalIgnoreCase);
-                if (ending < 0) return null;
-                int after = ending + 4;
-                if (after == expanded.Length || char.IsWhiteSpace(expanded[after]))
-                {
-                    candidate = expanded[..after];
-                    break;
-                }
-                ending = after;
-            } while (true);
-        }
-        return candidate;
+        string candidate = string.Empty;
+        return ScanExecutableTextPhase(expanded, candidate);
     }
 
     internal static string RunOrphanedRegistryCommandSmoke()
@@ -191,30 +164,7 @@ public static partial class StartupManagerService
             !Path.IsPathFullyQualified(sourceId) ||
             !Path.IsPathFullyQualified(runPath))
             return false;
-        try
-        {
-            string root = Path.TrimEndingDirectorySeparator(
-                Path.GetFullPath(runPath));
-            string userStartup = Path.TrimEndingDirectorySeparator(Path.GetFullPath(
-                Environment.GetFolderPath(Environment.SpecialFolder.Startup)));
-            string commonStartup = Path.TrimEndingDirectorySeparator(Path.GetFullPath(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup)));
-            if (!root.Equals(userStartup, StringComparison.OrdinalIgnoreCase) &&
-                !root.Equals(commonStartup, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            string expectedParent = enabled
-                ? root : Path.Combine(root, "SpankyhoDisabled");
-            string? actualParent = Path.GetDirectoryName(Path.GetFullPath(sourceId));
-            return !string.IsNullOrWhiteSpace(Path.GetFileName(sourceId)) &&
-                !Path.GetFileName(sourceId).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) &&
-                actualParent is not null &&
-                actualParent.Equals(expectedParent, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
+        return IsExpectedStartupFolderSourcePhase(sourceId, runPath, enabled);
     }
 
     // Registry Run value names are case-insensitive. A disabled entry and an

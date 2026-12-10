@@ -21,34 +21,7 @@ public static partial class RustNativeCore
 
     {
 
-        activeProfiles = 0;
-
-        enabledMask = 0;
-
-        if (!IsAvailable || Version < FirewallAbi) return false;
-
-        try
-
-        {
-
-            uint nativeMask;
-
-            int result = spanky_get_firewall_state(out activeProfiles, out nativeMask);
-
-            if (result != 0 || (activeProfiles & ~7) != 0 || nativeMask > 7) return false;
-
-            enabledMask = (int)nativeMask;
-
-            return true;
-
-        }
-
-        catch (EntryPointNotFoundException) { return false; }
-
-        catch (DllNotFoundException) { _available = false; return false; }
-
-        catch (BadImageFormatException) { _available = false; return false; }
-
+        return TryGetFirewallStatePhase(out activeProfiles, out enabledMask);
     }
 
     public static bool TrySetFirewallAllProfiles(bool enabled, out int code)
@@ -133,36 +106,7 @@ public static partial class RustNativeCore
 
     {
 
-        registered = false;
-
-        enabled = false;
-
-        if (!IsAvailable || Version < MutationAbi || string.IsNullOrWhiteSpace(name)) return false;
-
-        int flags;
-
-        try
-
-        {
-
-            flags = spanky_get_task_state(name);
-
-        }
-
-        catch (EntryPointNotFoundException) { return false; }
-
-        catch (DllNotFoundException) { _available = false; return false; }
-
-        catch (BadImageFormatException) { _available = false; return false; }
-
-        if (flags < 0) return false;
-
-        registered = (flags & 1) != 0;
-
-        enabled = (flags & 2) != 0;
-
-        return true;
-
+        return TryGetTaskStatePhase(name, out registered, out enabled);
     }
 
     public static bool TrySetTaskEnabled(string name, bool enabled, out int code)

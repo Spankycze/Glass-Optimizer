@@ -54,40 +54,7 @@ public sealed partial class MainWindow
         string detail,
         string brushKey = "SpankyInfoBrush")
     {
-        var stack = new StackPanel { Spacing = 2 };
-        stack.Children.Add(new TextBlock
-        {
-            Text = label.ToUpperInvariant(),
-            FontSize = 10.5,
-            FontWeight = FontWeights.SemiBold,
-            CharacterSpacing = 70,
-            Foreground = TextSecondaryBrush()
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = value,
-            FontSize = 16,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = UiBrush(brushKey),
-            TextWrapping = TextWrapping.Wrap
-        });        stack.Children.Add(new TextBlock
-        {
-            Text = detail,
-            FontSize = 10.5,
-            Foreground = TextSecondaryBrush(),
-            TextWrapping = TextWrapping.Wrap,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        return new Border
-        {
-            Background = SectionCardBackgroundBrush(),
-            BorderBrush = SectionBorderBrush(),
-            BorderThickness = new Thickness(_darkTheme ? 1.2 : 1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(10, 7, 10, 7),
-            Child = stack
-        };
+        return BuildDashboardMetricPhase(label, value, detail, brushKey);
     }
 
     private Grid BuildDashboardMetricGrid(params FrameworkElement[] tiles)
@@ -99,36 +66,7 @@ public sealed partial class MainWindow
         // Reflow existing tiles on resize instead of reconstructing cards,
         // preserving live bindings and keeping UI allocation costs low.
         int currentColumns = -1;
-        void Arrange(int columns)
-        {
-            columns = Math.Min(Math.Max(1, tiles.Length), columns);
-            if (columns == currentColumns) return;
-            currentColumns = columns;
-            grid.ColumnDefinitions.Clear();
-            grid.RowDefinitions.Clear();
-            for (int i = 0; i < columns; i++)
-                grid.ColumnDefinitions.Add(new ColumnDefinition());
-            int rows = (tiles.Length + columns - 1) / columns;
-            for (int i = 0; i < rows; i++)
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                Grid.SetColumn(tiles[i], i % columns);
-                Grid.SetRow(tiles[i], i / columns);
-            }
-        }
-
-        Arrange(Math.Min(4, Math.Max(1, tiles.Length)));
-        grid.SizeChanged += (_, args) =>
-        {
-            double width = args.NewSize.Width;
-            if (width <= 0) return;
-            int columns = width < 480 ? 2 : width < 760 ? 3 : 4;
-            // Four equal cards look better as two balanced rows than 3 + 1.
-            if (tiles.Length == 4 && columns == 3) columns = 2;
-            Arrange(columns);
-        };
-        return grid;
+        return BuildDashboardMetricGridPhase(grid, currentColumns, tiles);
     }
 
     private Border BuildFlatSectionHeader(string title, string subtitle)
@@ -180,20 +118,6 @@ public sealed partial class MainWindow
             Foreground = _darkTheme ? ThemeColor(184, 192, 205) : TextSecondaryBrush(),
             TextWrapping = TextWrapping.Wrap
         });
-        var expander = new Expander
-        {
-            Header = header,
-            IsExpanded = expanded,
-            Content = content,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        if (UseGlassChrome)
-        {
-            expander.Resources["ExpanderHeaderBackground"] = GlassSurfaceLowBrush();
-            expander.Resources["ExpanderHeaderBackgroundPointerOver"] = GlassHoverBrush();
-            expander.Resources["ExpanderHeaderBackgroundPressed"] = GlassPressedBrush();
-            expander.Resources["ExpanderHeaderBorderBrush"] = GlassBorderBrush();
-        }
-        return BuildDashboardCard(expander, new Thickness(15, 10, 15, 10));
+        return BuildDashboardExpanderPhase(content, expanded, header);
     }
 }

@@ -191,35 +191,7 @@ public static partial class NativeSystemProbeService
         if (verdict == 0) return false;
 
         IntPtr filePtr = IntPtr.Zero;
-        try
-        {
-            var file = new WinTrustFileInfo
-            {
-                cbStruct = (uint)Marshal.SizeOf<WinTrustFileInfo>(),
-                pcwszFilePath = path,
-                hFile = IntPtr.Zero,
-                pgKnownSubject = IntPtr.Zero
-            };
-            filePtr = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
-            Marshal.StructureToPtr(file, filePtr, false);
-            var data = new WinTrustData
-            {
-                cbStruct = (uint)Marshal.SizeOf<WinTrustData>(),
-                dwUIChoice = 2,
-                fdwRevocationChecks = 0,
-                dwUnionChoice = 1,
-                pFile = filePtr,
-                dwStateAction = 0,
-                dwProvFlags = 0x00000020,
-                dwUIContext = 0
-            };
-            Guid action = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
-            return WinVerifyTrust(IntPtr.Zero, ref action, ref data) == 0;
-        }
-        finally
-        {
-            if (filePtr != IntPtr.Zero) Marshal.FreeHGlobal(filePtr);
-        }
+        return VerifyAuthenticodePhase(path, filePtr);
     }
 
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]

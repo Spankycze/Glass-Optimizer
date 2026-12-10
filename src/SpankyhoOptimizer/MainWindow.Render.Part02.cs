@@ -23,39 +23,7 @@ public sealed partial class MainWindow
 {
     private void RenderSectionError(string key, string id, Exception ex, int generation)
     {
-        if (generation != _navigationGeneration || !string.Equals(_section, key, StringComparison.OrdinalIgnoreCase))
-        {
-            LogService.Info("navigation",
-                $"STALE_ERROR_SURFACE_BLOCKED section={key} gen={generation} currentGen={_navigationGeneration} currentSection={_section}");
-            return;
-        }
-
-        ContentStack.Children.Clear(); TopActions.Children.Clear(); ActionBar.Visibility = Visibility.Collapsed;
-        var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = "Sekci se nepodařilo načíst", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = TextPrimaryBrush() });
-        panel.Children.Add(new TextBlock { Text = ex.Message + "  [ID " + id + "]", TextWrapping = TextWrapping.Wrap, Foreground = TextSecondaryBrush() });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var retry = new Button { Content = "Zkusit znovu" };
-        ApplyPillButtonAppearance(retry);
-        retry.Click += (_, _) =>
-        {
-            if (generation != _navigationGeneration ||
-                !string.Equals(_section, key, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(_lastNavigationErrorId, id, StringComparison.Ordinal))
-                return;
-
-            SafeTaskService.Forget(ShowSectionAsync(key), "navigation", "Retry " + key);
-        };
-        var copy = new Button { Content = "Kopírovat chybu" };
-        ApplyPillButtonAppearance(copy);
-        copy.Click += (_, _) =>
-        {
-            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            data.SetText($"Spankyho Optimizer\nSekce: {key}\nID: {id}\nTyp: {ex.GetType().FullName}\nChyba: {ex.Message}\nStage: {StartupDiagnostics.LastStage}");
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-        };
-        actions.Children.Add(retry); actions.Children.Add(copy); panel.Children.Add(actions);
-        ContentStack.Children.Add(new Border { Background = SectionCardBackgroundBrush(), BorderBrush = SectionBorderBrush(), BorderThickness = new Thickness(_darkTheme ? 1.2 : 1), CornerRadius = new CornerRadius(16), Padding = new Thickness(20), Child = panel });
+        RenderSectionErrorPhase(key, id, ex, generation);
     }
 
     public async Task RunSectionSmokeTestAsync()
@@ -72,23 +40,7 @@ public sealed partial class MainWindow
         var wmRead = Stopwatch.StartNew();
         WindowsModernizerSnapshot wm = WindowsModernizerService.ReadSnapshot();
         wmRead.Stop();
-        LogService.Info("WINDOWS_MODERNIZER_READONLY_SMOKE_OK ms=" + wmRead.ElapsedMilliseconds +
-            " ui=" + wm.UiBaselineConfigured + " search=" + wm.SearchCleanupConfigured +
-            " mtu=" + (wm.ActiveMtu?.ToString() ?? "n/a") +
-            " vendor=" + wm.VendorServicesTuned);
-        if (wmRead.ElapsedMilliseconds > 100)
-            throw new InvalidOperationException("WindowsModernizer snapshot hot-path exceeded 100 ms: " + wmRead.ElapsedMilliseconds + " ms");
-        var adaptiveSw = Stopwatch.StartNew();
-        AdaptiveScanReport adaptive = await WindowsModernizerService.ScanAdaptiveSystemAsync();
-        adaptiveSw.Stop();
-        if (adaptive.Total <= 0)
-            throw new InvalidOperationException("Adaptive Windows scan returned no findings.");
-        LogService.Info("WINDOWS_MODERNIZER_ADAPTIVE_SCAN_SMOKE_OK ms=" + adaptiveSw.ElapsedMilliseconds +
-            " total=" + adaptive.Total + " needed=" + adaptive.Needed + " ok=" + adaptive.AlreadyOptimal +
-            " manual=" + adaptive.ManualReview + " na=" + adaptive.NotApplicable);
-        if (adaptiveSw.ElapsedMilliseconds > 5000)
-            throw new InvalidOperationException("Adaptive Windows scan exceeded 5000 ms: " + adaptiveSw.ElapsedMilliseconds + " ms");
-        LogService.Info("SECTION_SMOKE_OK");
+        await RunSectionSmokeTestAsyncPhase(wmRead, wm);
     }
 
     private static List<UIElement> SnapshotChildren(StackPanel source)
@@ -130,39 +82,7 @@ public sealed partial class MainWindow
 
     private void BuildSubSelector(string section, string[] options)
     {
-        SubSelectorHost.Visibility = Visibility.Visible;
-        if (!_subSelectorCache.TryGetValue(section, out var buttons))
-        {
-            buttons = new Button[options.Length];
-            for (int i = 0; i < options.Length; i++)
-            {
-                string opt = options[i];
-                var button = new Button { Content = opt, Tag = opt };
-                ApplyPillButtonAppearance(button);
-                button.Click += delegate
-                {
-                    SafeTaskService.Forget(NavigateSubSectionFromUiAsync(section, opt), "navigation", "Open sub-section " + opt);
-                };
-                buttons[i] = button;
-            }
-            _subSelectorCache[section] = buttons;
-        }
-
-        foreach (var button in buttons)
-        {
-            bool active = string.Equals(button.Tag as string, _sub, StringComparison.Ordinal);
-            if (active)
-            {
-                button.Background = UiBrush("SpankyAccentBrush");
-                button.Foreground = OnAccentTextBrush();
-            }
-            else
-            {
-                button.Background = ButtonVioletSoftBrush();
-                button.Foreground = TextPrimaryBrush();
-            }
-            SubSelectorHost.Children.Add(button);
-        }
+        BuildSubSelectorPhase(section, options);
     }
 
     private void BuildTweakCards()
@@ -202,39 +122,7 @@ public sealed partial class MainWindow
 
     private Border CreateClassicTweakGroupHeader(string groupName, int count)
     {
-        // Group name and count are separated for scanning; no legacy violet rail,
-        // uppercase wall of text or extra bordered card around each group.
-        var row = new Grid { ColumnSpacing = 10 };
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(new TextBlock
-        {
-            Text = groupName,
-            FontSize = 13.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextPrimaryBrush(),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        var counter = new TextBlock
-        {
-            Text = $"{count} nastavení",
-            FontSize = 11,
-            Foreground = TextSecondaryBrush(),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(counter, 1);
-        row.Children.Add(counter);
-        return new Border
-        {
-            Tag = "tweak-group-heading",
-            Margin = new Thickness(0, 9, 0, 4),
-            Padding = new Thickness(5, 6, 5, 7),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = SectionBorderBrush(),
-            Background = null,
-            Child = row
-        };
+        return CreateClassicTweakGroupHeaderPhase(groupName, count);
     }
 
     private Border CreateClassicTweakCard(TweakDefinition tweak)

@@ -79,39 +79,7 @@ public sealed partial class MainWindow
         int generation,
         CancellationToken token)
     {
-        try
-        {
-            await _engine.DetectFreshAsync(tweaks, TimeSpan.FromSeconds(20), token);
-            if (token.IsCancellationRequested ||
-                generation != _navigationGeneration ||
-                _section != "defender") return;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (token.IsCancellationRequested ||
-                    generation != _navigationGeneration ||
-                    _section != "defender") return;
-                RefreshCards();
-                UpdateDefenderStaticStatus();
-                if (_defenderPageCache != null)
-                    _defenderPageRevisionStamp = CurrentTweakRevisionStamp();
-            });
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            LogService.Error("Background Defender detect failed", ex);
-            if (token.IsCancellationRequested || generation != _navigationGeneration) return;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (token.IsCancellationRequested ||
-                    generation != _navigationGeneration ||
-                    _section != "defender") return;
-                ShowActionFeedback(
-                    "Defender — ověření stavu",
-                    ActionFeedbackKind.Failed,
-                    "Nepodařilo se načíst skutečný stav Defenderu: " + ex.Message);
-            });
-        }
+        await DetectDefenderAndRefreshAsyncPhase(tweaks, generation, token);
     }
 
     private async Task RunDefenderDisableAsync()

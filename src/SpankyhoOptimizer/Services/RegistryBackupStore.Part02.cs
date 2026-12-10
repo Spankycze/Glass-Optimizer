@@ -95,41 +95,7 @@ public sealed partial class RegistryBackupStore
         string expectedValueName, CancellationToken token = default)
     {
         await _gate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            if (!(await LoadAsync().ConfigureAwait(false)).TryGetValue(id, out var saved))
-                return false;
-            ValidateBackupTargetIdentity(id, expectedHive, expectedPath,
-                expectedValueName, saved);
-            token.ThrowIfCancellationRequested();
-            var (kind, original) = DecodeOriginalSnapshot(saved);
-            // One query answers presence, type and value here, where the managed
-            // reader enumerates every value name of the key and then looks this
-            // name up twice more. The predicate itself is untouched, and a key the
-            // native core could not open still runs through the reader that tells
-            // an unreadable key from a missing value.
-            RustNativeCore.RegistryValueReading? reading = RustNativeCore.TryReadRegistryValue(
-                expectedHive, RegistryView.Registry64, expectedPath, expectedValueName);
-            if (reading is { } answer)
-                return MatchesCompleteOriginalSnapshot(
-                    saved, true, answer.Present,
-                    answer.Present ? (RegistryValueKind)answer.Kind : RegistryValueKind.None,
-                    answer.Present ? answer.Value : null, kind, original);
-            using RegistryKey root = RegistryKey.OpenBaseKey(expectedHive, RegistryView.Registry64);
-            using RegistryKey? key = root.OpenSubKey(expectedPath, writable: false);
-            bool present = key is not null && key.GetValueNames().Contains(
-                expectedValueName, StringComparer.OrdinalIgnoreCase);
-            RegistryValueKind actualKind = present
-                ? key!.GetValueKind(expectedValueName) : RegistryValueKind.None;
-            object? current = present
-                ? key!.GetValue(expectedValueName, null,
-                    RegistryValueOptions.DoNotExpandEnvironmentNames)
-                : null;
-            return MatchesCompleteOriginalSnapshot(
-                saved, key is not null, present, actualKind, current,
-                kind, original);
-        }
-        finally { _gate.Release(); }
+        return await IsOriginalStateRestoredAsyncPhase(id, expectedHive, expectedPath, expectedValueName, token);
     }
 
     // Isolated tests exercise this EXACT production predicate without

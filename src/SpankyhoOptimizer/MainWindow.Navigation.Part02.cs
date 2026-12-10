@@ -54,22 +54,7 @@ public sealed partial class MainWindow
         // Selected/previous menu buttons have already been reset by UpdateCategorySelection.
         // All remaining persistent sidebar buttons never animate. Avoid 21 unnecessary
         // compositor StopAnimation/Scale/Opacity calls for each navigation.
-        bool needsGeometryRepair =
-            double.IsNaN(_pageScroll.Height) || _pageScroll.Height <= 1 ||
-            _pageScroll.Visibility != Visibility.Visible ||
-            _pageScroll.Opacity < 0.99 ||
-            _contentLayerHost.Visibility != Visibility.Visible ||
-            _contentLayerHost.Opacity < 0.99;
-
-        if (!needsGeometryRepair) return;
-
-        _pageScroll.Visibility = Visibility.Visible;
-        _pageScroll.Opacity = 1;
-        _contentLayerHost.Visibility = Visibility.Visible;
-        _contentLayerHost.Opacity = 1;
-        UpdateRowlessShellGeometry(RootGrid.ActualWidth, null, RootGrid.ActualHeight);
-        LogService.Info("navigation",
-            $"SECTION_LAYOUT_SELF_HEAL section={section} pageHeight={_pageScroll.Height:0.#} root={RootGrid.ActualWidth:0.#}x{RootGrid.ActualHeight:0.#}");
+        EnsureVisibleSectionLayoutPhase(section);
     }
 
     private async Task AssertSectionLayoutHealthyAsync(string section)
@@ -80,37 +65,7 @@ public sealed partial class MainWindow
         // Some pages (notably Startup/installed-app inventories) attach their first rows
         // asynchronously after navigation. Give the real content tree a short bounded window
         // to materialize, but still fail hard if it stays collapsed/0px.
-        for (int i = 0; i < 20; i++)
-        {
-            await Task.Delay(i == 0 ? 35 : 25);
-            EnsureVisibleSectionLayout(section);
-            await Task.Yield();
-
-            bool pageReady =
-                _pageScroll.Visibility == Visibility.Visible && _pageScroll.Opacity >= 0.99 &&
-                _pageScroll.ActualWidth >= 100 && _pageScroll.ActualHeight >= 100;
-            bool layerReady =
-                _contentLayerHost.Visibility == Visibility.Visible && _contentLayerHost.Opacity >= 0.99 &&
-                _contentLayerHost.ActualWidth >= 100 && _contentLayerHost.ActualHeight >= 100;
-            bool contentReady =
-                ContentStack.IsLoaded && ContentStack.ActualWidth >= 100 && ContentStack.ActualHeight >= 1;
-            bool sidebarReady =
-                _mainTabsShell != null &&
-                _mainTabsShell.Visibility == Visibility.Visible &&
-                _mainTabsShell.Opacity >= 0.99 &&
-                _mainTabsShell.ActualWidth >= 100 &&
-                CategoryBar.Children.Count == MainSectionItems.Length &&
-                _categoryButtons.Count == MainSectionItems.Length;
-
-            if (pageReady && layerReady && contentReady && sidebarReady)
-                return;
-        }
-
-        throw new InvalidOperationException(
-            $"{section}: layout se ani po čekání nenačetl. " +
-            $"page={_pageScroll.ActualWidth:0.#}x{_pageScroll.ActualHeight:0.#}/op={_pageScroll.Opacity:0.##}, " +
-            $"layer={_contentLayerHost.ActualWidth:0.#}x{_contentLayerHost.ActualHeight:0.#}/op={_contentLayerHost.Opacity:0.##}, " +
-            $"content={ContentStack.ActualWidth:0.#}x{ContentStack.ActualHeight:0.#}/loaded={ContentStack.IsLoaded}.");
+        await AssertSectionLayoutHealthyAsyncPhase(section);
     }
 
     private void SchedulePageScrollPolicyRefresh(bool fromResize = false)
@@ -186,42 +141,7 @@ public sealed partial class MainWindow
 
     private void ApplyPageScrollPolicyNow()
     {
-        if (_pageScroll == null || PageHost == null) return;
-
-        double viewport = _pageScroll.ViewportHeight;
-        double contentHeight = MeasurePageContentExtentHeight();
-        if (viewport <= 0 || contentHeight <= 0) return;
-
-        // Overview must use the entire available page, not stop at the
-        // former 752px layout. Fit only after all nine cards are hydrated.
-        // No extra timer: reuse the existing coalesced scroll-policy pass.
-        // WinUI may consume part of a size change inside minimum-height
-        // cards on the first measure. Three bounded layout passes converge
-        // without a per-frame timer or continuously polling the UI tree.
-        int fitPasses = 0;
-        long slowestLayoutMs = 0;
-        var fitTiming = System.Diagnostics.Stopwatch.StartNew();
-        for (int pass = 0; pass < 3 &&
-             FitReferenceOverviewToViewport(viewport, contentHeight); pass++)
-        {
-            long beforeLayout = fitTiming.ElapsedMilliseconds;
-            PageHost.UpdateLayout();
-            slowestLayoutMs = Math.Max(slowestLayoutMs, fitTiming.ElapsedMilliseconds - beforeLayout);
-            contentHeight = MeasurePageContentExtentHeight();
-            fitPasses++;
-        }
-        long fitTotalMs = fitTiming.ElapsedMilliseconds;
-        if (fitTotalMs >= 8 || slowestLayoutMs >= 8)
-            LogService.Info("performance",
-                $"PAGE_SCROLL_FIT section={_section} passes={fitPasses} totalMs={fitTotalMs} " +
-                $"maxLayoutMs={slowestLayoutMs} viewport={viewport:0.#} content={contentHeight:0.#}");
-
-        bool overflow = contentHeight > viewport + 1.0;
-        ScrollMode target = overflow ? ScrollMode.Enabled : ScrollMode.Disabled;
-        if (_pageScroll.VerticalScrollMode != target)
-        {
-            _pageScroll.VerticalScrollMode = target;
-        }
+        ApplyPageScrollPolicyNowPhase();
     }
 
     private bool TrySkipRedundantSameSectionNavigation(string key)

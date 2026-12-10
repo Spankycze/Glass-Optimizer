@@ -35,26 +35,7 @@ public sealed partial class AiSystemResourceManagerService
             if (!drivePrefix || path[3..].IndexOfAny(['"', ' ', '\t', '\r', '\n', ':']) >= 0)
                 return false;
         }
-        if (path.Split('\\').Any(part => part is "" or "." or ".."))
-        {
-            // NT \\SystemRoot begins with one separator, which is expected.
-            if (!path.StartsWith(@"\SystemRoot\", StringComparison.OrdinalIgnoreCase) ||
-                path[1..].Split('\\').Any(part => part is "" or "." or ".."))
-                return false;
-        }
-        string root = windowsDirectory.Trim().Replace('/', '\\').TrimEnd('\\');
-        string prefix = root + @"\System32\";
-        string dllName;
-        if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            dllName = path[prefix.Length..];
-        else if (path.StartsWith(@"\SystemRoot\System32\", StringComparison.OrdinalIgnoreCase))
-            dllName = path[@"\SystemRoot\System32\".Length..];
-        else if (path.StartsWith(@"System32\", StringComparison.OrdinalIgnoreCase))
-            dllName = path[@"System32\".Length..];
-        else return false;
-        return dllName.Length > 4 && !dllName.Contains('\\') &&
-            dllName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
-            !dllName.EndsWith(" .dll", StringComparison.OrdinalIgnoreCase);
+        return IsWindowsServiceDllPathPhase(windowsDirectory, path);
     }
 
     // Parse ONLY the executable token, not the arguments. A service with

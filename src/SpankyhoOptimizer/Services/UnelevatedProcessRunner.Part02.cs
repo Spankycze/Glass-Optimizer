@@ -45,43 +45,7 @@ public static partial class UnelevatedProcessRunner
     private static async Task<ProcessResult> WaitForProcessAsync(PROCESS_INFORMATION pi, string log, TimeSpan timeout,
         CancellationToken token, Action<string>? onOutput)
     {
-        var output = new StringBuilder();
-        var pending = new StringBuilder();
-        using var tail = new LogTail();
-        var started = Stopwatch.StartNew();
-        try
-        {
-            while (true)
-            {
-                token.ThrowIfCancellationRequested();
-                if (started.Elapsed > timeout)
-                {
-                    StopProcessTree(pi, 1460);
-                    throw new TimeoutException($"Proces běžného uživatele překročil timeout {timeout.TotalSeconds:0}s.");
-                }
-
-                tail.TryOpen(log);
-                ReadNewLines(tail, pending, output, onOutput);
-                uint wait = WaitForSingleObject(pi.hProcess, 180);
-                if (wait == WAIT_OBJECT_0) break;
-                if (wait != WAIT_TIMEOUT) throw new InvalidOperationException($"WaitForSingleObject selhal: {Marshal.GetLastWin32Error()}.");
-                await Task.Delay(80, token).ConfigureAwait(false);
-            }
-            tail.TryOpen(log);
-            ReadNewLines(tail, pending, output, onOutput, includePartial: true);
-            if (!GetExitCodeProcess(pi.hProcess, out uint exit)) exit = 1;
-            return new ProcessResult(unchecked((int)exit), output.ToString(), string.Empty);
-        }
-        catch (OperationCanceledException)
-        {
-            StopProcessTree(pi, 1223);
-            throw;
-        }
-        finally
-        {
-            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
-            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
-        }
+        return await WaitForProcessAsyncPhase(pi, log, timeout, token, onOutput);
     }
 
     private static void StopProcessTree(PROCESS_INFORMATION pi, uint exitCode)
@@ -137,11 +101,7 @@ public static partial class UnelevatedProcessRunner
             EmitLine(pending, start, terminator - start, output, onOutput);
             start = terminator + terminatorLength;
         }
-        pending.Remove(0, start);
-
-        if (!includePartial || pending.Length == 0) return;
-        EmitLine(pending, 0, pending.Length, output, onOutput);
-        pending.Clear();
+        DrainLinesPhase(pending, output, onOutput, includePartial, start);
     }
 
     private static void EmitLine(StringBuilder source, int start, int length,

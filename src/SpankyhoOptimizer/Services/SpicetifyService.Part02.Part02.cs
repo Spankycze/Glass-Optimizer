@@ -20,39 +20,7 @@ public static partial class SpicetifyService
         if (!install.Success) return install;
 
         SpicetifyStatus afterInstall = await GetStatusAsync(token).ConfigureAwait(false);
-        if (!afterInstall.MarketplaceInstalled)
-        {
-            string marketplaceRoot = Path.Combine(CustomAppsRoot, "marketplace");
-            bool filesReady = Directory.Exists(marketplaceRoot) &&
-                              File.Exists(Path.Combine(marketplaceRoot, "manifest.json")) &&
-                              File.Exists(Path.Combine(marketplaceRoot, "index.js"));
-            if (filesReady)
-            {
-                ProcessResult repair = await RunCliAsync("config custom_apps marketplace", token, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                if (repair.Success)
-                {
-                    if (afterInstall.SpotifyInstalled)
-                    {
-                        ProcessResult repairApply = await ApplyAsync(token).ConfigureAwait(false);
-                        if (!repairApply.Success) return repairApply;
-                    }
-                    InvalidateStatusCache();
-                    afterInstall = await GetStatusAsync(token).ConfigureAwait(false);
-                    if (afterInstall.MarketplaceInstalled)
-                        LogService.Info("spicetify", "MARKETPLACE_AUTO_REPAIR_OK custom_apps=marketplace");
-                }
-            }
-
-            if (!afterInstall.MarketplaceInstalled)
-            {
-                string reason = MarketplaceReadbackReason(afterInstall.SpicetifyInstalled);
-                return new ProcessResult(3, install.StdOut,
-                    "Marketplace installer skončil bez ověřeného výsledku: " + reason +
-                    (string.IsNullOrWhiteSpace(install.StdErr) ? string.Empty : Environment.NewLine + install.StdErr));
-            }
-        }
-
-        return await InstallMarketplaceAsyncPhase(token, install, afterInstall);
+        return await InstallMarketplaceAsyncPhase2(token, install, afterInstall);
     }
 
     public static async Task<ProcessResult> ApplyThemeAsync(string theme, string? scheme, CancellationToken token)

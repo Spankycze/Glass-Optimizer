@@ -19,37 +19,7 @@ public static partial class WindowsActions
 {
     public static async Task<bool> CreateRestorePointAsync(string description = "Spankyho Optimizer")
     {
-        try
-        {
-            return await Task.Run(delegate
-            {
-                long createdMs;
-                uint returnValue;
-                ManagementScope managementScope = new ManagementScope("\\\\.\\root\\default");
-                managementScope.Connect();
-                using (ManagementClass managementClass = new ManagementClass(managementScope, new ManagementPath("SystemRestore"), null))
-                using (ManagementBaseObject managementBaseObject = managementClass.GetMethodParameters("CreateRestorePoint"))
-                {
-                    managementBaseObject["Description"] = description;
-                    managementBaseObject["RestorePointType"] = 12u;
-                    managementBaseObject["EventType"] = 100u;
-                    createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    using ManagementBaseObject managementResult = managementClass.InvokeMethod("CreateRestorePoint", managementBaseObject, null);
-                    returnValue = Convert.ToUInt32(managementResult?["ReturnValue"] ?? ((object)1u));
-                }
-                if (returnValue != 0)
-                {
-                    LogService.Info("restore", $"RESTORE_CREATE_REJECTED ret={returnValue}");
-                    return false;
-                }
-                return ConfirmRestorePointRecord(description, createdMs);
-            });
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("Create restore point", ex);
-            return false;
-        }
+        return await CreateRestorePointAsyncPhase(description);
     }
 
     // The SystemRestore provider answers before the record is committed, so the
@@ -185,22 +155,7 @@ public static partial class WindowsActions
             return persisted;
         }
 
-        Task<string> probe;
-        lock (RealtekSummaryLock)
-        {
-            if (_realtekSummaryInFlight == null)
-            {
-                var created = Task.Run(LoadRealtekSummaryCore);
-                _realtekSummaryInFlight = created;
-                probe = created;
-                _ = ObserveRealtekSummaryAsync(created);
-            }
-            else
-            {
-                probe = _realtekSummaryInFlight;
-            }
-        }
-        return await probe.WaitAsync(token).ConfigureAwait(false);
+        return await GetRealtekSummaryAsyncPhase(token);
     }
 
     private static async Task ObserveRealtekSummaryAsync(Task<string> created)

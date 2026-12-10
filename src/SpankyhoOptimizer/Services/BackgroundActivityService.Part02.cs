@@ -57,34 +57,7 @@ public static partial class BackgroundActivityService
         // rather than a List backing array followed by ToArray. Keep the
         // streaming List fallback for unknown/lazy IEnumerable producers:
         // never enumerate them twice or assume their values are stable.
-        if (features is string[] keys)
-        {
-            int keepCount = 0;
-            foreach (string existing in keys)
-                if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
-                    !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
-                    keepCount++;
-            bool append = preference is BackgroundAppPreference.Keep or
-                BackgroundAppPreference.Unused;
-            var result = new string[keepCount + (append ? 1 : 0)];
-            int index = 0;
-            foreach (string existing in keys)
-                if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
-                    !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
-                    result[index++] = existing;
-            if (preference == BackgroundAppPreference.Keep) result[index] = keepKey;
-            else if (preference == BackgroundAppPreference.Unused)
-                result[index] = unusedKey;
-            return result;
-        }
-        var updated = new List<string>();
-        foreach (string existing in features)
-            if (!existing.Equals(keepKey, StringComparison.OrdinalIgnoreCase) &&
-                !existing.Equals(unusedKey, StringComparison.OrdinalIgnoreCase))
-                updated.Add(existing);
-        if (preference == BackgroundAppPreference.Keep) updated.Add(keepKey);
-        else if (preference == BackgroundAppPreference.Unused) updated.Add(unusedKey);
-        return updated.ToArray();
+        return ReplacePreferenceKeysPhase(features, preference, keepKey, unusedKey);
     }
 
     internal static IReadOnlyList<BackgroundActivityState> ApplyCurrentPreferences(
@@ -203,28 +176,7 @@ public static partial class BackgroundActivityService
             .GetAsync(forceRefresh: true, forceTaskSchedulerRefresh: true)
             .WaitAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        if (!HasExactFreshStartupBatch(def, matches, live))
-            throw new InvalidOperationException(
-                "Startup položky se mezitím změnily. Obnov seznam a akci znovu potvrď.");
-
-        int changed = 0;
-        try
-        {
-            foreach (var item in matches)
-            {
-                token.ThrowIfCancellationRequested();
-                await StartupManagerService.SetEnabledAsync(item, false, token).ConfigureAwait(false);
-                changed++;
-            }
-        }
-        finally
-        {
-            // A cancelled or failed batch can still have disabled earlier entries.
-            if (changed > 0)
-                StartupManagerService.InvalidateCache(invalidateTaskScheduler: false);
-        }
-        LogService.Info("startup", $"BACKGROUND_STARTUP_DISABLED key={key} count={changed}");
-        return changed;
+        return await DisableStartupMatchesAsyncPhase(key, token, def, matches, live);
     }
 
     public static Task<int> StopProcessesAsync(string key, CancellationToken token = default) =>

@@ -105,34 +105,7 @@ internal static partial class GTweakPortCatalog
 
     private static Task RemoveGalleryKeyAsync(
         string path, bool originallyExisted, CancellationToken ct) =>
-        Task.Run(() =>
-        {
-            ct.ThrowIfCancellationRequested();
-            using RegistryKey root = RegistryKey.OpenBaseKey(
-                RegistryHive.LocalMachine, RegistryView.Registry64);
-            int slash = path.LastIndexOf('\\');
-            string parentPath = path[..slash];
-            string childName = path[(slash + 1)..];
-            using RegistryKey? parent = root.OpenSubKey(parentPath, writable: true);
-            if (parent is null) return;
-            using (RegistryKey? child = parent.OpenSubKey(childName, writable: false))
-            {
-                if (child is null) return;
-                if (!CanDeleteGalleryNamespace(
-                        originallyExisted, true,
-                        child.GetValueNames().Length > 0, child.GetSubKeyNames().Length > 0))
-                    throw new InvalidOperationException(
-                        "Gallery obsahuje cizí nebo nově vzniklá data; mazání je zablokováno.");
-            }
-
-            ct.ThrowIfCancellationRequested();
-            // Nonrecursive deletion refuses unexpected children even if a
-            // second process modified the registry after inspection.
-            parent.DeleteSubKey(childName, throwOnMissingSubKey: false);
-            using RegistryKey? after = parent.OpenSubKey(childName, writable: false);
-            if (after is not null)
-                throw new IOException("Windows nepotvrdil odebrání Gallery.");
-        }, ct);
+        Task.Run(() => RemoveGalleryKeyPhase(path, originallyExisted, ct), ct);
 
     private static async Task ApplyGalleryHiddenAsync(CancellationToken ct)
     {
@@ -146,36 +119,7 @@ internal static partial class GTweakPortCatalog
         }
     }
 
-    private static Task RestoreGalleryEntryAsync(
-        string path, bool originallyExisted, CancellationToken ct) =>
-        Task.Run(() =>
-        {
-            ct.ThrowIfCancellationRequested();
-            using RegistryKey root = RegistryKey.OpenBaseKey(
-                RegistryHive.LocalMachine, RegistryView.Registry64);
-            using RegistryKey? existing = root.OpenSubKey(path, writable: false);
-            if (originallyExisted)
-            {
-                if (existing is not null)
-                {
-                    // Someone else may have recreated or edited the key.
-                    // Never truncate it or replace its values.
-                    return;
-                }
-                using RegistryKey key = root.CreateSubKey(path, writable: true)
-                    ?? throw new IOException("Nelze obnovit původní Gallery.");
-                using RegistryKey? check = root.OpenSubKey(path, writable: false);
-                if (check is null)
-                    throw new IOException("Windows nepotvrdil obnovení Gallery.");
-            }
-            else if (existing is not null)
-            {
-                // The app never creates originally-absent keys; this is an
-                // externally added namespace entry and must be preserved.
-                throw new InvalidOperationException(
-                    "Gallery před úpravou neexistovala, ale nyní ji vytvořil jiný software.");
-            }
-        }, ct);
+    private static Task RestoreGalleryEntryAsync(string path, bool originallyExisted, CancellationToken ct) => Task.Run(() => RestoreGalleryEntryPhase(path, originallyExisted, ct), ct);
 
     private static async Task RestoreGalleryOriginalAsync(CancellationToken ct)
     {

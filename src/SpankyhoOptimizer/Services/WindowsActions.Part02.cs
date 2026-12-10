@@ -124,23 +124,7 @@ public static partial class WindowsActions
             }
         }
 
-        if (PersistentHardwareCacheService.TryReadMachineStable<MemoryCompressionPersistentState>(
-                MemoryCompressionPersistentKey, MemoryCompressionUiStaleTtl, out var persisted, out var persistedAge) &&
-            persisted != null)
-        {
-            string text = "Memory Compression: " + persisted.Enabled;
-            lock (MemoryCompressionLock)
-            {
-                _memoryCompressionCache = text;
-                _memoryCompressionCacheAt = DateTime.UtcNow - persistedAge;
-                if (persistedAge >= MemoryCompressionCacheTtl)
-                    QueueMemoryCompressionRefreshLocked();
-            }
-            LogService.Info("performance", $"MEMORY_COMPRESSION_UI_PERSISTENT_HIT ageMs={persistedAge.TotalMilliseconds:0}");
-            return text;
-        }
-
-        return await GetMemoryCompressionAsync(token).ConfigureAwait(false);
+        return await GetMemoryCompressionForUiAsyncPhase(token);
     }
 
     private static void QueueMemoryCompressionRefreshLocked()
