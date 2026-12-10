@@ -1,8 +1,11 @@
-# Spankyho Optimizer — aktuální stav
+﻿# Spankyho Optimizer — aktuální stav
 
 Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
+
+- **Live 10. 12. 2026 10:54:** Vydána a nainstalována verze **`17.322.0`** (zdroj **`17.323.0`**). Rozklad `AiThirdPartyIdleAutomationService.Part03.cs` (508 → caller 64 + `Part03.Phases` 215 + `Part03.Phases2` 230 + `Part03.Phases3` 111; pre-try příprava, journal, gates, scans, recovery a apply fáze jako handled/tuple helpery, lease i pořadí early-returnů beze změny) a `FanProfileService.Core.cs` (614 → caller 65 + `Core.Phases` 206 + `Core.Phases2` 149 + `Core.Phases3` 180 + `Core.Phases4` 166; inicializace agenta a fáze smyčky head/sense/temp/control/post nad stavovým objektem, await-using lane/publisher zůstávají v calleru před smyčkou, mutex/finally/tray dispose beze změny). C# `>=300` nyní jen `1` generovaná datová tabulka (`DnsBenchmarkCatalog.generated`). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=98,58s`, `RELEASE_END_TO_END=131,66s`, `InstallerUiTests 70`, instalátor `DB8DAD717055DA2E09D6BF94F683D5BCB021C6570ADD1C25F039AEA33327A801` (`44,94 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.322.0.0`, HKLM `17.322.0`.
 
 - **Live 10. 12. 2026 10:47:** Vydána a nainstalována verze **`17.321.0`** (zdroj **`17.322.0`**). Rozklad `MainWindow.DnsBenchmarkPopup.Part02.cs` (577 → caller 102 + `DnsBenchmarkPopup.Phases` 297 + `DnsBenchmarkPopup.Buttons` 145 + `DnsBenchmarkPopup.Run` 158; shell dialogu, render výsledků, náhled pickeru, tlačítka včetně rollbacku a běh benchmarku extrahovány nad stavovým objektem popupu, lokální funkce ClosePopup nahrazena metodou `DnsClosePopup`). C# `>=300` nyní `3` (z toho 1 generovaná datová tabulka). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=99,36s`, `RELEASE_END_TO_END=133,00s`, `InstallerUiTests 70`, instalátor `8EEE75748DEA8CFFFE2CF43C8600D3F79A0F99BF98EC398957F01AD8C16EB934` (`44,93 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.321.0.0`, HKLM `17.321.0`.
@@ -130,8 +133,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.322.0 — po rozkladu DnsBenchmarkPopup (17.321.0)
-- **Aktuální stav:** Zdroj na `17.322.0`, ověřený release `17.321.0` nainstalován (`INSTALL_EXIT=0`, `17.321.0.0`).
-- **Provedeno v `17.321.0`:**
-  - Rozložen `MainWindow.DnsBenchmarkPopup.Part02.cs` (577 → 102+297+145+158; `>= 300` C# nyní `3`, z toho 1 generovaná datová tabulka) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývají `2` C# soubory `>= 300` řádků s obřími metodami mimo generovanou datovou tabulku (`FanProfileService.Core` 614, `AiThirdPartyIdleAutomationService.Part03` 508; obě jsou smyčkové metody agentů) pro další vlny extrakcí.
+### 17.323.0 — po rozkladu Part03 a FanProfileService.Core (17.322.0)
+- **Aktuální stav:** Zdroj na `17.323.0`, ověřený release `17.322.0` nainstalován (`INSTALL_EXIT=0`, `17.322.0.0`).
+- **Provedeno v `17.322.0`:**
+  - Rozloženy `AiThirdPartyIdleAutomationService.Part03.cs` (508 → 64+215+230+111) a `FanProfileService.Core.cs` (614 → 65+206+149+180+166; `>= 300` C# nyní jen `1` generovaná datová tabulka `DnsBenchmarkCatalog.generated`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo C# `>= 300` řádků je dokončeno (mimo generovanou datovou tabulku žádný soubor); další případná modularizace by šla po pásmech 250–299 atd. jen na výslovný pokyn.

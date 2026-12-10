@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.322.0
+- **Rozklad AiThirdPartyIdleAutomationService.Part03 a FanProfileService.Core:** Part03 TickCoreAsync (508 → caller 64 + Part03.Phases 215 + Part03.Phases2 230 + Part03.Phases3 111; pre-try příprava, journal, gates, scans, recovery a apply fáze jako handled/tuple helpery, lease i pořadí early-returnů beze změny) a FanProfileService.Core RunAgentCoreAsync (614 → caller 65 + Core.Phases 206 + Core.Phases2 149 + Core.Phases3 180 + Core.Phases4 166; inicializace agenta a fáze smyčky head/sense/temp/control/post nad stavovým objektem, await-using lane/publisher zůstávají v calleru před smyčkou, mutex/finally/tray dispose beze změny). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní jen 1 generovaná datová tabulka.
+
 ## 17.321.0
 - **Rozklad MainWindow.DnsBenchmarkPopup.Part02.cs:** 577 → caller 102 + DnsBenchmarkPopup.Phases 297 + DnsBenchmarkPopup.Buttons 145 + DnsBenchmarkPopup.Run 158. Shell dialogu (progress/results a apply panel), render výsledků, náhled resolver pickeru, tlačítka včetně rollbacku a běh benchmarku extrahovány jako helpery nad stavovým objektem popupu; lokální funkce ClosePopup nahrazena metodou DnsClosePopup nad stejným stavem. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 3 (z toho 1 generovaná datová tabulka).
 
