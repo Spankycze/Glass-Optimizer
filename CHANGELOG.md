@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.335.0
+- **Rozklad pásma 250-299 (13. dávka): MainWindow.GlassStabilitySmoke a MainWindow.BackgroundActivity.Part02.Part02:** GlassStabilitySmoke (276 → caller 92 vč. zbývajících metod + Phases 100 + Phases2 149; lokální funkce Check jako statická metoda nad results/failures seznamy a skupiny checků native-card/shadow+gradient/acrylic-inventory/titlebar/popup-lifecycle jako helpery, report tail zůstává v calleru) a BackgroundActivity render panel (258 → caller 33 + Phases 114 + Phases2 179; header s filtrem, stats/notices vracející handled a karty fáze nad stavovým objektem render — přejmenování kvůli kolizi s loop proměnnou state). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 4 soubory s obří metodou >=200 řádků.
+
 ## 17.334.0
 - **Rozklad pásma 250-299 (12. dávka): PerformanceProfilesService.ApplyCore a MainWindow.SectionCore.Build:** ApplyCore ApplyPerformancePowerProfileCoreAsync (252 → caller 38 + ApplyCore.Phases 204 + ApplyCore.Phases2 77; setup stavu vč. Report hlášení jako metody, run body (preflight/plan/settings/activate/verify/persist) a rollback větev jako helpery, catch rethrow i finally InvalidateCache zůstávají v calleru, guardCommitted větev vrací z rollback helperu) a SectionCore.Build BuildSectionPageAsync (276 → caller 68 vč. BuildSubSelector + Phases 190 + Phases2 77; dispatch řetěz podle klíče rozdělen na dvě handled poloviny se stejným pořadím). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 6 souborů s obří metodou >=200 řádků.
 

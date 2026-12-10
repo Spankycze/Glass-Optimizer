@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:31:** Vydána a nainstalována verze **`17.335.0`** (zdroj **`17.336.0`**). Pásmo 250-299, dávka 13: rozklad `MainWindow.GlassStabilitySmoke.cs` (276 → caller 92 vč. zbývajících metod + `Phases` 100 + `Phases2` 149; lokální funkce Check jako statická metoda nad results/failures seznamy a skupiny checků jako helpery, report tail zůstává v calleru) a `MainWindow.BackgroundActivity.Part02.Part02.cs` (258 → caller 33 + `Phases` 114 + `Phases2` 179; header s filtrem, stats/notices vracející handled a karty fáze nad stavovým objektem render — přejmenování kvůli kolizi s loop proměnnou state). Z pásma 250-299 zbývají 4 soubory s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=105,31s`, `RELEASE_END_TO_END=142,69s`, `InstallerUiTests 70`, instalátor `2A5EA3A003E1F320F58FF3D7BC100968E0CBFE88BF0B4D3D8760FC2BB9DA4F2A` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.335.0.0`, HKLM `17.335.0`.
+
 - **Live 10. 12. 2026 12:23:** Vydána a nainstalována verze **`17.334.0`** (zdroj **`17.335.0`**). Pásmo 250-299, dávka 12: rozklad `PerformanceProfilesService.ApplyCore.cs` (252 → caller 38 + `ApplyCore.Phases` 204 + `ApplyCore.Phases2` 77; setup stavu vč. Report hlášení jako metody, run body a rollback větev jako helpery, catch rethrow i finally InvalidateCache zůstávají v calleru, guardCommitted větev vrací z rollback helperu) a `MainWindow.SectionCore.Build.cs` (276 → caller 68 vč. BuildSubSelector + `Build.Phases` 190 + `Build.Phases2` 77; dispatch řetěz podle klíče rozdělen na dvě handled poloviny se stejným pořadím). Z pásma 250-299 zbývá 6 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=105,92s`, `RELEASE_END_TO_END=143,98s`, `InstallerUiTests 70`, instalátor `07F0F3D2C0AC13A0344D69F194A03B1E2BBF195C3051B910A36D053E43206E34` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.334.0.0`, HKLM `17.334.0`.
 
@@ -169,8 +172,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.335.0 — po dávce 12 pásma 250-299 (17.334.0)
-- **Aktuální stav:** Zdroj na `17.335.0`, ověřený release `17.334.0` nainstalován (`INSTALL_EXIT=0`, `17.334.0.0`).
-- **Provedeno v `17.334.0`:**
-  - Rozloženy `PerformanceProfilesService.ApplyCore.cs` (252 → 38+204+77) a `MainWindow.SectionCore.Build.cs` (276 → 68+190+77) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 12 dávkách zbývá 6 cílů s obří metodou >=200 řádků (další `MainWindow.GlassStabilitySmoke` 276 a zbývající dle `band250.py`); další dávky po 2 souborech.
+### 17.336.0 — po dávce 13 pásma 250-299 (17.335.0)
+- **Aktuální stav:** Zdroj na `17.336.0`, ověřený release `17.335.0` nainstalován (`INSTALL_EXIT=0`, `17.335.0.0`).
+- **Provedeno v `17.335.0`:**
+  - Rozloženy `MainWindow.GlassStabilitySmoke.cs` (276 → 92+100+149) a `MainWindow.BackgroundActivity.Part02.Part02.cs` (258 → 33+114+179) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 13 dávkách zbývají 4 cíle s obří metodou >=200 řádků (`TweakFactory.DwordSmoke` 254, `RegistryBackupStore.RestoreAllSmoke` 254, `GTweakPortCatalog.UarSmoke` 254, `GTweakPortCatalog.CeipSmoke` 252); další dávky po 2 souborech.
