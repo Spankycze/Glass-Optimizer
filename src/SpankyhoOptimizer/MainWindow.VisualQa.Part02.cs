@@ -100,10 +100,7 @@ public sealed partial class MainWindow
 
     private async Task RunRealDialogKeyboardInputSmokeAsync()
     {
-        int secondaryActivations = 0;
-        int primaryActivations = 0;
-        int escapeActivations = 0;
-
+        var counters = new int[3];
         var origin = new Button
         {
             Content = "Dialog focus restore origin",
@@ -120,32 +117,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Dialog focus restore origin could not receive focus.");
         await Task.Delay(30);
 
-        var overlay = CreateDialogOverlay(19995);
-        var card = CreateDialogCard(520, 460, z: 36);
-        var actions = DialogActions();
-        var secondary = StyledDialogButton("Zrušit", false, () =>
-        {
-            secondaryActivations++;
-            return Task.CompletedTask;
-        });
-        var primary = StyledDialogButton("Použít", true, () =>
-        {
-            primaryActivations++;
-            return Task.CompletedTask;
-        });
-        actions.Children.Add(secondary);
-        actions.Children.Add(primary);
-        card.Child = actions;
-
-        Button? close = MountDialog(overlay, card, () =>
-        {
-            escapeActivations++;
-            UnmountDialog(overlay);
-        });
-
-        if (close == null)
-            throw new InvalidOperationException("Real dialog keyboard smoke close button missing.");
-
+        var (overlay, secondary, primary, close) = RunRealDialogSetupPhase(counters);
         SetForegroundWindow(_windowHandle);
         await Task.Delay(80);
 
@@ -178,21 +150,21 @@ public sealed partial class MainWindow
         await Task.Delay(30);
         SendKeyboardKey(0x0D);
         await Task.Delay(100);
-        if (secondaryActivations != 1 || primaryActivations != 0)
-            throw new InvalidOperationException($"Real dialog focused-secondary Enter mismatch secondary={secondaryActivations} primary={primaryActivations}.");
+        if (counters[0] != 1 || counters[1] != 0)
+            throw new InvalidOperationException($"Real dialog focused-secondary Enter mismatch secondary={counters[0]} primary={counters[1]}.");
 
         if (!primary.Focus(FocusState.Programmatic))
             throw new InvalidOperationException("Real dialog primary could not receive focus before Enter.");
         await Task.Delay(30);
         SendKeyboardKey(0x0D);
         await Task.Delay(100);
-        if (primaryActivations != 1 || secondaryActivations != 1)
-            throw new InvalidOperationException($"Real dialog focused-primary Enter mismatch secondary={secondaryActivations} primary={primaryActivations}.");
+        if (counters[1] != 1 || counters[0] != 1)
+            throw new InvalidOperationException($"Real dialog focused-primary Enter mismatch secondary={counters[0]} primary={counters[1]}.");
 
         SendKeyboardKey(0x1B);
         await Task.Delay(100);
-        if (escapeActivations != 1)
-            throw new InvalidOperationException($"Real dialog Escape accelerator count={escapeActivations}, expected=1.");
+        if (counters[2] != 1)
+            throw new InvalidOperationException($"Real dialog Escape accelerator count={counters[2]}, expected=1.");
         if (RootGrid.Children.Contains(overlay))
             throw new InvalidOperationException("Real dialog Escape did not remove the overlay.");
 
@@ -204,7 +176,7 @@ public sealed partial class MainWindow
         RootGrid.Children.Remove(origin);
 
         LogService.Info("visual-qa",
-            $"REAL_DIALOG_KEYBOARD_SMOKE_OK secondary={secondaryActivations} primary={primaryActivations} escape={escapeActivations} focusRestore=true");
+            $"REAL_DIALOG_KEYBOARD_SMOKE_OK secondary={counters[0]} primary={counters[1]} escape={counters[2]} focusRestore=true");
     }
 
     private async Task RunNestedDialogFocusRestoreSmokeAsync()

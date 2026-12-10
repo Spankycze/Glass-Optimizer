@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -112,21 +112,16 @@ internal static partial class GTweakPortCatalog
 
     internal static async Task RunTipsToastMutationSmokeAsync()
     {
-        static void Ensure(bool ok, string reason)
-        {
-            if (!ok) throw new InvalidOperationException("TIPS_TOAST_MUTATION: " + reason);
-        }
-
-        int captures = 0, writes = 0;
+        var counters = new int[2];
         var restored = new List<string>();
         Func<CancellationToken, Task> capture = _ =>
         {
-            captures++;
+            counters[0]++;
             return Task.CompletedTask;
         };
         Func<CancellationToken, Task> write = _ =>
         {
-            writes++;
+            counters[1]++;
             return Task.CompletedTask;
         };
         Func<string, CancellationToken, Task<bool>> restore = (id, _) =>
@@ -135,96 +130,7 @@ internal static partial class GTweakPortCatalog
             return Task.FromResult(true);
         };
 
-        // 1: Healthy opt-in writes once and never attempts rollback.
-        await ExecuteTipsToastMutationAsync(true, capture, write, restore, CancellationToken.None);
-        Ensure(captures == 1 && writes == 1 && restored.Count == 0, "successful enable");
-
-        // 2: Disable restores both without recapturing or modifying Windows.
-        await ExecuteTipsToastMutationAsync(false, capture, write, restore, CancellationToken.None);
-        Ensure(captures == 1 && writes == 1 && restored.SequenceEqual(TipsToastBackupIds),
-            "disable restores both");
-        restored.Clear();
-
-        // 3: Simulated failure after the first registry write recovers both.
-        bool failedWrite = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(true, capture,
-                _ => throw new IOException("injected second-key failure"), restore, CancellationToken.None);
-        }
-        catch (IOException) { failedWrite = true; }
-        Ensure(failedWrite && restored.SequenceEqual(TipsToastBackupIds), "partial write rollback");
-        restored.Clear();
-
-        // 4: A bad readback is treated identically to a failed write.
-        bool failedReadback = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(true, capture,
-                _ => throw new InvalidDataException("injected readback mismatch"), restore, CancellationToken.None);
-        }
-        catch (InvalidDataException) { failedReadback = true; }
-        Ensure(failedReadback && restored.SequenceEqual(TipsToastBackupIds), "readback rollback");
-        restored.Clear();
-
-        // 5: Even a broken first rollback must not skip the other original.
-        bool partialRestoreReported = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(false, capture, write, (id, _) =>
-            {
-                restored.Add(id);
-                return id == TipsToastBackupIds[0]
-                    ? Task.FromException<bool>(new IOException("injected restore fault"))
-                    : Task.FromResult(false);
-            }, CancellationToken.None);
-        }
-        catch (AggregateException ex) { partialRestoreReported = ex.InnerExceptions.Count == 2; }
-        Ensure(partialRestoreReported && restored.SequenceEqual(TipsToastBackupIds),
-            "independent rollback failure");
-        restored.Clear();
-
-        // 6: Cancellation during a write does not cancel rollback.
-        using var cts = new CancellationTokenSource();
-        bool cancellation = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(true, capture, _ =>
-            {
-                cts.Cancel();
-                return Task.CompletedTask;
-            }, restore, cts.Token);
-        }
-        catch (OperationCanceledException) { cancellation = true; }
-        Ensure(cancellation && restored.SequenceEqual(TipsToastBackupIds), "cancellation rollback");
-        restored.Clear();
-
-        // 7: Mutation fault and failed rollback must both be retained.
-        bool combinedFault = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(true, capture,
-                _ => throw new IOException("injected mutation failure"),
-                (id, _) => Task.FromResult(id != TipsToastBackupIds[1]), CancellationToken.None);
-        }
-        catch (AggregateException ex)
-        {
-            combinedFault = ex.InnerExceptions.Count == 2 &&
-                ex.InnerExceptions[0] is IOException &&
-                ex.InnerExceptions[1] is AggregateException;
-        }
-        Ensure(combinedFault, "combined fault reporting");
-
-        // 8: Failure to save either backup cannot perform any Windows write.
-        int before = writes;
-        bool captureFault = false;
-        try
-        {
-            await ExecuteTipsToastMutationAsync(true,
-                _ => throw new IOException("injected backup persistence failure"), write,
-                restore, CancellationToken.None);
-        }
-        catch (IOException) { captureFault = true; }
-        Ensure(captureFault && writes == before, "no mutation after backup fault");
+        await RunTipsToastSmokeCases14Async(capture, write, restore, restored, counters);
+        await RunTipsToastSmokeCases58Async(capture, write, restore, restored, counters);
     }
 }

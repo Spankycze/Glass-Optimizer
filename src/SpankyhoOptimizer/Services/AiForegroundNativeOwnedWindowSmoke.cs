@@ -10,7 +10,7 @@ namespace SpankyhoOptimizer.Services;
 /// sends messages to the user's browser, game, taskbar or desktop windows.
 /// Only used by the explicitly invoked UI smoke harness, not on FanAgent ticks.
 /// </summary>
-internal static class AiForegroundNativeOwnedWindowSmoke
+internal static partial class AiForegroundNativeOwnedWindowSmoke
 {
     private const uint WmNull = 0;
     private const uint WmQuit = 0x12;
@@ -38,49 +38,10 @@ internal static class AiForegroundNativeOwnedWindowSmoke
         if (!OperatingSystem.IsWindows())
             return "AI_FOREGROUND_NATIVE_OWN_WINDOW_SMOKE_SKIP nonWindows=true";
         using var ready = new ManualResetEventSlim(false);
-        nint ownHwnd = 0;
-        uint ownThreadId = 0;
-        Exception? workerFault = null;
-        Thread gui = new(() =>
-        {
-            try
-            {
-                ownThreadId = GetCurrentThreadId();
-                // HWND_MESSAGE: this invisible STATIC-class child is never
-                // foreground, cannot receive keyboard/mouse interaction.
-                ownHwnd = CreateWindowExW(
-                    0, "STATIC", "SpankyOptimizerOwnedSmoke", 0,
-                    0, 0, 0, 0, new nint(-3), 0, 0, 0);
-                if (ownHwnd == 0)
-                    throw new InvalidOperationException(
-                        "Owned message-only HWND was not created (Win32=" +
-                        Marshal.GetLastWin32Error() + ")");
-                ready.Set();
-                while (true)
-                {
-                    int result = GetMessageW(out var message, 0, 0, 0);
-                    if (result <= 0)
-                    {
-                        if (result < 0)
-                            throw new InvalidOperationException("Owned HWND message pump failed.");
-                        break;
-                    }
-                    TranslateMessage(ref message);
-                    DispatchMessageW(ref message);
-                }
-            }
-            catch (Exception error)
-            {
-                workerFault = error;
-                ready.Set();
-            }
-            finally
-            {
-                if (ownHwnd != 0)
-                    DestroyWindow(ownHwnd);
-            }
-        }) { IsBackground = true, Name = "Optimizer-Owned-Hwnd-Smoke" };
-
+        var hwndHolder = new nint[1];
+        var threadHolder = new uint[1];
+        var faultHolder = new Exception?[1];
+        Thread gui = RunOwnedWindowWorkerPhase(ready, hwndHolder, threadHolder, faultHolder);
         using Process testProcess = Process.GetCurrentProcess();
         testProcess.Refresh();
         long beforeCpu = testProcess.TotalProcessorTime.Ticks;
@@ -95,50 +56,19 @@ internal static class AiForegroundNativeOwnedWindowSmoke
             gui.Start();
             if (!ready.Wait(TimeSpan.FromSeconds(3)))
                 throw new InvalidOperationException("Owned native HWND creation timed out.");
-            if (workerFault is not null)
-                throw new InvalidOperationException("Owned window smoke thread failed.", workerFault);
-            if (ownHwnd == 0 || ownThreadId == 0)
+            if (faultHolder[0] is not null)
+                throw new InvalidOperationException("Owned window smoke thread failed.", faultHolder[0]);
+            if (hwndHolder[0] == 0 || threadHolder[0] == 0)
                 throw new InvalidOperationException("Owned window identity unavailable.");
-            _ = GetWindowThreadProcessId(ownHwnd, out uint pid);
-            if (pid != Environment.ProcessId || GetForegroundWindow() == ownHwnd)
+            _ = GetWindowThreadProcessId(hwndHolder[0], out uint pid);
+            if (pid != Environment.ProcessId || GetForegroundWindow() == hwndHolder[0])
                 throw new InvalidOperationException("Smoke HWND is not an isolated owned window.");
-
-            double min = double.MaxValue, max = 0, total = 0;
-            for (int i = 0; i < ProbeCount; i++)
-            {
-                long started = Stopwatch.GetTimestamp();
-                nint ok = SendMessageTimeoutW(ownHwnd, WmNull, 0, 0,
-                    SmtoBlock | SmtoAbortIfHung,
-                    AiForegroundWindowResponsePolicy.NativeTimeoutMs, out _);
-                double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                if (ok == 0 || ms > AiForegroundWindowResponsePolicy.NativeTimeoutMs)
-                    throw new InvalidOperationException(
-                        "Owned WM_NULL window failed bounded native roundtrip.");
-                min = Math.Min(min, ms);
-                max = Math.Max(max, ms);
-                total += ms;
-            }
-            testProcess.Refresh();
-            double cpuMs = TimeSpan.FromTicks(
-                Math.Max(0, testProcess.TotalProcessorTime.Ticks - beforeCpu))
-                .TotalMilliseconds;
-            long workingSetDeltaKiB = (testProcess.WorkingSet64 - beforeWorkingSet) / 1024;
-            int handleDelta = testProcess.HandleCount - beforeHandles;
-            int threadDelta = testProcess.Threads.Count - beforeThreads;
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
-            resultText = "AI_FOREGROUND_NATIVE_OWN_WINDOW_SMOKE_OK " +
-                $"ownedWindowOnly=true samples={ProbeCount} " +
-                $"minMs={min:0.###} avgMs={total / ProbeCount:0.###} " +
-                $"maxMs={max:0.###} testProcessCpuMs={cpuMs:0.###} " +
-                $"testThreadAllocB={allocated} testWorkingSetDeltaKiB={workingSetDeltaKiB} " +
-                $"testHandleDelta={handleDelta} testThreadDelta={threadDelta} boundedTimeoutMs=" +
-                AiForegroundWindowResponsePolicy.NativeTimeoutMs +
-                " noUserWindowMessages=true noSettingsWrites=true";
+            resultText = RunOwnedWindowProbePhase(testProcess, beforeCpu, beforeWorkingSet, beforeHandles, beforeThreads, beforeAlloc, hwndHolder[0]);
         }
         finally
         {
-            if (ownThreadId != 0)
-                PostThreadMessageW(ownThreadId, WmQuit, 0, 0);
+            if (threadHolder[0] != 0)
+                PostThreadMessageW(threadHolder[0], WmQuit, 0, 0);
             if (gui.IsAlive)
                 joined = gui.Join(TimeSpan.FromSeconds(3));
         }

@@ -93,49 +93,8 @@ public static partial class RustNativeCore
 
 
 
-                var result = new (int, string?, bool)[paths.Count];
-
-                int at = 0;
-
-                for (int index = 0; index < paths.Count; index++)
-
-                {
-
-                    if (at + TaskXmlRowHeaderBytes > capacity) return null;
-
-                    int status = Marshal.ReadInt32(rows, at);
-
-                    int length = Marshal.ReadInt32(rows, at + 4);
-
-                    if (length < 0 || (length & 1) != 0 || length > MaxTaskXmlBytes ||
-
-                        at + TaskXmlRowHeaderBytes + length > capacity)
-
-                        return null;
-
-                    at += TaskXmlRowHeaderBytes;
-
-                    if (status == 0)
-
-                    {
-
-                        result[index] = (0, Marshal.PtrToStringUni(rows + at, length / 2), false);
-
-                    }
-
-                    else
-
-                    {
-
-                        result[index] = (status, null, status == TaskXmlRowNoVerdict);
-
-                    }
-
-                    at += length;
-
-                }
-
-                return result;
+                var parse = TryGetTaskXmlParsePhase(rows, capacity, paths.Count);
+                if (parse.Handled) return parse.Value;
 
             }
 

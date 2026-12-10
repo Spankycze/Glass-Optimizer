@@ -77,11 +77,14 @@ public sealed class SourceArchitectureTests
             ["HardwareTelemetryBridgeService.cs"] =
             [
                 "if (!entered.Wait(TimeSpan.FromSeconds(3)))",
+                "_ = owner?.Wait(TimeSpan.FromSeconds(5));"
+            ],
+            ["HardwareTelemetryBridgeService.Phases.cs"] =
+            [
                 "return ownerRelease.Wait(TimeSpan.FromSeconds(4));",
                 "if (!ownerEntered.Wait(TimeSpan.FromSeconds(3)))",
                 "if (!waiterStarted.Wait(TimeSpan.FromSeconds(3)))",
-                "if (!waiter.Wait(TimeSpan.FromSeconds(2)) ||",
-                "_ = owner.Wait(TimeSpan.FromSeconds(5));"
+                "if (!waiter.Wait(TimeSpan.FromSeconds(2)) ||"
             ],
             ["WindowsDefaultGuardService.Policy.Journal.Phases.cs"] =
             [
@@ -619,7 +622,8 @@ public sealed class SourceArchitectureTests
             ["DriverInventoryService.cs"] = 1,
             ["DnsProfileService.Part02.Phases.cs"] = 2,
             ["FaultInjectionService.cs"] = 1,
-            ["HardwareTelemetryBridgeService.cs"] = 5,
+            ["HardwareTelemetryBridgeService.cs"] = 1,
+            ["HardwareTelemetryBridgeService.Phases.cs"] = 4,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 1,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Phases.cs"] = 2,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Part02.cs"] = 1,

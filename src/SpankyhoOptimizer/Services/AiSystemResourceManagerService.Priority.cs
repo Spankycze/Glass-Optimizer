@@ -32,48 +32,7 @@ public sealed partial class AiSystemResourceManagerService
             // restore must not strand the Firefox or Steam recovery path.
             try
             {
-                await service.RestoreAllAsync(token).ConfigureAwait(false);
-                string? searchRestore = service._searchOptimization.Tick(enabled: false);
-                if (!string.IsNullOrEmpty(service._searchOptimization.LastError))
-                    throw new IOException("Windows Search restore: " +
-                        service._searchOptimization.LastError);
-                if (searchRestore != null)
-                    AppendAction("service", "WSearch", "AI restore", searchRestore);
-                string? pnpRestore = await service._unusedPnpDevices.TickAsync(
-                    aiAllowed: false, bluetoothOwned: false, token).ConfigureAwait(false);
-                if (!string.IsNullOrEmpty(service._unusedPnpDevices.LastError))
-                    throw new IOException("Device Manager restore: " +
-                        service._unusedPnpDevices.LastError);
-                if (pnpRestore != null)
-                    AppendAction("device", "Intel USB Bluetooth", "AI restore", pnpRestore);
-                string? locationRestore = service._locationOptimization.Tick(
-                    serviceAutomationEnabled: false);
-                if (!string.IsNullOrEmpty(service._locationOptimization.LastError))
-                    throw new IOException("Geolocation restore: " +
-                        service._locationOptimization.LastError);
-                if (locationRestore != null)
-                    AppendAction("service", "lfsvc", "AI restore", locationRestore);
-                string? bluetoothRestore = service._bluetoothOptimization.Tick(enabled: false);
-                if (!string.IsNullOrEmpty(service._bluetoothOptimization.LastError))
-                    throw new IOException("Bluetooth restore: " +
-                        service._bluetoothOptimization.LastError);
-                if (bluetoothRestore != null)
-                    AppendAction("service", "bthserv", "AI restore", bluetoothRestore);
-                string? maintenanceRestore = service._searchMaintenanceTask.Tick(
-                    enabled: false, token);
-                if (!string.IsNullOrEmpty(service._searchMaintenanceTask.LastError))
-                    throw new IOException("Windows Search task restore: " +
-                        service._searchMaintenanceTask.LastError);
-                if (maintenanceRestore != null)
-                    AppendAction("task",
-                        @"\Microsoft\Windows\Shell\IndexerAutomaticMaintenance",
-                        "AI restore", maintenanceRestore);
-                // Restore owned optional tasks alongside other AI resource
-                // scopes; never leave user-disabled AI experiments behind.
-                service._optionalTasks.Tick(enabled: false, TaskAllowlist, token);
-                if (!string.IsNullOrEmpty(service._optionalTasks.LastError))
-                    throw new IOException("Optional task restore: " +
-                        service._optionalTasks.LastError);
+                await RestoreAllCorePhaseAsync(service, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex)
@@ -82,17 +41,7 @@ public sealed partial class AiSystemResourceManagerService
                 LogService.Error("ai-system", "Core Restore all partly failed", ex);
             }
 
-            try
-            {
-                await service._thirdPartyIdle.RestoreOwnedNowAsync(token)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                appFailure = ex;
-                LogService.Error("ai-system", "Third-party Restore all partly failed", ex);
-            }
+            appFailure = await RestoreAllThirdPartyPhaseAsync(service, token);
         }
         finally
         {

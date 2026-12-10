@@ -14,7 +14,7 @@ public sealed record SnapshotTaskState(string Path, bool Enabled);
 public sealed record OptimizerSystemSnapshot(string Id, DateTimeOffset Created, int WindowsBuild, string PowerPlan,
     SnapshotTweak[] Tweaks, SnapshotServiceState[] Services, SnapshotTaskState[] Tasks, string[] KeepFeatures);
 public sealed record SnapshotRestoreOptions(bool Tweaks = true, bool Services = true, bool Tasks = true, bool Power = true);
-public static class SystemStateSnapshotService
+public static partial class SystemStateSnapshotService
 {
     private static string Root => Path.Combine(LogService.Root, "snapshots");
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -101,115 +101,13 @@ public static class SystemStateSnapshotService
 
     public static async Task<string[]> RestoreAsync(string id, SnapshotRestoreOptions options, CancellationToken token = default)
     {
-        token.ThrowIfCancellationRequested();
-        if (!options.Tweaks && !options.Services && !options.Tasks && !options.Power)
-            return new[] { "Není vybrána žádná část snapshotu k obnovení." };
-        string file = GetSnapshotFile(id);
-        if (!File.Exists(file)) return new[] { "Snapshot nebyl nalezen." };
-        var snap = DeserializeSnapshot(await File.ReadAllTextAsync(file, token), id);
-        Guid plan = Guid.Empty;
-        if (options.Power && (!Guid.TryParse(snap.PowerPlan, out plan) || plan == Guid.Empty))
-            return new[] { "Snapshot neobsahuje platný plán napájení; obnova nebyla zahájena." };
-
+        var (gateHandled, gateResult, snap, plan) = await RestoreSnapshotGatePhaseAsync(id, options, token);
+        if (gateHandled) return gateResult;
         var errors = new List<string>();
-        if (options.Tweaks)
-        {
-            var map = BuildAllTweaks().ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
-            var selected = new List<TweakDefinition>();
-            foreach (var s in snap.Tweaks)
-            {
-                token.ThrowIfCancellationRequested();
-                if (!map.TryGetValue(s.Id, out var t))
-                {
-                    errors.Add(s.Id + ": definice tweaku nebyla nalezena, položka nebyla obnovena.");
-                    continue;
-                }
-                try
-                {
-                    t.Current = await t.DetectAsync(token);
-                    t.IsLoaded = true;
-                    t.Pending = s.Value;
-                    if (t.IsDirty) selected.Add(t);
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception ex) { errors.Add(t.Name + ": " + ex.Message); }
-            }
-            token.ThrowIfCancellationRequested();
-            if (selected.Count > 0) errors.AddRange(await new TweakEngine().ApplyAsync(selected, token));
-        }
+        await RestoreSnapshotTweaksPhaseAsync(snap, options, errors, token);
+        await RestoreSnapshotServicesPhaseAsync(snap, options, errors, token);
         token.ThrowIfCancellationRequested();
-        if (options.Services)
-        {
-            var serviceChanges = new List<ServiceChangeRequest>();
-            foreach (var s in snap.Services)
-            {
-                if (s.StartType == 4 && !ServiceSafetyService.CanDisable(s.Name))
-                    errors.Add(s.Name + ": bezpečnostní pravidla nepovolují vypnutí služby, položka nebyla obnovena.");
-                else
-                    serviceChanges.Add(new ServiceChangeRequest(s.Name, (uint)s.StartType));
-            }
-            if (serviceChanges.Count > 0)
-            {
-                try
-                {
-                    try
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var serviceErrors = await WorkerClientService.RunAsync<string[]>("service-set-batch",
-                            WorkerPayloads.Encode(new ServiceBatchRequest(serviceChanges.ToArray())), TimeSpan.FromMinutes(5), token).ConfigureAwait(false);
-                        errors.AddRange(serviceErrors);
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                    catch (Exception ex) { errors.Add("Služby: " + ex.Message); }
-                }
-                finally
-                {
-                    // Even a lost or timed-out worker answer can mean the batch
-                    // already reached the service controller; the cached startup
-                    // and service inventory must stop vouching for old values.
-                    StartupManagerService.InvalidateCache(invalidateTaskScheduler: false);
-                }
-            }
-        }
-        token.ThrowIfCancellationRequested();
-        if (options.Tasks)
-        {
-            var taskChanges = new List<(string Path, bool Enabled)>();
-            foreach (var s in snap.Tasks)
-            {
-                if (!s.Enabled && !TaskSafetyService.CanDisable(s.Path))
-                    errors.Add(s.Path + ": bezpečnostní pravidla nepovolují vypnutí úlohy, položka nebyla obnovena.");
-                else
-                    taskChanges.Add((s.Path, s.Enabled));
-            }
-            if (taskChanges.Count > 0)
-            {
-                try
-                {
-                    token.ThrowIfCancellationRequested();
-                    errors.AddRange(await new TaskSchedulerService().SetEnabledBatchAsync(taskChanges.ToArray(), token));
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception ex) { errors.Add("Plánované úlohy: " + ex.Message); }
-            }
-        }
-        token.ThrowIfCancellationRequested();
-        if (options.Power)
-        {
-            try
-            {
-                NativeCore.SetActivePowerScheme(plan);
-                if (NativeCore.GetActivePowerScheme() != plan)
-                    errors.Add("Zpětné čtení nepotvrdilo obnovení plánu napájení.");
-            }
-            catch (Exception ex) { errors.Add("Plán napájení: " + ex.Message); }
-            finally
-            {
-                // The success path used to leave the cached plan readings from
-                // before the switch; the power pages then showed a stale scheme.
-                PowerPlanStateService.InvalidateCache();
-            }
-        }
+        await RestoreSnapshotTasksPowerPhaseAsync(snap, options, errors, token, plan);
         // KEEP preferences are not one of the selected snapshot components.
         // Preserve the user's current protections, even for an older snapshot.
         return errors.ToArray();

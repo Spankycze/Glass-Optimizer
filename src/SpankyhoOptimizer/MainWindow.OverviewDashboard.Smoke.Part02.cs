@@ -34,28 +34,7 @@ public sealed partial class MainWindow
             if (!CanPublishOverviewStatus(statusRefs, token, generation)) return;
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!CanPublishOverviewStatus(statusRefs, token, generation)) return;
-                SetOverviewTextIfChanged(cpu, s.Cpu);
-                SetOverviewTextIfChanged(gpu, s.Gpu);
-                SetOverviewTextIfChanged(ram, s.Ram);
-                SetOverviewTextIfChanged(disk, s.Disk);
-                SetOverviewTextIfChanged(os, s.Windows.Replace(" • 26H2", "\n26H2", StringComparison.OrdinalIgnoreCase));
-                SetOverviewTextIfChanged(board, s.Motherboard);
-                SetOverviewTextIfChanged(power, s.PowerPlan);
-                SetOverviewTextIfChanged(network, s.Network);
-                SetOverviewTextIfChanged(windows, s.Windows);
-
-                if (_cpuGauge != null) SetOverviewTextIfChanged(_cpuGauge.SecondaryText, s.Cpu);
-                if (_gpuGauge != null) SetOverviewTextIfChanged(_gpuGauge.SecondaryText, s.Gpu);
-                if (_latestOverviewRamSample is { } liveRam)
-                    UpdateOverviewRamSummary(liveRam);
-                else if (_ramGauge != null) SetOverviewTextIfChanged(_ramGauge.SecondaryText, s.Ram);
-                if (_diskGauge != null) SetOverviewTextIfChanged(_diskGauge.SecondaryText, s.Disk);
-                if (_overviewHardwareCpuText != null) SetOverviewTextIfChanged(_overviewHardwareCpuText, s.Cpu);
-                if (_overviewHardwareGpuText != null) SetOverviewTextIfChanged(_overviewHardwareGpuText, s.Gpu);
-                if (_overviewHardwareRamText != null) SetOverviewTextIfChanged(_overviewHardwareRamText, string.IsNullOrWhiteSpace(s.RamHardware) ? s.Ram : s.RamHardware);
-                if (_overviewHardwareDiskText != null) SetOverviewTextIfChanged(_overviewHardwareDiskText, s.Disk);
-                ApplyOverviewSystemStatus(statusRefs, "●  Systém načten");
+                CompleteOverviewSnapshotTextsPhase(statusRefs, token, generation, s, cpu, gpu, ram, disk, os, board, power, network, windows);
             });
 
             if (!CanPublishOverviewStatus(statusRefs, token, generation)) return;
@@ -90,8 +69,7 @@ public sealed partial class MainWindow
                 recent.Length == 0 ? null : recent[0].Time);
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!CanPublishOverviewStatus(statusRefs, token, generation)) return;
-                SetOverviewTextIfChanged(history, historyText);
+                CompleteOverviewHistoryTextPhase(statusRefs, token, generation, history, historyText);
             });
 
 

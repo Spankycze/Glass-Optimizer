@@ -264,10 +264,10 @@ if($Mode -eq 'SelfTest'){
        -not $fixerCacheText.Contains('})) _fixerStaticActionsQueued = false;') -or
        -not $powerNetworkText.Contains('})) _networkAdvancedLoadQueued = false;') -or
        -not $toolsText.Contains('})) _restoreSurfaceBatchQueued = false;') -or
-       -not $contextMenuText.Contains('Action? rejected = null') -or
+       -not $contextMenuText.Contains('Action? rejected)') -or
        -not $contextMenuText.Contains('if (!queued) rejected?.Invoke();') -or
-       -not $contextMenuText.Contains('rejected: () => advancedQueued = false') -or
-       -not $contextMenuText.Contains('rejected: () => maintenanceQueued = false')){
+       -not $contextMenuText.Contains('() => advancedQueued = false') -or
+       -not $contextMenuText.Contains('() => maintenanceQueued = false')){
         throw 'DEV_CYCLE_DEFERRED_ENQUEUE_FAILURE_GUARD_FAILURE'
     }
     Write-Host 'DEV_CYCLE_DEFERRED_ENQUEUE_FAILURE_GUARD_OK defenderModules=true defenderActions=true updateActions=true gpuTools=true spicetify=true fixerStatic=true networkAdvanced=true restoreSurface=true contextMenuGroups=true'

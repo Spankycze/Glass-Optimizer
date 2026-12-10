@@ -18,69 +18,10 @@ public sealed partial class App : Application
 
         // Isolated regression: pure registry decisions plus a disposable temp journal.
         // No live Windows registry writes, approval changes or NIC operations.
-        if (await DispatchDiagnosticsAsync(cli)) return;
-
-        if (TryRunCursorApplySmoke(cli)) return;
-
-        if (await DispatchTestsAsync(cli)) return;
-
-        if (await DispatchRepairAsync(cli)) return;
-
-        if (await DispatchAiAsync(cli)) return;
-
-        if (await DispatchRegistryAsync(cli)) return;
-
-        if (await DispatchTweaksAsync(cli)) return;
-
-        if (await DispatchPowerNetworkAsync(cli)) return;
-        if (await DispatchStorageAsync(cli)) return;
-
-        if (await DispatchWorkersAsync(cli)) return;
-        if (await DispatchIntegrationsAsync(cli)) return;
-        if (await DispatchPipelineAsync(cli)) return;
+        if (await LaunchDispatchPhaseAsync(cli)) return;
         bool smokeMode = Array.Exists(cli, x => x.Contains("smoke", StringComparison.OrdinalIgnoreCase));
-        if (!smokeMode && HasArg(cli, "--safe-mode")) CrashLoopGuardService.ForceSafeMode();
-        Task<bool>? crashLoopStartupTask = !smokeMode
-            ? Task.Run(() => CrashLoopGuardService.BeginStartup(AppVersion))
-            : null;
-        if (!smokeMode && !_ownsSingleInstanceMutex && !TryAcquireSingleInstance())
-        {
-            LogService.Info("startup", "SECOND_INSTANCE_BLOCKED_BEFORE_WINDOW");
-            Environment.Exit(0);
-            return;
-        }
-
-        StartupDiagnostics.Mark("MainWindow.Create");
-        _window = new MainWindow();
-        _window.Closed += (_, _) =>
-        {
-            try { _lifetimeCts.Cancel(); } catch { }
-            HardwareChangeMonitorService.Stop();
-            ReleaseSingleInstance();
-        };
-        StartupDiagnostics.Mark("MainWindow.Created");
-        if (crashLoopStartupTask != null)
-            await crashLoopStartupTask;
-        IsSmokeUi = smokeMode;
-        if (smokeMode) ShowSmokeWindowWithoutActivation(_window);
-        else _window.Activate();
-        StartupDiagnostics.Mark("Window.Activated");
-        long windowActivatedMs = StartupDiagnostics.ElapsedMilliseconds;
-
-        if (!smokeMode)
-            SafeTaskService.Forget(RunLegacyShortcutOverlayMigrationAsync(_lifetimeCts.Token), "startup", "Legacy shortcut overlay migration");
-
-        // Všechny nenutné disk/WMI operace až po prvním renderu.
-        // Critical leak measures navigation retention in an otherwise quiescent process;
-        // the delayed +6s build revalidation is covered by dedicated drift/revalidation gates.
-        if (!HasArg(cli, "--critical-leak-smoke"))
-            SafeTaskService.Forget(RunWindowsBuildRevalidationAsync(_lifetimeCts.Token), "startup", "Windows build revalidation");
-        if (!smokeMode)
-        {
-            SafeTaskService.Forget(RunHardwareChangeMonitorStartAsync(_lifetimeCts.Token), "startup", "Hardware change monitor start");
-            SafeTaskService.Forget(RunPendingTransactionRecoveryAsync(_lifetimeCts.Token), "startup", "Pending transaction recovery");
-            SafeTaskService.Forget(IdlePrewarmService.RunAsync(_lifetimeCts.Token), "startup", "Idle prewarm");
-        }
+        var (windowHandled, _, windowActivatedMs) = await LaunchWindowPhase(cli, smokeMode);
+        if (windowHandled) return;
 
         if (await DispatchUiAsync(cli, windowActivatedMs)) return;
 

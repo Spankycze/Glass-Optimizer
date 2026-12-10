@@ -113,7 +113,7 @@ public sealed partial class MainWindow
     // A PathFigure per contiguous VALID sensor run. Reuse the WinUI figures and
     // native point collections across renders, so missing readings never draw
     // a misleading line/fill between two distant measurements.
-    private sealed class OverviewSegmentedChart
+    private sealed partial class OverviewSegmentedChart
     {
         private readonly bool _fill;
         private const int MaxRetainedFigures = 96;
@@ -175,49 +175,6 @@ public sealed partial class MainWindow
             AddPoint(x, 78 - Math.Clamp(value, 0, 100) * .68, 78);
         }
 
-        // The large reference CPU chart uses custom height/time coordinates,
-        // but can reuse exactly the same bounded native-figure pool.
-        public void AddPoint(double x, double y, double bottom)
-        {
-            if (!double.IsFinite(x) || !double.IsFinite(y))
-            {
-                FinishRun();
-                return;
-            }
-            if (_current == null)
-            {
-                (PathFigure figure, PolyLineSegment line) entry;
-                if (_used < _pool.Count) entry = _pool[_used];
-                else
-                {
-                    var line = new PolyLineSegment();
-                    var figure = new PathFigure { IsClosed = _fill, IsFilled = _fill };
-                    figure.Segments.Add(line);
-                    entry = (figure, line);
-                    if (_pool.Count < MaxRetainedFigures) _pool.Add(entry);
-                }
-                _used++;
-                entry.line.Points.Clear();
-                entry.figure.StartPoint = new Windows.Foundation.Point(x, _fill ? bottom : y);
-                _geometry.Figures.Add(entry.figure);
-                _current = entry.line;
-                if (_fill) _current.Points.Add(new Windows.Foundation.Point(x, y));
-            }
-            else _current.Points.Add(new Windows.Foundation.Point(x, y));
-            _lastX = x;
-            _lastY = y;
-            _lastBottom = bottom;
-        }
-
-        public void FinishRun()
-        {
-            if (_current == null) return;
-            if (_fill)
-                _current.Points.Add(new Windows.Foundation.Point(_lastX, _lastBottom));
-            else if (_current.Points.Count == 0)
-                _current.Points.Add(new Windows.Foundation.Point(_lastX + .4, _lastY));
-            _current = null;
-        }
     }
     private int _overviewRangeMinutes = 1;
 
