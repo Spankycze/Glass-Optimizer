@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 13:27:** Vydána a nainstalována verze **`17.342.0`** (zdroj **`17.343.0`**). Pásmo 200-249, dávka 5 (5 souborů): rozklad `MainWindow.OverviewDashboard.Gauge.cs` (249 → caller 48 + `Phases` 245; missing-sample guard, labels vč. early-return handled, appearance, spark paint a finish fáze jako helpery, peak/min/refreshSpark předávány parametry), `FanTrayIconService.Popup.Part04.cs` (244 → caller 44 + `Phases` 231; hover pozice, anchor/DPI, menu tracking a dispatch/callback/icon/cleanup skupiny jako helpery), `MainWindow.DebloatProgress.cs` (235 → caller 58 + `Phases` 241; shell, ClosePopup/Add jako metody a run body vč. try/catch/finally nad stavovým objektem, using CTS v calleru, Interlocked counter jako int[] holder), `GTweakPortCatalog.ExeWarningsSmoke.cs` (221 → caller 21 + `Phases` 153 + `Faults` 104; definice případy 1-10, mutační případy 11-15 a fault případy 16-22 nad stavovým objektem, sdílené failed/priorWrites jako pole stavu) a `MainWindow.SectionCore.cs` (229 → caller 29 + `Phases` 239; shell vracející handled+navPhase, catalog fáze vracející tweakCacheKey/systemForeground/systemCatalogMs/deferSystemCatalog a render fáze jako helpery). Guard needle pro debloat scroll coalescing přesměrován na `ScrollUiQueued`. Z pásma 200-249 zbývá 18 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=107,26s`, `RELEASE_END_TO_END=139,10s`, `InstallerUiTests 70`, instalátor `A50E09CE0E25C67BBF74FE362D413E93D2D7865C99511D6212754CE2A9A2299A` (`44,99 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.342.0.0`, HKLM `17.342.0`.
+
 - **Live 10. 12. 2026 13:12:** Vydána a nainstalována verze **`17.341.0`** (zdroj **`17.342.0`**). Pásmo 200-249, dávka 4 (4 soubory): rozklad `StartupAndSystemServices.StartupManagerService.Part03.Part02.cs` (231 → caller 70 + `Phases` 193; scheduled-task, startup-folder a registry-move větve jako helpery, guards/elevation i dispatch podle sourceKind zůstávají v calleru), `StartupAndSystemServices.StartupManagerService.Part03.cs` (229 → caller 29 + `Phases` 133 + `Phases2` 125; collision/late-collision/strict-delete/inventory/rollback-guard/stale-inventory skupiny jako helpery), `AiTweakMeasuredRuntime.Part02.cs` (231 → caller 29 + `Phases` 133 + `Phases2` 133; init/cleanup/sample/trial-start/eval fáze jako handled/tuple helpery) a vnořená třída `TweakVirtualRowViewModel` v `MainWindow.TweakVirtualization.Part02.cs` přeměněna na partial s Refresh/OnChanged převedenými do `Part02.ViewModel` (239 → caller 137 + ViewModel 128). Z pásma 200-249 zbývá 23 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=102,08s`, `RELEASE_END_TO_END=138,48s`, `InstallerUiTests 70`, instalátor `ADF2CFAB26EA8D11FE927C4AE234CEDBBDB04CCF58B1F8E9495BC2C970E508A2` (`44,99 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.341.0.0`, HKLM `17.341.0`.
 
@@ -190,8 +193,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.342.0 — po dávce 4 pásma 200-249 (17.341.0)
-- **Aktuální stav:** Zdroj na `17.342.0`, ověřený release `17.341.0` nainstalován (`INSTALL_EXIT=0`, `17.341.0.0`).
-- **Provedeno v `17.341.0`:**
-  - Rozloženy `StartupAndSystemServices.StartupManagerService.Part03.Part02.cs` (231 → 70+193), `StartupAndSystemServices.StartupManagerService.Part03.cs` (229 → 29+133+125), `AiTweakMeasuredRuntime.Part02.cs` (231 → 29+133+133) a vnořená třída v `MainWindow.TweakVirtualization.Part02.cs` (239 → 137+128) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 200-249: po 4 dávkách zbývá 23 cílů s metodou >=150 řádků (další dle `band200.py`); další dávky po 4 souborech.
+### 17.343.0 — po dávce 5 pásma 200-249 (17.342.0)
+- **Aktuální stav:** Zdroj na `17.343.0`, ověřený release `17.342.0` nainstalován (`INSTALL_EXIT=0`, `17.342.0.0`).
+- **Provedeno v `17.342.0`:**
+  - Rozloženy `MainWindow.OverviewDashboard.Gauge.cs` (249 → 48+245), `FanTrayIconService.Popup.Part04.cs` (244 → 44+231), `MainWindow.DebloatProgress.cs` (235 → 58+241), `GTweakPortCatalog.ExeWarningsSmoke.cs` (221 → 21+153+104) a `MainWindow.SectionCore.cs` (229 → 29+239) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 200-249: po 5 dávkách zbývá 18 cílů s metodou >=150 řádků (další dle `band200.py`); další dávky po 4-5 souborech.

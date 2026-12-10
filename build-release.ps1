@@ -439,7 +439,7 @@ if($aiProgressSource.IndexOf('ConcurrentQueue<(string Text, bool Error)>',[Strin
   throw 'AI progress guard failed: streaming output is no longer dispatcher-coalesced.'
 }
 $debloatProgressSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.DebloatProgress.cs')
-if($debloatProgressSource.IndexOf('scrollUiQueued',[StringComparison]::Ordinal) -lt 0){
+if($debloatProgressSource.IndexOf('ScrollUiQueued',[StringComparison]::Ordinal) -lt 0){
   throw 'Debloat progress guard failed: scroll callbacks are no longer coalesced.'
 }
 Write-Host 'PROGRESS_STARTUP_COALESCE_GUARD_OK fanPostReady=true aiBatch=true debloatScroll=true'
