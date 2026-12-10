@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 10:28:** Vydána a nainstalována verze **`17.318.0`** (zdroj **`17.319.0`**). Rozklad `MainWindow.DebloatActions.Part02.cs` (303 → caller 203 + `DebloatActions.Phases` 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce zůstávají v calleru a smoku se předávají jako delegáty), `SystemRepairDiagnosticsService.BadTweaks.cs` (315 → caller 72 + `BadTweaks.Phases` 84 + `BadTweaks.Eval` 222; probes/registry/eval/final fáze při zachování dříve spuštěných souběžných sond) a `AiMaintenanceOpportunityPolicy.Part02.cs` (330 → caller 18 + `Phases` 130 + `Phases2` 228; smoke skupiny jako helpery, sdílené fixtury parametry). C# `>=300` nyní `9`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=98,31s`, `RELEASE_END_TO_END=131,12s`, `InstallerUiTests 70`, instalátor `DED7D6B7A43B03564969F5080A6EC75ACE7E6263EA82CF91D0AF40E9F2F1CC1C` (`44,92 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.318.0.0`, HKLM `17.318.0`.
+
 - **Live 10. 12. 2026 10:23:** Vydána a nainstalována verze **`17.317.0`** (zdroj **`17.318.0`**). Rozklad `MainWindow.DebloatActions.Part02.cs` (303 → caller 203 + `DebloatActions.Phases` 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce Render/ApplySelection/UpdateCount zůstávají v calleru) a `AdaptivePowerEppTuner.cs` (342 → caller 196 + `EppTuner.Phases` 175; opportunity/cooldown guardy a fázový stroj jako int? helpery s časným návratem). C# `>=300` nyní `10`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=98,61s`, `RELEASE_END_TO_END=132,41s`, `InstallerUiTests 70`, instalátor `ECA6A3471C7DD9003C205C2A3213A2DD028DC4DB5C8C04A4D149ED0DB9129AE9` (`44,91 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.317.0.0`, HKLM `17.317.0`.
 
@@ -118,8 +121,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.318.0 — po rozkladu DebloatActions a EppTuner (17.317.0)
-- **Aktuální stav:** Zdroj na `17.318.0`, ověřený release `17.317.0` nainstalován (`INSTALL_EXIT=0`, `17.317.0.0`).
-- **Provedeno v `17.317.0`:**
-  - Rozloženy `MainWindow.DebloatActions.Part02.cs` (303 → 203+127) a `AdaptivePowerEppTuner.cs` (342 → 196+175; `>= 300` C# nyní `10`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `10` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.
+### 17.319.0 — po rozkladu BadTweaks a AiMaintenanceOpportunityPolicy (17.318.0)
+- **Aktuální stav:** Zdroj na `17.319.0`, ověřený release `17.318.0` nainstalován (`INSTALL_EXIT=0`, `17.318.0.0`).
+- **Provedeno v `17.318.0`:**
+  - Rozloženy `SystemRepairDiagnosticsService.BadTweaks.cs` (315 → 72+84+222) a `AiMaintenanceOpportunityPolicy.Part02.cs` (330 → 18+130+228; `>= 300` C# nyní `9`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `9` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508; `DnsBenchmarkCatalog.generated` je datová tabulka, přeskočit) pro další vlny extrakcí.

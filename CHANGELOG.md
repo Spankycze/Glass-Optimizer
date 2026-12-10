@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.318.0
+- **Rozklad DebloatActions, BadTweaks a AiMaintenanceOpportunityPolicy:** MainWindow.DebloatActions.Part02 (303 → caller 203 + Phases 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce Render/ApplySelection/UpdateCount zůstávají v calleru a smoku se předávají jako delegáty), SystemRepairDiagnosticsService.BadTweaks (315 → caller 72 + BadTweaks.Phases 84 + BadTweaks.Eval 222; probes/registry/eval/final fáze s dříve spuštěnými souběžnými sondami) a AiMaintenanceOpportunityPolicy.Part02 (330 → caller 18 + Phases 130 + Phases2 228; smoke skupiny jako helpery, sdílené fixtury předávány parametry). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 9.
+
 ## 17.317.0
 - **Rozklad MainWindow.DebloatActions.Part02.cs a AdaptivePowerEppTuner.cs:** DebloatActions (303 → caller 203 + Phases 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce Render/ApplySelection/UpdateCount zůstávají v calleru) a EppTuner (342 → caller 196 + Phases 175; opportunity/cooldown guardy a fázový stroj jako int? helpery s časným návratem). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 10.
 
