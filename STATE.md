@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:09:** Vydána a nainstalována verze **`17.332.0`** (zdroj **`17.333.0`**). Pásmo 250-299, dávka 10: rozklad `MainWindow.StyledDialogs.Part02.Part03.cs` (265 → caller 46 + `Phases` 136 + `Phases2` 154; shell, close gate/mount/queues v calleru, progress callback jako factory metoda a run body vč. try/catch/tail nad stavovým objektem, using CTS v calleru) a `TweakEngine.Restore.cs` (286 → caller 67 + `Restore.Phases` 89 + `Restore.Phases2` 179; příprava batch řádků vracející canUse+builder, validace vracející případnou single-error odpověď jinak null a audit/restore loop jako helpery, errors list zůstává v calleru). Z pásma 250-299 zbývá 10 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=108,07s`, `RELEASE_END_TO_END=145,42s`, `InstallerUiTests 70`, instalátor `EB98A265E857EF467CEC7C951F1AD1EBCEA8458DE7C3A45FE0AD9C47F8AC8BCD` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.332.0.0`, HKLM `17.332.0`.
+
 - **Live 10. 12. 2026 12:03:** Vydána a nainstalována verze **`17.331.0`** (zdroj **`17.332.0`**). Pásmo 250-299, dávka 9: rozklad `MainWindow.CursorCommunityPopup.cs` (266 → caller 94 + `CursorCommunityPopup.Phases` 236; setup stavu, shell deconstruction v calleru, resize handler, CloseDialog jako metoda, tlačítka vč. ApplySelectedCursorAsync jako metody a mount/await completion tail nad stavovým objektem) a `MainWindow.AiProgress.cs` (265 → caller 45 + `AiProgress.Phases` 154 + `AiProgress.Phases2` 148; shell, ClosePopup/SchedulePendingDrain/AppendLine jako metody a run body vč. try/catch/finally nad stavovým objektem, using CTS v calleru, atomické Interlocked countery jako int[]/long[] holdery). Guardy v build-release.ps1 přesměrovány na nová jména metod (`AiSchedulePendingDrain(state)`, `state.ApplyCts?.Cancel()`) bez oslabení kontrol. Z pásma 250-299 zbývá 12 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=77,67s`, `RELEASE_END_TO_END=111,59s`, `InstallerUiTests 70`, instalátor `CB7D42E8CF3EBB7083F2FB312BC20CA71A5D254E4C01A8004D8293B26A285680` (`44,96 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.331.0.0`, HKLM `17.331.0`.
 
@@ -160,8 +163,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.332.0 — po dávce 9 pásma 250-299 (17.331.0)
-- **Aktuální stav:** Zdroj na `17.332.0`, ověřený release `17.331.0` nainstalován (`INSTALL_EXIT=0`, `17.331.0.0`).
-- **Provedeno v `17.331.0`:**
-  - Rozloženy `MainWindow.CursorCommunityPopup.cs` (266 → 94+236) a `MainWindow.AiProgress.cs` (265 → 45+154+148); guardy v build-release.ps1 přesměrovány na nová jména metod bez oslabení kontrol.
-- **Otevřeno:** pásmo 250-299: po 9 dávkách zbývá 12 cílů s obří metodou >=200 řádků (další `MainWindow.StyledDialogs.Part02.Part03` 265, `PerformanceProfilesService.ApplyCore` 252, `TweakEngine.Restore` 286, `MainWindow.OverviewDashboard.LiveMetrics` 273); další dávky po 2 souborech.
+### 17.333.0 — po dávce 10 pásma 250-299 (17.332.0)
+- **Aktuální stav:** Zdroj na `17.333.0`, ověřený release `17.332.0` nainstalován (`INSTALL_EXIT=0`, `17.332.0.0`).
+- **Provedeno v `17.332.0`:**
+  - Rozloženy `MainWindow.StyledDialogs.Part02.Part03.cs` (265 → 46+136+154) a `TweakEngine.Restore.cs` (286 → 67+89+179) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 10 dávkách zbývá 10 cílů s obří metodou >=200 řádků (další `MainWindow.OverviewDashboard.LiveMetrics` 273, `PerformanceProfilesService.ApplyCore` 252, `MainWindow.Cursor` 282, `MainWindow.SectionCore.Build` 276); další dávky po 2 souborech.
