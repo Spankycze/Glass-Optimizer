@@ -435,7 +435,7 @@ if($appSource.IndexOf('FanProfileService.EnsureStartupAgentRegistered();',[Strin
 }
 $aiProgressSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.AiProgress.cs')
 if($aiProgressSource.IndexOf('ConcurrentQueue<(string Text, bool Error)>',[StringComparison]::Ordinal) -lt 0 -or
-   $aiProgressSource.IndexOf('SchedulePendingDrain()',[StringComparison]::Ordinal) -lt 0){
+   $aiProgressSource.IndexOf('AiSchedulePendingDrain(state)',[StringComparison]::Ordinal) -lt 0){
   throw 'AI progress guard failed: streaming output is no longer dispatcher-coalesced.'
 }
 $debloatProgressSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.DebloatProgress.cs')
@@ -480,7 +480,7 @@ Write-Host 'FIRST_FRAME_BACKGROUND_GUARD_OK uiSettingsDeferred=true cursorDelayM
 $cursorPopupSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.CursorCommunityPopup.cs')
 $cursorServiceSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\CursorCommunityPackService.cs')
 if($cursorPopupSource.IndexOf('WaitAsync(TimeSpan.FromSeconds(8), applyToken)',[StringComparison]::Ordinal) -lt 0 -or
-   $cursorPopupSource.IndexOf('applyCts?.Cancel()',[StringComparison]::Ordinal) -lt 0 -or
+   $cursorPopupSource.IndexOf('state.ApplyCts?.Cancel()',[StringComparison]::Ordinal) -lt 0 -or
    $cursorPopupSource.IndexOf('if (closed || (!force && applying)) return;',[StringComparison]::Ordinal) -ge 0 -or
    $cursorPopupSource.IndexOf('closeActionButton.IsEnabled = false;',[StringComparison]::Ordinal) -ge 0 -or
    $cursorPopupSource.IndexOf('Task.Run(() => CursorCommunityPackService.Apply(packToApply), applyToken).ConfigureAwait(false)',[StringComparison]::Ordinal) -ge 0 -or

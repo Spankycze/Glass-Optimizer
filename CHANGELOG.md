@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.331.0
+- **Rozklad pásma 250-299 (9. dávka): MainWindow.CursorCommunityPopup a MainWindow.AiProgress:** CursorCommunityPopup ShowCommunityCursorPopupAsync (266 → caller 94 + Phases 236; setup stavu, shell deconstruction v calleru, resize handler, CloseDialog jako metoda, tlačítka vč. ApplySelectedCursorAsync jako metody a mount/await completion tail nad stavovým objektem, RebuildCommunityCursorCards voláno se stejnými argumenty) a AiProgress RunAiModulesProgressAsync (265 → caller 45 + Phases 154 + Phases2 148; shell, ClosePopup/SchedulePendingDrain/AppendLine jako metody a run body vč. try/catch/finally nad stavovým objektem, using CTS zůstává v calleru, atomické Interlocked countery jako int[]/long[] holdery). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 12 souborů s obří metodou >=200 řádků.
+
 ## 17.330.0
 - **Rozklad pásma 250-299 (8. dávka): AiSystemResourceManagerService.ServicesItemGate a GTweakPortCatalog.LockScreenTimeoutSmoke:** ServicesItemGate EvaluateServiceGateAsync (262 → caller 30 + Phases 160 + Phases2 128; build post-controller inputu vracející cached vstupy, native gate větev a managed fallback jako helpery, using controller zůstává v calleru a dispatch TryEvaluate zůstává na stejném místě) a LockScreenTimeoutSmoke (261 → caller 21 + Phases 131 + Faults 166; definice případ 1, mutační případy 2-7 a fault případy 8-14 vč. compound/cancel/pre-cancelled nad stavovým objektem s in-memory delegáty, sdílené threw/oldWrites jako pole stavu). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 14 souborů s obří metodou >=200 řádků.
 
