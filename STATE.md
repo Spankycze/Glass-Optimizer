@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 10:04:** Vydána a nainstalována verze **`17.315.0`** (zdroj **`17.316.0`**). Rozklad `MainWindow.CursorCommunityPopup.cs` (638 → caller 268 + `CursorCommunityPopup.Build` 272 + `CursorCommunityPopup.Part02` 160): shell dialogu a Rebuild karet extrahovány do `BuildCommunityCursorShell`/`RebuildCommunityCursorCards` (sdílený stav v `CommunityCursorRebuildState`), zbylé metody přesunuty do Part02; tlačítková a mount fáze zůstávají v `ShowCommunityCursorPopupAsync` kvůli zachytávání lokálů. C# `>=300` nyní `14`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=99,73s`, `RELEASE_END_TO_END=133,33s`, `InstallerUiTests 70`, instalátor `8708CF9A2073E767DA10D630BD40D16636860439836BA1ADEA9BBCBA936250F9` (`44,91 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.315.0.0`, HKLM `17.315.0`.
+
 - **Live 10. 12. 2026 09:58:** Vydána a nainstalována verze **`17.314.0`** (zdroj **`17.315.0`**). Rozklad `MainWindow.OverviewDashboard.GaugeSmoke.cs` (543 → caller 40 + `GaugeSmoke.Phases` 132 + `GaugeSmoke.Segments` 167 + `GaugeSmoke.Network` 171 + `GaugeSmoke.Readouts` 151): RunOverviewGaugeHotpathSmokeAsync rozdělena na materializaci, měření, fill recovery, rolling, segment/resource kontroly, skipped-frame a slow-tick regrese, síť, legacy strip, detached readouts a header odolnost; lokální funkce Frame/VerifySegmentLevel/VerifyGaugeResources jako metody. C# `>=300` nyní `15`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=97,45s`, `RELEASE_END_TO_END=129,21s`, `InstallerUiTests 70`, instalátor `067EF2E3992C29DBC8B464775BE895F843627F423B09E1211EADCA2A5533B734` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.314.0.0`, HKLM `17.314.0`.
 
@@ -109,8 +112,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.315.0 — po rozkladu GaugeSmoke (17.314.0)
-- **Aktuální stav:** Zdroj na `17.315.0`, ověřený release `17.314.0` nainstalován (`INSTALL_EXIT=0`, `17.314.0.0`).
-- **Provedeno v `17.314.0`:**
-  - Rozložena metoda RunOverviewGaugeHotpathSmokeAsync v `MainWindow.OverviewDashboard.GaugeSmoke.cs` (543 → caller 40 + 4 helper soubory; `>= 300` C# nyní `15`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `15` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.
+### 17.316.0 — po rozkladu CursorCommunityPopup (17.315.0)
+- **Aktuální stav:** Zdroj na `17.316.0`, ověřený release `17.315.0` nainstalován (`INSTALL_EXIT=0`, `17.315.0.0`).
+- **Provedeno v `17.315.0`:**
+  - Rozložen `MainWindow.CursorCommunityPopup.cs` (638 → caller 268 + Build 272 + Part02 160; `>= 300` C# nyní `14`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `14` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.315.0
+- **Rozklad MainWindow.CursorCommunityPopup.cs (638 → caller 268 + CursorCommunityPopup.Build 272 + CursorCommunityPopup.Part02 160):** shell dialogu a Rebuild karet extrahovány do BuildCommunityCursorShell/RebuildCommunityCursorCards (sdílený stav v CommunityCursorRebuildState), zbylé metody přesunuty do Part02; tlačítková a mount fáze zůstávají v ShowCommunityCursorPopupAsync kvůli zachytávání lokálů. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 14.
+
 ## 17.314.0
 - **Rozklad MainWindow.OverviewDashboard.GaugeSmoke.cs (543 → caller 40 + GaugeSmoke.Phases 132 + GaugeSmoke.Segments 167 + GaugeSmoke.Network 171 + GaugeSmoke.Readouts 151):** RunOverviewGaugeHotpathSmokeAsync rozdělena na materializaci, měření hotpathe, fill recovery, rolling window, segment/resource kontroly, skipped-frame a slow-tick regrese, síťové kontroly, legacy strip, detached readouts a header odolnost; lokální funkce Frame/VerifySegmentLevel/VerifyGaugeResources jako metody. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 15.
 

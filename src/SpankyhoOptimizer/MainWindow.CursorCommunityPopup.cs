@@ -18,31 +18,6 @@ public sealed partial class MainWindow
     private Grid? _communityCursorDialog;
     private Action? _closeCommunityCursorDialog;
 
-    private static readonly string[] CommunityCursorCategories =
-    {
-        "All", "Minimal", "Neon", "Glass", "Cute", "Pixel", "Sci-Fi", "Animated"
-    };
-
-    private static readonly object CommunityPreviewSourceCacheGate = new();
-    private static readonly Dictionary<string, ImageSource> CommunityPreviewSourceCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly string BundledCommunityPreviewRoot =
-        Path.TrimEndingDirectorySeparator(Path.Combine(
-            AppContext.BaseDirectory, "Assets", "Tools", "CursorsCommunity", "Packs")) + Path.DirectorySeparatorChar;
-
-    internal string RunCommunityCursorPopupLifecycleSmoke()
-    {
-        var overlay = CreateDialogOverlay();
-        if (Grid.GetColumnSpan(overlay) != Math.Max(1, RootGrid.ColumnDefinitions.Count))
-            throw new InvalidOperationException("Community Cursor overlay nezakrývá sidebar.");
-        var close = QuickButton("Zavřít", () => Task.CompletedTask);
-        var apply = PrimaryQuickButton("Použít vybraný", () => Task.CompletedTask);
-
-        if (close.Content?.ToString() != "Zavřít" || apply.Content?.ToString() != "Použít vybraný")
-            throw new InvalidOperationException("Community Cursor vlastní footer tlačítka nejsou dostupná.");
-
-        return "COMMUNITY_CURSOR_POPUP_LIFECYCLE_OK sharedModal=yes customClose=yes customApply=yes";
-    }
-
     private async Task ShowCommunityCursorPopupAsync()
     {
         if (_communityCursorDialog != null)
@@ -53,115 +28,15 @@ public sealed partial class MainWindow
 
         var packs = CursorCommunityPackService.LoadBundledPacks();
         string currentPackId = CursorCommunityPackService.CurrentCommunityPackId;
-        CommunityCursorPack? selectedPack = packs.FirstOrDefault(p =>
-            string.Equals(p.Id, currentPackId, StringComparison.OrdinalIgnoreCase));
-        Button? selectedCard = null;
-        string selectedCategory = "All";
-        int page = 0;
-        const int PageSize = 1000;
+        var rebuildState = new CommunityCursorRebuildState
+        {
+            SelectedPack = packs.FirstOrDefault(p =>
+                string.Equals(p.Id, currentPackId, StringComparison.OrdinalIgnoreCase)),
+            SelectedCategory = "All",
+        };
         bool applied = false;
 
-        var overlay = CreateDialogOverlay();
-        overlay.Tag = "CommunityCursorModal";
-        // Use the shared glass scrim so this modal cannot drift back to a black wall.
-        overlay.Background = GlassOverlayBrush(78);
-        var card = CreateDialogCard(560, 760);
-        var root = new Grid
-        {
-            RowSpacing = 12,
-            Height = Math.Max(240, card.MaxHeight - 50)
-        };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = CreateDialogHeader("Kurzory", "Vyber cursor pack s náhledem a použij ho ve Windows.");
-        header.Name = "CursorHeader";
-        root.Children.Add(header);
-        var tools = new Grid { Name = "CursorSearch", ColumnSpacing = 12 };
-        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var search = new TextBox
-        {
-            Name = "CursorQuery", MinWidth = 160,
-            PlaceholderText = "Hledat cursor pack...",
-            CornerRadius = new CornerRadius(18),
-            Padding = new Thickness(14, 7, 14, 7),
-            Background = DialogInnerSurfaceBrush(),
-            BorderBrush = DialogNeutralBorderBrush()
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Hledat cursor pack nebo autora");
-        tools.Children.Add(search);
-        var countText = new TextBlock
-        {
-            Name = "CursorCount",
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = TextSecondaryBrush(),
-            FontSize = 10.5,
-            MinWidth = 90
-        };
-        Grid.SetColumn(countText, 1);
-        tools.Children.Add(countText);
-
-        Button? prevButton = null;
-        Button? nextButton = null;
-
-        var categoryRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
-        var categoryScroll = new ScrollViewer
-        {
-            Name = "CursorCategories",
-            HorizontalScrollMode = ScrollMode.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollMode = ScrollMode.Disabled,
-            Content = categoryRow
-        };
-        Grid.SetRow(categoryScroll, 2);
-        root.Children.Add(categoryScroll);
-
-        var cardsHost = new StackPanel { Spacing = 10 };
-        var cardsScroll = new ScrollViewer
-        {
-            Name = "CursorCards",
-            HorizontalScrollMode = ScrollMode.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollMode = ScrollMode.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = cardsHost
-        };
-        Grid.SetRow(cardsScroll, 3);
-        root.Children.Add(cardsScroll);
-
-        var status = new TextBlock
-        {
-            Text = selectedPack == null ? "Vyber cursor pack." : "Vybráno • " + selectedPack.Name,
-            Foreground = TextSecondaryBrush(),
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(2, 4, 2, 0)
-        };
-        var actionBar = new Grid
-        {
-            Name = "CursorActions",
-            RowSpacing = 10,
-            ColumnSpacing = 10,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        actionBar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        actionBar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetColumnSpan(status, 3);
-        actionBar.Children.Add(status);
-        Grid.SetRow(actionBar, 4);
-
-        Grid.SetRow(tools, 1);
-        root.Children.Add(tools);
-        root.Children.Add(actionBar);
-
-
-        card.Child = root;
+        (var overlay, var card, var root, var search, var countText, var categoryRow, var categoryScroll, var cardsHost, var cardsScroll, var status, var actionBar) = BuildCommunityCursorShell(rebuildState.SelectedPack);
         var completion = new TaskCompletionSource<bool>();
         bool closed = false;
         bool applying = false;
@@ -218,153 +93,16 @@ public sealed partial class MainWindow
         // query. Keep their WinUI instances stable while filtering cards; the
         // previous Rebuild recreated all nine buttons on every keystroke.
         var categoryChips = new System.Collections.Generic.List<(string Category, Button Chip)>();
-        string? renderedCategory = null;
-        string[] renderedPackIds = Array.Empty<string>();
-        bool hasRenderedResults = false;
-        void Rebuild()
-        {
-            if (closed || applying) return;
-            if (categoryChips.Count == 0)
-            {
-                foreach (string category in CommunityCursorCategories)
-                {
-                    var chip = QuickButton(category, () =>
-                    {
-                        selectedCategory = category;
-                        page = 0;
-                        Rebuild();
-                        return Task.CompletedTask;
-                    });
-                    ApplyMaterialButtonAppearance(chip);
-                    chip.CornerRadius = new CornerRadius(18);
-                    chip.Padding = new Thickness(14, 4, 14, 4);
-                    categoryRow.Children.Add(chip);
-                    categoryChips.Add((category, chip));
-                }
-            }
-
-            if (!string.Equals(renderedCategory, selectedCategory, StringComparison.Ordinal))
-            {
-                foreach (var (category, chip) in categoryChips)
-                {
-                    // A category switch updates the visual selection in place;
-                    // text edits do not touch these controls or their brushes.
-                    ApplyMaterialButtonAppearance(chip);
-                    chip.CornerRadius = new CornerRadius(18);
-                    chip.Padding = new Thickness(14, 4, 14, 4);
-                    if (selectedCategory == category)
-                    {
-                        chip.Background = GlassNavigationBrush();
-                        chip.BorderBrush = GlassBlueEdgeBrush();
-                    }
-                }
-                renderedCategory = selectedCategory;
-            }
-
-            string query = search.Text?.Trim() ?? string.Empty;
-            var filtered = packs.Where(p =>
-                    (selectedCategory == "All" ||
-                     (selectedCategory == "Animated"
-                        ? p.IsAnimated
-                        : p.Category.Equals(selectedCategory, StringComparison.OrdinalIgnoreCase))) &&
-                    (query.Length == 0 ||
-                     p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                     p.Author.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                .ToArray();
-
-            int pageCount = Math.Max(1, (filtered.Length + PageSize - 1) / PageSize);
-            page = Math.Clamp(page, 0, pageCount - 1);
-            var visible = filtered.Skip(page * PageSize).Take(PageSize).ToArray();
-
-            countText.Text = $"{filtered.Length} packů kurzorů";
-            if (prevButton != null) prevButton.IsEnabled = page > 0;
-            if (nextButton != null) nextButton.IsEnabled = page < pageCount - 1;
-
-            // Incremental search commonly produces the same visible results
-            // (especially after the first no-match character). Rebuilding
-            // identical preview cards forces redundant XAML layout and image
-            // decode. Update the count/category above but retain the cards
-            // whenever their ordered identities are unchanged.
-            string[] visibleIds = visible.Select(p => p.Id).ToArray();
-            if (hasRenderedResults &&
-                renderedPackIds.SequenceEqual(visibleIds, StringComparer.OrdinalIgnoreCase))
-                return;
-            renderedPackIds = visibleIds;
-            hasRenderedResults = true;
-
-            cardsHost.Children.Clear();
-            selectedCard = null;
-            StackPanel row = NewCursorSkinRow();
-            int index = 0;
-
-            foreach (CommunityCursorPack pack in visible)
-            {
-                var cardButton = BuildCommunityCursorCard(pack, countText, (picked, pickedButton) =>
-                {
-                    if (closed || applying) return;
-                    selectedPack = picked;
-
-                    if (selectedCard != null)
-                    {
-                        selectedCard.BorderBrush = DialogNeutralBorderBrush();
-                        selectedCard.Background = DialogInnerSurfaceBrush();
-                        selectedCard.BorderThickness = new Thickness(1);
-                    }
-
-                    selectedCard = pickedButton;
-                    selectedCard.BorderBrush = AccentBrush();
-                    selectedCard.Background = AccentSoftBrush();
-                    selectedCard.BorderThickness = new Thickness(1.6);
-
-                    status.Text = "Vybráno • " + picked.Name;
-                    if (applyActionButton != null)
-                        applyActionButton.IsEnabled = true;
-                });
-
-                if (selectedPack != null &&
-                    string.Equals(selectedPack.Id, pack.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    selectedCard = cardButton;
-                    cardButton.BorderBrush = AccentBrush();
-                    cardButton.Background = AccentSoftBrush();
-                    cardButton.BorderThickness = new Thickness(1.6);
-                }
-
-                row.Children.Add(cardButton);
-                index++;
-                if (index % 2 == 0)
-                {
-                    cardsHost.Children.Add(row);
-                    row = NewCursorSkinRow();
-                }
-            }
-
-            if (row.Children.Count > 0)
-                cardsHost.Children.Add(row);
-
-            if (filtered.Length == 0)
-            {
-                cardsHost.Children.Add(new TextBlock
-                {
-                    Text = "Nic nenalezeno.",
-                    Foreground = TextSecondaryBrush(),
-                    Margin = new Thickness(4, 14, 0, 0)
-                });
-            }
-
-            if (applyActionButton != null)
-                applyActionButton.IsEnabled = selectedPack != null;
-        }
 
         // Všechny packy jsou v jednom vertikálním scrollu; žádné stránkování,
         // které by zabíralo místo a schovávalo část knihovny.
-        prevButton = null;
-        nextButton = null;
+        rebuildState.PrevButton = null;
+        rebuildState.NextButton = null;
 
         search.TextChanged += (_, _) =>
         {
-            page = 0;
-            Rebuild();
+            rebuildState.Page = 0;
+            RebuildCommunityCursorCards(rebuildState, packs, categoryRow, cardsHost, countText, status, applyActionButton, closed, applying, categoryChips, search);
         };
 
         var closeActionButton = new Button
@@ -413,7 +151,7 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(10),
             HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = selectedPack != null
+            IsEnabled = rebuildState.SelectedPack != null
         };
         ApplyMaterialButtonAppearance(applyActionButton, true);
         applyActionButton.Padding = new Thickness(16, 0, 16, 0);
@@ -426,13 +164,13 @@ public sealed partial class MainWindow
                 status.Text = "Předchozí aplikování ještě doběhá, zkus to za chvíli.";
                 return;
             }
-            if (selectedPack == null)
+            if (rebuildState.SelectedPack == null)
             {
                 status.Text = "Nejdřív vyber cursor pack.";
                 return;
             }
 
-            CommunityCursorPack packToApply = selectedPack;
+            CommunityCursorPack packToApply = rebuildState.SelectedPack;
             applying = true;
             search.IsEnabled = false;
             categoryScroll.IsEnabled = false;
@@ -490,7 +228,7 @@ public sealed partial class MainWindow
                     search.IsEnabled = true;
                     categoryScroll.IsEnabled = true;
                     cardsScroll.IsEnabled = true;
-                    applyActionButton.IsEnabled = selectedPack != null;
+                    applyActionButton.IsEnabled = rebuildState.SelectedPack != null;
                     closeActionButton.IsEnabled = true;
                     if (popupCloseButton != null) popupCloseButton.IsEnabled = true;
                 }
@@ -502,7 +240,7 @@ public sealed partial class MainWindow
         Grid.SetRow(applyActionButton, 1);
         actionBar.Children.Add(applyActionButton);
 
-        Rebuild();
+        RebuildCommunityCursorCards(rebuildState, packs, categoryRow, cardsHost, countText, status, applyActionButton, closed, applying, categoryChips, search);
 
         try
         {
@@ -523,116 +261,6 @@ public sealed partial class MainWindow
         if (applied)
             BuildCursorPageRefresh();
     }
-    private Button BuildCommunityCursorCard(CommunityCursorPack pack, TextBlock status, Action<CommunityCursorPack, Button> onSelected)
-    {
-        var body = new StackPanel { Spacing = 7, Width = 205 };
-        body.Children.Add(new TextBlock
-        {
-            Text = pack.Name,
-            FontSize = 12.8,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = TextPrimaryBrush(),
-            TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 38
-        });
-
-        var previews = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (string role in new[] { "Arrow", "Hand", "IBeam", "Wait" })
-        {
-            string path = System.IO.Path.Combine(pack.Folder, "_preview", role + ".png");
-            previews.Children.Add(BuildCommunityPreview(path));
-        }
-        body.Children.Add(previews);
-
-        body.Children.Add(new TextBlock
-        {
-            Text = pack.Category + " • " + pack.Author,
-            FontSize = 10.5,
-            Foreground = TextSecondaryBrush(),
-            TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 32
-        });
-        body.Children.Add(new TextBlock
-        {
-            Text = pack.License,
-            FontSize = 10.5,
-            Foreground = AccentBrush(),
-            TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 28
-        });
-
-        var button = new Button
-        {
-            Content = body,
-            Width = 230,
-            MinHeight = 142,
-            Padding = new Thickness(11),
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = DialogInnerSurfaceBrush(),
-            BorderBrush = DialogNeutralBorderBrush(),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(13)
-        };
-
-        AttachHoverMotion(button, 1.01f);
-        button.Click += (_, _) => onSelected(pack, button);
-        return button;
-    }
-
-    private static ImageSource? CommunityPreviewSource(string path)
-    {
-        if (!System.IO.File.Exists(path)) return null;
-        string fullPath = Path.GetFullPath(path);
-        bool bundled = fullPath.StartsWith(BundledCommunityPreviewRoot, StringComparison.OrdinalIgnoreCase);
-
-        // Only immutable bundled assets are shared; user packs keep independent sources.
-        if (!bundled)
-            return new BitmapImage(new Uri(fullPath)) { DecodePixelWidth = 64 };
-
-        lock (CommunityPreviewSourceCacheGate)
-        {
-            if (CommunityPreviewSourceCache.TryGetValue(fullPath, out ImageSource? cached))
-                return cached;
-
-            var source = new BitmapImage(new Uri(fullPath)) { DecodePixelWidth = 64 };
-            CommunityPreviewSourceCache[fullPath] = source;
-            return source;
-        }
-    }
-
-    private Border BuildCommunityPreview(string path)
-    {
-        var box = new Border
-        {
-            Width = 44,
-            Height = 44,
-            CornerRadius = new CornerRadius(10),
-            Background = DialogInnerSurfaceBrush(),
-            BorderBrush = DialogNeutralBorderBrush(),
-            BorderThickness = new Thickness(1)
-        };
-
-        ImageSource? source = CommunityPreviewSource(path);
-        if (source != null)
-        {
-            box.Child = new Image
-            {
-                Width = 30,
-                Height = 30,
-                Stretch = Stretch.Uniform,
-                Source = source
-            };
-        }
-        else
-        {
-            box.Child = new TextBlock
-            {
-                Text = "•",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = TextSecondaryBrush()
-            };
-        }
-        return box;
-    }
 }
+
+
