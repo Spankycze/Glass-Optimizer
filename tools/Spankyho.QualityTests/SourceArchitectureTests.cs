@@ -357,9 +357,8 @@ public sealed class SourceArchitectureTests
     public void Runtime_readiness_probe_bypasses_crashloop_and_postready_maintenance()
     {
         string source = ReadSource(ProjectRoot,
-            "src", "SpankyhoOptimizer", "App.cs");
-        string startup = source.Split("private async Task LaunchNormalStartupAsync(", StringSplitOptions.None)[1]
-            .Split("private async Task RunPostReadyStartupMaintenanceAsync(", StringSplitOptions.None)[0];
+            "src", "SpankyhoOptimizer", "App.Part02.Phases.cs");
+        string startup = source.Split("LaunchNormalStartupPhaseAAsync(", StringSplitOptions.None)[1];
         Assert.Contains("!smokeMode && !runtimeReadyProbe", startup, StringComparison.Ordinal);
         Assert.Contains("IsSmokeUi = smokeMode || runtimeReadyProbe;", startup, StringComparison.Ordinal);
         Assert.Contains("if (IsSmokeUi) ShowSmokeWindowWithoutActivation(_window);", startup, StringComparison.Ordinal);
@@ -618,11 +617,11 @@ public sealed class SourceArchitectureTests
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["DriverInventoryService.cs"] = 1,
-            ["DnsProfileService.Part02.cs"] = 2,
+            ["DnsProfileService.Part02.Phases.cs"] = 2,
             ["FaultInjectionService.cs"] = 1,
             ["HardwareTelemetryBridgeService.cs"] = 5,
-            ["HardwareTelemetryBridgeService.Snapshot.cs"] = 1,
-            ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 3,
+            ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 1,
+            ["HardwareTelemetryBridgeService.Snapshot.Part02.Phases.cs"] = 2,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Part02.cs"] = 1,
             ["NativeNicTuningService.Part03.cs"] = 6,
             ["WindowsDefaultGuardService.Policy.Journal.Phases.cs"] = 4,

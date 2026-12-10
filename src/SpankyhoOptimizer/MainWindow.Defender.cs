@@ -36,51 +36,8 @@ public sealed partial class MainWindow
         var phase = System.Diagnostics.Stopwatch.StartNew();
         bool tamper = WindowsActions.IsTamperProtectionOn();
         long tamperMs = phase.ElapsedMilliseconds;
-        if (TryAttachDefenderPageCache(tamper))
-        {
-            if (_defenderModulesHost != null && _defenderModulesHost.Children.Count < _tweaks.Count)
-            {
-                _defenderModulesIndex = _defenderModulesHost.Children.Count;
-                ScheduleDefenderModules(token);
-            }
-            if (_defenderActionsHost is { Children.Count: 0 })
-                ScheduleDefenderActions(tamper, token);
-            UpdateDefenderStaticStatus();
-            return;
-        }
-
-        long heroMs = 0;
-        long statusMs = 0;
-        bool deferStaticShell = _defenderStaticHero == null || _defenderStaticTamper != tamper;
-        if (deferStaticShell)
-        {
-            var staticShellHost = new StackPanel { Spacing = 10 };
-            ContentStack.Children.Add(staticShellHost);
-            int shellGeneration = _navigationGeneration;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                if (token.IsCancellationRequested ||
-                    shellGeneration != _navigationGeneration ||
-                    _section != "defender" ||
-                    staticShellHost.Children.Count > 0)
-                    return;
-
-                var shellPerf = System.Diagnostics.Stopwatch.StartNew();
-                EnsureDefenderStaticShell(tamper);
-                TryAddToPanel(staticShellHost, _defenderStaticHero!);
-                long deferredHeroMs = shellPerf.ElapsedMilliseconds;
-                TryAddToPanel(staticShellHost, _defenderStaticStatus!);
-                long deferredStatusMs = shellPerf.ElapsedMilliseconds - deferredHeroMs;
-                LogService.Info("performance",
-                    $"DEFENDER_STATIC_SHELL_DEFERRED heroMs={deferredHeroMs} statusMs={deferredStatusMs} totalMs={shellPerf.ElapsedMilliseconds}");
-            });
-        }
-        else
-        {
-            AttachDefenderStaticShell(tamper, out heroMs, out statusMs);
-        }
-        long shellMs = phase.ElapsedMilliseconds - tamperMs;
-
+        if (BuildDefenderCacheAttachPhase(token, tamper)) return;
+        var (heroMs, statusMs, shellMs) = BuildDefenderStaticShellPhase(token, tamper, phase, tamperMs);
         _defenderModulesHost = new StackPanel { Spacing = 6 };
         var defenderModulesShellHost = new StackPanel();
         ContentStack.Children.Add(defenderModulesShellHost);

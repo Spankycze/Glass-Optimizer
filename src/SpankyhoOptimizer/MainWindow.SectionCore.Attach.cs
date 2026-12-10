@@ -23,66 +23,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> AttachSectionPageCacheAsync(string key, CancellationToken token, int generation, Stopwatch navPhase, long storageCatalogMs, string tweakCacheKey)
     {
-        if (key == "system" && TryAttachSystemPageCache(token))
-        {
-            bool systemStale = !_tweakCacheTime.TryGetValue(tweakCacheKey, out var systemDetectedAt) ||
-                DateTime.UtcNow - systemDetectedAt > TimeSpan.FromSeconds(90);
-            if (systemStale)
-                ScheduleRenderFirstBackground("system", tweakCacheKey, _tweaks.ToArray(), true, token);
-            return true;
-        }
-        if (key == "privacy" && TryAttachPrivacyPageCache())
-        {
-            bool privacyStale = !_tweakCacheTime.TryGetValue(tweakCacheKey, out var privacyDetectedAt) ||
-                DateTime.UtcNow - privacyDetectedAt > TimeSpan.FromSeconds(90);
-            if (privacyStale)
-                ScheduleRenderFirstBackground("privacy", tweakCacheKey, _tweaks.ToArray(), true, token);
-            return true;
-        }
-        if (key == "privacy") BuildPrivacyActions();
-        if (key == "ui" && TryAttachUiPageCache())
-        {
-            bool uiStale = !_tweakCacheTime.TryGetValue(tweakCacheKey, out var uiDetectedAt) ||
-                DateTime.UtcNow - uiDetectedAt > TimeSpan.FromSeconds(90);
-            if (uiStale)
-                ScheduleRenderFirstBackground("ui", tweakCacheKey, _tweaks.ToArray(), true, token);
-            return true;
-        }
-        if (key == "memory")
-        {
-            BuildMemoryActions();
-        }
-        if (key == "storage")
-        {
-            long storagePreMs = navPhase.ElapsedMilliseconds;
-            var storageForeground = Stopwatch.StartNew();
-            bool storageStale = !_tweakCacheTime.TryGetValue(tweakCacheKey, out var storageDetectedAt) || DateTime.UtcNow - storageDetectedAt > TimeSpan.FromSeconds(90);
-            if (TryAttachStoragePageCache(token))
-            {
-                // Refresh expired tweak states without discarding a healthy
-                // storage UI. The cache attach already refreshes stale disk
-                // health/advanced panels and resumes deferred content.
-                if (storageStale)
-                    SafeTaskService.Forget(
-                        RunStorageDeferredStateAfterSettleAsync(tweakCacheKey, _tweaks.ToArray(), true, token, generation),
-                        "storage", "Refresh stale storage tweaks without rebuilding page");
-                return true;
-            }
-            if (storageStale) InvalidateStoragePageCache();
-
-            AttachStorageStaticShell(token, out long storageHeroMs, out long storageMetricsMs);
-
-            BuildStorageActions(token);
-            ScheduleStorageOptimizationAdvisor(token);
-            long storageActionsMs = storageForeground.ElapsedMilliseconds - storageHeroMs - storageMetricsMs;
-            ScheduleStorageTools(token);
-            long storageScheduleMs = storageForeground.ElapsedMilliseconds - storageHeroMs - storageMetricsMs - storageActionsMs;
-            // Repeated cached navigation commonly takes 0ms. Retain actionable
-            // slow-path diagnostics without flooding performance-smoke output.
-            if (storageForeground.ElapsedMilliseconds >= 5)
-                LogService.Info("performance",
-                    $"STORAGE_FOREGROUND_PHASE preStorageMs={storagePreMs} catalogMs={storageCatalogMs} heroMs={storageHeroMs} metricsMs={storageMetricsMs} actionsMs={storageActionsMs} scheduleMs={storageScheduleMs} totalMs={storageForeground.ElapsedMilliseconds}");
-        }
+        if (AttachSectionEarlyPhase(key, token, generation, navPhase, storageCatalogMs, tweakCacheKey)) return true;
         if (key == "network")
         {
             if (TryAttachNetworkPageCache(token, out bool networkPanelsRefreshed))

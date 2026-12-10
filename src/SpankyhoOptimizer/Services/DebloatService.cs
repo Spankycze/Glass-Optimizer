@@ -19,103 +19,18 @@ public static partial class DebloatService
     {
         // An already cancelled batch must not even create a Started journal
         // entry or contact a privileged worker for the next package.
-        token.ThrowIfCancellationRequested();
-        if (app.Protected || app.Risk == DebloatRisk.Protected ||
-            InstalledAppService.IsProtectedPackageName(app.PackageName))
-            return new DebloatResult(app, false, "Balík je chráněný a Debloater ho neodebere.", TimeSpan.Zero);
-        if (string.IsNullOrWhiteSpace(app.PackageName) ||
-            string.IsNullOrWhiteSpace(app.PackageFullName) ||
-            !app.PackageFullName.StartsWith(app.PackageName + "_", StringComparison.OrdinalIgnoreCase))
-            return new DebloatResult(app, false, "Identita balíčku není platná; odebrání zablokováno.", TimeSpan.Zero);
-
-        string id = ErrorService.NewCorrelationId();
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        string removalScope = allUsers ? "všichni uživatelé" : "aktuální uživatel";
-        bool readbackPending = false;
-        bool workerPending = false;
-        await OperationJournalService.WriteAsync(id, "debloat", "remove", app.PackageFullName, "Started",
-            $"{app.DisplayName}; rozsah: {removalScope}", token);
+        var (earlyHandled, earlyResult, id, started, removalScope, removeState) = await DebloatRemoveSetupPhase(app, token, allUsers);
+        if (earlyHandled) return earlyResult!;
         try
         {
-            string workerPayload = WorkerPayloads.Encode(new DebloatPackageRequest(app.PackageFullName, allUsers));
-            workerPending = true;
-            WorkerAck acknowledgement = await WorkerClientService.RunAsync<WorkerAck>("debloat-remove",
-                workerPayload, TimeSpan.FromMinutes(2), token).ConfigureAwait(false);
-            if (!acknowledgement.Ok)
-                throw new InvalidOperationException("Privilegovaný worker nepotvrdil dokončení odebrání.");
-            workerPending = false;
-            // The acknowledged mutation is uncertain until both cache
-            // invalidation and installed-package read-back have completed.
-            readbackPending = true;
-            InstalledAppService.InvalidateCache();
-            // The worker already acknowledged completion. Finish a bounded
-            // read-back even if the user cancels the remaining batch now.
-            // Otherwise a late Cancel would erase a verifiable result.
-            // Bound both the UI wait and cooperative enumeration work. This
-            // cancellation is internal to read-back, never the user's late
-            // cancellation of remaining batch operations.
-            using var readbackDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            bool stillInstalled = await InstalledAppService.IsPackageInstalledAsync(
-                app.PackageFullName, readbackDeadline.Token, allUsers)
-                .WaitAsync(readbackDeadline.Token);
-            readbackPending = false;
-            if (stillInstalled)
-                throw new InvalidOperationException(allUsers
-                    ? "Read-back stále vidí balíček alespoň u jednoho uživatele."
-                    : "Read-back stále vidí balíček u aktuálního uživatele.");
-            // Only the reversible post-removal step runs here: the one policy that
-            // stops Windows from re-offering the shell experiences, recorded in the
-            // registry backup store so Centrum obnovy can return it. Anything this
-            // app could not undo from its own record still does not belong to the
-            // removal path. A failure of this step must never turn a verified
-            // removal into a failed one, so it is reported in the verdict.
-            string? reofferNote = null;
-            Exception? reofferError = null;
-            try
-            {
-                reofferNote = await GTweakDebloatPostCleanupService
-                    .ApplyAsync(app, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception cleanupEx)
-            {
-                reofferError = cleanupEx;
-                LogService.Error("debloat",
-                    $"Re-offer block failed {app.PackageFullName} id={id}", cleanupEx);
-            }
-            string reofferPhrase = reofferError is not null
-                ? "Opakované nabízení widgetů se nepodařilo zablokovat: " + reofferError.Message
-                : reofferNote ?? "Další nastavení Windows beze změny";
-            started.Stop();
-            try
-            {
-                // Once removal and read-back succeeded, an audit I/O failure
-                // must not report a successfully removed app as "not removed".
-                await OperationJournalService.WriteAsync(id, "debloat", "remove", app.PackageFullName, "Verified",
-                    FormattableString.Invariant($"{started.Elapsed.TotalSeconds:0.0}s; rozsah: {removalScope}"), CancellationToken.None);
-                if (reofferError is not null || reofferNote is not null)
-                {
-                    await OperationJournalService.WriteAsync(id, "debloat", "reoffer-block",
-                        app.PackageFullName, reofferError is null ? "Verified" : "Failed",
-                        reofferPhrase, CancellationToken.None);
-                }
-            }
-            catch (Exception auditEx)
-            {
-                LogService.Error("debloat", $"Verified removal audit failed {app.PackageFullName} id={id}", auditEx);
-                return new DebloatResult(app, true,
-                    $"Balíček odebrán a ověřen; POZOR: nepodařilo se dokončit auditní záznam. {reofferPhrase}.",
-                    started.Elapsed)
-                { AuditWarning = true };
-            }
-            return new DebloatResult(app, true,
-                $"Balíček odebrán a ověřen. {reofferPhrase}.", started.Elapsed);
+            return await DebloatRemoveTryPhaseAsync(app, token, allUsers, id, started, removalScope, removeState);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !readbackPending)
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !removeState.ReadbackPending)
         {
             started.Stop();
             // Cancelling while the worker is still working does not recall the
             // dispatched removal; the list cache has to stop vouching for it.
-            if (workerPending)
+            if (removeState.WorkerPending)
                 InstalledAppService.InvalidateCache();
             // Only cancellation before the acknowledged read-back phase is
             // an interrupted operation. An independent 15-second read-back
@@ -129,7 +44,7 @@ public static partial class DebloatService
             catch (Exception auditEx) { LogService.Error("debloat", "Interrupted removal audit failed", auditEx); }
             throw;
         }
-        catch (Exception unknownError) when (workerPending || readbackPending)
+        catch (Exception unknownError) when (removeState.WorkerPending || removeState.ReadbackPending)
         {
             started.Stop();
             // A missing/invalid worker acknowledgement (including IPC
@@ -138,7 +53,7 @@ public static partial class DebloatService
             // The package list may already be a lie, so drop the cache exactly
             // like the restore path does after its dispatch.
             InstalledAppService.InvalidateCache();
-            string phase = workerPending ? "odpověď workeru" : "kontrola po odebrání";
+            string phase = removeState.WorkerPending ? "odpověď workeru" : "kontrola po odebrání";
             LogService.Error("debloat", $"Unverified removal {app.PackageFullName} id={id}; phase={phase}", unknownError);
             try
             {

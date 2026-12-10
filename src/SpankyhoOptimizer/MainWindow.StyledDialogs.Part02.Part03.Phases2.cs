@@ -19,69 +19,11 @@ public sealed partial class MainWindow
     private async Task<int> RunPowerProfileBodyAsync(PowerProfilePopupState state, IProgress<PerformanceProfilesService.PowerProfileProgress> progress, bool autoClose)
     {
         try
-
         {
 
-            LogService.Info("POWER_PROGRESS_POPUP_START");
-
-            string result = await PerformanceProfilesService.ApplyPerformancePowerProfileAsync(progress, state.Cts.Token);
-
-            if (state.CloseGate.Closed || state.Cts.IsCancellationRequested)
-
-            {
-
-                state.ExitCode = -2;
-
-                return state.ExitCode;
-
-            }
-
-            PowerPlanStateService.InvalidateCache();
-
-            var snap = await PowerPlanStateService.ReadAsync(forceRefresh: true);
-
-            if (state.CloseGate.Closed || state.Cts.IsCancellationRequested)
-
-            {
-
-                state.ExitCode = -2;
-
-                return state.ExitCode;
-
-            }
-
-            var critical = EvaluateCriticalPowerState(snap);
-
-            int total = critical.Total;
-
-            int active = Math.Max(0, total - critical.Drift);
-
-            state.ExitCode = critical.ActiveOk && critical.Drift == 0 && total > 0 ? 0 : 2;
-
-            double finalWidth = state.Track.ActualWidth > 0 ? state.Track.ActualWidth : 520;
-
-            if (Math.Abs(state.Fill.Width - finalWidth) >= 0.5) state.Fill.Width = finalWidth;
-
-            string finalSummary = $"{active} / {total} critical ověřeno • 100 %";
-
-            string finalCurrent = state.ExitCode == 0 ? "Hotovo — Recommended profil je aktivní" : "Finální ověření není kompletní";
-
-            string finalDetail = $"Finální ověření: {active}/{total} • aktivní plán {(critical.ActiveOk ? "OK" : "NE")} • {PerformanceProfilesService.GetCpuName()}";
-
-            if (!string.Equals(state.Summary.Text, finalSummary, StringComparison.Ordinal)) state.Summary.Text = finalSummary;
-
-            if (!string.Equals(state.Current.Text, finalCurrent, StringComparison.Ordinal)) state.Current.Text = finalCurrent;
-
-            if (!string.Equals(state.Detail.Text, finalDetail, StringComparison.Ordinal)) state.Detail.Text = finalDetail;
-
-            state.Lines.Enqueue((state.ExitCode == 0 ? "✓ " : "! ") + $"Ověření: {active}/{total} • aktivní plán {(critical.ActiveOk ? "OK" : "NE")}");
-
-            state.LogText.Text = string.Join(Environment.NewLine, state.Lines);
-
-            SystemInfoService.InvalidateDynamic();
-
-            LogService.Info($"POWER_PROGRESS_POPUP_OK activeGuid={critical.ActiveOk} critical={active}/{total} | " + result.Replace(Environment.NewLine, " | "));
-
+            var (applyHandled, applyCode, result, active, total, critical) = await RunPowerProfileApplyPhaseAsync(state, progress);
+            if (applyHandled) return applyCode;
+            RunPowerProfileVerifyPhase(state, result, active, total, critical);
         }
 
         catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)

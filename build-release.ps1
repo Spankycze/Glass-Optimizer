@@ -591,11 +591,17 @@ if(-not $fullSmokeMatch.Success){throw 'Full-smoke coverage guard failed: full-s
 $fullSmokeBody=$fullSmokeMatch.Value
 # CLI branches extracted to helper methods (App.Cli.*.Smokes.cs): include the
 # helper invoked by the --full-smoke branch in the scanned body.
-$fullSmokeHelperCall=[regex]::Match($fullSmokeBody,'return (?:await )?(\w+)\(cli')
-if($fullSmokeHelperCall.Success){
-  $fullSmokeHelperName=$fullSmokeHelperCall.Groups[1].Value
-  $fullSmokeHelperMatch=[regex]::Match($appSourceText,'private (?:async Task<bool>|bool) '+[regex]::Escape($fullSmokeHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
-  if($fullSmokeHelperMatch.Success){$fullSmokeBody += "`n" + $fullSmokeHelperMatch.Value}
+$fullSmokeSeen=@{}
+for($fullSmokeRound=0;$fullSmokeRound -lt 4;$fullSmokeRound++){
+  $fullSmokeNew=$false
+  foreach($fullSmokeCallMatch in [regex]::Matches($fullSmokeBody,'(\w+)\(cli')){
+    $fullSmokeHelperName=$fullSmokeCallMatch.Groups[1].Value
+    if($fullSmokeSeen.ContainsKey($fullSmokeHelperName)){continue}
+    $fullSmokeSeen[$fullSmokeHelperName]=$true
+    $fullSmokeHelperMatch=[regex]::Match($appSourceText,'private (?:async Task(?:<(?:[^<>]|<[^<>]*>)*>)?|bool) '+[regex]::Escape($fullSmokeHelperName)+'\([^)]*\)[^{]*\{(.*?)\n    \}',[Text.RegularExpressions.RegexOptions]::Singleline)
+    if($fullSmokeHelperMatch.Success){$fullSmokeBody += "`n" + $fullSmokeHelperMatch.Value; $fullSmokeNew=$true}
+  }
+  if(-not $fullSmokeNew){break}
 }
 $requiredCoveredCalls=@(
   'ProcessRunner.RunHardeningSmokeAsync()',

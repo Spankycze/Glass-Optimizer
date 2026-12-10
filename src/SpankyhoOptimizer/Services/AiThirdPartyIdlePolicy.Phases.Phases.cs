@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Linq;
+using System.ServiceProcess;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SpankyhoOptimizer.Services;
+
+internal static partial class AiThirdPartyIdlePolicy
+{
+
+    private static void CheckIdlePolicyStartupCasesPart1(DateTime now, StartupEntry genuineSpotify, StartupEntry fakeUpdater)
+    {
+        if (!IsFailedOffRestoreCoolingDown(false, 1,
+                now.AddSeconds(-29), now) ||
+            IsFailedOffRestoreCoolingDown(false, 1,
+                now.AddSeconds(-30), now) ||
+            IsFailedOffRestoreCoolingDown(true, 1,
+                now.AddSeconds(-1), now) ||
+            IsFailedOffRestoreCoolingDown(false, 0,
+                now.AddSeconds(-1), now) ||
+            IsFailedOffRestoreCoolingDown(false, 2,
+                now.AddSeconds(1), now) ||
+            IsFailedOffRestoreCoolingDown(false, 2,
+                DateTime.SpecifyKind(now, DateTimeKind.Local), now) ||
+            !CanThrottleDisabledIdleTick(false, 0, 0,
+                now.AddSeconds(-29), now) ||
+            CanThrottleDisabledIdleTick(false, 0, 0,
+                now.AddSeconds(-30), now) ||
+            CanThrottleDisabledIdleTick(true, 0, 0,
+                now.AddSeconds(-1), now) ||
+            CanThrottleDisabledIdleTick(false, 1, 0,
+                now.AddSeconds(-1), now) ||
+            CanThrottleDisabledIdleTick(false, 0, 1,
+                now.AddSeconds(-1), now) ||
+            CanThrottleDisabledIdleTick(false, 0, 0,
+                now.AddSeconds(1), now) ||
+            CanThrottleDisabledIdleTick(false, 0, 0, default, now) ||
+            NeedsStartupInventory(false, false) ||
+            !NeedsStartupInventory(false, true) ||
+            !NeedsStartupInventory(true, false) ||
+            NeedsStartupInventory(true, false, false) ||
+            !NeedsStartupInventory(false, true, false) ||
+            !NeedsStartupInventory(true, false, true) ||
+            NeedsStartupInventory(
+                MayIntroduceChange(true, false, true, 0, false, false),
+                false) ||
+            NeedsStartupInventory(
+                MayIntroduceChange(true, true, false, 3, false, false),
+                false) ||
+            NeedsStartupInventory(
+                MayIntroduceChange(true, true, false, 0, true, false),
+                false) ||
+            NeedsStartupInventory(
+                MayIntroduceChange(true, true, false, 0, false, true),
+                false) ||
+            !NeedsStartupInventory(
+                MayIntroduceChange(true, false, true, 3, true, true),
+                true) ||
+            !NeedsStartupInventory(
+                MayIntroduceChange(true, true, false, 0, false, false),
+                false) ||
+            !CanSkipUnownedInventory(true, false, true, 0, 0) ||
+            !CanSkipUnownedInventory(true, true, false, 0, 0) ||
+            CanSkipUnownedInventory(true, true, true, 0, 0) ||
+            CanSkipUnownedInventory(false, false, false, 0, 0) ||
+            CanSkipUnownedInventory(true, false, true, 1, 0) ||
+            CanSkipUnownedInventory(true, false, true, 0, 1) ||
+            CanSkipUnownedInventory(true, true, false, 1, 0) ||
+            CanSkipUnownedInventory(true, true, false, 0, 1) ||
+            IsOwnedRecoveryProbeDue(0, default, now) ||
+            !IsOwnedRecoveryProbeDue(1, default, now))
+            throw new InvalidOperationException("AI third-party startup/task identity regressed.");
+    }
+
+    private static void CheckIdlePolicyStartupCasesPart2(DateTime now, StartupEntry genuineSpotify, StartupEntry fakeUpdater)
+    {
+        if (IsOwnedRecoveryProbeDue(1, now.AddSeconds(-9), now) ||
+            !IsOwnedRecoveryProbeDue(1, now.AddSeconds(-10), now) ||
+            !IsOwnedRecoveryProbeDue(3, now.AddSeconds(1), now) ||
+            !MayObserveReference(true, true, true) ||
+            MayObserveReference(true, false, true) ||
+            MayObserveReference(false, true, true) ||
+            MayObserveReference(true, true, false) ||
+            !CanAccumulateIdleEvidence(true, true) ||
+            CanAccumulateIdleEvidence(true, false) ||
+            CanAccumulateIdleEvidence(false, true) ||
+            CanAccumulateIdleEvidence(false, false) ||
+            !MayKeepOwnedHold("service", true, true, true, now.AddHours(-5), now) ||
+            MayKeepOwnedHold("service", true, false, true, now, now) ||
+            MayKeepOwnedHold("task", true, true, false, now, now) ||
+            MayKeepOwnedHold("startup", false, true, true, now, now) ||
+            MayKeepOwnedHold("service", true, true, true, now.AddHours(-6), now) ||
+            !MayKeepOwnedHold("startup", true, true, true, now.AddHours(-7), now) ||
+            !MayKeepOwnedHold("startup", true, true, true, now.AddDays(-2), now) ||
+            MayKeepOwnedHold("startup", true, true, true,
+                DateTime.SpecifyKind(default, DateTimeKind.Utc), now) ||
+            MayKeepOwnedHold("task", true, true, true, now.AddHours(-7), now) ||
+            MayKeepOwnedHold("startup", true, true, true, now.AddMinutes(1), now) ||
+            MayKeepOwnedHold("startup", true, true, true,
+                DateTime.SpecifyKind(now, DateTimeKind.Local), now) ||
+            !MayKeepOwnedHold("startup", true, false, false, now, now) ||
+            !IsContinuousObservation(now.AddMinutes(-3), now) ||
+            !IsContinuousObservation(now.AddMinutes(-5), now) ||
+            IsContinuousObservation(now.AddMinutes(-6), now) ||
+            IsContinuousObservation(now.AddMinutes(-11), now) ||
+            IsContinuousObservation(now.AddMinutes(1), now) ||
+            IsContinuousObservation(default, now) ||
+            !MayRetryJournalRead(default, now) ||
+            MayRetryJournalRead(now.AddSeconds(-30), now) ||
+            !MayRetryJournalRead(now.AddMinutes(-1), now) ||
+            !MayRetryJournalRead(now.AddMinutes(1), now) ||
+            !MayRestoreServiceStart(true, ServiceControllerStatus.Stopped, 3, 3) ||
+            !MayRestoreServiceStart(true, ServiceControllerStatus.Stopped, 2, null))
+            throw new InvalidOperationException("AI third-party startup/task identity regressed.");
+    }
+
+    private static void CheckIdlePolicyStartupCasesPart3(DateTime now, StartupEntry genuineSpotify, StartupEntry fakeUpdater)
+    {
+        if (MayRestoreServiceStart(true, ServiceControllerStatus.Stopped, 4, 3) ||
+            MayRestoreServiceStart(true, ServiceControllerStatus.Stopped, 2, 3) ||
+            MayRestoreServiceStart(true, ServiceControllerStatus.Running, 3, 3) ||
+            MayRestoreServiceStart(false, ServiceControllerStatus.Stopped, 3, 3) ||
+            !BackgroundActivityService.HasExactAiInventoryScope() ||
+            !BackgroundActivityService.RunAiPreferenceSnapshotSmoke() ||
+            StartupManagerService.NeedsPublisherMetadata(aiInventory: true) ||
+            !StartupManagerService.NeedsPublisherMetadata(aiInventory: false) ||
+            BackgroundProcessSnapshotService.ShouldReadResourceCounters(true) ||
+            !BackgroundProcessSnapshotService.ShouldReadResourceCounters(false) ||
+            MaySampleStoppedHelper(ServiceControllerStatus.Running) ||
+            MaySampleStoppedHelper(ServiceControllerStatus.Paused) ||
+            MaySampleStoppedHelper(null) ||
+            !MaySampleStoppedHelper(ServiceControllerStatus.Stopped) ||
+            !MayTouchApp(new UserFeatureProfile(Array.Empty<string>(), now), "spotify") ||
+            MayTouchApp(new UserFeatureProfile(new[] { "bg:spotify:keep" }, now), "spotify") ||
+            MayTouchApp(new UserFeatureProfile(Array.Empty<string>(), now)
+                { IsUntrusted = true }, "spotify") ||
+            MayTouchApp(new UserFeatureProfile(Array.Empty<string>(), now), "") ||
+            !CanManageStartup("spotify", genuineSpotify) ||
+            CanManageStartup("spotify", fakeUpdater) ||
+            CanManageStartup("spotify", genuineSpotify with { Name = "Spotify updater" }) ||
+            CanManageStartup("spotify", genuineSpotify with
+                { RunPath = @"Software\Microsoft\Windows\CurrentVersion\RunOnce" }) ||
+            CanManageStartup("spotify", genuineSpotify with
+                { Hive = Microsoft.Win32.RegistryHive.LocalMachine }) ||
+            CanManageStartup("spotify", genuineSpotify with { Enabled = false }) ||
+            !AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(genuineSpotify) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Command = null! }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Command = "  " }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { View = Microsoft.Win32.RegistryView.Default }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Id = null! }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Id = "" }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Id = "startup|foreign" }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Name = "Foreign" }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { View = Microsoft.Win32.RegistryView.Registry32 }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(
+                genuineSpotify with { Enabled = false }) ||
+            AiThirdPartyIdleAutomationService.CanCommitOwnedStartup(null) ||
+            CanManageStartup("spotify", genuineSpotify with
+                { FilePath = "Spotify.exe" }) ||
+            CanManageStartup("discord", genuineSpotify))
+            throw new InvalidOperationException("AI third-party startup/task identity regressed.");
+    }
+
+}
+

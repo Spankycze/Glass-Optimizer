@@ -1,17 +1,12 @@
 {
   "schema": 1,
-  "updatedUtc": "2026-12-10T16:37:09.9768402Z",
-  "kind": "release",
+  "updatedUtc": "2026-12-10T18:02:12.7531764Z",
+  "kind": "build",
   "outcome": "OK",
-  "builtVersion": "17.344.0",
-  "sourceVersion": "17.345.0",
+  "builtVersion": "17.346.0",
+  "sourceVersion": "17.346.0",
   "taskId": null,
   "taskStatus": "none",
   "taskTitle": "",
-  "evidence": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-  "verifiedRelease": {
-    "version": "17.344.0",
-    "path": "C:\\Users\\spnka\\Desktop\\Glass_Optimizer_Setup_Compact.exe",
-    "sha256": "01942DACE09A930DC39A95793D6A9EAE7AEEE1F5BE593511D27A56B5727093BD"
-  }
+  "evidence": ""
 }
