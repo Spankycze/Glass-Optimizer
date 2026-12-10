@@ -83,10 +83,13 @@ public sealed class SourceArchitectureTests
                 "if (!waiter.Wait(TimeSpan.FromSeconds(2)) ||",
                 "_ = owner.Wait(TimeSpan.FromSeconds(5));"
             ],
-            ["WindowsDefaultGuardService.Policy.cs"] =
+            ["WindowsDefaultGuardService.Policy.Journal.Phases.cs"] =
             [
                 "if (!starting.Wait(TimeSpan.FromSeconds(2)))",
-                "if (!started.Wait(TimeSpan.FromSeconds(2)))",
+                "if (!started.Wait(TimeSpan.FromSeconds(2)))"
+            ],
+            ["WindowsDefaultGuardService.Policy.Journal.Phases2.cs"] =
+            [
                 "if (!started.Wait(TimeSpan.FromSeconds(2)))",
                 "if (!entered.Wait(TimeSpan.FromSeconds(2)))"
             ]
@@ -622,7 +625,8 @@ public sealed class SourceArchitectureTests
             ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 3,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Part02.cs"] = 1,
             ["NativeNicTuningService.Part03.cs"] = 6,
-            ["WindowsDefaultGuardService.Policy.cs"] = 6
+            ["WindowsDefaultGuardService.Policy.Journal.Phases.cs"] = 4,
+            ["WindowsDefaultGuardService.Policy.Journal.Phases2.cs"] = 2
         };
         foreach (string file in Directory.EnumerateFiles(services, "*.cs"))
         {
