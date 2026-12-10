@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:51:** Vydána a nainstalována verze **`17.313.0`** (zdroj **`17.314.0`**). Rozklad `AiSystemResourceManagerService.Tasks.cs` (320 → caller 58 + `TasksPhases` 99 + `TasksItem` 222; collect/states/order/item fáze jako u Services) a `MainWindow.AiSystemRuntime.Part02.cs` (342 → caller 83 + `AiSystemRuntime.Phases` 293; runtime panel, scope, self+safety a guard repair jako helpery). C# `>=300` nyní `16`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=97,62s`, `RELEASE_END_TO_END=130,21s`, `InstallerUiTests 70`, instalátor `2818769CF496F1FDDC132E18FA2D42AD7E86198DFF3519B81B8971274AE37B76` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.313.0.0`, HKLM `17.313.0`.
+
 - **Live 10. 12. 2026 09:46:** Vydána a nainstalována verze **`17.312.0`** (zdroj **`17.313.0`**). Rozklad `MainWindow.Startup.View.cs` (374 → caller 153 + `Startup.View.Phases` 268): cold cesta, načtení dat, BuildRows (nyní metoda vracející i aktualizovaný immediateInsightRows), hero, delay+sekce a background fáze `BuildStartupManagerAsync` extrahovány do pojmenovaných helperů. C# `>=300` nyní `18`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=99,83s`, `RELEASE_END_TO_END=133,43s`, `InstallerUiTests 70`, instalátor `DA1CD0CBF97681CE3C923AFF3E4BA82FAFAB24A52F31B157EF48067EAF37C46E` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.312.0.0`, HKLM `17.312.0`.
 
@@ -103,8 +106,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.313.0 — po rozkladu Startup.View (17.312.0)
-- **Aktuální stav:** Zdroj na `17.313.0`, ověřený release `17.312.0` nainstalován (`INSTALL_EXIT=0`, `17.312.0.0`).
-- **Provedeno v `17.312.0`:**
-  - Rozložena metoda BuildStartupManagerAsync v `MainWindow.Startup.View.cs` (374 → caller 153 + Phases 268; `>= 300` C# nyní `18`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `18` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.
+### 17.314.0 — po rozkladu Tasks a AiSystemRuntime.Part02 (17.313.0)
+- **Aktuální stav:** Zdroj na `17.314.0`, ověřený release `17.313.0` nainstalován (`INSTALL_EXIT=0`, `17.313.0.0`).
+- **Provedeno v `17.313.0`:**
+  - Rozloženy `AiSystemResourceManagerService.Tasks.cs` (320 → 58+99+222) a `MainWindow.AiSystemRuntime.Part02.cs` (342 → 83+293; `>= 300` C# nyní `16`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `16` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.

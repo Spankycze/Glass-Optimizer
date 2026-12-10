@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.313.0
+- **Rozklad AiSystemResourceManagerService.Tasks.cs a MainWindow.AiSystemRuntime.Part02.cs:** Tasks (320 → caller 58 + TasksPhases 99 + TasksItem 222; collect/states/order/item fáze jako u Services) a AiSystemRuntime.Part02 (342 → caller 83 + AiSystemRuntime.Phases 293; runtime panel, scope, self+safety a guard repair jako helpery). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 16.
+
 ## 17.312.0
 - **Rozklad MainWindow.Startup.View:** BuildStartupManagerAsync (374 → caller 153 + Startup.View.Phases 267); cold cesta, načtení dat, BuildRows, hero, delay+sekce a background fáze extrahovány do pojmenovaných helperů (immediateInsights předávány do BuildRows, startupDelayDisabled vrací hero fáze). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 18.
 
