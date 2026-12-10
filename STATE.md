@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:53:** Vydána a nainstalována verze **`17.339.0`** (zdroj **`17.340.0`**). Pásmo 200-249, dávka 2: rozklad `GTweakPortCatalog.WallpaperQualitySmoke.cs` (244 → caller 20 + `WallpaperQualitySmoke.Phases` 135 + `WallpaperQualitySmoke.Faults` 147; definice případy 1-5, mutační případy 6-10 a fault případy 11-18 nad stavovým objektem s in-memory delegáty, sdílené failed/oldWrites jako pole stavu) a `GTweakPortCatalog.ThemeModeSmoke.cs` (240 → caller 21 + `ThemeModeSmoke.Phases` 112 + `ThemeModeSmoke.Faults` 165; definice případy 1-2, mutační případy 3-8 a fault případy 9-19 nad stavovým objektem, sdílené failedCapture jako pole stavu). Z pásma 200-249 zbývá 31 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=103,54s`, `RELEASE_END_TO_END=139,78s`, `InstallerUiTests 70`, instalátor `83CE6558D85843D4B00BB4F9BCB304D56640B844F5427843FFF2D92C94E97348` (`44,98 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.339.0.0`, HKLM `17.339.0`.
+
 - **Live 10. 12. 2026 12:46:** Vydána a nainstalována verze **`17.338.0`** (zdroj **`17.339.0`**). Pásmo 200-249, dávka 1: rozklad `App.Cli.Repair.cs` (249 → caller 16 + `Cli.Repair.Phases` 116 + `Cli.Repair.Phases2` 150; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny) a `GTweakPortCatalog.PcHealthSmoke.cs` (246 → caller 21 + `PcHealthSmoke.Phases` 154 + `PcHealthSmoke.Faults` 127; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem s in-memory delegáty). Z pásma 200-249 zbývá 33 cílů s metodou >=150 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=103,17s`, `RELEASE_END_TO_END=139,19s`, `InstallerUiTests 70`, instalátor `050D0F33028615D2F26BAB4D6457CB1AD4919AC442818060F8EC4797AE544CD1` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.338.0.0`, HKLM `17.338.0`.
 
@@ -181,8 +184,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.339.0 — po dávce 1 pásma 200-249 (17.338.0)
-- **Aktuální stav:** Zdroj na `17.339.0`, ověřený release `17.338.0` nainstalován (`INSTALL_EXIT=0`, `17.338.0.0`).
-- **Provedeno v `17.338.0`:**
-  - Rozloženy `App.Cli.Repair.cs` (249 → 16+116+150) a `GTweakPortCatalog.PcHealthSmoke.cs` (246 → 21+154+127) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 200-249 má 239 souborů, z toho 35 s obří metodou >=150 řádků (po této dávce zbývá 33; další `GTweakPortCatalog.WallpaperQualitySmoke` 244, `GTweakPortCatalog.ThemeModeSmoke` 240, `TweakEngine.Part06` 233); další dávky po 2 souborech.
+### 17.340.0 — po dávce 2 pásma 200-249 (17.339.0)
+- **Aktuální stav:** Zdroj na `17.340.0`, ověřený release `17.339.0` nainstalován (`INSTALL_EXIT=0`, `17.339.0.0`).
+- **Provedeno v `17.339.0`:**
+  - Rozloženy `GTweakPortCatalog.WallpaperQualitySmoke.cs` (244 → 20+135+147) a `GTweakPortCatalog.ThemeModeSmoke.cs` (240 → 21+112+165) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 200-249: po 2 dávkách zbývá 31 cílů s metodou >=150 řádků (další `TweakEngine.Part06` 233, `AiMaintenanceOpportunityPolicy.Phases2` 228, `MainWindow.TweakVirtualization.Part02` 239); další dávky po 2 souborech.

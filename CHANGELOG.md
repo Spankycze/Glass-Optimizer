@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.339.0
+- **Rozklad pásma 200-249 (2. dávka): GTweakPortCatalog.WallpaperQualitySmoke a GTweakPortCatalog.ThemeModeSmoke:** WallpaperQualitySmoke (244 → caller 20 + Phases 135 + Faults 147; definice případy 1-5, mutační případy 6-10 a fault případy 11-18 nad stavovým objektem s in-memory delegáty, sdílené failed/oldWrites jako pole stavu) a ThemeModeSmoke (240 → caller 21 + Phases 112 + Faults 165; definice případy 1-2, mutační případy 3-8 a fault případy 9-19 nad stavovým objektem, sdílené failedCapture jako pole stavu). Beze změny chování ani veřejných exportů. Z pásma 200-249 zbývá 31 cílů s metodou >=150 řádků.
+
 ## 17.338.0
 - **Rozklad pásma 200-249 (1. dávka): App.Cli.Repair a GTweakPortCatalog.PcHealthSmoke:** Cli.Repair DispatchRepairAsync (249 → caller 16 + Cli.Repair.Phases 116 + Cli.Repair.Phases2 150; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny) a PcHealthSmoke (246 → caller 21 + PcHealthSmoke.Phases 154 + PcHealthSmoke.Faults 127; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem s in-memory delegáty). Beze změny chování ani veřejných exportů. Z pásma 200-249 zbývá 33 cílů s metodou >=150 řádků.
 
