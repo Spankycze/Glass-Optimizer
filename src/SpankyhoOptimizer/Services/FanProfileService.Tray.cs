@@ -43,33 +43,7 @@ public static partial class FanProfileService
             _ => 0
         };
 
-        if (rpm > 0)
-        {
-            Save(current with
-            {
-                TargetRpm = rpm,
-                CpuTempTargetEnabled = false,
-                AutoCurveEnabled = false,
-                ChannelCurveEnabled = new[] { false, false, false, false },
-                MotherboardPwm = false
-            });
-            LianLiSlInfinityService.SetAllFanRpm(rpm);
-            return;
-        }
-
-        if (action == FanTrayAction.OpenFans)
-        {
-            string exe = ResolveMainAppPath();
-            if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
-            {
-                _ = ProcessRunner.StartDetached(
-                    exe,
-                    useShellExecute: true);
-            }
-        }
-
-        await Task.CompletedTask;
-        token.ThrowIfCancellationRequested();
+        await HandleTrayActionAsyncPhase(action, token, current, rpm);
     }
 
     public static async Task ApplySavedProfileAsync(CancellationToken token = default)

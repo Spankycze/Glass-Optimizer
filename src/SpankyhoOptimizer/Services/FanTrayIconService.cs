@@ -155,20 +155,7 @@ public sealed partial class FanTrayIconService : IDisposable
         IntPtr callback = Marshal.GetFunctionPointerForDelegate(_windowProc);
         _originalWndProc = SetWindowLongPtrW(_window, GwlpWndProc, callback);
 
-        var data = CreateData("Spankyho Fan Agent • startuje…", FanTrayState.Ok);
-        _added = Shell_NotifyIconW(NimAdd, ref data);
-        if (_added)
-        {
-            data.uTimeoutOrVersion = NotifyIconVersion4;
-            _ = Shell_NotifyIconW(NimSetVersion, ref data);
-        }
-        else
-        {
-            // Explorer can be starting when the scheduled Fan Agent launches.
-            // An initial failure must not permanently disable all tray retries.
-            _shellRecoveryPending = true;
-            _lastShellFailureUtc = DateTime.UtcNow;
-        }
+        FanTrayIconServiceInitTailPhase();
     }
 
 

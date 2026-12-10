@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.350.0
+- **Rozklad všech zbývajících cílů >=50 napříč pásmy 150-299 (132 souborů, jedna vlna):** pásma 150-199 (77 souborů), 200-249 (34) a 250-299 (21) — member/phase helpery, handled návraty a stavové objekty, mj. přesuny celých těl metod do stejně-signaturovaných helperů. Beze změny chování ani veřejných exportů (striktní release brána prošla, 0 warningů). V pásmech 150-299 zbývá 0 cílů s metodou >=50 řádků (ověřeno band50.py; v pásmu 300+ zůstává jen generovaná DnsBenchmarkCatalog tabulka).
+
 ## 17.349.0
 - **Rozklad všech zbývajících cílů >=60 napříč pásmy 150-299 (92 souborů, jedna vlna):** pásma 150-199 (42 souborů), 200-249 (32) a 250-299 (18) — member/phase helpery, handled návraty a stavové objekty, mj. přesuny celých těl metod do stejně-signaturovaných helperů a odstranění osiřelých docblocků po dříve přesunutých metodách (RustNativeCore.Probes.PowerTasks). Beze změny chování ani veřejných exportů (striktní release brána prošla, 0 warningů). V pásmech 150-299 zbývá 0 cílů s metodou >=60 řádků (ověřeno band60.py; v pásmu 300+ zůstává jen generovaná DnsBenchmarkCatalog tabulka).
 

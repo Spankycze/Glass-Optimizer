@@ -126,38 +126,6 @@ public sealed partial class MainWindow
         // Honest live automatic-program outcomes, read from the existing
         // atomic ownership journal ONCE per page navigation. Display only
         // the latest two lines so Dark Glass stays compact and scroll-free.
-        if (feedback.Length > 0)
-        {
-            actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var feedbackLabel = new TextBlock
-            {
-                Text = "AI programy • poslední výsledky (neprokazují příčinu): " +
-                    string.Join("  |  ", feedback.Take(2).Select(x =>
-                        $"{x.AppKey}: {x.Detail}")),
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 11,
-                Foreground = TextSecondaryBrush()
-            };
-            Grid.SetColumnSpan(feedbackLabel, 2);
-            Grid.SetRow(feedbackLabel, actions.RowDefinitions.Count - 1);
-            actions.Children.Add(feedbackLabel);
-        }
-
-        if (snapshot.History.Length > 0)
-        {
-            AiSystemActionHistoryEntry latest = snapshot.History[^1];
-            actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var latestText = new TextBlock
-            {
-                Text = $"Poslední zásah: {latest.Kind.ToUpperInvariant()} • {latest.Id} • {latest.Action} • {latest.TimestampUtc.ToLocalTime():g}",
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 11,
-                Foreground = TextSecondaryBrush()
-            };
-            Grid.SetColumnSpan(latestText, 2);
-            Grid.SetRow(latestText, actions.RowDefinitions.Count - 1);
-            actions.Children.Add(latestText);
-        }
+        BuildAiRuntimeActionsTailPhase(actions, snapshot, feedback);
     }
 }
-

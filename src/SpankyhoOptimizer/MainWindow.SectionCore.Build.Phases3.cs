@@ -47,36 +47,7 @@ public sealed partial class MainWindow : Window
             await BuildFixerPageAsync(token);
             return true;
         }
-        if (key == "restore")
-        {
-            await BuildRestorePageAsync(token);
-            return true;
-        }
-        if (key == "logs")
-        {
-            BuildLogsPageAsync(token);
-            return true;
-        }
-        if (key == "extensions")
-        {
-            await BuildExtensionsPageAsync(token);
-            return true;
-        }
-        if (key == "spicetify")
-        {
-            await BuildSpicetifyPageAsync(token);
-            return true;
-        }
-        if (key == "themes")
-        {
-            if (!TryAttachThemesPageCache())
-            {
-                BuildThemesPage();
-                CaptureThemesPageCache();
-            }
-            return true;
-        }
-        return false;
+        return await BuildSectionDispatchPhase1AsyncPhase(key, token);
     }
 
     private async Task<bool> BuildSectionDispatchPhase2Async(string key, CancellationToken token, int generation, Stopwatch navPhase)

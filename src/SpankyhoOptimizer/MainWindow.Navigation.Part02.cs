@@ -247,35 +247,6 @@ public sealed partial class MainWindow
             ThemesCacheLifetimePolicy.IsFresh(_themesPageCacheAtUtc, DateTime.UtcNow, ThemesPageCacheTtl))
             return true;
 
-        if (key == "network" && _networkPageCache != null)
-        {
-            DateTime now = DateTime.UtcNow;
-            string tweakCacheKey = "network|";
-            bool tweakFresh = _tweakCacheTime.TryGetValue(tweakCacheKey, out var detectedAt) &&
-                              now - detectedAt <= TimeSpan.FromSeconds(90);
-            bool panelsFresh = now - _networkCachedPanelsAt < TimeSpan.FromSeconds(20);
-            return tweakFresh && panelsFresh;
-        }
-
-        if (key == "power" && _powerPageCacheAttached &&
-            _powerPageCache is { Count: > 0 } &&
-            DateTime.UtcNow - _powerPageCacheAt <= TimeSpan.FromSeconds(12))
-            return true;
-
-        // System pages already own live, refreshable page caches. Re-entering
-        // the exact same section must be a true no-op; rebuilding/reattaching
-        // the same WinUI tree repeatedly grows native wrapper high-water memory.
-        if (key == "system" && _systemPageCache is { Count: > 0 } &&
-            _systemVirtualRowsCache != null && _systemVirtualMapCache != null)
-            return true;
-
-        if (key == "ui" &&
-            _uiPageCache is { Count: > 0 } &&
-            _uiVirtualRowsCache is { Length: 86 } &&
-            _uiVirtualMapCache != null &&
-            DateTime.UtcNow - _uiPageCacheUsedAt <= TimeSpan.FromMinutes(3))
-            return true;
-
-        return false;
+        return TrySkipRedundantSameSectionNavigationPhase(key);
     }
 }

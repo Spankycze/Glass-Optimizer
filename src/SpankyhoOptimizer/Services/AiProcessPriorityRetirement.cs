@@ -17,7 +17,7 @@ namespace SpankyhoOptimizer.Services;
 /// PID + start time + trusted executable path before any priority write; a
 /// record that cannot be read or checked stays on disk for the next start.
 /// </summary>
-internal static class AiProcessPriorityRetirement
+internal static partial class AiProcessPriorityRetirement
 {
     private static readonly string JournalPath =
         Path.Combine(LogService.Root, "ai-process-priority-ownership.json");
@@ -75,32 +75,7 @@ internal static class AiProcessPriorityRetirement
             DeleteFeedbackIfPresent();
             return Outcome.NothingOwned;
         }
-        if (owned.Pid <= 0 || owned.StartUtcTicks <= 0 ||
-            !TrustedExecutable(owned.Name, owned.ImagePath))
-        {
-            LogService.Error("ai-system",
-                "AI process priority ownership journal is untrusted; keeping it");
-            return Outcome.RetryLater;
-        }
-
-        Outcome outcome = RestoreIfStillOwned(owned);
-        if (outcome is Outcome.Restored or Outcome.OwnershipGone)
-        {
-            try
-            {
-                File.Delete(JournalPath);
-                DeleteFeedbackIfPresent();
-                LogService.Info("ai-system",
-                    $"AI_PROCESS_PRIORITY_RETIRE pid={owned.Pid} name={owned.Name} outcome={outcome}");
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                LogService.Error("ai-system",
-                    "AI process priority ownership journal could not be removed", ex);
-                return Outcome.RetryLater;
-            }
-        }
-        return outcome;
+        return RunPhase(owned);
     }
 
     private static Outcome RestoreIfStillOwned(OwnedPriority owned)

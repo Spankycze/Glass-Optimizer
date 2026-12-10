@@ -133,59 +133,6 @@ public sealed partial class MainWindow
         int scanVersion = host.Tag is int priorVersion ? priorVersion + 1 : 1;
         host.Tag = scanVersion;
         var scanTimer = Stopwatch.StartNew();
-        try
-        {
-            var states = await BackgroundActivityService.ReadAsync(startup, token).ConfigureAwait(false);
-            scanTimer.Stop();
-            if (token.IsCancellationRequested ||
-                generation != _navigationGeneration ||
-                _section != "startup") return;
-
-            await DispatchDeferredUiAsync(() =>
-            {
-                if (token.IsCancellationRequested ||
-                    generation != _navigationGeneration ||
-                    _section != "startup" ||
-                    host.Parent == null || host.Tag is not int currentVersion || currentVersion != scanVersion) return;
-                RenderBackgroundActivityPanel(host, startup, states, token,
-                    scanTimer.ElapsedMilliseconds, generation,
-                    _backgroundActivityRunningOnly);
-                if (ReferenceEquals(_backgroundActivityExpander?.Content, host))
-                {
-                    _backgroundActivityLoadedHost = host;
-                    _backgroundActivityLoadedAt = DateTime.UtcNow;
-                }
-            }, token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            LogService.Error("startup", "Background activity load failed", ex);
-            if (token.IsCancellationRequested) return;
-            try
-            {
-                await DispatchDeferredUiAsync(() =>
-                {
-                    if (token.IsCancellationRequested ||
-                        generation != _navigationGeneration ||
-                        _section != "startup" ||
-                        host.Parent == null || host.Tag is not int currentVersion || currentVersion != scanVersion) return;
-                    host.Children.Clear();
-                    host.Children.Add(new TextBlock
-                    {
-                        Text = "Background Activity se nepodařilo načíst: " + ex.Message,
-                        Foreground = WarningBrush(),
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    host.Children.Add(QuickButton("Načíst znovu", () =>
-                        RefreshBackgroundActivityFromUiAsync(host, startup, scanVersion)));
-                }, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception uiError)
-            {
-                LogService.Error("startup", "Background activity error UI dispatch failed", uiError);
-            }
-        }
+        await LoadBackgroundActivityPanelAsyncPhase(host, startup, generation, token, scanVersion, scanTimer);
     }
 }

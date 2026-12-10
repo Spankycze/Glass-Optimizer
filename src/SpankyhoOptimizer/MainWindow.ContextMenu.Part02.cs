@@ -133,43 +133,7 @@ public sealed partial class MainWindow
         await _contextMenuToggleGate.WaitAsync();
         state.Busy = true;
         SetContextMenuTogglesEnabled(state, false);
-        try
-        {
-            setter(requested);
-            bool actual = getter();
-            LogService.Info("ui", $"CONTEXT_MENU_TOGGLE requested={requested} actual={actual}");
-
-            if (actual != requested)
-                throw new InvalidOperationException($"Context Menu read-back nesouhlasí. Požadováno: {requested}, skutečnost: {actual}.");
-
-            if (toggle.IsOn != actual) toggle.IsOn = actual;
-            _contextMenuUiCacheAt = DateTime.UtcNow;
-
-            if (restartExplorer)
-            {
-                await WindowsActions.RestartExplorerAsync();
-                bool postRestart = getter();
-                if (postRestart != requested)
-                    throw new InvalidOperationException($"Context Menu stav se po restartu Exploreru změnil. Požadováno: {requested}, skutečnost: {postRestart}.");
-                if (toggle.IsOn != postRestart) toggle.IsOn = postRestart;
-                _contextMenuUiCacheAt = DateTime.UtcNow;
-                LogService.Info("ui", $"CONTEXT_MENU_POST_RESTART requested={requested} actual={postRestart}");
-            }
-        }
-        catch (Exception ex)
-        {
-            bool actual = getter();
-            if (toggle.IsOn != actual) toggle.IsOn = actual;
-            _contextMenuUiCacheAt = DateTime.UtcNow;
-            LogService.Error("ui", $"Context Menu toggle failed requested={requested} actual={actual}", ex);
-            await ShowMessageAsync("Context Menu", ex.Message);
-        }
-        finally
-        {
-            SetContextMenuTogglesEnabled(state, true);
-            state.Busy = false;
-            _contextMenuToggleGate.Release();
-        }
+        await ApplyContextToggleAsyncPhase(state, toggle, setter, getter, restartExplorer, requested);
     }
 
 

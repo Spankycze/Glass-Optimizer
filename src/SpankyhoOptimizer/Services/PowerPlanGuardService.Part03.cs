@@ -179,35 +179,7 @@ public static partial class PowerPlanGuardService
         bool logonOk = GuardTaskDefinitionMatches(logonXml, normalizedExpected, boot: false);
         bool bootOk = GuardTaskDefinitionMatches(bootXml, normalizedExpected, boot: true);
 
-        string last = "Guard zatím nemá uložený výsledek.";
-        bool completeStatusRecord = false;
-        try
-        {
-            if (File.Exists(GuardStatusPath))
-            {
-                await using var stream = new FileStream(
-                    GuardStatusPath, FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete, 4096,
-                    FileOptions.Asynchronous | FileOptions.SequentialScan);
-                var status = await ReadGuardStatusTailAsync(
-                    stream, token, minimumStatusRecordOffset).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(status.Line))
-                    last = status.Line;
-                completeStatusRecord = status.Complete;
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            LogService.Error("power", "Power plan guard status read failed", ex);
-        }
-
-        bool lastOk = IsSuccessfulGuardStatusLine(
-            last, completeStatusRecord, normalizedExpected);
-        return new PowerPlanGuardStatus(configuredGuid, logonOk, bootOk, last, lastOk);
+        return await ReadStatusAsyncPhase(token, minimumStatusRecordOffset, configuredGuid, normalizedExpected, logonOk, bootOk);
     }
 
     internal static bool TaskXmlMatches(string? xml, string guid) =>

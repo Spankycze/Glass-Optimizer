@@ -146,39 +146,7 @@ public sealed partial class MainWindow
         }
         if (!previewSourcesReused)
             throw new InvalidOperationException("Rebuilt Themes page did not reuse its bundled wallpaper sources.");
-        if (!firstDeadlineToken.IsCancellationRequested)
-            throw new InvalidOperationException("Rebuilding Themes failed to cancel its previous deadline.");
-
-        // A queued expiry from the earlier tree must not invalidate this new one.
-        int activeEpoch = _themesPageCacheEpoch;
-        ExpireThemesCacheForEpoch(activeEpoch - 1);
-        if (_themesPageCache is not { Count: > 0 } ||
-            _themesCacheExpiryCts is null ||
-            _themesCacheExpiryCts.IsCancellationRequested)
-            throw new InvalidOperationException("Older Themes expiry removed or canceled a newer cached tree.");
-
-        // No new navigation: the timeout must still relinquish its WinUI references.
-        // Exercise the exact async Task.Delay + Low-priority DispatcherQueue expiry
-        // path using a bounded smoke deadline instead of sleeping 8 wall-clock seconds.
-        TimeSpan smokeDeadline = TimeSpan.FromMilliseconds(250);
-        _themesPageCacheTtlOverride = smokeDeadline;
-        try
-        {
-            CaptureThemesPageCache();
-            await ShowSectionAsync("settings");
-            await Task.Delay(smokeDeadline);
-            for (int i = 0; i < 20 && _themesPageCache != null; i++)
-                await Task.Delay(50);
-            if (_themesPageCache != null || _themesCacheExpiryCts != null)
-                throw new InvalidOperationException("Inactive Themes cache retained its tree or expiry token after deadline.");
-        }
-        finally
-        {
-            _themesPageCacheTtlOverride = null;
-        }
-
-        InvalidateThemesPageCache();
-        LogService.Info("theme", $"THEMES_PAGE_CACHE_SMOKE_OK hubCards=4 previews=2 decodeWidth={WallpaperPreviewDecodeWidth}");
+        await RunThemesPageCacheSmokeAsyncPhase(firstDeadlineToken);
     }
 
     private static Grid? FindThemeGrid(DependencyObject root, string name)

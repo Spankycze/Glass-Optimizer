@@ -118,21 +118,7 @@ public static partial class WindowsModernizerService
             ("ui.separateProcess",RegistryHive.CurrentUser,@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced","SeparateProcess",0),
             ("ui.colorPrev",RegistryHive.CurrentUser,@"Software\Microsoft\Windows\DWM","ColorPrevalence",0)
         };
-        foreach(var x in regs){ BackupReg(x.id,x.hive,x.path,x.name); SetDword(x.hive,x.path,x.name,x.value); }
-        BackupReg("ui.accentInactive",RegistryHive.CurrentUser,@"Software\Microsoft\Windows\DWM","AccentColorInactive");
-        DeleteValue(RegistryHive.CurrentUser,@"Software\Microsoft\Windows\DWM","AccentColorInactive");
-        // Explorer restart can fail or be canceled after the writes landed; the
-        // scan cache must not keep the pre-apply snapshot in that case.
-        try
-        {
-            await RestartExplorerAsync(token);
-        }
-        finally
-        {
-            InvalidateAdaptiveScanCache();
-        }
-        if (!UiBaselineMatches())
-            throw new InvalidOperationException("Windows UI baseline read-back nepotvrdil cílové nastavení.");
+        await ApplyUiBaselineAsyncPhase(token, regs);
     }
 
     public static async Task RestoreUiBaselineAsync(CancellationToken token)

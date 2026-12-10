@@ -32,43 +32,7 @@ public static partial class BackgroundActivityService
                 DateTime.UtcNow) { IsUntrusted = true },
             new(null!, DateTime.UtcNow)
         };
-        for (int i = 0; i < Definitions.Length; i++)
-        {
-            Def def = Definitions[i];
-            if (def.PreferenceSlot != i ||
-                !PreferenceTokenBits.TryGetValue(
-                    def.KeepPreferenceKey.ToUpperInvariant(), out ulong keep) ||
-                keep != 1UL << i ||
-                !PreferenceTokenBits.TryGetValue(
-                    def.UnusedPreferenceKey.ToUpperInvariant(), out ulong unused) ||
-                unused != 1UL << (i + Definitions.Length))
-                return false;
-            profiles.Add(new(
-                new[] { def.UnusedPreferenceKey, def.KeepPreferenceKey,
-                    def.KeepPreferenceKey.ToUpperInvariant(), "misc" },
-                DateTime.UtcNow));
-            profiles.Add(new(
-                new[] { def.UnusedPreferenceKey }, DateTime.UtcNow));
-        }
-
-        foreach (UserFeatureProfile profile in profiles)
-        {
-            ulong flags = ReadPreferenceFlags(profile);
-            foreach (Def def in Definitions)
-            {
-                var expected = GetPreference(profile, def);
-                if (GetPreference(flags, def) != expected ||
-                    GetPreference(flags, profile, def.Key) != expected ||
-                    GetPreference(flags, profile, def.Key.ToUpperInvariant()) != expected)
-                    return false;
-            }
-            foreach (string unknown in new[] {
-                "unknown-app", "firefox", "NOT-MANAGED" })
-                if (GetPreference(flags, profile, unknown) !=
-                    GetPreference(profile, unknown))
-                    return false;
-        }
-        return true;
+        return RunPreferenceBitmaskParitySmokePhase(profiles);
     }
 
     // No user profile writes in this fixture. A second click on an

@@ -78,55 +78,7 @@ public sealed partial class AiSystemResourceManagerService
 
     public static IReadOnlyList<AiSystemRuntimeItemState> ReadItems()
     {
-        lock (SnapshotGate)
-        {
-            try
-            {
-                FileMetadataStamp stamp = ItemsMetadata.Read();
-                if (CachedItems != null && stamp == CachedItemsStamp)
-                    return CachedItems;
-                // A malformed ownership file is still invalid on every GUI
-                // refresh. Cache the failure by metadata stamp instead of
-                // reparsing the same large broken JSON repeatedly.
-                if (CachedItemsRejected &&
-                    AiJournalSnapshotReadPolicy.CanReuseRejected(
-                        CachedRejectedItemsStamp, stamp,
-                        CachedRejectedItemsReadUtc, DateTime.UtcNow))
-                    return CachedItems ?? Array.Empty<AiSystemRuntimeItemState>();
-
-                if (!stamp.Exists)
-                {
-                    CachedItems = Array.Empty<AiSystemRuntimeItemState>();
-                    CachedItemsStamp = stamp;
-                    CachedItemsRejected = false;
-                    return CachedItems;
-                }
-
-                // The UI must not publish malformed/duplicate ownership rows
-                // after the FanAgent has independently failed closed. Retain
-                // its last known good cache, never cache the invalid file.
-                // Guard by the already cached metadata before allocating a
-                // potentially oversized JSON string for display.
-                if (!AiJournalSnapshotReadPolicy.TryReadStable(
-                        ItemStatePath, ItemsMetadata, stamp,
-                        out AiSystemRuntimeItemState[] rows,
-                        out FileMetadataStamp accepted))
-                {
-                    CachedRejectedItemsStamp = accepted;
-                    CachedRejectedItemsReadUtc = DateTime.UtcNow;
-                    CachedItemsRejected = true;
-                    return CachedItems ?? Array.Empty<AiSystemRuntimeItemState>();
-                }
-                CachedItems = rows;
-                CachedItemsStamp = accepted;
-                CachedItemsRejected = false;
-                return CachedItems;
-            }
-            catch
-            {
-                return CachedItems ?? Array.Empty<AiSystemRuntimeItemState>();
-            }
-        }
+        return ReadItemsPhase();
     }
 
     public static IReadOnlyList<AiSystemActionHistoryEntry> ReadActionHistory()
@@ -188,32 +140,6 @@ public sealed partial class AiSystemResourceManagerService
 
         // Check four-byte Unicode BOMs before two-byte UTF-16 (FF FE is
         // also the beginning of a UTF-32 LE BOM).
-        if (bytes.Length >= 4 &&
-            bytes[0] == 0xFF && bytes[1] == 0xFE &&
-            bytes[2] == 0x00 && bytes[3] == 0x00)
-            return JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
-                new UTF32Encoding(bigEndian: false, byteOrderMark: false)
-                    .GetString(bytes, 4, bytes.Length - 4)) ??
-                Array.Empty<AiSystemActionHistoryEntry>();
-        if (bytes.Length >= 4 &&
-            bytes[0] == 0x00 && bytes[1] == 0x00 &&
-            bytes[2] == 0xFE && bytes[3] == 0xFF)
-            return JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
-                new UTF32Encoding(bigEndian: true, byteOrderMark: false)
-                    .GetString(bytes, 4, bytes.Length - 4)) ??
-                Array.Empty<AiSystemActionHistoryEntry>();
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-            return JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
-                Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)) ??
-                Array.Empty<AiSystemActionHistoryEntry>();
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-            return JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
-                Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2)) ??
-                Array.Empty<AiSystemActionHistoryEntry>();
-        int start = bytes.Length >= 3 &&
-            bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
-                ? 3 : 0;
-        return JsonSerializer.Deserialize<AiSystemActionHistoryEntry[]>(
-            bytes.AsSpan(start)) ?? Array.Empty<AiSystemActionHistoryEntry>();
+        return DecodeActionHistoryBytesPhase(bytes);
     }
 }

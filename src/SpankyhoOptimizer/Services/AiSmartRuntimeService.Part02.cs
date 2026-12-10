@@ -57,35 +57,7 @@ public sealed partial class AiSmartRuntimeService
         text.AppendLiteral(" °C • ");
         text.AppendFormatted(power, "0");
         text.AppendLiteral(" W • ");
-        if (fanBias > 0)
-        {
-            text.AppendLiteral("předstih +");
-            text.AppendFormatted(fanBias);
-            text.AppendLiteral(" RPM");
-        }
-        else if (fanBias < 0)
-        {
-            text.AppendLiteral("zklidnění ");
-            text.AppendFormatted(fanBias);
-            text.AppendLiteral(" RPM");
-        }
-        else
-        {
-            text.AppendLiteral("bez korekce RPM");
-        }
-
-        text.AppendLiteral(" • anomaly ");
-        text.AppendFormatted(anomaly, "0");
-        text.AppendLiteral(" • confidence ");
-        text.AppendFormatted(confidence, "0");
-        text.AppendLiteral("%");
-        if (gamePhase != "None")
-        {
-            text.AppendLiteral(" • ");
-            text.AppendLiteral(gamePhase);
-        }
-
-        return text.ToStringAndClear();
+        return BuildPredictionPhase(fanBias, anomaly, confidence, gamePhase, text);
     }
 
     private void MaybeSetAction(

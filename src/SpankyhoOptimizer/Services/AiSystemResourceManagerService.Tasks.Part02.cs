@@ -104,37 +104,7 @@ public sealed partial class AiSystemResourceManagerService
         // RestoreAll, service wakeup and crash recovery ALL use this method.
         // A successful SCM command is not proof that Windows retained the
         // original Start mode or that a previously running service restarted.
-        controller.Refresh();
-        int confirmedOriginalStart = ReadServiceStartType(state.Id);
-        if (AiMaintenanceReferenceTransitionPolicy.ServiceRestoreReadbackReason(
-                state.OriginalServiceStart, confirmedOriginalStart,
-                state.WasRunningBefore, controller.Status)
-            is string restoreReadbackFailure)
-            throw new InvalidOperationException(
-                "AI common service restore readback: " + restoreReadbackFailure);
-
-        int rollbacks = AiMaintenanceCandidatePolicy.RollbacksAfterRestore(state.Rollbacks, externallyNeeded);
-        TimeSpan nextCooldown = AiMaintenanceCandidatePolicy.RestoreCooldown(rollbacks, externallyNeeded);
-        DateTime restoredAt = DateTime.UtcNow;
-        AiSystemRuntimeItemState releasedEvidence =
-            AiMaintenanceCandidatePolicy.AfterRestoreEvidence(
-                AiMaintenanceOwnershipPolicy.Relinquish(
-                    state, restoredAt, "restored: " + reason, nextCooldown),
-                externallyNeeded);
-        _items[Key("service", state.Id)] = releasedEvidence with
-        {
-            Rollbacks = rollbacks,
-            BlockedReason = externallyNeeded && rollbacks >= 2 ? "opakovaně obnoveno systémem / pravděpodobně potřebné" : string.Empty,
-            CooldownUntilUtc = DateTime.UtcNow.Add(nextCooldown),
-            LastAction = "restored: " + reason,
-            LastChangedUtc = DateTime.UtcNow
-        };
-        _restoredCount++;
-        _lastAction = $"Service {state.Id}: restored";
-        AppendAction("service", state.Id, "restored", reason);
-        LogService.Info("ai-system", $"AI_SYSTEM_SERVICE_RESTORE name={state.Id} reason={reason}");
-        await Task.CompletedTask;
-        token.ThrowIfCancellationRequested();
+        await RestoreServiceAsyncPhase(state, controller, reason, token, externallyNeeded);
     }
 
     internal static bool IsCriticalService(string name)

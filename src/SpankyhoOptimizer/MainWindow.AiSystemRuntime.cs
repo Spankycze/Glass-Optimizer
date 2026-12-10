@@ -68,28 +68,7 @@ public sealed partial class MainWindow
             finally { _aiRuntimeRestoreGate.Release(); }
         }));
 
-        ContentStack.Children.Add(BuildModernSectionHero(
-            "ai-runtime",
-            "AI System Runtime",
-            "Přehled, řízení a ochrana na jedné stránce.",
-            "AI RUNTIME",
-            "PŘEHLED • SPRÁVA WINDOWS • CLOUD • OCHRANA",
-            heroActions));
-
-        var bodyHost = new StackPanel { Spacing = ContentStack.Spacing, Tag = "AiRuntimeBodyHost" };
-        bodyHost.Children.Add(new TextBlock
-        {
-            Text = "Načítám stav AI runtime…",
-            FontSize = 12,
-            Foreground = TextSecondaryBrush()
-        });
-        ContentStack.Children.Add(bodyHost);
-
-        SafeTaskService.Forget(
-            LoadAiRuntimeBodyDeferredAsync(bodyHost, _navigationGeneration, token),
-            "ai-runtime",
-            "Deferred runtime status");
-        return Task.CompletedTask;
+        return BuildAiSystemRuntimePageAsyncPhase(token, heroActions);
     }
 
     private sealed record AiRuntimePageSnapshot(

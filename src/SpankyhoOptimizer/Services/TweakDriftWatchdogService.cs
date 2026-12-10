@@ -14,7 +14,7 @@ public sealed record TweakDriftReport(
     DateTimeOffset CheckedUtc, int WindowsBuild, int Checked,
     TweakDriftItem[] Drifted, int Failed = 0, int Unavailable = 0);
 
-public static class TweakDriftWatchdogService
+public static partial class TweakDriftWatchdogService
 {
     private static string FileName => Path.Combine(LogService.Root, "tweak-drift-watchdog.json");
 
@@ -123,26 +123,7 @@ public static class TweakDriftWatchdogService
             }
         }
 
-        token.ThrowIfCancellationRequested();
-        var report = new TweakDriftReport(DateTimeOffset.UtcNow, Environment.OSVersion.Version.Build,
-            checkedCount, drifted.ToArray(), failed, unavailable);
-        try
-        {
-            Directory.CreateDirectory(LogService.Root);
-            await AtomicFileService.WriteTextAsync(FileName, JsonSerializer.Serialize(report), token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { LogService.Error("drift", "Drift report persist failed", ex); }
-
-        if (report.Failed > 0 || report.Unavailable > 0 || report.Checked == 0)
-            LogService.Info("drift",
-                $"TWEAK_DRIFT_WATCHDOG_INCOMPLETE checked={report.Checked} failed={report.Failed} unavailable={report.Unavailable} drifted={report.Drifted.Length}");
-        else if (IsVerifiedClean(report))
-            LogService.Info("drift", $"TWEAK_DRIFT_WATCHDOG_OK checked={report.Checked} drifted=0 build={report.WindowsBuild}");
-        else
-            LogService.Info("drift", $"TWEAK_DRIFT_WATCHDOG_FOUND checked={report.Checked} drifted={report.Drifted.Length} ids={string.Join(",", report.Drifted.Select(x => x.Id))}");
-
-        return report;
+        return await CheckAppliedTweaksAsyncPhase(token, drifted, checkedCount, failed, unavailable);
     }
 
     public static TweakDriftReport? LoadLast() =>

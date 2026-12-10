@@ -5,7 +5,7 @@ using System.Text;
 
 namespace SpankyhoOptimizer.Services;
 
-internal static class AuthenticodeVerifier
+internal static partial class AuthenticodeVerifier
 {
     // Keep signature verification native so Spotify install does not pay PowerShell startup overhead.
     private static readonly Guid GenericVerifyV2 = new("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
@@ -134,58 +134,7 @@ internal static class AuthenticodeVerifier
     private static bool TryVerifyManaged(
         string path, string expectedSubjectFragment, out string detail)
     {
-        detail = string.Empty;
-        var fileInfo = new WinTrustFileInfo
-        {
-            CbStruct = (uint)Marshal.SizeOf<WinTrustFileInfo>(),
-            FilePath = Path.GetFullPath(path),
-            FileHandle = IntPtr.Zero,
-            KnownSubject = IntPtr.Zero
-        };
-
-        IntPtr fileInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
-        Guid action = GenericVerifyV2;
-        var trustData = new WinTrustData
-        {
-            CbStruct = (uint)Marshal.SizeOf<WinTrustData>(),
-            UiChoice = WtdUiNone,
-            RevocationChecks = WtdRevokeWholeChain,
-            UnionChoice = WtdChoiceFile,
-            FileInfo = fileInfoPtr,
-            StateAction = WtdStateActionVerify
-        };
-
-        try
-        {
-            Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
-            uint trustStatus = WinVerifyTrust(new IntPtr(-1), ref action, ref trustData);
-            if (trustStatus != 0)
-            {
-                detail = $"WinVerifyTrust selhal: 0x{trustStatus:X8}.";
-                return false;
-            }
-
-            return AcceptSigner(ReadSignerSubject(trustData.StateData), expectedSubjectFragment, out detail);
-        }
-        catch (Exception ex)
-        {
-            detail = ex.Message;
-            return false;
-        }
-        finally
-        {
-            if (trustData.StateData != IntPtr.Zero)
-            {
-                try
-                {
-                    trustData.StateAction = WtdStateActionClose;
-                    _ = WinVerifyTrust(new IntPtr(-1), ref action, ref trustData);
-                }
-                catch { }
-            }
-            try { Marshal.DestroyStructure<WinTrustFileInfo>(fileInfoPtr); } catch { }
-            Marshal.FreeHGlobal(fileInfoPtr);
-        }
+        return TryVerifyManagedPhase(path, expectedSubjectFragment, out detail);
     }
 
     private static string ReadSignerSubject(IntPtr stateData)

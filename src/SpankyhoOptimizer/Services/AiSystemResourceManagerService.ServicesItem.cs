@@ -79,57 +79,7 @@ public sealed partial class AiSystemResourceManagerService
 
     private (int Flow, ServiceControllerStatus Status, bool StatusRunning) EvaluateServicePreGate(bool quietEnough, IReadOnlyDictionary<string, ServiceControllerStatus> serviceStates, HashSet<string> unreadableServices, string name, AiSystemRuntimeItemState state)
     {
-        if (!serviceStates.TryGetValue(name, out ServiceControllerStatus status))
-        {
-            // Missing in a COMPLETE SCM enumeration != a known
-            // installed service whose status could not be read.
-            SetBlocked("service", name, unreadableServices.Contains(name)
-                ? "service status unreadable" : "not installed");
-            return (2, default, default);
-        }
-
-        bool statusRunning = status == ServiceControllerStatus.Running;
-        bool windowsOwned = !(!state.Managed && (!statusRunning || !quietEnough)) && IsWindowsOwnedServiceEntry(name);
-        if (RustNativeCore.TryEvaluateServicePreControllerGate(
-                state.Managed, state.Sleeping, statusRunning, quietEnough, windowsOwned, out int preGate))
-        {
-            if (preGate == RustNativeCore.SvcPreResetObservation)
-            {
-                ResetObservation("service", name);
-                return (2, default, default);
-            }
-            if (preGate == RustNativeCore.SvcPreBlockUntrustedOwned)
-            {
-                SetBlocked("service", name, "cesta spravované služby se změnila; ruční obnova nutná, AI záznam zachován");
-                return (2, default, default);
-            }
-            if (preGate == RustNativeCore.SvcPreBlockUntrustedUnowned)
-            {
-                SetBlocked("service", name, "není potvrzená Windows/System32 komponenta");
-                return (2, default, default);
-            }
-        }
-        else
-        {
-            if (!state.Managed && status != ServiceControllerStatus.Running)
-            {
-                ResetObservation("service", name);
-                return (2, default, default);
-            }
-            if (!state.Managed && !quietEnough)
-            {
-                ResetObservation("service", name);
-                return (2, default, default);
-            }
-            if (!windowsOwned)
-            {
-                SetBlocked("service", name, state.Managed && state.Sleeping
-                    ? "cesta spravované služby se změnila; ruční obnova nutná, AI záznam zachován"
-                    : "není potvrzená Windows/System32 komponenta");
-                return (2, default, default);
-            }
-        }
-        return (0, status, statusRunning);
+        return EvaluateServicePreGatePhase(quietEnough, serviceStates, unreadableServices, name, state);
     }
 
     private (int Flow, double? QuietBaselineLoad, int QuietBaselineCount, AiSystemRuntimeItemState State, double BaselineLoad) ObserveServiceCandidate(AiSystemRuntimeConfig config, double? quietBaselineLoad, int quietBaselineCount, string name, AiSystemRuntimeItemState state)
