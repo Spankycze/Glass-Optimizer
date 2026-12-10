@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 11:37:** Vydána a nainstalována verze **`17.329.0`** (zdroj **`17.330.0`**). Pásmo 250-299, dávka 7: rozklad `AudioEnhancementsTweakService.Part02.Part03.cs` (265 → caller 35 + `Part02.Part03.Phases` 126 + `Part02.Part03.Phases2` 177; mutex evidence, restore continuation, endpoint/partial, best-effort restore vracející attempted/restored/blocked/disconnected, cancellation, malformed journal vracející blockedJournals+valid a bounded journal file fáze jako helpery) a `UserFeatureProfileService.Smoke.cs` (264 → caller 36 + `Smoke.Phases` 154 + `Smoke.Phases2` 131; setup vracející path/good/goodJson/loaded/stableStamp, atomic replace, exclusive writer, rejected vracející počitadlo, boundary/BOM vracející aktualizované počitadlo, oversized save a boundary-write/locked/plan fáze jako helpery, root try/finally cleanup zůstává v calleru). Z pásma 250-299 zbývá 16 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=108,08s`, `RELEASE_END_TO_END=144,28s`, `InstallerUiTests 70`, instalátor `373C7B8C558EEEFC988BD21D33DC334CADB287CBAA47F4B2F2E5177DD49BF31A` (`44,95 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.329.0.0`, HKLM `17.329.0`.
+
 - **Live 10. 12. 2026 11:31:** Vydána a nainstalována verze **`17.328.0`** (zdroj **`17.329.0`**). Pásmo 250-299, dávka 6: rozklad `MainWindow.BackgroundActivity.cs` (273 → caller 40 + `BackgroundActivity.Phases` 106 + `BackgroundActivity.Phases2` 201; setup vracející expander, cancel-before/queued, preference sonda, sample/freshness vracející probeHost/otherHost/sample/changedSample, loading gate, refresh gates, karty a cache-reuse fáze jako helpery) a `MainWindow.StyledDialogs.Part02.Part02.Part02.Part02.cs` (266 → caller 31 + `Phases` 101 + `Phases2` 128 + `Phases3` 87; setup vracející overlaysBefore, setup-failure, success/cancelled predicate, duplicate single-flight, ignores-cancellation, verifier lock+loop a finishing-cancel fáze jako helpery). Z pásma 250-299 zbývá 18 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=102,92s`, `RELEASE_END_TO_END=137,94s`, `InstallerUiTests 70`, instalátor `0718D289CC02FAD06BA4E6710DE12E35CB6872EA2F80B10880D0A11171CBC63C` (`44,95 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.328.0.0`, HKLM `17.328.0`.
 
@@ -151,8 +154,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.329.0 — po dávce 6 pásma 250-299 (17.328.0)
-- **Aktuální stav:** Zdroj na `17.329.0`, ověřený release `17.328.0` nainstalován (`INSTALL_EXIT=0`, `17.328.0.0`).
-- **Provedeno v `17.328.0`:**
-  - Rozloženy `MainWindow.BackgroundActivity.cs` (273 → 40+106+201) a `MainWindow.StyledDialogs.Part02.Part02.Part02.Part02.cs` (266 → 31+101+128+87) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 6 dávkách zbývá 18 cílů s obří metodou >=200 řádků (další `AudioEnhancementsTweakService.Part02.Part03` 265, `UserFeatureProfileService.Smoke` 264, `GTweakPortCatalog.LockScreenTimeoutSmoke` 261, `AiSystemResourceManagerService.ServicesItemGate` 262); další dávky po 2 souborech.
+### 17.330.0 — po dávce 7 pásma 250-299 (17.329.0)
+- **Aktuální stav:** Zdroj na `17.330.0`, ověřený release `17.329.0` nainstalován (`INSTALL_EXIT=0`, `17.329.0.0`).
+- **Provedeno v `17.329.0`:**
+  - Rozloženy `AudioEnhancementsTweakService.Part02.Part03.cs` (265 → 35+126+177) a `UserFeatureProfileService.Smoke.cs` (264 → 36+154+131) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 7 dávkách zbývá 16 cílů s obří metodou >=200 řádků (další `GTweakPortCatalog.LockScreenTimeoutSmoke` 261, `AiSystemResourceManagerService.ServicesItemGate` 262, `MainWindow.CursorCommunityPopup` 266, `AiProgress` 265); další dávky po 2 souborech.
