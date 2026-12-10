@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.323.0
+- **Rozklad pásma 250-299 (1. dávka): MainWindow.LianLi.Part02 a App.Cli.Pages:** LianLi.Part02 BuildFanRpmSurface (299 → caller 33 + Phases 230 + Phases2 90; top/slider/live-grid, akce a AI Smart toggle extrahovány nad stavovým objektem, lokální busy/suppress proměnné zůstávají v helpech svých lambd) a App.Cli.Pages DispatchPagesAsync (276 → caller 15 + Phases 145 + Phases2 147; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 28 souborů s obří metodou >=200 řádků.
+
 ## 17.322.0
 - **Rozklad AiThirdPartyIdleAutomationService.Part03 a FanProfileService.Core:** Part03 TickCoreAsync (508 → caller 64 + Part03.Phases 215 + Part03.Phases2 230 + Part03.Phases3 111; pre-try příprava, journal, gates, scans, recovery a apply fáze jako handled/tuple helpery, lease i pořadí early-returnů beze změny) a FanProfileService.Core RunAgentCoreAsync (614 → caller 65 + Core.Phases 206 + Core.Phases2 149 + Core.Phases3 180 + Core.Phases4 166; inicializace agenta a fáze smyčky head/sense/temp/control/post nad stavovým objektem, await-using lane/publisher zůstávají v calleru před smyčkou, mutex/finally/tray dispose beze změny). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní jen 1 generovaná datová tabulka.
 
