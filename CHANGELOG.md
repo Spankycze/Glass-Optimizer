@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.311.0
+- **Rozklad AiSystemResourceManagerService.Services.cs (662 → caller 155 + ServicesPhases 73 + ServicesItem 167 + ServicesItemGate 262 + ServicesItemTrial 133):** EvaluateServicesAsync rozdělena na fast-recovery sběr, výpočet pořadí kandidátů, per-service orchestrátor a fáze pre-gate/gate/pozorování/trial-start; break/continue/return ze smyčky jako flow kódy. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 19.
+
 ## 17.310.0
 - **Rozklad MainWindow.SectionCore:** ShowSectionCoreAsync (594 → caller 229 + SectionCore.Build 276 + SectionCore.Attach 158); sub-selector, key-build větve a attach-cache větve extrahovány do pojmenovaných helperů (returny jako handled příznak), shell a render tail zůstávají v orchestrátoru. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 20.
 
