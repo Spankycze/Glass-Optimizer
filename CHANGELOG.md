@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.304.0
+- **Třetí vlna modularizace C# do `partial` tříd:** rozdělení souborů v pásmu `300–399` řádků napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších partial souborů beze změny chování, ABI ani veřejných exportů.
+
 ## 17.303.0
 - **Další vlna modularizace celé aplikace do `partial` tříd:** rozdělení zbývajících C# souborů v pásmu `400–499` řádků napříč `Services/`, `MainWindow.*`, `App.*` a `installer/` do menších partial souborů beze změny chování, ABI ani veřejných exportů.
 

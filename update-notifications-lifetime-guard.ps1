@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$s=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs'))
+. (Join-Path $root 'tools\source-set.ps1')
+$s=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.UpdateNotifications.cs')
 $start=$s.IndexOf('private async Task CheckDesktopUpdateNotificationsAsync()')
 $end=$s.IndexOf('private void ShowAppUpdateDesktopNotification(',$start)
 if($start -lt 0 -or $end -lt $start){throw 'Missing notification checker or app popup factory'}

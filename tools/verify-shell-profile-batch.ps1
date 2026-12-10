@@ -1,7 +1,7 @@
 param([string]$ProjectRoot=(Split-Path $PSScriptRoot -Parent),[switch]$SkipRuntime)
 $ErrorActionPreference='Stop'
-$service=Get-Content -LiteralPath (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\ShellHealthService.cs') -Raw
 . (Join-Path $ProjectRoot 'tools\source-set.ps1')
+$service=Get-SpankySourceText (Join-Path $ProjectRoot 'src\SpankyhoOptimizer\Services\ShellHealthService.cs')
 $app=Get-SpankyAppSource $ProjectRoot
 if(!$service.Contains('private const string BatchedProfileProbeScript') -or
    !$service.Contains('SPANKY_PROFILE_PROBE|') -or

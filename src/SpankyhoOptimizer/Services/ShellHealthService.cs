@@ -161,7 +161,9 @@ for($i=0;$i -lt $probes.Count;$i++){
             (inProcess ? "inprocess" : "pwsh") + " processStarts=" + (inProcess ? 0 : 1) +
             " probes=" + results.Length + " available=" + results.Count(x => x.Available));
         return results;
-    }    private static void AnalyzeUserPath(List<ShellHealthFinding> list)
+    }
+
+    private static void AnalyzeUserPath(List<ShellHealthFinding> list)
     {
         if (RustNativeCore.TryProbeShellUserPath(out int rustDuplicates, out int rustEmpty, out int rustMissing))
         {

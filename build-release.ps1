@@ -377,7 +377,7 @@ if($mainWindowSource.IndexOf('editable && t.Pending != toggle.IsOn',[StringCompa
 }
 Write-Host 'TOGGLE_WRITEBACK_GUARD_OK redundantDirtyRefresh=blocked'
 
-$shellHelpersSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ShellHelpers.cs') -Raw
+$shellHelpersSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.ShellHelpers.cs')
 if($shellHelpersSource.IndexOf('SharedIconSourceCache',[StringComparison]::Ordinal) -lt 0 -or
    $shellHelpersSource.IndexOf('HardwareIconSourceCache',[StringComparison]::Ordinal) -ge 0 -or
    $shellHelpersSource.IndexOf('SidebarIconSourceCache',[StringComparison]::Ordinal) -ge 0){
@@ -409,7 +409,7 @@ if($overviewSource.IndexOf('const int columns = 96;',[StringComparison]::Ordinal
    $overviewSource.IndexOf('void FillLine(Polyline line, int metric)',[StringComparison]::Ordinal) -ge 0){
   throw 'Overview chart guard failed: bounded timestamp-axis per-metric extrema or gap handling regressed.'
 }
-$overviewLiveMetricsSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.OverviewDashboard.LiveMetrics.cs') -Raw
+$overviewLiveMetricsSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.OverviewDashboard.LiveMetrics.cs')
 if($overviewSource.IndexOf('OverviewRangeLabels60m',[StringComparison]::Ordinal) -ge 0 -or
    $overviewSource.IndexOf('_overviewChartXLabels',[StringComparison]::Ordinal) -ge 0 -or
    $overviewSource.IndexOf('_overviewRangePills',[StringComparison]::Ordinal) -ge 0 -or
@@ -417,7 +417,7 @@ if($overviewSource.IndexOf('OverviewRangeLabels60m',[StringComparison]::Ordinal)
    $overviewLiveMetricsSource.IndexOf('SetOverviewRange',[StringComparison]::Ordinal) -ge 0){
   throw 'Overview range label guard failed: obsolete unused chart label builder returned.'
 }
-$lifecycleSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Lifecycle.cs') -Raw
+$lifecycleSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Lifecycle.cs')
 if(([regex]::Matches($lifecycleSource,'TimeSpan\.FromSeconds\(60\)')).Count -lt 2){
   throw 'Navigation cache guard failed: sparse cache/pressure checks are no longer both at 60s.'
 }
@@ -433,12 +433,12 @@ if($appSource.IndexOf('FanProfileService.EnsureStartupAgentRegistered();',[Strin
    $appSource.IndexOf('RunPostReadyStartupMaintenanceAsync',[StringComparison]::Ordinal) -lt 0){
   throw 'Fan startup hot-path guard failed: deferred fan maintenance is missing.'
 }
-$aiProgressSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.AiProgress.cs') -Raw
+$aiProgressSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.AiProgress.cs')
 if($aiProgressSource.IndexOf('ConcurrentQueue<(string Text, bool Error)>',[StringComparison]::Ordinal) -lt 0 -or
    $aiProgressSource.IndexOf('SchedulePendingDrain()',[StringComparison]::Ordinal) -lt 0){
   throw 'AI progress guard failed: streaming output is no longer dispatcher-coalesced.'
 }
-$debloatProgressSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.DebloatProgress.cs') -Raw
+$debloatProgressSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.DebloatProgress.cs')
 if($debloatProgressSource.IndexOf('scrollUiQueued',[StringComparison]::Ordinal) -lt 0){
   throw 'Debloat progress guard failed: scroll callbacks are no longer coalesced.'
 }
@@ -466,7 +466,7 @@ Write-Host 'STARTUP_INSTALLER_ARCH_GUARD_OK activateBeforeCrashAwait=true compac
 if($mainWindowSource.IndexOf('UiMotionSettingsService.RefreshSystemPreference(force: true);',[StringComparison]::Ordinal) -ge 0){
   throw 'Startup motion guard failed: synchronous UISettings probe returned to MainWindow constructor.'
 }
-$cursorSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Cursor.cs') -Raw
+$cursorSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.Cursor.cs')
 if($cursorSource.IndexOf('await Task.Delay(4000, token).ConfigureAwait(false);',[StringComparison]::Ordinal) -lt 0){
   throw 'Cursor startup guard failed: cursor watchdog is competing with the first Overview settle window.'
 }
@@ -477,8 +477,8 @@ if($releaseScriptPreflightText.IndexOf($otelReleaseToken,[StringComparison]::Ord
 }
 Write-Host 'FIRST_FRAME_BACKGROUND_GUARD_OK uiSettingsDeferred=true cursorDelayMs=4000 otel=false'
 
-$cursorPopupSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.CursorCommunityPopup.cs') -Raw
-$cursorServiceSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\CursorCommunityPackService.cs') -Raw
+$cursorPopupSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\MainWindow.CursorCommunityPopup.cs')
+$cursorServiceSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\CursorCommunityPackService.cs')
 if($cursorPopupSource.IndexOf('WaitAsync(TimeSpan.FromSeconds(8), applyToken)',[StringComparison]::Ordinal) -lt 0 -or
    $cursorPopupSource.IndexOf('applyCts?.Cancel()',[StringComparison]::Ordinal) -lt 0 -or
    $cursorPopupSource.IndexOf('if (closed || (!force && applying)) return;',[StringComparison]::Ordinal) -ge 0 -or
@@ -508,7 +508,7 @@ if($releaseScriptPreflightText.IndexOf($legacyAppBuildToken,[StringComparison]::
 }
 Write-Host 'RELEASE_INCREMENTAL_PIPELINE_GUARD_OK appStage=false xamlGraphCache=true directZstd=true singleMsbuild=true'
 
-$logServiceSource=Get-Content (Join-Path $root 'src\SpankyhoOptimizer\Services\LogService.cs') -Raw
+$logServiceSource=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\LogService.cs')
 if($logServiceSource.IndexOf('PerformanceLoggingEnabled',[StringComparison]::Ordinal) -lt 0 -or
    $logServiceSource.IndexOf('string.Equals(module, "performance"',[StringComparison]::Ordinal) -lt 0 -or
    $logServiceSource.IndexOf('string.Equals(module, "perf"',[StringComparison]::Ordinal) -lt 0 -or

@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'tools\source-set.ps1')
 $app=Join-Path $root 'src\SpankyhoOptimizer\Assets'
 $install=Join-Path $root 'installer'
 $main=[IO.File]::ReadAllBytes((Join-Path $app 'App.ico'))
@@ -46,7 +47,7 @@ if(-not $xaml.Contains('GlassExpander') -or -not $xaml.Contains('#EE0B367B') -or
    -not $xaml.Contains('#AA020B30')) {
   throw 'Installer contrast/error-sheet policy missing.'
 }
-$installerCode=[IO.File]::ReadAllText((Join-Path $install 'InstallerWindow.Restored.cs'))
+$installerCode=Get-SpankySourceText (Join-Path $install 'InstallerWindow.Restored.cs')
 # The installer uses readable, medium-opacity dark glass: wallpaper remains
 # subtly visible, while the large progress panel is deliberately darker.
 # The user does not want runtime version badges or a MODERN SETUP caption.
@@ -106,7 +107,6 @@ for($y=0;$y -lt $bitmap.Height;$y+=8){
 }
 $bitmap.Dispose()
 foreach($key in $colors.Keys){if($colors[$key] -lt 15){throw "Bright $key icon segment too small or absent: $($colors[$key])"}}
-. (Join-Path $root 'tools\source-set.ps1')
 $tray=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\FanTrayIconService.cs')
 if(-not $tray.Contains('SelectTrayIconSize') -or -not $tray.Contains('GetDpiForSystem') -or
    -not $tray.Contains('_trayIconSize, _trayIconSize')) {

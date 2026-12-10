@@ -619,7 +619,8 @@ public sealed class SourceArchitectureTests
             ["FaultInjectionService.cs"] = 1,
             ["HardwareTelemetryBridgeService.cs"] = 5,
             ["HardwareTelemetryBridgeService.Snapshot.cs"] = 1,
-            ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 4,
+            ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 3,
+            ["HardwareTelemetryBridgeService.Snapshot.Part02.Part02.cs"] = 1,
             ["NativeNicTuningService.Part03.cs"] = 6,
             ["WindowsDefaultGuardService.Policy.cs"] = 6
         };

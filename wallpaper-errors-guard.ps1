@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
-$source=[IO.File]::ReadAllText((Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs'))
+. (Join-Path $root 'tools\source-set.ps1')
+$source=Get-SpankySourceText (Join-Path $root 'src\SpankyhoOptimizer\Services\WallpaperThemeService.cs')
 function Extract([string]$a,[string]$b){
  $i=$source.IndexOf($a);if($i -lt 0){throw "Start not found: $a"}
  $j=$source.IndexOf($b,$i+$a.Length);if($j -lt 0){throw "End not found: $b"}
