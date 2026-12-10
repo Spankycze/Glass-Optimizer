@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.309.0
+- **Třetí vlna rozkladu obřích metod:** AiSystemResourceManagerService.Maintenance.cs (429 → 44 + MaintenancePhases 183 + MaintenanceVerdict 276; per-item try rozdělen na inspect/sample/verdict/apply fáze, break/continue jako flow kódy) a AdaptivePowerRuntimeService.Tick.cs (611 → 244 + TickPhases 270 + TickWorkingSet 154; SampleProcessLoad rozdělena na native/fallback větve, working-set čtení a metriky). Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 21.
+
 ## 17.308.0
 - **Druhá vlna rozkladu obřích metod:** PerformanceProfilesService.Apply (411 → dispatcher 23 + ApplyCore 252 + ApplyPhases 219; lambda rozdělena na preflight, vytvoření plánu, smyčku nastavení a persistenci), AdaptivePowerRuntimeService.Part02 (517 → 174 + Part03/Part04; C# protějšek Rust ticku rozdělen do 6 fází) a TweakEngine.Part02 (446 → 60 + Part05–07; preflight, backup+transakce, per-item apply a commit extrahovány, break/continue převedeny na flow návratové kódy). Beze změny chování, ABI ani veřejných exportů; C# souborů >=300 řádků nyní 23.
 

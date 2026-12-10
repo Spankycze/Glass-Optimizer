@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:27:** Vydána a nainstalována verze **`17.309.0`** (zdroj **`17.310.0`**). Třetí vlna rozkladu obřích metod: `AiSystemResourceManagerService.Maintenance.cs` 429→44 + `MaintenancePhases` 183 + `MaintenanceVerdict` 276 (per-item try rozdělen na inspect/sample/verdict/apply fáze, break/continue jako flow kódy) a `AdaptivePowerRuntimeService.Tick.cs` 611→244 + `TickPhases` 270 + `TickWorkingSet` 154 (SampleProcessLoad: native/fallback větve, working-set čtení, metriky). C# `>=300` nyní `21`. Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=100,45s`, `RELEASE_END_TO_END=134,46s`, `InstallerUiTests 70`, instalátor `BF09EE09D845B3863F995EF2378912263F6FEDE7EBF72D672335751BA4B58F2C` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.309.0.0`, HKLM `17.309.0`.
+
 - **Live 10. 12. 2026 09:19:** Vydána a nainstalována verze **`17.308.0`** (zdroj **`17.309.0`**). Druhá vlna rozkladu obřích metod: `PerformanceProfilesService.Apply.cs` 411→23 (lambda rozdělena na core `ApplyCore` 252 + `ApplyPhases` 219: preflight/vytvoření plánu/smyčka nastavení/persistence), `AdaptivePowerRuntimeService.Part02.cs` 517→174 + `Part03/Part04` (C# protějšek Rust ticku v 6 fázích), `TweakEngine.Part02.cs` 446→60 + `Part05–07` (preflight/backup+tx/per-item apply s flow návraty/commit). C# `>=300` nyní `23`. Beze změny chování, ABI ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=102,71s`, `RELEASE_END_TO_END=135,99s`, `InstallerUiTests 70`, instalátor `15FFB1255B6FBF7F7AC9DDDEB7FDB626763E408DA354E12D916F5AD0F546D1AB` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.308.0.0`, HKLM `17.308.0`.
 
@@ -91,8 +94,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.309.0 — po druhé vlně rozkladu obřích metod (17.308.0)
-- **Aktuální stav:** Zdroj na `17.309.0`, ověřený release `17.308.0` nainstalován (`INSTALL_EXIT=0`, `17.308.0.0`).
-- **Provedeno v `17.308.0`:**
-  - Extrahovány fáze obřích metod v `PerformanceProfilesService.Apply.cs`, `AdaptivePowerRuntimeService.Part02.cs` a `TweakEngine.Part02.cs` (`>= 300` C# nyní `23`) beze změny chování, ABI ani veřejných exportů.
-- **Otevřeno:** zbývá `23` C# souborů `>= 300` řádků s obřími metodami (největší `AiSystemResourceManagerService.Services.cs` 662, `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `AdaptivePowerRuntimeService.Tick` 611) pro další vlny extrakcí.
+### 17.310.0 — po třetí vlně rozkladu obřích metod (17.309.0)
+- **Aktuální stav:** Zdroj na `17.310.0`, ověřený release `17.309.0` nainstalován (`INSTALL_EXIT=0`, `17.309.0.0`).
+- **Provedeno v `17.309.0`:**
+  - Extrahovány fáze obřích metod v `AiSystemResourceManagerService.Maintenance.cs` a `AdaptivePowerRuntimeService.Tick.cs` (`>= 300` C# nyní `21`) beze změny chování, ABI ani veřejných exportů.
+- **Otevřeno:** zbývá `21` C# souborů `>= 300` řádků s obřími metodami (největší `AiSystemResourceManagerService.Services.cs` 662, `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `SectionCore` 594) pro další vlny extrakcí.
