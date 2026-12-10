@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 11:07:** Vydána a nainstalována verze **`17.324.0`** (zdroj **`17.325.0`**). Pásmo 250-299, dávka 2: rozklad `GTweakPortCatalog.SpeechModelSmoke.cs` (277 → caller 21 + `SpeechModelSmoke.Phases` 192 + `SpeechModelSmoke.Faults` 122; definice/original případy 1-10, mutační případy 11-17 a fault případy 18-25 nad stavovým objektem s in-memory delegáty, sdílené fault/oldApplies jako pole stavu) a `AiSystemResourceManagerService.Tick.cs` (283 → caller 66 + `Tick.Phases` 199 + `Tick.Phases2` 100; příprava, sub-tick pomocníci, gates vč. third-party ticku, cadence a decision fáze jako handled/tuple helpery, tail s maintenance lease a RunMaintenanceTickAsync zůstává v calleru). Z pásma 250-299 zbývá 26 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=103,88s`, `RELEASE_END_TO_END=140,57s`, `InstallerUiTests 70`, instalátor `E708913A96F5EC2CBE22A88EDC7DD7B26866F4689E8CE2E80A75DB1F8B04C9DA` (`44,93 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.324.0.0`, HKLM `17.324.0`.
+
 - **Live 10. 12. 2026 11:00:** Vydána a nainstalována verze **`17.323.0`** (zdroj **`17.324.0`**). Pásmo 250-299, dávka 1: rozklad `MainWindow.LianLi.Part02.cs` (299 → caller 33 + `LianLi.Part02.Phases` 230 + `LianLi.Part02.Phases2` 90; top/slider/live-grid, akce a AI Smart toggle extrahovány nad stavovým objektem) a `App.Cli.Pages.cs` (276 → caller 15 + `Cli.Pages.Phases` 145 + `Cli.Pages.Phases2` 147; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny). Z pásma 250-299 zbývá 28 souborů s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=101,01s`, `RELEASE_END_TO_END=136,68s`, `InstallerUiTests 70`, instalátor `D826F075E868A73BBFBE23F2E4871A88526997A38427D39173BDD435C3D8195A` (`44,94 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.323.0.0`, HKLM `17.323.0`.
 
@@ -136,8 +139,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.324.0 — po dávce 1 pásma 250-299 (17.323.0)
-- **Aktuální stav:** Zdroj na `17.324.0`, ověřený release `17.323.0` nainstalován (`INSTALL_EXIT=0`, `17.323.0.0`).
-- **Provedeno v `17.323.0`:**
-  - Rozloženy `MainWindow.LianLi.Part02.cs` (299 → 33+230+90) a `App.Cli.Pages.cs` (276 → 15+145+147) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299 má 195 souborů, z toho 30 s obří metodou >=200 řádků (po této dávce zbývá 28); další dávky po 2 souborech dle seznamu `band250.py` (největší `GTweakPortCatalog.SpeechModelSmoke` 261, `AiSystemResourceManagerService.Tick` 255, `WindowsDefaultGuardService.Policy.Part02` 252).
+### 17.325.0 — po dávce 2 pásma 250-299 (17.324.0)
+- **Aktuální stav:** Zdroj na `17.325.0`, ověřený release `17.324.0` nainstalován (`INSTALL_EXIT=0`, `17.324.0.0`).
+- **Provedeno v `17.324.0`:**
+  - Rozloženy `GTweakPortCatalog.SpeechModelSmoke.cs` (277 → 21+192+122) a `AiSystemResourceManagerService.Tick.cs` (283 → 66+199+100) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 2 dávkách zbývá 26 cílů s obří metodou >=200 řádků (další `WindowsDefaultGuardService.Policy.Part02` 298, `GTweakPortCatalog.StoreUpdatesSmoke` 268, `UserFeatureProfileService.Smoke` 264, `AiTweakRuntimeService.Part02` 275); další dávky po 2 souborech.

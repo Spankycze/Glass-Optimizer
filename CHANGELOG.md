@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.324.0
+- **Rozklad pásma 250-299 (2. dávka): GTweakPortCatalog.SpeechModelSmoke a AiSystemResourceManagerService.Tick:** SpeechModelSmoke (277 → caller 21 + Phases 192 + Faults 122; definice/original případy 1-10, mutační případy 11-17 a fault případy 18-25 nad stavovým objektem s in-memory delegáty, sdílené fault/oldApplies jako pole stavu) a AiSystemResourceManagerService.Tick TickAsync (283 → caller 66 + Tick.Phases 199 + Tick.Phases2 100; příprava, sub-tick pomocníci, gates vč. third-party ticku, cadence a decision fáze jako handled/tuple helpery, tail s maintenance lease a RunMaintenanceTickAsync zůstává v calleru). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 26 souborů s obří metodou >=200 řádků.
+
 ## 17.323.0
 - **Rozklad pásma 250-299 (1. dávka): MainWindow.LianLi.Part02 a App.Cli.Pages:** LianLi.Part02 BuildFanRpmSurface (299 → caller 33 + Phases 230 + Phases2 90; top/slider/live-grid, akce a AI Smart toggle extrahovány nad stavovým objektem, lokální busy/suppress proměnné zůstávají v helpech svých lambd) a App.Cli.Pages DispatchPagesAsync (276 → caller 15 + Phases 145 + Phases2 147; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 28 souborů s obří metodou >=200 řádků.
 
