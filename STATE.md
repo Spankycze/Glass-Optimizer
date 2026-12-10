@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 09:58:** Vydána a nainstalována verze **`17.314.0`** (zdroj **`17.315.0`**). Rozklad `MainWindow.OverviewDashboard.GaugeSmoke.cs` (543 → caller 40 + `GaugeSmoke.Phases` 132 + `GaugeSmoke.Segments` 167 + `GaugeSmoke.Network` 171 + `GaugeSmoke.Readouts` 151): RunOverviewGaugeHotpathSmokeAsync rozdělena na materializaci, měření, fill recovery, rolling, segment/resource kontroly, skipped-frame a slow-tick regrese, síť, legacy strip, detached readouts a header odolnost; lokální funkce Frame/VerifySegmentLevel/VerifyGaugeResources jako metody. C# `>=300` nyní `15`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=97,45s`, `RELEASE_END_TO_END=129,21s`, `InstallerUiTests 70`, instalátor `067EF2E3992C29DBC8B464775BE895F843627F423B09E1211EADCA2A5533B734` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.314.0.0`, HKLM `17.314.0`.
+
 - **Live 10. 12. 2026 09:51:** Vydána a nainstalována verze **`17.313.0`** (zdroj **`17.314.0`**). Rozklad `AiSystemResourceManagerService.Tasks.cs` (320 → caller 58 + `TasksPhases` 99 + `TasksItem` 222; collect/states/order/item fáze jako u Services) a `MainWindow.AiSystemRuntime.Part02.cs` (342 → caller 83 + `AiSystemRuntime.Phases` 293; runtime panel, scope, self+safety a guard repair jako helpery). C# `>=300` nyní `16`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=97,62s`, `RELEASE_END_TO_END=130,21s`, `InstallerUiTests 70`, instalátor `2818769CF496F1FDDC132E18FA2D42AD7E86198DFF3519B81B8971274AE37B76` (`44,90 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.313.0.0`, HKLM `17.313.0`.
 
@@ -106,8 +109,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.314.0 — po rozkladu Tasks a AiSystemRuntime.Part02 (17.313.0)
-- **Aktuální stav:** Zdroj na `17.314.0`, ověřený release `17.313.0` nainstalován (`INSTALL_EXIT=0`, `17.313.0.0`).
-- **Provedeno v `17.313.0`:**
-  - Rozloženy `AiSystemResourceManagerService.Tasks.cs` (320 → 58+99+222) a `MainWindow.AiSystemRuntime.Part02.cs` (342 → 83+293; `>= 300` C# nyní `16`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `16` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.
+### 17.315.0 — po rozkladu GaugeSmoke (17.314.0)
+- **Aktuální stav:** Zdroj na `17.315.0`, ověřený release `17.314.0` nainstalován (`INSTALL_EXIT=0`, `17.314.0.0`).
+- **Provedeno v `17.314.0`:**
+  - Rozložena metoda RunOverviewGaugeHotpathSmokeAsync v `MainWindow.OverviewDashboard.GaugeSmoke.cs` (543 → caller 40 + 4 helper soubory; `>= 300` C# nyní `15`) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `15` C# souborů `>= 300` řádků s obřími metodami (největší `CursorCommunityPopup` 638, `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577) pro další vlny extrakcí.
