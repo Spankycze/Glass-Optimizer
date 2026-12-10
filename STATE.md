@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 12:36:** Vydána a nainstalována verze **`17.336.0`** (zdroj **`17.337.0`**). Pásmo 250-299, dávka 14: rozklad `TweakFactory.DwordSmoke.cs` (254 → caller 20 + `DwordSmoke.Phases` 147 + `DwordSmoke.Faults` 142; definice případy 1-2, mutační případy 3-9 a fault případy 10-19 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a `RegistryBackupStore.RestoreAllSmoke.cs` (254 → caller 19 + `RestoreAllSmoke.Phases` 139 + `RestoreAllSmoke.Faults` 145; případy 1-8 a 9-18 nad stavovým objektem calls/errors/invalid/succeeds). Z pásma 250-299 zbývají 2 soubory s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=106,13s`, `RELEASE_END_TO_END=143,89s`, `InstallerUiTests 70`, instalátor `81A860365D5A92C6E7EE1F2B08A715F9C2E2F25AC85ACF7481DC46E81C12F21F` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.336.0.0`, HKLM `17.336.0`.
+
 - **Live 10. 12. 2026 12:31:** Vydána a nainstalována verze **`17.335.0`** (zdroj **`17.336.0`**). Pásmo 250-299, dávka 13: rozklad `MainWindow.GlassStabilitySmoke.cs` (276 → caller 92 vč. zbývajících metod + `Phases` 100 + `Phases2` 149; lokální funkce Check jako statická metoda nad results/failures seznamy a skupiny checků jako helpery, report tail zůstává v calleru) a `MainWindow.BackgroundActivity.Part02.Part02.cs` (258 → caller 33 + `Phases` 114 + `Phases2` 179; header s filtrem, stats/notices vracející handled a karty fáze nad stavovým objektem render — přejmenování kvůli kolizi s loop proměnnou state). Z pásma 250-299 zbývají 4 soubory s obří metodou >=200 řádků. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=105,31s`, `RELEASE_END_TO_END=142,69s`, `InstallerUiTests 70`, instalátor `2A5EA3A003E1F320F58FF3D7BC100968E0CBFE88BF0B4D3D8760FC2BB9DA4F2A` (`44,97 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.335.0.0`, HKLM `17.335.0`.
 
@@ -172,8 +175,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.336.0 — po dávce 13 pásma 250-299 (17.335.0)
-- **Aktuální stav:** Zdroj na `17.336.0`, ověřený release `17.335.0` nainstalován (`INSTALL_EXIT=0`, `17.335.0.0`).
-- **Provedeno v `17.335.0`:**
-  - Rozloženy `MainWindow.GlassStabilitySmoke.cs` (276 → 92+100+149) a `MainWindow.BackgroundActivity.Part02.Part02.cs` (258 → 33+114+179) beze změny chování ani veřejných exportů.
-- **Otevřeno:** pásmo 250-299: po 13 dávkách zbývají 4 cíle s obří metodou >=200 řádků (`TweakFactory.DwordSmoke` 254, `RegistryBackupStore.RestoreAllSmoke` 254, `GTweakPortCatalog.UarSmoke` 254, `GTweakPortCatalog.CeipSmoke` 252); další dávky po 2 souborech.
+### 17.337.0 — po dávce 14 pásma 250-299 (17.336.0)
+- **Aktuální stav:** Zdroj na `17.337.0`, ověřený release `17.336.0` nainstalován (`INSTALL_EXIT=0`, `17.336.0.0`).
+- **Provedeno v `17.336.0`:**
+  - Rozloženy `TweakFactory.DwordSmoke.cs` (254 → 20+147+142) a `RegistryBackupStore.RestoreAllSmoke.cs` (254 → 19+139+145) beze změny chování ani veřejných exportů.
+- **Otevřeno:** pásmo 250-299: po 14 dávkách zbývají 2 cíle s obří metodou >=200 řádků (`GTweakPortCatalog.UarSmoke` 254, `GTweakPortCatalog.CeipSmoke` 252); další dávka je dokončí.

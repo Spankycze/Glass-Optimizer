@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.336.0
+- **Rozklad pásma 250-299 (14. dávka): TweakFactory.DwordSmoke a RegistryBackupStore.RestoreAllSmoke:** DwordSmoke (254 → caller 20 + DwordSmoke.Phases 147 + DwordSmoke.Faults 142; definice případy 1-2, mutační případy 3-9 a fault případy 10-19 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a RestoreAllSmoke (254 → caller 19 + RestoreAllSmoke.Phases 139 + RestoreAllSmoke.Faults 145; případy 1-8 a 9-18 nad stavovým objektem calls/errors/invalid/succeeds). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývají 2 soubory s obří metodou >=200 řádků.
+
 ## 17.335.0
 - **Rozklad pásma 250-299 (13. dávka): MainWindow.GlassStabilitySmoke a MainWindow.BackgroundActivity.Part02.Part02:** GlassStabilitySmoke (276 → caller 92 vč. zbývajících metod + Phases 100 + Phases2 149; lokální funkce Check jako statická metoda nad results/failures seznamy a skupiny checků native-card/shadow+gradient/acrylic-inventory/titlebar/popup-lifecycle jako helpery, report tail zůstává v calleru) a BackgroundActivity render panel (258 → caller 33 + Phases 114 + Phases2 179; header s filtrem, stats/notices vracející handled a karty fáze nad stavovým objektem render — přejmenování kvůli kolizi s loop proměnnou state). Beze změny chování ani veřejných exportů. Z pásma 250-299 zbývá 4 soubory s obří metodou >=200 řádků.
 
