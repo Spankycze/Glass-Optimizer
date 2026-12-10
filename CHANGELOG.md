@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.321.0
+- **Rozklad MainWindow.DnsBenchmarkPopup.Part02.cs:** 577 → caller 102 + DnsBenchmarkPopup.Phases 297 + DnsBenchmarkPopup.Buttons 145 + DnsBenchmarkPopup.Run 158. Shell dialogu (progress/results a apply panel), render výsledků, náhled resolver pickeru, tlačítka včetně rollbacku a běh benchmarku extrahovány jako helpery nad stavovým objektem popupu; lokální funkce ClosePopup nahrazena metodou DnsClosePopup nad stejným stavem. Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 3 (z toho 1 generovaná datová tabulka).
+
 ## 17.320.0
 - **Rozklad App.LaunchCore a AiThirdPartyIdlePolicy.Part02:** App.LaunchCore (368 → caller 165 + LaunchCore.Phases 112 + LaunchCore.Phases2 156; cursor/MTU/section-soak/perf-trace smoky a zbývající smoke dispeče jako handled-helpery vracející bool, pořadí dispečů i Environment.Exit kódy beze změny) a AiThirdPartyIdlePolicy.Part02 (370 → caller 131 + Phases 268; obří podmínkové skupiny smoke metody extrahovány jako CheckIdlePolicyStartupCases/CheckIdlePolicyDecisionCases, fixtury předávány parametry). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 4 (z toho 1 generovaná datová tabulka).
 

@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 10:47:** Vydána a nainstalována verze **`17.321.0`** (zdroj **`17.322.0`**). Rozklad `MainWindow.DnsBenchmarkPopup.Part02.cs` (577 → caller 102 + `DnsBenchmarkPopup.Phases` 297 + `DnsBenchmarkPopup.Buttons` 145 + `DnsBenchmarkPopup.Run` 158; shell dialogu, render výsledků, náhled pickeru, tlačítka včetně rollbacku a běh benchmarku extrahovány nad stavovým objektem popupu, lokální funkce ClosePopup nahrazena metodou `DnsClosePopup`). C# `>=300` nyní `3` (z toho 1 generovaná datová tabulka). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=99,36s`, `RELEASE_END_TO_END=133,00s`, `InstallerUiTests 70`, instalátor `8EEE75748DEA8CFFFE2CF43C8600D3F79A0F99BF98EC398957F01AD8C16EB934` (`44,93 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.321.0.0`, HKLM `17.321.0`.
+
 - **Live 10. 12. 2026 10:41:** Vydána a nainstalována verze **`17.320.0`** (zdroj **`17.321.0`**). Rozklad `App.LaunchCore.cs` (368 → caller 165 + `LaunchCore.Phases` 112 + `LaunchCore.Phases2` 156; cursor/MTU/section-soak/perf-trace smoky a zbývající smoke dispeče jako handled-helpery vracející bool, pořadí dispečů i `Environment.Exit` kódy beze změny) a `AiThirdPartyIdlePolicy.Part02.cs` (370 → caller 131 + `Phases` 268; obří podmínkové skupiny smoke metody extrahovány jako `CheckIdlePolicyStartupCases`/`CheckIdlePolicyDecisionCases`, fixtury předávány parametry). C# `>=300` nyní `4` (z toho 1 generovaná datová tabulka). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=100,88s`, `RELEASE_END_TO_END=133,79s`, `InstallerUiTests 70`, instalátor `8FE0A233D6D7E07C025F7F732E2CCEE3B3AA1563C1ABA7D4226DCE6D17565378` (`44,93 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.320.0.0`, HKLM `17.320.0`.
 
@@ -127,8 +130,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.321.0 — po rozkladu LaunchCore a AiThirdPartyIdlePolicy (17.320.0)
-- **Aktuální stav:** Zdroj na `17.321.0`, ověřený release `17.320.0` nainstalován (`INSTALL_EXIT=0`, `17.320.0.0`).
-- **Provedeno v `17.320.0`:**
-  - Rozloženy `App.LaunchCore.cs` (368 → 165+112+156) a `AiThirdPartyIdlePolicy.Part02.cs` (370 → 131+268; `>= 300` C# nyní `4`, z toho 1 generovaná datová tabulka) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývají `3` C# soubory `>= 300` řádků s obřími metodami mimo generovanou datovou tabulku (`FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.
+### 17.322.0 — po rozkladu DnsBenchmarkPopup (17.321.0)
+- **Aktuální stav:** Zdroj na `17.322.0`, ověřený release `17.321.0` nainstalován (`INSTALL_EXIT=0`, `17.321.0.0`).
+- **Provedeno v `17.321.0`:**
+  - Rozložen `MainWindow.DnsBenchmarkPopup.Part02.cs` (577 → 102+297+145+158; `>= 300` C# nyní `3`, z toho 1 generovaná datová tabulka) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývají `2` C# soubory `>= 300` řádků s obřími metodami mimo generovanou datovou tabulku (`FanProfileService.Core` 614, `AiThirdPartyIdleAutomationService.Part03` 508; obě jsou smyčkové metody agentů) pro další vlny extrakcí.
