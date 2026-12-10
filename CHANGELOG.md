@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.338.0
+- **Rozklad pásma 200-249 (1. dávka): App.Cli.Repair a GTweakPortCatalog.PcHealthSmoke:** Cli.Repair DispatchRepairAsync (249 → caller 16 + Cli.Repair.Phases 116 + Cli.Repair.Phases2 150; smoke bloky rozděleny na dvě handled poloviny, pořadí i exit kódy beze změny) a PcHealthSmoke (246 → caller 21 + PcHealthSmoke.Phases 154 + PcHealthSmoke.Faults 127; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem s in-memory delegáty). Beze změny chování ani veřejných exportů. Z pásma 200-249 zbývá 33 cílů s metodou >=150 řádků.
+
 ## 17.337.0
 - **Rozklad pásma 250-299 (15. dávka, závěrečná): GTweakPortCatalog.UarSmoke a GTweakPortCatalog.CeipSmoke:** UarSmoke (254 → caller 21 + UarSmoke.Phases 157 + UarSmoke.Faults 135; definice případy 1-11, mutační případy 12-16 a fault případy 17-25 nad stavovým objektem s in-memory delegáty, sdílené failed/beforeWrites jako pole stavu) a CeipSmoke (252 → caller 21 + CeipSmoke.Phases 150 + CeipSmoke.Faults 138; definice případy 1-11, mutační případy 12-15 a fault případy 16-25 nad stavovým objektem, sdílené failed/oldWrites jako pole stavu). Beze změny chování ani veřejných exportů. Tím je pásmo 250-299 s obří metodou >=200 řádků dokončeno (30/30 cílů).
 
