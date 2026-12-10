@@ -4,6 +4,9 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## Živý stav
 
+- **Live 10. 12. 2026 10:37:** Vydána a nainstalována verze **`17.319.0`** (zdroj **`17.320.0`**). Rozklad `MainWindow.PowerNetwork.NicAdvanced.cs` (389 → caller 113 + `NicAdvanced.Phases` 190 + `NicAdvanced.AbTest` 159; shell karty, toggle a A/B test jako helpery nad stavovým objektem karty) a `GTweakPortCatalog.ServiceStartSmoke.cs` (315 → caller 20 + `ServiceStartSmoke.Phases` 204 + `ServiceStartSmoke.Faults` 149; smoke případy 1–13 a fault případy 14–20 nad stavovým objektem s fake SCM delegáty). C# `>=300` nyní `6` (z toho 1 generovaná datová tabulka). Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
+  - **Brána a instalace:** `RELEASE_OK total=98,45s`, `RELEASE_END_TO_END=130,11s`, `InstallerUiTests 70`, instalátor `F527297718088419AA6FD805AD455410E4945F679295EE8CCAA6764245008759` (`44,93 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.319.0.0`, HKLM `17.319.0`.
+
 - **Live 10. 12. 2026 10:28:** Vydána a nainstalována verze **`17.318.0`** (zdroj **`17.319.0`**). Rozklad `MainWindow.DebloatActions.Part02.cs` (303 → caller 203 + `DebloatActions.Phases` 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce zůstávají v calleru a smoku se předávají jako delegáty), `SystemRepairDiagnosticsService.BadTweaks.cs` (315 → caller 72 + `BadTweaks.Phases` 84 + `BadTweaks.Eval` 222; probes/registry/eval/final fáze při zachování dříve spuštěných souběžných sond) a `AiMaintenanceOpportunityPolicy.Part02.cs` (330 → caller 18 + `Phases` 130 + `Phases2` 228; smoke skupiny jako helpery, sdílené fixtury parametry). C# `>=300` nyní `9`. Beze změny chování ani veřejných exportů (`917/917` + `152/152` testů, `0` warningů).
   - **Brána a instalace:** `RELEASE_OK total=98,31s`, `RELEASE_END_TO_END=131,12s`, `InstallerUiTests 70`, instalátor `DED7D6B7A43B03564969F5080A6EC75ACE7E6263EA82CF91D0AF40E9F2F1CC1C` (`44,92 MB`), `INSTALL_EXIT=0`, EXE/DLL/Core/RuntimeHost `17.318.0.0`, HKLM `17.318.0`.
 
@@ -121,8 +124,8 @@ Sloučený stavový dokument. Kompletní historie verzí je v `CHANGELOG.md`.
 
 ## WORK_PROGRESS
 
-### 17.319.0 — po rozkladu BadTweaks a AiMaintenanceOpportunityPolicy (17.318.0)
-- **Aktuální stav:** Zdroj na `17.319.0`, ověřený release `17.318.0` nainstalován (`INSTALL_EXIT=0`, `17.318.0.0`).
-- **Provedeno v `17.318.0`:**
-  - Rozloženy `SystemRepairDiagnosticsService.BadTweaks.cs` (315 → 72+84+222) a `AiMaintenanceOpportunityPolicy.Part02.cs` (330 → 18+130+228; `>= 300` C# nyní `9`) beze změny chování ani veřejných exportů.
-- **Otevřeno:** zbývá `9` C# souborů `>= 300` řádků s obřími metodami (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508; `DnsBenchmarkCatalog.generated` je datová tabulka, přeskočit) pro další vlny extrakcí.
+### 17.320.0 — po rozkladu NicAdvanced a GTweakPortCatalog smoke (17.319.0)
+- **Aktuální stav:** Zdroj na `17.320.0`, ověřený release `17.319.0` nainstalován (`INSTALL_EXIT=0`, `17.319.0.0`).
+- **Provedeno v `17.319.0`:**
+  - Rozloženy `MainWindow.PowerNetwork.NicAdvanced.cs` (389 → 113+190+159) a `GTweakPortCatalog.ServiceStartSmoke.cs` (315 → 20+204+149; `>= 300` C# nyní `6`, z toho 1 generovaná datová tabulka) beze změny chování ani veřejných exportů.
+- **Otevřeno:** zbývá `5` C# souborů `>= 300` řádků s obřími metodami mimo generovanou datovou tabulku (největší `FanProfileService.Core` 614, `DnsBenchmarkPopup.Part02` 577, `AiThirdPartyIdleAutomationService.Part03` 508) pro další vlny extrakcí.

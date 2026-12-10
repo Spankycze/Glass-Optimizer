@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.319.0
+- **Rozklad NicAdvanced a GTweakPortCatalog.ServiceStartSmoke:** MainWindow.PowerNetwork.NicAdvanced (389 → caller 113 + Phases 190 + AbTest 159; shell karty, toggle a A/B test jako helpery nad stavovým objektem karty) a GTweakPortCatalog.ServiceStartSmoke (315 → caller 20 + Phases 204 + Faults 149; smoke případy 1–13 a fault případy 14–20 nad stavovým objektem s fake SCM delegáty). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 8.
+
 ## 17.318.0
 - **Rozklad DebloatActions, BadTweaks a AiMaintenanceOpportunityPolicy:** MainWindow.DebloatActions.Part02 (303 → caller 203 + Phases 127; smoke selekce a post-dialog potvrzení extrahovány, lokální funkce Render/ApplySelection/UpdateCount zůstávají v calleru a smoku se předávají jako delegáty), SystemRepairDiagnosticsService.BadTweaks (315 → caller 72 + BadTweaks.Phases 84 + BadTweaks.Eval 222; probes/registry/eval/final fáze s dříve spuštěnými souběžnými sondami) a AiMaintenanceOpportunityPolicy.Part02 (330 → caller 18 + Phases 130 + Phases2 228; smoke skupiny jako helpery, sdílené fixtury předávány parametry). Beze změny chování ani veřejných exportů; C# souborů >=300 řádků nyní 9.
 
