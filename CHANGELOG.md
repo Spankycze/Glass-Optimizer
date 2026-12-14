@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.368.0
+- **Audit mrtvého kódu (`shrink-anything`) a oprava filtrů Debloateru:**
+  - **Oprava prázdných tlačítek filtru v Debloateru (`MainWindow.Debloat.Part02.Phases2.cs`):** `DebloatUpdateFilterButtons` nebyla nikde volána, takže tlačítka `Doporučené` / `Vše` / `Vybrané` zůstávala prázdná bez počtů a aktivního zvýraznění; napojena do `DebloatUpdateCount`.
+  - **Odstranění ověřeného mrtvého kódu:** odstraněny nepoužívané metody/funkce `RestoreDisabledCoreAsync` + `AiCloudProfileService.Part02.Phases.cs`, `CreateIosSpringEase` (`MainWindow.Motion.cs`) a `program_files_root` / `program_files_x86_root` (`Spanky.RuntimeHost/src/paths.rs`).
+
 ## 17.367.0
 - **Kritická oprava detekce CPU topologie a bezpečnostních hranic v Rust `compositor_guard`:**
   - **Oprava zahozeného posledního fyzického jádra a L3 domény (`topology.rs`):** `GetLogicalProcessorInformationEx` vrací variabilní 48bajtové záznamy (`PROCESSOR_RELATIONSHIP`/`CACHE_RELATIONSHIP`), ale smyčka dříve kontrolovala plnou velikost unionu `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX` (80 bajtů), čímž na 8jádrovém CPU zahazovala 8. fyzické jádro (`phys=7 log=14` místo `phys=8 log=16`) a na dual-CCD X3D mohla zahodit poslední L3 doménu. Opraveno na čtení 8bajtové hlavičky a typovaného záznamu bez přesahu — hry a pracovní zátěž nyní využijí všechna dostupná jádra (`work_mask=0x3FFF`, `dwm_mask=0xC000`).
