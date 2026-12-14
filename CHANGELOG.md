@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.364.0
+- **Oprava cesty čtení `compositor-guard-status.json` v UI (`AiSystemResourceManagerService.cs`):** sjednocena cesta čtení živého stavu `WinCompositorGuard & AI Smoothness` na `%LOCALAPPDATA%\SpankyhoOptimizer\FanAgent\compositor-guard-status.json` (s fallbackem na `ProgramData`), aby UI ihned zobrazovalo živá data z běžícího `Spanky.RuntimeHost`.
+
 ## 17.363.0
 - **Grafický DWM stav v tray popupu a živý přehled AI optimalizací v UI (`Spanky.RuntimeHost` + `MainWindow.AiSystemRuntime`):**
   - **Tray hover popup (`paint.rs` + `FanTrayIconService.Popup`):** přidána samostatná Dark Glass pilulka vpravo dole s barevným okrajem, horním specular odleskem a svítícím stavovým indikátorem (`DWM · AKTIVNÍ` smaragdově, `DWM · POZASTAV.` jantarově, `DWM · VYPNUTO` tlumeně).
