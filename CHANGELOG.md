@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.366.0
+- **Hloubkový audit a opravy AI Smoothness Engine (`compositor_guard` + `AI Runtime UI`):**
+  - **Ochrana multi-procesových aplikací v popředí a automatická obnova I/O/RAM (`engine.rs`):** procesy stejné aplikace jako aktivní okno (např. podprocesy prohlížečů a Electronu) už nejsou na pozadí škrceny a při přepnutí okna se ihned obnoví; obecné procesy na pozadí vyžadují 2 po sobě jdoucí zatížené tiky před snížením I/O/RAM a po návratu do klidu (`< 3 %` CPU) se automaticky vrátí na výchozí prioritu místo trvalého setrvání v `VeryLow`.
+  - **Spolehlivější `Alt+Tab` obnova v `ForegroundTracker` (`smoothness.rs`):** otevření procesu s `PROCESS_QUERY_INFORMATION` (fallback na `LIMITED`) pro spolehlivé `NtQueryInformationProcess(ProcessIoPriority)` a okamžité vypnutí `EcoQoS` při přepnutí okna.
+  - **Ochrana proti oříznutí odznaků v UI (`MainWindow.AiSystemRuntime.Phases.cs`):** zkrácené popisky podmodulů a ořez dlouhého názvu procesu u `Boost:` (`<= 14` znaků bez `.exe`), aby se pás podmodulů nikdy neořezával ani na užším okně.
+  - **Tray hover popup (`paint.rs` + `FanTrayIconService.Popup`):** rozšířená Dark Glass pilulka s jednoznačným popiskem `DWM OPTIMIZER · AKTIVNÍ` / `PAUZA` / `VYPNUTO`.
+
 ## 17.365.0
 - **Chytřejší AI plánování bez smyček rollbacků a přesný přehled aktivních optimalizací (`ai_system` + `AI Runtime`):**
   - **Ukončení zbytečných smyček rollbacků (`ai_system/util.rs`, `discovery.rs`):** opakovaně selhávající nebo chráněné položky (`rollbacks >= 5`, případně `os error 5` / `Přístup byl odepřen` při `rollbacks >= 3`, např. `DPS`, `parport`, `sermouse`) přecházejí do 7denního backoffu / vyřazení, aby nezdržovaly AI od skutečných kandidátů.
