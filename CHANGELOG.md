@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.363.0
+- **Grafický DWM stav v tray popupu a živý přehled AI optimalizací v UI (`Spanky.RuntimeHost` + `MainWindow.AiSystemRuntime`):**
+  - **Tray hover popup (`paint.rs` + `FanTrayIconService.Popup`):** přidána samostatná Dark Glass pilulka vpravo dole s barevným okrajem, horním specular odleskem a svítícím stavovým indikátorem (`DWM · AKTIVNÍ` smaragdově, `DWM · POZASTAV.` jantarově, `DWM · VYPNUTO` tlumeně).
+  - **Živý stav v UI (`AI Runtime → Správa Windows`):** `Spanky.RuntimeHost` atomicky publikuje živý `compositor-guard-status.json`; každý přepínač v `Správa Windows` (Power Plan, WinCompositorGuard & AI Smoothness, Služby, Plánované úlohy, Ovladače/zařízení) nyní zobrazuje barevný stavový odznak (`AKTIVNÍ` / `HLÍDÁ` / `POZASTAV.` / `VYPNUTO`), živý popis aktuálně optimalizovaných položek a u `WinCompositorGuard & AI Smoothness` přehledný grafický pás všech podmodulů (`DWM GPU`, `Jádra`, `I/O & RAM`, `EcoQoS`, `Audio HIGH`, `Timer 0.5 ms`, `Quantum 0x26`, `Boost` aktivního okna).
+
 ## 17.362.0
 - **AI Smoothness Engine v `Spanky.RuntimeHost` (`compositor_guard` + `smoothness.rs`):** plně automatické, AI-řízené a crash-recovery žurnálem jištěné zrychlení a zplynulení systému bez ručního nastavování:
   - **Adaptivní I/O a Memory priorita (`NtSetInformationProcess(ProcessIoPriority=VeryLow)` + `SetProcessInformation(ProcessMemoryPriority=Low)`):** automaticky tlumí diskové fronty a stránkování u těžkých procesů a kompilátorů na pozadí s okamžitou obnovou při přepnutí do popředí.
