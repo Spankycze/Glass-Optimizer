@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.367.0
+- **Kritická oprava detekce CPU topologie a bezpečnostních hranic v Rust `compositor_guard`:**
+  - **Oprava zahozeného posledního fyzického jádra a L3 domény (`topology.rs`):** `GetLogicalProcessorInformationEx` vrací variabilní 48bajtové záznamy (`PROCESSOR_RELATIONSHIP`/`CACHE_RELATIONSHIP`), ale smyčka dříve kontrolovala plnou velikost unionu `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX` (80 bajtů), čímž na 8jádrovém CPU zahazovala 8. fyzické jádro (`phys=7 log=14` místo `phys=8 log=16`) a na dual-CCD X3D mohla zahodit poslední L3 doménu. Opraveno na čtení 8bajtové hlavičky a typovaného záznamu bez přesahu — hry a pracovní zátěž nyní využijí všechna dostupná jádra (`work_mask=0x3FFF`, `dwm_mask=0xC000`).
+  - **Omezení retry smyčky a kontrola hranic bufferu v `NtScanner` (`scanner.rs`):** `STATUS_INFO_LENGTH_MISMATCH` má horní limit 8 pokusů s minimálně dvojnásobným růstem a `read_unicode_name` kontroluje, že `UNICODE_STRING.Buffer` leží uvnitř snapshot bufferu.
+  - **Bez úniku `disable_power_throttling` v `ForegroundTracker` (`smoothness.rs`):** `disable_power_throttling` se volá pouze tehdy, když je proces skutečně zaevidován k obnově při `Alt+Tab`.
+
 ## 17.366.0
 - **Hloubkový audit a opravy AI Smoothness Engine (`compositor_guard` + `AI Runtime UI`):**
   - **Ochrana multi-procesových aplikací v popředí a automatická obnova I/O/RAM (`engine.rs`):** procesy stejné aplikace jako aktivní okno (např. podprocesy prohlížečů a Electronu) už nejsou na pozadí škrceny a při přepnutí okna se ihned obnoví; obecné procesy na pozadí vyžadují 2 po sobě jdoucí zatížené tiky před snížením I/O/RAM a po návratu do klidu (`< 3 %` CPU) se automaticky vrátí na výchozí prioritu místo trvalého setrvání v `VeryLow`.
