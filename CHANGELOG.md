@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.365.0
+- **Chytřejší AI plánování bez smyček rollbacků a přesný přehled aktivních optimalizací (`ai_system` + `AI Runtime`):**
+  - **Ukončení zbytečných smyček rollbacků (`ai_system/util.rs`, `discovery.rs`):** opakovaně selhávající nebo chráněné položky (`rollbacks >= 5`, případně `os error 5` / `Přístup byl odepřen` při `rollbacks >= 3`, např. `DPS`, `parport`, `sermouse`) přecházejí do 7denního backoffu / vyřazení, aby nezdržovaly AI od skutečných kandidátů.
+  - **Přesná horní metrika `Aktivní AI` (`MainWindow.AiSystemRuntime.Part02.cs`):** místo zavádějícího `Uspané: 0` zobrazuje skutečný součet aktivních AI optimalizací (živý Smoothness Engine + uspané služby/úlohy) s rozpisem `Smoothness: X · Uspané: Y`.
+
 ## 17.364.0
 - **Oprava cesty čtení `compositor-guard-status.json` v UI (`AiSystemResourceManagerService.cs`):** sjednocena cesta čtení živého stavu `WinCompositorGuard & AI Smoothness` na `%LOCALAPPDATA%\SpankyhoOptimizer\FanAgent\compositor-guard-status.json` (s fallbackem na `ProgramData`), aby UI ihned zobrazovalo živá data z běžícího `Spanky.RuntimeHost`.
 
