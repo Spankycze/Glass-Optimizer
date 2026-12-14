@@ -44,7 +44,6 @@ impl TrayCore {
     }
 
     /// Icon rect from the shell, or the cursor when the shell cannot answer.
-
     pub(super) fn hover_anchor(&self) -> Option<Rect> {
         let identifier = NotifyIconIdentifier {
             cb_size: std::mem::size_of::<NotifyIconIdentifier>() as u32,

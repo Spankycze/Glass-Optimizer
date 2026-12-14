@@ -52,9 +52,12 @@ internal static partial class NativeNicTuningService
     {
         try
         {
-            using var client = new TcpClient();
-            var task = client.ConnectAsync("1.1.1.1", 443);
-            return task.Wait(TimeSpan.FromSeconds(2)) && client.Connected;
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            IAsyncResult connect = socket.BeginConnect("1.1.1.1", 443, null, null);
+            if (!connect.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2), exitContext: false))
+                return false;
+            socket.EndConnect(connect);
+            return socket.Connected;
         }
         catch { return false; }
     }

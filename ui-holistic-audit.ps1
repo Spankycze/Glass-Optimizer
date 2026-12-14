@@ -32,6 +32,14 @@ if(Test-Path $installer){
     if($v -lt 10.5){$errors.Add("INSTALLER_FONT_TOO_SMALL|$v")}
   }
 }
+$appXaml=Join-Path $src 'App.xaml'
+if(Test-Path $appXaml){
+  $ax=[IO.File]::ReadAllText($appXaml)
+  foreach($m in [regex]::Matches($ax,'FontSize="(\d+(?:\.\d+)?)"')){
+    $v=[double]::Parse($m.Groups[1].Value,[Globalization.CultureInfo]::InvariantCulture)
+    if($v -lt 10.5){$errors.Add("APP_XAML_FONT_TOO_SMALL|$v")}
+  }
+}
 
 $glass=Get-SpankySourceText (Join-Path $src 'MainWindow.Glass21.cs')
 $main=Get-SpankyMainWindowSource $root

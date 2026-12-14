@@ -36,31 +36,40 @@ internal static partial class NativeNicTuningService
         psi.ArgumentList.Add("-Command");
         psi.ArgumentList.Add(script);
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("NIC command could not start.");
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(timeoutMs);
-        try
-        {
-            process.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
-            Task.WhenAll(stdout, stderr).WaitAsync(deadline.Token).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException)
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        object outputGate = new();
+        using var exited = new ManualResetEvent(false);
+        process.EnableRaisingEvents = true;
+        process.Exited += (_, _) => { try { exited.Set(); } catch (ObjectDisposedException) { } };
+        process.OutputDataReceived += (_, e) => { if (e.Data != null) lock (outputGate) stdout.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (outputGate) stderr.AppendLine(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        bool completed = process.HasExited ||
+            WaitHandle.WaitAny([exited, token.WaitHandle], timeoutMs) == 0;
+        if (!completed)
         {
             if (waitForMutationSettlement)
             {
                 // A dispatched CIM write is not cancelled by terminating its client. Keep the mutation gate
                 // until the provider call settles, then let the transaction restore and verify its snapshot.
                 LogService.Info("nic", "NIC mutation deadline/cancellation reached; waiting for provider settlement before rollback.");
-                process.WaitForExitAsync(CancellationToken.None).GetAwaiter().GetResult();
-                Task.WhenAll(stdout, stderr).GetAwaiter().GetResult();
+                process.WaitForExit();
             }
             else { try { process.Kill(entireProcessTree: true); } catch { } }
             token.ThrowIfCancellationRequested();
             throw new TimeoutException("NIC command timeout.");
         }
-        string stderrText = stderr.GetAwaiter().GetResult();
-        string stdoutText = stdout.GetAwaiter().GetResult();
+        process.WaitForExit();
+        string stderrText;
+        string stdoutText;
+        lock (outputGate)
+        {
+            stderrText = stderr.ToString();
+            stdoutText = stdout.ToString();
+        }
         if (process.ExitCode != 0)
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderrText) ? "NIC command failed." : stderrText.Trim());
         return stdoutText;

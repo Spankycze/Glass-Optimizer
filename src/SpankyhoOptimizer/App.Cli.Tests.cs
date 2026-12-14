@@ -94,7 +94,7 @@ public sealed partial class App : Application
             try
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                string result = DnsProfileService.RunReadbackGuardSmoke();
+                string result = await DnsProfileService.RunReadbackGuardSmokeAsync();
                 sw.Stop();
                 LogService.Info(result + $" elapsedMs={sw.ElapsedMilliseconds}");
                 Environment.Exit(0);

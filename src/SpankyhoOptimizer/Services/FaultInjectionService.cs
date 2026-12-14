@@ -13,27 +13,69 @@ internal static class FaultInjectionService
 
     internal static async ValueTask InjectAsync(string point, CancellationToken token = default)
     {
-        if (!Rules.TryGetValue(point, out string? rule) && !Rules.TryGetValue("*", out rule))
+        if (!TryResolveRule(point, out string kind, out string arg, out string rule))
             return;
-
-        string[] parts = rule.Split(':', 2, StringSplitOptions.TrimEntries);
-        string kind = parts[0].ToLowerInvariant();
-        string arg = parts.Length > 1 ? parts[1] : string.Empty;
 
         switch (kind)
         {
             case "delay":
-                if (!int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int delayMs))
-                    delayMs = 100;
-                await Task.Delay(Math.Clamp(delayMs, 0, 30_000), token).ConfigureAwait(false);
+                await Task.Delay(ParseDurationMs(arg, 100), token).ConfigureAwait(false);
                 break;
 
             case "timeout":
-                if (!int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutMs))
-                    timeoutMs = 50;
-                await Task.Delay(Math.Clamp(timeoutMs, 0, 30_000), token).ConfigureAwait(false);
+                await Task.Delay(ParseDurationMs(arg, 50), token).ConfigureAwait(false);
                 throw new TimeoutException($"Injected timeout at '{point}'.");
 
+            default:
+                ThrowImmediateRule(point, kind, arg, rule, token);
+                break;
+        }
+    }
+
+    internal static void ThrowIfInjected(string point)
+    {
+        if (!TryResolveRule(point, out string kind, out string arg, out string rule))
+            return;
+
+        switch (kind)
+        {
+            case "delay":
+                Thread.Sleep(ParseDurationMs(arg, 100));
+                break;
+
+            case "timeout":
+                Thread.Sleep(ParseDurationMs(arg, 50));
+                throw new TimeoutException($"Injected timeout at '{point}'.");
+
+            default:
+                ThrowImmediateRule(point, kind, arg, rule, CancellationToken.None);
+                break;
+        }
+    }
+
+    private static bool TryResolveRule(string point, out string kind, out string arg, out string rule)
+    {
+        if (Rules.Count == 0 ||
+            (!Rules.TryGetValue(point, out string? found) && !Rules.TryGetValue("*", out found)))
+        {
+            kind = arg = rule = string.Empty;
+            return false;
+        }
+
+        rule = found;
+        string[] parts = rule.Split(':', 2, StringSplitOptions.TrimEntries);
+        kind = parts[0].ToLowerInvariant();
+        arg = parts.Length > 1 ? parts[1] : string.Empty;
+        return true;
+    }
+
+    private static int ParseDurationMs(string arg, int fallbackMs) =>
+        Math.Clamp(int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ms) ? ms : fallbackMs, 0, 30_000);
+
+    private static void ThrowImmediateRule(string point, string kind, string arg, string rule, CancellationToken token)
+    {
+        switch (kind)
+        {
             case "cancel":
                 throw new OperationCanceledException($"Injected cancellation at '{point}'.", token);
 
@@ -48,11 +90,6 @@ internal static class FaultInjectionService
             default:
                 throw new InvalidOperationException($"Unknown fault injection rule '{rule}' for '{point}'.");
         }
-    }
-
-    internal static void ThrowIfInjected(string point)
-    {
-        InjectAsync(point).AsTask().GetAwaiter().GetResult();
     }
 
     private static Dictionary<string, string> Parse(string? raw)

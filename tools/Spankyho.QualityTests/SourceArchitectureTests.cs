@@ -454,23 +454,13 @@ public sealed class SourceArchitectureTests
             // Background updater launches the isolated automatic-update popup
             // with a verified manifest and bounded lifecycle wait.
             "BackgroundUpdateService.cs",
-            // Reviewed one-off external launches: backup Explorer and Explorer
-            // recovery after its explicit termination. A separate test
-            // below pins the allowed direct-start count and target per file.
-            "ChrisTitusIntegrationService.cs",
             // Early Explorer verbs run before WinUI startup; see the strict
             // action-specific launch and confirmation contract below.
             "ContextMenuNativeActions.cs",
             "ContextMenuNativeActions.Phases.cs",
             "GTweakMaintenanceService.Phases2.cs",
-            "GpuDriverService.Part02.cs",
             "NativeNicTuningService.Part03.cs",
-            "PowerShellTweakerService.cs",
-            "ProcessRunner.cs",
-            "ProcessRunner.Part02.cs",
-            "SafeModeLauncherService.cs",
-            "WindowsActions.Phases2.cs",
-            "WindowsModernizerService.Part03.cs"
+            "ProcessRunner.Part02.cs"
         ];
 
         var offenders = new List<string>();
@@ -534,17 +524,7 @@ public sealed class SourceArchitectureTests
     public void Sync_over_async_does_not_expand_beyond_known_debt()
     {
         string services = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer", "Services");
-        var baselineMax = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["AdvancedCenterService.cs"] = 1,
-            ["DirectXGlobalSettingsService.cs"] = 1,
-            ["DnsBenchmarkService.Phases.cs"] = 4,
-            ["NativeNicTuningService.cs"] = 1,
-            ["ServiceCatalogService.cs"] = 1,
-            ["SpicetifyService.cs"] = 1,
-            ["V10PortServices.cs"] = 2,
-            ["WindowsActions.cs"] = 3
-        };
+        var baselineMax = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         // The original text-only scan conflated Task<T>.Result with serialized
         // Checkpoint.Result and Task.Wait with ManualResetEventSlim.Wait. Every
@@ -623,15 +603,11 @@ public sealed class SourceArchitectureTests
         string services = Path.Combine(ProjectRoot, "src", "SpankyhoOptimizer", "Services");
         var known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
-            ["DriverInventoryService.cs"] = 1,
-            ["DnsProfileService.Part02.Phases.Phases.cs"] = 2,
-            ["FaultInjectionService.cs"] = 1,
             ["HardwareTelemetryBridgeService.Phases2.cs"] = 1,
             ["HardwareTelemetryBridgeService.Phases.cs"] = 4,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.cs"] = 1,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Phases.cs"] = 2,
             ["HardwareTelemetryBridgeService.Snapshot.Part02.Part02.cs"] = 1,
-            ["NativeNicTuningService.Part03.cs"] = 6,
             ["WindowsDefaultGuardService.Policy.Journal.Phases.cs"] = 4,
             ["WindowsDefaultGuardService.Policy.Journal.Phases2.cs"] = 2
         };

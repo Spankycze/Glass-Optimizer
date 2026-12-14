@@ -1,10 +1,31 @@
 use super::*;
 use crate::adaptive_power_types::PowerGuid;
 
+pub(super) struct EppTickContext<'a> {
+    pub(super) telemetry: &'a CpuTelemetrySample,
+    pub(super) ai_smart_enabled: bool,
+    pub(super) smoothness_allows_experiment: bool,
+    pub(super) cancellation: &'a CancellationToken,
+    pub(super) process_sample: &'a ProcessSample,
+    pub(super) raw_load: f64,
+    pub(super) load: f64,
+    pub(super) real_idle: bool,
+    pub(super) power_managed: bool,
+    pub(super) desired: RuntimeMode,
+}
+
+pub(super) struct EppTickState {
+    pub(super) now_stamp: i64,
+    pub(super) verify_due: bool,
+    pub(super) plan: Option<PowerGuid>,
+    pub(super) actual_tuner_epp: i32,
+    pub(super) tuner_epp_known: bool,
+    pub(super) learned_epp: i32,
+    pub(super) adaptive_transition: bool,
+}
+
 impl AdaptivePowerRuntimeService {
-
-
-    pub(super) fn tick_epp_tuner(&mut self, telemetry: &CpuTelemetrySample, ai_smart_enabled: bool, smoothness_allows_experiment: bool, cancellation: &CancellationToken, process_sample: &ProcessSample, load: f64, real_idle: bool, power_managed: bool, desired: RuntimeMode) -> io::Result<(i64, bool, Option<PowerGuid>, bool, i32, bool, bool, i32, bool)> {
+    pub(super) fn tick_epp_tuner(&mut self, ctx: &EppTickContext<'_>) -> io::Result<EppTickState> {
         let now_stamp = qpc_now()?;
         // QPC frekvence se brala jednou v `new()` a `unwrap_or(0)` z dočasného
         // selhání udělal trvalý stav: `power_refresh_due` s frekvencí 0 vrací
@@ -21,7 +42,7 @@ impl AdaptivePowerRuntimeService {
             REFRESH_INTERVAL_TICKS,
         )?;
         let plan = active_spanky_scheme(&self.native)?;
-        let active_plan = if power_managed { plan.as_ref() } else { None };
+        let active_plan = if ctx.power_managed { plan.as_ref() } else { None };
         let tuner_plan_active = active_plan.is_some();
         let mut actual_tuner_epp = -1;
         let tuner_epp_known = if let Some(active_guid) = active_plan {
@@ -33,31 +54,55 @@ impl AdaptivePowerRuntimeService {
             false
         };
         let stable_balanced = self.epp_tuner.stable_balanced_window(
-            desired == RuntimeMode::Balanced,
+            ctx.desired == RuntimeMode::Balanced,
             self.mode == RuntimeMode::Balanced,
             self.last_mode_transition_stamp,
             now_stamp,
             self.frequency,
         );
         let learned_epp = self.epp_tuner.tick(
-            tuner_plan_active && ai_smart_enabled && smoothness_allows_experiment,
-            desired == RuntimeMode::Balanced,
-            process_sample.game_active,
-            real_idle,
-            load,
-            telemetry.celsius,
+            tuner_plan_active && ctx.ai_smart_enabled && ctx.smoothness_allows_experiment,
+            ctx.desired == RuntimeMode::Balanced,
+            ctx.process_sample.game_active,
+            ctx.real_idle,
+            ctx.load,
+            ctx.telemetry.celsius,
             plan.as_ref().map(ToString::to_string).as_deref(),
             actual_tuner_epp,
             stable_balanced,
-            cancellation,
+            ctx.cancellation,
         );
-        let adaptive_transition = desired == RuntimeMode::Balanced
+        let adaptive_transition = ctx.desired == RuntimeMode::Balanced
             && tuner_plan_active
             && actual_tuner_epp != learned_epp;
-        Ok((now_stamp, verify_due, plan, tuner_plan_active, actual_tuner_epp, tuner_epp_known, stable_balanced, learned_epp, adaptive_transition))
+        Ok(EppTickState {
+            now_stamp,
+            verify_due,
+            plan,
+            actual_tuner_epp,
+            tuner_epp_known,
+            learned_epp,
+            adaptive_transition,
+        })
     }
 
-    pub(super) fn tick_transition_and_heal(&mut self, cancellation: &CancellationToken, process_sample: &ProcessSample, raw_load: f64, load: f64, desired: RuntimeMode, now_stamp: i64, verify_due: bool, active_plan: Option<&PowerGuid>, actual_tuner_epp: i32, tuner_epp_known: bool, learned_epp: i32, adaptive_transition: bool) -> io::Result<(bool, bool, i32)> {
+    pub(super) fn tick_transition_and_heal(
+        &mut self,
+        ctx: &EppTickContext<'_>,
+        epp: &EppTickState,
+        active_plan: Option<&PowerGuid>,
+    ) -> io::Result<(bool, bool, i32)> {
+        let cancellation = ctx.cancellation;
+        let process_sample = ctx.process_sample;
+        let raw_load = ctx.raw_load;
+        let load = ctx.load;
+        let desired = ctx.desired;
+        let now_stamp = epp.now_stamp;
+        let verify_due = epp.verify_due;
+        let actual_tuner_epp = epp.actual_tuner_epp;
+        let tuner_epp_known = epp.tuner_epp_known;
+        let learned_epp = epp.learned_epp;
+        let adaptive_transition = epp.adaptive_transition;
         let mut scheme_may_have_changed = false;
         let mut transition_boost_known = false;
         let mut transition_boost = -1;

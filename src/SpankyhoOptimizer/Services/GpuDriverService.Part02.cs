@@ -127,13 +127,13 @@ public static partial class GpuDriverService
             if (sameRecent || knownInstallerRunning)
                 throw new InvalidOperationException("GPU instalátor už běží nebo byl právě spuštěn. Další instance nebyla otevřena.");
 
-            using var started = Process.Start(new ProcessStartInfo(fullPath, arguments ?? string.Empty)
-            {
-                UseShellExecute = true,
-                Verb = "runas",
-                WorkingDirectory = Path.GetDirectoryName(fullPath)!
-            });
-            if (started == null) throw new InvalidOperationException("Instalátor ovladače se nepodařilo spustit.");
+            if (!ProcessRunner.StartDetached(
+                    fullPath,
+                    arguments ?? string.Empty,
+                    useShellExecute: true,
+                    verb: "runas",
+                    workingDirectory: Path.GetDirectoryName(fullPath)!))
+                throw new InvalidOperationException("Instalátor ovladače se nepodařilo spustit.");
             _lastInstallerPath = fullPath;
             _lastInstallerLaunchUtc = DateTime.UtcNow;
             LogService.Info("drivers", "GPU_INSTALLER_LAUNCH_SINGLE_INSTANCE path=" + Path.GetFileName(fullPath));

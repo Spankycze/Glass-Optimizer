@@ -55,16 +55,19 @@ public sealed partial class MainWindow
 
             long gen = ++_sidebarLiquidGlideGen;
             var lens = _sidebarLiquidLens;
+            lens.CornerRadius = new CornerRadius(_darkTheme ? 20 : 16);
             lens.Width = Math.Max(40, current.ActualWidth);
             lens.Height = Math.Max(32, current.ActualHeight);
             lens.Visibility = Visibility.Visible;
 
             var visual = ElementCompositionPreview.GetElementVisual(lens);
-            var compositor = visual.Compositor;
+            visual.StopAnimation("Translation");
+            visual.StopAnimation("Scale");
+            visual.StopAnimation("Opacity");
             visual.CenterPoint = new Vector3((float)(lens.Width / 2), (float)(lens.Height / 2), 0);
             visual.Properties.InsertVector3("Translation", new Vector3((float)fromOrigin.X, (float)fromOrigin.Y, 0));
-            visual.Scale = new Vector3(1.025f, 0.965f, 1f);
-            visual.Opacity = 0.88f;
+            visual.Scale = new Vector3(1.03f, 0.94f, 1f);
+            visual.Opacity = 0.92f;
         return gen;
     }
 
@@ -86,22 +89,23 @@ public sealed partial class MainWindow
                 var glide = CreateLiquidSpringAnimation(
                     compositor,
                     new Vector3((float)toOrigin.X, (float)toOrigin.Y, 0),
-                    dampingRatio: 0.74f,
-                    periodMs: 46);
+                    dampingRatio: 0.78f,
+                    periodMs: 42);
                 visual.StartAnimation("Translation", glide);
 
                 var morph = CreateLiquidSpringAnimation(
                     compositor,
                     Vector3.One,
-                    dampingRatio: 0.62f,
-                    periodMs: 44);
+                    dampingRatio: 0.68f,
+                    periodMs: 40);
                 visual.StartAnimation("Scale", morph);
 
                 var ease = CreateIosEase(compositor);
                 var fade = compositor.CreateScalarKeyFrameAnimation();
-                fade.InsertKeyFrame(0.65f, 0.65f, ease);
+                fade.InsertKeyFrame(0f, 0.92f);
+                fade.InsertKeyFrame(0.55f, 0.72f, ease);
                 fade.InsertKeyFrame(1f, 0f, ease);
-                fade.Duration = TimeSpan.FromMilliseconds(260);
+                fade.Duration = TimeSpan.FromMilliseconds(240);
                 visual.StartAnimation("Opacity", fade);
 
                 batch.End();

@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Diagnostics;
+using SpankyhoOptimizer.Services;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,7 +39,8 @@ public sealed partial class MainWindow
         if (!File.Exists(path))
             throw new FileNotFoundException("PowerShell 7 není nainstalovaný.", path);
 
-        using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (!ProcessRunner.StartDetached(path, useShellExecute: true))
+            throw new InvalidOperationException("PowerShell 7 se nepodařilo spustit.");
         return Task.CompletedTask;
     }
 }

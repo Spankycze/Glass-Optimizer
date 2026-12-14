@@ -13,12 +13,12 @@ namespace SpankyhoOptimizer.Services;
 
 internal static partial class DnsProfileService
 {
-    internal static string RunReadbackGuardSmoke()
+    internal static Task<string> RunReadbackGuardSmokeAsync()
     {
         var (expected, clean, leaked) = DnsReadbackGuardPhaseA();
         DnsReadbackGuardPhaseB(expected, clean, leaked);
         DnsReadbackGuardPhaseC(clean);
-        return DnsReadbackGuardPhaseD();
+        return DnsReadbackGuardPhaseDAsync();
     }
 
     private static bool IsDnsTargetAdapter(NetworkInterface nic)

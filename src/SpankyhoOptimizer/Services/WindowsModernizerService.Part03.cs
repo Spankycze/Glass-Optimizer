@@ -175,7 +175,7 @@ public static partial class WindowsModernizerService
         await RunAsync("taskkill.exe", "/F /IM explorer.exe", token, true);
         await Task.Delay(250, token);
         string explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        using var _ = Process.Start(new ProcessStartInfo(explorerExe) { UseShellExecute = true });
+        _ = ProcessRunner.StartDetached(explorerExe, useShellExecute: true);
     }
 
 

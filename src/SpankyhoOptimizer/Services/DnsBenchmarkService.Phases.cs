@@ -22,11 +22,11 @@ namespace SpankyhoOptimizer.Services;
 internal static partial class DnsBenchmarkService
 {
 
-    private static async Task<IReadOnlyList<DnsBenchmarkResult>> RunTwoStageAsyncPhase(IProgress<DnsBenchmarkProgress>? progress, CancellationToken token, int shortlistLimit, DnsBenchmarkRunOptions? fullOptions, (DnsResolverDefinition Server, QueryResult Result)[] preflight)
+    private static async Task<IReadOnlyList<DnsBenchmarkResult>> RunTwoStageAsyncPhase(IProgress<DnsBenchmarkProgress>? progress, CancellationToken token, int shortlistLimit, DnsBenchmarkRunOptions? fullOptions, (DnsResolverDefinition Server, QueryResult Probe)[] preflight)
     {
         var shortlisted = preflight
-            .Where(x => x.Result.Success)
-            .OrderBy(x => x.Result.Milliseconds)
+            .Where(x => x.Probe.Success)
+            .OrderBy(x => x.Probe.Milliseconds)
             .Take(Math.Max(1, shortlistLimit))
             .Select(x => x.Server)
             .ToArray();
@@ -36,8 +36,8 @@ internal static partial class DnsBenchmarkService
             .Where(x => !shortlistKeys.Contains(ServerKey(x.Server)))
             .Select(x =>
             {
-                bool ok = x.Result.Success;
-                double ms = ok ? x.Result.Milliseconds : double.MaxValue;
+                bool ok = x.Probe.Success;
+                double ms = ok ? x.Probe.Milliseconds : double.MaxValue;
                 string reason = ok ? "Předvýběr – mimo TOP 60" : PreflightFailure(x.Server);
                 return new DnsBenchmarkResult(
                     x.Server.Provider, x.Server.EndpointDisplay, x.Server.Protocol,

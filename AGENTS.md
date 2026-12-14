@@ -8,7 +8,7 @@
 - Vždy spusť `pwsh -NoProfile -File 'V:\ChatGPT Projects\Spankyho Optimizer\get-live-project-state.ps1' -AsJson`. `SourceVersion`, `VerifiedReleaseVersion` a `InstalledVersion` jsou tři odlišné skutečnosti; nikdy neuváděj historickou hodnotu jako aktuální.
 
 ## Pevné zákazy uživatele
-- **Žádné diagnostické novinky v UI:** nepřidávej ani nenabízej diagnostické panely, metrické ani informační bloky. Zachovej schválený Dark Glass UI, rozměry, typografii a akryl. **Debloater až úplně nakonec.**
+- **Žádné diagnostické novinky v UI:** nepřidávej ani nenabízej diagnostické panely, metrické ani informační bloky. Zachovej schválený Dark Glass UI, rozměry, typografii a akryl.
 - **Žádné živé testy Appx balíčků:** nikdy neodebírej ani neregistruj aplikace (`Get-AppxPackage`/`Add-AppxPackage`/`winget`/UI Debloater) kvůli testování; ověřuj jen čtením a existujícími testy.
 - **Zachovej 4× AC `Never` časovače:** bez výslovného pokynu neměň `SUB_DISK DISKIDLE 0`, `SUB_VIDEO VIDEOIDLE 0`, `SUB_SLEEP STANDBYIDLE 0`, `SUB_SLEEP HIBERNATEIDLE 0` v `PerformanceProfilesService` ani `PowerPlanGuardService`. Bez pokynu neměň živý Windows power plán, NIC/DNS/Green Ethernet, registr, služby ani prohlížeče.
 - **Zákaz test bloatu:** zachovej `tools/CoreTests/CoreTests.csproj` na pevném allowlistu 9 souborů (116 testů); nepřidávej nové testovací soubory ani zbytečné kombinatorické cases. `QualityTests` (43) běží zvlášť. 255+ untracked CoreTests souborů nemaž.

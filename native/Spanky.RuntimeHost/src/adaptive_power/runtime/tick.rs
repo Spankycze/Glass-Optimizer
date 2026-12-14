@@ -73,11 +73,24 @@ impl AdaptivePowerRuntimeService {
         } else {
             RuntimeMode::Unknown
         };
-        let (now_stamp, verify_due, plan, _tuner_plan_active, actual_tuner_epp, tuner_epp_known, _stable_balanced, learned_epp, adaptive_transition) = self.tick_epp_tuner(telemetry, ai_smart_enabled, smoothness_allows_experiment, cancellation, &process_sample, load, real_idle, power_managed, desired)?;
-        let active_plan = if power_managed { plan.as_ref() } else { None };
-        let (scheme_may_have_changed, transition_boost_known, transition_boost) = self.tick_transition_and_heal(cancellation, &process_sample, raw_load, load, desired, now_stamp, verify_due, active_plan, actual_tuner_epp, tuner_epp_known, learned_epp, adaptive_transition)?;
+        let epp_ctx = phases_epp::EppTickContext {
+            telemetry,
+            ai_smart_enabled,
+            smoothness_allows_experiment,
+            cancellation,
+            process_sample: &process_sample,
+            raw_load,
+            load,
+            real_idle,
+            power_managed,
+            desired,
+        };
+        let epp = self.tick_epp_tuner(&epp_ctx)?;
+        let active_plan = if power_managed { epp.plan.as_ref() } else { None };
+        let (scheme_may_have_changed, transition_boost_known, transition_boost) =
+            self.tick_transition_and_heal(&epp_ctx, &epp, active_plan)?;
 
-        let (status_guid, current_epp, current_boost) = self.tick_status_reads(plan, actual_tuner_epp, tuner_epp_known, scheme_may_have_changed, transition_boost_known, transition_boost)?;
+        let (status_guid, current_epp, current_boost) = self.tick_status_reads(epp.plan, epp.actual_tuner_epp, epp.tuner_epp_known, scheme_may_have_changed, transition_boost_known, transition_boost)?;
 
         let mode_text = if !power_managed {
             "Observation (AI off)"

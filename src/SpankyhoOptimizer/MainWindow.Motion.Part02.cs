@@ -65,21 +65,24 @@ public sealed partial class MainWindow
 
         ElementCompositionPreview.SetIsTranslationEnabled(pill, true);
         var visual = ElementCompositionPreview.GetElementVisual(pill);
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Scale");
+        visual.StopAnimation("Translation");
         var compositor = visual.Compositor;
         float w = (float)(pill.ActualWidth > 1 ? pill.ActualWidth : 264);
         float h = (float)(pill.ActualHeight > 1 ? pill.ActualHeight : 30);
         visual.CenterPoint = new Vector3(w / 2f, h / 2f, 0);
         visual.Opacity = 0f;
-        visual.Scale = new Vector3(0.90f, 0.88f, 1f);
-        visual.Properties.InsertVector3("Translation", new Vector3(0, -10f, 0));
+        visual.Scale = new Vector3(0.94f, 0.92f, 1f);
+        visual.Properties.InsertVector3("Translation", new Vector3(0, -8f, 0));
 
         var fade = compositor.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(1f, 1f, CreateIosEase(compositor));
-        fade.Duration = TimeSpan.FromMilliseconds(160);
+        fade.Duration = TimeSpan.FromMilliseconds(150);
         visual.StartAnimation("Opacity", fade);
 
-        visual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.68f, periodMs: 46));
-        visual.StartAnimation("Translation", CreateLiquidSpringAnimation(compositor, Vector3.Zero, dampingRatio: 0.72f, periodMs: 46));
+        visual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.76f, periodMs: 44));
+        visual.StartAnimation("Translation", CreateLiquidSpringAnimation(compositor, Vector3.Zero, dampingRatio: 0.76f, periodMs: 44));
     }
 
     private static void AnimateLiquidToggleLens(ToggleSwitch toggle)
@@ -92,8 +95,8 @@ public sealed partial class MainWindow
         float w = (float)(toggle.ActualWidth > 1 ? toggle.ActualWidth : 50);
         float h = (float)(toggle.ActualHeight > 1 ? toggle.ActualHeight : 32);
         visual.CenterPoint = new Vector3(w / 2f, h / 2f, 0);
-        visual.Scale = new Vector3(1.09f, 0.94f, 1f);
-        visual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.56f, periodMs: 38));
+        visual.Scale = new Vector3(1.055f, 0.96f, 1f);
+        visual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.68f, periodMs: 36));
     }
 
     private static void AnimateDialogIn(FrameworkElement overlay, FrameworkElement card)
@@ -105,15 +108,19 @@ public sealed partial class MainWindow
             return;
         }
 
+        ElementCompositionPreview.SetIsTranslationEnabled(card, true);
         var overlayVisual = ElementCompositionPreview.GetElementVisual(overlay);
         var cardVisual = ElementCompositionPreview.GetElementVisual(card);
         var compositor = cardVisual.Compositor;
         var ease = CreateIosEase(compositor);
 
+        float w = (float)(card.ActualWidth > 1 ? card.ActualWidth : 440);
+        float h = (float)(card.ActualHeight > 1 ? card.ActualHeight : 240);
         overlayVisual.Opacity = 0f;
         cardVisual.Opacity = 0f;
         cardVisual.Scale = new Vector3(0.985f, 0.985f, 1);
-        cardVisual.CenterPoint = new Vector3((float)(card.ActualWidth / 2), (float)(card.ActualHeight / 2), 0);
+        cardVisual.CenterPoint = new Vector3(w / 2f, h / 2f, 0);
+        cardVisual.Properties.InsertVector3("Translation", new Vector3(0, 10f, 0));
 
         var overlayFade = compositor.CreateScalarKeyFrameAnimation();
         overlayFade.InsertKeyFrame(1f, 1f, ease);
@@ -125,7 +132,8 @@ public sealed partial class MainWindow
 
         overlayVisual.StartAnimation("Opacity", overlayFade);
         cardVisual.StartAnimation("Opacity", cardFade);
-        cardVisual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.72f, periodMs: 48));
+        cardVisual.StartAnimation("Scale", CreateLiquidSpringAnimation(compositor, Vector3.One, dampingRatio: 0.78f, periodMs: 44));
+        cardVisual.StartAnimation("Translation", CreateLiquidSpringAnimation(compositor, Vector3.Zero, dampingRatio: 0.80f, periodMs: 44));
     }
 
     private static void AnimateDialogOut(FrameworkElement overlay, FrameworkElement card, Action completed)

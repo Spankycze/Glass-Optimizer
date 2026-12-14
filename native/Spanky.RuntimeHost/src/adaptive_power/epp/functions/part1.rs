@@ -138,7 +138,6 @@ impl Functions {
         clippy::too_many_arguments,
         reason = "Argumenty odpovídají NativeCore sample ABI."
     )]
-
     pub(crate) fn cpu_comparable(
         &self,
         previous_readable: bool,

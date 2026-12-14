@@ -20,11 +20,14 @@ public sealed partial class MainWindow
             return;
         }
 
+        ElementCompositionPreview.SetIsTranslationEnabled(card, true);
         var overlayVisual = ElementCompositionPreview.GetElementVisual(overlay);
         var cardVisual = ElementCompositionPreview.GetElementVisual(card);
         var compositor = cardVisual.Compositor;
         var ease = CreateIosEase(compositor);
-        cardVisual.CenterPoint = new Vector3((float)(card.ActualWidth / 2), (float)(card.ActualHeight / 2), 0);
+        float w = (float)(card.ActualWidth > 1 ? card.ActualWidth : 440);
+        float h = (float)(card.ActualHeight > 1 ? card.ActualHeight : 240);
+        cardVisual.CenterPoint = new Vector3(w / 2f, h / 2f, 0);
 
         var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
         try
@@ -48,9 +51,14 @@ public sealed partial class MainWindow
             cardVisual.StartAnimation("Opacity", cardFade);
 
             var scale = compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(1f, new Vector3(0.990f, 0.990f, 1), ease);
+            scale.InsertKeyFrame(1f, new Vector3(0.985f, 0.985f, 1), ease);
             scale.Duration = TimeSpan.FromMilliseconds(Ios27Motion.PopupExitMs);
             cardVisual.StartAnimation("Scale", scale);
+
+            var slide = compositor.CreateVector3KeyFrameAnimation();
+            slide.InsertKeyFrame(1f, new Vector3(0, 6f, 0), ease);
+            slide.Duration = TimeSpan.FromMilliseconds(Ios27Motion.PopupExitMs);
+            cardVisual.StartAnimation("Translation", slide);
 
             batch.End();
         }

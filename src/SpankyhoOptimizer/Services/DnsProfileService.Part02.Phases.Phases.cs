@@ -14,7 +14,7 @@ namespace SpankyhoOptimizer.Services;
 internal static partial class DnsProfileService
 {
 
-    private static string DnsReadbackGuardPhaseDPhase(string temp)
+    private static async Task<string> DnsReadbackGuardPhaseDPhaseAsync(string temp)
     {
         try
         {
@@ -24,15 +24,15 @@ internal static partial class DnsProfileService
             bool refused = false;
             try
             {
-                WriteSnapshotAtomicallyAsync(temp, "interrupted", canceled.Token)
-                    .GetAwaiter().GetResult();
+                await WriteSnapshotAtomicallyAsync(temp, "interrupted", canceled.Token)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException) { refused = true; }
             if (!refused || File.ReadAllText(temp) != "existing-complete-rollback")
                 throw new InvalidOperationException(
                     "Cancelled DNS snapshot write destroyed the last rollback.");
-            WriteSnapshotAtomicallyAsync(temp, "complete-new-rollback", CancellationToken.None)
-                .GetAwaiter().GetResult();
+            await WriteSnapshotAtomicallyAsync(temp, "complete-new-rollback", CancellationToken.None)
+                .ConfigureAwait(false);
             if (File.ReadAllText(temp) != "complete-new-rollback" ||
                 Directory.GetFiles(Path.GetTempPath(),
                     Path.GetFileName(temp) + ".*.new").Length != 0)

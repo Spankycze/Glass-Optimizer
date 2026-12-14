@@ -54,7 +54,7 @@ public sealed partial class App : Application
             await fullMw.RunUpdateVirtualCacheSmokeAsync();
             await fullMw.RunNetworkDeferredRenderSmokeAsync();
             LogService.Info(MainWindow.RunDnsApplyPlanSmoke());
-            LogService.Info(DnsProfileService.RunReadbackGuardSmoke());
+            LogService.Info(await DnsProfileService.RunReadbackGuardSmokeAsync());
             LogService.Info(StartupManagerService.RunDeltaSmoke());
             LogService.Info(StartupManagerService.RunRegistryMoveCollisionSmoke());
             await fullMw.RunMtuReadbackSmokeAsync();

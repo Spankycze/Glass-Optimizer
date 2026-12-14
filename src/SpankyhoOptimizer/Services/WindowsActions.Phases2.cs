@@ -29,8 +29,8 @@ public static partial class WindowsActions
                 PurgeExplorerIconCacheForManagedOverlay();
 
             string explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            using var startedExplorer = Process.Start(new ProcessStartInfo(explorerExe) { UseShellExecute = true });
-            if (startedExplorer == null) throw new InvalidOperationException("Explorer se nepodařilo spustit.");
+            if (!ProcessRunner.StartDetached(explorerExe, useShellExecute: true))
+                throw new InvalidOperationException("Explorer se nepodařilo spustit.");
             var until = DateTime.UtcNow.AddSeconds(8);
             while (DateTime.UtcNow < until)
             {

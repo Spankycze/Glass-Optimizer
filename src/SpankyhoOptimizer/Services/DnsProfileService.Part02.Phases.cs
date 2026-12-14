@@ -81,7 +81,7 @@ internal static partial class DnsProfileService
             [new DnsAdapterSnapshot("Ethernet", new string[17])]), ["Ethernet"]);
     }
 
-    private static string DnsReadbackGuardPhaseD()
+    private static Task<string> DnsReadbackGuardPhaseDAsync()
     {
         if (!IsSafeAdapterName("Ethernet") ||
             IsSafeAdapterName("Ethernet" + (char)34 + " -x") ||
@@ -89,7 +89,7 @@ internal static partial class DnsProfileService
             throw new InvalidOperationException("DNS adapter name argument fencing regressed.");
         string temp = Path.Combine(Path.GetTempPath(),
             "spanky-dns-rollback-smoke-" + Guid.NewGuid().ToString("N") + ".json");
-        return DnsReadbackGuardPhaseDPhase(temp);
+        return DnsReadbackGuardPhaseDPhaseAsync(temp);
     }
 
     private static void DnsGuardExpectReject(string[] values, AddressFamily family)
