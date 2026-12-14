@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.369.0
+- **Kompletní úklid ověřeného mrtvého kódu (`shrink-anything`):**
+  - **Odstraněny nepoužívané interní P/Invoke obálky a typy:** `TryBgFilterActiveIndices`, `TryBgStartupMatchesToken`, `TryBgShouldKeepPreferenceEntry`, `BgActivityRowKeyNative` (`RustNativeCore.TweakPreflight.cs`), `TryTelemetryBridgeIsSnapshotFresh` (`RustNativeCore.AiResourceTelemetry`), `TryAudioIsTrustedEndpointPath` (`RustNativeCore.SpicetifyAudio`), `TryTitleBarSetDwmU32Attribute` (`RustNativeCore.TitleBar.cs`), `TryScanPciInterruptSummary` + `PciInterruptSummaryNative` (`RustNativeCore.SystemProbesExt.cs`) a `ServiceRowViewModel` (`ComponentRowViewModels.cs`).
+  - **Odstraněno 6 celých mrtvých servisních souborů a nepoužívané metody služeb (~1 050 řádků):** `LauncherGamingModeService`, `RuntimeHostNativeSessionPolicy`, mrtvý NIC affinity experiment v `InterruptLatencyService` (`InterruptLatencyService.Phases.cs`), `NativeNicTuningService.Part04.Phases2.cs`, `PowerShellCenterService.Profile.Phases3.cs`, `UsbHidInventoryService.Phases2.cs`, a nepoužívané metody v `PowerShellCenterService`, `PerformanceProfilesService`, `NativeNicTuningService`, `WindowsActions`, `WindowsFeatureStateService`, `WindowsModernizerService`, `NativeSystemProbeService`, `NetworkDiagnosticsService`, `ShellHealthService`, `CursorThemeService`, `AiCloudProfileService`, `GoogleDriveOAuthService`, `AiSystemResourceManagerService`, `LauncherCacheService`, `AiWorkloadContextPolicy` a `AiSharedWorkloadPolicy`.
+  - **Oba Rust craty (`Spanky.RuntimeHost`, `Spanky.NativeCore`)** ověřeny přes `shrink-anything` s 0 mrtvými položkami.
+
 ## 17.368.0
 - **Audit mrtvého kódu (`shrink-anything`) a oprava filtrů Debloateru:**
   - **Oprava prázdných tlačítek filtru v Debloateru (`MainWindow.Debloat.Part02.Phases2.cs`):** `DebloatUpdateFilterButtons` nebyla nikde volána, takže tlačítka `Doporučené` / `Vše` / `Vybrané` zůstávala prázdná bez počtů a aktivního zvýraznění; napojena do `DebloatUpdateCount`.
