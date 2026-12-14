@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.362.0
+- **AI Smoothness Engine v `Spanky.RuntimeHost` (`compositor_guard` + `smoothness.rs`):** plně automatické, AI-řízené a crash-recovery žurnálem jištěné zrychlení a zplynulení systému bez ručního nastavování:
+  - **Adaptivní I/O a Memory priorita (`NtSetInformationProcess(ProcessIoPriority=VeryLow)` + `SetProcessInformation(ProcessMemoryPriority=Low)`):** automaticky tlumí diskové fronty a stránkování u těžkých procesů a kompilátorů na pozadí s okamžitou obnovou při přepnutí do popředí.
+  - **Dynamický Timer Resolution (`NtSetTimerResolution` 0.5 ms):** aktivuje se automaticky jen ve hře (`game_active`) nebo při zátěži aktivního okna / DWM a po 15s klidu se sám uvolní.
+  - **Event-driven Foreground Boost (`SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` < 5 ms):** okamžitá reakce při `Alt+Tab` — aktivní okno dostane `ABOVE_NORMAL` + vypnutý EcoQoS, předchozí okno se ihned vrátí na původní prioritu.
+  - **EcoQoS pro minimalizované těžké aplikace:** prohlížeče a Electron aplikace (`chrome`, `msedge`, `brave`, `firefox`, `code`, `slack` aj.) při minimalizaci přecházejí do `EcoQoS` + `BELOW_NORMAL` + nízkého I/O/Memory (hudba a hlasové hovory vyňaty) a při obnovení okna se ihned vrátí.
+  - **Ochrana `audiodg.exe`:** izolace mimo vytížená pracovní jádra, vypnutý EcoQoS a `HIGH_PRIORITY_CLASS` proti praskání a DPC špičkám.
+  - **Automatické `Win32PrioritySeparation` (`0x26` Short/Variable/3:1):** šetrně ladí výchozí Windows hodnoty (`0x02`/`0x18`/`0x1A`) bez přepisu vlastního ladění uživatele a s plnou obnovou v žurnálu při vypnutí nebo pádu.
+
 ## 17.361.0
 - **Nativní Rust integrace WinCompositorGuard (`Spanky.RuntimeHost` + tray + UI AI Runtime):** kompletní Rust port jádra `LoreanXavier/WinCompositorGuard` (v1.1.7, MIT) v `native/Spanky.RuntimeHost/src/compositor_guard/*` — detekce CPU topologie (dual-CCD Ryzen X3D, multi-CCD, Intel hybrid P/E/LP-E), vyhrazení jádra pro `dwm.exe`, WDDM `REALTIME` GPU priorita pro `dwm.exe` a `BELOW_NORMAL` pro neaktivní GPU/compute procesy, neutralizace zaseklých `Priority 15` runaway vláken, ochrana shell/input-hook procesů před poklesem pod `NORMAL`, compiler governor, MMCSS `SystemResponsiveness` (`0 -> 10`), DWM stall auto-heal s backoffem a atomický crash-recovery žurnál s úplnou obnovou při vypnutí nebo pádu. Doplněn živý stav `DWM Guard aktivní / pozastaven / vypnutý` do tray hover popupu, přepínač do kontextového menu traye, přepínač zapnout/vypnout do UI sekce `AI Runtime → Správa Windows` (`AiSystemRuntimeConfig.CompositorGuardEnabled`) a upstream check skript `devtools/check-wincompositorguard-upstream.ps1`.
 
