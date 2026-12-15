@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.370.0
+- **Odstranění bílého a černého probliknutí při zapínání a vypínání aplikace (`App.xaml`, `MainWindow`, `NativeTitleBarService`):**
+  - **Tmavý výchozí motiv XAML Islandu (`App.xaml`):** přepnuto `RequestedTheme` z `Light` na `Dark`, aby XAML root a výchozí `SystemBackdropConfiguration` neblikaly světle při inicializaci ani při odpojení `RootGrid`.
+  - **Nativní tmavý režim a DWM cloaking při startu (`NativeTitleBarService.Part02.cs`, `MainWindow.Part02.cs`, `MainWindow.Shell.cs`, `App`):** před `Window.Activate()` je nastaven `DWMWA_USE_IMMERSIVE_DARK_MODE` a okno zůstává zakloakované (`DWMWA_CLOAK = 1`, znovu potvrzené přes `Activate()`/`Activated`) až do připojení `DesktopAcrylicController` a prvního vykresleného Dark Glass snímku po `CompleteDeferredShellBackdrop` (s 450 ms pojistným časovačem).
+  - **Čisté zavírání bez probliknutí (`AppWindow.Closing` / `Closed`):** před odpojením `OptimizerGlassBackdrop` a XAML stromu se okno okamžitě zakloakuje (`DWMWA_CLOAK = 1` + `DwmFlush()`), takže DWM nevykresluje prázdný bílý povrch během teardownu.
+
 ## 17.369.0
 - **Kompletní úklid ověřeného mrtvého kódu (`shrink-anything`):**
   - **Odstraněny nepoužívané interní P/Invoke obálky a typy:** `TryBgFilterActiveIndices`, `TryBgStartupMatchesToken`, `TryBgShouldKeepPreferenceEntry`, `BgActivityRowKeyNative` (`RustNativeCore.TweakPreflight.cs`), `TryTelemetryBridgeIsSnapshotFresh` (`RustNativeCore.AiResourceTelemetry`), `TryAudioIsTrustedEndpointPath` (`RustNativeCore.SpicetifyAudio`), `TryTitleBarSetDwmU32Attribute` (`RustNativeCore.TitleBar.cs`), `TryScanPciInterruptSummary` + `PciInterruptSummaryNative` (`RustNativeCore.SystemProbesExt.cs`) a `ServiceRowViewModel` (`ComponentRowViewModels.cs`).
