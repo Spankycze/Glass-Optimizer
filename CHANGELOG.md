@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.421.0
+- **Glass Taskbar — kouřový glass tón místo mléčného akrylu (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`):**
+  - **Příčina mléčného vzhledu:** tmavý tón používal `ACCENT_ENABLE_ACRYLICBLURBEHIND` (state 4, flags 2) s příliš světlými kanály, které přes šedou XAML výplň taskbaru přidávaly mléčný šedomodrý zákal.
+  - **Nový tón:** přepnuto na `ACCENT_ENABLE_TRANSPARENTGRADIENT` (state 2, flags 0), který není tak frostovaný a více propouští pozadí. Tmavý motiv používá tmavý kouřový navy tón `RGBA(10, 22, 40)` s alpha 150, světlý motiv jemný ledový `RGBA(220, 234, 250)` s alpha 136. Text karty v Nové funkce upraven na „Kouřové sklo“ / tmavý podbarvený glass tón.
+  - **Ověřeno:** na modrém pozadí taskbaru pixel `45,45,45` → `33,51,70` (předchozí akryl `37,49,63`); na tmavé ploše `32,32,32` → `28,34,42`, po vypnutí přesně zpět `32,32,32`; `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169. Oprava timer leaku z 17.420 zůstává zachována.
+
 ## 17.420.0
 - **Kritická oprava: únik USER timerů v engine animací oken způsoboval přeplnění kvóty Window Manageru, vysoké CPU RuntimeHostu a nefunkční tray (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
   - **Příčina:** adaptivní hook timer volal opakovaně `SetTimer(0, 1, interval, 0)` s pevným ID. Na thread timeru se volání s pevným ID nereusovalo jako náhrada, ale vytvářelo stále nové timery; jejich zprávy `WM_TIMER` pak znovu volaly `arm_hook_timer` a počet timerů/USER objektů explodoval až k systémovému limitu 10 000. RuntimeHost kvůli tomu trvale žrál jedno jádro (9–16 %) a při kliknutí na tray hlásil `os error 1158` („proces použil celý příděl popisovačů pro objekty Window Manageru“) — tray hover popup, kontextové menu ani otevření aplikace nefungovaly.
