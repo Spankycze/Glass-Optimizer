@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.415.0
+- **Animace oken — druhé kolo optimalizací: neprůhledný shader bez alfa fixupu, dávkové GPU mřížky a méně syscallů (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Fotky jsou v shaderu neprůhledné:** pixel shader vrací `float4(c.rgb * a, a)` místo násobení `c.a`; capture pak kopíruje raw BGRA rovnou (`copy_from_slice` / `to_vec`) bez per-pixel OR alfy a GPU uploaduje přímo bez dalšího průchodu.
+  - **Dávkové mapování GPU mřížek:** všechny řádkové stripy mesh elementu se zapíšou jedním `Map/Unmap` (max 320 vertexů) a nakreslí přes `Draw(count, startVertex)`; počet Map/Unmap na mesh klesl z 8–10 na 1 (zoom, stará fotka, stín).
+  - **Bez zbytečných cross-process syscallů:** po opravě `LWA_ALPHA` v 17.413.0 už není potřeba každosnímkově znovu nastavovat alfu skrytého okna; odstraněno z pohybové smyčky (alfa se nastaví při skrytí a během odhalení), screenshoty zůstávají bez dvojího okna.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 512 ms, obnova 790 ms, maximalizace 428 ms, obnova z maximalizace 315 ms; frame screenshoty max/resmin čisté (jediná animovaná fotka, žádný černý blok), po animaci `layered=False`, overlay uklizen. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.414.0
 - **Animace oken — optimalizace zachytávání, GPU uploadu a časovače (`native/Spanky.RuntimeHost/src/window_animation/*`, `native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`):**
   - **Zachytávání bez meziobrazovkového copy:** `capture_window_mode` čte přímo z DIB bufferu, ořezává rovnou do výsledného vektorového snímku a současně doplňuje neprůhlednou alfu (`0xFF`); zmizel plný celoobrazovkový buffer a druhá kopie při každém snímku.
