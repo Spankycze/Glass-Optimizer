@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.411.0
+- **Animace oken — FluidWin 1.6.1 zoom v praxi: pružinová příprava, nezkreslené fotky a přesné odhalení (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/genie.rs`, `native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **Přesné časy a křivky FluidWin 1.6.1:** maximalizace nejprve 110 ms připravuje stažení fotky až o 12 % a poté 130 ms cestuje smoothstepem; obnova z maximalizace cestuje přímo 130 ms bez přípravy (dříve 320 ms cubic).
+  - **Zoom bez natahování fotek:** GPU 12×9 mřížka převzala FluidWin princip uniformního měřítka (cover) s oříznutím do rostoucího/menšího se okna místo natahování celé fotky; stará fotka zůstává věrná své původní velikosti, u okrajů měkce odchází (64px edge fade) a zůstává dominantní po většinu letu s rozpuštěním k příletu; stínový prstenec 80 px se stahuje spolu s fotkou.
+  - **Přesné odhalení okna:** genie obnova podle FluidWin 1.6.1 — skutečné okno zesílí 150 ms pod neprůhlednou fotkou, následuje 35 ms rezerva pro DWM a 120 ms rozplynutí fotky; zoom si nechává rychlé odhalení 60 ms + 100 ms.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 515 ms, obnova 789 ms (450 ms genie + 150 + 35 + 120 ms odhalení), maximalizace 427 ms (240 ms let + 160 ms odhalení), obnova z maximalizace 314 ms (130 ms let + 160 ms odhalení); okno vráceno viditelné (`layered=False`), overlay uklizen. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.410.0
 - **Animace oken — FluidWin polish: čerstvá fotka před minimalizací, křížové prolnutí zoomu a plynulé odhalení okna (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
   - **Pre-capture jako FluidWin:** hook `EVENT_SYSTEM_CAPTURESTART/END` + `WM_NCHITTEST` ověří klik na titulek nebo tlačítka minimalizace/maximalizace/obnovy a ještě před akcí Windows pořídí čerstvou fotku okna; minimalizace vybírá nejnovější snímek podle času pořízení, takže animace neukazuje starý obsah.
