@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.402.0
+- **Tray hover popup sjednocen do jednoho tónu na všech stranách (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`, `native/Spanky.RuntimeHost/src/tray/tests.rs`):**
+  - **Žádný dvojbarevný spád nahoře/dole:** základní tón se symetricky zvedá jen k horizontálnímu středu a stejně ztmavuje nahoře i dole; světla jsou zrcadlově symetrická (středový wash, stejné levé/pravé boční světlo, středový bloom) místo výrazného horního a dolního rozdílu.
+  - **Symetrický glass lem:** jemný rim na všech čtyřech stranách ve stejném odstínu motivu místo výrazného horního odlesku a nestejných stran.
+  - **DWM indikátor v barvě motivu:** aktivní/pozastavený/vypnutý stav už nepoužívá kontrastní cyan/amber/růžovou, ale světlejší a tmavší odstíny aktuálního motivu (tečka i štítek).
+  - **Regrese:** v `crimson_backdrop_renders_obsidian_crimson_glow_safely` přibyl test shody horního a spodního pásu (±4 na kanál).
+
 ## 17.401.0
 - **Tray hover popup — hlubší Dark Glass v jednom odstínu motivu (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`):**
   - **Vrstvený glass efekt:** jemná elipsovitá vinětace ztmaví rohy a dodá kartě hloubku; přes horní okraj je široký vnitřní odlesk (26 px wash v barvě `ember_peak`) a ostrý 1,8 px specular rim v barvě motivu; oba svislé okraje mají tlumené rim světlo slábnoucí směrem dolů.
