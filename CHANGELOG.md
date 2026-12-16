@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.416.0
+- **Animace oken — zavírání oken ve stylu FluidWin a oprava capture hooku (`native/Spanky.RuntimeHost/src/window_animation/*`, `native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`):**
+  - **Zavírání oken:** po kliku na tlačítko Zavřít (`HTCLOSE` + `EVENT_SYSTEM_CAPTURESTART`) se předem pořídí čerstvá fotka okna; při následném `EVENT_OBJECT_DESTROY`/`EVENT_OBJECT_HIDE` do 1,6 s se přes GPU overlay přehraje FluidWin zavření — prvních 25 % času zvětšení na 103 %, pak zmenšení na 86 % s kubickým útlumem a rozpuštěním (`close_frame`), zaoblené rohy a nový `spanky_genio_draw_photo`. Neznámé destroy/hide eventy pending fotku nespotřebují (kontrola hwnd před odebráním). Po dobu 300 ms je okno již zavřené, takže animace nic neskrývá a nemůže blokovat okno.
+  - **Oprava konstant capture hooku:** `EVENT_SYSTEM_CAPTURESTART/END` byly chybně `0x10/0x11` (= DIALOGSTART/END); opraveno na `0x08/0x09`, takže předchozí pre-capture na klik na titulek/minimalizaci/maximalizaci/obnovu skutečně funguje.
+  - **Ověřeno (debug GPU RuntimeHost):** zavírací animace měřena 302 ms (cíl 300 ms), okno zavřeno, overlay zmizel; všechny 4 přechody 514/791/425/316 ms, během animace `layered=True alpha=1 flags=2`, finální `layered=False`. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.415.0
 - **Animace oken — druhé kolo optimalizací: neprůhledný shader bez alfa fixupu, dávkové GPU mřížky a méně syscallů (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
   - **Fotky jsou v shaderu neprůhledné:** pixel shader vrací `float4(c.rgb * a, a)` místo násobení `c.a`; capture pak kopíruje raw BGRA rovnou (`copy_from_slice` / `to_vec`) bez per-pixel OR alfy a GPU uploaduje přímo bez dalšího průchodu.
