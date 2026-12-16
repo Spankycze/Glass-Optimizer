@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.410.0
+- **Animace oken — FluidWin polish: čerstvá fotka před minimalizací, křížové prolnutí zoomu a plynulé odhalení okna (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Pre-capture jako FluidWin:** hook `EVENT_SYSTEM_CAPTURESTART/END` + `WM_NCHITTEST` ověří klik na titulek nebo tlačítka minimalizace/maximalizace/obnovy a ještě před akcí Windows pořídí čerstvou fotku okna; minimalizace vybírá nejnovější snímek podle času pořízení, takže animace neukazuje starý obsah.
+  - **Zoom s křížovým prolnutím:** GPU overlay má druhý texture slot; maximalizace/obnova plynule přecházejí starou fotkou (mizí během prvních ~65 % pohybu) přes novou živou fotku na cílové měřítko.
+  - **Plynulé odhalení okna:** po dokončení se skutečné okno pod neprůhlednou finální fotkou rychle zesílí (60 ms) a následně se fotka přes něj rozplyne (100 ms), místo tvrdého střihu.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 513 ms, obnova 643 ms (450 ms genie + 160 ms odhalení), maximalizace 506 ms, obnova z maximalizace 507 ms; okno vždy skryté během animace a po ní vrácené viditelné (`layered=False`), overlay uklizen. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 168/168.
+
 ## 17.409.0
 - **Animace oken — GPU renderer převzatý z FluidWin (MIT) místo softwarového rasteru (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/build.rs`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
   - **Ověření zdroje:** místní `FluidWin.exe` i aktuální GitHub release `v1.6.1` mají shodný SHA-256 `8DA39E0D901207E0716A6AC47CBFB50253F8FE27C5887AFDB5FE72BD1227CE94`; přes Craft Anything (`triage`, `native-functions-list`, `native-strings-find`) byly ověřeny symboly `genio`/`gpu`/`DwmRegisterThumbnail`/`Windows.UI.Composition` a převzata MIT část `genio.h` (Copyright (c) 2026 Clooudy, uvedeno v hlavičce).
