@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.413.0
+- **Animace oken — skutečné skrytí okna pod overlayem, živé překreslení fotky zoomu a čisté přechody (`native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Oprava záměny konstant `LWA_ALPHA` / `LWA_COLORKEY` (`win32.rs`):** dříve se nastavoval color-key místo alpha, takže skutečné okno zůstávalo pod overlayem viditelné (u maximalizace/obnovy se objevovalo druhé okno). Nyní se okno skutečně zprůhlední (`LWA_ALPHA = 0x2`) a po animaci spolehlivě vrátí.
+  - **Odolnost proti resetu alfy:** během pohybu se alfa skrytého okna každý snímek znovu potvrdí (`set_hidden_alpha(..., 1)`), takže aplikace jako WinForms, které po změně stylu nebo obnovení alfu přepíšou, nezobrazí okno pod fotkou.
+  - **Živé překreslení fotky zoomu:** hook vlákno po maximalizaci/obnově 3× překreslí snímek okna (za 40 ms a dále po 65 ms, jen `PrintWindow` bez fallbacku na plochu), pošle ho rendereru a ten vymění texturu za běhu animace; řeší černý/nedokreslený nový snímek těsně po změně velikosti. Ostatní animace se řadí do `VecDeque`, takže se neztratí.
+  - **Ověřeno frame-by-frame screenshoty (debug GPU):** maximalizace bez černého bloku i bez druhého okna, restore z minimalizace s jedinou genie fotkou, finální okno viditelné (`layered=False`), overlay uklizen; `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.412.0
 - **Animace oken — potlačení nativních DWM přechodů a spolehlivější stará fotka zoomu (`native/Spanky.RuntimeHost/src/window_animation/*`):**
   - **Bez dvojích animací:** sledovaná okna dostávají po dobu běhu enginu `DWMWA_TRANSITIONS_FORCEDISABLED` (jako FluidWin `spegniTransizioniNative`), takže nativní minimalizace/maximalizace/obnova nesoupeří s GPU genie/zoom overlayem. Příznak je označen vlastní window property a při vypnutí animací, ukončení enginu i při dalším startu po pádu se spolehlivě vrátí (`restore_stale_native_transitions`); ověřeno i ručním úklidem dvou oken po násilně ukončeném debug probe.
