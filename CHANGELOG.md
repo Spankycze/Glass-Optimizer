@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.409.0
+- **Animace oken — GPU renderer převzatý z FluidWin (MIT) místo softwarového rasteru (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/build.rs`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Ověření zdroje:** místní `FluidWin.exe` i aktuální GitHub release `v1.6.1` mají shodný SHA-256 `8DA39E0D901207E0716A6AC47CBFB50253F8FE27C5887AFDB5FE72BD1227CE94`; přes Craft Anything (`triage`, `native-functions-list`, `native-strings-find`) byly ověřeny symboly `genio`/`gpu`/`DwmRegisterThumbnail`/`Windows.UI.Composition` a převzata MIT část `genio.h` (Copyright (c) 2026 Clooudy, uvedeno v hlavičce).
+  - **D3D11 + DirectComposition overlay:** vlastní plnohodnotný GPU overlay (swapchain s premultiplied alpha, 160řádková genie mřížka, lineární/mipmap filtrování, zaoblené rohy, měkký stín, vsync `Present(1,0)`) — žádný CPU raster ani `UpdateLayeredWindow`; overlay je mimo animaci skrytý 1×1 mimo obrazovku.
+  - **Skrytí skutečného okna a fotky:** během animace se okno dočasně nastaví na `WS_EX_LAYERED` + `LWA_ALPHA=1` (stejná technika jako FluidWin, včetně obnovy původního stylu/alfa a window property pro crash recovery při dalším startu RuntimeHostu); fotka okna se uloží při minimalizaci a použije při obnově, maximalizace/obnova používají živý snímek a po skončení se okno spolehlivě vrátí viditelné. Snímek se ořezává na `DWMWA_EXTENDED_FRAME_BOUNDS`.
+  - **Cíl animace:** genie ústí doprostřed hlavního panelu (výchozí chování FluidWin bez vlastního docku) místo středu okna.
+  - **Ověřeno:** GPU overlay běží, skrytí/obnova okna fungují; měřené trvání v nainstalované 17.409.0: minimalizace 515 ms (cíl 500 ms), obnova 464 ms (cíl 450 ms), maximalizace 337 ms, obnova z maximalizace 333 ms, okno po každé animaci vráceno viditelné (`layered=False`); `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 168/168.
+
 ## 17.408.0
 - **Animace oken — výrazná optimalizace softwarového rasteru pro plynulé FPS (`native/Spanky.RuntimeHost/src/window_animation/genie.rs`):**
   - **Příčina trhaných animací:** rasterizér procházel celé bounding okno overlay včetně prázdných ploch a pro každý pixel znovu počítal `canonico`/`smoothstep`/`sample`/`premultiplied`; genie minimalizace velkého okna (~2580×1412 overlay) vycházela jen ~39 FPS a při zátěži systému ještě méně.
