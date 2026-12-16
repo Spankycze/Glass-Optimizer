@@ -1,5 +1,157 @@
 # Changelog
 
+## 17.400.0
+- **Tray hover popup sjednocen do jednoho barevného odstínu motivu (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`, `native/Spanky.RuntimeHost/src/tray/tests.rs`):**
+  - **Jeden vertikální gradient místo diagonálního:** pozadí přešlo z diagonálního přechodu `bg_top -> bg_mid -> bg_bot` (levá a pravá strana měly jiný barevný spád) na čistě vertikální průběh podle `ny`, takže levá i pravá polovina karty sdílejí přesně stejný základní tón.
+  - **Jedna odstínová rodina světel:** místo dvou kontrastních barevných glow (primary vlevo nahoře + secondary vpravo dole) jsou nyní čtyři jemná světla stejného odstínu motivu (široký horní wash, dva tlumené rohy, jemný ember vrchol). `secondary_glow` motivů Crimson/Aurora/Emerald/Violet změněno na tmavší odstín stejné barvy (dříve oranžová/fialová/cyan/růžová); stavy Error a Warning používají vlastní stejnooborové odstíny.
+  - Test `crimson_backdrop_renders_obsidian_crimson_glow_safely` nově ověřuje i pravý dolní pixel (modrá složka > zelená, tedy žádný oranžový druhý odstín).
+
+## 17.399.0
+- **Nativní 60/120/144/240 Hz World-Space GPU scroll + 6-vrstvý Gaussian Neon Bloom pro všech 6 grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.GaugeRefs.cs`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`, `MainWindow.OverviewDashboard.LiveMetrics.Phases.Phases.cs`, `MainWindow.OverviewReferenceMeters.*`, `MainWindow.OverviewDashboard.Layout.Part02.cs`):**
+  - **World-Space Continuous GPU Scroll (`300 s` bez jediného resetu `Translation.X`):** všech 6 neonových vrstev každého grafu žije v jednom světovém `Canvas` kontejneru (`waveLayer`), který klouže na DWM Compositoru při nativní frekvenci monitoru (60–240 Hz, ~0 % CPU). Stávající body si při každém novém vzorku zachovávají totožné světové souřadnice `worldX`, nový bod se jen dopíše za pravý okraj klipu — 0 % poskakování, 0 % 20Hz judderu.
+  - **6-vrstvý Gaussian-falloff Neon Bloom:** plynulý exponenciální rozptyl světla od ostrého téměř bílého jádra (`+195` RGB) přes těsný neonový glow (`3,6`/`2,8 px`) a 3 soustředné měkké bloom aury (`7 -> 13 -> 22 px` na hlavním, `5 -> 9,5 -> 15 px` na spodních) + 4-stopová mlhová gradientní výplň pod křivkou.
+
+## 17.398.0
+- **3-vrstvý neon bloom efekt + plynulý 20 FPS osciloskopický tok všech 6 grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.SegmentedChart.cs`, `MainWindow.OverviewDashboard.GaugeRefs.cs`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`, `MainWindow.OverviewReferenceMeters.*`, `MainWindow.OverviewDashboard.Layout.Part02.cs`):**
+  - **Odstraněno veškeré poskakování (`Translation.X` vs XAML desynchronizace):** nahrazeno přímým 20 FPS (`50 ms` `DispatcherTimer`, aktivní jen v živém Přehledu) sub-pixelovým posuvem po společné časové ose `DateTime.UtcNow` s `1,35 s` overscan bufferem — všech 6 grafů (Výkon systému, CPU, RAM, GPU, Úložiště, Síť) nyní teče v dokonalé synchronizaci bez jediného záškubu.
+  - **3-vrstvý neon bloom efekt podle referenčního videa:** široký vnější neonový halo bloom (`StrokeThickness = 16` / `11,5` s `PenLineCap.Round`), střední sytý neonový glow (`7,5` / `5,5`), zářivě světlé bílo-akcentní jádro (`+135` RGB) a výraznější gradientní výplň pod křivkou.
+
+## 17.397.0
+- **Odstranění poskakování spodních 5 grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.GaugeRefs.cs`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`, `MainWindow.OverviewReferenceMeters.Part02.cs`):**
+  - **Pravý okraj přímo na hraně klipu (`clipWidth`):** odstraněna 4px/2px mezera před pravým okrajem klipu, ve které dříve najednou vyskakoval nový segment; křivky CPU, RAM, GPU, Úložiště i Sítě nyní plynule vjíždějí zpoza pravé hrany stejně jako hlavní graf Výkon systému.
+  - **Skrytí poskakující `EndDot` v živém UI + měřený `dt`:** tečka na konci křivky je v živém UI skryta (`Opacity = 0`, smoke testy zachovány) a délka posuvu se řídí skutečným změřeným intervalem mezi vzorky.
+  - **Stabilní karta Síť:** levý sloupec rychlosti má `MinWidth = 122`, takže změna počtu cifer už nevyvolává `SizeChanged` a reset animace; Y-osa sítě má hysterezi (klesá jen pomalu při výrazném poklesu špičky), takže historické vlny neskáčou svisle.
+
+## 17.396.0
+- **Eliminace mikro-záseků a vertikálního poskakování grafů v Přehledu (`MainWindow.OverviewDashboard.LiveMetrics.cs`, `MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`):**
+  - **Deadline-paced 1s metronom + `1.25×` konstantní overrun:** `RunLiveMetricsSamplingAsync` odečítá dobu vzorkování z čekání (`Stopwatch`), takže vzorky chodí přesně po `1000 ms`, a lineární GPU `Translation.X` běží identickou rychlostí s 25% rezervou (`1250 ms`), takže křivky nikdy nezastaví ani na jediný snímek.
+  - **Stabilní Y-osa bez poskakování starých vln:** živé hladké křivky CPU/RAM/GPU/Úložiště používají stabilní `0..100 %` Y-osu (stejně jako hlavní 60s graf) a síťová křivka používá jemné EMA tlumení špičky, takže staré vlny kloužou čistě vodorovně doleva.
+
+## 17.395.0
+- **Plynulé neonové Catmull-Rom křivky + oprava `Translation.X` pro všech 6 grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.GaugeRefs.cs`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`, `MainWindow.OverviewReferenceMeters.Render.cs`, `MainWindow.OverviewDashboard.LiveMetrics.Phases.Phases.cs`):**
+  - **Oprava zasekávání (`SetIsTranslationEnabled` + `Translation.X`):** přepnuto z `Offset.X` (které v WinUI 3 XAML layout resetoval při každé aktualizaci čísel/LED segmentů) na nezávislou Composition vrstvu `Translation.X`, takže všech 6 grafů klouže v nativní frekvenci monitoru bez jediného přerušení.
+  - **Hladké Catmull-Rom křivky s neonovým glow pro všech 5 malých grafů (CPU, RAM, GPU, Úložiště, Síť):** v živém UI přidána hladká `OverviewSegmentedChart` vrstva (gradientní výplň + `6.5 px` neonový glow + jasné jádro křivky) s konstantní osciloskopickou rychlostí od 1. sekundy a synchronním 1s posuvem i pro GPU a Úložiště (PDH čtení zůstává na 4 s, smoke testy 100 % zachovány).
+
+## 17.394.0
+- **Bezšvový osciloskopický tok a neonová záře grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewReferenceMeters.*`, `MainWindow.OverviewDashboard.LiveMetrics.*`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`):**
+  - **1s živá kadence + bezšvový overscan (`0 → -stepPx`):** nejnovější úsek Catmull-Rom křivky se vykreslí těsně za pravým okrajem `Canvas.Clip` a GPU ho lineárně při nativní obnovovací frekvenci monitoru plynule vtahuje dovnitř po celý 1000 ms interval (GPU/Disk PDH zůstávají šetrně po 4 s) — nulové skoky, nulové pauzy, nulové mezery u okrajů a 0 % CPU.
+  - **Neonový glow hlavního 60s grafu:** širší světelná aura (`StrokeThickness = 10`) + jasnější bílo-akcentní jádro křivky (`StrokeThickness = 2.4`).
+
+## 17.393.0
+- **Kontinuální 60/120/144 Hz plynulý skluz grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewDashboard.LiveMetrics.Phases.cs`, `MainWindow.OverviewReferenceMeters.*`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`):**
+  - Odstraněno 4s zamrzání grafů (`refreshOverviewChart` běží na každém 2s telemetrickém vzorku).
+  - Přesný výpočet pixelového kroku (`exactShiftPx = deltaSec / 60 * w` pro hlavní 60s graf, `width / (n - 1)` pro sparkliny) spojený s kontinuálním lineárním GPU `Offset.X` skluzem přes celý interval (~1900 ms) — křivky navazují bez skoku a plynule kloužou bez pauz při 0 % CPU.
+  - Jemnější dýchající glow aura (`1400 ms`) a měkčí `EndDot` pulz (`950 ms`).
+
+## 17.392.0
+- **Oprava viditelnosti a animace grafů v Přehledu (`MainWindow.OverviewChartMotion.cs`):**
+  - Odstraněn `InsetClip` na `Canvas`-hostovaných tvarech (`Polyline`/`Polygon`/`Path`), který v WinUI 3 kvůli `Visual.Size = (0, 0)` ořezával vykreslené křivky do neviditelna; vstupní animace zleva doprava nyní používá čistý GPU `Scale.X` (0,02 → 1,0 kolem `CenterPoint = (0,0,0)`) + `Opacity` bez jakéhokoli ořezu.
+
+## 17.391.0
+- **8. vlna výkonové optimalizace (`Spanky.RuntimeHost` — AI System & Fan Health zero-alloc) + sladění posledních popupů (`DesktopStatusNotificationWindow`, `installer/UpdatePopupWindow`):**
+  - **AI System (`ai_system/managed.rs`, `evidence.rs`):** `process_managed` přepsáno z `Vec<String>` + O(N²) `position(|item| item_key(...) == key)` + `self.items[index].clone()` na přímou O(N) indexovou smyčku bez alokace klíčů a bez klonování `AiSystemRuntimeItemState`; `managed_state_matches`, `hold_expired` a `reapply` větev nahrazují alokující `.to_ascii_lowercase()` přímým `eq_ignore_ascii_case`.
+  - **AI Smart & Fan Health (`ai_smart.rs`, `ai_smart/service.rs`, `fan_health.rs`, `fan_agent/runtime_ai.rs`, `helpers.rs`):** pole `prediction` / `ai_prediction` převedeno na `Arc<str>` (0 alokací a 0 klonování řetězce při publikaci health snapshotu).
+  - **Sladění posledních dvou popupů s barevnými motivy:** `DesktopStatusNotificationWindow` nově přebírá paletu aktivního motivu (`ActiveGlassTheme`) a získalo horní 1px spekulární odlesk karty; WPF `installer/UpdatePopupWindow` čte aktivní motiv z `HKCU\Software\SpankyhoOptimizer\UI\Theme` a přebarvuje kartu, okraje, odlesk, progress bar i tlačítko `Zavřít` (s bezpečným fallbackem na výchozí Dark Glass).
+
+## 17.390.0
+- **GPU Composition animace grafů v Přehledu ve stylu RAM Guard (`MainWindow.OverviewChartMotion.cs`, `MainWindow.OverviewReferenceMeters.*`, `MainWindow.OverviewDashboard.Gauge.Phases.Phases2.cs`):**
+  - **Plynulé vyjetí křivek při vstupu (`AnimateChartSweepReveal`):** hlavní 60s graf `Výkon systému` (křivka, glow i gradientní výplň), všechny 4 sparkline grafy (CPU, RAM, GPU, Úložiště) i síťový graf se při otevření Přehledu plynule vykreslí zleva doprava pomocí GPU `InsetClip.RightInset` animace (460 ms CubicBezier, 0 % CPU).
+  - **Živý plynulý posuv a pulzování při nových vzorcích (`AnimateChartLiveSlide`, `AnimateChartGlowPulse`, `AnimateChartLiveDotPulse`):** při příchodu nového telemetrického vzorku křivky plynule plynou doleva (GPU `Offset.X`), světelná aura hlavního grafu jemně zapulzuje a koncové body (`EndDot`) karet zablikají měkkým `Scale` pulsem. Automaticky respektuje `UiMotionSettingsService.EffectiveEnabled` (Reduce Motion).
+  - **Barevné sladění hlavního 60s grafu:** pro barevné motivy (**Karmín**, **Aurora**, **Smaragd**, **Fialová**) přebírá hlavní graf akcentní barvu zvoleného motivu (výchozí `Glass`/`Solid Dark` zůstává azurový).
+
+## 17.389.0
+- **Karta „Výchozí Glass“ přímo ve výběru barevných motivů (`MainWindow.Tools.SettingsDeferred.Phases.Phases.cs`):**
+  - Do sekce **Barevný motiv rozhraní:** v Nastavení → `Glass UI` přidána samostatná horní karta **Výchozí Glass** (*Ledově modrá a čiré sklo — výchozí*) pro okamžitý návrat na výchozí modré téma jedním kliknutím vedle motivů **Karmín**, **Aurora**, **Smaragd** a **Fialová**.
+
+## 17.388.0
+- **Sytější barevné motivy + kompletní sladění Tray, Updater a Exostenza popupů (`MainWindow.GlassThemeSpec.cs`, `MainWindow.Glass21.cs`, `DesktopUpdateNotificationWindow*.cs`, `MainWindow.TopUpdaterBar*.cs`, `Spanky.RuntimeHost` `tray/visuals/*`):**
+  - **Výraznější barvy v hlavním UI:** pro barevné motivy (**Karmín**, **Aurora**, **Smaragd**, **Fialová**) zvýšena akrylová sytost (`AccentGlassTintOpacity = 0.24`, `AccentGlassLuminosityOpacity = 0.28`), kontrast skleněných karet, okrajů, sidebaru, aktivního výběru i gradient tlačítek (výchozí `Glass` a `Solid Dark` beze změny).
+  - **Dynamický motiv v Tray hover popupu (`Spanky.RuntimeHost`):** bezalokační čtení aktivního motivu z `HKCU\Software\SpankyhoOptimizer\UI\Theme` (`RegGetValueW` do stackového bufferu) přebarvuje celý 32bpp DIB renderer (gradient, radiální záře, HUD dot-matrix, horní odlesk, dělicí linky, akcentní lištu, texty) i Win11 `DWMWA_BORDER_COLOR` v reálném čase podle zvoleného motivu.
+  - **Sladění Updater, Exostenza a horního dot-matrix updater popupu:** `DesktopUpdateNotificationWindow` (Updater i Exostenza GPU notifikace, včetně samostatného background updater procesu) a `TopUpdaterBar` přebírají kompletní paletu zvoleného motivu (pozadí, karta, horní světelná hrana, okraje, logo box, progress bar i tlačítka).
+
+## 17.387.0
+- **4 barevné motivy rozhraní ve stylu RAM Guard (`AppThemeService`, `AppThemeEngine`, `MainWindow.GlassThemeSpec.cs`, `MainWindow.Tools.SettingsDeferred.Phases.Phases.cs`):**
+  - Přidány 4 barevné motivy rozhraní (**Karmín** — *Korálově červená a zlatá*, **Aurora** — *Elektrická azurová a fialová*, **Smaragd** — *Zářivá smaragdová a tyrkysová*, **Fialová** — *Neonová fialová a magenta*) jako 2×2 přehled karet s gradient náhledy v Nastavení → `Glass UI` („Barevný motiv rozhraní:“) se zachováním výchozího `Glass` a `Solid Dark`.
+  - Kompletní barevné sladění akrylového pozadí (`OptimizerGlassBackdrop`), skleněných karet, okrajů, primárních/sekundárních tlačítek, aktivního výběru v levém menu, přepínačů (`ToggleSwitch`) a perzistence zvoleného motivu po restartu (při zachování čistého `Dark Glass` pro automatické smoke/QA brány).
+
+## 17.386.0
+- **Tyrkysový DWM indikátor v Tray hover popupu (`Spanky.RuntimeHost` `tray/visuals/paint.rs`):**
+  - Zelený nápis a tečka `DWM OPTIMIZER · AKTIVNÍ` převedeny na tyrkysovou (`#30E2E8` zářící tečka + `#B0F6F8` text).
+
+## 17.385.0
+- **Čistý bezrámečkový karmínový Tray hover popup (`Spanky.RuntimeHost` `tray/visuals/paint.rs`):**
+  - Odstraněny všechny vnořené rámečky a krabice (vnější okraj, hero box, řádky REŽIM/AI, box FAN · RPM i obrys DWM pilulky) — celý popup je nově jedna celistvá karmínově-obsidiánová plocha od kraje ke kraji s plynulým radiálním svitem, jemnou HUD dot-matrix texturou, horním „ember“ odleskem, jedinou jemnou svislou a vodorovnou dělicí linkou a čistými zářícími akcenty.
+
+## 17.384.0
+- **Hlubší RAM Guard Crimson polish Tray hover popupu (`Spanky.RuntimeHost` `tray/visuals/paint.rs`, `geometry.rs`):**
+  - Sytější obsidiánově-karmínová paleta (`#320D1A` → `#14070C` → `#080306` + zářivý karmín `#EC4462`/`#FF607E`), jemná HUD dot-matrix textura v pozadí, silnější dvojitý radiální karmínový svit + horní „ember“ světelná hrana, samostatná vyvýšená karmínová hero karta `TEPLOTA CPU`, vrstvené mikro-řádky `REŽIM` a `AI` po vzoru RAM Guardu, jemné oddělovače řádků `F1`–`F4` v `FAN · RPM` a sytější karmínový DWM rámeček (`#8A2C3E`).
+
+## 17.383.0
+- **Vizuální rework Tray hover popupu ve stylu RAM Guard (Stealth Obsidian & Crimson Ember):**
+  - **32bpp DIB karmínový renderer pozadí (`Spanky.RuntimeHost` `tray/visuals/paint.rs`, `messages.rs`, `geometry.rs`, `hover/part2.rs`):** nový bezalokační pixel pass přes `CreateDIBSection` kreslí diagonální obsidiánově-karmínový gradient (`#261215` → `#130D0F` → `#09080A`), dvojitou ambientní radiální karmínovou záři v pozadí, anti-aliased zaoblené skleněné karty (`TEPLOTA CPU` + `FAN · RPM`) s karmínovými okraji a plynule mizícím horním spekulárním odleskem, zářící svislou karmínovou akcentní lištu u hero teploty, plynule mizící oddělovače, zářící stavovou tečku, přepracovanou anti-aliased pilulku `DWM OPTIMIZER` a ladící karmínový Win11 DWM rámeček (`#6C343A`) spolu s platinově-karmínovou ClearType typografií.
+
+## 17.382.0
+- **7. vlna výkonové optimalizace (`Spanky.RuntimeHost` — Adaptive Power & EPP Tuner zero-alloc):**
+  - **Bezalokační formátování `PowerGuid` (`adaptive_power_types/mode.rs`, `adaptive_power/runtime/tick/phases_epp.rs`):** přidán stack-buffered `PowerGuid::format_stack(&mut [u8; 36])`, který eliminuje 3 heap `String` alokace GUIDu na každý 1–2s tick `AdaptivePowerRuntimeService`.
+  - **EPP Tuner & blocker (`adaptive_power/epp/tuner/*`, `adaptive_power/runtime/tick.rs`, `phases.rs`):** `opportunity`, `describe_opportunity` i `status_text` převedeny na `&'static str`, `current_plan` a `last_blocker` se zapisují in-place bez realokace a `store()` zapisuje přímo přes `write_bytes_atomic` bez převodu `Vec<u8>` na `String` (odstraněno 6 heap alokací na každý tick).
+
+## 17.381.0
+- **6. vlna výkonové optimalizace (`Spanky.RuntimeHost` — AI Smart & Fan Health zero-alloc):**
+  - **AI Smart (`ai_smart.rs`, `ai_smart/baseline.rs`, `ai_smart/service.rs`):** pole `mode`, `game_phase`, `last_action` v `AiSmartRuntimeDecision` a `last_logged_action` převedena na `&'static str` (0 heap alokací na tick), `learned_baseline` sdíleno přes `Arc<str>` z `BaselineLabelCache` (0 klonování při cache hitu), `baseline_text_for` zapisuje čísla přímo přes `format_into` do jediného předalokovaného bufferu a `persist_model_if_due` znovupoužívá `persist_buf: Vec<u8>` + kešovanou cestu `model_path` přes `write_bytes_atomic`.
+  - **Fan Agent Health (`fan_health.rs`, `fan_agent/runtime_ai.rs`):** `version`, `power_mode`, `ai_mode`, `ai_last_action`, `ai_game_phase` převedeny na `&'static str`, `rpms` na fixní pole `[i32; PHYSICAL_FAN_CHANNELS]` a `ai_learned_baseline` na `Arc<str>` — eliminuje 7 heap alokací na každý health publish při 100 % identickém JSON výstupu.
+
+## 17.380.0
+- **Měřená korekce CCX/L3 + 100 % Anti-Cheat kompatibilita (`Spanky.RuntimeHost` `compositor_guard`):**
+  - **Odstranění omezujícího `SetProcessDefaultCpuSets` na foreground procesy:** živý benchmark na Windows 11 (Ryzen 7 3700X) prokázal, že `SetProcessDefaultCpuSets` na 8 vláknech `CCX0` brání 12vláknové zátěži přetékat na `CCX1` (`0/480` overflow), čímž by omezoval vícevláknové hry a rendering. Ponechán výhradně prokazatelně přínosný neomezující offload minimalizovaných background aplikací na `secondary_ccx_bg_mask` (+15,2 % rychlejší L3 práce v popředí) a vyhrazená `audio_lane_mask` pro `audiodg.exe` (na single-CCD CPU nově plná `full_mask` bez kolize s DWM jádrem).
+  - **Anti-Cheat ochrana (`engine.rs`, `smoothness.rs`):** doplněn výchozí `excluded_procs` seznam pro kernel/user-mode anti-cheat služby (Vanguard `vgc.exe`/`vgtray.exe`, Easy Anti-Cheat, BattlEye `beservice.exe`, Faceit AC, EA Javelin, PunkBuster, nProtect, XIGNCODE, ACE); `ForegroundTracker::on_foreground_pid` nově otevírá proces nejprve jen read-only (`PROCESS_QUERY_LIMITED_INFORMATION`), ověří jméno i `access_denied_pids` cache a teprve u povolených procesů žádá `PROCESS_SET_INFORMATION` (při `ERROR_ACCESS_DENIED` si PID trvale zapamatuje a při dalším Alt+Tab už nikdy neopakuje write-open).
+
+## 17.379.0
+- **Měkká CCX0 L3 preference (`SetProcessDefaultCpuSets`) + hot-path optimalizace (`Spanky.RuntimeHost`):**
+  - **Měkká CCX0 L3 cache preference pro aktivní aplikaci/hru (`compositor_guard` `win32.rs`, `smoothness.rs`, `engine.rs`):** na multi-CCX/CCD procesorech (např. Ryzen 7 3700X 2×CCX, dual-CCD X3D) `StabilityEngine` jednou načte Windows CPU Set ID pro primární L3 doménu (`primary_ccx_mask` přes zarovnané `GetSystemCpuSetInformation`) a `ForegroundTracker` při přepnutí do popředí (< 5 ms) nastaví aktivní aplikaci měkkou preferenci `SetProcessDefaultCpuSets` (jen pokud proces nemá vlastní CPU Sety). Hry a aktivní aplikace do 8 vláken zůstávají v jedné 16+ MB L3 cache bez Infinity Fabric hopů a bez kolize s `dwm.exe`/`audiodg.exe` na `CCX1`, přičemž vícevláknové zátěže mohou automaticky přetékat na `CCX1` bez omezení; při ztrátě fokusu nebo vypnutí guardu se CPU Set čistě resetuje.
+  - **Hot-path alokace (`compositor_guard.rs`, `engine.rs`, `hardware_bridge/part2.rs`):** znovupoužitý předalokovaný `status_buf` + kešovaná `status_path` v `CompositorGuardService::publish_live_status` (0 heap alokací při zápisu statusu), líná alokace `fresh` vektoru a podmíněné řazení v `StabilityEngine::step`, a předalokovaný `Vec::with_capacity` + eliminace duplicitního `Instant::now()` v `HardwareTelemetrySnapshotReader::refresh_locked`.
+
+## 17.378.0
+- **Hlubší CCX / L3 optimalizace v DWM Optimizeru (`Spanky.RuntimeHost` `compositor_guard`):**
+  - **Čistá L3 cache na primárním CCX0:** `CpuTopology` na multi-CCX/CCD procesorech (např. Ryzen 7 3700X 2×CCX, dual-CCD X3D) počítá `primary_ccx_mask` a `secondary_ccx_bg_mask` (sekundární CCX bez vyhrazeného jádra DWM); minimalizované rodiny prohlížečů/Electron aplikací se při EcoQoS současně přesměrují na sekundární CCX (přes WAL journal), takže 16MB L3 cache na CCX0 zůstává čistá pro aktivní aplikaci/hru, a při obnovení okna / `Alt+Tab` se plná afinita ihned vrátí.
+  - **Nízkolatenční audio L3 doména (`audio_lane_mask`):** `audiodg.exe` už není těsnán jen na jediné jádro sdílené s DWM, ale na multi-CCX/CCD CPU dostane celou sekundární L3 doménu (např. všech 8 vláken CCX1 na 3700X) spolu s `HIGH` prioritou — nulové přeskakování přes Infinity Fabric, nulová kolize s herním CCX0 a dostatek vláken bez rizika praskání nebo zvýšení latence zvuku.
+
+## 17.377.0
+- **Oprava falešného `DRIFT` v Napájení pro HW-aware adaptivní CPU profil (`PowerPlanStateService`, `AdaptivePowerRuntimeService`):**
+  - `PowerPlanStateService` nyní zohledňuje aktuální režim běžícího `AdaptivePowerRuntimeService` (`Idle` / `Balanced` / `Performance`) nad profilem detekovaného procesoru (např. `AMD Ryzen 7 3700X` → `AMD Ryzen 3000/5000`), takže legitimní dynamické přepnutí `EPP`, `Boost`, `Core Parking min`, `perf-inc-threshold` a `perf-check` už není falešně hlášeno jako `DRIFT` („Hodnot k opravě“).
+
+## 17.376.0
+- **Vizuální a výkonový polish Updater UI a Tray hover popupu:**
+  - **Updater UI (`DesktopUpdateNotificationWindow` + `installer/UpdatePopupWindow`):** horní 1px spekulární odlesk karty (`#3E5C80`), Dark Glass rámeček (`#304662`), sjednocený Dark Glass rámeček ikony a sladěná Dark Glass primární/sekundární tlačítka (včetně WPF tlačítka `Zavřít`) při zachování schválené zelené progress kapsle.
+  - **Tray hover popup (`Spanky.RuntimeHost` `tray/visuals/paint.rs`):** svislý stavový akcent u hero teploty CPU, horní spekulární odlesk na podkartě `FAN · RPM`, jemný oddělovač řádků `REŽIM`/`AI` a bezalokační stack buffery (`[&str; 8]` + `[u16; 128]`) při každém překreslení.
+
+## 17.375.0
+- **5. vlna výkonové optimalizace (`Spanky.RuntimeHost` — Tray, Fan Agent, Health Publisher & Watchdog):**
+  - **Tray tooltip & NLS (`tray/model.rs`):** kešování parametrů lokality (`LOCALE_SDECIMAL`/`LOCALE_STHOUSAND`/`LOCALE_INEGNUMBER`) v `OnceLock` a stack-buffered jednoprůchodové `GetNumberFormatEx` (`[u16; 64]`, odstraněno 6 `GetLocaleInfoEx` syscallů a ~8 heap alokací na každou aktualizaci tooltipu); přímé formátování `format_fan_rpms` a `build_tooltip` do jediného předalokovaného `String`u; sdílení `TrayUpdate.profile` přes `Arc<FanProfile>` bez hlubokého klonování.
+  - **Fan Agent hlavní smyčka (`fan_agent`):** kešovaná cesta `restart_request_path` v `AgentRuntime` (odpadá alokace `PathBuf` každý tick) a odstranění duplicitního volání `adaptive_power.current_config()` v každém ticku.
+  - **Fan Health Publisher & Watchdog (`fan_health.rs`, `watchdog.rs`):** znovupoužitý serializační buffer `Vec<u8>` v `FanAgentHealthPublisher` přes `serde_json::to_writer` a odstranění duplicitního `fs::create_dir_all` ve `write_heartbeat`.
+
+## 17.374.0
+- **4. vlna výkonové optimalizace celé aplikace (`Spanky.NativeCore`, `Spanky.RuntimeHost`, WinUI 3):**
+  - **NativeCore PDH & procesní redukce:** `pdh_counters::collect_items` zkouší při alokovaném bufferu přímé jednoprůchodové `PdhGetFormattedCounterArrayW` (polovina PDH formátovacích volání na každý CPU peak a GPU engine vzorek, fallback na resize jen při `PDH_MORE_DATA`); `AdaptiveProcessLoadAccumulator::remember_game_name` okamžitě končí po nalezení aktivní hry (odpadá UTF-16 konverze a porovnávání zbývajících ~200 procesů).
+  - **RuntimeHost `atomic_file`:** úklid starých `.tmp.` souborů (`remove_stale_temps`) je throttlován na max. 1× za 5 minut s `SystemTime::now()` mimo smyčku (odpadá `read_dir` + desítky string alokací při každém 2s zápisu `HardwareBridge` a stavových JSONů) a vynecháno zbytečné `temp.exists()` volání po úspěšném atomickém nahrazení.
+  - **AI System & Smoothness Guard (`ai_system`, `smoothness`):** přidána metoda `AiSystemHealthFingerprint::matches(&self, health)` eliminující 3 klonování `String`ů na každý tick, `unsupported_config_error` vrací `&'static str` s in-place zápisem, `discover_one` sdílí `focus_key` a `now_ticks`; ve `smoothness` nahrazena per-call `Vec<u16>` alokace v `allows_background_experiment` statickou konstantou `NORMAL_STATE_UTF16`, `last_state` převeden na `&'static str` a serializace do `ai-system-smoothness.json` znovupoužívá `json_buf: Vec<u8>`.
+  - **WinUI 3 Overview (`ReadNetworkRates`):** odstraněny LINQ iterátory (`.Where().ToArray()`, `.Select()`) při 10s obnově síťových rozhraní a přidána rychlá bezalokační cesta identity pro jediné aktivní rozhraní.
+
+## 17.373.0
+- **3. vlna výkonové optimalizace celé aplikace, AI a DWM Optimizeru (`Spanky.RuntimeHost`):**
+  - **AI Smart (`ai_smart`):** `CurrentCultureNumbers::format_into` přepsáno na jednoprůchodový stack-buffered Win32 NLS (`[u16; 64]`) zápis přímo do výstupního `String`u a `build_prediction` předalokuje jeden buffer (odstraněno ~24 heap alokací a 6 redundantních `GetNumberFormatEx` syscallů na každý AI Smart tick).
+  - **DWM Optimizer (`compositor_guard`):** sloučeny 4 `HashSet` kolekce ve `ForegroundPolicy` do jediné `ineligible_procs` (1 lookup místo 4 při každém `Alt+Tab`, ~75 % méně paměti), `process_basename_lower` hledá separátor cesty přímo v UTF-16 stack bufferu (dekóduje jen basename bez cesty) a `flush_journal` serializuje přímo do znovupoužitého `journal_buf: String` bez alokace `Vec<JournalRecord>`.
+  - **Hardware Telemetry Bridge (`hardware_bridge`):** kešována kontrola registrace dle metadat souboru `(modified, len)` (odpadá čtení souboru každé 2 s), `process_id` vytažen před smyčku a `SnapshotWriter` znovupoužívá `buf: Vec<u8>` přes `serde_json::to_writer`.
+
+## 17.372.0
+- **2. vlna výkonové optimalizace celé aplikace, AI a DWM Optimizeru (`Spanky.RuntimeHost`):**
+  - **DWM Optimizer (`compositor_guard`):** in-place znovupoužití `ProcSample` záznamů v `NtScanner::snapshot_filtered_into` dle `(pid, creation_time)` a generačního razítka (eliminace ~500 UTF-16 dekódování a heap `String` alokací za sekundu u běžících procesů + zachování kapacity thread map); přidány cache pro přeskočené procesy (`skipped_affinity_pids`, `skipped_audio_pids`, `skipped_io_pids`, `skipped_mem_pids`, `skipped_eco_pids`), čímž odpadají zbytečné per-tick `OpenProcess` + Win32 syscally na již upravených nebo ne-Normal procesech (Chrome/Edge/Code/audiodg); znovupoužití `minimized_eco_families` bufferu a bitmask kontrola `proc_flags` v `adopt_inherited_state`.
+  - **AI Adaptive Power & Fan Agent:** sdílení `cached_process_sample` přes `Arc<ProcessSample>` (odstranění dvojitého klonování `ProcessSample` na každém reuse ticku), odložení sestavení `AdaptivePowerRuntimeStatus` (8 `String` alokací) až za kontrolu `should_write_status` a sdílení `CachedFanProfile` přes `Arc<FanProfile>` bez per-tick klonování.
+
+## 17.371.0
+- **Vylepšení AI DWM & Smoothness Optimizeru (`compositor_guard`):** okamžité (< 5 ms) zrušení EcoQoS a navýšení priority při Alt+Tab/obnovení minimalizovaných aplikací bez 1–2s prodlevy, multi-process EcoQoS pro celé rodiny minimalizovaných prohlížečů/Electron aplikací, oprava `Win32PrioritySeparation` během auto-pauzy, eliminace per-tick `HashSet` alokací (`alive_pids`/`alive_tids`), součet foreground CPU přes celou rodinu procesu pro plynulejší 0.5 ms timer, ochrana DWM wedge detekce proti falešným poplachům při selhání `DwmFlush` a úklid CS0414 varování v `PowerShellCenterService.InProcess.cs`.
+- **Výkonová optimalizace celé aplikace, AI a DWM Optimizeru:** v `Spanky.NativeCore` přidán thread-local scratch buffer pro `NtQuerySystemInformation` (eliminace opakovaných 1–2 MB `VirtualAlloc`/`VirtualFree` alokací na každý AI/procesní tick); v `compositor_guard` double-buffering `ProcessSamples`, filtrování thread map pro ne-DWM procesy (~99 % méně per-tick `HashMap` alokací), sloučená bitmask mapa `proc_flags` (1 lookup místo 7 `HashSet` dotazů), znovupoužití `WindowVisibilitySnapshot` + podmíněné `EnumWindows`, kešované `session_id` a snížení zápisů `compositor-guard-status.json` o ~93 % (zápis ihned při změně + 45s heartbeat); v AI RuntimeHost kešování `load_config()` dle metadat souboru, jednoprůchodový `update_health_counts()`, kešovaný počet logických CPU v `AdaptiveProcessSampler`, odstranění duplicitního FFI dotazu v `AiSmartRuntimeService::tick` a kešování `ReadCompositorGuardStatus()` v C# UI.
+
 ## 17.370.0
 - **Bez probliknutí při startu a vypnutí:** `App.xaml` přepnut na `RequestedTheme="Dark"`, před `Window.Activate()` nastaven `DWMWA_USE_IMMERSIVE_DARK_MODE` a `DWMWA_CLOAK = 1` (znovu potvrzený v `Activated` až do připraveného `DesktopAcrylicController` a `CompleteDeferredShellBackdrop`). Při zavírání (`AppWindow.Closing`) se okno okamžitě zakloakuje (`DWMWA_CLOAK = 1` + `DwmFlush()`) před teardownem XAML.
 
