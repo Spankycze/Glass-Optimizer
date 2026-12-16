@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.412.0
+- **Animace oken — potlačení nativních DWM přechodů a spolehlivější stará fotka zoomu (`native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Bez dvojích animací:** sledovaná okna dostávají po dobu běhu enginu `DWMWA_TRANSITIONS_FORCEDISABLED` (jako FluidWin `spegniTransizioniNative`), takže nativní minimalizace/maximalizace/obnova nesoupeří s GPU genie/zoom overlayem. Příznak je označen vlastní window property a při vypnutí animací, ukončení enginu i při dalším startu po pádu se spolehlivě vrátí (`restore_stale_native_transitions`); ověřeno i ručním úklidem dvou oken po násilně ukončeném debug probe.
+  - **Starší fotka zoomu i při odlišném DWM rámu:** párování staré fotky pro křížové prolnutí toleruje rozdíl hran do 16 px (maximalizovaný vs. normální DWM frame bounds) a jako fallback použije nejnovější fotografii stejného okna, takže crossfade nezmizí kvůli několika pixelům.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 514 ms, obnova 791 ms, maximalizace 422 ms, obnova z maximalizace 317 ms; okno po každé animaci vráceno viditelné (`layered=False`), overlay uklizen, `window-motion=1`. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.411.0
 - **Animace oken — FluidWin 1.6.1 zoom v praxi: pružinová příprava, nezkreslené fotky a přesné odhalení (`native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`, `native/Spanky.RuntimeHost/src/window_animation/genie.rs`, `native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
   - **Přesné časy a křivky FluidWin 1.6.1:** maximalizace nejprve 110 ms připravuje stažení fotky až o 12 % a poté 130 ms cestuje smoothstepem; obnova z maximalizace cestuje přímo 130 ms bez přípravy (dříve 320 ms cubic).
