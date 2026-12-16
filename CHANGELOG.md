@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.418.0
+- **Animace oken — samouzdravovací engine, GPU init retry a větší fronta jobů (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **GPU init retry místo trvalého výpadku:** když `spanky_genio_init()` na začátku selže, renderer už nezůstane navždy bez overlay; každou 1 s se inicializace D3D11/DirectComposition zopakuje. Než je GPU připravené, okna z jobů se jen korektně vrátí viditelná (`reveal_window`) bez zaseknutí.
+  - **Watchdog obou vláken:** controller každých 260 ms kontroluje `is_finished()` hook i renderer vlákna; pokud některé skončí (panic nebo selhání message pumpu), Engine se uvolní včetně úklidu skrytých oken a transition marks a okamžitě se spustí nový, místo aby animace zůstaly potichu vypnuté.
+  - **Větší fronta:** kanál `ToRenderer` zvětšen z 8 na 64 položek, takže rychlé dávky minimalizací/zoomů (Show desktop, rychlé přepínání oken) neshazují nové animace při `try_send` Full.
+  - **Ověřeno:** `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169; živý GPU test po instalaci ověří všechny 4 přechody, zavření a stavy oken.
+
 ## 17.417.0
 - **Animace oken — robustnost proti občasnému vynechání animace (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
   - **Foreground event už nepřepisuje stav okna:** `EVENT_SYSTEM_FOREGROUND` nově jen doplní dosud nesledované okno (`ensure_tracked`), takže předchozí rect/zoom stav zůstane pro následný `LOCATIONCHANGE`. Řeší občasné chybějící zoom animace při maximalizaci/obnově, kdy foreground event dorazil dřív než resize event a starý stav smazal.
