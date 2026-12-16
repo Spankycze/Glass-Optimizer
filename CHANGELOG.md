@@ -1,5 +1,23 @@
 # Changelog
 
+## 17.408.0
+- **Animace oken — výrazná optimalizace softwarového rasteru pro plynulé FPS (`native/Spanky.RuntimeHost/src/window_animation/genie.rs`):**
+  - **Příčina trhaných animací:** rasterizér procházel celé bounding okno overlay včetně prázdných ploch a pro každý pixel znovu počítal `canonico`/`smoothstep`/`sample`/`premultiplied`; genie minimalizace velkého okna (~2580×1412 overlay) vycházela jen ~39 FPS a při zátěži systému ještě méně.
+  - **Optimalizace:** `draw_genie` pro spodní/horní taskbar počítá řádkové parametry a rozsah `xl..xr` jednou na řádek, pixely mimo skutečný tvar genie vůbec nezpracuje, vnitřní pixely kopíruje přímo bez alpha premultiply a zdrojové x počítá DDA krokem místo dělení na každý pixel; `draw_zoom` kreslí jen aktuální aktivní obdélník a vnitřní pixely bez premultiply; otočené taskbary vlevo/vpravo mají původní korektní fallback.
+  - **Ověřeno:** `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 168/168; živý test všech 4 přechodů animací po instalaci.
+
+## 17.407.0
+- **Animace oken — odstraněn závod při zachycení popředí po změně hooku (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - Po zrušení periodického timeru se snímek popředí plánoval na `EVENT_SYSTEM_FOREGROUND` + 140 ms. Pokud v okamžiku splnění `GetForegroundWindow()` ještě vracel přechodný předchozí HWND, naplánovaný snímek se zahodil a genie minimalizace se nespustila; nyní se snímek pořídí přímo pro HWND z eventu (po ověření `is_candidate`), takže minimalizace funguje spolehlivě i při rychlém přepnutí popředí.
+  - **Ověřeno:** živý test všech 4 přechodů animací na debug RuntimeHostu prošel; `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 168/168.
+
+## 17.406.0
+- **Animace oken — odstraněno periodické snímání popředí způsobující záseky videa a UI (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **Příčina lagu:** periodický timer každých ~1,1 s volal `PrintWindow` na okno v popředí; u přehrávaného videa 1465×944 trvalo jedno volání ~19,4 ms, takže video/UI pravidelně zadrhávalo.
+  - **Oprava:** snímek popředí se pořizuje jen jednorázově po změně popředí (nový dedikovaný hook `EVENT_SYSTEM_FOREGROUND`, settle 140 ms) a po dokončení přesunu/změny velikosti okna (debounce 260 ms); během přehrávání videa nebo nečinnosti v popředí se žádné periodické snímání nekoná.
+  - **Sdílená cache:** snímky jsou sdílené přes `Arc<Snapshot>`; po obnově nebo zoomu se cache aktualizuje bez dalšího snímání a genie minimalizace zůstává funkční.
+  - **Ověřeno:** živý test všech 4 přechodů animací na debug RuntimeHostu prošel; `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 168/168.
+
 ## 17.405.0
 - **Animace oken — finální oprava časování timeru a minimalizační cache (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
   - **Maximalizace a obnova už nejsou přebité timerem:** průběžný timer snímku popředí aktualizuje jen cache snímku, mapu `tracked` řídí výhradně WinEvent hook; maximalizační i restore zoom tak spolehlivě dostanou předchozí normal/maximized rect.
