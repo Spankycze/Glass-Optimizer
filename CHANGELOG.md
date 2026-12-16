@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.401.0
+- **Tray hover popup — hlubší Dark Glass v jednom odstínu motivu (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`):**
+  - **Vrstvený glass efekt:** jemná elipsovitá vinětace ztmaví rohy a dodá kartě hloubku; přes horní okraj je široký vnitřní odlesk (26 px wash v barvě `ember_peak`) a ostrý 1,8 px specular rim v barvě motivu; oba svislé okraje mají tlumené rim světlo slábnoucí směrem dolů.
+  - **Neonový akcentní pruh a LED tečky:** pruh u CPU přešel na válcový glint napříč šířkou (světlý střed, tmavší kraje, nejsilnější nahoře); stavová i DWM tečka mají malý specular highlight uvnitř glow.
+  - **Čistší textura:** HUD mřížka je jemnější (`0,05–0,21` místo `0,06–0,26`), deterministické jemné zrno (`±0,9` jasu) rozbíjí pásmování tmavého gradientu.
+
 ## 17.400.0
 - **Tray hover popup sjednocen do jednoho barevného odstínu motivu (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`, `native/Spanky.RuntimeHost/src/tray/tests.rs`):**
   - **Jeden vertikální gradient místo diagonálního:** pozadí přešlo z diagonálního přechodu `bg_top -> bg_mid -> bg_bot` (levá a pravá strana měly jiný barevný spád) na čistě vertikální průběh podle `ny`, takže levá i pravá polovina karty sdílejí přesně stejný základní tón.
