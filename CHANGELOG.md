@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.417.0
+- **Animace oken — robustnost proti občasnému vynechání animace (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **Foreground event už nepřepisuje stav okna:** `EVENT_SYSTEM_FOREGROUND` nově jen doplní dosud nesledované okno (`ensure_tracked`), takže předchozí rect/zoom stav zůstane pro následný `LOCATIONCHANGE`. Řeší občasné chybějící zoom animace při maximalizaci/obnově, kdy foreground event dorazil dřív než resize event a starý stav smazal.
+  - **Pending zoom přes více eventů:** pokud se změna zoom stavu a finální změna rectu rozdělí do více `LOCATIONCHANGE` eventů, engine si 800 ms pamatuje výchozí rect i směr (`PendingZoom`) a zoom spustí až s prvním změněným rectem; po spotřebování/vypršení se stav uklidí.
+  - **Custom titulky aplikací (Electron/Chromium):** klik v pravém horním rohu (240×72 px) s hit testem `HTCLIENT` také pořídí fotku a připraví zavírací animaci (TTL 2000 ms); standardní tlačítka se dál řídí přes `HTCLOSE`/`HTCAPTION`/`HTMINBUTTON`/`HTMAXBUTTON`, takže max/min se nepřehlásí jako zavření.
+  - **Minimize vs. hide:** `on_window_closed` ignoruje `EVENT_OBJECT_HIDE`, dokud je okno ikonické (`IsIconic`), takže skrytí při minimalizaci nespustí zavírací animaci; pending close se navíc čistí při minimalizaci i při novém zoomu.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 514 ms, obnova 791 ms, maximalizace 425 ms, obnova z maximalizace 318 ms; zavření 301 ms (okno zavřeno, overlay zmizel); během animace `layered=True alpha=1 flags=2`, finální `layered=False`. `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.416.0
 - **Animace oken — zavírání oken ve stylu FluidWin a oprava capture hooku (`native/Spanky.RuntimeHost/src/window_animation/*`, `native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`):**
   - **Zavírání oken:** po kliku na tlačítko Zavřít (`HTCLOSE` + `EVENT_SYSTEM_CAPTURESTART`) se předem pořídí čerstvá fotka okna; při následném `EVENT_OBJECT_DESTROY`/`EVENT_OBJECT_HIDE` do 1,6 s se přes GPU overlay přehraje FluidWin zavření — prvních 25 % času zvětšení na 103 %, pak zmenšení na 86 % s kubickým útlumem a rozpuštěním (`close_frame`), zaoblené rohy a nový `spanky_genio_draw_photo`. Neznámé destroy/hide eventy pending fotku nespotřebují (kontrola hwnd před odebráním). Po dobu 300 ms je okno již zavřené, takže animace nic neskrývá a nemůže blokovat okno.
