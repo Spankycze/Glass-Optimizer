@@ -57,6 +57,7 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
+| **Nové Funkce** | Fluidní animace oken (Genie minimalizace, plynulá maximalizace a obnova pro všechna okna), DWM Optimizer a jednorázové okno „Co je nového“ po aktualizaci. |
 | **AI Smoothness & DWM Guard** | Lokální Rust `RuntimeHost` — `WinCompositorGuard`, adaptivní I/O/RAM priorita, Foreground Boost, EcoQoS, 0.5 ms timer a A/B/A ověřování s automatickým rollbackem. |
 | **GPU, úložiště & chlazení** | Správa GPU/displeje, NVMe/disky, USB/HID a ovládání ventilátorů (včetně **Lian Li UNI FAN SL-Infinity**). |
 | **Síť, Update & aplikace** | Síťové nástroje, Windows Update, Po spuštění, **Spotify / Spicetify**, herní launchery a **PowerShell** profil. |
@@ -132,6 +133,7 @@ flowchart LR
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
+| **New Features** | Fluid window animations (Genie minimize, smooth maximize and restore for all windows), DWM Optimizer and a one-time “What’s new” dialog after updates. |
 | **AI Smoothness & DWM Guard** | Local Rust `RuntimeHost` — `WinCompositorGuard`, adaptive I/O/RAM priority, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
 | **GPU, storage & cooling** | GPU/display management, NVMe/drives, USB/HID and fan control (including **Lian Li UNI FAN SL-Infinity**). |
 | **Network, Update & apps** | Network tools, Windows Update, Startup, **Spotify / Spicetify**, game launchers and a **PowerShell** profile. |

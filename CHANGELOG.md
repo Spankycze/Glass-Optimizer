@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.405.0
+- **Animace oken — finální oprava časování timeru a minimalizační cache (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **Maximalizace a obnova už nejsou přebité timerem:** průběžný timer snímku popředí aktualizuje jen cache snímku, mapu `tracked` řídí výhradně WinEvent hook; maximalizační i restore zoom tak spolehlivě dostanou předchozí normal/maximized rect.
+  - **Bezpečná minimalizace při změně popředí:** pokud se popředí změní dřív, než dorazí zpožděný `EVENT_SYSTEM_MINIMIZESTART`, snímek minimalizovaného okna se dočasně uchová v `minimizing`, takže genie minimalizace se neztratí.
+  - **Ověřeno:** živý test potvrdil overlay pro všechny čtyři přechody (minimalizace, obnova z minimalizovaného stavu, maximalizace, obnova z maximalizovaného stavu) a jejich následné uklizení; `Spanky.RuntimeHost` 168/168 testů, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo check --locked` OK.
+
+## 17.404.0
+- **Animace oken (Fluid / Genie) — živě ověřené opravy (`native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Minimalizace pozdního WinEventu:** out-of-context `EVENT_SYSTEM_MINIMIZESTART` dorazí až po minimalizaci okna (je již ikonické a mimo obrazovku). Engine nově průběžně ukládá snímek popředí (timer + `EVENT_SYSTEM_FOREGROUND`), takže genie minimalizace startuje ze skutečného předchozího snímku a rectu okna.
+  - **Konec cross-process cloakingu:** `DWMWA_CLOAK` vrací pro cizí okna `E_ACCESSDENIED`, proto bylo cloaking odstraněno; maximalizace, obnova i návrat z minimalizovaného stavu nyní opravdu vykreslí overlay (zoom/genie) a po skončení overlay vždy zmizí.
+  - **Cílový bod taskbaru:** `taskbar_target` počítá monitor z rectu okna přes `MonitorFromRect`, takže funguje i pro právě minimalizované okno.
+  - **Ověřeno:** živý test s reálným oknem potvrdil overlay pro minimalizaci, obnovu z minimalizovaného stavu, maximalizaci i obnovu z maximalizovaného stavu; `cargo clippy --locked --lib -- -D warnings` 0 warningů, `Spanky.RuntimeHost` 168/168 testů.
+
+## 17.403.0
+- **Sekce „Nové Funkce“ v levém menu + animace oken + přesun DWM Optimizenu + changelog po aktualizaci (`MainWindow.NewFeatures.cs`, `MainWindow.UpdateChangelog.cs`, `native/Spanky.RuntimeHost/src/window_animation/*`):**
+  - **Animace oken (Fluid / Genie):** nová systémová funkce inspirovaná FluidWin (MIT) — minimalizované okno se ohne a vcucne do hlavního panelu, maximalizace, obnova a návrat z minimalizovaného stavu jsou plynulé místo okamžitého skoku. Běží na pozadí v `Spanky.RuntimeHost` jako out-of-context WinEvent hook + průhledný click-through layered overlay (PrintWindow snapshot, genie křivka, softwarový raster, bez injektáže do aplikací). Přepínač `ZAP/VYP` ukládá stav atomicky do `%LOCALAPPDATA%\SpankyhoOptimizer\window-motion.txt`, RuntimeHost ho aplikuje do ~0,3 s na všechna běžná okna; při vypnutí nebo ukončení se overlay okamžitě uklidí.
+  - **Nová sekce „Nové Funkce“ v levém menu:** karty s popisem, co každá funkce dělá — Animace oken (Fluid), DWM Optimizer (WinCompositorGuard & AI Smoothness) a Changelog po aktualizaci. DWM Optimizer byl přesunut ze stránky AI System Runtime sem (stejný přepínač, živý stav, subsystem pills i ukládání konfigurace zůstávají zachované).
+  - **Changelog po aktualizaci:** po přechodu na novou verzi (např. z GitHub updatu) se při startu uprostřed aplikace jednou zobrazí Dark Glass dialog „Co je nového“ s vyčištěným changelogem aktuální verze; detekce využívá předchozí verzi z crash-loop guardu, takže fresh install nic neotravuje a rollback se nezobrazuje. V sekci Nové Funkce je i tlačítko pro ruční zobrazení changelogu verze.
+  - **Ověření:** `cargo clippy --locked --lib -- -D warnings` 0 warningů, `Spanky.RuntimeHost` 168/168 testů, `dotnet build` 0 warningů/0 chyb.
+
 ## 17.402.0
 - **Tray hover popup sjednocen do jednoho tónu na všech stranách (`native/Spanky.RuntimeHost/src/tray/visuals/paint.rs`, `native/Spanky.RuntimeHost/src/tray/tests.rs`):**
   - **Žádný dvojbarevný spád nahoře/dole:** základní tón se symetricky zvedá jen k horizontálnímu středu a stejně ztmavuje nahoře i dole; světla jsou zrcadlově symetrická (středový wash, stejné levé/pravé boční světlo, středový bloom) místo výrazného horního a dolního rozdílu.
