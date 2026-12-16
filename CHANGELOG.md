@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.419.0
+- **Nové Funkce — Glass Taskbar: průhledný akrylátový glass efekt na výchozí hlavní panel Windows (`src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `src/SpankyhoOptimizer/Services/TaskbarGlassSettingsService.cs`, `native/Spanky.RuntimeHost/src/taskbar_glass.rs`):**
+  - **Karta v sekci Nové Funkce:** nový přepínač **Glass panel úloh (taskbar)** s popisem, stavem ZAPNUTO/VYPNUTO a okamžitým přepnutím; nastavení se ukládá atomicky a ověřuje read-backem do `%LOCALAPPDATA%\SpankyhoOptimizer\taskbar-glass.txt`. Funguje bez restartu Optimizeru i výchozího panelu.
+  - **RuntimeHost služba `taskbar_glass`:** každých 400 ms čte nastavení a na `Shell_TrayWnd` + všech `Shell_SecondaryTrayWnd` (primární i vedlejší monitory) aplikuje `WCA_ACCENT_POLICY` s `ACCENT_ENABLE_ACRYLICBLURBEHIND` (flags 2). Tmavý motiv dostane hluboký modro-břidlicový glass (`ARGB AA402616`), světlý motiv mléčný frosted glass (`ARGB A5FAF0E8`) podle `SystemUsesLightTheme`; při změně motivu se tón přepne. Export `SetWindowCompositionAttribute` se načítá dynamicky přes `GetProcAddress`.
+  - **Bezpečný a vratný zásah:** žádný zápis do registru, restart Exploreru ani injektáž do procesů — pouze composiční atribut okna panelu. Po vypnutí přepínače, zrušení nebo ukončení hostu se accent okamžitě vrátí na výchozí (`ACCENT_DISABLED`), při startu hostu se navíc uklidí případný zbytek po předchozím pádu. `main.rs` oba background thready při korektním ukončení joinuje.
+  - **Ověřeno:** `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169; na živém taskbaru aplikace glass tón změnila pixely panelu a po vypnutí se panel vrátil do výchozího vzhledu (pixelová kontrola před/po). Po instalaci bude ověřen živý přepínač a návrat panelu.
+
 ## 17.418.0
 - **Animace oken — samouzdravovací engine, GPU init retry a větší fronta jobů (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
   - **GPU init retry místo trvalého výpadku:** když `spanky_genio_init()` na začátku selže, renderer už nezůstane navždy bez overlay; každou 1 s se inicializace D3D11/DirectComposition zopakuje. Než je GPU připravené, okna z jobů se jen korektně vrátí viditelná (`reveal_window`) bez zaseknutí.
