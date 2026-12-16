@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.414.0
+- **Animace oken — optimalizace zachytávání, GPU uploadu a časovače (`native/Spanky.RuntimeHost/src/window_animation/*`, `native/Spanky.RuntimeHost/cpp/spanky_genio.cpp`):**
+  - **Zachytávání bez meziobrazovkového copy:** `capture_window_mode` čte přímo z DIB bufferu, ořezává rovnou do výsledného vektorového snímku a současně doplňuje neprůhlednou alfu (`0xFF`); zmizel plný celoobrazovkový buffer a druhá kopie při každém snímku.
+  - **GPU upload bez zbytečné alokace:** `caricaFotoIn` už nekopíruje celý snímek do `std::vector` kvůli alfe (Rust ji dodává hotovou), při stejných rozměrech znovu používá existující texturu a SRV a jen aktualizuje obsah + mipmapy; živé překreslení zoomu tak nealokuje novou plnotexturovou pamět.
+  - **Dedup živých snímků a úsporný timer:** zoom refresh porovnává 48×27 signaturu snímku, při dvou shodných zachycených snímcích přestane; zruší i nadbytečný `LOCATION_SETTLE` capture pro stejné okno. Hook timer jede 50 ms jen při aktivním čekajícím snímku/zoom refreshi, v klidu 200 ms (5 probuzení/s místo 20/s), s pevným ID 1 a čistým `KillTimer`.
+  - **Ověřeno (debug GPU RuntimeHost):** minimalizace 514 ms, obnova 791 ms, maximalizace 426 ms, obnova z maximalizace 317 ms; okno během animace `layered=True alpha=1 flags=2`, po animaci `layered=False`, overlay uklizen; screenshoty max_190/max_290/resmin_090/resmin_240 bez černého bloku (`blackRatio=0`/0.01 jen okolní tmavé pozadí). `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169.
+
 ## 17.413.0
 - **Animace oken — skutečné skrytí okna pod overlayem, živé překreslení fotky zoomu a čisté přechody (`native/Spanky.RuntimeHost/src/window_animation/*`):**
   - **Oprava záměny konstant `LWA_ALPHA` / `LWA_COLORKEY` (`win32.rs`):** dříve se nastavoval color-key místo alpha, takže skutečné okno zůstávalo pod overlayem viditelné (u maximalizace/obnovy se objevovalo druhé okno). Nyní se okno skutečně zprůhlední (`LWA_ALPHA = 0x2`) a po animaci spolehlivě vrátí.
