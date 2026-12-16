@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.422.0
+- **Glass Taskbar — skutečné průhledné acrylic sklo přes XAML Diagnostics (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `native/Spanky.RuntimeHost/cpp/taskbar_glass_hook.cpp`, `build.rs`, `build-runtime-host.ps1`, `build-release.ps1`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`):**
+  - **Příčina, proč byl panel jen podbarvený:** Windows 11 kreslí pozadí taskbaru vlastní XAML výplní v Exploreru; samotný window accent přes ni jen mírně prosvítal a na tmavé tapetě vypadal téměř neprůhledně.
+  - **Řešení:** přibyl malý pomocný modul `SpankyhoOptimizer.TaskbarGlass.dll` (adaptace MIT `ClearBarHook` od vozalica, zachované copyright/licenční ujednání v `cpp/CLEARBAR_LICENSE.txt`). RuntimeHost ho načte přes thread-local `WH_CALLWNDPROC` hook na taskbar vlákně a XAML Diagnostics (`InitializeXamlDiagnosticsEx`), najde `Taskbar.TaskbarBackground` → `BackgroundFill`/`BackgroundStroke` a nahradí výplň `Backdrop` `AcrylicBrush`; po dobu override potlačí vlastní accent Exploreru na `Shell_TrayWnd`/`Shell_SecondaryTrayWnd`.
+  - **Vzhled:** tmavý motiv používá jemně tónované břidlicové sklo `RGBA(64,80,96)` s alpha 85 (hex `55405060`), světlý motiv ledové sklo `RGBA(242,246,252)` s alpha 85. Tapeta i obsah oken taskbarem reálně prosvítají s jemným rozostřením. Pokud helper nelze načíst, RuntimeHost se vrátí k původnímu accent tónu.
+  - **Bezpečná obnova a updaty:** po vypnutí přepínače, ukončení hostu i při pádu hostu (watchdog v DLL sleduje PID hostu) se vrátí původní XAML brush a Explorer znovu aplikuje stock vzhled; žádný zápis do registru, změna služeb ani restart Exploreru. DLL se buildí s RuntimeHostem a do Exploreru se načítá z obsahově adresované kopie v `%LOCALAPPDATA%\SpankyhoOptimizer\taskbar-glass-<hash>.dll`, takže aktualizace Optimizeru neblokuje již namapovaný soubor.
+  - **Ověřeno:** `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169; živý test Rust controlleru: na modrém pozadí taskbar pixel `47,47,47` → `45,82,120` → po vypnutí přesně `47,47,47`; na tmavé tapetě `34,34,34` → `30,41,47` / `34,57,64` / `27,42,51` → po vypnutí `34,34,34`. Karta v Nové Funkce aktualizována na skutečné průhledné acrylic sklo.
+
 ## 17.421.0
 - **Glass Taskbar — kouřový glass tón místo mléčného akrylu (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`):**
   - **Příčina mléčného vzhledu:** tmavý tón používal `ACCENT_ENABLE_ACRYLICBLURBEHIND` (state 4, flags 2) s příliš světlými kanály, které přes šedou XAML výplň taskbaru přidávaly mléčný šedomodrý zákal.
