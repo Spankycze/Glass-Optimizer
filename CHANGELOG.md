@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.420.0
+- **Kritická oprava: únik USER timerů v engine animací oken způsoboval přeplnění kvóty Window Manageru, vysoké CPU RuntimeHostu a nefunkční tray (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`):**
+  - **Příčina:** adaptivní hook timer volal opakovaně `SetTimer(0, 1, interval, 0)` s pevným ID. Na thread timeru se volání s pevným ID nereusovalo jako náhrada, ale vytvářelo stále nové timery; jejich zprávy `WM_TIMER` pak znovu volaly `arm_hook_timer` a počet timerů/USER objektů explodoval až k systémovému limitu 10 000. RuntimeHost kvůli tomu trvale žrál jedno jádro (9–16 %) a při kliknutí na tray hlásil `os error 1158` („proces použil celý příděl popisovačů pro objekty Window Manageru“) — tray hover popup, kontextové menu ani otevření aplikace nefungovaly.
+  - **Oprava:** timer se nyní spravuje přes thread-local `(skutečné vrácené ID, interval)`. Při změně intervalu (50 ms aktivní / 200 ms idle) se starý timer nejdřív `KillTimer` a nový se vytvoří jako thread timer `SetTimer(0, 0, interval, 0)`; opakované nastavení stejného intervalu je no-op a při ukončení vlákna se timer uklidí přes `kill_hook_timer`.
+  - **Ověřeno:** motion_probe 2,5 s + 2,5 s klidu: USER objekty **13 → 13** a CPU delta **0 ms** (před opravou 1051 → 10000 USER a trvalé vytížení); animace dál fungují (debug GPU: 516 / 789 / 427 / 314 ms); `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169. Po instalaci ověřen nízký počet USER objektů RuntimeHostu, CPU v klidu a obnovený tray/app.
+
 ## 17.419.0
 - **Nové Funkce — Glass Taskbar: průhledný akrylátový glass efekt na výchozí hlavní panel Windows (`src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `src/SpankyhoOptimizer/Services/TaskbarGlassSettingsService.cs`, `native/Spanky.RuntimeHost/src/taskbar_glass.rs`):**
   - **Karta v sekci Nové Funkce:** nový přepínač **Glass panel úloh (taskbar)** s popisem, stavem ZAPNUTO/VYPNUTO a okamžitým přepnutím; nastavení se ukládá atomicky a ověřuje read-backem do `%LOCALAPPDATA%\SpankyhoOptimizer\taskbar-glass.txt`. Funguje bez restartu Optimizeru i výchozího panelu.
