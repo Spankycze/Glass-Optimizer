@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.423.0
+- **Glass Taskbar — skutečně průhledné clear sklo místo tlumeného akrylu (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `README.md`):**
+  - **Příčina, proč to vypadalo pořád neprůhledně:** předchozí `AcrylicBrush` s `BackgroundSource=Backdrop` a břidlicovým tónem `0x55405060` (alpha 85) v kombinaci s `TintOpacity`/`TintLuminosityOpacity` přes tmavý obsah splýval do ploché tmavé lišty; tapeta pod panelem nebyla zřetelně vidět.
+  - **Nový režim:** helper nyní dostává `CB_FILL_TRANSPARENT` (`BackgroundFill` i `BackgroundStroke` plně průhledné) a RuntimeHost aplikuje clear accent `ACCENT_ENABLE_TRANSPARENTGRADIENT` s flags 2 a jen velmi jemným tónem — tmavý motiv `RGBA(64,80,96)` alpha 48 (`0x30605040`), světlý `RGBA(242,246,252)` alpha 36. Tapeta i obsah oken jsou pod taskbarem čisté a zřetelně vidět; jemný nádech drží čitelnost ikon. Fallback accent zůstává jen pro případ nedostupného helperu.
+  - **Ověřeno:** na živém taskbaru (přes Firefox) clear režim ukazuje lesní tapetu pod panelem čistě (`px100=17,32,37 px900=4,8,9 px1700=19,49,49 px2300=6,28,39` pro alpha 0; s jemným tónem `px100=26,41,48 px900=15,21,25 px1700=27,55,58 px2300=17,38,50`); `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169. Karta v Nové funkce a README aktualizovány na průhledné clear sklo.
+
 ## 17.422.0
 - **Glass Taskbar — skutečné průhledné acrylic sklo přes XAML Diagnostics (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `native/Spanky.RuntimeHost/cpp/taskbar_glass_hook.cpp`, `build.rs`, `build-runtime-host.ps1`, `build-release.ps1`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`):**
   - **Příčina, proč byl panel jen podbarvený:** Windows 11 kreslí pozadí taskbaru vlastní XAML výplní v Exploreru; samotný window accent přes ni jen mírně prosvítal a na tmavé tapetě vypadal téměř neprůhledně.
