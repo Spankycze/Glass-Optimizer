@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.444.0
+- **Přehlednější navigace:** Glass se přesunul do Personalizace — Glass Taskbar a animace oken jsou na jednom místě a šest efektů je přehledně rozdělených do mřížky s krátkými popisy. Sekce Nové Funkce byla zrušena.
+- **DWM Optimizer vlevo:** DWM Optimizer má vlastní sekci v levém menu se stavem a ovládáním ochrany kompozitoru. Changelog po aktualizaci najdeš nově v Nastavení.
+- **Vždy navrchu (Ctrl+Win+T):** Další funkce podle FluidWin — zkratka přepne aktivní okno na Vždy navrchu; po vypnutí hlavního vypínače animací se okno mezi ostatní vrátí.
 ## 17.443.0
 - **Přehlednější changelog:** Historie změn je nově omezená jen na posledních 10 vydání, aby zůstala krátká a přehledná. Starší verze zůstávají dostupné ve starších GitHub release.
 ## 17.442.0
@@ -21,5 +25,3 @@
 - **Živá gelatina při tažení:** Okno se vlní s živým obsahem včetně akrylu a průhlednosti a overlay už neovlivňuje snímání obrazovky.
 ## 17.435.0
 - **Spolehlivější animace oken:** Snímky se ověřují, nevykreslené okno se neanimuje a maximalizace, obnova, minimalizace ani snap se nevynechávají.
-## 17.433.0
-- **Úspornější engine animací:** V klidu spotřebovává méně prostředků a rychleji reaguje na změny.

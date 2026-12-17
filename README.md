@@ -57,8 +57,8 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
-| **Nové Funkce** | Fluidní animace oken (Genie minimalizace do ikony na taskbaru, plynulá maximalizace/obnova, otevírání i zavírání, pre-capture a GPU/DirectComposition okna), **Glass Taskbar** (volitelný Edge-to-Edge Liquid Shelf glass na výchozím panelu Windows), DWM Optimizer a jednorázové okno „Co je nového“ po aktualizaci. |
-| **AI Smoothness & DWM Guard** | Lokální Rust `RuntimeHost` — `WinCompositorGuard`, adaptivní I/O/RAM priorita, Foreground Boost, EcoQoS, 0.5 ms timer a A/B/A ověřování s automatickým rollbackem. |
+| **Personalizace & Glass** | Glass Taskbar, animace oken ve stylu FluidWin (otevírání, zavírání, genie, zoom, snap s výběrem rozložení a gelatina), vzhled Windows, tapety, témata, kurzory a PowerShell na jednom místě. |
+| **DWM Optimizer** | Lokální Rust `RuntimeHost` — `WinCompositorGuard` a AI Smoothness: priorita aktivního okna, adaptivní I/O/RAM, Foreground Boost, EcoQoS, 0,5 ms časovač a A/B/A ověřování s automatickým rollbackem. |
 | **GPU, úložiště & chlazení** | Správa GPU/displeje, NVMe/disky, USB/HID a ovládání ventilátorů (včetně **Lian Li UNI FAN SL-Infinity**). |
 | **Síť, Update & aplikace** | Síťové nástroje, Windows Update, Po spuštění, **Spotify / Spicetify**, herní launchery a **PowerShell** profil. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a aplikací na jedno kliknutí. |
@@ -73,7 +73,7 @@ flowchart LR
     UI["WinUI 3 — Dark Glass UI (C# / .NET)"]
     CORE["Spanky.NativeCore.dll (Rust FFI)"]
     HOST["Spanky.RuntimeHost.exe (Rust daemon)"]
-    AI["AI Smoothness & DWM Guard"]
+    AI["DWM Optimizer & AI Smoothness"]
     PWR["Dynamický Power Plan (4× AC Never)"]
     WIN["Windows 11"]
 
@@ -133,8 +133,8 @@ flowchart LR
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
-| **New Features** | Fluid window animations (Genie minimize into the taskbar icon, smooth maximize/restore, opening and closing, pre-capture and GPU/DirectComposition windows), **Glass Taskbar** (optional Edge-to-Edge Liquid Shelf glass on the default Windows taskbar), DWM Optimizer and a one-time “What’s new” dialog after updates. |
-| **AI Smoothness & DWM Guard** | Local Rust `RuntimeHost` — `WinCompositorGuard`, adaptive I/O/RAM priority, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
+| **Personalization & Glass** | Glass Taskbar, FluidWin-style window animations (opening, closing, genie, zoom, snapping with layout picker and jelly), Windows appearance, wallpapers, themes, cursors and PowerShell in one place. |
+| **DWM Optimizer** | Local Rust `RuntimeHost` — `WinCompositorGuard` and AI Smoothness: active-window priority, adaptive I/O/RAM, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
 | **GPU, storage & cooling** | GPU/display management, NVMe/drives, USB/HID and fan control (including **Lian Li UNI FAN SL-Infinity**). |
 | **Network, Update & apps** | Network tools, Windows Update, Startup, **Spotify / Spicetify**, game launchers and a **PowerShell** profile. |
 | **Cursor library** | **22 cursor packages** with live preview and one-click application. |
@@ -147,7 +147,7 @@ flowchart LR
     UI["WinUI 3 — Dark Glass UI (C# / .NET)"]
     CORE["Spanky.NativeCore.dll (Rust FFI)"]
     HOST["Spanky.RuntimeHost.exe (Rust daemon)"]
-    AI["AI Smoothness & DWM Guard"]
+    AI["DWM Optimizer & AI Smoothness"]
     PWR["Dynamic Power Plan (4× AC Never)"]
     WIN["Windows 11"]
 
