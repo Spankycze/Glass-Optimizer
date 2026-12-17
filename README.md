@@ -57,7 +57,7 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
-| **Personalizace & Glass** | Glass Taskbar, animace oken ve stylu FluidWin (otevírání, zavírání, genie, zoom, snap s výběrem rozložení a gelatina), vzhled Windows, tapety, témata, kurzory a PowerShell na jednom místě. |
+| **Personalizace & Glass** | Glass Taskbar, animace oken ve stylu FluidWin (otevírání, zavírání, genie, zoom, snap s výběrem rozložení, gelatina a plynulé přepínání virtuálních ploch Ctrl+Win+←/→), vzhled Windows, tapety, témata, kurzory a PowerShell na jednom místě. |
 | **DWM Optimizer** | Lokální Rust `RuntimeHost` — `WinCompositorGuard` a AI Smoothness: priorita aktivního okna, adaptivní I/O/RAM, Foreground Boost, EcoQoS, 0,5 ms časovač a A/B/A ověřování s automatickým rollbackem. |
 | **GPU, úložiště & chlazení** | Správa GPU/displeje, NVMe/disky, USB/HID a ovládání ventilátorů (včetně **Lian Li UNI FAN SL-Infinity**). |
 | **Síť, Update & aplikace** | Síťové nástroje, Windows Update, Po spuštění, **Spotify / Spicetify**, herní launchery a **PowerShell** profil. |
@@ -133,7 +133,7 @@ flowchart LR
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
-| **Personalization & Glass** | Glass Taskbar, FluidWin-style window animations (opening, closing, genie, zoom, snapping with layout picker and jelly), Windows appearance, wallpapers, themes, cursors and PowerShell in one place. |
+| **Personalization & Glass** | Glass Taskbar, FluidWin-style window animations (opening, closing, genie, zoom, snapping with layout picker, jelly and Ctrl+Win+←/→ virtual desktop fading), Windows appearance, wallpapers, themes, cursors and PowerShell in one place. |
 | **DWM Optimizer** | Local Rust `RuntimeHost` — `WinCompositorGuard` and AI Smoothness: active-window priority, adaptive I/O/RAM, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
 | **GPU, storage & cooling** | GPU/display management, NVMe/drives, USB/HID and fan control (including **Lian Li UNI FAN SL-Infinity**). |
 | **Network, Update & apps** | Network tools, Windows Update, Startup, **Spotify / Spicetify**, game launchers and a **PowerShell** profile. |

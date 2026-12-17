@@ -1,5 +1,7 @@
 # Changelog
 
+## 17.448.0
+- **Plynulé přepínání virtuálních ploch (Ctrl+Win+←/→):** Další funkce podle FluidWin — obraz se při přepnutí virtuální plochy plynule setmí, plocha se přepne a nová se znovu rozsvítí. V Personalizaci jde samostatně vypnout jako ostatní efekty.
 ## 17.444.0
 - **Přehlednější navigace:** Glass se přesunul do Personalizace — Glass Taskbar a animace oken jsou na jednom místě a šest efektů je přehledně rozdělených do mřížky s krátkými popisy. Sekce Nové Funkce byla zrušena.
 - **DWM Optimizer vlevo:** DWM Optimizer má vlastní sekci v levém menu se stavem a ovládáním ochrany kompozitoru. Changelog po aktualizaci najdeš nově v Nastavení.
@@ -23,5 +25,3 @@
 - **Oprava animací a návrat gelatiny:** Animace jsou znovu vidět, deformované okno je celé zakryté a živý obsah se používá u běžných oken.
 ## 17.436.0
 - **Živá gelatina při tažení:** Okno se vlní s živým obsahem včetně akrylu a průhlednosti a overlay už neovlivňuje snímání obrazovky.
-## 17.435.0
-- **Spolehlivější animace oken:** Snímky se ověřují, nevykreslené okno se neanimuje a maximalizace, obnova, minimalizace ani snap se nevynechávají.
