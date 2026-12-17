@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.426.0
+- **Oprava animací — obří fan-shaped artefakty s tapetou/ikonami místo okna (Chrome, Rusty Files, DirectComposition) (`native/Spanky.RuntimeHost/src/window_animation/surface.rs`, `win32.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`):**
+  - **Příčina:** 17.425 u oken s `WS_EX_NOREDIRECTIONBITMAP` přeskočila `PrintWindow` a použila přímý `BitBlt` ze obrazovky. Když okno nebylo právě viditelně vykreslené (restore z minimalizace, první frame okna nebo překrytí), sejmul se desktop (tapeta + ikony) a genie/open animace pak kreslila obří fan-shaped tapetu místo okna — přesně artefakt z videa.
+  - **Oprava:** `capture_window` znovu zkouší nejdřív `PrintWindow(PW_RENDERFULLCONTENT)` pro všechna okna; živý test PrintWindow: Chrome `460/460`, Rusty Files / Zed `400/441`, OpenCode `399/441` non-black vzorků. `BitBlt` ze obrazovky zůstává jen jako fallback při černém PrintWindow. Retry capture, UIA genie cíl do ikony a open bounce z 17.425 zůstávají.
+  - **Ověřeno:** `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169. Karta Animace oken upravena na „PrintWindow + fallback + retry“.
+
 ## 17.425.0
 - **Animace oken — genie do skutečného tlačítka taskbaru, open bounce a robustnost pro Rusty Files / DirectComposition (`native/Spanky.RuntimeHost/src/window_animation/mod.rs`, `surface.rs`, `genie.rs`, `win32.rs`, `Cargo.toml`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `README.md`):**
   - **Genie do ikony aplikace:** `taskbar_target` nyní přes UI Automation (`IUIAutomation`, COM inicializované na hook vlákně) najde skutečné tlačítko okna na `Shell_TrayWnd`/Shell_SecondaryTrayWnd podle názvu okna a spočítá „mouth“ kolem ikony (22/48 px od levého okraje tlačítka). Minimalizace/obnova už nemíří do prázdného středu taskbaru, ale do ikony s popiskem (ověřeno: Rusty Files → `RAM Guard - rustyfiles`, rect `1042,1392,1217x48`). Fallback zůstává střed taskbaru.
