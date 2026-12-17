@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.424.0
+- **Glass Taskbar — finální směr C: Edge-to-Edge Liquid Shelf (`native/Spanky.RuntimeHost/cpp/taskbar_glass_hook.cpp`, `native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `README.md`):**
+  - **Sklo přes XAML:** helper protokolu v2 (`Ctl.v2`/`Inject.v2`) kreslí do `BackgroundFill` vertikální glass gradient (jemný bílý lesk nahoře → čiré sklo → lehký tmavý spodní nádech), `BackgroundStroke` dostává jemný světelný horní lem, Start (`LaunchListButton` → `BackgroundElement`) skleněnou dlaždici s 1px okrajem a zaoblením 10 px a `SystemTrayFrameGrid` tenkou vertikální linku před trayem. Window accent je v režimu se sklem plně čirý (color 0, flags 2), takže tapeta a okna jsou vidět bez šedého zákalu; při nedostupném helperu zůstává fallback accent tón.
+  - **Bezpečná obnova:** při vypnutí/ukončení/pádu hostu se vrátí původní Fill/Stroke, Start dlaždice i odstraní oddělovač tray; bez registru, služeb či restartu Exploreru. Nové prvky se aplikují i při rekonstrukci XAML (Explorer restart / theme change) přes `OnElementAdded`; `BackgroundElement` Startu má property callback proti přepsání visual state.
+  - **Ověřeno:** živý test v2 helperu na nainstalované 17.423.0 (dočasně vypnutý starý host): Start dlaždice, horní lem (řádek y0 ~105–140), jemný gradient, aktivní pill a oddělovač tray viditelné; `cargo check --locked`, `cargo clippy --locked --lib -- -D warnings` 0 warningů, `cargo test --locked --lib` 169/169. Karta Nové funkce a README aktualizovány na směr C.
+
 ## 17.423.0
 - **Glass Taskbar — skutečně průhledné clear sklo místo tlumeného akrylu (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`, `src/SpankyhoOptimizer/MainWindow.NewFeatures.cs`, `README.md`):**
   - **Příčina, proč to vypadalo pořád neprůhledně:** předchozí `AcrylicBrush` s `BackgroundSource=Backdrop` a břidlicovým tónem `0x55405060` (alpha 85) v kombinaci s `TintOpacity`/`TintLuminosityOpacity` přes tmavý obsah splýval do ploché tmavé lišty; tapeta pod panelem nebyla zřetelně vidět.
