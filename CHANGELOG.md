@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.464.0
+- **Odstraněno zbarvování taskbaru podle aplikace:** Glass Taskbar už nemění barvu podle aktivní aplikace — přepínač „Barva podle aktivní aplikace“ byl z Personalizace odstraněn, stejně jako `TaskbarTintSettingsService`, `taskbar_tint.rs` a veškeré tintování a animace barev v helperu. Glass Taskbar zůstává jako neutrální průhledné sklo s plynulou výškou 32–64 px; při vypnutí nebo bez helperu zůstane panel ve výchozím vzhledu bez jakéhokoli barevného akcentu. Helper v22 (protokol/class v22).
+
 ## 17.463.0
 - **Barva taskbaru skutečně podle ikony aplikace:** Opraven výběr barvy z ikony aktivní aplikace — dominantní barevný odstín se nyní hledá podle plochy v 15° hue sektorech, takže fragmentace RGB bucketů už nevybírá menšinovou barvu (např. modrou místo dominantní žluté u Chrome nebo červenou místo oranžové u Firefoxu). Šedé a téměř šedé ikony (např. černo-bílý OpenCode) se už nenormalizují na vymyšlený zlatý/olivový odstín; taskbar u nich zůstane neutrální. Zkouší se ikona okna, třídy, ikona EXE (`ExtractIconExW`) i malé ikony a byl odstraněn hash fallback, který aplikacím bez použitelné barvy přiřazoval náhodné odstíny. Helper v21 (protokol/class v21) navíc zviditelnil tint v taskbar skle — barevné stop gradientu mají vyšší alfa a míchají víc barvy aplikace, takže barva z ikony je čitelná i na tmavém skle; neutrální sklo bez tintu zůstává stejné.
 
