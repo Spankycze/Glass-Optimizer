@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.461.0
+- **Změna výšky taskbaru už nikdy nemění rozložení ikon:** Systémová lišta (tray) přepínala při výšce přesně 32 px do kompaktního režimu (užší tlačítka, kratší hodiny). Helper nyní v tomto jediném případě měří tray s odstupem +1 px, takže rozložení startu, připnutých/spuštěných aplikací, tray ikon, hodin i tlačítka Zobrazit plochu zůstává stejné jako při výchozích 48 px pro všechny výšky 32–64 px. Ikony se nemenší ani nepřesouvají.
+
 ## 17.460.0
 - **Stabilnější taskbar (oprava zamrznutí):** Helper nyní instaluje window subclass jen jednou (dřív se při každé změně výšky přidával další), pracovní plochu mění bez synchronního `SHAppBarMessage` a změny výšky dostává asynchronně přes `PostMessage` se slučováním v helperu — rychlé tažení posuvníkem tak nezaplaví UI vlákno Exploreru a taskbar nezamrzne. Obnova při ukončení hosta zůstává.
 - **UI polish celé aplikace:** Sdílený glass gradient karet (jemně tmavší horní/spodní tón v rámci limitu průhlednosti), výraznější vnitřní plochy, tmavé skleněné ComboBoxy a akcentní slidery napříč všemi sekcemi a jednotné odsazení workspace karet.
