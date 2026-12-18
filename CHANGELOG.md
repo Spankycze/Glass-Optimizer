@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.458.0
+- **Plynulá výška taskbaru bez změny ikon:** Posuvník **Velikost taskbaru** nyní mění výšku hlavního panelu plynule od 32 do 64 px (výchozí 48 px) a živě už během tažení, bez restartu. Ikony zůstávají ve výchozí velikosti — mění se jen výška panelu a pracovní plocha, ne nativní velikost ikon. Starší kompaktní režim se automaticky převede zpět na výchozí layout.
+
 ## 17.457.0
 - **Živé nastavení velikosti taskbaru:** Přepínač „Kompaktní taskbar“ vystřídal posuvník **Velikost taskbaru** v Personalizaci → Glass Taskbar. Přetažením mezi kompaktní (32 px) a výchozí (48 px) se hlavní panel změní okamžitě, bez restartu. Windows 11 26H2 nabízí tyto dvě nativní velikosti; na starších verzích se po změně restartuje Explorer.
 
