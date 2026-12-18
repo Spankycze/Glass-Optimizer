@@ -1,5 +1,7 @@
 # Changelog
 
+## 17.449.0
+- **NVIDIA Telemetry Reducer v GPU / Display:** Do sekce GPU / Display přibyla karta pro snížení telemetrie a logování NVIDIA App a ovladače — všech 10 úloh podle NVTR (Exostenza & m_h_w, MIT), volba rozsahu po/před instalací, režim čištění pluginů, vytvoření bodu obnovení, restart NVIDIA služeb a vrácení všech změn ze zálohy.
 ## 17.448.0
 - **Plynulé přepínání virtuálních ploch (Ctrl+Win+←/→):** Další funkce podle FluidWin — obraz se při přepnutí virtuální plochy plynule setmí, plocha se přepne a nová se znovu rozsvítí. V Personalizaci jde samostatně vypnout jako ostatní efekty.
 ## 17.444.0
@@ -23,5 +25,3 @@
 - **Plynulejší gelatina:** Živý obsah se snímá během tažení i usazování a okno se skryje až po prvních snímcích, takže nic neproblikne.
 ## 17.437.0
 - **Oprava animací a návrat gelatiny:** Animace jsou znovu vidět, deformované okno je celé zakryté a živý obsah se používá u běžných oken.
-## 17.436.0
-- **Živá gelatina při tažení:** Okno se vlní s živým obsahem včetně akrylu a průhlednosti a overlay už neovlivňuje snímání obrazovky.
