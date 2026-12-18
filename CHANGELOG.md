@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.454.0
+- **Animace oken fungují ve všech aplikacích:** Otevření, zavření, genie, zoom, snap a gelatina nově běží i v oknech WinUI 3 (Glass Optimizer), Tauri (RAM Guard), v bezrámečkových aplikacích a v konzolových oknech. Průhledné sklo a akryl při animaci nečerná, minimalizace míří přesně na ikonu na hlavním panelu (i v české Windows 11) a zavření se přehraje i po minimalizaci a obnově okna.
+
 ## 17.453.0
 - **NVIDIA Telemetry Reducer v GPU / Display:** Karta NVTR je aktualizovaná na upstream v0.0.3 (výchozí zapnutí čištění pluginů v režimu DisableLoad) a při návštěvě GPU / Display na pozadí ověřuje novinky na GitHubu. Když vyjde novější verze než vestavěná, karta nabídne stažení nebo otevření vydání; bez nové verze zůstává vzhled karty beze změny.
 
@@ -25,9 +28,3 @@
 - **Přehlednější changelog:** Historie změn je nově omezená jen na posledních 10 vydání, aby zůstala krátká a přehledná. Starší verze zůstávají dostupné ve starších GitHub release.
 ## 17.442.0
 - **Přehlednější historie změn:** Všechny poznámky k vydání jsou teď kratší a psané lidsky — bez technických detailů a interních názvů. Rychleji zjistíš, co každá verze přinesla.
-## 17.441.0
-- **Přichytávání oken podle FluidWin:** Okna se po přetažení k okraji obrazovky plynule usadí na místo — nahoru maximalizují, do stran na půlku, do rohů na čtvrtinu. Během tažení ukazuje skleněná předzvěst cílovou zónu.
-- **Výběr rozložení:** Klávesa Win+Z nebo chvilka s kurzorem nad tlačítkem maximalizace otevře nabídku rozložení: dvě půlky, 2/3 + 1/3, tři sloupce nebo čtyři čtvrtiny. Kliknutím se okno do vybrané části přesune.
-- **Klávesy a maximalizovaná lišta:** Win+←/→ přepíná půlky, čtvrtiny, střed a sousední monitor, Win+↑/↓ maximalizuje a vrací okno. Tažením nebo dvojklikem na lištu maximalizovaného okna ho vrátíš.
-- **Bezpečné převzetí Snapu:** Po dobu běhu se dočasně vypne nativní Snap Windows a po vypnutí efektu nebo ukončení se spolehlivě vrátí. Okna spuštěná jako správce zůstávají na Windows.
-
