@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.460.0
+- **Stabilnější taskbar (oprava zamrznutí):** Helper nyní instaluje window subclass jen jednou (dřív se při každé změně výšky přidával další), pracovní plochu mění bez synchronního `SHAppBarMessage` a změny výšky dostává asynchronně přes `PostMessage` se slučováním v helperu — rychlé tažení posuvníkem tak nezaplaví UI vlákno Exploreru a taskbar nezamrzne. Obnova při ukončení hosta zůstává.
+- **UI polish celé aplikace:** Sdílený glass gradient karet (jemně tmavší horní/spodní tón v rámci limitu průhlednosti), výraznější vnitřní plochy, tmavé skleněné ComboBoxy a akcentní slidery napříč všemi sekcemi a jednotné odsazení workspace karet.
+
 ## 17.459.0
 - **UI polish Personalizace:** Ovládání výšky taskbaru má nový vzhled — hodnotový pill ukazatel, akcentní slider, jemné odsazení a rychlé preset čipy 32 / 40 / 48 / 56 / 64 px se zvýrazněnou výchozí hodnotou 48 px; kliknutí na čip výšku okamžitě živě přepne. Sjednoceno odsazení karty animací.
 
