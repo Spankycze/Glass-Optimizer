@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.462.0
+- **Lepší barvení taskbaru podle aplikace:** Barva se mezi aplikacemi plynule prolíná (~220 ms fade/color transition) místo skokového přepnutí, paleta z ikony je živější a vyváženější, reakce na přepnutí okna je rychlejší (250 ms) a při otevřeném Start menu, flyoutech taskbaru nebo Alt+Tab zůstává barva stabilní místo problikávání neutrálního skla. Tint je výraznější ve skle, horním lemu, Start dlaždici i oddělovači.
+
 ## 17.461.0
 - **Změna výšky taskbaru už nikdy nemění rozložení ikon:** Systémová lišta (tray) přepínala při výšce přesně 32 px do kompaktního režimu (užší tlačítka, kratší hodiny). Helper nyní v tomto jediném případě měří tray s odstupem +1 px, takže rozložení startu, připnutých/spuštěných aplikací, tray ikon, hodin i tlačítka Zobrazit plochu zůstává stejné jako při výchozích 48 px pro všechny výšky 32–64 px. Ikony se nemenší ani nepřesouvají.
 
