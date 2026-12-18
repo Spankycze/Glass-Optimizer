@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.453.0
+- **NVIDIA Telemetry Reducer v GPU / Display:** Karta NVTR je aktualizovaná na upstream v0.0.3 (výchozí zapnutí čištění pluginů v režimu DisableLoad) a při návštěvě GPU / Display na pozadí ověřuje novinky na GitHubu. Když vyjde novější verze než vestavěná, karta nabídne stažení nebo otevření vydání; bez nové verze zůstává vzhled karty beze změny.
+
 ## 17.452.0
 - **Živé průhledné pozadí při pohybu okna:** Okna s průhledným sklem (Glass Optimizer i RAM Guard) už při tažení, minimalizaci ani maximalizaci nezečernají — zůstává živé průhledné pozadí, které se hýbe spolu s oknem, bez pevného snímku.
 
@@ -27,6 +30,4 @@
 - **Výběr rozložení:** Klávesa Win+Z nebo chvilka s kurzorem nad tlačítkem maximalizace otevře nabídku rozložení: dvě půlky, 2/3 + 1/3, tři sloupce nebo čtyři čtvrtiny. Kliknutím se okno do vybrané části přesune.
 - **Klávesy a maximalizovaná lišta:** Win+←/→ přepíná půlky, čtvrtiny, střed a sousední monitor, Win+↑/↓ maximalizuje a vrací okno. Tažením nebo dvojklikem na lištu maximalizovaného okna ho vrátíš.
 - **Bezpečné převzetí Snapu:** Po dobu běhu se dočasně vypne nativní Snap Windows a po vypnutí efektu nebo ukončení se spolehlivě vrátí. Okna spuštěná jako správce zůstávají na Windows.
-## 17.440.0
-- **Otevírání oken podle FluidWin:** Nové okno se hned zprůhlední, takže při startu neproblikne nevykreslené okno, a plynule se rozvine ze středu (nebo z ikony na hlavním panelu).
 
