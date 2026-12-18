@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.452.0
+- **Živé průhledné pozadí při pohybu okna:** Okna s průhledným sklem (Glass Optimizer i RAM Guard) už při tažení, minimalizaci ani maximalizaci nezečernají — zůstává živé průhledné pozadí, které se hýbe spolu s oknem, bez pevného snímku.
+
 ## 17.451.0
 - **Oprava černého pozadí při tažení:** Při přetahování okna Glass Optimizeru už nezečerná průhledné sklo — gelatina okna zachová skutečný vzhled pozadí.
 
@@ -26,5 +29,4 @@
 - **Bezpečné převzetí Snapu:** Po dobu běhu se dočasně vypne nativní Snap Windows a po vypnutí efektu nebo ukončení se spolehlivě vrátí. Okna spuštěná jako správce zůstávají na Windows.
 ## 17.440.0
 - **Otevírání oken podle FluidWin:** Nové okno se hned zprůhlední, takže při startu neproblikne nevykreslené okno, a plynule se rozvine ze středu (nebo z ikony na hlavním panelu).
-## 17.439.0
-- **Gelatina bez výjimek:** Při tažení okna se používá živý obsah pro všechna vhodná okna stejně jako ve FluidWin.
+
