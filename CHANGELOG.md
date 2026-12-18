@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.455.0
+- **Taskbar v barvě aktivní aplikace:** V Personalizaci přibyl přepínač „Barva podle aktivní aplikace“ — Glass Taskbar i samotný panel se jemně zabarví podle ikony aplikace v popředí, při přepnutí aplikace se barva změní a po vypnutí se okamžitě vrátí výchozí vzhled.
+- **Jednotné Dark Glass popupy:** Aktualizační popup instalátoru i oba desktopové popupy v aplikaci mají stejnou paletu, sklo, logo, zaoblení a průběh; popup nově zobrazuje i verzi a popis aktualizace.
+- **Spolehlivější hlášení nových verzí:** Když GitHub API odmítne dotaz (limit 60 dotazů za hodinu), aplikace už nepoužije starou uloženou verzi a nehlásí falešně, že je aktuální. Novou verzi i kontrolní součet instalátoru si bezpečně přečte z veřejné stránky vydání na GitHubu a stejně jako dřív ji ověří před instalací.
+
 ## 17.454.0
 - **Animace oken fungují ve všech aplikacích:** Otevření, zavření, genie, zoom, snap a gelatina nově běží i v oknech WinUI 3 (Glass Optimizer), Tauri (RAM Guard), v bezrámečkových aplikacích a v konzolových oknech. Průhledné sklo a akryl při animaci nečerná, minimalizace míří přesně na ikonu na hlavním panelu (i v české Windows 11) a zavření se přehraje i po minimalizaci a obnově okna.
 
@@ -26,5 +31,3 @@
 - **Vždy navrchu (Ctrl+Win+T):** Další funkce podle FluidWin — zkratka přepne aktivní okno na Vždy navrchu; po vypnutí hlavního vypínače animací se okno mezi ostatní vrátí.
 ## 17.443.0
 - **Přehlednější changelog:** Historie změn je nově omezená jen na posledních 10 vydání, aby zůstala krátká a přehledná. Starší verze zůstávají dostupné ve starších GitHub release.
-## 17.442.0
-- **Přehlednější historie změn:** Všechny poznámky k vydání jsou teď kratší a psané lidsky — bez technických detailů a interních názvů. Rychleji zjistíš, co každá verze přinesla.
