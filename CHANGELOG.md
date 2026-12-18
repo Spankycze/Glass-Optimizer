@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.456.0
+- **Kompaktní taskbar:** V Personalizaci → Glass Taskbar přibyl přepínač „Kompaktní taskbar“ — zmenší hlavní panel a ikony na kompaktnější výšku. Windows 11 26H2 změnu aplikuje okamžitě nativním nastavením `TaskbarSize`, na starších verzích použije `TaskbarSi` s restartem Exploreru. Vypnutím se obnoví předchozí velikost.
+
 ## 17.455.0
 - **Taskbar v barvě aktivní aplikace:** V Personalizaci přibyl přepínač „Barva podle aktivní aplikace“ — Glass Taskbar i samotný panel se jemně zabarví podle ikony aplikace v popředí, při přepnutí aplikace se barva změní a po vypnutí se okamžitě vrátí výchozí vzhled.
 - **Jednotné Dark Glass popupy:** Aktualizační popup instalátoru i oba desktopové popupy v aplikaci mají stejnou paletu, sklo, logo, zaoblení a průběh; popup nově zobrazuje i verzi a popis aktualizace.
