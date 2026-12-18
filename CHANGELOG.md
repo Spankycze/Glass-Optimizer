@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.451.0
+- **Oprava černého pozadí při tažení:** Při přetahování okna Glass Optimizeru už nezečerná průhledné sklo — gelatina okna zachová skutečný vzhled pozadí.
+
 ## 17.450.0
 - **Čistší sekce:** Z horní části všech sekcí zmizely velké nadpisy a podtitulky, takže obsah začíná hned pod titulkem aplikace.
 - **Konec DNS Benchmarku:** DNS Benchmark byl z aplikace zcela odstraněn.
@@ -25,5 +28,3 @@
 - **Otevírání oken podle FluidWin:** Nové okno se hned zprůhlední, takže při startu neproblikne nevykreslené okno, a plynule se rozvine ze středu (nebo z ikony na hlavním panelu).
 ## 17.439.0
 - **Gelatina bez výjimek:** Při tažení okna se používá živý obsah pro všechna vhodná okna stejně jako ve FluidWin.
-## 17.438.0
-- **Plynulejší gelatina:** Živý obsah se snímá během tažení i usazování a okno se skryje až po prvních snímcích, takže nic neproblikne.
