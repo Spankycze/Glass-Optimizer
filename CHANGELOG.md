@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.457.0
+- **Živé nastavení velikosti taskbaru:** Přepínač „Kompaktní taskbar“ vystřídal posuvník **Velikost taskbaru** v Personalizaci → Glass Taskbar. Přetažením mezi kompaktní (32 px) a výchozí (48 px) se hlavní panel změní okamžitě, bez restartu. Windows 11 26H2 nabízí tyto dvě nativní velikosti; na starších verzích se po změně restartuje Explorer.
+
 ## 17.456.0
 - **Kompaktní taskbar:** V Personalizaci → Glass Taskbar přibyl přepínač „Kompaktní taskbar“ — zmenší hlavní panel a ikony na kompaktnější výšku. Windows 11 26H2 změnu aplikuje okamžitě nativním nastavením `TaskbarSize`, na starších verzích použije `TaskbarSi` s restartem Exploreru. Vypnutím se obnoví předchozí velikost.
 
