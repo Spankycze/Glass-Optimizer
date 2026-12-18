@@ -59,7 +59,7 @@
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
 | **Personalizace & Glass** | Glass Taskbar včetně plynulého posuvníku výšky (32–64 px, ikony beze změny), animace oken ve stylu FluidWin (otevírání, zavírání, genie, zoom, snap s výběrem rozložení, gelatina a plynulé přepínání virtuálních ploch Ctrl+Win+←/→ — funguje ve všech aplikacích včetně WinUI 3, Tauri a bezrámečkových oken), vzhled Windows, tapety, témata, kurzory a PowerShell na jednom místě. |
 | **DWM Optimizer** | Lokální Rust `RuntimeHost` — `WinCompositorGuard` a AI Smoothness: priorita aktivního okna, adaptivní I/O/RAM, Foreground Boost, EcoQoS, 0,5 ms časovač a A/B/A ověřování s automatickým rollbackem. |
-| **GPU, úložiště & chlazení** | Správa GPU/displeje včetně **NVIDIA Telemetry Reducer** (snížení telemetrie a logování NVIDIA App / ovladače, vratné změny se zálohou, kontrola nových vydání NVTR na GitHubu), NVMe/disky, USB/HID a ovládání ventilátorů (včetně **Lian Li UNI FAN SL-Infinity**). |
+| **GPU, úložiště & chlazení** | Správa GPU/displeje, NVMe/disky, USB/HID a ovládání ventilátorů (včetně **Lian Li UNI FAN SL-Infinity**). |
 | **Síť, Update & aplikace** | Síťové nástroje, Windows Update, Po spuštění, **Spotify / Spicetify**, herní launchery a **PowerShell** profil. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a aplikací na jedno kliknutí. |
 | **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater. |
@@ -135,7 +135,7 @@ flowchart LR
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
 | **Personalization & Glass** | Glass Taskbar including a smooth height slider (32–64 px, icons unchanged), FluidWin-style window animations (opening, closing, genie, zoom, snapping with layout picker, jelly and Ctrl+Win+←/→ virtual desktop fading — works in all apps including WinUI 3, Tauri and frameless windows), Windows appearance, wallpapers, themes, cursors and PowerShell in one place. |
 | **DWM Optimizer** | Local Rust `RuntimeHost` — `WinCompositorGuard` and AI Smoothness: active-window priority, adaptive I/O/RAM, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
-| **GPU, storage & cooling** | GPU/display management including **NVIDIA Telemetry Reducer** (NVIDIA App / driver telemetry and logging reduction with backed-up, reversible changes and NVTR GitHub release checks), NVMe/drives, USB/HID and fan control (including **Lian Li UNI FAN SL-Infinity**). |
+| **GPU, storage & cooling** | GPU/display management, NVMe/drives, USB/HID and fan control (including **Lian Li UNI FAN SL-Infinity**). |
 | **Network, Update & apps** | Network tools, Windows Update, Startup, **Spotify / Spicetify**, game launchers and a **PowerShell** profile. |
 | **Cursor library** | **22 cursor packages** with live preview and one-click application. |
 | **Defender, Fixer & Debloater** | Defender status read-back with a restore point, Windows repairs and a safe Debloater. |

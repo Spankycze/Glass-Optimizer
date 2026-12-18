@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.465.0
+- **Obnova animací po výpadku grafického zařízení:** Hlavní renderer i Affianca ověřují stav D3D11 a DirectComposition a při ztrátě zařízení obnoví prostředky. Hlavní renderer kontroluje zařízení také po čekání na první událost; Affianca obnovuje i stav viditelnosti.
+- **Odstraněn NVIDIA Telemetry Reducer:** Odebrána celá karta z GPU / Display, všech deset úloh, engine, obnova změn, kontrola aktualizací NVTR a přibalená licence.
+
 ## 17.464.0
 - **Odstraněno zbarvování taskbaru podle aplikace:** Glass Taskbar už nemění barvu podle aktivní aplikace — přepínač „Barva podle aktivní aplikace“ byl z Personalizace odstraněn, stejně jako `TaskbarTintSettingsService`, `taskbar_tint.rs` a veškeré tintování a animace barev v helperu. Glass Taskbar zůstává jako neutrální průhledné sklo s plynulou výškou 32–64 px; při vypnutí nebo bez helperu zůstane panel ve výchozím vzhledu bez jakéhokoli barevného akcentu. Helper v22 (protokol/class v22).
 
