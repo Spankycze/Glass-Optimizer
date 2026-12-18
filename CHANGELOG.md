@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.450.0
+- **Čistší sekce:** Z horní části všech sekcí zmizely velké nadpisy a podtitulky, takže obsah začíná hned pod titulkem aplikace.
+- **Konec DNS Benchmarku:** DNS Benchmark byl z aplikace zcela odstraněn.
+
 ## 17.449.0
 - **NVIDIA Telemetry Reducer v GPU / Display:** Do sekce GPU / Display přibyla karta pro snížení telemetrie a logování NVIDIA App a ovladače — všech 10 úloh podle NVTR (Exostenza & m_h_w, MIT), volba rozsahu po/před instalací, režim čištění pluginů, vytvoření bodu obnovení, restart NVIDIA služeb a vrácení všech změn ze zálohy.
 ## 17.448.0
@@ -23,5 +27,3 @@
 - **Gelatina bez výjimek:** Při tažení okna se používá živý obsah pro všechna vhodná okna stejně jako ve FluidWin.
 ## 17.438.0
 - **Plynulejší gelatina:** Živý obsah se snímá během tažení i usazování a okno se skryje až po prvních snímcích, takže nic neproblikne.
-## 17.437.0
-- **Oprava animací a návrat gelatiny:** Animace jsou znovu vidět, deformované okno je celé zakryté a živý obsah se používá u běžných oken.
