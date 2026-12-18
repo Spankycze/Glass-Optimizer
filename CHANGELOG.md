@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.459.0
+- **UI polish Personalizace:** Ovládání výšky taskbaru má nový vzhled — hodnotový pill ukazatel, akcentní slider, jemné odsazení a rychlé preset čipy 32 / 40 / 48 / 56 / 64 px se zvýrazněnou výchozí hodnotou 48 px; kliknutí na čip výšku okamžitě živě přepne. Sjednoceno odsazení karty animací.
+
 ## 17.458.0
 - **Plynulá výška taskbaru bez změny ikon:** Posuvník **Velikost taskbaru** nyní mění výšku hlavního panelu plynule od 32 do 64 px (výchozí 48 px) a živě už během tažení, bez restartu. Ikony zůstávají ve výchozí velikosti — mění se jen výška panelu a pracovní plocha, ne nativní velikost ikon. Starší kompaktní režim se automaticky převede zpět na výchozí layout.
 
