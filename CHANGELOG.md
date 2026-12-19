@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.466.0
+- **Oprava zamrzání Glass Taskbaru a vstupu:** Všechny syntetické vstupy animačního enginu nyní procházejí jedinou sériovou frontou (podle FluidWin 1.6.2 `invio.h`) místo přímého `SendInput` z low-level hooků a dalších vláken. Při zaseknutém odesílání (nad 350 ms) hooky okamžitě propustí vstup Windows a fronta zahodí zastaralé položky, takže nezablokují klávesnici ani myš. Taskbar helper v23 navíc přestal každých 250 ms synchronně dotazovat vlákno Exploreru a XAML změny odkládá mimo callbacky vizuálního stromu; starý helper v22 se v běžícím Exploreru nahradí novou třídou bez restartu.
+- **FluidWin 1.6.2 v animacích oken:** Deformovaná gelatina má nově vyhlazené šikmé hrany na jeden pixel (antialias okrajů mřížky), okna vyloučená z pořizování obrazovky (`WDA_EXCLUDEFROMCAPTURE`) se nefotí ze scény a průhledné nebo NVIDIA overlay okna už nutně nepřepínají na pomalou cestu přes `PrintWindow`. Zbývající části FluidWin 1.6.2 (dock/Win+D, overview, multi-GPU povrchy, updater) nejsou součástí animačního enginu Optimizeru.
+
 ## 17.465.0
 - **Obnova animací po výpadku grafického zařízení:** Hlavní renderer i Affianca ověřují stav D3D11 a DirectComposition a při ztrátě zařízení obnoví prostředky. Hlavní renderer kontroluje zařízení také po čekání na první událost; Affianca obnovuje i stav viditelnosti.
 - **Odstraněn NVIDIA Telemetry Reducer:** Odebrána celá karta z GPU / Display, všech deset úloh, engine, obnova změn, kontrola aktualizací NVTR a přibalená licence.
