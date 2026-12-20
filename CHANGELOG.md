@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.475.0
+- **Další streamované I/O a omezení paměti u fallback cest:**
+  - `OperationJournalService.cs` (`ReadTailForTrimAsync`): nahrazeno `File.ReadAllLinesAsync(...).TakeLast(TrimKeepLines)` omezenou frontou `Queue<string>(TrimKeepLines)` přes `StreamReader.ReadLineAsync` (paměť O(TrimKeepLines) místo celého ≥4 MB souboru).
+  - `GpuDriverService.Part02.Phases.cs` (`ReconcilePendingExostenzaAsyncPhase`): čtení jen prvních 2 řádků přes `StreamReader.ReadLineAsync` místo `File.ReadAllLinesAsync`.
+  - `SectionFailureService.cs`, `GTweakToolsetService.cs`, `ShellHealthService.cs`: streamované parsování JSON přes `File.OpenRead` bez mezialokace UTF-16 řetězce z `File.ReadAllText`.
+
 ## 17.474.0
 - **Cílené optimalizace I/O, JSON čtení a správy Glass Taskbar cache:**
   - `MainWindow.DebloatActions.cs` (`LoadDebloatKeepStore`) a `WindowsDefaultGuardService.Policy.Journal.Phases.cs`: převedeny poslední dvě použití `File.ReadAllLines` na streamované `File.ReadLines` bez alokace celého `string[]`.
