@@ -1,5 +1,20 @@
 # Changelog
 
+## 17.473.0
+- **Cílené optimalizace alokací a parsování (Rust + C#):**
+  - `storage_volumes.rs` (`rooted_extended_path`): redukce ze 4 heap `String` alokací na 1 (normalizace `/` → `\\` a trim koncových separátorů probíhá přímo v `u16` bufferu před převodem na UTF-8).
+  - `CursorCommunityPackService.ReadIni`: streamované `File.ReadLines` + `ReadOnlySpan<char>` bez alokace celého `string[]` a mezivýsledků pro komentáře/prázdné řádky.
+  - `GpuDriverService.TryGetPendingExostenzaVersion`: čtení pouze prvních 2 řádků přes `StreamReader` místo `File.ReadAllLines` + explicitní `CultureInfo.InvariantCulture` v `DateTime.TryParse`.
+
+## 17.472.0
+- **Úklid Glass Taskbar helperu (v28):** Odebrán experimentální kód pro `StartMenuExperienceHost.exe` a `SearchHost.exe` (Windows 11 blokuje načtení `WH_CALLWNDPROC` hook DLL do těchto chráněných UWP/AppContainer procesů) včetně dočasného `Border` logování a zbytečného `EnumWindows` dotazování. Zachován čistý, spolehlivý průhledný Glass Taskbar (`explorer.exe`) se zaoblenými rohy (`RadiusX/Y = 12`, `Margin{6, 0, 6, 2}`) a neutrálním bílým specular lemem (`StrokeThickness(1.0)`).
+
+## 17.471.0
+- **Podpora `SearchHost.exe` pro tmavé skleněné Start menu / Hledat (helper v27):** Na základě živé diagnostiky Windows 11 přidán cíl `SearchHost.exe` vedle `StartMenuExperienceHost.exe` (společný styl tmavého kouřového skla s bílým specular lemem `1 px` a `CornerRadius(12)`) a jednorázové diagnostické logování prvních 25 kandidátů `Border`.
+
+## 17.470.0
+- **Tmavé skleněné Start menu (helper v26):** Podpora sdíleného helperu rozšířena na proces `StartMenuExperienceHost.exe`. Hlavní panel nabídky Start dostává tmavé neutrální kouřové sklo (~73–81 % krytí pro dobrou čitelnost), zaoblené rohy (`12 px`) a jemný neutrální bílý specular lem (`1 px`) ve stejném stylu jako spodní lišta Glass Taskbar. Při vypnutí se všechny původní hodnoty čistě obnoví.
+
 ## 17.469.0
 - **Průhledný neutrální Glass Taskbar (helper v25):** Odstraněno smaragdově-tyrkysové zabarvení z `17.468.0`. Spodní lišta zůstává čirá a průhledná bez jakéhokoli barevného nádechu, se zaobleným tvarem (`RadiusX/Y = 12`, `Margin{6, 0, 6, 2}`) a jemným neutrálním bílým skleněným lemem kolem horní hrany i zaoblených rohů (`StrokeThickness(1.0)`).
 
