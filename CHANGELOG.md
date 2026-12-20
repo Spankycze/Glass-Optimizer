@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.469.0
+- **Průhledný neutrální Glass Taskbar (helper v25):** Odstraněno smaragdově-tyrkysové zabarvení z `17.468.0`. Spodní lišta zůstává čirá a průhledná bez jakéhokoli barevného nádechu, se zaobleným tvarem (`RadiusX/Y = 12`, `Margin{6, 0, 6, 2}`) a jemným neutrálním bílým skleněným lemem kolem horní hrany i zaoblených rohů (`StrokeThickness(1.0)`).
+
+## 17.468.0
+- **Nový vzhled Glass Taskbaru (helper v24):** Spodní lišta má nově zaoblený pill/dock tvar (`RadiusX/Y = 12`, okraje `Margin{6, 0, 6, 2}`), průsvitnou smaragdově-tyrkysovou frosted výplň a souvislý světlý skleněný lem kolem horní hrany i zaoblených rohů (`StrokeThickness(1.0)`). Původní vodorovná linka `BackgroundStroke` se při aktivním skle skryje a při vypnutí se všechny původní hodnoty čistě obnoví.
+
 ## 17.467.0
 - **Odstranění mrtvého kódu a úklid projektu:** Odstraněny nepoužívané soubory, osamocené Rust moduly (`bufferbloat_stats.rs`, `journal_snapshot_read.rs`, `json_quarantine.rs`, `log_rotation.rs`, `launcher_names`, `winget.rs`), nevyužité FFI exporty a jejich C# obálky (včetně zastaralých částí PowerShell/winget a cloud nahrávání) i dočasné vývojové zbytky.
 - **Vstupy animací a taskbar helper v23:** Sériová FIFO fronta syntetických vstupů s fail-open limitem 350 ms, kešování `Ctl.v23` v helperu bez synchronního dotazování Exploreru a koalescovaná aktualizace XAML prvků.
