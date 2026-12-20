@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.474.0
+- **Cílené optimalizace I/O, JSON čtení a správy Glass Taskbar cache:**
+  - `MainWindow.DebloatActions.cs` (`LoadDebloatKeepStore`) a `WindowsDefaultGuardService.Policy.Journal.Phases.cs`: převedeny poslední dvě použití `File.ReadAllLines` na streamované `File.ReadLines` bez alokace celého `string[]`.
+  - 14 služeb v `src/SpankyhoOptimizer/Services/` (mimo jiné `AdaptivePowerEppTuner`, `AiSystemResourceManagerService`, `SelfHealingJsonService`, `SafePresetProfileService`, `WinUtilServicePolicy`, `AiProcessPriorityRetirement`, `AiWindowsSearch*`, `AiUnused*`, `UpstreamSourceUpdateService`, `WindowsDefaultGuardService`, `WindowsModernizerService`): streamované čtení JSON přes `File.OpenRead` + `JsonSerializer.Deserialize<T>(stream)` bez mezialokace UTF-16 řetězce z `File.ReadAllText`.
+  - `taskbar_glass.rs`: přidaný úklid neplatných záznamů v `ctl_cache` (`ctl_cache.retain(|_, (_, ctl)| IsWindow(*ctl) != 0)`) při restartu Exploreru nebo odpojení sekundárního monitoru a přesnější reset příznaku `attached`.
+
 ## 17.473.0
 - **Cílené optimalizace alokací a parsování (Rust + C#):**
   - `storage_volumes.rs` (`rooted_extended_path`): redukce ze 4 heap `String` alokací na 1 (normalizace `/` → `\\` a trim koncových separátorů probíhá přímo v `u16` bufferu před převodem na UTF-8).
