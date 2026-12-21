@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.504.0
+- **Oprava zamrzání vstupu, `RuntimeHost` overlay oken a `TaskbarGlass` hover flyoutů:**
+  - **Responzivní overlay okna (`SpankyMotion.Genio`, `SpankyMotion.Affianca`):** oba DirectComposition renderer thready nově čekají přes `MsgWaitForMultipleObjects` (`QS_ALLINPUT`) a pumpují Win32 zprávy (`PeekMessageW`/`DispatchMessageW`), takže už nikdy nezůstávají ve stavu `IsHungAppWindow=True`, nevznikají DWM `Ghost` okna a neblokují `HWND_BROADCAST`.
+  - **Izolace globálních `WH_MOUSE_LL` / `WH_KEYBOARD_LL` hooků:** nízkoúrovňové hooky myši a klávesnice běží na vlastním ultra-lehkém vlákně (`spanky-window-input-hooks`) odděleně od `SetWinEventHook`, cross-process UI Automation proti `explorer.exe` a `PrintWindow`; před `PrintWindow` (40 ms) i UIA dotazem na taskbar (35 ms) se nově ověřuje odezva okna.
+  - **`TaskbarGlass` hook (`taskbar_glass_hook.cpp`):** vyloučeno nechtěné zachytávání náhledových flyoutů (`HoverFlyoutBackgroundControl` / `Taskbar.FlyoutFrame`) a zastavení předchozího hover `Storyboard`u před spuštěním nového na tlačítku Start i v tray pilulce.
+
 ## 17.503.0
 - **Oprava opakovaného `kMsgReapply` a leaku hover handlerů v `TaskbarGlass` hooku:**
   - `taskbar_glass_hook.cpp` nově hlídá, zda se styl (`radius`, `border`, `height`) skutečně změnil, takže aktualizace hodin a ikon v trayi už znovu nevytvářejí brushe ani nepřepisují layout/styly.
