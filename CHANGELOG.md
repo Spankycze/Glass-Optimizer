@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.499.0
+- **Taskbar Glass `v33` — živá intenzita světelného lemu pilulky:**
+  - Do karty **Glass Taskbar** přidán posuvník **Intenzita lemu pilulky** (`0–100 %`, výchozí `100 %`, rychlé volby `0 / 35 / 65 / 100 %`, ukládání do `taskbar-border.txt`, `kMsgSetBorder`). Při `0 %` se rámeček obou pilulek úplně skryje; změna se aplikuje živě bez restartu Exploreru.
+- **Výkonnostní a bezpečnostní úklidy `AdaptivePower` / ManniX:**
+  - Přidána hot-path cache tabulek profilu v C# (`TryGetProfileRows`), která odstraňuje opakované FFI parsování a alokace.
+  - Zpřísněna validace nezáporných hodnot a provenance znaků v C# i Rust parseru tabulek.
+  - Sjednocen fallback `ResolveExpectedProfileTargets` s `ResolveProfileTargets(RuntimeMode.Balanced)`.
+  - Sanitizován CLI audit refusal log (`sanitize_log_field`) proti řídicím znakům.
+
 ## 17.498.0
 - **Taskbar Glass `v32` — zaoblení pilulky, symetrický pravý tray padding a `FileVersion`:**
   - Do karty **Glass Taskbar** přidán živý posuvník **Zaoblení pilulky** (`0–28 px`, výchozí `22 px`, presety `0 / 8 / 14 / 22 / 28 px`) ukládaný do `taskbar-radius.txt` (`kMsgSetRadius`, `WM_APP + 8`).
