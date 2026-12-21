@@ -1,95 +1,127 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Spankyho Glass Optimizer — Dark Glass Windows 11 Control Center">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Glass Optimizer — Dark Glass Windows 11 Control Center">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070B12"/>
-      <stop offset="52%" stop-color="#0C1322"/>
-      <stop offset="100%" stop-color="#09151C"/>
+      <stop offset="0%" stop-color="#07090D"/>
+      <stop offset="48%" stop-color="#0B0E14"/>
+      <stop offset="100%" stop-color="#080D12"/>
     </linearGradient>
-    <radialGradient id="glowBlue" cx="22%" cy="28%" r="48%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
-      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#070B12" stop-opacity="0"/>
+    <radialGradient id="glowEmerald" cx="85%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.16"/>
+      <stop offset="62%" stop-color="#10B981" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#07090D" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowEmerald" cx="82%" cy="76%" r="44%">
-      <stop offset="0%" stop-color="#10B981" stop-opacity="0.26"/>
-      <stop offset="60%" stop-color="#059669" stop-opacity="0.07"/>
-      <stop offset="100%" stop-color="#070B12" stop-opacity="0"/>
+    <radialGradient id="glowSlate" cx="15%" cy="12%" r="46%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.14"/>
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#07090D" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="fresnelBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#E2F1FF" stop-opacity="0.42"/>
-      <stop offset="48%" stop-color="#94A3B8" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#34D399" stop-opacity="0.34"/>
-    </linearGradient>
-    <linearGradient id="cardSurface" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    <linearGradient id="outerBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#1E293B" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.38"/>
     </linearGradient>
     <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#F8FAFC"/>
-      <stop offset="65%" stop-color="#BAE6FD"/>
+      <stop offset="62%" stop-color="#E2E8F0"/>
       <stop offset="100%" stop-color="#6EE7B7"/>
     </linearGradient>
-    <linearGradient id="pillBg" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.88"/>
-      <stop offset="100%" stop-color="#06281E" stop-opacity="0.88"/>
+    <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
     </linearGradient>
-    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.12"/>
+    <linearGradient id="chipBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#141821"/>
+      <stop offset="100%" stop-color="#0F1219"/>
+    </linearGradient>
+    <linearGradient id="topSheen" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#CBD5E1" stop-opacity="0.45"/>
+      <stop offset="70%" stop-color="#6EE7B7" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="microGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.85" fill="#64748B" fill-opacity="0.11"/>
     </pattern>
   </defs>
 
-  <!-- Base Dark Glass Canvas -->
-  <rect width="1200" height="320" rx="22" fill="url(#bg)"/>
-  <rect width="1200" height="320" rx="22" fill="url(#dotGrid)"/>
-  <rect width="1200" height="320" rx="22" fill="url(#glowBlue)"/>
-  <rect width="1200" height="320" rx="22" fill="url(#glowEmerald)"/>
+  <!-- Pure obsidian canvas -->
+  <rect width="1200" height="360" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="22" fill="url(#microGrid)"/>
+  <rect width="1200" height="360" rx="22" fill="url(#glowSlate)"/>
+  <rect width="1200" height="360" rx="22" fill="url(#glowEmerald)"/>
 
-  <!-- Main Glass Panel with Diagonal Fresnel Rim -->
-  <rect x="26" y="24" width="1148" height="272" rx="18" fill="url(#cardSurface)" stroke="url(#fresnelBorder)" stroke-width="1.25"/>
+  <!-- Main single-frame panel -->
+  <rect x="24" y="22" width="1152" height="316" rx="18" fill="#0B0D12" fill-opacity="0.88" stroke="url(#outerBorder)" stroke-width="1.2"/>
+  <rect x="64" y="22" width="1072" height="1.2" fill="url(#topSheen)"/>
 
-  <!-- Top-Right Live Status Pill (Dot-Matrix Emerald Accent) -->
-  <rect x="866" y="48" width="276" height="36" rx="18" fill="url(#pillBg)" stroke="#34D399" stroke-opacity="0.45" stroke-width="1"/>
-  <circle cx="888" cy="66" r="5" fill="#10B981"/>
-  <circle cx="888" cy="66" r="9" fill="#10B981" fill-opacity="0.22"/>
-  <text x="906" y="71" fill="#A7F3D0" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="0.4">WINDOWS 11  •  WINUI 3 + RUST</text>
+  <!-- Brand mark (overlapping DWM windows + emerald core) -->
+  <rect x="54" y="52" width="60" height="60" rx="15" fill="url(#logoGrad)" stroke="#334155" stroke-width="1.2"/>
+  <rect x="69" y="67" width="20" height="18" rx="4" fill="none" stroke="#64748B" stroke-width="2.2"/>
+  <rect x="78" y="76" width="21" height="19" rx="4" fill="#0B0D12" stroke="url(#titleGrad)" stroke-width="2.3"/>
+  <circle cx="96" cy="69" r="3.4" fill="#4ADE80"/>
 
-  <!-- Brand Mark -->
-  <rect x="58" y="54" width="56" height="56" rx="14" fill="#0F172A" fill-opacity="0.72" stroke="url(#fresnelBorder)" stroke-width="1.2"/>
-  <path d="M74 92 L86 68 L98 92 M79 84 H93" fill="none" stroke="url(#titleGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="99" cy="69" r="3.2" fill="#34D399"/>
+  <!-- Headline & bilingual subtitle -->
+  <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Inter, sans-serif">
+    <text x="132" y="82" fill="url(#titleGrad)" font-size="38" font-weight="700" letter-spacing="-0.6">Glass Optimizer</text>
+    <text x="132" y="109" fill="#94A3B8" font-size="16" font-weight="400">Windows 11 Dark Glass Control Center  •  Performance, Power Plan &amp; Local AI Automation</text>
 
-  <!-- Headline & Subtitle -->
-  <text x="132" y="84" fill="url(#titleGrad)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">Glass Optimizer</text>
-  <text x="132" y="114" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="17" font-weight="400">Kompaktní ovládací centrum Windows 11 pro výkon, správu napájení a lokální AI automatizaci</text>
+    <!-- Live Release Pill top-right -->
+    <rect x="852" y="52" width="292" height="38" rx="19" fill="#0D1F17" stroke="#22543A" stroke-width="1.1"/>
+    <circle cx="876" cy="71" r="4.5" fill="#4ADE80"/>
+    <circle cx="876" cy="71" r="8.5" fill="#4ADE80" fill-opacity="0.18"/>
+    <text x="894" y="76" fill="#A7F3D0" font-size="12.5" font-weight="600" letter-spacing="0.5">v17.488  •  WINUI 3 + .NET 11 + RUST</text>
 
-  <!-- 4 Feature Glass Chips -->
-  <g font-family="Segoe UI, Inter, system-ui, sans-serif">
-    <!-- Chip 1 -->
-    <rect x="58" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1"/>
-    <text x="78" y="182" fill="#38BDF8" font-size="12" font-weight="700" letter-spacing="0.8">LIQUID GLASS UI</text>
-    <text x="78" y="208" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 + GPU pružiny</text>
-    <text x="78" y="232" fill="#94A3B8" font-size="13">Fresnelovy okraje, akryl a</text>
-    <text x="78" y="250" fill="#94A3B8" font-size="13">0 % CPU zátěž v klidu</text>
+    <!-- 4 Feature Cards -->
+    <!-- Card 1 -->
+    <rect x="54" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
+    <rect x="74" y="166" width="3" height="16" rx="1.5" fill="#4ADE80"/>
+    <text x="85" y="179" fill="#6EE7B7" font-size="11.5" font-weight="700" letter-spacing="0.8">NATIVE STACK</text>
+    <text x="74" y="206" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 &amp; .NET 11.0.1</text>
+    <text x="74" y="229" fill="#8B94A3" font-size="12.8">Windows App SDK 2.7.2,</text>
+    <text x="74" y="247" fill="#8B94A3" font-size="12.8">WebView2 &amp; GPU springs</text>
 
-    <!-- Chip 2 -->
-    <rect x="334" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#34D399" stroke-opacity="0.28" stroke-width="1"/>
-    <text x="354" y="182" fill="#34D399" font-size="12" font-weight="700" letter-spacing="0.8">AI PERFORMANCE ENGINE</text>
-    <text x="354" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Měřené A/B/A úpravy</text>
-    <text x="354" y="232" fill="#94A3B8" font-size="13">Schmitt-trigger hysteréze,</text>
-    <text x="354" y="250" fill="#94A3B8" font-size="13">100 % lokální Rust host</text>
+    <!-- Card 2 -->
+    <rect x="333" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
+    <rect x="353" y="166" width="3" height="16" rx="1.5" fill="#38BDF8"/>
+    <text x="364" y="179" fill="#7DD3FC" font-size="11.5" font-weight="700" letter-spacing="0.8">DWM &amp; AI ENGINE</text>
+    <text x="353" y="206" fill="#F1F5F9" font-size="16" font-weight="600">Local Rust RuntimeHost</text>
+    <text x="353" y="229" fill="#8B94A3" font-size="12.8">Measured A/B/A tweaks,</text>
+    <text x="353" y="247" fill="#8B94A3" font-size="12.8">0.5 ms timer &amp; auto-rollback</text>
 
-    <!-- Chip 3 -->
-    <rect x="610" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#A78BFA" stroke-opacity="0.28" stroke-width="1"/>
-    <text x="630" y="182" fill="#A78BFA" font-size="12" font-weight="700" letter-spacing="0.8">DYNAMICKÝ POWER PLAN</text>
-    <text x="630" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Jediný plán, živé PPM</text>
-    <text x="630" y="232" fill="#94A3B8" font-size="13">Adaptivní EPP &amp; core parking,</text>
-    <text x="630" y="250" fill="#94A3B8" font-size="13">ochrana 4× AC Never</text>
+    <!-- Card 3 -->
+    <rect x="612" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
+    <rect x="632" y="166" width="3" height="16" rx="1.5" fill="#FBBF24"/>
+    <text x="643" y="179" fill="#FCD34D" font-size="11.5" font-weight="700" letter-spacing="0.8">OBSIDIAN TRAY</text>
+    <text x="632" y="206" fill="#F1F5F9" font-size="16" font-weight="600">Animated Live Telemetry</text>
+    <text x="632" y="229" fill="#8B94A3" font-size="12.8">CPU bar, Fan RPM bars &amp;</text>
+    <text x="632" y="247" fill="#8B94A3" font-size="12.8">animated DWM status icon</text>
 
-    <!-- Chip 4 -->
-    <rect x="886" y="152" width="256" height="114" rx="14" fill="#0F172A" fill-opacity="0.52" stroke="#FBBF24" stroke-opacity="0.28" stroke-width="1"/>
-    <text x="906" y="182" fill="#FBBF24" font-size="12" font-weight="700" letter-spacing="0.8">BEZPEČNOST &amp; ROLLBACK</text>
-    <text x="906" y="208" fill="#F1F5F9" font-size="16" font-weight="600">Read-back &amp; SHA-256</text>
-    <text x="906" y="232" fill="#94A3B8" font-size="13">WAL transakce, bod obnovy,</text>
-    <text x="906" y="250" fill="#94A3B8" font-size="13">kryptografické aktualizace</text>
+    <!-- Card 4 -->
+    <rect x="891" y="146" width="253" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
+    <rect x="911" y="166" width="3" height="16" rx="1.5" fill="#A78BFA"/>
+    <text x="922" y="179" fill="#C4B5FD" font-size="11.5" font-weight="700" letter-spacing="0.8">SECURITY &amp; POWER</text>
+    <text x="911" y="206" fill="#F1F5F9" font-size="16" font-weight="600">Read-back &amp; SHA-256</text>
+    <text x="911" y="229" fill="#8B94A3" font-size="12.8">WAL rollback, restore points</text>
+    <text x="911" y="247" fill="#8B94A3" font-size="12.8">&amp; 4× AC Never guard</text>
+
+    <!-- Bottom metric strip -->
+    <line x1="54" y1="286" x2="1144" y2="286" stroke="#1E232E" stroke-width="1"/>
+    <text x="54" y="314" fill="#64748B" font-size="12" font-weight="600">COMPACT INSTALLER</text>
+    <text x="192" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">33.6 MB</text>
+
+    <circle cx="290" cy="310" r="2.2" fill="#334155"/>
+    <text x="312" y="314" fill="#64748B" font-size="12" font-weight="600">RUNTIME READY</text>
+    <text x="418" y="314" fill="#4ADE80" font-size="12.5" font-weight="700">564 ms</text>
+
+    <circle cx="512" cy="310" r="2.2" fill="#334155"/>
+    <text x="534" y="314" fill="#64748B" font-size="12" font-weight="600">CLOUD TELEMETRY</text>
+    <text x="668" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">0 % (100 % Local)</text>
+
+    <circle cx="818" cy="310" r="2.2" fill="#334155"/>
+    <text x="840" y="314" fill="#64748B" font-size="12" font-weight="600">CURSOR PACKS</text>
+    <text x="944" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">22 Built-in</text>
+
+    <circle cx="1044" cy="310" r="2.2" fill="#334155"/>
+    <text x="1064" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">Win 11 x64</text>
   </g>
 </svg>
