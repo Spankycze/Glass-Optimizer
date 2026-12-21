@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.486.0
+- **Upgrade WinUI 3, Windows App SDK a .NET 11 stabilních balíčků:**
+  - `Microsoft.WindowsAppSDK.WinUI` `2.3.6 → 2.7.2` a `Microsoft.WindowsAppSDK.Runtime` `2.5.1 → 2.7.2` (odstraněn nesoulad verzí; přináší opravy `ScrollBar` `DefaultStyleOptimizations` first-chance výjimek, multi-monitor / composition engine korupce, `ItemsView` scroll pádu a `TextBox`/`RichEditBox` teardown access violation).
+  - `Microsoft.Web.WebView2` `1.0.4258.31 → 1.0.4402.50`.
+  - `System.Management`, `System.ServiceProcess.ServiceController`, `System.Diagnostics.EventLog`, `System.Security.Cryptography.ProtectedData`: přechod ze starých `11.0.0-rc.1.26425.128` na finální stabilní **`11.0.1`**.
+  - `Microsoft.Windows.SDK.BuildTools` `10.0.28000.2705 → 10.0.28000.3231`, `Microsoft.Windows.SDK.BuildTools.MSIX` `1.7.261008100 → 1.7.261201100`, `BlackSharp.Core` `1.2.2 → 1.3.3`.
+
 ## 17.485.0
 - **Sjednocení všech popupů do stylu Win 11 Dark (Exostenza):**
   - `native/Spanky.RuntimeHost/src/tray/` a `src/SpankyhoOptimizer/Services/FanTrayIconService.Popup*.cs`: sjednoceny na přesnou Win 11 Dark paletu používanou v `DesktopUpdateNotificationWindow` (Exostenza) a `DesktopStatusNotificationWindow` — root `#12161D`, karta `#1C222C`, border `#304662`, 1 px sheen `#3E5C80`, sub-karta `#142030`, texty `#F4F9FC` / `#C6CEDA` / `#A8BDD6`, sémantická zelená `#6CCB7C` / jantarová `#F0BE5A` / červená `#FB8285`, `TRAY_GLASS_OPACITY = 242`.
