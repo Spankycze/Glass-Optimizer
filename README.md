@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v17.499
+## ✨ Novinky ve v17.500
 
+- **Spolehlivá obnova tray ikony i Glass Taskbaru po restartu Exploreru:** přidán UIPI filtr `ChangeWindowMessageFilterEx(TaskbarCreated, MSGFLT_ALLOW)` v elevovaném Rust `RuntimeHost` i záložním C# `FanTrayIconService` + automatické znovupřipojení obou pilulek při změně PID Exploreru.
 - **Glass Taskbar `v33` (dělené pilulky + živé posuvníky vč. intenzity lemu):** hlavní taskbar s celými popisky programů a pravá tray kapsle jsou odděleny **skutečnou průhlednou mezerou na tapetu** bez blikající tečky, s hover animacemi a živými posuvníky **výšky** (`32–64 px`), **šířky mezery** (`0–80 px`, výchozí `14 px`) **zaoblení pilulky** (`0–28 px`, výchozí `22 px`) i **intenzity lemu** (`0–100 %`, výchozí `100 %`).
 - **Rework `Gaming Power Plan` a syté animace napříč sekcemi:** odstraněny přebytečné sekce `Recommended detaily` a `Pokročilé volby`, jednotná automatická řídicí karta s animovaným **Power Core** emblemem a shimmer barem; sjednocené Dark Glass hlavičky s 2-barevnými gradienty podle sekce.
 - **Kompaktní a vyvážené `Systémové tweaky`, `Po spuštění` a `Plánovač úloh`:** odstraněno dvojité ohraničení karet, sloučeny jedno-položkové skupiny (`Zabezpečení & obnova`, `Boot, napájení & odezva`, `Hardware & zařízení`, `Audio & vstup`), přidáno vážené LPT vyvážení do 2 sloupců bez prázdných míst a lehký hover efekt na řádcích.
@@ -120,8 +121,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v17.499
+## ✨ What's new in v17.500
 
+- **Reliable tray icon & Glass Taskbar recovery after Explorer restarts:** added `ChangeWindowMessageFilterEx(TaskbarCreated, MSGFLT_ALLOW)` across UIPI in both elevated Rust `RuntimeHost` and C# `FanTrayIconService`, plus automatic dual-pill re-apply when Explorer PID changes.
 - **Glass Taskbar `v33` (split pills + live border slider):** labeled main taskbar and detached right tray capsule separated by a **real transparent wallpaper gap** (no blinking dot), with hover animations and live sliders for **height** (`32–64 px`), **gap width** (`0–80 px`, default `14 px`), **pill corner radius** (`0–28 px`, default `22 px`), and **border intensity** (`0–100 %`, default `100 %`).
 - **Reworked `Gaming Power Plan` & vivid section animations:** removed redundant `Recommended detaily` and `Pokročilé volby` blocks in favor of a unified automatic control card with an animated **Power Core** emblem and shimmer progress bar; consistent Dark Glass section headers with 2-color per-section gradients across all pages.
 - **Compact balanced `System Tweaks`, `Startup` & `Task Scheduler`:** eliminated double nested card borders, merged single-item tweak groups (`Zabezpečení & obnova`, `Boot, napájení & odezva`, `Hardware & zařízení`, `Audio & vstup`), added weighted LPT 2-column balancing with zero dead voids, and added lightweight hover highlighting on rows.
