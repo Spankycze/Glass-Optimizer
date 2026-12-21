@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.503.0
+- **Oprava opakovaného `kMsgReapply` a leaku hover handlerů v `TaskbarGlass` hooku:**
+  - `taskbar_glass_hook.cpp` nově hlídá, zda se styl (`radius`, `border`, `height`) skutečně změnil, takže aktualizace hodin a ikon v trayi už znovu nevytvářejí brushe ani nepřepisují layout/styly.
+  - Opraven leak `PointerEntered`/`PointerExited` handlerů a `ScaleTransform` na tlačítku Start (přidán `hoverAttached` guard a řádný detach + obnova `RenderTransform`/`RenderTransformOrigin` a `VerticalAlignment`).
+  - `EnsureTrayDivider`/`RemoveTrayDivider` chráněny přes `g_applying` a `SizeChanged` callback se během vlastních změn nebo vypnutého efektu ignoruje.
+
 ## 17.502.0
 - **2 nové bezpečné Windows 11 26H2 tweaky (z `Raphire/Win11Debloat`):**
   - **Skrýt jméno a fotku ve Start menu** (`ui.start.hideuser`, `HideUserInformation=1`, build 26200+ / 25H2/26H2) — nahradí jméno a profilovou fotku generickou ikonou; po kliknutí se detaily účtu dál zobrazí.
