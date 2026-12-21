@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="Glass Optimizer 100% Local Architecture">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#080A0F"/>
+      <stop offset="100%" stop-color="#0C1018"/>
+    </linearGradient>
+    <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#4ADE80"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#38BDF8"/>
+    </marker>
+    <marker id="arrowAmber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#FBBF24"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="280" rx="18" fill="url(#archBg)" stroke="#1E2430" stroke-width="1.2"/>
+
+  <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Inter, sans-serif">
+    <text x="40" y="38" fill="#64748B" font-size="11.5" font-weight="700" letter-spacing="1.2">100 % LOCAL ARCHITECTURE  •  ZERO CLOUD  •  ZERO BACKGROUND BLOAT</text>
+
+    <!-- Node 1: WinUI 3 -->
+    <rect x="40" y="88" width="230" height="106" rx="14" fill="#12161F" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="62" y="118" fill="#7DD3FC" font-size="11" font-weight="700" letter-spacing="0.8">PRESENTATION</text>
+    <text x="62" y="144" fill="#F8FAFC" font-size="17" font-weight="700">WinUI 3 Dark Glass</text>
+    <text x="62" y="167" fill="#94A3B8" font-size="12.5">.NET 11.0.1 • App SDK 2.7.2</text>
+    <text x="62" y="183" fill="#64748B" font-size="11.5">GPU springs • WebView2</text>
+
+    <!-- Arrows from UI -->
+    <path d="M270 118 L344 102" fill="none" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <path d="M270 162 L344 178" fill="none" stroke="#4ADE80" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+
+    <!-- Node 2: NativeCore -->
+    <rect x="352" y="58" width="248" height="82" rx="13" fill="#12161F" stroke="#2D3545" stroke-width="1.2"/>
+    <text x="372" y="84" fill="#7DD3FC" font-size="10.5" font-weight="700" letter-spacing="0.8">RUST FFI LIBRARY</text>
+    <text x="372" y="106" fill="#F8FAFC" font-size="15.5" font-weight="700">Spanky.NativeCore.dll</text>
+    <text x="372" y="126" fill="#94A3B8" font-size="11.8">Tweaks, read-back, WAL &amp; Win32</text>
+
+    <!-- Node 3: RuntimeHost -->
+    <rect x="352" y="156" width="248" height="88" rx="13" fill="#12161F" stroke="#4ADE80" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="372" y="182" fill="#6EE7B7" font-size="10.5" font-weight="700" letter-spacing="0.8">RUST DAEMON &amp; TRAY</text>
+    <text x="372" y="204" fill="#F8FAFC" font-size="15.5" font-weight="700">Spanky.RuntimeHost.exe</text>
+    <text x="372" y="224" fill="#94A3B8" font-size="11.8">Fan agent • Obsidian tray • HID</text>
+
+    <!-- Arrows to Engines -->
+    <path d="M600 184 L668 158" fill="none" stroke="#4ADE80" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+    <path d="M600 212 L668 220" fill="none" stroke="#FBBF24" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+    <path d="M600 94 L946 118" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrowBlue)"/>
+
+    <!-- Node 4: DWM Optimizer -->
+    <rect x="676" y="114" width="212" height="62" rx="12" fill="#12161F" stroke="#22543A" stroke-width="1.2"/>
+    <text x="694" y="139" fill="#6EE7B7" font-size="13.5" font-weight="700">DWM &amp; AI Smoothness</text>
+    <text x="694" y="158" fill="#94A3B8" font-size="11.2">0.5 ms timer • EcoQoS • A/B/A</text>
+
+    <!-- Node 5: Power Guard -->
+    <rect x="676" y="188" width="212" height="62" rx="12" fill="#12161F" stroke="#5C431C" stroke-width="1.2"/>
+    <text x="694" y="213" fill="#FCD34D" font-size="13.5" font-weight="700">Power Plan Guard</text>
+    <text x="694" y="232" fill="#94A3B8" font-size="11.2">Dynamic EPP • 4× AC Never</text>
+
+    <!-- Arrows to Windows 11 -->
+    <path d="M888 145 L946 145" fill="none" stroke="#4ADE80" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+    <path d="M888 219 L946 176" fill="none" stroke="#FBBF24" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+
+    <!-- Node 6: Windows 11 -->
+    <rect x="954" y="88" width="206" height="106" rx="14" fill="#141821" stroke="#475569" stroke-width="1.2"/>
+    <text x="976" y="118" fill="#CBD5E1" font-size="11" font-weight="700" letter-spacing="0.8">TARGET OS</text>
+    <text x="976" y="144" fill="#F8FAFC" font-size="18" font-weight="700">Windows 11</text>
+    <text x="976" y="167" fill="#94A3B8" font-size="12">x64 • Safe Read-back</text>
+    <text x="976" y="183" fill="#64748B" font-size="11.5">Auto-rollback on regression</text>
+  </g>
+</svg>
