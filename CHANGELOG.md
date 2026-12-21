@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.480.0
+- **Tray notifikace a zvuk při dostupné aktualizaci (pouze při běžící aplikaci):**
+  - `MainWindow.UpdateNotifications.cs`: při nalezení nové verze zobrazí kromě horní pill lišty i neaktivující glass popup `DesktopStatusNotificationWindow` nad trayem (deduplikováno jednou za verzi za běh aplikace).
+  - `Assets\Sounds\update-ready.mp3` (`34 315` B, z GG Coderu) + `PlayUpdateReadySound()` přes `Windows.Media.Playback.MediaPlayer` (`MediaPlayerAudioCategory.Alerts`, hlasitost `0.85`, automatický `Dispose`).
+
 ## 17.479.0
 - **Menší instalátor — on-demand komunitní kurzory (22 balíčků):**
   - `SpankyhoOptimizer.csproj`: vyčleněny komunitní balíčky `Assets\Tools\CursorsCommunity\` (`35,32 MB` raw / `15,20 MB` ZIP) z instalátoru.
