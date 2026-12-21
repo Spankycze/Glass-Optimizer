@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.485.0
+- **Sjednocení všech popupů do stylu Win 11 Dark (Exostenza):**
+  - `native/Spanky.RuntimeHost/src/tray/` a `src/SpankyhoOptimizer/Services/FanTrayIconService.Popup*.cs`: sjednoceny na přesnou Win 11 Dark paletu používanou v `DesktopUpdateNotificationWindow` (Exostenza) a `DesktopStatusNotificationWindow` — root `#12161D`, karta `#1C222C`, border `#304662`, 1 px sheen `#3E5C80`, sub-karta `#142030`, texty `#F4F9FC` / `#C6CEDA` / `#A8BDD6`, sémantická zelená `#6CCB7C` / jantarová `#F0BE5A` / červená `#FB8285`, `TRAY_GLASS_OPACITY = 242`.
+- **Audit WinUtil / upstream oprav:**
+  - Prověřeny nejnovější commity v `ChrisTitusTech/winutil` (`714dec6f13`, 105 commitů ahead): `PeriodInNanoSeconds` `QWord` fix se nás netýká; classic context menu máme již transakčně (`ContextMenuService.cs`, `GTweakPortCatalog.ClassicMenuTransaction.cs`).
+
 ## 17.484.0
 - **Tray hover popup — kouřové černé sklo:**
   - `native/Spanky.RuntimeHost/src/tray/`: upraveno z příliš průhledného skla (`alpha = 200` ≈ 78 %) na **hluboké kouřové černé sklo (`TRAY_GLASS_OPACITY = 230` ≈ 90 %)** s jemným matným horním odleskem, neutrálním okrajem `rgb(78, 78, 86)` a čistým vysokým kontrastem textu i nad světlým pozadím.
