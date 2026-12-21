@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.500.0
+- **Oprava chybějící tray ikony po restartu Exploreru:**
+  - Přidán `ChangeWindowMessageFilterEx(..., TaskbarCreated, MSGFLT_ALLOW, null)` v Rust `RuntimeHost` i záložním C# `FanTrayIconService`, takže elevovaný agent dostává `TaskbarCreated` z neelevovaného `explorer.exe` i přes UIPI a ikonu okamžitě obnoví.
+- **Automatická obnova Glass Taskbaru po restartu Exploreru:**
+  - `taskbar_glass.rs` detekuje změnu PID Exploreru, vyčistí starou cache a po ~2 s znovu aplikuje průhledné pilulky (`fill`, `gap`, `radius`, `border`) na všech monitorech bez nutnosti ručního přepínání.
+
 ## 17.499.0
 - **Taskbar Glass `v33` — živá intenzita světelného lemu pilulky:**
   - Do karty **Glass Taskbar** přidán posuvník **Intenzita lemu pilulky** (`0–100 %`, výchozí `100 %`, rychlé volby `0 / 35 / 65 / 100 %`, ukládání do `taskbar-border.txt`, `kMsgSetBorder`). Při `0 %` se rámeček obou pilulek úplně skryje; změna se aplikuje živě bez restartu Exploreru.
