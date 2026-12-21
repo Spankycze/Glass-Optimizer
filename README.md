@@ -27,18 +27,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~33,6 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~33,7 MB)</strong></a>
 </p>
 
 ---
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v17.488
+## ✨ Novinky ve v17.498
 
-- **Kompletně přepracovaný Obsidian tray popup:** 100&nbsp;% neprůhledné černé pozadí (`#0B0C0F`), přehledné sub-karty pro **CPU teplotu** s horizontálním teploměrem a **ventilátory (RPM)** s mini-bary, čipy `REŽIM` / `AI` a **animovaná vektorová ikona DWM Optimizeru** s rotujícím obloukem místo statické tečky.
-- **Upgrade na moderní runtime stack:** `Microsoft.WindowsAppSDK.WinUI` **2.7.2**, `Microsoft.WindowsAppSDK.Runtime` **2.7.2**, `WebView2` **1.0.4402.50** a finální stabilní **`.NET 11.0.1`** (`RUNTIME_READY_OK 564 ms`).
-- **Diskrétní upozornění na aktualizace:** tray agent kontroluje nové verze i při zavřeném hlavním okně; zvukové upozornění se přehraje pouze při běžícím UI.
+- **Glass Taskbar `v32` (dělené pilulky + živé posuvníky):** hlavní taskbar s celými popisky programů a pravá tray kapsle jsou odděleny **skutečnou průhlednou mezerou na tapetu** bez blikající tečky, s hover animacemi a živými posuvníky **výšky** (`32–64 px`), **šířky mezery** (`0–80 px`, výchozí `14 px`) i **zaoblení pilulky** (`0–28 px`, výchozí `22 px`). Pravý tray padding se přizpůsobuje zaoblení a DLL má vestavěný `FileVersion`.
+- **Rework `Gaming Power Plan` a syté animace napříč sekcemi:** odstraněny přebytečné sekce `Recommended detaily` a `Pokročilé volby`, jednotná automatická řídicí karta s animovaným **Power Core** emblemem a shimmer barem; sjednocené Dark Glass hlavičky s 2-barevnými gradienty podle sekce.
+- **Kompaktní a vyvážené `Systémové tweaky`, `Po spuštění` a `Plánovač úloh`:** odstraněno dvojité ohraničení karet, sloučeny jedno-položkové skupiny (`Zabezpečení & obnova`, `Boot, napájení & odezva`, `Hardware & zařízení`, `Audio & vstup`), přidáno vážené LPT vyvážení do 2 sloupců bez prázdných míst a lehký hover efekt na řádcích.
 
 ---
 
@@ -69,7 +69,7 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
-| **Personalizace & Glass** | Glass Taskbar s posuvníkem výšky (32–64 px), animace oken ve stylu FluidWin (otevírání, zavírání, genie, snap, přepínání ploch `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
+| **Personalizace & Glass** | Glass Taskbar `v32` (dělené pilulky se zachováním popisků, živá výška `32–64 px`, mezera `0–80 px`, zaoblení `0–28 px`), animace oken ve stylu FluidWin (otevírání, zavírání, genie, snap, přepínání ploch `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
 | **DWM Optimizer** | Lokální Rust `RuntimeHost` — `WinCompositorGuard` a AI Smoothness: priorita aktivního okna, adaptivní I/O/RAM, Foreground Boost, EcoQoS, 0,5 ms časovač a A/B/A ověřování s automatickým rollbackem. |
 | **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s animovanou DWM ikonou, kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, úložiště & síť** | Správa GPU/displeje, NVMe/disků, USB/HID, síťových nástrojů, Windows Update, Po spuštění a **Spotify / Spicetify**. |
@@ -115,11 +115,11 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v17.488
+## ✨ What's new in v17.498
 
-- **Redesigned Obsidian tray popup:** 100&nbsp;% opaque pure black surface (`#0B0C0F`), clean sub-cards for **CPU temperature** with a horizontal thermal bar and **Fan RPM** mini-bars, `MODE` / `AI` chips, and an **animated vector DWM Optimizer icon** with a rotating arc instead of a static dot.
-- **Modern runtime stack:** `Microsoft.WindowsAppSDK.WinUI` **2.7.2**, `Microsoft.WindowsAppSDK.Runtime` **2.7.2**, `WebView2` **1.0.4402.50**, and final stable **`.NET 11.0.1`** (`RUNTIME_READY_OK 564 ms`).
-- **Discreet update checks:** the tray agent checks for updates even when the main window is closed; the notification chime plays only when the UI is open.
+- **Glass Taskbar `v32` (split pills + live sliders):** labeled main taskbar and detached right tray capsule separated by a **real transparent wallpaper gap** (no blinking dot), with hover animations and live sliders for **height** (`32–64 px`), **gap width** (`0–80 px`, default `14 px`), and **pill corner radius** (`0–28 px`, default `22 px`). Right tray padding scales symmetrically with corner radius and the helper DLL ships with embedded `FileVersion`.
+- **Reworked `Gaming Power Plan` & vivid section animations:** removed redundant `Recommended detaily` and `Pokročilé volby` blocks in favor of a unified automatic control card with an animated **Power Core** emblem and shimmer progress bar; consistent Dark Glass section headers with 2-color per-section gradients across all pages.
+- **Compact balanced `System Tweaks`, `Startup` & `Task Scheduler`:** eliminated double nested card borders, merged single-item tweak groups (`Zabezpečení & obnova`, `Boot, napájení & odezva`, `Hardware & zařízení`, `Audio & vstup`), added weighted LPT 2-column balancing with zero dead voids, and added lightweight hover highlighting on rows.
 
 ## 🖼️ Interface preview
 
@@ -146,7 +146,7 @@
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
-| **Personalization & Glass** | Glass Taskbar with height slider (32–64 px), FluidWin-style window animations (open, close, genie, snap, `Ctrl+Win+←/→` virtual desktops), wallpapers, themes, cursors and PowerShell. |
+| **Personalization & Glass** | Glass Taskbar `v32` (split pills with full labels, live height `32–64 px`, gap `0–80 px`, corner radius `0–28 px`), FluidWin-style window animations (open, close, genie, snap, `Ctrl+Win+←/→` virtual desktops), wallpapers, themes, cursors and PowerShell. |
 | **DWM Optimizer** | Local Rust `RuntimeHost` — `WinCompositorGuard` and AI Smoothness: active-window priority, adaptive I/O/RAM, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
 | **Obsidian Tray & Cooling** | Pure black tray hover popup with animated DWM icon, background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, storage & network** | GPU/display management, NVMe/drives, USB/HID, network tools, Windows Update, Startup and **Spotify / Spicetify**. |
