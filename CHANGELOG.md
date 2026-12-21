@@ -1,5 +1,15 @@
 # Changelog
 
+## 17.477.0
+- **Kompletní dávka `MaxBy`, bezalokačního `ReadOnlySpan<char>`, streamovaného I/O a `CultureInfo.InvariantCulture` (20 souborů):**
+  - `MtuOptimizerService.cs`, `WindowsModernizerService.Part02.Part02.Part02.Phases.cs`, `WindowsModernizerService.Part03.cs`, `GpuDriverService.Part02.Part02.Phases.cs`, `GpuDriverService.Part03.cs`: `MaxBy` (včetně `File.GetLastWriteTimeUtc` bez alokace `FileInfo`) místo plného řazení přes `OrderByDescending(...).FirstOrDefault()`.
+  - `NetworkDiagnosticsService.Phases.cs`: `Cache.MinBy(x => x.Value.At).Key` místo `OrderBy(...).First().Key`.
+  - `MainWindow.AiSystemRuntime.Phases.cs`, `MainWindow.DebloatActions.Phases.cs`, `MainWindow.TopUpdaterBar.Part02.cs`, `PowerShellCenterService.Status.cs`: bezalokační `IndexOf` / `IndexOfAny` + `ReadOnlySpan<char>` místo `.Split(...)[0]` / `.Split(...).FirstOrDefault()`.
+  - `AppUpdateService.cs`: streamované `File.OpenRead` + `JsonSerializer.DeserializeAsync` pro lokální `file://` manifesty.
+  - `PowerShellSyntaxService.cs`: `File.ReadAllBytesAsync` místo `File.ReadAllTextAsync` + `Encoding.UTF8.GetBytes` (eliminace až 8 MB UTF-16 mezialokace při validaci PS skriptu do 4 MB; zachována podpora UTF-8/16/32 BOM).
+  - `CrashFingerprintService.cs`: vynechání zbytečného `OrderByDescending().Take(50)` a `.ToArray()` při ≤ 50 záznamech.
+  - `SystemStateSnapshotService.cs`, `AdvancedCenterService.Phases.cs`, `AdvancedCenterService.Part02.cs`, `GpuDriverService.Part02.cs`, `AdaptivePowerRuntimeService.TickWorkingSet.Phases.cs`, `MainWindow.PerformanceSmoke.cs`, `MainWindow.SectionState.Phases.cs`: explicitní `CultureInfo.InvariantCulture` u `ToString("o"/"O"/"F1"/"0.#"/"0"/"X8"/"yyyyMMdd-HHmmss")`.
+
 ## 17.476.0
 - **Znovupoužití `HttpClient`, async JSON streaming a odstranění zbytečných `Split`/Rust alokací (14 souborů):**
   - `AppUpdateService.GithubWeb.cs`: sdílený `static readonly HttpClient NoRedirectClient` s `PooledConnectionLifetime = 2 min` místo zakládání nového `SocketsHttpHandler` + `HttpClient` při každé kontrole aktualizací.
