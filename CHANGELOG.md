@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.481.0
+- **Polish a optimalizace výkonu — 0 varování buildu (13 souborů):**
+  - `MainWindow.Shell.cs`, `MainWindow.BlackUi.cs`, `MainWindow.Regression.Phases.cs`, `MainWindow.ThemesPageCache.Phases2.cs`: odstraněno všech 6 varování Release buildu (`2× CS0414`, `4× CA2016`) a předán skutečný `CancellationToken` do `ServiceCatalogService.GetAsync` / `TaskSchedulerService.GetBasicAsync`.
+  - `ChrisTitusIntegrationService.cs`: `MaxBy(File.GetLastWriteTimeUtc)` místo `OrderByDescending(...).FirstOrDefault()`.
+  - `AppUpdateService.Download.cs` a `WorkerClientService.cs`: bezalokační value tuple `(Path, LastWriteUtc)` místo pole `new FileInfo(...)` při čištění starých souborů.
+  - `WorkerHealthService.cs`: `PersistFailures()` čte `Stats` přímo bez mezialokace a řazení přes `Snapshot()`.
+  - `native/Spanky.RuntimeHost`: zero-alloc `eq_ignore_ascii_case` v `ai_system_win32.rs` a `ai_system/evidence.rs`, `starts_with_ascii_ci` v `logging.rs`, posunutí `lower_name` alokace až za `wanted` filtr v `compositor_guard/scanner.rs` a znovupoužitý `key_buf` v `ai_system/discovery.rs`.
+
 ## 17.480.0
 - **Tray notifikace a zvuk při dostupné aktualizaci (pouze při běžící aplikaci):**
   - `MainWindow.UpdateNotifications.cs`: při nalezení nové verze zobrazí kromě horní pill lišty i neaktivující glass popup `DesktopStatusNotificationWindow` nad trayem (deduplikováno jednou za verzi za běh aplikace).
