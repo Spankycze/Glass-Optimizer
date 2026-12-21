@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.479.0
+- **Menší instalátor — on-demand komunitní kurzory (22 balíčků):**
+  - `SpankyhoOptimizer.csproj`: vyčleněny komunitní balíčky `Assets\Tools\CursorsCommunity\` (`35,32 MB` raw / `15,20 MB` ZIP) z instalátoru.
+  - `CursorCommunityPackService.Download.cs` a `CursorCommunityPackService.cs`: bezpečné stahování z GitHub prerelease assetu `cursors-v1` (`CursorsCommunity.zip`, SHA-256 `9E86CCC0729CA8D80A827D7CA0D356626833F4F96AAAF7DA543B06C6545A98B3`) s limitem velikosti (`32 MB`), ochranou proti zip-slip/absolutním cestám a uložením do `%LOCALAPPDATA%\SpankyhoOptimizer\Cursors\Community`.
+  - `MainWindow.CursorCommunityPopup*.cs`: při chybějících lokálních balíčcích zobrazí tlačítko **„Stáhnout 22 balíčků kurzorů (~15 MB)“** a po stažení je ihned zobrazí i pro další offline použití.
+  - `tools/Publish-GitHubRelease.ps1`: zachovává tagy `cursors-*` při čištění starších releasů.
+  - GitHub `main`: odstraněn duplicitní starý `Glass_Optimizer_Setup_Compact.exe` z rootu větve (`c9656151`).
+
 ## 17.478.0
 - **Celková výkonnostní dávka — C# + Rust (19 souborů):**
   - `PersistentHardwareCacheService.cs`, `UserScopedCacheService.cs` (`TryRead` a `BackdateForSmoke`), `UserFeatureProfileService.Migration.Phases.cs`: streamované `File.OpenRead` + `JsonSerializer.Deserialize` / `JsonNode.Parse` bez mezialokace UTF-16 řetězce z `File.ReadAllText`.
