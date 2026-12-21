@@ -1,5 +1,19 @@
 # Changelog
 
+## 17.478.0
+- **Celková výkonnostní dávka — C# + Rust (19 souborů):**
+  - `PersistentHardwareCacheService.cs`, `UserScopedCacheService.cs` (`TryRead` a `BackdateForSmoke`), `UserFeatureProfileService.Migration.Phases.cs`: streamované `File.OpenRead` + `JsonSerializer.Deserialize` / `JsonNode.Parse` bez mezialokace UTF-16 řetězce z `File.ReadAllText`.
+  - `PowerShellSyntaxService.cs` a `ObservedJsonSnapshotCache.cs`: při UTF-16/UTF-32 BOM se dekóduje přímo z bajtů již načtených v paměti (`MemoryStream` + `StreamReader`) bez druhého čtení souboru z disku.
+  - `OperationJournalService.cs`, `PowerShellCenterService.Modules.cs`, `App.Lifecycle.Phases.cs`: nahrazeny alokující `.Split(...)` / `.Replace("\r", "")` za bezalokační `ReadOnlySpan<char>` průchod (`IndexOfAny`/`LastIndexOfAny`/`IndexOf`).
+  - `LogTailService.cs` a `GTweakMaintenanceService.cs`: sdílené `static readonly` pole `LineSeparators` místo alokace `new[]` při každém volání.
+  - `MainWindow.DebloatActions.cs`: streamované `File.ReadLines` místo `File.ReadAllLines`.
+  - `SystemInfoService.Part02.cs`: přímé bezalokační smyčky `MostCommonClock` / `MostCommonMemoryType` místo `GroupBy().OrderByDescending().ThenByDescending()`.
+  - `AiSystemResourceManagerService.Catalog.cs` a `.Part02.Phases3.cs`: sdílený zero-alloc `HasRelativeDotSegment(ReadOnlySpan<char>, bool)` místo `.Split('\\').Any(...)`.
+  - `PowerPlanGuardService.Part02.Phases.cs` a `.Phases3.cs`: přímé `for` smyčky místo `parts.Skip(1).Any(...)`.
+  - `native/Spanky.RuntimeHost/src/adaptive_power/ownership/journal.rs`: `ownership_key` využívá stack buffer `PowerGuid::format_stack` a `String::with_capacity` bez mezialokace `to_string().to_ascii_lowercase()`.
+  - `native/Spanky.RuntimeHost/src/window_animation/surface.rs`: vynesení `uia.CreateTrueCondition()` mimo smyčku panelů a znovupoužití jediného bufferu `lower` s ASCII fast-pathem napříč UIA tlačítky taskbaru.
+  - `native/Spanky.NativeCore/src/appx_inventory/part1.rs`: `.replace('/', "\\")` pouze pokud cesta skutečně obsahuje `/`.
+
 ## 17.477.0
 - **Kompletní dávka `MaxBy`, bezalokačního `ReadOnlySpan<char>`, streamovaného I/O a `CultureInfo.InvariantCulture` (20 souborů):**
   - `MtuOptimizerService.cs`, `WindowsModernizerService.Part02.Part02.Part02.Phases.cs`, `WindowsModernizerService.Part03.cs`, `GpuDriverService.Part02.Part02.Phases.cs`, `GpuDriverService.Part03.cs`: `MaxBy` (včetně `File.GetLastWriteTimeUtc` bez alokace `FileInfo`) místo plného řazení přes `OrderByDescending(...).FirstOrDefault()`.
