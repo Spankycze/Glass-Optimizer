@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.483.0
+- **Oprava tray hover popupu (Rust `SpankyhoOptimizer.RuntimeHost.exe`):**
+  - Živou tray ikonu i hover popup vykresluje `Spanky.RuntimeHost` (`native/Spanky.RuntimeHost/src/tray/`), který stále používal modrou `DefaultBlue` paletu, modré záře a tečkovanou mřížku.
+  - Přepnuto pro všechna témata na **čisté průhledné černé sklo** (`TRAY_GLASS_OPACITY = 200` ≈ 78 %, neutrální pozadí/rámeček/dělicí linky, bez modrého nádechu a bez dot-matrix mřížky; stavová tečka a `DWM OPTIMIZER` zachovávají sémantickou zelenou/jantarovou/červenou).
+
 ## 17.482.0
 - **Průhledný černý glass tray popup a aktualizace v tray agentu:**
   - `FanTrayIconService.Popup.cs`, `.Part02.cs`, `.Part03.Part02.Phases.cs`: odstraněno modré pozadí i rámečky hover popupu; nahrazeno neutrálním průhledným černým sklem (`TrayGlassOpacity = 206` ≈ 81 %, neutrální specular linka, DWM border i `DWM OPTIMIZER · VYPNUTO` badge).
