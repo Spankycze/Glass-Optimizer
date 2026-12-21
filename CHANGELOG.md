@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.488.0
+- **Kompletní rework tray hover popupu (`Spanky.RuntimeHost`):**
+  - Čisté 100 % neprůhledné černé pozadí `#0B0C0F` (neutrální rámeček `#2A2D35`, bez modrého nádechu i dvojitého rámování).
+  - Nové přehledné rozložení: horní sub-karty (`TEPLOTA CPU` se svislým pruhem a horizontálním teploměrem `30–95 °C` + `VENTILÁTORY · RPM` s mini RPM bary), střední kompaktní čipy (`REŽIM`, `AI`).
+  - Odstraněn text „V pořádku“ ze spodní lišty (zobrazují se jen případná varování, chyby nebo aktivita).
+  - Statickou tečku u DWM nahradila **animovaná vektorová ikona dvou překrývajících se oken s rotujícím obloukem** (běží jen při otevřeném popupu přes 20 FPS timer s minimální invalidací) + pravý stavový pill badge (`AKTIVNÍ` / `PAUZA` / `VYPNUTO`).
+
 ## 17.487.0
 - **Čistý neprůhledný Win 11 Dark tray popup bez dvojitého rámování:**
   - `native/Spanky.RuntimeHost/src/tray/` a `FanTrayIconService.Popup.cs`: `TRAY_GLASS_OPACITY = 255` (100 % neprůhledné jako Exostenza popup), odstraněn druhý vnitřní `pad = 6` / `sdf_round_rect` rámeček (zůstává jediný nativní DWM rámeček `#304662` se zaoblenými rohy), odstraněn šum (`grain`) a rozmazané `add_radial_glow` halo čtverce kolem lišty a teček.
