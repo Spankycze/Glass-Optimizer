@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.489.0
+- **Adaptivní per-CPU ManniX power profily (NativeCore, RuntimeHost, C# fallback):**
+  - NativeCore: ABI `0x000D9400`, fail-closed klasifikace CPU tříd, kompletní katalog 57 GUIDů, AC-only ManniX tabulky pro všechny třídy a režimy s provenance (`mannix_ac`, `spanky_fallback`, `guardrail`, `clamped_hold_window`), hold-window clampem 40–100 ms, Idle invarianty a capability gate pro C1/heterogenní páky; bez DC hodnot. Zen2/3 zůstává na baseline a ManniX hodnoty jsou auditní kandidáti; ostatní třídy staticky přebírají ManniX AC hodnoty; IntelWin11 Balanced využívá `Intel Core Balanced LowPower v1` z Win10 složky.
+  - Režimová politika: 3 po sobě jdoucí performance voty, fallback prahy 55/75 %, interaktivní gain 2 až od 80 %, urgentní jen hra/`WL_GAME` (i během balanced recovery dwellu), demand ≥ 85 % nebo ≥ 100 W při ≥ 50 % loadu; `Unknown` se chová jako `Balanced`, konzervativní práh 68 % a výstupní hystereze zůstávají.
+  - RuntimeHost: fail-closed načtení profilu (stará/chybějící NativeCore = legacy bez ManniX), plný writer a self-heal v ownership transakci s rollbackem a respektováním ručních zásahů; EPP runtime 26/20/12 včetně `epp_c1` na Intel hybrid; EPP tuner beze změny. Opt-in audit engine A/B/A (steady/wake/burst, 6 vzorků/5 s, limit 6 min) s `ExperimentLease` + `AuditLease`, obnovou baseline, zastavením při ručním zásahu/hře/změně plánu, atomickým JSON reportem a CLI `--power-lever-audit` vyžadujícím `--confirm-live-mutation`; Session 0 odmítá kódem 2.
+  - C# fallback: `RustNativeCore.PowerProfile` čte sdílenou NativeCore tabulku pro svou podmnožinu (EPP, Boost + 14 `BasePowerSettings`), nové Rust-only páky nezapisuje ani nerevertuje; `PowerPlanStateService` používá cíle včetně `DecPolicy`/`DecThreshold`; EPP tuner nezměněn.
+  - Ověřeno: NativeCore 911/911, RuntimeHost 199/199 (1 ignored), CoreTests 116/116, QualityTests 43/43; živý power plán nebyl měněn, živý audit nebyl spuštěn.
+
 ## 17.488.0
 - **Kompletní rework tray hover popupu (`Spanky.RuntimeHost`):**
   - Čisté 100 % neprůhledné černé pozadí `#0B0C0F` (neutrální rámeček `#2A2D35`, bez modrého nádechu i dvojitého rámování).
