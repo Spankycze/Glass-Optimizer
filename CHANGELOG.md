@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.502.0
+- **2 nové bezpečné Windows 11 26H2 tweaky (z `Raphire/Win11Debloat`):**
+  - **Skrýt jméno a fotku ve Start menu** (`ui.start.hideuser`, `HideUserInformation=1`, build 26200+ / 25H2/26H2) — nahradí jméno a profilovou fotku generickou ikonou; po kliknutí se detaily účtu dál zobrazí.
+  - **Vypnout přednačítání Průzkumníka** (`ui.explorer.nopreload`, `ShouldPrelaunchFileExplorer=0`) — zakáže přednačítání File Exploreru na pozadí.
+
 ## 17.501.0
 - **Kompaktní a sjednocené velikosti karet napříč všemi sekcemi aplikace:**
   - **Klasické tweak karty** (`GPU`, `Úložiště`, `Síť`, `USB`, `UI`, `Explorer`, `Audio`, `Hry`): odstraněna pevná výška `MinHeight 68`, zmenšena ikona (`38 → 30`), odsazení (`14,11 → 11,6`), mezery (`6 → 4`), texty omezeny na 1 řádek s ellipsis (plný detail zůstává v tooltipu).
