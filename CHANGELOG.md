@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.476.0
+- **Znovupoužití `HttpClient`, async JSON streaming a odstranění zbytečných `Split`/Rust alokací (14 souborů):**
+  - `AppUpdateService.GithubWeb.cs`: sdílený `static readonly HttpClient NoRedirectClient` s `PooledConnectionLifetime = 2 min` místo zakládání nového `SocketsHttpHandler` + `HttpClient` při každé kontrole aktualizací.
+  - `AdaptivePowerRuntimeService.Runtime.cs` (sync i async), `AiOptionalTaskOptimizationService.Phases.cs`, `AiSecurityHardeningService.Phases.cs`, `MtuOptimizerService.cs` / `.Part02.cs` / `.Part02.Part02.cs`, `RegistryBackupStore.cs` a `TweakBatchHistoryService.Part02.Part02.Phases.cs`: streamované `File.OpenRead` + `JsonSerializer.Deserialize(Async)` bez mezialokace UTF-16 řetězce z `File.ReadAllText(Async)`.
+  - `RuntimeVersionInfo.cs`, `ArchiveSafetyService.Phases2.cs` a `CrashFingerprintService.cs`: nahrazeny alokující `.Split(...)[0]` / `.Split(...).FirstOrDefault()` za `IndexOf` / `ReadOnlySpan<char>`.
+  - `native/Spanky.NativeCore/src/disk_probe.rs` (`disk_instance_id`): sloučení `.to_uppercase().replace('#', "\\")` do jediného průchodu přes `String::with_capacity`.
+
 ## 17.475.0
 - **Další streamované I/O a omezení paměti u fallback cest:**
   - `OperationJournalService.cs` (`ReadTailForTrimAsync`): nahrazeno `File.ReadAllLinesAsync(...).TakeLast(TrimKeepLines)` omezenou frontou `Queue<string>(TrimKeepLines)` přes `StreamReader.ReadLineAsync` (paměť O(TrimKeepLines) místo celého ≥4 MB souboru).
