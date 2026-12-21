@@ -1,5 +1,17 @@
 # Changelog
 
+## 17.498.0
+- **Taskbar Glass `v32` — zaoblení pilulky, symetrický pravý tray padding a `FileVersion`:**
+  - Do karty **Glass Taskbar** přidán živý posuvník **Zaoblení pilulky** (`0–28 px`, výchozí `22 px`, presety `0 / 8 / 14 / 22 / 28 px`) ukládaný do `taskbar-radius.txt` (`kMsgSetRadius`, `WM_APP + 8`).
+  - Symetričtější vnitřní odsazení pravé tray kapsle (`Padding 12,0,16,0` při zaoblení ≥ 14 px) pro čistý odstup hodin a zvonku oznámení od zakulacení.
+  - Do `SpankyhoOptimizer.TaskbarGlass.dll` vložen `VERSIONINFO` (`FileVersion`/`ProductVersion`) přímo z `build.rs`.
+- **Sloučení jedno-položkových skupin v `Systémové tweaky` a hover efekt:**
+  - 24 jedno-položkových kategorií sloučeno do logických celků (`Zabezpečení & obnova`, `Boot, napájení & odezva`, `Hardware & zařízení`, `Audio & vstup`) — výrazně kratší a přehlednější stránka bez ztráty jediného přepínače.
+  - Přidán lehký zaoblený `PointerEntered`/`PointerExited` hover efekt na virtualizovaných řádcích (`ItemsRepeater.ElementPrepared`/`ElementClearing`, bez alokací a bez zásahu do `CardBackground` vazby).
+- **Kompaktnější šablony `Po spuštění` a `Plánovač úloh` (`App.xaml`):**
+  - Zmenšeno odsazení z `12,16` na `12,9`, utažen `Spacing` i `ToggleSwitch` (`46×28`) a texty omezeny na 1 řádek s ellipsis.
+- **Synchronizace veřejného `README.md` na GitHubu** pro `v17.498.0`.
+
 ## 17.497.0
 - **Kompaktní a vyvážené karty v sekci `Systémové tweaky` / `Soukromí` (oprava obřích dvojitých karet a prázdných mezer):**
   - Odstraněno dvojité ohraničení (`TweakVirtualRowTemplate` uvnitř `CreateVirtualGroupExpander`): vnitřní řádky jsou nyní ploché a kompaktní (`BorderThickness 0`, `Padding 4,5`, bez `MinHeight 64`, popis na 1 řádek s ellipsis, plný detail v tooltipu).
