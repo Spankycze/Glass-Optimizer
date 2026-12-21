@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v17.501
+## ✨ Novinky ve v17.502
 
+- **2 nové bezpečné Windows 11 26H2 tweaky (z `Win11Debloat`):** `Skrýt jméno a fotku ve Start menu` (`HideUserInformation=1`, 25H2/26H2) a `Vypnout přednačítání Průzkumníka` (`ShouldPrelaunchFileExplorer=0`).
 - **Kompaktní sjednocené karty napříč všemi sekcemi:** utaženo odsazení, výšky i poloměry rohů na klasických tweak kartách (bez `MinHeight 68`), sdílených kontejnerech, `ActionCard`, dlaždicích, `Themes`, `Defender`, `AI Master` i vnořených kartách `Glass Taskbar`.
 - **Spolehlivá obnova tray ikony i Glass Taskbaru po restartu Exploreru:** přidán UIPI filtr `ChangeWindowMessageFilterEx(TaskbarCreated, MSGFLT_ALLOW)` v elevovaném Rust `RuntimeHost` i záložním C# `FanTrayIconService` + automatické znovupřipojení obou pilulek při změně PID Exploreru.
 - **Glass Taskbar `v33` (dělené pilulky + živé posuvníky vč. intenzity lemu):** hlavní taskbar s celými popisky programů a pravá tray kapsle jsou odděleny **skutečnou průhlednou mezerou na tapetu** bez blikající tečky, s hover animacemi a živými posuvníky **výšky** (`32–64 px`), **šířky mezery** (`0–80 px`, výchozí `14 px`) **zaoblení pilulky** (`0–28 px`, výchozí `22 px`) i **intenzity lemu** (`0–100 %`, výchozí `100 %`).
@@ -122,8 +123,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v17.501
+## ✨ What's new in v17.502
 
+- **2 new safe Windows 11 26H2 tweaks (from `Win11Debloat`):** `Hide user name and picture in Start menu` (`HideUserInformation=1`, 25H2/26H2) and `Disable File Explorer preloading` (`ShouldPrelaunchFileExplorer=0`).
 - **Compact unified cards across all sections:** tightened padding, heights, and radii on classic tweak cards (removed `MinHeight 68`), shared surfaces, `ActionCard`, tiles, `Themes`, `Defender`, `AI Master`, and nested `Glass Taskbar` slider rows.
 - **Reliable tray icon & Glass Taskbar recovery after Explorer restarts:** added `ChangeWindowMessageFilterEx(TaskbarCreated, MSGFLT_ALLOW)` across UIPI in both elevated Rust `RuntimeHost` and C# `FanTrayIconService`, plus automatic dual-pill re-apply when Explorer PID changes.
 - **Glass Taskbar `v33` (split pills + live border slider):** labeled main taskbar and detached right tray capsule separated by a **real transparent wallpaper gap** (no blinking dot), with hover animations and live sliders for **height** (`32–64 px`), **gap width** (`0–80 px`, default `14 px`), **pill corner radius** (`0–28 px`, default `22 px`), and **border intensity** (`0–100 %`, default `100 %`).
