@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.506.0
+- **Eliminace zbytečných diskových čtení `RuntimeHost` v klidu:**
+  - `taskbar_glass` a `window_animation` nově sdílejí asynchronní `SettingsDirWatcher` nad `ReadDirectoryChangesW` s filtrem přesných jmen souborů v RAM, 50/150ms debounce slučováním a metadata cache (`(modified, len)`). Periodické zápisy podadresáře `FanAgent\` už nespouštějí opakované čtení konfiguračních souborů v `%LOCALAPPDATA%\SpankyhoOptimizer`.
+
 ## 17.505.0
 - **Kompletní audit chyb, paměťové bezpečnosti a idle výkonu (Rust + C++ + C# + instalátor):**
   - **Výrazné snížení idle zátěže `RuntimeHost` (RAM, vlákna, SSD I/O, časovač):** oba D3D11/DirectComposition overlaye (`SpankyMotion.Genio` a `SpankyMotion.Affianca`) se nově inicializují až při animaci a po 30 s klidu se uvolní; cache snímků oken snížena na max. 8 s 60s TTL; 250ms/260ms polling souborů nahrazen událostním `FindFirstChangeNotificationW` + atomickou cache (0 diskového I/O v klidu i v `WH_KEYBOARD_LL`); efemérní status/heartbeat JSONy už nevolají `FlushFileBuffers` každých 5–10 s; HID cesta Lian Li je cachována; práh 0.5 ms systémového časovače v `CompositorGuard` je normalizován počtem logických jader, takže neběží zbytečně v klidu.
