@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.482.0
+- **Průhledný černý glass tray popup a aktualizace v tray agentu:**
+  - `FanTrayIconService.Popup.cs`, `.Part02.cs`, `.Part03.Part02.Phases.cs`: odstraněno modré pozadí i rámečky hover popupu; nahrazeno neutrálním průhledným černým sklem (`TrayGlassOpacity = 206` ≈ 81 %, neutrální specular linka, DWM border i `DWM OPTIMIZER · VYPNUTO` badge).
+  - `FanProfileService.Core.Phases.cs` a `.Phases4.Phases.cs`: neblokující `PollTrayUpdateStatus` v `--fan-agent` zobrazuje `· Update <verze>` přímo v tray hover popupu i při zavřeném hlavním okně (bez zvuku; zvuk `update-ready.mp3` hraje jen při běžícím hlavním okně).
+
 ## 17.481.0
 - **Polish a optimalizace výkonu — 0 varování buildu (13 souborů):**
   - `MainWindow.Shell.cs`, `MainWindow.BlackUi.cs`, `MainWindow.Regression.Phases.cs`, `MainWindow.ThemesPageCache.Phases2.cs`: odstraněno všech 6 varování Release buildu (`2× CS0414`, `4× CA2016`) a předán skutečný `CancellationToken` do `ServiceCatalogService.GetAsync` / `TaskSchedulerService.GetBasicAsync`.
