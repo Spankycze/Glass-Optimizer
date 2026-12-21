@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.487.0
+- **Čistý neprůhledný Win 11 Dark tray popup bez dvojitého rámování:**
+  - `native/Spanky.RuntimeHost/src/tray/` a `FanTrayIconService.Popup.cs`: `TRAY_GLASS_OPACITY = 255` (100 % neprůhledné jako Exostenza popup), odstraněn druhý vnitřní `pad = 6` / `sdf_round_rect` rámeček (zůstává jediný nativní DWM rámeček `#304662` se zaoblenými rohy), odstraněn šum (`grain`) a rozmazané `add_radial_glow` halo čtverce kolem lišty a teček.
+
 ## 17.486.0
 - **Upgrade WinUI 3, Windows App SDK a .NET 11 stabilních balíčků:**
   - `Microsoft.WindowsAppSDK.WinUI` `2.3.6 → 2.7.2` a `Microsoft.WindowsAppSDK.Runtime` `2.5.1 → 2.7.2` (odstraněn nesoulad verzí; přináší opravy `ScrollBar` `DefaultStyleOptimizations` first-chance výjimek, multi-monitor / composition engine korupce, `ItemsView` scroll pádu a `TextBox`/`RichEditBox` teardown access violation).
