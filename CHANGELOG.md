@@ -1,5 +1,44 @@
 # Changelog
 
+## 17.497.0
+- **Kompaktní a vyvážené karty v sekci `Systémové tweaky` / `Soukromí` (oprava obřích dvojitých karet a prázdných mezer):**
+  - Odstraněno dvojité ohraničení (`TweakVirtualRowTemplate` uvnitř `CreateVirtualGroupExpander`): vnitřní řádky jsou nyní ploché a kompaktní (`BorderThickness 0`, `Padding 4,5`, bez `MinHeight 64`, popis na 1 řádek s ellipsis, plný detail v tooltipu).
+  - Zmenšena vnější skupinová karta (`CornerRadius 14`, `Padding 14,6,14,7`, utažený header `Margin 0,0,0,2`, `Padding 2,2,2,4`) při zachování typografického kontraktu `UiGroupTitleSize`/`UiRowTitleSize`/`UiDescriptionSize`.
+  - Opraveno nevyvážené řazení do 2 sloupců (`AttachVirtualGroup` počítal počet skupin místo jejich výšky): přidáno stabilní LPT vyvažování podle `počet řádků + režie karty`, takže oba sloupce končí přibližně stejně vysoko bez obřího prázdného prostoru pod `Obnova systému`.
+- **Synchronizace fallback šablony `TweakVirtualRowTemplate` (`UiResourceService.cs`)** s `App.xaml` a **úklid `STATE.md`**.
+
+## 17.496.0
+- **Nastavitelná šířka mezery mezi taskbarem a trayem (Taskbar Glass v31):**
+  - Do karty **Glass Taskbar** přidán živý posuvník **Mezera mezi taskbarem a trayem** (`0–80 px`, výchozí `14 px`, rychlé volby `0 / 8 / 14 / 24 / 40 px`). Změna se projeví okamžitě bez restartu Exploreru a ukládá se do `taskbar-gap.txt`.
+- **Kompaktní jednotné karty v sekci `Systémové tweaky` (`TweakVirtualRowTemplate`):**
+  - Opraveny obří roztažené karty: převedeny na jednotné zaoblené Dark Glass karty (`CornerRadius 10`, `BorderThickness 1`, `Margin 6 px`, `MinHeight 64`), omezený titulek (1 řádek), popis (2 řádky) i sloučený kompaktní stavový řádek (`Status` + `Meta` na 1 řádek s ellipsis, celý text v tooltipu).
+
+## 17.495.0
+- **Taskbar Glass v30 — skutečné oddělení taskbaru a pravé tray pilulky (bez blikající tečky):**
+  - Odstraněna blikající zelená tečka u traye.
+  - Pravý `SystemTrayFrameGrid` je nyní stylovaný jako **samostatná zaoblená dark-glass kapsle** (`CornerRadius 22`, specular lem, plynulý hover zoom `1.025×`) a hlavní levý taskbar (`BackgroundFill`) končí před ní s **reálnou průhlednou mezerou (`+14 px`) na tapetu**, dynamicky synchronizovanou při změně šířky traye. Celé názvy programů zůstávají zachovány.
+
+## 17.494.0
+- **Taskbar Glass v29 — varianta D (True Pill Labeled + Status Dot + hover animace):**
+  - Hlavní taskbar přepnut na plně zakulacenou pilulku (`RadiusX/Y = 22`, `Margin{10, 1, 10, 4}`, jemný cyan→emerald lem) při plném zachování textových popisků programů.
+  - Pravá tray část dostala zaoblenou dark-glass kapsli s pulzující neonově zelenou stavovou tečkou (`#00E676`) a plynulými GPU-akcelerovanými hover animacemi na tlačítku Start (`CornerRadius 18`, zoom `1.07×`) i tray panelu (`1.03×`).
+
+## 17.493.0
+- **Syté barevné animace a rework sekce `Systémové tweaky`:**
+  - Všechny animované emblemy, shimmer progress bar a akcentové pruhy převedeny z vybledlých neutrálních barev na syté 2-barevné gradienty podle sekce (Power cyan→emerald, GPU violet→magenta, Defender emerald→teal, Storage blue→cyan, Network indigo→cyan, AI violet→cyan, System cyan→violet, Debloat/Startup amber→coral).
+  - Sjednocena sekce `Systémové tweaky`: zaoblené karty s jednotnými rozestupy, pevná šířka sloupce `ON`/`OFF` (přesné zarovnání přepínačů), smaragdové zvýraznění `ON`, jednotná výška a omezení dlouhých popisů na 2 řádky, gradientový akcent u nadpisů skupin.
+
+## 17.492.0
+- **Sjednocený vizuální a animační upgrade všech sekcí + čistý Gaming Power Plan:**
+  - Všechny sekce nově sdílí kompaktní Dark Glass hlavičkovou kartu s animovaným vektorovým emblemem (pulzující halo, rotující segmentovaný kruh, ikona podle sekce), svislý akcentový pruh u podnadpisů (`BuildFlatSectionHeader`) a plynulé GPU-akcelerované zobrazení karet (`BuildDashboardCard`).
+  - V sekci `Gaming Power Plan` odstraněna sekce `Pokročilé volby` a přidán animovaný Power Core emblem, světelný shimmer efekt přes progress bar a minimalistické vektorové ikony u `PROFIL`, `ODCHYLKY` a `CPU ŘÍZENÍ`. Logika napájecího plánu a `PowerPlanGuardService` beze změny.
+
+## 17.491.0
+- **Rework sekce Gaming Power Plan a odstranění `Recommended detaily (34)`:**
+  - Odstraněn zbytečný seznam 34 doporučených/adaptivních karet i rozbalovací blok *Adaptive CPU V3 — rozšířené volby*; HW-aware profil zůstává plně automatický na pozadí.
+  - Přehled `Gaming Power Plan` přepracován na kompaktní automatickou řídicí kartu v Dark Glass stylu (stavový bod, pilulka `AUTO`/`K OPRAVĚ`/`JINÝ PLÁN`, integrovaný progress bar, 3sloupcový proužek `PROFIL`/`ODCHYLKY`/`CPU ŘÍZENÍ`, stručné `Živé řízení`, patička s `Auto-ověření` a akčními tlačítky).
+  - Zbývající `Pokročilé volby` sjednoceny do kompaktních zaoblených karet. Logika napájecího plánu a `PowerPlanGuardService` beze změny.
+
 ## 17.490.0
 - **Audit power leverů odolný proti aktivnímu desktopu:** audit nyní měří vlastní fixní fixed-work workload (workload identita nezávislá na měnícím se popředí; explicitní foreground game gate zůstává). Přechodné okenní/noise/preflight/thermal/comparison blockery ukončí jen danou páku jako `inconclusive`, místo aby zastavily celý audit; tvrdý stop zůstává pro ruční zásah, změnu plánu, ztrátu lease, cancel, hru na popředí, nečitelnost a selhání obnovy. Tím je živý audit použitelný i při běžné práci s PC.
 - **Ověřeno na Ryzen 7 3700X (Balanced baseline):** kompletní audit všech 57 řádků proběhl; žádná páka nedosáhla `verified`. Kandidáti zůstávají na baseline (žádné ManniX hodnoty se na Zen2/3 automaticky nezapnuly); výsledky byly `no_gain` / `regression` / `inconclusive` (aktivní PC) a bundle bez průkazného přínosu. Reporty jsou v `artifacts\power-lever-audit-3700x-balanced-17.490.0.json` a `artifacts\power-lever-audit-3700x-inconclusive-retry-17.490.0.json`.
