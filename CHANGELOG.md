@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.501.0
+- **Kompaktní a sjednocené velikosti karet napříč všemi sekcemi aplikace:**
+  - **Klasické tweak karty** (`GPU`, `Úložiště`, `Síť`, `USB`, `UI`, `Explorer`, `Audio`, `Hry`): odstraněna pevná výška `MinHeight 68`, zmenšena ikona (`38 → 30`), odsazení (`14,11 → 11,6`), mezery (`6 → 4`), texty omezeny na 1 řádek s ellipsis (plný detail zůstává v tooltipu).
+  - **Sdílené kontejnery, `ActionCard`, dlaždice, `Themes`, `Defender`, `AI` i `Glass Taskbar`:** utaženo odsazení i poloměry rohů na jednotný kompaktní Dark Glass vzhled (bez nafouklých mezer a přerostlých ikon `50×50` / `MinHeight 86`).
+
 ## 17.500.0
 - **Oprava chybějící tray ikony po restartu Exploreru:**
   - Přidán `ChangeWindowMessageFilterEx(..., TaskbarCreated, MSGFLT_ALLOW, null)` v Rust `RuntimeHost` i záložním C# `FanTrayIconService`, takže elevovaný agent dostává `TaskbarCreated` z neelevovaného `explorer.exe` i přes UIPI a ikonu okamžitě obnoví.
