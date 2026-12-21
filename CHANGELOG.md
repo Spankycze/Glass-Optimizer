@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.490.0
+- **Audit power leverů odolný proti aktivnímu desktopu:** audit nyní měří vlastní fixní fixed-work workload (workload identita nezávislá na měnícím se popředí; explicitní foreground game gate zůstává). Přechodné okenní/noise/preflight/thermal/comparison blockery ukončí jen danou páku jako `inconclusive`, místo aby zastavily celý audit; tvrdý stop zůstává pro ruční zásah, změnu plánu, ztrátu lease, cancel, hru na popředí, nečitelnost a selhání obnovy. Tím je živý audit použitelný i při běžné práci s PC.
+- **Ověřeno na Ryzen 7 3700X (Balanced baseline):** kompletní audit všech 57 řádků proběhl; žádná páka nedosáhla `verified`. Kandidáti zůstávají na baseline (žádné ManniX hodnoty se na Zen2/3 automaticky nezapnuly); výsledky byly `no_gain` / `regression` / `inconclusive` (aktivní PC) a bundle bez průkazného přínosu. Reporty jsou v `artifacts\power-lever-audit-3700x-balanced-17.490.0.json` a `artifacts\power-lever-audit-3700x-inconclusive-retry-17.490.0.json`.
+
 ## 17.489.0
 - **Adaptivní per-CPU ManniX power profily (NativeCore, RuntimeHost, C# fallback):**
   - NativeCore: ABI `0x000D9400`, fail-closed klasifikace CPU tříd, kompletní katalog 57 GUIDů, AC-only ManniX tabulky pro všechny třídy a režimy s provenance (`mannix_ac`, `spanky_fallback`, `guardrail`, `clamped_hold_window`), hold-window clampem 40–100 ms, Idle invarianty a capability gate pro C1/heterogenní páky; bez DC hodnot. Zen2/3 zůstává na baseline a ManniX hodnoty jsou auditní kandidáti; ostatní třídy staticky přebírají ManniX AC hodnoty; IntelWin11 Balanced využívá `Intel Core Balanced LowPower v1` z Win10 složky.
