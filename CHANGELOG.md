@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.484.0
+- **Tray hover popup — kouřové černé sklo:**
+  - `native/Spanky.RuntimeHost/src/tray/`: upraveno z příliš průhledného skla (`alpha = 200` ≈ 78 %) na **hluboké kouřové černé sklo (`TRAY_GLASS_OPACITY = 230` ≈ 90 %)** s jemným matným horním odleskem, neutrálním okrajem `rgb(78, 78, 86)` a čistým vysokým kontrastem textu i nad světlým pozadím.
+
 ## 17.483.0
 - **Oprava tray hover popupu (Rust `SpankyhoOptimizer.RuntimeHost.exe`):**
   - Živou tray ikonu i hover popup vykresluje `Spanky.RuntimeHost` (`native/Spanky.RuntimeHost/src/tray/`), který stále používal modrou `DefaultBlue` paletu, modré záře a tečkovanou mřížku.
