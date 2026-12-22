@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.518.0
+- **Odlehčení Compositor Guardu v klidu (`native/Spanky.RuntimeHost/src/compositor_guard.rs`, `fan_agent/runtime.rs`, `fan_agent/runtime_tray.rs`):**
+  - `CompositorGuardService::tick` nově rozlišuje aktivní zátěž (`game_active` nebo CPU load ≥ 20 %) s 1s intervalem a klidový stav s 5s intervalem (`IDLE_TICK_INTERVAL`). V klidu se tak plný proces/thread snapshot (`NtQuerySystemInformation`) neprovádí každý 1,5s takt hlavní smyčky, ale jen zhruba každých 6s; všechny ochrany (DWM priorita, affinity, IO/memory priorita, Minimized Eco, timer resolution, auto-pause, DWM heal) zůstávají aktivní a při hře nebo vyšším vytížení se kadence vrací na 1s. Přepnutí v tray okamžitě vynutí tick.
+  - **Diagnóza před změnou (nainstalovaný 17.517.0, Ryzen 7 3700X):** 300s per-thread odběr: hlavní vlákno agenta 984,4 ms (0,327 % jednoho jádra), taskbar-glass 234,4 ms (0,078 %), celkem 1 452 ms (0,483 % jednoho jádra); release benchmark `NtScanner::snapshot_filtered_into` na živém systému (182 procesů) 1 338 µs.
+  - Ověřeno: `cargo test --locked --lib` 210 passed / 1 ignored, `cargo clippy --locked --lib` 0 varování.
+
 ## 17.517.0
 - **Interní refaktor Rust modulů bez změny chování:**
   - `Spanky.RuntimeHost`: `window_animation` rozděleno na `mod.rs` + `renderer.rs` + `hook/mod.rs` + `hook/affianca.rs`; `genio_gpu` na `genio_gpu/{mod,viva,api}.rs`; `compositor_guard/engine` na `engine/{mod,tunings}.rs`.
