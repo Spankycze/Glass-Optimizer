@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.516.0
+- **Oprava mazání v USB / HID Cleaneru:** nativní `spanky_remove_disconnected_usb_hid_device` už na phantom devnodech nevolá `CM_Get_DevNode_Status` (vrací `CR_INVALID_REFERENCE` 13, takže každé zařízení skončilo jako `failed`); po čerstvém ověření, že instance není mezi připojenými a je mezi odpojenými, rovnou volá `CM_Uninstall_DevNode`. `GhostUsbService` nyní loguje i detaily chyb (`USB_HID_CLEANER_ERRORS`). Ověřeno živě na 3700X: nativní export vrátil `1` a odstranil odpojený devnode, read-only inventura klesla ze 47 na 45 položek.
+
 ## 17.515.0
 - **Kompletní rework USB / HID Cleaneru (NativeCore, Worker, UI):**
   - **Oprava inventury:** cleaner už nečte jen třídu `USB` přes `pnputil`; nový nativní export `spanky_get_disconnected_usb_hid_rows_utf8` (ABI `0x000D9500`) vrací všechny odpojené USB i HID devnodes včetně třídy, názvu zařízení, výrobce a problem kódu, seřazené a s ošetřenými tabulátory/novými řádky. Fallback `pnputil /enum-devices /disconnected` filtruje obě sběrnice a neparsuje lokalizované popisky.
