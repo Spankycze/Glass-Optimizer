@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.517.0
+- **Interní refaktor Rust modulů bez změny chování:**
+  - `Spanky.RuntimeHost`: `window_animation` rozděleno na `mod.rs` + `renderer.rs` + `hook/mod.rs` + `hook/affianca.rs`; `genio_gpu` na `genio_gpu/{mod,viva,api}.rs`; `compositor_guard/engine` na `engine/{mod,tunings}.rs`.
+  - `Spanky.Installer`: `ui.rs` rozděleno na `ui/{mod,anim,paint}.rs`.
+  - Ověřeno: `cargo check`/`cargo clippy` 0 varování v obou cratech, `cargo test --locked --lib` RuntimeHost 209 passed / 1 ignored, Installer 12 passed. Audit zbývajících C# P/Invoke potvrdil jen legitimní UI/GDI/tray/smoke vrstvu bez migrace do NativeCore.
+- **Živé měření RuntimeHostu 17.516.0 (Ryzen 7 3700X, 14 logických jader):** klid 10 min = 0,81 % jednoho jádra (p95 3,08 %, max 25,92 %), pracovní sada 56,6 → 56,3 MB (peak 119,3 MB), handles 682 → 668; 14× minimize/restore vlastního okna (28 Fluid animací) = 2,30 % jednoho jádra (p95 11,84 %, max 22,51 %), pracovní sada 56,2 → 50,1 MB, handles 668 → 677.
+
 ## 17.516.0
 - **Oprava mazání v USB / HID Cleaneru:** nativní `spanky_remove_disconnected_usb_hid_device` už na phantom devnodech nevolá `CM_Get_DevNode_Status` (vrací `CR_INVALID_REFERENCE` 13, takže každé zařízení skončilo jako `failed`); po čerstvém ověření, že instance není mezi připojenými a je mezi odpojenými, rovnou volá `CM_Uninstall_DevNode`. `GhostUsbService` nyní loguje i detaily chyb (`USB_HID_CLEANER_ERRORS`). Ověřeno živě na 3700X: nativní export vrátil `1` a odstranil odpojený devnode, read-only inventura klesla ze 47 na 45 položek.
 
