@@ -1,5 +1,80 @@
 # Changelog
 
+## 17.515.0
+- **Kompletní rework USB / HID Cleaneru (NativeCore, Worker, UI):**
+  - **Oprava inventury:** cleaner už nečte jen třídu `USB` přes `pnputil`; nový nativní export `spanky_get_disconnected_usb_hid_rows_utf8` (ABI `0x000D9500`) vrací všechny odpojené USB i HID devnodes včetně třídy, názvu zařízení, výrobce a problem kódu, seřazené a s ošetřenými tabulátory/novými řádky. Fallback `pnputil /enum-devices /disconnected` filtruje obě sběrnice a neparsuje lokalizované popisky.
+  - **Oprava odebrání:** UI už nepoužívá `pnputil /remove-device` přes `PrivilegedProcessRunner` (jedno UAC a jeden proces na zařízení); worker akce `disconnected-usb-hid-remove` nyní bezpečně odebírá dávku přes nativní `CM_Uninstall_DevNode` v jednom elevovaném workeru. Před každým během znovu ověří čerstvý seznam připojených i odpojených zařízení, přeskočí mezitím připojená zařízení, po odebrání ověří read-back a vrací odděleně odebrané / přeskočené / chybné položky s důvody. Chybějící `await` v dispatchi worker akce opraveno.
+  - **Nové UI (Dark Glass bez změny stylu):** karty zařízení s odznakem USB/HID, názvem, výrobcem a instance ID; souhrn počtů USB/HID; potvrzení s jasným upozorněním, že připojená zařízení se neodeberou; průběh s možností zrušení, korektní výsledkový feedback (ověřeno / částečně / chyba) a detail chyb; obnova stránky a invalidace cache po každém pokusu. Persistentní cache zvýšena na `ghost-usb-v2` s JSONIgnore vypočtenými vlastnostmi.
+  - **Ověřeno:** NativeCore `cargo test --lib` 922/922 (včetně nových testů filtru USB/HID prefixu a bezpečného formátování řádků), ABI test `0x000D9500`, živá read-only inventura na 3700X vrátila 47 odpojených USB/HID položek s názvy a výrobci; Debug build aplikace 0 chyb. Live odebrání nebylo při vývoji spuštěno (destruktivní akce pouze na výslovné potvrzení uživatele v UI).
+
+## 17.514.0
+- **Úplné vyřazení `System.Management` (WMI) z C# kódu a přechod zbývajících Win32 cest čistě na `Spanky.NativeCore`:**
+  - Poslední čtení identity NIC vlastnosti (`MSFT_NetAdapterAdvancedPropertySettingData`) přesunuto do Rustu (`spanky_cim_read_nic_property_identity` v `cim_mutations.rs`), odstraněn mrtvý `GetMemoryCompressionScope`, starý `ManagementEventWatcher` fallback v `HardwareChangeMonitorService`, 61 nepoužitých `using System.Management;` i přímé `PackageReference` v `SpankyhoOptimizer.csproj` a `SpankyhoOptimizer.Core.csproj`.
+  - Odstraněno ~1 350 řádků duplicitních C# Win32 `DllImport` fallbacků (`GpuNvmlUsageService`, `GpuPdhUsageService`, `DiskPdhUsageService`, `PdhNative`, `GTweakMemoryPurgeService`, `MemoryPressureService`, `CursorThemeService`, `CursorCommunityPackService`, `LianLiSlInfinityService`, `ContextMenuNativeActions`, `ReusableFileMetadata`, `UnelevatedProcessRunner`, `NativeTitleBarService`, `NativeSystemProbeService`), které už obsluhuje `Spanky.NativeCore.dll`.
+- **Nový nativní Rust detektor zamčených souborů (`native/Spanky.NativeCore/src/file_locks.rs`):**
+  - Přímá integrace Windows Restart Manager (`rstrtmgr.dll` z `System32`, RAII `RmEndSession`) pro bezpečné zjištění procesů držících zamčený soubor (`RustNativeCore.TryListFileLockingProcesses`).
+- **10 nových bezpečných, 100 % vratných tweaků z auditu `Optimizer.exe` (`OptimizerExtraCatalog.cs`):**
+  - **Systém:** periodická záloha registru (`RegBack`), vypnutí NTFS razítek posledního přístupu, UTC hardwarové hodiny pro dual-boot, odemčení zablokovaných systémových nástrojů (`TaskMgr` / `RegEdit` / `CMD` / `ControlPanel` / `Run`).
+  - **Soukromí:** vypnutí Windows Ink Workspace, vypnutí sběru dat psaní a personalizace rukopisu, omezení telemetrie Microsoft Office a Visual Studio.
+  - **Rozhraní:** vypnutí nálepek na ploše Windows 11, zobrazení všech ikon v oznamovací oblasti, skrytí „Přetypovat do zařízení“ z kontextového menu.
+
+## 17.513.0
+- **Další polish nativního Rust instalátoru (`native/Spanky.Installer/src/ui.rs`):**
+  - **Plynulé 60 FPS mikro-animace (0 % CPU v klidu):** fade-in okna při startu, hladké klouzání a barevná interpolace skleněných přepínačů, plynulý doběh progress baru s animovaným světelným shimmerem a dýchající aurou loga (se zelenou aurou po dokončení).
+  - **Plná Windows interakce a přístupnost:** `TrackMouseEvent`/`WM_MOUSELEAVE` (hover nikdy nevisí po opuštění okna), `WM_LBUTTONUP` + `SetCapture` s vizuálním stiskem (+1 px), klávesnicová navigace (`Tab`/`Shift+Tab` s focus ringem, `Enter`, `Space`, `Esc`), dynamické přepočítání při `WM_DPICHANGED` a živý ukazatel průběhu na hlavním panelu Windows (`ITaskbarList3`).
+  - **Čistší typografie a sklo:** automatické zkracování dlouhých cest s výpustkou (`…`) u tlačítka `Změnit` a jemnější horní skleněný odlesk na 23px okraji okna.
+
+## 17.512.0
+- **Skutečná per-pixel průhlednost a 23px zaoblené rohy v nativním Rust instalátoru (`native/Spanky.Installer/src/ui.rs`):**
+  - Přechod z neprůhledného `ID2D1HwndRenderTarget` na `WS_EX_LAYERED` + `ID2D1DCRenderTarget` (32bit premultiplied BGRA DIB) + `UpdateLayeredWindow(ULW_ALPHA)` s antialiasovanou 23px zaoblenou maskou (`CreateRoundedRectangleGeometry` + `PushLayer`) — přesně podle chování `AllowsTransparency="True"` původního `ModernInstaller.xaml` (`~72%` obsidian-glass průhlednost nad plochou i okny za instalátorem).
+
+## 17.511.0
+- **Věrné sjednocení nativního Rust instalátoru (`native/Spanky.Installer/src/ui.rs`) se schváleným Dark Obsidian Glass designem (`ModernInstaller.xaml`):**
+  - Přidán plný Windows 11 DWM Acrylic blur (`DwmExtendFrameIntoClientArea(-1)` + `SetWindowCompositionAttribute(ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x14ED880B)` + `D2D1_ALPHA_MODE_PREMULTIPLIED`) a per-monitor DPI škálování.
+  - Rozvržení přesně sladěno 1:1 s `ModernInstaller.xaml`: minimální hlavička `Glass Optimizer Setup`, centrovaný `70×70` squircle podstavec loga + `Připraveno k instalaci`, centrovaná `476px` frosted karta s vektorovými ikonami (složka, monitor, play), pilulkou `Změnit` a gradientními přepínači, centrované CTA `Nainstalovat` + `Zrušit` + patička, celoplošná průběhová obrazovka s `44px` procenty a 3krokovým stepperem (`1. Příprava` → `2. Instalace` → `3. Hotovo`) a obsidian chybový overlay.
+- **Spolehlivost registrace a prvního spuštění v `native/Spanky.Installer/src/registration.rs`:**
+  - `uninstall.ps1` se zapisuje s UTF-8 BOM + CRLF (funguje bezchybně jak v PowerShellu 7, tak ve vestavěném `WindowsPowerShell\v1.0\powershell.exe`).
+  - `provision_hardware_bridge` přidává 1 krátký retry (`1,5 s`) při přechodném `exit=42` po prvním zápisu nového `SpankyhoOptimizer.RuntimeHost.exe`.
+
+## 17.510.0
+- **Čistý nativní Rust instalátor (`native/Spanky.Installer` → `Glass_Optimizer_Setup_Compact.exe`):**
+  - Kompletní náhrada WPF/.NET instalátoru čistým nativním Rust EXE bez závislosti na `.NET 11 Desktop Runtime` (spustí se okamžitě i na čistých Windows a sám bezpečně stáhne, SHA-512 ověří a doinstaluje `.NET 11 Runtime` i `WebView2` pro hlavní aplikaci).
+  - Nativní Dark Obsidian Glass rozhraní v Direct2D/DirectWrite + DWM (`712×486` se škálováním pro menší displeje, duální aura, squircle logo, caption kapsle, frosted karta nastavení s nativním COM `IFileOpenDialog`, gradientní přepínače, fázová pilulka, 8px progress bar, 3krokový stepper, chybový overlay i `UpdatePopupWindow` pro `--update-from`).
+  - Streamovací Zstd + TAR extrakce se všemi bezpečnostními guardy (`SPANKY_ZSTD_V1`, zákaz symlinků/reparse pointů, atomické `CREATE_NEW`), transakční staging + destination-bound backup/rollback, COM `IShellLinkW` zástupci, `HKLM` Uninstall registrace, ACL hardening `ProgramData` a tamper-ověřitelný `SPANKY_PAYLOAD_TAIL_V1` footer.
+- **Nativní Rust release nástroje (`native/Spanky.ReleaseTool`):**
+  - Sloučení `PayloadPacker` (multithreaded `libzstd` + deterministický TAR) a `UpdateSigner` (Windows CNG `BCrypt*` RSA-3072 PSS-SHA256) + `embed-payload` do jediné nativní Rust CLI binárky zapojené do `build-release.ps1` a `build-installer-compact.ps1`.
+- **Přesun kontroly aktualizací na pozadí do `Spanky.RuntimeHost` (`background_update.rs`):**
+  - Periodická kontrola GitHub releasů běží nativně přes WinHTTP v již běžícím `Spanky.RuntimeHost` a automaticky odstraňuje starý `.NET` záznam `GlassOptimizerBackgroundUpdate` z `HKCU\Run` (konec zbytečného cold startu `.NET` při přihlášení do Windows).
+- **Převod zbývajících WMI mutací a JobObject cleanupu do `Spanky.NativeCore` (`system_restore.rs`, `cim_mutations.rs`, `process_job.rs`) + úklid C# P/Invoke fallbacků:**
+  - Nativní `SRSetRestorePointW` (`srclient.dll`), přímé COM `IWbemServices` mutace pro `PS_MMAgent`, `MSFT_NetAdapterBindingSettingData` (včetně read-backu a rollbacku) a `Win32_ComputerSystem.AutomaticManagedPagefile`, a Win32 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` pro `ProcessRunner` i `ElevatedWorkerProcessService`.
+  - Odstranění duplicitních ručních Win32 P/Invoke fallbacků z `AuthenticodeVerifier` a `AiOptionalPrinterUsageProbe`.
+
+## 17.509.0
+- **Oprava občasně vynechané Fluid animace při minimalizaci oken (`window_animation/mod.rs`):**
+  - Odstraněn závod mezi `EVENT_OBJECT_LOCATIONCHANGE` a `EVENT_SYSTEM_MINIMIZESTART` – `on_location_change` dříve při rychlém přepnutí `IsIconic(hwnd)` nastavil `entry.iconic = true` ještě před doručením `MINIMIZESTART`, takže `on_minimize_start` animaci chybně přeskočil jako duplicitní. Deduplikace `MINIMIZESTART` nově používá samostatnou mapu `last_minimize_at` (`350 ms`) oddělenou od OS příznaku `tracked.iconic` a při přepnutí popředí si `capture_now` uchovává snímek i pro právě skryté okno.
+- **Modernější Dark Glass instalátor (`installer/ModernInstaller.xaml`, `InstallerWindow.*.cs`):**
+  - Přepracovaný vizuál v hlubším obsidian-glass stylu s jemnou duální aurou, 1px skleněným lemem, vyvýšeným squircle podstavcem ikony, hlavičkou s ikonou aplikace a vlastními kapslemi pro minimalizaci/zavření (červený hover na zavření).
+  - Nastavení (`Umístění aplikace`, `Zástupce na ploše`, `Spustit po instalaci`) sdruženo do společné frosted-glass karty s vektorovými ikonami, hover odezvou řádků, pilulkovým tlačítkem `Změnit` a gradientními přepínači; hlavní CTA `Nainstalovat` má gradient, jemný lesk a záři.
+  - Průběh instalace (`EfficiencyCard`) nově zobrazuje fázovou pilulku (`PŘÍPRAVA` / `INSTALACE` / `HOTOVO`), zářící 8px progress bar, živý 3krokový indikátor (`1. Příprava` → `2. Instalace` → `3. Hotovo`) a plynulý crossfade mezi stavy.
+  - Chybový sheet (`ErrorOverlay`/`ErrorCard`) rozmazává pozadí (`Gaussian BlurEffect`), přidává výstražnou ikonu, přehledný rámeček shrnutí a opravuje oříznutý popisek tlačítka `Zkusit znovu` (šířka `119 → 144 px`).
+
+## 17.508.0
+- **Kompletní přepis GPU overlaye Fluid animací do čistého Rustu (`genio_gpu.rs`):**
+  - Celý C++ renderer `spanky_genio.cpp` byl nahrazen čistým Rustem (`native/Spanky.RuntimeHost/src/window_animation/genio_gpu.rs`) nad již používanou crate `windows 0.62.2` (D3D11, DXGI, DirectComposition, HLSL `OnceLock` bytecode cache, `NonRudeHWND`, zero-copy WGC `viva` s `Arc`/`Mutex`, zero-alloc per-frame stack pole a znovupoužitelné scratch buffery s uvolněním při 30s idle teardownu); odstraněna závislost na `clang-cl`/`lld-link` z `build.rs` pro Fluid animace.
+- **Oprava všech chyb způsobujících dvojité animace a probliknutí u Fluid animací (`window_animation`):**
+  - **Konec závodu s nativní DWM animací:** zachycení `EVENT_OBJECT_CREATE` potlačuje nativní Windows přechody (`DWMWA_TRANSITIONS_FORCEDISABLED`) ještě před `ShowWindow`; paměťová sada `disabled_transitions_set` zaručuje rychlou kontrolu a bezpečný úklid i napříč procesy.
+  - **Konec dvojité expozice a švu při zoom/maximalizaci:** `genio_draw_zoom` mapuje starý i nový snímek na celou deformační klec (`UV 0..1`) s jednotným poloměrem rohů v pixelech obrazovky; `zoom_old_alpha` drží čistý původní snímek do `t = 0,55` a plynule přechází na nový v intervalu `0,55..0,90`; `launch_zoom_like` a `aff_key_zoom` skrývají okno ještě před pomalým zachycením snímku či `SC_MAXIMIZE`/`SC_RESTORE` (konec skoku okna před letem); pro WinUI/akryl (`prefers_screen_capture_only`) se už nespouští degradující `PrintWindow` refresh.
+  - **Konec dvojitého spouštění animací:** `on_location_change` už nemaže minimalizovaná ani `cloaked` okna z `tracked`, `EVENT_SYSTEM_FOREGROUND` spouští `Open` jen pro nově vytvořená okna (`recent_created`), `MINIMIZESTART`/`MINIMIZEEND` mají deduplikaci (`450 ms`), per-window `suppress_location` chrání po open/restore/zoom/snap, odstraněn duplicitní `SC_RESTORE` při dvojkliku na titulkovou lištu maximalizovaného okna, drag-to-top používá plynulý `Motion::Snap` místo zpětné 110ms anticipace a potvrzený snap okamžitě skrývá preview (`AffCmd::PreviewHideImmediate`).
+  - **Plynulý renderer a Jelly tah bez zdvojení:** deduplikace odložených jobů na `hwnd`, žádné zahazování `DesktopFade`, plynulá návaznost bez 1-framového bliknutí overlaye, kontrola `window_job_superseded` před vykreslením/odkrytím, skrytí skutečného okna po 1. vykresleném framu Jelly (místo 3 framů dvojitého okna), sledování cíle i při doběhu Jelly, zkrácený reveal crossfade bez 305ms dvojitého stínu a vyčištění swapchainu přes `svuota()` při `alpha <= 0,002` i po změně rozlišení.
+
+## 17.507.0
+- **Oprava problikávání ikony oznámení (zvonečku) v trayi při maximalizaci/minimalizaci okna:**
+  - Celoobrazovkové transparentní DirectComposition overlaye (`SpankyMotion.Genio` a `SpankyMotion.Affianca`) v `spanky_genio.cpp` nově nastavují vlastnost okna `NonRudeHWND` (s úklidem v `chiudi()`), takže Windows 11 `RudeWindowManager` / Focus Assist je už nedetekuje jako fullscreen aplikaci a při minimalizaci, maximalizaci, otevření, zavření či snapování oken neproblikává ikona zvonečku Nerušit v trayi.
+- **Další optimalizace `RuntimeHost` a `TaskbarGlass`:**
+  - **GPU/CPU overlay rendering (`spanky_genio.cpp`):** jednorázová cache HLSL shader bytecode (žádná opakovaná `D3DCompile` po 30s idle teardownu), zero-alloc per-frame kreslení přes stack pole (`disegna`, `draw_zoom`), znovupoužitelné scratch buffery (`gUploadScratch`, `gJellyScratch`) s uvolněním v idle teardownu.
+  - **`TaskbarGlass` (`taskbar_glass_hook.cpp`, `taskbar_glass.rs`):** samostatný příznak `fillDirty` obnovuje při maximalizaci/minimalizaci jen `BackgroundFill` bez zbytečného přegenerování `Stroke`/layoutu; `find_taskbars()` převedeno z O(N) `EnumWindows` na O(počet monitorů) `FindWindowExW`; idle interval prodloužen na `2000 ms` s 0ms událostní reakcí přes `SettingsDirWatcher`.
+  - **`window_animation` / `lianli_hid` / `fan_agent`:** delší idle interval `controller_loop` (`2000 ms`), atomický `MARKER_MAY_EXIST` bez periodického `is_file()` v `snap.rs`, bezalokační `Arc<[u16]>` HID path cache, jednorázové čtení `HIDP_CAPS` a cachovaná `PathBuf` profilu ventilátorů.
+
 ## 17.506.0
 - **Eliminace zbytečných diskových čtení `RuntimeHost` v klidu:**
   - `taskbar_glass` a `window_animation` nově sdílejí asynchronní `SettingsDirWatcher` nad `ReadDirectoryChangesW` s filtrem přesných jmen souborů v RAM, 50/150ms debounce slučováním a metadata cache (`(modified, len)`). Periodické zápisy podadresáře `FanAgent\` už nespouštějí opakované čtení konfiguračních souborů v `%LOCALAPPDATA%\SpankyhoOptimizer`.
