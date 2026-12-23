@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.529.0
+- **Prewarm i pro Affianca snap overlay + dřívější titlebar hover prewarm (`window_animation/snap_ui.rs`, `hook/mod.rs`, `hook/affianca.rs`):**
+  - Měření opakovaného studeného startu Genio GPU ve stejném procesu: první init 362,21 ms, po teardownu další **195,95 ms / 161,06 ms**, teardown ~27-28 ms. Samotný prewarm při kliku proto stále nechával ~150 ms čekání; nyní se `prewarm_renderer()` volá už při vstupu kurzoru do titlebar/maximize zóny (`aff_check_hover_max`) a je throttlovaný na 1s, takže se ~160 ms inicializace překryje s pohybem kurzoru před klikem.
+  - `AffSender` dostal atomický `prewarm` flag + wake; `spanky-window-affianca` renderer inicializuje svůj D3D11/DirectComposition overlay už při titlebar hoveru, `aff_drag_begin`, `aff_stacca_press` a `aff_picker_from_keyboard`, takže snap preview i layout picker po 30s idle nečekají na studený start.
+  - Benchmark capture foreground okna (1459×796): screen capture ~11,7-15,9 ms, PrintWindow ~16,4-18,9 ms — zůstává synchronní kvůli přesné pre-transition fotce; tato část zůstává jako další možný prostor.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.528.0
 - **Prewarm rendereru před animací — eliminace ~290 ms studené GPU inicializace z prvního snímku (`window_animation/renderer.rs`, `window_animation/hook/mod.rs`):**
   - Release benchmark `genio_gpu::genio_init` / `genio_shutdown` v tomto prostředí naměřil **289,85 ms** studený start D3D11/DirectComposition a **30,38 ms** teardown; po 30s klidovém teardownu tak první animace dříve čekala na inicializaci až ~290 ms před prvním snímkem.
