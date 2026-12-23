@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.521.0
+- **Odlehčení periodického pollingu TaskbarGlass (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`):**
+  - Zdravě připojený TaskbarGlass už nebudí své vlákno každé 2 s; zavedena konstanta `IDLE_REFRESH_MS = 5000` (5s klidový refresh). Změny nastavení stále budí `SettingsDirWatcher` okamžitě, během restart settle nebo chybějícího attached zůstává rychlý `POLL_INTERVAL` 250 ms. Při každém probuzení proběhne kontrola živých cache a enumerace taskbarů, takže nové monitory i Explorer restart jsou detekovány do 5 s (dříve 4 s).
+  - Profil před změnou (17.520.0, aktivní desktop, 30 s): `spanky-taskbar-glass` 125,0 ms/30 s při 15 probuzeních (8 účtovaných kvant); po změně ~2,5× méně probuzení.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.520.0
 - **Odlehčení low-level input hooků při pohybu myši (`native/Spanky.RuntimeHost/src/window_animation/input_queue.rs`, `window_animation/hook/mod.rs`):**
   - `mouse_hook_proc` už nevolá `input_queue::is_blocked()` na každý `WM_MOUSEMOVE` ani jiný ne-buttonový event; blokaci kontroluje až uvnitř větve pro tlačítka (`WM_LBUTTONDOWN`/`WM_LBUTTONUP`/`WM_RBUTTONDOWN`/`WM_MBUTTONDOWN`), ostatní eventy jdou rovnou do `CallNextHookEx`. Chování při zaseknutém `SendInput` zůstává stejné.
