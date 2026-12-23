@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.523.0
+- **Optimalizace Rust WinEvent hooku při pohybu oken (`window_animation/surface.rs`, `window_animation/hook/mod.rs`, `window_animation/mod.rs`):**
+  - `TrackedWindow` nově nese `candidate_valid_until` (TTL 2 s): `EVENT_OBJECT_LOCATIONCHANGE` pro již ověřené kandidátské okno přeskočí drahý `is_candidate` průchod (IsWindow, GetAncestor, PID, styly, class name, layered atributy, visible/iconic, window rect, DWM cloaked) a po 2 s ho znovu ověří. Během tažení/animace okna (stovky LOCATIONCHANGE/s) to odstraní většinu Win32 volání.
+  - Nový `is_location_candidate` (volaný až po kontrole iconic/cloaked) odstraní duplicitní `IsIconic`/`is_cloaked`; `on_location_change` už nevolá `IsIconic` dvakrát.
+  - `class_name` už nealokuje `String` na každý `is_candidate`: nahrazeno stack-based case-insensitive `class_name_is_any` (64× u16 buffer) pro excluded class, CEF overlay, taskbar a WinUI/Tauri kontroly; `has_app_window_style` znovu nepoužívá `GetWindowLongPtrW(GWL_EXSTYLE)` v `is_hideable` (využije už načtený ex_style).
+  - **Syntetický benchmark před změnou (17.522.0, 4000× SetWindowPos na testovací okno za 1,21 s):** RuntimeHost 156,2 ms CPU, z toho `spanky-window-hook` **125,0 ms** (~31 µs/event), `spanky-window-draw` 15,6 ms, `spanky-window-input-hooks` 15,6 ms. Stejný storm bude po instalaci znovu změřen.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.522.0
 - **Dávka odlehčení RuntimeHostu (Compositor Guard, TaskbarGlass, health snapshoty, mouse hook):**
   - **Compositor Guard v klidu (`compositor_guard.rs`):** `IDLE_TICK_INTERVAL` zvýšen z 5 s na **15 s**; plný `NtQuerySystemInformation` snapshot se v klidu dělá ~10× méně často než každý 1,5s takt hlavní smyčky. Při hře nebo CPU load ≥ 20 % se okamžitě vrací 1s kadence, tray toggle vynutí okamžitý tick.
