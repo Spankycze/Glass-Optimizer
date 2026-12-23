@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.524.0
+- **Event-driven hover polling v Rust WinEvent hooku (`window_animation/hook/affianca.rs`, `window_animation/hook/mod.rs`, `window_animation/renderer.rs`, `window_animation/win32.rs`):**
+  - Odstraněn trvalý 200ms klidový timer ve vlákně `spanky-window-hook` při aktivním snap takeover (dříve 300 probuzení/minutu i bez pohybu myši). Low-level mouse hook nyní na první `WM_MOUSEMOVE` pohybové epizody přes atomický příznak `hover_poll_active` pošle jediné `WM_APP_AFF_WAKE`; hook thread pak 60ms timerem sleduje pohyb / 450ms dwell nad maximize tlačítkem a po zastavení kurzoru timer zruší a příznak vyčistí (včetně re-read ochrany proti race).
+  - `aff_forget_window` po zrušení cache kurzoru znovu krátce aktivuje hover poll, takže nové okno pod nehybným kurzorem se stále vyhodnotí. Chování snap pickeru, drag preview a klávesových zkratek zůstává stejné.
+  - **Měření před změnou (instalovaná 17.523.0, klidový 60s per-thread odběr):** `spanky-window-hook` **109,4 ms/60 s** (0,18 % jednoho jádra); separátní 20s WinEvent counter v klidu zachytil jen 8 callbacků, takže většinu tvořil právě 200ms timer (300 ticků/min × ~0,36 ms).
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored (rozšířen test `shared_input_state_tracks_picker_rect_and_drag_flag` o atomický hover-poll gate).
+
 ## 17.523.0
 - **Optimalizace Rust WinEvent hooku při pohybu oken (`window_animation/surface.rs`, `window_animation/hook/mod.rs`, `window_animation/mod.rs`):**
   - `TrackedWindow` nově nese `candidate_valid_until` (TTL 2 s): `EVENT_OBJECT_LOCATIONCHANGE` pro již ověřené kandidátské okno přeskočí drahý `is_candidate` průchod (IsWindow, GetAncestor, PID, styly, class name, layered atributy, visible/iconic, window rect, DWM cloaked) a po 2 s ho znovu ověří. Během tažení/animace okna (stovky LOCATIONCHANGE/s) to odstraní většinu Win32 volání.
