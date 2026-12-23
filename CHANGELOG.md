@@ -1,5 +1,15 @@
 # Changelog
 
+## 17.533.0
+- **UI prewarm prvního sekčního hero + Debloat controls po prvním renderu (`MainWindow.ServicePrewarm.cs`, `MainWindow.Phases.cs`, `MainWindow.Debloat*.cs`):**
+  - Měření studené navigace: `POWER_UI_PHASE mode=rebuild totalMs=27-29` s `POWER_BREAKDOWN heroMs=22-23 aiCallMs=3-4`; `DEBLOAT_UI_PHASE totalMs=31-38` (po 17.532). První volání `BuildModernSectionHero` / WinUI control factories na UI vlákně stálo ~20+ ms.
+  - Po 900 ms na Overview (pouze normální launch, smoke běhy přeskakují) se v 7 Low-priority krocích předhřeje ikona, dashboard card, hero (uloží se jako `_prewarmedDebloatLoadingHero` pro okamžité použití při načítání Debloatu), Debloat DataTemplate, ItemsRepeater/StackLayout, TextBox a button factories. Každý krok je samostatný dispatcher turn (naměřeno 0-14 ms, celkem 20-40 ms), takže nevzniká jeden dlouhý startup hitch; při opuštění Overview se další kroky zruší.
+  - **Lokální měření s dočasným nav hookem (odstraněn):** po prewarmu `DEBLOAT_UI_PHASE totalMs=21` (RowsMs 1, listMs 18) místo 31-38 ms a `POWER_UI_PHASE totalMs=6` místo 27-29 ms. Finální lokální build potvrdil `DEBLOAT_UI_PREWARM_OK stages=7 totalMs=39`; cache se čistí při invalidaci Debloat page/theme.
+- **First-frame + frame p95/p99 instrumentace rendereru (`native/Spanky.RuntimeHost/src/window_animation/renderer.rs`, `window_animation/mod.rs`, `hook/mod.rs`, `hook/affianca.rs`, `logging.rs`):**
+  - `Job` nese `queued_at` z hook `push`; renderer měří `firstFrameMs` od zařazení jobu po první prezentovaný frame a intervaly mezi framy pro všechny window motiony včetně Jelly. Při dokončení (i při interrupted dropu s již nakresleným framem) loguje pod performance modulem `WINDOW_FRAME_STATS motion=... frames=... firstFrameMs=... p50Ms=... p95Ms=... p99Ms=... maxMs=... completed=...` (nearest-rank percentily).
+  - Instrumentace je aktivní jen při zapnutém runtime performance logování (`--perf`, `--perf-*`, `--trace`, smoke nebo `SPANKY_PERF_LOG=1`); v normálním provozu jen bool check bez alokace vzorků. Přidán `logging::performance_enabled()`.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` **215 passed / 1 ignored** (testy percentilů, disabled cesty, labelů a formátu `WINDOW_FRAME_STATS`).
+
 ## 17.532.0
 - **Debloater: kulturní řazení aplikací mimo WinUI vlákno (`Services/InstalledAppService.Snapshot.cs`, `Services/InstalledAppService.Snapshot.Part02.cs`, `MainWindow.Debloat.cs`):**
   - Reálné launch měření instalované 17.531.0 (`--perf-run --open-section=debloat`, 3 běhy): `DEBLOAT_UI_PHASE state.RowsMs=13-16 listMs=29-38 totalMs=44-54 state.Apps=77`. Dočasný rozpad: `DEBLOAT_ROWS_BUILD sortMs=10-18 ms`, druhý a třetí sort ve stejném procesu 0 ms -> první použití LINQ `OrderBy` + `StringComparer.CurrentCultureIgnoreCase` (JIT/static init) blokovalo UI; samotná konstrukce 77 `DebloatRowViewModel` trvala jen ~2 ms. Shell 21-33 ms (template 4-6, repeater 4-8, search 4-11, button 4 ms), layout 11-12 ms.
