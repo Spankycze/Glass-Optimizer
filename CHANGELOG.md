@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.522.0
+- **Dávka odlehčení RuntimeHostu (Compositor Guard, TaskbarGlass, health snapshoty, mouse hook):**
+  - **Compositor Guard v klidu (`compositor_guard.rs`):** `IDLE_TICK_INTERVAL` zvýšen z 5 s na **15 s**; plný `NtQuerySystemInformation` snapshot se v klidu dělá ~10× méně často než každý 1,5s takt hlavní smyčky. Při hře nebo CPU load ≥ 20 % se okamžitě vrací 1s kadence, tray toggle vynutí okamžitý tick.
+  - **TaskbarGlass (`taskbar_glass.rs`):** zdravě připojený taskbar už neskenuje `find_taskbars()` při každém 5s probuzení, ale jen každé druhé (~10 s); mrtvá cache / nenapojený shell / restart settle spustí scan okamžitě na nejbližším probuzení, takže Explorer restart je detekován do 5 s.
+  - **Efemérní health snapshoty (`ai_system_types/storage.rs`, `smoothness.rs`, `smoothness/sample.rs`, `smoothness/service.rs`):** `ai-system-runtime-health.json` a `ai-system-smoothness.json` nově používají rychlý atomický `write_bytes_atomic_ephemeral` (bez `sync_data`; čtenáři stále vidí jen kompletní soubor) místo durable `ReplaceFileW` cesty, stejně jako ostatní stavové JSONy.
+  - **Mouse hook (`window_animation/hook/mod.rs`):** `WM_LBUTTONDOWN` čte `picker_rect()` jednou místo dvou mutex locků na klik.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.521.0
 - **Odlehčení periodického pollingu TaskbarGlass (`native/Spanky.RuntimeHost/src/taskbar_glass.rs`):**
   - Zdravě připojený TaskbarGlass už nebudí své vlákno každé 2 s; zavedena konstanta `IDLE_REFRESH_MS = 5000` (5s klidový refresh). Změny nastavení stále budí `SettingsDirWatcher` okamžitě, během restart settle nebo chybějícího attached zůstává rychlý `POLL_INTERVAL` 250 ms. Při každém probuzení proběhne kontrola živých cache a enumerace taskbarů, takže nové monitory i Explorer restart jsou detekovány do 5 s (dříve 4 s).
