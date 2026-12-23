@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.530.0
+- **Async/off-hook capture periodických fotek přes vlastní vlákno `spanky-window-capture` (`window_animation/hook/mod.rs`, `window_animation/mod.rs`, `hook/affianca.rs`):**
+  - Periodický refresh fotek popředí (`capture_window` = screen capture / PrintWindow fallback) i zoom refresh (`capture_window_direct` = PrintWindow) už neběží synchronně na WinEvent hook vlákně. Hook vlákno jen zařadí `CaptureRequest` (sync channel kapacity 4) a výsledek převezme přes `WM_APP_CAPTURE_DONE`; worker pošle `CaptureResponse` a teprve pak probudí hook vlákno, takže odpověď je vždy připravená.
+  - Přidány `foreground_generation` / `zoom_generation` a `cancel_pending_refresh()`: pokud mezitím dorazí Zoom / Close / Minimize / Open / Destroy / Affianca snap, starý in-flight výsledek se zahodí a nemůže přepsat foreground cache předtranzitní fotkou. Foreground refresh se navíc aplikuje na `foreground` jen když je okno stále skutečný foreground root (`foreground_root_is`); jinak se fotka jen uloží do cache.
+  - Při selhání spawnu worker vlákna zůstává synchronní fallback (`capture_now`). Worker dostává `stop` flag, při shutdownu se kanál zavře a vlákno se joinuje; `pending_active` drží aktivní timer i po dobu in-flight capture.
+  - **Měření (dočasný testovací benchmark, medián 5 iterací, foreground Firefox 2568×1411, dva běhy):** screen capture **39,01 / 36,59 ms**, PrintWindow **40,03 / 39,97 ms**; synchronní capture blokuje probuzení message/hook vlákna **44,85 / 39,96 ms**, kdežto async worker nechá hook-like vlákno probudit se za **0,19 / 0,22 ms** při dokončení capture za 44,40 / 49,56 ms. Dočasný benchmark modul byl z kódu odstraněn.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.529.0
 - **Prewarm i pro Affianca snap overlay + dřívější titlebar hover prewarm (`window_animation/snap_ui.rs`, `hook/mod.rs`, `hook/affianca.rs`):**
   - Měření opakovaného studeného startu Genio GPU ve stejném procesu: první init 362,21 ms, po teardownu další **195,95 ms / 161,06 ms**, teardown ~27-28 ms. Samotný prewarm při kliku proto stále nechával ~150 ms čekání; nyní se `prewarm_renderer()` volá už při vstupu kurzoru do titlebar/maximize zóny (`aff_check_hover_max`) a je throttlovaný na 1s, takže se ~160 ms inicializace překryje s pohybem kurzoru před klikem.
