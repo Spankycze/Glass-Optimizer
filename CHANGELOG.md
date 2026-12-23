@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.531.0
+- **UI profilace startu aplikace + odstranění duplicitního WinRT zápisu `ExtendsContentIntoTitleBar` (`MainWindow.OverviewDashboard.Gauge.Part02.Phases.cs`, `MainWindow.Part02.Phases.cs`):**
+  - Reálné launch měření instalované 17.530.0 (`--perf-run --open-section=overview`, 3 běhy): `TITLEBAR_CUSTOM_THEME_APPLY colorsChanged=True extended=True totalMs=123-156 ms`, `TITLEBAR_ACTIVATE_SYNC extendMs=9-12 ms totalMs=15-20 ms`. Do perf-logu přidán rozpad: `setupMs` ~1 ms, `extendMs` 76-179 ms (první WinRT `ExtendsContentIntoTitleBar=true`), `colorsMs` 18-30 ms, `shapeMs` 1-6 ms.
+  - `ActivateCustomTitleBarNowPhase` už znovu nezapisuje `ExtendsContentIntoTitleBar=true`, když už je aktivní (`wasExtended=True`); duplicitní WinRT zápis stál 9-17 ms UI vlákna. Po změně `TITLEBAR_ACTIVATE_SYNC extendMs=0`, `totalMs=5-7 ms` (lokální Release publish, 4 běhy).
+  - Vyzkoušené a vrácené varianty: předaktivní extension (`preMs=104-154 ms`, `WINDOW_READY_MS` 445-593 ms místo ~300-375 ms) i per-property getter guard (všech 12 barev se lišilo, navíc ~10 ms režie) nebyly přínosem.
+  - Profilace dalších fází: `MAINWINDOW_CTOR 77-244 ms` (shell 44-61 ms, configure 16-28 ms), `OVERVIEW_UI_PHASE 12-17 ms` (snapshotKickoff 7-10 ms, forget 2-5 ms), navigace `debloat 54 ms`, `power 24 ms`; bez dalšího bezpečného hotspotu v tomto kroku.
+  - Ověřeno: `dotnet publish` Release win-x64 OK, lokální launch perf log; Rust beze změny (211 passed / 1 ignored z 17.530.0).
+
 ## 17.530.0
 - **Async/off-hook capture periodických fotek přes vlastní vlákno `spanky-window-capture` (`window_animation/hook/mod.rs`, `window_animation/mod.rs`, `hook/affianca.rs`):**
   - Periodický refresh fotek popředí (`capture_window` = screen capture / PrintWindow fallback) i zoom refresh (`capture_window_direct` = PrintWindow) už neběží synchronně na WinEvent hook vlákně. Hook vlákno jen zařadí `CaptureRequest` (sync channel kapacity 4) a výsledek převezme přes `WM_APP_CAPTURE_DONE`; worker pošle `CaptureResponse` a teprve pak probudí hook vlákno, takže odpověď je vždy připravená.
