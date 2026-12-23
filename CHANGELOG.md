@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.527.0
+- **Raw Input místo trvalého globálního WH_MOUSE_LL + picker-only low-level hook (`window_animation/hook/mod.rs`, `renderer.rs`, `window_animation/mod.rs`, `win32.rs`):**
+  - Běžný pohyb a tlačítka myši se nově čtou přes `RegisterRawInputDevices(RIDEV_INPUTSINK)` na skrytém okně vstupního vlákna (`WM_INPUT` / `GetRawInputData`). Z normální vstupní cesty tak zmizel synchronní globální `WH_MOUSE_LL` callback, který Windows volá pro každý pohyb myši.
+  - `WH_MOUSE_LL` se instaluje už jen dočasně, když je vidět Affianca snap picker (kvůli spolknutí kliknutí do pickeru / kliknutí mimo picker); po zavření pickeru se ihned odhlašuje. `set_picker_rect` posílá vstupnímu vláknu `WM_APP_PICKER_MOUSE_HOOK`; Raw Input mezitím řeší pohyb (hover/LOCATIONCHANGE suspend), levé tlačítko (pre-capture `WM_APP_MOUSE_DOWN` a `WM_APP_MOUSE_UP` pro app drag) a ignoruje klik uvnitř pickeru.
+  - Zachován fallback: pokud by se Raw Input registrace nepodařila, vstupní vlákno zaloguje `RAW_MOUSE_INPUT_UNAVAILABLE fallback=WH_MOUSE_LL` a vrátí se k původnímu trvalému low-level mouse hooku.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.526.0
 - **Timer resolution už nikdy neměníme — Windows zůstává vždy na výchozím nastavení (`Spanky.RuntimeHost`, Compositor Guard, UI):**
   - Z Compositor Guardu kompletně odstraněna dynamická správa timer resolution: `TimerResolutionGuard`, `DESIRED_TIMER_100NS`, `TIMER_RELEASE_HOLDOFF_MS`, `should_release_timer`, `GuardConfig.enable_dynamic_timer_res`, blok 5e v `StabilityEngine::step`, uvolňování při restore a `TickMetrics.timer_res_active`.
