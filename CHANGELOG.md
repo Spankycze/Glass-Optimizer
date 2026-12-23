@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.520.0
+- **Odlehčení low-level input hooků při pohybu myši (`native/Spanky.RuntimeHost/src/window_animation/input_queue.rs`, `window_animation/hook/mod.rs`):**
+  - `mouse_hook_proc` už nevolá `input_queue::is_blocked()` na každý `WM_MOUSEMOVE` ani jiný ne-buttonový event; blokaci kontroluje až uvnitř větve pro tlačítka (`WM_LBUTTONDOWN`/`WM_LBUTTONUP`/`WM_RBUTTONDOWN`/`WM_MBUTTONDOWN`), ostatní eventy jdou rovnou do `CallNextHookEx`. Chování při zaseknutém `SendInput` zůstává stejné.
+  - `input_queue::is_blocked()` získal bezlockou rychlou cestu přes `AtomicBool IN_FLIGHT_ACTIVE` (true jen po dobu skutečného `SendInput` v sender workeru); mutex se bere jen když je batch skutečně in-flight.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.519.0
 - **Rychlejší atomický zápis efemérních stavových souborů (`native/Spanky.RuntimeHost/src/atomic_file.rs`):**
   - `write_bytes_atomic_ephemeral` (fan-agent-health.json každých ~5 s, fan-agent-heartbeat.txt každých 10 s, adaptive-power-runtime.json, compositor-guard-status.json, background-update state) nově zapíše temp soubor a atomicky ho přejmenuje jedním `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` bez write-through místo transakčního `ReplaceFileW`; čtenáři stále vidí jen kompletní soubor. Durable `write_bytes_atomic` zůstává beze změny (`sync_data` + `ReplaceFileW`).
