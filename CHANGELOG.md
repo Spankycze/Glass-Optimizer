@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.528.0
+- **Prewarm rendereru před animací — eliminace ~290 ms studené GPU inicializace z prvního snímku (`window_animation/renderer.rs`, `window_animation/hook/mod.rs`):**
+  - Release benchmark `genio_gpu::genio_init` / `genio_shutdown` v tomto prostředí naměřil **289,85 ms** studený start D3D11/DirectComposition a **30,38 ms** teardown; po 30s klidovém teardownu tak první animace dříve čekala na inicializaci až ~290 ms před prvním snímkem.
+  - `RendererTx` nově nese atomický `prewarm` flag + wake; renderer v klidu na jeho základě inicializuje GPU dřív, ještě než dorazí samotný `Job`. Prewarm se volá při potvrzeném titlebar/close kliku (`capture_pointer_down`), při `launch_zoom_like`, `begin_drag`, minimize start/end, open kandidátu a jako pojistka v `HookState::push`. Inicializace GPU se tak překryje s capture / čekáním na klik a první snímek animace nečeká na studený start.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.527.0
 - **Raw Input místo trvalého globálního WH_MOUSE_LL + picker-only low-level hook (`window_animation/hook/mod.rs`, `renderer.rs`, `window_animation/mod.rs`, `win32.rs`):**
   - Běžný pohyb a tlačítka myši se nově čtou přes `RegisterRawInputDevices(RIDEV_INPUTSINK)` na skrytém okně vstupního vlákna (`WM_INPUT` / `GetRawInputData`). Z normální vstupní cesty tak zmizel synchronní globální `WH_MOUSE_LL` callback, který Windows volá pro každý pohyb myši.
