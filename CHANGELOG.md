@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.536.0
+- **Oprava vzhledu modálních dialogů – tmavé čitelné Dark Glass pozadí místo světlého washed-out popupu (`MainWindow.StyledDialogs.cs`):**
+  - `DialogModalCardBrush()` dříve používal `AcrylicBrush` s bílým `TintColor` a `TintOpacity=0`, `TintLuminosityOpacity=0`, `FallbackColor=white alpha 64`. Na tomto Windows se karta vykreslila jako světlý šedomodrý popup, na kterém bílý text a žlutý warning text ztrácely kontrast (screenshoty potvrzení změn a chybového dialogu „Některé změny se nepodařilo potvrdit“).
+  - Nově se používá tmavý `ActiveGlassTheme.SurfaceTint` s `TintOpacity=0.78`, `TintLuminosityOpacity=0.22` a čitelným tmavým `FallbackColor` alpha 240, který se uplatní, když není dostupné živé acrylic. Stejnou kartu používají všechna potvrzovací, informační, progress i chybová modální okna.
+  - Přidán sdílený kontrakt `IsReadableDarkDialogAcrylic` ověřovaný v `ValidateDialogLayoutSmoke` i `VerifyGlassSemanticSurfaceContractPhase`; `ui-holistic-audit.ps1` nově vyžaduje tmavý tint (`TintOpacity >= 0.60`, `TintLuminosityOpacity <= 0.45`) a fallback alpha >= 224 pro modal dialog, ostatní acrylic fallbacky zůstávají limitované alpha <= 112.
+  - Ověřeno lokálním vizuálním náhledem `--exostenza-ui-smoke --keep-open --tweak-confirm-preview` v aktivním acrylic režimu i v simulovaném fallback režimu (tmavý `SolidColorBrush` alpha 240): dialog „Potvrdit změny“ má tmavé glass pozadí, čitelný bílý text i stav `VYP` a ladí se schváleným Dark Glass UI. Plný strict release gate 17.536.0 prošel (`EXIT=0`, `RELEASE_OK total=132,72s`, `UI_HOLISTIC_AUDIT_OK files=620 ... acrylicMaxAlpha=112 dialogFallbackMinAlpha=224`, `RELEASE_UI_SMOKE_BUNDLE_OK`, `RELEASE_FULL_SMOKE_OK`, `RUNTIME_SMOKE_OK`, `RELEASE_MANIFEST_OK`) a SHA-ověřený Desktop instalátor byl nainstalován (`INSTALL_EXIT=0`, HKLM i Program Files `17.536.0`).
+
 ## 17.535.0
 - **Oprava Audio Enhancements na Windows, kde FxProperties povoluje jen `SetValue`, ne plný `KEY_WRITE` (`AudioEnhancementsTweakService*.cs`):**
   - Potvrzení změn na screenshotu selhávalo v `PreflightWriteAccessPhase` přes `Registry.LocalMachine.OpenSubKey(path, writable: true)`, protože .NET tím žádá plný `KEY_WRITE` (včetně `CreateSubKey/Delete`), i když ACL audio `FxProperties` klíče dává `QueryValues, SetValue` (Administrators/Users). Windows pak hlásil `SecurityException` a hlášku „Windows zablokoval přístup k chráněnému nastavení zařízení“.
