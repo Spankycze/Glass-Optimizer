@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.519.0
+- **Rychlejší atomický zápis efemérních stavových souborů (`native/Spanky.RuntimeHost/src/atomic_file.rs`):**
+  - `write_bytes_atomic_ephemeral` (fan-agent-health.json každých ~5 s, fan-agent-heartbeat.txt každých 10 s, adaptive-power-runtime.json, compositor-guard-status.json, background-update state) nově zapíše temp soubor a atomicky ho přejmenuje jedním `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` bez write-through místo transakčního `ReplaceFileW`; čtenáři stále vidí jen kompletní soubor. Durable `write_bytes_atomic` zůstává beze změny (`sync_data` + `ReplaceFileW`).
+  - Release benchmark `write_bytes_atomic_ephemeral` (720 B, 300 iterací): **1 298,6 µs → 381,0 µs** na zápis (−70,7 %); durable větev beze změny.
+  - Přidán test `ephemeral_and_durable_writes_replace_content_without_temp_leftovers`; `cargo test --locked --lib` 211 passed / 1 ignored, `cargo clippy --locked --lib` 0 varování.
+
 ## 17.518.0
 - **Odlehčení Compositor Guardu v klidu (`native/Spanky.RuntimeHost/src/compositor_guard.rs`, `fan_agent/runtime.rs`, `fan_agent/runtime_tray.rs`):**
   - `CompositorGuardService::tick` nově rozlišuje aktivní zátěž (`game_active` nebo CPU load ≥ 20 %) s 1s intervalem a klidový stav s 5s intervalem (`IDLE_TICK_INTERVAL`). V klidu se tak plný proces/thread snapshot (`NtQuerySystemInformation`) neprovádí každý 1,5s takt hlavní smyčky, ale jen zhruba každých 6s; všechny ochrany (DWM priorita, affinity, IO/memory priorita, Minimized Eco, timer resolution, auto-pause, DWM heal) zůstávají aktivní a při hře nebo vyšším vytížení se kadence vrací na 1s. Přepnutí v tray okamžitě vynutí tick.
