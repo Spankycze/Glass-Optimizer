@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.534.0
+- **Bezplatná ochrana vlastních managed assembly přes Obfuscar 3.0.5 (MIT) v konzervativním režimu (`build-release.ps1`, `tools/Protect-ReleaseAssemblies.ps1`, `tools/Obfuscar`):**
+  - Obfuscar 3.0.5 (MIT, aktivně udržovaný, vendorovaný v `tools/Obfuscar`) je zapojen jako release stage `assembly-protection` pro vlastní managed assembly `SpankyhoOptimizer.dll` a `SpankyhoOptimizer.Core.dll`. Režim: `HideStrings=true`, `OptimizeMethods=true`, `SuppressIldasm=true`, `AnalyzeXaml=true`; symbol renaming je záměrně vypnutý, protože WinUI XAML bindings a `System.Text.Json` record konstruktory závisí na jménech metadat (rename varianta v testu rozbila JSON deserializaci).
+  - Build-release si drží čistý snapshot managed výstupů (`.cache/app-protect-clean`), protected cache (`.cache/app-protect-out` + stamp z hashe skriptu, nástroje a čistých DLL) a do payload fingerprintu zahrnuje hash skutečně zabalených protected DLL. Cizí DLL, nativní Rust/C++ binárky ani XAML se neobfuskují.
+  - **Lokální měření:** Obfuscar string-only režim ~9,5-10,1 s; `SpankyhoOptimizer.dll` 3 095 040 → 3 399 680 B (+304 640 B), `SpankyhoOptimizer.Core.dll` 5 566 464 → 6 084 096 B (+517 632 B); dočasný build s chráněnými DLL naběhl na Overview za 405 ms. ConfuserEx 1.6.0 je na .NET 11/WinUI nepoužitelný (selhává resolving WinRT/.NET 11 závislostí); BLA vynecháno.
+  - Ověřeno: lokální `Protect-ReleaseAssemblies.ps1` `PROTECTED_ASSEMBLY_OK` pro obě DLL, `RELEASE_ASSEMBLY_PROTECTION_TOOL_OK elapsedMs=10076`; plný strict release gate ověří chráněný build, installer i všechny smoke testy.
+
 ## 17.533.0
 - **UI prewarm prvního sekčního hero + Debloat controls po prvním renderu (`MainWindow.ServicePrewarm.cs`, `MainWindow.Phases.cs`, `MainWindow.Debloat*.cs`):**
   - Měření studené navigace: `POWER_UI_PHASE mode=rebuild totalMs=27-29` s `POWER_BREAKDOWN heroMs=22-23 aiCallMs=3-4`; `DEBLOAT_UI_PHASE totalMs=31-38` (po 17.532). První volání `BuildModernSectionHero` / WinUI control factories na UI vlákně stálo ~20+ ms.
