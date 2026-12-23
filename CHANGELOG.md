@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.526.0
+- **Timer resolution už nikdy neměníme — Windows zůstává vždy na výchozím nastavení (`Spanky.RuntimeHost`, Compositor Guard, UI):**
+  - Z Compositor Guardu kompletně odstraněna dynamická správa timer resolution: `TimerResolutionGuard`, `DESIRED_TIMER_100NS`, `TIMER_RELEASE_HOLDOFF_MS`, `should_release_timer`, `GuardConfig.enable_dynamic_timer_res`, blok 5e v `StabilityEngine::step`, uvolňování při restore a `TickMetrics.timer_res_active`.
+  - `DynamicApis` už vůbec nenačítá ani nevolá `NtQueryTimerResolution` / `NtSetTimerResolution`; RuntimeHost tedy nemůže měnit systémové timer resolution. Stavový JSON dál obsahuje `"TimerResActive":false` kvůli zpětné kompatibilitě, UI badge „Timer 0.5 ms / Timer Idle“ i jeho bod v AI Smoothness skóre byly odstraněny.
+  - Protože s výchozím timer resolution by `thread::sleep(2 ms)` mohlo spát až ~15,6 ms, přidán `HighResolutionWait` / `sleep_precise` nad `CreateWaitableTimerExW(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)` — jde o per-timer přesnost bez změny systémového timer resolution. Použito pro čekání na desktop switch, hold desktop fade a pre-drag polling Jelly.
+  - **Mikrooptimalizace vstupního hooku:** low-level mouse hook si stav levého tlačítka udržuje atomicky z `WM_LBUTTONDOWN` / `WM_LBUTTONUP`; na každém `WM_MOUSEMOVE` už nevolá `GetAsyncKeyState` (dříve ~0,014 µs/event).
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored.
+
 ## 17.525.0
 - **Dočasné pozastavení LOCATIONCHANGE hooku při čistém pohybu myši (`window_animation/hook/mod.rs`, `hook/affianca.rs`, `window_animation/renderer.rs`, `window_animation/mod.rs`):**
   - Windows posílají globální `EVENT_OBJECT_LOCATIONCHANGE` callback i pro každý pohyb kurzoru (`OBJID_CURSOR = -9`, `hwnd = 0`), i když je RuntimeHost hned zahazuje; při aktivním pohybu myši to byly stovky callbacků/s. Per-process ani per-thread filtr tyto eventy neodstraní, proto hook thread nyní globální `LOCATIONCHANGE` hook dočasně odhlašuje pouze během pohybu kurzoru bez stisknutého levého tlačítka.
