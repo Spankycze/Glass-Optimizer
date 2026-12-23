@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.532.0
+- **Debloater: kulturní řazení aplikací mimo WinUI vlákno (`Services/InstalledAppService.Snapshot.cs`, `Services/InstalledAppService.Snapshot.Part02.cs`, `MainWindow.Debloat.cs`):**
+  - Reálné launch měření instalované 17.531.0 (`--perf-run --open-section=debloat`, 3 běhy): `DEBLOAT_UI_PHASE state.RowsMs=13-16 listMs=29-38 totalMs=44-54 state.Apps=77`. Dočasný rozpad: `DEBLOAT_ROWS_BUILD sortMs=10-18 ms`, druhý a třetí sort ve stejném procesu 0 ms -> první použití LINQ `OrderBy` + `StringComparer.CurrentCultureIgnoreCase` (JIT/static init) blokovalo UI; samotná konstrukce 77 `DebloatRowViewModel` trvala jen ~2 ms. Shell 21-33 ms (template 4-6, repeater 4-8, search 4-11, button 4 ms), layout 11-12 ms.
+  - `InstalledAppService` nyní publikuje display summary už seřazené stejným stabilním `OrderBy(DisplayName, StringComparer.CurrentCultureIgnoreCase)` na background scan/hydration cestách (`PublishCache`, `TryGetDisplaySnapshot`, `TryGetFreshSnapshot`, `AwaitDetailFlightAsSummaryAsync`); `MainWindow.GetDebloatRows` už na WinUI vlákně neřadí, jen mapuje na `DebloatRowViewModel`.
+  - **Výsledek (lokální Release publish, 3 běhy):** `DEBLOAT_UI_PHASE totalMs=32/31/38`, `state.RowsMs=2`, `listMs=29/27/34` (proti 44-54 ms a RowsMs 13-16 ms). Pořadí aplikací zůstává stejné; `--debloat-cache-smoke` `EXIT=0` (`DEBLOAT_DISPLAY_HYDRATION_SMOKE_OK firstPaintMemory=true`).
+  - Ověřeno: `dotnet publish` Release win-x64 OK, lokální launch perf log a debloat cache smoke; Rust beze změny.
+
 ## 17.531.0
 - **UI profilace startu aplikace + odstranění duplicitního WinRT zápisu `ExtendsContentIntoTitleBar` (`MainWindow.OverviewDashboard.Gauge.Part02.Phases.cs`, `MainWindow.Part02.Phases.cs`):**
   - Reálné launch měření instalované 17.530.0 (`--perf-run --open-section=overview`, 3 běhy): `TITLEBAR_CUSTOM_THEME_APPLY colorsChanged=True extended=True totalMs=123-156 ms`, `TITLEBAR_ACTIVATE_SYNC extendMs=9-12 ms totalMs=15-20 ms`. Do perf-logu přidán rozpad: `setupMs` ~1 ms, `extendMs` 76-179 ms (první WinRT `ExtendsContentIntoTitleBar=true`), `colorsMs` 18-30 ms, `shapeMs` 1-6 ms.
