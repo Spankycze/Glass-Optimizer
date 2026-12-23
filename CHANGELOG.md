@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.535.0
+- **Oprava Audio Enhancements na Windows, kde FxProperties povoluje jen `SetValue`, ne plný `KEY_WRITE` (`AudioEnhancementsTweakService*.cs`):**
+  - Potvrzení změn na screenshotu selhávalo v `PreflightWriteAccessPhase` přes `Registry.LocalMachine.OpenSubKey(path, writable: true)`, protože .NET tím žádá plný `KEY_WRITE` (včetně `CreateSubKey/Delete`), i když ACL audio `FxProperties` klíče dává `QueryValues, SetValue` (Administrators/Users). Windows pak hlásil `SecurityException` a hlášku „Windows zablokoval přístup k chráněnému nastavení zařízení“.
+  - Přidán `MinimalAudioRegistryAccess` s nativním `RegOpenKeyExW` access maskou `KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY`, `RegQueryValueExW`, `RegSetValueExW`, `RegDeleteValueW` a `RegCloseKey` v `using/Dispose`. Použit pro preflight, apply i restore; zachovává kontrolu konfliktu na stejném handle, DWORD validaci, rollback journal i chybové hlášky/bezpečnostní pravidla.
+  - Read-only ověření na tomto systému: `OpenSubKey(writable:true)` na `Render\{0b12bc97-...}\FxProperties` a `Capture\{df79dab4-...}\FxProperties` vrací „Requested registry access is not allowed“, zatímco `RegOpenKeyExW` s `KEY_SET_VALUE | KEY_WOW64_64KEY` i `KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY` vrací `ERROR_SUCCESS` (bez zápisu). Živý registr nebyl měněn.
+  - Ověřeno: `dotnet publish` Release win-x64 OK; plný strict release gate a smoke testy.
+
 ## 17.534.0
 - **Bezplatná ochrana vlastních managed assembly přes Obfuscar 3.0.5 (MIT) v konzervativním režimu (`build-release.ps1`, `tools/Protect-ReleaseAssemblies.ps1`, `tools/Obfuscar`):**
   - Obfuscar 3.0.5 (MIT, aktivně udržovaný, vendorovaný v `tools/Obfuscar`) je zapojen jako release stage `assembly-protection` pro vlastní managed assembly `SpankyhoOptimizer.dll` a `SpankyhoOptimizer.Core.dll`. Režim: `HideStrings=true`, `OptimizeMethods=true`, `SuppressIldasm=true`, `AnalyzeXaml=true`; symbol renaming je záměrně vypnutý, protože WinUI XAML bindings a `System.Text.Json` record konstruktory závisí na jménech metadat (rename varianta v testu rozbila JSON deserializaci).
