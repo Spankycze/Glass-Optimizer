@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.525.0
+- **Dočasné pozastavení LOCATIONCHANGE hooku při čistém pohybu myši (`window_animation/hook/mod.rs`, `hook/affianca.rs`, `window_animation/renderer.rs`, `window_animation/mod.rs`):**
+  - Windows posílají globální `EVENT_OBJECT_LOCATIONCHANGE` callback i pro každý pohyb kurzoru (`OBJID_CURSOR = -9`, `hwnd = 0`), i když je RuntimeHost hned zahazuje; při aktivním pohybu myši to byly stovky callbacků/s. Per-process ani per-thread filtr tyto eventy neodstraní, proto hook thread nyní globální `LOCATIONCHANGE` hook dočasně odhlašuje pouze během pohybu kurzoru bez stisknutého levého tlačítka.
+  - Low-level mouse hook sleduje pohyb atomickým `mouse_activity_active` + `mouse_move_seq` a pošle jediné `WM_APP_MOUSE_ACTIVITY`; hook thread vede pohyb 120ms aktivitním timerem, po 120ms bez pohybu hook obnoví a jednou porovná sledované geometrie (`reconcile_tracked_geometry`).
+  - Stisk levého tlačítka nebo klávesy hook okamžitě obnoví, podrží 180ms (`location_hook_hold_until`) a zavolá `reconcile_foreground_geometry`, takže maximize/zoom/snap/drag animace klikem, tažením i klávesnicí zůstávají zachované; po skončení pohybu se hook vrací a programové změny geometrie se doanimují. Hover polling je sjednocený s pohybovou aktivitou (120ms aktivitní kadence, 60ms dwell), klidový timer zůstává vypnutý.
+  - **Syntetický benchmark před změnou (instalovaná 17.524.0, PID 14448):** 2000× `SetCursorPos` v 2ms rozestupu (4,05s pohybu, 4,55s okno) → `spanky-window-hook` **31,2 ms**, proces RuntimeHost 46,9 ms. Stejný benchmark bude změřen po instalaci.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib` 0 varování, `cargo test --locked --lib` 211 passed / 1 ignored (rozšířen test `shared_input_state_tracks_picker_rect_and_drag_flag` o mouse-activity gate a stav location hooku).
+
 ## 17.524.0
 - **Event-driven hover polling v Rust WinEvent hooku (`window_animation/hook/affianca.rs`, `window_animation/hook/mod.rs`, `window_animation/renderer.rs`, `window_animation/win32.rs`):**
   - Odstraněn trvalý 200ms klidový timer ve vlákně `spanky-window-hook` při aktivním snap takeover (dříve 300 probuzení/minutu i bez pohybu myši). Low-level mouse hook nyní na první `WM_MOUSEMOVE` pohybové epizody přes atomický příznak `hover_poll_active` pošle jediné `WM_APP_AFF_WAKE`; hook thread pak 60ms timerem sleduje pohyb / 450ms dwell nad maximize tlačítkem a po zastavení kurzoru timer zruší a příznak vyčistí (včetně re-read ochrany proti race).
