@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~33,7 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,5 MB)</strong></a>
 </p>
 
 ---
@@ -54,8 +54,8 @@
 <table>
   <tr>
     <td width="52%" align="center" valign="middle">
-      <img src="screenshots/tray-popup-dark.png" alt="Nový Obsidian tray hover popup s animovanou DWM ikonou" width="100%" /><br/>
-      <sub><strong>Nový Obsidian tray popup (v17.488)</strong> — čistě černé pozadí, teploměr CPU, RPM bary a animovaná DWM ikona</sub>
+      <img src="screenshots/tray-popup-dark.png" alt="Nový Obsidian tray hover popup" width="100%" /><br/>
+      <sub><strong>Nový Obsidian tray popup (v17.488)</strong> — čistě černé pozadí, teploměr CPU a RPM bary</sub>
     </td>
     <td width="48%" align="center" valign="middle">
       <img src="screenshots/glass-optimizer-fans.png" alt="Správa ventilátorů Lian Li UNI FAN SL-Infinity" width="100%" /><br/>
@@ -78,8 +78,7 @@
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
 | **Personalizace & Glass** | Glass Taskbar `v33` (dělené pilulky se zachováním popisků, živá výška `32–64 px`, mezera `0–80 px`, zaoblení `0–28 px`, lem `0–100 %`), animace oken ve stylu FluidWin (otevírání, zavírání, genie, snap, přepínání ploch `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
-| **DWM Optimizer** | Lokální Rust `RuntimeHost` — `WinCompositorGuard` a AI Smoothness: priorita aktivního okna, adaptivní I/O/RAM, Foreground Boost, EcoQoS, 0,5 ms časovač a A/B/A ověřování s automatickým rollbackem. |
-| **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s animovanou DWM ikonou, kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
+| **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, úložiště & síť** | Správa GPU/displeje, NVMe/disků, USB/HID, síťových nástrojů, Windows Update, Po spuštění a **Spotify / Spicetify**. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a stažením na vyžádání (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater. |
@@ -141,8 +140,8 @@
 <table>
   <tr>
     <td width="52%" align="center" valign="middle">
-      <img src="screenshots/tray-popup-dark.png" alt="Obsidian tray hover popup with animated DWM icon" width="100%" /><br/>
-      <sub><strong>Obsidian tray popup (v17.488)</strong> — pure black background, CPU bar, RPM bars &amp; animated DWM icon</sub>
+      <img src="screenshots/tray-popup-dark.png" alt="Obsidian tray hover popup" width="100%" /><br/>
+      <sub><strong>Obsidian tray popup (v17.488)</strong> — pure black background, CPU bar and RPM bars</sub>
     </td>
     <td width="48%" align="center" valign="middle">
       <img src="screenshots/glass-optimizer-fans.png" alt="Lian Li UNI FAN SL-Infinity fan control" width="100%" /><br/>
@@ -163,8 +162,7 @@
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
 | **Personalization & Glass** | Glass Taskbar `v33` (split pills with full labels, live height `32–64 px`, gap `0–80 px`, corner radius `0–28 px`, border `0–100 %`), FluidWin-style window animations (open, close, genie, snap, `Ctrl+Win+←/→` virtual desktops), wallpapers, themes, cursors and PowerShell. |
-| **DWM Optimizer** | Local Rust `RuntimeHost` — `WinCompositorGuard` and AI Smoothness: active-window priority, adaptive I/O/RAM, Foreground Boost, EcoQoS, 0.5 ms timer and A/B/A verification with automatic rollback. |
-| **Obsidian Tray & Cooling** | Pure black tray hover popup with animated DWM icon, background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
+| **Obsidian Tray & Cooling** | Pure black tray hover popup with background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, storage & network** | GPU/display management, NVMe/drives, USB/HID, network tools, Windows Update, Startup and **Spotify / Spicetify**. |
 | **Cursor library** | **22 cursor packages** with live preview and on-demand download (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Defender status read-back with restore point, Windows repairs and a safe Debloater. |
