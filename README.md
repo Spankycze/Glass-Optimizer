@@ -16,29 +16,30 @@
   </a>
   <img src="https://img.shields.io/badge/Windows%2011-x64-0ea5e9?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/WinUI%203-.NET%2011.0.1-6366f1?style=for-the-badge" alt="WinUI 3 a .NET 11.0.1" />
-  <img src="https://img.shields.io/badge/Rust-NativeCore-f97316?style=for-the-badge&logo=rust&logoColor=white" alt="Rust NativeCore" />
+  <img src="https://img.shields.io/badge/Rust%201.101-NativeCore-f97316?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.101 NativeCore" />
   <a href="CHANGELOG.md">
     <img src="https://img.shields.io/badge/CHANGELOG-historie-334155?style=for-the-badge" alt="Historie změn" />
   </a>
 </p>
 
 <p align="center">
-  <strong>Glass Optimizer</strong> spojuje systémové nástroje Windows 11, adaptivní správu napájení, chlazení i 100&nbsp;% lokální AI automatizaci do jedné rychlé <em>Dark Glass</em> aplikace.
+  <strong>Glass Optimizer</strong> spojuje systémové nástroje Windows 11, adaptivní správu napájení, plynulé GPU animace oken, chlazení i 100&nbsp;% lokální AI automatizaci do jedné rychlé <em>Dark Glass</em> aplikace.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~33,6 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,6 MB)</strong></a>
 </p>
 
 ---
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v17.488
+## ✨ Novinky ve v17.569
 
-- **Kompletně přepracovaný Obsidian tray popup:** 100&nbsp;% neprůhledné černé pozadí (`#0B0C0F`), přehledné sub-karty pro **CPU teplotu** s horizontálním teploměrem a **ventilátory (RPM)** s mini-bary a čipy `REŽIM` / `AI`.
-- **Upgrade na moderní runtime stack:** `Microsoft.WindowsAppSDK.WinUI` **2.7.2**, `Microsoft.WindowsAppSDK.Runtime` **2.7.2**, `WebView2` **1.0.4402.50** a finální stabilní **`.NET 11.0.1`** (`RUNTIME_READY_OK 564 ms`).
-- **Diskrétní upozornění na aktualizace:** tray agent kontroluje nové verze i při zavřeném hlavním okně; zvukové upozornění se přehraje pouze při běžícím UI.
+- **Plynulé GPU animace oken bez micro-stutteru (FluidWin 1.6.3 parita):** DirectComposition swapchain s **triple bufferingem (`BufferCount: 3` + `FLIP_DISCARD`)**, prodloužený `IDLE_TEARDOWN` na 5 min bez 30s cold-recreate záseků (scratch buffery se dál uvolňují ihned po animaci) a zvýšené priority animačních a vstupních vláken (0&nbsp;% CPU v klidu).
+- **Drag-time layout picker & doplnění zbytku obrazovky:** tažením okna k hornímu okraji se po 250 ms otevře výběr rozložení; po snapu se nabídne skleněný panel s živými náhledy oken (včetně minimalizovaných) a titulky pro doplnění zbývajících zón, plus shared-edge snap a 30 kol bezpečnostních a state-machine auditů.
+- **TaskbarGlass v33 & odolnost vůči restartu Exploreru:** posuvník intenzity okraje, výška lišty (32–64 px), automatické obnovení tray ikony (`TaskbarCreated` UIPI) i skleněné lišty po restartu `explorer.exe`.
+- **Rust 1.101.0 & hloubkové optimalizace hot-paths:** per-function `#[optimize(speed)]` / `#[optimize(size)]` napříč `Spanky.RuntimeHost` a `Spanky.NativeCore`, bounding-box fast-reject v tray renderingu (>85&nbsp;% méně SDF výpočtů), zero-alloc snapshoty procesů, filtrování `ReadDirectoryChangesW` a nové **Windows 11 26H2** tweaky v Debloateru.
 
 ---
 
@@ -51,8 +52,8 @@
 <table>
   <tr>
     <td width="52%" align="center" valign="middle">
-      <img src="screenshots/tray-popup-dark.png" alt="Nový Obsidian tray hover popup" width="100%" /><br/>
-      <sub><strong>Nový Obsidian tray popup (v17.488)</strong> — čistě černé pozadí, teploměr CPU a RPM bary</sub>
+      <img src="screenshots/tray-popup-dark.png" alt="Obsidian tray hover popup" width="100%" /><br/>
+      <sub><strong>Obsidian tray popup</strong> — čistě černé pozadí, teploměr CPU a RPM bary</sub>
     </td>
     <td width="48%" align="center" valign="middle">
       <img src="screenshots/glass-optimizer-fans.png" alt="Správa ventilátorů Lian Li UNI FAN SL-Infinity" width="100%" /><br/>
@@ -69,11 +70,11 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
-| **Personalizace & Glass** | Glass Taskbar s posuvníkem výšky (32–64 px), animace oken ve stylu FluidWin (otevírání, zavírání, genie, snap, přepínání ploch `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
+| **Personalizace & Glass** | **TaskbarGlass v33** (výška 32–64 px, intenzita okraje, auto-obnova po restartu Exploreru), GPU animace oken ve stylu FluidWin 1.6.3 (otevírání, zavírání, genie, jelly drag, drag-time layout picker, doplnění zbytku obrazovky s náhledy, `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
 | **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, úložiště & síť** | Správa GPU/displeje, NVMe/disků, USB/HID, síťových nástrojů, Windows Update, Po spuštění a **Spotify / Spicetify**. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a stažením na vyžádání (`cursors-v1`). |
-| **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater. |
+| **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater s podporou **Windows 11 26H2**. |
 
 ---
 
@@ -111,14 +112,15 @@
 # 🇬🇧 Glass Optimizer
 
 <p align="center">
-  <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
+  <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v17.488
+## ✨ What's new in v17.569
 
-- **Redesigned Obsidian tray popup:** 100&nbsp;% opaque pure black surface (`#0B0C0F`), clean sub-cards for **CPU temperature** with a horizontal thermal bar, **Fan RPM** mini-bars and `MODE` / `AI` chips.
-- **Modern runtime stack:** `Microsoft.WindowsAppSDK.WinUI` **2.7.2**, `Microsoft.WindowsAppSDK.Runtime` **2.7.2**, `WebView2` **1.0.4402.50**, and final stable **`.NET 11.0.1`** (`RUNTIME_READY_OK 564 ms`).
-- **Discreet update checks:** the tray agent checks for updates even when the main window is closed; the notification chime plays only when the UI is open.
+- **Stutter-free GPU window animations (FluidWin 1.6.3 parity):** DirectComposition swapchain upgraded to **triple buffering (`BufferCount: 3` + `FLIP_DISCARD`)**, extended `IDLE_TEARDOWN` to 5 min to eliminate 30 s cold-recreate hitches (scratch buffers still release immediately after each animation), and elevated animation/input thread priorities (0&nbsp;% idle CPU).
+- **Drag-time layout picker & fill remaining space:** dragging a window to the top edge opens the layout picker after 250 ms; snapping into a partial zone offers a glass panel with live window thumbnails (including minimized windows) and titles to fill remaining slots, alongside shared-edge snap and 30 rounds of concurrency & state-machine audits.
+- **TaskbarGlass v33 & Explorer restart resilience:** border intensity slider, taskbar height (32–64 px), automatic tray icon recovery (`TaskbarCreated` UIPI) and glass taskbar re-apply after `explorer.exe` restarts.
+- **Rust 1.101.0 & deep hot-path optimizations:** per-function `#[optimize(speed)]` / `#[optimize(size)]` across `Spanky.RuntimeHost` and `Spanky.NativeCore`, bounding-box fast-reject in tray rendering (>85&nbsp;% fewer SDF evaluations), zero-alloc process snapshots, coalesced `ReadDirectoryChangesW` watcher and new **Windows 11 26H2** Debloater tweaks.
 
 ## 🖼️ Interface preview
 
@@ -130,7 +132,7 @@
   <tr>
     <td width="52%" align="center" valign="middle">
       <img src="screenshots/tray-popup-dark.png" alt="Obsidian tray hover popup" width="100%" /><br/>
-      <sub><strong>Obsidian tray popup (v17.488)</strong> — pure black background, CPU bar and RPM bars</sub>
+      <sub><strong>Obsidian tray popup</strong> — pure black background, CPU bar and RPM bars</sub>
     </td>
     <td width="48%" align="center" valign="middle">
       <img src="screenshots/glass-optimizer-fans.png" alt="Lian Li UNI FAN SL-Infinity fan control" width="100%" /><br/>
@@ -145,11 +147,11 @@
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
-| **Personalization & Glass** | Glass Taskbar with height slider (32–64 px), FluidWin-style window animations (open, close, genie, snap, `Ctrl+Win+←/→` virtual desktops), wallpapers, themes, cursors and PowerShell. |
+| **Personalization & Glass** | **TaskbarGlass v33** (32–64 px height, border intensity, auto-restore after Explorer restart), FluidWin 1.6.3-style GPU window animations (open, close, genie, jelly drag, drag-time layout picker, fill remaining space with previews, `Ctrl+Win+←/→`), wallpapers, themes, cursors and PowerShell. |
 | **Obsidian Tray & Cooling** | Pure black tray hover popup with background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
 | **GPU, storage & network** | GPU/display management, NVMe/drives, USB/HID, network tools, Windows Update, Startup and **Spotify / Spicetify**. |
 | **Cursor library** | **22 cursor packages** with live preview and on-demand download (`cursors-v1`). |
-| **Defender, Fixer & Debloater** | Defender status read-back with restore point, Windows repairs and a safe Debloater. |
+| **Defender, Fixer & Debloater** | Defender status read-back with restore point, Windows repairs and a safe Debloater with **Windows 11 26H2** support. |
 
 ## 🧩 Architecture (100 % local)
 

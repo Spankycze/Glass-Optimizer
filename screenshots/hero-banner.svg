@@ -63,30 +63,30 @@
   <!-- Headline & bilingual subtitle -->
   <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Inter, sans-serif">
     <text x="132" y="82" fill="url(#titleGrad)" font-size="38" font-weight="700" letter-spacing="-0.6">Glass Optimizer</text>
-    <text x="132" y="109" fill="#94A3B8" font-size="16" font-weight="400">Windows 11 Dark Glass Control Center  •  Performance, Power Plan &amp; Local AI Automation</text>
+    <text x="132" y="109" fill="#94A3B8" font-size="16" font-weight="400">Windows 11 Dark Glass Control Center  •  Performance, FluidWin GPU Animations &amp; Local AI</text>
 
     <!-- Live Release Pill top-right -->
     <rect x="852" y="52" width="292" height="38" rx="19" fill="#0D1F17" stroke="#22543A" stroke-width="1.1"/>
     <circle cx="876" cy="71" r="4.5" fill="#4ADE80"/>
     <circle cx="876" cy="71" r="8.5" fill="#4ADE80" fill-opacity="0.18"/>
-    <text x="894" y="76" fill="#A7F3D0" font-size="12.5" font-weight="600" letter-spacing="0.5">v17.488  •  WINUI 3 + .NET 11 + RUST</text>
+    <text x="894" y="76" fill="#A7F3D0" font-size="12.5" font-weight="600" letter-spacing="0.5">v17.569  •  WINUI 3 + .NET 11 + RUST</text>
 
     <!-- 4 Feature Cards -->
     <!-- Card 1 -->
     <rect x="54" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
     <rect x="74" y="166" width="3" height="16" rx="1.5" fill="#4ADE80"/>
     <text x="85" y="179" fill="#6EE7B7" font-size="11.5" font-weight="700" letter-spacing="0.8">NATIVE STACK</text>
-    <text x="74" y="206" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 &amp; .NET 11.0.1</text>
-    <text x="74" y="229" fill="#8B94A3" font-size="12.8">Windows App SDK 2.7.2,</text>
-    <text x="74" y="247" fill="#8B94A3" font-size="12.8">WebView2 &amp; GPU springs</text>
+    <text x="74" y="206" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 &amp; Rust 1.101</text>
+    <text x="74" y="229" fill="#8B94A3" font-size="12.8">.NET 11.0.1, App SDK 2.7.2,</text>
+    <text x="74" y="247" fill="#8B94A3" font-size="12.8">WebView2 &amp; TaskbarGlass v33</text>
 
     <!-- Card 2 -->
     <rect x="333" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
     <rect x="353" y="166" width="3" height="16" rx="1.5" fill="#38BDF8"/>
-    <text x="364" y="179" fill="#7DD3FC" font-size="11.5" font-weight="700" letter-spacing="0.8">DWM &amp; AI ENGINE</text>
+    <text x="364" y="179" fill="#7DD3FC" font-size="11.5" font-weight="700" letter-spacing="0.8">GPU ANIMATIONS &amp; AI</text>
     <text x="353" y="206" fill="#F1F5F9" font-size="16" font-weight="600">Local Rust RuntimeHost</text>
-    <text x="353" y="229" fill="#8B94A3" font-size="12.8">Measured A/B/A tweaks,</text>
-    <text x="353" y="247" fill="#8B94A3" font-size="12.8">0.5 ms timer &amp; auto-rollback</text>
+    <text x="353" y="229" fill="#8B94A3" font-size="12.8">Triple-buffered DComp,</text>
+    <text x="353" y="247" fill="#8B94A3" font-size="12.8">FluidWin 1.6.3 &amp; A/B/A AI</text>
 
     <!-- Card 3 -->
     <rect x="612" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
@@ -94,7 +94,7 @@
     <text x="643" y="179" fill="#FCD34D" font-size="11.5" font-weight="700" letter-spacing="0.8">OBSIDIAN TRAY</text>
     <text x="632" y="206" fill="#F1F5F9" font-size="16" font-weight="600">Animated Live Telemetry</text>
     <text x="632" y="229" fill="#8B94A3" font-size="12.8">CPU bar, Fan RPM bars &amp;</text>
-    <text x="632" y="247" fill="#8B94A3" font-size="12.8">animated DWM status icon</text>
+    <text x="632" y="247" fill="#8B94A3" font-size="12.8">direct Lian Li HID control</text>
 
     <!-- Card 4 -->
     <rect x="891" y="146" width="253" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
@@ -107,11 +107,11 @@
     <!-- Bottom metric strip -->
     <line x1="54" y1="286" x2="1144" y2="286" stroke="#1E232E" stroke-width="1"/>
     <text x="54" y="314" fill="#64748B" font-size="12" font-weight="600">COMPACT INSTALLER</text>
-    <text x="192" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">33.6 MB</text>
+    <text x="192" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">34.6 MB</text>
 
     <circle cx="290" cy="310" r="2.2" fill="#334155"/>
-    <text x="312" y="314" fill="#64748B" font-size="12" font-weight="600">RUNTIME READY</text>
-    <text x="418" y="314" fill="#4ADE80" font-size="12.5" font-weight="700">564 ms</text>
+    <text x="312" y="314" fill="#64748B" font-size="12" font-weight="600">IDLE OVERHEAD</text>
+    <text x="418" y="314" fill="#4ADE80" font-size="12.5" font-weight="700">0 % CPU</text>
 
     <circle cx="512" cy="310" r="2.2" fill="#334155"/>
     <text x="534" y="314" fill="#64748B" font-size="12" font-weight="600">CLOUD TELEMETRY</text>
