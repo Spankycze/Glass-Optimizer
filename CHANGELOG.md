@@ -1,5 +1,25 @@
 # Changelog
 
+## 17.569.0
+- **Odstranění občasného lagu / micro-stutteru animací (`window_animation`):**
+  - **Triple buffering + `FLIP_DISCARD` (`genio_gpu/mod.rs`):** DComp swapchain přepnut z `BufferCount: 2` + `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` na `BufferCount: 3` + `DXGI_SWAP_EFFECT_FLIP_DISCARD` (při zachování `SetMaximumFrameLatency(1)`), takže podržení front bufferu DWM přes VBlank už neshazuje animaci na poloviční FPS.
+  - **Konec 30s cold-recreate záseků (`renderer.rs`, `snap_ui.rs`):** `IDLE_TEARDOWN` prodloužen ze `30 s` na `300 s` (5 min); scratch buffery se nadále uvolňují ihned po každé animaci, takže prázdný overlay nezabírá RAM a při běžné práci se už každých 30 s neničí a 40–150 ms znovu nevytváří celý D3D11/DComp pipeline.
+  - **Priorita animačních a vstupních vláken (`win32.rs`, `renderer.rs`, `snap_ui.rs`, `hook/mod.rs`):** `spanky-window-draw` a `spanky-window-affianca` nastaveny na `THREAD_PRIORITY_ABOVE_NORMAL`, `spanky-window-input-hooks` na `THREAD_PRIORITY_HIGHEST` (0 % CPU v klidu, plynulé snímky pod zátěží systému).
+
+## 17.568.0
+- **Další kolo optimalizací hot-path alokací, tray renderingu a bezpečnosti zdrojů (`Spanky.RuntimeHost`, `Spanky.NativeCore`, `SpankyhoOptimizer`):**
+  - **`Spanky.RuntimeHost`:**
+    - `tray/visuals/paint.rs`: přidán bounding-box a y-band fast-reject pro karty, accent/teplotní bary a čipy v `draw_card_surface` a `render_themed_backdrop_ex` (eliminuje >85 % zbytečných `sdf_round_rect`/`sqrt` volání na frame s bitově identickým výsledkem) + `#[optimize(speed)]` na `render_themed_backdrop_ex`.
+    - `taskbar_glass.rs`: cachování UTF-16 názvu třídy `CONTROL_CLASS` přes `std::sync::LazyLock<Vec<u16>>` (`CONTROL_CLASS_WIDE`) bez opakované heap alokace v `find_ctl_for_thread` a `all_ctl_windows`.
+  - **`Spanky.NativeCore`:**
+    - `process_cpu_history/part1.rs`: `ProcessCpuHistory::commit` používá `self.prepared.drain(..)` místo `std::mem::take` (zachovává alokovanou kapacitu mezi scan cykly bez realokací) + `#[optimize(speed)]` na `stage_into`, `adaptive_source` a `commit`.
+    - `process_snapshot/write/{part1,part2}.rs`: předalokace výstupu (`8192 B`) a `HashMap::with_capacity(256)` pro počty vláken, znovupoužitelný `name_buf` pro UTF-16 dekódování jmen procesů (0 per-process `String` alokací místo ~300/snapshot) + `#[optimize(speed)]` na `write_system_rows` a `TopWorkingSetCollection::keep`.
+  - **`SpankyhoOptimizer` C# (`src/SpankyhoOptimizer`):**
+    - `App.Cli.Pipeline.Smokes.cs`: oprava úniku `Process` handlů v `RunProcessTimeoutSmokeAsync` / `RunProcessCancelSmokeAsync` přes `CountOtherOptimizerProcesses()` s `ProcessSnapshotCleanup.DisposeAll`.
+    - `GpuNvapiUsageService.Phases.cs`: nulování `list` bufferu bez 512B heap alokace (`Marshal.WriteIntPtr`) a nulování `list`/`listBytes` po `Marshal.FreeHGlobal`.
+    - `RustNativeCore.Probes.SystemProbes.cs`: `TryReadServiceRegistryString` používá `ArrayPool<char>.Shared` místo 64 KB `new char[32768]` alokace na každé volání.
+    - `RustNativeCore` (`Probes.Phases`, `Probes.SystemProbes`, `ProcessSnapshots`, `ProcessSnapshots.Phases3`, `Probes.PowerTasks.*`): důsledné nulování ukazatelů a kapacity po `Marshal.FreeHGlobal`.
+
 ## 17.567.0
 - **Rust 1.101.0 per-function optimalizace (`#[optimize(speed)]` / `#[optimize(size)]`):**
   - **`Spanky.RuntimeHost`:** 14× `#[optimize(speed)]` na hot-path funkcích animací/pixelů/sítě (`genio_gpu/mod.rs`: `griglia`, `disegna`, `carica_foto_in`, `allargata_maglia`; `renderer.rs`: `draw_motion_frame`, `jelly_integrate`, `jelly_meshes`; `surface.rs`: `sample_stats`, `crop_snapshot`; `snap_ui.rs`: `advance_preview`, `advance_picker`, `draw_preview`, `draw_picker`, `draw_proposals`) a 14× `#[optimize(size)]` na studených CLI/report/setup cestách (`adaptive_power/audit/{report,cli}.rs`, `adaptive_power/epp/tuner/report.rs`, `startup_registration.rs`, `background_update.rs`).
