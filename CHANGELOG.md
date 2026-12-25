@@ -1,5 +1,12 @@
 # Changelog
 
+## 17.560.0
+- **FluidWin 1.6.3 doplnění (navazuje na 28. kolo) – layout picker při tažení, doplnění zbytku obrazovky a náhledy minimalizovaných oken (`window_animation/snap.rs`, `snap_ui.rs`, `mod.rs`, `hook/affianca.rs`, `hook/mod.rs`, `genio_gpu/mod.rs`, `genio_gpu/api.rs`, `win32.rs`):**
+  - **Drag-time layout picker:** tažení okna na horní okraj a pobyt 250 ms otevře layout picker pod kurzorem (`AFF_DRAG picker_open`); najetí na buňku přepne preview na buňku (`AFF_DRAG layout=...`) a rozsvítí ji, opuštění picker zavře a release aplikuje vybranou buňku (`AFF_SNAP source=drag_layout`); rychlý release bez výběru maximalizuje jako dříve. `AffDrag` nese `drag_picker`, `drag_picker_hover` a `drag_cell`; Esc, fyzické tlačítko a zrušení dragu picker schovají.
+  - **Fill remaining space:** po snapu do neplné zóny (`remaining_cells`) se po 420 ms nabídnou zbývající buňky stejného layoutu jako skleněný panel s mřížkou karet a náhledy oken (`proposal_slots`, `AFF_PROPOSALS show`). Klik na kartu vloží okno do další buňky (`AFF_PROPOSALS choose`) a nabídka pokračuje pro další volnou buňku; obsazené buňky se přeskočí, Esc/klik jinam/změna popředí/neplatné uspořádání nabídku zruší. Overlay dostal textury karet (`affianca_clear_photos`, `affianca_set_photo`, `affianca_photo`).
+  - **Minimized previews:** minimalizovaná okna v nabídce používají poslední fotografii z cache `photos` (z naší genie minimalizace) a po kliknutí se obnoví a dorovnají snapem do buňky (`AFF_PROPOSALS choose minimized=true` → arrival). Karty zobrazují náhledy bez textových titulků.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib -- -D warnings` 0 varování (Rust 1.101.0), `cargo test --locked --lib` 203 passed / 1 ignored; `NO_TEMP_IN_SRC`; strict release gate, instalace ani GitHub release 17.560.0 zatím neproběhly.
+
 ## 17.559.0
 - **Audit animací (30. kolo) – snap_ui desktop invalidace bez falešného re-init/draw (`window_animation/snap_ui.rs`):**
   - Aktivní preview/picker větev po zjištění `!affianca_on_current_desktop()` vyčistí `preview`, `picker` a `shared_input.set_picker_y_off(0)`, případně vypne overlay, a ihned `continue` s `busy=false`, `begin_backoff=false`. V témže průchodu už neproběhne `affianca_init` ani `affianca_begin(below)` se starým offsetem z předchozího desktopu, takže se po přepnutí virtuálního desktopu neobjeví prázdný overlay nad starým cílem.
