@@ -1,5 +1,62 @@
 # Changelog
 
+## 17.567.0
+- **Rust 1.101.0 per-function optimalizace (`#[optimize(speed)]` / `#[optimize(size)]`):**
+  - **`Spanky.RuntimeHost`:** 14× `#[optimize(speed)]` na hot-path funkcích animací/pixelů/sítě (`genio_gpu/mod.rs`: `griglia`, `disegna`, `carica_foto_in`, `allargata_maglia`; `renderer.rs`: `draw_motion_frame`, `jelly_integrate`, `jelly_meshes`; `surface.rs`: `sample_stats`, `crop_snapshot`; `snap_ui.rs`: `advance_preview`, `advance_picker`, `draw_preview`, `draw_picker`, `draw_proposals`) a 14× `#[optimize(size)]` na studených CLI/report/setup cestách (`adaptive_power/audit/{report,cli}.rs`, `adaptive_power/epp/tuner/report.rs`, `startup_registration.rs`, `background_update.rs`).
+  - **`Spanky.NativeCore`:** 6× `#[optimize(speed)]` na hot scoring/sampling cestách (`ai_decision/{engine,phases}.rs`, `ai_candidates/accumulator.rs`, `adaptive_process_load/part1.rs`) a 2× `#[optimize(size)]` na studených formátovacích cestách (`modernizer_services.rs`, `bcd_store/part2.rs`).
+  - Bez `#![feature(...)]`, `edition = "2021"`, `Cargo.lock` i FFI ABI zachovány; `RuntimeHost` 210/210, `NativeCore` 922/922, 0 varování.
+
+## 17.566.0
+- **Kompletní audit, opravy bugů a optimalizace napříč celou aplikací (`Spanky.RuntimeHost`, `Spanky.NativeCore`, `SpankyhoOptimizer`) + modernizace na Rust 1.101.0:**
+  - **`Spanky.RuntimeHost` (bugfixy, alokace a Rust 1.101.0):**
+    - `taskbar_glass.rs`: reset `applied_gaps`/`applied_radii`/`applied_borders` při vypnutí skla, zachování `attached=true` při aktivní výšce, okamžitá aplikace změny slideru výšky, kontrola délky cílového souboru před čtením DLL.
+    - `background_update.rs`: `CancellationToken::sleep` místo 5s pollingu a 2s `thread::sleep`, zero-alloc `is_official_installer_url`, `saturating_add` u `MAX_RESPONSE_BYTES`.
+    - `settings_watch.rs`: ošetření `WAIT_FAILED` z `WaitForSingleObject` (označení watcheru jako broken místo smyčky do deadline).
+    - `ai_system_win32.rs`: `eq_ignore_ascii_case("svchost")` a přeskočení 64 KB bufferu + `ExpandEnvironmentStringsW`, pokud vstup neobsahuje `%`.
+    - `fan_profile.rs`, `tray/core.rs`, `process_runner/stream.rs`: in-place normalizace bez deep clone, méně alokací `String` a odstranění zbytečného `POLL_INTERVAL` limitu.
+    - Modernizace na Rust 1.101.0: `std::sync::LazyLock` / `const Mutex::new(None)`, overflow-safe `i32::midpoint`, `#[expect(clippy::too_many_arguments, reason = "...")]`.
+  - **`Spanky.NativeCore` (FFI bezpečnost, přetečení a Rust 1.101.0):**
+    - `ai_cpu_denied.rs`: přidána chybějící kontrola `!access_denied.is_aligned()` a nahrazení dočasného `Vec<i32>` za zero-alloc `self.denied.retain(...)`.
+    - `ai_candidates/cache.rs`: `saturating_sub` místo `wrapping_sub` v `spanky_ui_page_cache_capacity`.
+    - `ai_decision`, `ai_maintenance`, `ai_power`: fail-closed `checked_sub` místo nekontrolovaného odčítání `i64` časových razítek napříč FFI hranicí.
+    - `scm_query`: odstranění per-row `state.to_string()` heap alokací pomocí `std::fmt::write`.
+    - Modernizace na Rust 1.101.0: `std::sync::LazyLock` v 6 modulech (`dism_features`, `net_adapters/dns`, `wmi_events`, `nvml`, `shell_text`, `authenticode/api`).
+  - **`SpankyhoOptimizer` C# (`src/SpankyhoOptimizer`):**
+    - `RegistryBackupStore`: oprava úniku `RegistryKey` (`using (root)` na větvi `!value.Existed`).
+    - `HardwareTelemetryBridgeService`: oprava úniku `Mutex` handle při timeoutu, zrušení nebo výjimce.
+    - `ProcessRunner` a `GTweakMaintenanceService`: přidány `icacls.exe`/`takeown.exe` do `TrustedWindowsTools` a plné `System32` cesty pro `takeown.exe`, `icacls.exe`, `cmd.exe`.
+    - `RustNativeCore.Probes.PowerTasks`: nahrazení `encoded.ToArray()` za `ArrayPool<byte>.Shared` (`try/finally`) a nulování ukazatelů (`rows = 0; names = 0`) po `Marshal.FreeHGlobal`.
+
+## 17.565.0
+- **Další optimalizace hot-paths v `window_animation` (`hook/mod.rs`, `surface.rs`, `genio_gpu/mod.rs`, `renderer.rs`):**
+  - `reuse_aff_press_hit`: opakované `WM_NCHITTEST` dotazy na stejný klik (`pt`, `hwnd`, `<= 50 ms`) nově znovupoužívají už zjištěný `AffPress.hit` z `record_aff_press_hit`.
+  - `capture_raw` a `crop_snapshot`: odstraněn redundantní vnitřní `GetDC(0)`/`ReleaseDC(0, dc)` při `BitBlt`; `crop_snapshot` přebírá `Vec<u32>` hodnotou a při plném rámu (`vr == wr`) vrací buffer bez kopie i alokace.
+  - `genio_gpu`: odstraněna redundantní volání `ctx.Flush()` před `sc.Present(1, ...)`; `carica_foto_in` používá `clear`/`reserve`/`extend` bez zbytečného nulování scratch bufferu před přepisem pixelů.
+  - `JellyGrid`: převod ze 4 heap `Vec<f64>` na inline pole `[f64; GEL_N]` a kešování koeficientů pružin (`rig`, `sm`, `colla`) podle `(w_px, h_px, u0, v0)`.
+  - `play_job` / `play_jelly`: deduplikace `LatestJobOp::HiddenAlpha(alpha)` při nezměněném osmibitovém `alpha`.
+
+## 17.564.0
+- **Optimalizace paměti, eliminace per-frame alokací a oprava `photo_slot` v `genio_gpu/api.rs`:**
+  - `genio_release_photo()` a `affianca_clear_photos()` nově skutečně uvolňují kapacitu scratch bufferů (`upload_scratch`, `jelly_scratch`, `photos`) místo ponechání ~14 MB v RAM až do `IDLE_TEARDOWN`.
+  - Přidána `resolve_affianca_shape`, která kontroluje `img.ready()` (nevykreslí prázdné `Immagine::default()` mezery ani neplatné sloty).
+  - `affianca_end()` používá stack buffer pro běžné framy (`<= 48` prvků, 0 heap alokací na frame) a při prázdném výsledku po filtraci volá `overlay.svuota()`, aby na obrazovce nezůstal předchozí frame.
+
+## 17.563.0
+- **Optimalizace a opravy 7 bugů ve FluidWin 1.6.3 / `window_animation` (`snap.rs`, `hook/affianca.rs`, `snap_ui.rs`):**
+  - **15ms hook timer po timeoutu/zániku `arrival` (`hook/affianca.rs`):** při `!window_alive(hwnd)` nebo vypršení `1500 ms` se nastaví `keep = false`, takže `aff_proposals` nezůstane trvale aktivní na 66 Hz.
+  - **Plynulý 120ms fade-out `proposals` (`snap_ui.rs`):** `advance_proposals_closing` drží `dirty = true; busy = true` do konce animace (místo 1s spánku vlákna na prvním framu).
+  - **Cold init a D3D11 device-lost upload textur (`snap_ui.rs`):** textury `proposals` se nahrávají až po `ready == true` přes `upload_proposals_photos` a při `affianca_is_lost()` se `photos_uploaded` resetuje pro bezpečný re-upload.
+  - **Rychlejší náhledy bez dvojího `PrintWindow` a bez zčernání WinUI/Acrylic (`hook/affianca.rs`):** `build_proposal_cards` preferuje čerstvou cache (`<30 s` + shoda rozměru ±8 px), pak rychlý `capture_photo_screen` a teprve jako fallback jednou `capture_photo_direct` (jen pokud `!prefers_screen_capture_only`).
+  - **Zavření `aff_proposals` při startu dragu a bez duplicitního `PickerHide` (`hook/affianca.rs`):** `aff_drag_begin` volá `aff_proposals_dismiss("drag")`; `aff_cancel_visuals` posílá `PickerHide` nejvýše jednou.
+  - **Ostré neroztažené texty a kontrast ve světlém motivu (`snap.rs`, `snap_ui.rs`):** `text_bitmap` bere `dark: bool` (bílá pro tmavý, `#161B26` pro světlý motiv), používá statickou konstantu `SEGOE_UI_WIDE` bez alokace a hlídá rozsah `1..=4096`; `draw_proposals` kreslí nadpis i vycentrované titulky bez horizontální deformace.
+
+## 17.562.0
+- **Oprava lagu systému z periodického foreground refreshe (`window_animation/surface.rs`, `mod.rs`, `hook/mod.rs`):**
+  - `FOREGROUND_REFRESH_INTERVAL` a `HOOK_TIMER_FOREGROUND_REFRESH_MS` zvýšeny z `1 s` na `15 s`.
+  - Přidána `capture_window_screen_checked` (pouze `BitBlt` ze screen DC s validací identity před i po, nikdy nepadá do `PrintWindow`) a `is_fullscreen_on_monitor`.
+  - Periodický refresh (`CaptureKind::PeriodicForeground`) běží jen po skutečném uživatelském vstupu (`last_user_input_at > captured_at`), nikdy při nečinnosti ani ve fullscreenu, nepřepíná USER timer na `50 ms`, nevolá `disable_native_transitions`, a při `None` neprovádí 4× retry bouři.
+  - V nečinnosti a ve fullscreenu se periodický hook timer úplně vypne (`kill_hook_timer`).
+
 ## 17.561.0
 - **FluidWin 1.6.3 náhledy dokončeny – textové titulky karet a nadpis panelu nabídky (`window_animation/snap.rs`, `mod.rs`, `win32.rs`, `hook/affianca.rs`, `genio_gpu/mod.rs`, `genio_gpu/api.rs`, `snap_ui.rs`):**
   - `snap::window_title` čte titulek okna přes `GetWindowTextW` a `snap::text_bitmap` rasterizuje bílý text přes GDI `DrawTextW` (Segoe UI, ellipsis) do premultiplied BGRA s průhledností. `ProposalCard` nese bitmapu `title` a panel `heading` („Vyberte okno pro tento prostor“).
