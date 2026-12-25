@@ -1,5 +1,13 @@
 # Changelog
 
+## 17.558.0
+- **Audit animací (29. kolo) – ABA revalidace hidden_map, desktop discard/cloaked job guard, picker/preview desktop cleanup a snap fallback supersede (`window_animation/surface.rs`, `renderer.rs`, `snap_ui.rs`, `hook/affianca.rs`):**
+  - **Surface/Concurrency:** `is_hidden_by_engine` revaliduje property i čistí stale záznam pod per-HWND `HiddenOpGuard` (`begin_hidden_op`) s opětovným čtením `hidden_map` i property; brání ABA (reveal + znovu-skrytí se stejným `pack_hidden`), kdy by starý čtenář smazal nový záznam a pending reveal a okno zůstalo skryté.
+  - **Renderer/Desktop:** `DesktopFade` vyčistí `deferred` přes `discard_deferred_jobs` (`aff_handoff_clear` + `release_window_job_locked(..., Some(hwnd))`, obnova skrytého okna) a `pending_refreshes`; dispatch jobu navíc odmítne DWM-cloaked okno (jiný virtuální desktop) s uvolněním jobu a obnovou hidden stavu, takže se staré animace nespustí na novém desktopu.
+  - **Snap UI:** aktivní preview/picker větev před shutdown/re-init zjistí `!affianca_on_current_desktop()` a vyčistí `preview`, `picker` i `set_picker_y_off(0)`, takže se starý picker/preview po re-init na novém desktopu nevykreslí.
+  - **Hook/Affianca:** `aff_execute_move_only` nejdřív `supersede_window_job(hwnd)`, pak `aff_handoff_clear(hwnd)` a `reveal_window(hwnd)`, takže fallback nenechá běžící/čekaný job dál kreslit nebo znovu skrýt už přesunuté okno.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib -- -D warnings` 0 varování (Rust 1.101.0), `cargo test --locked --lib` 203 passed / 1 ignored; `NO_TEMP_IN_SRC`; strict release gate, instalace ani GitHub release 17.558.0 zatím neproběhly.
+
 ## 17.557.0
 - **Audit animací (28. kolo) – souběh reveal/alpha vs supersede, heap buffer Win32 titlebar dotazu, FluidWin 1.6.3 shared-edge snap, cloak cleanup picker/drag a minimize supersede (`window_animation/surface.rs`, `mod.rs`, `renderer.rs`, `snap.rs`, `hook/mod.rs`, `hook/affianca.rs`, `snap_ui.rs`):**
   - **Concurrency/Surface/Mod/Renderer:** cross-process Win32 akce reveal/hide/alpha už nedrží `latest_job_map` mutex; nový per-window `HiddenOpGuard` (`begin_hidden_op`, 250 ms timeout, fail-open s pending reveal) serializuje reveal/alpha s hide. Pořadí acquire guard → krátce zkontrolovat `if_window_job_latest`/map → uvolnit mapu → provést akci pod guardem (`mark_pending_reveal`, `reveal_window_op`, `set_hidden_alpha_op`, `release_window_job_locked`), takže supersedovaný job nemůže odkryt nebo změnit alpha novější animace.
