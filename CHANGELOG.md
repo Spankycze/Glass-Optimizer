@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.559.0
+- **Audit animací (30. kolo) – snap_ui desktop invalidace bez falešného re-init/draw (`window_animation/snap_ui.rs`):**
+  - Aktivní preview/picker větev po zjištění `!affianca_on_current_desktop()` vyčistí `preview`, `picker` a `shared_input.set_picker_y_off(0)`, případně vypne overlay, a ihned `continue` s `busy=false`, `begin_backoff=false`. V témže průchodu už neproběhne `affianca_init` ani `affianca_begin(below)` se starým offsetem z předchozího desktopu, takže se po přepnutí virtuálního desktopu neobjeví prázdný overlay nad starým cílem.
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib -- -D warnings` 0 varování (Rust 1.101.0), `cargo test --locked --lib` 203 passed / 1 ignored; `NO_TEMP_IN_SRC`; strict release gate, instalace ani GitHub release 17.559.0 zatím neproběhly.
+
 ## 17.558.0
 - **Audit animací (29. kolo) – ABA revalidace hidden_map, desktop discard/cloaked job guard, picker/preview desktop cleanup a snap fallback supersede (`window_animation/surface.rs`, `renderer.rs`, `snap_ui.rs`, `hook/affianca.rs`):**
   - **Surface/Concurrency:** `is_hidden_by_engine` revaliduje property i čistí stale záznam pod per-HWND `HiddenOpGuard` (`begin_hidden_op`) s opětovným čtením `hidden_map` i property; brání ABA (reveal + znovu-skrytí se stejným `pack_hidden`), kdy by starý čtenář smazal nový záznam a pending reveal a okno zůstalo skryté.
