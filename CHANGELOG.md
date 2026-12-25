@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.561.0
+- **FluidWin 1.6.3 náhledy dokončeny – textové titulky karet a nadpis panelu nabídky (`window_animation/snap.rs`, `mod.rs`, `win32.rs`, `hook/affianca.rs`, `genio_gpu/mod.rs`, `genio_gpu/api.rs`, `snap_ui.rs`):**
+  - `snap::window_title` čte titulek okna přes `GetWindowTextW` a `snap::text_bitmap` rasterizuje bílý text přes GDI `DrawTextW` (Segoe UI, ellipsis) do premultiplied BGRA s průhledností. `ProposalCard` nese bitmapu `title` a panel `heading` („Vyberte okno pro tento prostor“).
+  - `genio_gpu` dostal `affianca_set_alpha_photo` / `affianca_alpha_photo` (textury se zachovanou alfou, shader `vivo`); `snap_ui` kreslí nadpis panelu, titulky pod náhledy a `proposal_slots` rezervuje horních 34 dp pro nadpis. Nabídka zbývajících buněk je tak vizuálně dorovnaná FluidWin 1.6.3 (náhledy včetně minimalizovaných oken + názvy oken).
+  - Ověřeno: `cargo check --locked --lib` OK, `cargo clippy --locked --lib -- -D warnings` 0 varování (Rust 1.101.0), `cargo test --locked --lib` 203 passed / 1 ignored; `NO_TEMP_IN_SRC`; strict release gate, instalace ani GitHub release 17.561.0 zatím neproběhly.
+
 ## 17.560.0
 - **FluidWin 1.6.3 doplnění (navazuje na 28. kolo) – layout picker při tažení, doplnění zbytku obrazovky a náhledy minimalizovaných oken (`window_animation/snap.rs`, `snap_ui.rs`, `mod.rs`, `hook/affianca.rs`, `hook/mod.rs`, `genio_gpu/mod.rs`, `genio_gpu/api.rs`, `win32.rs`):**
   - **Drag-time layout picker:** tažení okna na horní okraj a pobyt 250 ms otevře layout picker pod kurzorem (`AFF_DRAG picker_open`); najetí na buňku přepne preview na buňku (`AFF_DRAG layout=...`) a rozsvítí ji, opuštění picker zavře a release aplikuje vybranou buňku (`AFF_SNAP source=drag_layout`); rychlý release bez výběru maximalizuje jako dříve. `AffDrag` nese `drag_picker`, `drag_picker_hover` a `drag_cell`; Esc, fyzické tlačítko a zrušení dragu picker schovají.
