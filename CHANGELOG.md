@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.16.0
+- **Spolehlivé načítání sekcí na první kliknutí v levém menu:** opravena chyba při přepínání mezi sekcemi (zejména mezi Systémovými tweaky a Power Planem), která mohla zobrazit prázdnou stránku, a doplněna pojistka proti pohlcení kliknutí myší při posouvání levého menu.
+- **Okamžité zobrazení sekce Gaming:** přepnutí do nové sekce Gaming nyní vykreslí přepínače ihned bez čekání na čtení stavu na pozadí.
+
 ## 18.15.0
 - **Nová samostatná sekce Gaming v levém menu:** všechna herní nastavení jsou nyní přehledně na jednom místě s vlastní ikonou gamepadu a okamžitým zapínáním a vypínáním bez nutnosti restartu.
 - **Plné ovládání automatického herního režimu:** každý ze 4 prvků herního režimu (přibrzdění procesoru na pozadí, uvolnění paměti RAM, snížení priority SSD/disku a pozastavení animací oken během hry) i hlavní vypínač lze nyní libovolně zapnout nebo vypnout přímo v aplikaci.
