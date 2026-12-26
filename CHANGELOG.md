@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.5.0
+- **2× rychlejší kontrola stavu systému a odpojených zařízení:** přehled zdraví služeb, ovladačů a hardwaru je **2× rychlejší**, vyhledávání odpojených USB/HID a dalších zařízení až o **27 % rychlejší** a kontrola napájení USB zařízení o **25 % rychlejší**.
+- **Svižnější kontrola sítě, PowerShellu a aktualizací:** načítání vlastností síťového adaptéru, modulů PowerShellu, kontextového menu i chyb Windows Update je o **26–30 % rychlejší**.
+- **Efektivnější GPU animace oken:** plynulé přibližování, zvětšování a přetahování oken potřebuje až **8× méně vykreslovacích volání grafické karty** a šetří výpočty při každém snímku.
+
 ## 18.4.0
 - **Až 3× rychlejší přehled běžících procesů a služeb:** zjišťování nejvíce zatěžujících procesů je více než **3× rychlejší**, načítání automaticky spouštěných služeb téměř **2× rychlejší** a kompletní přehled služeb, ovladačů a zařízení je až o **30 % rychlejší**.
 - **Plynulejší zachytávání oken při animacích:** opakované snímání oken ve Full HD je o více než **20 % rychlejší** s nižší zátěží paměti při minimalizaci, maximalizaci i přichytávání oken.
