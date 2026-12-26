@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,5 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,4 MB)</strong></a>
 </p>
 
 ---
@@ -70,9 +70,9 @@
 |---|---|
 | **Přehled & Systém** | Živý přehled CPU, RAM, sítě a teplot; seskupené systémové tweaky, soukromí, Explorer/UI a personalizace. |
 | **Dynamický Power Plan** | Vyladěný plán *Spankyho Performance* s dynamickým EPP, core parkingem a trvalou ochranou **4× AC `Never`** (disk, displej, spánek, hibernace). |
-| **Personalizace & Glass** | **TaskbarGlass v33** (výška 32–64 px, intenzita okraje, auto-obnova po restartu Exploreru), GPU animace oken ve stylu FluidWin 1.6.3 (otevírání, zavírání, genie, jelly drag, drag-time layout picker, doplnění zbytku obrazovky s náhledy, `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
+| **Personalizace & Glass** | **TaskbarGlass v35** (výška 32–64 px, intenzita okraje, přesná výška tray lišty, auto-obnova po restartu Exploreru), GPU animace oken ve stylu FluidWin 1.6.3 (otevírání, zavírání, genie, jelly drag, drag-time layout picker, doplnění zbytku obrazovky s náhledy, `Ctrl+Win+←/→`), tapety, témata, kurzory a PowerShell. |
 | **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
-| **GPU, úložiště & síť** | Správa GPU/displeje, NVMe/disků, USB/HID, síťových nástrojů, Windows Update, Po spuštění a **Spotify / Spicetify**. |
+| **GPU, úložiště & síť** | Správa GPU/displeje, vestavěný **NVIDIA Telemetry Reducer (NVTR)** s undo zálohou, NVMe/disky, USB/HID, síťové nástroje, Windows Update, Po spuštění a **Spotify / Spicetify**. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a stažením na vyžádání (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater s podporou **Windows 11 26H2**. |
 
@@ -147,9 +147,9 @@
 |---|---|
 | **Overview & System** | Live CPU, RAM, network and temperature overview; grouped system tweaks, privacy, Explorer/UI and personalization. |
 | **Dynamic Power Plan** | Tuned *Spanky's Performance* plan with dynamic EPP, core parking and permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
-| **Personalization & Glass** | **TaskbarGlass v33** (32–64 px height, border intensity, auto-restore after Explorer restart), FluidWin 1.6.3-style GPU window animations (open, close, genie, jelly drag, drag-time layout picker, fill remaining space with previews, `Ctrl+Win+←/→`), wallpapers, themes, cursors and PowerShell. |
+| **Personalization & Glass** | **TaskbarGlass v35** (32–64 px height, border intensity, exact tray height alignment, auto-restore after Explorer restart), FluidWin 1.6.3-style GPU window animations (open, close, genie, jelly drag, drag-time layout picker, fill remaining space with previews, `Ctrl+Win+←/→`), wallpapers, themes, cursors and PowerShell. |
 | **Obsidian Tray & Cooling** | Pure black tray hover popup with background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
-| **GPU, storage & network** | GPU/display management, NVMe/drives, USB/HID, network tools, Windows Update, Startup and **Spotify / Spicetify**. |
+| **GPU, storage & network** | GPU/display management, built-in **NVIDIA Telemetry Reducer (NVTR)** with undo backup, NVMe/drives, USB/HID, network tools, Windows Update, Startup and **Spotify / Spicetify**. |
 | **Cursor library** | **22 cursor packages** with live preview and on-demand download (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Defender status read-back with restore point, Windows repairs and a safe Debloater with **Windows 11 26H2** support. |
 

@@ -69,7 +69,7 @@
     <rect x="852" y="52" width="292" height="38" rx="19" fill="#0D1F17" stroke="#22543A" stroke-width="1.1"/>
     <circle cx="876" cy="71" r="4.5" fill="#4ADE80"/>
     <circle cx="876" cy="71" r="8.5" fill="#4ADE80" fill-opacity="0.18"/>
-    <text x="894" y="76" fill="#A7F3D0" font-size="12.5" font-weight="600" letter-spacing="0.5">v17.569  •  WINUI 3 + .NET 11 + RUST</text>
+    <text x="894" y="76" fill="#A7F3D0" font-size="12.5" font-weight="600" letter-spacing="0.5">v18.0  •  WINUI 3 + .NET 11 + RUST</text>
 
     <!-- 4 Feature Cards -->
     <!-- Card 1 -->
@@ -78,7 +78,7 @@
     <text x="85" y="179" fill="#6EE7B7" font-size="11.5" font-weight="700" letter-spacing="0.8">NATIVE STACK</text>
     <text x="74" y="206" fill="#F1F5F9" font-size="16" font-weight="600">WinUI 3 &amp; Rust 1.101</text>
     <text x="74" y="229" fill="#8B94A3" font-size="12.8">.NET 11.0.1, App SDK 2.7.2,</text>
-    <text x="74" y="247" fill="#8B94A3" font-size="12.8">WebView2 &amp; TaskbarGlass v33</text>
+    <text x="74" y="247" fill="#8B94A3" font-size="12.8">WebView2 &amp; TaskbarGlass v35</text>
 
     <!-- Card 2 -->
     <rect x="333" y="146" width="259" height="118" rx="14" fill="url(#chipBg)" stroke="#232833" stroke-width="1"/>
@@ -107,7 +107,7 @@
     <!-- Bottom metric strip -->
     <line x1="54" y1="286" x2="1144" y2="286" stroke="#1E232E" stroke-width="1"/>
     <text x="54" y="314" fill="#64748B" font-size="12" font-weight="600">COMPACT INSTALLER</text>
-    <text x="192" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">34.6 MB</text>
+    <text x="192" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">34.4 MB</text>
 
     <circle cx="290" cy="310" r="2.2" fill="#334155"/>
     <text x="312" y="314" fill="#64748B" font-size="12" font-weight="600">IDLE OVERHEAD</text>
@@ -119,7 +119,7 @@
 
     <circle cx="818" cy="310" r="2.2" fill="#334155"/>
     <text x="840" y="314" fill="#64748B" font-size="12" font-weight="600">CURSOR PACKS</text>
-    <text x="944" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">22 Built-in</text>
+    <text x="944" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">22 Online</text>
 
     <circle cx="1044" cy="310" r="2.2" fill="#334155"/>
     <text x="1064" y="314" fill="#E2E8F0" font-size="12.5" font-weight="700">Win 11 x64</text>
