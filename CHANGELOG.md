@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.13.0
+- **Odstraněna nefunkční a zastaralá nastavení pro Windows 11:** z katalogu zmizely zastaralé volby bez reálného účinku na Windows 11 (starý limit mezipaměti ikon a nefunkční přepínač ikon u hodin z Windows 10, kde už máme funkční verzi pro Windows 11).
+- **Bezpečnější a úspornější Doporučený profil pro SSD i hry:** výchozí doporučení už zbytečně nezapíná periodické ukládání kopií registru na SSD (výchozí Windows 11 šetří zápisy), nemění kosmetickou barvu neaktivních oken a nezdvojuje nastavení sběru psaní; vypnutí úsporného plánování procesů je nově označeno jako pokročilé s varováním, že oslabuje herní režim.
+- **Chytřejší AI na pozadí bez zbytečných pokusů:** automatická AI už nezkouší vypínat drobné diagnostické služby Windows, které zabírají jen minimum paměti a u kterých nemohla přinést měřitelný zisk.
+
 ## 18.12.0
 - **Čistý herní režim jen s ověřeným přínosem:** na základě přímého měření na Windows 11 byl odstraněn externí zásah do systémového časovače z pozadí, který ostatním hrám nepomáhal a mohl zvyšovat kolísání odezvy; v herním režimu zůstávají jen prokazatelně přínosné úpravy procesoru, paměti RAM a přístupu na SSD.
 
