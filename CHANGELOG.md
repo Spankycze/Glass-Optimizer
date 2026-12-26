@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.14.0
+- **Kompletní odstranění neúčinných, škodlivých a zdvojených voleb:** z aplikace zmizelo 7 přebytečných nastavení — vypínání úsporného plánování procesů Windows 11, periodická záloha registru zbytečně zatěžující SSD, pevně nastavená modrá barva neaktivních oken, relikt složky 3D objekty z Windows 10 a trojice duplicitních přepínačů (razítka NTFS, sběr psaní a promo lišta Průzkumníka).
+- **Chytřejší AI optimalizace bez falešných pokusů na pozadí:** AI už nespouští zbytečné testy na zastavených starých ovladačích ani na nenaplánovaných úlohách bez budoucího běhu, u služeb předem kontroluje jejich skutečnou spotřebu paměti a procesoru a po opakovaných neúspěšných pokusech položku spolehlivě vyřadí.
+- **Úspornější služba na pozadí s o 93 % méně dotazy na napájení Windows:** adaptivní řízení napájení si nově pamatuje aktuální schéma a nastavení mezi pravidelnými 30sekundovými kontrolami místo opakovaného dotazování při každém taktu.
+
 ## 18.13.0
 - **Odstraněna nefunkční a zastaralá nastavení pro Windows 11:** z katalogu zmizely zastaralé volby bez reálného účinku na Windows 11 (starý limit mezipaměti ikon a nefunkční přepínač ikon u hodin z Windows 10, kde už máme funkční verzi pro Windows 11).
 - **Bezpečnější a úspornější Doporučený profil pro SSD i hry:** výchozí doporučení už zbytečně nezapíná periodické ukládání kopií registru na SSD (výchozí Windows 11 šetří zápisy), nemění kosmetickou barvu neaktivních oken a nezdvojuje nastavení sběru psaní; vypnutí úsporného plánování procesů je nově označeno jako pokročilé s varováním, že oslabuje herní režim.

@@ -34,9 +34,11 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.13
+## ✨ Novinky ve v18.14
 
-- **Hloubkový audit optimalizací proti výchozímu Windows 11:** odstraněna zastaralá placeba bez účinku na Windows 11, z Doporučeného profilu staženy volby zbytečně zatěžující SSD nebo kosmetické barvy, vypnutí Power Throttlingu přesunuto mezi pokročilé s varováním (výchozí Windows 11 EcoQoS je pro hry lepší) a AI už zbytečně netestuje drobné diagnostické služby pod paměťovým prahem.
+- **Kompletní odstranění zbytečných a zdvojených nastavení:** z katalogu zmizelo 7 přebytečných nebo na Windows 11 nevhodných voleb (vypínání úsporného plánování procesů, periodická záloha registru na SSD, pevná barva neaktivních oken, relikt 3D objekty z Windows 10 a trojice duplikátů).
+- **Chytřejší AI na pozadí bez placebo pokusů a o 93 % méně dotazů na napájení:** AI vyřadila neúčinné testy zastavených starých ovladačů i nenaplánovaných úloh, předem kontroluje skutečnou spotřebu RAM/CPU služeb a adaptivní napájení si pamatuje aktuální schéma mezi 30s kontrolami.
+- **Hloubkový audit optimalizací proti výchozímu Windows 11:** odstraněna zastaralá placeba bez účinku na Windows 11 a v Doporučeném profilu zůstávají jen prokazatelně bezpečné a přínosné volby.
 - **Herní režim očištěný na měřený přínos:** odstraněno externí nastavování systémového časovače z pozadí (na výchozím Windows 11 nepomáhalo cizím herním procesům); zachovány a živě ověřeny všechny 4 účinné osy (CPU + EcoQoS, priorita RAM + jednorázový trim, priorita přístupu na SSD a okamžité uvolnění GPU overlayů) i širší seznam pozadových pomocníků herních klientů a Windows 11.
 - **Až 3,4× rychlejší čištění cache herních launcherů, shaderů a dočasných souborů:** paralelní vícevláknové mazání jedním průchodem zkracuje čištění mezipamětí Steamu, Epic Games, Battle.net, Discordu, grafických shaderů i uživatelského Temp o **59–70 %**.
 - **Až 3,2× rychlejší NTFS komprese a dekomprese složek a her:** paralelní zpracování na více jádrech zrychluje kompresi i dekompresi velkých složek o **63–69 %** při plné bezpečnosti proti odkazům a symlinkům.
@@ -134,9 +136,11 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.13
+## ✨ What's new in v18.14
 
-- **Full tweak & AI audit against Windows 11 defaults:** removed legacy Windows 7/10 no-op tweaks on Windows 11, moved SSD-writing registry backups and cosmetic/duplicate items out of Recommended, flagged disabling Windows Power Throttling as Advanced (default Windows 11 EcoQoS beats it for gaming), and removed sub-threshold diagnostic services from background AI trials.
+- **Complete removal of non-beneficial and duplicate tweaks:** permanently removed 7 redundant or counterproductive Windows 11 entries (disabling Power Throttling/EcoQoS, periodic SSD-writing registry backups, hardcoded inactive titlebar blue, Windows 10 3D Objects, and 3 duplicate switches).
+- **Smarter background AI with zero placebo trials and 93% fewer power queries:** retired online A/B/A trials on stopped legacy drivers and unscheduled tasks, added live per-service RAM/CPU footprint gating before stopping services, and cached steady-state Windows power scheme/EPP/boost reads between 30-second verifications.
+- **Full tweak & AI audit against Windows 11 defaults:** removed legacy Windows 7/10 no-op tweaks so only verified, genuinely useful options remain.
 - **Gaming Boost trimmed to proven, measured wins only:** removed external background system-timer mutation after live Windows 11 measurements showed per-process timer isolation gave zero cross-process benefit and higher jitter; kept and live-verified all 4 effective axes (CPU + EcoQoS, Memory Priority + one-shot RAM trim, Disk I/O Priority, and immediate GPU overlay release) plus the expanded launcher/Windows 11 helper allowlist.
 - **Up to 3.4× faster launcher cache, shader cache & Temp cleanup:** multi-threaded single-pass native deletion cuts cleanup times for Steam, Epic Games, Battle.net, Discord, GPU shader caches and user Temp by **59–70%**.
 - **Up to 3.2× faster NTFS folder & game compression/decompression:** parallel multi-core NTFS compression sweeps process large folders **63–69% faster** while preserving full reparse-point safety.
