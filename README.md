@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.14
+## ✨ Novinky ve v18.15
 
+- **Samostatná sekce Gaming v levém menu:** všechny herní funkce mají vlastní sekci s ikonou gamepadu — můžete zde jedním kliknutím bez restartu zapínat a vypínat celý automatický herní režim i každou z jeho 4 částí (procesor + EcoQoS, paměť RAM, prioritu SSD/disku a pozastavení animací oken) společně s Game Mode, Game DVR, App Capture a Game Barem.
 - **Kompletní odstranění zbytečných a zdvojených nastavení:** z katalogu zmizelo 7 přebytečných nebo na Windows 11 nevhodných voleb (vypínání úsporného plánování procesů, periodická záloha registru na SSD, pevná barva neaktivních oken, relikt 3D objekty z Windows 10 a trojice duplikátů).
 - **Chytřejší AI na pozadí bez placebo pokusů a o 93 % méně dotazů na napájení:** AI vyřadila neúčinné testy zastavených starých ovladačů i nenaplánovaných úloh, předem kontroluje skutečnou spotřebu RAM/CPU služeb a adaptivní napájení si pamatuje aktuální schéma mezi 30s kontrolami.
 - **Hloubkový audit optimalizací proti výchozímu Windows 11:** odstraněna zastaralá placeba bez účinku na Windows 11 a v Doporučeném profilu zůstávají jen prokazatelně bezpečné a přínosné volby.
@@ -136,8 +137,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.14
+## ✨ What's new in v18.15
 
+- **Dedicated Gaming section in the left sidebar:** all gaming features now have their own sidebar section with a custom gamepad icon — toggle the automatic Gaming Boost master switch and each of its 4 verified axes (CPU + EcoQoS, RAM trim & priority, SSD/Disk I/O priority, and pausing window animations) live without restarting, alongside Windows Game Mode, Game DVR, App Capture, and Game Bar controls.
 - **Complete removal of non-beneficial and duplicate tweaks:** permanently removed 7 redundant or counterproductive Windows 11 entries (disabling Power Throttling/EcoQoS, periodic SSD-writing registry backups, hardcoded inactive titlebar blue, Windows 10 3D Objects, and 3 duplicate switches).
 - **Smarter background AI with zero placebo trials and 93% fewer power queries:** retired online A/B/A trials on stopped legacy drivers and unscheduled tasks, added live per-service RAM/CPU footprint gating before stopping services, and cached steady-state Windows power scheme/EPP/boost reads between 30-second verifications.
 - **Full tweak & AI audit against Windows 11 defaults:** removed legacy Windows 7/10 no-op tweaks so only verified, genuinely useful options remain.

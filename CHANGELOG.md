@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.15.0
+- **Nová samostatná sekce Gaming v levém menu:** všechna herní nastavení jsou nyní přehledně na jednom místě s vlastní ikonou gamepadu a okamžitým zapínáním a vypínáním bez nutnosti restartu.
+- **Plné ovládání automatického herního režimu:** každý ze 4 prvků herního režimu (přibrzdění procesoru na pozadí, uvolnění paměti RAM, snížení priority SSD/disku a pozastavení animací oken během hry) i hlavní vypínač lze nyní libovolně zapnout nebo vypnout přímo v aplikaci.
+- **Všechny Windows herní volby pohromadě:** v sekci Gaming najdete také Windows Herní režim (Game Mode), vypnutí Game DVR a App Capture, tichý Game Bar i vypnutí nechtěného otevírání Game Baru tlačítkem na ovladači.
+
 ## 18.14.0
 - **Kompletní odstranění neúčinných, škodlivých a zdvojených voleb:** z aplikace zmizelo 7 přebytečných nastavení — vypínání úsporného plánování procesů Windows 11, periodická záloha registru zbytečně zatěžující SSD, pevně nastavená modrá barva neaktivních oken, relikt složky 3D objekty z Windows 10 a trojice duplicitních přepínačů (razítka NTFS, sběr psaní a promo lišta Průzkumníka).
 - **Chytřejší AI optimalizace bez falešných pokusů na pozadí:** AI už nespouští zbytečné testy na zastavených starých ovladačích ani na nenaplánovaných úlohách bez budoucího běhu, u služeb předem kontroluje jejich skutečnou spotřebu paměti a procesoru a po opakovaných neúspěšných pokusech položku spolehlivě vyřadí.
