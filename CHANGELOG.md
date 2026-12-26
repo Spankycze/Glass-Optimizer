@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.9.0
+- **Skutečně nízká spotřeba RAM a grafické paměti při běžném používání PC:** opraveno zbytečné probouzení grafických animací při klikání do maximalizovaných oken, přepínání záložek v prohlížeči nebo přejetí myši přes roh okna; grafická paměť i vlákna se uvolňují už po 12–15 sekundách klidu.
+- **Rychlejší probuzení animací bez zbytečné knihovny na pozadí:** grafické efekty oken jsou předem připravené, takže služba na pozadí nenačítá 4,5 MB systémový kompilátor a reaguje svižněji bez prvotního zaváhání.
+- **Silnější automatický herní režim s uvolněním RAM:** při spuštění hry aplikace jednorázově a šetrně uvolní nepoužívanou operační paměť těžkých prohlížečů a pomocných procesů na pozadí (bez zavření jediné záložky) a přibrzdí i další pozadové procesy Windows 11, jako jsou Widgety, Copilot nebo Propojení s telefonem.
+- **Nulová režie animací během hraní:** při aktivní hře se úplně přeskakuje pořizování náhledů oken i kontroly tlačítek v rozích obrazovky, aby nic nerušilo plynulost hry.
+
 ## 18.8.0
 - **Výrazně nižší spotřeba paměti RAM a grafické paměti na pozadí:** služba animací oken uvolňuje grafickou paměť i snímky oken už po 30 sekundách klidu (místo 5 minut), hlídá přísný paměťový limit náhledů a používá úspornější grafický buffer.
 - **Automatický herní režim pro plynulejší hry:** při spuštění hry aplikace okamžitě uvolní vlastní grafickou a operační paměť a po dobu hraní šetrně přibrzdí neaktivní prohlížeče, cloudové synchronizace, indexování a aktualizace na pozadí (bez ovlivnění zvuku, hlasové komunikace nebo nahrávání); po ukončení hry vše ihned vrátí zpět.

@@ -34,9 +34,11 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.8
+## ✨ Novinky ve v18.9
 
-- **Výrazně nižší spotřeba RAM a VRAM na pozadí:** služba animací oken uvolňuje grafickou paměť, vlákna i snímky oken už po 30 sekundách klidu (místo 5 minut), drží pevný paměťový limit náhledů a používá úspornější grafický buffer.
+- **Skutečně nízká spotřeba RAM a VRAM i během běžné práce s PC:** opraveno zbytečné probouzení grafických animací při klikání do maximalizovaných oken, na záložky prohlížeče nebo při přejetí přes roh okna; předpřipravené grafické efekty navíc úplně odbouraly načítání 4,5 MB systémového kompilátoru a zkrátily uvolnění grafické paměti na 12–15 s klidu.
+- **Silnější automatický herní režim s uvolněním RAM a nulovou režií animací:** při spuštění hry se jednorázově šetrně uvolní fyzická paměť těžkých prohlížečů a pomocných procesů na pozadí (bez zavírání záložek), přibrzdí se i další pozadové procesy Windows 11 (Widgety, Copilot, Propojení s telefonem) a služba animací zcela vynechá snímání oken i kontroly rohů obrazovky.
+- **Výrazně nižší spotřeba RAM a VRAM na pozadí:** služba animací oken uvolňuje grafickou paměť, vlákna i snímky oken v klidu i při hraní, drží pevný paměťový limit náhledů a používá úspornější grafický buffer.
 - **Automatický herní režim:** při spuštění hry okamžitě uvolní vlastní grafickou i operační paměť a po dobu hraní vratně přibrzdí neaktivní prohlížeče, cloudové synchronizace, indexování a aktualizace na pozadí (bez ovlivnění zvuku či hlasové komunikace).
 - **Uvolnění paměti při minimalizaci a šetření SSD:** minimalizované okno aplikace samo vrací nepoužívanou paměť systému, automatický úklid drží diagnostické logy pod 12 MB a AI optimalizace už neopakuje položky bez měřitelného přínosu.
 - **2,3× rychlejší rozpoznání systému a až 100 % úspora paměti napříč přehledy:** čtení údajů o Windows a procesoru je **2,3× rychlejší**, stav paměti a stránkování o **12–18 % rychlejší**, kontrola NVIDIA telemetrie o **11 % rychlejší** a bezkopírové zpracování všech zbývajících přehledů (služby, ovladače, aplikace, úlohy, události, logy, napájecí schémata) je až **3× rychlejší** s o **41–100 % méně paměťovými alokacemi**.
@@ -126,9 +128,11 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.8
+## ✨ What's new in v18.9
 
-- **Significantly lower background RAM & VRAM usage:** the window-animation service releases its GPU device, driver threads and window snapshots after 30 seconds of idle (down from 5 minutes), enforces a strict snapshot memory budget and uses a leaner swapchain.
+- **Truly low background RAM & VRAM during everyday desktop use:** fixed needless GPU overlay wakeups when clicking inside maximized windows, switching browser tabs, or sweeping the cursor across a window corner; precompiled window-motion shaders eliminate loading a 4.5 MB system compiler DLL and cut idle GPU teardown to 12–15 seconds.
+- **Stronger automatic Gaming Boost with safe RAM trim & zero animation overhead:** launching a game now performs a one-shot soft working-set trim on heavy background browsers and web helpers (without closing a single tab), extends reversible Efficiency Mode to Windows 11 Widgets/Copilot/Phone Link hosts, and skips window captures and corner hover checks while gaming.
+- **Significantly lower background RAM & VRAM usage:** the window-animation service releases its GPU device, driver threads and window snapshots when idle or gaming, enforces a strict snapshot memory budget and uses a leaner swapchain.
 - **Automatic Gaming Boost:** when a game starts, background GPU/RAM resources are freed immediately and inactive background hogs (browsers, cloud sync, search indexing, updaters) are reversibly placed into Efficiency Mode + Below Normal priority while preserving voice, audio and capture apps, then automatically restored on exit.
 - **Minimized window memory trim & SSD-friendly logs:** minimizing the app releases unused off-screen caches and resident memory, automatic log pruning keeps diagnostics under 12 MB, and background AI optimization retires chronically non-beneficial rollback loops.
 - **2.3× faster system identification and up to 100% fewer allocations across all snapshots:** reading Windows & CPU identity is **2.3× faster**, memory/pagefile checks are **12–18% faster**, NVIDIA telemetry probes are **11% faster**, and completing zero-copy parsing across every remaining snapshot (services, drivers, apps, tasks, event logs, log tails, power schemes) runs up to **3× faster** with **41–100% fewer memory allocations**.
