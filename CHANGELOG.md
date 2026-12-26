@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.8.0
+- **Výrazně nižší spotřeba paměti RAM a grafické paměti na pozadí:** služba animací oken uvolňuje grafickou paměť i snímky oken už po 30 sekundách klidu (místo 5 minut), hlídá přísný paměťový limit náhledů a používá úspornější grafický buffer.
+- **Automatický herní režim pro plynulejší hry:** při spuštění hry aplikace okamžitě uvolní vlastní grafickou a operační paměť a po dobu hraní šetrně přibrzdí neaktivní prohlížeče, cloudové synchronizace, indexování a aktualizace na pozadí (bez ovlivnění zvuku, hlasové komunikace nebo nahrávání); po ukončení hry vše ihned vrátí zpět.
+- **Chytřejší uvolňování paměti aplikace a šetření SSD:** po minimalizaci okna aplikace sama uvolní nepoužívanou paměť a automatický úklid s menší rotací logů udržuje diagnostické soubory pod 12 MB s minimem zápisů na disk.
+- **Konec zbytečného opakování neúspěšných AI pokusů:** automatická optimalizace na pozadí dlouhodobě odkládá položky, které opakovaně nepřinesly měřitelný přínos.
+
 ## 18.7.0
 - **Více než 2× rychlejší rozpoznání systému a úspornější čtení paměti:** načítání údajů o Windows a procesoru je **2,3× rychlejší**, kontrola nastavení paměti a stránkovacího souboru o **12–18 % rychlejší** a kontrola stavu NVIDIA telemetrie o **11 % rychlejší**.
 - **Až 3× rychlejší kontrola zdraví systému a napájecích schémat s výrazně menší zátěží paměti:** dokončen přechod všech přehledů služeb, ovladačů, aplikací, naplánovaných úloh, událostí a logů na zpracování bez zbytečného kopírování dat (**−41 % až −100 % paměťových alokací**).
