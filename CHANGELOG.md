@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.4.0
+- **Až 3× rychlejší přehled běžících procesů a služeb:** zjišťování nejvíce zatěžujících procesů je více než **3× rychlejší**, načítání automaticky spouštěných služeb téměř **2× rychlejší** a kompletní přehled služeb, ovladačů a zařízení je až o **30 % rychlejší**.
+- **Plynulejší zachytávání oken při animacích:** opakované snímání oken ve Full HD je o více než **20 % rychlejší** s nižší zátěží paměti při minimalizaci, maximalizaci i přichytávání oken.
+- **Okamžité vykreslování informačního okna u hodin:** plovoucí karta s teplotou procesoru a otáčkami ventilátorů se vykresluje **8× až 10× rychleji** při 100 % i 150 % měřítku obrazovky.
+
 ## 18.3.0
 - **Plynulejší animace oken při minimalizaci a obnově:** vyhledání cílové ikony na hlavním panelu Windows 11 je téměř o **40 % rychlejší**, takže animace reagují svižněji.
 - **Rychlejší analýza úložiště a čištění dočasných souborů:** počítání velikosti velkých složek je až o **31 % rychlejší** a náhled čištění dočasných souborů je rychlejší o více než **12 %**.
