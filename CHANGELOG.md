@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.7.0
+- **Více než 2× rychlejší rozpoznání systému a úspornější čtení paměti:** načítání údajů o Windows a procesoru je **2,3× rychlejší**, kontrola nastavení paměti a stránkovacího souboru o **12–18 % rychlejší** a kontrola stavu NVIDIA telemetrie o **11 % rychlejší**.
+- **Až 3× rychlejší kontrola zdraví systému a napájecích schémat s výrazně menší zátěží paměti:** dokončen přechod všech přehledů služeb, ovladačů, aplikací, naplánovaných úloh, událostí a logů na zpracování bez zbytečného kopírování dat (**−41 % až −100 % paměťových alokací**).
+- **Šetrnější čtení nastavení na pozadí:** služba na pozadí i systémové kontroly otevírají systémová nastavení s minimálními oprávněními a menší režií při pravidelných kontrolách.
+
 ## 18.6.0
 - **Až o 98 % méně zátěže paměti při čtení systému a procesů:** zpracování seznamů běžících procesů, hardwaru, ovladačů a služeb pracuje bez zbytečného kopírování dat, takže je až **2,4× rychlejší** a výrazně šetří paměť při průběžném sledování.
 - **Mnohonásobně rychlejší profily napájení a rozpoznání hardwaru:** příprava profilů napájení je až **7,8× rychlejší**, detekce procesoru **2,5× rychlejší** a čtení informací o základní desce a pamětech RAM o **33 % rychlejší**.
