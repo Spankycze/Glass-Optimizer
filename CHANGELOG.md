@@ -1,19 +1,73 @@
 # Changelog
 
+## 18.0.0
+- **Přehlednější changelog pro lidi:** přehled novinek v aplikaci i na GitHubu je nově krátký a srozumitelný bez technického žargonu.
+- **Doladěný Dark Glass vzhled a spolehlivé menu:** opraveno občasné nenačtení sekce po kliknutí v levém menu, sjednocené barevné motivy napříč aplikací a nové klávesové zkratky (`Ctrl+Tab`, `Alt+←/→`).
+- **Nové bezpečné volby pro Windows 11 a AI:** přidáno 18 nových nastavení ze Sophia Script, Zoicware, Win11Debloat, WinUtil a Winhance (včetně volby „Paint bez AI“) a opravené stahování RemoveWindowsAI.
+- **Nižší nároky a šetrnější k SSD:** méně zápisů na disk v klidu, nižší spotřeba paměti i procesoru a automatický úklid starých souborů.
+
+## 17.585.0
+- **Rychlejší načítání a plynulejší reakce:** aplikace spotřebovává méně paměti při kontrole stavu nastavení a při přepínání sekcí.
+- **Automatický úklid starých dat:** po spuštění se automaticky vyčistí staré nepotřebné zálohy stažených zdrojů a uvolní se místo na disku.
+
+## 17.584.0
+- **Nižší nároky na pozadí:** služba na pozadí a AI optimalizace pracují s menší zátěží paměti i procesoru.
+- **Plynulejší přepínání sekcí:** rychlejší vykreslování seznamů nastavení v sekcích Systém a Soukromí a čistší vzhled rozhraní.
+
+## 17.583.0
+- **7 nových voleb pro Windows 11:** přepínání na poslední aktivní okno z hlavního panelu, procenta baterie v liště (24H2+), skrytí seznamu „Všechny aplikace“ ve Startu, vypnutí Windows Spotlight na ploše, vypnutí rozmazání přihlášení, vždy viditelné posuvníky a zákaz automatického šifrování BitLocker.
+- **Lepší přístupnost rozhraní:** doplněné popisky pro přepínače kontextového menu, karty kurzorů, efekty Lian Li a stavové notifikace.
+
+## 17.582.0
+- **Aktualizované nástroje proti AI ve Windows a nové volby:** opraveno stahování nástroje RemoveWindowsAI, přidána volba „Paint bez AI (moderní)“ a 11 nových bezpečných nastavení pro soukromí, AI funkce a Windows 11 (ze Sophia Script a Zoicware).
+- **Spolehlivější kontroly novinek a ikona v liště:** šetrnější ověřování aktualizací na GitHubu bez zbytečných chyb při překročení limitu a okamžitá obnova ikony ventilátorů po restartu Průzkumníka.
+
+## 17.581.0
+- **Oprava ukládání nastavení a textů:** opravena chyba při aplikování vybraných systémových úprav s právy správce a vyčištěny překlepy v textech sekce Aktivita na pozadí.
+- **Šetrnější k SSD a automatický úklid:** AI optimalizace zapisuje na disk v klidu výrazně méně často a po aktualizaci se automaticky mažou staré soubory skleněného hlavního panelu.
+
+## 17.580.0
+- **Méně zápisů na SSD v klidu:** optimalizace na pozadí ukládá průběžná data úsporněji a hromadně, čímž šetří disk.
+- **Čistší a svižnější notifikace:** plynulejší vykreslování desktopových oznámení a sjednocené posuvníky pro vzhled hlavního panelu.
+
+## 17.579.0
+- **Spolehlivější načítání všech sekcí:** rozšířena ochrana proti prázdnému zobrazení na všechny zbývající stránky v levém menu.
+- **Plynulejší animace a doladěný Dark Glass vzhled:** sjednocený tmavý skleněný styl posuvníků, lišt průběhu, kontextových nabídek a zavíracích tlačítek dialogů.
+
+## 17.578.0
+- **Oprava klikání v levém menu:** odstraněn problém, kdy se sekce po kliknutí občas nenačetla a bylo nutné kliknout znovu.
+
+## 17.577.0
+- **Jednotný Dark Glass vzhled v celé aplikaci:** doladěna textová pole, nápovědy, rozbalovací nabídky, záložky podsekcí, karty nastavení i výběr barevných motivů.
+
+## 17.576.0
+- **Doladěné barevné motivy a efekty:** všechny motivy (Dark Glass, Karmín, Aurora, Smaragd, Fialová) se jednotně propisují do levého menu, řádků nastavení i zvýraznění tlačítek.
+- **Pohodlnější ovládání:** vylepšená lišta „Nevyřízené změny“, jednotný vzhled vyskakovacích oken a nové klávesové zkratky pro přepínání sekcí (`Ctrl+Tab` a `Alt+←/→`).
+
+## 17.575.0
+- **Stabilnější výška skleněného hlavního panelu:** pravá oblast s hodinami a ikonami drží vždy přesnou výšku hlavní lišty i po změně měřítka nebo velikosti panelu.
+- **Rychlejší stahování kurzorů a opravy:** svižnější instalace balíčků kurzorů z internetu a drobné opravy stability v nástroji pro omezení telemetrie NVIDIA.
+
+## 17.574.0
+- **Všechny kurzory online z internetu:** instalátor je menší a v sekci Kurzory jsou dostupné všechny komunitní balíčky na jedno kliknutí bez omezení.
+
+## 17.573.0
+- **Rychlejší a lehčí jádro aplikace:** vybrané systémové funkce (zvuková vylepšení, síťová detekce a měření odezvy) byly převedeny do nativního kódu pro menší spotřebu paměti a rychlejší reakce.
+
+## 17.572.0
+- **NVIDIA Telemetry Reducer (NVTR):** do sekce Grafika přibyla možnost bezpečně omezit telemetrii NVIDIA ovladače jedním kliknutím, včetně plné zálohy a snadného vrácení zpět.
+
+## 17.571.0
+- **Oprava skleněného hlavního panelu:** vyřešen problém, kdy se pravá část lišty s hodinami občas zmenšila oproti hlavnímu panelu.
+
+## 17.570.0
+- **Rychlejší vypínání a nižší zátěž:** aplikace i služba na pozadí se ukončují okamžitě bez čekání, čtení teploty a vytížení grafické karty NVIDIA je úspornější a kontrola souborů rychlejší.
+
 ## 17.569.0
-- **Odstranění občasného lagu / micro-stutteru animací (`window_animation`):**
-  - **Triple buffering + `FLIP_DISCARD` (`genio_gpu/mod.rs`):** DComp swapchain přepnut z `BufferCount: 2` + `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` na `BufferCount: 3` + `DXGI_SWAP_EFFECT_FLIP_DISCARD` (při zachování `SetMaximumFrameLatency(1)`), takže podržení front bufferu DWM přes VBlank už neshazuje animaci na poloviční FPS.
-  - **Konec 30s cold-recreate záseků (`renderer.rs`, `snap_ui.rs`):** `IDLE_TEARDOWN` prodloužen ze `30 s` na `300 s` (5 min); scratch buffery se nadále uvolňují ihned po každé animaci, takže prázdný overlay nezabírá RAM a při běžné práci se už každých 30 s neničí a 40–150 ms znovu nevytváří celý D3D11/DComp pipeline.
-  - **Priorita animačních a vstupních vláken (`win32.rs`, `renderer.rs`, `snap_ui.rs`, `hook/mod.rs`):** `spanky-window-draw` a `spanky-window-affianca` nastaveny na `THREAD_PRIORITY_ABOVE_NORMAL`, `spanky-window-input-hooks` na `THREAD_PRIORITY_HIGHEST` (0 % CPU v klidu, plynulé snímky pod zátěží systému).
+- **Plynulejší animace oken bez záseků:** vylepšeno vykreslování animací oken, odstraněno občasné zasekávání a zajištěna plynulost i při vyšší zátěži počítače.
 
 ## 17.568.0
-- **Další kolo optimalizací hot-path alokací, tray renderingu a bezpečnosti zdrojů (`Spanky.RuntimeHost`, `Spanky.NativeCore`, `SpankyhoOptimizer`):**
-  - **`Spanky.RuntimeHost`:**
-    - `tray/visuals/paint.rs`: přidán bounding-box a y-band fast-reject pro karty, accent/teplotní bary a čipy v `draw_card_surface` a `render_themed_backdrop_ex` (eliminuje >85 % zbytečných `sdf_round_rect`/`sqrt` volání na frame s bitově identickým výsledkem) + `#[optimize(speed)]` na `render_themed_backdrop_ex`.
-    - `taskbar_glass.rs`: cachování UTF-16 názvu třídy `CONTROL_CLASS` přes `std::sync::LazyLock<Vec<u16>>` (`CONTROL_CLASS_WIDE`) bez opakované heap alokace v `find_ctl_for_thread` a `all_ctl_windows`.
-  - **`Spanky.NativeCore`:**
-    - `process_cpu_history/part1.rs`: `ProcessCpuHistory::commit` používá `self.prepared.drain(..)` místo `std::mem::take` (zachovává alokovanou kapacitu mezi scan cykly bez realokací) + `#[optimize(speed)]` na `stage_into`, `adaptive_source` a `commit`.
-    - `process_snapshot/write/{part1,part2}.rs`: předalokace výstupu (`8192 B`) a `HashMap::with_capacity(256)` pro počty vláken, znovupoužitelný `name_buf` pro UTF-16 dekódování jmen procesů (0 per-process `String` alokací místo ~300/snapshot) + `#[optimize(speed)]` na `write_system_rows` a `TopWorkingSetCollection::keep`.
+- **Optimalizace výkonu:** snížena spotřeba procesoru a paměti při vykreslování okna v systémové liště a sledování běžících procesů.
   - **`SpankyhoOptimizer` C# (`src/SpankyhoOptimizer`):**
     - `App.Cli.Pipeline.Smokes.cs`: oprava úniku `Process` handlů v `RunProcessTimeoutSmokeAsync` / `RunProcessCancelSmokeAsync` přes `CountOtherOptimizerProcesses()` s `ProcessSnapshotCleanup.DisposeAll`.
     - `GpuNvapiUsageService.Phases.cs`: nulování `list` bufferu bez 512B heap alokace (`Marshal.WriteIntPtr`) a nulování `list`/`listBytes` po `Marshal.FreeHGlobal`.

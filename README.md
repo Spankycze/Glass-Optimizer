@@ -27,19 +27,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,6 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~34,5 MB)</strong></a>
 </p>
 
 ---
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v17.569
+## ✨ Novinky ve v18.0
 
-- **Plynulé GPU animace oken bez micro-stutteru (FluidWin 1.6.3 parita):** DirectComposition swapchain s **triple bufferingem (`BufferCount: 3` + `FLIP_DISCARD`)**, prodloužený `IDLE_TEARDOWN` na 5 min bez 30s cold-recreate záseků (scratch buffery se dál uvolňují ihned po animaci) a zvýšené priority animačních a vstupních vláken (0&nbsp;% CPU v klidu).
-- **Drag-time layout picker & doplnění zbytku obrazovky:** tažením okna k hornímu okraji se po 250 ms otevře výběr rozložení; po snapu se nabídne skleněný panel s živými náhledy oken (včetně minimalizovaných) a titulky pro doplnění zbývajících zón, plus shared-edge snap a 30 kol bezpečnostních a state-machine auditů.
-- **TaskbarGlass v33 & odolnost vůči restartu Exploreru:** posuvník intenzity okraje, výška lišty (32–64 px), automatické obnovení tray ikony (`TaskbarCreated` UIPI) i skleněné lišty po restartu `explorer.exe`.
-- **Rust 1.101.0 & hloubkové optimalizace hot-paths:** per-function `#[optimize(speed)]` / `#[optimize(size)]` napříč `Spanky.RuntimeHost` a `Spanky.NativeCore`, bounding-box fast-reject v tray renderingu (>85&nbsp;% méně SDF výpočtů), zero-alloc snapshoty procesů, filtrování `ReadDirectoryChangesW` a nové **Windows 11 26H2** tweaky v Debloateru.
+- **Doladěný Dark Glass a spolehlivá navigace:** opraveno občasné nenačtení sekce po kliknutí v levém menu, barevné motivy (Dark Glass, Karmín, Aurora, Smaragd, Fialová) se jednotně propisují do celé aplikace a přibyly klávesové zkratky `Ctrl+Tab` a `Alt+←/→`.
+- **Nové bezpečné volby pro Windows 11 a AI:** přidáno 18 nových nastavení ze Sophia Script, Zoicware, Win11Debloat, WinUtil a Winhance (včetně volby „Paint bez AI“), opravené stahování RemoveWindowsAI a vestavěný **NVIDIA Telemetry Reducer (NVTR)** s jednoklikovou zálohou a vrácením.
+- **Šetrnější k SSD, paměti i procesoru:** AI optimalizace na pozadí zapisuje výrazně méně často, spotřebovává méně paměti a automaticky uklízí staré soubory.
+- **Všechny kurzory online a stabilnější TaskbarGlass:** menší instalátor bez přibalených kurzorů (všechny balíčky se stahují z internetu na jedno kliknutí) a přesná výška pravé tray lišty při každé velikosti panelu.
 
 ---
 
@@ -115,12 +115,12 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v17.569
+## ✨ What's new in v18.0
 
-- **Stutter-free GPU window animations (FluidWin 1.6.3 parity):** DirectComposition swapchain upgraded to **triple buffering (`BufferCount: 3` + `FLIP_DISCARD`)**, extended `IDLE_TEARDOWN` to 5 min to eliminate 30 s cold-recreate hitches (scratch buffers still release immediately after each animation), and elevated animation/input thread priorities (0&nbsp;% idle CPU).
-- **Drag-time layout picker & fill remaining space:** dragging a window to the top edge opens the layout picker after 250 ms; snapping into a partial zone offers a glass panel with live window thumbnails (including minimized windows) and titles to fill remaining slots, alongside shared-edge snap and 30 rounds of concurrency & state-machine audits.
-- **TaskbarGlass v33 & Explorer restart resilience:** border intensity slider, taskbar height (32–64 px), automatic tray icon recovery (`TaskbarCreated` UIPI) and glass taskbar re-apply after `explorer.exe` restarts.
-- **Rust 1.101.0 & deep hot-path optimizations:** per-function `#[optimize(speed)]` / `#[optimize(size)]` across `Spanky.RuntimeHost` and `Spanky.NativeCore`, bounding-box fast-reject in tray rendering (>85&nbsp;% fewer SDF evaluations), zero-alloc process snapshots, coalesced `ReadDirectoryChangesW` watcher and new **Windows 11 26H2** Debloater tweaks.
+- **Polished Dark Glass & reliable navigation:** fixed occasional skipped clicks in the left sidebar, unified all Glass themes across every control, and added `Ctrl+Tab` and `Alt+←/→` keyboard navigation.
+- **New safe Windows 11 & AI options:** 18 new reversible tweaks from Sophia Script, Zoicware, Win11Debloat, WinUtil, and Winhance (including modern Paint without AI), fixed RemoveWindowsAI download, and built-in **NVIDIA Telemetry Reducer (NVTR)** with full backup and one-click undo.
+- **Lower SSD, RAM & CPU footprint:** background AI optimization writes far less often while idle, uses less memory, and automatically cleans up obsolete cache files.
+- **Online-only cursors & rock-solid TaskbarGlass:** smaller installer with all community cursor packs downloaded on demand, plus exact system tray height alignment at every taskbar size.
 
 ## 🖼️ Interface preview
 
