@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.11.0
+- **Až 3,4× rychlejší čištění cache herních launcherů, shaderů a Temp souborů:** mazání dočasných souborů i mezipamětí Steamu, Epic Games, Battle.net, Discordu a grafických shaderů nově běží vícevláknově a jedním průchodem, takže dokončí velký úklid ve zlomku původního času.
+- **Více než 3× rychlejší komprese a dekomprese složek a her:** úspora místa na disku pomocí NTFS komprese nově využívá více jader procesoru najednou, takže velké složky zpracuje téměř o 70 % rychleji.
+- **Plynulejší hry díky přesnějšímu systémovému časovači v herním režimu:** při spuštění hry aplikace nově automaticky zpřesní systémový časovač Windows na 0,5 ms pro stabilnější snímkovou frekvenci a po ukončení hry ho okamžitě vrátí zpět, aby v klidu šetřil energii; zároveň přibrzdí i další pozadové procesy herních klientů a Windows 11.
+
 ## 18.10.0
 - **Plný 4osý herní režim pro plynulejší hry bez záseků:** při spuštění hry aplikace nově kromě procesoru a paměti RAM sníží neaktivním prohlížečům, stahování (torrenty), cloudovým synchronizacím, indexování i aktualizacím také prioritu přístupu na disk a prioritu stránek v paměti; po ukončení hry nebo přepnutí do okna vše okamžitě vrátí zpět.
 - **Ještě menší spotřeba paměti RAM na pozadí:** služba animací oken nově v klidu i při hraní automaticky uvolňuje dočasné snímací buffery a staré snímky aktivního okna, čímž dál výrazně snižuje trvalou spotřebu paměti.

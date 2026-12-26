@@ -34,8 +34,11 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.10
+## ✨ Novinky ve v18.11
 
+- **Až 3,4× rychlejší čištění cache herních launcherů, shaderů a dočasných souborů:** paralelní vícevláknové mazání jedním průchodem zkracuje čištění mezipamětí Steamu, Epic Games, Battle.net, Discordu, grafických shaderů i uživatelského Temp o **59–70 %**.
+- **Až 3,2× rychlejší NTFS komprese a dekomprese složek a her:** paralelní zpracování na více jádrech zrychluje kompresi i dekompresi velkých složek o **63–69 %** při plné bezpečnosti proti odkazům a symlinkům.
+- **Herní režim s automatickým 0,5 ms časovačem Windows:** při aktivní hře automaticky zpřesní systémový časovač pro stabilnější frame pacing a 1% low FPS, rozšíří šetrné přibrzdění o další pozadové pomocníky herních klientů a Windows 11, a po ukončení hry vše okamžitě vrátí zpět.
 - **Plný 4osý automatický herní režim (CPU + EcoQoS + RAM + disk I/O):** při spuštění hry se neaktivním prohlížečům, torrentům, cloudovým synchronizacím, indexování a aktualizacím nově vratně sníží také priorita přístupu na SSD/disk a priorita stránek v paměti (vedle jednorázového uvolnění RAM), aby nic nerušilo načítání textur ve hře.
 - **Ještě menší 24/7 paměť na pozadí a mnohonásobně rychlejší čištění protokolů událostí:** služba animací oken v klidu i při hraní automaticky uvolňuje i dočasné snímací buffery a staré snímky aktivního okna; mazání protokolů událostí Windows nově běží paralelně ve více vláknech.
 - **Skutečně nízká spotřeba RAM a VRAM i během běžné práce s PC:** opraveno zbytečné probouzení grafických animací při klikání do maximalizovaných oken, na záložky prohlížeče nebo při přejetí přes roh okna; předpřipravené grafické efekty navíc úplně odbouraly načítání 4,5 MB systémového kompilátoru a zkrátily uvolnění grafické paměti na 12–15 s klidu.
@@ -130,8 +133,11 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.10
+## ✨ What's new in v18.11
 
+- **Up to 3.4× faster launcher cache, shader cache & Temp cleanup:** multi-threaded single-pass native deletion cuts cleanup times for Steam, Epic Games, Battle.net, Discord, GPU shader caches and user Temp by **59–70%**.
+- **Up to 3.2× faster NTFS folder & game compression/decompression:** parallel multi-core NTFS compression sweeps process large folders **63–69% faster** while preserving full reparse-point safety.
+- **Gaming Boost with automatic 0.5 ms Windows high-resolution timer:** activates a 0.5 ms system timer only while a game is running for smoother frame pacing and 1% low FPS, expands background throttling to additional launcher web helpers and Windows 11 companion services, and immediately restores defaults on game exit.
 - **Full 4-axis automatic Gaming Boost (CPU + EcoQoS + Memory Priority + Disk I/O Priority):** while gaming, inactive browsers, torrent clients, cloud sync, search indexers and updaters now also reversibly receive very-low disk I/O and memory page priority alongside one-shot RAM trimming so nothing stalls NVMe/SSD game asset streaming.
 - **Even leaner 24/7 background RAM & parallel Event Log cleanup:** the window-animation service now also releases temporary capture buffers and stale foreground snapshots when idle or gaming, and Windows Event Log clearing now runs concurrently across multiple channels instead of serially.
 - **Truly low background RAM & VRAM during everyday desktop use:** fixed needless GPU overlay wakeups when clicking inside maximized windows, switching browser tabs, or sweeping the cursor across a window corner; precompiled window-motion shaders eliminate loading a 4.5 MB system compiler DLL and cut idle GPU teardown to 12–15 seconds.
