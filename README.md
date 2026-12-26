@@ -34,9 +34,10 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.1
+## ✨ Novinky ve v18.2
 
-- **Rychlejší načítání služeb, ovladačů a procesů:** zjišťování stavu služeb Windows je až **1,93× rychlejší**, svižnější čtení ovladačů, běžících procesů i vytížení grafické karty a důkladnější automatický úklid starých záložních kopií (**−15,5 MB**).
+- **Až 10×–17× rychlejší načítání ovladačů a hardwarových zařízení:** seznam ovladačů se načítá **2,4× rychleji** při prvním otevření a až **10,7× rychleji** při obnovení; seznam zařízení až **17,3× rychleji**, spolu s rychlejší kontrolou stavu služeb a nižší spotřebou paměti na pozadí.
+- **Rychlejší načítání služeb, procesů a důkladnější úklid:** zjišťování stavu služeb Windows je až **1,93× rychlejší**, svižnější čtení běžících procesů i vytížení grafické karty a automatický úklid starých záložních kopií (**−15,5 MB**).
 
 - **Doladěný Dark Glass a spolehlivá navigace:** opraveno občasné nenačtení sekce po kliknutí v levém menu, barevné motivy (Dark Glass, Karmín, Aurora, Smaragd, Fialová) se jednotně propisují do celé aplikace a přibyly klávesové zkratky `Ctrl+Tab` a `Alt+←/→`.
 - **Nové bezpečné volby pro Windows 11 a AI:** přidáno 18 nových nastavení ze Sophia Script, Zoicware, Win11Debloat, WinUtil a Winhance (včetně volby „Paint bez AI“), opravené stahování RemoveWindowsAI a vestavěný **NVIDIA Telemetry Reducer (NVTR)** s jednoklikovou zálohou a vrácením.
@@ -117,9 +118,10 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.1
+## ✨ What's new in v18.2
 
-- **Faster services, drivers & process probes:** Windows service inspection is up to **1.93× faster**, with faster driver, running-process, and GPU utilization polling plus deeper automatic legacy cache cleanup (**−15.5 MB**).
+- **Up to 10×–17× faster driver & hardware device loading:** driver inventory loads **2.4× faster** cold and up to **10.7× faster** warm, device inventory up to **17.3× faster**, alongside faster system health checks and lower background memory overhead.
+- **Faster services, process probes & deeper cleanup:** Windows service inspection is up to **1.93× faster**, with faster running-process and GPU utilization polling plus automatic legacy cache cleanup (**−15.5 MB**).
 
 - **Polished Dark Glass & reliable navigation:** fixed occasional skipped clicks in the left sidebar, unified all Glass themes across every control, and added `Ctrl+Tab` and `Alt+←/→` keyboard navigation.
 - **New safe Windows 11 & AI options:** 18 new reversible tweaks from Sophia Script, Zoicware, Win11Debloat, WinUtil, and Winhance (including modern Paint without AI), fixed RemoveWindowsAI download, and built-in **NVIDIA Telemetry Reducer (NVTR)** with full backup and one-click undo.

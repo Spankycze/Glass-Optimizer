@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.2.0
+- **Výrazně rychlejší načítání ovladačů a hardwarových zařízení:** seznam ovladačů se načítá více než dvakrát rychleji při prvním otevření a při dalším obnovení až **10× až 17× rychleji**.
+- **Svižnější kontrola stavu systému:** rychlejší zjišťování přehledu služeb, ovladačů a připojených zařízení a nižší spotřeba paměti při průběžném sledování procesů na pozadí.
+
 ## 18.1.0
 - **Rychlejší načítání služeb, ovladačů a procesů:** zrychleno zjišťování stavu služeb Windows téměř na polovinu času, svižnější čtení ovladačů, běžících procesů i vytížení grafické karty.
 - **Nižší nároky na paměť na pozadí:** služba na pozadí pracuje úsporněji bez zbytečného kopírování dat v paměti.
