@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.3.0
+- **Plynulejší animace oken při minimalizaci a obnově:** vyhledání cílové ikony na hlavním panelu Windows 11 je téměř o **40 % rychlejší**, takže animace reagují svižněji.
+- **Rychlejší analýza úložiště a čištění dočasných souborů:** počítání velikosti velkých složek je až o **31 % rychlejší** a náhled čištění dočasných souborů je rychlejší o více než **12 %**.
+- **Svižnější kontrola nastavení Windows:** čtení systémových voleb, registru a událostí systému probíhá až o **38 % rychleji** s nižší spotřebou paměti.
+
 ## 18.2.0
 - **Výrazně rychlejší načítání ovladačů a hardwarových zařízení:** seznam ovladačů se načítá více než dvakrát rychleji při prvním otevření a při dalším obnovení až **10× až 17× rychleji**.
 - **Svižnější kontrola stavu systému:** rychlejší zjišťování přehledu služeb, ovladačů a připojených zařízení a nižší spotřeba paměti při průběžném sledování procesů na pozadí.

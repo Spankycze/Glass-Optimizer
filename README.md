@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.2
+## ✨ Novinky ve v18.3
 
+- **Svižnější animace oken, analýza úložiště i čtení nastavení:** vyhledání ikony na hlavním panelu při minimalizaci/obnově je o **39 % rychlejší**, počítání velkých složek až o **31 % rychlejší**, náhled čištění temp souborů o **12,5 % rychlejší** a hromadné čtení nastavení systému až o **38,5 % rychlejší**.
 - **Až 10×–17× rychlejší načítání ovladačů a hardwarových zařízení:** seznam ovladačů se načítá **2,4× rychleji** při prvním otevření a až **10,7× rychleji** při obnovení; seznam zařízení až **17,3× rychleji**, spolu s rychlejší kontrolou stavu služeb a nižší spotřebou paměti na pozadí.
 - **Rychlejší načítání služeb, procesů a důkladnější úklid:** zjišťování stavu služeb Windows je až **1,93× rychlejší**, svižnější čtení běžících procesů i vytížení grafické karty a automatický úklid starých záložních kopií (**−15,5 MB**).
 
@@ -118,8 +119,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.2
+## ✨ What's new in v18.3
 
+- **Snappier window animations, storage analysis & settings detection:** taskbar icon lookup during minimize/restore is **39% faster**, large-directory size scans are up to **31% faster**, temporary-file preview is **12.5% faster**, and batched registry/settings reads are up to **38.5% faster**.
 - **Up to 10×–17× faster driver & hardware device loading:** driver inventory loads **2.4× faster** cold and up to **10.7× faster** warm, device inventory up to **17.3× faster**, alongside faster system health checks and lower background memory overhead.
 - **Faster services, process probes & deeper cleanup:** Windows service inspection is up to **1.93× faster**, with faster running-process and GPU utilization polling plus automatic legacy cache cleanup (**−15.5 MB**).
 
