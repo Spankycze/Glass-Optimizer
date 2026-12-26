@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.10.0
+- **Plný 4osý herní režim pro plynulejší hry bez záseků:** při spuštění hry aplikace nově kromě procesoru a paměti RAM sníží neaktivním prohlížečům, stahování (torrenty), cloudovým synchronizacím, indexování i aktualizacím také prioritu přístupu na disk a prioritu stránek v paměti; po ukončení hry nebo přepnutí do okna vše okamžitě vrátí zpět.
+- **Ještě menší spotřeba paměti RAM na pozadí:** služba animací oken nově v klidu i při hraní automaticky uvolňuje dočasné snímací buffery a staré snímky aktivního okna, čímž dál výrazně snižuje trvalou spotřebu paměti.
+- **Výrazně rychlejší vymazání protokolů událostí Windows:** čištění protokolů událostí nově zpracovává více kanálů souběžně místo po jednom, takže dokončí úklid ve zlomku původního času.
+
 ## 18.9.0
 - **Skutečně nízká spotřeba RAM a grafické paměti při běžném používání PC:** opraveno zbytečné probouzení grafických animací při klikání do maximalizovaných oken, přepínání záložek v prohlížeči nebo přejetí myši přes roh okna; grafická paměť i vlákna se uvolňují už po 12–15 sekundách klidu.
 - **Rychlejší probuzení animací bez zbytečné knihovny na pozadí:** grafické efekty oken jsou předem připravené, takže služba na pozadí nenačítá 4,5 MB systémový kompilátor a reaguje svižněji bez prvotního zaváhání.

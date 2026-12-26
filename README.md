@@ -34,8 +34,10 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.9
+## ✨ Novinky ve v18.10
 
+- **Plný 4osý automatický herní režim (CPU + EcoQoS + RAM + disk I/O):** při spuštění hry se neaktivním prohlížečům, torrentům, cloudovým synchronizacím, indexování a aktualizacím nově vratně sníží také priorita přístupu na SSD/disk a priorita stránek v paměti (vedle jednorázového uvolnění RAM), aby nic nerušilo načítání textur ve hře.
+- **Ještě menší 24/7 paměť na pozadí a mnohonásobně rychlejší čištění protokolů událostí:** služba animací oken v klidu i při hraní automaticky uvolňuje i dočasné snímací buffery a staré snímky aktivního okna; mazání protokolů událostí Windows nově běží paralelně ve více vláknech.
 - **Skutečně nízká spotřeba RAM a VRAM i během běžné práce s PC:** opraveno zbytečné probouzení grafických animací při klikání do maximalizovaných oken, na záložky prohlížeče nebo při přejetí přes roh okna; předpřipravené grafické efekty navíc úplně odbouraly načítání 4,5 MB systémového kompilátoru a zkrátily uvolnění grafické paměti na 12–15 s klidu.
 - **Silnější automatický herní režim s uvolněním RAM a nulovou režií animací:** při spuštění hry se jednorázově šetrně uvolní fyzická paměť těžkých prohlížečů a pomocných procesů na pozadí (bez zavírání záložek), přibrzdí se i další pozadové procesy Windows 11 (Widgety, Copilot, Propojení s telefonem) a služba animací zcela vynechá snímání oken i kontroly rohů obrazovky.
 - **Výrazně nižší spotřeba RAM a VRAM na pozadí:** služba animací oken uvolňuje grafickou paměť, vlákna i snímky oken v klidu i při hraní, drží pevný paměťový limit náhledů a používá úspornější grafický buffer.
@@ -128,8 +130,10 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.9
+## ✨ What's new in v18.10
 
+- **Full 4-axis automatic Gaming Boost (CPU + EcoQoS + Memory Priority + Disk I/O Priority):** while gaming, inactive browsers, torrent clients, cloud sync, search indexers and updaters now also reversibly receive very-low disk I/O and memory page priority alongside one-shot RAM trimming so nothing stalls NVMe/SSD game asset streaming.
+- **Even leaner 24/7 background RAM & parallel Event Log cleanup:** the window-animation service now also releases temporary capture buffers and stale foreground snapshots when idle or gaming, and Windows Event Log clearing now runs concurrently across multiple channels instead of serially.
 - **Truly low background RAM & VRAM during everyday desktop use:** fixed needless GPU overlay wakeups when clicking inside maximized windows, switching browser tabs, or sweeping the cursor across a window corner; precompiled window-motion shaders eliminate loading a 4.5 MB system compiler DLL and cut idle GPU teardown to 12–15 seconds.
 - **Stronger automatic Gaming Boost with safe RAM trim & zero animation overhead:** launching a game now performs a one-shot soft working-set trim on heavy background browsers and web helpers (without closing a single tab), extends reversible Efficiency Mode to Windows 11 Widgets/Copilot/Phone Link hosts, and skips window captures and corner hover checks while gaming.
 - **Significantly lower background RAM & VRAM usage:** the window-animation service releases its GPU device, driver threads and window snapshots when idle or gaming, enforces a strict snapshot memory budget and uses a leaner swapchain.
