@@ -1,5 +1,8 @@
 # Changelog
 
+## 18.12.0
+- **Čistý herní režim jen s ověřeným přínosem:** na základě přímého měření na Windows 11 byl odstraněn externí zásah do systémového časovače z pozadí, který ostatním hrám nepomáhal a mohl zvyšovat kolísání odezvy; v herním režimu zůstávají jen prokazatelně přínosné úpravy procesoru, paměti RAM a přístupu na SSD.
+
 ## 18.11.0
 - **Až 3,4× rychlejší čištění cache herních launcherů, shaderů a Temp souborů:** mazání dočasných souborů i mezipamětí Steamu, Epic Games, Battle.net, Discordu a grafických shaderů nově běží vícevláknově a jedním průchodem, takže dokončí velký úklid ve zlomku původního času.
 - **Více než 3× rychlejší komprese a dekomprese složek a her:** úspora místa na disku pomocí NTFS komprese nově využívá více jader procesoru najednou, takže velké složky zpracuje téměř o 70 % rychleji.
