@@ -34,7 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.0
+## ✨ Novinky ve v18.1
+
+- **Rychlejší načítání služeb, ovladačů a procesů:** zjišťování stavu služeb Windows je až **1,93× rychlejší**, svižnější čtení ovladačů, běžících procesů i vytížení grafické karty a důkladnější automatický úklid starých záložních kopií (**−15,5 MB**).
 
 - **Doladěný Dark Glass a spolehlivá navigace:** opraveno občasné nenačtení sekce po kliknutí v levém menu, barevné motivy (Dark Glass, Karmín, Aurora, Smaragd, Fialová) se jednotně propisují do celé aplikace a přibyly klávesové zkratky `Ctrl+Tab` a `Alt+←/→`.
 - **Nové bezpečné volby pro Windows 11 a AI:** přidáno 18 nových nastavení ze Sophia Script, Zoicware, Win11Debloat, WinUtil a Winhance (včetně volby „Paint bez AI“), opravené stahování RemoveWindowsAI a vestavěný **NVIDIA Telemetry Reducer (NVTR)** s jednoklikovou zálohou a vrácením.
@@ -115,7 +117,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.0
+## ✨ What's new in v18.1
+
+- **Faster services, drivers & process probes:** Windows service inspection is up to **1.93× faster**, with faster driver, running-process, and GPU utilization polling plus deeper automatic legacy cache cleanup (**−15.5 MB**).
 
 - **Polished Dark Glass & reliable navigation:** fixed occasional skipped clicks in the left sidebar, unified all Glass themes across every control, and added `Ctrl+Tab` and `Alt+←/→` keyboard navigation.
 - **New safe Windows 11 & AI options:** 18 new reversible tweaks from Sophia Script, Zoicware, Win11Debloat, WinUtil, and Winhance (including modern Paint without AI), fixed RemoveWindowsAI download, and built-in **NVIDIA Telemetry Reducer (NVTR)** with full backup and one-click undo.

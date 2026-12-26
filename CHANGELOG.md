@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.1.0
+- **Rychlejší načítání služeb, ovladačů a procesů:** zrychleno zjišťování stavu služeb Windows téměř na polovinu času, svižnější čtení ovladačů, běžících procesů i vytížení grafické karty.
+- **Nižší nároky na paměť na pozadí:** služba na pozadí pracuje úsporněji bez zbytečného kopírování dat v paměti.
+- **Důkladnější úklid starých dat:** aplikace po spuštění automaticky vyčistí i zbývající staré záložní kopie stažených zdrojů a uvolní další místo na disku.
+
 ## 18.0.0
 - **Přehlednější changelog pro lidi:** přehled novinek v aplikaci i na GitHubu je nově krátký a srozumitelný bez technického žargonu.
 - **Doladěný Dark Glass vzhled a spolehlivé menu:** opraveno občasné nenačtení sekce po kliknutí v levém menu, sjednocené barevné motivy napříč aplikací a nové klávesové zkratky (`Ctrl+Tab`, `Alt+←/→`).
