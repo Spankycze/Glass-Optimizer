@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.6.0
+- **Až o 98 % méně zátěže paměti při čtení systému a procesů:** zpracování seznamů běžících procesů, hardwaru, ovladačů a služeb pracuje bez zbytečného kopírování dat, takže je až **2,4× rychlejší** a výrazně šetří paměť při průběžném sledování.
+- **Mnohonásobně rychlejší profily napájení a rozpoznání hardwaru:** příprava profilů napájení je až **7,8× rychlejší**, detekce procesoru **2,5× rychlejší** a čtení informací o základní desce a pamětech RAM o **33 % rychlejší**.
+- **Úspornější GPU animace a svižnější načítání nainstalovaných aplikací:** vykreslování animací oken má menší režii při každém snímku a načítání detailů nainstalovaných aplikací i schémat napájení je rychlejší.
+
 ## 18.5.0
 - **2× rychlejší kontrola stavu systému a odpojených zařízení:** přehled zdraví služeb, ovladačů a hardwaru je **2× rychlejší**, vyhledávání odpojených USB/HID a dalších zařízení až o **27 % rychlejší** a kontrola napájení USB zařízení o **25 % rychlejší**.
 - **Svižnější kontrola sítě, PowerShellu a aktualizací:** načítání vlastností síťového adaptéru, modulů PowerShellu, kontextového menu i chyb Windows Update je o **26–30 % rychlejší**.

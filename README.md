@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Novinky ve v18.5
+## ✨ Novinky ve v18.6
 
+- **Až o 98 % menší zátěž paměti a až 7,8× rychlejší profily napájení i detekce hardwaru:** bezkopírové zpracování přehledů procesů, ovladačů, služeb a hardwaru šetří **66–98 % paměťových alokací** a běží až **2,4× rychleji**, příprava profilů napájení je až **7,8× rychlejší**, detekce procesoru **2,5× rychlejší**, čtení desky/RAM o **33 % rychlejší** a GPU animace oken pracují s ještě nižší režií na snímek.
 - **2× rychlejší kontrola zdraví systému, rychlejší síť, PowerShell i GPU animace:** souhrnná kontrola služeb, ovladačů a hardwaru je **2× rychlejší**, kontrola modulů PowerShellu, síťových adaptérů a chyb Windows Update o **30 % rychlejší**, vyhledávání odpojených USB/HID zařízení a úspory napájení o **22–27 % rychlejší** a GPU animace oken pracují s až **8× menším počtem vykreslovacích volání**.
 - **Až 3× rychlejší přehled procesů, 2× rychlejší služby a 8×–10× rychlejší tray karta:** sledování nejnáročnějších procesů je až **3,25× rychlejší**, načítání automatických služeb **1,82× rychlejší**, přehled služeb/zařízení/ovladačů o **15–30 % rychlejší**, zachytávání Full HD oken pro animace o **22 % rychlejší** a vykreslení Obsidian karty u hodin **8,4× až 10,4× rychlejší**.
 - **Svižnější animace oken, analýza úložiště i čtení nastavení:** vyhledání ikony na hlavním panelu při minimalizaci/obnově je o **39 % rychlejší**, počítání velkých složek až o **31 % rychlejší**, náhled čištění temp souborů o **12,5 % rychlejší** a hromadné čtení nastavení systému až o **38,5 % rychlejší**.
@@ -121,8 +122,9 @@
   <strong>Glass Optimizer</strong> combines Windows 11 system tools, adaptive power management, smooth GPU window animations, fan control and 100&nbsp;% local AI automation in a fast <em>Dark Glass</em> application.
 </p>
 
-## ✨ What's new in v18.5
+## ✨ What's new in v18.6
 
+- **Up to 98% fewer memory allocations and up to 7.8× faster power profiles & hardware detection:** zero-copy parsing of running processes, drivers, services, and hardware cuts memory allocations by **66–98%** and runs up to **2.4× faster**, power profile tables load up to **7.8× faster**, CPU topology detection is **2.5× faster**, motherboard/RAM detection is **33% faster**, and GPU window animations carry even lower per-frame overhead.
 - **2× faster system health checks, faster network/PowerShell probes & leaner GPU animations:** system service/driver/hardware health checks are **2× faster**, PowerShell module, network adapter and Windows Update error checks are **30% faster**, disconnected USB/HID and USB power scans are **22–27% faster**, and GPU window animations use up to **8× fewer draw calls** per frame.
 - **Up to 3× faster process tracking, 1.8× faster services & 8×–10× faster tray card:** top-memory process tracking is up to **3.25× faster**, auto-start service scanning is **1.82× faster**, services/devices/drivers load **15–30% faster**, Full HD window capture for animations is **22% faster**, and the Obsidian tray card renders **8.4× to 10.4× faster**.
 - **Snappier window animations, storage analysis & settings detection:** taskbar icon lookup during minimize/restore is **39% faster**, large-directory size scans are up to **31% faster**, temporary-file preview is **12.5% faster**, and batched registry/settings reads are up to **38.5% faster**.
