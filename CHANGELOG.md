@@ -1,5 +1,249 @@
 # Changelog
 
+## 18.67.0
+- **Zcela bezchybné zachycení pravého kliku na ploše bez problikávání Windows menu:** přepsáno na dedikované čisté zachycení pravého kliku přímo na ploše (původní Windows 11 menu už vůbec nevzniká, takže se nikdy nepřekrývá ani při opakovaném rychlém klikání).
+- **Kompletní položky jako ve standardním Windows pravém kliku:** doplněno `Vložit`, `Přejmenovat`, rozšířené systémové položky a širší sada hlavních akcí jak na prázdné ploše (včetně Terminálu, Zed a NVIDIA), tak při pravém kliku na ikony a soubory na ploše (s přesným výběrem kliknuté ikony).
+
+## 18.66.0
+- **Opraveno překrývání původního Windows 11 menu přes Smooth menu plochy:** původní kontextové menu Windows 11 se nyní spolehlivě zavře ihned při zachycení prvního pravého kliku a Smooth skleněné menu se zobrazí vždy v popředí s aktivním ovládáním z klávesnice.
+
+## 18.65.0
+- **Smooth menu plochy nyní zachytává i první pravý klik na Windows 11:** opraveno rozpoznávání moderního systémového menu Windows 11, takže už na první pravý klik na plochu se otevírá rovnou Smooth skleněné menu.
+- **Plně funkční vlastní kaskádová podmenu:** podmenu jako *Systémové nástroje*, *Terminál a PowerShell*, *Safe Mode*, *CPU Idle* či *NVIDIA Container* se už nezobrazují jako prázdné pole — zobrazují všechny své položky, ikony i akce.
+- **Světlejší skleněný vzhled ve stylu Správce úloh:** zjemněno tmavé podbarvení, přidán jemný skleněný vnitřní podklad a záhlaví, takže kontextové menu ladí se skleněným Správcem úloh a není příliš černé.
+
+## 18.64.0
+- **Nové Smooth skleněné kontextové menu plochy (100 % Rust):** pravý klik na prázdnou plochu i na ikony na ploše nyní otevírá tmavé skleněné menu ladící se Smooth lištou — bez zásahu do Průzkumníka ani registru Windows.
+- **Obě úrovně menu i všechna kaskádová podmenu:** první klik zobrazí přehledné kompaktní menu (u ikon s horní lištou rychlých akcí Vyjmout, Kopírovat, Přejmenovat, Odstranit a Vlastnosti) a tlačítko „Zobrazit další možnosti“ plynule rozbalí všechny reálné systémové i doinstalované položky, ikony a podmenu.
+- **Plné ovládání v Nastavení a nouzová zkratka:** přepínač pro zapnutí/vypnutí Smooth menu plochy i volba „Rovnou plné menu“ (na 1. klik); kombinace `Ctrl + Shift + pravý klik` kdykoli otevře původní Windows menu.
+
+## 18.63.0
+- **Opraveno zamrzání plochy po kliknutí na Smooth lištu:** zachycení myši se nyní aktivuje až při skutečném přetahování položky (ne při běžném kliku) a vždy se bezpečně uvolní při puštění tlačítka, opuštění lišty, zrušení režimu i skrytí okna.
+- **Ochrana proti zamrznutí Průzkumníka (Exploreru) při přeposílání zpráv traye:** zrušen neomezený timeout při komunikaci se systémovou lištou Windows a doplněna ochrana proti zpětnému zacyklení zpráv.
+
+## 18.62.0
+- **Další zlehčení grafů Přehledu:** snížena náročnost vykreslování hlavního grafu CPU při zachování hladké křivky a síťový graf se už zbytečně nepřestavuje, když se rychlost sítě vůbec nemění.
+- **Bezpečnější a rychlejší vyhledávání ve Startu:** kalkulačka ve Startu nově bezpečně omezuje hluboce vnořené závorky i přetékající mocniny, a psaní do Startu provádí méně alokací při rozpoznávání webových adres a barev.
+- **Ochrana paměti při čtení telemetrie a logování:** přidán horní limit velikosti při načítání souboru hardwarové telemetrie a odstraněno zbytečné kopírování řádků při zápisu do logu.
+
+## 18.61.0
+- **Další snížení zátěže CPU na stránce Přehled:** živé křivky grafů se nyní překreslují v 2s rytmu (čísla a ukazatele zůstávají živé každou sekundu), grafy GPU a Disku jen při skutečně nových 4s datech a síťový graf se v klidu při nulovém provozu zbytečně nepřestavuje.
+- **Okamžité uvolňování paměti náhledového okna v trayi:** po schování náhledu ventilátorů se ihned uvolní jeho grafický buffer a motiv se nečte z disku při každém překreslení.
+- **Čistší práce s pamětí a lokálními soubory na pozadí:** doplněny limity velikosti při načítání Steam knihoven a lokální cache počasí, aktuální označení verze u dotazů na počasí a rychlejší rozpoznávání barev ve Schránce bez alokací.
+
+## 18.60.0
+- **Opraveny úniky zdrojů při vypínání a běhu Smooth lišty:** vlákno ovládání médií se nyní při vypnutí lišty čistě ukončí a odregistruje systémové události, a opraven vzácný únik GDI handle při převodu ikon oken a traye.
+- **Rychlejší vykreslování textů i ikon a méně zbytečných překreslení traye:** převod ikon nově vyžaduje polovinu systémových volání a jednu paměťovou alokaci, krátké texty na liště se kreslí bez alokací na haldě a aplikace s opakovanou aktualizací stejné tray ikony už zbytečně nepřekreslují pravou lištu.
+- **Šetrnější k SSD a paměti na pozadí:** ukládání Času u obrazovky probíhá jednou za 5 minut místo každou minutu (při ukončení se vždy uloží hned) a čtení lokálních AI limitů nově chrání paměť limitem velikosti souborů.
+
+## 18.59.0
+- **Znatelně úspornější a svižnější Smooth lišta:** překreslování nyní vynechává zbytečné přeměřování textů na nezměněných ostrovech i překreslování prázdného grafu procesoru v klidu; po zavření karet procesoru/paměti nebo vypnutí grafiky se uvolňuje paměť i systémové zdroje.
+- **Rychlejší Start vyhledávání a lehčí Správce úloh:** odstraněny tisíce zbytečných alokací při psaní do Startu, zrychleno načítání a řazení procesů i ikon ve Správci úloh a doplněny limity velikosti ikonových cache u GPU, Času u obrazovky i Správce úloh.
+- **Další drobné opravy spolehlivosti:** opraveno opakované načítání chybějících ikon v Času u obrazovky, doplněna ochrana detekce celé obrazovky pro okno Správce úloh a test odezvy sítě nově sdílí připojení místo vytváření nového při každém spuštění.
+
+## 18.58.0
+- **Bezpečnější práce se schránkou a čistší ukončování pozadí:** čtení schránky nově respektuje skutečnou velikost bloku v paměti a při neúspěšném zápisu se paměť vždy uvolní; pomocné vlákno načítání ikon Startu se při vypnutí čistě ukončí a průběžně omezuje velikost cache.
+- **Klidnější běh skrytého traye na pozadí:** snížena frekvence údržbového časovače zachytávání tray ikon z 2 s na 5 s včetně jeho čistého uvolnění při zavření.
+
+## 18.57.0
+- **Čistší přepínání panelů Smooth lišty a spolehlivější přetahování oken:** přímé přepnutí mezi Startem, Rychlými nastaveními, Home a widgety nyní ihned resetuje otevřené podstránky a editory a okamžitě uvolňuje grafickou paměť skrytých panelů, tooltipů i náhledů oken.
+- **Plynulejší přetahování tlačítek na liště:** přetahování oken po Smooth liště nově drží zachycení myši, takže odskok tlačítka po puštění funguje spolehlivě i při sjetí kurzoru mimo lištu.
+
+## 18.56.0
+- **Opraveny chyby v animacích Smooth lišty a oken:** klouzající zvýraznění aktivního okna reaguje okamžitě bez 200ms prodlevy, přerušené animace už nenechávají panely posunuté ani zmenšené, odlesk při zavírání ihned zmizí a animace minimalizace/otevření oken už nepřekrývají ostrov se systémovými widgety.
+- **Nižší spotřeba CPU a paměti v klidu i v sekci Power Plan:** nahrazeny nekonečné animace na stránce Power Plan jednorázovým úvodním efektem, zrušena zbytečná 125Hz probuzení při čekání na náhledy oken a skrytý tray, a uvolňuje se grafická plocha ihned po zavření náhledu okna.
+
+## 18.55.0
+- **Zásadní snížení zátěže procesoru při otevřeném Přehledu:** zrušena nepřetržitá 240Hz animace posuvu na všech 6 živých grafech Přehledu a nahrazena čistým plynulým 1s vykreslováním hladkých neonových křivek (úvodní efekt vykreslení zůstal zachován).
+
+## 18.54.0
+- **Nižší zátěž procesoru na stránce Přehled:** zjednodušeno vykreslování živých neonových grafů na polovinu vrstev bez změny vzhledu, vynecháno zbytečné překreslování skrytých pomocných křivek a plynulé posouvání grafů se nyní automaticky pozastaví při přepnutí na jinou sekci nebo do pozadí.
+- **Opraveny úniky paměti a vláken na pozadí:** ukončování hudebního vizualizéru při vypnutí Smooth lišty nyní čistě uvolní své vlákno, odstraněn únik objektů síťového grafu při obnovení Přehledu a sjednoceno bezpečné atomické ukládání pro počasí, čas u obrazovky, AI limity i rozvržení lišty.
+- **Čistší chování počasí po restartu lišty:** opraven zbytečný dvojitý dotaz na předpověď po opětovném zapnutí Smooth lišty a sníženo periodické probouzení služby počasí na pozadí.
+
+## 18.53.0
+- **Zásadní snížení diskových operací a CPU špiček na pozadí:** omezeno zbytečné 5sekundové pročítání logů AI nástrojů na chytré čtení jen konce souboru s 45s intervalem a cache podle času změny, plus okamžité uvolnění paměti po zavření skleněného Správce úloh.
+- **Opraveny nalezené chyby spolehlivosti:** atomické ukládání motivu lišty, úkolů a kalendáře proti poškození při náhlém vypnutí, spolehlivější předání fokusu skleněnému Správci úloh po `Ctrl+Alt+Del` i Startu po `Alt+Mezerník`, a přepínání na Schránku přes `Ctrl+Alt+V` bez nechtěného zavření Home panelu.
+
+## 18.52.0
+- **Vypínač skleněného Správce úloh přímo v Nastavení:** nahrazování `Ctrl+Alt+Del` / `Ctrl+Shift+Esc` lze nově kdykoli zapnout či vypnout na 1 klik bez restartu.
+- **Rychlé Smooth klávesové zkratky a ovládání:** `Alt+Mezerník` ihned otevře Start vyhledávání, `Ctrl+Alt+V` otevře historii schránky, pravý klik na systémové widgety otevře Správce úloh na záložce Výkon a ve Správci úloh funguje `F5` (obnovit) i `Del` (ukončit vybraný proces).
+- **Další snížení zátěže paměti a CPU na pozadí:** odstraněny zbytečné alokace při sledování oken a duplicitní kopie ikon v paměti, zrychleno uvolňování paměti po zavření Správce úloh a omezeny zbytečné periodické dotazy na zvuk a disky.
+
+## 18.51.0
+- **Skleněný Správce úloh se nyní otevírá i přes `Ctrl+Alt+Del` a `Ctrl+Shift+Esc`:** spuštění Správce úloh ze zabezpečené obrazovky Windows, klávesovou zkratkou `Ctrl+Shift+Esc` i z nabídky Start automaticky otevře nový skleněný Správce úloh bez zásahu do systémového registru Windows.
+- **Klasický Správce úloh zůstává vždy dostupný na 1 klik:** tlačítko „Klasický“ v horní liště skleněného Správce úloh kdykoli otevře původní Windows Správce úloh, a při vypnutí Smooth lišty se chování okamžitě vrátí zpět.
+
+## 18.50.0
+- **Vrácen čistý Smooth vzhled lišty bez rozsekaných pilulek:** widgety na pravé straně (CPU, RAM, Disk a další) jsou zpět sjednocené v jediné čisté černé liště bez zbytečných mezer, s čistými prstenci bez přebytečných popisků a bez prázdného kolečka; zmizely i široké pilulky u hodin a bílý proužek na tmavém skle.
+- **Nový skleněný Správce úloh (Sheen) přímo v Rustu:** plnohodnotný skleněný Správce úloh se záložkami **Procesy** (seskupení aplikací, vyhledávání, ukončení úlohy, Eco režim, priorita), **Výkon** (živé grafy CPU, RAM, GPU, sítě a disků), **Po spuštění** a **Služby**.
+- **Rychlé otevření odkudkoli a nulová zátěž při zavření:** skleněný Správce úloh otevřete z karet CPU/RAM/GPU nebo vyhledáním „Správce úloh“ ve Startu; po zavření okamžitě uvolní paměť i CPU.
+
+## 18.49.0
+- **Nový plovoucí widget Grafika (GPU):** zobrazuje živé vytížení grafické karty s grafem na liště a po kliknutí detailní kartu s názvem GPU, zaplněním video paměti (VRAM), aktivními enginy (3D, video dekódování/kódování) a žebříčkem aplikací s největším využitím grafiky (lze kdykoli zapnout/vypnout v Nastavení).
+- **Skleněný lesk Sheen reagující na kurzor:** všechny ostrovy a panely mají nově jemný světelný odlesk na horní i spodní hraně, diskrétní světlo plynule sledující kurzor po skle a jemný šikmý odlesk při otevření panelu.
+- **Rychlé otevření Správce úloh a čistší stíny:** stín pod lištou a panely už neztmavuje samotné průhledné sklo a z karet CPU, RAM i GPU lze jedním kliknutím otevřít Správce úloh.
+
+## 18.48.0
+- **Chytřejší vyhledávání ve Startu bez nutnosti psát háčky a čárky:** Start nově najde aplikace i podle zkratek (`vsc` → Visual Studio Code), překlepů (`dscrd` → Discord) nebo bez diakritiky (`nastaveni` → Nastavení) a přesnou shodu vždy řadí nahoru.
+- **Rychlé webové zkratky a hledání souborů přímo ve Startu:** napište `yt`, `gh`, `wiki`, `maps`, `so` nebo `crates` následované dotazem pro okamžité otevření vyhledávání, a Start nově vyhledává i nejnovější soubory z Plochy, Stažených souborů a Dokumentů.
+- **Upozornění na blížící se událost z kalendáře vedle hodin:** 30 minut před naplánovanou událostí z kalendáře v Home se vedle hodin objeví kompaktní pilulka s odpočtem minut.
+- **Nižší spotřeba paměti po spuštění:** po dokončení počátečního načtení na pozadí aplikace šetrně uvolní nepotřebnou pracovní paměť.
+
+## 18.47.0
+- **Opraveno občasné zamrzání a sekání lišty i panelů:** odstraněno zbytečné zahlcování Windows animací při pohybu myší nad otevřenými panely a náhledy.
+- **Okamžité otevírání Rychlých nastavení a plynulý posuvník jasu:** čtení i změna jasu monitoru nově probíhají na pozadí bez blokování rozhraní a seznam Bluetooth zařízení se neptá systému při každém otevření.
+- **Klidnější běh na pozadí:** omezeno zbytečně časté spouštění pomocných nástrojů pro načítání AI limitů z 90 s na 5 minut (tlačítko ručního obnovení funguje okamžitě).
+
+## 18.46.0
+- **Chytrá pilulka pro jednorázové 2FA kódy přímo na liště:** po zkopírování zprávy s ověřovacím kódem se vedle hodin zobrazí kompaktní pilulka s odděleným kódem (např. `482 913`) — jedním kliknutím zkopírujete čistá čísla bez okolního textu.
+- **Spouštění časovače a Soustředění přímo ze Start vyhledávání:** stačí do Startu napsat např. `timer 10`, `časovač 5` nebo `focus 25` a Enterem hned spustíte odpočet na liště.
+- **Obal alba v náhledu minimalizovaného přehrávače a 5pruhový hudební ekvalizér:** po najetí myší na minimalizovaný hudební přehrávač se místo prázdné ikony zobrazí barevná karta s obalem alba a hudební pilulka na liště nově ukazuje 5pruhový ekvalizér v barvě alba.
+- **Pohodlnější ztlumení v Rychlých nastaveních:** kliknutím přímo na ikonu reproduktoru v posuvníku hlasitosti zvuk hned ztlumíte nebo zapnete bez stažení hlasitosti na nulu.
+
+## 18.45.0
+- **Svižnější pružinové animace, světelný efekt kliknutí a jemné zvětšování ikon:** všechna otevírání, zavírání i stisky ostrovů mají nově rychlou přirozenou pružinu, kliknutí šíří jemný světelný kruh a připnuté ikony na liště pod kurzorem plynule povyrostou a při spuštění poskočí.
+- **Živá hudební pilulka v barvě alba a ikony aplikací v Času u obrazovky:** při přehrávání hudby se vedle hodin zobrazí kompaktní pilulka tónovaná podle přebalu alba s ovládáním pravým klikem a widget Čas u obrazovky ukazuje přímo 3 ikony nejpoužívanějších aplikací dne.
+- **Vyhledávání Steam her, Nastavení Windows a rychlé menu Napájení:** ve Startu jedním stiskem spustíte Steam hry i hlavní sekce Nastavení Windows a pravý klik na logo Start otevře rovnou volby napájení.
+- **Posuvník jasu monitoru a chytřejší Schránka:** v Rychlých nastaveních se na podporovaných monitorech nad hlasitostí automaticky objeví velký posuvník jasu a uložené barvy či odkazy v Schránce mají vlastní náhled.
+
+## 18.44.0
+- **Plynulé klouzání aktivního zvýraznění po liště:** při přepínání mezi otevřenými okny se podsvícená pilulka i spodní barevný proužek plynule přesunou z předchozího okna na nové.
+- **Pružinové vynoření živých náhledů oken a popisků:** živý náhled okna i plovoucí ukazatel hlasitosti a popisky ikon se nyní otevírají plynulou GPU animací.
+- **Plynulé posuvné přechody uvnitř panelů a při přetahování widgetů:** přepínání podstránek v Rychlých nastaveních (Zvuk, Wi-Fi, Bluetooth, Tray), záložek v Home i přehazování pořadí widgetů má jemný posuvný efekt.
+- **Kaskádové vyjetí lišty zdola:** při spuštění i po návratu z videa nebo hry na celou obrazovku všechny skleněné ostrovy plynule vyjedou od spodního okraje.
+
+## 18.43.0
+- **Indikátor připnutých oken a hrající hudby přímo na liště:** okna připnutá „Vždy navrchu“ mají na svém tlačítku jemnou značku špendlíku a při přehrávání hudby či videa se vedle hodin zobrazuje drobný barevný ekvalizér.
+- **Okamžité ztlumení zvuku středním kliknutím na pravou lištu:** kliknutím kolečkem myši na pravou část lišty zvuk hned ztlumíte nebo zapnete s jemným skleněným potvrzením.
+- **Skutečný název připojeného Bluetooth zařízení na kartě v Rychlých nastaveních:** dlaždice Bluetooth ukazuje přímo název připojených sluchátek či zařízení (nebo počet spárovaných).
+- **Oprava zbytečného načítání ikon oken na pozadí:** okna bez vlastní ikony si nově správně pamatují náhradní ikonu v paměti místo jejího opakovaného načítání z disku.
+
+## 18.42.0
+- **Oznámení a zvuk po doběhnutí časovače / Soustředění:** po vypršení časovače nebo režimu Soustředění se nyní nad hodinami zobrazí skleněné upozornění s jemným zvukovým signálem (v režimu Nerušit zůstane potichu) a dlaždice Soustředění se automaticky vypne.
+- **Odstranění duplicitních aplikací ve Startu:** aplikace, které byly ve Windows evidovány vícekrát, se ve Start menu a vyhledávání nyní zobrazují čistě jen jednou.
+- **Opraveno přepínání zvuku u hudebního vizualizéru a delší položky ve Schránce:** ekvalizér v Home panelu se při přepnutí mezi sluchátky a reproduktory sám přepojí na aktivní výstup a Schránka nově bez problémů ukládá i dlouhé odkazy či příkazy (až 1 024 znaků).
+- **Spolehlivější přetahování ostrovů a `Ctrl+V` / `Ctrl+Backspace` i v editoru AI limitů:** přerušení přetahování oknem jiného programu už nikdy nezanechá zaseknuté tlačítko nebo posuvník.
+
+## 18.41.0
+- **Opraveno ruční obnovení počasí:** tlačítko obnovení v panelu Počasí nyní skutečně okamžitě načte čerstvou předpověď místo čekání na další automatický interval.
+- **Spolehlivější ukazatel hlasitosti kolečkem a indikátor režimu Nerušit:** skleněný ukazatel hlasitosti při scrollování kolečkem nad lištou už nezmizí při drobném pohybu myši; zapnutý režim Nerušit potlačí vyskakovací popisky a zobrazí drobnou ikonku na liště.
+- **Kompaktní okno Start při výpočtech a podpora `Ctrl+V` / `Ctrl+Backspace`:** při zadání výpočtu, převodu jednotek nebo barvy má okno Start přesně padnoucí velikost bez zbytečného prázdného místa, a ve vyhledávání i v Home panelu funguje vkládání ze schránky (`Ctrl+V`) i rychlé smazání (`Ctrl+Backspace`).
+- **Oprava obnovení widgetů při změně rozlišení a plynulejší Start menu:** všechny widgety se po změně rozlišení monitoru nebo návratu ze hry správně překreslí a scrollování seznamu aplikací ve Startu už zbytečně nekopíruje data v paměti.
+
+## 18.40.0
+- **Převodník jednotek a webové vyhledávání ve Startu:** napište např. `1024 mb to gb`, `32 f to c`, `100 km to mi`, `2560x1440` nebo webovou adresu (`github.com`) a Start okamžitě nabídne výsledek ke zkopírování či otevření v prohlížeči.
+- **Okamžité přepínání motivu skla přímo v Rychlých nastaveních:** ve spodní liště Rychlých nastavení přibylo 5 barevných teček (Auto, Fialová, Tyrkysová, Jantarová, Světlé) pro změnu barvy celé lišty jedním kliknutím bez otevírání aplikace.
+- **Pohodlnější práce s okny a připnutými ikonami:** v pravém kliku na otevřené okno lze nově otevřít umístění souboru, pravý klik na připnutou ikonu na liště ji spustí jako správce a střední klik na živý náhled okno zavře.
+- **Další snížení systémových volání na pozadí:** detekce celé obrazovky už zbytečně neotevírá procesy oken, která nezabírají celou obrazovku, a kontrola skryté systémové lišty probíhá úsporněji.
+
+## 18.39.0
+- **Kalkulačka a náhled barev přímo ve Start vyhledávání:** napište výpočet (např. `2560/16` nebo `50% * 360`) či barvu (`#9B8CFF`) a výsledek se okamžitě zobrazí s možností zkopírování jedním stiskem Enteru nebo kliknutím.
+- **Spárovaná Bluetooth zařízení v Rychlých nastaveních:** šipka u karty Bluetooth nově otevře přehled připojených a spárovaných zařízení.
+- **„Vždy navrchu“ a „Nové okno“ v pravém kliku na liště + ukazatel hlasitosti kolečkem:** každé okno na liště lze připnout nad ostatní nebo spustit v novém okně; otáčením kolečka myši nad pravou částí lišty se nyní zobrazuje jemný skleněný ukazatel aktuální hlasitosti, a dlaždice Soustředění přímo spouští 25minutový časovač.
+- **Ještě úspornější chod na pozadí:** lišta nově vynechává měření sítě a disků u skrytých widgetů a nekopíruje tray ikony, když se nic nemění.
+
+## 18.38.0
+- **Nový widget Čas u obrazovky:** zobrazuje váš aktivní čas u počítače (automaticky přeskakuje nečinnost) s denním přepínáním, týdenním grafem a přehledem nejpoužívanějších aplikací za posledních 30 dní — vše čistě lokálně v počítači, lze samostatně skrýt v nastavení.
+- **Hladší grafy s barevným přechodem:** živý graf procesoru i sítě má plynulou zakřivenou linii s jemným barevným podsvícením ve stylu Smooth.
+- **Přehled okolních Wi-Fi sítí a stav baterie v Rychlých nastaveních:** kliknutím na šipku u Wi-Fi zobrazíte okolní sítě se silou signálu, a na noteboocích karta Napájení automaticky ukazuje stav a nabíjení baterie.
+- **Další snížení spotřeby paměti a práce na pozadí:** optimalizované čtení zvuku a sítě, méně přednačtených ikon při startu a uvolnění nepotřebné startovní paměti po spuštění lišty.
+
+## 18.37.0
+- **Okamžité a stabilní zobrazení tray přehledu při najetí na ikonu:** přehled Spankyho Optimizeru (i dalších aplikací) se nyní otevře hned po najetí na jakoukoliv část ikony bez nutnosti hledat přesné místo a neproblikává.
+- **Nový widget živé rychlosti sítě (`↓ / ↑`) a vlastní zadávání časovače v Home:** na lištu přibyl přetahovatelný ostrov aktuální rychlosti stahování a odesílání s přehledem relace (lze samostatně skrýt v nastavení) a v Home panelu lze z klávesnice zadat libovolný časovač (např. `10m`, `1h 30`, `90s`).
+- **Hloubková optimalizace spotřeby procesoru a paměti Smooth lišty:** každý ostrov se překresluje jen při skutečné změně svých dat, zavřené panely uvolňují grafickou paměť, vlákna na pozadí spí bez zbytečného probouzení a výrazně klesla klidová zátěž procesoru i RAM.
+
+## 18.36.0
+- **Opraveno zobrazování vyskakovacího přehledu po najetí na tray ikonu:** při najetí myší na ikonu Spankyho Optimizeru (i dalších aplikací) v tray nabídce nebo připnutou na liště se nyní spolehlivě otevře její detailní přehled přímo nad ikonou.
+- **Tray přehled Spankyho Optimizeru přepracován do stylu Smooth:** karta s teplotou a ventilátory má hluboké obsidiánově černé pozadí, měkké 16px zaoblení karet, jemný skleněný lem a stejné moderní písmo jako zbytek Smooth lišty.
+- **Sytě černé sklo místo šedého nádechu:** tmavé sklo na celé liště i v panelech je nyní laděné čistě do černa bez šedého závoje (výchozí sytost 62 %, posuvník průhlednosti v nastavení funguje dál).
+
+## 18.35.0
+- **Ostřejší a výraznější písmo na Smooth liště i v panelech:** zvýšen kontrast vykreslování na průhledném skle, posílena čitelnost běžného i aktivního textu a pro větší nadpisy a hodiny se automaticky používá optická varianta `Segoe UI Variable Display`.
+- **Výběr písma přímo v nastavení aplikace:** v sekci **Smooth lišta** přibyl okamžitý přepínač písma (**Smooth (Segoe Variable)**, **Segoe UI**, **Bahnschrift**, **Verdana**, **Consolas**) bez nutnosti restartu.
+
+## 18.34.0
+- **Automatické skrytí lišty, widgetů i tray ikon při videu a hrách na celou obrazovku:** při přepnutí Netflixu, YouTube nebo her na celou obrazovku celá plovoucí lišta okamžitě zmizí a po návratu z celé obrazovky se hned vrátí zpět.
+- **Skutečné ovládání médií v Home panelu s obalem alba a živým ekvalizérem:** panel médií nyní zobrazuje reálný název skladby, interpreta, zaoblený obal alba s ladícím barevným podsvícením, klikací posuvník času, přepínání mezi více přehrávači a živý 5pásmový hudební vizualizér při přehrávání.
+- **Ovládání přehrávání přímo v náhledu okna na liště:** po najetí myší na otevřený přehrávač (např. Spotify, prohlížeč s videem nebo Netflix) lze přehrávání pozastavit či přeskočit přímo z plovoucího náhledu.
+- **Skrývání jednotlivých widgetů v nastavení + automatické zobrazení AI widgetu:** v sekci Smooth lišty lze kromě hlavního vypínače samostatně zapínat či skrývat každý widget zvlášť (**Procesor**, **Paměť**, **AI limity**, **Disky**) — skryté ostrovy okamžitě zmizí a uvolní místo pro lištu aplikací. Widget **AI limity** se navíc zobrazí pouze tehdy, pokud je v počítači nalezen podporovaný vývojářský AI nástroj.
+
+## 18.33.0
+- **Směšovač hlasitosti a přepínání výstupu zvuku v Rychlých nastaveních:** přímo vedle posuvníku hlasitosti přibylo rozbalovací tlačítko pro hlasitost a ztlumení jednotlivých aplikací, a na kartě Zvuk lze jedním kliknutím přepínat sluchátka i reproduktory.
+- **Živé náhledy oken při najetí myší na lištu:** najetím na otevřené okno na liště se nad ním zobrazí živý skleněný náhled obsahu okna s rychlým zavřením křížkem.
+- **Připínání ikon na pozadí přímo na lištu a indikátor mikrofonu i kamery:** v Rychlých nastaveních lze vybrat, které ikony z oznamovací oblasti mají být vidět přímo vedle hodin, a lišta zobrazuje i aktivní mikrofon nebo webkameru včetně názvu aplikace.
+- **Události v kalendáři, připínání ve Schránce a zřetelné prstence AI limitů:** pod kalendářem v Home panelu lze rychle přidávat a mazat denní události s tečkami u dní, položky ve Schránce jdou připnout proti smazání, ve Startu funguje spuštění jako správce (`Ctrl+Enter`) a kroužky AI limitů na liště jsou jasně čitelné.
+
+## 18.32.0
+- **Plynulé 60–120 FPS Start menu a nulové záseky celé Smooth lišty:** načítání ikon Start menu, připnutých aplikací, tapety i AI limitů běží plně na pozadí, vykreslování nově kešuje bitmapy a štětce bez zbytečných alokací, lišta okamžitě reaguje na pohyb myši i kolečko a Start menu má plynulý hladký scroll.
+- **Opravdová průhlednost rozmazaného skla + živý posuvník sytosti:** výchozí sklo na liště i v panelech je nyní výrazně průhlednější (~38 % místo ~77 %) se živějším rozmazáním pozadí a v sekci **Glass Taskbar** přibyl posuvník **Sytost skla (průhlednost)** (`15–95 %`).
+
+## 18.31.0
+- **Původní rozvržení lišty se Smooth vzhledem skla:** aplikace zůstávají ukotvené vlevo a widgety s hodinami a ikonami vpravo přesně tak, jak jste zvyklí — při zachování nového hlubokého kouřového skla, čistého aktivního okna i tenkých AI prstenců.
+
+## 18.30.0
+- **Věrný vzhled Smooth lišty přesně podle vzoru:** ostrovy jsou nyní seskupené dole uprostřed s plovoucím odstupem od spodního okraje, bez prázdné mezery mezi levou a pravou stranou (při zachování celých názvů u všech otevřených oken i přetahování widgetů a ikon).
+- **Hluboké kouřové sklo s jemným bílým lemem a stínem:** odstraněn vybledlý šedofialový přechod i výrazné rámečky aktivního okna — aktivní okno zvýrazňuje čistá akcentní čárka dole a jemný podklad.
+- **Elegantní kroužky AI limitů a čistší lišta u hodin:** prstence AI ukazují zbývající kapacitu stejně jako ve Smooth (místo plného červeného terče) a skryté ikony `+` už nemají rušivé tmavé kolečko.
+
+## 18.29.0
+- **Skutečné živé AI limity přímo z oficiálních účtů bez nutnosti cokoliv nastavovat:** widget AI limitů nyní na pozadí automaticky načítá skutečná procenta čerpání i přesné časy resetu pro **Google Antigravity** (Gemini i Claude + GPT, 5h i týdenní kvóta) a **OpenCode Go** (5h, týdenní i měsíční limit), plus lokální Codex, Claude a T3 Code.
+- **Okamžité obnovení a přehlednější karty:** živá data jsou označena štítkem `LIVE`, tlačítko obnovení v horní liště okamžitě spustí nové načtení a do panelu se pohodlně vejdou všechny aktivní limity najednou.
+
+## 18.28.0
+- **AI limity se zjišťují samy:** OpenCode Go (utracené dolary za 5 hodin a týden, ve výchozím nastavení odvozené z \$30 měsíčně — jedním klikem na `$/m` se dá změnit) a Google Antigravity se načítají automaticky z toho, co aplikace ukládají na tomto PC; Codex, Claude a T3 Code také. Nic se neposílá na internet.
+- **Nabídka přidání limitu ukazuje jen služby podle nainstalovaných aplikací** a přidá se jedním kliknutím; opravená tlačítka v panelu AI limitů (obnovit, přidat, psaní vlastního názvu s Enter).
+- **Hustší a čitelnější sklo na liště:** lišta už není skoro průhledná, má výraznější okraj a jemný světelný přechod nahoře, takže na tmavé tapetě nepůsobí prázdně.
+
+## 18.27.0
+- **Vlastní správa AI limitů přímo v panelu:** jedním kliknutím si nyní přidáš limity pro **OpenCode Go, ChatGPT, Google Antigravity, Claude, Codex, Gemini, Cursor** i libovolnou další službu vlastním názvem, zvolíš resetovací cyklus (`3 h` / `5 h` / `24 h` / `7 d` / `30 d`), kliknutím na pruh nebo tlačítky `-5/+5/↺` upravíš čerpání a první 3 limity se živě zobrazují v soustředných prstencích na liště.
+- **Přetahování a přizpůsobení pořadí v tray liště i u widgetů:** každou položku v pravé liště (počasí, síť, hlasitost, skryté ikony `+`, hodiny i tlačítko plochy) i samostatné widget ostrovy (CPU, RAM, AI, Disk) lze chytit myší a libovolně přesunout doleva či doprava; pořadí se automaticky ukládá a v Rychlých nastaveních přibylo tlačítko pro návrat na výchozí rozložení.
+
+## 18.26.0
+- **4 samostatné skleněné ostrovy pro widgety přesně jako ve Smooth:** procesor se živým grafem, paměť RAM s prstencem a ikonou uvnitř, kulatý widget AI limitů se 3 soustřednými prstenci (čte lokální data Codex/Claude) a disk s volným místem — každý ostrov se při najetí myší plynule nadzdvihne, plynule animuje změny a po kliknutí otevře detailní kartu s top procesy nebo přehledem limitů.
+- **Štíhlejší lišta a lépe usazené písmo bez zbytečných mezer:** velikost písma, ikon i prstenců se nyní proporčně přizpůsobuje výšce lišty (nově od 28 px), písmo na průhledném skle je ostřejší s tabulárními číslicemi a zmizela přebytečná prázdná místa nad textem, pod ním i kolem krátkých názvů oken.
+
+## 18.25.0
+- **100 % spolehlivé animace oken po kliku na Smooth liště:** minimalizace, obnova i zavření okna z lišty nyní vždy plynule spustí animaci i po delší době nebo rychlém pohybu myší.
+- **Kompaktnější lišta a nové systémové ostrovy podle Smooth:** zúženy zbytečné okraje lišty i pravého panelu u hodin (plné názvy otevřených oken zůstávají zachovány), přibyl živý ostrov se sparkline grafem procesoru, prstencem paměti RAM, volným místem disků a detailními kartami po kliknutí.
+- **Živé nastavení velikosti a stylu + odstranění starého taskbaru:** starý taskbar s injekcí do Průzkumníka byl kompletně odstraněn; všechny posuvníky (velikost lišty, mezera, zaoblení, lem, motiv podle tapety i zapnutí widgetů) nyní živě ovládají přímo Smooth lištu.
+- **Nové ovládání na liště i v panelech:** přidáno přetahování pořadí otevřených oken myší, zavření prostředním klikem, pravoklikové menu okna, tlačítko Zobrazit plochu vpravo, nabídka napájení (Spánek / Restart / Vypnout), kapátko barvy v Rychlých nastaveních a třetí záložka Oznámení v Home panelu.
+
+## 18.24.0
+- **Pevné pořadí oken na Smooth liště:** kliknutí na libovolné okno už ho neposouvá na začátek lišty — všechna otevřená okna zůstávají na svém místě a nová se přidávají na konec.
+- **Spolehlivé plynulé animace oken (FluidWin) se Smooth lištou:** minimalizace i obnovování oken kliknutím přímo na Smooth liště nyní vždy zachytí čerstvý snímek okna a plynule spustí Genie animaci bez ohledu na dobu nečinnosti.
+- **Nový Smooth Home panel po kliknutí na hodiny a automatická barva z tapety:** kliknutí na datum a čas otevře skleněný Home panel s ovládáním médií, Focus časovačem s kruhovým odpočtem, rychlými úkoly, historií schránky a českým kalendářem; motiv Klasické se navíc dokáže automaticky sladit s barvou vaší tapety.
+
+## 18.23.0
+- **Skutečné průhledné rozmazané sklo na Smooth liště i v panelech:** zapnut živý systémový blur pod všemi plovoucími ostrovy a okny nabídky Start, Rychlých nastavení i Počasí, takže barvy plochy i oken za sklem přirozeně prosvítají.
+- **Okna už nelezou do lišty ani k ikonám u hodin:** Smooth lišta si nově správně rezervuje prostor na spodním okraji obrazovky a při změně šířky pravého panelu automaticky zkracuje šířku tlačítek, aby se ostrovy nikdy nepřekrývaly.
+- **Připnuté programy jako kompaktní ikony a plynulejší animace:** připnuté programy na liště zobrazují čistou ikonu s jemným popiskem při najetí myší, zatímco otevřená okna si vždy zachovávají svůj celý název; přidány pružné animace otevírání, zavírání i stisku a výrazně nižší zátěž procesoru při pohybu myši.
+
+## 18.22.0
+- **Nová nabídka Start přesně ve stylu Smooth:** široký skleněný panel s 6sloupcovou mřížkou velkých ikon pro Připnuté i Všechny aplikace, plynulým posouváním kolečkem myši, čistými nedávnými soubory a dvousloupcovým vyhledáváním s kartou detailu aplikace.
+- **Přepracovaná Rychlá nastavení:** 2×2 široké karty s kulatými odznaky a popisky, silný kapslový posuvník hlasitosti, 8 rychlých dlaždic (včetně živého přepínání Tmavý / Světlý motiv) a 8sloupcová mřížka skrytých ikon na pozadí.
+- **Rozšířený panel Počasí a jemnější skleněné pilulky:** doplněna hodinová předpověď s pravděpodobností srážek a barevné teplotní pruhy u 5denní předpovědi, plovoucí lišta má plně zakulacené kapsle a jemnější stín s prostupující tapetou.
+
+## 18.21.0
+- **Opraveno mizení Smooth lišty při najetí myší:** odstraněna chyba, která mohla při pohybu kurzoru nad plovoucí lištou ukončit její vykreslování a nechat ji zmizet.
+- **Okamžité zobrazení počasí na liště:** jakmile se na pozadí stáhne aktuální počasí, ikona a teplota se na pravém ostrově zobrazí ihned bez čekání.
+- **Čistší spolupráce s ostatními efekty hlavního panelu:** ostatní moduly hlavního panelu už nezasahují do skrytého zachytávače ikon Smooth lišty.
+
+## 18.20.0
+- **Smooth lišta se skutečným rozmazaným sklem, připnutými programy a počasím:** plovoucí lišta nyní vykresluje pravé rozmazané sklo s jemným stínem a ostrým písmem přesně podle návrhu, zobrazuje vaše připnuté programy z hlavního panelu, živé počasí s předpovědí, indikátor mikrofonu, síť, funkční posuvník hlasitosti i skutečné skryté ikony na pozadí.
+- **Chytřejší nabídka Start a plynulé otevírání panelů:** nabídka Start zobrazuje skutečné ikony vašich připnutých a nedávných aplikací a umožňuje v nich rovnou psaním vyhledávat; všechny plovoucí panely se plynule vysouvají a zavírají kliknutím mimo.
+- **Opravené animace oken při zapnuté Smooth liště:** minimalizace a obnovování oken (Genie) i ostatní efekty oken nyní fungují spolehlivě i se Smooth lištou a okna dolétají přesně do svého tlačítka na liště.
+
+## 18.19.0
+- **Nová plovoucí Smooth lišta:** přímo v kartě Glass Taskbar přibyl přepínač pro plovoucí skleněné ostrovy přesně podle návrhu — 4-bodová ikona Start (mění barvu podle motivu a při otevření se otočí o 90°), vlastní Start menu, Rychlá nastavení, jednořádkové hodiny a plné názvy u všech ikon otevřených oken. Při vypnutí se okamžitě vrátí původní hlavní panel Windows.
+
+## 18.18.0
+- **Nové motivy Glass Taskbaru ve stylu Smooth:** přímo v nastavení Glass Taskbaru lze živě přepínat mezi 5 vzhledy skla — Klasické, Fialová, Tyrkysová, Jantarová a Světlé sklo. Mění se odstín pilulek, světelného lemu i dlaždice Start bez nutnosti restartu Průzkumníka, přičemž plné názvy u ikon na hlavním panelu zůstávají vždy zachovány.
+
+## 18.17.0
+- **Odstraněna funkce Snap a výběr rozložení:** přepínač i celá logika přichytávání oken a nabídky rozložení byly kompletně odstraněny z aplikace i ze služby na pozadí. Ostatní efekty oken (otevírání, zavírání, genie, zoom, gelatina, přepínání virtuálních ploch a Vždy navrchu) zůstávají zachovány.
+
 ## 18.16.0
 - **Spolehlivé načítání sekcí na první kliknutí v levém menu:** opravena chyba při přepínání mezi sekcemi (zejména mezi Systémovými tweaky a Power Planem), která mohla zobrazit prázdnou stránku, a doplněna pojistka proti pohlcení kliknutí myší při posouvání levého menu.
 - **Okamžité zobrazení sekce Gaming:** přepnutí do nové sekce Gaming nyní vykreslí přepínače ihned bez čekání na čtení stavu na pozadí.
