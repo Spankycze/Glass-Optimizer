@@ -1,5 +1,8 @@
 # Changelog
 
+## 18.69.0
+- **Čistší pravé menu na ploše:** zmizely položky vývojářských nástrojů (Git, Visual Studio, VS Code, Zed a podobné), které se do menu instalují samy a jen zabírají místo.
+- Všechny ostatní položky, vaše vlastní nástroje v podmenu i české popisky zůstávají beze změny.
 ## 18.68.0
 - **Pravé menu na ploše je teď celé česky:** i položky od nainstalovaných programů (Git, Visual Studio a další) se zobrazují česky, třeba „Otevřít Git GUI tady“, „Prohlížet složku v PicView“ nebo „Nouzový režim“.
 - **Přehlednější rozbalené menu:** po kliknutí na „Zobrazit další možnosti“ jsou položky nově seřazené do skupin (nová položka, aplikace, vlastní nástroje, nastavení) a u tlačítka je vidět, kolik dalších položek se rozbalí.
