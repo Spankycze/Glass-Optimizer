@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.74.0
+- **Opravené pravé menu u vybraných ikon na ploše:** když ikony označíš, menu teď správně obsahuje Vyjmout, Kopírovat, Odstranit, Přejmenovat a Vlastnosti — a u zástupců i „Otevřít umístění složky“. Dřív se místo toho ukazovalo menu pro prázdnou plochu.
+- **AI limity jen za nástroje, které právě používáš:** zobrazují se už jen aktivní limity z posledního týdne; staré a nepoužívané položky zmizí a widget bez aktivních limitů se celý schová.
+- **Podpora Wazi Code:** limity se čtou i z jeho vestavěného OpenCode rozhraní, takže fungují i bez samostatně nainstalovaného OpenCode.
 ## 18.73.0
 - **Čistší aplikace:** sekce „Smooth lišta“ z levého menu a její karta v Personalizaci jsou pryč — nastavení lišty teď žije jen v liště samotné (ikona ⚙ vpravo na liště), aplikace už ho nedubluje.
 ## 18.72.0
