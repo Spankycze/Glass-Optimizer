@@ -1,5 +1,8 @@
 # Changelog
 
+## 18.71.0
+- **Nastavení lišty přímo v liště:** ve Start panelu lišty přibyla řada „Lišta“ s rychlými přepínači (widgety, pravé menu plochy, Správce úloh) a tlačítkem „Nastavení“, které otevře aplikaci rovnou v sekci Smooth lišta.
+- **Pravý klik na prázdnou lištu** nově otevře Start panel, takže se k těmto přepínačům dostanete i bez klikaní na Start.
 ## 18.70.0
 - **Nová sekce „Smooth lišta“ v levém menu:** všechno kolem lišty pohromadě — zapnutí lišty a widgetů, jednotlivé widgety, vzhled (motiv, písmo, velikost, zaoblení), skleněný Správce úloh i nastavení pravého tlačítka plochy.
 - **Vlastní seznam skrývaných položek:** do pravého menu na ploše si nově můžete sami napsat položky, které se tam nemají zobrazovat (například DC Remote); změna platí od příštího pravého kliku.
