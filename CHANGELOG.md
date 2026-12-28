@@ -1,5 +1,8 @@
 # Changelog
 
+## 18.70.0
+- **Nová sekce „Smooth lišta“ v levém menu:** všechno kolem lišty pohromadě — zapnutí lišty a widgetů, jednotlivé widgety, vzhled (motiv, písmo, velikost, zaoblení), skleněný Správce úloh i nastavení pravého tlačítka plochy.
+- **Vlastní seznam skrývaných položek:** do pravého menu na ploše si nově můžete sami napsat položky, které se tam nemají zobrazovat (například DC Remote); změna platí od příštího pravého kliku.
 ## 18.69.0
 - **Čistší pravé menu na ploše:** zmizely položky vývojářských nástrojů (Git, Visual Studio, VS Code, Zed a podobné), které se do menu instalují samy a jen zabírají místo.
 - Všechny ostatní položky, vaše vlastní nástroje v podmenu i české popisky zůstávají beze změny.
