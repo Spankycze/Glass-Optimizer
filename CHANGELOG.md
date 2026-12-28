@@ -1,5 +1,7 @@
 # Changelog
 
+## 18.73.0
+- **Čistší aplikace:** sekce „Smooth lišta“ z levého menu a její karta v Personalizaci jsou pryč — nastavení lišty teď žije jen v liště samotné (ikona ⚙ vpravo na liště), aplikace už ho nedubluje.
 ## 18.72.0
 - **Nastavení Smooth lišty přímo v liště:** nová ikona ⚙ na liště (a pravý klik na prázdnou lištu) otevře panel nastavení uvnitř samotné lišty — přepínače widgetů, pravého menu plochy a Správce úloh, motiv skla, písmo i velikost, mezeru, zaoblení a průhlednost lišty. Vše se mění okamžitě, bez spouštění aplikace.
 - **Čistší Start panel:** řada přepínačů, která ve Start panelu přibyla v minulé verzi, je pryč.
