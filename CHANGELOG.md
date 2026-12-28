@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.68.0
+- **Pravé menu na ploše je teď celé česky:** i položky od nainstalovaných programů (Git, Visual Studio a další) se zobrazují česky, třeba „Otevřít Git GUI tady“, „Prohlížet složku v PicView“ nebo „Nouzový režim“.
+- **Přehlednější rozbalené menu:** po kliknutí na „Zobrazit další možnosti“ jsou položky nově seřazené do skupin (nová položka, aplikace, vlastní nástroje, nastavení) a u tlačítka je vidět, kolik dalších položek se rozbalí.
+- **Čistší hlavní nabídka:** zmizely duplicitní položky a zbytečná položka pro spouštění s nejvyššími právy a v kompaktní nabídce už nezabírá místo šedé nefunkční „Vložit“.
+- **Nově v plném menu plochy:** rychlý přístup na „Správce úloh“ a do „Nastavení“.
 ## 18.67.0
 - **Zcela bezchybné zachycení pravého kliku na ploše bez problikávání Windows menu:** přepsáno na dedikované čisté zachycení pravého kliku přímo na ploše (původní Windows 11 menu už vůbec nevzniká, takže se nikdy nepřekrývá ani při opakovaném rychlém klikání).
 - **Kompletní položky jako ve standardním Windows pravém kliku:** doplněno `Vložit`, `Přejmenovat`, rozšířené systémové položky a širší sada hlavních akcí jak na prázdné ploše (včetně Terminálu, Zed a NVIDIA), tak při pravém kliku na ikony a soubory na ploše (s přesným výběrem kliknuté ikony).
