@@ -1,11 +1,11 @@
 # Changelog
 
-## 18.86.0
+## 18.87.0
 - **Přihrádka na soubory na liště:** přetáhni soubory na lištu a počkají si tam. Vytvoříš z nich ZIP, JPG, poloviční velikost nebo zástupce — originály se nikdy nezmění.
 - **Nespat a Power karta:** tlačítko napájení drží počítač vzhůru na hodinu, dvě hodiny, do vypnutí nebo do deseti procent baterie bez změny plánu napájení. Umí i vypnout jen obrazovku a akce s potvrzením.
 - **Prompter pro webkameru a baterie Bluetooth:** text běží rychlostí 60 až 300 slov za minutu, pro nahrávání a snímky je neviditelný a pauzuje se klávesou Ctrl + Alt + Space. Na liště přibyla i baterie Bluetooth sluchátek a myší.
 - **Mini-widgety na ploše a indikace kláves:** widgety výkonu lze připnout na plochu a samy se rozmístí vedle sebe bez překrytí. Zapnout lze i odznaky kláves Caps Lock, Num Lock a Scroll Lock.
-- **Spolehlivé ikony a plynulé přetahování:** opravili jsme dvojí běh lišty přes sebe i zasekávání při přetahování ikon, které místo posunu spustilo menu pod myší. Teď běží vždy jedna lišta, nastavení se otevře pokaždé, ikony vpravo jde plynule přesouvat a widgety se vejdou podle volného místa.
+- **Oprava textu v panelech a Windows lišty:** opravili jsme překrývající se popisek tlačítka pro připnutí v panelu widgetu. Zároveň jsme zabránili tomu, aby zespoda při pohybu myši vyjížděla původní lišta Windows — při běhu lišty už je skrytá trvale a nemá vyjížděcí režim.
 
 ## 18.76.0
 - **Skleněné Vlastnosti s plnou funkcionalitou Windows (rychleji než systémové):** nové vlastní skleněné okno `SpankySmoothProperties` ve stejném skle jako lišta a Správce úloh místo šedého systémového dialogu. Taby **Obecné** (editovatelné pole Názvu se skutečným přejmenováním souboru, *Otevírá se v* s *Změnit…* přes `SHOpenWithDialog`, umístění s Otevřít, velikost i velikost na disku — u složek včetně obsahu počítaného na pozadí, datumy, atributy Pouze pro čtení / Skrytý / Archiv a Pokročilé NTFS komprese), **Podrobnosti** (skutečná metadata z Windows Property Store s českými názvy a scrollem), **Zabezpečení** (vlastník a reálná NTFS ACL oprávnění), **Kompatibilita** pro `.exe` (režim Windows 7/8/10, správce, vypnutí optimalizací, 640×480 přes HKCU AppCompatFlags) a **Zástupce** pro `.lnk` (cílový typ, cíl, parametry, klávesová zkratka a ukládaný Režim spuštění). Tlačítka v pořadí **OK / Storno / Použít**, zavření přes Esc, přesouvání za titulek.
