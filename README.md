@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.114.0
+## ✨ Hlavní novinky ve v18.115.0
 
+- **Spolehlivější instalátor, šetrnější čistič a čistší kurzory (`18.115.0`):** odinstalace při zapnuté Smooth liště spolehlivě obnoví nativní hlavní panel Windows a funguje i pro vlastní instalační složku, během instalace neproblikávají konzolová okna a aktualizace čeká na zavření staré instance; čistič „Uživatelský Temp“ chrání aktivní soubory mladší 24 hodin i shader cache (včetně nové cesty AMD `DxcCache`); přepnutí na menší balíček kurzorů čistí zbylé role z předchozího balíčku bez dvojitého kliknutí.
 - **Kompletní revize a spolehlivé propisování všech tweaků (`18.114.0`):** opraveno vracení služeb nastavených na ruční spouštění, spolehlivé vypínání Audio Enhancements i při existenci dříve odpojených zvukových zařízení, čisté označování nepodporovaných hardwarových tweaků bez přerušení ostatních změn v dávce a filtrování skupin plánovaných úloh podle reálné přítomnosti v systému.
 - **Spolehlivé potvrzování i rušení změn napříč celou aplikací (`18.111.0`):** opravena spodní lišta nevyřízených změn („Zrušit“ / „Použít změny“) i modální dialogy — odstraněn 3D posun, který ve Windows bránil kliknutí myší na tlačítka v Systémových tweacích a dalších sekcích.
 - **Pět vln optimalizace výkonu a plynulosti (`18.108.0` – `18.113.0`, beze ztráty jediné funkce či vzhledu):**
@@ -142,8 +143,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.114.0
+## ✨ Highlights in v18.115.0
 
+- **Safer installer/uninstaller, 24h-guarded temp cleaner & cleaner cursor switching (`18.115.0`):** uninstalling while Smooth bar is active now cleanly restores the native Windows taskbar and works for custom install folders, GUI installs no longer flash console windows and interactive updates wait for the previous app PID; Cleaner's User Temp category now respects the 24-hour active-file & shader-cache guard (and adds modern AMD `DxcCache`); switching to smaller cursor packs atomically clears omitted roles with a single clean click handler.
 - **Full tweak reliability & verification audit (`18.114.0`):** fixed reverting Manual-target Windows services, prevented stale unplugged audio endpoints from rolling back active devices when turning Audio Enhancements off, prevented OFF actions from overwriting original DWORD backups, marked unsupported hardware tweaks (such as absent Realtek HDA power settings) up front so they never abort other tweaks in a batch, and filtered task groups to tasks actually present on the system.
 - **Reliable Apply / Cancel bar & modal dialogs across all sections (`18.111.0`):** fixed a WinUI 3 hit-testing issue where non-zero 3D Z translation blocked mouse clicks on the bottom pending-changes bar ("Zrušit" / "Použít změny") and modal dialogs in System tweaks and other sections.
 - **Five waves of performance & smoothness optimizations (`18.108.0` – `18.113.0`, keeping every feature, setting & Dark Glass visual intact):**

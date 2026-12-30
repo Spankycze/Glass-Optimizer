@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.115.0
+- **Bezpečnější a spolehlivější instalátor i odinstalace:** odinstalace při zapnuté Smooth liště nyní spolehlivě vrátí původní hlavní panel Windows a funguje i při instalaci do vlastní složky; během instalace už neproblikávají černá příkazová okna a aktualizace správně počká na ukončení běžící aplikace.
+- **Šetrnější čistič dočasných souborů:** volba „Uživatelský Temp“ v čističi nyní maže jen soubory starší 24 hodin a chrání aktivní soubory běžících aplikací i shader cache; přidána podpora novější složky AMD shader cache.
+- **Čistší přepínání balíčků kurzorů:** při přechodu na menší balíček kurzorů už nezůstávají zbytky ze staršího balíčku, detekce aktivního kurzoru je odolná vůči poškozeným cestám a tlačítko „POUŽÍT“ správně zobrazuje probíhající akci bez dvojitého spuštění.
+
 ## 18.114.0
 - **Spolehlivější zapínání i vypínání tweaků a služeb:** opraveno vracení služeb nastavených na ruční spouštění a odstraněno zbytečné ukládání záložní hodnoty při vypínání již aktivního nastavení.
 - **Spolehlivé vypnutí Audio Enhancements:** stará odpojená nebo přeinstalovaná zvuková zařízení už neblokují vrácení původních efektů na aktuálně připojených reproduktorech a mikrofonech.
