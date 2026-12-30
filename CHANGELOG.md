@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.116.0
+- **Spolehlivé otevírání aplikací z lišty na první kliknutí:** tlačítka aplikací v liště teď reagují po celé výšce až ke spodní hraně obrazovky bez mrtvých mezer, neztrácejí kliknutí při rychlém pohybu myší z nízké lišty a spolehlivěji obnovují i přenášejí do popředí minimalizovaná nebo překrytá okna.
+- **Plynulejší animace lišty bez občasných záseků:** spouštění připnutých aplikací už nezdržuje animaci lišty, průběžné kontroly na pozadí krátce ustupují běžícím animacím a časování animací lišty je plynulejší bez zvýšení spotřeby v klidu.
+
 ## 18.115.0
 - **Bezpečnější a spolehlivější instalátor i odinstalace:** odinstalace při zapnuté Smooth liště nyní spolehlivě vrátí původní hlavní panel Windows a funguje i při instalaci do vlastní složky; během instalace už neproblikávají černá příkazová okna a aktualizace správně počká na ukončení běžící aplikace.
 - **Šetrnější čistič dočasných souborů:** volba „Uživatelský Temp“ v čističi nyní maže jen soubory starší 24 hodin a chrání aktivní soubory běžících aplikací i shader cache; přidána podpora novější složky AMD shader cache.
