@@ -34,9 +34,10 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.110.0
+## ✨ Hlavní novinky ve v18.111.0
 
-- **Tři vlny optimalizace výkonu a plynulosti (`18.108.0` – `18.110.0`, beze ztráty jediné funkce či vzhledu):**
+- **Spolehlivé potvrzování i rušení změn napříč celou aplikací (`18.111.0`):** opravena spodní lišta nevyřízených změn („Zrušit“ / „Použít změny“) i modální dialogy — odstraněn 3D posun, který ve Windows bránil kliknutí myší na tlačítka v Systémových tweacích a dalších sekcích.
+- **Čtyři vlny optimalizace výkonu a plynulosti (`18.108.0` – `18.111.0`, beze ztráty jediné funkce či vzhledu):**
   - **Výrazně lehčí běh 24/7 na pozadí:** služba na pozadí a Smooth lišta snížily spotřebu paměti RAM (**−34 % až −60 %**), systémové I/O operace (**−77 % až −78 %**), čtení disku (**−47 % až −74 %**) i počet handle/GDI objektů. Zátěž NVIDIA GPU pro lištu se čte přímo bez těžkého systémového dotazování, změny ve Start Menu se hlídají jen přes události systému (místo skenování každých 20 s), nezměněné ostrovy lišty přeskakují přeměřování textů, regulace ventilátorů v chladném klidu šetří probuzení při zachování okamžité tepelné ochrany a globální klávesové zkratky při běžném psaní téměř nezatěžují systém.
   - **Plynulejší rozhraní a rychlejší přepínání sekcí:** klidová zátěž na Přehledu klesla o **−50 % až −62 %** (hlavní vlákno, DWM kompozice i GPU), přesun okna zatěžuje grafiku o **−69 %** a CPU o **−41 %** méně, změna velikosti okna spotřebuje o **−24 %** méně CPU bez překreslování grafu na každý pixel, teplý start zrychlil o **−12 % až −19 %**, první otevření Systémových tweaků zkrátilo prodlevu okna o **−36 %** a sekce Grafika o **−65 %**.
 - **Z předchozí v18.107.0:**
@@ -140,9 +141,10 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.110.0
+## ✨ Highlights in v18.111.0
 
-- **Three waves of performance & smoothness optimizations (`18.108.0` – `18.110.0`, keeping every feature, setting & Dark Glass visual intact):**
+- **Reliable Apply / Cancel bar & modal dialogs across all sections (`18.111.0`):** fixed a WinUI 3 hit-testing issue where non-zero 3D Z translation blocked mouse clicks on the bottom pending-changes bar ("Zrušit" / "Použít změny") and modal dialogs in System tweaks and other sections.
+- **Four waves of performance & smoothness optimizations (`18.108.0` – `18.111.0`, keeping every feature, setting & Dark Glass visual intact):**
   - **Much lighter 24/7 background footprint:** RuntimeHost and the Smooth bar cut idle RAM (**−34% to −60%**), system I/O operations (**−77% to −78%**), disk reads (**−47% to −74%**), handles and GDI objects. NVIDIA GPU utilization for the bar reads directly via NVML without heavy PDH wildcards, Start Menu changes use OS filesystem notifications instead of 20-second scans, clean bar islands skip DirectWrite text re-measurement, cool non-gaming fan polling relaxes while preserving 1s thermal protection, and global keyboard hooks skip redundant checks during normal typing.
   - **Smoother UI & faster section switching:** Overview idle load dropped **−50% to −62%** (UI thread, DWM compositor & GPU), window drag uses **−69%** less GPU and **−41%** less CPU, live window resize uses **−24%** less CPU with coalesced chart redraws, warm startup is **−12% to −19%** faster, and cold first-click UI stalls dropped **−36%** on System tweaks and **−65%** on Graphics.
 - **Retained from v18.107.0:**

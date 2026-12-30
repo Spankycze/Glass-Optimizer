@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.111.0
+- **Opravena tlačítka „Zrušit“ a „Použít změny“ u nevyřízených změn:** po přepnutí nastavení v Systémových tweacích (např. Audio Enhancements) i v ostatních sekcích teď spodní lišta změn i potvrzovací dialogy spolehlivě reagují na každé kliknutí myší.
+- **Klidnější start aplikace a nižší vytížení v klidu:** automatické kontroly aktualizací po spuštění jsou plynuleji rozložené, takže nezatěžují první sekundy po otevření okna, a změna velikosti okna Přehledu méně přepočítává rozvržení.
+- **Ještě tišší chod lišty na pozadí:** v naprostém klidu na ploše se lišta budí ještě méně často a nepřekresluje widgety kvůli zanedbatelným desetinným výkyvům při stejném procentu vytížení.
+
 ## 18.110.0
 - **Klidnější běh na pozadí při běžné práci na ploše:** regulace ventilátorů a služba na pozadí v chladném klidu omezují zbytečné kontroly bez dopadu na ochranu při vyšší teplotě nebo ve hrách, a globální klávesové zkratky při běžném psaní téměř nezatěžují systém.
 - **Výrazně rychlejší první otevření Systémových tweaků:** šablony a seznam nastavení se po spuštění nenápadně připraví na pozadí a velké skupiny se vykreslují postupně bez viditelného záseku okna.
