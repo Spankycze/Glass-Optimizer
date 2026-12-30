@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.122.0
+- **Spolehlivé obnovení oken z lišty i po delší době bez probliknutí:** opravena kolize při kliknutí na okno minimalizované déle než půl minuty, kdy se občas přeskočila animace vyjetí z lišty nebo okno krátce probliklo před spuštěním animace.
+- **Rychlejší odezva při kliknutí na lištu:** kliknutí na minimalizovanou aplikaci v liště už nezdržuje zbytečné snímání právě aktivního okna na pozadí.
+
+## 18.121.0
+- **Konec dvojitých animací a problikávání při otevírání, obnovování i maximalizaci:** okna se už před animací krátce neobjeví a nezmizí podruhé, opožděný pohyb myši po kliknutí už nespouští druhou dodatečnou animaci a moderní okna Windows už při spuštění dvakrát neprobliknou.
+- **Spolehlivé animace i po delší pauze, z tlačítka minimalizace i po dvojkliku na záhlaví:** opraveno mizení animací při kliknutí na tlačítko minimalizace přímo na okně, při dvojkliku na horní lištu okna i při obnovení okna minimalizovaného déle než půl minuty.
+- **Okamžitý start animací bez pauzy při běžné práci na ploše:** animace už po půl minutě čtení nečekají na znovunačtení grafické vrstvy (ve hrách se dál okamžitě uvolňují pro nulový dopad na výkon) a maximalizace reaguje okamžitě bez chvilkového prázdného místa.
+
 ## 18.120.0
 - **Konec dvojitých animací oken:** aplikace už při minimalizaci, obnovení, maximalizaci ani otevírání nespouští současně výchozí efekt Windows a vlastní GPU animaci a opožděné usazení okna už nespouští druhou animaci hned po sobě.
 - **Spolehlivější spouštění animací bez přerušování:** opraveno přerušování animace při obnovování prohlížečů a moderních oken Windows, plynulé navazování animací rychle za sebou i po delším čtení jednoho okna a kliknutí do prázdného místa lišty čistě zavře otevřený panel.
