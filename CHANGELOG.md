@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.136.0
+- **Přehledná Blokace bez duplicit:** místo 60 položek má sekce Blokace 23 přepínačů. Soustřeďuje overlaye, výjimky overlayů, telemetrii Windows a prohlížečů, AI v prohlížečích a updaters.
+- **Konec duplicit u Recally a Copilotu:** Recall ovládá jeden přepínač pro všech 5 politik a Copilot jeden pro vypnutí i zákaz připnutí místo pěti a tří řádků. Sloučené jsou i limity diagnostických logů, AppCompat telemetrie a úlohy CEIP.
+- **Každá věc tam, kam patří:** tlačítka na liště a Search Highlights jsou v UI / Exploreru, RTX Dynamic Vibrance v GPU, Game Bar na pozadí v Gamingu, reklamy, personalizace, aktivity, tipy, Bing a NVIDIA telemetrie v Soukromí a běh na pozadí v Systému.
+- **Oprava ručního zapínání:** zapnutí Recall a Copilotu už nekončí hlášením o zablokování AI politikou. Automatické AI řízení má k těmto přepínačům stále zákaz.
+- **Spolehlivý návrat a updaters:** sloučené přepínače fungují i na položkách zapnutých před Optimizerem a blok updaters nově zvládá i úlohy Edge a Google. Nové skupiny úloh mají srozumitelné české popisky.
+
 ## 18.130.0
 - **Nová sekce Blokace vlevo:** overlaye her, telemetrie, soukromí, AI služby, návrhy Bingu a updaters jsou nově pohromadě na jednom místě. Přesunuté položky fungují se stejnými přepínači i zálohami jako dřív, jen je najdeš v sekci Blokace místo v původních sekcích.
 - **Steam bez web helperu a Fossilize:** nově lze samostatně vypnout pomocný webový proces Steamu i záznam shaderů do Fossilize cache. Obě volby jsou výchozí vypnuté a po vypnutí se vrátí původní stav.
