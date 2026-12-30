@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.126.0
+- **Klid od herních overlayů:** v sekci Gaming lze jednotlivě blokovat overlay Steamu, Discordu, NVIDIA, AMD, RTSS a Epic Games ve hrách. Pokud daný program není nainstalovaný, volba se zobrazí jako nedostupná. Všechny nové volby jsou výchozí vypnuté a plně vratné.
+- **Pomoc při stahování a spouštění her:** během hry lze dočasně pozastavit aktivní stahování aktualizací Windows, které se po hře samo obnoví. Volitelná ochrana pak po spuštění launcheru obnoví pouze ty blokace overlayů, které máte zapnuté.
+- **Přesnější herní režim a seznam her:** herní režim systému pomáhá spolehlivěji poznat běžící hru. Rozpoznané hry lze také nechat automaticky přidávat do seznamu her Windows a při vypnutí se tyto přidané položky čistě odeberou.
+- **Úklid záznamů Fault Tolerant Heap:** v Systémových tweacích přibyla volba pro oficiální vyčištění záznamů FTH a jeho vypnutí, která při vypnutí vrátí původní nastavení.
+- **Bez zásahu do napájení a sítě:** aktivní napájecí plán AMD Ryzen Balanced ani nastavení sítě se těmito novinkami nijak nemění.
+
 ## 18.124.0
 - **Cílený klid na pozadí:** nové přepínače umí omezit běh na pozadí Game Baru, Copilotu a Phone Linku bez zakázání pozadí ostatním aplikacím a bez odpojení telefonu. Položky pro chybějící aplikace se označí jako nedostupné.
 - **Méně diagnostických záznamů:** lze nově vypnout pomocné záznamovače instalací a aplikací z novějších Windows 11 a záznamníky služby DiagTrack spouštěné při startu počítače.
