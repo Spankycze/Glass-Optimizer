@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.120.0
+- **Konec dvojitých animací oken:** aplikace už při minimalizaci, obnovení, maximalizaci ani otevírání nespouští současně výchozí efekt Windows a vlastní GPU animaci a opožděné usazení okna už nespouští druhou animaci hned po sobě.
+- **Spolehlivější spouštění animací bez přerušování:** opraveno přerušování animace při obnovování prohlížečů a moderních oken Windows, plynulé navazování animací rychle za sebou i po delším čtení jednoho okna a kliknutí do prázdného místa lišty čistě zavře otevřený panel.
+
 ## 18.119.0
 - **Nová jednotná černá skleněná lišta jako výchozí vzhled:** aplikace, widgety i stavová část nově sedí v jedné souvislé průhledné černé skleněné liště bez mezery uprostřed, přičemž pravá část s widgety a hodinami zůstává vždy spolehlivě viditelná a klikatelná i po opakovaném klikání na aplikace.
 - **Konec posouvání lišty při kliknutí:** odstraněno zmenšování a poskakování lišty i posouvání tlačítek při kliknutí a nahrazeno jemným světelným pulsem skla přímo na kliknutém tlačítku.
