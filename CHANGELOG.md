@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.124.0
+- **Cílený klid na pozadí:** nové přepínače umí omezit běh na pozadí Game Baru, Copilotu a Phone Linku bez zakázání pozadí ostatním aplikacím a bez odpojení telefonu. Položky pro chybějící aplikace se označí jako nedostupné.
+- **Méně diagnostických záznamů:** lze nově vypnout pomocné záznamovače instalací a aplikací z novějších Windows 11 a záznamníky služby DiagTrack spouštěné při startu počítače.
+- **Klidnější hledání a bezpečné návraty:** hledání Windows lze udržet od samovolného přidávání nových složek do indexu a vypnutí každé nové volby vrátí jen její vlastní změny.
+- **Méně AI a telemetrie v prohlížečích:** lze zastavit automatické stahování velkých AI modelů v prohlížečích a vybranou telemetrii v Chromu a Edgu. Platí po restartu prohlížeče.
+- **Úleva grafické paměti a úklid ve Fixeru:** volitelné ruční nastavení uvolní část rezervy grafické paměti pro hry (po restartu) a Fixer umí nově odstranit zbytky po jiných tweaker balíčcích se zálohou a návratem.
+
 ## 18.122.0
 - **Spolehlivé obnovení oken z lišty i po delší době bez probliknutí:** opravena kolize při kliknutí na okno minimalizované déle než půl minuty, kdy se občas přeskočila animace vyjetí z lišty nebo okno krátce probliklo před spuštěním animace.
 - **Rychlejší odezva při kliknutí na lištu:** kliknutí na minimalizovanou aplikaci v liště už nezdržuje zbytečné snímání právě aktivního okna na pozadí.
