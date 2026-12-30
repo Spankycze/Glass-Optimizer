@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.128.0
+- **Ověření ReBAR a PCIe linku v GPU:** tlačítko „GPU: ověřit ReBAR a PCIe link“ v doporučeních podle hardwaru ukáže skutečnou velikost alokovaného grafického okna a šířku PCIe linku. Menší šířka slotu desky se nehlásí jako chyba karty a Optimizer nikdy do BIOSu nezasahuje.
+- **Rychlost USB a sdílení portů:** stránka USB / HID ukáže připojená zařízení, která umí USB 3, ale běží jen v USB 2 rychlosti, a myši či přijímače sdílející portový rozbočovač se zvukovou kartou nebo diskem. Běžné 2,4GHz přijímače se nehlásí jako pomalé.
+- **Cílená úspora na jednom USB řadiči:** v sekci USB / HID lze jedním klikem vypnout úsporné režimy pouze na vybraném řadiči místo plošně na všech zařízeních. Ostatní řadiče se nedotknou a druhé tlačítko vrátí přesné původní hodnoty ze zálohy.
+
 ## 18.126.0
 - **Klid od herních overlayů:** v sekci Gaming lze jednotlivě blokovat overlay Steamu, Discordu, NVIDIA, AMD, RTSS a Epic Games ve hrách. Pokud daný program není nainstalovaný, volba se zobrazí jako nedostupná. Všechny nové volby jsou výchozí vypnuté a plně vratné.
 - **Pomoc při stahování a spouštění her:** během hry lze dočasně pozastavit aktivní stahování aktualizací Windows, které se po hře samo obnoví. Volitelná ochrana pak po spuštění launcheru obnoví pouze ty blokace overlayů, které máte zapnuté.
