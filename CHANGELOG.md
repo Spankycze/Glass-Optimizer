@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.146.0
+- **Přehlednější a čistší sekce Internet / Síť:** z horního záhlaví zmizela zbytečná tlačítka pro ruční a AI ladění, předvolby **Intel / Realtek** a doporučený profil síťové karty se přesunuly hned pod přehled připojení a všechny karty i popisky mají čistší, srozumitelnější podobu.
+- **Méně nepořádku a rychlejší načítání stránky:** pokročilé nástroje (MTU, test odezvy při zátěži a stav ovladače) jsou nově úhledně sbalené dole, zmizel zbytečný ilustrační diagram, prázdné štítky i duplicitní nadpisy a stav MTU se načítá až po rozbalení.
+
 ## 18.144.0
 - **Oprava falešné chyby připojení po aplikaci Intel / Realtek předvolby:** po restartu síťové karty nyní Optimizer správně počká na obnovení IP adresy a internetového připojení (místo okamžitého testu hned po naskočení kabelu), takže předvolba proběhne čistě bez zbytečného návratu zpět.
 

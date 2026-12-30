@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.144.0
+## ✨ Hlavní novinky ve v18.146.0
 
+- **Čistší a přehlednější sekce Internet / Síť (`18.146.0`):** ze záhlaví zmizela zbytečná tlačítka ručního a AI ladění, předvolby **Intel / Realtek** a doporučený profil síťové karty jsou hned pod stavem připojení, dlaždice mají jednotný Dark Glass vzhled bez prázdných štítků a pokročilé nástroje (MTU, test odezvy při zátěži, ovladač) jsou úhledně sbalené dole s líným načítáním.
 - **Spolehlivé dokončení Intel / Realtek předvoleb po restartu síťové karty (`18.144.0`):** po restartu adaptéru Optimizer počká na plné obnovení IP adresy a konektivity (s ověřením více serverů), takže Realtek i Intel předvolby se aplikují čistě bez falešného rollbacku.
 - **Průběh Intel / Realtek předvoleb s ukazatelem a čistší sekce Internet (`18.143.0`):** kliknutí na **Intel** nebo **Realtek** v sekci Internet otevře přehledné skleněné okno s progressbarem, živými kroky a výsledkem použití; zbytečný blok ručních pokročilých voleb síťové karty ze stránky zmizel pro rychlejší načtení a větší přehlednost.
 - **Internet preset pro Intel a Realtek na jeden klik (`18.142.0`):** v sekci Internet (Výkon síťové karty) přibyla rychlá tlačítka **Intel** a **Realtek**, která bez zbytečných potvrzovacích oken jedním klikem vypnou úsporné funkce aktivní síťové karty, přeskočí nepodporované i už nastavené položky (bez zbytečného restartu adaptéru) a každou změnu ověří s automatickým návratem při chybě.
@@ -156,8 +157,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.144.0
+## ✨ Highlights in v18.146.0
 
+- **Cleaner, simplified Internet / Network section (`18.146.0`):** removed redundant AI/manual tuning header buttons, moved **Intel / Realtek** presets and the recommended NIC profile directly beneath live connection tiles, unified Dark Glass tile styling without empty badges, and collapsed secondary tools (MTU, Bufferbloat test, NIC driver) into sleek expandable cards with lazy MTU status loading.
 - **Reliable post-restart connectivity verification for Intel / Realtek presets (`18.144.0`):** after restarting the network adapter, Optimizer now waits for DHCP/IPv4 routing and internet connectivity to settle across multiple probes instead of failing immediately on Layer-1 link-up, eliminating false rollbacks.
 - **Progress popup for Intel / Realtek presets & cleaner Internet page (`18.143.0`):** clicking **Intel** or **Realtek** in the Internet section now opens a Dark Glass popup with a live progress bar, step status, and outcome summary; the redundant manual Advanced NIC options block has been removed for a cleaner, faster Internet page.
 - **One-click Intel & Realtek internet presets (`18.142.0`):** the Internet section (Network Card Performance) now includes dedicated **Intel** and **Realtek** one-click preset buttons that disable NIC power-saving features without dialog clutter, skip unsupported or already-configured options (avoiding unnecessary adapter restarts), and verify every write with automatic rollback on failure.
