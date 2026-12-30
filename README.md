@@ -34,8 +34,12 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.107.0
+## ✨ Hlavní novinky ve v18.110.0
 
+- **Tři vlny optimalizace výkonu a plynulosti (`18.108.0` – `18.110.0`, beze ztráty jediné funkce či vzhledu):**
+  - **Výrazně lehčí běh 24/7 na pozadí:** služba na pozadí a Smooth lišta snížily spotřebu paměti RAM (**−34 % až −60 %**), systémové I/O operace (**−77 % až −78 %**), čtení disku (**−47 % až −74 %**) i počet handle/GDI objektů. Zátěž NVIDIA GPU pro lištu se čte přímo bez těžkého systémového dotazování, změny ve Start Menu se hlídají jen přes události systému (místo skenování každých 20 s), nezměněné ostrovy lišty přeskakují přeměřování textů, regulace ventilátorů v chladném klidu šetří probuzení při zachování okamžité tepelné ochrany a globální klávesové zkratky při běžném psaní téměř nezatěžují systém.
+  - **Plynulejší rozhraní a rychlejší přepínání sekcí:** klidová zátěž na Přehledu klesla o **−50 % až −62 %** (hlavní vlákno, DWM kompozice i GPU), přesun okna zatěžuje grafiku o **−69 %** a CPU o **−41 %** méně, změna velikosti okna spotřebuje o **−24 %** méně CPU bez překreslování grafu na každý pixel, teplý start zrychlil o **−12 % až −19 %**, první otevření Systémových tweaků zkrátilo prodlevu okna o **−36 %** a sekce Grafika o **−65 %**.
+- **Z předchozí v18.107.0:**
 - **Smooth Desktop 1.0.3–1.0.5 parity pro Smooth lištu (100 % Rust):** velké pole hledání ve Startu na celou šířku na přesnou piluli jako v originálním Smooth Desktopu, vlastní složky pro připnuté aplikace ve Startu (pravý klik → „+ Nová složka…“, přeskládávání i mazání složky s ponecháním aplikací připnutých v původním pořadí), výběr snímků obrazovky bez zbylých čar při táhnutí zpět a s překreslováním jen změněného místa, podpora gest touchpadu (3-finger klepnutí / Win+S pro Start, přejetí Ctrl+Alt+Tab pro sticky přepínač oken a návod v Nastavení → Zkratky), volitelné `Win+I` / `Win+Shift+I` pro Nastavení lišty (výchozí vypnuto), volitelné umístění Startu na pravý konec ostrova aplikací (výchozí vlevo) a spolehlivý dvojklik na vybranou složku ve Smooth Souborech. Bez nahrazování Exploreru (`Permanent mode` se záměrně nepřebírá).
 - **Z předchozí v18.105.0 a novější řady:**
 
@@ -136,8 +140,12 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.107.0
+## ✨ Highlights in v18.110.0
 
+- **Three waves of performance & smoothness optimizations (`18.108.0` – `18.110.0`, keeping every feature, setting & Dark Glass visual intact):**
+  - **Much lighter 24/7 background footprint:** RuntimeHost and the Smooth bar cut idle RAM (**−34% to −60%**), system I/O operations (**−77% to −78%**), disk reads (**−47% to −74%**), handles and GDI objects. NVIDIA GPU utilization for the bar reads directly via NVML without heavy PDH wildcards, Start Menu changes use OS filesystem notifications instead of 20-second scans, clean bar islands skip DirectWrite text re-measurement, cool non-gaming fan polling relaxes while preserving 1s thermal protection, and global keyboard hooks skip redundant checks during normal typing.
+  - **Smoother UI & faster section switching:** Overview idle load dropped **−50% to −62%** (UI thread, DWM compositor & GPU), window drag uses **−69%** less GPU and **−41%** less CPU, live window resize uses **−24%** less CPU with coalesced chart redraws, warm startup is **−12% to −19%** faster, and cold first-click UI stalls dropped **−36%** on System tweaks and **−65%** on Graphics.
+- **Retained from v18.107.0:**
 - **Smooth Desktop 1.0.3–1.0.5 parity for the Smooth bar (100% Rust):** a full-width Start search bar matching Smooth's wide pill style (604×48 px, radius 19, tonal glass fill, thin accent caret), folders for pinned Start apps (right-click → "+ Nová složka…", reorder between folders, and deleting a folder keeps its apps pinned in their original order), screenshot selection without leftover drag lines and with dirty-region-only repaints, touchpad gestures (3-finger tap / injected Win+S for Start, Ctrl+Alt+Tab sticky window switcher swipes, with guidance in Settings → Zkratky), optional `Win+I` / `Win+Shift+I` shortcut for Smooth settings (off by default), optional Start button placement at the right end of the app island (Left stays default), and reliable double-click on already-selected folders in Smooth Files. Explorer is never replaced (`Permanent mode` is intentionally not adopted).
 - **Retained from v18.105.0 and earlier releases:**
 

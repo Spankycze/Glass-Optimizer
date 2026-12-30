@@ -1,5 +1,21 @@
 # Changelog
 
+## 18.110.0
+- **Klidnější běh na pozadí při běžné práci na ploše:** regulace ventilátorů a služba na pozadí v chladném klidu omezují zbytečné kontroly bez dopadu na ochranu při vyšší teplotě nebo ve hrách, a globální klávesové zkratky při běžném psaní téměř nezatěžují systém.
+- **Výrazně rychlejší první otevření Systémových tweaků:** šablony a seznam nastavení se po spuštění nenápadně připraví na pozadí a velké skupiny se vykreslují postupně bez viditelného záseku okna.
+- **Plynulejší otevření sekce Grafika:** kontrola běžících instalátorů ovladačů už neprobíhá při vykreslování karty na hlavním vlákně rozhraní.
+
+## 18.109.0
+- **Ještě lehčí chod lišty na pozadí:** nezměněné ostrovy lišty v klidu přeskakují zbytečné přeměřování textů i zbytečné aktualizace na pozadí; po otevření vyskakovacích panelů nebo Správce úloh zůstává odezva okamžitá.
+- **Nižší vytížení grafiky a procesoru na Přehledu:** živé ukazatele a křivky na Přehledu běží ve vyváženějším tempu s lehčím vykreslováním křivek bez změny vzhledu nebo přesnosti.
+- **Hladší první otevření Systémových tweaků:** první skupina nastavení se zobrazí hned a další se plynule dotahují na pozadí, takže kliknutí na sekci nezasekává odezvu okna.
+
+## 18.108.0
+- **Nižší spotřeba na pozadí i na disku:** lišta a služba na pozadí už neprohledávají každých 20 sekund nainstalované aplikace, místo toho reagují jen na skutečnou změnu ve Start Menu, a na grafikách NVIDIA čtou zatížení přímo bez těžkého systémového dotazování.
+- **Rychlejší odezva lišty i méně zbytečných probuzení:** přepnutí aktivního okna se projeví okamžitě bez neustálého dotazování na pozadí, a opakovaná čtení zvuku či sítě jsou lépe vyrovnávaná.
+- **Plynulejší změna velikosti okna a nižší zátěž Přehledu:** při plynulém zvětšování a zmenšování okna se grafy nepřekreslují u každého jednotlivého pixelu a nehybné křivky Přehledu zbytečně nezatěžují grafiku ani procesor.
+- **Rychlejší první otevření Systémových tweaků:** seznam nastavení se připraví na pozadí po spuštění aplikace, takže první kliknutí na sekci už nezpůsobí krátké zaseknutí.
+
 ## 18.107.0
 - **Hledání ve Startu jako v Smooth Desktopu:** pole hledání nahoře je teď na celou šířku panelu jako široká měkká skleněná pilula bez tvrdého rámečku, s lupou a tenkým kurzorem. Stejný vzhled má i zadávání názvu složky.
 - **Složky pro připnuté aplikace ve Startu:** pravým klikem skládejte připnuté aplikace do složek a přeskládávejte je. Smazání složky nechá všechny aplikace připnuté v původním pořadí.
