@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.138.0
+- **Jednotný vzhled a jasný přehled změn v kartách:** karty nastavení ve všech sekcích teď mají stejné zaoblené zvýraznění při najetí myší, nepodporované volby jsou jemně ztlumené, u voleb vyžadujících restart svítí štítek Restart a rozpracované přepínače před uložením jasně označí akcentní tečka i okraj.
+- **Rozpracované změny se neztratí ani po přepnutí sekce:** spodní lišta změn zůstává dostupná napříč sekcemi s přehledem dotčených sekcí, správným českým skloňováním, čitelnějším tlačítkem Použít změny a plynulým schováním. Sekce s čekajícími změnami navíc v levém menu svítí malou tečkou.
+- **Čitelnější levé menu a jemný ukazatel posuvu:** skupiny v levém menu oddělují tenké linky bez rušivého scrollbaru, při přepínání klávesnicí se menu samo posune na aktivní položku a na delších stránkách se při posouvání ukáže jemný skleněný proužek, který po chvilce zmizí.
+- **Pohodlnější dialogy, klávesové zkratky a sladěná lišta:** okna s potvrzením lze zavřít kliknutím mimo kartu a fokus míří rovnou na hlavní akci místo křížku, klávesa Ctrl+Enter rychle potvrdí čekající změny a výchozí motiv Černé sklo na spodní liště je barevně sladěný s hlavním oknem.
+
 ## 18.136.0
 - **Přehledná Blokace bez duplicit:** místo 60 položek má sekce Blokace 23 přepínačů. Soustřeďuje overlaye, výjimky overlayů, telemetrii Windows a prohlížečů, AI v prohlížečích a updaters.
 - **Konec duplicit u Recally a Copilotu:** Recall ovládá jeden přepínač pro všech 5 politik a Copilot jeden pro vypnutí i zákaz připnutí místo pěti a tří řádků. Sloučené jsou i limity diagnostických logů, AppCompat telemetrie a úlohy CEIP.
