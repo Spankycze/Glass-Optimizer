@@ -27,14 +27,23 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~35,0 MB)</strong></a>
+  <a href="https://github.com/Spankycze/Glass-Optimizer/releases/latest"><strong>⬇️ Stáhnout `Glass_Optimizer_Setup_Compact.exe` (~35,9 MB)</strong></a>
 </p>
 
 ---
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.67
+## ✨ Hlavní novinky ve v18.105.0
+
+- **Dark Glass materiál karet a okna podle widgetů lišty:** místo mléčně modrého podkladu mají karty i celé okno hluboké tmavé prosklené sklo — ostrý bílý text i přes jasné video za oknem, jemný tenký okraj a ploché plochy bez 3D stínů. Levé menu si ponechává všechny původní barevné SVG ikony; vybraná položka má jemnou skleněnou piluli s tyrkysovým nádechem a malou tečkou vpravo.
+- **Doporučený profil grafiky NVIDIA přímo do ovladače (bez NVIDIA App i Profile Inspectoru):** karta „Doporučený profil grafiky NVIDIA“ v sekci GPU / Display a 7 samostatných přepínačů ve skupině „NVIDIA ovladač“ nastaví režim napájení Normální, optimalizaci anizotropních vzorků, shader cache s automatickou kompilací a výchozí velikostí, Low Latency Mode na On (nikdy Ultra), vypnuté filtry a Photo mode a model DLSS podle generace karty (RTX 20/30 → Preset K, RTX 40/50 → Recommended). Zápis i výběr modelu běží v Rustu přímo přes NVAPI DRS, původní hodnoty se před zápisem uloží a tlačítkem „Obnovit původní nastavení“ se vrátí. Resizable BAR lze nastavit zvlášť pro konkrétní hru.
+- **Doporučený profil přímo v Gamingu a Systému:** tlačítka „Použít doporučený profil“ a „Obnovit“ zapnou bezpečné položky Recommended a tlačítkem Obnovit se vrátí jen to, co profil zapnul — ručně zapnuté položky zůstanou. Každý tweak je jen v jedné správné sekci bez duplicit: „Nahrávání na pozadí“ (Record what happened) i „Virtual Machine Platform vypnuté“ jsou v Gamingu, Game DVR v Gamingu, ochrany jádra a BitLocker prevence v Systému a blokace driverů z Windows Update ve Windows Update.
+- **Dialogy bez přebarvení aplikace do modra:** potvrzovací a informační okna i jejich podklad používají neutrální hluboké tmavé sklo — otevření dialogu už nikdy neroztáhne modrý nádech přes celé okno.
+- **Vlastní snímky Win+Shift+S, náhledy PDF/HTML a pohodlnější lišta:** kombinace Win+Shift+S rovnou otevře náš výběr snímku bez oznámení Windows (jde vypnout). Ve Smooth Souborech zobrazí mezerník první stranu PDF i webovou stránku s bílým pozadím a psaní přímo do složky její obsah filtruje. Nový přepínač ukáže všechny ikony oznámení, přetahování souboru na lištu po chvilce přednese okno aplikace nebo plochu, mezera pod lištou a odstup oken od lišty jdou nastavit zvlášť a barvy z tapety se po změně tapety přepnou okamžitě.
+- **Přesné teploty, opravy sekční a svižnost:** teplota základní desky se nově správně čte z čipu ITE IT8688E přes Rust bridge, takže Přehled ukazuje skutečnou teplotu desky místo pomlčky (3/3 senzory). Opraveno občasné prázdné zobrazení obsahu po přepnutí ze Systému nebo Power (kontejner využitý znovu dostane správnou průhlednost). Hodnoty na dlaždicích GPU a nadpisy skupin mají sjednocenou velikost a kompaktnější karty, Přehled používá méně vlastních skleněných vrstev (6 místo 10) a ikony se rastrovují jednotně bez opakovaného přepočítávání. Maximalizovaná okna čistě končí nad Smooth lištou a jejich obsah ji nikdy nepřejíždí.
+
+### Další funkce, které zůstávají zachované
 
 - **Smooth lišta (100 % Rust, bez DLL injekce do Exploreru):** plovoucí skleněné ostrovy s otočnou ikonou Start, připnutými programy jako ikonami, plnými názvy oken a živými DWM náhledy, moderním Start vyhledáváním (aplikace, soubory, kalkulačka, převody, barvy), panelem Home (kalendář, schránka, časovač, ovládání médií s živým vizualizérem), živým počasím, Rychlými nastaveními a skrytým trayem s přetahováním ikon. Plně nastavitelné téma (včetně automatického z tapety), písmo, výška, mezera, zaoblení, lem i průhlednost.
 - **Plovoucí systémové widgety & AI limity:** modulární skleněné widgety vedle hodin — **CPU**, **GPU**, **RAM**, **Disky**, **Síť (↓/↑)**, **Čas u obrazovky** (lokální 30denní přehled) a **AI limity** (automatické načítání kvót nainstalovaných AI/dev nástrojů i vlastní plány). Každý widget lze v nastavení jednotlivě skrýt nebo přeskládat přetažením.
@@ -49,6 +58,10 @@
 
 <p align="center">
   <img src="screenshots/overview-dark-glass.png" alt="Glass Optimizer — Přehled v Dark Glass rozhraní" width="96%" />
+</p>
+
+<p align="center">
+  <img src="screenshots/gpu-nvidia-profile.png" alt="Glass Optimizer — Doporučený profil grafiky NVIDIA v Dark Glass" width="96%" />
 </p>
 
 <table>
@@ -72,11 +85,11 @@
 |---|---|
 | **Smooth Shell (100 % Rust)** | Plovoucí skleněná lišta, Start Spotlight, Home panel, počasí, Rychlá nastavení, skrytý tray, 7 modulárních systémových widgetů vč. AI limitů, **skleněné kontextové menu plochy** (včetně kaskádových podmenu a ikon na ploše) a **skleněný Správce úloh**. |
 | **Animace oken (FluidWin GPU)** | Plynulé GPU animace otevírání, zavírání, genie (minimalizace přímo do tlačítka na Smooth liště), zoom, gelatina, drag-time layout picker a přepínání virtuálních ploch s automatickým uvolňováním VRAM v klidu i při hraní. |
-| **Přehled & Systém** | Živý přehled CPU, GPU, RAM, disků, sítě a teplot; ověřené systémové tweaky bez placeb, soukromí, Explorer/UI a personalizace. |
-| **Automatický herní režim** | Samostatná sekce Gaming se 4 vratnými osami (CPU + EcoQoS, RAM priorita + jednorázový trim, SSD/Disk I/O priorita a pozastavení animací) + ovládání Game Mode / Game DVR / Game Bar. |
+| **Přehled & Systém** | Živý přehled CPU, GPU, RAM, disků, sítě a teplot včetně **teploty základní desky**; ověřené systémové tweaky bez placeb, **tlačítko Doporučený profil a Obnovit v Systému i Gamingu**, soukromí, Explorer/UI a personalizace. |
+| **Automatický herní režim** | Samostatná sekce Gaming se 4 vratnými osami (CPU + EcoQoS, RAM priorita + jednorázový trim, SSD/Disk I/O priorita a pozastavení animací) + ovládání Game Mode / Game DVR / Game Bar, vypnutí „Record what happened“ a „Virtual Machine Platform“ s varováním pro WSL2/VM. |
 | **Dynamický Power Plan** | Adaptivní správa napájení s trvalou ochranou všech **4× AC `Never`** časovačů (disk, displej, spánek, hibernace) bez přepisování uživatelské volby. |
 | **Obsidian Tray & Chlazení** | Čistě černý tray hover popup s kontrolou aktualizací na pozadí a přímým HID ovládáním **Lian Li UNI FAN SL-Infinity**. |
-| **GPU, úložiště & síť** | Správa GPU/displeje, vestavěný **NVIDIA Telemetry Reducer (NVTR)** s undo zálohou, paralelní čištění cache a NTFS komprese, NVMe/disky, USB/HID, síťové nástroje (vč. testu bufferbloatu), Windows Update, Po spuštění a **Spotify / Spicetify**. |
+| **GPU, úložiště & síť** | Správa GPU/displeje, **Doporučený profil grafiky NVIDIA přímo do ovladače přes NVAPI DRS v Rustu** (bez NVIDIA App i Profile Inspectoru, se zálohou původních hodnot, per-game ReBAR a modelem DLSS dle řady RTX), vestavěný **NVIDIA Telemetry Reducer (NVTR)** s undo zálohou, paralelní čištění cache a NTFS komprese, NVMe/disky, USB/HID, síťové nástroje (vč. testu bufferbloatu), Windows Update, Po spuštění a **Spotify / Spicetify**. |
 | **Knihovna kurzorů** | **22 balíčků kurzorů** s živým náhledem a stažením z internetu na vyžádání (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Read-back stavu Defenderu s bodem obnovy, opravy Windows a bezpečný Debloater s podporou **Windows 11 26H2**. |
 
@@ -120,7 +133,16 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.67
+## ✨ Highlights in v18.105.0
+
+- **True Dark Glass material matching taskbar widgets:** cards and the main window now use deep smoked glass instead of milky blue acrylic — crisp white text even over bright videos, thin subtle rims and flat surfaces with zero drop shadows. The left sidebar keeps every original colorful SVG icon and shows a clean glass selection pill with a small dot on the right.
+- **Native NVIDIA graphics profile straight into the driver (no NVIDIA App, no Profile Inspector):** the "Doporučený profil grafiky NVIDIA" card in GPU / Display plus 7 standalone toggles under "NVIDIA ovladač" set Optimal power mode, anisotropic sample optimization, shader cache with automatic compilation and driver-default size, Low Latency Mode On (never Ultra), disabled filters & Photo mode, and the right DLSS model per GPU generation (RTX 20/30 → Preset K, RTX 40/50 → Recommended). All writes and model selection run in Rust via NVAPI DRS; original values are backed up and restored with one click. Resizable BAR can be configured per game.
+- **Section Recommended profiles & zero duplicates:** "Použít doporučený profil" and "Obnovit" in both Gaming and System enable only Recommended items and revert strictly what that profile turned on. Every tweak lives in exactly one right section — "Record what happened" and "Virtual Machine Platform" are in Gaming, Game DVR in Gaming, HVCI/BitLocker prevention in System and driver-update blocking in Windows Update.
+- **Clean dark-glass dialogs with no blue tint:** dialogs and their backdrop use neutral dark glass, so opening a dialog never washes the whole app blue.
+- **Custom Win+Shift+S capture, PDF/HTML previews & smoother taskbar:** Win+Shift+S opens our own snipping picker without the Windows notification popup (can be disabled). Smooth Files previews PDF and HTML on Spacebar and filters folders as you type. Toggle all tray icons, hover-drag files to bring windows or desktop forward, independent bottom gap and window offset, and instant wallpaper accent updates.
+- **Accurate motherboard temps, navigation fix & faster WinUI:** motherboard temperature is now read from the ITE IT8688E SuperIO chip via the Rust bridge (real reading instead of a dash, 3/3 sensors). Fixed occasional blank sections after switching from System or Power. Unified compact typography in GPU tiles and section headers, fewer nested native acrylic surfaces on Overview (6 instead of 10), deterministic icon rasterization, and maximized windows cleanly sitting above the Smooth bar.
+
+### Core features retained
 
 - **Smooth Floating Glass Shell (100% Rust, zero Explorer DLL injection):** floating frosted-glass islands with rotating Start mark, icon-only pinned apps, full window labels with live DWM hover previews, Start Spotlight search (apps, files, calculator, conversions, colors), Home hub (calendar, clipboard stash, countdown timer, live SMTC media player & audio spectrum), live weather, Quick Settings, and drag-reorderable system tray. Fully customizable wallpaper-adaptive or preset themes, font, height, gap, corner radius, rim and translucency.
 - **Floating System & AI Quota Widgets:** modular glass widgets beside the clock — **CPU**, **GPU**, **RAM**, **Disks**, **Network (↓/↑)**, **Screen Time** (local 30-day history), and **AI Limits** (auto-detected local AI/dev tool quotas + custom plans). Every widget can be toggled individually or reordered by dragging.
@@ -133,6 +155,10 @@
 
 <p align="center">
   <img src="screenshots/overview-dark-glass.png" alt="Glass Optimizer — Overview in Dark Glass UI" width="96%" />
+</p>
+
+<p align="center">
+  <img src="screenshots/gpu-nvidia-profile.png" alt="Glass Optimizer — NVIDIA graphics profile card in Dark Glass" width="96%" />
 </p>
 
 <table>
@@ -154,11 +180,11 @@
 |---|---|
 | **Smooth Shell (100% Rust)** | Floating frosted-glass taskbar, Start Spotlight, Home hub, weather, Quick Settings, hidden tray, 7 modular system/AI widgets, **Smooth glass desktop context menu** (including cascading submenus & desktop icons) and **Glass Task Manager**. |
 | **Window Animations (FluidWin GPU)** | Smooth GPU open, close, genie (minimizes straight into Smooth taskbar buttons), zoom, jelly drag, drag-time layout picker and virtual desktop transitions with automatic idle/gaming VRAM release. |
-| **Overview & System** | Live CPU, GPU, RAM, disks, network and temperature dashboard; audited placebo-free Windows 11 system tweaks, privacy, Explorer/UI and personalization. |
-| **Automatic Gaming Boost** | Dedicated Gaming sidebar section with 4 reversible axes (CPU + EcoQoS, Memory Priority + one-shot RAM trim, SSD/Disk I/O priority, pausing window animations) plus Game Mode / Game DVR / Game Bar controls. |
+| **Overview & System** | Live CPU, GPU, RAM, disks, network and temperature dashboard including **motherboard temperature**; audited placebo-free Windows 11 tweaks, **Recommended profile & Restore buttons in System and Gaming**, privacy, Explorer/UI and personalization. |
+| **Automatic Gaming Boost** | Dedicated Gaming sidebar section with 4 reversible axes (CPU + EcoQoS, Memory Priority + one-shot RAM trim, SSD/Disk I/O priority, pausing window animations) plus Game Mode / Game DVR / Game Bar, background recording and Virtual Machine Platform toggles. |
 | **Dynamic Power Plan** | Adaptive power management with permanent protection of all **4× AC `Never`** timers (disk, display, sleep, hibernation). |
 | **Obsidian Tray & Cooling** | Pure black tray hover popup with background update checks and direct HID control for **Lian Li UNI FAN SL-Infinity**. |
-| **GPU, Storage & Network** | GPU/display tools, built-in **NVIDIA Telemetry Reducer (NVTR)** with undo backup, multi-threaded cache cleanup & NTFS compression, NVMe/drives, USB/HID, network tools (including bufferbloat test), Windows Update, Startup and **Spotify / Spicetify**. |
+| **GPU, Storage & Network** | GPU/display tools, **native NVIDIA driver profile via Rust NVAPI DRS** (no NVIDIA App or Profile Inspector required, backed up and reversible, per-game Resizable BAR and generation-aware DLSS model), built-in **NVIDIA Telemetry Reducer (NVTR)** with undo backup, multi-threaded cache cleanup & NTFS compression, NVMe/drives, USB/HID, network tools (including bufferbloat test), Windows Update, Startup and **Spotify / Spicetify**. |
 | **Cursor Library** | **22 cursor packages** with live preview and on-demand download (`cursors-v1`). |
 | **Defender, Fixer & Debloater** | Defender status read-back with restore point, Windows repairs and a safe Debloater with **Windows 11 26H2** support. |
 

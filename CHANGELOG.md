@@ -1,5 +1,66 @@
 # Changelog
 
+## 18.105.0
+- **Virtual Machine Platform přesunuta do Gamingu:** položka pro vypnutí platformy virtuálního stroje je teď v sekci Gaming ve skupině „Windows Gaming & Game Bar“ (hned u herního režimu a nahrávání). Má viditelný štítek Recommended a je součástí tlačítka „Použít doporučený profil“ v Gamingu — v Systémových tweaky se už nezobrazuje dvakrát.
+
+## 18.104.0
+- **Virtual Machine Platform je v Doporučených pro Systém:** položka pro vypnutí platformy virtuálního stroje má nově štítek Recommended a patří do tlačítka „Použít doporučený profil“ v Systémových tweaky. Popisek jasně upozorňuje, že se hodí pro hry, jen když nepoužíváš WSL2, emulátory nebo virtuální stroje — po změně je potřeba restart Windows.
+
+## 18.103.0
+- **Tmavší a čistší dialogy:** potvrzovací a informační okna jsou teď stejně hlubokého tmavého skla jako karty v aplikaci — bez šedého rozjasnění a modrého nádechu. I vedlejší tlačítka a tlačítko zavření mají čistý skleněný vzhled.
+
+## 18.102.0
+- **Dialogy už nepřebarvují celou aplikaci do modra:** kliknutí na Doporučený profil nebo otevření jakéhokoli potvrzovacího okna už přes celou aplikaci neroztáhne modrý nádech. Pozadí se jen jemně a neutrálně ztlumí a samotný dialog má čisté hluboké tmavé sklo bez modrošedé mlhy a bez těžkého stínu.
+
+## 18.101.0
+- **Karty úplně bez stínů:** z karet na Přehledu i ostatních ploch s sklem jsem úplně odstranil 3D stín za okraji i jejich prostorové „vystoupení“. Karty jsou teď čisté, ploché prosklené plochy s jemným okrajem a jejich vykreslení je jednodušší.
+
+## 18.100.0
+- **Teplota základní desky na Přehledu:** opravené čtení teploty základní desky u podporovaných desek Gigabyte — karta teplot teď ukazuje skutečnou hodnotu „Základní deska“ místo pomlčky a správně započítá i třetí senzor.
+- **Přehlednější GPU a karty:** hodnoty na dlaždicích (jako verze ovladače nebo stav kontroly) už nejsou nepřiměřeně velké a texty v kartách a nadpisy skupin jsou sjednocené napříč sekcemi. Karty jsou kompaktnější, takže se důležitá nastavení vejdou na obrazovku bez posouvání.
+- **Plynulejší běh aplikace:** karty na Přehledu už nemají každá vlastní skleněnou vrstvu — tam, kde to není potřeba, používají sdílené sklo okna, a ikony se vykreslují jednotně bez opakovaného přepočítávání.
+
+## 18.99.0
+- **Tmavé sklo místo mléčně modrého podkladu:** karty, okna a pozadí v tmavém režimu mají nové hluboké prosklené sklo ve stejném stylu jako widgety na liště. Text je ostrý a dobře čitelný i tehdy, když za oknem běží jasné video nebo světlý prohlížeč.
+- **Jemnější menu vlevo:** vybraná položka má skleněnou piluli s lehkým tyrkysovým nádechem a malou tečkou vpravo. Všechny původní barevné ikony, jejich pořadí a velikosti zůstaly beze změny.
+- **Čistší přepínače a tlačítka:** vypnuté přepínače, rámečky ikon v kartách a vedlejší tlačítka už nemají modrošedý nádech, ale sedí k tmavému sklu.
+
+## 18.98.0
+- **Oprava prázdných sekcí při přepínání:** při přechodu ze sekce Systémové tweaky nebo Power už nemůže zůstat obsahová plocha prázdná. Kontejner využitý znovu dostane vždy správnou viditelnost a průhlednost.
+- **DLSS volba podle grafiky v nativní části programu:** rozpoznání karty NVIDIA a rozhodnutí, zda pro DLSS zvolit Preset K nebo Recommended, běží celé v Rustu a podle generace karty (RTX 20/30 Preset K, RTX 40/50 Recommended).
+
+## 18.97.0
+- **Konec duplicit v Systémových tweaky:** položky, které patří do Gaming, UI / Explorer a Soukromí, se už v Systémových tweaky znovu nezobrazují. Každé nastavení je viditelné jen ve své správné sekci.
+- **Doporučený profil přímo v Gaming a Systému:** v úvodní liště obou sekcí přibyla tlačítka „Použít doporučený profil“ a „Obnovit“. Zapne jen bezpečné položky označené Recommended a tlačítko Obnovit vrátí pouze to, co zapnul tento profil — položky zapnuté ručně zůstanou nedotčené.
+
+## 18.96.0
+- **Přepínač nahrávání na pozadí patří do Gaming sekce:** nastavení „Nahrávání na pozadí (Record what happened) vypnuté“ bylo přesunuté do sekce Gaming k ostatním herním a Game Bar položkám a je součástí doporučení.
+- **Čistá GPU sekce bez cizích odkazů:** v GPU / Display zůstaly jen nastavení grafiky a ovladače NVIDIA pod skupinou „NVIDIA ovladač“. Karta s jedním tlačítkem se jmenuje „Doporučený profil grafiky NVIDIA“, nastavuje výhradně profil ovladače a texty už neodkazují na konkrétní zdroj ani na jiné sekce.
+- **Bez změny principu:** zápis stále probíhá přímo do ovladače NVIDIA, bez dalších nástrojů, a tlačítko Obnovit vrátí uložené původní hodnoty.
+
+## 18.95.0
+- **Doporučený profil grafiky z videa v sekci GPU:** jedním tlačítkem nastaví režim napájení karty Normální, optimalizaci anizotropních vzorků, shader cache s automatickou kompilací a výchozí velikostí, Low Latency na On (bez Ultra) a vypnuté filtry a Photo mode. Na RTX 20/30 volí Preset K, na RTX 40/50 Recommended.
+- **Bez NVIDIA App i Profile Inspectoru:** vše se zapisuje přímo do profilu ovladače NVIDIA.
+- **Plně vratné a per-game:** tlačítko Obnovit vrátí původní hodnoty i vlastní velikost shader cache. Resizable BAR lze zapnout jen pro zvolenou hru a vrátit na Auto.
+- **Nové přepínače v GPU sekci:** každou položku lze zapnout zvlášť a je v běžném doporučení; přibyl i přepínač pro vypnutí nahrávání „Record what happened“.
+
+## 18.94.0
+- **Okna končí čistě nad lištou, ne pod ní:** opravena rezervace místa pro lištu, kvůli které maximalizované aplikace sahaly až na spodek obrazovky a jejich obsah při rolování přejížděl přes lištu.
+- **Rezervace místa se sama opraví:** lišta nově průběžně hlídá vyhrazené místo a sama se znovu zaregistruje i po restartu, změně výšky lišty nebo po ukončení režimu celé obrazovky.
+
+## 18.93.0
+- **Jednotný název Glass Optimizer všude:** staré dřívější názvy se odstranily z textů aplikace, okna nastavení lišty, popisů ikon v oznamovací oblasti, titulků oken, upozornění na ploše, vlastností souborů i údaje o vydavateli v systému.
+- **Nové jméno vlastního výkonového profilu a doplňkových položek:** vlastní profil napájení, položky automatického spouštění a nové body obnovení systému nyní nesou název Glass Optimizer. U profilu napájení se mění pouze jeho jméno — nastavení ani běžící režim zůstávají stejné.
+
+## 18.92.0
+- **Přesné číslo verze v okně Nastavení lišty:** okno nastavení nově ukazuje vždy skutečnou verzi programu místo pevně zapsaného textu. V této verzi jsou pohromadě všechny novinky pro snímky, náhled souborů a lištu z předchozího kroku.
+
+## 18.91.0
+- **Vlastní snímky na Win+Shift+S:** kombinace rovnou otevře náš výběr snímku bez oznámení Windows. Nahoře má tlačítka pro výběr oblasti a celou obrazovku; lze vypnout v Nastavení lišty a vrátit se tak k Windows snímkům.
+- **Chytřejší náhled souborů a prohledávání složek:** ve Smooth Souborech se na mezerník zobrazí první strana PDF i vykreslená webová stránka s bílým pozadím, šipkami se náhledy rovnou přepínají a psaním přímo do složky se její obsah filtruje. Volitelně lze náhled ukázat jen po dobu držení mezerníku.
+- **Pohodlnější lišta pro ikony a přetahování:** nový přepínač ukáže na liště všechny ikony oznámení místo jen připnutých. Při přetahování souboru se po chvilce nad ikonou aplikace přednese její okno a nad prázdným místem lišty plocha.
+- **Vlastní mezery lišty a okamžité barvy z tapety:** mezera pod lištou a odstup oken od lišty lze nastavit zvlášť a jedním tlačítkem vrátit na výchozí hodnoty (ve výchozím stavu zůstává lišta přesně u okraje bez mezer). Po změně tapety se barva lišty obnoví hned místo čekání.
+
 ## 18.90.0
 - **Přihrádka na soubory na liště:** přetáhni soubory na lištu a počkají si tam. Vytvoříš z nich ZIP, JPG, poloviční velikost nebo zástupce — originály se nikdy nezmění.
 - **Nespat a Power karta:** tlačítko napájení drží počítač vzhůru na hodinu, dvě hodiny, do vypnutí nebo do deseti procent baterie bez změny plánu napájení. Umí i vypnout jen obrazovku a akce s potvrzením.
@@ -206,13 +267,13 @@
 - **Další snížení spotřeby paměti a práce na pozadí:** optimalizované čtení zvuku a sítě, méně přednačtených ikon při startu a uvolnění nepotřebné startovní paměti po spuštění lišty.
 
 ## 18.37.0
-- **Okamžité a stabilní zobrazení tray přehledu při najetí na ikonu:** přehled Spankyho Optimizeru (i dalších aplikací) se nyní otevře hned po najetí na jakoukoliv část ikony bez nutnosti hledat přesné místo a neproblikává.
+- **Okamžité a stabilní zobrazení tray přehledu při najetí na ikonu:** přehled Glass Optimizeru (i dalších aplikací) se nyní otevře hned po najetí na jakoukoliv část ikony bez nutnosti hledat přesné místo a neproblikává.
 - **Nový widget živé rychlosti sítě (`↓ / ↑`) a vlastní zadávání časovače v Home:** na lištu přibyl přetahovatelný ostrov aktuální rychlosti stahování a odesílání s přehledem relace (lze samostatně skrýt v nastavení) a v Home panelu lze z klávesnice zadat libovolný časovač (např. `10m`, `1h 30`, `90s`).
 - **Hloubková optimalizace spotřeby procesoru a paměti Smooth lišty:** každý ostrov se překresluje jen při skutečné změně svých dat, zavřené panely uvolňují grafickou paměť, vlákna na pozadí spí bez zbytečného probouzení a výrazně klesla klidová zátěž procesoru i RAM.
 
 ## 18.36.0
-- **Opraveno zobrazování vyskakovacího přehledu po najetí na tray ikonu:** při najetí myší na ikonu Spankyho Optimizeru (i dalších aplikací) v tray nabídce nebo připnutou na liště se nyní spolehlivě otevře její detailní přehled přímo nad ikonou.
-- **Tray přehled Spankyho Optimizeru přepracován do stylu Smooth:** karta s teplotou a ventilátory má hluboké obsidiánově černé pozadí, měkké 16px zaoblení karet, jemný skleněný lem a stejné moderní písmo jako zbytek Smooth lišty.
+- **Opraveno zobrazování vyskakovacího přehledu po najetí na tray ikonu:** při najetí myší na ikonu Glass Optimizeru (i dalších aplikací) v tray nabídce nebo připnutou na liště se nyní spolehlivě otevře její detailní přehled přímo nad ikonou.
+- **Tray přehled Glass Optimizeru přepracován do stylu Smooth:** karta s teplotou a ventilátory má hluboké obsidiánově černé pozadí, měkké 16px zaoblení karet, jemný skleněný lem a stejné moderní písmo jako zbytek Smooth lišty.
 - **Sytě černé sklo místo šedého nádechu:** tmavé sklo na celé liště i v panelech je nyní laděné čistě do černa bez šedého závoje (výchozí sytost 62 %, posuvník průhlednosti v nastavení funguje dál).
 
 ## 18.35.0
@@ -1256,3 +1317,4 @@
 - **Vždy navrchu (Ctrl+Win+T):** Další funkce podle FluidWin — zkratka přepne aktivní okno na Vždy navrchu; po vypnutí hlavního vypínače animací se okno mezi ostatní vrátí.
 ## 17.443.0
 - **Přehlednější changelog:** Historie změn je nově omezená jen na posledních 10 vydání, aby zůstala krátká a přehledná. Starší verze zůstávají dostupné ve starších GitHub release.
+
