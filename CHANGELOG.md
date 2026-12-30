@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.142.0
+- **Internet preset pro Intel a Realtek jedním klikem:** v sekci Internet (Výkon síťové karty) přibyla rychlá tlačítka **Intel** a **Realtek**, která bez zbytečných dialogů na jeden klik vypnou úsporné funkce aktivní síťové karty.
+- **Bezpečné a chytré použití jen podporovaných voleb:** nepodporované i už správně nastavené volby se automaticky přeskočí (pokud není co měnit, síťová karta se ani nerestartuje), při změně se výsledek ověří a při případném problému se původní nastavení samo vrátí.
+
 ## 18.140.0
 - **Rychlé přepnutí zvukového výstupu a více monitorů na liště:** pravý klik na ikonu zvuku na spodní liště nebo klávesová zkratka Alt+Shift+A okamžitě přepne mezi aktivními výstupy (sluchátka, DAC, monitor) s krátkým skleněným popiskem. Nově lze také zobrazit skleněnou lištu s okny a hodinami na dalších připojených monitorech (vypnutelné v Nastavení lišty → Lišta).
 - **Výjimky herního režimu:** v sekci Gaming si teď můžeš snadno přidat konkrétní hry nebo aplikace, které automatický herní režim přeskočí — nepozastaví u nich stahování ani animace a neomezí procesy na pozadí.
