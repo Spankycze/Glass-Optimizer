@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.119.0
+- **Nová jednotná černá skleněná lišta jako výchozí vzhled:** aplikace, widgety i stavová část nově sedí v jedné souvislé průhledné černé skleněné liště bez mezery uprostřed, přičemž pravá část s widgety a hodinami zůstává vždy spolehlivě viditelná a klikatelná i po opakovaném klikání na aplikace.
+- **Konec posouvání lišty při kliknutí:** odstraněno zmenšování a poskakování lišty i posouvání tlačítek při kliknutí a nahrazeno jemným světelným pulsem skla přímo na kliknutém tlačítku.
+- **Spolehlivé přepínání oken i animace bez vynechávání:** opraveno vynechávání animací maximalizovaných i moderních oken Windows, přepínání oken na první klik funguje i ze systémových aplikací (Kalkulačka, Nastavení) a nově spuštěné aplikace se na liště objeví okamžitě.
+
 ## 18.116.0
 - **Spolehlivé otevírání aplikací z lišty na první kliknutí:** tlačítka aplikací v liště teď reagují po celé výšce až ke spodní hraně obrazovky bez mrtvých mezer, neztrácejí kliknutí při rychlém pohybu myší z nízké lišty a spolehlivěji obnovují i přenášejí do popředí minimalizovaná nebo překrytá okna.
 - **Plynulejší animace lišty bez občasných záseků:** spouštění připnutých aplikací už nezdržuje animaci lišty, průběžné kontroly na pozadí krátce ustupují běžícím animacím a časování animací lišty je plynulejší bez zvýšení spotřeby v klidu.
