@@ -34,7 +34,10 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.105.0
+## ✨ Hlavní novinky ve v18.107.0
+
+- **Smooth Desktop 1.0.3–1.0.5 parity pro Smooth lištu (100 % Rust):** velké pole hledání ve Startu na celou šířku na přesnou piluli jako v originálním Smooth Desktopu, vlastní složky pro připnuté aplikace ve Startu (pravý klik → „+ Nová složka…“, přeskládávání i mazání složky s ponecháním aplikací připnutých v původním pořadí), výběr snímků obrazovky bez zbylých čar při táhnutí zpět a s překreslováním jen změněného místa, podpora gest touchpadu (3-finger klepnutí / Win+S pro Start, přejetí Ctrl+Alt+Tab pro sticky přepínač oken a návod v Nastavení → Zkratky), volitelné `Win+I` / `Win+Shift+I` pro Nastavení lišty (výchozí vypnuto), volitelné umístění Startu na pravý konec ostrova aplikací (výchozí vlevo) a spolehlivý dvojklik na vybranou složku ve Smooth Souborech. Bez nahrazování Exploreru (`Permanent mode` se záměrně nepřebírá).
+- **Z předchozí v18.105.0 a novější řady:**
 
 - **Dark Glass materiál karet a okna podle widgetů lišty:** místo mléčně modrého podkladu mají karty i celé okno hluboké tmavé prosklené sklo — ostrý bílý text i přes jasné video za oknem, jemný tenký okraj a ploché plochy bez 3D stínů. Levé menu si ponechává všechny původní barevné SVG ikony; vybraná položka má jemnou skleněnou piluli s tyrkysovým nádechem a malou tečkou vpravo.
 - **Doporučený profil grafiky NVIDIA přímo do ovladače (bez NVIDIA App i Profile Inspectoru):** karta „Doporučený profil grafiky NVIDIA“ v sekci GPU / Display a 7 samostatných přepínačů ve skupině „NVIDIA ovladač“ nastaví režim napájení Normální, optimalizaci anizotropních vzorků, shader cache s automatickou kompilací a výchozí velikostí, Low Latency Mode na On (nikdy Ultra), vypnuté filtry a Photo mode a model DLSS podle generace karty (RTX 20/30 → Preset K, RTX 40/50 → Recommended). Zápis i výběr modelu běží v Rustu přímo přes NVAPI DRS, původní hodnoty se před zápisem uloží a tlačítkem „Obnovit původní nastavení“ se vrátí. Resizable BAR lze nastavit zvlášť pro konkrétní hru.
@@ -133,7 +136,10 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.105.0
+## ✨ Highlights in v18.107.0
+
+- **Smooth Desktop 1.0.3–1.0.5 parity for the Smooth bar (100% Rust):** a full-width Start search bar matching Smooth's wide pill style (604×48 px, radius 19, tonal glass fill, thin accent caret), folders for pinned Start apps (right-click → "+ Nová složka…", reorder between folders, and deleting a folder keeps its apps pinned in their original order), screenshot selection without leftover drag lines and with dirty-region-only repaints, touchpad gestures (3-finger tap / injected Win+S for Start, Ctrl+Alt+Tab sticky window switcher swipes, with guidance in Settings → Zkratky), optional `Win+I` / `Win+Shift+I` shortcut for Smooth settings (off by default), optional Start button placement at the right end of the app island (Left stays default), and reliable double-click on already-selected folders in Smooth Files. Explorer is never replaced (`Permanent mode` is intentionally not adopted).
+- **Retained from v18.105.0 and earlier releases:**
 
 - **True Dark Glass material matching taskbar widgets:** cards and the main window now use deep smoked glass instead of milky blue acrylic — crisp white text even over bright videos, thin subtle rims and flat surfaces with zero drop shadows. The left sidebar keeps every original colorful SVG icon and shows a clean glass selection pill with a small dot on the right.
 - **Native NVIDIA graphics profile straight into the driver (no NVIDIA App, no Profile Inspector):** the "Doporučený profil grafiky NVIDIA" card in GPU / Display plus 7 standalone toggles under "NVIDIA ovladač" set Optimal power mode, anisotropic sample optimization, shader cache with automatic compilation and driver-default size, Low Latency Mode On (never Ultra), disabled filters & Photo mode, and the right DLSS model per GPU generation (RTX 20/30 → Preset K, RTX 40/50 → Recommended). All writes and model selection run in Rust via NVAPI DRS; original values are backed up and restored with one click. Resizable BAR can be configured per game.

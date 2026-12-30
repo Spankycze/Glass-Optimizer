@@ -1,5 +1,18 @@
 # Changelog
 
+## 18.107.0
+- **Hledání ve Startu jako v Smooth Desktopu:** pole hledání nahoře je teď na celou šířku panelu jako široká měkká skleněná pilula bez tvrdého rámečku, s lupou a tenkým kurzorem. Stejný vzhled má i zadávání názvu složky.
+- **Složky pro připnuté aplikace ve Startu:** pravým klikem skládejte připnuté aplikace do složek a přeskládávejte je. Smazání složky nechá všechny aplikace připnuté v původním pořadí.
+- **Snímky obrazovky bez zbylých čar a plynulejší výběr:** zpětné táhnutí přes počáteční bod už nenechává čáry a překresluje se jen změněné místo místo celé obrazovky.
+- **Touchpad gesta, klávesa pro Nastavení a pozice Startu:** podpora klepnutí třemi prsty a přejetí na touchpadu (návod v Nastavení → Zkratky), volitelné Win+I nebo Win+Shift+I pro Nastavení lišty (výchozí vypnuté) a volitelné Start vpravo na ostrovu aplikací (výchozí vlevo).
+- **Opravy zkratky a dvojkliku:** uvolnění klávesy po zkratce Windows už nemůže omylem otevřít Start a dvojklik na vybranou složku ve Smooth Souborech ji spolehlivě otevře.
+
+## 18.106.0
+- **Složky pro připnuté aplikace ve Startu:** připnuté aplikace si teď můžeš pravým klikem skládat do vlastních složek a přeskládat je mezi nimi. Kliknutím složku otevřeš (zpět tlačítkem „‹ Připnuto“ nebo Esc) a její smazání z menu nebo hlavičky nechá všechny aplikace dál připnuté v původním pořadí.
+- **Snímky obrazovky bez zbylých čar a plynulejší výběr:** zpětné táhnutí výběru přes počáteční bod už nenechává na obrazovce čáry. Výběr lépe drží tempo rychlé myši a překresluje jen skutečně změněné místo místo celé obrazovky.
+- **Touchpad gesta, klávesa pro Nastavení a pozice Startu:** podpora pro klepnutí třemi prsty a přejetí na touchpadu (s návodem a tlačítkem na nastavení touchpadu v Nastavení → Zkratky), volitelná zkratka pro Nastavení lišty (Win+I nebo Win+Shift+I, ve výchozím stavu vypnutá) a možnost mít Start na pravém konci ostrova aplikací (ve výchozím stavu zůstává vlevo).
+- **Menší opravy v Startu a Souborech:** uvolnění klávesy po zkratce Windows už nemůže omylem otevřít Start a dvojklik na už vybranou složku ve Smooth Souborech ji spolehlivě otevře. Opraveny i drobné hrany a rohy skleněných oken.
+
 ## 18.105.0
 - **Virtual Machine Platform přesunuta do Gamingu:** položka pro vypnutí platformy virtuálního stroje je teď v sekci Gaming ve skupině „Windows Gaming & Game Bar“ (hned u herního režimu a nahrávání). Má viditelný štítek Recommended a je součástí tlačítka „Použít doporučený profil“ v Gamingu — v Systémových tweaky se už nezobrazuje dvakrát.
 
