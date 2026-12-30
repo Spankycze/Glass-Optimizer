@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.130.0
+- **Nová sekce Blokace vlevo:** overlaye her, telemetrie, soukromí, AI služby, návrhy Bingu a updaters jsou nově pohromadě na jednom místě. Přesunuté položky fungují se stejnými přepínači i zálohami jako dřív, jen je najdeš v sekci Blokace místo v původních sekcích.
+- **Steam bez web helperu a Fossilize:** nově lze samostatně vypnout pomocný webový proces Steamu i záznam shaderů do Fossilize cache. Obě volby jsou výchozí vypnuté a po vypnutí se vrátí původní stav.
+- **RTX Dynamic Vibrance a telemetrie NVIDIA:** přesunuli jsme sem i telemetrii NVIDIA a přidali vypnutí barevného filtru RTX Dynamic Vibrance v ovladači.
+- **Výjimky overlayů:** v sekci Blokace si můžeš uložit seznam souborů overlayů, které se nikdy nezablokují, a kdykoliv je zase odebrat.
+- **Updaters prohlížečů a Office:** jedním přepínačem lze vypnout automatické aktualizace Edge, Google a Office. Původní nastavení se při vypnutí přesně vrátí.
+
 ## 18.128.0
 - **Ověření ReBAR a PCIe linku v GPU:** tlačítko „GPU: ověřit ReBAR a PCIe link“ v doporučeních podle hardwaru ukáže skutečnou velikost alokovaného grafického okna a šířku PCIe linku. Menší šířka slotu desky se nehlásí jako chyba karty a Optimizer nikdy do BIOSu nezasahuje.
 - **Rychlost USB a sdílení portů:** stránka USB / HID ukáže připojená zařízení, která umí USB 3, ale běží jen v USB 2 rychlosti, a myši či přijímače sdílející portový rozbočovač se zvukovou kartou nebo diskem. Běžné 2,4GHz přijímače se nehlásí jako pomalé.
