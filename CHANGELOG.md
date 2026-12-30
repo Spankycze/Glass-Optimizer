@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.113.0
+- **Rychlejší první otevření Systémových tweaků:** hlavní skupina „Windows“ se zobrazí okamžitě bez zbytečných opakovaných přepočtů rozvržení a zbývající skupiny se plynule dotahují na pozadí.
+- **Hladší změna velikosti okna a nižší klidová zátěž Přehledu:** zahrnuje vylepšené vykreslování grafů Přehledu i opravené přeskakování klidového grafu sítě.
+
+## 18.112.0
+- **Rychlejší a plynulejší první otevření Systémových tweaků:** velké skupiny nastavení se vykreslují postupně po malých dávkách bez chvilkového zaváhání okna při prvním kliknutí.
+- **Hladší změna velikosti okna:** při tažení okraje okna se grafy Přehledu a rámeček okna zbytečně nepřekreslují u každé drobné změny a rozhraní lépe drží plynulé tempo.
+- **Nižší zátěž Přehledu v klidu:** opraveno zbytečné překreslování klidového grafu sítě, když se provoz nemění.
+
 ## 18.111.0
 - **Opravena tlačítka „Zrušit“ a „Použít změny“ u nevyřízených změn:** po přepnutí nastavení v Systémových tweacích (např. Audio Enhancements) i v ostatních sekcích teď spodní lišta změn i potvrzovací dialogy spolehlivě reagují na každé kliknutí myší.
 - **Klidnější start aplikace a nižší vytížení v klidu:** automatické kontroly aktualizací po spuštění jsou plynuleji rozložené, takže nezatěžují první sekundy po otevření okna, a změna velikosti okna Přehledu méně přepočítává rozvržení.
