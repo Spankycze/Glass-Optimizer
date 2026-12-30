@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.140.0
+- **Rychlé přepnutí zvukového výstupu a více monitorů na liště:** pravý klik na ikonu zvuku na spodní liště nebo klávesová zkratka Alt+Shift+A okamžitě přepne mezi aktivními výstupy (sluchátka, DAC, monitor) s krátkým skleněným popiskem. Nově lze také zobrazit skleněnou lištu s okny a hodinami na dalších připojených monitorech (vypnutelné v Nastavení lišty → Lišta).
+- **Výjimky herního režimu:** v sekci Gaming si teď můžeš snadno přidat konkrétní hry nebo aplikace, které automatický herní režim přeskočí — nepozastaví u nich stahování ani animace a neomezí procesy na pozadí.
+- **Čistší ikony na Přehledu a jednotný akcent:** kolem ikon CPU, GPU, RAM, Úložiště a Sítě na Přehledu zmizely čtvercové rámečky a ledově modrý akcent je sjednocený i v oknech lišty a Správce úloh.
+- **Lehčí běh na pozadí a rychlejší přepínání sekcí:** snížili jsme zátěž procesoru, paměti i zbytečné zápisy na disk při běhu na pozadí, přesunuli čtení síťové aktivity Přehledu do rychlého nativního jádra a zrychlili návrat do sekcí Blokace a Gaming.
+
 ## 18.138.0
 - **Jednotný vzhled a jasný přehled změn v kartách:** karty nastavení ve všech sekcích teď mají stejné zaoblené zvýraznění při najetí myší, nepodporované volby jsou jemně ztlumené, u voleb vyžadujících restart svítí štítek Restart a rozpracované přepínače před uložením jasně označí akcentní tečka i okraj.
 - **Rozpracované změny se neztratí ani po přepnutí sekce:** spodní lišta změn zůstává dostupná napříč sekcemi s přehledem dotčených sekcí, správným českým skloňováním, čitelnějším tlačítkem Použít změny a plynulým schováním. Sekce s čekajícími změnami navíc v levém menu svítí malou tečkou.
