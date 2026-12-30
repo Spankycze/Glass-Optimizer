@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.114.0
+- **Spolehlivější zapínání i vypínání tweaků a služeb:** opraveno vracení služeb nastavených na ruční spouštění a odstraněno zbytečné ukládání záložní hodnoty při vypínání již aktivního nastavení.
+- **Spolehlivé vypnutí Audio Enhancements:** stará odpojená nebo přeinstalovaná zvuková zařízení už neblokují vrácení původních efektů na aktuálně připojených reproduktorech a mikrofonech.
+- **Čistší nabídka dostupných položek bez zbytečných chyb v dávkách:** nastavení, která na daném počítači nemají odpovídající hardware nebo systémové úlohy (např. Realtek power delay či chybějící úlohy výrobců), se rovnou označí jako nepodporovaná nebo se nenabízejí, takže nemohou přerušit aplikaci ostatních změn.
+
 ## 18.113.0
 - **Rychlejší první otevření Systémových tweaků:** hlavní skupina „Windows“ se zobrazí okamžitě bez zbytečných opakovaných přepočtů rozvržení a zbývající skupiny se plynule dotahují na pozadí.
 - **Hladší změna velikosti okna a nižší klidová zátěž Přehledu:** zahrnuje vylepšené vykreslování grafů Přehledu i opravené přeskakování klidového grafu sítě.

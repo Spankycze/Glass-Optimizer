@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.113.0
+## ✨ Hlavní novinky ve v18.114.0
 
+- **Kompletní revize a spolehlivé propisování všech tweaků (`18.114.0`):** opraveno vracení služeb nastavených na ruční spouštění, spolehlivé vypínání Audio Enhancements i při existenci dříve odpojených zvukových zařízení, čisté označování nepodporovaných hardwarových tweaků bez přerušení ostatních změn v dávce a filtrování skupin plánovaných úloh podle reálné přítomnosti v systému.
 - **Spolehlivé potvrzování i rušení změn napříč celou aplikací (`18.111.0`):** opravena spodní lišta nevyřízených změn („Zrušit“ / „Použít změny“) i modální dialogy — odstraněn 3D posun, který ve Windows bránil kliknutí myší na tlačítka v Systémových tweacích a dalších sekcích.
 - **Pět vln optimalizace výkonu a plynulosti (`18.108.0` – `18.113.0`, beze ztráty jediné funkce či vzhledu):**
   - **Výrazně lehčí běh 24/7 na pozadí:** služba na pozadí a Smooth lišta snížily klidovou zátěž CPU (až **−92 %** v čistém klidu), spotřebu paměti RAM (**−34 % až −62 %**), systémové I/O operace (**−79 % až −80 %**), čtení disku (**−51 % až −74 %**), počet handle/GDI objektů i VRAM (**0 MiB** v klidu). Zátěž NVIDIA GPU pro lištu se čte přímo bez těžkého systémového dotazování, změny ve Start Menu se hlídají přes události systému, nezměněné ostrovy lišty přeskakují přeměřování textů, regulace ventilátorů v chladném klidu šetří probuzení při zachování okamžité tepelné ochrany a globální klávesové zkratky při běžném psaní téměř nezatěžují systém.
@@ -141,8 +142,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.113.0
+## ✨ Highlights in v18.114.0
 
+- **Full tweak reliability & verification audit (`18.114.0`):** fixed reverting Manual-target Windows services, prevented stale unplugged audio endpoints from rolling back active devices when turning Audio Enhancements off, prevented OFF actions from overwriting original DWORD backups, marked unsupported hardware tweaks (such as absent Realtek HDA power settings) up front so they never abort other tweaks in a batch, and filtered task groups to tasks actually present on the system.
 - **Reliable Apply / Cancel bar & modal dialogs across all sections (`18.111.0`):** fixed a WinUI 3 hit-testing issue where non-zero 3D Z translation blocked mouse clicks on the bottom pending-changes bar ("Zrušit" / "Použít změny") and modal dialogs in System tweaks and other sections.
 - **Five waves of performance & smoothness optimizations (`18.108.0` – `18.113.0`, keeping every feature, setting & Dark Glass visual intact):**
   - **Much lighter 24/7 background footprint:** RuntimeHost and the Smooth bar cut settled idle CPU (up to **−92%**), idle RAM (**−34% to −62%**), system I/O operations (**−79% to −80%**), disk reads (**−51% to −74%**), handles, GDI objects and idle VRAM (**0 MiB**). NVIDIA GPU utilization for the bar reads directly via NVML without heavy PDH wildcards, Start Menu changes use OS filesystem notifications instead of 20-second scans, clean bar islands skip DirectWrite text re-measurement, cool non-gaming fan polling relaxes while preserving 1s thermal protection, and global keyboard hooks skip redundant checks during normal typing.
