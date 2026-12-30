@@ -1,5 +1,8 @@
 # Changelog
 
+## 18.144.0
+- **Oprava falešné chyby připojení po aplikaci Intel / Realtek předvolby:** po restartu síťové karty nyní Optimizer správně počká na obnovení IP adresy a internetového připojení (místo okamžitého testu hned po naskočení kabelu), takže předvolba proběhne čistě bez zbytečného návratu zpět.
+
 ## 18.143.0
 - **Průběh předvoleb Intel a Realtek v okně s ukazatelem:** kliknutí na **Intel** nebo **Realtek** v sekci Internet nyní otevře skleněné okno s ukazatelem průběhu, živým popisem aktuálního kroku a výsledkem použití.
 - **Čistší sekce Internet bez zbytečných ručních voleb:** ze sekce Internet zmizel přebytečný blok ručních pokročilých voleb síťové karty, takže stránka je přehlednější a načítá se rychleji.
