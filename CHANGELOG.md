@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.143.0
+- **Průběh předvoleb Intel a Realtek v okně s ukazatelem:** kliknutí na **Intel** nebo **Realtek** v sekci Internet nyní otevře skleněné okno s ukazatelem průběhu, živým popisem aktuálního kroku a výsledkem použití.
+- **Čistší sekce Internet bez zbytečných ručních voleb:** ze sekce Internet zmizel přebytečný blok ručních pokročilých voleb síťové karty, takže stránka je přehlednější a načítá se rychleji.
+
 ## 18.142.0
 - **Internet preset pro Intel a Realtek jedním klikem:** v sekci Internet (Výkon síťové karty) přibyla rychlá tlačítka **Intel** a **Realtek**, která bez zbytečných dialogů na jeden klik vypnou úsporné funkce aktivní síťové karty.
 - **Bezpečné a chytré použití jen podporovaných voleb:** nepodporované i už správně nastavené volby se automaticky přeskočí (pokud není co měnit, síťová karta se ani nerestartuje), při změně se výsledek ověří a při případném problému se původní nastavení samo vrátí.
