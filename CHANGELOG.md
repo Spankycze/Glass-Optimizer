@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.161.0
+- **Dvě složky vedle sebe:** Soubory umí rozdělit okno na dvě nezávislé složky tlačítkem v liště nebo přetažením záložky na polovinu. Každá má vlastní cestu i posuv a zavřením její poslední záložky dostane celé okno druhá.
+- **Zástupce tažením ze Startu i hledání:** aplikaci přetáhnete na plochu nebo do složky a vznikne zástupce. Když se aplikace nespustí, zkusí se druhý způsob a ukáže se důvod chyby.
+- **Hledání až na 100 výsledků i přes Everything:** výsledky souborů se dají rolovat až do 100 položek ve Startu i rychlém hledání bez zvětšení okna, volitelně přes program Everything. Pozastavenou hudbu z hledání znovu přehrajete.
+- **Esc zavírá jen naše panely a hledání:** Esc nepropadne do okna pod ním, takže video v celé obrazovce zůstane v celé obrazovce — pro panely, hledání, snímek i výběr barvy. Rychlé hledání přes video v celé obrazovce už neodhalí lištu.
+- **Časovač a další drobnosti:** tlačítka pauzy a ukončení časovače u hodin, vlastní program místo Správce úloh, rolování prstem a plynulejší otevírání panelů. Volitelně graf stahování i odesílání, stejný styl data a času nebo mezera kolem maximalizovaných oken.
+
 ## 18.159.0
 - **Ještě hezčí a spolehlivější Genie z lišty:** létající okna mají nově stejně zaoblené rohy jako ve skutečnosti místo ostrých hran a lépe drží tvar i tehdy, když se aplikace hned po otevření sama posune nebo změní velikost.
 - **Hlasitost každé aplikace přímo z lišty:** kolečko myši nad ikonou aplikace na liště mění jen její hlasitost a Ctrl+klik ji ztlumí nebo zapne — přepínač i volba obráceného směru kolečka jsou v Nastavení lišty.
