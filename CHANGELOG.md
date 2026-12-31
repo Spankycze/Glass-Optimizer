@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.148.0
+- **Oprava občasného zablokování psaní na klávesnici:** přepínání oken přes Alt+Tab a systémové zkratky s klávesou Win už nenechávají zaseknutou klávesu Alt ani Win a zkratky lišty už nemohou při souběhu zaseknout vstup.
+- **Oprava neviditelných oken po restartu agenta:** restart agenta na pozadí už nevypíná animace oken a kliknutí na minimalizované okno na spodní liště jej spolehlivě zobrazí místo zneviditelnění; dříve skryté okno se při kliknutí na lištu rovnou odkryje.
+- **Čistý restart a ukončení lišty:** odstraněn pád při ukončování a restartu agenta na pozadí, takže lišta i animace oken plynule navážou bez ztráty stavu.
+
 ## 18.147.0
 - **Novinky Smooth Desktop 1.0.6 v liště:** hodiny na liště umí zobrazit sekundy i vlastní formát data a času s živým náhledem v nastavení, ze seznamu Bluetooth v liště lze rovnou připojovat a odpojovat spárovaná sluchátka či reproduktory (včetně přepnutí na stereo výstup) a nabídka Start ukazuje obrázek účtu Windows.
 - **Plynulejší snímky obrazovky a spolehlivější zkratky:** kliknutí na nový snímek obrazovky jej rovnou otevře v prohlížeči obrázků (tužka nadále otevírá kreslení), výběr oblasti snímku plynule sleduje kurzor rychlostí monitoru, lišta se po probuzení ze spánku spolehlivě vrátí na správnou velikost a klávesové zkratky s klávesou Win už omylem neotevírají Start.
