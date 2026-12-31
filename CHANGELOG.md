@@ -1,5 +1,12 @@
 # Changelog
 
+## 18.155.0
+- **Nový Genie z lišty:** okna vlétávají přímo do své ikony na liště a zpět v plné frekvenci monitoru (lehčí i na integrované grafice); platí pro minimalizaci, obnovu i otevření z lišty a při najetí na miniaturu lze ukázat celé okno.
+- **Kompletní nastavení lišty:** přibylo nastavení stínu, vlastních klávesových zkratek, psaní ve složce, náhledů oken a nová záložka Domů — nová i dřívější nastavení jsou dohledatelná přes vyhledávání.
+- **Chování lišty na míru:** nové volby velikosti a přibližování ikon, zvýraznění, zavírání středním tlačítkem, skrytí aplikace z lišty, řazení ikon oznámení tažením, formátu hodin i města a jednotek počasí.
+- **Průzkumník a hudba:** volitelné filtrování složky při psaní, přepínání na další obrázek či video ze složky v prohlížeči, ovládání hudby z rychlého hledání a přepínání přehrávačů kolečkem.
+- **Hladší vzhled a směšovač:** hladší zaoblení rohů bez schodů a tmavých okrajů, stíny nastavitelné nebo vypínatelné a tlačítko pro otevření směšovače hlasitosti v panelu zvuku.
+
 ## 18.151.0
 - **Plynulejší animace oken na rychlých monitorech:** animace minimalizace, obnovy, zavírání i přetahování oken se nyní přesně synchronizují se snímky monitoru, odstranily zbytečné kopie v paměti a při přetahování už nevzniká krátký dvojitý obraz ani zamrzlý snímek při rychlém přepínání.
 - **Rychlejší odezva Průzkumníku, přepínače oken a Správce úloh:** přesouvání oken Průzkumníku, Schránky, Poličky i Vlastností je výrazně lehčí, přepínač Alt+Tab přeskakuje skrytá systémová okna, otevírání souborů a odkazů ani restart služby ve Správci úloh už nebrzdí spodní lištu.
