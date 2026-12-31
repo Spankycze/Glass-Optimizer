@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.158.0
+- **Oprava plynulosti Genie při obnově:** okno při návratu z lišty už nevisí na místě současně s létajícím trychtýřem — do letu okna se objeví plynule až po jeho přistání.
+- **Oprava začátku minimalizace:** minimalizace do ikony na liště už nemá prázdnou díru ani bliknutí zpět na místě okna a plynule navazuje na let do ikony.
+- **Čistší obrat uprostřed letu:** rychlé minimalizace a obnovy za sebou plynule otáčí rozběhnutý pohyb bez poskakování na začátek.
+
 ## 18.155.0
 - **Nový Genie z lišty:** okna vlétávají přímo do své ikony na liště a zpět v plné frekvenci monitoru (lehčí i na integrované grafice); platí pro minimalizaci, obnovu i otevření z lišty a při najetí na miniaturu lze ukázat celé okno.
 - **Kompletní nastavení lišty:** přibylo nastavení stínu, vlastních klávesových zkratek, psaní ve složce, náhledů oken a nová záložka Domů — nová i dřívější nastavení jsou dohledatelná přes vyhledávání.

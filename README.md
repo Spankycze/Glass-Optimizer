@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.155.0
+## ✨ Hlavní novinky ve v18.158.0
 
+- **Plynulé animace nového Genie (`18.158.0`):** opravené blikání na začátku minimalizace a duplicitní zobrazení okna při jeho návratu z lišty — okna nyní plynule vlétávají do ikony na liště a čistě z ní vylétají zpět, včetně hladkého otáčení směru uprostřed letu.
 - **Nový Genie ze Smooth Desktopu 1.0.9 (`18.155.0`, 100 % Rust):** okna při minimalizaci a obnově vlétávají přímo do své ikony na liště a zpět v plné frekvenci monitoru — animaci pohání přímo kompozitor Windows, takže je plynulá i na integrované grafice a téměř nezatěžuje procesor. Platí pro minimalizaci, obnovu i otevření z lišty, zvládne okamžitě otočit směr uprostřed letu a při najetí na miniaturu umí ukázat celé okno (Peek).
 - **Kompletní nastavení lišty se záložkou Domů a vyhledáváním (`18.155.0`):** Nastavení lišty má novou 9. záložku **Domů** a rychlé vyhledávání (česky i bez diakritiky, anglicky), které najde nová i všechna dřívější nastavení z Smooth Desktopu — stín a zaoblení rohů, vlastní klávesové zkratky s nahráváním, psaní ve složce, náhledy oken, velikost a přibližování ikon, zvýraznění aktivního okna, zavírání středním tlačítkem, skrytí aplikace z lišty, řazení ikon oznámení tažením, formát hodin, město i jednotky počasí a délku soustředění.
 - **Průzkumník, hudba, hladší sklo a směšovač (`18.155.0`):** volitelné filtrování složky při psaní ve Smooth Souborech, přepínání na další obrázek či video ze složky v prohlížeči, ovládání hudby z rychlého hledání a přepínání přehrávačů kolečkem myši, hladší zaoblení rohů bez schodů a tmavých okrajů, nastavitelné nebo vypínatelné stíny a tlačítko **Směšovač** pro otevření směšovače hlasitosti v panelu zvuku.
@@ -164,8 +165,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.155.0
+## ✨ Highlights in v18.158.0
 
+- **Smoother new Genie animations (`18.158.0`):** fixed the startup flash on minimize and the duplicate-window ghost during restore from the taskbar — windows now glide smoothly into their bar icon and back out of it with clean mid-flight turnarounds.
 - **New Genie from Smooth Desktop 1.0.9 (`18.155.0`, 100% Rust):** windows glide straight into their taskbar icon and back at your monitor's full refresh rate — the animation runs inside the Windows compositor itself, so it stays smooth even on integrated graphics with near-zero CPU cost. It covers minimizing, restoring and launching from the bar, reverses direction instantly mid-flight, and can preview the full window (Peek) on thumbnail hover.
 - **Complete bar settings with a new Home tab and search (`18.155.0`):** Bar Settings adds a 9th **Home** tab and fast search (Czech with or without diacritics, and English) covering all new and earlier Smooth Desktop settings — shadow and corner radius, custom keyboard shortcuts with recording, folder type-ahead filtering, window previews, icon sizing and magnification, active-window highlight, middle-click close, hiding specific apps from the bar, drag-to-reorder tray icons, clock format, weather city and units, and focus session length.
 - **Explorer, media, smoother glass & mixer (`18.155.0`):** optional typing-to-filter in Smooth Files, jumping to the next image or video from the same folder in your picture viewer, media controls from quick search, scroll-wheel player switching, smoother rounded corners without stair-stepping or dark rims, adjustable or disableable shadows, and a **Mixer** button in the volume panel that opens the Windows volume mixer.
