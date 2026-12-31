@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.159.0
+- **Ještě hezčí a spolehlivější Genie z lišty:** létající okna mají nově stejně zaoblené rohy jako ve skutečnosti místo ostrých hran a lépe drží tvar i tehdy, když se aplikace hned po otevření sama posune nebo změní velikost.
+- **Hlasitost každé aplikace přímo z lišty:** kolečko myši nad ikonou aplikace na liště mění jen její hlasitost a Ctrl+klik ji ztlumí nebo zapne — přepínač i volba obráceného směru kolečka jsou v Nastavení lišty.
+- **Indikátor jazyka klávesnice u hodin:** volitelná zkratka aktivního jazyka (např. CZE, ENG) vedle hodin — klik na ni přepne na další rozložení klávesnice (ve výchozím stavu vypnuto).
+- **Přesnější hledání podle typu:** v rychlém hledání můžete psát app:chrome, file:bill, folder:music nebo .pdf:bill (případně samotné .pdf: pro nejnovější PDF), ve Startu funguje app: a .exe: — nové volby i nápověda filtrů jsou dohledatelné přes vyhledávání v Nastavení lišty.
+
 ## 18.158.0
 - **Oprava plynulosti Genie při obnově:** okno při návratu z lišty už nevisí na místě současně s létajícím trychtýřem — do letu okna se objeví plynule až po jeho přistání.
 - **Oprava začátku minimalizace:** minimalizace do ikony na liště už nemá prázdnou díru ani bliknutí zpět na místě okna a plynule navazuje na let do ikony.

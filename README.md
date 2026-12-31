@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.158.0
+## ✨ Hlavní novinky ve v18.159.0
 
+- **Genie s jemným zaoblením a nové ovládání lišty (`18.159.0`, 100 % Rust):** oficiálně vylepšený Genie ze Smooth Desktopu 1.0.10 s kruhově zaoblenými rohy letících oken a plynulým sledováním změny okna hned po otevření; hlasitost každé aplikace kolečkem myši nad její ikonou na liště a ztlumení přes Ctrl+klik (s volitelným obrácením směru kolečka); volitelná zkratka jazyka klávesnice u hodin (CZE, ENG…) s přepnutím na klik; typové filtry hledání (`app:`, `file:`, `folder:`, `.pdf:` i `.pdf:` pro nejnovější PDF) a všechny nové volby dohledatelné přes vyhledávání v Nastavení lišty.
 - **Plynulé animace nového Genie (`18.158.0`):** opravené blikání na začátku minimalizace a duplicitní zobrazení okna při jeho návratu z lišty — okna nyní plynule vlétávají do ikony na liště a čistě z ní vylétají zpět, včetně hladkého otáčení směru uprostřed letu.
 - **Nový Genie ze Smooth Desktopu 1.0.9 (`18.155.0`, 100 % Rust):** okna při minimalizaci a obnově vlétávají přímo do své ikony na liště a zpět v plné frekvenci monitoru — animaci pohání přímo kompozitor Windows, takže je plynulá i na integrované grafice a téměř nezatěžuje procesor. Platí pro minimalizaci, obnovu i otevření z lišty, zvládne okamžitě otočit směr uprostřed letu a při najetí na miniaturu umí ukázat celé okno (Peek).
 - **Kompletní nastavení lišty se záložkou Domů a vyhledáváním (`18.155.0`):** Nastavení lišty má novou 9. záložku **Domů** a rychlé vyhledávání (česky i bez diakritiky, anglicky), které najde nová i všechna dřívější nastavení z Smooth Desktopu — stín a zaoblení rohů, vlastní klávesové zkratky s nahráváním, psaní ve složce, náhledy oken, velikost a přibližování ikon, zvýraznění aktivního okna, zavírání středním tlačítkem, skrytí aplikace z lišty, řazení ikon oznámení tažením, formát hodin, město i jednotky počasí a délku soustředění.
@@ -165,8 +166,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.158.0
+## ✨ Highlights in v18.159.0
 
+- **Round-corner Genie and new taskbar controls (`18.159.0`, 100% Rust):** officially refined Genie from Smooth Desktop 1.0.10 with rounded window corners in flight and smooth tracking of windows that move or resize right after launch; per-app volume by scrolling over its taskbar icon and Ctrl+click mute (plus optional wheel reversal); optional keyboard-layout tag beside the clock (CZE, ENG…) that switches layout on click; typed search filters (`app:`, `file:`, `folder:`, `.pdf:` and `.pdf:` for newest PDFs), with all new options discoverable via Bar Settings search.
 - **Smoother new Genie animations (`18.158.0`):** fixed the startup flash on minimize and the duplicate-window ghost during restore from the taskbar — windows now glide smoothly into their bar icon and back out of it with clean mid-flight turnarounds.
 - **New Genie from Smooth Desktop 1.0.9 (`18.155.0`, 100% Rust):** windows glide straight into their taskbar icon and back at your monitor's full refresh rate — the animation runs inside the Windows compositor itself, so it stays smooth even on integrated graphics with near-zero CPU cost. It covers minimizing, restoring and launching from the bar, reverses direction instantly mid-flight, and can preview the full window (Peek) on thumbnail hover.
 - **Complete bar settings with a new Home tab and search (`18.155.0`):** Bar Settings adds a 9th **Home** tab and fast search (Czech with or without diacritics, and English) covering all new and earlier Smooth Desktop settings — shadow and corner radius, custom keyboard shortcuts with recording, folder type-ahead filtering, window previews, icon sizing and magnification, active-window highlight, middle-click close, hiding specific apps from the bar, drag-to-reorder tray icons, clock format, weather city and units, and focus session length.
