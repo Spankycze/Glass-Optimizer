@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.147.0
+- **Novinky Smooth Desktop 1.0.6 v liště:** hodiny na liště umí zobrazit sekundy i vlastní formát data a času s živým náhledem v nastavení, ze seznamu Bluetooth v liště lze rovnou připojovat a odpojovat spárovaná sluchátka či reproduktory (včetně přepnutí na stereo výstup) a nabídka Start ukazuje obrázek účtu Windows.
+- **Plynulejší snímky obrazovky a spolehlivější zkratky:** kliknutí na nový snímek obrazovky jej rovnou otevře v prohlížeči obrázků (tužka nadále otevírá kreslení), výběr oblasti snímku plynule sleduje kurzor rychlostí monitoru, lišta se po probuzení ze spánku spolehlivě vrátí na správnou velikost a klávesové zkratky s klávesou Win už omylem neotevírají Start.
+- **Vylepšený Smooth Průzkumník a Správce úloh:** klávesa Backspace vrací zpět (Alt+šipka nahoru o úroveň výš), psaní písmen ve složce rovnou skáče na název položky (Ctrl+F hledá), vyjmuté soubory viditelně vyblednou i v ikonách, prázdné čtečky karet zůstávají skryté, vložení vyjmutých souborů do téže složky už nevyhazuje chybu, složku bez přístupu lze otevřít jako správce, velké složky zůstávají plynulé a Správce úloh vypíše grafickou kartu okamžitě.
+
 ## 18.146.0
 - **Přehlednější a čistší sekce Internet / Síť:** z horního záhlaví zmizela zbytečná tlačítka pro ruční a AI ladění, předvolby **Intel / Realtek** a doporučený profil síťové karty se přesunuly hned pod přehled připojení a všechny karty i popisky mají čistší, srozumitelnější podobu.
 - **Méně nepořádku a rychlejší načítání stránky:** pokročilé nástroje (MTU, test odezvy při zátěži a stav ovladače) jsou nově úhledně sbalené dole, zmizel zbytečný ilustrační diagram, prázdné štítky i duplicitní nadpisy a stav MTU se načítá až po rozbalení.
