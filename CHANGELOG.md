@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.150.0
+- **Plynulejší animace spodní lišty i na rychlých monitorech:** animace lišty, posuv aktivního okna, zvětšování připnutých ikon i posouvání Startu se nově přizpůsobují obnovovací frekvenci monitoru (až do 240 Hz) a pohyb myší je už nezahlcuje zbytečným překreslováním.
+- **Okamžité otevírání panelů bez záseků:** Rychlé nastavení (zvuk, Bluetooth, Wi-Fi), Start, Nastavení lišty i přepínání oken se otevírají a reagují bez zadrhnutí na pozadí a vstupní animace panelů se spouštějí přesně po zobrazení okna.
+- **Lehčí vykreslování a hladší ovládání:** mnohem rychlejší výpočet stínů a opakované využití textů šetří procesor při animacích, přesouvání Správce úloh i pohyb myší v Nastavení lišty jsou výrazně svižnější a posuvníky hlasitosti i výšky lišty reagují plynule bez prodlev.
+
 ## 18.149.0
 - **Novinky Smooth Desktop 1.0.7 a 1.0.8 v liště:** v Nastavení lišty přibylo okamžité vyhledávání (Ctrl+F nebo rovnou psaním, česky bez diakritiky i anglicky), společné nastavení zaoblení rohů od kulatých po hranaté, uzamčení ostrůvků proti nechtěnému přetažení, volba pro skrytí hudby u hodin a 3 styly ikony baterie.
 - **Chytřejší hodiny a vylepšená nabídka Start:** vlastní formát hodin teď rozumí i zápisu s rokem a minutami (`dd.mm.yyyy HH:mm:ss`) a ukazuje stálý náhled; složky ve Startu mají skleněný rámeček s náhledy aplikací, lze je přejmenovat i měnit pořadí připnutých aplikací a do patičky Startu lze zapnout rychlé zkratky složek.
