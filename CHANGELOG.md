@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.165.0
+- **Plynulý návrat oken z lišty na 170 Hz a rychlých monitorech:** při vylétávání okna z ikony na liště už kompozitor Windows nepadá z 170 Hz dolů kolem 50–80 snímků za sekundu. Létající okno po dobu letu přechodně neblokuje aktivní zaostření, takže kompozitor zvládá plnou obnovovací frekvenci monitoru.
+- **Bez trhání na konci letu:** doznění létajícího obrazu po dosednutí probíhá přímo na grafickém kompozitoru místo opakovaných příkazů z procesu. Kurzory proužků zůstávají jemné (72 proužků) a závěr letu nemá skoky.
+- **Zaostření po dosednutí u uživatele:** obnovené okno dostane klávesový focus a aktivní rám právě tehdy, když je celé na obrazovce a létající proužky zmizí — bez blikání a bez dvojitého okna i při rychlé změně směru uprostřed animace.
+
 ## 18.161.0
 - **Dvě složky vedle sebe:** Soubory umí rozdělit okno na dvě nezávislé složky tlačítkem v liště nebo přetažením záložky na polovinu. Každá má vlastní cestu i posuv a zavřením její poslední záložky dostane celé okno druhá.
 - **Zástupce tažením ze Startu i hledání:** aplikaci přetáhnete na plochu nebo do složky a vznikne zástupce. Když se aplikace nespustí, zkusí se druhý způsob a ukáže se důvod chyby.
@@ -258,6 +263,7 @@
 - **Skleněné Vlastnosti s plnou funkcionalitou Windows (rychleji než systémové):** nové vlastní skleněné okno `SpankySmoothProperties` ve stejném skle jako lišta a Správce úloh místo šedého systémového dialogu. Taby **Obecné** (editovatelné pole Názvu se skutečným přejmenováním souboru, *Otevírá se v* s *Změnit…* přes `SHOpenWithDialog`, umístění s Otevřít, velikost i velikost na disku — u složek včetně obsahu počítaného na pozadí, datumy, atributy Pouze pro čtení / Skrytý / Archiv a Pokročilé NTFS komprese), **Podrobnosti** (skutečná metadata z Windows Property Store s českými názvy a scrollem), **Zabezpečení** (vlastník a reálná NTFS ACL oprávnění), **Kompatibilita** pro `.exe` (režim Windows 7/8/10, správce, vypnutí optimalizací, 640×480 přes HKCU AppCompatFlags) a **Zástupce** pro `.lnk` (cílový typ, cíl, parametry, klávesová zkratka a ukládaný Režim spuštění). Tlačítka v pořadí **OK / Storno / Použít**, zavření přes Esc, přesouvání za titulek.
 - **Všechna pravá menu ve sklu lišty a s Windows položkami navíc:** pravé menu na ploše (položky, ikonový pruh bez useknutých textů, podmenu i plocha), ve Startu, v rychlém hledání (Alt+Space) i ve Smooth Souborech používá sklo lišty místo neprůhledných šedých výplní. Vlastnosti lze nyní otevřít z pravého menu na ploše, ze Start menu položek (doplněná položka), z rychlého hledání i z pravého menu běžící aplikace na liště (menu na liště má nově i Spustit jako správce a Vlastnosti).
 - **Spolehlivé otevírání a zavírání dialogů z pravého menu:** pravé menu volá akce synchronně na STA workeru bez okamžitého zahazování shell session a u dialogů vytvořených na worker vlákně čerpá Windows zprávy po celou dobu jejich běhu.
+
 ## 18.75.0
 - **Vlastnosti v našem skleněném okně s kompletní Windows funkcionalitou (a rychleji):** místo nativního šedého dialogu se po kliku na Vlastnosti (pravé menu na ploše, Start, rychlé hledání, pravé menu ikony na liště, Smooth Soubory / `Alt+Enter`) otevře skleněné okno `SpankySmoothProperties` se stejným `GlassWindow` materiálem jako lišta. Funkce na úrovni Windows Vlastností: **Obecné** (ikona a editovatelné pole Názvu s kurzorem/psaním/Ctrl+A/Ctrl+V a skutečným přejmenováním souboru přes `MoveFileExW`, Typ souboru, **Otevírá se v** s tlačítkem **Změnit…** přes `SHOpenWithDialog`, Umístění s Otevřít, Velikost i Velikost na disku — u složek včetně počtu souborů/složek počítaného na pozadí, datumy, atributy Pouze pro čtení / Skrytý / Archiv a **Pokročilé…** komprese NTFS), **Podrobnosti** (skutečné vlastnosti ze Windows Property Store přes `IPropertyStore` + lokalizované názvy i formátování `PSFormatPropertyValue` — u `.exe` verze produktu/souboru, společnost, copyright, popis, u obrázků rozměry, media metadata — se scrollem kolečkem), **Zabezpečení** (vlastník a skutečné ACL oprávnění uživatelů/skupin z NTFS), **Kompatibilita** u `.exe` (režim Windows 7/8/10, spustit jako správce, zakázat optimalizace plného režimu, 640×480 — zapisováno do HKCU AppCompatFlags po OK/Použít) a **Zástupce** u `.lnk` (cílový typ, cílové umístění, cíl, pracovní složka, parametry, klávesová zkratka a volitelný **Režim spuštění** ukládaný přes `IShellLinkW`/`IPersistFile`). Tlačítka ve standardním pořadí **OK / Storno / Použít**, přesouvání za titulek, zavření přes `Esc`.
 - **Pravé menu aplikace na liště rozšířené:** `WindowMenu` u běžícího okna má nově navíc „Spustit jako správce“ a „Vlastnosti“ (otevírá naši skleněnou variantu).
@@ -284,25 +290,32 @@
 - **Opravené pravé menu u vybraných ikon na ploše:** když ikony označíš, menu teď správně obsahuje Vyjmout, Kopírovat, Odstranit, Přejmenovat a Vlastnosti — a u zástupců i „Otevřít umístění složky“. Dřív se místo toho ukazovalo menu pro prázdnou plochu.
 - **AI limity jen za nástroje, které právě používáš:** zobrazují se už jen aktivní limity z posledního týdne; staré a nepoužívané položky zmizí a widget bez aktivních limitů se celý schová.
 - **Podpora Wazi Code:** limity se čtou i z jeho vestavěného OpenCode rozhraní, takže fungují i bez samostatně nainstalovaného OpenCode.
+
 ## 18.73.0
 - **Čistší aplikace:** sekce „Smooth lišta“ z levého menu a její karta v Personalizaci jsou pryč — nastavení lišty teď žije jen v liště samotné (ikona ⚙ vpravo na liště), aplikace už ho nedubluje.
+
 ## 18.72.0
 - **Nastavení Smooth lišty přímo v liště:** nová ikona ⚙ na liště (a pravý klik na prázdnou lištu) otevře panel nastavení uvnitř samotné lišty — přepínače widgetů, pravého menu plochy a Správce úloh, motiv skla, písmo i velikost, mezeru, zaoblení a průhlednost lišty. Vše se mění okamžitě, bez spouštění aplikace.
 - **Čistší Start panel:** řada přepínačů, která ve Start panelu přibyla v minulé verzi, je pryč.
+
 ## 18.71.0
 - **Nastavení lišty přímo v liště:** ve Start panelu lišty přibyla řada „Lišta“ s rychlými přepínači (widgety, pravé menu plochy, Správce úloh) a tlačítkem „Nastavení“, které otevře aplikaci rovnou v sekci Smooth lišta.
 - **Pravý klik na prázdnou lištu** nově otevře Start panel, takže se k těmto přepínačům dostanete i bez klikaní na Start.
+
 ## 18.70.0
 - **Nová sekce „Smooth lišta“ v levém menu:** všechno kolem lišty pohromadě — zapnutí lišty a widgetů, jednotlivé widgety, vzhled (motiv, písmo, velikost, zaoblení), skleněný Správce úloh i nastavení pravého tlačítka plochy.
 - **Vlastní seznam skrývaných položek:** do pravého menu na ploše si nově můžete sami napsat položky, které se tam nemají zobrazovat (například DC Remote); změna platí od příštího pravého kliku.
+
 ## 18.69.0
 - **Čistší pravé menu na ploše:** zmizely položky vývojářských nástrojů (Git, Visual Studio, VS Code, Zed a podobné), které se do menu instalují samy a jen zabírají místo.
 - Všechny ostatní položky, vaše vlastní nástroje v podmenu i české popisky zůstávají beze změny.
+
 ## 18.68.0
 - **Pravé menu na ploše je teď celé česky:** i položky od nainstalovaných programů (Git, Visual Studio a další) se zobrazují česky, třeba „Otevřít Git GUI tady“, „Prohlížet složku v PicView“ nebo „Nouzový režim“.
 - **Přehlednější rozbalené menu:** po kliknutí na „Zobrazit další možnosti“ jsou položky nově seřazené do skupin (nová položka, aplikace, vlastní nástroje, nastavení) a u tlačítka je vidět, kolik dalších položek se rozbalí.
 - **Čistší hlavní nabídka:** zmizely duplicitní položky a zbytečná položka pro spouštění s nejvyššími právy a v kompaktní nabídce už nezabírá místo šedé nefunkční „Vložit“.
 - **Nově v plném menu plochy:** rychlý přístup na „Správce úloh“ a do „Nastavení“.
+
 ## 18.67.0
 - **Zcela bezchybné zachycení pravého kliku na ploše bez problikávání Windows menu:** přepsáno na dedikované čisté zachycení pravého kliku přímo na ploše (původní Windows 11 menu už vůbec nevzniká, takže se nikdy nepřekrývá ani při opakovaném rychlém klikání).
 - **Kompletní položky jako ve standardním Windows pravém kliku:** doplněno `Vložit`, `Přejmenovat`, rozšířené systémové položky a širší sada hlavních akcí jak na prázdné ploše (včetně Terminálu, Zed a NVIDIA), tak při pravém kliku na ikony a soubory na ploše (s přesným výběrem kliknuté ikony).
@@ -1495,12 +1508,14 @@
 
 ## 17.449.0
 - **NVIDIA Telemetry Reducer v GPU / Display:** Do sekce GPU / Display přibyla karta pro snížení telemetrie a logování NVIDIA App a ovladače — všech 10 úloh podle NVTR (Exostenza & m_h_w, MIT), volba rozsahu po/před instalací, režim čištění pluginů, vytvoření bodu obnovení, restart NVIDIA služeb a vrácení všech změn ze zálohy.
+
 ## 17.448.0
 - **Plynulé přepínání virtuálních ploch (Ctrl+Win+←/→):** Další funkce podle FluidWin — obraz se při přepnutí virtuální plochy plynule setmí, plocha se přepne a nová se znovu rozsvítí. V Personalizaci jde samostatně vypnout jako ostatní efekty.
+
 ## 17.444.0
 - **Přehlednější navigace:** Glass se přesunul do Personalizace — Glass Taskbar a animace oken jsou na jednom místě a šest efektů je přehledně rozdělených do mřížky s krátkými popisy. Sekce Nové Funkce byla zrušena.
 - **DWM Optimizer vlevo:** DWM Optimizer má vlastní sekci v levém menu se stavem a ovládáním ochrany kompozitoru. Changelog po aktualizaci najdeš nově v Nastavení.
 - **Vždy navrchu (Ctrl+Win+T):** Další funkce podle FluidWin — zkratka přepne aktivní okno na Vždy navrchu; po vypnutí hlavního vypínače animací se okno mezi ostatní vrátí.
+
 ## 17.443.0
 - **Přehlednější changelog:** Historie změn je nově omezená jen na posledních 10 vydání, aby zůstala krátká a přehledná. Starší verze zůstávají dostupné ve starších GitHub release.
-
