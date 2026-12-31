@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.151.0
+- **Plynulejší animace oken na rychlých monitorech:** animace minimalizace, obnovy, zavírání i přetahování oken se nyní přesně synchronizují se snímky monitoru, odstranily zbytečné kopie v paměti a při přetahování už nevzniká krátký dvojitý obraz ani zamrzlý snímek při rychlém přepínání.
+- **Rychlejší odezva Průzkumníku, přepínače oken a Správce úloh:** přesouvání oken Průzkumníku, Schránky, Poličky i Vlastností je výrazně lehčí, přepínač Alt+Tab přeskakuje skrytá systémová okna, otevírání souborů a odkazů ani restart služby ve Správci úloh už nebrzdí spodní lištu.
+- **Vyšší stabilita a méně zátěže na pozadí:** opraveno riziko pádu v kontextovém menu plochy a při zavření Schránky, odstraněn únik paměti při zachytávání oken i únik systémových relací po pádu ochrany her a sníženo buzení procesoru na pozadí.
+
 ## 18.150.0
 - **Plynulejší animace spodní lišty i na rychlých monitorech:** animace lišty, posuv aktivního okna, zvětšování připnutých ikon i posouvání Startu se nově přizpůsobují obnovovací frekvenci monitoru (až do 240 Hz) a pohyb myší je už nezahlcuje zbytečným překreslováním.
 - **Okamžité otevírání panelů bez záseků:** Rychlé nastavení (zvuk, Bluetooth, Wi-Fi), Start, Nastavení lišty i přepínání oken se otevírají a reagují bez zadrhnutí na pozadí a vstupní animace panelů se spouštějí přesně po zobrazení okna.
