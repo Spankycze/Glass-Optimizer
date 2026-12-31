@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.149.0
+- **Novinky Smooth Desktop 1.0.7 a 1.0.8 v liště:** v Nastavení lišty přibylo okamžité vyhledávání (Ctrl+F nebo rovnou psaním, česky bez diakritiky i anglicky), společné nastavení zaoblení rohů od kulatých po hranaté, uzamčení ostrůvků proti nechtěnému přetažení, volba pro skrytí hudby u hodin a 3 styly ikony baterie.
+- **Chytřejší hodiny a vylepšená nabídka Start:** vlastní formát hodin teď rozumí i zápisu s rokem a minutami (`dd.mm.yyyy HH:mm:ss`) a ukazuje stálý náhled; složky ve Startu mají skleněný rámeček s náhledy aplikací, lze je přejmenovat i měnit pořadí připnutých aplikací a do patičky Startu lze zapnout rychlé zkratky složek.
+- **Náhled mezerníkem jako na Macu a uhlazený Čas u obrazovky:** krátké klepnutí mezerníkem v Průzkumníku nechá náhled otevřený a podržení ho po puštění zavře (v Nastavení lze přepnout na Obojí, Podržet nebo Stisknout); dny v Času u obrazovky se zvýrazňují rovnoměrně ze všech stran.
+- **Vyšší stabilita při snímcích obrazovky:** bezpečnější čtení schránky při pořizování snímku, kurzor šipky nad tlačítky snímku, zavření otevřených panelů před snímkem a ochrana proti cizím knihovnám ve složce.
+
 ## 18.148.0
 - **Oprava občasného zablokování psaní na klávesnici:** přepínání oken přes Alt+Tab a systémové zkratky s klávesou Win už nenechávají zaseknutou klávesu Alt ani Win a zkratky lišty už nemohou při souběhu zaseknout vstup.
 - **Oprava neviditelných oken po restartu agenta:** restart agenta na pozadí už nevypíná animace oken a kliknutí na minimalizované okno na spodní liště jej spolehlivě zobrazí místo zneviditelnění; dříve skryté okno se při kliknutí na lištu rovnou odkryje.
