@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.167.0
+- **Nové ukazatele grafiky a procesoru na liště:** grafika ukazuje vytížení, teplotu a obsazení paměti s malým grafem průběhu; procesor má dva soustředné kruhy pro CPU a RAM. Odsazení lišty i widgetů je sjednocené.
+- **Karta „This PC“ na jedno kliknutí:** klik na procesor nebo grafiku otevře tmavou zaoblenou kartu s teplotami, obsazením a třemi aplikacemi, které počítač zrovna nejvíc zatěžují. Klik znovu kartu zavře, dvojklik otevře Správce úloh.
+- **Kočka a nový pejsek na ploše i liště:** černé koťátko s fialovým ocasem dostalo parťáka — shiba pejska se svítícím fialovým obojkem. Obojí můžete přetáhnout kamkoliv a zůstanou přesně na místě (i po restartu), nebo jim zapnout volný pohyb po liště. Klik zvíře potěší, ve hře se schovají.
+- **Nastavení zvířátek:** v Nastavení lišty lze zvlášť zapnout nebo vypnout kočku a pejska, přepnout volný pohyb, změnit velikost zvířátek a vrátit je zpět na lištu.
+
 ## 18.165.0
 - **Plynulý návrat oken z lišty na 170 Hz a rychlých monitorech:** při vylétávání okna z ikony na liště už kompozitor Windows nepadá z 170 Hz dolů kolem 50–80 snímků za sekundu. Létající okno po dobu letu přechodně neblokuje aktivní zaostření, takže kompozitor zvládá plnou obnovovací frekvenci monitoru.
 - **Bez trhání na konci letu:** doznění létajícího obrazu po dosednutí probíhá přímo na grafickém kompozitoru místo opakovaných příkazů z procesu. Kurzory proužků zůstávají jemné (72 proužků) a závěr letu nemá skoky.
