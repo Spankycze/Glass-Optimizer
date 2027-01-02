@@ -34,7 +34,10 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.167.0
+## ✨ Hlavní novinky ve v18.179.0
+
+- **Samostatné Smooth panely CPU/RAM a GPU a vylepšené kontextové menu (`18.177.0`–`18.179.0`):** widget procesoru a grafické karty na liště má každý vlastní přehledný panel v jednotném stylu lišty (CPU s grafem, teplotou, kartou paměti RAM a top aplikacemi; GPU s VRAM, enginy a top aplikacemi). Kontextové menu plochy opravuje a aktivuje tlačítko **Vložit** pro soubory zkopírované ze správců souborů (včetně RustyFiles i Průzkumníka), přidává **Vložit zástupce**, spolehlivé **Vrátit zpět** (`Ctrl+Z`), plynulejší kaskádová podmenu při šikmém pohybu myší, přesnější navigaci šipkami a české překlady; přibyly oddělovače v menu oken a akce v Průzkumníku souborů (Kopírovat jako cestu, Otevřít v Terminálu).
+- **Svižnější animace podle frekvence monitoru a upozornění agentů (`18.169.0`–`18.176.0`):** animace minimalizace, obnovy i maximalizace oken se řídí skutečnou obnovovací frekvencí monitoru bez problikávání a záseků; přibyl graf veřejné aktivity GitHubu na liště, upozornění pro OpenCode/OpenChamber/Copilot a krátký zvuk při kliknutí na tlačítka.
 
 - **Nový ukazatel grafiky a procesoru, karta This PC a zvířátka na ploše (`18.167.0`):** grafika na liště ukazuje vytížení, teplotu a paměť s grafem průběhu, procesor dva kruhy pro CPU a RAM; jedno kliknutí otevře přehlednou kartu „This PC“ s nejvíc zatěžujícími aplikacemi a dvojklik spustí Správce úloh. Na liště i ploše může žít černá kočka s fialovým ocasem a nový shiba pejsek se svítícím obojkem — obě můžete přetáhnout kamkoliv a zůstanou na místě i po restartu, s nastavením velikosti, volného pohybu a samostatných přepínačů v Nastavení lišty.
 - **Plynulé animace oken na 170 Hz monitorech (`18.165.0`):** návrat okna z lišty už na rychlých monitorech neskrápne na nízký snímkový počet — kompozitor drží plnou obnovovací frekvenci od začátku letu až po hladký závěr, a zaostření předává oknu právě po dosednutí.
@@ -170,7 +173,10 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.167.0
+## ✨ Highlights in v18.179.0
+
+- **Distinct Smooth CPU/RAM & GPU popups and upgraded context menus (`18.177.0`–`18.179.0`):** CPU and GPU taskbar widgets now open separate Smooth-styled popups (CPU with sparkline, temperature, RAM card and top apps; GPU with VRAM, engines and top apps). The desktop context menu fixes and enables **Paste** for files copied from file managers (including RustyFiles and Explorer), adds **Paste shortcut**, reliable **Undo** (`Ctrl+Z`), a grace delay so cascading submenus stay open during diagonal mouse movement, keyboard navigation fixes, and Czech labels, plus window-menu separators and Smooth Files actions (Copy as path, Open in Terminal).
+- **Refresh-rate-matched window animations and agent notifications (`18.169.0`–`18.176.0`):** minimize, restore and maximize animations follow the monitor's actual refresh rate without flicker or stalls; adds an optional GitHub activity graph on the bar, OpenCode/OpenChamber/Copilot notifications, and crisp click feedback sounds.
 
 - **Refreshed GPU & CPU taskbar widgets, This PC card and desktop pets (`18.167.0`):** GPU shows load, temperature and VRAM with a small sparkline, CPU shows CPU/RAM double rings; a single click opens the clean "This PC" card with the busiest apps and a double-click opens Task Manager. A little black cat with a violet tail and a new Shiba puppy with a glowing violet collar can live on the bar or anywhere on your desktop — drag to place them and they stay right where you put them (even after restart), with settings for size, free-roaming, individual on/off toggles and reset-to-bar in Bar Settings.
 - **Buttery-smooth window animations on 170 Hz monitors (`18.165.0`):** restoring a window from the taskbar no longer drops the Windows compositor from 170 Hz down to 50–80 fps — full refresh rate is held from takeoff to a smooth landing, and keyboard focus is handed to the window right after it lands.

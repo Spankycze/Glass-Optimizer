@@ -1,5 +1,58 @@
 # Changelog
 
+## 18.179.0
+- Příkaz Vrátit zpět na ploše teď funguje spolehlivě jako skutečná zkratka Ctrl+Z.
+- Do kontextového menu plochy přibyla položka Vložit zástupce, která vytvoří zástupce zkopírovaných souborů.
+- Kaskádová podmenu na ploše drží chvíli otevřená při šikmém pohybu myší, takže se nezavírají pod rukou.
+
+## 18.178.0
+- Opraveno zašedlé tlačítko Vložit v kontextovém menu na ploše po zkopírování souborů ze správce souborů (např. RustyFiles nebo Průzkumník).
+- Příkaz Vložit se teď automaticky aktivuje, kdykoli jsou ve schránce soubory, a správně provede kopírování i přesunutí s podporou zpět a přejmenování při shodě názvu.
+
+## 18.177.0
+- Panely widgetů procesoru/paměti a grafické karty na liště jsou teď každý jiný a oba v jednotném stylu lišty.
+- Panel procesoru zobrazuje vytížení s grafem, teplotu, kartu paměti RAM a nejnáročnější aplikace; panel grafické karty přidává VRAM, přehled enginů a aplikace s nejvyšším využitím GPU.
+- Kontextové menu na ploše je rychlejší, doplňuje chybějící Windows položky, ikony, české překlady a přesnou navigaci šipkami; přibyly oddělovače v menu oken a akce v Průzkumníku souborů (Kopírovat jako cestu, Otevřít v Terminálu).
+
+## 18.176.0
+- Okna se z lišty vracejí plynuleji a před dosednutím přirozeně zpomalí.
+- Při rychlém přepínání zůstane aktivní poslední vybrané okno.
+
+## 18.175.0
+- Maximalizovaná okna se z lišty vracejí plynuleji.
+- Při návratu okna méně často uvidíte krátké škubnutí nebo probliknutí pozadí.
+
+## 18.174.0
+- Při obnovení okna z lišty už animace nepřepíná zpět na předchozí aplikaci.
+- Kliknutí na tlačítka a přepínače teď doprovází krátký zvuk jako v GG Coderu.
+
+## 18.173.0
+- Animace oken se teď řídí skutečnou obnovovací frekvencí monitoru.
+- Při přetahování okna a zavírání nabídek na liště jsme odstranili zbytečné čekání.
+
+## 18.172.0
+- Na liště si můžete zapnout graf veřejné aktivity GitHubu a kliknutím zobrazit poslední události.
+- OpenCode, OpenChamber a Copilot vás mohou upozornit na dokončení úkolu nebo čekající dotaz. Upozornění respektují režim Nerušit a soustředění.
+- Přehled vytížení počítače je v češtině a připnuté ukazatele se při nečinnosti překreslují méně často.
+
+## 18.171.0
+- Při maximalizaci už neproblikne žádné okno pod animací — přechod je plynule krytý od začátku do konce.
+
+## 18.170.0
+- Animace oken jsou zpět v původním plynulém tempu FluidWinu a začínají přesně se snímkem obrazovky, bez trhání.
+- Při najetí myší na okno ve Startu se už nezobrazuje celé okno přes obrazovku — zůstává jen malý náhled.
+
+## 18.169.0
+- Svižnější animace oken: minimalizace, obnova, otevírání i zavírání oken proběhnou rychleji a pohotověji.
+- Plynulejší dosednutí: okna na konci animace nezůstávají viset, ale hned hladce splynou se svým místem na obrazovce.
+- Animace startují bez prodlevy i po delší pauze.
+- Rychlejší je i maximalizace okna a návrat z ní.
+
+## 18.168.0
+- Při rychlé obnově více oken z lišty už okna nezůstávají průhledná.
+- Animace návratu okna funguje i bez vlastní lišty a lépe zvládá rychlé střídání minimalizace a obnovy.
+- Při spuštění hry se zapnutou pauzou animací se zastaví i rozběhnuté efekty.
+
 ## 18.167.0
 - **Nové ukazatele grafiky a procesoru na liště:** grafika ukazuje vytížení, teplotu a obsazení paměti s malým grafem průběhu; procesor má dva soustředné kruhy pro CPU a RAM. Odsazení lišty i widgetů je sjednocené.
 - **Karta „This PC“ na jedno kliknutí:** klik na procesor nebo grafiku otevře tmavou zaoblenou kartu s teplotami, obsazením a třemi aplikacemi, které počítač zrovna nejvíc zatěžují. Klik znovu kartu zavře, dvojklik otevře Správce úloh.
