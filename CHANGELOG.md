@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.180.0
+- Zjednodušené a lehčí pozadí widgetů procesoru a grafiky: když jsou panely zavřené, neprobíhá žádné průběžné skenování procesů.
+- Kontextové menu plochy nově podporuje klávesy Home, End a rychlý skok psaním prvního písmene.
+- Ve Smooth Souborech se Vložit řídí obsahem schránky a přibylo Vložit zástupce; v Rychlém hledání přibyly rychlé akce a zkratky pro otevření složky, Terminálu, kopírování cesty a spuštění jako správce.
+
 ## 18.179.0
 - Příkaz Vrátit zpět na ploše teď funguje spolehlivě jako skutečná zkratka Ctrl+Z.
 - Do kontextového menu plochy přibyla položka Vložit zástupce, která vytvoří zástupce zkopírovaných souborů.

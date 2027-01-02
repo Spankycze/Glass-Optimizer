@@ -34,8 +34,9 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.179.0
+## ✨ Hlavní novinky ve v18.180.0
 
+- **Lehčí běh na pozadí, klávesy v kontextovém menu a vylepšené Soubory i Rychlé hledání (`18.180.0`):** widgety procesoru a grafiky už při zavřených panelech neskenují procesy (naměřený pokles klidového CPU hlavního procesu lišty o **53 %**), kontextové menu plochy nově podporuje `Home`, `End` a skok psaním prvního písmene, ve Smooth Souborech se `Vložit` řídí schránkou a přibylo `Vložit zástupce`, a v Rychlém hledání přibyly akce a zkratky `Ctrl+Shift+C/E/T/Enter`.
 - **Samostatné Smooth panely CPU/RAM a GPU a vylepšené kontextové menu (`18.177.0`–`18.179.0`):** widget procesoru a grafické karty na liště má každý vlastní přehledný panel v jednotném stylu lišty (CPU s grafem, teplotou, kartou paměti RAM a top aplikacemi; GPU s VRAM, enginy a top aplikacemi). Kontextové menu plochy opravuje a aktivuje tlačítko **Vložit** pro soubory zkopírované ze správců souborů (včetně RustyFiles i Průzkumníka), přidává **Vložit zástupce**, spolehlivé **Vrátit zpět** (`Ctrl+Z`), plynulejší kaskádová podmenu při šikmém pohybu myší, přesnější navigaci šipkami a české překlady; přibyly oddělovače v menu oken a akce v Průzkumníku souborů (Kopírovat jako cestu, Otevřít v Terminálu).
 - **Svižnější animace podle frekvence monitoru a upozornění agentů (`18.169.0`–`18.176.0`):** animace minimalizace, obnovy i maximalizace oken se řídí skutečnou obnovovací frekvencí monitoru bez problikávání a záseků; přibyl graf veřejné aktivity GitHubu na liště, upozornění pro OpenCode/OpenChamber/Copilot a krátký zvuk při kliknutí na tlačítka.
 
@@ -173,8 +174,9 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.179.0
+## ✨ Highlights in v18.180.0
 
+- **Lighter idle background, menu keyboard shortcuts, and upgraded Files & Quick Search (`18.180.0`):** CPU/GPU taskbar widgets no longer scan processes while closed (measured **−53%** idle CPU on the main bar process), the desktop context menu adds `Home`, `End`, and first-letter jump, Smooth Files gates `Paste` on clipboard contents and adds `Paste shortcut`, and Quick Search adds right-click actions plus `Ctrl+Shift+C/E/T/Enter`.
 - **Distinct Smooth CPU/RAM & GPU popups and upgraded context menus (`18.177.0`–`18.179.0`):** CPU and GPU taskbar widgets now open separate Smooth-styled popups (CPU with sparkline, temperature, RAM card and top apps; GPU with VRAM, engines and top apps). The desktop context menu fixes and enables **Paste** for files copied from file managers (including RustyFiles and Explorer), adds **Paste shortcut**, reliable **Undo** (`Ctrl+Z`), a grace delay so cascading submenus stay open during diagonal mouse movement, keyboard navigation fixes, and Czech labels, plus window-menu separators and Smooth Files actions (Copy as path, Open in Terminal).
 - **Refresh-rate-matched window animations and agent notifications (`18.169.0`–`18.176.0`):** minimize, restore and maximize animations follow the monitor's actual refresh rate without flicker or stalls; adds an optional GitHub activity graph on the bar, OpenCode/OpenChamber/Copilot notifications, and crisp click feedback sounds.
 
