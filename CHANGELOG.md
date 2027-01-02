@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.181.0
+- Kaskádová podmenu na ploše i kontextové menu v Rychlém hledání teď podporují plné ovládání klávesnicí (šipky, Home, End, Enter, Esc a v podmenu i rychlý skok psaním prvního písmene).
+- Ve Smooth Souborech přibyly akce Otevřít v programu…, Komprimovat do ZIP a Rozbalit zde.
+- Prověřili jsme i zbývající zátěž lišty na pozadí — mimo animace zvířátek už na pozadí neběží žádná zbytečná smyčka.
+
 ## 18.180.0
 - Zjednodušené a lehčí pozadí widgetů procesoru a grafiky: když jsou panely zavřené, neprobíhá žádné průběžné skenování procesů.
 - Kontextové menu plochy nově podporuje klávesy Home, End a rychlý skok psaním prvního písmene.
