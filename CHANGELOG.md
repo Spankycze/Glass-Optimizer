@@ -1,5 +1,37 @@
 # Changelog
 
+## 18.187.0
+- Počasí nově převádí i rychlost větru na mph při přepnutí na stupně Fahrenheita (při °C zůstává km/h).
+- Klávesnicové ovládání přibylo do skleněných Vlastností (Ctrl+Tab mezi záložkami), Správce úloh (Ctrl+Tab mezi kartami, šipky a Home/End v procesech), karty Napájení (šipky a klávesy 1–5) a Bluetooth baterií (F5/R pro obnovení).
+- Mazlíčci si pamatují zapnutý režim Hra s kurzorem i po restartu a při zapnutých obou mazlíčcích nabízí pravé menu společné akce (Uspat/Probudit oba, Vrátit oba na lištu).
+
+## 18.186.0
+- Přihrádka Shelf nově umí rozbalit vložený archiv ZIP do nové složky, otevřít umístění vybraného souboru a ovládat celý seznam klávesnicí (šipky, Home/End, Enter, Delete a Ctrl+C pro zkopírování cesty).
+- Mazlíčci na liště dostali z pravého menu režim hry s kurzorem (při nečinnosti se sami uklidní, aby šetřili procesor) a samostatné přepínání reakcí na AI zvlášť pro pejska i pro kočku.
+- Lišta na vedlejších monitorech má klikací hodiny s datem (otevřou přehled a kalendář), zavírání oken prostředním klikem myši a spolehlivější překreslení při změně rozlišení nebo měřítka obrazovky.
+
+## 18.185.0
+- Panely Síť, Disky a Paměť na liště mají sjednocený vzhled v moderním Smooth stylu (dvoulinkový graf stahování i odesílání, přehlednější přehled relace, procenta obsazení u disků, volná RAM a rychlá tlačítka vedle sebe).
+- V Rychlém hledání přibyly převody teplot (°C, °F, K), CSS jednotek (px/rem), rychlosti (km/h, mph, m/s), datum s číslem týdne (`dnes`, `týden`) a nové webové zkratky (`tr `, `r `, `so `, `ai `).
+- Přepínač oken (Alt+Tab) nově zavírá kartu prostředním klikem myši a podporuje Home/End; historie schránky přidává rychlý pohyb Home/End a PageUp/PageDown.
+- Mazlíčci na liště se při hrající hudbě jemně pohupují s plovoucí notou a když jsou kočka s pejskem blízko u sebe, otočí se k sobě a občas si zamávají.
+
+## 18.184.0
+- Kočka dostala 4 nové ručně kreslené pózy ve stejném stylu jako pejsek (hravá poklona, naklonění hlavy, mňoukání a válení na zádech), takže oba mazlíčci mají stejnou úroveň animací.
+- Při najetí myší na pracujícího nebo čekajícího mazlíčka se ukáže krátká bublina se jménem AI programu a klik na tečky nebo otazník rovnou přepne na jeho okno.
+- Pravý klik na mazlíčka otevře rychlé menu (pohladit, uspat/probudit, přepnout reakce na AI, přejít na AI program, vrátit na lištu, nastavení).
+- Animace teček a otazníku při běžícím AI už zbytečně nezatěžují procesor v klidu a menu plochy rozpozná další formát virtuálních souborů ve schránce.
+
+## 18.183.0
+- Pejsek i kočka teď reagují na to, co dělají AI programy (OpenCode, OpenChamber, Copilot, Claude Code, Codex, Antigravity, Aider, Continue, Cline, Roo Code, DeepSeek Harness i okna Cursor, Windsurf, Zed, Ollama, LM Studio, ChatGPT a další).
+- Při práci AI se nad mazlíčkem vlní tečky, při čekání na odpověď nakloní hlavu s otazníkem, po dokončení radostně oslavuje se srdíčky a při chybě se překvapeně oklepe.
+- V Nastavení lišty (u kočky a pejska) přibyl přepínač Reagovat na AI programy.
+
+## 18.182.0
+- Pejsek na ploše i liště má úplně nový ručně kreslený vzhled Shiba Inu s fialovým obojkem, který stylem dokonale ladí ke kočce.
+- Přibyly nové živé animace pro pejska i kočku: hravá poklona, naklonění hlavy za kurzorem, štěknutí/mňouknutí na dvojklik se zvukovými vlnkami, válení na zádech po pohlazení myší, oklepání, poskok se stínem a postupné usínání s plynulými písmenky Zzz a srdíčky.
+- Překreslování mazlíčků v klidu je šetrnější, takže animace působí plynuleji a méně zatěžují procesor.
+
 ## 18.181.0
 - Kaskádová podmenu na ploše i kontextové menu v Rychlém hledání teď podporují plné ovládání klávesnicí (šipky, Home, End, Enter, Esc a v podmenu i rychlý skok psaním prvního písmene).
 - Ve Smooth Souborech přibyly akce Otevřít v programu…, Komprimovat do ZIP a Rozbalit zde.

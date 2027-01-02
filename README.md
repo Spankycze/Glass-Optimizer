@@ -34,7 +34,19 @@
 
 <a id="cestina"></a>
 
-## ✨ Hlavní novinky ve v18.181.0
+## ✨ Hlavní novinky ve v18.187.0
+
+- **Jednotky větru v počasí, klávesnice ve všech kartách a společné akce mazlíčků (`18.187.0`):** při přepnutí počasí na `°F` se vítr automaticky převádí na `mph` (`°C` zůstává v `km/h`); přibylo ovládání klávesnicí ve skleněných Vlastnostech (`Ctrl+Tab`), Správci úloh (`Ctrl+Tab`, `↑`/`↓`, `Home`/`End`), kartě Napájení (`↑`/`↓`, `1`–`5`) a Bluetooth baterii (`F5`/`R`); mazlíčci si pamatují režim Hra s kurzorem i po restartu a při obou zapnutých mazlíčcích nabízí pravé menu společné uspání/probuzení a návrat na lištu.
+
+- **Rozšířená přihrádka Shelf, hra mazlíčků s kurzorem a vylepšená vedlejší lišta (`18.186.0`):** Shelf přidává tlačítka Umístění a Rozbalit (ZIP do nové složky) i plné ovládání klávesnicí (`↑`/`↓`, `Home`/`End`, `Enter`, `Delete`, `Ctrl+C`); mazlíčci dostali v pravém menu režim Hra s kurzorem (s úsporným klidem při nečinnosti) a samostatný přepínač AI reakcí zvlášť pro pejska a pro kočku; lišta na vedlejších monitorech má klikací hodiny s datem, zavírání oken středním klikem a lepší odezvu při změně DPI/rozlišení.
+
+- **Sjednocené panely Síť/Disky/Paměť, převody, rychlejší přepínač i schránka a hudební mazlíčci (`18.185.0`):** panel sítě má dvoulinkový graf i 2sloupcový přehled relace, disky mají barevný údaj obsazení a dvě akční tlačítka, paměť ukazuje i volnou RAM; Rychlé hledání přidává převody teplot, `px`/`rem`, rychlosti, `dnes`/`týden` a zkratky `tr `, `r `, `so `, `ai `; Alt+Tab zavírá okna středním klikem + `Home`/`End`; schránka podporuje `Home`/`End`/`PageUp`/`PageDown`; mazlíčci se pohupují do hudby s notou `♪` a navzájem se zdraví.
+
+- **Vylepšená kočka, rychlé menu, bublina AI a nižší zátěž (`18.184.0`):** kočka dostala 4 nové pózy ve stejném stylu jako pejsek, oba mazlíčci ukazují při najetí krátkou bublinu s názvem pracujícího/čekajícího AI programu (klik na `•••`/`?` přepne přímo na jeho okno), pravý klik otevře rychlé akční menu a výrazně klesla zátěž procesoru při aktivní AI animaci.
+
+- **Mazlíčci reagují na AI programy (`18.183.0`):** pejsek i kočka zobrazují stav AI nástrojů (OpenCode, OpenChamber, Copilot, Claude Code, Codex, Antigravity, Aider, Cursor, Windsurf, Zed, Ollama, LM Studio, ChatGPT a další) — při práci `•••`, při čekání na odpověď naklonění hlavy s `?`, po dokončení oslava a při chybě oklepání. Lze vypnout v Nastavení lišty.
+
+- **Nový Shiba Inu pejsek a bohatší animace mazlíčků (`18.182.0`):** pejsek na liště i ploše má úplně nový ručně kreslený vzhled ladící ke kočce (včetně 4 nových póz), oba mazlíčci reagují na přiblížení kurzoru, pohlazení i dvojklik (srdíčka, zvukové vlnky, jiskřičky a plynulá `Zzz`), a překreslování v klidu je šetrnější k procesoru.
 
 - **Ovládání podmenu klávesnicí a nové akce ve Smooth Souborech (`18.181.0`):** kaskádová podmenu na ploše i kontextové menu v Rychlém hledání podporují šipky, `Home`, `End`, `Enter`, `Esc` a v podmenu i rychlý skok psaním prvního písmene; ve Smooth Souborech přibyly akce **Otevřít v programu…**, **Komprimovat do ZIP** a **Rozbalit zde**.
 
@@ -176,7 +188,19 @@
   <strong>Glass Optimizer</strong> combines a 100&nbsp;% Rust <strong>Smooth floating glass shell</strong>, modular system &amp; AI-quota widgets, glass desktop context menu, glass Task Manager, GPU window animations, Gaming Boost, fan control and local AI automation in one fast <em>Dark Glass</em> app for Windows 11.
 </p>
 
-## ✨ Highlights in v18.181.0
+## ✨ Highlights in v18.187.0
+
+- **Weather wind units, card keyboard shortcuts & group pet actions (`18.187.0`):** switching Weather to `°F` now converts wind speed to `mph` (`km/h` for `°C`); keyboard navigation added to Glass Properties (`Ctrl+Tab`), Task Manager (`Ctrl+Tab`, `↑`/`↓`, `Home`/`End`), Power card (`↑`/`↓`, `1`–`5`), and Bluetooth battery (`F5`/`R`); pets remember Cursor Play mode across restarts and offer joint actions (Sleep/Wake both, Return both to bar) when both are enabled.
+
+- **Richer Shelf tray, pet cursor play & polished secondary-monitor bars (`18.186.0`):** Shelf adds Reveal and Unzip (into a non-colliding sibling folder) plus full keyboard navigation (`↑`/`↓`, `Home`/`End`, `Enter`, `Delete`, `Ctrl+C`); pets gain a Cursor Play mode in their right-click menu (calming down when idle) and independent per-pet AI reaction toggles; secondary-monitor bars add clickable clock/date, middle-click window close, and DPI-change redraw handling.
+
+- **Unified Network/Disk/Memory popups, new conversions, faster switcher & clipboard, musical pets (`18.185.0`):** Network adds dual download/upload sparklines and a two-column session card, Disks show % usage badges and side-by-side actions, Memory displays free RAM; Quick Search adds temperature, `px`/`rem`, speed, `today`/`week`, and `tr `/`r `/`so `/`ai ` shortcuts; Alt+Tab closes windows on middle-click plus `Home`/`End`; Clipboard adds `Home`/`End`/`PageUp`/`PageDown`; pets sway gently to playing music (`♪`) and greet each other when nearby.
+
+- **Matching cat poses, AI hover bubble, quick menu & lower CPU (`18.184.0`):** the cat gets 4 new hand-drawn poses matching the Shiba puppy, hovering over a pet during AI activity shows a compact single-line status bubble (clicking `•••`/`?` focuses that AI window), right-clicking opens a quick Dark Glass action menu, and idle AI badge redraw CPU is significantly reduced.
+
+- **Pets react to AI tools (`18.183.0`):** both pets reflect AI activity across OpenCode, OpenChamber, Copilot, Claude Code, Codex, Antigravity, Aider, Cursor, Windsurf, Zed, Ollama, LM Studio, ChatGPT and more — working dots (`•••`), head tilt with `?` when waiting for input, celebration on completion, and shake on failure (with a toggle in Bar Settings).
+
+- **New hand-drawn Shiba Inu puppy & richer pet animations (`18.182.0`):** the desktop/bar puppy now features a completely new Shiba Inu art set matching the cat (plus 4 new poses); both pets react to cursor proximity, petting, and double-clicks (hearts, sound waves, sparkles, smooth `Zzz`), with lighter idle CPU redrawing.
 
 - **Keyboard navigation in submenus and new Smooth Files actions (`18.181.0`):** cascading desktop submenus and the Quick Search context menu now support arrow keys, `Home`, `End`, `Enter`, `Esc`, and first-letter jump in submenus; Smooth Files adds **Open with…**, **Compress to ZIP**, and **Extract here**.
 
